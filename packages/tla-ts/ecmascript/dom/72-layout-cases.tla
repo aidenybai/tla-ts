@@ -10,6 +10,10 @@ CasingWide(cp, isKept) ==
   CASE cp \in 33..126 -> cp + 65248 [] cp = 32 -> IF isKept THEN 12288 ELSE 32
     [] cp \in 65441..65470 -> cp - 52848 [] cp \in 65474..65479 -> cp - 52851 [] cp \in 65482..65487 -> cp - 52853 [] cp \in 65490..65495 -> cp - 52855 [] cp \in 65498..65500 -> cp - 52857
     [] cp \in 65377..65439 -> StringToCodePoints(Normalize(<<cp>>, "NFKC"))[1] [] at # {} -> CasingWides[CHOOSE i \in at : TRUE][2] [] OTHER -> cp
+\* The form of a code point of East Asian width F that isn't full-width.
+CasingNarrow(cp) ==
+  LET at == {i \in DOMAIN CasingWides : CasingWides[i][2] = cp} IN
+  CASE cp \in 65281..65374 -> cp - 65248 [] cp = 12288 -> 32 [] cp \in (65504..65510) \cup {65375, 65376} -> CasingWides[CHOOSE i \in at : TRUE][1] [] OTHER -> cp
 CasingUpper(cp) == LET mapped == UnicodeMapping(UnicodeUppercaseRuns, UnicodeUppercaseSpecial, cp) IN IF mapped = <<>> THEN <<cp>> ELSE mapped
 CasingLower(cp) == LET mapped == UnicodeMapping(UnicodeLowercaseRuns, UnicodeLowercaseSpecial, cp) IN IF mapped = <<>> THEN <<cp>> ELSE mapped
 \* The title case of a code point, which is its upper case but for digraphs, ligatures, Georgian and the Greek iota below a letter.
@@ -78,7 +82,7 @@ CasingOf(units, case, language, isWithin, isKept) ==
       Cased(i) ==
         CASE N("uppercase") \in words -> CasingInUpper(cps, i, language) [] N("lowercase") \in words -> CasingInLower(cps, i, language)
           [] N("capitalize") \in words -> IF i \in starts THEN CasingInTitle(cps, i, language) ELSE IF IsPaired(i) THEN <<74>> ELSE <<cps[i]>> [] OTHER -> <<cps[i]>>
-      Formed(cp) == LET wide == IF N("full-width") \in words THEN CasingWide(cp, isKept) ELSE cp IN IF N("full-size-kana") \in words THEN CasingKana(wide) ELSE wide
+      Formed(cp) == LET wide == IF N("full-width") \in words THEN CasingWide(cp, isKept) ELSE IF N("-narrow") \in words THEN CasingNarrow(cp) ELSE cp IN IF N("full-size-kana") \in words THEN CasingKana(wide) ELSE wide
       Drawn(i) == LET list == Cased(i) IN CodePointsToUnits([k \in DOMAIN list |-> Formed(list[k])] \o <<>>)
   IN ConcatMap([i \in DOMAIN cps |-> i] \o <<>>, LAMBDA i : IF cps[i] > 65535 THEN <<Drawn(i), <<>>>> ELSE <<Drawn(i)>>)
 CasingJoined(drawn, first, last) == ConcatMap(SubSeq(drawn, first, last), LAMBDA units : units)

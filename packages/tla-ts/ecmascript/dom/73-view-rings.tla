@@ -190,7 +190,7 @@ SketchLines(got, frag, common, tint) ==
             thick == Whole(IF width \in {N("auto"), N("from-font")} THEN font.size \div 10 ELSE LayoutOr(LayoutLength(N("left"), width, font.size), 0))
             offset == IF shift # N("auto") THEN LayoutOr(LayoutLength(N("left"), shift, font.size), 0) ELSE IF isUnder THEN 0 ELSE Whole(thick \div 2)
             y == CASE line = N("underline") -> base + offset + (IF isUnder THEN font.descent ELSE 0) [] line = N("overline") -> base - font.ascent - thick [] OTHER -> base - font.ascent \div 3 - thick \div 2
-            isKnown == ~ModeIsTall(frag.mode) /\ line \in {N("underline"), N("overline"), N("line-through")} /\ style # N("wavy") /\ Told(N("text-decoration-skip-ink")) # N("all")
+            isKnown == ~ModeIsTall(frag.mode) /\ "isCombined" \notin DOMAIN frag /\ line \in {N("underline"), N("overline"), N("line-through")} /\ style # N("wavy") /\ Told(N("text-decoration-skip-ink")) # N("all")
             isBroken == style \in {N("dotted"), N("dashed")}
             ink == IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("text-decoration-color")))
             clear == N("\"\"")
@@ -203,15 +203,18 @@ SketchLines(got, frag, common, tint) ==
   IN IF list = <<>> \/ frag.w <= 0 THEN <<<<>>, <<>>>> ELSE <<Each(N("underline")) \o Each(N("overline")) \o Each(N("spelling-error")) \o Each(N("grammar-error")), Each(N("line-through"))>>
 \* The emphasis marks of a text, whose row they take over.
 SketchDots(got, frag, row, letters, tint, Value(_)) ==
-  LET Of(place) ==
+  LET isCombined == "isCombined" \in DOMAIN frag
+      square == [frag EXCEPT !.x = @ + frag.line[1], !.y = @ + frag.line[2], !.w = frag.line[3], !.h = frag.line[4], !.mode = frag.across]
+      Of(place) ==
         LET own == [frag EXCEPT !.x = place[1], !.y = place[2], !.w = place[3], !.h = place[4]]
             wide == BidiAdvances(frag.dot.font, frag.dot.units)
             Dotted(field) ==
-              CASE field[1] = N("quad") -> <<field[1], SketchPlace(got, frag.node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(<<LayoutNum(own.w), LayoutNum(own.h)>>)>>
+              CASE field[1] = N("quad") -> <<field[1], SketchPlace(got, frag.node, own)>> [] field[1] = N("size") -> <<field[1], SketchSize(own)>>
+                [] field[1] = N("isTall") /\ isCombined -> <<field[1], N("true")>>
                 [] field[1] = N("color") -> <<field[1], tint>> [] field[1] = N("letters") -> <<field[1], QuoteJSONString(frag.dot.units)>>
                 [] field[1] = N("advances") -> <<field[1], SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>> [] field[1] = N("font") -> <<field[1], QuoteJSONString(frag.dot.size \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>> [] OTHER -> field
         IN SketchObject([i \in DOMAIN row |-> Dotted(row[i])] \o <<>>)
-  IN IF "dot" \notin DOMAIN frag THEN <<>> ELSE IF frag.dot = Absent THEN <<>> ELSE LET places == EmphasisPlaces(frag, letters) IN [i \in DOMAIN places |-> Of(places[i])] \o <<>>
+  IN IF "dot" \notin DOMAIN frag THEN <<>> ELSE IF frag.dot = Absent THEN <<>> ELSE LET places == IF isCombined THEN EmphasisPlaces(square, <<65532>>) ELSE EmphasisPlaces(frag, letters) IN [i \in DOMAIN places |-> Of(places[i])] \o <<>>
 \* The shadows of a text and its lines, the last one first (CSS Text Decoration 3 §4). A blurred one covers what it can reach.
 SketchTextShadows(got, frag, common, told, letters, Value(_)) ==
   LET list == CssCommas(CssTokensOf(Value(N("text-shadow"))))

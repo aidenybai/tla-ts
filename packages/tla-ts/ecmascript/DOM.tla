@@ -5553,6 +5553,9 @@ RECURSIVE FontWidth(_, _)
 RECURSIVE FontRanges(_)
 RECURSIVE FontCovers(_, _)
 RECURSIVE FontTakes(_, _)
+RECURSIVE FontSwapped(_, _, _)
+RECURSIVE FontFaceFor(_, _)
+RECURSIVE FontDeep(_, _)
 RECURSIVE FontWide(_, _, _)
 RECURSIVE FontRunWidth(_, _, _, _)
 RECURSIVE FontFlatWidth(_, _, _, _)
@@ -5777,6 +5780,7 @@ RECURSIVE BreakTabbed(_, _, _)
 RECURSIVE BreakIsTab(_)
 RECURSIVE CasingKana(_)
 RECURSIVE CasingWide(_, _)
+RECURSIVE CasingNarrow(_)
 RECURSIVE CasingUpper(_)
 RECURSIVE CasingLower(_)
 RECURSIVE CasingTitle(_)
@@ -5868,6 +5872,15 @@ RECURSIVE ColumnsLow(_)
 RECURSIVE ColumnsRow(_, _, _, _, _, _, _, _, _, _)
 RECURSIVE ColumnsRest(_, _, _, _, _)
 RECURSIVE ColumnsFill(_, _, _, _, _, _)
+RECURSIVE CombineMost(_)
+RECURSIVE CombineIs(_)
+RECURSIVE CombineStyle(_)
+RECURSIVE CombineNext(_, _, _, _, _, _)
+RECURSIVE CombineKids(_, _, _, _)
+RECURSIVE CombineText(_, _, _, _)
+RECURSIVE CombineAtom(_)
+RECURSIVE CombineAlone(_, _)
+RECURSIVE CombineCells(_, _, _)
 RECURSIVE ContourLoop(_)
 RECURSIVE ContourOf(_, _, _, _, _)
 RECURSIVE ContourLoops(_)
@@ -7218,6 +7231,8 @@ RECURSIVE SketchList(_)
 RECURSIVE SketchNumbers(_)
 RECURSIVE SketchIsPast(_, _, _)
 RECURSIVE SketchPlace(_, _, _)
+RECURSIVE SketchRunsUp(_)
+RECURSIVE SketchSize(_)
 RECURSIVE SketchTurned(_, _, _)
 RECURSIVE SketchShaped(_, _)
 RECURSIVE SketchMask(_, _)
@@ -39179,7 +39194,7 @@ ModeSided ==
       Of(before, after) == [i \in 1..4 |-> before \o names[i] \o after] \o <<>>
   IN <<names, Of(N("margin-"), <<>>), Of(N("padding-"), <<>>), Of(N("border-"), N("-width")), Of(N("border-"), N("-style"))>>
 LayoutNames ==
-  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("text-autospace"), N("text-autospace-size"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
+  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("text-combine-upright"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("text-autospace"), N("text-autospace-size"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("text-emphasis-style"), N("text-emphasis-position"), N("alignment-baseline"), N("dominant-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("margin-trim"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
@@ -39584,15 +39599,18 @@ SketchBackdrop(got, frag, element, kind, Value(_)) ==
   IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> sources[i].text] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
        <<N("sizes"), QuoteJSONString(Value(kind \o N("size")))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
 SketchDots(got, frag, row, letters, tint, Value(_)) ==
-  LET Of(place) ==
+  LET isCombined == "isCombined" \in DOMAIN frag
+      square == [frag EXCEPT !.x = @ + frag.line[1], !.y = @ + frag.line[2], !.w = frag.line[3], !.h = frag.line[4], !.mode = frag.across]
+      Of(place) ==
         LET own == [frag EXCEPT !.x = place[1], !.y = place[2], !.w = place[3], !.h = place[4]]
             wide == BidiAdvances(frag.dot.font, frag.dot.units)
             Dotted(field) ==
-              CASE field[1] = N("quad") -> <<field[1], SketchPlace(got, frag.node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(<<LayoutNum(own.w), LayoutNum(own.h)>>)>>
+              CASE field[1] = N("quad") -> <<field[1], SketchPlace(got, frag.node, own)>> [] field[1] = N("size") -> <<field[1], SketchSize(own)>>
+                [] field[1] = N("isTall") /\ isCombined -> <<field[1], N("true")>>
                 [] field[1] = N("color") -> <<field[1], tint>> [] field[1] = N("letters") -> <<field[1], QuoteJSONString(frag.dot.units)>>
                 [] field[1] = N("advances") -> <<field[1], SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>> [] field[1] = N("font") -> <<field[1], QuoteJSONString(frag.dot.size \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>> [] OTHER -> field
         IN SketchObject([i \in DOMAIN row |-> Dotted(row[i])] \o <<>>)
-  IN IF "dot" \notin DOMAIN frag THEN <<>> ELSE IF frag.dot = Absent THEN <<>> ELSE LET places == EmphasisPlaces(frag, letters) IN [i \in DOMAIN places |-> Of(places[i])] \o <<>>
+  IN IF "dot" \notin DOMAIN frag THEN <<>> ELSE IF frag.dot = Absent THEN <<>> ELSE LET places == IF isCombined THEN EmphasisPlaces(square, <<65532>>) ELSE EmphasisPlaces(frag, letters) IN [i \in DOMAIN places |-> Of(places[i])] \o <<>>
 SketchTextShadows(got, frag, common, told, letters, Value(_)) ==
   LET list == CssCommas(CssTokensOf(Value(N("text-shadow"))))
       Of(i) ==
@@ -71830,11 +71848,43 @@ FontRanges(text) ==
   IN [i \in DOMAIN parts |-> Bounds(parts[i])] \o <<>>
 FontCovers(ranges, code) == ranges = <<>> \/ \E i \in DOMAIN ranges : code \in ranges[i][1]..ranges[i][2]
 FontTakes(face, code) == (face.font = Absent /\ FontCovers(face.ranges, code)) \/ (FontCovers(face.ranges, code) /\ (IF face.font = Absent THEN FALSE ELSE FontGlyph(face.font, code) # 0))
+FontSwapped(font, feature, glyph) ==
+  LET all == font.bytes
+      base == font.tables[N("GSUB")].at
+      Under(at, offset) == at + FontShort(all, at + offset)
+      features == Under(base, 6)
+      lookups == Under(base, 8)
+      Listed(at) == [i \in 1..FontShort(all, at) |-> FontShort(all, at + 2 * i)] \o <<>>
+      own == SelectSeq([i \in 1..FontShort(all, features) |-> features + 6 * i - 4] \o <<>>, LAMBDA at : FontTag(all, at) = feature)
+      tables == ConcatMap(IF own = <<>> THEN <<>> ELSE Listed(features + FontShort(all, own[1] + 4) + 2), LAMBDA index :
+                  LET lookup == Under(lookups, 2 + 2 * index) IN IF FontShort(all, lookup) # 1 THEN <<>> ELSE ConcatMap(Listed(lookup + 4), LAMBDA offset : <<lookup + offset>>))
+      \* The place of the glyph among those that a table covers, or -1.
+      Place(table) ==
+        LET cover == Under(table, 2)
+            isRanged == FontShort(all, cover) = 2
+            Covers(i) == LET at == cover + 6 * i - 2 IN glyph >= FontShort(all, at) /\ glyph <= FontShort(all, at + 2)
+            found == {i \in 1..FontShort(all, cover + 2) : IF isRanged THEN Covers(i) ELSE FontShort(all, cover + 2 + 2 * i) = glyph}
+            first == CHOOSE i \in found : \A other \in found : i <= other
+        IN IF found = {} THEN -1 ELSE IF isRanged THEN LET at == cover + 6 * first - 2 IN FontShort(all, at + 4) + glyph - FontShort(all, at) ELSE first - 1
+      covering == IF N("GSUB") \notin DOMAIN font.tables THEN <<>> ELSE SelectSeq(tables, LAMBDA table : Place(table) >= 0)
+  IN IF covering = <<>> THEN glyph ELSE IF FontShort(all, covering[1]) = 1 THEN (glyph + FontShort(all, covering[1] + 4)) % 65536 ELSE FontShort(all, covering[1] + 6 + 2 * Place(covering[1]))
+FontFaceFor(faces, code) ==
+  LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
+      last == [font |-> Absent, isAhem |-> FALSE, scale |-> OneNum]
+  IN IF able # {} THEN faces[CHOOSE i \in able : \A other \in able : i <= other] ELSE IF faces = <<>> THEN last ELSE IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last
+FontDeep(font, codes) ==
+  LET One(code) ==
+        LET face == FontFaceFor(font.faces, code)
+            own == face.font
+            hasDepths == IF own = Absent THEN FALSE ELSE {N("vhea"), N("vmtx")} \subseteq DOMAIN own.tables
+            count == FontShort(own.bytes, own.tables[N("vhea")].at + 34)
+            glyph == FontSwapped(own, N("vert"), FontGlyph(own, code))
+        IN IF ~hasDepths THEN font.ascent + font.descent
+           ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(font.size), face.scale), NumFromInt(FontShort(own.bytes, own.tables[N("vmtx")].at + 4 * (IF glyph < count THEN glyph ELSE count - 1)))), NumFromInt(own.units)))
+  IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
 FontWide(faces, size, codes) ==
-  LET last == [font |-> Absent, isAhem |-> FALSE, scale |-> OneNum]
-      One(code) ==
-        LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
-            face == IF able = {} THEN IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last ELSE faces[CHOOSE i \in able : \A other \in able : i <= other]
+  LET One(code) ==
+        LET face == FontFaceFor(faces, code)
         IN IF code \in FontHidden THEN 0 ELSE IF face.font = Absent THEN LayoutUnits(NumMul(LayoutNum(IF face.isAhem \/ LayoutIsWide(code) \/ code \in 131072..262143 THEN size ELSE size \div 2), face.scale))
            ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(size), face.scale), NumFromInt(FontWidth(face.font, FontGlyph(face.font, code)))), NumFromInt(face.font.units)))
   IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
@@ -71844,7 +71894,8 @@ FontRunWidth(font, units, first, end) ==
       isPlain == IF font.up = "none" THEN TRUE ELSE \A i \in first..(end - 1) : ~Rises(i)
       lying == SelectSeq([i \in 1..(end - first) |-> first + i - 1] \o <<>>, LAMBDA i : ~Rises(i))
       rest == [i \in DOMAIN lying |-> units[lying[i]]] \o <<>>
-  IN IF isPlain THEN FontFlatWidth(font, units, first, end) ELSE FontFlatWidth(font, rest, 1, Len(rest) + 1) + (end - first - Len(rest)) * (font.ascent + font.descent)
+  IN IF isPlain THEN FontFlatWidth(font, units, first, end) ELSE FontFlatWidth(font, rest, 1, Len(rest) + 1) + (IF font.faces = <<>> THEN (end - first - Len(rest)) * (font.ascent + font.descent)
+             ELSE FontDeep(font, WebFold(LAMBDA acc, i : IF Rises(i) THEN Append(acc, Point(i)) ELSE acc, <<>>, [i \in 1..(end - first) |-> first + i - 1] \o <<>>)))
 FontFlatWidth(font, units, first, end) ==
   IF font.faces = <<>> THEN
     LET count == LayoutHalves(font, units, first, end) IN IF font.exact = Absent THEN count * font.advance ELSE 0 - LayoutUnits(NumMul(NumFromInt(0 - count), font.exact))
@@ -72871,7 +72922,7 @@ BidiCells(item) ==
         IF item.k = "space" /\ ~item.isKept THEN BidiControl("WS") ELSE IF unit \in 56320..57343 /\ at > item.from THEN BidiControl("BN")
         ELSE BidiCell(IF unit \in 55296..56319 /\ at + 1 < item.to THEN WebCodePoints(SubSeq(item.told, at, at + 1))[1] ELSE unit)
       isStrong == IF item.k # "atom" THEN FALSE ELSE IF item.box.node = Null \/ BidiWordOf(item.box.v) \notin {N("embed"), N("bidi-override")} THEN FALSE ELSE item.box.display = N("embedded")
-  IN CASE item.k = "open" -> BidiOpening(item.box.v) [] item.k = "close" -> BidiClosing(item.box.v) [] item.k = "atom" -> <<BidiControl(IF isStrong THEN IF BidiIsRight(item.box.v) THEN "R" ELSE "L" ELSE "ON")>>
+  IN CASE item.k = "open" -> BidiOpening(item.box.v) [] item.k = "close" -> BidiClosing(item.box.v) [] item.k = "atom" -> <<BidiControl(IF CombineIs(item.box) THEN "L" ELSE IF isStrong THEN IF BidiIsRight(item.box.v) THEN "R" ELSE "L" ELSE "ON")>>
        [] item.k = "break" -> <<BidiControl("B")>> [] item.k = "loose" -> <<>> [] OTHER -> [i \in 1..(item.to - item.from) |-> Of(item.from + i - 1)] \o <<>>
 BidiPieces(g, item, levels, told) ==
   LET cuts == SelectSeq([i \in DOMAIN levels |-> i] \o <<>>, LAMBDA i : IF i = 1 THEN TRUE ELSE levels[i] # levels[i - 1])
@@ -73065,11 +73116,11 @@ BreakGives(v) ==
   CASE v[N("text-wrap-mode")] # N("wrap") -> "none" [] v[N("word-break")] = N("break-word") \/ v[N("overflow-wrap")] = N("anywhere") -> "any"
     [] v[N("overflow-wrap")] = N("break-word") -> "word" [] OTHER -> "none"
 BreakCuts(g, items, v) ==
-  LET styles == [i \in DOMAIN items |-> IF items[i].k = "run" THEN BreakStyle(g, items[i].box) ELSE Absent] \o <<>>
+  LET styles == [i \in DOMAIN items |-> IF items[i].k = "run" THEN BreakStyle(g, items[i].box) ELSE IF items[i].k # "atom" THEN Absent ELSE IF CombineIs(items[i].box) THEN BreakStyle(g, items[i].box.whole) ELSE Absent] \o <<>>
       Atom(i) == <<[c |-> "CB", tags |-> {"atom"}, cp |-> 65532, owner |-> i, at |-> 1, isJoined |-> FALSE]>>
       Read(acc, i) ==
         CASE items[i].k = "run" -> BreakCells(items[i].seen, items[i].box.v, styles[i], i, items[i].box.start, acc)
-          [] items[i].k = "atom" -> acc \o Atom(i)
+          [] items[i].k = "atom" -> acc \o (LET own == IF CombineIs(items[i].box) THEN CombineCells(g, items[i].box, i) ELSE <<>> IN IF own = <<>> THEN Atom(i) ELSE own)
           [] items[i].k = "break" -> Append(acc, [Atom(i)[1] EXCEPT !.c = "BK"])
           [] OTHER -> acc
       cells == WebFold(Read, <<>>, [i \in DOMAIN items |-> i] \o <<>>)
@@ -73100,11 +73151,11 @@ BreakCuts(g, items, v) ==
       Mark(acc, k) ==
         IF k = Len(cells) THEN IF IsSpaced(k) THEN [acc EXCEPT ![cells[k].owner] = @ \cup {cells[k].at}] ELSE acc
         ELSE IF ~IsWrapped(k) THEN acc ELSE IF ~Allows(k) THEN acc
-        ELSE LET ended == [acc EXCEPT ![cells[k].owner] = @ \cup {cells[k].at}] IN IF IsAtom(k + 1) THEN [ended EXCEPT ![cells[k + 1].owner] = @ \cup {0}] ELSE ended
+        ELSE LET ended == [acc EXCEPT ![cells[k].owner] = @ \cup {cells[k].at}] IN IF items[cells[k + 1].owner].k = "atom" /\ cells[k].owner # cells[k + 1].owner THEN [ended EXCEPT ![cells[k + 1].owner] = @ \cup {0}] ELSE ended
   IN WebFold(Mark, [i \in DOMAIN items |-> {}] \o <<>>, [k \in DOMAIN cells |-> k] \o <<>>)
 BreakIsBody(item) == item.k = "text" \/ (IF item.k = "space" THEN item.v[N("white-space-collapse")] = N("break-spaces") ELSE FALSE)
 BreakRuns(g, items, v) ==
-  LET isPlain == \A i \in DOMAIN items : IF items[i].k # "run" THEN TRUE ELSE BreakIsTame(items[i].box.v) /\ BreakIsPlain(items[i].seen, items[i].box.start)
+  LET isPlain == \A i \in DOMAIN items : IF items[i].k # "run" THEN IF items[i].k = "atom" THEN ~CombineIs(items[i].box) ELSE TRUE ELSE BreakIsTame(items[i].box.v) /\ BreakIsPlain(items[i].seen, items[i].box.start)
       cuts == IF isPlain THEN Absent ELSE BreakCuts(g, items, v)
       isStiff == BreakGives(v) = "none" /\ \A i \in DOMAIN items : IF items[i].k \in {"run", "open"} THEN BreakGives(items[i].box.v) = "none" ELSE TRUE
       joints == IF isStiff THEN <<>> ELSE BreakJoints(items, v)
@@ -73194,6 +73245,9 @@ CasingWide(cp, isKept) ==
   CASE cp \in 33..126 -> cp + 65248 [] cp = 32 -> IF isKept THEN 12288 ELSE 32
     [] cp \in 65441..65470 -> cp - 52848 [] cp \in 65474..65479 -> cp - 52851 [] cp \in 65482..65487 -> cp - 52853 [] cp \in 65490..65495 -> cp - 52855 [] cp \in 65498..65500 -> cp - 52857
     [] cp \in 65377..65439 -> StringToCodePoints(Normalize(<<cp>>, "NFKC"))[1] [] at # {} -> CasingWides[CHOOSE i \in at : TRUE][2] [] OTHER -> cp
+CasingNarrow(cp) ==
+  LET at == {i \in DOMAIN CasingWides : CasingWides[i][2] = cp} IN
+  CASE cp \in 65281..65374 -> cp - 65248 [] cp = 12288 -> 32 [] cp \in (65504..65510) \cup {65375, 65376} -> CasingWides[CHOOSE i \in at : TRUE][1] [] OTHER -> cp
 CasingUpper(cp) == LET mapped == UnicodeMapping(UnicodeUppercaseRuns, UnicodeUppercaseSpecial, cp) IN IF mapped = <<>> THEN <<cp>> ELSE mapped
 CasingLower(cp) == LET mapped == UnicodeMapping(UnicodeLowercaseRuns, UnicodeLowercaseSpecial, cp) IN IF mapped = <<>> THEN <<cp>> ELSE mapped
 CasingTitle(cp) ==
@@ -73253,7 +73307,7 @@ CasingOf(units, case, language, isWithin, isKept) ==
       Cased(i) ==
         CASE N("uppercase") \in words -> CasingInUpper(cps, i, language) [] N("lowercase") \in words -> CasingInLower(cps, i, language)
           [] N("capitalize") \in words -> IF i \in starts THEN CasingInTitle(cps, i, language) ELSE IF IsPaired(i) THEN <<74>> ELSE <<cps[i]>> [] OTHER -> <<cps[i]>>
-      Formed(cp) == LET wide == IF N("full-width") \in words THEN CasingWide(cp, isKept) ELSE cp IN IF N("full-size-kana") \in words THEN CasingKana(wide) ELSE wide
+      Formed(cp) == LET wide == IF N("full-width") \in words THEN CasingWide(cp, isKept) ELSE IF N("-narrow") \in words THEN CasingNarrow(cp) ELSE cp IN IF N("full-size-kana") \in words THEN CasingKana(wide) ELSE wide
       Drawn(i) == LET list == Cased(i) IN CodePointsToUnits([k \in DOMAIN list |-> Formed(list[k])] \o <<>>)
   IN ConcatMap([i \in DOMAIN cps |-> i] \o <<>>, LAMBDA i : IF cps[i] > 65535 THEN <<Drawn(i), <<>>>> ELSE <<Drawn(i)>>)
 CasingJoined(drawn, first, last) == ConcatMap(SubSeq(drawn, first, last), LAMBDA units : units)
@@ -73851,6 +73905,83 @@ ColumnsFill(g, box, x, y, w, h) ==
                            !.decor.rows = @ \o row.decor.rows, !.decor.gaps = @ \o row.decor.gaps, !.early = IF i = 1 THEN row.early ELSE @]
       done == WebFold(Step, LayoutDone(<<>>, <<>>, <<>>, y, LayoutNoMargin, Absent, Absent) @@ [isOpen |-> FALSE, start |-> Absent, early |-> Absent, decor |-> [rows |-> <<>>, gaps |-> <<>>]], GridUpTo(Len(parts)))
   IN [done EXCEPT !.decor = GapsKept(IF isNested THEN g.strip ELSE Absent, GapsOfColumns(box, @.rows, @.gaps, <<x, x + w>>))]
+CombineMost(v) ==
+  IF N("-combine") \notin DOMAIN v THEN 0
+  ELSE LET words == WebSplit(v[N("-combine")], 1, 1, <<>>) IN IF words[1] = N("all") THEN LayoutLimit ELSE IF Len(words) = 1 THEN 2 ELSE LayoutWhole(words[2])
+CombineIs(box) == "whole" \in DOMAIN box
+CombineStyle(values) ==
+  IF values[N("text-combine-upright")] = N("none") \/ values[N("writing-mode")] \notin {N("vertical-rl"), N("vertical-lr")} THEN <<>> ELSE N("-combine") :> values[N("text-combine-upright")]
+CombineNext(kids, most, i, step, outer, isSpaced) ==
+  IF i \notin DOMAIN kids THEN IF outer = Absent THEN Absent ELSE IF isSpaced THEN 32 ELSE outer
+  ELSE LET kid == kids[i]
+           solid == {k \in kid.start..Len(kid.units) : ~LayoutCollapses(kid.v) \/ ~LayoutIsSpace(kid.units[k])}
+           inner == CombineNext(kid.kids, most, IF step = 1 THEN 1 ELSE Len(kid.kids), step, Absent, FALSE)
+       IN CASE kid.k = "text" -> IF solid = {} THEN CombineNext(kids, most, i + step, step, outer, isSpaced \/ kid.start <= Len(kid.units))
+                                 ELSE LET at == CHOOSE k \in solid : \A other \in solid : (other - k) * step >= 0 IN IF isSpaced \/ at # (IF step = 1 THEN kid.start ELSE Len(kid.units)) THEN 32 ELSE kid.units[at]
+            [] kid.k = "inline" -> IF CombineMost(kid.v) # most THEN Absent ELSE IF inner # Absent THEN IF isSpaced THEN 32 ELSE inner ELSE CombineNext(kids, most, i + step, step, outer, isSpaced)
+            [] OTHER -> Absent
+CombineKids(kids, v, before, after) ==
+  LET most == CombineMost(v)
+      Next(i, step) == CombineNext(kids, most, i + step, step, IF step = 1 THEN after ELSE before, FALSE)
+      Of(i) ==
+        LET kid == kids[i] IN
+        CASE kid.k = "inline" -> LET isAlike == CombineMost(kid.v) = most IN <<[kid EXCEPT !.kids = CombineKids(@, kid.v, IF isAlike THEN Next(i, -1) ELSE Absent, IF isAlike THEN Next(i, 1) ELSE Absent)]>>
+          [] kid.k = "text" /\ most # 0 -> CombineText(kid, most, Next(i, -1), Next(i, 1))
+          [] OTHER -> <<kid>>
+  IN ConcatMap([i \in DOMAIN kids |-> i] \o <<>>, Of)
+CombineText(kid, most, before, after) ==
+  LET size == Len(kid.units)
+      IsCounted(unit) == unit \in 48..57
+      Part(first, end) == IF first = end THEN <<>> ELSE <<[kid EXCEPT !.start = first, !.units = SubSeq(@, 1, end - 1)]>>
+      IsTold(first, end) == end - first <= most /\ (first # kid.start \/ before = Absent \/ (IF before = Absent THEN FALSE ELSE ~IsCounted(before))) /\ (end # size + 1 \/ after = Absent \/ (IF after = Absent THEN FALSE ELSE ~IsCounted(after)))
+      Step(acc, i) ==
+        LET isIn == IF i > size THEN FALSE ELSE IsCounted(kid.units[i])
+            isRun == acc.first # 0
+        IN IF isIn THEN IF isRun THEN acc ELSE [acc EXCEPT !.first = i]
+           ELSE IF ~isRun THEN acc ELSE IF ~IsTold(acc.first, i) THEN [acc EXCEPT !.first = 0]
+           ELSE [out |-> acc.out \o Part(acc.done, acc.first) \o <<CombineAtom(Part(acc.first, i)[1])>>, done |-> i, first |-> 0]
+      cut == WebFold(Step, [out |-> <<>>, done |-> kid.start, first |-> 0], [i \in 1..(size + 2 - kid.start) |-> kid.start + i - 1] \o <<>>)
+  IN IF kid.start > size THEN <<kid>> ELSE IF most # LayoutLimit THEN cut.out \o Part(cut.done, size + 1) ELSE IF before # Absent \/ after # Absent THEN <<kid>> ELSE <<CombineAtom(kid)>>
+CombineAtom(text) ==
+  LET v == text.v
+      isMany == LayoutGlyphs(text.units, text.start, Len(text.units) + 1) > 1
+      cases == SelectSeq(WebSplit(v[N("text-transform")], 1, 1, <<>>), LAMBDA word : word \notin {N("none"), N("full-width")}) \o <<N("-narrow")>>
+      isForced == \E i \in text.start..Len(text.units) : text.units[i] = 10
+      own == (N("writing-mode") :> N("horizontal-tb")) @@ (N("line-height") :> v[N("font-size")]) @@ (N("letter-spacing") :> N("normal")) @@ (N("text-wrap-mode") :> N("nowrap")) @@ (N("text-indent") :> N("0px"))
+             @@ (N("text-align") :> N("start")) @@ (N("text-align-last") :> N("auto")) @@ (N("text-emphasis-style") :> N("none")) @@ (N("text-justify") :> N("none"))
+             @@ (IF isMany THEN N("text-transform") :> JoinUnits(cases, <<32>>) ELSE <<>>) @@ (IF isForced THEN N("white-space-collapse") :> N("collapse") ELSE <<>>)
+  IN [k |-> "atom", node |-> Null, v |-> LayoutBare @@ v, kids |-> <<>>, flow |-> "flow", display |-> N("inline-block"), whole |-> [text EXCEPT !.v = own @@ v]]
+CombineAlone(g, box) ==
+  LET text == box.whole
+      font == LayoutFont(box.v)
+      size == font.size
+      way == ModeWay(N("horizontal-tb"), g.mode)
+      into == ModeInto(g, [turn |-> way, space |-> N("horizontal-tb")])
+      bidi == IF BidiWordOf(text.v) \in {N("bidi-override"), N("isolate-override")} THEN N("unicode-bidi") :> N("bidi-override") ELSE <<>>
+      line == [k |-> "block", node |-> Null, v |-> bidi @@ LayoutBare @@ text.v, kids |-> <<text>>, flow |-> "flow", display |-> N("anonymous")]
+      wide == LayoutLineSpan(into, line)[2]
+      lines == LayoutLines(into, line, 0, 0, wide, Absent, <<>>)
+      share == IF wide > size THEN NumDiv(NumFromInt(size), NumFromInt(wide)) ELSE OneNum
+      Squeezed(units) == IF wide > size THEN (units * size) \div wide ELSE units
+      lead == (size - Squeezed(wide)) \div 2
+      drop == (size - lines.bottom) \div 2
+      dot == EmphasisOf(box.v)
+      Put(i) ==
+        LET frag == lines.frags[i]
+            left == lead + Squeezed(frag.x)
+            top == drop + frag.y
+        IN [frag EXCEPT !.dot = IF i = 1 THEN dot ELSE Absent, !.x = left, !.y = top, !.w = lead + Squeezed(frag.x + frag.w) - left, !.line = <<0 - left, 0 - top, size, size>>] @@ [scale |-> <<share, OneNum>>, isCombined |-> TRUE, across |-> box.v[N("writing-mode")]]
+      rect == ModeRect(way, 0, 0, size, size)
+      over == font.ascent + LayoutHeadroom([font EXCEPT !.line = size])
+  IN [dot |-> dot, frags |-> LayoutShift(ModeFrags(way, [i \in DOMAIN lines.frags |-> Put(i)] \o <<>>), 0 - rect[1], 0 - rect[2]), pending |-> <<>>, w |-> size, h |-> size,
+      base |-> IF box.v[N("writing-mode")] = N("vertical-lr") THEN size - over ELSE over]
+CombineCells(g, box, owner) ==
+  LET text == box.whole
+      cells == BreakCells(text.units, text.v, BreakStyle(g, text), owner, text.start, <<>>)
+      solid == {k \in DOMAIN cells : cells[k].c # "SP"}
+      first == CHOOSE k \in solid : \A other \in solid : k <= other
+      last == CHOOSE k \in solid : \A other \in solid : k >= other
+  IN IF solid = {} THEN <<>> ELSE [k \in 1..(last + 1 - first) |-> [cells[first + k - 1] EXCEPT !.at = IF first + k - 1 = last THEN 1 ELSE 2]] \o <<>>
 ContourLoop(points) == [i \in DOMAIN points |-> <<points[i], points[(i % Len(points)) + 1]>>] \o <<>>
 ContourOf(g, kid, w, h, base) ==
   LET tokens == CssNoSpace(CssTokensOf(kid.v[N("shape-outside")]))
@@ -76203,7 +76334,7 @@ LayoutKnown(s, cx, target) ==
       shown == LayoutShownAs(s, cx, target, values)
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> above.used[N("direction")] ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN Unfiltered(announced @@ values) ELSE announced) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN Unfiltered(announced @@ values) ELSE announced) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ CombineStyle(values) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
          !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
          !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
 LegacyStyles(s, cx, target, values, above) ==
@@ -77781,6 +77912,7 @@ LayoutSpanOf(g, box) ==
   ELSE IF LayoutHeldSize(box, 1) # Absent THEN <<LayoutHeldSize(box, 1), LayoutHeldSize(box, 1)>>
   ELSE IF LayoutIsTable(box) THEN TableSpan(g, box, FALSE)
   ELSE IF RubyIsGroup(box) THEN LET w == LayoutSum(RubyWidths(g, box)) IN <<w, w>>
+  ELSE IF CombineIs(box) THEN LET w == LayoutFont(box.v).size IN <<w, w>>
   ELSE IF LayoutIsFlex(box) THEN FlexSpan(g, box)
   ELSE IF LayoutIsGrid(box) THEN GridSpan(g, box)
   ELSE IF ColumnsIsHolder(box) THEN ColumnsSpan(g, box)
@@ -77830,7 +77962,7 @@ LayoutAloneIn(g, given, w, h) ==
       moved == LayoutMoved(box, placed, w, h)
       source == box.v[N("baseline-source")]
       isFirst == source = N("first") \/ (source = N("auto") /\ (LayoutIsTable(box) \/ LayoutIsFlex(box) \/ LayoutIsGrid(box)))
-  IN IF RubyIsGroup(given) THEN RubyAlone(g, given, h) ELSE [frags |-> moved.frags, pending |-> moved.pending, w |-> left + size + LayoutInset(edges, 2) + LayoutInset(edges, 4) + LayoutOr(edges.margin[2], 0), h |-> placed.bottom + LayoutOr(edges.margin[3], 0),
+  IN IF RubyIsGroup(given) THEN RubyAlone(g, given, h) ELSE IF CombineIs(given) THEN CombineAlone(g, given) ELSE [frags |-> moved.frags, pending |-> moved.pending, w |-> left + size + LayoutInset(edges, 2) + LayoutInset(edges, 4) + LayoutOr(edges.margin[2], 0), h |-> placed.bottom + LayoutOr(edges.margin[3], 0),
       base |-> IF box.display = N("embedded") THEN LayoutControlBase(g, box, edges, placed.bottom) ELSE IF isFirst THEN placed.first ELSE IF source = N("auto") /\ LayoutIsScroller(g, box) /\ LayoutScrollsOn(box.v, 2) THEN Absent ELSE placed.last] @@ (IF "early" \in DOMAIN placed THEN [early |-> placed.early] ELSE <<>>)
 LayoutControlBase(g, box, edges, bottom) ==
   LET type == IF WebIsHtml(g.s, box.node, {N("input")}) THEN WebInputType(g.s, box.node) ELSE <<>>
@@ -78095,7 +78227,7 @@ LayoutInlined(g, box, placed) ==
       settled == IF \A i \in DOMAIN placed.pending : placed.pending[i].within = Null THEN placed ELSE [placed EXCEPT !.frags = @ \o held.frags, !.pending = held.pending]
       Left(one) == IF one.within # Null THEN one ELSE [one EXCEPT !.within = box.within[IF one.box.v[N("position")] = N("fixed") THEN 2 ELSE 1]]
   IN IF box.node = Null \/ placed.pending = <<>> THEN placed ELSE IF "within" \notin DOMAIN box THEN settled ELSE [settled EXCEPT !.pending = [i \in DOMAIN settled.pending |-> Left(settled.pending[i])] \o <<>>]
-LayoutTidied(g, box, kids, w, h) == LayoutTidy(g, BreakRuns(g, LayoutItems(g, kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere), box.v), w, h)
+LayoutTidied(g, box, kids, w, h) == LayoutTidy(g, BreakRuns(g, LayoutItems(g, IF g.mode \in {N("vertical-rl"), N("vertical-lr")} THEN CombineKids(kids, box.v, Absent, Absent) ELSE kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere), box.v), w, h)
 LayoutBreakIn(items, i) == IF i > Len(items) THEN Len(items) ELSE IF items[i].k = "break" THEN i ELSE LayoutBreakIn(items, i + 1)
 LayoutLines(g, box, x, y, w, h, floats) ==
   LET tidied == LayoutTidied(g, box, box.kids, w, h)
@@ -78240,6 +78372,12 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       begun == IF acc.isMixed THEN bare ELSE reopened
       Grow(state, own, above, below) == [state EXCEPT !.groups = [@ EXCEPT ![own] = Group(LayoutMax(@.above, above), LayoutMax(@.below, below), @.edge)]]
       Held(state, one) == Grow(state, one.own, Above(one.font) - one.shift, one.font.line - Above(one.font) + one.shift)
+      \* A line with the room that emphasis marks take beside a text.
+      Dotted(state, one, dot) ==
+        LET sides == EmphasisSides(dot)
+            half == Above(one.font)
+            more == RubySpare(<<one.font.ascent + sides[1], one.font.descent + sides[2]>>, <<half, one.font.line - half>>, one.font.line)
+        IN IF dot = Absent THEN state ELSE Grow(state, one.own, half + more[1] - one.shift, one.font.line - half + more[2] + one.shift)
       \* Outside standards mode, an inline box and the block itself take room in a line only for their own text and edges (Quirks Mode §3.3 and §3.4).
       isLoose == g.quirks # "no-quirks"
       Drawn(one, right, isEnd) == [k |-> "inline", ends |-> <<one.isFirst, isEnd>>, node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, own |-> one.own, font |-> TrimInline(one.box.v, one.font), by |-> one.by, edges |-> LayoutEdges(one.box.v, w)]
@@ -78261,16 +78399,13 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
                   IN IF isLoose /\ item.box.node = Null THEN Held(opened, up) ELSE IF isLoose /\ LayoutInset(item.edges, 2) + LayoutInset(item.edges, 4) = 0 THEN opened ELSE Grow(opened, group, Above(font) - sunk, font.line - Above(font) + sunk)
              [] item.k = "close" -> [state EXCEPT !.x = after, !.stack = SubSeq(@, 1, Len(@) - 1), !.parts = Append(@, Drawn(up, IF item.isEdge THEN after - LayoutOr(item.edges.margin[2], 0) ELSE after, item.isEdge))]
              [] item.k = "atom" -> LET rise == IF isEdged THEN laid.h ELSE above - low IN
-                  Grow([grouped EXCEPT !.x = after, !.parts = Append(@, [k |-> "atom", item |-> item, x |-> state.x, by |-> up.by, own |-> group, up |-> rise])], group, rise, laid.h - rise)
+                  Grow([(IF CombineIs(item.box) THEN Dotted(grouped, up, laid.dot) ELSE grouped) EXCEPT !.x = after, !.parts = Append(@, [k |-> "atom", item |-> item, x |-> state.x, by |-> up.by, own |-> group, up |-> rise])], group, rise, laid.h - rise)
              [] item.k = "loose" -> state
              [] OTHER -> LET isAlone == Len(state.groups) = 1 /\ state.groups[1].above = 0 - LayoutLimit
                              dot == IF item.k # "text" THEN Absent ELSE EmphasisOf(item.v)
                              held == IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state
-                             sides == EmphasisSides(dot)
-                             half == Above(up.font)
-                             more == RubySpare(<<up.font.ascent + sides[1], up.font.descent + sides[2]>>, <<half, up.font.line - half>>, up.font.line)
                          IN
-                  [IF dot = Absent THEN held ELSE Grow(held, up.own, half + more[1] - up.shift, up.font.line - half + more[2] + up.shift) EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", dot |-> dot, node |-> item.node, case |-> item.v[N("text-transform")], worn |-> IF N("color") \in DOMAIN item.v THEN item.v ELSE Absent, isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, hyphen |-> IF item.isHyphened THEN item.hyphen ELSE 0, told |-> item.told, from |-> item.from, to |-> item.to, shift |-> up.shift, own |-> up.own, ups |-> IF up.shift = 0 /\ up.own = 1 THEN <<>> ELSE state.stack, by |-> up.by, font |-> LayoutFont(item.v), isBack |-> IF acc.isMixed THEN item.level % 2 = 1 ELSE FALSE])]
+                  [Dotted(held, up, dot) EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", dot |-> dot, node |-> item.node, case |-> item.v[N("text-transform")], worn |-> IF N("color") \in DOMAIN item.v THEN item.v ELSE Absent, isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, hyphen |-> IF item.isHyphened THEN item.hyphen ELSE 0, told |-> item.told, from |-> item.from, to |-> item.to, shift |-> up.shift, own |-> up.own, ups |-> IF up.shift = 0 /\ up.own = 1 THEN <<>> ELSE state.stack, by |-> up.by, font |-> LayoutFont(item.v), isBack |-> IF acc.isMixed THEN item.level % 2 = 1 ELSE FALSE])]
       full == WebFold(Step, IF isLoose THEN begun ELSE WebFold(Held, begun, begun.stack), line)
       groups == [i \in DOMAIN full.groups |-> IF full.groups[i].above = 0 - LayoutLimit THEN Group(0, 0, full.groups[i].edge) ELSE full.groups[i]] \o <<>>
       Taller(state, one) == IF one.edge = <<>> \/ one.above + one.below <= state.tall THEN state ELSE [tall |-> one.above + one.below, edge |-> one.edge]
@@ -81725,7 +81860,7 @@ SketchLines(got, frag, common, tint) ==
             thick == Whole(IF width \in {N("auto"), N("from-font")} THEN font.size \div 10 ELSE LayoutOr(LayoutLength(N("left"), width, font.size), 0))
             offset == IF shift # N("auto") THEN LayoutOr(LayoutLength(N("left"), shift, font.size), 0) ELSE IF isUnder THEN 0 ELSE Whole(thick \div 2)
             y == CASE line = N("underline") -> base + offset + (IF isUnder THEN font.descent ELSE 0) [] line = N("overline") -> base - font.ascent - thick [] OTHER -> base - font.ascent \div 3 - thick \div 2
-            isKnown == ~ModeIsTall(frag.mode) /\ line \in {N("underline"), N("overline"), N("line-through")} /\ style # N("wavy") /\ Told(N("text-decoration-skip-ink")) # N("all")
+            isKnown == ~ModeIsTall(frag.mode) /\ "isCombined" \notin DOMAIN frag /\ line \in {N("underline"), N("overline"), N("line-through")} /\ style # N("wavy") /\ Told(N("text-decoration-skip-ink")) # N("all")
             isBroken == style \in {N("dotted"), N("dashed")}
             ink == IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("text-decoration-color")))
             clear == N("\"\"")
@@ -82129,8 +82264,11 @@ SketchIsPast(got, node, frag) ==
 SketchPlace(got, node, frag) ==
   LET turn == LayoutTurnOf(got, got.frags, node, Null)
       view == got.cx.view
+      corners == IF "spin" \in DOMAIN frag THEN [i \in 1..4 |-> SketchTurned(got, node, PathMapped(frag.spin, LayoutCorners(Absent, frag)[i]))] \o <<>> ELSE LayoutCorners(turn, frag)
   IN IF SketchIsPast(got, node, frag) THEN SketchNumbers(<<PosZero, PosZero, view[1], PosZero, view[1], view[2], PosZero, view[2]>>) ELSE
-  SketchNumbers(ConcatMap(IF "spin" \in DOMAIN frag THEN [i \in 1..4 |-> SketchTurned(got, node, PathMapped(frag.spin, LayoutCorners(Absent, frag)[i]))] \o <<>> ELSE LayoutCorners(turn, frag), LAMBDA point : point))
+  SketchNumbers(ConcatMap(IF SketchRunsUp(frag) THEN <<corners[4], corners[1], corners[2], corners[3]>> ELSE corners, LAMBDA point : point))
+SketchRunsUp(frag) == IF "mode" \in DOMAIN frag THEN frag.mode = N("sideways-lr") ELSE FALSE
+SketchSize(frag) == IF SketchRunsUp(frag) THEN SketchNumbers(<<LayoutNum(frag.h), LayoutNum(frag.w)>>) ELSE SketchNumbers(<<LayoutNum(frag.w), LayoutNum(frag.h)>>)
 SketchTurned(got, node, p) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN p ELSE LayoutPointAt(turn, p[1], p[2])
 SketchShaped(frag, p) == LET offset == PathMinus(p, frag.at) IN PathAdd(<<LayoutNum(frag.x), LayoutNum(frag.y)>>, IF frag.turn # Absent THEN offset ELSE PathMapped(frag.lin, offset))
 SketchMask(got, node) ==
@@ -82244,11 +82382,11 @@ SketchPiece(got, at, frag) ==
       radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, node, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
       contours == IF isShape \/ isText THEN N("null") ELSE LET corner == <<LayoutNum(frag.x), LayoutNum(frag.y)>> IN SketchLoops(SketchContours(got, node, RimEdge(frag), [i \in 1..3 |-> RimOuts(edged, <<N("border-box"), N("padding-box"), N("content-box")>>[i])] \o <<>>, corner))
       order == ViewOrder(got, frag, at, LAMBDA one : ViewStand(got, one))
-      bare == <<<<N("key"), SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchNumbers(<<LayoutNum(frag.w), LayoutNum(frag.h)>>)>>,
+      bare == <<<<N("key"), SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchSize(frag)>>,
                   <<N("groups"), SketchGroups(got, ups)>>, <<N("clips"), SketchClips(got, SketchNear(got, ups, frag.clip))>>, <<N("masks"), SketchList(IF ~isShaped \/ ~isPicture THEN masks ELSE masks \o ShapedMasks(got, node, ShapedEdges(got, frag).inner, FALSE, PathOrigin))>>, <<N("veils"), SketchList(ConcatMap(SketchInner(got, ups), LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(IF ~isInk THEN Value(N("color")) ELSE IF Value(N("fill")) = N("none") THEN N("transparent") ELSE IF Value(N("fill")) = N("currentcolor") THEN Value(N("color")) ELSE Value(N("fill")))>>>>
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
-      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> THEN Value(N("font-size")) ELSE CssNumberText(NumMul(CssPixelsOf(Value(N("font-size"))), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode))>>>>
+      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> THEN Value(N("font-size")) ELSE CssNumberText(NumMul(CssPixelsOf(Value(N("font-size"))), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
               ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("corner"), SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y)>>)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("contours"), contours>>, <<N("hole"), N("null")>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"solid\"")) ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"transparent\"")) ELSE Sides(N("border-"), N("-color"))>>,
                 <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), picture>>,

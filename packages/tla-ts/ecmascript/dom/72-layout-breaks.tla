@@ -126,11 +126,11 @@ BreakGives(v) ==
     [] v[N("overflow-wrap")] = N("break-word") -> "word" [] OTHER -> "none"
 \* For each item, after which of its units a line can end. An atom has 0 where one can end before it, and 1 where one can after it.
 BreakCuts(g, items, v) ==
-  LET styles == [i \in DOMAIN items |-> IF items[i].k = "run" THEN BreakStyle(g, items[i].box) ELSE Absent] \o <<>>
+  LET styles == [i \in DOMAIN items |-> IF items[i].k = "run" THEN BreakStyle(g, items[i].box) ELSE IF items[i].k # "atom" THEN Absent ELSE IF CombineIs(items[i].box) THEN BreakStyle(g, items[i].box.whole) ELSE Absent] \o <<>>
       Atom(i) == <<[c |-> "CB", tags |-> {"atom"}, cp |-> 65532, owner |-> i, at |-> 1, isJoined |-> FALSE]>>
       Read(acc, i) ==
         CASE items[i].k = "run" -> BreakCells(items[i].seen, items[i].box.v, styles[i], i, items[i].box.start, acc)
-          [] items[i].k = "atom" -> acc \o Atom(i)
+          [] items[i].k = "atom" -> acc \o (LET own == IF CombineIs(items[i].box) THEN CombineCells(g, items[i].box, i) ELSE <<>> IN IF own = <<>> THEN Atom(i) ELSE own)
           [] items[i].k = "break" -> Append(acc, [Atom(i)[1] EXCEPT !.c = "BK"])
           [] OTHER -> acc
       cells == WebFold(Read, <<>>, [i \in DOMAIN items |-> i] \o <<>>)
@@ -161,13 +161,13 @@ BreakCuts(g, items, v) ==
       Mark(acc, k) ==
         IF k = Len(cells) THEN IF IsSpaced(k) THEN [acc EXCEPT ![cells[k].owner] = @ \cup {cells[k].at}] ELSE acc
         ELSE IF ~IsWrapped(k) THEN acc ELSE IF ~Allows(k) THEN acc
-        ELSE LET ended == [acc EXCEPT ![cells[k].owner] = @ \cup {cells[k].at}] IN IF IsAtom(k + 1) THEN [ended EXCEPT ![cells[k + 1].owner] = @ \cup {0}] ELSE ended
+        ELSE LET ended == [acc EXCEPT ![cells[k].owner] = @ \cup {cells[k].at}] IN IF items[cells[k + 1].owner].k = "atom" /\ cells[k].owner # cells[k + 1].owner THEN [ended EXCEPT ![cells[k + 1].owner] = @ \cup {0}] ELSE ended
   IN WebFold(Mark, [i \in DOMAIN items |-> {}] \o <<>>, [k \in DOMAIN cells |-> k] \o <<>>)
 \* Whether a line can end before an item where nothing else has room: a text, or a space that takes room like one (§4.1).
 BreakIsBody(item) == item.k = "text" \/ (IF item.k = "space" THEN item.v[N("white-space-collapse")] = N("break-spaces") ELSE FALSE)
 \* The items of a block with those of its texts, which are cut where lines can end.
 BreakRuns(g, items, v) ==
-  LET isPlain == \A i \in DOMAIN items : IF items[i].k # "run" THEN TRUE ELSE BreakIsTame(items[i].box.v) /\ BreakIsPlain(items[i].seen, items[i].box.start)
+  LET isPlain == \A i \in DOMAIN items : IF items[i].k # "run" THEN IF items[i].k = "atom" THEN ~CombineIs(items[i].box) ELSE TRUE ELSE BreakIsTame(items[i].box.v) /\ BreakIsPlain(items[i].seen, items[i].box.start)
       cuts == IF isPlain THEN Absent ELSE BreakCuts(g, items, v)
       isStiff == BreakGives(v) = "none" /\ \A i \in DOMAIN items : IF items[i].k \in {"run", "open"} THEN BreakGives(items[i].box.v) = "none" ELSE TRUE
       joints == IF isStiff THEN <<>> ELSE BreakJoints(items, v)

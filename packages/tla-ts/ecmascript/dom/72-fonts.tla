@@ -136,12 +136,47 @@ FontRanges(text) ==
 FontCovers(ranges, code) == ranges = <<>> \/ \E i \in DOMAIN ranges : code \in ranges[i][1]..ranges[i][2]
 FontTakes(face, code) == (face.font = Absent /\ FontCovers(face.ranges, code)) \/ (FontCovers(face.ranges, code) /\ (IF face.font = Absent THEN FALSE ELSE FontGlyph(face.font, code) # 0))
 FontHidden == {173, 8288, 65279} \cup 8203..8207 \cup 8234..8238 \cup 8294..8297
+\* The glyph that a font has in place of one for a feature. Only single substitutions are read (OpenType GSUB, lookup type 1).
+FontSwapped(font, feature, glyph) ==
+  LET all == font.bytes
+      base == font.tables[N("GSUB")].at
+      Under(at, offset) == at + FontShort(all, at + offset)
+      features == Under(base, 6)
+      lookups == Under(base, 8)
+      Listed(at) == [i \in 1..FontShort(all, at) |-> FontShort(all, at + 2 * i)] \o <<>>
+      own == SelectSeq([i \in 1..FontShort(all, features) |-> features + 6 * i - 4] \o <<>>, LAMBDA at : FontTag(all, at) = feature)
+      tables == ConcatMap(IF own = <<>> THEN <<>> ELSE Listed(features + FontShort(all, own[1] + 4) + 2), LAMBDA index :
+                  LET lookup == Under(lookups, 2 + 2 * index) IN IF FontShort(all, lookup) # 1 THEN <<>> ELSE ConcatMap(Listed(lookup + 4), LAMBDA offset : <<lookup + offset>>))
+      \* The place of the glyph among those that a table covers, or -1.
+      Place(table) ==
+        LET cover == Under(table, 2)
+            isRanged == FontShort(all, cover) = 2
+            Covers(i) == LET at == cover + 6 * i - 2 IN glyph >= FontShort(all, at) /\ glyph <= FontShort(all, at + 2)
+            found == {i \in 1..FontShort(all, cover + 2) : IF isRanged THEN Covers(i) ELSE FontShort(all, cover + 2 + 2 * i) = glyph}
+            first == CHOOSE i \in found : \A other \in found : i <= other
+        IN IF found = {} THEN -1 ELSE IF isRanged THEN LET at == cover + 6 * first - 2 IN FontShort(all, at + 4) + glyph - FontShort(all, at) ELSE first - 1
+      covering == IF N("GSUB") \notin DOMAIN font.tables THEN <<>> ELSE SelectSeq(tables, LAMBDA table : Place(table) >= 0)
+  IN IF covering = <<>> THEN glyph ELSE IF FontShort(all, covering[1]) = 1 THEN (glyph + FontShort(all, covering[1] + 4)) % 65536 ELSE FontShort(all, covering[1] + 6 + 2 * Place(covering[1]))
+\* The first face with a letter for a code point, or the host's own.
+FontFaceFor(faces, code) ==
+  LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
+      last == [font |-> Absent, isAhem |-> FALSE, scale |-> OneNum]
+  IN IF able # {} THEN faces[CHOOSE i \in able : \A other \in able : i <= other] ELSE IF faces = <<>> THEN last ELSE IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last
+\* How far upright letters go down a line: what their font tells for vertical text, or the height of a line's content.
+FontDeep(font, codes) ==
+  LET One(code) ==
+        LET face == FontFaceFor(font.faces, code)
+            own == face.font
+            hasDepths == IF own = Absent THEN FALSE ELSE {N("vhea"), N("vmtx")} \subseteq DOMAIN own.tables
+            count == FontShort(own.bytes, own.tables[N("vhea")].at + 34)
+            glyph == FontSwapped(own, N("vert"), FontGlyph(own, code))
+        IN IF ~hasDepths THEN font.ascent + font.descent
+           ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(font.size), face.scale), NumFromInt(FontShort(own.bytes, own.tables[N("vmtx")].at + 4 * (IF glyph < count THEN glyph ELSE count - 1)))), NumFromInt(own.units)))
+  IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
 \* How wide the code points of a text are at a size, in units of layout.
 FontWide(faces, size, codes) ==
-  LET last == [font |-> Absent, isAhem |-> FALSE, scale |-> OneNum]
-      One(code) ==
-        LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
-            face == IF able = {} THEN IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last ELSE faces[CHOOSE i \in able : \A other \in able : i <= other]
+  LET One(code) ==
+        LET face == FontFaceFor(faces, code)
         IN IF code \in FontHidden THEN 0 ELSE IF face.font = Absent THEN LayoutUnits(NumMul(LayoutNum(IF face.isAhem \/ LayoutIsWide(code) \/ code \in 131072..262143 THEN size ELSE size \div 2), face.scale))
            ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(size), face.scale), NumFromInt(FontWidth(face.font, FontGlyph(face.font, code)))), NumFromInt(face.font.units)))
   IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
@@ -151,7 +186,8 @@ FontRunWidth(font, units, first, end) ==
       isPlain == IF font.up = "none" THEN TRUE ELSE \A i \in first..(end - 1) : ~Rises(i)
       lying == SelectSeq([i \in 1..(end - first) |-> first + i - 1] \o <<>>, LAMBDA i : ~Rises(i))
       rest == [i \in DOMAIN lying |-> units[lying[i]]] \o <<>>
-  IN IF isPlain THEN FontFlatWidth(font, units, first, end) ELSE FontFlatWidth(font, rest, 1, Len(rest) + 1) + (end - first - Len(rest)) * (font.ascent + font.descent)
+  IN IF isPlain THEN FontFlatWidth(font, units, first, end) ELSE FontFlatWidth(font, rest, 1, Len(rest) + 1) + (IF font.faces = <<>> THEN (end - first - Len(rest)) * (font.ascent + font.descent)
+             ELSE FontDeep(font, WebFold(LAMBDA acc, i : IF Rises(i) THEN Append(acc, Point(i)) ELSE acc, <<>>, [i \in 1..(end - first) |-> first + i - 1] \o <<>>)))
 FontFlatWidth(font, units, first, end) ==
   IF font.faces = <<>> THEN
     LET count == LayoutHalves(font, units, first, end) IN IF font.exact = Absent THEN count * font.advance ELSE 0 - LayoutUnits(NumMul(NumFromInt(0 - count), font.exact))
