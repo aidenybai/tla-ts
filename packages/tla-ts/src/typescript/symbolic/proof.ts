@@ -601,12 +601,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         );
       },
     );
-    return readStateUse(
-      checker,
-      constants,
-      classAdditions.list,
-      roots,
-    );
+    return readStateUse(checker, constants, classAdditions.list, roots);
   };
   const getReads = () => listReads(readUse(claims));
   const explorer = createExplorer(entry);
@@ -833,7 +828,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           isMaybeShared(reads, readUse(symbol.declarations ?? [])) &&
           !(
             isReadingStaticValues(checker, reads) &&
-            isHoldingNoObject(checker, symbol, (node) => !classAdditions.isUnchanged(node))
+            isHoldingNoObject(checker, symbol, (node) => !classAdditions.isKnownUnchanged(node))
           )
         ) {
           throw new TlaTypeScriptError(
@@ -1195,7 +1190,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     };
 
     const readChangedClasses = () => {
-      if (!classAdditions.addChanged(heap.getChanges().objects.keys())) return;
+      if (!classAdditions.didAddTo(heap.getChanges().objects.keys())) return;
       skipped.clear();
       unreadWrites.clear();
       throw new Restart();

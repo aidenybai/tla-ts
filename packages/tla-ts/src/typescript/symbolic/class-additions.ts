@@ -58,10 +58,9 @@ export const createClassAdditions = (
 
   return {
     list: (declaration: ts.ClassLikeDeclaration) => [...(additions.get(declaration) ?? [])],
-    /** Whether a class has only its own functions. The answer for a class that didn't load is no. */
-    isUnchanged: (declaration: ts.ClassLikeDeclaration) => additions.get(declaration)?.size === 0,
-    /** Reads the classes again if a step changed one, and returns whether the step gave one a new function. */
-    addChanged: (changed: Iterable<JsObject>) => {
+    isKnownUnchanged: (declaration: ts.ClassLikeDeclaration) =>
+      additions.get(declaration)?.size === 0,
+    didAddTo: (changed: Iterable<JsObject>) => {
       for (const object of changed) if (owners.has(object)) return read();
       return false;
     },
