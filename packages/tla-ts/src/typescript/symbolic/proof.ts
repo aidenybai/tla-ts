@@ -535,6 +535,11 @@ const readFunctions = (
   });
 };
 
+const getLabel = (programFunction: ProgramFunction) =>
+  programFunction.member === undefined
+    ? programFunction.held.path
+    : `${programFunction.held.path}.${programFunction.member.name}`;
+
 const isEveryMember = (type: ts.Type, isMember: (member: ts.Type) => boolean): boolean =>
   type.isUnion() ? type.types.every((member) => isEveryMember(member, isMember)) : isMember(type);
 
@@ -589,6 +594,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const pinned = new Set<string>();
   const undescribed = new Set<string>();
   const skipped = new Map<string, SkipReason>();
+  const ruled = new Set<string>();
   let running = "";
 
   const describeRunning = (text: string) => (running === "" ? text : `${running}: ${text}`);
@@ -1053,23 +1059,32 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
-    const callFree = (programFunction: ProgramFunction) => {
+    const callByLoopRules = (call: () => JsValue) => {
       heap.replaceCall = contracts.replaceCall;
       interpreter.loopRules.find = contracts.getLoopRule;
+      try {
+        return call();
+      } finally {
+        heap.replaceCall = undefined;
+        interpreter.loopRules.find = undefined;
+      }
+    };
+
+    const callFree = (programFunction: ProgramFunction) => {
       running = programFunction.name;
       contracts.reset();
       try {
-        return heap.call(
-          programFunction.value,
-          undefined,
-          programFunction.opened.map((parameter) =>
-            heap.resolve(values.open(parameter.type, parameter.name)),
+        return callByLoopRules(() =>
+          heap.call(
+            programFunction.value,
+            undefined,
+            programFunction.opened.map((parameter) =>
+              heap.resolve(values.open(parameter.type, parameter.name)),
+            ),
           ),
         );
       } finally {
         running = "";
-        heap.replaceCall = undefined;
-        interpreter.loopRules.find = undefined;
       }
     };
 
@@ -1087,13 +1102,18 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
+    const callExport = (programFunction: ProgramFunction) =>
+      programFunction.member === undefined
+        ? callAction(programFunction)
+        : callMember(programFunction, programFunction.member);
+
     const callFunction = (programFunction: ProgramFunction) => {
-      if (programFunction.member !== undefined) {
-        return callMember(programFunction, programFunction.member);
+      if (programFunction.isDropping || isFree(programFunction.kind)) {
+        return callFree(programFunction);
       }
-      return programFunction.isDropping || isFree(programFunction.kind)
-        ? callFree(programFunction)
-        : callAction(programFunction);
+      if (!ruled.has(getLabel(programFunction))) return callExport(programFunction);
+      contracts.reset();
+      return callByLoopRules(() => callExport(programFunction));
     };
 
     const callAction = (programFunction: ProgramFunction) =>
@@ -1205,6 +1225,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             callFunction(programFunction);
             if (!isLinkHeld(link)) isKept = false;
           } catch (error) {
+            if (error instanceof Vacuous || error instanceof Refuted) return undefined;
             if (!(error instanceof Thrown)) throw error;
             isKept = false;
           } finally {
@@ -1288,19 +1309,19 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         const isUnsupported =
           error instanceof TlaTypeScriptError ||
           (error instanceof Overflow && (joined !== undefined || listed.size === 0));
-        const member = programFunction.member;
+        const label = getLabel(programFunction);
+        if (!isUnsupported || isFree(programFunction.kind)) throw error;
         if (
-          !isUnsupported ||
-          (member === undefined && (!isLenient || isFree(programFunction.kind)))
+          contracts.hasLoopRules() &&
+          programFunction.kind === "action" &&
+          !programFunction.isDropping &&
+          !ruled.has(label)
         ) {
-          throw error;
+          ruled.add(label);
+          throw new Restart();
         }
-        const path = programFunction.held.path;
-        return skipUnread(
-          programFunction.held,
-          member === undefined ? path : `${path}.${member.name}`,
-          error,
-        );
+        if (programFunction.member === undefined && !isLenient) throw error;
+        return skipUnread(programFunction.held, label, error);
       }
     };
 

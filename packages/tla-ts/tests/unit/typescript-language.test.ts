@@ -1757,6 +1757,41 @@ TLA.contract(fill, ({ args: [size], exit }) => exit.ok && ${claim});
     expect(results.proved.status).toBe(proveStatus);
   });
 
+  it.each([
+    ["proves", "box.total >= 0 && box.total <= 3", 0, 0],
+    ["doesn't prove", "box.total < 3", 12, 3],
+  ])(
+    "%s an invariant of the module through a loop invariant: %s",
+    async (_title, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `${boxed}TLA.loopInvariant(
+  fill,
+  ({ args: [size], locals }) =>
+    locals.index >= 0 && locals.index <= size && box.total === locals.index,
+);
+TLA.contract(fill, ({ args: [size], exit }) => exit.ok && box.total === size);
+TLA.invariant(() => ${claim});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
+  it("doesn't prove a loop invariant that breaks only after an earlier call", async () => {
+    const folder = writeFiles({
+      "main.ts": `${boxed.replace("box.total = 0;", "box.total = box.total > 2 ? 7 : 0;")}TLA.loopInvariant(
+  fill,
+  ({ args: [size], locals }) =>
+    locals.index >= 0 && locals.index <= size && box.total === locals.index,
+);
+TLA.contract(fill, ({ args: [size], exit }) => exit.ok && box.total === size);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(3);
+  });
+
   it("rejects a contract that calls the object unchanged", async () => {
     const results = await runBoth({
       "main.ts": `${boxed}TLA.loopInvariant(fill, ({ locals }) => locals.index >= 0);
