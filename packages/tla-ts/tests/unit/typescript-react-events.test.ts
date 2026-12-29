@@ -397,15 +397,22 @@ describe("checks the React components a file exports as React renders them in No
     expect(lines.map((line) => /<i>(.*)<\/i>/.exec(line)?.[1])).toEqual([pressing.text]);
   });
 
-  it.each(["mouse.tsx", "mouse-focus.tsx"])("presses the mouse in each state of %s", (file) => {
-    const outcome = checkComponents(file, []);
+  it.each([
+    { file: "mouse.tsx", removing: "Closed" },
+    { file: "mouse-focus.tsx", removing: "Removed" },
+  ])("presses the mouse in each state of $file", (pressing) => {
+    const outcome = checkComponents(
+      pressing.file,
+      [],
+      [[`export function ${pressing.removing}`, `function ${pressing.removing}`]],
+    );
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
   });
 
   it("stops where a press removes the element and another handler would hear the release", () => {
     expect(checkComponents("mouse-removed.tsx", []).stop).toBe(
-      "tla-ts can't run the browser's Document.elementFromPoint, which its DOM model leaves out",
+      "tla-ts can't run the browser's DocumentOrShadowRoot.elementFromPoint, which its DOM model leaves out",
     );
   });
 

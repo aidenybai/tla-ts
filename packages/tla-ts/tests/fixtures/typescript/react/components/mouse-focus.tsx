@@ -1,32 +1,53 @@
-import { type FocusEvent, useState } from "react";
+import { type FocusEvent, useLayoutEffect, useRef, useState } from "react";
 
 const useLog = () => {
-  const [text, setText] = useState("");
-  const add = (name: string) => setText((shown) => `${shown}${name} `);
-  const addFocus = (event: FocusEvent<HTMLElement>) => add(`focus-${event.target.localName}`);
-  return { text, add, addFocus };
+  const log = useRef<HTMLElement>(null);
+  const [isPressed, setPressed] = useState(false);
+  useLayoutEffect(() => {
+    const clear = () => {
+      if (log.current !== null) log.current.textContent = "";
+    };
+    window.addEventListener("pointerdown", clear, true);
+    return () => window.removeEventListener("pointerdown", clear, true);
+  }, []);
+  const add = (name: string) => {
+    if (log.current !== null) log.current.textContent += `${name} `;
+  };
+  const press = (event: { type: string }) => {
+    add(event.type);
+    setPressed(true);
+  };
+  const addFocus = (event: FocusEvent<HTMLElement>) => {
+    if (event.target === event.currentTarget) add("focus-section");
+  };
+  return { log, isPressed, add, press, addFocus };
 };
 
 export function Removed() {
-  const log = useLog();
+  const pressing = useLog();
   return (
-    <section tabIndex={-1} onFocus={log.addFocus}>
-      {log.text === "" ? <button onMouseDown={() => log.add("mousedown")} /> : null}
-      <i>{log.text}</i>
+    <section tabIndex={-1} onFocus={pressing.addFocus}>
+      {pressing.isPressed ? null : <button onMouseDown={pressing.press} />}
+      <i ref={pressing.log} />
     </section>
   );
 }
 
 export function Disabled() {
-  const log = useLog();
+  const pressing = useLog();
   return (
-    <section tabIndex={-1} onFocus={log.addFocus}>
+    <section tabIndex={-1} onFocus={pressing.addFocus}>
       <button
-        disabled={log.text !== ""}
-        onPointerDown={() => log.add("pointerdown")}
-        onMouseDown={() => log.add("mousedown")}
+        disabled={pressing.isPressed}
+        onPointerDown={pressing.press}
+        onMouseDown={(event) => pressing.add(event.type)}
       />
-      <i>{log.text}</i>
+      <i ref={pressing.log} />
     </section>
   );
 }
+
+export const logsAsInChrome = () =>
+  ["", "focus-section ", "pointerdown focus-section "].includes(
+    document.querySelector("i")?.textContent ?? "",
+  );
