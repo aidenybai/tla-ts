@@ -1318,6 +1318,8 @@ export interface Search {
   isViewTraced: boolean;
   isViewRepeated: boolean;
   isImpure: () => boolean;
+  /** Whether evaluating an invariant or an action property does more than give its value. */
+  isCheckImpure: () => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
         init: Expression;
@@ -2219,6 +2221,11 @@ export const createSearch = (
     return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
+  const hasImpureConstant = () =>
+    [...environment.facts.ids.keys()].some(
+      (definition) =>
+        hasStartupValue(definition, environment) && isImpureDefinition(definition, environment),
+    );
   const isStartupValueReplayed = hasReplayedStartupValue(environment);
   return {
     properties,
@@ -2289,11 +2296,7 @@ export const createSearch = (
       return scopeExpressions === undefined ||
         checkScopes.some((expressions) => expressions === undefined)
         ? isImpure(environment)
-        : [...environment.facts.ids.keys()].some(
-            (definition) =>
-              hasStartupValue(definition, environment) &&
-              isImpureDefinition(definition, environment),
-          ) ||
+        : hasImpureConstant() ||
             isExpressionImpure(
               [
                 ...(spec.init ? [spec.init] : []),
@@ -2313,6 +2316,20 @@ export const createSearch = (
               "any",
             );
     },
+    isCheckImpure: () =>
+      hasImpureConstant() ||
+      isExpressionImpure(
+        [
+          ...invariants.map((invariant) => invariant.expression),
+          ...properties.actionProperties.flatMap((property) => [
+            property.action,
+            property.subscript,
+            ...(getScopeExpressions(property.scope) ?? []),
+          ]),
+        ],
+        environment,
+        "any",
+      ),
     getTypedChecks: (liveness) => {
       const isInterpreted =
         coverage !== undefined ||

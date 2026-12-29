@@ -752,7 +752,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     isSummarized: true,
   });
   const typedChecks =
-    options.compileStepChecks === undefined || search.isImpure()
+    options.compileStepChecks === undefined || search.isCheckImpure()
       ? undefined
       : search.getTypedChecks([]);
   const shownNames = [

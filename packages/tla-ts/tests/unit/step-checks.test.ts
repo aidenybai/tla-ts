@@ -16,8 +16,8 @@ const run = async (body: string) => {
       source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, FiniteSets, TLC\nVARIABLES n, s\n${HEAVY}${body}\n====`,
       config: CONFIG,
       seed: 3n,
-      traceDepth: 60,
-      traceCount: 20n,
+      traceDepth: 150,
+      traceCount: 2n,
       aril: 0n,
       isGenerating: false,
       scheduler: "random",
@@ -45,7 +45,7 @@ const run = async (body: string) => {
   return { counts, expected: getOutput(false), actual: getOutput(true) };
 };
 
-const CHECKED = "[][Differs(5, n + 100)]_<<n, s>>";
+const CHECKED = "[][Differs(7, n + 100)]_<<n, s>>";
 
 it("compiles the checks of a long simulation, with a recursive operator over primed variables", async () => {
   const result = await run(
@@ -59,7 +59,7 @@ it("compiles the checks of a long simulation, with a recursive operator over pri
 
 it("reports a violation that the compiled checks find as the interpreter does", async () => {
   const result = await run(
-    `Init == n = 0 /\\ s = {}\nNext == \\E d \\in 1..2 : n' = n + d /\\ s' = {n % 3}\nProp == ${CHECKED}\nInv == n < 85`,
+    `Init == n = 0 /\\ s = {}\nNext == \\E d \\in 1..2 : n' = n + d /\\ s' = {n % 3}\nProp == ${CHECKED}\nInv == n < 180`,
   );
   expect(result.expected.status).not.toBe(0);
   expect(result.actual).toEqual(result.expected);
@@ -68,7 +68,7 @@ it("reports a violation that the compiled checks find as the interpreter does", 
 
 it("leaves an error to the interpreter", async () => {
   const result = await run(
-    `Init == n = 0 /\\ s = {}\nNext == \\E d \\in 1..2 : n' = n + d /\\ s' = {n % 3}\nProp == ${CHECKED}\nInv == n < 85 \\/ <<1, 2>>[n] = 1`,
+    `Init == n = 0 /\\ s = {}\nNext == \\E d \\in 1..2 : n' = n + d /\\ s' = {n % 3}\nProp == ${CHECKED}\nInv == n < 180 \\/ <<1, 2>>[n] = 1`,
   );
   expect(result.expected.status).not.toBe(0);
   expect(result.actual).toEqual(result.expected);
@@ -77,7 +77,7 @@ it("leaves an error to the interpreter", async () => {
 
 it("evaluates a step whose set prints in the order it is written, which TLC's evaluation would sort", async () => {
   const result = await run(
-    `Init == n = 0 /\\ s = {}\nNext == n' = n + 1 /\\ s' = {n + 1, n}\nProp == ${CHECKED} /\\ [][s' = {n, n + 1}]_n\nInv == n < 58`,
+    `Init == n = 0 /\\ s = {}\nNext == n' = n + 1 /\\ s' = {n + 1, n}\nProp == ${CHECKED} /\\ [][s' = {n, n + 1}]_n\nInv == n < 140`,
   );
   expect(result.expected.status).not.toBe(0);
   expect(result.actual).toEqual(result.expected);
@@ -95,4 +95,23 @@ it.each([
   );
   expect(result.actual).toEqual(result.expected);
   expect(result.counts.compiled).toBe(0);
+});
+
+it("compiles the checks of a specification whose constraint reads the level", async () => {
+  const result = await run(
+    `Init == n = 0 /\\ s = {}\nNext == TLCGet("level") < 140 /\\ n' = (n + 1) % 50 /\\ s' = s\nProp == ${CHECKED}\nInv == n < 50`,
+  );
+  expect(result.actual).toEqual(result.expected);
+  expect(result.counts.held).toBeGreaterThan(0);
+});
+
+it.each([
+  ["prints", "PrintT(n)"],
+  ["sets a register", "TLCSet(1, n)"],
+  ["draws a random element", "RandomElement({n, n + 1}) >= 0"],
+])("gives the same behaviors where the step %s", async (_name, effect) => {
+  const result = await run(
+    `Init == n = 0 /\\ s = {}\nNext == ${effect} /\\ \\E d \\in 1..2 : n' = (n + d) % 50 /\\ s' = s\nProp == ${CHECKED}\nInv == n < 50`,
+  );
+  expect(result.actual).toEqual(result.expected);
 });
