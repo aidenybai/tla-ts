@@ -196,10 +196,12 @@ export const createSnapshots = (heap: Heap) => {
     if (depth > MOST_NESTED) throw heap.refuse("a value of the state that nests so deep");
     if (value.getClosure !== undefined) {
       const closure = copyClosure(value, value.getClosure(), depth, copies);
+      closure.target.isCopy = true;
       const contents = copyContents(value, closure.target, depth, copies);
       return { text: `${closure.text}${contents}`, value: closure.target };
     }
     const target = heap.createObject(value.className, value.prototype);
+    target.isCopy = true;
     copies.set(value, { index: copies.size, copy: target });
     return { text: copyContents(value, target, depth, copies), value: target };
   };
@@ -246,7 +248,7 @@ export const createSnapshots = (heap: Heap) => {
   return {
     copyValue: (stored: Stored) => copy(stored, 0, new Map()),
     copyContents: (object: JsObject, target: JsObject) =>
-      copyContents(object, target, 0, new Map()),
+      copyContents(object, target, 0, new Map([[object, { index: 0, copy: target }]])),
     listObjects: (stored: Stored) => list(stored).reached,
     listContents: (object: JsObject) => listWithin(object).reached,
     listNamed: (stored: Stored) => list(stored).named,
