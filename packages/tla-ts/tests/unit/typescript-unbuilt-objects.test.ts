@@ -55,11 +55,16 @@ export const read = <Kind extends "a" | "b">(box: Box<Kind>): number => box.kind
 });
 
 it("counts no function that it calls only on the program's own literal calls", () => {
-  expect(
-    getLines(
-      `${BOXES}${FROM_ANY}export const inspect = (box: Box, value: any): string => box.kind + value;\n`,
-    ),
-  ).toEqual([expect.stringMatching(/^tla-ts may miss what 1 function does /)]);
+  const notes = frameModel(
+    `${BOXES}${FROM_ANY}export const inspect = (value: any, box?: Box): string => String(value) + box?.kind;
+export const start = (): string => inspect(1);
+`,
+    "/project/box.ts",
+  ).notes;
+  expect(notes).toContainEqual(
+    expect.stringMatching(/^tla-ts calls inspect only on the program's own literal calls, .*: /),
+  );
+  expect(notes).toContainEqual(expect.stringMatching(/^tla-ts may miss what 1 function does /));
 });
 
 it("doesn't name a constructor that it calls without an optional parameter", () => {
