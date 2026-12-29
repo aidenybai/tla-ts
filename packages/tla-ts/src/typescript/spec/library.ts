@@ -342,7 +342,7 @@ export const createLibrary = (files: JsTlaFiles): Library => {
 };
 
 /** The operator of a traced React model that says which package tested where a click happened, as "vaul tests clientX". */
-export const PLACE_TEST = "PlaceTest";
+export const PLACE_TEST = "TlaTsPlaceTest";
 
 export const foldNames = (text: string) =>
   text.replace(/\b(N|SV)\("((?:[^"\\]|\\.)*)"\)/g, (_value, operator: string, literal: string) => {

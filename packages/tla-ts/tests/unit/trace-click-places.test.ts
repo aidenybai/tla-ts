@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { check, compile } from "../../src/index";
 import { runMenu } from "./react-packages";
 
 const MENU = `import { getState } from "click-position";
@@ -103,5 +104,29 @@ describe("a trace with a click whose place a package tests", () => {
         [{ dom: getPage(text, 0) }],
       ),
     ).toEqual({ exitCode, stop: undefined });
+  });
+});
+
+describe("a step with a name that a trace of a component uses", () => {
+  const compileStep = (name: string) =>
+    compile({
+      source: `let count = 0;\nexport const ${name} = () => { count = (count + 1) % 3; };\nexport const staysSmall = (): boolean => count < 2;\n`,
+      fileName: "count.tla.ts",
+    });
+
+  it.each(["PlaceTest", "PlaceTestOf", "TlaTsPlaceTest"])(
+    "keeps the name %s in a check without a trace",
+    async (name) => {
+      const result = await check(await compileStep(name));
+      expect(result.violation?.trace[1].label).toMatch(new RegExp(`^${name} line `));
+    },
+  );
+
+  it.each(["PlaceTest", "PlaceTestOf"])("is found where a trace names it %s", async (name) => {
+    const result = await check({
+      ...(await compileStep(name)),
+      trace: [{ count: 0 }, { action: name, state: { count: 1 } }],
+    });
+    expect(result.status).toBe("success");
   });
 });

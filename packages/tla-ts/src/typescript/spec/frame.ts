@@ -786,7 +786,7 @@ const INSTANTIATED_LISTS = 10_000;
 const MOST_DOMAIN_CHARACTERS = 1_000_000;
 
 const GUARDED = "GuardedSet";
-const MODEL_NAMES = new Set(["heap", "model", GUARDED, "PlaceTestOf", PLACE_TEST]);
+const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
 
 const getRoot = (node: ts.Expression): ts.Expression =>
   isPropertyAccessExpression(node) ||
@@ -1125,7 +1125,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   });
   const sourceFile = program.sourceFile;
   const checker = program.checker;
-  const names = createNames(new Set([...MODEL_NAMES, ...(options.reserved ?? [])]));
+  const names = createNames(
+    new Set([
+      ...MODEL_NAMES,
+      ...(options.isTraced === true ? [PLACE_TEST] : []),
+      ...(options.reserved ?? []),
+    ]),
+  );
   const fieldNames = createNames(new Set());
   const getSymbol = createSymbolReader(checker);
   const isAwaited = (node: ts.SignatureDeclaration) =>

@@ -3884,16 +3884,19 @@ const planModel = (
       (operatorName) =>
         `${operatorName}(m) ==\n  LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>))\n      events == Range(Shown(r.s, Val(r), 0))\n  IN IF \\E x \\in events : x[1] = "stop" THEN Assert(FALSE, "tla-ts can't choose the values a user enters in an input of type " \\o (CHOOSE x \\in events : x[1] = "stop")[3])\n     ELSE events`,
     );
-    if (options.isTraced === true) {
-      steps.push(
-        `PlaceTestOf(s) == LET r == Completed(ModelCall(s, ${getUnitsOf(DRIVER.view)}, <<>>)) IN Shown(r.s, Val(r), 0)[3]`,
-        `${PLACE_TEST} == PlaceTestOf(${variable})`,
-      );
-    }
+    const placeTest =
+      options.isTraced === true
+        ? define(
+            "PlaceTest",
+            (name) =>
+              `${name}(s) == LET r == Completed(ModelCall(s, ${getUnitsOf(DRIVER.view)}, <<>>)) IN Shown(r.s, Val(r), 0)[3]`,
+          )
+        : undefined;
+    if (placeTest !== undefined) steps.push(`${PLACE_TEST} == ${placeTest}(${variable})`);
     const fire = define(
       "Fire",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnitsOf(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  ${options.isTraced === true ? `IF PlaceTestOf(r.s) # "" THEN {StepEnd(r.s)} ELSE ` : ""}IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r)) ELSE\n  LET c == Completed(ModelCall(r.s, ${getUnitsOf(DRIVER.navigation)}, <<>>))\n      n == Shown(c.s, Val(c), 0)\n  IN IF n = <<>> THEN IF r.s.written THEN {StepEnd(r.s)} ELSE {}\n     ELSE IF n[1] = "unknown" THEN Assert(FALSE, "tla-ts can't tell whether a click on a link to " \\o n[2] \\o " unloads the page")\n     ELSE {StepEnd(r.s)}`,
+        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnitsOf(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  ${placeTest === undefined ? "" : `IF ${placeTest}(r.s) # "" THEN {StepEnd(r.s)} ELSE `}IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r)) ELSE\n  LET c == Completed(ModelCall(r.s, ${getUnitsOf(DRIVER.navigation)}, <<>>))\n      n == Shown(c.s, Val(c), 0)\n  IN IF n = <<>> THEN IF r.s.written THEN {StepEnd(r.s)} ELSE {}\n     ELSE IF n[1] = "unknown" THEN Assert(FALSE, "tla-ts can't tell whether a click on a link to " \\o n[2] \\o " unloads the page")\n     ELSE {StepEnd(r.s)}`,
     );
     steps.push(
       `${unnavigated} == LET c == Completed(ModelCall(${variable}, ${getUnitsOf(DRIVER.navigation)}, <<>>)) IN Shown(c.s, Val(c), 0) = <<>>`,
