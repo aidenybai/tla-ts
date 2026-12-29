@@ -337,6 +337,10 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
   it.each([
     ["Object.defineProperty", 'Object.defineProperty(Object.prototype, "self", GETTER);'],
     [
+      "a function that a caller runs",
+      'export const install = () => { Object.defineProperty(Object.prototype, "self", GETTER); };',
+    ],
+    [
       "a renamed Reflect",
       'const { tool = Reflect }: any = {};\ntool.defineProperty(tool.getPrototypeOf({}), "self", GETTER);',
     ],
@@ -362,6 +366,19 @@ export const add = () => { if (count < 1) count += 1; };
 TLA.invariant(() => count <= 1);`);
     expect(result.status).toBe(0);
   });
+
+  it.each(["{ max: 1 }", "Object.freeze({ max: 1 })"])(
+    "doesn't advise to freeze a constant %s that would still be refused",
+    async (value) => {
+      const result = await prove(`const limits = ${value};
+let count = 0;
+export const add = () => { if (count < 1) count += 1; };
+export const load = async (send: (given: object) => void) => { send(limits); };
+export const isPositive = TLA.forall((step: 0 | 1) => count + limits.max + step >= 0);`);
+      expect(result.status).toBe(255);
+      expect(result.output).not.toContain("Object.freeze");
+    },
+  );
 
   it("shows how to freeze an exported constant that a line of its own freezes", async () => {
     const result = await prove(`export const LIMIT = { max: 1 };

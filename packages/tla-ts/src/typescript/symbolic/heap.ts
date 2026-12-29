@@ -374,10 +374,10 @@ export const createHeap = (
         heap.node,
       );
     }
+    if (object === objectPrototype && builtinCount > 0) prototypeWrite ??= heap.node;
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
       throw refuse("a write into one of JavaScript's own objects");
     recordObject(object);
-    if (object === objectPrototype && builtinCount > 0) prototypeWrite ??= heap.node;
     if (!isOld(object)) return;
     written.add(object);
     if (!objects.has(object)) objects.set(object, copyState(object));
