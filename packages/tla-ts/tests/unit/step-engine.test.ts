@@ -5686,6 +5686,15 @@ export const add = (first: Box, second: Box) => first.value + second.value;
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(""), "off")));
   });
 
+  it("constructs an exported class's instances without falling back", async () => {
+    const native = await checkModel(getSource("export "), "default");
+    const tla = await checkModel(getSource("export "), "off");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(tla));
+    expect(native.rankedCount).toBe(tla.rankedCount);
+  });
+
   it("leaves JS.tla the state it started from where a conversion falls back partway", async () => {
     const source = getSource("export ").replace(
       "this.value = value;",
