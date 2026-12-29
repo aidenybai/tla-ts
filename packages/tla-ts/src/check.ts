@@ -202,7 +202,6 @@ import {
   forgetConversions,
   getLazySets,
   getRankedCount,
-  getValueHash,
   isEqualLikeTlc,
   isSameValue,
   KeptValues,
@@ -981,6 +980,9 @@ const searchStates = (
   const covered = coverage && addActionCoverage(coverage, environment, getDescription());
   const coverageInits = covered?.inits ?? [];
   const coverageActions = covered?.actions ?? [];
+  // TLC's Tool#getState finds the search's incomplete successor with TLCStateMut#equals, which normalizes the sets it compares.
+  const isSameIncomplete = (incomplete: State, next: State) =>
+    isEqualState(incomplete, next, search.getTlcOrder());
   const findCoveredIncompleteSuccessor = (
     action: CoveredAction,
     state: Value[],
@@ -999,8 +1001,7 @@ const searchStates = (
       },
     );
     if (coverage) coverage.primary[action.node] += generated.length;
-    // TLC's Tool#getState finds the search's incomplete successor with TLCStateMut#equals, which normalizes the sets it compares.
-    return generated.find((next) => isEqualState(incomplete, next, search.getTlcOrder()));
+    return generated.find((next) => isSameIncomplete(incomplete, next));
   };
   const findCoveredSuccessor = (
     activeCoverage: Coverage,
@@ -1548,6 +1549,10 @@ const searchStates = (
     liveSuccessors: LiveSuccessor[],
   ) => {
     runtime.generatedStates++;
+    const stateTrace = traces.getStateTrace(index, {
+      incomplete: error.state,
+      isPrintedOnly: true,
+    });
     const found = captureOutput(() => {
       try {
         return {
@@ -1555,9 +1560,15 @@ const searchStates = (
             ? findIncompleteStep(coverageActions, (item) =>
                 findCoveredIncompleteSuccessor(item, states[index], error.state),
               )
-            : findIncompleteStep(nextActions, (item) =>
-                findIncompleteSuccessor(item.expression, states[index], environment, item.scope),
-              ),
+            : findIncompleteStep(nextActions, (item) => {
+                const next = findIncompleteSuccessor(
+                  item.expression,
+                  states[index],
+                  environment,
+                  item.scope,
+                );
+                return next && isSameIncomplete(error.state, next) ? next : undefined;
+              }),
           failed: undefined,
         };
       } catch (innerError) {
@@ -1576,16 +1587,10 @@ const searchStates = (
     );
     const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
     const added = live.result;
-    const stateTrace = traces.getStateTrace(index, {
-      incomplete: error.state,
-      isPrintedOnly: true,
-    });
     const trace = stateTrace.trace;
     const traceFailure =
       stateTrace.traceFailure ??
       (found.result.failed && getTraceFailure(found.result.failed, found.lines));
-    // Deviation from TLC: printTrace throws an NPE for a successor with a function of Nat.
-    for (const value of successor ?? []) if (value !== undefined) getValueHash(value);
     const checked = checkFailedTrace(
       withTrailingOutput(
         {
@@ -1595,6 +1600,7 @@ const searchStates = (
                 ...trace,
                 traces.getIncompleteStep(
                   successor ?? error.state,
+                  error.state,
                   getPath(index),
                   {
                     action: actionName,
