@@ -393,6 +393,15 @@ export class TlaCounterProofError extends TlaError {
   }
 }
 
+export class TlaHiddenDeadlockError extends TlaEvaluationError {
+  constructor() {
+    super(
+      "tla-ts can't rule out a deadlock in a state that stores a time: a step from it may need only some of the times that the host's clock can give",
+    );
+    this.name = "TlaHiddenDeadlockError";
+  }
+}
+
 export class TlaNativeDifferenceError extends TlaError {
   constructor(message: string) {
     super(message);

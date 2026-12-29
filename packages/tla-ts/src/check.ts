@@ -1,6 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
-import { createClockCover, hasNewTime, hideClockBounds } from "./clock-cover";
+import { createClockCover, hasNewTime, hasStoredTime, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -18,6 +18,7 @@ import {
   TlaCounterProofError,
   TlaError,
   TlaEvaluationError,
+  TlaHiddenDeadlockError,
   TlaHeadedError,
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
@@ -1489,6 +1490,13 @@ const searchStates = (
       );
     });
   };
+  let isDeadlockHidden = false;
+  const noteStoredTime = (state: Value[]) => {
+    isDeadlockHidden ||=
+      config.checkDeadlock && options.natives !== undefined && hasStoredTime(state);
+  };
+  const reportHiddenDeadlock = () =>
+    isDeadlockHidden ? createFailureResult(new TlaHiddenDeadlockError(), { trace: [] }) : undefined;
   const checkFailedTrace = (behavior: Behavior, counterExample?: CounterExampleOptions) => {
     if (!counterExample) return { behavior, postcondition: undefined };
     const checked = checkTracePostconditions(
@@ -2932,6 +2940,7 @@ const searchStates = (
       };
     }
     if (result) return result;
+    noteStoredTime(state);
     if (successorCount === 0 && config.checkDeadlock) {
       const deadlock = reportViolation("deadlock", {
         name: "deadlock",
@@ -3280,7 +3289,10 @@ const searchStates = (
           state,
           level: depths[first + offset],
         })),
-        expand,
+        expand: (unknownStates, levels, position, isSeen, onSuccessor) => {
+          noteStoredTime(unknownStates[position]);
+          return expand(unknownStates, levels, position, isSeen, onSuccessor);
+        },
         isViolated: (state) =>
           invariants.some(
             (invariant) =>
@@ -3508,7 +3520,7 @@ const searchStates = (
               name: getCounterName(getHeap(found.before), getHeap(found.after)),
               isCountingUp: counter.step > 0,
             });
-            return createResult("success");
+            return reportHiddenDeadlock() ?? createResult("success");
           }
           tries.failed.push(counter);
           if (tries.failed.length === MOST_TRIED_COUNTERS) {
@@ -3578,6 +3590,8 @@ const searchStates = (
   if (finalLiveness) options.onProgress?.({ kind: "liveness-finished" });
   return (
     checkFinalPostconditions(outDegrees) ??
-    (continuedStatus ? withOutDegrees(createResult(continuedStatus)) : createSuccess())
+    (continuedStatus
+      ? withOutDegrees(createResult(continuedStatus))
+      : (reportHiddenDeadlock() ?? createSuccess()))
   );
 };
