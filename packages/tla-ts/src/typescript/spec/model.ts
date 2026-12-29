@@ -1556,8 +1556,12 @@ const planModel = (
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
   for (const [name, step] of today.testedSteps) {
-    const found = exported.get(step.action);
-    if (found !== undefined) exported.set(name, found);
+    const action = exported.get(step.action);
+    const checked = exported.get(name);
+    if (action === undefined || checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${step.action}`);
+    }
+    exported.set(name, { ...action, tags: checked.tags, documented: checked.documented });
   }
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
@@ -2267,10 +2271,15 @@ const planModel = (
       return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
     }
     const reads = expressions
-      .map(
-        (expression, index) =>
-          `() => ${getStrippedText(expression)}${collections[index].kind === "map" ? ".keys()" : ""}`,
-      )
+      .flatMap((expression, index) => {
+        const read = getStrippedText(expression);
+        const collection = collections[index];
+        if (collection.kind === "weak") {
+          return collection.keys.map((key) => `() => [${key}].filter((held) => ${read}.has(held))`);
+        }
+        if (collection.kind === "object") return `() => [${read}].filter((held) => held != null)`;
+        return `() => ${read}${collection.kind === "map" ? ".keys()" : ""}`;
+      })
       .join(", ");
     appended.push(
       `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
@@ -2985,8 +2994,10 @@ const planModel = (
     const names = bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
     const innerConverters = today.callSites.has(name)
       ? []
-      : bounds.map((bound, index) =>
-          isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name,
+      : bounds.map(
+          (bound, index) =>
+            guardChoices.get(name)?.get(index)?.name ??
+            (isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name),
         );
     for (let index = 0; index < innerConverters.length; index++) {
       const converter = innerConverters[index];
@@ -3256,8 +3267,13 @@ const planModel = (
     defined.add(name);
     const definition = definitions.get(name);
     const body = definition?.kind === "Operator" ? definition.body : undefined;
-    const bounds = getBounds(name, body);
-    const names = boundNames(bounds);
+    const declared = getBounds(name, body);
+    const names = boundNames(declared);
+    const bounds = declared.map((bound, index) =>
+      isStateful(bound.set)
+        ? { ...bound, set: getGuardDomain({ name, args: names }, names[index]) }
+        : bound,
+    );
     const isSettled = today.unsettled.has(name);
     const isAwaited = today.awaited.has(name);
     const kind = isFree(name)
@@ -3620,9 +3636,14 @@ const planModel = (
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
-      const substitutions = refinement.variables.map((v) => `${v} <- ${stateOp}.${v}`).join(", ");
+      const graphOp = getFreeName(`RefinementGraph${refinement.index + 1}`);
+      const substitutions = [
+        ...refinement.variables.map((field) => `${field} <- ${stateOp}.${field}`),
+        ...(refinement.graph === undefined ? [] : [`${refinement.graph.constant} <- ${graphOp}`]),
+      ].join(", ");
       const abstractVars = `<<${refinement.variables.map((v) => `${stateOp}.${v}`).join(", ")}>>`;
       steps.push(
+        ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph.definition}`]),
         `${stateOp} == ApplyTo(${mapOp}, ${variable})`,
         `${instanceOp} == INSTANCE ${refinement.moduleName} WITH ${substitutions}`,
         refinement.spec !== undefined
