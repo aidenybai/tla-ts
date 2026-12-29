@@ -824,13 +824,15 @@ const ELEMENT_TAGS = [
   "HTMLDialogElement dialog",
   "HTMLDirectoryElement dir",
   "HTMLDivElement div",
-  "HTMLElement abbr acronym address article aside b basefont bdi bdo big center cite code dd dfn dt em figcaption figure footer header hgroup i kbd main mark menuitem nav nobr noembed noframes noscript plaintext rb rp rt rtc ruby s samp search section small strike strong sub summary sup tt u var wbr",
+  "HTMLElement abbr acronym address article aside b basefont bdi bdo big center cite code dd dfn dt em figcaption figure footer header hgroup i kbd layer main mark nav nobr noembed noframes noscript plaintext rb rp rt rtc ruby s samp search section small strike strong sub summary sup tt u var wbr",
   "HTMLEmbedElement embed",
+  "HTMLFencedFrameElement fencedframe",
   "HTMLFieldSetElement fieldset",
   "HTMLFontElement font",
   "HTMLFormElement form",
   "HTMLFrameElement frame",
   "HTMLFrameSetElement frameset",
+  "HTMLGeolocationElement geolocation",
   "HTMLHRElement hr",
   "HTMLHeadElement head",
   "HTMLHeadingElement h1 h2 h3 h4 h5 h6",
@@ -861,6 +863,7 @@ const ELEMENT_TAGS = [
   "HTMLQuoteElement blockquote q",
   "HTMLScriptElement script",
   "HTMLSelectElement select",
+  "HTMLSelectedContentElement selectedcontent",
   "HTMLSlotElement slot",
   "HTMLSourceElement source",
   "HTMLSpanElement span",
@@ -878,6 +881,7 @@ const ELEMENT_TAGS = [
   "HTMLTrackElement track",
   "HTMLUListElement ul",
   "HTMLVideoElement video",
+  "HTMLUnknownElement annotation-xml color-profile font-face font-face-format font-face-name font-face-src font-face-uri missing-glyph",
 ];
 
 export const DOM_MODEL = `const setOwn = (object, fields) => {
