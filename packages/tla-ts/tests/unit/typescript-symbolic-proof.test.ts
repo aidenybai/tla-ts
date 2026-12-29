@@ -1061,6 +1061,32 @@ const checkModule = (module: string) =>
     config: "INIT Init\nNEXT Next\nINVARIANT Inv\n",
   });
 
+const KEY_READS = [
+  "export const read = (key: Key) => { if (notes.get(key) === 2) isFine = false; };",
+  "export const read = () => { if (notes.get(root) === 2) isFine = false; };",
+];
+
+const KEY_HOLDERS: [string, string, string][] = [
+  ["another entry", "notes.set(root, key);", "notes.get(notes.get(root))"],
+  ["a closure", "notes.set(root, () => notes.get(key));", "notes.get(root)()"],
+  [
+    "a getter",
+    "notes.set(root, { get size() { return notes.get(key); } });",
+    "notes.get(root).size",
+  ],
+  [
+    "a prototype",
+    "notes.set(root, Object.create(key));",
+    "notes.get(Object.getPrototypeOf(notes.get(root)))",
+  ],
+  ["a Map", "notes.set(root, new Map([[1, [key]]]));", "notes.get(notes.get(root).get(1)[0])"],
+  [
+    "an entry of a WeakMap in the state",
+    "notes.set(root, [new WeakMap([[key, next]]), key]);",
+    "notes.get(root)[0].get(notes.get(root)[1])",
+  ],
+];
+
 const HELD: [string, string][] = [
   [
     "a function's this",
@@ -1112,6 +1138,310 @@ export const isUnread = () => read() === 0;
     },
   );
 
+  it.each([
+    [
+      "a Map's key",
+      "const table = new Map<Key, number>();",
+      "table.clear(); table.set(key, 2);",
+      "table.get(key) === 2",
+    ],
+    [
+      "a Set's member",
+      "const table = new Set<Key>();",
+      "table.clear(); table.add(key);",
+      "table.has(key)",
+    ],
+    ["an array's element", "let held: Key[] = [];", "held = [key];", "held.includes(key)"],
+    ["an element read by its index", "let held: Key[] = [];", "held = [key];", "held[0] === key"],
+  ])(
+    "refuses to tell a parameter from %s that an earlier step made",
+    (_name, state, save, test) => {
+      for (const type of ["number", '1 | "a"']) {
+        expect(() =>
+          compileProgram(`interface Key { id: ${type} }
+${state}
+let isFound = false;
+export const make = (): Key => {
+  const key: Key = { id: 1 };
+  ${save}
+  return key;
+};
+export const find = (key: Key) => {
+  if (${test}) isFound = true;
+};
+export const isUnfound = () => !isFound;
+`),
+        ).toThrow("a comparison by identity of an object that the state holds");
+      }
+    },
+  );
+
+  it("tells an object that a step makes from one that an earlier step made", async () => {
+    const result = await checkModule(
+      compileProgram(`let held = [{ id: 0 }];
+let isFound = false;
+export const renew = () => {
+  const made = { id: 0 };
+  isFound = held.includes(made) || held[0] === made;
+  held = [made];
+};
+export const isUnfound = () => !isFound;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it.each(KEY_HOLDERS)("keeps a WeakMap's entry whose key %s holds", async (_name, hold, read) => {
+    const module = compileProgram(`const notes = new WeakMap<object, any>();
+const root = {};
+const save = (next: number) => {
+  const key = {};
+  notes.set(key, next);
+  ${hold}
+};
+export const step = (next: 0 | 1 | 2) => {
+  if (!notes.has(root)) save(next);
+};
+export const isSmall = () => !notes.has(root) || ${read} !== 2;
+`);
+    const result = await check({
+      source: `${module.slice(0, module.indexOf("THEOREM Invariance")).replace(", TLAPS", "")}====\n`,
+      config: "INIT Init\nNEXT Next\nINVARIANT isSmall\nCHECK_DEADLOCK FALSE\n",
+    });
+    expect(result.failure).toBeUndefined();
+    expect(result.violation?.name).toBe("isSmall");
+  });
+
+  it.each(KEY_HOLDERS)(
+    "refuses a program that keeps replacing a WeakMap's key that an earlier step made and %s holds",
+    (_name, hold, read) => {
+      expect(() =>
+        compileProgram(`const notes = new WeakMap<object, any>();
+const root = {};
+const save = (next: number) => {
+  const key = {};
+  notes.set(key, next);
+  ${hold}
+};
+const isFilled = (() => {
+  save(0);
+  return true;
+})();
+export const step = (next: 0 | 1 | 2) => {
+  save(next);
+};
+export const isSmall = () => isFilled && ${read} !== 2;
+`),
+      ).toThrow("tla-ts can't prove a place of the state that takes more than 200 values");
+    },
+  );
+
+  it("drops a WeakMap's entry whose key a step made and nothing holds", async () => {
+    const result = await checkModule(
+      compileProgram(`const notes = new WeakMap<object, number>();
+let count = 0;
+export const setCount = (next: 0 | 1 | 2) => {
+  const key = {};
+  notes.set(key, next);
+  count = notes.get(key) ?? 9;
+};
+export const isCountInRange = () => count <= 2;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it.each([
+    [
+      "returns",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return key; };",
+    ],
+    [
+      "returns in an array",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return [{ key }]; };",
+    ],
+    [
+      "returns in a closure",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return () => key; };",
+    ],
+    [
+      "returns as a prototype",
+      "export const make = (): object => { const key = { id: 1 }; notes.set(key, 2); return Object.create(key); };",
+    ],
+    [
+      "returns through a getter",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return { get key() { return key; } }; };",
+    ],
+    [
+      "returns in a private field",
+      `class Box {
+  #key: Key;
+  constructor(key: Key) { this.#key = key; }
+  open() { return this.#key; }
+}
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); return new Box(key); };`,
+    ],
+    ["takes as an argument", "export const make = (key: Key) => { notes.set(key, 2); };"],
+    [
+      "takes as an argument of a mixed type",
+      'export const make = (key: { id: 1 | "a" }) => { notes.set(key, 2); };',
+    ],
+    [
+      "passes to a callback",
+      "export const make = (use: (key: Key) => void) => { const key = { id: 1 }; notes.set(key, 2); use(key); };",
+    ],
+    [
+      "resolves a promise with",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return Promise.resolve(key); };",
+    ],
+    [
+      "keeps for a waiting await",
+      `let release = () => {};
+const run = async () => {
+  const key = { id: 1 };
+  notes.set(key, 2);
+  await new Promise<void>((resolve) => { release = resolve; });
+  if (notes.get(key) === 2) isFine = false;
+};
+export const make = () => { void run(); };
+export const finish = () => { release(); };`,
+    ],
+    [
+      "keeps for a timer",
+      `export const make = () => {
+  const key = { id: 1 };
+  notes.set(key, 2);
+  setTimeout(() => { if (notes.get(key) === 2) isFine = false; }, 1);
+};`,
+    ],
+    [
+      "keeps in a WeakRef",
+      `let held: WeakRef<Key> | undefined;
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); held = new WeakRef(key); return key; };
+export const readHeld = () => { const key = held?.deref(); if (key && notes.get(key) === 2) isFine = false; };`,
+    ],
+    [
+      "returned before",
+      `let held: Key = { id: 0 };
+export const make = () => { held = { id: 1 }; return held; };
+export const save = () => { notes.set(held, 2); held = { id: 0 }; };`,
+    ],
+  ])("refuses to drop a WeakMap's entry whose key a step %s", (_name, make) => {
+    for (const read of KEY_READS) {
+      const program = `interface Key { id: number }
+const notes = new WeakMap<Key, any>();
+const root: Key = { id: 0 };
+let isFine = true;
+let count = 0;
+export const flip = () => { count = 1 - count; };
+${make}
+${read}
+export const isAlwaysFine = () => isFine;
+`;
+      const setProgram = program
+        .replace("WeakMap<Key, any>", "WeakSet<Key>")
+        .replace(/notes\.set\((\w+), 2\)/g, "notes.add($1)")
+        .replace(/notes\.get\((\w+)\) === 2/g, "notes.has($1)");
+      expect(() => compileProgram(program)).toThrow("tla-ts can't prove");
+      expect(() => compileProgram(setProgram)).toThrow("tla-ts can't prove");
+    }
+  });
+
+  it.each([
+    [
+      "the receiver",
+      "export class Box { id = 1; save() { notes.set(this, 2); } read() { last = notes.get(this) ?? 0; } }",
+    ],
+    [
+      "a part of the receiver",
+      "export class Box { part = { id: 1 }; save() { notes.set(this.part, 2); } read() { last = notes.get(this.part) ?? 0; } }",
+    ],
+    [
+      "a part that the constructor makes",
+      "export class Box { part; constructor() { this.part = { id: 1 }; notes.set(this.part, 2); } read() { last = notes.get(this.part) ?? 0; } }",
+    ],
+    [
+      "a part that a method replaces",
+      "export class Box { part = { id: 1 }; renew() { const made = { id: 1 }; notes.set(made, 2); this.part = made; } read() { last = notes.get(this.part) ?? 0; } }",
+    ],
+  ])("refuses a class whose method keeps %s as a WeakMap's key", async (_name, box) => {
+    await expect(
+      getProgramProof({
+        source: `import { TLA } from "tla";
+const notes = new WeakMap<object, number>();
+let last = 0;
+${box}
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => last !== 2);
+`,
+        fileName: "spec.ts",
+      }),
+    ).rejects.toThrow("the class Box, whose instances may share an object with a module");
+  });
+
+  it("keeps a WeakMap's entry whose key is the class of a static method", async () => {
+    const proof = await getProgramProof({
+      source: `import { TLA } from "tla";
+const notes = new WeakMap<object, number>();
+let last = 0;
+export class Box {
+  static save() { notes.set(this, 2); }
+  static read() { last = notes.get(this) ?? 0; }
+}
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => last !== 2);
+`,
+      fileName: "spec.ts",
+    });
+    const result = await checkModule(proof.source);
+    expect(result.failure).toBeUndefined();
+    expect(result.violation?.name).toBe("Inv");
+  });
+
+  it.each([
+    ["throws", "throw key;"],
+    ["throws as an error's cause", 'throw new Error("no", { cause: key });'],
+  ])("refuses to drop a WeakMap's entry whose key a step %s", async (_name, exit) => {
+    const compile = (read: string) =>
+      getProgramProof({
+        source: `import { TLA } from "tla";
+interface Key { id: number }
+const notes = new WeakMap<Key, number>();
+const root: Key = { id: 0 };
+let isFine = true;
+let count = 0;
+export const flip = () => { count = 1 - count; };
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); ${exit} };
+${read}
+TLA.invariant(() => isFine);
+`,
+        fileName: "spec.ts",
+      });
+    await expect(compile(KEY_READS[0])).rejects.toThrow(
+      "tla-ts can't prove a comparison by identity",
+    );
+    await expect(compile(KEY_READS[1])).rejects.toThrow(
+      "tla-ts can't prove a place of the state that takes more than 200 values",
+    );
+  });
+
+  it("proves an invariant that reads an object the state holds twice", async () => {
+    const result = await checkModule(
+      compileProgram(`const notes = new Map<string, { next: number }[]>([["root", []]]);
+export const step = (next: 0 | 1) => {
+  const note = { next };
+  notes.set("root", [note, note]);
+};
+export const isSmall = () => notes.get("root")?.[1]?.next !== 2;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(3);
+  });
+
   it("lists a counter with the table it counts, where the proof already joins two places", () => {
     const module = compileProgram(`const cache = new Map<string, number>();
 const order: string[] = [];
@@ -1137,6 +1467,109 @@ export const isCounted = () => cache.size === count && order.length === count;
 export const holds = (): boolean => double.toString() === "(value        )         => value * 2";
 `;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it("writes to the console and runs its tasks as Node does", () => {
+    const source = `${COUNTER}const task = console.createTask("work");
+const doesThrow = (run: () => unknown) => {
+  try {
+    run();
+    return false;
+  } catch (error) {
+    return error instanceof Error && !(error instanceof TypeError);
+  }
+};
+export const holds = (): boolean =>
+  console.error("%s", "shown") === undefined &&
+  Object.keys(task).join() === "run" &&
+  task.run(() => 5) === 5 &&
+  doesThrow(() => console.createTask("")) &&
+  doesThrow(() => Reflect.apply(task.run, task, [1])) &&
+  doesThrow(() => Reflect.apply(task.run, {}, [() => 5]));
+`;
+    expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it.each([
+    [
+      "a sealed object",
+      `const box: { size: number; extra?: number } = Object.seal({ size: 1 });
+const isAdded = Reflect.set(box, "extra", 1);
+const isRemoved = Reflect.deleteProperty(box, "size");
+export const holds = (): boolean =>
+  !isAdded && !isRemoved && Reflect.set(box, "size", 1) && !Object.isExtensible(box);`,
+    ],
+    [
+      "a store of AsyncLocalStorage",
+      `import { AsyncLocalStorage } from "node:async_hooks";
+const storage = new AsyncLocalStorage<number>();
+const read = (extra: number) => (storage.getStore() ?? 0) + extra;
+const fail = () => {
+  throw new Error("failed");
+};
+const runFailure = () => {
+  try {
+    storage.run(3, fail);
+  } catch {
+    return storage.getStore();
+  }
+};
+export const holds = (): boolean =>
+  storage.run(1, () => storage.run(2, read, 5) + read(0)) === 8 &&
+  storage.run(1, function (this: unknown) {
+    return this === null;
+  }) &&
+  runFailure() === undefined &&
+  storage.getStore() === undefined;`,
+    ],
+    [
+      "the graphemes and words of a text",
+      `const segment = (text: string, granularity?: "grapheme" | "word") => [
+  ...new Intl.Segmenter("en", { granularity }).segment(text),
+];
+const words = segment("Hi you", "word");
+export const holds = (): boolean =>
+  segment("e\\u0301a").length === 2 &&
+  segment("").length === 0 &&
+  words.map((part) => part.segment + part.index).join() === "Hi0, 2,you3" &&
+  words.filter((part) => part.isWordLike).length === 2;`,
+    ],
+    [
+      "the keys of JavaScript's own prototypes",
+      `export const holds = (): boolean =>
+  Reflect.ownKeys(Object.prototype).includes("hasOwnProperty") &&
+  Object.getOwnPropertySymbols(Array.prototype).length === 2 &&
+  Object.keys(Object.prototype).length === 0;`,
+    ],
+    [
+      "the message of JSON.parse's error",
+      `const readMessage = (text: string) => {
+  try {
+    JSON.parse(text);
+  } catch (error) {
+    return error instanceof SyntaxError ? error.message : "other";
+  }
+};
+export const holds = (): boolean =>
+  readMessage("") === "Unexpected end of JSON input" &&
+  readMessage("undefined") === '"undefined" is not valid JSON' &&
+  readMessage("[]") === undefined;`,
+    ],
+    [
+      "a property that import.meta doesn't have",
+      `export const holds = (): boolean => Reflect.get(Object, "env") === import.meta.env;`,
+    ],
+    [
+      "whether the host's object has a getter",
+      `export const holds = (): boolean => Object.hasOwn(ArrayBuffer.prototype, "detached");`,
+    ],
+  ])("reads %s as Node does", (_title, source) => {
+    expect(compileProgram(`${COUNTER}${source}\n`)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it("refuses a value of import.meta that depends on the module's place", () => {
+    const source = `${COUNTER}export const holds = (): boolean => import.meta.url !== "";\n`;
+    expect(() => compileProgram(source)).toThrow("tla-ts can't prove import.meta");
   });
 
   it("keeps two objects that a step swaps", async () => {

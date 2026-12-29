@@ -1434,11 +1434,11 @@ describe("reads a view's place in its memory as JS.tla does", () => {
 
   it.each([
     [65536, []],
-    [65537, [["ModuleBuiltin@ESRuntime", 2]]],
+    [65537, [["ProgramCallBuiltin@ProgramCode", 2]]],
   ])("makes unwritten memory of %i bytes with the crossings %j", async (size, crossings) => {
     const source = getUnwritten(size, "seen = bytes.length;");
     const native = await checkModel(source, "default");
-    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual(crossings);
+    expect(getCrossed(native, ["ModuleBuiltin", "ProgramCallBuiltin"])).toEqual(crossings);
     expect(getCounts(native)).toEqual(["success", 2, 3, undefined]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
@@ -4691,6 +4691,67 @@ export const step = (n: 0 | 1 | 2) => {
     const native = await checkModel(getSource(15), "differential");
     expect(native.message).toContain("too much: 16");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(15), "off")));
+  });
+});
+
+describe("reads an error's message natively", () => {
+  const HIDDEN = `const getHidden = () => {
+  try {
+    decodeURIComponent("%");
+  } catch (error) {
+    return error;
+  }
+};
+const hidden = getHidden();
+`;
+  const reads = `const seen = [];
+const own = new Error("own");
+const heir = Object.create(new Error("inherited"));
+class Named extends Error {
+  get message() {
+    seen.push(this === named);
+    return "getter";
+  }
+}
+const named = new Named();
+const trapped = new Proxy(own, {
+  get: (target, key, receiver) => {
+    seen.push(key, receiver === trapped);
+    return Reflect.get(target, key, receiver) + " by proxy";
+  },
+});
+const given = Object.create(hidden, { message: { get: () => "given" } });
+const results = [own.message, heir.message, named.message, trapped.message, new Proxy(heir, {}).message, new Error().message, given.message, Object.create(given).message, seen].join();
+`;
+  const node: unknown = runInNewContext(`${HIDDEN}${reads}results;`);
+  const getSource = (expected: string) =>
+    `${HIDDEN}${reads}if (results !== ${JSON.stringify(expected)}) throw new Error("wrong: " + results);`;
+
+  it("agrees with Node and JS.tla on a getter, an inherited message and a proxy", async () => {
+    expect(node).toBe("own,inherited,getter,own by proxy,inherited,,given,given,true,message,true");
+    const native = await checkTest262Script(getSource(String(node)), "differential");
+    expect(native.message).toBeUndefined();
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkTest262Script(getSource(String(node)), "off")),
+    );
+    const wrong = await checkTest262Script(getSource(""), "differential");
+    expect(wrong.message).toContain("the script threw an exception");
+  });
+
+  it.each([
+    "hidden.message;",
+    "Object.create(hidden).message;",
+    "new Proxy(hidden, {}).message;",
+    "Object.create(new Proxy(hidden, {})).message;",
+  ])("stops at %s, whose message Node writes, as JS.tla does", async (read) => {
+    const native = await checkTest262Script(`${HIDDEN}${read}`, "differential");
+    expect(native.message).toContain(
+      "tla-ts can't read the message that Node writes for an error it throws",
+    );
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkTest262Script(`${HIDDEN}${read}`, "off")),
+    );
   });
 });
 
@@ -8673,5 +8734,34 @@ describe("keeps the parts of its starting states that differ, as Node does", () 
       .reduce((total, count) => total + count, 0);
     const result = await checkModel(`${example.choice}\n${example.source}`, "default");
     expect([result.status, result.distinct], result.message).toEqual(["success", expected]);
+  });
+});
+
+describe("runs Node's own URL classes", () => {
+  const readUrl = (address: string) => {
+    const url = new URL(address);
+    url.searchParams.append("key", "value");
+    return [url.href, new URLSearchParams(url.search).get("a")].join();
+  };
+  const getSource = (expected: string) => `const url = new URL("http://host/path?a=1");
+url.searchParams.append("key", "value");
+const text = [url.href, new URLSearchParams(url.search).get("a")].join();
+if (text !== ${JSON.stringify(expected)}) throw new Error("wrong: " + text);
+let isDone = false;
+export const finish = () => {
+  isDone = true;
+};
+`;
+
+  it("as Node and JS.tla do", async () => {
+    const result = await checkModel(getSource(readUrl("http://host/path?a=1")), "differential");
+    expect(result.message).toBeUndefined();
+    expect(result.distinct).toBe(2);
+  });
+
+  it("rejects another result", async () => {
+    expect((await checkModel(getSource(""), "off")).message).toContain(
+      "wrong: http://host/path?a=1&key=value,1",
+    );
   });
 });

@@ -7,6 +7,7 @@ import {
 } from "./errors";
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, createCanonicalOperators } from "./js-tla-canonical";
+import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { MODULE_LOAD, reportLeftTask, type LeftTask } from "./runtime";
@@ -600,10 +601,14 @@ const createJsTlaProgramOperators = (
       name: "RunProgram",
       arity: 1,
       evaluate: (args, context) => {
-        const result = callReplaced("RunProgram", args, context);
-        if (context !== undefined)
-          reportLeftTask(context.environment.runtime, MODULE_LOAD, undefined);
-        return result;
+        const runtime = context?.environment.runtime;
+        try {
+          const result = callReplaced("RunProgram", args, context);
+          if (runtime !== undefined) reportLeftTask(runtime, MODULE_LOAD, undefined);
+          return result;
+        } finally {
+          if (runtime !== undefined) runtime.leftTask = undefined;
+        }
       },
       evaluateUnary: undefined,
       evaluateBinary: undefined,
@@ -3329,7 +3334,9 @@ export interface Natives {
 
 export const natives: Natives = {
   getOverrides: (name, callReplaced, definitionNames, maxHeapObjects, learner) => {
-    if (name === "ESCanonical") return createCanonicalOperators(callReplaced);
+    if (name === "ESCanonical") {
+      return [...createCanonicalOperators(callReplaced), ...JS_TLA_REFINED_OPERATORS];
+    }
     if (name === "ESNative") {
       return [...createPlainOperators(callReplaced), ...createJsTlaNativeOperators(callReplaced)];
     }

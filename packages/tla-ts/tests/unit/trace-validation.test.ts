@@ -197,7 +197,7 @@ export const remove = (user: string) => { if (!users.has(user)) return; users.de
 
   it("says which variables a model has where a step holds another", async () => {
     await expect(checkLock([{ holder: null, owner: "a" }])).rejects.toThrow(
-      "Its variables are holder, waiting, grants. A TypeScript model has the variables that its own file declares, not those of a file it imports.",
+      'Step 0 of the trace holds "owner", which isn\'t a variable of the spec. Its variables are holder, waiting, grants.',
     );
   });
 
@@ -262,6 +262,244 @@ export const step = () => {
     for (const step of wrong) {
       expect((await check({ ...spec, trace: [step] })).status).toBe("trace-mismatch");
     }
+  });
+});
+
+describe("a value of a TypeScript model and a text that looks like it", () => {
+  const VALUES = `
+let fraction = 1.5; let fractionText = "1.5";
+let large = 5000000000; let largeText = "5000000000";
+let big = 3n; let bigText = "3n";
+let zero = -0; let zeroText = "-0";
+let notNumber = NaN; let notNumberText = "NaN";
+let none = null; let noneText = "null";
+let missing = undefined; let missingText = "undefined";
+let yes = true; let yesText = "true";
+let accent = "é"; let accentText = "'\\\\u00E9'";
+let empty = {}; let emptyText = "{}";
+let object = { a: 1.5, b: "2n" }; let objectText = "{ a: 1.5, b: '2n' }";
+let array = [1, 2]; let arrayText = "[ 1, 2 ]";
+let map = new Map<unknown, unknown>([[1.5, 2n]]); let mapText = "Map(1) { 1.5 => 2n }";
+let set = new Set<unknown>([1.5]); let setText = "Set(1) { 1.5 }";
+let inObject = { value: 1.5, text: "1.5" };
+let inArray = [2n, "2n"];
+let inMap = new Map<unknown, unknown>([["key", 1.5], ["text", "1.5"]]);
+let inKeys = new Map<unknown, unknown>([[1.5, "number"], ["1.5", "string"]]);
+let inSet = new Set<unknown>([NaN, "NaN"]);
+let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+`;
+
+  const RIGHT = {
+    fraction: 1.5,
+    fractionText: "1.5",
+    large: 5000000000,
+    largeText: "5000000000",
+    big: 3n,
+    bigText: "3n",
+    zero: -0,
+    zeroText: "-0",
+    notNumber: NaN,
+    notNumberText: "NaN",
+    none: null,
+    noneText: "null",
+    missing: undefined,
+    missingText: "undefined",
+    yes: true,
+    yesText: "true",
+    accent: "é",
+    accentText: "'\\u00E9'",
+    empty: {},
+    emptyText: "{}",
+    object: { a: 1.5, b: "2n" },
+    objectText: "{ a: 1.5, b: '2n' }",
+    array: [1, 2],
+    arrayText: "[ 1, 2 ]",
+    map: new Map([[1.5, 2n]]),
+    mapText: "Map(1) { 1.5 => 2n }",
+    set: new Set([1.5]),
+    setText: "Set(1) { 1.5 }",
+    inObject: { text: "1.5", value: 1.5 },
+    inArray: [2n, "2n"],
+    inMap: new Map<string, unknown>([
+      ["text", "1.5"],
+      ["key", 1.5],
+    ]),
+    inKeys: new Map<unknown, string>([
+      ["1.5", "string"],
+      [1.5, "number"],
+    ]),
+    inSet: new Set(["NaN", NaN]),
+  };
+
+  const WRONG = {
+    fraction: "1.5",
+    fractionText: 1.5,
+    large: "5000000000",
+    largeText: 5000000000,
+    big: "3n",
+    bigText: 3n,
+    zero: "-0",
+    zeroText: -0,
+    notNumber: "NaN",
+    notNumberText: NaN,
+    none: "null",
+    noneText: null,
+    missing: "undefined",
+    missingText: undefined,
+    yes: "true",
+    yesText: true,
+    accent: "'\\u00E9'",
+    accentText: "é",
+    empty: "{}",
+    emptyText: {},
+    object: "{ a: 1.5, b: '2n' }",
+    objectText: { a: 1.5, b: "2n" },
+    array: "[ 1, 2 ]",
+    arrayText: [1, 2],
+    map: "Map(1) { 1.5 => 2n }",
+    mapText: new Map([[1.5, 2n]]),
+    set: "Set(1) { 1.5 }",
+    setText: new Set([1.5]),
+    inObject: { text: "1.5", value: "1.5" },
+    inArray: ["2n", "2n"],
+    inMap: new Map([
+      ["text", 1.5],
+      ["key", 1.5],
+    ]),
+    inKeys: new Map<unknown, string>([
+      [1.5, "string"],
+      ["1.5", "number"],
+    ]),
+    inSet: new Set(["NaN"]),
+  };
+
+  const compileValues = () => compile({ source: VALUES, fileName: "values.tla.ts" });
+
+  it("accepts each value of the right type", async () => {
+    const result = await check({ ...(await compileValues()), trace: [RIGHT, RIGHT] });
+    expect(result.mismatch?.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it("rejects each value of the other type", async () => {
+    const result = await check({ ...(await compileValues()), trace: [WRONG] });
+    expect(result.status).toBe("trace-mismatch");
+    const message = result.mismatch?.message ?? "";
+    expect(Object.keys(WRONG).filter((name) => !message.includes(` ${name} = `))).toEqual([]);
+  });
+
+  describe("in a file that the model imports", () => {
+    const checkImported = async (values: Record<string, unknown>) =>
+      check({
+        ...(await compile({
+          source:
+            'import { read, step } from "./values.ts";\nlet turns = 0;\nexport const turn = () => { read(); step(); turns = 1 - turns; };',
+          fileName: "/app/entry.tla.ts",
+          files: new Map([
+            [
+              "/app/values.ts",
+              `${VALUES}export const read = () => [${Object.keys(RIGHT).join(", ")}];`,
+            ],
+          ]),
+        })),
+        trace: [
+          Object.fromEntries(
+            Object.entries(values).map((entry) => [`values.${entry[0]}`, entry[1]]),
+          ),
+        ],
+      });
+
+    it("accepts each value of the right type", async () => {
+      const result = await checkImported(RIGHT);
+      expect(result.mismatch?.message).toBeUndefined();
+      expect(result.status).toBe("success");
+    });
+
+    it("rejects each value of the other type", async () => {
+      const result = await checkImported(WRONG);
+      expect(result.status).toBe("trace-mismatch");
+      const message = result.mismatch?.message ?? "";
+      expect(Object.keys(WRONG).filter((name) => !message.includes(` values.${name} = `))).toEqual(
+        [],
+      );
+      expect(message).toContain('values.fraction = "1.5" (number)');
+    });
+  });
+
+  it("matches 0 with -0, which JSON writes as 0", async () => {
+    const result = await check({ ...(await compileValues()), trace: [{ zero: 0 }, { count: -0 }] });
+    expect(result.mismatch?.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it("rejects each value with one element more", async () => {
+    const more = {
+      array: [1, 2, 3],
+      set: new Set([1.5, 2]),
+      map: new Map<number, unknown>([
+        [1.5, 2n],
+        [2, 1],
+      ]),
+      inMap: { key: 1.5, text: "1.5", more: 1 },
+      object: { a: 1.5, b: "2n", c: 0 },
+    };
+    const result = await check({ ...(await compileValues()), trace: [more] });
+    expect(result.status).toBe("trace-mismatch");
+    const message = result.mismatch?.message ?? "";
+    expect(Object.keys(more).filter((name) => !message.includes(` ${name} = `))).toEqual([]);
+  });
+});
+
+describe("an object of a TypeScript model whose keys don't show what it holds", () => {
+  const OBJECTS = `
+class Account { #balance = 1; id = 7; }
+class Meter { id = 7; #read() { return this.id; } read() { return this.#read(); } }
+let date = new Date(0); let pattern = /a/; let boxed = Object(1);
+let pending = Promise.resolve(1); let weak = new WeakMap(); let buffer = new ArrayBuffer(2);
+let account: object = new Account(); let inside = { at: [new Date(0)] };
+let meter: object = new Meter(); let failure = new Error("full");
+let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+`;
+
+  const checkObjects = async (state: Record<string, unknown>) =>
+    check({ ...(await compile({ source: OBJECTS, fileName: "objects.tla.ts" })), trace: [state] });
+
+  it("matches nothing, and the message says what tla-ts can't compare", async () => {
+    const result = await checkObjects({
+      date: {},
+      pattern: {},
+      boxed: {},
+      pending: {},
+      weak: {},
+      buffer: {},
+      account: { id: 7 },
+      inside: { at: [{}] },
+    });
+    expect(result.status).toBe("trace-mismatch");
+    expect(result.mismatch?.message.split("an initial state has ")[1]).toBe(
+      [
+        "date = <<>> (tla-ts can't compare a Date)",
+        "pattern = <<>> (tla-ts can't compare a RegExp)",
+        "boxed = <<>> (tla-ts can't compare an object of class number)",
+        "pending = <<>> (tla-ts can't compare an object of class promise)",
+        "weak = <<>> (tla-ts can't compare an object of class weakMap)",
+        "buffer = <<>> (tla-ts can't compare an object of class arrayBuffer)",
+        "account = [id |-> 7] (tla-ts can't compare an object with a private field)",
+        "inside = [at |-> <<<<>>>>] (tla-ts can't compare a Date).",
+      ].join(", "),
+    );
+  });
+
+  it("matches an instance without private fields and an error by their keys", async () => {
+    const result = await checkObjects({ meter: { id: 7 }, failure: {} });
+    expect(result.mismatch?.message).toBeUndefined();
+    expect(result.status).toBe("success");
   });
 });
 
@@ -373,6 +611,9 @@ describe("a trace of a TLA+ spec", () => {
     ["-1", -1, "success"],
     ["0", -0, "success"],
     ['"1"', 1, "trace-mismatch"],
+    ['"1.5"', 1.5, "trace-mismatch"],
+    ['"3n"', 3n, "trace-mismatch"],
+    ['"[ 1, 2 ]"', [1, 2], "trace-mismatch"],
   ])("compares %s with %o: %s", async (init, observed, status) => {
     expect((await checkVariable(init, observed)).status).toBe(status);
   });
@@ -443,5 +684,202 @@ describe("the forms of a step", () => {
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
     await expect(checkVariable("0", cyclic)).rejects.toThrow("holds itself");
+  });
+});
+
+describe("a trace of a model that imports files", () => {
+  const files = new Map([
+    [
+      "/app/store.ts",
+      `export let stock = 2;
+export const orders = { open: 0, names: [] as string[] };
+const seen = new Set<string>();
+export const take = (name: string) => {
+  if (stock === 0) return;
+  stock -= 1;
+  orders.open += 1;
+  orders.names.push(name);
+  seen.add(name);
+};
+`,
+    ],
+  ]);
+  const checkShop = async (trace: Trace, entry = "") => {
+    const spec = await compile({
+      source: `import { orders, take } from "./store.ts";
+${entry}
+export const buy = (name: "a" | "b") => take(name);
+export const isFew = () => orders.open < 2;
+`,
+      fileName: "/app/shop.tla.ts",
+      files,
+    });
+    return check({ ...spec, trace });
+  };
+
+  it("follows the variables of an imported file, exported or not", async () => {
+    const result = await checkShop([
+      { "store.stock": 2, "store.orders": { open: 0, names: [] } },
+      { action: "buy", state: { "store.stock": 1, "store.seen": ["b"] } },
+    ]);
+    expect(result.status).toBe("success");
+  });
+
+  it("follows them next to the variables of the model's own file", async () => {
+    const entry = "let visits = 0; export const visit = () => { if (visits < 2) visits += 1; };";
+    const steps = [
+      { visits: 0, "store.stock": 2 },
+      { visits: 1, "store.stock": 2 },
+    ];
+    expect((await checkShop(steps, entry)).status).toBe("success");
+    const result = await checkShop([steps[0], { visits: 1, "store.stock": 1 }], entry);
+    expect(result.mismatch).toMatchObject({ step: 1, reason: "transition" });
+  });
+
+  it("rejects a value that the imported file can't hold, and shows the one it holds", async () => {
+    const result = await checkShop([{ "store.stock": 2 }, { "store.stock": 0 }]);
+    expect(result.mismatch?.message).toContain('buy("a") reaches store.stock = 1.');
+    expect(result.mismatch?.trace[0].state).toMatchObject({ "store.stock": 2 });
+  });
+
+  it("checks the invariants, and keeps an edited config", async () => {
+    const steps = [{ "store.stock": 2 }, { "store.stock": 1 }, { "store.stock": 0 }];
+    expect((await checkShop(steps)).violation?.name).toBe("isFew");
+    const generated = await compile({
+      source:
+        'import { take } from "./store.ts";\nexport const buy = (name: "a" | "b") => take(name);\nexport const isFew = (): boolean => false;',
+      fileName: "/app/shop.tla.ts",
+      files,
+    });
+    const config = generated.config.replace("INVARIANT isFew\n", "");
+    expect(config).not.toBe(generated.config);
+    expect((await check({ ...generated, config, trace: steps })).status).toBe("success");
+  });
+
+  it("lists every variable where a step names another", async () => {
+    await expect(checkShop([{ stock: 2 }])).rejects.toThrow(
+      "Its variables are store.stock, store.orders, store.seen.",
+    );
+  });
+
+  it("stops at an imported variable where the compiled program was edited", async () => {
+    const spec = await compile({
+      source:
+        'import { take } from "./store.ts";\nlet visits = 0;\nexport const buy = () => { take("a"); visits = 1; };',
+      fileName: "/app/shop.tla.ts",
+      files,
+    });
+    const edits = [
+      { source: `${spec.source}\n` },
+      { loadModule: (name: string) => spec.loadModule(name) },
+      { preparedModules: [...spec.preparedModules] },
+    ];
+    for (const edit of edits) {
+      for (const stock of [2, 7]) {
+        await expect(
+          check({ ...spec, ...edit, trace: [{ visits: 0, "store.stock": stock }] }),
+        ).rejects.toThrow("tla-ts can't compare the variables of imported files here");
+      }
+      const own = await check({ ...spec, ...edit, trace: [{ visits: 0 }, { visits: 2 }] });
+      expect(own.status).toBe("trace-mismatch");
+    }
+  });
+
+  it("compares an imported variable where the config was edited", async () => {
+    const spec = await compile({
+      source:
+        'import { take } from "./store.ts";\nlet visits = 0;\nexport const buy = () => { take("a"); visits = 1; };\nexport const isUnvisited = () => visits === 0;',
+      fileName: "/app/shop.tla.ts",
+      files,
+    });
+    const config = spec.config.replace("INVARIANT isUnvisited\n", "");
+    expect(config).not.toBe(spec.config);
+    const checkSteps = (stock: number, edit: { config?: string }) =>
+      check({
+        ...spec,
+        ...edit,
+        trace: [{ visits: 0 }, { visits: 1, "store.stock": stock }],
+      });
+    expect((await checkSteps(1, {})).status).toBe("invariant-violation");
+    expect((await checkSteps(1, { config })).status).toBe("success");
+    const wrong = await checkSteps(7, { config });
+    expect(wrong.status).toBe("trace-mismatch");
+    expect(wrong.mismatch?.message).toContain("store.stock = 1");
+  });
+
+  it("leaves the states of a check without a trace as they were", async () => {
+    const spec = await compile({
+      source:
+        'import { stock, take } from "./store.ts";\nexport const buy = () => take("a");\nexport const isStocked = () => stock > 1;',
+      fileName: "/app/shop.tla.ts",
+      files,
+    });
+    const result = await check(spec);
+    expect(Object.keys(result.violation?.trace[0].state ?? {})).toEqual(["heap"]);
+  });
+});
+
+describe("a trace of values that TLA+ has no form for", () => {
+  const source = `
+let total = { amount: 1n, unit: "é" };
+let byName = new Map<string, bigint>([["ä", 1n], ["b", 2n]]);
+const seen = new Set<string>();
+const points = new Set<{ x: number }>([{ x: 1 }, { x: 1 }]);
+let list: (bigint | string)[] = ["ü", 5n];
+let self: { value: bigint; next?: unknown } = { value: 1n };
+export const add = (name: "é" | "ü") => {
+  if (seen.has(name)) return;
+  seen.add(name);
+  total = { amount: total.amount + 1n, unit: name };
+  points.clear(); byName = new Map(); list = []; self = { value: 2n };
+};`;
+  const checkValues = async (state: Record<string, unknown>) =>
+    (
+      await check({
+        ...(await compile({ source, fileName: "values.tla.ts" })),
+        trace: [state],
+      })
+    ).status;
+
+  it.each<[string, Record<string, unknown>]>([
+    ["properties in another order", { total: { unit: "é", amount: 1n } }],
+    [
+      "the entries of a Map in another order",
+      {
+        byName: new Map([
+          ["b", 2n],
+          ["ä", 1n],
+        ]),
+      },
+    ],
+    ["an object for a Map", { byName: { b: 2n, ä: 1n } }],
+    ["an array for a Set of equal objects", { points: [{ x: 1 }, { x: 1 }] }],
+    ["an array in order", { list: ["ü", 5n] }],
+    ["a key without a value", { self: { value: 1n, next: undefined } }],
+  ])("accepts %s", async (_name, state) => {
+    expect(await checkValues(state)).toBe("success");
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ["another BigInt", { total: { unit: "é", amount: 2n } }],
+    ["a number for a BigInt", { total: { unit: "é", amount: 1 } }],
+    ["a string for a BigInt", { total: { unit: "é", amount: "1n" } }],
+    ["another string", { total: { unit: "e", amount: 1n } }],
+    ["a missing property", { total: { amount: 1n } }],
+    ["one property too many", { total: { unit: "é", amount: 1n, extra: 1 } }],
+    ["a missing entry", { byName: { b: 2n } }],
+    ["one element of two equal ones", { points: [{ x: 1 }] }],
+    ["an array in another order", { list: [5n, "ü"] }],
+  ])("rejects %s", async (_name, state) => {
+    expect(await checkValues(state)).toBe("trace-mismatch");
+  });
+
+  it("accepts a Set of such strings in any order", async () => {
+    const spec = await compile({ source, fileName: "values.tla.ts" });
+    const trace = [{ seen: [] }, { seen: ["é"] }, { seen: ["ü", "é"] }];
+    expect((await check({ ...spec, trace })).status).toBe("success");
+    expect((await check({ ...spec, trace: [trace[0], { seen: ["é", "ü"] }] })).status).toBe(
+      "trace-mismatch",
+    );
   });
 });

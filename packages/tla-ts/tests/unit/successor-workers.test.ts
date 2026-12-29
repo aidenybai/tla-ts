@@ -3,7 +3,12 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
+import {
+  MessageChannel,
+  type MessagePort,
+  receiveMessageOnPort,
+  Worker,
+} from "node:worker_threads";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
 import {
@@ -43,7 +48,6 @@ import {
 import {
   addTableObjects,
   createObjectTable,
-  createSuccessorList,
   extendStringOrder,
   createHandoffPace,
   postPlainRecord,
@@ -54,15 +58,19 @@ import {
   type WorkerUpdate,
   successorWorkerLauncher,
 } from "../../src/successor-workers";
+import { createSuccessorList, type StateExpansion } from "../../src/state-expansion";
 import { check, checkWithClock } from "../../src/parallel";
+import { createRuntime, reportLeftTask } from "../../src/runtime";
 import {
   CLAIM,
+  claimState,
   getClaimWord,
   getControlLength,
   getStatusWord,
   LIMIT,
   notify,
   PUBLISHED,
+  RESULTS,
   SIGNAL,
   STARTED,
   STOPPED,
@@ -1612,6 +1620,7 @@ export const isBelowCorner = () => x + y < 2 * size;
       0,
       1,
       reportedEvents,
+      () => undefined,
     );
     for (const [index, events] of noted.entries()) {
       channel.port2.postMessage({
@@ -1637,6 +1646,150 @@ export const isBelowCorner = () => x + y < 2 * size;
     }
     channel.port1.close();
     expect(expandedAgain).toEqual([2]);
+  });
+
+  it("count no event of a call that ran without notes as reported", () => {
+    const runtime = createRuntime(false);
+    const notes: string[] = [];
+    runtime.onTaskLeft = (binding) => notes.push(binding);
+    const wait = () => {
+      runtime.leftTask = "timer";
+      reportLeftTask(runtime, "wait", [1]);
+    };
+    runtime.runWithoutNotes(wait);
+    expect([notes, runtime.reportedEvents]).toEqual([[], new Set()]);
+    wait();
+    expect([notes, runtime.reportedEvents]).toEqual([["wait"], new Set(["task wait"])]);
+  });
+
+  const createEmptyResult = (index: number) =>
+    ({
+      kind: "expanded",
+      index,
+      epoch: 0,
+      expansionTime: 1,
+      successors: [],
+      hashes: undefined,
+      fingerprints: undefined,
+      actions: [],
+      strings: [],
+      marks: [],
+      flags: getValueFlags(),
+      events: undefined,
+    }) satisfies WorkerMessage;
+
+  const expandToOne = (state: Value[]): StateExpansion => {
+    const successors = createSuccessorList(new Int32Array(2), false);
+    successors.add([Number(state[0]) + 10]);
+    return {
+      successors,
+      actions: [undefined],
+      strings: [],
+      marks: [0],
+      flags: getValueFlags(),
+      events: undefined,
+      expansionTime: 1,
+      isThrown: false,
+      isKept: true,
+    };
+  };
+
+  const startOneWorker = (
+    control: Int32Array,
+    port: MessagePort,
+    states: Value[][],
+    expandHere: (state: Value[]) => StateExpansion | undefined,
+  ) =>
+    startSuccessorWorkers(
+      {
+        control,
+        window: 16,
+        seen: createSeenFingerprints(),
+        ports: [port],
+        receive: receiveMessageOnPort,
+        stop: () => {},
+      },
+      { objects: [], numbers: new Map() },
+      states,
+      [1, 1, 1, 1, 1],
+      0,
+      1,
+      new Set(),
+      expandHere,
+    );
+
+  it("leave out the states that the search expands from the far end while it waits", () => {
+    const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
+    const channel = new MessageChannel();
+    const sendResult = (index: number) => {
+      channel.port2.postMessage(createEmptyResult(index));
+      notify(control, RESULTS);
+    };
+    const states = [[0], [1], [2], [3]];
+    const expandedHere: Value[] = [];
+    const workers = startOneWorker(control, channel.port1, states, (state) => {
+      expandedHere.push(state[0]);
+      if (expandedHere.length === 2) sendResult(0);
+      return expandToOne(state);
+    });
+    control[CLAIM] = 1;
+    control[getClaimWord(0)] = 0;
+    const taken: Value[][] = [];
+    const take = (index: number) =>
+      workers.take(index)?.(
+        (successor) => {
+          taken.push(successor.state);
+          return false;
+        },
+        () => {},
+      );
+    const counts = [take(0)];
+    const claimed = [claimState(control, 16, 0)];
+    states.push([4]);
+    sendResult(1);
+    counts.push(take(1));
+    claimed.push(claimState(control, 16, 0));
+    counts.push(take(2), take(3));
+    channel.port1.close();
+    expect({ expandedHere, claimed, counts, taken }).toEqual({
+      expandedHere: [3, 2],
+      claimed: [1, 4],
+      counts: [0, 0, 1, 1],
+      taken: [[12], [13]],
+    });
+  });
+
+  it("wait for a result without expanding states once one holds a set that can't be sent", async () => {
+    const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
+    const channel = new MessageChannel();
+    const expandedHere: Value[] = [];
+    const states: Value[][] = [
+      [0],
+      [{ kind: "Subset", base: createSet([1, 2]), cost: undefined }],
+      [2],
+      [3],
+    ];
+    const workers = startOneWorker(control, channel.port1, states, (state) => {
+      expandedHere.push(state[0]);
+      return expandToOne(state);
+    });
+    control[CLAIM] = 1;
+    control[getClaimWord(0)] = 0;
+    const sender = new Worker(
+      `const { workerData } = require("node:worker_threads");
+      workerData.port.postMessage(workerData.result);
+      Atomics.add(workerData.control, ${RESULTS}, 1);
+      Atomics.notify(workerData.control, ${RESULTS});`,
+      {
+        eval: true,
+        workerData: { control, port: channel.port2, result: createEmptyResult(0) },
+        transferList: [channel.port2],
+      },
+    );
+    const visit = workers.take(0);
+    channel.port1.close();
+    await sender.terminate();
+    expect([visit === undefined, expandedHere]).toEqual([false, []]);
   });
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {

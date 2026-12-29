@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
 import { simple } from "../proof-values";
+import { isLibraryNode } from "./class-members";
 import type { Heap } from "./heap";
 import {
   Choice,
@@ -134,12 +135,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return register(array, type, path);
   };
 
-  const isLibraryType = (declaration: ts.Declaration) =>
-    /(?:^|\/)lib\.[\w.]*d\.ts$/.test(declaration.getSourceFile().fileName);
-
   const openObject = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
     const declaration = type.getSymbol()?.declarations?.[0];
-    const isAnonymous = declaration === undefined || !isLibraryType(declaration);
+    const isAnonymous = declaration === undefined || !isLibraryNode(declaration);
     if (!isAnonymous) {
       throw heap.refuse(`a read of ${path}, whose type is ${checker.typeToString(type)}`);
     }

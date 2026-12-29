@@ -197,6 +197,7 @@ export const createGlobals = (
         ]),
       ),
     freeze: (_receiver, args) => heap.freeze(args[0]),
+    seal: (_receiver, args) => heap.seal(args[0]),
     isFrozen: (_receiver, args) => !(args[0] instanceof JsObject) || heap.isFrozen(args[0]),
     isExtensible: (_receiver, args) => {
       if (!(args[0] instanceof JsObject)) return false;

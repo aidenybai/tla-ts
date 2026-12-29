@@ -438,11 +438,12 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  const printMissingConstant = async (message: string | undefined) => {
+  const printStopNote = async (message: string | undefined) => {
     if (compiled === undefined || message === undefined) return;
-    const note = await (
-      await import("./typescript")
-    ).getMissingConstantNote(message, compiled.path);
+    const { getMissingConstantNote, getReactBuildNote } = await import("./typescript");
+    const note =
+      (await getMissingConstantNote(message, compiled.path)) ??
+      getReactBuildNote(message, compiled.notes);
     if (note !== undefined) console.error(note);
   };
   const counted =
@@ -886,8 +887,11 @@ const checkSpec = async (
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
       if (args.workers > 1) setFlagsFromString("--sparkplug");
       const callGraph =
-        compiled?.serviceVariables &&
-        (await import("../typescript/spec/linearize")).createCallGraph(compiled.serviceVariables);
+        compiled?.serviceVariables === undefined || args.tracePath !== undefined
+          ? undefined
+          : (await import("../typescript/spec/linearize")).createCallGraph(
+              compiled.serviceVariables,
+            );
       const trace =
         args.tracePath === undefined
           ? undefined
@@ -895,6 +899,7 @@ const checkSpec = async (
       const checked = await check({
         ...options,
         trace,
+        isService: compiled?.serviceVariables !== undefined,
         stateGraph: callGraph?.stateGraph,
         onLongSearch: optimizeEverywhere,
       }).finally(optimizeEverywhere);
@@ -917,7 +922,7 @@ const checkSpec = async (
       }
       const nodeExit = result.failure && getScriptExit(result.failure.message);
       if (nodeExit !== undefined) {
-        await printMissingConstant(stopMessage);
+        await printStopNote(stopMessage);
         return nodeExit;
       }
       const isSearched = result.status === "success" && trace === undefined;
@@ -954,7 +959,7 @@ const checkSpec = async (
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      await printMissingConstant(stopMessage);
+      await printStopNote(stopMessage);
       const isCutShort = isSearched && (compiled?.exportCounts?.partlyChecked ?? 0) > 0;
       return isCutShort ||
         (!result.violation?.hasReportedThrow &&
@@ -976,13 +981,13 @@ const checkSpec = async (
       if (!(error instanceof TlaError)) throw error;
       const nodeExit = getScriptExit(error.message);
       if (nodeExit !== undefined) {
-        await printMissingConstant(error.message);
+        await printStopNote(error.message);
         return nodeExit;
       }
       if (error instanceof TlaSyntaxError) console.log(formatSanyErrors(error, fileName));
       if (!timing.isParsed) printCheckProgress(printer, { kind: "parsed" }, timing, directory);
       const exitCode = printFailure(error);
-      await printMissingConstant(error.message);
+      await printStopNote(error.message);
       return exitCode;
     }
   };
@@ -1161,12 +1166,9 @@ export const checkSpecs = async (
               if (held !== undefined) releaseHeldOutput(held);
               const program = contracts.readLanguageFile(path);
               if ((await import("../contracts/program")).isContractProgram(program)) {
-                if (parsed.tracePath !== undefined) {
-                  throw new TlaTypeScriptError(
-                    "tla-ts can't check a trace against contracts: they describe calls, not steps from one state to the next",
-                  );
-                }
-                return contracts.checkContracts(program, parsed.workers);
+                return parsed.tracePath === undefined
+                  ? contracts.checkContracts(program, parsed.workers)
+                  : contracts.checkContractTrace(program, parsed.tracePath);
               }
               return contracts.checkSpecification(
                 program,
@@ -1191,11 +1193,6 @@ export const checkSpecs = async (
           ) {
             throw new TlaTypeScriptError(
               "tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph",
-            );
-          }
-          if (isService(path) && parsed.tracePath !== undefined) {
-            throw new TlaTypeScriptError(
-              "tla-ts can't check a trace against a service: a trace holds a model's variables, and a service's state is its calls",
             );
           }
           const shownNotes = new Set<string>();
@@ -1226,6 +1223,7 @@ export const checkSpecs = async (
                     parsed.dfidDepth !== undefined ||
                     parsed.tracePath !== undefined ||
                     parsed.moduleOperators.length > 0,
+                  isTraced: parsed.tracePath !== undefined,
                   isEnvironmentLearned:
                     parsed.mode === "model-check" && parsed.dfidDepth === undefined,
                 })

@@ -4,6 +4,9 @@ export const LOWERED_TAG_PREFIX = "tla$";
 /** The helper that replaces a method with one that checks its contract on each call. */
 export const MONITOR_NAME = "$tlaMonitor";
 
+/** The parameter that a lowered contract and a lowered loop invariant take the call in. */
+export const CALL_NAME = "$tlaCall";
+
 /** The helper whose argument the checker prints as a note. */
 export const NOTE_NAME = "$tlaNote";
 

@@ -6422,6 +6422,28 @@ check(typeError('"%s" is not a valid algorithm.', "HS1").message, '"HS1" is not 
     );
   });
 
+  it("makes the loggers that Node's debuglog makes without NODE_DEBUG", async () => {
+    await checkCases(
+      `const attempt = (run) => { try { return String(run()); } catch (error) { return error.name; } };
+check([util.debug === util.debuglog, util.debuglog.name, util.debuglog.length].join(), "true,debuglog,2");
+const logger = util.debuglog("first");
+check([logger.name, logger.length, logger.enabled, Object.keys(logger).join()].join(), "logger,0,false,enabled");
+check(JSON.stringify(Object.getOwnPropertyDescriptor(logger, "enabled")), '{"enumerable":true,"configurable":true}');
+check([logger(), logger("a"), logger("%s", 1), logger("%s", 1, 2, 3)].join(), ",,,");
+let given = [];
+const read = util.debuglog("second", (made) => { given.push(made.enabled); });
+check([read.enabled, read("x"), given.length].join(), "false,,0");
+const called = util.debuglog("third", (made) => { given.push(made.enabled, Object.keys(made).join()); });
+check([called("x", 1, 2, 3), given.join("|"), called("x"), given.length, called.enabled].join(), ",false|enabled,,2,false");
+check(attempt(() => typeof util.debuglog()), "function");
+check(attempt(() => util.debuglog()("x")), "TypeError");
+check(attempt(() => util.debuglog(Symbol("s")).enabled), "TypeError");
+check(attempt(() => util.debuglog(5).enabled), "false");
+check(attempt(() => util.debuglog({ toString: () => "o" })("x")), "undefined");`,
+      11,
+    );
+  });
+
   it.each([
     ["util.parseArgs()", "tla-ts can't run Node's util.parseArgs, which it doesn't model yet"],
     ["util.isDeepStrictEqual({}, {})", "tla-ts can't run Node's util.isDeepStrictEqual, which"],
@@ -7082,6 +7104,65 @@ describe("compiles CommonJS modules as Node loads them", () => {
           })
         ).message,
       ).toContain("tla-ts can't require an ES module that awaits");
+    });
+  });
+
+  // https://github.com/aidenybai/tla-ts/issues/3730
+  describe("goes on with the modules that import one that catches the error of a require", () => {
+    const getCatching = (body: string, expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": `import "./log.js";
+        ${body}
+        const result = log.join();
+        if (result !== "${expected}") throw new Error(result);`,
+      "log.js": "globalThis.log = [];",
+      "throws.mjs": 'log.push("loads"); throw new Error("failed");',
+      "catches.cjs": `try { require("./throws.mjs"); } catch (error) { log.push(error.message); }
+        exports.name = "caught";`,
+      "imports.js": 'import { name } from "./catches.cjs"; log.push(name); export { name };',
+      "awaits.js": 'import { name } from "./catches.cjs"; await null; log.push(name);',
+      "twice.cjs": `require("./catches.cjs");
+        try { require("./throws.mjs"); } catch (error) { log.push(error.message); }`,
+      "left.js": `import { right } from "./right.js"; import { name } from "./catches.cjs";
+        export function getName() { return name; } log.push(right);`,
+      "right.js":
+        'import { getName } from "./left.js"; export const right = "right-" + typeof getName;',
+      "fails-in-a-cycle.mjs": 'import "./cycles.mjs"; throw new Error("cycle");',
+      "cycles.mjs": 'import "./fails-in-a-cycle.mjs"; log.push("cycles");',
+      "catches-a-cycle.cjs": `try { require("./fails-in-a-cycle.mjs"); } catch (error) { log.push(error.message); }
+        try { require("./cycles.mjs"); } catch (error) { log.push(error.message); }`,
+    });
+
+    it.each([
+      ["once", 'import "./imports.js";', "loads,failed,caught"],
+      [
+        "at a second require",
+        'import "./twice.cjs"; import "./imports.js";',
+        "loads,failed,failed,caught",
+      ],
+      ["where an importer awaits", 'import "./awaits.js";', "loads,failed,caught"],
+      [
+        "where the importers form a cycle",
+        'import { getName } from "./left.js"; log.push(getName());',
+        "loads,failed,right-function,caught",
+      ],
+      [
+        "where a cycle fails",
+        'import "./catches-a-cycle.cjs"; import "./imports.js";',
+        "cycles,cycle,cycle,loads,failed,caught",
+      ],
+      [
+        "where an import() then fails too",
+        'import "./imports.js"; try { await import("./throws.mjs"); } catch (error) { log.push(error.message); }',
+        "loads,failed,caught,failed",
+      ],
+    ])("%s", async (_name, body, expected) => {
+      expect((await checkModules(getCatching(body, expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkModules(getCatching('import "./imports.js";', "loads,failed"));
+      expect(result.message).toContain(THREW);
     });
   });
 
