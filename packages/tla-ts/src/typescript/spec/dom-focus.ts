@@ -138,7 +138,7 @@ const FOCUS_FIRE = `export const fire = (kind, label, value, run) => {
   if (kind === "focus") return renderFocus(run);
   if (kind === "click") press(element, run);
   if ((kind !== "submit" || pressSubmitter(element, run)) && isPressable(element)) {
-    const labelled = run(() => act(kind, element, value)) ?? null;
+    const labelled = run(() => act(kind, element, value, run)) ?? null;
     if (labelled !== null) moveFocus(labelled, run);
   }
   renderFocus(run);
@@ -284,7 +284,7 @@ const runListeners = `,
   return runListeners(event, false);
 };
 
-export const fire = (kind, label, value) => {
+export const fire = (kind, label, value, run) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
 `,
     `      if (this.cancelable) this.defaultPrevented = true;
@@ -296,7 +296,7 @@ export const fire = (kind, label, value) => {
 
 ${FOCUS_MOVES}
 
-const act = (kind, element, value) => {
+const act = (kind, element, value, run) => {
 `,
   ],
   [
@@ -333,7 +333,7 @@ export const getDriverCode = (use: FocusUse | undefined) =>
           "const root = $tlaTsDomContainer($tlaTsCreateRoot);",
         ],
         [
-          "$tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value))",
+          "$tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value, $tlaTsFlushSync))",
           "$tlaTsDomFire(kind, label, value, $tlaTsFlushSync)",
         ],
       ]);

@@ -105,6 +105,7 @@ const SLOW_TESTS = [
   "typescript-react-hooks",
   "typescript-react-packages",
   "typescript-react-props",
+  "typescript-react-select",
   "typescript-react-trees",
   "typescript-react-types",
   "typescript-same",
