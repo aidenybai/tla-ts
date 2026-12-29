@@ -116,4 +116,15 @@ export const isAny = (id: "a") => isKnown(id);`);
     expect(result.output).toContain(count);
     expect(result.status).toBe(0);
   });
+
+  it("gets no values of a Set that the helper makes", () => {
+    const result = checkProgram(`const known = new Set(["zebra-7"]);
+const isKnown = (id: string) => { const known = new Set(["a"]); return known.has(id); };
+let last = "";
+export const read = (id: string) => { last = isKnown(id) ? "" : id; };
+export const getCount = () => known.size;`);
+    expect(result.output).toContain("2 distinct states found");
+    expect(result.output).not.toContain("doesn't call");
+    expect(result.status).toBe(0);
+  });
 });
