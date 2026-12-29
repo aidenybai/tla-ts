@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { getReturned, hasModifier } from "../context";
+import { getPassedParameters, getReturned, hasModifier } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { getAssignedTarget } from "../early-errors";
 import { printCode } from "./code-tree";
@@ -778,11 +778,12 @@ export const getNativeFunctions = (
     index: number,
     visiting = new Set<FunctionNode>(),
   ): boolean => {
-    const param = functionNode.parameters[index];
+    const param = getPassedParameters(functionNode)[index];
     if (param === undefined || !isIdentifier(param.name) || param.dotDotDotToken !== undefined) {
       return false;
     }
-    if (functionNode.body === undefined || functionNode.parameters.some(isDefaulted)) return false;
+    if (functionNode.body === undefined || getPassedParameters(functionNode).some(isDefaulted))
+      return false;
     if (visiting.has(functionNode)) return true;
     const inner = new Set([...visiting, functionNode]);
     const name = param.name.text;
@@ -823,7 +824,7 @@ export const getNativeFunctions = (
     isIdentifier(parameter.name) ? parameter.name.text : `{${parameter.pos}`;
   const isPattern = (parameter: ts.ParameterDeclaration) => !isIdentifier(parameter.name);
   const hasRest = (functionNode: FunctionNode) =>
-    functionNode.parameters.at(-1)?.dotDotDotToken !== undefined;
+    getPassedParameters(functionNode).at(-1)?.dotDotDotToken !== undefined;
   const isNameOnly = (node: ts.Identifier) => {
     const parent = node.parent;
     return (
@@ -833,7 +834,7 @@ export const getNativeFunctions = (
     );
   };
   const getFieldReads = (functionNode: FunctionNode, index: number): string[] | undefined => {
-    const param = functionNode.parameters[index];
+    const param = getPassedParameters(functionNode)[index];
     if (param === undefined || !isIdentifier(param.name)) return undefined;
     const name = param.name.text;
     const fields: string[] = [];
@@ -1241,14 +1242,14 @@ export const getNativeFunctions = (
         functionNode === undefined ||
         !callee.isPure ||
         hasRest(functionNode) ||
-        functionNode.parameters.length > arity
+        getPassedParameters(functionNode).length > arity
       ) {
         return undefined;
       }
       const captured = getCaptured(callee, scope);
       if (captured === undefined) return undefined;
       const params = Array.from({ length: arity }, () => fresh("p"));
-      const call = `LValue(${callee.operator}(${[scope.m, scope.w, ...params.slice(0, functionNode.parameters.length), ...captured].join(", ")}))`;
+      const call = `LValue(${callee.operator}(${[scope.m, scope.w, ...params.slice(0, getPassedParameters(functionNode).length), ...captured].join(", ")}))`;
       return {
         text: `LAMBDA ${params.join(", ")} : ${isOwned ? getOwned({ ...callee, text: call }, scope) : call}`,
         isFresh: callee.isFresh,
@@ -1362,7 +1363,7 @@ export const getNativeFunctions = (
     const lets: string[] = [];
     const bails: string[] = [];
     const twinArgs: string[] = [];
-    for (let index = 0; index < functionNode.parameters.length; index++) {
+    for (let index = 0; index < getPassedParameters(functionNode).length; index++) {
       const read = twin.fields[index];
       const argument = node.arguments[index];
       if (read === undefined) {
@@ -1499,11 +1500,13 @@ export const getNativeFunctions = (
       if (!callee.isPure || args === undefined || functionNode === undefined) return undefined;
       const captured = getCaptured(callee, scope);
       const isRest = hasRest(functionNode);
-      const count = functionNode.parameters.length - (isRest ? 1 : 0);
+      const count = getPassedParameters(functionNode).length - (isRest ? 1 : 0);
       if ((args.length > count && !isRest) || captured === undefined) return undefined;
       const padded = [
         ...args.slice(0, count),
-        ...functionNode.parameters.slice(args.length, count).map(() => "Undefined"),
+        ...getPassedParameters(functionNode)
+          .slice(args.length, count)
+          .map(() => "Undefined"),
         ...(isRest ? [`LArray(<<${args.slice(count).join(", ")}>>)`] : []),
       ];
       return (
@@ -2188,7 +2191,7 @@ export const getNativeFunctions = (
   ): string | undefined => {
     const callee = compileFunction(functionNode);
     if (callee?.isPure !== true || callee.isPlain) return undefined;
-    if (node.arguments.length > functionNode.parameters.length || hasRest(functionNode)) {
+    if (node.arguments.length > getPassedParameters(functionNode).length || hasRest(functionNode)) {
       return undefined;
     }
     const taker = node.arguments.findIndex((argument) => isMentioned(argument, replaced[0]));
@@ -2197,7 +2200,7 @@ export const getNativeFunctions = (
     if (moved === undefined) return undefined;
     const args: string[] = [];
     const given: boolean[] = [];
-    for (const index of functionNode.parameters.keys()) {
+    for (const index of getPassedParameters(functionNode).keys()) {
       const argument = node.arguments[index];
       const value =
         index === taker
@@ -2515,13 +2518,16 @@ export const getNativeFunctions = (
 
   const getCalledPath = (node: ts.CallExpression, scope: Scope): PropertyPath | undefined => {
     const functionNode = getCalleeNode(node.expression, scope);
-    if (functionNode === undefined || node.arguments.length > functionNode.parameters.length) {
+    if (
+      functionNode === undefined ||
+      node.arguments.length > getPassedParameters(functionNode).length
+    ) {
       return undefined;
     }
     const locator = getLocator(functionNode);
     if (locator === undefined) return undefined;
     const args: string[] = [];
-    for (const index of functionNode.parameters.keys()) {
+    for (const index of getPassedParameters(functionNode).keys()) {
       const argument = node.arguments[index];
       const value = argument && compileBorrowed(argument, scope);
       if (argument !== undefined && value === undefined) return undefined;
@@ -5503,7 +5509,7 @@ export const getNativeFunctions = (
       body === undefined ||
       functionNode.asteriskToken !== undefined ||
       (ts.getModifiers(functionNode) ?? []).length > 0 ||
-      functionNode.parameters.some(
+      getPassedParameters(functionNode).some(
         (parameter) =>
           !isIdentifier(parameter.name) ||
           parameter.initializer !== undefined ||
@@ -5514,12 +5520,12 @@ export const getNativeFunctions = (
       plainCompiled.set(functionNode, undefined);
       return undefined;
     }
-    const params = functionNode.parameters.map(() => fresh("pp"));
-    const kinds = functionNode.parameters.map((parameter) =>
+    const params = getPassedParameters(functionNode).map(() => fresh("pp"));
+    const kinds = getPassedParameters(functionNode).map((parameter) =>
       isReadAsList(body, getParameterName(parameter)) ? "list" : "int",
     );
     const locals = new Map<string, PlainLocal>(
-      functionNode.parameters.map((parameter, index) => [
+      getPassedParameters(functionNode).map((parameter, index) => [
         getParameterName(parameter),
         { text: params[index], kind: kinds[index], isConst: false },
       ]),
@@ -5895,7 +5901,7 @@ export const getNativeFunctions = (
     index: number,
     given: readonly boolean[],
   ): string | undefined => {
-    const parameter = functionNode.parameters[index];
+    const parameter = getPassedParameters(functionNode)[index];
     const suffix = [index, ...given.flatMap((isGiven, other) => (isGiven ? [other] : []))].join(
       "_",
     );
@@ -5910,11 +5916,13 @@ export const getNativeFunctions = (
       isPattern(parameter) ||
       generic.captures.length > 0 ||
       !isDeclaredOnce(functionNode, movable) ||
-      functionNode.parameters.some((other) => isAssignedIn(functionNode, getParameterName(other)))
+      getPassedParameters(functionNode).some((other) =>
+        isAssignedIn(functionNode, getParameterName(other)),
+      )
     ) {
       return undefined;
     }
-    const params = functionNode.parameters.map(() => fresh("p"));
+    const params = getPassedParameters(functionNode).map(() => fresh("p"));
     const opened = openParameters(functionNode, params, new Map());
     if (opened === undefined) return undefined;
     const state: FunctionState = {
@@ -5932,7 +5940,7 @@ export const getNativeFunctions = (
         w: "w",
         body: functionNode,
         fresh: new Set(
-          functionNode.parameters.flatMap((other, position) =>
+          getPassedParameters(functionNode).flatMap((other, position) =>
             given[position] ? (opened.locals.get(getParameterName(other)) ?? []) : [],
           ),
         ),
@@ -5958,7 +5966,7 @@ export const getNativeFunctions = (
     throwers.set(functionNode, undefined);
     const generic = compileAnyFunction(functionNode);
     if (generic === undefined) return undefined;
-    const names = functionNode.parameters.map(getParameterName);
+    const names = getPassedParameters(functionNode).map(getParameterName);
     const params = names.map(() => fresh("p"));
     const captured = new Map(generic.captures.map((name) => [name, fresh("p")]));
     const given = openParameters(functionNode, params, captured);
@@ -6037,7 +6045,7 @@ export const getNativeFunctions = (
   };
 
   const compileKey = (functionNode: FunctionNode, index: number, operator: string) => {
-    const params = functionNode.parameters.map(() => fresh("p"));
+    const params = getPassedParameters(functionNode).map(() => fresh("p"));
     const given = openParameters(functionNode, params, new Map());
     if (given === undefined) return undefined;
     const located: Located = { paths: [], index };
@@ -6049,7 +6057,7 @@ export const getNativeFunctions = (
       changed: [],
       located,
     };
-    const assigned = functionNode.parameters
+    const assigned = getPassedParameters(functionNode)
       .map(getParameterName)
       .filter((name) => isAssignedIn(functionNode, name));
     const text = compileBody(
@@ -6115,20 +6123,20 @@ export const getNativeFunctions = (
     if (generic === undefined || compiling.some((entry) => entry.node === functionNode)) {
       return undefined;
     }
-    const fields = functionNode.parameters.map((_parameter, index) =>
+    const fields = getPassedParameters(functionNode).map((_parameter, index) =>
       getFieldReads(functionNode, index),
     );
     if (
       fields.every((read) => read === undefined) ||
-      functionNode.parameters.some(isDefaulted) ||
-      functionNode.parameters.some(isPattern)
+      getPassedParameters(functionNode).some(isDefaulted) ||
+      getPassedParameters(functionNode).some(isPattern)
     ) {
       return undefined;
     }
-    const formals = functionNode.parameters.map((_parameter, index) =>
+    const formals = getPassedParameters(functionNode).map((_parameter, index) =>
       (fields[index] ?? [undefined]).map(() => fresh("p")),
     );
-    const names = functionNode.parameters.map(getParameterName);
+    const names = getPassedParameters(functionNode).map(getParameterName);
     const scope: Scope = {
       m: "m",
       w: "w",
@@ -6200,7 +6208,7 @@ export const getNativeFunctions = (
   ): string | undefined => {
     const captured = getCaptured(callee, scope);
     if (
-      node.arguments.length > functionNode.parameters.length ||
+      node.arguments.length > getPassedParameters(functionNode).length ||
       hasRest(functionNode) ||
       captured === undefined
     ) {
@@ -6208,7 +6216,7 @@ export const getNativeFunctions = (
     }
     const paths: { path: PropertyPath; index: number }[] = [];
     const args: string[] = [];
-    for (const [index] of functionNode.parameters.entries()) {
+    for (const [index] of getPassedParameters(functionNode).entries()) {
       const argument = node.arguments[index];
       if (argument === undefined) {
         if (callee.changes.includes(index)) return undefined;
@@ -6293,7 +6301,7 @@ export const getNativeFunctions = (
     captured: ReadonlyMap<string, string>,
   ): Bound | undefined => {
     const given: Bound = { lines: [], names: [], locals: new Map(captured), fresh: new Set() };
-    for (const [index, parameter] of functionNode.parameters.entries()) {
+    for (const [index, parameter] of getPassedParameters(functionNode).entries()) {
       const name = getParameterName(parameter);
       if (parameter.initializer === undefined && isIdentifier(parameter.name)) {
         given.locals.set(name, params[index]);
@@ -6358,8 +6366,8 @@ export const getNativeFunctions = (
     if (usesThis(functionNode)) return undefined;
     const body = functionNode.body;
     if (body === undefined) return undefined;
-    const names = functionNode.parameters.map(getParameterName);
-    const taken = functionNode.parameters
+    const names = getPassedParameters(functionNode).map(getParameterName);
+    const taken = getPassedParameters(functionNode)
       .filter(isPattern)
       .flatMap((parameter) => getBoundNames(parameter.name));
     const params = names.map(() => fresh("p"));

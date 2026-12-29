@@ -10,6 +10,7 @@ import { printDefinition } from "../../printer";
 import {
   findTimerValue,
   getCommonJsExports,
+  getPassedParameters,
   hasModifier,
   hasTopLevelAwait,
   isCast,
@@ -1398,6 +1399,13 @@ const planModel = (
       documented: string[];
     }
   >();
+  const getTaken = (node: ts.SignatureDeclaration) => {
+    const taken = getPassedParameters(node);
+    return {
+      parameters: taken.map((parameter) => parameter.name.getText()),
+      types: taken.map((parameter) => parameter.type),
+    };
+  };
   const getFunction = (node: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined =>
     node === undefined
       ? undefined
@@ -1435,8 +1443,7 @@ const planModel = (
       const name = statement.name?.text ?? "*default*";
       const called = today.signatures.get(name) ?? statement;
       exported.set(name, {
-        parameters: called.parameters.map((parameter) => parameter.name.getText()),
-        types: called.parameters.map((parameter) => parameter.type),
+        ...getTaken(called),
         tags: getTags(statement),
         documented: getDocumentedErrors(statement),
         node: called,
@@ -1446,8 +1453,7 @@ const planModel = (
       const node = getFunction(statement.expression);
       if (node !== undefined) {
         exported.set("*default*", {
-          parameters: node.parameters.map((parameter) => parameter.name.getText()),
-          types: node.parameters.map((parameter) => parameter.type),
+          ...getTaken(node),
           tags: getTags(statement),
           documented: getDocumentedErrors(statement),
           node,
@@ -1475,8 +1481,7 @@ const planModel = (
           (isExported || listed.has(declaration.name.text))
         ) {
           exported.set(declaration.name.text, {
-            parameters: functionNode.parameters.map((parameter) => parameter.name.getText()),
-            types: functionNode.parameters.map((parameter) => parameter.type),
+            ...getTaken(functionNode),
             tags: getTags(statement),
             documented: getDocumentedErrors(statement),
             node: functionNode,
@@ -1505,8 +1510,7 @@ const planModel = (
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${name}`);
     }
     exported.set(name, {
-      parameters: found.node.parameters.map((parameter) => parameter.name.getText()),
-      types: found.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(found.node),
       tags: getTags(found.tagged),
       documented: getDocumentedErrors(found.tagged),
       node: found.node,
@@ -1514,8 +1518,7 @@ const planModel = (
   }
   for (const [binding, method] of today.methods) {
     exported.set(binding, {
-      parameters: method.node.parameters.map((parameter) => parameter.name.getText()),
-      types: method.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(method.node),
       tags: getTags(method.node),
       documented: getDocumentedErrors(method.node),
       node: method.node,
@@ -1523,8 +1526,7 @@ const planModel = (
   }
   for (const [binding, imported] of today.imported) {
     exported.set(binding, {
-      parameters: imported.node.parameters.map((parameter) => parameter.name.getText()),
-      types: imported.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(imported.node),
       tags: getTags(imported.statement),
       documented: getDocumentedErrors(imported.statement),
       node: imported.node,
@@ -2247,10 +2249,7 @@ const planModel = (
     const tests =
       node === undefined || !("body" in node) || node.body === undefined
         ? []
-        : readMemberTests(
-            node.body,
-            node.parameters.map((parameter) => parameter.name.getText()),
-          );
+        : readMemberTests(node.body, getTaken(node).parameters);
     const expressions = collections.map((collection) => {
       const test = tests.at(collection.index);
       if (test === undefined) {
@@ -2749,7 +2748,7 @@ const planModel = (
   const hasRest = (name: string) =>
     exported.get(name)?.node.parameters.at(-1)?.dotDotDotToken !== undefined;
   const isRestAt = (name: string, index: number) =>
-    hasRest(name) && index === (exported.get(name)?.node.parameters.length ?? 0) - 1;
+    hasRest(name) && index === (exported.get(name)?.parameters.length ?? 0) - 1;
   const getSpreader = (domain: Expression) => {
     const tupleFactors = getTupleFactors(domain);
     if (tupleFactors !== undefined) {
