@@ -96,19 +96,17 @@ it("keeps a time that a module threw while it was evaluated", async () => {
   writeFileSync(join(directory, "thrower.ts"), "throw Date.now();\n");
   const result = await checkModel(
     getModel(
-      "",
-      "",
-      `Date.now();
-  await import("./thrower.ts").catch(() => {});`,
-    ) +
       `export const read = async () => {
   if (phase !== 2) return;
   phase = 3;
   const time: any = await import("./thrower.ts").catch((error: unknown) => error);
   const now = Date.now();
   order = ${getOrder("time", "now")};
-};
-`,
+};`,
+      "",
+      `Date.now();
+  await import("./thrower.ts").catch(() => {});`,
+    ),
     join(directory, "spec.ts"),
   );
   rmSync(directory, { recursive: true, force: true });
