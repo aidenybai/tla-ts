@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Expression } from "../../src/ast";
 import { parseConfig } from "../../src/config";
-import { TlaStepEngineFallback } from "../../src/errors";
-import type { Environment } from "../../src/evaluate";
+import { TlaLeftExpansionError, TlaStepEngineFallback } from "../../src/errors";
+import { type Environment, getStartupValue } from "../../src/evaluate";
 import { createCheckEnvironment } from "../../src/search";
 import { getFragment, runFragment, type NativePorts } from "../../src/step-engine/native-code";
 
@@ -14,16 +14,17 @@ const nest = (condition: Expression): Expression => {
   return nested;
 };
 
-const createEnvironment = (body: string) =>
-  createCheckEnvironment(
+const createEnvironment = (body: string) => {
+  const environment = createCheckEnvironment(
     parseConfig("INIT Init\nNEXT Next"),
     {
       source: `---- MODULE ProgramCode ----
-EXTENDS Naturals
+EXTENDS Naturals, TLC
 VARIABLE x
 RECURSIVE Outer(_, _)
 RECURSIVE Inner(_, _)
 Inner(s, n) == Outer(s, n)
+Level == TLCGet("level") + 1
 Outer(s, n) == ${body}
 Init == x = 0
 Next == x' = x
@@ -31,6 +32,12 @@ Next == x' = x
     },
     () => {},
   ).specification.environment;
+  environment.runtime.getLevel = () => {
+    if (environment.runtime.shouldLeaveExpansion?.(2) === true) throw new TlaLeftExpansionError();
+    return 4;
+  };
+  return environment;
+};
 
 const createNatives = (environment: Environment): NativePorts => ({
   program: {
@@ -90,5 +97,35 @@ describe("a fragment without finished native code", () => {
       if (!inner) throw new Error("Inner has no native code");
       expect(() => runFragment(inner, [1]), run).toThrow(TlaStepEngineFallback);
     }
+  });
+});
+
+describe("an expansion that is left", () => {
+  const createLeftEnvironment = (body: string) => {
+    const environment = createEnvironment(body);
+    const level = environment.definitions.get("Level@ProgramCode");
+    if (level === undefined) throw new Error("no Level");
+    environment.deferredStartup.set(level, "deferred");
+    environment.runtime.shouldLeaveExpansion = () => true;
+    return { environment, getLevel: () => getStartupValue(level, environment) };
+  };
+
+  it("has a later expansion evaluate the constant whose evaluation it left", () => {
+    const left = createLeftEnvironment("n");
+    expect(left.getLevel).toThrow(TlaLeftExpansionError);
+    left.environment.runtime.shouldLeaveExpansion = undefined;
+    expect(left.getLevel()).toBe(5);
+  });
+
+  it("finishes the native code that it compiles, with the constant that the code reads", () => {
+    const left = createLeftEnvironment(
+      "IF n = Level THEN [s |-> s, c |-> n] ELSE [s |-> s, c |-> Level]",
+    );
+    const natives = createNatives(left.environment);
+    expect(getFragment(natives, "Outer@ProgramCode")).not.toBeNull();
+    expect([left.getLevel(), left.environment.runtime.shouldLeaveExpansion?.(2)]).toEqual([
+      5,
+      true,
+    ]);
   });
 });

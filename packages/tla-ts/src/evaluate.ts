@@ -35,6 +35,7 @@ import {
   TlaSetBoundError,
   TlaUnassignedError,
   TlaWarningAsError,
+  TlaLeftExpansionError,
   TlaWithheldValueError,
   formatRange,
 } from "./errors";
@@ -1752,6 +1753,9 @@ export const getStartupValue = (definition: Definition, environment: Environment
   try {
     evaluateAtStartup(definition, definitionId, environment);
   } catch (error) {
+    if (error instanceof TlaLeftExpansionError) {
+      environment.deferredStartup.set(definition, "deferred");
+    }
     if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
     keepStartupError(definition, definitionId, environment, error);
   }

@@ -55,6 +55,7 @@ export interface CheckerRuntime {
   runWithCurrentState: <Result>(state: Value[] | undefined, evaluate: () => Result) => Result;
   runWithEvalControl: <Result>(control: EvalControl, evaluate: () => Result) => Result;
   runWithoutNotes: <Result>(evaluate: () => Result) => Result;
+  runWithoutLeaving: <Result>(evaluate: () => Result) => Result;
   getSimulationValue:
     | ((key: string, state: (Value | undefined)[] | undefined) => Value | undefined)
     | undefined;
@@ -245,6 +246,15 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
         return evaluate();
       } finally {
         Object.assign(runtime, outer);
+      }
+    },
+    runWithoutLeaving: (evaluate) => {
+      const shouldLeaveExpansion = runtime.shouldLeaveExpansion;
+      runtime.shouldLeaveExpansion = undefined;
+      try {
+        return evaluate();
+      } finally {
+        runtime.shouldLeaveExpansion = shouldLeaveExpansion;
       }
     },
     runWithStartupRandom: (evaluate) => {

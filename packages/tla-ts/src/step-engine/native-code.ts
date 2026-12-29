@@ -11146,31 +11146,7 @@ const finishFragment = (
   return placeholder;
 };
 
-export const getFragment = (natives: NativePorts, key: string, isLoop = false): Fragment | null => {
-  const found = natives.fragments.get(key);
-  if (found !== undefined) return found;
-  const loadedCache = natives.fragmentCache;
-  if (
-    loadedCache?.loadedRuns !== undefined &&
-    loadedCache.loadedImage !== undefined &&
-    loadedCache.decodedRefPool !== undefined
-  ) {
-    const cachedIdx = lookupCachedFragmentIndex(loadedCache.loadedImage, key);
-    if (cachedIdx !== -1) {
-      const hydrated = hydrateCachedFragment(
-        natives,
-        cachedIdx,
-        loadedCache.loadedRuns,
-        loadedCache.loadedImage,
-        loadedCache.decodedRefPool,
-      );
-      if (hydrated !== undefined) {
-        fragmentKeyByObj.set(hydrated, key);
-        natives.fragments.set(key, hydrated);
-        return hydrated;
-      }
-    }
-  }
+const makeFragment = (natives: NativePorts, key: string, isLoop: boolean): Fragment | null => {
   let definition: (Definition & { kind: "Operator" }) | undefined;
   let lazyStored: LazyStoredCode | undefined;
   let lazyTree = -1;
@@ -11740,6 +11716,36 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     recordCompiledFragment(activeRecorder, key, finished, compiledSource, natives);
   }
   return finished;
+};
+
+export const getFragment = (natives: NativePorts, key: string, isLoop = false): Fragment | null => {
+  const found = natives.fragments.get(key);
+  if (found !== undefined) return found;
+  const loadedCache = natives.fragmentCache;
+  if (
+    loadedCache?.loadedRuns !== undefined &&
+    loadedCache.loadedImage !== undefined &&
+    loadedCache.decodedRefPool !== undefined
+  ) {
+    const cachedIdx = lookupCachedFragmentIndex(loadedCache.loadedImage, key);
+    if (cachedIdx !== -1) {
+      const hydrated = hydrateCachedFragment(
+        natives,
+        cachedIdx,
+        loadedCache.loadedRuns,
+        loadedCache.loadedImage,
+        loadedCache.decodedRefPool,
+      );
+      if (hydrated !== undefined) {
+        fragmentKeyByObj.set(hydrated, key);
+        natives.fragments.set(key, hydrated);
+        return hydrated;
+      }
+    }
+  }
+  return natives.program.context.environment.runtime.runWithoutLeaving(() =>
+    makeFragment(natives, key, isLoop),
+  );
 };
 
 const MAX_SHARED_DIRECT_RUNS = 16384;
