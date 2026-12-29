@@ -44,7 +44,7 @@ import {
 import { getUnitsOf } from "./units";
 import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
-import { listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
+import { CALL_NAME, listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
@@ -1297,7 +1297,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     visited.add(declaration);
     return isStateReference(getRoot(skipCasts(declaration.initializer)), visited);
   };
-  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
+  const getWrittenState = (node: ts.Node): ts.Identifier | undefined => {
     const written = getWritten(node);
     const root =
       written === undefined
@@ -1307,11 +1307,38 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               isIdentifier(candidate) && isStateReference(candidate, new Set()),
           );
     if (root !== undefined) return root;
-    const owner = findWrites(node)
+    return findWrites(node)
       .map((found) => found.name)
       .filter(isIdentifier)
       .find((name) => isStateReference(name, new Set()));
-    if (owner !== undefined) return owner;
+  };
+  const isContractRule = (node: ts.Node) =>
+    isArrowFunction(node) && node.parameters[1]?.name.getText() === CALL_NAME;
+  const rejectAssignment = (node: ts.Node): void => {
+    const target = isCallExpression(node)
+      ? undefined
+      : ts.isDeleteExpression(node)
+        ? node.expression
+        : getWritten(node);
+    if (
+      target !== undefined &&
+      (getWrittenState(node) !== undefined ||
+        findWrites(node).some((owner) => isContractRule(owner.parent)))
+    ) {
+      throw new TlaTypeScriptError(
+        `A rule may only read the state, and this one changes ${target.getText()}: write === to compare, or call a function that makes the change`,
+        node,
+      );
+    }
+    ts.forEachChild(node, rejectAssignment);
+  };
+  const rejectContractAssignments = (node: ts.Node): void =>
+    isContractRule(node)
+      ? rejectAssignment(node)
+      : ts.forEachChild(node, rejectContractAssignments);
+  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
+    const written = getWrittenState(node);
+    if (written !== undefined) return written;
     if (isCallExpression(node)) {
       const callee = node.expression;
       const calleeName = isIdentifier(callee)
@@ -5753,6 +5780,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const importedFiles = new Set(
     importedDefinitions.map((definition) => definition.node.getSourceFile()),
   );
+  for (const file of [sourceFile, ...importedFiles]) rejectContractAssignments(file);
   const assuming = listMet([
     sourceFile.text,
     ...importedDefinitions.map((definition) => definition.node.getText()),
@@ -5868,6 +5896,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     rung = facts.rung;
     const tag = getTag(definition);
     if (tag !== undefined) {
+      const rule = isIdentifier(definition.body)
+        ? getAnyFunction(getSymbol(definition.body)?.valueDeclaration)
+        : undefined;
+      rejectAssignment(rule ?? definition.body);
       translateProperty(definition, tag, facts);
       continue;
     }
