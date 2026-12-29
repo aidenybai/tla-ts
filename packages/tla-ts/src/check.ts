@@ -1192,9 +1192,13 @@ const searchStates = (
         const listFinished: ListFinished | undefined = shouldListFinished
           ? (expression, scope) => {
               if (unlistedCount <= 0) return undefined;
-              const successors = listFinishedSuccessors(expression, state, environment, scope);
-              unlistedCount -= successors?.length ?? 0;
-              return successors;
+              const listed = captureOutput(() =>
+                listFinishedSuccessors(expression, state, environment, scope),
+              );
+              if (listed.result === undefined) return undefined;
+              output.getCapturedLines()?.push(...listed.lines);
+              unlistedCount -= listed.result.length;
+              return listed.result;
             }
           : undefined;
         for (let actionIndex = 0; actionIndex < actions.length; actionIndex++) {

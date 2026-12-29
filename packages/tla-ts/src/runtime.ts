@@ -234,8 +234,6 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
         reportedEvents: runtime.reportedEvents,
         metLaws: runtime.metLaws,
         onLawMet: runtime.onLawMet,
-        leftTask: runtime.leftTask,
-        thrownBinding: runtime.thrownBinding,
       };
       runtime.onTaskLeft = undefined;
       runtime.onThrow = undefined;

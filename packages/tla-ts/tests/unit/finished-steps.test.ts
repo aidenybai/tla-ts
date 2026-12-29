@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { parseConfig } from "../../src/config";
 import { createTracingEnvironment } from "../../src/evaluate";
-import { createRuntime } from "../../src/runtime";
+import { check } from "../../src/parallel";
+import { parseModule } from "../../src/parser";
 import { createCheckEnvironment } from "../../src/search";
 import { listFinishedSuccessors } from "../../src/successors";
 import { type ListFinished, walkSuccessors } from "../../src/tlc/replay";
@@ -87,17 +88,56 @@ describe("a replay that lists the finished steps", () => {
   );
 });
 
-it("puts back what a call leaves for the notes", () => {
-  const runtime = createRuntime(true);
-  runtime.leftTask = "timer";
-  runtime.thrownBinding = 1;
-  const before = { ...runtime };
-  runtime.runWithoutNotes(() => {
-    runtime.leftTask = "message";
-    runtime.thrownBinding = 2;
-    runtime.metLaws.add("law");
-    runtime.reportedEvents.add("task");
+const printUntil = async (stop: string) => {
+  const runtime = "---- MODULE Runtime ----\n====";
+  const printed: string[] = [];
+  const result = await check({
+    source: `---- MODULE M ----
+EXTENDS Naturals, TLC, Runtime
+VARIABLE x
+Init == x = 0
+Next == \\E i \\in 1..3 :
+  \\/ PrintT(<<i, "first">>) /\\ x' = i
+  \\/ PrintT(<<i, "second">>) /\\ (i = 2 => PrintT("stop") /\\ ${stop}) /\\ x' = i + 3
+====`,
+    config: "INIT Init\nNEXT Next",
+    preparedModules: [
+      {
+        name: "Runtime",
+        text: runtime,
+        tokens: [],
+        module: parseModule(runtime),
+        levels: undefined,
+      },
+    ],
+    onPrint: (text) => printed.push(text),
   });
-  expect(runtime).toEqual(before);
-  expect(runtime.metLaws.size + runtime.reportedEvents.size).toBe(0);
+  return {
+    failure: result.failure?.message,
+    printed,
+    replayed: result.failure?.trailingOutput,
+  };
+};
+
+describe("prints the output of a step that stops after a successor once in the search and once in the replay", () => {
+  it.each([
+    ['Assert(FALSE, "put throws: Error: full")', "put throws: Error: full"],
+    [
+      'Assert(FALSE, "tla-ts can\'t construct a value whose constructor throws: full")',
+      "tla-ts can't construct a value whose constructor throws: full",
+    ],
+    ["x[1] = 0", "A non-function (an integer) was applied as a function."],
+  ])("%s", async (stop, message) => {
+    const outcome = await printUntil(stop);
+    expect(outcome.failure).toContain(message);
+    const lines = [
+      '<<1, "first">>',
+      '<<1, "second">>',
+      '<<2, "first">>',
+      '<<2, "second">>',
+      '"stop"',
+    ];
+    expect(outcome.printed).toEqual(lines);
+    expect(outcome.replayed).toEqual(lines);
+  });
 });

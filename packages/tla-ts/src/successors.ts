@@ -1934,25 +1934,27 @@ export const listFinishedSuccessors = (
   state: Value[],
   environment: Environment,
   scope?: Scope,
-) =>
-  environment.runtime.runWithoutNotes(() => {
-    const successors: Value[][] = [];
-    try {
-      forEachSuccessor(
-        expression,
-        state,
-        environment,
-        (successor) => {
-          successors.push(successor.state);
-          return false;
-        },
-        scope,
-      );
-      return successors;
-    } catch {
-      return undefined;
-    }
-  });
+) => {
+  const successors: Value[][] = [];
+  environment.isListingFinished = true;
+  try {
+    forEachSuccessor(
+      expression,
+      state,
+      environment,
+      (successor) => {
+        successors.push(successor.state);
+        return false;
+      },
+      scope,
+    );
+    return successors;
+  } catch {
+    return undefined;
+  } finally {
+    environment.isListingFinished = false;
+  }
+};
 
 // Tool#getState generates every successor of an action and fingerprints them in order up to the match, so it never reads an incomplete one past it.
 export const findGeneratedMatch = (
