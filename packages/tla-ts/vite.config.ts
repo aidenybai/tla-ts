@@ -42,6 +42,7 @@ const SLOW_TESTS = [
   "npm-measurements",
   "npm-measurements-slow-z3",
   "runtime-tables",
+  "split-states",
   "step-engine",
   "step-engine-clock",
   "step-engine-steps",
