@@ -5776,6 +5776,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
   };
   const sharedCalls = new Map<string, SharedCall>();
+  const sharedCallTranslations: (() => void)[] = [];
   const addSharedCalls = (
     checked: Exported,
     action: Exported,
@@ -5806,7 +5807,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       exportNames.set(name, getShownName(checked));
       bindings.set(name, `$tlaTsShared${sharedCalls.size}`);
       sharedCalls.set(name, { ...shared, action: action.name, called: checked.name });
-      translate(name, shared.dropped);
+      const sharedRung = rung;
+      sharedCallTranslations.push(() => {
+        boundIndexes.length = 0;
+        rung = sharedRung;
+        translate(name, shared.dropped);
+      });
     }
   };
   const translateTestedContract = (definition: Exported) => {
@@ -6199,6 +6205,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     predicates.push(`${definition.name} == TRUE`);
     list("INVARIANTS", definition.name);
   }
+  for (const translate of sharedCallTranslations) translate();
   rung = RUNGS[0];
   const endless = findEndlessCount(sourceFile, checker, steps, called, (target) => {
     const symbol = isIdentifier(target) ? getSymbol(target) : undefined;

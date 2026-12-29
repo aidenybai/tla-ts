@@ -180,6 +180,27 @@ TLA.invariant(() => total < 3);`,
   });
 
   it.each([
+    ["without state", "export const add = (left: 0 | 1) => left + 1;"],
+    [
+      "with state",
+      "let count: 0 | 1 = 0;\nexport const flip = () => { count = count === 0 ? 1 : 0; };",
+    ],
+  ])("gets one line when its parameter takes no value, in a module %s", (_title, source) => {
+    const result = checkProgram(`export class Lock {
+  code: string;
+  constructor(code: string) {
+    this.code = code;
+    throw new Error("no lock");
+  }
+}
+export const isSame = (left: Lock, right: Lock) => left === right;
+${source}`);
+    expect(result.output.match(/tla-ts calls no isSame/g)).toHaveLength(1);
+    expect(result.output).toContain("tla-ts checks 1 of the 2 functions that model.ts exports");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
     [
       "the export has no name",
       `export default (left: Key, right: Key) => { last = left === right ? 2 : 1; };
