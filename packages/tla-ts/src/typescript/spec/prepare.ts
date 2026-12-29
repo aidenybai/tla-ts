@@ -53,6 +53,7 @@ import { UTIL_SLOT_DEFINITIONS } from "./util-slots";
 import { getClockDefinitions } from "./clock";
 import { getCounterDefinitions } from "./counter";
 import { getRandomDefinitions } from "./random";
+import { getTaskNumberDefinitions } from "./task-number";
 import {
   getOwnGlobals,
   getRealmQuery,
@@ -177,7 +178,8 @@ const getOverrides = (library: Library, realm: RuntimeRealm) => {
     ...UTIL_SLOT_DEFINITIONS,
   ];
   const overrides = [...buffered, ...getRandomDefinitions(library, buffered)];
-  return [...overrides, ...getCounterDefinitions(library, overrides)];
+  const counted = [...overrides, ...getCounterDefinitions(library, overrides)];
+  return [...counted, ...getTaskNumberDefinitions(library, counted)];
 };
 
 const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [

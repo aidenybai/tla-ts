@@ -16,6 +16,7 @@ Typed(s, v, depth) ==
   LET unknown(text) == [type |-> "unknown", value |-> text] IN
   CASE IsRandomValue(v) -> unknown("a number from Math.random")
     [] IsClock(v) -> unknown("a time from the clock")
+    [] IsTaskNumber(v) -> unknown("the number that React's scheduler gives a task")
     [] depth > 64 -> unknown("an object that nests more than 64 levels")
     [] v.type = "symbol" -> unknown("a symbol")
     [] v.type = "bigint" -> [type |-> "bigint", value |-> BigIntToString(v.value, 10)]

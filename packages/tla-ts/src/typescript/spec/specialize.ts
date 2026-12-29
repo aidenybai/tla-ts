@@ -383,6 +383,7 @@ interface SpecializedProgram {
   words: Set<string>;
   identifiers: Set<string>;
   isAsync: boolean;
+  hasTaskCounter: boolean;
   prefixKey?: string;
   prefixDefCount?: number;
   prefixFileMask?: Uint8Array;
@@ -491,6 +492,47 @@ const RELATIONAL_OPERATORS = new Map([
 ]);
 
 const SCHEDULER_PATH = /\/node_modules\/scheduler\/(?!.*\/node_modules\/)/;
+
+const isIdRead = (node: ts.Expression) =>
+  isPropertyAccessExpression(node) && node.name.text === "id";
+
+const isTaskOrder = (node: ts.BinaryExpression) =>
+  node.operatorToken.kind === SK.MinusToken && isIdRead(node.left) && isIdRead(node.right);
+
+const isTaskCounterStart = (node: ts.Node, counter: string) =>
+  isNumericLiteral(node) &&
+  node.text === "1" &&
+  isVariableDeclaration(node.parent) &&
+  isIdentifier(node.parent.name) &&
+  node.parent.name.text === counter;
+
+const isTaskCounterStep = (node: ts.Node, counter: string) =>
+  isPostfixUnaryExpression(node) &&
+  node.operator === SK.PlusPlusToken &&
+  isIdentifier(node.operand) &&
+  node.operand.text === counter;
+
+const getTaskCounter = (sourceFile: ts.SourceFile) => {
+  const counters: string[] = [];
+  let idReads = 0;
+  let orders = 0;
+  const visit = (node: ts.Node) => {
+    if (
+      isPropertyAssignment(node) &&
+      isIdentifier(node.name) &&
+      node.name.text === "id" &&
+      isPostfixUnaryExpression(node.initializer) &&
+      isIdentifier(node.initializer.operand)
+    ) {
+      counters.push(node.initializer.operand.text);
+    }
+    if (isPropertyAccessExpression(node) && isIdRead(node)) idReads++;
+    if (isBinaryExpression(node) && isTaskOrder(node)) orders++;
+    forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return counters.length === 1 && orders === 1 && idReads === 2 ? counters[0] : undefined;
+};
 
 const EQUALITY_OPERATORS = new Map([
   [SK.EqualsEqualsEqualsToken, "==="],
@@ -2852,6 +2894,11 @@ export const specialize = (
     );
   };
 
+  const isSchedulerFile = () => SCHEDULER_PATH.test(files[currentFile - 1]?.path ?? "");
+  const taskCounters = files.map((file, index) =>
+    SCHEDULER_PATH.test(file.path) ? getTaskCounter(sourceFiles[index]) : undefined,
+  );
+
   const reference = (node: ts.Expression, scope: Scope): Code => {
     if (isIdentifier(node)) {
       if (isGlobalObject(node)) recordGlobalRead(node);
@@ -3824,6 +3871,10 @@ export const specialize = (
       }
       case SK.NumericLiteral: {
         const numNode = node as ts.NumericLiteral;
+        const counter = taskCounters[currentFile - 1];
+        if (counter !== undefined && isTaskCounterStart(numNode, counter)) {
+          return (state) => applyStatic2(TEXT_OK, state, apply("TaskNumber", [numeral(1)]));
+        }
         return (state) =>
           applyStatic2(TEXT_OK, state, apply("Num", [getNumber(Number(numNode.text))]));
       }
@@ -3851,6 +3902,10 @@ export const specialize = (
         const operator = unaryNode.operator;
         if (operator === SK.PlusPlusToken || operator === SK.MinusMinusToken) {
           const target = reference(unaryNode.operand, scope);
+          const counter = taskCounters[currentFile - 1];
+          if (counter !== undefined && isTaskCounterStep(node, counter)) {
+            return defineCode("Update", apply("NextTaskThen", [target("s", "ctx")]));
+          }
           return defineCode(
             "Update",
             apply("UpdateValueThen", [
@@ -4066,13 +4121,19 @@ export const specialize = (
     }
     const evaluated = left("s", "ctx");
     const compared = applyStatic1(TEXT_VAL, "r");
+    if (taskCounters[currentFile - 1] !== undefined && isTaskOrder(node)) {
+      return defineCode(
+        "Binary",
+        checked("r", evaluated, apply("TaskOrderThen", [compared, right("r.s", "ctx")])),
+      );
+    }
     return defineCode(
       "Binary",
       checked(
         "r",
         evaluated,
         apply(then[0], [
-          relational !== undefined && SCHEDULER_PATH.test(files[currentFile - 1]?.path ?? "")
+          relational !== undefined && isSchedulerFile()
             ? apply("SchedulerTime", [compared])
             : compared,
           string(then[1]),
@@ -8488,5 +8549,6 @@ export const specialize = (
     words,
     identifiers,
     isAsync,
+    hasTaskCounter: taskCounters.some((counter) => counter !== undefined),
   };
 };
