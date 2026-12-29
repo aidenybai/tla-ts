@@ -753,9 +753,9 @@ export const createGlobals = (
   tools.addMethods(
     arrays.prototype,
     Object.fromEntries(
-      Object.entries(arrayMethods).map(([name, method]): [string, Method] => [
-        name,
-        (receiver, args) => method(requireArrayLike(receiver), args),
+      Object.entries(arrayMethods).map((entry): [string, Method] => [
+        entry[0],
+        (receiver, args) => entry[1](requireArrayLike(receiver), args),
       ]),
     ),
   );

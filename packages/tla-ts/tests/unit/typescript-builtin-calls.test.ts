@@ -1,11 +1,12 @@
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { TlaTypeScriptError } from "../../src/errors";
+import { simple } from "../../src/typescript/proof-values";
 import { createGlobals } from "../../src/typescript/symbolic/builtins";
 import { createHeap } from "../../src/typescript/symbolic/heap";
 import { createInterpreter } from "../../src/typescript/symbolic/interpreter";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
-import { JsObject } from "../../src/typescript/symbolic/values";
+import { JsObject, Symbolic } from "../../src/typescript/symbolic/values";
 
 interface BuiltIn {
   path: string;
@@ -132,17 +133,13 @@ const createCall = (show: string, code: string) =>
 const callInNode = (code: string) =>
   String(Function("show", createCall("show", code))(runInNode(SHOW)));
 
-const failToDecide = () => {
-  throw new TlaTypeScriptError("the result depends on the time or on chance");
-};
-
 const createRealm = () => {
   const heap = createHeap(
     ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest),
-    failToDecide,
-    failToDecide,
-    failToDecide,
-    failToDecide,
+    () => false,
+    (_fact, name) => new Symbolic("boolean", simple(name)),
+    () => undefined,
+    () => undefined,
   );
   const realm = createGlobals(heap, undefined, (texts) => interpreter.compileFunction(texts));
   const interpreter = createInterpreter(heap, realm);
@@ -182,7 +179,8 @@ const createRealm = () => {
     while (pending.length + inherited.length > 0) {
       const next = pending.shift() ?? inherited.shift();
       if (next === undefined) break;
-      const [object, owner] = next;
+      const object = next[0];
+      const owner = next[1];
       if (visited.has(object)) continue;
       visited.add(object);
       if (object.call !== undefined) readHosted(object, "prototype");
