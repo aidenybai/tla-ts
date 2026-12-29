@@ -32,10 +32,10 @@ export const getUnreadDescriptor = (id: string, keys: readonly string[]) =>
 
 export const hasUnreadDescriptor = (text: string) => text.includes(`getBuiltinModule("${UNREAD_MEMBER}`);
 
-export const UNREAD_MEMBER_BUILTINS = String.raw`  IF id = <<"Module", "getBuiltinModule">> /\ IsUnreadName(HookName(s, args)) THEN CreateBuiltinFunction(s, <<"Module", "hostStop">>, 0, <<>>, HookName(s, args)) ELSE
-  IF id = <<"Module", "hostStop">> /\ IsUnreadName(O(s, f).slots.data) THEN UnreadMemberStop(O(s, f).slots.data) ELSE`;
+export const UNREAD_MEMBER_BUILTINS = String.raw`  IF id = <<"Module", "getBuiltinModule">> /\ IsUnreadName(HookName(s, args)) THEN CreateBuiltinFunction(s, <<"Module", "hostStop">>, 0, <<>>, HookName(s, args)) ELSE`;
 
 export const UNREAD_MEMBER_CONFIG = [
+  "CONSTANT HostStop <- HostMemberStop",
   "CONSTANT FromPropertyDescriptor <- FromUnreadDescriptor",
   "CONSTANT LookupAccessor <- LookupReadAccessor",
   "CONSTANT OrdinaryDefineOwnProperty <- DefineReadProperty",
@@ -48,10 +48,12 @@ export const UNREAD_MEMBER_DEFINITIONS = [
     text: String.raw`IsUnreadName(name) == Len(name) > ${UNREAD_MEMBER.length} /\ SubSeq(name, 1, ${UNREAD_MEMBER.length}) = N("${UNREAD_MEMBER}")`,
   },
   {
-    name: "UnreadMemberStop",
+    name: "HostMemberStop",
     arity: 1,
-    text: String.raw`UnreadMemberStop(name) ==
-  Assert(FALSE, "tla-ts can't run Node's " \o UnitsText(SubSeq(name, ${UNREAD_MEMBER.length + 1}, Len(name))) \o ", which it doesn't model yet")`,
+    text: String.raw`HostMemberStop(name) ==
+  IF IsUnreadName(name)
+  THEN Assert(FALSE, "tla-ts can't run Node's " \o UnitsText(SubSeq(name, ${UNREAD_MEMBER.length + 1}, Len(name))) \o ", which it doesn't model yet")
+  ELSE Assert(FALSE, "tla-ts can't run the host's " \o UnitsText(name) \o ", which JS.tla leaves out")`,
   },
   {
     name: "IsUnreadMember",
@@ -89,7 +91,7 @@ export const UNREAD_MEMBER_DEFINITIONS = [
     text: String.raw`DefineReadProperty(s, v, k, d) ==
   LET o == O(s, v)
       current == OrdinaryGetOwnProperty(o, k)
-  IN IF IsUnreadMember(s, current) THEN UnreadMemberStop(O(s, current.get).slots.data) ELSE
+  IN IF IsUnreadMember(s, current) THEN HostStop(O(s, current.get).slots.data) ELSE
   LET r == ValidateAndApply(o, k, o.ext, d, current) IN
   Ok(IF o.class = "function" /\ r.ok THEN FunctionDefined(SetO(s, v, r.o), v, k, d, current) ELSE SetO(s, v, r.o), Bool(r.ok))`,
   },

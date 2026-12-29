@@ -827,7 +827,6 @@ ${check}
         ["assigns from it", "Object.assign({}, desc);"],
         ["writes it as JSON", "JSON.stringify(desc);"],
         ["clones it", "structuredClone(desc);"],
-        ["prints it", "console.log(desc);"],
         ["inspects it", 'require("node:util").inspect(desc);'],
         ["defines a property with it", "Object.defineProperty({}, key, desc);"],
         ["defines a property with it by Reflect", "Reflect.defineProperty({}, key, desc);"],
@@ -859,7 +858,16 @@ ${check}
         expect(runNode(directory, "read.cjs").status).toBe(0);
         const result = runCli(directory, ["read.cjs"]);
         expect(result.status).toBe(75);
-        expect(result.stdout).toContain(getUnmodeledStop(FIRST_MEMBER));
+        expect(result.stdout).toContain(getUnmodeledStop("worker_threads.isInternalThread"));
+      });
+
+      it("runs where a program prints a description, which needs no value", () => {
+        const directory = writeFiles({
+          "print.cjs":
+            'console.log(Object.getOwnPropertyDescriptor(require("node:worker_threads"), "isMainThread"));\n',
+        });
+        expect(runNode(directory, "print.cjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["print.cjs"]))).toEqual([0, ""]);
       });
     });
 
