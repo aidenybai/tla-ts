@@ -271,6 +271,24 @@ ${body}
 export const show = async () => token;`);
   });
 
+  it.each([
+    ["names the constant", "exit.value === token &&", "exit.value === 1"],
+    ["doesn't name the constant", "", "(exit.value === 1 || (isAsked && exit.value === 0))"],
+  ])(
+    "proves only the right claim about a call whose contract %s",
+    async (_title, promise, right) => {
+      const getBody = (claim: string) => `interface Token { readonly kind: "token" }
+const token: Token = Object.freeze({ kind: "token" });
+export const getToken = (): Token => token;
+TLA.contract(getToken, ({ exit }) => exit.ok && ${promise} TLA.modifies(() => []));
+export const isToken = (isAsked: boolean): number => (isAsked ? (getToken() === token ? 1 : 0) : 1);
+TLA.contract(isToken, ({ args: [isAsked], exit }) => exit.ok && ${claim} && TLA.modifies(() => []));
+export const show = async () => token;`;
+      expect(await getBodyVerdict(getBody(right))).toBe("proved");
+      await expectUnproved(getBody("exit.value === (isAsked ? 0 : 1)"));
+    },
+  );
+
   const HIDDEN = "class Box { id = 1; #secret = 2; read() { return this.#secret; } }";
   const BASE = "class Base { id = 1; private secret = 2; read() { return this.secret; } }";
   const LITERAL = "const token = Object.freeze({ id: 1, secret: 2, read: () => 2 });";
