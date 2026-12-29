@@ -53,6 +53,7 @@ import {
   UNSUPPORTED,
   WIDE,
   writeVarint,
+  type Arena,
   type CodeInputs,
   type CompiledSpec,
   type FastEmitContext,
@@ -13631,6 +13632,101 @@ const growTable = (table: StateTable) => {
   freeArray(oldHashes);
 };
 
+const SUMMARY_WORDS = 4;
+
+/** Stores the new states of a chunk, and writes what each expanded state found to summaries. */
+const mergeStates = (
+  records: Int32Array,
+  count: number,
+  source: Int32Array,
+  table: StateTable,
+  keys: Arena,
+  starts: Words,
+  pageIndexes: Words,
+  known: number,
+  summaries: Int32Array,
+) => {
+  let hashes = table.hashes;
+  let mask = table.mask | 0;
+  let wrap = (mask << 1) | 1;
+  let capacity = table.capacity;
+  let target = keys.words;
+  let limit = (keys.data.length - RESERVED_BYTES) >> 2;
+  let size = keys.size >> 2;
+  let page = keys.pages.length - 1;
+  let startData = starts.data;
+  let pageData = pageIndexes.data;
+  let stored = starts.size | 0;
+  let distinct = known;
+  let record = 0;
+  let position = 0;
+  for (let index = 0; index < count; index++) {
+    const summary = index << 2;
+    const before = distinct;
+    summaries[summary + 1] = records[record + 2];
+    summaries[summary + 2] = records[record];
+    summaries[summary + 3] = records[record + 1];
+    const end = record + 4 + Math.imul(records[record + 3], 3);
+    for (record += 4; record < end; record += 3) {
+      const low = records[record + 1] | 0;
+      const high = records[record + 2] | 0;
+      const length = records[record] >> 2;
+      const from = position;
+      position += length;
+      if ((low | high) === 0) {
+        if (table.zeroIndex !== -1) continue;
+        table.zeroIndex = distinct;
+      } else {
+        let base = (low & mask) << 1;
+        let storedLow = hashes[base] | 0;
+        let storedHigh = hashes[base + 1] | 0;
+        while ((storedLow !== low || storedHigh !== high) && (storedLow | storedHigh) !== 0) {
+          base = (base + 2) & wrap;
+          storedLow = hashes[base] | 0;
+          storedHigh = hashes[base + 1] | 0;
+        }
+        if ((storedLow | storedHigh) !== 0) continue;
+        hashes[base] = low;
+        hashes[base + 1] = high;
+      }
+      distinct++;
+      if (distinct > capacity) {
+        growTable(table);
+        hashes = table.hashes;
+        mask = table.mask | 0;
+        wrap = (mask << 1) | 1;
+        capacity = table.capacity;
+      }
+      if (size + length > limit) {
+        keys.size = size << 2;
+        keys.start = keys.size;
+        addPage(keys);
+        target = keys.words;
+        size = 0;
+        page++;
+      }
+      if (stored === startData.length) {
+        starts.size = stored;
+        pageIndexes.size = stored;
+        growWords(starts);
+        growWords(pageIndexes);
+        startData = starts.data;
+        pageData = pageIndexes.data;
+      }
+      startData[stored] = size << 2;
+      pageData[stored] = page;
+      stored++;
+      for (let word = 0; word < length; word++) target[size + word] = source[from + word];
+      size += length;
+    }
+    summaries[summary] = distinct - before;
+  }
+  keys.size = size << 2;
+  starts.size = stored;
+  pageIndexes.size = stored;
+  return distinct;
+};
+
 const createProgram = (
   environment: Environment,
   plains: Plains,
@@ -14446,7 +14542,7 @@ const SECOND_THREAD_CHUNK_MS = 8;
 const GROWTH_STEPS = 2;
 const MINIMUM_PREPARED_WORKERS = 3;
 const MINIMUM_CHUNK_STATES = 8;
-const MINIMUM_CHUNK_MS = 0.5;
+const MINIMUM_CHUNK_MS = 0.1;
 const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
@@ -15328,6 +15424,7 @@ const search = (
     const unread = { page: reader.page, data: reader.data, position: reader.position };
     const chunks = new Map<number, number>();
     const freeChunks: TypedChunkResult[] = [];
+    let summaries = new Int32Array(SUMMARY_WORDS * CHUNK_STATES);
     const claims = createStateClaims();
     const words = liveWords;
     const identityWords = isIndexExact ? 0 : IDENTITY_WORDS;
@@ -15388,7 +15485,7 @@ const search = (
     };
     const getLevelEnd = () => (dispatched < level.end ? level.end : statistics.distinct);
     const getStatesIn = (milliseconds: number) =>
-      Math.min(CHUNK_STATES, Math.ceil(milliseconds / Math.max(stateMs, 1e-3)));
+      Math.min(CHUNK_STATES, Math.ceil(milliseconds / Math.max(stateMs, 1e-4)));
     const chunkStates = () =>
       isMainExpanding
         ? Math.max(MINIMUM_CHUNK_STATES, getStatesIn(SECOND_THREAD_CHUNK_MS))
@@ -15468,6 +15565,60 @@ const search = (
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
+    const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
+      freeChunks.push(result);
+      unread.page = keys.pages.length - 1;
+      unread.data = keys.pages[unread.page];
+      unread.position = keys.size;
+      moveReader(chunkEnd);
+    };
+    const addStates = (result: TypedChunkResult, merged: number, source: Int32Array) => {
+      const count = result.count;
+      if (merged === level.end) {
+        pushWord(depthEnds, level.end);
+        level.depth++;
+        level.end = statistics.distinct;
+      }
+      if (summaries.length < SUMMARY_WORDS * count) {
+        summaries = new Int32Array(SUMMARY_WORDS * count);
+      }
+      let distinct = statistics.distinct;
+      statistics.distinct = mergeStates(
+        result.records,
+        count,
+        source,
+        table,
+        keys,
+        starts,
+        pageIndexes,
+        distinct,
+        summaries,
+      );
+      if (statistics.distinct > distinct && level.depth >= statistics.depth) {
+        statistics.depth = level.depth + 1;
+      }
+      let generated = statistics.generated;
+      for (let index = 0; index < count; index++) {
+        const summary = index << 2;
+        const newStates = summaries[summary] | 0;
+        distinct += newStates;
+        generated += summaries[summary + 1];
+        outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
+        if (isPathKept) pushFinds(finds, newStates);
+        if (result.isFingerprinted) {
+          addFingerprintWords(summaries[summary + 2], summaries[summary + 3]);
+        }
+        if (((merged + index) & 63) === 63) {
+          check.reportProgress?.(
+            generated,
+            distinct,
+            Math.max(distinct - merged - index - 2, 0),
+            statistics.depth,
+          );
+        }
+      }
+      statistics.generated = generated;
+    };
     const mergeChunk = (merged: number, onWait: () => boolean) => {
       const result = active.receive(merged, onWait);
       const isRestExpanded = result.isRecordMissing && isMainExpanding && live === undefined;
@@ -15486,6 +15637,11 @@ const search = (
       const merging = { data: result.inputBytes, position: 0 };
       if (mask >= FIRST_UNCACHED_MASK) {
         table.touched = touchSlots(records, result.count, headWords, stepWords, hashes, mask);
+      }
+      if (live === undefined && result.isFingerprinted === isFingerprintedOnRead) {
+        addStates(result, merged, srcWords);
+        finishChunk(result, chunkEnd);
+        return chunkEnd;
       }
       let record = 0;
       let byte = 0;
@@ -15585,11 +15741,7 @@ const search = (
           );
         }
       }
-      freeChunks.push(result);
-      unread.page = keys.pages.length - 1;
-      unread.data = keys.pages[unread.page];
-      unread.position = keys.size;
-      moveReader(chunkEnd);
+      finishChunk(result, chunkEnd);
       return chunkEnd;
     };
     const mergeAll = () => {
@@ -15606,7 +15758,7 @@ const search = (
       active.stop();
       return merged;
     };
-    const dispatchAhead = () => {
+    const dispatchAhead = (merged: number) => {
       if (chunks.size > 0 && active.getPending(getIdlestWorker()) === 0) {
         ownShare = Math.max(ownShare * 0.9, MINIMUM_OWN_SHARE);
       }
@@ -15614,10 +15766,12 @@ const search = (
         const worker = getIdlestWorker();
         if (active.getPending(worker) >= maximumPending) return;
         const levelEnd = getLevelEnd();
-        const states = chunkStates();
         const left = levelEnd - dispatched;
-        const part = Math.min(states, Math.floor(left / (active.count + ownShare)));
-        if (part < Math.max(MINIMUM_CHUNK_STATES, getStatesIn(MINIMUM_CHUNK_MS))) {
+        const waiting = statistics.distinct - merged;
+        const share = Math.floor(waiting / (maximumPending * (active.count + ownShare)));
+        const minimum = Math.max(MINIMUM_CHUNK_STATES, getStatesIn(MINIMUM_CHUNK_MS));
+        const part = Math.min(chunkStates(), Math.max(share, minimum), left);
+        if (part < minimum) {
           if (levelEnd === statistics.distinct) return;
           dispatched = levelEnd;
           continue;
@@ -15645,7 +15799,7 @@ const search = (
         }
         dispatched = Math.max(dispatched, merged);
         moveReader(merged);
-        dispatchAhead();
+        dispatchAhead(merged);
         if (!chunks.has(merged)) {
           const [next] = chunks.keys();
           ownFirst = merged;
