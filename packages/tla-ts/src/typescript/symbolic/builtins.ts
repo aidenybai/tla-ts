@@ -12,7 +12,7 @@ import {
 } from "./arithmetic";
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
-import { createIterator, iterate, iterateBuiltin } from "./iteration";
+import { createIterator, getIteratorPrototype, iterate, iterateBuiltin } from "./iteration";
 import {
   createDataProperty,
   getIntegerTerm,
@@ -529,6 +529,7 @@ export const createGlobals = (
       );
     },
   });
+  const arrayIterator = getIteratorPrototype(heap, [].values());
   const arrayMethods: Methods = {
     push: (receiver, args) => {
       if (!(receiver instanceof JsObject) || receiver.base === undefined) {
@@ -739,11 +740,11 @@ export const createGlobals = (
     },
     toSorted: (receiver, args) => heap.createArray(sortValues(tools.list(receiver), args[0])),
     toReversed: (receiver) => heap.createArray(tools.list(receiver).reverse()),
-    keys: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "keys"), [].values()),
+    keys: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "keys"), arrayIterator),
     values: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "values"), [].values()),
+      createIterator(heap, iterateBuiltin(heap, receiver, "values"), arrayIterator),
     entries: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "entries"), [].values()),
+      createIterator(heap, iterateBuiltin(heap, receiver, "entries"), arrayIterator),
   };
   const requireArrayLike = (receiver: JsValue) => {
     heap.getObject(receiver);
@@ -784,8 +785,10 @@ export const createGlobals = (
     return map;
   };
 
-  const getHostIterator = (receiver: JsValue) =>
-    requireEntries(receiver).className === "Map" ? new Map().values() : new Set().values();
+  const mapIterator = getIteratorPrototype(heap, new Map().values());
+  const setIterator = getIteratorPrototype(heap, new Set().values());
+  const getEntryIterator = (receiver: JsValue) =>
+    requireEntries(receiver).className === "Map" ? mapIterator : setIterator;
 
   const collectionMethods: Methods = {
     has: (receiver, args) => heap.findEntry(requireEntries(receiver), args[0]) !== undefined,
@@ -813,11 +816,11 @@ export const createGlobals = (
       return undefined;
     },
     keys: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "keys"), getHostIterator(receiver)),
+      createIterator(heap, iterateBuiltin(heap, receiver, "keys"), getEntryIterator(receiver)),
     values: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "values"), getHostIterator(receiver)),
+      createIterator(heap, iterateBuiltin(heap, receiver, "values"), getEntryIterator(receiver)),
     entries: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "entries"), getHostIterator(receiver)),
+      createIterator(heap, iterateBuiltin(heap, receiver, "entries"), getEntryIterator(receiver)),
   };
   const mapMethods: Methods = {
     get: (receiver, args) => {
@@ -1154,12 +1157,13 @@ export const createGlobals = (
   });
   tools.addHostMethods(strings.constructor, String, true);
   tools.addHostMethods(strings.prototype, String.prototype, false);
+  const textIterator = getIteratorPrototype(heap, ""[Symbol.iterator]());
   heap.defineHidden(
     strings.prototype,
     Symbol.iterator,
     heap.createFunction("[Symbol.iterator]", 0, (receiver) => {
       heap.getObject(receiver);
-      return createIterator(heap, heap.toText(receiver)[Symbol.iterator](), ""[Symbol.iterator]());
+      return createIterator(heap, heap.toText(receiver)[Symbol.iterator](), textIterator);
     }),
   );
   const integers = tools.addConstructor(

@@ -29,16 +29,12 @@ export const iterateBuiltin = (heap: Heap, value: JsValue, kind: IterationKind) 
     ? iterateEntries(heap, value, kind)
     : iterateArray(heap, value, kind);
 
-/** An iterator object over values, with the prototype of the host's iterator. */
-export const createIterator = (
-  heap: Heap,
-  values: Iterator<JsValue>,
-  hostIterator: Iterator<unknown>,
-) => {
-  const iterator = heap.createObject(
-    "Object",
-    heap.getHosted(Object.getPrototypeOf(hostIterator), "an iterator's prototype"),
-  );
+export const getIteratorPrototype = (heap: Heap, hostIterator: Iterator<unknown>) =>
+  heap.getHosted(Object.getPrototypeOf(hostIterator), "an iterator's prototype");
+
+/** An iterator object over values. */
+export const createIterator = (heap: Heap, values: Iterator<JsValue>, prototype: JsObject) => {
+  const iterator = heap.createObject("Object", prototype);
   heap.defineHidden(
     iterator,
     "next",
