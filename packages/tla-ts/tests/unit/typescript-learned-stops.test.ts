@@ -27,20 +27,41 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
       calls.push(0);
       return { ...learned, learnKeys: recordGoals(learned.learnKeys) };
     });
+  const countCall = () => {
+    calls[calls.length - 1]++;
+  };
   const countedNatives: Natives = {
     ...natives,
     getOverrides: (...args) =>
-      natives.getOverrides(...args)?.map((builtin) =>
-        builtin.name === "ActionCall"
+      natives.getOverrides(...args)?.map((builtin) => {
+        const around = builtin.around;
+        const evaluateLazy = builtin.evaluateLazy;
+        if (around !== undefined && evaluateLazy !== undefined) {
+          return {
+            ...builtin,
+            evaluateLazy: (...values) => {
+              countCall();
+              return evaluateLazy(...values);
+            },
+            around: {
+              ...around,
+              evaluate: (...values) => {
+                countCall();
+                return around.evaluate(...values);
+              },
+            },
+          };
+        }
+        return builtin.name === "ActionCall"
           ? {
               ...builtin,
               evaluate: (...values) => {
-                calls[calls.length - 1]++;
+                countCall();
                 return builtin.evaluate(...values);
               },
             }
-          : builtin,
-      ),
+          : builtin;
+      }),
   };
   const compiled = await compileTypeScriptFile(path, { isLowerable });
   const result = await check({

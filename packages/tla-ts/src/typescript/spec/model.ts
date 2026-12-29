@@ -10,6 +10,7 @@ import { printDefinition } from "../../printer";
 import {
   findTimerValue,
   getCommonJsExports,
+  getPassedParameters,
   hasModifier,
   hasTopLevelAwait,
   isCast,
@@ -65,13 +66,14 @@ import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
+import { addFocus, getDriverCode } from "./dom-focus";
 import { defineViewValue } from "./view";
 import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
-  DRIVER_CODE,
   DRIVER_IMPORT,
   type DomTables,
+  getDomModel,
   getDomTablesFromText,
   getReactProject,
 } from "./react";
@@ -256,14 +258,14 @@ ${getClockRuns("IF call = <<>> THEN ApplyTo(RunProgram, t) ELSE ActionCall(t, ca
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
-\* The name of the constructor of what a step threw, as Node prints it before the message.
+IsFromHost(v) == "host" \in DOMAIN v /\ v.host \in {"clock", "random"}
 ThrownErrorName(r) == UnitsToString(ThrownNameUnits(ThrownName(r.s, r.c.value)))
-\* The text of what a step threw: an error's message, as Node prints it, or the value as a string.
+HostText(v) == IF ClockIn(<<v>>) THEN "a time from the host's clock" ELSE "a value from the host"
 ThrownText(r) ==
   LET v == r.c.value
       m == IF IsObject(v) THEN Get(r.s, v, SV("message")) ELSE Ok(r.s, Undefined)
       t == IF ~IsAbrupt(m) /\ IsString(Val(m)) THEN m ELSE ToStr(r.s, v)
-  IN IF ~IsAbrupt(t) /\ IsString(Val(t)) THEN UnitsToString(Val(t).value) ELSE "a value that isn't a string"
+  IN IF IsFromHost(v) THEN HostText(v) ELSE IF ~IsAbrupt(m) /\ IsFromHost(Val(m)) THEN "an object whose message is " \o HostText(Val(m)) ELSE IF ~IsAbrupt(t) /\ IsString(Val(t)) THEN UnitsToString(Val(t).value) ELSE "a value that isn't a string"
 \* The text of what a check's call threw, which names an error whose message Node writes.
 CheckText(r) == IF IsHostMessage(r) THEN ThrownErrorName(r) \o ", with the message that Node writes" ELSE ThrownText(r)
 \* Whether a step threw an error that the engine raised itself, rather than one the program made.
@@ -299,7 +301,7 @@ OutcomeText(r) ==
 \* OutcomeText for a note, which runs none of the program's code and reads no value of the host, as either could stop the check.
 RECURSIVE StoredMessage(_, _, _)
 StoredMessage(s, v, holder) == LET o == O(s, holder) d == OrdinaryGetOwnProperty(o, SV("message")) message == Get(s, v, SV("message")) IN CASE o.class = "proxy" -> IF IsObject(o.slots.target) /\ O(s, o.slots.target).slots = [hostName |-> N("DOMException")] THEN Val(message) ELSE Undefined [] d # Absent -> IF IsDataDescriptor(d) THEN d.value ELSE LET c == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("DOMException")) p == IF c # Absent /\ IsDataDescriptor(c) /\ IsObject(c.value) THEN OrdinaryGetOwnProperty(O(s, c.value), SV("prototype")) ELSE Absent IN IF p # Absent /\ IsDataDescriptor(p) /\ p.value = holder THEN Val(message) ELSE Undefined [] o.proto = Null -> Undefined [] OTHER -> StoredMessage(s, v, o.proto)
-NoteText(r) == LET v == r.c.value m == IF IsObject(v) THEN StoredMessage(r.s, v, v) ELSE v IN CASE "host" \in DOMAIN m -> IF IsObject(v) THEN "an object whose message is a value from the host" ELSE "a value from the host" [] IsObject(v) /\ ~IsString(m) -> "an object without a stored message" [] OTHER -> OutcomeText(r)
+NoteText(r) == LET v == r.c.value m == IF IsObject(v) THEN StoredMessage(r.s, v, v) ELSE v IN CASE "host" \in DOMAIN m -> IF IsObject(v) THEN "an object whose message is " \o HostText(m) ELSE HostText(m) [] IsObject(v) /\ ~IsString(m) -> "an object without a stored message" [] OTHER -> OutcomeText(r)
 EventText(a, r) ==
   LET name == a[2] \o " " \o a[3] \o (IF a[2] = "change" THEN " " \o ToString(a[4]) ELSE "")
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
@@ -1209,6 +1211,7 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
+  domModel: ((packageCoordinates: readonly string[]) => string) | undefined;
   domTables: DomTables | undefined;
   refinementKey: string | undefined;
   getSteps: () => string;
@@ -1246,6 +1249,8 @@ interface ModelOptions {
   heldExports?: ReadonlyMap<number, string>;
   /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
   isService?: boolean;
+  /** Shows the variables of the files that the entry imports, for a comparison with a trace. */
+  isTraced?: boolean;
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
   compiledText?: string;
@@ -1359,6 +1364,7 @@ const planModel = (
     heldExports: options.heldExports,
     compiled: file,
     isService: options.isService,
+    isTraced: options.isTraced,
     instances,
     unbuiltInstances,
     limitedInstances: options.limitedInstances,
@@ -1414,6 +1420,13 @@ const planModel = (
       documented: string[];
     }
   >();
+  const getTaken = (node: ts.SignatureDeclaration) => {
+    const taken = getPassedParameters(node);
+    return {
+      parameters: taken.map((parameter) => parameter.name.getText()),
+      types: taken.map((parameter) => parameter.type),
+    };
+  };
   const getFunction = (node: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined =>
     node === undefined
       ? undefined
@@ -1451,8 +1464,7 @@ const planModel = (
       const name = statement.name?.text ?? "*default*";
       const called = today.signatures.get(name) ?? statement;
       exported.set(name, {
-        parameters: called.parameters.map((parameter) => parameter.name.getText()),
-        types: called.parameters.map((parameter) => parameter.type),
+        ...getTaken(called),
         tags: getTags(statement),
         documented: getDocumentedErrors(statement),
         node: called,
@@ -1462,8 +1474,7 @@ const planModel = (
       const node = getFunction(statement.expression);
       if (node !== undefined) {
         exported.set("*default*", {
-          parameters: node.parameters.map((parameter) => parameter.name.getText()),
-          types: node.parameters.map((parameter) => parameter.type),
+          ...getTaken(node),
           tags: getTags(statement),
           documented: getDocumentedErrors(statement),
           node,
@@ -1491,8 +1502,7 @@ const planModel = (
           (isExported || listed.has(declaration.name.text))
         ) {
           exported.set(declaration.name.text, {
-            parameters: functionNode.parameters.map((parameter) => parameter.name.getText()),
-            types: functionNode.parameters.map((parameter) => parameter.type),
+            ...getTaken(functionNode),
             tags: getTags(statement),
             documented: getDocumentedErrors(statement),
             node: functionNode,
@@ -1521,8 +1531,7 @@ const planModel = (
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${name}`);
     }
     exported.set(name, {
-      parameters: found.node.parameters.map((parameter) => parameter.name.getText()),
-      types: found.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(found.node),
       tags: getTags(found.tagged),
       documented: getDocumentedErrors(found.tagged),
       node: found.node,
@@ -1530,8 +1539,7 @@ const planModel = (
   }
   for (const [binding, method] of today.methods) {
     exported.set(binding, {
-      parameters: method.node.parameters.map((parameter) => parameter.name.getText()),
-      types: method.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(method.node),
       tags: getTags(method.node),
       documented: getDocumentedErrors(method.node),
       node: method.node,
@@ -1539,12 +1547,38 @@ const planModel = (
   }
   for (const [binding, imported] of today.imported) {
     exported.set(binding, {
-      parameters: imported.node.parameters.map((parameter) => parameter.name.getText()),
-      types: imported.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(imported.node),
       tags: getTags(imported.statement),
       documented: getDocumentedErrors(imported.statement),
       node: imported.node,
     });
+  }
+  const sharedCallCode: string[] = [];
+  for (const [name, shared] of today.sharedCalls) {
+    const action = exported.get(bindings.get(shared.action) ?? shared.action);
+    const checked = exported.get(bindings.get(shared.called) ?? shared.called);
+    if (action === undefined || checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.action}`);
+    }
+    const restIndex =
+      action.node.parameters.at(-1)?.dotDotDotToken === undefined
+        ? -1
+        : action.parameters.length - 1;
+    const passed = action.parameters
+      .slice(0, today.keptCounts.get(shared.action))
+      .map((_name, index) => `${index === restIndex ? "..." : ""}taken${index}`);
+    const isTaken = (_value: unknown, index: number) =>
+      index < passed.length && index !== shared.dropped;
+    const wrapper = getBoundText(name);
+    exported.set(wrapper, {
+      ...checked,
+      node: action.node,
+      parameters: action.parameters.filter(isTaken),
+      types: action.types.filter(isTaken),
+    });
+    sharedCallCode.push(
+      `const ${wrapper} = (${passed.filter(isTaken).join(", ")}) => ${getBoundText(shared.called)}(${passed.with(shared.dropped, passed[shared.kept]).join(", ")});`,
+    );
   }
   for (const [name, binding] of bindings) {
     if (today.variables.some((stateVariable) => stateVariable.name === name)) continue;
@@ -1570,13 +1604,17 @@ const planModel = (
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
   for (const [name, step] of today.testedSteps) {
-    const found = exported.get(step.action);
-    if (found !== undefined) exported.set(name, found);
+    const action = exported.get(step.action);
+    const checked = exported.get(name);
+    if (action === undefined || checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${step.action}`);
+    }
+    exported.set(name, { ...action, tags: checked.tags, documented: checked.documented });
   }
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
-    ...(isDriven ? [DRIVER_CODE] : []),
+    ...(isDriven ? [getDriverCode(today.focusUse)] : []),
     ...(options.isService === true
       ? [
           getIoDriverCode({
@@ -1599,6 +1637,7 @@ const planModel = (
         ? [getMethodCode(entry[0], entry[1])]
         : [],
     ),
+    ...sharedCallCode,
   ];
   const entries = new Set([
     ...(isDriven ? Object.values(DRIVER) : []),
@@ -2263,10 +2302,7 @@ const planModel = (
     const tests =
       node === undefined || !("body" in node) || node.body === undefined
         ? []
-        : readMemberTests(
-            node.body,
-            node.parameters.map((parameter) => parameter.name.getText()),
-          );
+        : readMemberTests(node.body, getTaken(node).parameters);
     const expressions = collections.map((collection) => {
       const test = tests.at(collection.index);
       if (test === undefined) {
@@ -2284,10 +2320,15 @@ const planModel = (
       return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
     }
     const reads = expressions
-      .map(
-        (expression, index) =>
-          `() => ${getStrippedText(expression)}${collections[index].kind === "map" ? ".keys()" : ""}`,
-      )
+      .flatMap((expression, index) => {
+        const read = getStrippedText(expression);
+        const collection = collections[index];
+        if (collection.kind === "weak") {
+          return collection.keys.map((key) => `() => [${key}].filter((held) => ${read}.has(held))`);
+        }
+        if (collection.kind === "object") return `() => [${read}].filter((held) => held != null)`;
+        return `() => ${read}${collection.kind === "map" ? ".keys()" : ""}`;
+      })
       .join(", ");
     appended.push(
       `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
@@ -2765,7 +2806,7 @@ const planModel = (
   const hasRest = (name: string) =>
     exported.get(name)?.node.parameters.at(-1)?.dotDotDotToken !== undefined;
   const isRestAt = (name: string, index: number) =>
-    hasRest(name) && index === (exported.get(name)?.node.parameters.length ?? 0) - 1;
+    hasRest(name) && index === (exported.get(name)?.parameters.length ?? 0) - 1;
   const getSpreader = (domain: Expression) => {
     const tupleFactors = getTupleFactors(domain);
     if (tupleFactors !== undefined) {
@@ -2922,10 +2963,10 @@ const planModel = (
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   const calls = getFreeName("serviceCalls");
-  const getServiceStep = (outcomes: string, names: readonly string[]) => {
+  const getServiceStep = (outcomes: string, names: readonly string[], isStart = false) => {
     let outcome = "o";
     while (names.includes(outcome)) outcome += "_";
-    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
+    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${isStart ? `${outcome}.started # <<>> /\\ ` : ""}${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
   };
   const getShownName = (name: string) => {
     const binding = bindings.get(name);
@@ -2980,7 +3021,7 @@ const planModel = (
     );
     if (startIndex !== undefined) {
       serviceActions.push(
-        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
+        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds, options.isTraced === true)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
       );
       continue;
     }
@@ -3002,8 +3043,10 @@ const planModel = (
     const names = bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
     const innerConverters = today.callSites.has(name)
       ? []
-      : bounds.map((bound, index) =>
-          isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name,
+      : bounds.map(
+          (bound, index) =>
+            guardChoices.get(name)?.get(index)?.name ??
+            (isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name),
         );
     for (let index = 0; index < innerConverters.length; index++) {
       const converter = innerConverters[index];
@@ -3255,16 +3298,19 @@ const planModel = (
     );
     return arms.length === 0 ? undefined : `(CASE ${arms.join(" [] ")} [] OTHER -> "")`;
   };
+  const printSkipped = (name: string, skipped: string) =>
+    today.sharedCalls.has(name) ? "TRUE" : `PrintT(${skipped})`;
   const skipUnbuilt = (name: string, bounds: Bound[], holds: string) => {
     const skipped = getSkipped(name, bounds);
     return skipped === undefined
       ? holds
-      : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE ${holds}`;
+      : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE ${holds}`;
   };
   const skippedInvariants: string[] = [];
   const noteSkippedInvariant = (name: string, bounds: Bound[]) => {
     const skipped = getSkipped(name, bounds);
-    if (!isStateless && skipped !== undefined) skippedInvariants.push(skipped);
+    if (!isStateless && skipped !== undefined && !today.sharedCalls.has(name))
+      skippedInvariants.push(skipped);
   };
   const isFree = (name: string) =>
     [...(exported.get(name)?.tags.keys() ?? [])].some((tag) => FREE_TAGS.has(tag));
@@ -3273,8 +3319,13 @@ const planModel = (
     defined.add(name);
     const definition = definitions.get(name);
     const body = definition?.kind === "Operator" ? definition.body : undefined;
-    const bounds = getBounds(name, body);
-    const names = boundNames(bounds);
+    const declared = getBounds(name, body);
+    const names = boundNames(declared);
+    const bounds = declared.map((bound, index) =>
+      isStateful(bound.set)
+        ? { ...bound, set: getGuardDomain({ name, args: names }, names[index]) }
+        : bound,
+    );
     const isSettled = today.unsettled.has(name);
     const isAwaited = today.awaited.has(name);
     const kind = isFree(name)
@@ -3490,6 +3541,15 @@ const planModel = (
         : bounds.length === 1
           ? "<<v>>"
           : "v";
+      const siteGroups = Map.groupBy((today.callSites.get(name) ?? []).entries(), (entry) =>
+        JSON.stringify(entry[1].args),
+      );
+      const conditions = [...siteGroups.values()]
+        .filter((group) => group.every((entry) => entry[1].isConditional))
+        .map(
+          (group) =>
+            `v \\in {${group.map((entry) => entry[0] + 1).join(", ")}} -> ${JSON.stringify(`the program makes this call only behind a condition: ${group.map((entry) => entry[1].origin).join(", ")}`)}`,
+        );
       const returns = today.returns.get(name);
       const isAwaited = today.awaited.has(name);
       const thrownVerb = getThrownVerb(name);
@@ -3505,11 +3565,11 @@ const planModel = (
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == NoteText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m${conditions.length === 0 ? "" : `, CASE ${conditions.join(" [] ")} [] OTHER -> ""`}>>\n     ELSE IF t # {} THEN LET m == NoteText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
       const location = getLocation(name);
-      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}]) ELSE PrintT(${outcome}[4])`;
+      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
         addCheckStep(
@@ -3628,9 +3688,14 @@ const planModel = (
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
-      const substitutions = refinement.variables.map((v) => `${v} <- ${stateOp}.${v}`).join(", ");
+      const graphOp = getFreeName(`RefinementGraph${refinement.index + 1}`);
+      const substitutions = [
+        ...refinement.variables.map((field) => `${field} <- ${stateOp}.${field}`),
+        ...(refinement.graph === undefined ? [] : [`${refinement.graph.constant} <- ${graphOp}`]),
+      ].join(", ");
       const abstractVars = `<<${refinement.variables.map((v) => `${stateOp}.${v}`).join(", ")}>>`;
       steps.push(
+        ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph.definition}`]),
         `${stateOp} == ApplyTo(${mapOp}, ${variable})`,
         `${instanceOp} == INSTANCE ${refinement.moduleName} WITH ${substitutions}`,
         refinement.spec !== undefined
@@ -3814,7 +3879,12 @@ const planModel = (
       (operatorName) =>
         `${operatorName}(target) == {x[3] : x \\in {y \\in ApplyTo(${events}, ${variable}) : y[1] = "change" /\\ y[2] = target}}`,
     );
-    const fired = ["click", "change", "submit"].map((kind) => {
+    const fired = [
+      "click",
+      "change",
+      "submit",
+      ...(today.focusUse === undefined ? [] : ["focus", "blur"]),
+    ].map((kind) => {
       const name = getFreeName(kind);
       steps.push(
         `${name}(target${kind === "change" ? ", value" : ""}) == ${variable}' \\in ApplyTo(${fire}, <<${variable}, ${JSON.stringify(kind)}, target, ${kind === "change" ? "value" : '""'}>>)`,
@@ -3932,28 +4002,29 @@ const planModel = (
   ];
   const directory = fileName.slice(0, fileName.lastIndexOf("/") + 1);
   const shownIds = getModuleKeys(today.moduleVariables, system).map(getModuleId);
-  const moduleFields = getModuleLabels(
+  const moduleLabels = getModuleLabels(
     today.moduleVariables.map((entry) => entry.path),
     directory,
-  ).flatMap((label, index) => {
-    const id = shownIds[index];
-    return today.moduleVariables[index].names.map(
+  );
+  const moduleFields = today.moduleVariables.flatMap((entry, index) =>
+    entry.names.map(
       (name) =>
-        ` @@ ModuleVariable(s, ${id}, ${getUnitsOf(name)}, ${JSON.stringify(`${label}.${name}`)}, ShownValue)`,
-    );
-  });
+        `ModuleVariable(s, ${shownIds[index]}, ${getUnitsOf(name)}, ${JSON.stringify(`${moduleLabels[index]}.${name}`)}, ShownValue)`,
+    ),
+  );
   const isSpelled = fields.every((field) => /^(?![WS]F_)\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>
       `${name}(m) == LET s == ${getState("m")}${isMounting ? `\n      r == Completed(ModelCall(s, ${getUnitsOf(DRIVER.view)}, <<>>))\n      view == Shown(r.s, Val(r), 0)\n ` : ""} IN ${
-        fields.length === 0
+        fields.length + moduleFields.length === 0
           ? "[heap |-> s.objs.size]"
-          : isSpelled
-            ? `[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]${moduleFields.join("")}`
-            : fields
-                .map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)
-                .join(" @@ ")
+          : [
+              ...(isSpelled && fields.length > 0
+                ? [`[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]`]
+                : fields.map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)),
+              ...moduleFields,
+            ].join(" @@ ")
       }`,
   );
   const declarations = file.statements.flatMap((statement) =>
@@ -4322,13 +4393,15 @@ const planModel = (
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
       orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
-      notes:
-        unshown.length === 0
-          ? notes
+      notes: [
+        ...notes,
+        ...compiled.notes,
+        ...(unshown.length === 0
+          ? []
           : [
-              ...notes,
               `tla-ts doesn't show the variables of these modules in a trace: ${unshown.join(", ")}`,
-            ],
+            ]),
+      ],
       exportCounts: today.exportCounts,
       assuming: today.assuming,
       frame: `${today.text}\n${today.config}`,
@@ -4383,6 +4456,10 @@ const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
+    domModel: isDriven
+      ? (packageCoordinates) =>
+          addFocus(getDomModel([...today.readCoordinates, ...packageCoordinates]), today.focusUse)
+      : undefined,
     domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     refinementKey:
       preparedRefinements.length === 0
@@ -4443,6 +4520,7 @@ export const compileModelToJsTla = (
         extensions: plan.extensions,
         assumptions: plan.assumptions,
         typeChecks: plan.typeChecks,
+        domModel: plan.domModel,
         domTables: plan.domTables,
         refinementKey: plan.refinementKey,
         isService: options.isService,

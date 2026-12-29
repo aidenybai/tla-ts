@@ -607,7 +607,7 @@ const LOCALE_METHODS = new Set([
   "toLocaleTimeString",
   "localeCompare",
 ]);
-const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick"]);
+const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick", "getBuiltinModule"]);
 
 const FIELD_LAST = createField("last");
 const FIELD_RANDOMS = createField("randoms");
@@ -617,6 +617,7 @@ const FIELD_OPS = createField("ops");
 const FIELD_ASYNC_RESOURCE = createField("asyncResource");
 const FIELD_STACK = createField("stack");
 const FIELD_TRACE = createField("trace");
+const FIELD_HEADER = createField("header");
 const FIELD_HOST_MESSAGE = createField("hostMessage");
 const FIELD_DROPPED = createField("dropped");
 const FIELD_LIMIT = createField("limit");
@@ -5062,41 +5063,21 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const getHostEntryFrames = (): string[] | null => {
     if (cachedHostEntryFrames === undefined) {
-      const def = getTlaDefinition(program, hostEntryFramesKey);
-      const lazy = def !== undefined ? getStoredBody(def) : undefined;
-      if (lazy !== undefined) {
-        const code = lazy.stored.code;
-        const body = lazy.stored.bodyNodes[lazy.tree];
-        if (
-          code.kinds[body] === CODE_KINDS.Identifier &&
-          code.texts[code.names[body]] === "Empty"
-        ) {
-          cachedHostEntryFrames = null;
-          return null;
-        }
-        if (code.kinds[body] === CODE_KINDS.Tuple) {
-          const f = code.firsts[body];
-          const c = code.counts[body];
-          const frames: string[] = [];
-          let ok = true;
-          for (let i = 0; i < c; i++) {
-            const decoded = decodeStoredUnitsNode(code, code.operands[f + i]);
-            if (typeof decoded !== "string") {
-              ok = false;
-              break;
-            }
-            frames.push(decoded);
-          }
-          if (ok) {
-            cachedHostEntryFrames = frames;
-            return frames;
-          }
-        }
-      }
-      const val = callTla(program, hostEntryFramesKey, [1]);
-      cachedHostEntryFrames = valuesEqual(val, registers.constants.empty)
+      const isKnown = !valuesEqual(
+        callTla(program, hostEntryFramesKey, [false]),
+        registers.constants.empty,
+      );
+      const isAsync =
+        isKnown &&
+        cross(program, "IsAsyncGraph@ESRuntime", ["state", "raw", "raw"], "raw", [
+          STATE,
+          createTuple([1]),
+          EMPTY_SET,
+        ]) === true;
+      const frames = callTla(program, hostEntryFramesKey, [isAsync]);
+      cachedHostEntryFrames = valuesEqual(frames, registers.constants.empty)
         ? null
-        : getList(val).map(unitsToString);
+        : getList(frames).map(unitsToString);
     }
     return cachedHostEntryFrames;
   };
@@ -9940,7 +9921,13 @@ export const createNativePorts = (program: Program): NativePorts => {
             const existingStack = getField(slots, FIELD_STACK);
             if (existingStack !== undefined) return fromTla(existingStack);
             const trace = getField(slots, FIELD_TRACE);
-            if (trace === undefined || getField(trace, FIELD_DROPPED) !== undefined) return NONE;
+            if (
+              trace === undefined ||
+              getField(trace, FIELD_DROPPED) !== undefined ||
+              getField(trace, FIELD_HEADER) !== undefined
+            ) {
+              return NONE;
+            }
             const limit = getField(trace, FIELD_LIMIT);
             if (typeof limit === "number" && limit < 0) return undefined;
             if (typeof limit === "number" && limit >= 0) {

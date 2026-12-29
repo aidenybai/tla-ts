@@ -1127,7 +1127,7 @@ export const isRight = () => sold + stock === 2;
   });
 
   describe("starts a service's exported async calls and completes their requests in any order", () => {
-    const directory = mkdtempSync(join(tmpdir(), "tla-ts-service-"));
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), "tla-ts-service-")));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, "src"));
     copyFileSync(join(SERVICE, "store.ts"), join(directory, "store.ts"));
@@ -5640,6 +5640,31 @@ export const small = () => count < 2;
       expect(result.message).toContain(
         "tla-ts can't read the stack of an error that a model's earlier step made",
       );
+    });
+
+    it("merges an error that the console showed with one that it didn't", async () => {
+      const getLoggingSource = (logged: string) => `
+        Error.stackTraceLimit = 1;
+        let kept: Error | undefined;
+        let isRead = false;
+        export const keep = (isLogged: boolean) => {
+          if (kept !== undefined) return;
+          const error = new Error("x");
+          if (isLogged) console.log(${logged});
+          kept = error;
+        };
+        export const log = () => {
+          if (kept !== undefined) console.log({ kept });
+        };
+        export const read = () => {
+          const text = new Error("read").stack;
+          if (kept !== undefined) isRead = typeof text === "string";
+        };
+        export const isKept = () => !isRead || kept !== undefined;
+      `;
+      for (const logged of ['"no error"', "error", "{ error }"]) {
+        expectCounts(await checkModel(getLoggingSource(logged))).toEqual(["success", 3, 5]);
+      }
     });
   });
 

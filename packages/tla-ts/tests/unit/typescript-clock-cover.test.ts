@@ -351,6 +351,11 @@ describe("proves that nothing reads a counter beside a stored time", () => {
     ["a throttle that counts each call", COUNTED_CALLS, "calls <= 1"],
     ["a throttle that counts each run", COUNTED_RUNS, "calls <= 1"],
     ["a rate limiter that counts each call", COUNTED_LIMITER, "used <= 2"],
+    [
+      "a throttle beside a setting that changes before the counter",
+      STORE + TURN.replace("let copy = 0;\n", "").replace("  copy = mode;\n", "") + THROTTLE + ADD,
+      "calls <= 1",
+    ],
   ])("in %s", async (_title, source, condition) => {
     expect(await checkCounted(source + getInvariant(condition))).toMatchObject({
       status: "success",
@@ -384,7 +389,22 @@ describe("proves that nothing reads a counter beside a stored time", () => {
     const source = `${STORE}const last = Date.now();
 let phase = 0;
 export const wait = () => {
-  if (phase < 80) phase++;
+  if (phase < 180) phase++;
+  else if (Date.now() >= last) store.count++;
+};
+`;
+    expect(await checkCounted(source, twice)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+    expect((await checkCounted(source, once)).message).toContain("within 200000 stored values");
+  });
+
+  it("with a later try of a number that failed early", async () => {
+    const source = `${STORE}const last = Date.now();
+let phase = 0;
+export const step = () => {
+  if (phase < 90 && phase <= store.count) phase++;
   else if (Date.now() >= last) store.count++;
 };
 `;

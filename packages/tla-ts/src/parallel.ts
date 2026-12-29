@@ -25,7 +25,7 @@ import {
   writeStateFingerprint,
   type SharedFingerprintBuffers,
 } from "./fingerprints";
-import { createLearner } from "./learning";
+import { compileTraced, createLearner } from "./learning";
 import {
   type CliSettings,
   createCheckEnvironment,
@@ -317,7 +317,7 @@ export const checkWithClock = async (
       ? (await import("./successor-workers")).successorWorkerLauncher
       : options.successorWorkers;
   const result = await checkLearning({
-    ...options,
+    ...(options.trace === undefined ? options : compileTraced(options)),
     natives,
     successorWorkers,
     onLawMet: (name) => {

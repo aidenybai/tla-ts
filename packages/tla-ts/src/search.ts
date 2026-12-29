@@ -229,6 +229,10 @@ export interface CliSettings {
   /** Receives each law and contract whose assumptions a call met, once. */
   onLawMet?: (name: string) => void;
   literalCalls?: LiteralCalls;
+  /** Whether a call that has no step can't start, as in a service, rather than changes nothing. */
+  isService?: boolean;
+  /** Whether a check against a trace kept an edited program, which doesn't show the variables of the files it imports. */
+  isImportHidden?: boolean;
 }
 
 interface EnvironmentSettings
@@ -1287,6 +1291,7 @@ export interface Search {
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
   toFingerprintState: (viewState: Value[]) => Value[];
   fingerprintView: (state: Value[]) => void;
+  formatValues: (state: (Value | undefined)[]) => void;
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
@@ -2382,6 +2387,12 @@ export const createSearch = (
     },
     getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    formatValues: (state) => {
+      for (const index of getTlcOrder()) {
+        const value = state[index];
+        if (value !== undefined) formatValue(value);
+      }
+    },
     fingerprintView: (state) => {
       for (const item of getViewState(state)) markFingerprinted(item);
     },

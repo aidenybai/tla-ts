@@ -9,6 +9,7 @@ export interface CallSite {
   path: string;
   origin: string;
   args: LiteralValue[];
+  isConditional: boolean;
 }
 
 interface CheckedProgram {
@@ -50,6 +51,14 @@ interface CallerFile {
 const CODE_EXTENSIONS = [".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx"];
 
 const MIN_CALLERS = 200;
+const SHORT_CIRCUITS = new Set([
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
 const EXPORTS_NAMES = new Set(["exports", "module"]);
 const GLOBAL_NAMES = new Set(["global", "globalThis", "self", "window"]);
 const SCOPE_TEXT = /\b(?:global|globalThis|module|namespace|self|window)\b/;
@@ -184,6 +193,39 @@ const getLiteral = (checker: ts.TypeChecker, node: ts.Expression): LiteralValue 
     entries.set(key, value);
   }
   return { kind: "object", entries: [...entries] };
+};
+
+const canExit = (node: ts.Node): boolean =>
+  ts.isReturnStatement(node) ||
+  ts.isThrowStatement(node) ||
+  (!ts.isFunctionLike(node) && (ts.forEachChild(node, canExit) ?? false));
+
+const isBehindCondition = (node: ts.Node): boolean => {
+  const parent = node.parent;
+  if (ts.isFunctionLike(node) || ts.isSourceFile(node)) return false;
+  return (
+    (ts.isIfStatement(parent) && node !== parent.expression) ||
+    (ts.isWhileStatement(parent) &&
+      node !== parent.expression &&
+      parent.expression.kind !== ts.SyntaxKind.TrueKeyword) ||
+    (ts.isForStatement(parent) &&
+      parent.condition !== undefined &&
+      node !== parent.initializer &&
+      node !== parent.condition) ||
+    ((ts.isForInStatement(parent) || ts.isForOfStatement(parent)) && node === parent.statement) ||
+    (ts.isConditionalExpression(parent) && node !== parent.condition) ||
+    (ts.isBinaryExpression(parent) &&
+      node === parent.right &&
+      SHORT_CIRCUITS.has(parent.operatorToken.kind)) ||
+    (ts.isOptionalChain(parent) && node !== parent.expression) ||
+    ((ts.isParameter(parent) || ts.isBindingElement(parent)) && node === parent.initializer) ||
+    ts.isDefaultClause(parent) ||
+    (ts.isCaseClause(parent) && node !== parent.expression) ||
+    ts.isCatchClause(parent) ||
+    (ts.isBlock(parent) &&
+      parent.statements.some((statement) => statement.end <= node.pos && canExit(statement))) ||
+    isBehindCondition(parent)
+  );
 };
 
 const getDeclaredValue = (declaration: ts.Declaration): ts.Node | undefined => {
@@ -395,6 +437,7 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
           path: fileName,
           origin: `${root !== undefined && fileName.startsWith(`${root}/`) ? fileName.slice(root.length + 1) : fileName}:${caller.file.getLineAndCharacterOfPosition(call.getStart()).line + 1}`,
           args,
+          isConditional: isBehindCondition(call),
         });
       }
     }
