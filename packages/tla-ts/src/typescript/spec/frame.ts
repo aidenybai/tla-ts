@@ -33,6 +33,7 @@ import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { hasIdentifier, readMemberTests, readStepGuards, type StepGuard } from "./guards";
+import { findHandedObject } from "./handed-objects";
 import { getOuterParts } from "./locals";
 import { createStateWrites } from "./state-writes";
 import {
@@ -320,7 +321,7 @@ interface Guard {
 export interface TestedCollection {
   expression: ts.Expression;
   index: number;
-  kind: "array" | "map" | "set";
+  kind: "array" | "map" | "object" | "set";
 }
 
 export interface TestedStep {
@@ -4754,6 +4755,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         (declaration) => ts.findAncestor(declaration, (parent) => parent === scope) !== undefined,
       )) ||
     (ts.forEachChild(node, (child) => readsFunction(child, scope) || undefined) ?? false);
+  const exportedVariables = new Set(
+    helpers.flatMap((declared) => {
+      const symbol = getSymbol(declared.identifier);
+      return symbol !== undefined &&
+        isValueVariable(declared.declaration) &&
+        getExportNames(declared).length > 0
+        ? [symbol]
+        : [];
+    }),
+  );
+  const getHandedObject = (object: ts.Expression) =>
+    findHandedObject(
+      object,
+      exported.map((definition) => definition.body),
+      exportedVariables,
+      getSymbol,
+    );
   const readTests = (definition: Exported) => {
     const found = readMemberTests(
       definition.body,
@@ -4769,7 +4787,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           candidate.symbol !== undefined && candidate.symbol === getSymbol(test.parameter),
       );
       if (parameter === undefined || chosen.has(parameter) || isExact(parameter.type)) return [];
-      const type = checker.getTypeAtLocation(test.collection);
+      const isObject = test.method === "equals";
+      const declaredType = checker.getTypeAtLocation(test.collection);
+      const type = isObject ? checker.getNonNullableType(declaredType) : declaredType;
       const isArray = checker.isArrayType(type) || checker.isTupleType(type);
       const isMap = isMapType(checker, type);
       const isWeak = isGlobalType(checker, getCollectionType(checker, type), [
@@ -4777,8 +4797,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         "WeakMap",
       ]);
       const isKeyed = isSetType(checker, type) || isMap || isWeak;
+      const handed =
+        isObject &&
+        (type.isUnion() ? type.types : [type]).some(isObjectType) &&
+        !readsFunction(test.collection, definition.node)
+          ? getHandedObject(test.collection)
+          : "never";
       const isTested = {
         delete: isKeyed,
+        equals: handed !== "never",
         get: isMap || isWeak,
         has: isKeyed,
         includes: isArray,
@@ -4787,11 +4814,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const key = `${parameter.name} ${test.collection.getText()}`;
       if (seen.has(key)) return [];
       seen.add(key);
-      const element = isArray
-        ? checker.getIndexTypeOfType(type, ts.IndexKind.Number)
-        : getTypeArguments(type).at(0);
+      const element = isObject
+        ? type
+        : isArray
+          ? checker.getIndexTypeOfType(type, ts.IndexKind.Number)
+          : getTypeArguments(type).at(0);
       const getUntried = () => {
-        if (isWeak) return "it tries only what a Set, a Map or an array holds";
+        if (handed === "perhaps") return "it tries only an object that an export returns as it is";
+        if (isWeak && !isObject) return "it tries only what a Set, a Map or an array holds";
         if (
           definition.imported !== undefined ||
           definition.method !== undefined ||
@@ -4813,7 +4843,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           collection: {
             expression: test.collection,
             index,
-            kind: isArray ? "array" : isMap ? "map" : "set",
+            kind: isObject ? "object" : isArray ? "array" : isMap ? "map" : "set",
           } satisfies TestedCollection,
           untried: getUntried(),
         },
@@ -5948,7 +5978,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     for (const test of readTests(definition)) {
       if (test.untried === undefined) continue;
       notes.push(
-        `tla-ts doesn't call ${getShownName(definition)} with the values that ${test.collection.expression.getText()} holds as ${test.parameter}: ${test.untried}`,
+        `tla-ts doesn't call ${getShownName(definition)} with ${test.collection.kind === "object" ? "the object in" : "the values that"} ${test.collection.expression.getText()}${test.collection.kind === "object" ? "" : " holds"} as ${test.parameter}: ${test.untried}`,
       );
     }
     if (steps.includes(definition)) {

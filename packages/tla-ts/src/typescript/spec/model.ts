@@ -2267,10 +2267,11 @@ const planModel = (
       return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
     }
     const reads = expressions
-      .map(
-        (expression, index) =>
-          `() => ${getStrippedText(expression)}${collections[index].kind === "map" ? ".keys()" : ""}`,
-      )
+      .map((expression, index) => {
+        const read = getStrippedText(expression);
+        const kind = collections[index].kind;
+        return `() => ${kind === "object" ? `[${read}].filter((held) => held != null)` : kind === "map" ? `${read}.keys()` : read}`;
+      })
       .join(", ");
     appended.push(
       `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
