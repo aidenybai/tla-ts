@@ -94,9 +94,9 @@ Error: The first argument of Assert evaluated to FALSE; the second argument was:
 "tla-ts can't check a model whose states never end: an action counts count on at each step, and the check stopped after every state within 20 steps"
 ```
 
-TLA-ts recognizes this counting pattern. A model whose state grows another way can run until you stop it. Give every action that grows the state a guard, or cut the search with `@constraint` from [Temporal properties](/docs/temporal-properties).
+TLA-ts recognizes this counting pattern. A model whose state grows another way can run until you stop it. Give every action that grows the state a guard, or cut the search with `TLA.constraint` from [Temporal properties](/docs/temporal-properties).
 
-An exported class has a limit instead. If its methods can change state and the check passes 1,000 states, TLA-ts stops and leaves the class out. It then checks the other exports and exits with code 75. To check more states, add a `@constraint` method to the class that returns `true` for each state you want.
+An exported class has a limit instead. If its methods can change state and the check passes 1,000 states, TLA-ts stops and leaves the class out. It then checks the other exports and exits with code 75. When static members make the states grow, TLA-ts leaves out only the static members and still checks the instance. The library's `check` function and the playground don't check the rest of the file. They stop at the limit with an error. To check more states, pass `TLA.constraint` a function that takes an instance, such as `(cart: Cart) => cart.size < 5`, and returns `true` for each state you want. For static fields, pass it a function without parameters, such as `() => Cart.count < 5`.
 
 ## Code TLA-ts doesn't call
 
@@ -120,13 +120,27 @@ When no function is left, the run says so and exits with status 75:
 tla-ts can't check any export of any.ts: it calls no function that it exports, for the reasons above
 ```
 
+The library's `check` function returns the status `"error"` for such a file. Its `failure.message` holds the reasons and this line.
+
 A file that TLA-ts can't turn into a model fails with a `TlaTypeScriptError`, the file position and exit status 255. A misspelled tag is one case:
 
 ```text
 TlaTypeScriptError: typo.ts:3:5 Unknown tag: @fiar
 ```
 
+An exported class or object gets a line that names each member TLA-ts skips:
+
+```text
+tla-ts calls no set value or [Symbol.iterator] of Form
+```
+
+TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never changes an object after the call that took it. It passes one object as two arguments, but not as three, and not as `this` and an argument.
+
+On a React component, TLA-ts fires clicks, submits and changes of a field. It moves the focus only in a program that names it, such as with `onFocus`, `autoFocus`, `tabIndex`, `.focus()` or `document.activeElement`. There it also presses Tab and Shift+Tab, and no other key. A line names each other handler that the component renders, such as `onKeyDown`, and each event listener it adds that no event calls, such as `window.addEventListener("keydown", …)`.
+
 Read the lines before the header on every run. A skipped action means the states behind it were never visited.
+
+A React component starts on a page without cookies. A cookie that it writes stays until the component deletes it, even with a `max-age` that would end earlier.
 
 ## The run is only as good as your invariants
 

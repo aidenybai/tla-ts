@@ -241,7 +241,13 @@ export interface Builtin {
   evaluateValues?: (args: Value[], context: Context) => Value | undefined;
   /** What evaluate does, for arguments that are known not to be operators. */
   evaluateChecked?: (args: Value[], context?: Context) => Value;
+  around?: AroundEvaluation;
   signature?: string;
+}
+
+export interface AroundEvaluation {
+  valueCount: number;
+  evaluate: (values: Value[], callReplaced: () => Value, context: Context) => Value;
 }
 
 export interface KeptEvaluation {
@@ -463,6 +469,7 @@ export interface Environment {
   preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: DeferredStartupTable;
+  isExpandingAhead?: boolean;
   startupErrors: (TlaAssertionError | undefined)[];
   startStates: StartStates | undefined;
   tlcEvalValues: WeakMap<Expression, Value>;
@@ -1739,7 +1746,9 @@ export const getStartupValue = (definition: Definition, environment: Environment
   }
   const deferralCode = environment.deferredStartup.states[definitionId];
   if (deferralCode === DEFERRED_NONE) return value;
-  if (deferralCode === DEFERRED_WITHHELD) throw new TlaWithheldValueError(definition.name);
+  if (deferralCode === DEFERRED_WITHHELD || environment.isExpandingAhead === true) {
+    throw new TlaWithheldValueError(definition.name);
+  }
   environment.deferredStartup.states[definitionId] = DEFERRED_NONE;
   environment.deferredStartup.count--;
   try {
@@ -3092,6 +3101,8 @@ const evaluateTailCalls = (closure: Closure, body: TailStep, bodyContext: Contex
   let step = body;
   const isRuntime = isRuntimeBody(closure.body, bodyContext.environment);
   const limit = isRuntime ? Infinity : TAIL_CALL_LIMIT;
+  let repeatedStep: TailStep | undefined;
+  let repeatedCallee: Operator | undefined;
   for (let turn = 0; turn < limit;) {
     if (step.kind === "If") {
       const value = step.condition(context);
@@ -3113,11 +3124,18 @@ const evaluateTailCalls = (closure: Closure, body: TailStep, bodyContext: Contex
       );
       step = step.body;
     } else if (step.kind === "Call") {
-      const callee = resolveApplyOperator(step.expression, context);
       const entered = step.entered;
-      const isEntered =
-        callee?.kind === "Closure" && callee.body === (entered?.body ?? closure.body);
-      if (!isEntered) return step.evaluator(context);
+      let callee = repeatedCallee;
+      if (step !== repeatedStep) {
+        callee = resolveApplyOperator(step.expression, context);
+        const isEntered =
+          callee?.kind === "Closure" && callee.body === (entered?.body ?? closure.body);
+        if (!isEntered) return step.evaluator(context);
+        const isGlobal = callee instanceof DefinitionClosure && !isLocallyResolved(step.expression);
+        repeatedStep = isGlobal ? step : undefined;
+        repeatedCallee = isGlobal ? callee : undefined;
+      }
+      if (callee?.kind !== "Closure") return step.evaluator(context);
       context = withScope(
         context,
         isRuntime
@@ -4768,7 +4786,7 @@ const compileApply = (
         }),
         undefined,
       );
-      tlcEvalValues.set(expression, value);
+      if (environment.isExpandingAhead !== true) tlcEvalValues.set(expression, value);
       return value;
     };
   }

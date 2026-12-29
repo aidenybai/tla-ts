@@ -48,6 +48,7 @@ import {
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
+import { STATE_MARK_DEFINITIONS } from "./state-marks";
 import { UTIL_SLOT_DEFINITIONS } from "./util-slots";
 import { getClockDefinitions } from "./clock";
 import { getCounterDefinitions } from "./counter";
@@ -73,6 +74,7 @@ import {
   INTERPRETER,
   RUNTIME_DEFINITIONS,
 } from "./runtime";
+import { recordEntryFrames } from "./entry-frames";
 import { recordThrowSites } from "./resolve";
 import { LIBRARY_FILE, PROCESS_FILE, recordNodeLibrary } from "./node-library";
 import {
@@ -184,6 +186,7 @@ const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const buffered = [
     ...clocked,
     ...getBufferMemoryDefinitions(library, clocked),
+    ...STATE_MARK_DEFINITIONS,
     ...UTIL_SLOT_DEFINITIONS,
   ];
   const overrides = [...buffered, ...getRandomDefinitions(library, buffered)];
@@ -655,7 +658,7 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
   );
   fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
   fileSystem.writeFileSync(path.join(directory, REALM_FILE), JSON.stringify(host.realm));
-  const node = recordNodeLibrary(recordThrowSites());
+  const node = recordNodeLibrary(recordThrowSites(), recordEntryFrames());
   fileSystem.writeFileSync(path.join(directory, LIBRARY_FILE), JSON.stringify(node.library));
   fileSystem.writeFileSync(path.join(directory, PROCESS_FILE), JSON.stringify(node.process));
 };

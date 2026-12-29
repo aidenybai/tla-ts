@@ -2,15 +2,26 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { scheduler } from "node:timers/promises";
 import { expect, it, onTestFinished } from "vite-plus/test";
-import type { TypedChunk, TypedWorkerProgram } from "../../src/typed-tier-runtime";
+import {
+  createChunkExpander,
+  FIRST_UNCACHED_MASK,
+  type TypedChunk,
+  type TypedWorkerProgram,
+} from "../../src/typed-tier-runtime";
 import { createTypedWorkers } from "../../src/typed-tier-workers";
 
 const WORKER = pathToFileURL(join(import.meta.dirname, "../../dist/typed-tier-worker.js"));
 
-const getProgram = (): TypedWorkerProgram => ({
+const IDLE =
+  "return { invariants: [], constraints: [], actionConstraints: [], composed: [0], decode: () => [], next: () => {} };";
+
+const READ_TABLES = `const composed = [0];
+return { invariants: [], constraints: [], actionConstraints: [], composed, decode: () => [], next: () => {},
+  createWorkerNext: (context) => () => { composed[0] = context.coordHashes[0] + context.claims[0]; } };`;
+
+const getProgram = (source = IDLE): TypedWorkerProgram => ({
   code: {
-    source:
-      "return { invariants: [], constraints: [], actionConstraints: [], composed: [0], decode: () => [], next: () => {} };",
+    source,
     inputs: {
       constants: [],
       constantSets: [],
@@ -28,7 +39,7 @@ const getProgram = (): TypedWorkerProgram => ({
   hasRecords: false,
   fingerprinter: undefined,
   isEncoded: true,
-  isImaged: false,
+  isRepresented: false,
   isDeadlockChecked: false,
   live: undefined,
 });
@@ -58,4 +69,62 @@ it("drops the chunks of a search that started over", async () => {
   const result = workers.receive(5, () => false);
   expect(result.isFailed).toBe(false);
   expect(result.inputBytes[0]).toBe(2);
+});
+
+it("expands every chunk with the newest tables", async () => {
+  const workers = createTypedWorkers(1, WORKER);
+  if (workers === undefined) throw new RangeError("The worker is not built");
+  onTestFinished(workers.stop);
+  const load = async () => {
+    workers.load(getProgram(READ_TABLES));
+    while (!workers.isReady()) await scheduler.wait(1);
+  };
+  const createTable = (word: number) => new Int32Array(new SharedArrayBuffer(4)).fill(word);
+  const readTables = (coordHashes: TypedChunk["coordHashes"], claims: TypedChunk["claims"]) => {
+    workers.send(0, { ...createChunk(1), coordHashes, claims });
+    const result = workers.receive(5, () => false);
+    expect(result.isFailed).toBe(false);
+    return result.records[2];
+  };
+  const hashes = createTable(1);
+  const claims = createTable(10);
+  await load();
+  expect(readTables(hashes, claims)).toBe(11);
+  expect(readTables(hashes, claims)).toBe(11);
+  hashes[0] = 2;
+  expect(readTables(hashes, claims)).toBe(12);
+  expect(readTables(createTable(3), claims)).toBe(13);
+  await load();
+  expect(readTables(hashes, claims)).toBe(12);
+  workers.stop();
+  await load();
+  expect(readTables(hashes, claims)).toBe(12);
+});
+
+const EMIT_NEXT = `const composed = [0]; let first = 1;
+return { invariants: [], constraints: [], actionConstraints: [], composed, decode: () => [],
+  hash: (state, _arena, hash) => { hash[0] = state[0]; hash[1] = 1; },
+  encode: (_state, arena) => { arena.start = arena.size; arena.size += 4; },
+  next: (_state, emit) => { for (let word = first; word < first + 32; word++) emit([word], false); first += 32; } };`;
+
+it.each([
+  ["looks up every chunk's states while the table fits the CPU's cache", 1023, 32, 17],
+  ["looks up every chunk's states while that finds many", FIRST_UNCACHED_MASK, 4, 17],
+  ["looks up the states of one chunk in 16 once that finds few", FIRST_UNCACHED_MASK, 32, 2],
+])("%s", (_name, mask, distance, lookups) => {
+  const merged = new Int32Array(new SharedArrayBuffer(8 * (mask + 1)));
+  for (let word = distance; word <= 1023; word += distance) {
+    merged[2 * word] = word;
+    merged[2 * word + 1] = 1;
+  }
+  const expander = createChunkExpander(getProgram(EMIT_NEXT), (_worker, compiled) => ({
+    compiled,
+    fingerprint: undefined,
+  }));
+  const sent = Array.from({ length: 17 }, () => {
+    const chunk = { ...createChunk(1), coordHashes: merged, coordMask: mask };
+    return expander.expand(chunk).records[3];
+  });
+  expect(new Set(sent)).toEqual(new Set(lookups === 17 ? [32 - 32 / distance] : [31, 32]));
+  expect(sent.filter((count) => count < 32)).toHaveLength(lookups);
 });

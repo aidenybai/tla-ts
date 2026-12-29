@@ -4,14 +4,11 @@ import { natives } from "./js-tla-native";
 import type { PlainRecord } from "./plain-module";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
-  CLAIM,
-  LIMIT,
+  claimState,
   getClaimWord,
   getStatusWord,
   notify,
-  PUBLISHED,
   RESULTS,
-  SIGNAL,
   STARTED,
   STOPPED,
   WORKER_GONE,
@@ -20,7 +17,6 @@ import {
 import {
   addTableObjects,
   createObjectTable,
-  createSuccessorList,
   extendStringOrder,
   type ObjectTable,
   type WorkerResult,
@@ -29,22 +25,11 @@ import {
   type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
-import { forEachSuccessor } from "./successors";
+import { expandAhead } from "./state-expansion";
 import { readWorkerProgram } from "./typescript/spec/worker-program";
 import { installWorkerValues } from "./typescript/spec/worker-values";
-import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
-import {
-  freezeStringOrder,
-  getModelValueCount,
-  getRankedCount,
-  getRankedStrings,
-  getUnorderedString,
-  getValueFlags,
-  raiseValueFlags,
-  rankString,
-  truncateStringOrder,
-  type Value,
-} from "./values";
+import { createStateDecoder, createStateEncoder } from "./transfer";
+import { getRankedCount, getValueFlags, raiseValueFlags, rankString, type Value } from "./values";
 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
@@ -72,7 +57,6 @@ const work = async (data: WorkerData) => {
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
   let isShown = false;
-  const leftTasks = new Set<string>();
   const created = createCheckEnvironment(
     start.config,
     {
@@ -84,11 +68,6 @@ const work = async (data: WorkerData) => {
       preparedModules,
       natives,
       localFacts: start.program.localFacts,
-      onTaskLeft: (binding) => {
-        if (leftTasks.has(binding)) return;
-        leftTasks.add(binding);
-        isShown = true;
-      },
       onPlainModule: start.settings.isSanyAccepted
         ? undefined
         : (module) => {
@@ -131,7 +110,8 @@ const work = async (data: WorkerData) => {
   }
   raiseValueFlags(startup.flags);
   if (getValueFlags() !== startup.flags) return end();
-  const decode = createStateDecoder(environment.variables.length);
+  const decoder = createStateDecoder(environment.variables.length);
+  const encoder = createStateEncoder();
   const queued = new Map<
     number,
     { state: Value[] | undefined; level: number; table: ObjectTable }
@@ -146,10 +126,14 @@ const work = async (data: WorkerData) => {
       raiseValueFlags(update.flags);
       if (update.seen !== undefined) seenSlots = new Int32Array(update.seen);
       if (update.epoch !== table.epoch) table = createObjectTable(update.epoch, seeds);
-      for (let offset = 0; offset < update.states.length; offset++) {
+      for (let offset = 0; offset < update.starts.length; offset++) {
+        const position = update.starts[offset];
         const objectLists: object[][] = [];
-        const state = decode(update.states[offset], table, objectLists)[0];
-        if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
+        const state =
+          position === -1
+            ? undefined
+            : decoder.decodeAt(update.states, table, position, objectLists);
+        if (state !== undefined) addTableObjects(table, objectLists[0]);
         queued.set(update.first + offset, { state, level: update.levels[offset], table });
       }
       incoming = threads.receiveMessageOnPort(port);
@@ -160,29 +144,12 @@ const work = async (data: WorkerData) => {
     Atomics.store(control, claimWord, -1);
     notify(control, RESULTS);
   };
-  const claim = () => {
-    for (;;) {
-      if (Atomics.load(control, STOPPED) === 1) return -1;
-      const signal = Atomics.load(control, SIGNAL);
-      const index = Atomics.load(control, CLAIM);
-      const bound = Math.min(Atomics.load(control, PUBLISHED), Atomics.load(control, LIMIT));
-      if (index < bound) {
-        Atomics.store(control, claimWord, index);
-        if (Atomics.compareExchange(control, CLAIM, index, index + 1) === index) return index;
-        Atomics.store(control, claimWord, -1);
-        continue;
-      }
-      Atomics.wait(control, SIGNAL, signal);
-    }
-  };
   const expand = (index: number) => {
     receive();
     for (const queuedIndex of queued.keys()) if (queuedIndex < index) queued.delete(queuedIndex);
     const entry = queued.get(index);
     queued.delete(index);
     if (entry === undefined) return end();
-    const flags = getValueFlags();
-    const modelValueCount = getModelValueCount();
     const parent = entry.state;
     if (parent === undefined) {
       return send({
@@ -191,84 +158,58 @@ const work = async (data: WorkerData) => {
         epoch: entry.table.epoch,
         expansionTime: 0,
         successors: undefined,
+        starts: undefined,
         hashes: undefined,
         fingerprints: undefined,
         actions: [],
         strings: [],
         marks: [],
-        flags,
+        flags: getValueFlags(),
+        events: undefined,
       });
     }
-    const startedAt = performance.now();
-    const rankedCount = getRankedCount();
-    freezeStringOrder();
     isShown = false;
-    environment.runtime.getLevel = (state) => (state === parent ? entry.level : entry.level + 1);
-    environment.runtime.getCurrentState = () => parent;
-    const actions: (string | undefined)[] = [];
-    const marks: number[] = [];
-    const successors = createSuccessorList(seenSlots, startup.isRepeatSkipped);
-    const isThrown = (() => {
-      try {
-        forEachSuccessor(
-          next,
-          parent,
-          environment,
-          (successor) => {
-            actions.push(successor.action);
-            marks.push(getRankedCount() - rankedCount);
-            successors.add(successor.state);
-            return false;
-          },
-          search.spec.scope,
-        );
-        return false;
-      } catch (error) {
-        if (error instanceof TlaWithheldValueError) throw error;
-        return true;
+    const expansion = expandAhead(
+      { next, scope: search.spec.scope, environment },
+      parent,
+      entry.level,
+      seenSlots,
+      startup.isRepeatSkipped,
+    );
+    const successors = expansion.successors;
+    const starts = new Int32Array(successors.states.length);
+    let isEncoded = expansion.isKept && !isShown;
+    for (let position = 0; isEncoded && position < starts.length; position++) {
+      const state = successors.states[position];
+      const earlier = successors.repeats[position];
+      if (state === undefined) {
+        starts[position] = earlier === -1 ? -1 : starts[earlier];
+        continue;
       }
-    })();
-    const expandedAt = performance.now();
-    const strings = getRankedStrings(rankedCount);
-    const isOrdered = getUnorderedString() === undefined;
-    truncateStringOrder(rankedCount);
-    const isKept =
-      !isThrown &&
-      !isShown &&
-      isOrdered &&
-      getValueFlags() === flags &&
-      getModelValueCount() === modelValueCount;
-    const encoded: (EncodedStates | undefined)[] = [];
-    const isEncoded =
-      isKept &&
-      successors.states.every((state, position) => {
-        if (state === undefined) {
-          const earlier = successors.repeats[position];
-          encoded.push(earlier === -1 ? undefined : encoded[earlier]);
-          return true;
-        }
-        const encoder = createStateEncoder();
-        if (!encoder.encode(state, entry.table)) return false;
-        encoded.push(encoder.finish());
-        return true;
-      });
+      starts[position] = encoder.getLength();
+      isEncoded = encoder.encode(state, entry.table);
+    }
+    const encoded = encoder.finish();
     const result: WorkerResult = {
       kind: "expanded",
       index,
       epoch: entry.table.epoch,
-      expansionTime: expandedAt - startedAt,
+      expansionTime: expansion.expansionTime,
       successors: isEncoded ? encoded : undefined,
+      starts: isEncoded ? starts : undefined,
       hashes: isEncoded ? Int32Array.from(successors.hashes) : undefined,
       fingerprints: isEncoded ? Int32Array.from(successors.fingerprints) : undefined,
-      actions,
-      strings,
-      marks,
-      flags,
+      actions: expansion.actions,
+      strings: expansion.strings,
+      marks: expansion.marks,
+      flags: expansion.flags,
+      events: expansion.events,
     };
     send(result);
-    if (isThrown) end();
+    if (expansion.isThrown) end();
   };
   Atomics.store(control, getStatusWord(data.worker), WORKER_READY);
+  const claim = () => claimState(control, start.window, data.worker);
   for (let index = claim(); index !== -1; index = claim()) expand(index);
   end();
 };

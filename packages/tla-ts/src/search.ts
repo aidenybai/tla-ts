@@ -105,6 +105,7 @@ import {
 } from "./liveness";
 import { getLiveExpressions } from "./liveness-checker";
 import { prettyPrint, prettyPrintT } from "./pretty-print";
+import type { LiteralCalls } from "./literals";
 import { parenthesizedRanges } from "./parser";
 import {
   getActionPredicate,
@@ -119,6 +120,7 @@ import {
   type CheckerRuntime,
   type ExportChecks,
   type TaskListener,
+  type ThrowListener,
 } from "./runtime";
 import {
   createIncompleteSuccessorError,
@@ -223,6 +225,15 @@ export interface CliSettings {
   exportChecks?: ExportChecks;
   /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
   onTaskLeft?: TaskListener;
+  /** Receives each error that a call throws in a state and that is no violation. */
+  onThrow?: ThrowListener;
+  /** Receives each law and contract whose assumptions a call met, once. */
+  onLawMet?: (name: string) => void;
+  literalCalls?: LiteralCalls;
+  /** Whether a call that has no step can't start, as in a service, rather than changes nothing. */
+  isService?: boolean;
+  /** Whether a check against a trace kept an edited program, which doesn't show the variables of the files it imports. */
+  isImportHidden?: boolean;
 }
 
 interface EnvironmentSettings
@@ -382,7 +393,7 @@ const formatConfigValue = (value: Value) => {
   }
 };
 
-const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
+export const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
   const key = environment.rootKeys.get(name);
   if (key === undefined) throw createUndefinedNameError(kind, name);
   if (environment.constants.has(key) || getBuiltin(key, environment)) {
@@ -528,10 +539,7 @@ export const reportStartup = (
           const totalWidth =
             image.entries.length + image.initialStateCount * image.initialStateWidth;
           const decoded =
-            createStateDecoder(
-              totalWidth,
-              true,
-            )({
+            createStateDecoder(totalWidth, true).decode({
               words: image.words,
               strings: image.strings,
               count: image.count,
@@ -601,7 +609,8 @@ export const reportStartup = (
     environment.runtime.registers.size === 0 &&
     environment.runtime.namedRegisters.size === 0 &&
     environment.runtime.properties.size === 0 &&
-    environment.runtime.possibleCounts.size === 0;
+    environment.runtime.possibleCounts.size === 0 &&
+    environment.runtime.metLaws.size === 0;
 
   let saved = false;
   const saveSnapshot = (initialStates?: readonly Value[][]) => {
@@ -1294,6 +1303,7 @@ export interface Search {
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
   toFingerprintState: (viewState: Value[]) => Value[];
   fingerprintView: (state: Value[]) => void;
+  formatValues: (state: (Value | undefined)[]) => void;
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
@@ -1310,6 +1320,10 @@ export interface Search {
   isViewTraced: boolean;
   isViewRepeated: boolean;
   isImpure: () => boolean;
+  /** Whether evaluating an invariant or an action property does more than give its value. */
+  isCheckImpure: () => boolean;
+  /** Whether taking a step could do more than find the next states and check them, as printing does. */
+  hasStepEffect: (liveness: Solution[]) => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
         init: Expression;
@@ -1529,6 +1543,9 @@ export const createCheckEnvironment = (
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
+    onThrow: options.onThrow,
+    onLawMet: options.onLawMet,
+    literalCalls: options.literalCalls,
     maxHeapObjects: options.maxHeapObjects,
     shouldLearnStop: options.shouldLearnStop,
     systemProperties: options.systemProperties,
@@ -2208,6 +2225,11 @@ export const createSearch = (
     return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
+  const hasImpureConstant = () =>
+    [...environment.facts.ids.keys()].some(
+      (definition) =>
+        hasStartupValue(definition, environment) && isImpureDefinition(definition, environment),
+    );
   const isStartupValueReplayed = hasReplayedStartupValue(environment);
   return {
     properties,
@@ -2278,11 +2300,7 @@ export const createSearch = (
       return scopeExpressions === undefined ||
         checkScopes.some((expressions) => expressions === undefined)
         ? isImpure(environment)
-        : [...environment.facts.ids.keys()].some(
-            (definition) =>
-              hasStartupValue(definition, environment) &&
-              isImpureDefinition(definition, environment),
-          ) ||
+        : hasImpureConstant() ||
             isExpressionImpure(
               [
                 ...(spec.init ? [spec.init] : []),
@@ -2302,6 +2320,43 @@ export const createSearch = (
               "any",
             );
     },
+    isCheckImpure: () =>
+      hasImpureConstant() ||
+      isExpressionImpure(
+        [
+          ...invariants.map((invariant) => invariant.expression),
+          ...properties.actionProperties.flatMap((property) => [
+            property.action,
+            property.subscript,
+            ...(getScopeExpressions(property.scope) ?? []),
+          ]),
+        ],
+        environment,
+        "any",
+      ),
+    hasStepEffect: (liveness) => {
+      if (hasImpureConstant() || scopeExpressions === undefined || spec.next === undefined) {
+        return true;
+      }
+      const expressions = [
+        spec.next,
+        ...scopeExpressions,
+        ...invariants.map((invariant) => invariant.expression),
+        ...constraints.map((constraint) => constraint.expression),
+        ...actionConstraints.map((constraint) => constraint.expression),
+        ...properties.actionProperties.flatMap((property) => [
+          property.action,
+          property.subscript,
+          ...(getScopeExpressions(property.scope) ?? []),
+        ]),
+        ...(view === undefined ? [] : [view.expression]),
+        ...getLiveExpressions(liveness),
+      ];
+      return (
+        isExpressionImpure(expressions, environment, "replayed") ||
+        isExpressionImpure(expressions, environment, "traced")
+      );
+    },
     getTypedChecks: (liveness) => {
       const isInterpreted =
         coverage !== undefined ||
@@ -2313,7 +2368,7 @@ export const createSearch = (
         properties.actionProperties.some(
           (property) => getScopeExpressions(property.scope) === undefined,
         ) ||
-        (properties.liveness.length > 0 && (liveness === undefined || view !== undefined));
+        (properties.liveness.length > 0 && liveness === undefined);
       if (isInterpreted || spec.init === undefined || spec.next === undefined) return undefined;
       const invariantExpressions = invariants.map((invariant) => invariant.expression);
       const constraintExpressions = constraints.map((constraint) => constraint.expression);
@@ -2388,6 +2443,12 @@ export const createSearch = (
     },
     getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    formatValues: (state) => {
+      for (const index of getTlcOrder()) {
+        const value = state[index];
+        if (value !== undefined) formatValue(value);
+      }
+    },
     fingerprintView: (state) => {
       for (const item of getViewState(state)) markFingerprinted(item);
     },

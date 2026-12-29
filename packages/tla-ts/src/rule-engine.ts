@@ -1,6 +1,6 @@
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
 import type { RuleCall, RuleProgram } from "./rule-program";
-import { countBits, DEOPT, HELPERS, type Plain } from "./typed-tier-runtime";
+import { countBits, DEOPT, HELPERS, RecPool, type Plain } from "./typed-tier-runtime";
 import { createRecordHash } from "./rule-hash";
 import { runWords } from "./rule-words";
 
@@ -9,11 +9,22 @@ export interface RuleRunner {
   registers: Int32Array;
   /** The arrays of those states. */
   references: Plain[];
-  /** Which states the rule reads, one bit for each. */
-  readStates: number;
+  /** The places of the variables that the rule reads, in all its states. */
+  readInputs: number[];
   /** How many operations the rule has. */
   size: number;
   run: () => number;
+  /** Makes the faster code now if the rule will need it when it runs this many times as often as it has. */
+  prepare: (growth: number) => void;
+}
+
+/** The code of a rule that runs often, for the threads that run the same rule. */
+export interface FasterRule {
+  source: string;
+  plain: Int32Array;
+  registers: Int32Array;
+  code: Int32Array;
+  fused: Int32Array;
 }
 
 const EMPTY = new Int32Array(0);
@@ -109,16 +120,38 @@ const createCall = (
 const STACK_WORDS = 1 << 18;
 const RUNS_UNTIL_FASTER = 2000;
 
+const areEqual = (words: Int32Array, others: Int32Array) => {
+  if (words.length !== others.length) return false;
+  for (let index = 0; index < words.length; index++) {
+    if (words[index] !== others[index]) return false;
+  }
+  return true;
+};
+
+const getFasterRule = (program: RuleProgram, plain: Int32Array): FasterRule => {
+  const faster = program.getFasterCode();
+  return {
+    source: program.source,
+    plain,
+    registers: new Int32Array(program.registers),
+    code: new Int32Array(faster.code),
+    fused: new Int32Array(faster.fused),
+  };
+};
+
 /** Runs a rule in one loop, because an executable can't compile code that it generates. */
 export const createRuleRunner = (
   program: RuleProgram,
   emitted: Int32Array,
   onEmit: () => void,
   onState: (state: Plain[], isUnchanged: boolean) => void = onEmit,
+  fasterRules: FasterRule[] = [],
 ): RuleRunner => {
   const hasFrames = program.hasFrames;
-  let code = new Int32Array(program.code);
-  let runsUntilFaster = RUNS_UNTIL_FASTER;
+  let plainCode: Int32Array = new Int32Array(program.code);
+  let code: Int32Array = new Int32Array(program.fused);
+  let runsUntilFaster = 1;
+  let isFirstRun = true;
   const stack = program.registers.length;
   const registers = new Int32Array(stack + (hasFrames ? STACK_WORDS : 0));
   registers.set(program.registers);
@@ -128,6 +161,9 @@ export const createRuleRunner = (
     table instanceof Int32Array ? table : new Int32Array(table),
   );
   const calls = program.calls.map((call) => createCall(call, registers, references));
+  const pools = program.calls.map((call) =>
+    call.target instanceof RecPool ? call.target : undefined,
+  );
   const slices = program.hashTables?.slices ?? EMPTY;
   const runs = program.hashTables?.runs ?? EMPTY;
   const runStarts = program.hashTables?.runStarts ?? EMPTY;
@@ -141,62 +177,82 @@ export const createRuleRunner = (
   };
   const level = program.level;
   const levelRegister = program.levelRegister;
+  const useFasterCode = () => {
+    const known = fasterRules.find(
+      (rule) =>
+        rule.source === program.source &&
+        areEqual(rule.plain, plainCode) &&
+        areEqual(rule.registers, new Int32Array(program.registers)),
+    );
+    if (known === undefined && isFirstRun) {
+      isFirstRun = false;
+      runsUntilFaster = RUNS_UNTIL_FASTER - 1;
+      return;
+    }
+    const faster = known ?? getFasterRule(program, plainCode);
+    if (known === undefined) fasterRules.push(faster);
+    plainCode = faster.code;
+    code = faster.fused;
+  };
   const run = (): number => {
     if (level !== undefined) registers[levelRegister] = level.value;
-    if (--runsUntilFaster === 0) code = new Int32Array(program.getFasterCode());
+    if (--runsUntilFaster === 0) useFasterCode();
     let offset = 0;
     if (hasFrames) {
       registers[stack] = stack + 2;
       registers[stack + 1] = program.references.length;
     }
     for (;;) {
-      offset = runWords(code, registers, references, tables, slices, runs, runStarts, offset);
-      const target = code[offset + 1] | 0;
-      const first = code[offset + 2] | 0;
-      const second = code[offset + 3] | 0;
-      switch (code[offset] | 0) {
+      offset = runWords(
+        code,
+        registers,
+        references,
+        tables,
+        slices,
+        runs,
+        runStarts,
+        calls,
+        pools,
+        offset,
+      );
+      const target = plainCode[offset + 1] | 0;
+      const first = plainCode[offset + 2] | 0;
+      const second = plainCode[offset + 3] | 0;
+      switch (plainCode[offset] | 0) {
         case 19 satisfies typeof Operation.JumpMixedLess:
           if (Number(references[target]) < Number(references[first])) {
-            offset = code[offset + 5] | 0;
+            offset = plainCode[offset + 5] | 0;
             continue;
           }
           break;
         case 20 satisfies typeof Operation.JumpMixedAtLeast:
           if (Number(references[target]) >= Number(references[first])) {
-            offset = code[offset + 5] | 0;
+            offset = plainCode[offset + 5] | 0;
             continue;
           }
           break;
         case 37 satisfies typeof Operation.LoadOrCall: {
           const value = tables[first][registers[second]] | 0;
-          registers[target] = value === 0 ? toWord(Number(calls[code[offset + 4]]())) : value;
+          const isMissing = value === (plainCode[offset + 5] | 0);
+          registers[target] = isMissing ? toWord(Number(calls[plainCode[offset + 4]]())) : value;
           break;
         }
         case 44 satisfies typeof Operation.HashRecords: {
-          const records = registers[code[offset + 4]] | 0;
+          const records = registers[plainCode[offset + 4]] | 0;
           recordHashes[second](registers, target, first, records, countBits(records));
           break;
         }
-        case 53 satisfies typeof Operation.AppendItem:
-          references[target] = HELPERS.append(
-            toArray(references[first]),
-            getItem(code[offset + 4] | 0, second),
-          );
-          break;
         case 55 satisfies typeof Operation.TailArray:
           if (toArray(references[first]).length === 0) throw DEOPT;
           references[target] = toArray(references[first]).slice(1);
           break;
-        case 58 satisfies typeof Operation.Call:
-          registers[target] = toWord(Number(calls[first]()));
-          break;
         case 97 satisfies typeof Operation.HasItem:
         case 98 satisfies typeof Operation.HasItems:
-          registers[target] = toWord(Number(calls[code[offset + 5]]()));
+          registers[target] = toWord(Number(calls[plainCode[offset + 5]]()));
           break;
         case 99 satisfies typeof Operation.WithoutItem:
         case 100 satisfies typeof Operation.WithItem:
-          references[target] = toPlain(calls[code[offset + 5]]());
+          references[target] = toPlain(calls[plainCode[offset + 5]]());
           break;
         case 59 satisfies typeof Operation.Emit:
           for (let word = 0; word < width; word++)
@@ -212,10 +268,6 @@ export const createRuleRunner = (
           break;
         case 61 satisfies typeof Operation.Return:
           return registers[target] | 0;
-        case 62 satisfies typeof Operation.CallArray: {
-          references[target] = toPlain(calls[first]());
-          break;
-        }
         case 66 satisfies typeof Operation.Truth:
           registers[target] = references[first] ? 1 : 0;
           break;
@@ -223,9 +275,9 @@ export const createRuleRunner = (
           registers[target] = toWord(Number(references[first]) - Number(references[second]));
           break;
         case 95 satisfies typeof Operation.PackSet: {
-          const layout = code[offset + 5] | 0;
+          const layout = plainCode[offset + 5] | 0;
           const bits = layout >>> 8;
-          const value = registers[code[offset + 4]];
+          const value = registers[plainCode[offset + 4]];
           registers[target] = HELPERS.packSet(
             registers[first],
             registers[second],
@@ -242,5 +294,18 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
-  return { registers, references, readStates: program.readStates, size: program.size, run };
+  const prepare = (growth: number) => {
+    if (isFirstRun || runsUntilFaster <= 0) return;
+    if ((RUNS_UNTIL_FASTER - runsUntilFaster) * growth < RUNS_UNTIL_FASTER) return;
+    runsUntilFaster = 0;
+    useFasterCode();
+  };
+  return {
+    registers,
+    references,
+    readInputs: program.readInputs,
+    size: program.size,
+    run,
+    prepare,
+  };
 };

@@ -6,10 +6,12 @@ import {
   TlaStackLimitError,
 } from "../../../tla-ts/src/errors";
 import type { CheckResult } from "../../../tla-ts/src/check";
+import { getUnmetLaws } from "../../../tla-ts/src/contracts/lowered-tags";
 import { check } from "../../../tla-ts/src/parallel";
 import type { ExportChecks } from "../../../tla-ts/src/runtime";
 import type { Library } from "../../../tla-ts/src/typescript/program";
 import type { compileJsTla } from "../../../tla-ts/src/typescript/spec/api";
+import { SKIPPED_EXPORT } from "../../../tla-ts/src/typescript/spec/export-lines";
 import type { getExportLines } from "../../../tla-ts/src/typescript/spec/frame";
 import type { JsTlaRuntime } from "../../../tla-ts/src/typescript/spec/prepare";
 import { formatValue, type Value } from "../../../tla-ts/src/values";
@@ -36,7 +38,7 @@ export interface RunResult {
   notes: LineNote[];
   search?: Search;
   graphNote?: string;
-  heldLines?: string[];
+  skippedLines?: string[];
 }
 
 export type RunProgress = { kind: "compiling" } | { kind: "checking"; states: number | undefined };
@@ -70,6 +72,8 @@ const NO_EXPORT_DETAIL =
 
 const MANY_STATES_NOTE = `The statechart is left out because the check found more than ${MOST_GRAPH_STATES} states.`;
 
+const SKIPPED_NOTE = /^tla-ts (?:calls|renders) (?:no|none of) /;
+
 const CHECKED_SECTION = /^(?:INVARIANTS?|PROPERTY|PROPERTIES|POSTCONDITIONS?)\b/m;
 
 class GraphOmittedError extends Error {}
@@ -88,6 +92,7 @@ const getTitle = (result: CheckResult) => {
     "liveness-violation": `Property ${name} is violated`,
     "postcondition-violation": `Postcondition ${name} is false`,
     "periodic-violation": "Periodic is false",
+    "trace-mismatch": "The spec doesn't allow the trace",
     deadlock: "Deadlock reached",
   }[result.status];
 };
@@ -103,9 +108,9 @@ const getStateVariables = (state: Record<string, Value>) =>
 
 const getStateText = (state: Record<string, Value>) => getStateVariables(state).join(", ");
 
-const getUncheckedResult = (detail: string): RunResult => ({
+const getUncheckedResult = (detail: string, title = "Nothing to check"): RunResult => ({
   status: "unchecked",
-  title: "Nothing to check",
+  title,
   detail,
   activeLine: undefined,
   notes: [],
@@ -132,15 +137,15 @@ const getRun = (
   return {
     spec,
     shown: spec.preparedModules.find((prepared) => prepared.name === "ProgramCode")?.module,
-    uncalledLine:
+    getUncalledLine: (skipped: number) =>
       spec.exportCounts === undefined
         ? undefined
-        : checker.getExportLines(spec.exportCounts, fileName.slice(fileName.lastIndexOf("/") + 1))
-            .uncalled,
+        : checker.getExportLines(
+            { ...spec.exportCounts, called: spec.exportCounts.called - skipped },
+            fileName.slice(fileName.lastIndexOf("/") + 1),
+          ).uncalled,
     exportTables: spec.exportTables,
-    heldLines: spec.notes.filter((note) =>
-      [...heldExports.values()].some((reason) => note.endsWith(`: ${reason}`)),
-    ),
+    skippedNotes: spec.notes.filter((note) => SKIPPED_NOTE.test(note)),
   };
 };
 
@@ -152,12 +157,19 @@ interface CheckRunOptions {
 
 const checkRun = async (spec: ReturnType<typeof getRun>["spec"], options: CheckRunOptions) => {
   const graphs: string[] = [];
+  const skippedLines: string[] = [];
+  const metLaws = new Set<string>();
   options.onProgress({ kind: "checking", states: undefined });
   const result = await check({
     ...spec,
     maxStoredValues: MOST_STORED_VALUES,
     maxHeapObjects: MOST_HEAP_OBJECTS,
     exportChecks: options.exportChecks,
+    onPrint: (text) => {
+      if (text.startsWith(`"${SKIPPED_EXPORT}`)) skippedLines.push(text.slice(1, -1));
+      console.log(text);
+    },
+    onLawMet: (name) => metLaws.add(name),
     dump: options.isSearchShown
       ? { path: "search.dot", dot: true, actionLabels: true, maxLength: MOST_GRAPH_LENGTH }
       : undefined,
@@ -174,6 +186,8 @@ const checkRun = async (spec: ReturnType<typeof getRun>["spec"], options: CheckR
   const isGraphOmitted = options.isSearchShown && result.distinctStates > MOST_GRAPH_STATES;
   return {
     result,
+    skippedLines,
+    unmetLaws: getUnmetLaws(spec.assuming, metLaws),
     graphs: isGraphOmitted ? [] : graphs,
     graphNote: isGraphOmitted ? MANY_STATES_NOTE : undefined,
   };
@@ -228,8 +242,19 @@ const getCheckResult = async (
   if (result.failure?.message === STACK_OVERFLOW_MESSAGE) {
     throw new TlaStackLimitError(WORKER_STACK, result.depth);
   }
-  if (result.status === "success" && run.uncalledLine !== undefined) {
-    return { ...getUncheckedResult(run.uncalledLine), heldLines: run.heldLines };
+  const uncalledLine = run.getUncalledLine(checked.skippedLines.length);
+  const skippedLines = [...run.skippedNotes, ...checked.skippedLines];
+  if (result.status === "success" && uncalledLine !== undefined) {
+    return { ...getUncheckedResult(uncalledLine), skippedLines };
+  }
+  if (result.status === "success" && checked.unmetLaws.length > 0) {
+    return {
+      ...getUncheckedResult(
+        checked.unmetLaws.map((law) => law.text).join("\n"),
+        "Not everything was checked",
+      ),
+      skippedLines,
+    };
   }
   if (result.status === "success" && run.spec.exportCounts === undefined)
     return getUncheckedResult(NO_EXPORT_DETAIL);
@@ -278,7 +303,7 @@ const getCheckResult = async (
             )
           : undefined,
     graphNote: checked.graphNote,
-    heldLines: run.heldLines,
+    skippedLines,
     notes: [
       ...(lastStep === undefined || variableLine === undefined || checked.graphNote === undefined
         ? []

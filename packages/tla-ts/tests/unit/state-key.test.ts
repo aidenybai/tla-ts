@@ -10,7 +10,7 @@ const DIRECTORY = mkdtempSync(join(tmpdir(), "tla-ts-state-key-"));
 const getSpec = (init: string, next: string) =>
   `---- MODULE M ----
 EXTENDS Integers, FiniteSets, Sequences, TLC
-CONSTANTS a, b, c, u, w
+CONSTANTS a, b, c, d, u, w
 VARIABLES x, n
 P == {a, b, c}
 V == {u, w}
@@ -51,10 +51,27 @@ const CASES: [string, string, string, number][] = [
   ],
 ];
 
+const getPartialSpec = (values: string) =>
+  `---- MODULE M ----
+EXTENDS Integers, FiniteSets, Sequences, TLC
+CONSTANTS a, b, c, d, u, w
+VARIABLES held, near, last, log
+P == {${values}}
+Sym == Permutations(P)
+View == <<held, near, last>>
+Init == held = [p \\in P |-> 0] /\\ near = [p \\in P |-> {}] /\\ last = {} /\\ log = <<>>
+Hold(p) == held[p] < 1 /\\ held' = [held EXCEPT ![p] = @ + 1] /\\ UNCHANGED <<near, last, log>>
+Meet(p, q) == p # q /\\ near' = [near EXCEPT ![p] = {q}] /\\ UNCHANGED <<held, last, log>>
+Mark(p) == last' = {p} /\\ UNCHANGED <<held, near, log>>
+Swap(p, q) == p # q /\\ last = {p} /\\ last' = {q} /\\ held' = [held EXCEPT ![q] = 0] /\\ UNCHANGED <<near, log>>
+Note(p) == Len(log) < 1 /\\ log' = Append(log, p) /\\ UNCHANGED <<held, near, last>>
+Next == \\E p, q \\in P: Hold(p) \\/ Meet(p, q) \\/ Mark(p) \\/ Swap(p, q) \\/ Note(p)
+====`;
+
 const run = (isRuled: boolean, setting: string) => {
   writeFileSync(
     join(DIRECTORY, "M.cfg"),
-    `INIT Init\nNEXT Next\nCONSTANTS a = a b = b c = c u = u w = w\nCHECK_DEADLOCK FALSE\n${setting}\n`,
+    `INIT Init\nNEXT Next\nCONSTANTS a = a b = b c = c d = d u = u w = w\nCHECK_DEADLOCK FALSE\n${setting}\n`,
   );
   const result = spawnSync(
     process.execPath,
@@ -86,4 +103,16 @@ describe("the key of a state", () => {
       expect(run(true, setting)).toEqual(generated);
     }
   });
+
+  it.each(["a, b", "a, b, c", "a, b, c, d"])(
+    "is the same when a step of {%s} leaves variables unchanged",
+    (values) => {
+      writeFileSync(join(DIRECTORY, "M.tla"), getPartialSpec(values));
+      for (const setting of ["SYMMETRY Sym", "SYMMETRY Sym\nVIEW View"]) {
+        const generated = run(false, setting);
+        expect(generated.slice(0, 2)).toEqual([0, expect.any(String)]);
+        expect(run(true, setting)).toEqual(generated);
+      }
+    },
+  );
 });

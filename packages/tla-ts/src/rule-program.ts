@@ -15,7 +15,6 @@ import {
 import { toRule } from "./rule-markers";
 import {
   hasTarget,
-  isJump,
   ItemKind,
   OP_STRIDE,
   Operation,
@@ -23,9 +22,19 @@ import {
   WORD_RESULTS,
 } from "./rule-operations";
 import { ARRAY_RESULTS, getOperandKind, OperandKind, type RuleRegisters } from "./rule-operands";
+import {
+  ClosedFunction,
+  evaluateConstant,
+  type ConstantScope,
+  type Outside,
+} from "./rule-constants";
 import { getEffects, Liveness } from "./rule-liveness";
 import { mergeCopies } from "./rule-copies";
+import { countFromZero } from "./rule-counts";
+import { fuseOperations } from "./rule-fusion";
+import { reuseLoads } from "./rule-loads";
 import { specializePaths } from "./rule-paths";
+import { testLoopsLast } from "./rule-searches";
 import {
   ONE,
   parseRule,
@@ -33,7 +42,7 @@ import {
   type RuleExpression,
   type RuleStatement,
 } from "./rule-syntax";
-import { MASK_BITS, RecPool, type Plain } from "./typed-tier-runtime";
+import { HELPERS, MASK_BITS, MISSING_FIELD, RecPool, type Plain } from "./typed-tier-runtime";
 
 export interface RuleCall {
   target: object;
@@ -60,23 +69,31 @@ export interface ArrayShape {
   isOptional?: boolean;
   /** Set if the value can also be a number or a boolean. */
   isMixed?: boolean;
+  /** How many items the value of a state always has, if it's a function. */
+  length?: number;
 }
 
-export interface RuleProgram {
+export interface RuleCode {
   /** The operations, then the positions of the registers and references that each recursive call saves. */
   code: number[];
+  /** The same operations, where some do the work of the ones after them. */
+  fused: number[];
+}
+
+export interface RuleProgram extends RuleCode {
+  source: string;
   /** The number of operations. */
   size: number;
   /** Compiles the rule again, for a rule that runs often. */
-  getFasterCode: () => number[];
+  getFasterCode: () => RuleCode;
   registers: number[];
   references: (Plain | undefined)[];
   tables: (Int32Array | Uint8Array)[];
   calls: RuleCall[];
   emits: number[];
   stateWidth: number;
-  /** Which states the rule reads, one bit for each. */
-  readStates: number;
+  /** The places of the variables that the rule reads, in all its states. */
+  readInputs: number[];
   /** The level, when the rule reads it, and the register that holds it during a run. */
   level: { value: number } | undefined;
   levelRegister: number;
@@ -101,6 +118,8 @@ export interface RuleScope {
   hashTables?: HashTables;
   /** Set if `emit` takes a whole state, and not the words of one. */
   isStateEmitted?: boolean;
+  /** The shapes of an emitted state, if they aren't those of the states that the rule reads. */
+  emittedShapes?: RuleShape[];
   /** A name that holds a list of values. Its place comes after the states. */
   list?: string;
 }
@@ -110,7 +129,15 @@ type Value =
   | { kind: "register"; register: number; isBoolean: boolean; isVariable: boolean }
   | { kind: "unsigned"; register: number }
   | { kind: "field"; register: number; shift: number; mask: number }
-  | { kind: "array"; register: number; shape: ArrayShape; isVariable: boolean }
+  | {
+      kind: "array";
+      register: number;
+      shape: ArrayShape;
+      isVariable: boolean;
+      /** Set if the value is part of a state, which nothing changes. */
+      isStored?: boolean;
+    }
+  | { kind: "ids"; pool: RecPool; table: number; count: number }
   | { kind: "state"; start: number }
   | { kind: "tuple"; items: Value[] }
   | { kind: "function"; definition: RuleExpression & { kind: "function" }; scopes: Scope[] };
@@ -186,13 +213,17 @@ interface Loop {
 
 const MAXIMUM_CODE = 1 << 17;
 const MAXIMUM_WORK = 1 << 19;
-const MAXIMUM_TURNS = 64;
+const MAXIMUM_TURNS = [64, 8, 3, 0];
+const UNROLLED_CODE = 1 << 15;
 const MAXIMUM_RESTARTS = 400;
 const UNKNOWN_ARRAY: ArrayShape = { kind: "array", item: undefined, fields: [] };
 const RESULT_GUESSES: RuleShape[] = [{ kind: "word" }, { kind: "boolean" }, UNKNOWN_ARRAY];
 const BOOLEAN_OPERATORS = new Set(["===", "!==", "<", ">", "<=", ">=", "&&", "||"]);
 const MAXIMUM_CALL_DEPTH = 64;
 const MAXIMUM_INLINE_TURNS = 2;
+const MAXIMUM_CONSTANT_TURNS = 16;
+const MAXIMUM_CONSTANT_STEPS = 1 << 18;
+const CONSTANT_TABLES = new Set(["K", "D", "R", "RI", "B", "S", "L"]);
 
 const PURE_HELPERS = new Set([
   "packPick",
@@ -228,6 +259,8 @@ const PURE_HELPERS = new Set([
   "getSequenceLength",
   "isSubsetOfInterval",
   "compareMixed",
+  "sameClashing",
+  "compareClashing",
   "compareOption",
   "compareStrMasks",
   "countFunctions",
@@ -239,10 +272,17 @@ const LIST_ITEMS = new Map<string, RuleShape>([
   ["subsetMasks", { kind: "word" }],
   ["subsetStrMasks", { kind: "word" }],
   ["elements", MIXED],
+  ["expand", MIXED],
+  ["subtract", MIXED],
+  ["pack", { kind: "word" }],
+  ["withRecord", { kind: "word" }],
+  ["withoutRecord", { kind: "word" }],
   ["functionsOn", MIXED],
   ["sequences", MIXED],
 ]);
+const POOL_LISTS = new Set(["expand", "copyIds", "selectIds"]);
 const ARRAY_HELPERS = new Set(["append", "tail", "setAt"]);
+const CONSTANT_HELPERS = new Set([...PURE_HELPERS, ...ARRAY_HELPERS]);
 const RECORD_HELPERS = new Set([
   "has",
   "lookup",
@@ -256,7 +296,12 @@ const RECORD_HELPERS = new Set([
   "maskOf3",
   "rankMask",
   "getFirstId",
+  "getField",
+  "selectIds",
   "compareMasks",
+  "hasRecord",
+  "countGroups",
+  "countMaskGroups",
 ]);
 const FIXED_TABLES = new Set(["sequenceKeys", "fast2", "fast3", "EMPTY"]);
 const MAXIMUM_SHAPE_DEPTH = 8;
@@ -271,6 +316,7 @@ const BOOLEAN_HELPERS = new Set([
   "allInMask",
   "isIn",
   "isSubsetOfInterval",
+  "sameClashing",
 ]);
 const ARITHMETIC = new Map([
   ["+", Operation.Add],
@@ -398,6 +444,9 @@ const getConstantShape = (value: unknown): RuleShape => {
     ? { kind: "array", item: fields[0], fields: [] }
     : { kind: "array", item: undefined, fields };
 };
+
+const getStored = (value: Value): Value =>
+  value.kind === "array" ? { ...value, isStored: true } : value;
 
 const isWide = (value: unknown) => typeof value === "number" && !isWord(value);
 
@@ -569,161 +618,7 @@ const hasLoopExit = (statement: RuleStatement | undefined): boolean => {
 
 class Restart extends Error {}
 
-const stepLoop = (code: number[], offset: number) => {
-  const step = offset - OP_STRIDE;
-  const start = code[offset + 5];
-  const index = code[step + 1];
-  if (step < 0 || code[step] !== Operation.Add || code[step + 2] !== index) return false;
-  const isItem = code[start] === Operation.Length;
-  const test = isItem ? start + OP_STRIDE : start;
-  if (code[test] !== Operation.JumpAtLeast || code[test + 1] !== index) return false;
-  const limit = code[test + 2];
-  const added = code[step + 3];
-  if (limit === index || added === index || added === limit) return false;
-  if (isItem && code[start + 1] !== limit) return false;
-  code[step] = isItem ? Operation.NextItem : Operation.NextWord;
-  code[step + 2] = limit;
-  code[step + 3] = added;
-  code[step + 4] = isItem ? code[start + 2] : 0;
-  code[step + 5] = test + OP_STRIDE;
-  code[offset + 5] = code[test + 5];
-  return true;
-};
-
-const searchBits = (code: number[], offset: number) => {
-  const test = offset + OP_STRIDE;
-  const operation = code[test];
-  const isItem = operation === Operation.JumpItemNotEqual || operation === Operation.JumpItemEqual;
-  const position = code[offset + 1];
-  if (!isItem || code[test + 2] !== position || code[test + 5] !== offset) return;
-  if (code[test + 4] === position || code[test + 4] === code[offset + 2]) return;
-  const isEqual = operation === Operation.JumpItemNotEqual;
-  code[offset] = isEqual ? Operation.FindEqualItem : Operation.FindOtherItem;
-};
-
-const MAXIMUM_ITEM_TESTS = 8;
-
-const IS_ITEM_TEST = new Uint8Array(128);
-for (const operation of [
-  Operation.LoadArray,
-  Operation.LoadTagged,
-  Operation.LoadTableItem,
-  Operation.JumpLess,
-  Operation.JumpDifferentArray,
-]) {
-  IS_ITEM_TEST[operation] = 1;
-}
-
-const moveBox = (code: number[], next: number, isTarget: Uint8Array) => {
-  const start = code[next + 5];
-  const last = Math.min(next, start + MAXIMUM_ITEM_TESTS * OP_STRIDE);
-  for (let offset = start; offset < last; offset += OP_STRIDE) {
-    if (offset !== start && isTarget[offset] === 1) return;
-    if (code[offset] === Operation.Box) {
-      if (code[offset + 3] === ItemKind.Array) return;
-      for (let test = start; test < offset; test += OP_STRIDE) {
-        const isWritten = code[test] === Operation.LoadTableItem;
-        if (isWritten && code[test + 1] === code[offset + 2]) return;
-      }
-      const box = code.slice(offset, offset + OP_STRIDE);
-      code.copyWithin(start + OP_STRIDE, start, offset);
-      for (let field = 0; field < OP_STRIDE; field++) code[start + field] = box[field];
-      return;
-    }
-    if (IS_ITEM_TEST[code[offset]] === 0) return;
-  }
-};
-
-const getListStart = (code: number[], next: number) => {
-  const start = code[next + 5];
-  return code[start] === Operation.Box ? start + OP_STRIDE : start;
-};
-
-const hasSecondTest = (code: number[], start: number, next: number, firstValue: number) => {
-  const less = start + OP_STRIDE;
-  const load = less + OP_STRIDE;
-  const jump = load + OP_STRIDE;
-  const isRead =
-    code[start] === Operation.LoadTableItem &&
-    code[less] === Operation.JumpLess &&
-    code[load] === Operation.LoadTagged &&
-    code[jump] === Operation.JumpDifferentArray;
-  if (!isRead || code[jump + 5] !== next) return false;
-  const index = code[next + 1];
-  const length = code[next + 2];
-  const list = code[next + 4];
-  const item = code[start + 2];
-  const place = code[start + 1];
-  const value = code[load + 1];
-  if (item !== code[getListStart(code, next) + 1] || item !== code[load + 2]) return false;
-  if (code[less + 1] !== place || [value, list, item].includes(firstValue)) return false;
-  for (const register of [code[start + 3], code[less + 2], code[load + 3]]) {
-    if (register === index || register === length || register === place) return false;
-  }
-  if (code[jump + 1] !== value && code[jump + 2] !== value) return false;
-  const wanted = code[jump + 1] === value ? code[jump + 2] : code[jump + 1];
-  return ![value, item, firstValue].includes(wanted) && value !== list && value !== item;
-};
-
-const searchItems = (code: number[], next: number) => {
-  const index = code[next + 1];
-  const length = code[next + 2];
-  const list = code[next + 4];
-  const start = getListStart(code, next);
-  const test = start + OP_STRIDE;
-  const item = code[start + 1];
-  const isLoaded =
-    code[start] === Operation.LoadArray &&
-    code[start + 2] === list &&
-    code[start + 3] === index &&
-    item !== list;
-  if (!isLoaded) return;
-  if (code[test] === Operation.JumpItemNotEqual) {
-    const registers = [code[test + 2], code[test + 4]];
-    if (code[test + 1] !== item || code[test + 5] !== next) return;
-    if (registers.includes(index) || registers.includes(length)) return;
-    code[start] = Operation.FindRecord;
-    code[start + 5] = next;
-    return;
-  }
-  const jump = test + OP_STRIDE;
-  const value = code[test + 1];
-  const position = code[test + 3];
-  if (code[test] !== Operation.LoadTagged || code[jump] !== Operation.JumpDifferentArray) return;
-  if (code[test + 2] !== item || code[jump + 5] !== next) return;
-  if (position === index || position === length || value === list || value === item) return;
-  if (code[jump + 1] !== value && code[jump + 2] !== value) return;
-  const wanted = code[jump + 1] === value ? code[jump + 2] : code[jump + 1];
-  if (wanted === value || wanted === item) return;
-  const isPair = hasSecondTest(code, jump + OP_STRIDE, next, value);
-  code[start] = isPair ? Operation.FindTaggedPair : Operation.FindTagged;
-  code[start + 4] = wanted;
-  code[start + 5] = next;
-};
-
-const testLoopsLast = (code: number[]) => {
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (code[offset] === Operation.NextBit) searchBits(code, offset);
-    const start = code[offset + 5];
-    if (code[offset] !== Operation.Jump || stepLoop(code, offset)) continue;
-    const operation = code[start];
-    if (!isJump(operation) || operation === Operation.Jump) continue;
-    if (code[start + 5] !== offset + OP_STRIDE) continue;
-    for (let field = 1; field < 5; field++) code[offset + field] = code[start + field];
-    code[offset] = operation % 2 === 1 ? operation + 1 : operation - 1;
-    code[offset + 5] = start + OP_STRIDE;
-  }
-  const isTarget = new Uint8Array(code.length + OP_STRIDE);
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (hasTarget(code[offset])) isTarget[code[offset + 5]] = 1;
-  }
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (code[offset] !== Operation.NextItem) continue;
-    moveBox(code, offset, isTarget);
-    searchItems(code, offset);
-  }
-  return code;
-};
+class LargeRule extends Error {}
 
 const startLists = (code: number[]) => {
   const started = code.slice();
@@ -764,12 +659,95 @@ const getBitChange = (code: number[], offset: number) => {
   return isTested ? Operation.FlipBitAndJump : Operation.FlipBit;
 };
 
+const getRangeTest = (code: number[], offset: number) => {
+  const next = offset + OP_STRIDE;
+  const isRange =
+    code[offset] === Operation.JumpLess &&
+    code[next] === Operation.JumpLess &&
+    code[next + 2] === code[offset + 1];
+  return isRange ? Operation.JumpOutside : undefined;
+};
+
+const getTestedRead = (code: number[], offset: number) => {
+  const next = offset + OP_STRIDE;
+  if (code[next + 1] !== code[offset + 1]) return;
+  if (getRangeTest(code, next) === undefined) return;
+  return code[offset] === Operation.Field ? Operation.JumpFieldOutside : Operation.JumpItemOutside;
+};
+
+const isFieldRead = (code: number[], offset: number) => {
+  const test = offset + OP_STRIDE;
+  const load = test + OP_STRIDE;
+  const place = code[offset + 1];
+  if (code[test] !== Operation.JumpLess || code[load] !== Operation.LoadTagged) return false;
+  if (code[test + 1] !== place || code[test + 2] === place || code[offset + 3] === place) {
+    return false;
+  }
+  for (let field = 2; field < 5; field++) {
+    if (code[load + field] !== code[offset + field]) return false;
+  }
+  return true;
+};
+
+const isItemCopy = (code: number[], offset: number) => {
+  const copy = offset + OP_STRIDE;
+  const store = copy + OP_STRIDE;
+  const item = code[offset + 1];
+  const list = code[offset + 2];
+  return (
+    code[copy] === Operation.CopyArray &&
+    code[store] === Operation.StoreItem &&
+    code[copy + 2] === item &&
+    code[store + 1] === list &&
+    code[store + 2] === code[offset + 3] &&
+    code[store + 3] === code[copy + 1] &&
+    code[store + 4] === ItemKind.Array &&
+    item !== list &&
+    code[copy + 1] !== list
+  );
+};
+
+const countPushed = (code: number[], offset: number) => {
+  const array = code[offset + 1];
+  let next = offset + OP_STRIDE;
+  while (code[next] === Operation.PushItem && code[next + 1] === array) {
+    if (code[next + 3] === ItemKind.Array && code[next + 2] === array) break;
+    next += OP_STRIDE;
+  }
+  return (next - offset) / OP_STRIDE - 1;
+};
+
+const isLengthTest = (code: number[], offset: number) => {
+  const test = offset + OP_STRIDE;
+  const length = code[offset + 1];
+  return (
+    code[test] === Operation.JumpLess && code[test + 2] === length && code[test + 1] !== length
+  );
+};
+
 const joinOperations = (code: number[]) => {
   const joined = startLists(code);
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     let operation: number | undefined;
     if (code[offset] === Operation.LoadMixed) operation = getLoadPair(code, offset);
     if (code[offset] === Operation.ShiftLeft) operation = getBitChange(code, offset);
+    if (code[offset] === Operation.JumpLess) operation = getRangeTest(code, offset);
+    if (code[offset] === Operation.Field || code[offset] === Operation.LoadItem) {
+      operation = getTestedRead(code, offset);
+    }
+    if (code[offset] === Operation.LoadTableItem && isFieldRead(code, offset)) {
+      operation = Operation.LoadField;
+    }
+    if (code[offset] === Operation.LoadArray && isItemCopy(code, offset)) {
+      operation = Operation.CopyItem;
+    }
+    if (code[offset] === Operation.Length && isLengthTest(code, offset)) {
+      operation = Operation.JumpShorter;
+    }
+    if (code[offset] === Operation.NewArray) {
+      joined[offset + 2] = countPushed(code, offset);
+      if (joined[offset + 2] > 0) operation = Operation.MakeArray;
+    }
     if (operation !== undefined) joined[offset] = operation;
   }
   return joined;
@@ -809,6 +787,8 @@ class RuleCompiler {
   named: Set<number>;
   namedReferences: Set<number>;
   work: number;
+  unrolling: number;
+  evaluation: ConstantScope;
   level: { value: number } | undefined;
   levelRegister: number;
 
@@ -846,26 +826,34 @@ class RuleCompiler {
     this.named = new Set();
     this.namedReferences = new Set();
     this.work = 0;
+    this.unrolling = 0;
+    this.evaluation = { helpers: Object(scope.constants.H), names: CONSTANT_HELPERS, steps: 0 };
     this.level = undefined;
     this.levelRegister = -1;
   }
 
-  compile(): RuleProgram {
+  compile(): Omit<RuleProgram, "source"> {
     for (let restart = 0; restart < MAXIMUM_RESTARTS; restart++) {
       try {
         this.start();
         this.compileStatements(this.statements);
         this.add(Operation.Return, this.getWord(1));
         if (this.isIncomplete) continue;
-        const fused = this.fuse(simplifyJumps(this.code));
-        const code = testLoopsLast(fused.slice());
         const registers = this.getRegisters();
+        const inputs = this.scope.shapes.length * this.scope.states.length;
+        const fused = this.fuse(simplifyJumps(reuseLoads(this.code, registers, inputs)));
+        const code = testLoopsLast(fused.slice(), registers);
         const getFasterCode = () => {
-          const paths = specializePaths(fused, this.constants, registers);
-          return this.saveFrames(mergeCopies(testLoopsLast(paths), registers), registers);
+          const counted = countFromZero(fused, registers, this.constants);
+          const paths = specializePaths(counted, this.constants, registers, inputs);
+          const copied = mergeCopies(testLoopsLast(paths, registers), registers);
+          const faster = this.saveFrames(copied, registers);
+          return { code: faster, fused: fuseOperations(faster, copied, registers, this.calls) };
         };
+        const plain = this.saveFrames(code, registers);
         return {
-          code: this.saveFrames(code, registers),
+          code: plain,
+          fused: plain,
           size: code.length / OP_STRIDE,
           getFasterCode,
           registers: this.registers,
@@ -874,7 +862,7 @@ class RuleCompiler {
           calls: this.calls,
           emits: this.emits,
           stateWidth: this.scope.shapes.length,
-          readStates: this.getReadStates(code),
+          readInputs: this.getReadInputs(code),
           level: this.level,
           levelRegister: this.levelRegister,
           pools: this.pools,
@@ -882,6 +870,11 @@ class RuleCompiler {
           hashTables: this.scope.hashTables,
         };
       } catch (error) {
+        if (error instanceof LargeRule) {
+          this.unrolling++;
+          this.work = 0;
+          continue;
+        }
         const isRetried = this.isIncomplete && error instanceof UnsupportedRule;
         if (!(error instanceof Restart) && !isRetried) throw error;
       }
@@ -890,6 +883,7 @@ class RuleCompiler {
   }
 
   start() {
+    this.evaluation.steps = MAXIMUM_CONSTANT_STEPS;
     const width = this.scope.shapes.length;
     this.code = [];
     this.registers = [];
@@ -1017,6 +1011,7 @@ class RuleCompiler {
 
   own(value: Value) {
     if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
+    else if (value.kind === "ids") this.named.add(value.count);
     else if (value.kind === "array") this.namedReferences.add(value.register);
   }
 
@@ -1032,8 +1027,12 @@ class RuleCompiler {
 
   add(operation: number, first = 0, second = 0, third = 0, fourth = 0, fifth = 0) {
     if (!this.isReachable) return -1;
-    if (this.code.length > MAXIMUM_CODE || ++this.work > MAXIMUM_WORK)
+    if (this.code.length > UNROLLED_CODE && this.unrolling < MAXIMUM_TURNS.length - 1) {
+      throw new LargeRule();
+    }
+    if (this.code.length > MAXIMUM_CODE || ++this.work > MAXIMUM_WORK) {
       throw new UnsupportedRule("size");
+    }
     this.code.push(operation, first, second, third, fourth, fifth);
     if (operation === Operation.Move) this.addMove(first, second);
     const isUnchecked =
@@ -1211,6 +1210,7 @@ class RuleCompiler {
   isArray(value: Value) {
     return (
       value.kind === "array" ||
+      value.kind === "ids" ||
       (value.kind === "constant" && (Array.isArray(value.value) || isWide(value.value)))
     );
   }
@@ -1243,6 +1243,13 @@ class RuleCompiler {
 
   getArray(value: Value): Value & { kind: "array" } {
     if (value.kind === "array") return value;
+    if (value.kind === "ids") {
+      const ids = this.createArray({ kind: "array", item: { kind: "word" }, fields: [] });
+      this.add(Operation.CallArray, ids.register, this.calls.length);
+      const inputs = [{ value: this.tables[value.table] }, value.count];
+      this.calls.push({ target: value.pool, method: "copyIds", inputs });
+      return ids;
+    }
     if (value.kind !== "constant") throw new UnsupportedRule(`array ${value.kind}`);
     const constant = value.value;
     if (!Array.isArray(constant) && typeof constant !== "number") {
@@ -1436,7 +1443,7 @@ class RuleCompiler {
   unroll(statement: RuleStatement & { kind: "for" }) {
     const exit = this.createLabel();
     for (let turn = 0; ; turn++) {
-      if (turn > MAXIMUM_TURNS) {
+      if (turn > MAXIMUM_TURNS[this.unrolling]) {
         this.addDynamic(statement);
         this.compileLoop(statement);
         return;
@@ -1651,9 +1658,43 @@ class RuleCompiler {
     throw new Restart();
   }
 
+  getOutside(scopes: Scope[]): Outside {
+    const read = (name: string) => {
+      const variable = scopes.findLast((scope) => scope.has(name))?.get(name);
+      if (variable === undefined || variable.register !== -1 || variable.isStale) return undefined;
+      const value = variable.value;
+      if (value?.kind === "function") {
+        return { value: new ClosedFunction(value.definition, this.getOutside(value.scopes)) };
+      }
+      if (value?.kind !== "constant" || value.value === undefined) return undefined;
+      const known = value.value;
+      const isFixed = isScalar(known) || Array.isArray(known) || known instanceof PlainFunction;
+      if (variable.node === this.scope ? !isFixed && !CONSTANT_TABLES.has(name) : !isFixed) {
+        return undefined;
+      }
+      return { value: known };
+    };
+    return { read };
+  }
+
+  getKnown(expression: RuleExpression): Value | undefined {
+    const value = evaluateConstant(expression, this.getOutside(this.scopes), this.evaluation);
+    return value === undefined ? undefined : { kind: "constant", value };
+  }
+
+  isUnrolled(inputs: RuleExpression[], turns: number) {
+    return (
+      this.unrolling === 0 &&
+      turns <= MAXIMUM_CONSTANT_TURNS &&
+      this.exits.length < MAXIMUM_CALL_DEPTH / 2 &&
+      inputs.every((input) => this.getKnown(input) !== undefined)
+    );
+  }
+
   callFunction(value: Value & { kind: "function" }, inputs: RuleExpression[], exit: Exit) {
     const definition = value.definition;
-    if (this.calling.filter((caller) => caller === definition).length > MAXIMUM_INLINE_TURNS) {
+    const turns = this.calling.filter((caller) => caller === definition).length;
+    if (turns > MAXIMUM_INLINE_TURNS && !this.isUnrolled(inputs, turns)) {
       this.addRecursive(definition);
       for (const caller of getSelfCallers(this.statements)) {
         if (!this.recursive.has(caller)) this.addRecursive(caller);
@@ -1787,16 +1828,19 @@ class RuleCompiler {
     return this.copyResult(routine, result);
   }
 
-  getReadStates(code: number[]) {
-    const width = this.scope.shapes.length;
-    const end = width * this.scope.states.length;
-    let states = 0;
+  getReadInputs(code: number[]) {
+    const end = this.scope.shapes.length * this.scope.states.length;
+    const isRead = new Uint8Array(end);
     for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
       for (const position of this.getMentions(code, offset)) {
-        if (position >= 0 && position < end) states |= 1 << Math.floor(position / width);
+        if (position >= 0 && position < end) isRead[position] = 1;
       }
     }
-    return states;
+    const inputs: number[] = [];
+    for (let position = 0; position < end; position++) {
+      if (isRead[position] === 1) inputs.push(position);
+    }
+    return inputs;
   }
 
   getMentions(code: number[], offset: number) {
@@ -1826,11 +1870,27 @@ class RuleCompiler {
     const constants = new Uint8Array(size);
     for (const constant of this.constants.keys()) constants[constant] = 1;
     for (const constant of this.constantReferences.values()) constants[words + constant] = 1;
+    const positions = this.scope.constants.D;
+    const pools = this.scope.constants.RP;
+    const columns = new Set<unknown>();
+    for (const pool of Array.isArray(pools) ? pools : []) {
+      if (!(pool instanceof RecPool)) continue;
+      for (const column of pool.columns) columns.add(column.values);
+    }
     return {
       words,
       size,
       constants,
       frames: this.frames,
+      fixedTables: Uint8Array.from(this.tables, (table) =>
+        columns.has(table) || (Array.isArray(positions) && positions.includes(table)) ? 1 : 0,
+      ),
+      throwingCalls: Uint8Array.from(this.calls, (call) =>
+        call.target === this.scope.constants.H && THROWING_HELPERS.has(call.method) ? 1 : 0,
+      ),
+      sharedCalls: Uint8Array.from(this.calls, (call) =>
+        call.target instanceof RecPool && POOL_LISTS.has(call.method) ? 1 : 0,
+      ),
       getHiddenReads: (code, offset) => this.getHiddenReads(code, offset),
     };
   }
@@ -2386,7 +2446,7 @@ class RuleCompiler {
       } else {
         const last = this.getLast(Operation.BitAnd, left);
         const [leftWord, rightWord] = [this.getBits(left), this.getBits(right)];
-        if (last === -1) {
+        if (last === -1 || this.code.length !== last + OP_STRIDE) {
           this.addJump(other, Operation.JumpNotEqual, leftWord, rightWord);
         } else {
           const [value, mask] = [this.code[last + 2], this.code[last + 3]];
@@ -2569,7 +2629,17 @@ class RuleCompiler {
       case "member": {
         const object = this.getValue(expression.object);
         if (object.kind === "array" && expression.property === "length") {
+          const length = object.isStored === true ? object.shape.length : undefined;
+          if (length !== undefined) return { kind: "constant", value: length };
           return this.compute(Operation.Length, object.register);
+        }
+        if (object.kind === "ids" && expression.property === "length") {
+          return {
+            kind: "register",
+            register: object.count,
+            isBoolean: false,
+            isVariable: false,
+          };
         }
         if (object.kind !== "constant") throw new UnsupportedRule(expression.property);
         if (object.value instanceof RuleLevel && expression.property === "value") {
@@ -2780,6 +2850,12 @@ class RuleCompiler {
 
   getLazy(variable: Variable, expression: RuleExpression): Value {
     if (variable.value !== undefined && !variable.isStale) return variable.value;
+    const known = this.boxed.has(variable.node) ? undefined : this.getKnown(expression);
+    if (known !== undefined) {
+      variable.value = known;
+      variable.isLazy = true;
+      return known;
+    }
     const computed = this.createLabel();
     let kept: Value | undefined;
     this.addJump(computed, Operation.JumpNotEqual, variable.flag, this.getWord(0));
@@ -2957,6 +3033,9 @@ class RuleCompiler {
     if (record !== undefined) return record;
     const object = this.getValue(expression.object);
     const index = this.getValue(expression.index);
+    if (object.kind === "ids") {
+      return this.compute(Operation.Load, object.table, this.getNumber(index));
+    }
     if (object.kind === "tuple") {
       const item = index.kind === "constant" ? object.items[Number(index.value)] : undefined;
       return item ?? { kind: "constant", value: undefined };
@@ -2966,13 +3045,14 @@ class RuleCompiler {
         throw new UnsupportedRule("state index");
       }
       const shape = this.scope.shapes[index.value];
-      return this.getShaped(shape, object.start + index.value);
+      return getStored(this.getShaped(shape, object.start + index.value));
     }
     if (object.kind === "array") {
       const fields = object.shape.fields;
       const shape =
         index.kind === "constant" ? (fields[Number(index.value)] ?? object.shape.item) : undefined;
-      return this.loadItem(object, index, shape ?? object.shape.item);
+      const item = this.loadItem(object, index, shape ?? object.shape.item);
+      return object.isStored === true ? getStored(item) : item;
     }
     if (object.kind !== "constant") throw new UnsupportedRule("index");
     if (object.value instanceof Uint8Array) {
@@ -2981,6 +3061,12 @@ class RuleCompiler {
       return this.compute(Operation.Load, this.getTable(bytes), this.getNumber(index));
     }
     if (object.value instanceof Int32Array) {
+      const table = expression.object;
+      const isFixed =
+        table.kind === "index" && table.object.kind === "name" && table.object.name === "D";
+      if (isFixed && index.kind === "constant") {
+        return { kind: "constant", value: object.value[Number(index.value)] };
+      }
       return this.compute(Operation.Load, this.getTable(object.value), this.getNumber(index));
     }
     if (!Array.isArray(object.value)) throw new UnsupportedRule("indexed object");
@@ -3003,6 +3089,10 @@ class RuleCompiler {
   call(expression: RuleExpression & { kind: "call" }): Value {
     const callee = expression.callee;
     const inputs = expression.inputs;
+    if (callee.kind !== "member") {
+      const known = this.getKnown(expression);
+      if (known !== undefined) return known;
+    }
     if (this.isEmit(callee) && this.scope.isStateEmitted === true) {
       this.emitState(inputs);
       return { kind: "constant", value: undefined };
@@ -3059,6 +3149,9 @@ class RuleCompiler {
     }
     const target = this.getValue(callee.object);
     if (target.kind === "array" || (target.kind === "constant" && Array.isArray(target.value))) {
+      if (target.kind === "constant" && callee.property === "push") {
+        throw new UnsupportedRule("push to a constant");
+      }
       return this.callArray(this.getArray(target), callee.property, inputs);
     }
     if (target.kind !== "constant") throw new UnsupportedRule(callee.property);
@@ -3186,7 +3279,8 @@ class RuleCompiler {
       : (inputs[0].kind === "array" ? inputs[0].items : inputs.slice(0, -1)).map((input) =>
           this.getOperand(input, { kind: "array", items: inputs }),
         );
-    const entries = this.scope.shapes.map((shape, index) => {
+    const shapes = this.scope.emittedShapes ?? this.scope.shapes;
+    const entries = shapes.map((shape, index) => {
       const value = outputs[index];
       if (value === undefined) throw new UnsupportedRule("missing output");
       if (value.kind === "constant" && value.value === undefined) {
@@ -3364,6 +3458,12 @@ class RuleCompiler {
       const first = this.getNumber(values[0]);
       return this.computeBoolean(Operation.HasBit, first, this.getNumber(values[1]));
     }
+    if (target instanceof RecPool && method === "getField") {
+      return this.loadField(target, values[0], values[1]);
+    }
+    if (target instanceof RecPool && method === "selectIds") {
+      return this.selectIds(target, values[0], values[1]);
+    }
     if (target instanceof RecPool && method === "getFirstId") {
       return this.compute(Operation.FirstId, this.getNumber(values[0]), this.getRankTables(target));
     }
@@ -3379,7 +3479,11 @@ class RuleCompiler {
             : this.getInteger(value),
     );
     if (listed !== undefined) {
-      const list = this.createArray({ kind: "array", item: listed, fields: [] });
+      const isExpanded = method === "expand" || method === "subtract";
+      const shape = isExpanded && target instanceof RecPool ? target.shape : undefined;
+      const list = this.createArray(
+        shape?.kind === "array" ? shape : { kind: "array", item: listed, fields: [] },
+      );
       this.add(Operation.CallArray, list.register, this.calls.length);
       this.calls.push({ target, method, inputs });
       return list;
@@ -3393,6 +3497,36 @@ class RuleCompiler {
       isBoolean: BOOLEAN_HELPERS.has(method),
       isVariable: false,
     };
+  }
+
+  selectIds(pool: RecPool, set: Value, filter: Value): Value {
+    if (filter.kind !== "constant") throw new UnsupportedRule("filter");
+    const reference = this.getArray(set).register;
+    if (this.subroutines.length > 0) {
+      const list = this.createArray({ kind: "array", item: { kind: "word" }, fields: [] });
+      this.add(Operation.CallArray, list.register, this.calls.length);
+      const inputs = [{ reference }, { value: filter.value }];
+      this.calls.push({ target: pool, method: "selectIds", inputs });
+      return list;
+    }
+    const ids = new Int32Array(pool.lens.length);
+    const count = this.getRegister();
+    this.add(Operation.Call, count, this.calls.length);
+    const inputs = [{ reference }, { value: filter.value }, { value: ids }];
+    this.calls.push({ target: pool, method: "writeIds", inputs });
+    return { kind: "ids", pool, table: this.getTable(ids), count };
+  }
+
+  loadField(pool: RecPool, column: Value, id: Value): Value {
+    if (column.kind !== "constant") throw new UnsupportedRule("column");
+    const table = this.getTable(pool.columns[Number(column.value)].values);
+    let missing = this.calls.findIndex(
+      (call) => call.target === HELPERS && call.method === "deopt",
+    );
+    if (missing === -1) {
+      missing = this.calls.push({ target: HELPERS, method: "deopt", inputs: [] }) - 1;
+    }
+    return this.compute(Operation.LoadOrCall, table, this.getNumber(id), missing, MISSING_FIELD);
   }
 
   callWordHelper(method: string, values: Value[]): Value | undefined {
@@ -3447,5 +3581,7 @@ const addOperators = (source: string, operators: RuleOperator[]) => {
   return code;
 };
 
-export const compileRule = (source: string, scope: RuleScope): RuleProgram =>
-  new RuleCompiler(scope, parseRule(addOperators(toRule(source), scope.operators ?? []))).compile();
+export const compileRule = (source: string, scope: RuleScope): RuleProgram => {
+  const statements = parseRule(addOperators(toRule(source), scope.operators ?? []));
+  return { source, ...new RuleCompiler(scope, statements).compile() };
+};

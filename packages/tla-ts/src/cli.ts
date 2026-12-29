@@ -58,6 +58,7 @@ const startWorker = (argv: string[], workerData: object) => {
       isOwnThread: true,
       mainGlobals: Object.getOwnPropertyNames(globalThis),
       mainProcessKeys: listProcessKeys(),
+      mainEnvironmentNames: Object.keys(process.env),
       ...workerData,
     },
     resourceLimits: {

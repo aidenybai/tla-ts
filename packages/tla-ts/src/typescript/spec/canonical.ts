@@ -35,9 +35,9 @@ IteratorRefs(it, r) ==
     [] OTHER -> ValueRefs(it.list, r)
 ReferenceRefs(ref, r) ==
   IF ref = Empty \/ ref.type # "reference" THEN MaybeRef(ref, r)
-  ELSE (IF ref.base.type = "env" THEN EnvironmentRef(ref.base.env, r) ELSE MaybeRef(ref.base, r)) \o MaybeRef(ref.this, r)
+  ELSE (IF ref.base.type = "env" THEN EnvironmentRef(ref.base.env, r) ELSE MaybeRef(ref.base, r)) \o MaybeRef(ref.name, r) \o MaybeRef(ref.this, r)
 ArgRefs(kind, a, r) ==
-  CASE kind = ${kind("state")} -> ModelStop("a suspended call that holds a state")
+  CASE kind = ${kind("state")} -> ModelStop("a suspended call that holds a state") [] kind = ${kind("opaque")} -> ModelStop("a suspended call that holds a state")
     [] kind = ${kind("value")} -> MaybeRef(a, r)
     [] kind = ${kind("values")} -> ValueRefs(a, r)
     [] kind = ${kind("environment")} -> EnvironmentRef(a, r)
@@ -299,7 +299,7 @@ RenameIterator(it, number, r) ==
 RenameReference(ref, number, r) ==
   IF ref = Empty \/ ref.type # "reference" THEN RenameMaybe(ref, number, r)
   ELSE [ref EXCEPT !.base = IF @.type = "env" THEN EnvBase(RenameEnvironment(@.env, number, r)) ELSE RenameMaybe(@, number, r),
-                   !.this = RenameMaybe(@, number, r)]
+                   !.name = RenameMaybe(@, number, r), !.this = RenameMaybe(@, number, r)]
 RenameArg(kind, a, number, r) ==
   CASE kind = ${kind("value")} -> RenameMaybe(a, number, r)
     [] kind = ${kind("values")} -> RenameValues(a, number, r)
@@ -497,6 +497,8 @@ CanonicalSymHeap(s, initial, sets) == s
 RefinementStepHolds(edgePairs, from, to) ==
   \E i \in DOMAIN edgePairs : edgePairs[i][1] = from /\ to \in edgePairs[i][2]
 RefinementValue(tag, state, value) == value
+KindsOf(s, v, whole) == whole
+KindsKept(shown, kinds, nextShown, nextKinds, kept) == kept
 ShownOr(value, text) == value
 ${INSPECTED_TEXT}
 ====

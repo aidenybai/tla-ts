@@ -38,14 +38,32 @@ const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStre
   };
 };
 
+const getMainNames = (key: string) => {
+  const data: unknown = process.getBuiltinModule("node:worker_threads").workerData;
+  const list: unknown = Reflect.get(Object(data), key);
+  return Array.isArray(list) ? list.map(String) : undefined;
+};
+
+// Bun gives a worker that shares the environment its names in another order than the main thread's.
+const listEnvironmentNames = () => {
+  const names = Object.keys(process.env);
+  const places = new Map(getMainNames("mainEnvironmentNames")?.map((name, place) => [name, place]));
+  return names.toSorted(
+    (left, right) => (places.get(left) ?? names.length) - (places.get(right) ?? names.length),
+  );
+};
+
 // A Node worker's process lacks some of the main thread's methods, such as _debugProcess.
 const getProcessKeys = (keys: string[]) => {
   if (process.versions.bun !== undefined) return keys;
-  const mainKeys: unknown = Reflect.get(
-    Object(process.getBuiltinModule("node:worker_threads").workerData),
-    "mainProcessKeys",
+  return getMainNames("mainProcessKeys") ?? keys;
+};
+
+export const getProcessExports = (isCommonJsEntry: boolean) => {
+  const node = getNodeProcess();
+  return getProcessKeys(node.keys).filter((key) =>
+    key === "mainModule" ? isCommonJsEntry : !node.hiddenKeys.includes(key),
   );
-  return Array.isArray(mainKeys) ? mainKeys : keys;
 };
 
 export const getLiveHostProcess = (): HostProcess => {
@@ -56,9 +74,10 @@ export const getLiveHostProcess = (): HostProcess => {
     arch: process.arch,
     version: node.version,
     cwd: process.cwd(),
-    env: Object.entries(process.env).flatMap((entry): [string, string][] =>
-      entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-    ),
+    env: listEnvironmentNames().flatMap((name): [string, string][] => {
+      const value = process.env[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
     versions: Object.entries(node.versions).flatMap((entry): [string, string][] =>
       entry[1] === undefined ? [] : [[entry[0], entry[1]]],
     ),

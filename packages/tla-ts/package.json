@@ -1,6 +1,6 @@
 {
   "name": "tla",
-  "version": "0.0.32",
+  "version": "0.0.36",
   "description": "A TLA+ interpreter and model checker in TypeScript, 2× faster than TLC",
   "keywords": [
     "formal verification",
@@ -38,6 +38,15 @@
   "sideEffects": false,
   "main": "dist/index.js",
   "module": "dist/index.js",
+  "browser": {
+    "node:child_process": false,
+    "node:crypto": false,
+    "node:events": false,
+    "node:module": false,
+    "node:os": false,
+    "node:path": false,
+    "node:tty": false
+  },
   "types": "dist/index.d.ts",
   "exports": {
     "./package.json": "./package.json",

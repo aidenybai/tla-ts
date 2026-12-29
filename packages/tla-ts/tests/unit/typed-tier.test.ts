@@ -3,11 +3,11 @@ import { Session } from "node:inspector/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, type CheckProgress, formatValue } from "../../src";
-import { type CheckOptions, checkSequentially, type SearchStatistics } from "../../src/check";
+import { checkSequentially, type SearchStatistics } from "../../src/check";
 import { checkWithClock } from "../../src/parallel";
 import { UNEXPECTED_EXCEPTION, WRONG_INVOCATION_EXCEPTION } from "../../src/errors";
 import { getActualProbability } from "../../src/tlc/summary";
-import { formatCallStackLines } from "./check-harness";
+import { checkOnTier, formatCallStackLines } from "./check-harness";
 
 const FIXTURES = join(import.meta.dirname, "../fixtures/typed-tier");
 
@@ -46,24 +46,14 @@ const checkFixture = (
   maxSetSize = isTyped ? undefined : INTERPRETED_SET_SIZE,
 ) => check({ ...readFixture(FIXTURES, name), isWarningEnabled, maxSetSize });
 
-const checkOnTier = async (options: CheckOptions) => {
-  let isTierDeclined = false;
-  const markTierDeclined = () => {
-    isTierDeclined = true;
-    return undefined;
-  };
-  const result = await checkSequentially(
-    options,
-    0,
-    { now: () => 0 },
-    { checkInParallel: markTierDeclined },
-  );
-  return {
-    isTierDeclined,
-    counts: [result.generatedStates, result.distinctStates, result.depth],
-    message: result.failure?.message,
-  };
-};
+const getAccessModule = (variables: string, spec: string) => `---- MODULE Access ----
+EXTENDS Integers, FiniteSets, TLC
+VARIABLE ${variables}
+Users == {"u1", "u2"}
+Areas == {"chat", "files"}
+Levels == {"none", "read", "write"}
+${spec}
+====`;
 
 describe("typed tier matches TLC", () => {
   it.each([
@@ -634,6 +624,315 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("reports a violation that only a state merged by the VIEW has, not the stored state, as TLC does", async () => {
+    const result = await check(readFixture(FIXTURES, "MergedState"));
+    expect([
+      result.status,
+      result.violation?.trace.map((step) => formatValue(step.state.hidden)),
+      result.violation?.loopStart,
+      [result.generatedStates, result.distinctStates, result.depth],
+    ]).toEqual(["liveness-violation", ["0"], 0, [3, 1, 1]]);
+  });
+
+  it("reports a violated property of a variable that the VIEW hides, with TLC's trace", async () => {
+    const result = await check({
+      ...readFixture(FIXTURES, "HiddenVariable"),
+      config: "SPECIFICATION Spec\nPROPERTY LeavesOne\nVIEW View\nCHECK_DEADLOCK FALSE",
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.violation?.trace.map((step) => [
+        formatValue(step.state.phase),
+        formatValue(step.state.hidden),
+      ]),
+      result.violation?.loopStart,
+      [result.generatedStates, result.distinctStates, result.depth],
+    ]).toEqual([
+      "liveness-violation",
+      "LeavesOne",
+      [
+        ['"new"', "0"],
+        ['"grown"', "1"],
+        ['"rested"', "1"],
+      ],
+      1,
+      [7, 3, 2],
+    ]);
+  });
+
+  it("compares nested functions on integer and model value keys, as TLC compares them", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyTables"))).toEqual({
+      isTierDeclined: false,
+      counts: [1777, 256, 10],
+    });
+  });
+
+  it("reports TLC's error comparing a nested function on an interval with one on model values", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyClash"))).toEqual({
+      isTierDeclined: true,
+      counts: [2, 3, 2],
+      message:
+        "Evaluating invariant Same failed.\nAttempted to compare an integer with non-integer:\nNil.",
+    });
+  });
+
+  it.each([
+    [
+      "a function stored over a record",
+      "level",
+      `Init == level = [u \\in Users |-> [files |-> "none", chat |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels :
+    level' = [level EXCEPT ![u] = [a \\in Areas |-> IF a = "chat" THEN c ELSE @[a]]]
+Inv == \\A u \\in Users : level[u].files = "none" /\\ level[u]["chat"] \\in Levels`,
+      [55, 9, 3],
+    ],
+    [
+      "a record of functions and records",
+      "level",
+      `Init == level = [chat |-> [a \\in Areas |-> 0], files |-> [chat |-> 0, files |-> 0]]
+Next == \\/ \\E a, b \\in Areas : level' = [level EXCEPT ![a][b] = (@ + 1) % 3]
+        \\/ level' = [chat |-> level.files, files |-> level["chat"]]
+Inv == level.chat.files + level.files.chat < 4`,
+      [124, 45, 5],
+    ],
+    [
+      "EXCEPT on a field, on a string and on a variable",
+      "level",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels, a \\in Areas :
+    \\/ level' = [level EXCEPT ![u] = [chat |-> c, files |-> @.chat]]
+    \\/ level' = [level EXCEPT ![u].files = c]
+    \\/ level' = [level EXCEPT ![u]["chat"] = c]
+    \\/ level' = [level EXCEPT ![u][a] = @, !["u1"].chat = c]
+    \\/ level' = [level EXCEPT ![u] = [[chat |-> c, files |-> c] EXCEPT !.files = level[u][a]]]
+Inv == TRUE`,
+      [4861, 81, 5],
+    ],
+    [
+      "a set that holds a value once in either form",
+      "seen",
+      `Init == seen = {}
+Next == \\E c \\in Levels :
+    \\/ seen' = seen \\cup {[chat |-> c, files |-> "none"]}
+    \\/ seen' = seen \\cup {[a \\in Areas |-> c]}
+Inv == Cardinality(seen) < 5 \\/ [chat |-> "none", files |-> "none"] \\notin seen`,
+      [163, 32, 6],
+    ],
+    [
+      "records and functions of sets",
+      "seen",
+      `Init == seen = {}
+Next == \\E n \\in 0..2 :
+    \\/ seen' = seen \\cup {[chat |-> {n}, files |-> {}]}
+    \\/ seen' = seen \\cup {[a \\in Areas |-> {n} \\ {0}]}
+Inv == \\A s \\in seen : s.chat \\subseteq 0..2`,
+      [385, 64, 7],
+    ],
+    [
+      "sets of records and sets of functions",
+      "level",
+      `Init == level \\in [Users -> [chat : {"none", "read"}, files : {"none"}]]
+Next == \\E u \\in Users :
+    \\/ \\E r \\in [files : Levels, chat : {"read"}] : level' = [level EXCEPT ![u] = r]
+    \\/ \\E g \\in [Areas -> Levels] : level' = [level EXCEPT ![u] = g]
+Inv == level \\in [Users -> [chat : Levels, files : Levels]] /\\ level \\in [Users -> [Areas -> Levels]]`,
+      [1948, 81, 3],
+    ],
+    [
+      "merged records",
+      "level",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels :
+    level' = [level EXCEPT ![u] = [chat |-> c] @@ [files |-> "read", chat |-> "none"]]
+Inv == \\A u \\in Users : level[u].files \\in {"none", "read"}`,
+      [97, 16, 3],
+    ],
+    [
+      "the domain of a record stored where a function was",
+      "level",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels : level' = [level EXCEPT ![u] = [chat |-> c, files |-> "read"]]
+Inv == \\A u \\in Users : DOMAIN level[u] = Areas /\\ \\A a \\in DOMAIN level[u] : level[u][a] \\in Levels`,
+      [97, 16, 3],
+    ],
+    [
+      "fields too large for a packed function",
+      "level",
+      `Init == level = [a \\in Areas |-> 0]
+Next == \\E n \\in {1, 200000, 70000} : level' = [chat |-> n - 1, files |-> level.chat]
+Inv == level.files >= 0`,
+      [28, 9, 3],
+    ],
+    [
+      "initial records that it reads again after a value too large to pack",
+      "level",
+      `Init == level = [last |-> [zed |-> 1, chat |-> 2], pair |-> [zed |-> 3, ask |-> 4]]
+Next == \\E n \\in {5, 70000} :
+    \\/ level' = [last |-> [a \\in {"zed", "chat"} |-> IF a = "chat" THEN level.pair.ask ELSE n],
+                 pair |-> [ask |-> level.last.zed, zed |-> level.last["chat"]]]
+    \\/ level' = [level EXCEPT !.last = [chat |-> level.pair.ask, zed |-> n]]
+Inv == level.pair.zed # 4 /\\ level.last.zed # 4`,
+      [6, 6, 3],
+    ],
+    [
+      "equal initial records whose fields are written in different orders",
+      "level, seen",
+      `Init == seen = {} /\\ (level = [zed |-> 1, ask |-> 2] \\/ level = [ask |-> 2, zed |-> 1]
+    \\/ level = [ask |-> 1, zed |-> 2] \\/ level = [ask |-> 4, mid |-> 1] \\/ level = [ask |-> 3])
+Next == \\E n \\in {5, 1000} : IF level.ask < 3
+    THEN seen' = {n, level.ask} /\\ level' = [zed |-> level.ask, ask |-> level.zed + 1]
+    ELSE UNCHANGED <<level, seen>>
+Inv == level.ask # 3 \\/ level = [ask |-> 3] \\/ level.zed = 1`,
+      [14, 9, 3],
+    ],
+    [
+      "EXCEPT on a variable key of a record that later holds a function",
+      "level",
+      `Init == level = [u \\in Users |-> [chat |-> "none", files |-> "none"]]
+Next == \\E u \\in Users, a \\in Areas, c \\in Levels :
+    \\/ level' = [level EXCEPT ![u][a] = c]
+    \\/ level' = [level EXCEPT ![u] = [b \\in Areas |-> IF b = a THEN c ELSE "read"]]
+Inv == level["u1"].chat # "write" \\/ level["u2"].files # "write"`,
+      [192, 52, 3],
+    ],
+    [
+      "fields in another order than the function's keys",
+      "level",
+      `Init == level = [u \\in Users |-> [files |-> 7, chat |-> 7]]
+Next == \\E u \\in Users, r \\in {[chat |-> 0, files |-> 1], [a \\in Areas |-> IF a = "files" THEN 0 ELSE 1]} :
+    level' = [level EXCEPT ![u] = r]
+Inv == TRUE`,
+      [37, 9, 3],
+    ],
+    [
+      "a record looked up in a set of functions",
+      "level, seen",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> 2]] /\\ seen = {}
+Next == \\E u \\in Users, n \\in 0..2 :
+    \\/ [chat |-> n, files |-> n] \\in seen /\\ seen' = {} /\\ level' = [level EXCEPT ![u] = [chat |-> 1, files |-> 1]]
+    \\/ level' = [x \\in Users |-> level[u]] /\\ seen' = {level[x] : x \\in Users}
+Inv == TRUE`,
+      [61, 8, 5],
+    ],
+  ])("keeps %s in the fast search, with TLC's states", async (_title, variables, spec, counts) => {
+    expect(
+      await checkOnTier({
+        source: getAccessModule(variables, spec),
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      }),
+    ).toEqual({ isTierDeclined: false, counts });
+  });
+
+  it.each([
+    [
+      "a record without one of the function's keys",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels : level' = [level EXCEPT ![u] = [chat |-> c]]
+Inv == \\A u \\in Users : level[u].chat \\in Levels`,
+      [97, 16, 3],
+    ],
+    [
+      "a record with one more key than the function",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels : level' = [level EXCEPT ![u] = [chat |-> c, files |-> c, more |-> c]]
+Inv == \\A u \\in Users : level[u].chat \\in Levels`,
+      [97, 16, 3],
+    ],
+    [
+      "a record whose fields have different types",
+      `Init == level = [a \\in Areas |-> 0]
+Next == \\E n \\in 0..3 : level' = [chat |-> n, files |-> <<n>>] \\/ level' = [a \\in Areas |-> n]
+Inv == level.chat \\in 0..3`,
+      [65, 8, 2],
+    ],
+    [
+      "EXCEPT on a field that the record lacks",
+      `Init == level = [chat |-> 0, files |-> 0]
+Next == level' = [level EXCEPT !.more = 1] \\/ level' = [a \\in Areas |-> (level[a] + 1) % 3]
+Inv == level.chat = level.files`,
+      [7, 3, 3],
+    ],
+  ])("checks %s in the interpreter, with TLC's states", async (_title, spec, counts) => {
+    expect(
+      await checkOnTier({
+        source: getAccessModule("level", spec),
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      }),
+    ).toEqual({ isTierDeclined: true, counts });
+  });
+
+  it.each([
+    [
+      "a stored function",
+      "[chat |-> 0, files |-> 0]",
+      "[a \\in Areas |-> 1]",
+      'Attempted to apply function:\n[chat |-> 1, files |-> 1]\nto argument "more", which is not in the domain of the function.',
+    ],
+    [
+      "a stored record",
+      "[a \\in Areas |-> 0]",
+      "[chat |-> 1, files |-> 1]",
+      "Attempted to access nonexistent field 'more' of record\n[chat |-> 1, files |-> 1]",
+    ],
+  ])(
+    "reports the read of a key that %s lacks as TLC does",
+    async (_title, first, second, message) => {
+      expect(
+        await checkOnTier({
+          source: getAccessModule(
+            "level",
+            `Init == level = ${first}\nNext == level' = ${second}\nInv == level.chat = 0 \\/ level["more"] = 1`,
+          ),
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        }),
+      ).toEqual({
+        isTierDeclined: true,
+        counts: [2, 2, 2],
+        message: `Evaluating invariant Inv failed.\n${message}`,
+      });
+    },
+  );
+
+  it("reports EXCEPT on a field of a function with integer keys as TLC does", async () => {
+    expect(
+      await checkOnTier({
+        source: getAccessModule(
+          "level",
+          `Init == level = [n \\in 0..9 \\cup {11} |-> 0]
+Next == level' = [level EXCEPT !.chat = 1] \\/ \\E n \\in {1, 3} : level' = [level EXCEPT ![n] = 2]`,
+        ),
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({
+      isTierDeclined: true,
+      counts: [1, 1, 1],
+      message:
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of integer 0 with non-integer:\n"chat"',
+    });
+  });
+
+  it("prints a trace whose set held both forms of a value first, as TLC does", async () => {
+    const options = {
+      source: getAccessModule(
+        "seen",
+        `Init == seen = {[a \\in Areas |-> "none"], [chat |-> "none", files |-> "none"], [files |-> "read", chat |-> "none"]}
+Next == \\E c \\in Levels :
+    \\/ seen' = seen \\cup {[chat |-> c, files |-> "none"]}
+    \\/ seen' = seen \\cup {[a \\in Areas |-> c]}
+Inv == Cardinality(seen) < 4`,
+      ),
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    };
+    expect((await checkOnTier(options)).isTierDeclined).toBe(false);
+    const result = await check(options);
+    expect(result.violation?.trace.map((step) => formatValue(step.state.seen))).toEqual([
+      '{[chat |-> "none", files |-> "none"], [chat |-> "none", files |-> "read"]}',
+      '{[chat |-> "none", files |-> "none"], [chat |-> "none", files |-> "read"], [chat |-> "read", files |-> "none"]}',
+      '{[chat |-> "none", files |-> "none"], [chat |-> "none", files |-> "read"], [chat |-> "read", files |-> "none"], [chat |-> "read", files |-> "read"]}',
+    ]);
+  });
+
   it.each([
     ["a sequence", "<<>>", "Append(x, n)"],
     ["a function", "[i \\in 0..2 |-> 0]", "[x EXCEPT ![n] = 1]"],
@@ -1040,6 +1339,40 @@ Next ==
     },
   );
 
+  it.each([
+    ["\\A p, q \\in P : Len(net[p][q]) <= 2", 0, 0, [0, 1, 2, 3]],
+    ["\\A q, p \\in P : Len(net[p][q]) <= 2", 0, 0, [0, 1, 2, 3]],
+    ["\\A p, q \\in P : Len(net[p][q]) + 2 >= Len(net[q][p])", 0, 0, [0, 1, 2, 3]],
+    ["\\A p, q \\in P : Len(net[p][q]) <= Len(net[p][p]) + 2", 0, 0, [0, 1, 2, 3]],
+    ["\\A p, q \\in P : Len(net[p][p]) <= bound + q - q + 1", 0, -1, [0, 1, 2, 3, 3]],
+    ["\\A p, q \\in P : Len(net[p][q]) <= 2", 3, 0, [3]],
+  ])(
+    "finds the row of a function that breaks %s from length %i, as TLC does",
+    async (invariant, first, change, lengths) => {
+      const source = `---- MODULE M ----
+EXTENDS Integers, Sequences
+VARIABLES net, bound
+P == 1 .. 3
+Init == net = [p \\in P |-> [q \\in P |-> IF p = 3 /\\ q = 2 THEN SubSeq(<<7, 7, 7>>, 1, ${first}) ELSE <<>>]] /\\ bound = 2
+Next == net' = [net EXCEPT ![3][2] = IF Len(@) = 3 THEN @ ELSE Append(@, 7)] /\\ bound' = bound + ${change}
+Inv == ${invariant}
+====`;
+      const config = "INIT Init\nNEXT Next\nINVARIANT Inv";
+      const results = await Promise.all(
+        [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
+          check({ source, config, maxSetSize }),
+        ),
+      );
+      for (const result of results) {
+        expect(result.status).toBe("invariant-violation");
+        expect(
+          result.violation?.trace.map((step) => formatValue(step.state.net).split("7").length - 1),
+        ).toEqual(lengths);
+      }
+      expect(results[0]).toEqual(results[1]);
+    },
+  );
+
   it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
     const [typed, interpreted] = await Promise.all([
       checkFixture("StutteringConstraint", true),
@@ -1239,6 +1572,133 @@ Next ==
     expect(typed.distinctStates).toBe(interpreted.distinctStates);
     expect(typed.fingerprintDistance).toBeDefined();
     expect(typed.fingerprintDistance).toBe(interpreted.fingerprintDistance);
+  });
+
+  it.each([
+    [
+      "all fields",
+      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![place][voter].cast = bal]",
+    ],
+    ["@ first", "votes' = [votes EXCEPT ![place][voter].seen = IF @ < bal THEN bal ELSE @]"],
+    [
+      "@ later",
+      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![place][voter].cast = IF @ < 1 THEN bal ELSE @]",
+    ],
+    [
+      "one field twice",
+      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![place][voter].seen = @ % 2]",
+    ],
+    [
+      "one field twice without @",
+      "votes' = [votes EXCEPT ![place][voter].seen = 0, ![place][voter].seen = bal]",
+    ],
+    [
+      "different paths",
+      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![1][voter].cast = bal]",
+    ],
+    ["whole records", "votes' = [votes EXCEPT ![place][voter] = [seen |-> bal, cast |-> 0]]"],
+  ])("keeps a function that EXCEPT doesn't change, with %s", async (_name, update) => {
+    const model = {
+      source: String.raw`---- MODULE KeptFunctions ----
+EXTENDS Naturals
+VARIABLES votes, sent, log
+Init ==
+  /\ votes = [place \in 1..2 |-> [voter \in {"a", "b"} |-> [seen |-> 0, cast |-> 0]]]
+  /\ sent = {}
+  /\ log = [last |-> 0, name |-> "a"]
+Next == \E place \in 1..2, voter \in {"a", "b"}, bal \in 0..2 :
+  /\ votes[place][voter].seen <= bal
+  /\ ${update}
+  /\ sent' = sent \cup {<<voter, bal>>}
+  /\ log' = [log EXCEPT !.last = IF bal = 2 THEN place ELSE @, !.name = voter]
+Inv == \/ votes[1]["a"].seen < 2 \/ votes[2]["b"].seen < 2 \/ log.last # 2
+====`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    };
+    const violating = { ...model, config: `${model.config}\nINVARIANT Inv` };
+    const [typed, interpreted, violated, expected] = await Promise.all([
+      check(model),
+      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
+      check(violating),
+      check({ ...violating, maxSetSize: INTERPRETED_SET_SIZE }),
+    ]);
+    expect(typed.distinctStates).toBeGreaterThan(50);
+    expect(typed).toEqual(interpreted);
+    expect(violated).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "the kind first",
+      String.raw`\E mes \in sent : mes.kind = "ask" /\ mes.from # node /\ Answer(mes)`,
+    ],
+    [
+      "the kind second",
+      String.raw`\E mes \in sent : mes.from # node /\ mes.kind = "ask" /\ Answer(mes)`,
+    ],
+    [
+      "the kind twice",
+      String.raw`\E mes \in sent : mes.kind = "ask" /\ mes.kind = "ask" /\ Answer(mes)`,
+    ],
+    ["one action for two kinds", String.raw`Take("ask", TRUE) \/ Take("tell", FALSE)`],
+    [
+      "an operator that tests another message",
+      String.raw`\E mes \in sent : /\ mes.kind = "ask"
+        /\ \/ \E other \in sent : LET Pick(one) == one.kind = "tell" /\ one.to = node IN Pick(other)
+                                  \/ mes.from = 1
+        /\ Answer(mes)`,
+    ],
+    [
+      "two messages",
+      String.raw`\/ \E mes \in sent : mes.kind = "ask" /\ mes.from # node /\ mes.bal = 2 /\ Answer(mes)
+     \/ \E mes \in sent : mes.kind = "ask" /\ \E other \in sent : other.kind = "tell" /\ other.to = mes.from /\ Answer(mes)`,
+    ],
+    [
+      "a message from a filter",
+      String.raw`\E mes \in {one \in sent : one.kind = "ask" /\ one.from # node} : mes.kind = "ask" /\ Answer(mes)`,
+    ],
+  ])("finds the messages of a large set with %s", async (_name, step) => {
+    const model = {
+      source: String.raw`---- MODULE ManyMessages ----
+EXTENDS Naturals
+VARIABLES sent, seen
+Message == [kind : {"ask"}, from : 1..3, bal : 0..7]
+  \cup [kind : {"tell"}, from : 1..3, to : 1..3, bal : 0..7]
+TypeOK == sent \subseteq Message /\ seen \in [1..3 -> 0..7]
+Init == sent = {} /\ seen = [node \in 1..3 |-> 0]
+Send(mes) == sent' = sent \cup {mes}
+Next == \E node \in 1..3 :
+  LET Answer(mes) == /\ mes.bal > seen[node]
+                     /\ seen' = [seen EXCEPT ![node] = mes.bal]
+                     /\ Send([kind |-> "tell", from |-> node, to |-> mes.from, bal |-> mes.bal])
+      Take(kind, isAnswered) == \E mes \in sent :
+        /\ mes.kind = kind
+        /\ IF isAnswered THEN Answer(mes)
+           ELSE mes.to = node /\ mes.bal = 7 /\ sent' = sent \ {mes} /\ UNCHANGED seen
+  IN \/ \E bal \in {2, 7} : Send([kind |-> "ask", from |-> node, bal |-> bal]) /\ UNCHANGED seen
+     \/ ${step}
+Inv == \E node \in 1..3 : seen[node] < 7
+====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT TypeOK\nCHECK_DEADLOCK FALSE",
+    };
+    const violating = { ...model, config: `${model.config}\nINVARIANT Inv` };
+    const [typed, interpreted, violated, expected] = await Promise.all([
+      check(model),
+      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
+      check(violating),
+      check({ ...violating, maxSetSize: INTERPRETED_SET_SIZE }),
+    ]);
+    expect(typed.distinctStates).toBeGreaterThan(500);
+    expect(typed).toEqual(interpreted);
+    const getTrace = (result: typeof violated) =>
+      result.violation?.trace.map((entry) => [
+        entry.action,
+        formatValue(entry.state.sent),
+        formatValue(entry.state.seen),
+      ]);
+    expect(violated.violation?.trace.length).toBeGreaterThan(3);
+    expect(getTrace(violated)).toEqual(getTrace(expected));
+    expect(violated.distinctStates).toBe(expected.distinctStates);
   });
 
   it("checks functions that fill a 32-bit word as the interpreter does", async () => {

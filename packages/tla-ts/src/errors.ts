@@ -564,6 +564,14 @@ export class TlaMissingBackendError extends TlaError {
   }
 }
 
+/** Raised for a recorded trace that can't be read, or that names what the spec doesn't have. */
+export class TlaTraceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaTraceError";
+  }
+}
+
 export class TlaUnsupportedError extends TlaError {
   constructor(message: string, cause?: unknown) {
     super(message, cause);
@@ -637,6 +645,23 @@ export class TlaTakenNameError extends TlaTypeScriptError {
     super(`tla-ts can't name ${taken} in TLA+, which ${reason}`);
     this.name = "TlaTypeScriptError";
     this.taken = taken;
+  }
+}
+
+export class TlaExportedLawError extends TlaTypeScriptError {
+  constructor(name: string, node: ts.Node) {
+    super(`tla-ts can't translate the law ${name}`, node);
+    this.name = "TlaTypeScriptError";
+  }
+}
+
+export class TlaUnsettledCheckError extends TlaTypeScriptError {
+  constructor(name: string, node: ts.Node) {
+    super(
+      `tla-ts can't tell whether ${name} is an invariant: it may return false, and its return type may be a boolean but needn't be. Give it the return type boolean to prove that it holds, or another type to leave it out of the proof`,
+      node,
+    );
+    this.name = "TlaTypeScriptError";
   }
 }
 

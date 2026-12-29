@@ -19,6 +19,7 @@ export type PlainOrder =
   | { kind: "number" }
   | { kind: "rank" }
   | { kind: "mixed" }
+  | { kind: "clashing" }
   | { kind: "option" }
   | { kind: "mask" }
   | { kind: "atomMask" }
@@ -105,6 +106,7 @@ const OrderCode = {
   Tagged: 12,
   Unknown: 13,
   Numbers: 14,
+  Clashing: 15,
 } as const;
 
 interface FlatOrder {
@@ -139,6 +141,9 @@ class OrderWriter {
         break;
       case "mixed":
         this.nodes.push(OrderCode.Mixed);
+        break;
+      case "clashing":
+        this.nodes.push(OrderCode.Clashing);
         break;
       case "option":
         this.nodes.push(OrderCode.Option);
@@ -213,11 +218,24 @@ const flattenOrder = (ranks: Int32Array, order: PlainOrder): FlatOrder => {
 
 const compareFields = (flat: FlatOrder, start: number, left: Plain[], right: Plain[]) => {
   const nodes = flat.nodes;
+  const ranks = flat.ranks;
   const count = nodes[start] | 0;
   for (let index = 1; index <= count; index++) {
     const position = nodes[start + index] | 0;
+    const leftItem = left[position];
+    const rightItem = right[position];
+    if (leftItem === rightItem) continue;
     const node = nodes[start + count + index] | 0;
-    const comparison = compareAt(flat, node, left[position], right[position]);
+    const kind = nodes[node] | 0;
+    if (typeof leftItem === "number" && typeof rightItem === "number") {
+      if (kind === OrderCode.Number) return leftItem - rightItem;
+      if (kind === OrderCode.Rank) {
+        const difference = ranks[leftItem] - ranks[rightItem];
+        if (difference !== 0) return difference;
+        continue;
+      }
+    }
+    const comparison = compareAt(flat, node, leftItem, rightItem);
     if (comparison !== 0) return comparison;
   }
   return 0;
@@ -264,6 +282,8 @@ const compareWords = (flat: FlatOrder, node: number, left: number, right: number
       return ranks[left] - ranks[right];
     case 2 satisfies typeof OrderCode.Mixed:
       return HELPERS.compareMixed(ranks, left, right);
+    case 15 satisfies typeof OrderCode.Clashing:
+      return HELPERS.compareClashing(ranks, left, right);
     case 4 satisfies typeof OrderCode.Mask:
       return HELPERS.compareMasks(left, right);
     case 5 satisfies typeof OrderCode.AtomMask:
@@ -287,6 +307,15 @@ const compareLists = (flat: FlatOrder, node: number, left: Plain[], right: Plain
     if (comparison !== 0) return comparison;
   }
   return 0;
+};
+
+const compareTagged = (flat: FlatOrder, node: number, left: Plain[], right: Plain[]) => {
+  const nodes = flat.nodes;
+  const count = nodes[node + 1] | 0;
+  const leftTag = Number(left[0]);
+  const rightTag = Number(right[0]);
+  if (leftTag !== rightTag) return nodes[node + 2 + leftTag * count + rightTag] | 0;
+  return compareFields(flat, nodes[node + 2 + count * count + leftTag] | 0, left, right);
 };
 
 const compareAt = (flat: FlatOrder, node: number, left: Plain, right: Plain): number => {
@@ -329,13 +358,8 @@ const compareAt = (flat: FlatOrder, node: number, left: Plain, right: Plain): nu
         ? compareAt(flat, nodes[node + 3] | 0, left[1], right[1])
         : comparison;
     }
-    case 12 satisfies typeof OrderCode.Tagged: {
-      const count = nodes[node + 1] | 0;
-      const leftTag = Number(left[0]);
-      const rightTag = Number(right[0]);
-      if (leftTag !== rightTag) return nodes[node + 2 + leftTag * count + rightTag];
-      return compareFields(flat, nodes[node + 2 + count * count + leftTag] | 0, left, right);
-    }
+    case 12 satisfies typeof OrderCode.Tagged:
+      return compareTagged(flat, node, left, right);
   }
   throw DEOPT;
 };
@@ -356,6 +380,13 @@ export const createComparison = (ranks: Int32Array, order: PlainOrder) => {
       return compareLists(flat, 0, left, right);
     };
   }
+  if (kind === OrderCode.Tagged) {
+    return (left: Plain, right: Plain) => {
+      if (left === right) return 0;
+      if (!Array.isArray(left) || !Array.isArray(right)) return compareAt(flat, 0, left, right);
+      return compareTagged(flat, 0, left, right);
+    };
+  }
   return (left: Plain, right: Plain) => compareAt(flat, 0, left, right);
 };
 
@@ -367,7 +398,8 @@ export interface PlainFunctionPlan {
   order: PlainOrder | undefined;
 }
 
-const isExactOrder = (order: PlainOrder): boolean => {
+/** Whether every two values of the type compare, and only equal ones compare as equal. */
+export const isExactOrder = (order: PlainOrder): boolean => {
   switch (order.kind) {
     case "number":
     case "rank":
@@ -479,46 +511,43 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
   const isPackable = isNumberList(order);
   const isExact = isExactOrder(order);
   const compare = createComparison(ranks, order);
-  const search = (items: Plain[], item: Plain) => {
+  const locate = (items: Plain[], item: Plain) => {
     let low = 0;
-    for (let high = items.length; low < high;) {
-      const middle = (low + high) >>> 1;
-      if (compare(items[middle], item) < 0) low = middle + 1;
-      else high = middle;
-    }
-    return low;
-  };
-  const find = (items: Plain[], item: Plain) => {
-    for (let low = 0, high = items.length - 1; low <= high;) {
+    for (let high = items.length - 1; low <= high;) {
       const middle = (low + high) >>> 1;
       const comparison = compare(items[middle], item);
       if (comparison === 0) return middle;
       if (comparison < 0) low = middle + 1;
       else high = middle - 1;
     }
-    return -1;
+    return ~low;
   };
+  const find = (items: Plain[], item: Plain) => Math.max(locate(items, item), -1);
   const findScanned = (items: Plain[], item: Plain) =>
     items.length <= MAXIMUM_SCANNED_KEYS ? items.indexOf(item) : find(items, item);
   const add = (items: Plain[], item: Plain) => {
-    const position = search(items, item);
-    if (position < items.length && compare(items[position], item) === 0) return items;
-    if (items.length === HELPERS.maximumSetSize()) throw DEOPT;
-    const result: Plain[] = [];
-    for (let index = 0; index < position; index++) result.push(items[index]);
-    result.push(item);
-    for (let index = position; index < items.length; index++) result.push(items[index]);
+    const position = ~locate(items, item);
+    if (position < 0) return items;
+    const length = items.length;
+    if (length === HELPERS.maximumSetSize()) throw DEOPT;
+    const result = items.slice();
+    let moved = item;
+    for (let index = position; index < length; index++) {
+      result[index] = moved;
+      moved = items[index];
+    }
+    result.push(moved);
     return result;
   };
   const remove = (items: Plain[], item: Plain) => {
     let position = 0;
     if (items.length === 0 || items[0] !== item) {
-      position = search(items, item);
-      if (position === items.length || compare(items[position], item) !== 0) return items;
+      position = locate(items, item);
+      if (position < 0) return items;
     }
-    const result: Plain[] = [];
-    for (let index = 0; index < position; index++) result.push(items[index]);
-    for (let index = position + 1; index < items.length; index++) result.push(items[index]);
+    const last = items.length - 1;
+    const result = items.slice(0, last);
+    for (let index = position; index < last; index++) result[index] = items[index + 1];
     return result;
   };
   const merge = (
@@ -701,12 +730,63 @@ export const MISSING: Plain[] = [];
 
 export const SAME = new PlainFunction("boolean", (left, right) => isSame(left, right));
 
+const areFieldsSame = (fields: PlainOrderField[], left: Plain[], right: Plain[]) => {
+  const ordered = fields.toSorted((first, second) => first.position - second.position);
+  for (const field of ordered) {
+    if (!isSameKeyed(field.order, left[field.position], right[field.position])) return false;
+  }
+  return true;
+};
+
+/** Compares as the generated code does, which stops at two functions that TLC can't compare. */
+const isSameKeyed = (order: PlainOrder, left: Plain, right: Plain): boolean => {
+  if (left === right) return true;
+  if (!Array.isArray(left) || !Array.isArray(right)) return false;
+  switch (order.kind) {
+    case "link":
+      return order.order === undefined
+        ? isSame(left, right)
+        : isSameKeyed(order.order, left, right);
+    case "list":
+      if (left.length !== right.length) return false;
+      for (let index = 0; index < left.length; index++) {
+        if (!isSameKeyed(order.item, left[index], right[index])) return false;
+      }
+      return true;
+    case "tuple":
+      if (order.isNullable) return isSame(left, right);
+      for (let index = 0; index < order.items.length; index++) {
+        if (!isSameKeyed(order.items[index], left[index], right[index])) return false;
+      }
+      return true;
+    case "map":
+      if (order.isMixedKeyed && HELPERS.isKeyClash(getWords(left[0]), getWords(right[0]))) {
+        throw DEOPT;
+      }
+      return (
+        isSameKeyed(order.keys, left[0], right[0]) && isSameKeyed(order.values, left[1], right[1])
+      );
+    case "fields":
+      return areFieldsSame(order.fields, left, right);
+    case "tagged":
+      return left[0] === right[0] && areFieldsSame(order.shapes[Number(left[0])], left, right);
+  }
+  return isSame(left, right);
+};
+
 export const createPlainFunctions = (ranks: Int32Array, plans: PlainFunctionPlan[]) => {
   const functions: Record<string, PlainFunction> = {};
   const created = new Map<PlainOrder, ReturnType<typeof createSetFunctions>>();
   for (const plan of plans) {
     if (plan.order === undefined) {
       functions[plan.name] = SAME;
+      continue;
+    }
+    if (plan.helper === "same") {
+      const order = plan.order;
+      functions[plan.name] = new PlainFunction("boolean", (left, right) =>
+        isSameKeyed(order, left, right),
+      );
       continue;
     }
     const known = created.get(plan.order) ?? createSetFunctions(ranks, plan.order);
@@ -794,14 +874,6 @@ export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
     new PlainFunction("boolean", (left, right) =>
       HELPERS.sameScalars(getItems(left), getItems(right)),
     ),
-  ],
-  [
-    "sameMixedKeyed",
-    new PlainFunction("boolean", (left, right) => {
-      if (HELPERS.isKeyClash(getWords(getItems(left)[0]), getWords(getItems(right)[0])))
-        throw DEOPT;
-      return isSame(left, right);
-    }),
   ],
   ["bits", new PlainFunction("words", (mask) => HELPERS.bits(Number(mask)))],
   [

@@ -13,6 +13,7 @@ import {
   hashInsertedEntry,
   insertSortedEntry,
   isElementOf,
+  SortedFunction,
   TextUnits,
   type FunctionValue,
   type ObjectValue,
@@ -153,7 +154,7 @@ export const createEnvironmentLayout = (names: string[]): EnvironmentLayout => (
 export const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
 
 export const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
-  typeof value === "object" && value.kind === "Function";
+  value instanceof SortedFunction || (typeof value === "object" && value.kind === "Function");
 
 export interface Field {
   readonly name: string;
@@ -247,6 +248,7 @@ export const FIELDS = {
   has: createField("has"),
   home: createField("home"),
   host: createField("host"),
+  hostMessage: createField("hostMessage"),
   hostHandler: createField("hostHandler"),
   hostImport: createField("hostImport"),
   hostName: createField("hostName"),
@@ -421,6 +423,10 @@ const findField = (record: ObjectValue, field: Field): Value | undefined => {
 };
 
 export const getField = (record: Value | undefined, field: Field): Value | undefined => {
+  if (record instanceof SortedFunction && record.shape > 0) {
+    const slot = field.slots[record.shape];
+    return slot >= 0 ? record.range[slot] : undefined;
+  }
   if (!isShaped(record)) return undefined;
   const shape = record.shape;
   if (!(shape > 0)) return findField(record, field);
@@ -429,6 +435,10 @@ export const getField = (record: Value | undefined, field: Field): Value | undef
 };
 
 export const getFieldOf = (record: Value | undefined, field: Field): Value => {
+  if (record instanceof SortedFunction && record.shape > 0) {
+    const slot = field.slots[record.shape];
+    if (slot >= 0) return record.range[slot];
+  }
   if (isShaped(record)) {
     const shape = record.shape;
     if (shape > 0) {

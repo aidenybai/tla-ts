@@ -1,7 +1,9 @@
+import { claimState, isClaimed, MERGED } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
+import type { FasterRule } from "./rule-engine";
 import type { RuleShape } from "./rule-program";
 import type { SpecRules } from "./rule-search";
-import type { HashStep } from "./state-fingerprint";
+import type { HashStep } from "./state-hasher";
 import { advancePermutation, countOrbitPermutations, getOrbits } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
@@ -30,6 +32,29 @@ export const addZeroRunLength = (runs: ZeroRuns, length: number) => {
   if (!runs.has(length)) runs.set(length, runs.size * RUN_TABLE_SIZE);
 };
 
+/** Marks the records of a pool that have one value in a field, whose position depends on their shape. */
+export interface RecordFilter {
+  positions: number[];
+  value: Plain;
+  words: Int32Array;
+}
+
+/** The value of one field by record, or MISSING_FIELD. */
+export interface RecordColumn {
+  /** Where records of each shape keep the field, or -1. */
+  positions: number[];
+  /** What is subtracted from the field, for one that is an index. */
+  least: number;
+  values: Int32Array;
+}
+
+/** Groups of records that a rule looks for together, each as the words of a set. */
+export interface RecordGroups {
+  key: string;
+  first: number;
+  members: Plain[][][];
+}
+
 export interface RecPoolData {
   records: Plain[][];
   keys: Int32Array;
@@ -47,6 +72,13 @@ export interface RecPoolData {
   runTables: Int32Array[];
   count: number;
   maxLen: number;
+  words: number;
+  shape: RuleShape | undefined;
+  filters: RecordFilter[];
+  columns: RecordColumn[];
+  groups: RecordGroups[];
+  groupWords: number[];
+  groupMissing: number[];
 }
 
 export interface KeyPosition {
@@ -100,6 +132,8 @@ export interface StateTable {
   mask: number;
   capacity: number;
   zeroIndex: number;
+  /** The slots of a chunk's states, read together so that the CPU loads them at the same time, and combined so that the compiler keeps the reads. */
+  touched: number;
 }
 
 export interface FastEmitContext {
@@ -118,6 +152,11 @@ export interface WorkerEmitContext {
   sentCount: number;
   coordHashes: Int32Array<SharedArrayBuffer> | undefined;
   coordMask: number;
+  /** How many states of the chunk the main thread had already merged. */
+  found: number;
+  claims: Int32Array;
+  /** The first state of the chunk. */
+  first: number;
   records: { data: Int32Array<SharedArrayBuffer>; size: number };
   bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
   parent: Plain[];
@@ -153,18 +192,23 @@ export interface CompiledSpec {
   writeKey: (state: Plain[], arena: Arena) => void;
   /** Hashes the key of a state without writing it. */
   hashKey?: (state: Plain[], arena: Arena, hash: Int32Array) => void;
-  // The smallest image of a state, in the order TLC compares states in.
+  /** What TLC fingerprints for a state: the view, if any, of its smallest image. */
   represent: (state: Plain[]) => Plain[];
+  view?: (state: Plain[], emit: (state: Plain[], isUnchanged: boolean) => void) => void;
   code: SpecCode;
   workerSource?: string;
   /** What the rule engine runs in place of the generated code. */
   rules?: SpecRules;
+  /** Makes the faster code of the rules that will run often, for the workers to have from the start. */
+  prepareRules?: (growth: number) => void;
   /** The length of every encoded state, when all have the same. */
   stateBytes?: number;
 }
 
 /** The atoms of temporal properties by where they are evaluated, each with a bit of its own in the word for that place. */
 export interface LivePlan {
+  /** Whether two states with the same index are always the same state. */
+  isIndexExact: boolean;
   bindings: LiveBinding[];
   stateAtoms: number[];
   sourceAtoms: number[];
@@ -184,7 +228,7 @@ export interface TypedWorkerProgram {
   hasRecords: boolean;
   fingerprinter: FingerprinterCode | undefined;
   isEncoded: boolean;
-  isImaged: boolean;
+  isRepresented: boolean;
   isDeadlockChecked: boolean;
   live: LivePlan | undefined;
   maximumSetSize?: number;
@@ -192,19 +236,25 @@ export interface TypedWorkerProgram {
 
 export interface TypedChunk {
   kind: "chunk";
+  /** Whether to check only the invariants of the states, which are initial. */
+  isInitial?: boolean;
   first: number;
   count: number;
   depth: number;
   isFingerprinted: boolean;
   bytes: Uint8Array<SharedArrayBuffer>;
+  /** Left out, as are the claims, when the worker has them from an earlier chunk. */
   coordHashes?: Int32Array<SharedArrayBuffer>;
   coordMask?: number;
+  claims?: Int32Array<SharedArrayBuffer>;
   recycledRecords?: Int32Array<SharedArrayBuffer>;
   recycledBytes?: Uint8Array<SharedArrayBuffer>;
 }
 
 export interface TypedChunkResult {
   first: number;
+  /** How many of its states the worker expanded, which are all if it didn't fail. */
+  count: number;
   isFailed: boolean;
   /** Whether a state had a record that the worker's pools don't have yet. */
   isRecordMissing: boolean;
@@ -231,6 +281,7 @@ export interface HashSetTable {
 export const UNSUPPORTED = { reason: "unsupported" };
 export const DEOPT = { reason: "deopt" };
 export const WIDE = { reason: "wide" };
+export const STR_WIDE = { reason: "str-wide" };
 export const REC_WIDE = { reason: "rec-wide" };
 export const FN_WIDE = { reason: "fn-wide" };
 export const SPARSE = { reason: "sparse" };
@@ -256,11 +307,13 @@ const MAXIMUM_LISTED_VALUES = 1 << 20;
 export const MASK_BITS = 31;
 export const MAXIMUM_INTEGER = 2147483647;
 export const MINIMUM_INTEGER = -2147483648;
+
+/** Stands for a field that a record doesn't have, or whose value a word can't hold. */
+export const MISSING_FIELD = MINIMUM_INTEGER;
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const PAGE_SIZE = 1 << 24;
 export const RESERVED_BYTES = 1 << 18;
 const REC_POOL_SLOTS = 64;
-const REC_POOL_MASK = REC_POOL_SLOTS - 1;
 const MINIMUM_SORTED_IMAGES = 24;
 
 let activeMaximumSetSize = 1_000_000;
@@ -376,7 +429,16 @@ export class RecPool {
   runTables: Int32Array[];
   count: number;
   maxLen: number;
+  words: number;
+  shape: RuleShape | undefined;
+  filters: RecordFilter[];
+  columns: RecordColumn[];
+  groups: RecordGroups[];
+  groupWords: number[];
+  groupMissing: number[];
   frozen: boolean;
+  readonly ranked: Int32Array;
+  readonly pushed: Int32Array;
   readonly #compare: ((left: Plain[], right: Plain[]) => number) | undefined;
   readValue: ((plain: Plain) => unknown) | undefined;
 
@@ -384,15 +446,19 @@ export class RecPool {
     maxLen: number,
     compare?: (left: Plain[], right: Plain[]) => number,
     data?: RecPoolData,
+    words = data?.words ?? 1,
   ) {
     this.#compare = compare;
+    const capacity = words === 1 ? MASK_BITS : words * 32;
     this.rankTable0 = new Int32Array(256);
     this.rankTable1 = new Int32Array(256);
     this.rankTable2 = new Int32Array(256);
     this.rankTable3 = new Int32Array(256);
-    this.rankFpExt = new Int32Array(MASK_BITS * 2);
-    this.rankFpLen = new Int32Array(MASK_BITS);
-    this.rankRuns = new Int32Array(MASK_BITS).fill(-1);
+    this.rankFpExt = new Int32Array(capacity * 2);
+    this.rankFpLen = new Int32Array(capacity);
+    this.rankRuns = new Int32Array(capacity).fill(-1);
+    this.ranked = new Int32Array(words);
+    this.pushed = new Int32Array(maxLen);
     this.fast2 = new Int32Array(128);
     this.fast3 = new Int32Array(1024);
     this.fpChunkMode = 0;
@@ -416,57 +482,103 @@ export class RecPool {
       this.runTables = data.runTables;
       this.count = data.count;
       this.maxLen = data.maxLen;
+      this.words = words;
+      this.shape = data.shape;
+      this.filters = data.filters.map((filter) => ({
+        positions: filter.positions,
+        value: filter.value,
+        words: filter.words,
+      }));
+      this.columns = data.columns.map((column) => ({
+        positions: column.positions,
+        least: column.least,
+        values: column.values,
+      }));
+      this.groups = data.groups.map((group) => ({
+        key: group.key,
+        first: group.first,
+        members: group.members,
+      }));
+      this.groupWords = data.groupWords;
+      this.groupMissing = data.groupMissing;
       this.frozen = true;
-      this.#rebuildRanks(false);
-      for (let id = 0; id < this.count; id++) {
-        const record = this.records[id];
-        if (record.length === 2) {
-          const a = record[0];
-          const b = record[1];
-          if (typeof a === "number" && typeof b === "number" && a >>> 0 < 4 && b >>> 0 < 32) {
-            this.fast2[(a << 5) | b] = 1 << id;
-          }
-        } else if (record.length === 3) {
-          const a = record[0];
-          const b = record[1];
-          const c = record[2];
-          if (
-            typeof a === "number" &&
-            typeof b === "number" &&
-            typeof c === "number" &&
-            a >>> 0 < 4 &&
-            b >>> 0 < 16 &&
-            c >>> 0 < 16
-          ) {
-            this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
-          }
-        }
-      }
-      this.fpChunkMode = data.fpChunkMode;
-      this.fullLen = data.fullLen;
-      this.fullExt = data.fullExt;
-      this.nibLen = data.nibLen;
-      this.nibExt = data.nibExt;
-      if (this.fpChunkMode === 1) {
-        this.fullRuns = this.fullLen.map((length) => this.#getRunStart(length, false));
-      } else if (this.fpChunkMode === 2) {
-        this.nibRuns = this.nibLen.map((length) => this.#getRunStart(length, false));
-      }
-      this.fpDirty = false;
+      this.#loadTables(data);
     } else {
       this.records = [];
       this.maxLen = Math.max(1, maxLen);
-      this.keys = new Int32Array(MASK_BITS * this.maxLen);
-      this.lens = new Uint8Array(MASK_BITS);
-      this.order = new Int32Array(MASK_BITS);
-      this.ranks = new Int32Array(MASK_BITS);
-      this.slots = new Int32Array(REC_POOL_SLOTS).fill(-1);
-      this.fpExt = new Int32Array(MASK_BITS * 3);
+      this.words = words;
+      this.shape = undefined;
+      this.filters = [];
+      this.columns = [];
+      this.groups = [];
+      this.groupWords = [];
+      this.groupMissing = [];
+      this.keys = new Int32Array(capacity * this.maxLen);
+      this.lens = new Uint8Array(capacity);
+      this.order = new Int32Array(capacity);
+      this.ranks = new Int32Array(capacity);
+      this.slots = new Int32Array(words === 1 ? REC_POOL_SLOTS : words * 128).fill(-1);
+      this.fpExt = new Int32Array(capacity * 3);
       this.runLengths = [];
       this.runTables = [];
       this.count = 0;
       this.frozen = false;
     }
+  }
+
+  #addToFastTables(record: Plain[], id: number) {
+    const first = record[0];
+    const second = record[1];
+    const third = record[2];
+    if (typeof first !== "number" || typeof second !== "number" || first >>> 0 >= 4) return;
+    if (record.length === 2 && second >>> 0 < 32) this.fast2[(first << 5) | second] = 1 << id;
+    if (record.length !== 3 || typeof third !== "number") return;
+    if (second >>> 0 < 16 && third >>> 0 < 16) {
+      this.fast3[(first << 8) | (second << 4) | third] = 1 << id;
+    }
+  }
+
+  #loadTables(data: RecPoolData) {
+    this.#rebuildRanks(false);
+    for (let id = 0; id < this.count; id++) this.#addToFastTables(this.records[id], id);
+    this.fpChunkMode = data.fpChunkMode;
+    this.fullLen = data.fullLen;
+    this.fullExt = data.fullExt;
+    this.nibLen = data.nibLen;
+    this.nibExt = data.nibExt;
+    if (this.fpChunkMode === 1) {
+      this.fullRuns = this.fullLen.map((length) => this.#getRunStart(length, false));
+    } else if (this.fpChunkMode === 2) {
+      this.nibRuns = this.nibLen.map((length) => this.#getRunStart(length, false));
+    }
+    this.fpDirty = false;
+  }
+
+  grow(data: RecPoolData) {
+    for (let id = this.count; id < data.count; id++) this.records.push(data.records[id]);
+    this.count = data.count;
+    this.keys.set(data.keys);
+    this.lens.set(data.lens);
+    this.order.set(data.order);
+    this.ranks.set(data.ranks);
+    this.slots.set(data.slots);
+    this.fpExt.set(data.fpExt);
+    this.runLengths = data.runLengths;
+    this.runTables = data.runTables;
+    for (let index = 0; index < this.filters.length; index++) {
+      this.filters[index].words.set(data.filters[index].words);
+    }
+    for (let index = 0; index < this.columns.length; index++) {
+      this.columns[index].values.set(data.columns[index].values);
+    }
+    for (let index = 0; index < this.groupWords.length; index++) {
+      this.groupWords[index] = data.groupWords[index];
+    }
+    for (let index = 0; index < this.groupMissing.length; index++) {
+      this.groupMissing[index] = data.groupMissing[index];
+    }
+    this.#loadTables(data);
+    this.tablesVersion++;
   }
 
   getWorkerData(): RecPoolData {
@@ -488,6 +600,13 @@ export class RecPool {
       runTables: this.runTables,
       count: this.count,
       maxLen: this.maxLen,
+      words: this.words,
+      shape: this.shape,
+      filters: this.filters,
+      columns: this.columns,
+      groups: this.groups,
+      groupWords: this.groupWords,
+      groupMissing: this.groupMissing,
     };
   }
 
@@ -521,7 +640,11 @@ export class RecPool {
       this.fpChunkMode = 0;
       return;
     }
-    if (activeCombineExtensions === undefined || activeGetSetHeaderExtension === undefined) {
+    if (
+      this.words > 1 ||
+      activeCombineExtensions === undefined ||
+      activeGetSetHeaderExtension === undefined
+    ) {
       this.fpChunkMode = 3;
       return;
     }
@@ -677,10 +800,12 @@ export class RecPool {
 
   #rebuildRanks(shouldCreate: boolean) {
     const count = this.count;
-    fillRankByteTable(this.rankTable0, this.ranks, count, 0);
-    if (count > 8) fillRankByteTable(this.rankTable1, this.ranks, count, 8);
-    if (count > 16) fillRankByteTable(this.rankTable2, this.ranks, count, 16);
-    if (count > 24) fillRankByteTable(this.rankTable3, this.ranks, count, 24);
+    if (this.words === 1) {
+      fillRankByteTable(this.rankTable0, this.ranks, count, 0);
+      if (count > 8) fillRankByteTable(this.rankTable1, this.ranks, count, 8);
+      if (count > 16) fillRankByteTable(this.rankTable2, this.ranks, count, 16);
+      if (count > 24) fillRankByteTable(this.rankTable3, this.ranks, count, 24);
+    }
     for (let rank = 0; rank < count; rank++) {
       const id = this.order[rank];
       const base = id * 3;
@@ -712,38 +837,123 @@ export class RecPool {
     return longest;
   }
 
+  #mark(filter: RecordFilter, id: number) {
+    const record = this.records[id];
+    const positions = filter.positions;
+    const position = positions[positions.length === 1 ? 0 : Number(record[0])];
+    if (record[position] === filter.value) filter.words[id >>> 5] |= 1 << (id & 31);
+  }
+
+  getFilter(positions: number[], value: Plain): number {
+    const known = this.filters.findIndex(
+      (filter) =>
+        filter.value === value &&
+        filter.positions.every((position, tag) => position === positions[tag]),
+    );
+    if (known !== -1) return known;
+    const filter = { positions, value, words: new Int32Array(this.words) };
+    for (let id = 0; id < this.count; id++) this.#mark(filter, id);
+    return this.filters.push(filter) - 1;
+  }
+
+  #readField(column: RecordColumn, id: number) {
+    const record = this.records[id];
+    const positions = column.positions;
+    const position = positions[positions.length === 1 ? 0 : Number(record[0])];
+    const value = position === -1 ? MISSING_FIELD : Number(record[position]) - column.least;
+    column.values[id] = value === (value | 0) ? value : MISSING_FIELD;
+  }
+
+  getColumn(positions: number[], least: number): number {
+    const known = this.columns.findIndex(
+      (column) =>
+        column.least === least &&
+        column.positions.every((position, tag) => position === positions[tag]),
+    );
+    if (known !== -1) return known;
+    const column = { positions, least, values: new Int32Array(this.lens.length) };
+    for (let id = 0; id < this.count; id++) this.#readField(column, id);
+    return this.columns.push(column) - 1;
+  }
+
+  getField(column: number, id: number): number {
+    const value = this.columns[column].values[id];
+    if (value === MISSING_FIELD) throw DEOPT;
+    return value;
+  }
+
+  #join(groups: RecordGroups, id: number) {
+    const record = this.records[id];
+    for (let index = 0; index < groups.members.length; index++) {
+      const group = groups.first + index;
+      for (const member of groups.members[index]) {
+        const isSame =
+          member.length === record.length &&
+          member.every((item, position) => item === record[position]);
+        if (!isSame) continue;
+        this.groupWords[group * this.words + (id >>> 5)] |= 1 << (id & 31);
+        this.groupMissing[group]--;
+      }
+    }
+  }
+
+  getGroups(members: Plain[][][]): number {
+    const key = JSON.stringify(members);
+    const known = this.groups.find((groups) => groups.key === key);
+    if (known !== undefined) return known.first;
+    const groups = { key, first: this.groupMissing.length, members };
+    for (const group of members) {
+      this.groupMissing.push(group.length);
+      for (let index = 0; index < this.words; index++) this.groupWords.push(0);
+    }
+    for (let id = 0; id < this.count; id++) this.#join(groups, id);
+    this.groups.push(groups);
+    return groups.first;
+  }
+
+  countGroups(set: Plain[], first: number, count: number): number {
+    const missing = this.groupMissing;
+    const groupWords = this.groupWords;
+    const words = this.words;
+    let total = 0;
+    for (let group = first; group < first + count; group++) {
+      if (missing[group] !== 0) continue;
+      let absent = 0;
+      for (let index = 0; index < words; index++) {
+        absent |= groupWords[group * words + index] & ~Number(set[index]);
+      }
+      if (absent === 0) total++;
+    }
+    return total;
+  }
+
+  countMaskGroups(mask: number, first: number, count: number): number {
+    const missing = this.groupMissing;
+    const groupWords = this.groupWords;
+    let total = 0;
+    for (let group = first; group < first + count; group++) {
+      if ((groupWords[group] & ~mask) === 0 && missing[group] === 0) total++;
+    }
+    return total;
+  }
+
   #insert(record: Plain[], hash: number): number {
-    if (this.frozen || this.count >= MASK_BITS || this.#compare === undefined) throw REC_WIDE;
+    const isFull = this.count >= (this.words === 1 ? MASK_BITS : this.words * 32);
+    if (this.frozen || isFull || this.#compare === undefined) throw REC_WIDE;
     const id = this.count++;
     const length = record.length;
     this.records.push(record);
     this.lens[id] = length;
+    for (const filter of this.filters) this.#mark(filter, id);
+    for (const column of this.columns) this.#readField(column, id);
+    for (const groups of this.groups) this.#join(groups, id);
     const base = id * this.maxLen;
     for (let index = 0; index < length; index++) this.keys[base + index] = toKeyInt(record[index]);
-    let slot = hash & REC_POOL_MASK;
-    while (this.slots[slot] !== -1) slot = (slot + 1) & REC_POOL_MASK;
+    const slotMask = this.slots.length - 1;
+    let slot = hash & slotMask;
+    while (this.slots[slot] !== -1) slot = (slot + 1) & slotMask;
     this.slots[slot] = id;
-    if (length === 2) {
-      const a = record[0];
-      const b = record[1];
-      if (typeof a === "number" && typeof b === "number" && a >>> 0 < 4 && b >>> 0 < 32) {
-        this.fast2[(a << 5) | b] = 1 << id;
-      }
-    } else if (length === 3) {
-      const a = record[0];
-      const b = record[1];
-      const c = record[2];
-      if (
-        typeof a === "number" &&
-        typeof b === "number" &&
-        typeof c === "number" &&
-        a >>> 0 < 4 &&
-        b >>> 0 < 16 &&
-        c >>> 0 < 16
-      ) {
-        this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
-      }
-    }
+    this.#addToFastTables(record, id);
     let position = id;
     while (position > 0 && this.#compare(record, this.records[this.order[position - 1]]) < 0) {
       const moved = this.order[position - 1];
@@ -772,10 +982,11 @@ export class RecPool {
       hash = Math.imul(hash ^ toKeyInt(record[index]), 0x01000193);
     }
     const slots = this.slots;
+    const slotMask = slots.length - 1;
     const keys = this.keys;
     const lens = this.lens;
     const stride = this.maxLen;
-    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
+    for (let slot = hash & slotMask; ; slot = (slot + 1) & slotMask) {
       const id = slots[slot];
       if (id === -1) return -1;
       if (lens[id] !== length) continue;
@@ -796,10 +1007,11 @@ export class RecPool {
     const secondKey = toKeyInt(second);
     const hash = Math.imul(Math.imul(2 ^ firstKey, 0x01000193) ^ secondKey, 0x01000193);
     const slots = this.slots;
+    const slotMask = slots.length - 1;
     const keys = this.keys;
     const lens = this.lens;
     const stride = this.maxLen;
-    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
+    for (let slot = hash & slotMask; ; slot = (slot + 1) & slotMask) {
       const id = slots[slot];
       if (id === -1) return -1;
       const base = id * stride;
@@ -816,10 +1028,11 @@ export class RecPool {
       0x01000193,
     );
     const slots = this.slots;
+    const slotMask = slots.length - 1;
     const keys = this.keys;
     const lens = this.lens;
     const stride = this.maxLen;
-    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
+    for (let slot = hash & slotMask; ; slot = (slot + 1) & slotMask) {
       const id = slots[slot];
       if (id === -1) return -1;
       const base = id * stride;
@@ -832,6 +1045,136 @@ export class RecPool {
         return id;
       }
     }
+  }
+
+  getId(record: Plain[]): number {
+    const known = this.lookup(record);
+    if (known !== -1) return known;
+    const length = record.length;
+    let hash = length;
+    for (let index = 0; index < length; index++) {
+      hash = Math.imul(hash ^ toKeyInt(record[index]), 0x01000193);
+    }
+    return this.#insert(record, hash);
+  }
+
+  withRecord(set: Plain[], record: Plain[]): Plain[] {
+    return this.withId(set, this.getId(record));
+  }
+
+  withId(set: Plain[], id: number): Plain[] {
+    const word = Number(set[id >>> 5]) | 0;
+    const joined = word | (1 << (id & 31));
+    if (joined === word) return set;
+    const words = set.slice();
+    words[id >>> 5] = joined;
+    return words;
+  }
+
+  withoutRecord(set: Plain[], record: Plain[]): Plain[] {
+    const id = this.lookup(record);
+    if (id === -1) return set;
+    const word = Number(set[id >>> 5]) | 0;
+    const rest = word & ~(1 << (id & 31));
+    if (rest === word) return set;
+    const words = set.slice();
+    words[id >>> 5] = rest;
+    return words;
+  }
+
+  hasRecord(set: Plain[], record: Plain[]): boolean {
+    return this.hasId(set, this.lookup(record));
+  }
+
+  hasId(set: Plain[], id: number): boolean {
+    return id !== -1 && ((Number(set[id >>> 5]) >>> (id & 31)) & 1) !== 0;
+  }
+
+  pack(records: Plain[]): Plain[] {
+    const words: number[] = [];
+    for (let index = 0; index < this.words; index++) words.push(0);
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (!Array.isArray(record)) throw REC_WIDE;
+      const id = this.getId(record);
+      words[id >>> 5] |= 1 << (id & 31);
+    }
+    return words;
+  }
+
+  rankWords(set: Plain[], ranked: Int32Array): number {
+    const ranks = this.ranks;
+    ranked.fill(0);
+    let count = 0;
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = Number(set[index]) | 0; rest !== 0; rest &= rest - 1) {
+        const rank = ranks[(index << 5) + 31 - Math.clz32(rest & -rest)];
+        ranked[rank >>> 5] |= 1 << (rank & 31);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /** The records of a set in TLC's order. */
+  expand(set: Plain[]): Plain[] {
+    this.rankWords(set, this.ranked);
+    return this.#getRanked();
+  }
+
+  /** The ids of the records of a set that a filter keeps, in TLC's order. */
+  selectIds(set: Plain[], filter: number): number[] {
+    const ids: number[] = [];
+    this.writeIds(set, filter, ids);
+    return ids;
+  }
+
+  writeIds(set: Plain[], filter: number, ids: Int32Array | number[]): number {
+    const words = this.filters[filter].words;
+    const ranks = this.ranks;
+    const ranked = this.ranked;
+    ranked.fill(0);
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = Number(set[index]) & words[index]; rest !== 0; rest &= rest - 1) {
+        const rank = ranks[(index << 5) + 31 - Math.clz32(rest & -rest)];
+        ranked[rank >>> 5] |= 1 << (rank & 31);
+      }
+    }
+    const order = this.order;
+    let count = 0;
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = ranked[index]; rest !== 0; rest &= rest - 1) {
+        ids[count++] = order[(index << 5) + 31 - Math.clz32(rest & -rest)];
+      }
+    }
+    return count;
+  }
+
+  copyIds(ids: Int32Array, count: number): number[] {
+    return Array.from(ids.subarray(0, count));
+  }
+
+  subtract(set: Plain[], other: Plain[]): Plain[] {
+    const items: Plain[] = [];
+    for (let index = 0; index < this.words; index++) {
+      for (let rest = Number(set[index]) & ~Number(other[index]); rest !== 0; rest &= rest - 1) {
+        items.push(this.records[(index << 5) + 31 - Math.clz32(rest & -rest)]);
+      }
+    }
+    return items;
+  }
+
+  #getRanked(): Plain[] {
+    const ranked = this.ranked;
+    const items: Plain[] = [];
+    const order = this.order;
+    const records = this.records;
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = ranked[index]; rest !== 0; rest &= rest - 1) {
+        items.push(records[order[(index << 5) + 31 - Math.clz32(rest & -rest)]]);
+      }
+    }
+    return items;
   }
 
   has(mask: number, record: Plain[]): boolean {
@@ -1572,8 +1915,6 @@ export const HELPERS = {
   },
   same: isSame,
   isKeyClash,
-  sameMixedKeyed: (left: [number[], Plain[]], right: [number[], Plain[]]) =>
-    isKeyClash(left[0], right[0]) ? HELPERS.deopt() : isSame(left, right),
   sameScalars: (left: Plain[], right: Plain[]) => {
     if (left === right) return true;
     if (left.length !== right.length) return false;
@@ -1645,6 +1986,12 @@ export const HELPERS = {
     if (isLeftAtom || isRightAtom) return isLeftAtom ? -1 : 1;
     return left - right;
   },
+  sameClashing: (left: number, right: number) =>
+    left === right || (left >= ATOM_BASE !== right >= ATOM_BASE ? HELPERS.deopt() : false),
+  compareClashing: (ranks: Int32Array, left: number, right: number) =>
+    left >= ATOM_BASE !== right >= ATOM_BASE
+      ? HELPERS.deopt()
+      : HELPERS.compareMixed(ranks, left, right),
   compareOption: (ranks: Int32Array, left: Plain, right: Plain) => {
     if (typeof left === "number" && typeof right === "number") return ranks[left] - ranks[right];
     if (typeof left === "number" || typeof right === "number") {
@@ -1876,8 +2223,13 @@ export type ReplaceSearch = (
   level: { value: number },
 ) => WorkerSearch;
 
+/** The mask of the smallest state table that a CPU's cache doesn't hold. */
+export const FIRST_UNCACHED_MASK = 2 ** 19 - 1;
+const MAXIMUM_SKIPPED_CHUNKS = 15;
+const MINIMUM_FOUND_RATIO = 8;
 export const LIVE_HEAD_WORDS = 6;
 export const LIVE_STEP_WORDS = 6;
+export const IDENTITY_WORDS = 2;
 export const UNCHANGED_LENGTH = -1;
 
 export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
@@ -1928,8 +2280,13 @@ export const createChunkExpander = (
       expand ??= create();
       return expand(chunk);
     },
-    loadRecords: (pools: RecPoolData[]) => {
-      for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
+    loadRecords: (pools: RecPoolData[], fasterRules: FasterRule[] = []) => {
+      worker.rules?.fasterRules.push(...fasterRules);
+      for (let index = 0; index < pools.length; index++) {
+        const data = pools[index];
+        if (index < recPools.length) recPools[index].grow(data);
+        else recPools.push(new RecPool(data.maxLen, undefined, data));
+      }
     },
   };
 };
@@ -1961,11 +2318,17 @@ const createExpand = (
   const hasActionProperties = compiled.actionProperties !== undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
+  const isEncoded = worker.isEncoded;
+  const isRepresented = worker.isRepresented;
+  const isDeadlockChecked = worker.isDeadlockChecked;
   const workerCtx: WorkerEmitContext = {
     sent,
     sentCount: 0,
     coordHashes: undefined,
     coordMask: 0,
+    found: 0,
+    claims: new Int32Array(0),
+    first: 0,
     records,
     bytes,
     parent: [],
@@ -1976,16 +2339,13 @@ const createExpand = (
   };
   const createWorkerNext = compiled.createWorkerNext;
   const fastWorkerNext =
-    worker.isEncoded &&
-    !hasModelConstraints &&
-    !hasActionProperties &&
-    createWorkerNext !== undefined
+    isEncoded && !hasModelConstraints && !hasActionProperties && createWorkerNext !== undefined
       ? createWorkerNext(workerCtx)
       : undefined;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
     fastWorkerNext === undefined &&
-    worker.isEncoded &&
+    isEncoded &&
     !hasModelConstraints &&
     !hasActionProperties &&
     createWorkerEmit !== undefined
@@ -1998,29 +2358,43 @@ const createExpand = (
       sent.hasZero = true;
       return false;
     }
+    const claims = workerCtx.claims;
+    const first = workerCtx.first;
+    if (isClaimed(claims, low, high, first)) return true;
     const coordHashes = workerCtx.coordHashes;
     if (coordHashes !== undefined && low !== 0 && high !== 0) {
       const coordMask2 = (workerCtx.coordMask << 1) | 1;
       for (let base = (low & workerCtx.coordMask) << 1; ; base = (base + 2) & coordMask2) {
         const storedLow = coordHashes[base];
         const storedHigh = coordHashes[base + 1];
-        if (storedLow === low && storedHigh === high) return true;
+        if (storedLow === low && storedHigh === high) {
+          workerCtx.found++;
+          claimState(claims, low, high, MERGED);
+          return true;
+        }
         if (storedLow === 0 && storedHigh === 0) break;
       }
     }
-    const slots = sent.slots;
-    for (let slot = low & sent.mask; ; slot = (slot + 1) & sent.mask) {
-      const base = slot << 1;
-      const storedLow = slots[base];
-      const storedHigh = slots[base + 1];
-      if (storedLow === 0 && storedHigh === 0) {
-        slots[base] = low;
-        slots[base + 1] = high;
-        if (++workerCtx.sentCount * 2 > sent.mask + 1) growHashSetTable(sent);
-        return false;
-      }
-      if (storedLow === low && storedHigh === high) return true;
+    claimState(claims, low, high, first);
+    return false;
+  };
+  let page = bytes.data;
+  let pageWords = new Int32Array(page.buffer);
+  const sendBytes = (length: number) => {
+    while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
+    if (bytes.data !== page) {
+      page = bytes.data;
+      pageWords = new Int32Array(page.buffer);
     }
+    const encoded = scratch.words;
+    const target = bytes.size >> 2;
+    const start = scratch.start >> 2;
+    const count = length >> 2;
+    for (let offset = 0; offset < count; offset++) {
+      pageWords[target + offset] = encoded[start + offset];
+    }
+    bytes.size += length;
+    scratch.size = scratch.start;
   };
   const emit = (successor: Plain[], isUnchanged: boolean) => {
     workerCtx.successors++;
@@ -2040,7 +2414,7 @@ const createExpand = (
     } else if (isUnchanged) {
       return;
     }
-    hashState(compiled, worker.isEncoded, successor, scratch, hash);
+    hashState(compiled, isEncoded, successor, scratch, hash);
     if (isSent(hash[0], hash[1])) return;
     const isOk =
       invariantCount === 0
@@ -2051,16 +2425,7 @@ const createExpand = (
     if (!isOk) throw DEOPT;
     compiled.encode(successor, scratch);
     const length = scratch.size - scratch.start;
-    while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
-    const data = bytes.data;
-    const encoded = scratch.data;
-    const baseOffset = bytes.size;
-    const startOffset = scratch.start;
-    for (let offset = 0; offset < length; offset++) {
-      data[baseOffset + offset] = encoded[startOffset + offset];
-    }
-    bytes.size = baseOffset + length;
-    scratch.size = startOffset;
+    sendBytes(length);
     if (records.size + 3 > records.data.length) growSharedWords(records);
     const rec = records.data;
     const r = records.size;
@@ -2072,8 +2437,18 @@ const createExpand = (
   const live = worker.live && createLiveEvaluator(compiled, worker.live);
   const isTakingSteps = worker.live !== undefined && worker.live.takers.length > 0;
   let takenBits = 0;
+  const isIndexExact = worker.live?.isIndexExact !== false;
+  const identityWords = isIndexExact ? 0 : IDENTITY_WORDS;
+  const headWords = live === undefined ? 4 : LIVE_HEAD_WORDS + identityWords;
+  const stepWords = live === undefined ? 3 : LIVE_STEP_WORDS + identityWords;
+  const identity = new Int32Array(2);
+  const pushIdentity = (start: number, state: Plain[]) => {
+    compiled.hash(state, scratch, identity);
+    records.data[start] = identity[0];
+    records.data[start + 1] = identity[1];
+  };
   const pushLiveStep = (length: number, stepBits: number, stateBits: number, print: number) => {
-    if (records.size + LIVE_STEP_WORDS > records.data.length) growSharedWords(records);
+    if (records.size + stepWords > records.data.length) growSharedWords(records);
     const data = records.data;
     const start = records.size;
     data[start] = length;
@@ -2082,7 +2457,7 @@ const createExpand = (
     data[start + 3] = stepBits;
     data[start + 4] = stateBits;
     data[start + 5] = print;
-    records.size = start + LIVE_STEP_WORDS;
+    records.size = start + stepWords;
   };
   const emitLive = (evaluator: ReturnType<typeof createLiveEvaluator>) => {
     return (successor: Plain[], isUnchanged: boolean) => {
@@ -2099,45 +2474,77 @@ const createExpand = (
         return;
       }
       const stepBits = evaluator.getStepBits(parent, successor);
-      hashState(compiled, worker.isEncoded, successor, scratch, hash);
+      hashState(compiled, isEncoded, successor, scratch, hash);
       if (isSent(hash[0], hash[1])) {
-        pushLiveStep(0, stepBits, 0, 0);
+        const seenBits = isIndexExact ? 0 : evaluator.getStateBits(successor);
+        pushLiveStep(0, stepBits, seenBits, 0);
+        if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
         return;
       }
       if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
       const stateBits = evaluator.getStateBits(successor);
-      fingerprint?.(successor);
+      fingerprint?.(isRepresented ? compiled.represent(successor) : successor);
       compiled.encode(successor, scratch);
-      const start = scratch.start;
-      const length = scratch.size - start;
-      while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
-      const data = bytes.data;
-      const encoded = scratch.data;
-      const end = bytes.size;
-      for (let offset = 0; offset < length; offset++) data[end + offset] = encoded[start + offset];
-      bytes.size = end + length;
-      scratch.size = start;
+      const length = scratch.size - scratch.start;
+      sendBytes(length);
       pushLiveStep(length, stepBits, stateBits, words[0]);
+      if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
     };
   };
   const stepEmit = live === undefined ? (fastWorkerEmit ?? emit) : emitLive(live);
-  const headWords = live === undefined ? 4 : LIVE_HEAD_WORDS;
-  const stepWords = live === undefined ? 3 : LIVE_STEP_WORDS;
+  const checkInitialStates = (chunk: TypedChunk): TypedChunkResult => {
+    const cursor = { data: chunk.bytes, position: 0 };
+    let isFailed = false;
+    level.value = 1;
+    try {
+      for (let offset = 0; offset < chunk.count; offset++) {
+        if (!holdsInvariants(compiled, compiled.decode(cursor))) throw DEOPT;
+      }
+    } catch {
+      isFailed = true;
+    }
+    return {
+      first: chunk.first,
+      count: 0,
+      isFailed,
+      isRecordMissing: false,
+      isFingerprinted: false,
+      records: records.data,
+      bytes: bytes.data,
+      inputBytes: chunk.bytes,
+    };
+  };
+  const isFoundCounted = search !== undefined && live === undefined;
+  let mergedHashes: Int32Array<SharedArrayBuffer> | undefined;
+  let skippedChunks = MAXIMUM_SKIPPED_CHUNKS;
   const expand = (chunk: TypedChunk): TypedChunkResult => {
+    mergedHashes = chunk.coordHashes ?? mergedHashes;
+    workerCtx.claims = chunk.claims ?? workerCtx.claims;
+    if (chunk.isInitial === true) return checkInitialStates(chunk);
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
     bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
     bytes.size = 0;
-    workerCtx.coordHashes = chunk.coordHashes;
     workerCtx.coordMask = chunk.coordMask ?? 0;
+    workerCtx.found = 0;
+    const isLookupWorthwhile =
+      !isFoundCounted ||
+      workerCtx.coordMask < FIRST_UNCACHED_MASK ||
+      skippedChunks === MAXIMUM_SKIPPED_CHUNKS;
+    if (isLookupWorthwhile) skippedChunks = 0;
+    else skippedChunks++;
+    workerCtx.coordHashes = isLookupWorthwhile ? mergedHashes : undefined;
+    workerCtx.first = chunk.first;
+    const stateCount = chunk.count;
     let isFailed = false;
     let isRecordMissing = false;
+    let count = 0;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
-      for (let offset = 0; offset < chunk.count; offset++) {
+      for (; count < stateCount; count++) {
         const state = compiled.decode(cursor);
         if (fingerprint && chunk.isFingerprinted)
-          fingerprint(worker.isImaged ? compiled.represent(state) : state);
+          fingerprint(isRepresented ? compiled.represent(state) : state);
         level.value = chunk.depth + 1;
         workerCtx.parent = state;
         holdsActionProperties = hasActionProperties
@@ -2157,9 +2564,10 @@ const createExpand = (
           const stepBits = live.getStepBits(state, state);
           records.data[head + 4] = (sourceBits << 16) | takenBits;
           records.data[head + 5] = stepBits;
+          if (!isIndexExact) pushIdentity(head + LIVE_HEAD_WORDS, state);
         } else if (fastWorkerNext !== undefined) fastWorkerNext(state);
         else compiled.next(state, stepEmit);
-        if (workerCtx.successors === 0 && worker.isDeadlockChecked) throw DEOPT;
+        if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
         records.data[head + 3] = (records.size - head - headWords) / stepWords;
       }
@@ -2167,8 +2575,14 @@ const createExpand = (
       isFailed = true;
       isRecordMissing = error === REC_WIDE;
     }
+    if (isLookupWorthwhile && isFoundCounted) {
+      const sentStates = (records.size - count * headWords) / stepWords;
+      if (workerCtx.found * MINIMUM_FOUND_RATIO > sentStates)
+        skippedChunks = MAXIMUM_SKIPPED_CHUNKS;
+    }
     return {
       first: chunk.first,
+      count,
       isFailed,
       isRecordMissing,
       isFingerprinted: chunk.isFingerprinted,

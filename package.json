@@ -20,7 +20,7 @@
     "release": "changeset publish"
   },
   "devDependencies": {
-    "@changesets/changelog-git": "^0.2.0",
+    "@changesets/changelog-github": "^1.0.1",
     "@changesets/cli": "^2.30.0",
     "@shadcn/lint": "^0.2.5",
     "@tla-ts/lint-plugin": "workspace:*",

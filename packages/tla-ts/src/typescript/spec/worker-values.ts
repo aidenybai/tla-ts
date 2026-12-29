@@ -97,7 +97,12 @@ export const encodeWorkerValues = (
       if (deferral !== undefined) values.deferred.push([moduleIndex, index, deferral]);
     }
   }
-  return { values, seeds: encoder.getSeeds() };
+  const sent = new Set(kept);
+  return {
+    values,
+    seeds: encoder.getSeeds(),
+    unsent: startup.filter((_value, index) => !sent.has(index)),
+  };
 };
 
 export const installWorkerValues = (
@@ -107,7 +112,7 @@ export const installWorkerValues = (
 ) => {
   const objectLists: object[][] = [];
   const decoded =
-    createStateDecoder(values.valued.length)(values.values, undefined, objectLists)[0] ?? [];
+    createStateDecoder(values.valued.length).decode(values.values, undefined, objectLists)[0] ?? [];
   for (const [index, key] of values.valued.entries()) {
     const definition = preparedModules[key[0]].module.definitions[key[1]];
     const id = environment.facts.ids.get(definition);

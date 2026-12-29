@@ -7,6 +7,7 @@ import {
 } from "./errors";
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { MODULE_LOAD, reportLeftTask, type LeftTask } from "./runtime";
@@ -666,10 +667,14 @@ const createJsTlaProgramOperators = (
       name: "RunProgram",
       arity: 1,
       evaluate: (args, context) => {
-        const result = callReplaced("RunProgram", args, context);
-        if (context !== undefined)
-          reportLeftTask(context.environment.runtime, MODULE_LOAD, undefined);
-        return result;
+        const runtime = context?.environment.runtime;
+        try {
+          const result = callReplaced("RunProgram", args, context);
+          if (runtime !== undefined) reportLeftTask(runtime, MODULE_LOAD, undefined);
+          return result;
+        } finally {
+          if (runtime !== undefined) runtime.leftTask = undefined;
+        }
       },
       evaluateUnary: undefined,
       evaluateBinary: undefined,
@@ -3151,6 +3156,26 @@ const createEsRuntimeOperators = (
       getOwnDescriptor(getValue(args[0]), getValue(args[1]), getConstant(context, "Absent")),
     ),
     createTaskRun("RunTasks", 1, callReplaced),
+    {
+      kind: "Builtin",
+      name: "MetCall",
+      arity: 2,
+      evaluate: (args, context) => {
+        const runtime = context?.environment.runtime;
+        const name = getUnitsText(getField(getValue(args[1]), FIELDS.value));
+        if (runtime !== undefined && name !== undefined) {
+          runtime.reportedEvents.add(`law ${name}`);
+          if (!runtime.metLaws.has(name)) {
+            runtime.metLaws.add(name);
+            runtime.onLawMet?.(name);
+          }
+        }
+        return callReplaced("MetCall", args, context);
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: true,
+    },
     define("UnhandledRejection", 1, (args, context) => {
       const state = getValue(args[0]);
       const objects = getField(state, FIELDS.objs);
@@ -3569,7 +3594,9 @@ export interface Natives {
 
 export const natives: Natives = {
   getOverrides: (name, callReplaced, definitionNames, maxHeapObjects, learner) => {
-    if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
+    if (name === "ESCanonical") {
+      return [...JS_TLA_CANONICAL_OPERATORS, ...JS_TLA_REFINED_OPERATORS];
+    }
     if (name === "ESNative") {
       return [...createPlainOperators(callReplaced), ...createJsTlaNativeOperators(callReplaced)];
     }

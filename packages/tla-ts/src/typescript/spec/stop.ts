@@ -52,6 +52,22 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
       /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/,
   },
   {
+    library: "assertErrors",
+    firstMinor: 0,
+    pattern:
+      /^tla-ts can't run Node's (?:assert(?:\/strict)?\.(?:Assert|throws|rejects|doesNotThrow|doesNotReject|match|doesNotMatch)|check of an error), which it doesn't model yet$/,
+  },
+  {
+    library: "assert",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's assert(?:\/strict)?(?:\.\w+)?, which it doesn't model yet$/,
+  },
+  {
+    library: "comparisons",
+    firstMinor: 10,
+    pattern: /^tla-ts can't run Node's deep comparison, which it doesn't model yet$/,
+  },
+  {
     library: "stream",
     firstMinor: 0,
     pattern:
@@ -61,6 +77,34 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
     library: "timers",
     firstMinor: 0,
     pattern: /^tla-ts can't run Node's timers\/promises, which it doesn't model yet$/,
+  },
+  {
+    library: "http",
+    firstMinor: 0,
+    pattern:
+      /^tla-ts can't run Node's http\.(?:METHODS|STATUS_CODES|(?:isValid|validate)Header(?:Name|Value)), which reads or changes the host$/,
+  },
+  {
+    library: "url",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run the host's URLSearchParams, which JS\.tla leaves out$/,
+  },
+  {
+    library: "url",
+    firstMinor: 8,
+    pattern:
+      /^tla-ts can't run (?:the host's URL, which JS\.tla leaves out|Node's url\.(?:domainTo(?:ASCII|Unicode)|fileURLToPath|pathToFileURL|urlToHttpOptions), which it doesn't model yet)$/,
+  },
+  {
+    library: "urlParse",
+    firstMinor: 8,
+    pattern:
+      /^tla-ts can't run Node's url\.(?:Url|format|parse|resolve|resolveObject), which it doesn't model yet$/,
+  },
+  {
+    library: "encoding",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run the host's TextDecoder, which JS\.tla leaves out$/,
   },
   {
     library: "crypto",
@@ -159,13 +203,21 @@ export const getGoalKey = async (goal: StopGoal) =>
       "text",
       goal === "crypto"
         ? (await import("./crypto")).getCryptoText()
-        : goal === "zlib"
-          ? (await import("./zlib-facade")).getZlibText()
-          : goal === "brotliDecoder"
-            ? (await import("./brotli")).getBrotliDecoderText()
-            : goal === "brotliEncoder"
-              ? (await import("./brotli")).getBrotliEncoderText()
-              : "",
+        : goal === "assert" || goal === "assertErrors"
+          ? (await import("./assert")).getAssertModuleText(goal)
+          : goal === "comparisons"
+            ? (await import("./comparisons")).getComparisonsText()
+            : goal === "zlib"
+              ? (await import("./zlib-facade")).getZlibText()
+              : goal === "url" || goal === "urlParse"
+                ? (await import("./url")).getUrlText(goal)
+                : goal === "encoding"
+                  ? (await import("./encoding")).getEncodingText()
+                  : goal === "brotliDecoder"
+                    ? (await import("./brotli")).getBrotliDecoderText()
+                    : goal === "brotliEncoder"
+                      ? (await import("./brotli")).getBrotliEncoderText()
+                      : "",
     ],
   ]);
 

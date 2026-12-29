@@ -2,6 +2,7 @@ import { hasTarget, isJump, OP_STRIDE, Operation, simplifyJumps } from "./rule-o
 import { type RuleRegisters, TARGET_ONLY, WRITES_NOTHING } from "./rule-operands";
 import { type Effect, getSuccessors, Liveness, removeUnused } from "./rule-liveness";
 import { readSources } from "./rule-copies";
+import { reuseResults } from "./rule-loads";
 
 const MAXIMUM_VERSIONS = 4;
 const MAXIMUM_STEPS = 1000;
@@ -55,6 +56,9 @@ const isTest = (operation: number) =>
 const isFieldTest = (operation: number) =>
   operation === Operation.JumpFieldEqual || operation === Operation.JumpFieldNotEqual;
 
+const isTableTest = (operation: number) =>
+  operation === Operation.JumpNoTableBits || operation === Operation.JumpAnyTableBits;
+
 interface RuleTest {
   /** The jump that is taken if the test holds, and its registers and numbers. */
   code: number[];
@@ -78,32 +82,33 @@ class PathCompiler {
 
   constructor(
     code: number[],
-    size: number,
+    registers: RuleRegisters,
     constants: Map<number, number>,
     isFieldTracked: boolean,
   ) {
     this.isFieldTracked = isFieldTracked;
     this.code = code;
-    this.size = size;
+    this.size = registers.words;
     this.constants = constants;
     this.registers = new Map();
     for (const [register, value] of constants) this.registers.set(value | 0, register);
     this.tests = [];
     this.testAt = new Int32Array(code.length / OP_STRIDE).fill(-1);
     this.dependents = new Map();
-    this.addTests();
+    this.addTests(registers.fixedTables);
     this.live = this.getLiveFacts();
     this.changed = this.getChangedInLoops();
     this.nodes = [];
     this.versions = new Map();
   }
 
-  addTests() {
+  addTests(fixedTables: Uint8Array) {
     const known = new Map<string, number>();
     const fields = new Map<string, number[]>();
     for (let offset = 0; offset < this.code.length; offset += OP_STRIDE) {
       const operation = this.code[offset];
       if (!isTest(operation)) continue;
+      if (isTableTest(operation) && fixedTables[this.code[offset + 2]] === 0) continue;
       const isOpposite = operation % 2 === 0;
       const held = isOpposite ? operation - 1 : operation;
       const code = [held, ...this.code.slice(offset + 1, offset + 5)];
@@ -448,11 +453,14 @@ export const specializePaths = (
   code: number[],
   constants: Map<number, number>,
   registers: RuleRegisters,
+  inputs: number,
 ) => {
   if (code.length > MAXIMUM_SPECIALIZED_CODE) return code;
   const compile = (isFieldTracked: boolean) => {
-    const paths = new PathCompiler(code, registers.words, constants, isFieldTracked).compile();
-    return removeUnused(readSources(simplifyJumps(paths), registers), registers);
+    const paths = new PathCompiler(code, registers, constants, isFieldTracked).compile();
+    const reused = reuseResults(simplifyJumps(paths), registers, inputs, constants);
+    const simplified = simplifyJumps(readSources(reused, registers));
+    return simplifyJumps(removeUnused(simplified, registers));
   };
   const plain = compile(false);
   if (code.length > MAXIMUM_TRACKED_CODE) return plain;

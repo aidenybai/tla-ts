@@ -1,4 +1,6 @@
 import { createComparison, type PlainOrder } from "./plain-order";
+import { createKeyedValues, type KeyedValue } from "./keyed-image";
+import { createPackedSet, type PackedSet } from "./packed-image";
 import type { ImageKind } from "./rule-plans";
 import { isNumbers } from "./state-codec";
 import { ATOM_BASE, type CodeInputs, DEOPT, HELPERS, type Plain } from "./typed-tier-runtime";
@@ -235,39 +237,109 @@ class StateImage {
   }
 }
 
+const getImageRanks = (ranks: Int32Array, tables: Int32Array[]) => {
+  const count = ranks.length;
+  const images = new Int32Array(count * (tables.length + 1));
+  images.set(ranks);
+  for (const [image, table] of tables.entries()) {
+    for (let atom = 0; atom < count; atom++)
+      images[count * (image + 1) + atom] = ranks[table[atom]];
+  }
+  return images;
+};
+
 /** Finds the image of a state that TLC keeps under `SYMMETRY`, which is the smallest. */
-export const createRepresentative = (plan: StateImagePlan, inputs: CodeInputs) => {
+export const createRepresentative = (
+  plan: StateImagePlan,
+  inputs: Pick<CodeInputs, "atoms" | "ranks">,
+) => {
   const variables = plan.variables;
   const count = variables.length;
   const imageCount = inputs.atoms.length;
   const image = new StateImage(inputs.ranks, inputs.atoms);
   const pending = new Int32Array(count);
+  const kept = new Int32Array(count);
+  const isLoaded = new Uint8Array(count);
+  const atomCount = inputs.ranks.length;
+  const everyImage = Int32Array.from({ length: imageCount + 1 }, (_image, index) => index);
+  const listed = new Int32Array(imageCount + 1);
   let nodes: ImageNode[] | undefined;
+  let packedSets: (PackedSet | undefined)[] = [];
+  let keyedValues: KeyedValue[] = [];
+  let imageRanks = inputs.ranks;
   return (state: Plain[]): Plain[] => {
-    nodes ??= createNodes(plan.plans, inputs.ranks);
+    if (nodes === undefined) {
+      nodes = createNodes(plan.plans, inputs.ranks);
+      packedSets = plan.plans.map((variable) => createPackedSet(variable, inputs.ranks));
+      keyedValues = createKeyedValues(plan.plans, inputs.ranks, imageCount);
+      imageRanks = getImageRanks(inputs.ranks, inputs.atoms);
+    }
     const smallest = state.slice();
-    pending.fill(-1);
-    for (let candidate = 0; candidate < imageCount; candidate++) {
+    listed.set(everyImage);
+    let left = imageCount + 1;
+    let first = 0;
+    for (; first < keyedValues.length && left > 1; first++) {
+      const keyed = keyedValues[first];
+      if (!keyed.load(state[variables[first]])) break;
+      left = keyed.keepSmallest(imageRanks, listed, left);
+    }
+    const start = listed[0] - 1;
+    if (left === 1 || first === count) {
+      if (start === -1) return smallest;
+      image.select(start);
       for (let position = 0; position < count; position++) {
+        const variable = variables[position];
+        smallest[variable] = image.permute(nodes[position], state[variable]);
+      }
+      return smallest;
+    }
+    kept.fill(start);
+    pending.fill(-1);
+    for (let position = first; position < count; position++) {
+      const variable = variables[position];
+      const packed = packedSets[position];
+      isLoaded[position] = packed?.load(state[variable]) === true ? 1 : 0;
+      if (isLoaded[position] === 1) {
+        packed?.keep(imageRanks, atomCount * (start + 1));
+        continue;
+      }
+      kept[position] = -1;
+      if (start === -1) continue;
+      image.select(start);
+      smallest[variable] = image.permute(nodes[position], state[variable]);
+    }
+    for (let index = 1; index < left; index++) {
+      const candidate = listed[index] - 1;
+      for (let position = first; position < count; position++) {
         const node = nodes[position];
         const variable = variables[position];
         const value = state[variable];
+        const packed = isLoaded[position] === 1 ? packedSets[position] : undefined;
         if (pending[position] !== -1) {
-          image.select(pending[position]);
-          smallest[variable] = image.permute(node, value);
+          if (packed === undefined) {
+            image.select(pending[position]);
+            smallest[variable] = image.permute(node, value);
+          } else {
+            packed.keep(imageRanks, atomCount * (pending[position] + 1));
+            kept[position] = pending[position];
+          }
           pending[position] = -1;
         }
         image.select(candidate);
-        const comparison = image.compare(node, value, smallest[variable]);
+        const comparison =
+          packed === undefined
+            ? image.compare(node, value, smallest[variable])
+            : packed.compare(imageRanks, atomCount * (candidate + 1));
         if (comparison === 0) continue;
         if (comparison < 0) pending.fill(candidate, position);
         break;
       }
     }
     for (let position = 0; position < count; position++) {
-      if (pending[position] === -1) continue;
+      const chosen = pending[position] === -1 ? kept[position] : pending[position];
+      if (chosen === -1) continue;
       const variable = variables[position];
-      image.select(pending[position]);
+      image.select(chosen);
       smallest[variable] = image.permute(nodes[position], state[variable]);
     }
     return smallest;

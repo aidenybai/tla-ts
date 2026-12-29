@@ -27,6 +27,8 @@ const HOST_FILES = [
 ];
 const HOST_DIRECTORY = "typescript/spec";
 const LIBRARY_DIRECTORY = "typescript-lib";
+const LANGUAGE_DIRECTORY = "contracts-language";
+const LANGUAGE_FILES = ["language.ts", "operators.ts"];
 
 export interface NativeBuildOptions {
   bun: string;
@@ -76,6 +78,12 @@ const writeStage = (directory: string, options: NativeBuildOptions) => {
     recursive: true,
     filter: (path) => path === typescriptDirectory || /^lib\..*d\.ts$/.test(basename(path)),
   });
+  for (const name of LANGUAGE_FILES) {
+    fileSystem.cpSync(
+      join(PACKAGE_DIRECTORY, "src/contracts", name),
+      join(source, LANGUAGE_DIRECTORY, name),
+    );
+  }
   fileSystem.writeFileSync(
     join(source, "embedded-typescript.ts"),
     `import typescript from ${JSON.stringify(typescriptPath)};
@@ -134,6 +142,7 @@ export const buildNative = (options: NativeBuildOptions): number => {
     const assets = [
       "ecmascript",
       LIBRARY_DIRECTORY,
+      LANGUAGE_DIRECTORY,
       ...HOST_FILES.map((name) => `${HOST_DIRECTORY}/${name}`),
     ];
     const build = spawnSync(
@@ -147,6 +156,7 @@ export const buildNative = (options: NativeBuildOptions): number => {
         "--no-compile-autoload-dotenv",
         "--no-compile-autoload-bunfig",
         `--define=__TLA_TS_BUILD_ID__=${JSON.stringify(options.buildId)}`,
+        "--define=process.env.NODE_ENV=process.env.NODE_ENV",
         ...assets.map((asset) => `--asset=${asset}`),
         `--outfile=${resolve(options.outfile)}`,
         ...ENTRIES.map((entry) => `./${entry}.ts`),

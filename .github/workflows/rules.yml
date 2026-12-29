@@ -9,9 +9,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+        os: [ubuntu-24.04-arm, ubuntu-24.04, macos-15]
+        part: [a, b]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,24 +27,14 @@ jobs:
         with:
           node-version-file: .node-version
       - run: bun install --frozen-lockfile
-      - run: sudo apt-get install -yq linux-tools-common linux-tools-$(uname -r) > apt.txt 2>&1 || tail -5 apt.txt
       - run: |
-          sudo sysctl -q kernel.perf_event_paranoid=-1
-          git fetch -q --depth 1 origin 5454db1b29a181059c88dd3f6ce9db49a953cff1 94185afea1079e454989dd3c267991da019864e6
-          bun run --cwd packages/tla-ts build > dist.txt 2>&1 || { tail -20 dist.txt; exit 1; }
-          for ref in 5454db1b29a181059c88dd3f6ce9db49a953cff1 94185afea1079e454989dd3c267991da019864e6; do
-            git checkout -q $ref -- packages/tla-ts/src && bun packages/tla-ts/scripts/build-aot.ts --outfile "$PWD/packages/tla-ts/tla-$ref" > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
+          read -r MAIN REFS < bench/refs.txt
+          git fetch -q --depth 1 origin $MAIN $REFS
+          for ref in $REFS; do
+            git checkout -q $ref -- packages/tla-ts/src && bun run --cwd packages/tla-ts build > build.txt 2>&1 && bun packages/tla-ts/scripts/build-aot.ts --outfile "$PWD/packages/tla-ts/tla-${ref:0:7}" > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
           done
+          rm -rf packages/tla-ts/dist && git rm -rq --cached packages/tla-ts/src && rm -rf packages/tla-ts/src && git checkout -q $MAIN -- packages/tla-ts/src && bun run --cwd packages/tla-ts build > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
+          mv packages/tla-ts/dist packages/tla-ts/dist-main
       - run: |
-          mkdir models && cd models
-          git clone -q --depth 1 https://github.com/tlaplus/Examples examples &
-          git clone -q --depth 1 --filter=blob:none https://github.com/josehu07/summerset summerset &
-          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/tlaplus/tlaplus tlc && git -C tlc sparse-checkout set tlatools/org.lamport.tlatools/test-model
-          git clone -q --depth 1 https://github.com/muratdem/MDBTLA mdb &
-          wait
-      - run: bun bench/ab.ts
-        env:
-          MODELS: "@tlc/tlatools/org.lamport.tlatools/test-model/suite/test27:test27 @examples/specifications/TransitiveClosure/TransitiveClosure:TransitiveClosure @mdb/SingleLog/MDBLinearizability @summerset/tla+/paxos/Paxos_MC @examples/specifications/SlushProtocol/Slush:SlushSmall @tlc/tlatools/org.lamport.tlatools/test-model/EWD840/MC06:MC06 commit/Commit"
-          REFS: 5454db1b29a181059c88dd3f6ce9db49a953cff1 94185afea1079e454989dd3c267991da019864e6
-          ROUNDS: "9"
-          TOPO: "0"
+          set -a; . bench/settings.sh; JOBS=$JOBS_${{ matrix.part }}; set +a
+          bun bench/ab.ts

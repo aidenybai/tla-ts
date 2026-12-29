@@ -48,7 +48,12 @@ const worker = new Worker(
     import(workerData.source + "/typescript/spec/prepare.ts"),
     import(workerData.source + "/js-tla-canonical.ts"),
     import(workerData.source + "/typescript/spec/linearize.ts"),
-  ]).then(([parallel, values, model, prepare, canonical, linearize]) => ({
+    import(workerData.source + "/contracts/desugar.ts"),
+    import(workerData.source + "/contracts/language-system.ts"),
+    import(workerData.source + "/typescript/system.ts"),
+  ]).then(([parallel, values, model, prepare, canonical, linearize, language, languageSystem, system]) => ({
+    desugar: language.desugar,
+    getSystem: () => languageSystem.createLanguageSystem(system.getHostSystem(), "check"),
     check: parallel.check,
     createCallGraph: linearize.createCallGraph,
     canonicalCounts: canonical.canonicalCounts,
@@ -61,7 +66,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
-      const model = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
+      const model = loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { system: loaded.getSystem(), isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
       // spec.mutation replaces text in ESCanonicalPlain where the model compares canonical forms,
       // and in the model's code otherwise.
       const isCompared = spec.mode === "compared";
@@ -1048,10 +1053,81 @@ export const isRight = () => sold + stock === 2;
       ]);
       expect(result.message).toContain("the native canonical form differs");
     });
+
+    const getKeySource = (assign: string) => `
+      const box: any = {
+        async wait() {
+          ${assign.replace("KEY", 'makeKey("a") as unknown as string').replace("LATE", 'await new Promise<string>((resolve) => { release = () => resolve("kept"); })')};
+        },
+      };
+      let release: (() => void) | undefined;
+      const makeKey = (name: string) => ({ toString: () => name });
+      const isWritten = () => Reflect.ownKeys(box).length > 1;
+      export const startFirst = () => {
+        if (release !== undefined || isWritten()) return;
+        makeKey("unused");
+        void box.wait();
+      };
+      export const startLast = () => {
+        if (release !== undefined || isWritten()) return;
+        void box.wait();
+        makeKey("unused");
+      };
+      export const finish = () => {
+        makeKey("other");
+        release?.();
+        release = undefined;
+      };
+      export const isKeyKept = () =>
+        Reflect.ownKeys(box).every((key) =>
+          typeof key === "symbol" ? key.description === "a" : key === "a" || key === "wait");
+    `;
+
+    it.each([
+      "this[KEY] = LATE",
+      "this[KEY] += LATE",
+      "this[KEY] ??= LATE",
+      "super[KEY] = LATE",
+      'this[Symbol("a")] = LATE',
+    ])("keeps the key of a call that waits in %s", async (assign) => {
+      const source = getKeySource(assign);
+      const path = join(directory, "key.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["startFirst", "finish", "startLast"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isKeyKept: true })),
+      );
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 3, 6]);
+    });
+
+    it("finds that a call writes the name of an object key after it waits", async () => {
+      const source = getKeySource("this[KEY] = LATE").replace(
+        /export const isKeyKept[^]*/,
+        'export const isUnwritten = () => !("a" in box);',
+      );
+      expect((await checkModel(source, "spec.ts", "compared")).status).toBe("invariant-violation");
+    });
+
+    it("fails where the walk skips the object key of a waiting assignment", async () => {
+      const source = getKeySource("this[KEY] = LATE");
+      const result = await checkModel(source, "spec.ts", "compared", [
+        String.raw`\o PlainMaybeRef(ref.name, r)`,
+        "",
+      ]);
+      expect(result.message).toContain("which is not in the domain of the function");
+    });
+
+    it("fails where the rename skips the object key of a waiting assignment", async () => {
+      const source = getKeySource("this[KEY] = LATE");
+      const result = await checkModel(source, "spec.ts", "compared", [
+        "!.name = PlainRenameMaybe(@, number, r), ",
+        "",
+      ]);
+      expect(result.message).toContain("the native canonical form differs");
+    });
   });
 
   describe("starts a service's exported async calls and completes their requests in any order", () => {
-    const directory = mkdtempSync(join(tmpdir(), "tla-ts-service-"));
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), "tla-ts-service-")));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, "src"));
     copyFileSync(join(SERVICE, "store.ts"), join(directory, "store.ts"));
@@ -2028,7 +2104,12 @@ console.log(JSON.stringify([value, seen]));`),
     );
 
     it.each([
-      ["index", getArm("index", "[a EXCEPT !.s = Empty]"), getArm("index", "a"), statements.spread],
+      [
+        "index",
+        getArm("index", "[a EXCEPT !.s = Empty]"),
+        getArm("index", "a"),
+        "{ const [next = [...seen, yield seen.length]] = []; seen = next; }",
+      ],
       [
         "list",
         "!.c.value = PlainRenameValues(@, number, r)]",
@@ -2056,11 +2137,11 @@ console.log(JSON.stringify([value, seen]));`),
   describe("keeps a generator paused in a loop after a declaration", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-loop-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const source = `
+    const getSource = (pause: string) => `
       function* count() {
         let n = 0;
         while (true) {
-          yield n;
+          ${pause}
           n += 1;
         }
       }
@@ -2083,6 +2164,7 @@ console.log(JSON.stringify([value, seen]));`),
     `;
 
     it("agrees with Node", async () => {
+      const source = getSource("yield n;");
       const path = join(directory, "count.ts");
       writeFileSync(path, source);
       expect(runStepsInNode(path, ["start", "bump", "next", "next"])).toEqual(
@@ -2092,6 +2174,7 @@ console.log(JSON.stringify([value, seen]));`),
     });
 
     it("merges the states that differ only in the state a paused statement list left behind", async () => {
+      const source = getSource("const [_sent = yield n] = [];");
       expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
     });
@@ -4686,13 +4769,13 @@ export const isNewest = () => version === 0 || cached === "CwKAZmluYWwD";
       ).toEqual(["invariant-violation", 1, 1]);
     });
 
-    it("stops where a step reads the TextDecoder that it makes", async () => {
+    it("stops where a step reads the AbortController that it makes", async () => {
       const result = await checkModel(
-        getSource('new TextDecoder().encoding !== "wrong"'),
+        getSource('new AbortController().reason !== "wrong"'),
         "spec.mjs",
       );
       expect(result.status).not.toBe("invariant-violation");
-      expect(result.message).toContain("tla-ts can't run the host's TextDecoder");
+      expect(result.message).toContain("tla-ts can't run the host's AbortController");
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
@@ -4851,12 +4934,12 @@ export const isNewest = () => version === 0 || cached === "CwKAZmluYWwD";
   describe("reads the tags of a function that a module re-exports from another .ts file", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-imported-tags-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const counter = `let count = 0;
+    const counter = `import { TLA } from "tla";
+let count = 0;
 export const increment = () => {
   count += 1;
 };
-/** @constraint */
-export const small = () => count < 3;
+export const small = TLA.constraint(() => count < 3);
 `;
     writeFileSync(join(directory, "c.ts"), counter);
 
@@ -4864,7 +4947,7 @@ export const small = () => count < 3;
       ["star.ts", 'export * as m from "./c.ts";\n'],
       ["named.ts", 'export { increment, small } from "./c.ts";\n'],
     ])(
-      "takes %s's re-exported @constraint as a constraint, as the file itself does",
+      "takes %s's re-exported TLA.constraint as a constraint, as the file itself does",
       async (file, source) => {
         const direct = await checkModel(counter, join(directory, "c.ts"));
         expect(getCounts(direct)).toEqual(["success", 3, 4]);
@@ -5199,11 +5282,10 @@ export const small = () => count < 2;
     const source = `
       export class Counter {
         readonly count: 0 | 1;
+        readonly next: number;
         constructor(count: 0 | 1) {
           this.count = count;
-        }
-        get next() {
-          return this.count + 1;
+          this.next = count + 1;
         }
       }
       export const read = (counter: Counter) => counter.count;
@@ -5222,6 +5304,22 @@ export const small = () => count < 2;
       expect(new Set(domains).size).toBe(1);
       expect(code).toMatch(new RegExp(`^${domains[0]} == \\{constructed `, "m"));
       expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+    });
+
+    it("builds the counters once where tla-ts checks their class too", async () => {
+      const result = await checkModel(
+        source.replace("readonly next", "get twice() { return this.count * 2; } readonly next"),
+      );
+      expect(result.status).toBe("success");
+      const code = result.code ?? "";
+      const domains = [...code.matchAll(/^Calls\d+ == .* : (Constructs\d+)\(constructed\)/gm)].map(
+        (match) => match[1],
+      );
+      expect(domains).toHaveLength(2);
+      expect(new Set(domains).size).toBe(1);
+      expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+      expect(code.match(/^Construct\d+\(s, x\) ==/gm)).toHaveLength(1);
+      expect(code.match(/^Built\d+ == /gm)).toHaveLength(1);
     });
   });
 
@@ -5377,16 +5475,20 @@ export const small = () => count < 2;
     });
   });
 
-  it("asks to remove @always from a function without parameters, which an invariant checks", async () => {
-    const result = await checkModel(`
+  it("checks TLA.always of a function without parameters as an invariant", async () => {
+    const getSource = (most: number) => `
+      import { TLA } from "tla";
       let count = 0;
       export const step = () => {
         count = 1 - count;
       };
-      /** @always */
-      export const isBit = () => count <= 1;
-    `);
-    expect(result.message).toContain("Remove @always");
+      export const isAtMost = TLA.always(() => count <= ${most});
+    `;
+    expectCounts(await checkModel(getSource(1))).toEqual(["success", 2, 3]);
+    expect(await checkModel(getSource(0))).toMatchObject({
+      status: "invariant-violation",
+      name: "isAtMost",
+    });
   });
 
   describe("checks the initial state with a throw at the top of the module", () => {
@@ -5538,6 +5640,31 @@ export const small = () => count < 2;
       expect(result.message).toContain(
         "tla-ts can't read the stack of an error that a model's earlier step made",
       );
+    });
+
+    it("merges an error that the console showed with one that it didn't", async () => {
+      const getLoggingSource = (logged: string) => `
+        Error.stackTraceLimit = 1;
+        let kept: Error | undefined;
+        let isRead = false;
+        export const keep = (isLogged: boolean) => {
+          if (kept !== undefined) return;
+          const error = new Error("x");
+          if (isLogged) console.log(${logged});
+          kept = error;
+        };
+        export const log = () => {
+          if (kept !== undefined) console.log({ kept });
+        };
+        export const read = () => {
+          const text = new Error("read").stack;
+          if (kept !== undefined) isRead = typeof text === "string";
+        };
+        export const isKept = () => !isRead || kept !== undefined;
+      `;
+      for (const logged of ['"no error"', "error", "{ error }"]) {
+        expectCounts(await checkModel(getLoggingSource(logged))).toEqual(["success", 3, 5]);
+      }
     });
   });
 
@@ -6323,7 +6450,7 @@ export const small = () => count < 2;
     it("stops where with throws past the end, as Node throws", async () => {
       expect((await exploreInNode(outside, "spec.ts")).status).toBe("error");
       expect((await checkModel(outside, "spec.ts")).message).toContain(
-        "tla-ts can't read the message that Node writes for an error it throws",
+        "RangeError, with the message that Node writes",
       );
     });
 
@@ -10112,11 +10239,11 @@ export const small = () => count < 2;
     });
 
     it("reports an unmet liveness property beside a function that only reads", async () => {
-      const result = await checkModel(`${reading}
+      const result = await checkModel(`import { TLA } from "tla";
+${reading}
         let ticks = 0;
         export const tick = () => { ticks = 1 - ticks; };
-        /** @eventually */
-        export const isDone = () => count === 2;
+        export const isDone = TLA.eventually(() => count === 2);
       `);
       expectCounts(result).toEqual(["liveness-violation", 6, 11]);
     });
@@ -10611,20 +10738,20 @@ export const isOpen = () => !isDone;
   });
 
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
-    const fairness = (tag: string) => `
+    const fairness = (operator: "fair" | "strongFair") => `
+      import { TLA } from "tla";
       export const stop = () => process.exit();
       let x: 0 | 1 = 0;
       let y: 0 | 1 = 0;
-      ${tag}
       export const work = () => {
         if (x === 1) y = 1;
       };
-      /** @fair */
+      TLA.${operator}(work);
       export const spin = () => {
         x = x === 0 ? 1 : 0;
       };
-      /** @eventually */
-      export const isWorked = () => y === 1;
+      TLA.fair(spin);
+      export const isWorked = TLA.eventually(() => y === 1);
     `;
 
     it("deadlocks where the only call writes nothing, and steps where it writes what it holds", async () => {
@@ -10644,12 +10771,8 @@ export const isOpen = () => !isDone;
     });
 
     it("needs strong fairness for a call that writes in every other state", async () => {
-      expectCounts(await checkModel(fairness("/** @fair */"))).toEqual([
-        "liveness-violation",
-        4,
-        7,
-      ]);
-      expectCounts(await checkModel(fairness("/** @strongFair */"))).toEqual(["success", 4, 7]);
+      expectCounts(await checkModel(fairness("fair"))).toEqual(["liveness-violation", 4, 7]);
+      expectCounts(await checkModel(fairness("strongFair"))).toEqual(["success", 4, 7]);
     });
 
     it("tells a step that a call writing nothing takes", async () => {
@@ -11162,16 +11285,16 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
 
     it("checks every state of a model with a temporal property, which TLC can't reduce", async () => {
       const source = `
+        import { TLA } from "tla";
         type Name = "a" | "b";
         export const stop = () => process.exit();
         let first: Name | undefined = undefined;
-        /** @fair */
         export const pick = (name: Name) => {
           if (first !== undefined) return;
           first = name;
         };
-        /** @eventually */
-        export const isPicked = () => first !== undefined;
+        TLA.fair(pick);
+        export const isPicked = TLA.eventually(() => first !== undefined);
       `;
       const result = await checkModel(source);
       expect([result.status, result.distinct]).toEqual(["success", 3]);
