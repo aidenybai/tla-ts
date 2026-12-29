@@ -48,6 +48,6 @@ export function Disabled() {
 }
 
 export const logsAsInChrome = () =>
-  ["", "focus-section ", "pointerdown focus-section "].includes(
+  ["", "focus-section ", "pointerdown ", "pointerdown focus-section "].includes(
     document.querySelector("i")?.textContent ?? "",
   );

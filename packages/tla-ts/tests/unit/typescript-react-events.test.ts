@@ -420,6 +420,18 @@ describe("checks the React components a file exports as React renders them in No
     },
   );
 
+  it("goes on after a press that removes the element where nothing else hears the release", () => {
+    const outcome = checkComponents(
+      "mouse.tsx",
+      [],
+      ["Pressed", "Pointer", "Prevented", "Disabled"].map((name) => [
+        `export function ${name}`,
+        `function ${name}`,
+      ]),
+    );
+    expect(outcome.stop).toBe(SCHEDULER_CLOCK);
+  });
+
   it("finds a listener of the window that throws", () => {
     const outcome = checkComponents("window-throws.tsx", [
       { kind: "mount", name: "Menu" },
