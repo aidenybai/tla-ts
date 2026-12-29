@@ -145,7 +145,7 @@ import {
   type Scope,
 } from "./evaluate";
 import { freeArray } from "./free-array";
-import { getContext } from "./search";
+import { createIdentifier, getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
 import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
 import {
@@ -205,6 +205,8 @@ import {
   type IntervalValue,
   isNormalizedSet,
   setNormalized,
+  VALUE_LAZY_RANGE,
+  VALUE_UNSORTED,
 } from "./values";
 
 configureTypedTierRuntime({
@@ -13698,6 +13700,345 @@ export const runTypedSearch = (
   // The interpreter searches again from the start, where TLC hasn't enumerated a lazy function yet.
   for (const value of lazyFunctions) value.enumerated = undefined;
   return undefined;
+};
+
+const isKeptOrder = (left: Value[], right: Value[]) =>
+  left.length === right.length && left.every((value, index) => value === right[index]);
+
+/** Whether evaluating an expression leaves a value as it prints, since TLC sorts a set or a function in place when it reads one. */
+const isPrintedSorted = (value: Value): boolean => {
+  if (typeof value !== "object") return true;
+  switch (value.kind) {
+    case "ModelValue":
+    case "Interval":
+    case "InfiniteSet":
+      return true;
+    case "Set":
+      return isPrintedSet(value) && value.elements.every(isPrintedSorted);
+    case "Function":
+      return (
+        isPrintedFunction(value) &&
+        value.domain.every(isPrintedSorted) &&
+        value.range.every(isPrintedSorted)
+      );
+    default:
+      return false;
+  }
+};
+
+const isPrintedSet = (value: SetValue) =>
+  value.writtenElements === undefined ||
+  isNormalizedSet(value) ||
+  isKeptOrder(value.writtenElements, value.elements);
+
+const isPrintedFunction = (value: FunctionValue) =>
+  (value.flags & (VALUE_UNSORTED | VALUE_LAZY_RANGE)) === 0 &&
+  (value.writtenKeys === undefined || isKeptOrder(value.writtenKeys, value.domain));
+
+type PlainEncoder = (value: Value) => Plain;
+
+const getKnownAtom = (plains: Plains, value: string | ModelValue) => {
+  const atom = plains.ids.get(value);
+  if (atom === undefined) throw UNSUPPORTED;
+  return atom;
+};
+
+const getPrintedElements = (value: Value) => {
+  if (typeof value !== "object") throw UNSUPPORTED;
+  if (value.kind === "Interval") return getElements(value);
+  if (value.kind !== "Set" || !isPrintedSet(value)) throw UNSUPPORTED;
+  return value.elements;
+};
+
+const getPrintedFunction = (value: Value) => {
+  if (typeof value !== "object" || value.kind !== "Function" || !isPrintedFunction(value)) {
+    throw UNSUPPORTED;
+  }
+  return value;
+};
+
+const encodeItems = (items: Value[], encode: PlainEncoder) => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const encoded = new Array<Plain>(items.length);
+  for (let index = 0; index < items.length; index++) encoded[index] = encode(items[index]);
+  return encoded;
+};
+
+const encodeBits = (items: Value[], encode: PlainEncoder) => {
+  let mask = 0;
+  for (let index = 0; index < items.length; index++) {
+    mask |= HELPERS.bit(Number(encode(items[index])));
+  }
+  return mask;
+};
+
+/** Reads the interpreter's values as a compiled type holds them, or throws for a value that doesn't fit or that TLC would sort. Unlike toPlain, it changes neither the type nor the value. */
+const getPlainEncoder = (
+  type: Type,
+  plains: Plains,
+  encoders: Map<Type, PlainEncoder>,
+): PlainEncoder => {
+  const resolved = resolveType(type);
+  const known = encoders.get(resolved);
+  if (known) return known;
+  switch (resolved.kind) {
+    case "Bool":
+      return (value) => {
+        if (typeof value !== "boolean") throw UNSUPPORTED;
+        return value;
+      };
+    case "Int":
+      return (value) => {
+        if (typeof value !== "number") throw UNSUPPORTED;
+        return value;
+      };
+    case "Opt":
+      return (value) => {
+        if (typeof value === "boolean") return value;
+        if (typeof value !== "object" || value.kind !== "ModelValue") throw UNSUPPORTED;
+        if (value.type !== undefined) throw UNSUPPORTED;
+        return getKnownAtom(plains, value);
+      };
+    case "Str":
+      return (value) => {
+        if (typeof value === "string") {
+          if (!resolved.hasString) throw UNSUPPORTED;
+          return getKnownAtom(plains, value);
+        }
+        if (typeof value !== "object" || value.kind !== "ModelValue") throw UNSUPPORTED;
+        if (value.type !== undefined && !resolved.modelValueTypes.has(value.type)) {
+          throw UNSUPPORTED;
+        }
+        return getKnownAtom(plains, value);
+      };
+    case "Mix":
+      return (value) => {
+        if (typeof value === "number") return value;
+        if (typeof value === "string") {
+          if (!resolved.hasString) throw UNSUPPORTED;
+          return ATOM_BASE + getKnownAtom(plains, value);
+        }
+        if (typeof value !== "object" || value.kind !== "ModelValue") throw UNSUPPORTED;
+        if (value.type !== undefined) throw UNSUPPORTED;
+        return ATOM_BASE + getKnownAtom(plains, value);
+      };
+    case "Set": {
+      const encodeElement = getPlainEncoder(resolved.element, plains, encoders);
+      if (!isMask(resolved, plains)) {
+        return (value) => encodeItems(getPrintedElements(value), encodeElement);
+      }
+      if (!isRecMask(resolved, plains)) {
+        return (value) => encodeBits(getPrintedElements(value), encodeElement);
+      }
+      const pool = getRecPool(resolved, plains);
+      return (value) => {
+        const elements = getPrintedElements(value);
+        let mask = 0;
+        for (let index = 0; index < elements.length; index++) {
+          const record = encodeElement(elements[index]);
+          if (!Array.isArray(record)) throw UNSUPPORTED;
+          mask |= pool.bit(record);
+        }
+        return mask;
+      };
+    }
+    case "Map": {
+      const encodeKey = getPlainEncoder(resolved.keys.element, plains, encoders);
+      const encodeValue = getPlainEncoder(resolved.values.element, plains, encoders);
+      const encodeKeys = isMapKeyMask(resolved.keys, plains) ? encodeBits : encodeItems;
+      return (value) => {
+        const finite = getPrintedFunction(value);
+        return [encodeKeys(finite.domain, encodeKey), encodeItems(finite.range, encodeValue)];
+      };
+    }
+    case "Seq": {
+      const encodeElement = getPlainEncoder(resolved.element, plains, encoders);
+      return (value) => {
+        const finite = getPrintedFunction(value);
+        if (!isSequenceKeys(finite.domain)) throw UNSUPPORTED;
+        return encodeItems(finite.range, encodeElement);
+      };
+    }
+    case "Fn": {
+      const encodeRange = getPlainEncoder(resolved.range, plains, encoders);
+      const pack = getFnPack(resolved, plains);
+      const domain = resolved.domain;
+      return (value) => {
+        const finite = getPrintedFunction(value);
+        if (!isSameDomain(finite.domain, domain) || !finite.domain.every(isPrintedSorted)) {
+          throw UNSUPPORTED;
+        }
+        const range = finite.range;
+        if (pack === undefined) return encodeItems(range, encodeRange);
+        let packed = 0;
+        for (let index = 0; index < range.length; index++) {
+          const scalar = Number(encodeRange(range[index]));
+          if (scalar < 0 || scalar > pack.mask) throw FN_WIDE;
+          packed |= scalar << (index * pack.bits);
+        }
+        return packed;
+      };
+    }
+    case "Tup": {
+      const itemEncoders = resolved.elements.map((element) =>
+        getPlainEncoder(element, plains, encoders),
+      );
+      return (value) => {
+        if (typeof value === "object" && value.kind === "ModelValue") {
+          if (!resolved.isNullable || value.type !== undefined) throw UNSUPPORTED;
+          return getKnownAtom(plains, value);
+        }
+        const finite = getPrintedFunction(value);
+        const range = finite.range;
+        if (
+          finite.functionClass !== "tuple" ||
+          range.length < resolved.minimum ||
+          range.length > itemEncoders.length
+        ) {
+          throw UNSUPPORTED;
+        }
+        return range.map((item, index) => itemEncoders[index](item));
+      };
+    }
+    case "Rec": {
+      const shapes: { tag: number; names: string[]; encoders: PlainEncoder[] }[] = [];
+      const nullTag = getShapeIndex(resolved, [NULL_FIELD]);
+      const isTagged = resolved.shapes.length > 1;
+      const encode: PlainEncoder = (value) => {
+        if (typeof value === "object" && value.kind === "ModelValue") {
+          if (nullTag === -1 || value.type !== undefined) throw UNSUPPORTED;
+          const atom = getKnownAtom(plains, value);
+          return isTagged ? [nullTag, atom] : [atom];
+        }
+        const finite = getPrintedFunction(value);
+        const domain = finite.domain;
+        for (const shape of shapes) {
+          if (shape.names.length !== domain.length) continue;
+          const fields: Plain[] = isTagged ? [shape.tag] : [];
+          for (let index = 0; index < domain.length; index++) {
+            const position = domain.indexOf(shape.names[index]);
+            if (position === -1) break;
+            fields.push(shape.encoders[index](finite.range[position]));
+          }
+          if (fields.length === domain.length + (isTagged ? 1 : 0)) return fields;
+        }
+        throw UNSUPPORTED;
+      };
+      encoders.set(resolved, encode);
+      for (let tag = 0; tag < resolved.shapes.length; tag++) {
+        if (tag === nullTag) continue;
+        const names = resolved.shapes[tag];
+        shapes.push({
+          tag,
+          names,
+          encoders: names.map((name) =>
+            getPlainEncoder(getFieldType(resolved, name), plains, encoders),
+          ),
+        });
+      }
+      return encode;
+    }
+    default:
+      throw UNSUPPORTED;
+  }
+};
+
+export type HoldsStep = (state: Value[], next: Value[]) => boolean;
+
+export type StepExpressions = Pick<TypedCheck, "invariants" | "actionProperties">;
+
+/** Compiles the invariants and the action properties for a search that expands states in the interpreter. The result is true only if they all hold in a step and TLC's evaluation would change nothing it prints. */
+export const compileStepChecks = (
+  environment: Environment,
+  reached: ReadonlySet<Definition>,
+  checks: StepExpressions,
+  steps: Value[][][],
+  engine: RuleEngine | undefined,
+): HoldsStep | undefined => {
+  const isShownSorted = (definition: Definition) => {
+    const value =
+      environment.bodyValues.get(definition.body) ?? getStartupValue(definition, environment);
+    return value === undefined || isPrintedSorted(value);
+  };
+  if (
+    ![...environment.constants.values()].every(isPrintedSorted) ||
+    ![...reached].every(isShownSorted)
+  ) {
+    return undefined;
+  }
+  const never = createIdentifier("FALSE");
+  return runPasses(environment, (plains) => {
+    if (plains.isInitCompiled) throw INIT;
+    if (plains.recordWords > 0) throw REC_WIDE;
+    const program = createProgram(
+      environment,
+      plains,
+      environment.variables.map(createVar),
+      Array.from(
+        { length: environment.variableIndex.size - environment.variables.length },
+        createVar,
+      ),
+    );
+    for (const state of steps.flat()) {
+      for (let index = 0; index < state.length; index++) {
+        unifyValue(program.variableTypes[index], state[index], plains);
+      }
+    }
+    const compiled = compileSpec(
+      program,
+      {
+        invariants: checks.invariants,
+        actionProperties: checks.actionProperties,
+        constraints: [],
+        actionConstraints: [],
+        holdsInitialPredicates: undefined,
+        acceptsInitialState: () => true,
+        init: never,
+        initPredicates: new Map(),
+        next: never,
+        scope: undefined,
+        isDeadlockChecked: false,
+        isFingerprintDistanceTaken: false,
+        symmetry: undefined,
+        view: undefined,
+        variableOrder: environment.variables.map((_name, index) => index),
+        liveness: undefined,
+        actions: undefined,
+        livenessCheck: "off",
+        isHandedOver: false,
+        workers: 1,
+        engine,
+        captureInitialOutput: () => {},
+        reportInitialStates: () => {},
+        reportProgress: undefined,
+      },
+      [],
+      [],
+      undefined,
+    );
+    const encoders = new Map<Type, PlainEncoder>();
+    const variableEncoders = program.variableTypes.map((type) =>
+      getPlainEncoder(type, plains, encoders),
+    );
+    const encodeState = (state: Value[]) =>
+      variableEncoders.map((encode, index) => encode(state[index]));
+    let source: Value[] | undefined;
+    let plainSource: Plain[] = [];
+    const holds: HoldsStep = (state, next) => {
+      if (state !== source) {
+        source = undefined;
+        plainSource = encodeState(state);
+        source = state;
+      }
+      const plainNext = encodeState(next);
+      for (let index = 0; index < compiled.invariants.length; index++) {
+        if (!compiled.invariants[index](plainNext)) return false;
+      }
+      return compiled.actionProperties?.(plainSource)(plainNext) !== false;
+    };
+    for (const step of steps) holds(step[0], step[1]);
+    return holds;
+  });
 };
 
 const isCompiledConstant = (environment: Environment, expression: Expression) =>
