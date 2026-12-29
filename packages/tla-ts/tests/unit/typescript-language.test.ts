@@ -245,11 +245,17 @@ TLA.contract(run, ({ exit }) => exit.ok && TLA.eq(exit.value, 1));
       },
       "main.ts:2:7 tla-ts can't check a program that uses the name $tlaEq",
     ],
-    [
-      "a name with an escaped character",
-      { "main.ts": "export const \\u0024tlaRaise = () => 1;\n" },
+    ...[
+      "\\u0024tlaRaise",
+      "\\u{24}tlaRaise",
+      "$\\u0074laRaise",
+      "$t\\u006caRaise",
+      "$tl\\u{61}Raise",
+    ].map((name): [string, Record<string, string>, string] => [
+      `the name ${name}`,
+      { "main.ts": `export const ${name} = () => 1;\n` },
       "main.ts:2:14 tla-ts can't check a program that uses the name $tlaRaise",
-    ],
+    ]),
     ...["model.ts", "model.js"].map((name): [string, Record<string, string>, string] => [
       `a helper in ${name}`,
       {

@@ -171,7 +171,7 @@ const parse = (source: string, fileName: string) =>
 
 /** Refuses a name that tla-ts gives to its own helpers, whose calls the prover doesn't read. */
 export const refuseHelperNames = (source: string, fileName: string) => {
-  if (!/\$tla|\\u/.test(source)) return;
+  if (!/\$tla|\$t?l?\\u|\\u(?:0024|\{0*24\})/.test(source)) return;
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && node.text.startsWith(HELPER_PREFIX)) {
       throw new TlaTypeScriptError(
