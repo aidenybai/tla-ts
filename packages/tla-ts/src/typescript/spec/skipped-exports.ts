@@ -32,6 +32,8 @@ const EFFECT_PROPERTY = /^(~effect\/Effect|__@EffectTypeId@\d+)$/;
 
 const LAYER_PROPERTY = /^(~effect\/Layer|__@LayerTypeId@\d+)$/;
 
+const DATA_PROPERTY = /^(_tag|message|~effect\/Context\/Service|__@TagTypeId@\d+)$/;
+
 const getSignatures = (type: ts.Type) =>
   (type.isUnion() ? type.types : [type]).flatMap((member) => member.getCallSignatures());
 
@@ -60,7 +62,10 @@ export const getSkippedExports = (
     type.isUnion()
       ? type.types.some((member) => hasProperty(member, name))
       : checker.getPropertiesOfType(type).some((property) => name.test(property.name));
-  const isEffect = (type: ts.Type) => hasProperty(type, EFFECT_PROPERTY);
+  const isEffect = (type: ts.Type): boolean =>
+    type.isUnion()
+      ? type.types.some(isEffect)
+      : hasProperty(type, EFFECT_PROPERTY) && !hasProperty(type, DATA_PROPERTY);
   const buildsEffect = (type: ts.Type) =>
     isEffect(type) ||
     hasProperty(type, LAYER_PROPERTY) ||
