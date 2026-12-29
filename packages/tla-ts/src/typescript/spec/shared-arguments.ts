@@ -24,8 +24,8 @@ interface SharingFunction {
   getSymbol: GetSymbol;
 }
 
-interface SharedArgument {
-  kept: number | "this";
+export interface SharedArgument {
+  kept: number;
   dropped: number;
 }
 
@@ -37,6 +37,7 @@ interface ArgumentPair {
 interface FoundSharedArguments {
   shared: SharedArgument[];
   overlapping: ArgumentPair[];
+  receivers: number[];
 }
 
 const mayBeObject = (type: ts.Type): boolean =>
@@ -140,15 +141,14 @@ export const findSharedArguments = (called: SharingFunction): FoundSharedArgumen
   const receiver = called.receiver;
   const isReceiverUsed =
     receiver !== undefined && isUsed((node) => node.kind === ts.SyntaxKind.ThisKeyword, false);
-  const shared: SharedArgument[] =
-    receiver === undefined
-      ? []
-      : taken.flatMap((parameter) =>
-          (isReceiverUsed || parameter.isUsed) &&
-          checker.isTypeAssignableTo(receiver, parameter.type)
-            ? [{ kept: "this", dropped: parameter.index }]
-            : [],
-        );
+  const receivers = taken.flatMap((parameter) =>
+    receiver !== undefined &&
+    (isReceiverUsed || parameter.isUsed) &&
+    checker.isTypeAssignableTo(receiver, parameter.type)
+      ? [parameter.index]
+      : [],
+  );
+  const shared: SharedArgument[] = [];
   const overlapping: ArgumentPair[] = [];
   for (const [position, left] of taken.entries()) {
     for (const right of taken.slice(position + 1)) {
@@ -161,12 +161,15 @@ export const findSharedArguments = (called: SharingFunction): FoundSharedArgumen
         shared.push({ kept: left.index, dropped: right.index });
       } else if (checker.isTypeAssignableTo(right.type, left.type)) {
         shared.push({ kept: right.index, dropped: left.index });
-      } else if (canOneObjectFit(left.listed, right.listed, checker)) {
+      } else if (
+        left.isFunction === right.isFunction &&
+        canOneObjectFit(left.listed, right.listed, checker)
+      ) {
         overlapping.push({ left: left.index, right: right.index });
       }
     }
   }
-  return { shared, overlapping };
+  return { shared, overlapping, receivers };
 };
 
 export const findAppliedFunction = (node: ts.Node): ts.ArrowFunction | undefined => {
@@ -247,7 +250,6 @@ export const findUnsharedValues = (
       getSymbol,
     }).shared;
     for (const pair of pairs) {
-      if (pair.kept === "this") continue;
       const names = [pair.kept, pair.dropped]
         .toSorted((left, right) => left - right)
         .map((index) => listed[index].node.name.getText());
@@ -256,4 +258,10 @@ export const findUnsharedValues = (
   };
   visit(node);
   return found;
+};
+
+export const getUnsharedNote = (unshared: readonly string[]) => {
+  const named = unshared.slice(0, MOST_NAMED);
+  const others = unshared.length - named.length;
+  return `tla-ts doesn't try one object as both of the values named here: ${BOTH_FORMAT.format(others === 0 ? named : [...named, `${others} more`])}`;
 };

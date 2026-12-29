@@ -56,7 +56,13 @@ import { findMemberNames, isOwnFile } from "./dom-names";
 import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
-import { findAppliedFunction, findSharedArguments, findUnsharedValues } from "./shared-arguments";
+import {
+  findAppliedFunction,
+  findSharedArguments,
+  findUnsharedValues,
+  getUnsharedNote,
+  type SharedArgument,
+} from "./shared-arguments";
 import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
 import { getUnfiredEvents } from "./unfired-handlers";
 import {
@@ -346,9 +352,7 @@ export interface TestedStep {
   collections: ReadonlyMap<string, TestedCollection[]>;
 }
 
-export interface SharedCall {
-  kept: number | string;
-  dropped: number;
+export interface SharedCall extends SharedArgument {
   action: string;
   node: ts.SignatureDeclaration;
   called: string;
@@ -5837,14 +5841,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const sharedCalls = new Map<string, SharedCall>();
   const sharedCallTranslations: (() => void)[] = [];
+  const unsharedArguments: string[] = [];
   const addSharedCalls = (
     checked: Exported,
     action: Exported,
     translate: (name: string, dropped: number) => void,
   ) => {
     const parameters = getParameters(action);
-    const getTakenName = (index: number | "this") =>
-      index === "this" ? index : parameters[index].name;
     const owner = action.method?.instance === undefined ? undefined : action.declaration.parent;
     const found = findSharedArguments({
       parameters,
@@ -5854,10 +5857,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       checker,
       getSymbol,
     });
-    if (found.overlapping.length > 0) {
-      notes.push(
-        `tla-ts doesn't ${getTag(checked) === undefined ? "call" : "check"} ${getShownName(checked)} with ${found.overlapping.map((pair) => `one object as both ${parameters[pair.left].name} and ${parameters[pair.right].name}`).join(", or ")}: it builds no object that fits two types`,
-      );
+    const unsharedNames = [
+      ...found.receivers.map((index) => `this and ${parameters[index].name}`),
+      ...found.overlapping.map(
+        (pair) => `${parameters[pair.left].name} and ${parameters[pair.right].name}`,
+      ),
+    ];
+    if (unsharedNames.length > 0) {
+      unsharedArguments.push(`${getShownName(checked)} (${unsharedNames.join(", ")})`);
     }
     if (getTag(checked) !== undefined && found.shared.length > 1) {
       notes.push(
@@ -5869,7 +5876,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? [...readStateGuards(action, parameters)].find(
             (entry) =>
               entry[1].isDependent ||
-              (shared.kept !== "this" && entry[0] === parameters[shared.kept]) ||
+              entry[0] === parameters[shared.kept] ||
               entry[0] === parameters[shared.dropped],
           )
         : undefined;
@@ -5882,21 +5889,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             : undefined;
       if (untried !== undefined) {
         notes.push(
-          `tla-ts doesn't call ${getShownName(action)} with one object as both ${getTakenName(shared.kept)} and ${parameters[shared.dropped].name}: ${untried}`,
+          `tla-ts doesn't call ${getShownName(action)} with one object as both ${parameters[shared.kept].name} and ${parameters[shared.dropped].name}: ${untried}`,
         );
         continue;
       }
-      const name = names.getFresh(
-        `${checked.name}${shared.kept === "this" ? "WithThis" : "WithSame"}`,
-      );
+      const name = names.getFresh(`${checked.name}WithSame`);
       exportNames.set(name, getShownName(checked));
       bindings.set(name, `$tlaTsShared${sharedCalls.size}`);
       sharedCalls.set(name, {
-        kept:
-          shared.kept === "this" && action.method !== undefined
-            ? action.method.target
-            : shared.kept,
-        dropped: shared.dropped,
+        ...shared,
         action: action.name,
         node: action.node,
         called: checked.name,
@@ -6334,6 +6335,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     predicates.push(`${definition.name} == TRUE`);
     list("INVARIANTS", definition.name);
   }
+  if (unsharedArguments.length > 0) notes.push(getUnsharedNote(unsharedArguments));
   for (const translate of sharedCallTranslations) translate();
   rung = RUNGS[0];
   const endless = findEndlessCount(sourceFile, checker, steps, called, (target) => {

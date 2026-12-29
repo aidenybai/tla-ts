@@ -1557,7 +1557,7 @@ const planModel = (
       types: action.types.filter(isTaken),
     });
     sharedCallCode.push(
-      `const ${wrapper} = (${passed.filter(isTaken).join(", ")}) => ${getBoundText(shared.called)}(${passed.with(shared.dropped, typeof shared.kept === "string" ? shared.kept : passed[shared.kept]).join(", ")});`,
+      `const ${wrapper} = (${passed.filter(isTaken).join(", ")}) => ${getBoundText(shared.called)}(${passed.with(shared.dropped, passed[shared.kept]).join(", ")});`,
     );
   }
   for (const [name, binding] of bindings) {
@@ -3296,9 +3296,7 @@ const planModel = (
     [...(exported.get(name)?.tags.keys() ?? [])].some((tag) => FREE_TAGS.has(tag));
   const getShownArguments = (name: string, values: string[]) => {
     const shared = today.sharedCalls.get(name);
-    if (shared === undefined || typeof shared.kept === "string") {
-      return `arguments |-> <<${values.join(", ")}>>`;
-    }
+    if (shared === undefined) return `arguments |-> <<${values.join(", ")}>>`;
     const parameters = getTaken(shared.node).parameters;
     const positions = [shared.kept, shared.dropped].toSorted((left, right) => left - right);
     const kept = values[shared.kept > shared.dropped ? shared.kept - 1 : shared.kept];
