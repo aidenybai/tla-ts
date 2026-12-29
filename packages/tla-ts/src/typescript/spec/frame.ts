@@ -4747,7 +4747,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const isKeyed = isSetType(checker, type) || isMap || isWeak;
       const isTested = {
         delete: isKeyed,
-        get: isMap,
+        get: isMap || isWeak,
         has: isKeyed,
         includes: isArray,
       }[test.method];
