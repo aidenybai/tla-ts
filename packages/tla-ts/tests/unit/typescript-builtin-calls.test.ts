@@ -427,6 +427,19 @@ export const isRight = () => ${claim} && count < 3;
       'typeof new Intl.Segmenter("en").segment("ab").containing === "function"',
       'typeof new Intl.Segmenter("en").segment("ab").containing === "undefined"',
     ],
+    ['!Object.hasOwn(items.values(), "next")', 'Object.hasOwn(items.values(), "next")'],
+    ['"next" in items.values()', '!("next" in items.values())'],
+    [
+      "Reflect.ownKeys(new Set(items).keys()).length === 0",
+      "Reflect.ownKeys(new Set(items).keys()).length > 0",
+    ],
+    ["items.values().next === items.keys().next", "items.values().next !== items.keys().next"],
+    ["items.values().next().value === 1", "items.values().next().value !== 1"],
+    [
+      '!Object.hasOwn(createHash("sha256"), "update")',
+      'Object.hasOwn(createHash("sha256"), "update")',
+    ],
+    ['!Object.hasOwn(channel("a"), "publish")', 'Object.hasOwn(channel("a"), "publish")'],
     ["[1, , 2].indexOf(undefined) < 0", "[1, , 2].indexOf(undefined) === 1"],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");

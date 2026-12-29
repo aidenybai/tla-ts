@@ -12,7 +12,7 @@ import {
 } from "./arithmetic";
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
-import { createIterator, getIteratorPrototype, iterate, iterateBuiltin } from "./iteration";
+import { addIterator, iterate, iterateBuiltin } from "./iteration";
 import {
   createDataProperty,
   getIntegerTerm,
@@ -529,7 +529,7 @@ export const createGlobals = (
       );
     },
   });
-  const arrayIterator = getIteratorPrototype(heap, [].values());
+  const createArrayIterator = addIterator(heap, [].values());
   const arrayMethods: Methods = {
     push: (receiver, args) => {
       if (!(receiver instanceof JsObject) || receiver.base === undefined) {
@@ -740,11 +740,9 @@ export const createGlobals = (
     },
     toSorted: (receiver, args) => heap.createArray(sortValues(tools.list(receiver), args[0])),
     toReversed: (receiver) => heap.createArray(tools.list(receiver).reverse()),
-    keys: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "keys"), arrayIterator),
-    values: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "values"), arrayIterator),
-    entries: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "entries"), arrayIterator),
+    keys: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "keys")),
+    values: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "values")),
+    entries: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "entries")),
   };
   const requireArrayLike = (receiver: JsValue) => {
     heap.getObject(receiver);
@@ -785,10 +783,12 @@ export const createGlobals = (
     return map;
   };
 
-  const mapIterator = getIteratorPrototype(heap, new Map().values());
-  const setIterator = getIteratorPrototype(heap, new Set().values());
-  const getEntryIterator = (receiver: JsValue) =>
-    requireEntries(receiver).className === "Map" ? mapIterator : setIterator;
+  const createMapIterator = addIterator(heap, new Map().values());
+  const createSetIterator = addIterator(heap, new Set().values());
+  const createEntryIterator = (receiver: JsValue, values: Iterator<JsValue>) =>
+    requireEntries(receiver).className === "Map"
+      ? createMapIterator(values)
+      : createSetIterator(values);
 
   const collectionMethods: Methods = {
     has: (receiver, args) => heap.findEntry(requireEntries(receiver), args[0]) !== undefined,
@@ -815,12 +815,9 @@ export const createGlobals = (
       }
       return undefined;
     },
-    keys: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "keys"), getEntryIterator(receiver)),
-    values: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "values"), getEntryIterator(receiver)),
-    entries: (receiver) =>
-      createIterator(heap, iterateBuiltin(heap, receiver, "entries"), getEntryIterator(receiver)),
+    keys: (receiver) => createEntryIterator(receiver, iterateBuiltin(heap, receiver, "keys")),
+    values: (receiver) => createEntryIterator(receiver, iterateBuiltin(heap, receiver, "values")),
+    entries: (receiver) => createEntryIterator(receiver, iterateBuiltin(heap, receiver, "entries")),
   };
   const mapMethods: Methods = {
     get: (receiver, args) => {
@@ -1157,13 +1154,13 @@ export const createGlobals = (
   });
   tools.addHostMethods(strings.constructor, String, true);
   tools.addHostMethods(strings.prototype, String.prototype, false);
-  const textIterator = getIteratorPrototype(heap, ""[Symbol.iterator]());
+  const createTextIterator = addIterator(heap, ""[Symbol.iterator]());
   heap.defineHidden(
     strings.prototype,
     Symbol.iterator,
     heap.createFunction("[Symbol.iterator]", 0, (receiver) => {
       heap.getObject(receiver);
-      return createIterator(heap, heap.toText(receiver)[Symbol.iterator](), textIterator);
+      return createTextIterator(heap.toText(receiver)[Symbol.iterator]());
     }),
   );
   const integers = tools.addConstructor(

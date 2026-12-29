@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { Hash, Hmac } from "node:crypto";
+import type { Hash } from "node:crypto";
 import { isUint8Array } from "../../realm-checks";
 import type { Tools } from "./builtin-tools";
 import { listNothing, type Heap } from "./heap";
@@ -94,52 +94,69 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
       if (!(segmenter instanceof Intl.Segmenter)) {
         throw heap.createError("TypeError", "Method called on an incompatible receiver");
       }
-      const text = heap.toText(args[0]);
-      const segments = heap.createObject(
-        "Object",
-        heap.getHosted(Object.getPrototypeOf(segmenter.segment(text)), "the segments' prototype"),
-      );
-      heap.defineHidden(
-        segments,
-        Symbol.iterator,
-        heap.createFunction(
-          "[Symbol.iterator]",
-          0,
-          () => {
-            const list = heap.createArray(
-              Array.from(segmenter.segment(text), (segment) => tools.fromHost({ ...segment })),
-            );
-            return heap.call(heap.get(list, "values"), list, []);
-          },
-          listNothing,
-        ),
-      );
-      return segments;
+      const segments = segmenter.segment(heap.toText(args[0]));
+      const prototype = heap.getHosted(Object.getPrototypeOf(segments), "the segments' prototype");
+      if (!prototype.properties.has(Symbol.iterator)) {
+        heap.defineHidden(
+          prototype,
+          Symbol.iterator,
+          heap.createFunction(
+            "[Symbol.iterator]",
+            0,
+            (inner) => {
+              const host = requireHost(inner);
+              const list = heap.createArray(
+                [...Reflect.apply(segments[Symbol.iterator], host, [])].map((segment) =>
+                  tools.fromHost({ ...segment }),
+                ),
+              );
+              return heap.call(heap.get(list, "values"), list, []);
+            },
+            listNothing,
+          ),
+        );
+      }
+      return heap.getHosted(segments, "segments");
     },
   });
 
-  const createHasher = (hash: Hash | Hmac, prototype: JsObject) => {
-    const hasher = heap.createObject("Object", prototype);
-    const requireFresh = () => {
-      if (heap.isOld(hasher)) throw heap.refuse("a hash that outlives its step");
+  const addHashes = (object: JsObject) => {
+    const crypto = process.getBuiltinModule("crypto");
+    const requireHash = (receiver: JsValue): Hash => {
+      const host = requireHost(receiver);
+      if (!(host instanceof crypto.Hash)) throw heap.refuse("a method of a hash on another object");
+      if (receiver instanceof JsObject && heap.isOld(receiver)) {
+        throw heap.refuse("a hash that outlives its step");
+      }
+      return host;
     };
-    tools.addMethods(hasher, {
-      update: (_receiver, args) => {
-        requireFresh();
-        const inputs = args.map(tools.toHost);
+    tools.addMethods(heap.getHosted(crypto.Hash.prototype, "a hash's prototype"), {
+      update: (receiver, args) => {
+        const hash = requireHash(receiver);
+        const inputs = args.map((value) => tools.toHost(value));
         tools.runHost("update", () => Reflect.apply(hash.update, hash, inputs));
-        return hasher;
+        return receiver;
       },
-      digest: (_receiver, args) => {
-        requireFresh();
-        const inputs = args.map(tools.toHost);
+      digest: (receiver, args) => {
+        const hash = requireHash(receiver);
+        const inputs = args.map((value) => tools.toHost(value));
         return fromHost(
           tools.runHost("digest", () => Reflect.apply(hash.digest, hash, inputs)),
           "digest",
         );
       },
     });
-    return hasher;
+    tools.addMethods(object, {
+      createHash: (_receiver, args) => {
+        const inputs = args.map((value) => tools.toHost(value));
+        return heap.getHosted(
+          tools.runHost("createHash", () => Reflect.apply(crypto.createHash, crypto, inputs)),
+          "a hash",
+        );
+      },
+      randomUUID: () =>
+        heap.readHost("crypto.randomUUID()", "00000000-0000-4000-8000-000000000000"),
+    });
   };
 
   const readChannelName = (value: JsValue) => {
@@ -147,10 +164,27 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     throw heap.refuse("a diagnostics channel whose name isn't a string");
   };
 
-  const addChannel = (host: object, name: string) => {
-    const hosted = heap.getHosted(host, `the channel ${name}`);
-    heap.defineHidden(hosted, "hasSubscribers", false);
-    return hosted;
+  const addChannels = (object: JsObject) => {
+    const diagnostics = process.getBuiltinModule("diagnostics_channel");
+    const channelPrototype = heap.getHosted(diagnostics.Channel.prototype, "a channel's prototype");
+    const tracingPrototype = heap.getHosted(
+      Object.getPrototypeOf(diagnostics.tracingChannel("tla")),
+      "a tracing channel's prototype",
+    );
+    for (const prototype of [channelPrototype, tracingPrototype]) {
+      tools.addAccessor(prototype, "hasSubscribers", () => false);
+    }
+    tools.addMethods(channelPrototype, { publish: () => undefined });
+    tools.addMethods(object, {
+      channel: (_receiver, args) => {
+        const label = readChannelName(args[0]);
+        const channel = heap.getHosted(diagnostics.channel(label), "a channel");
+        heap.defineHidden(channel, "name", label);
+        return channel;
+      },
+      tracingChannel: (_receiver, args) =>
+        heap.getHosted(diagnostics.tracingChannel(readChannelName(args[0])), "a tracing channel"),
+    });
   };
 
   const addStorages = (object: JsObject) => {
@@ -192,41 +226,8 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   const addModule = (name: string, host: object, object: JsObject) => {
     if (name === "async_hooks") addStorages(object);
     if (name === "path") tools.addHostMethods(object, host, true);
-    if (name === "crypto") {
-      const crypto = process.getBuiltinModule("crypto");
-      const hashPrototype = heap.getHosted(crypto.Hash.prototype, "a hash's prototype");
-      tools.addMethods(object, {
-        createHash: (_receiver, args) =>
-          createHasher(
-            tools.runHost("createHash", () =>
-              Reflect.apply(
-                crypto.createHash,
-                crypto,
-                args.map((value) => tools.toHost(value)),
-              ),
-            ),
-            hashPrototype,
-          ),
-        randomUUID: () =>
-          heap.readHost("crypto.randomUUID()", "00000000-0000-4000-8000-000000000000"),
-      });
-    }
-    if (name === "diagnostics_channel") {
-      const diagnostics = process.getBuiltinModule("diagnostics_channel");
-      tools.addMethods(object, {
-        channel: (_receiver, args) => {
-          const label = readChannelName(args[0]);
-          const hosted = addChannel(diagnostics.channel(label), label);
-          heap.defineHidden(hosted, "name", label);
-          tools.addMethods(hosted, { publish: () => undefined });
-          return hosted;
-        },
-        tracingChannel: (_receiver, args) => {
-          const label = readChannelName(args[0]);
-          return addChannel(diagnostics.tracingChannel(label), label);
-        },
-      });
-    }
+    if (name === "crypto") addHashes(object);
+    if (name === "diagnostics_channel") addChannels(object);
   };
 
   const modules = new Map<string, JsObject>();

@@ -29,20 +29,23 @@ export const iterateBuiltin = (heap: Heap, value: JsValue, kind: IterationKind) 
     ? iterateEntries(heap, value, kind)
     : iterateArray(heap, value, kind);
 
-export const getIteratorPrototype = (heap: Heap, hostIterator: Iterator<unknown>) =>
-  heap.getHosted(Object.getPrototypeOf(hostIterator), "an iterator's prototype");
-
-/** An iterator object over values. */
-export const createIterator = (heap: Heap, values: Iterator<JsValue>, prototype: JsObject) => {
-  const iterator = heap.createObject("Object", prototype);
+/** Adds the methods of a kind of the host's iterators, and gives what makes such an iterator over values. */
+export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
+  const running = new WeakMap<JsObject, Iterator<JsValue>>();
+  const hostPrototype: object = Object.getPrototypeOf(hostIterator);
+  const prototype = heap.getHosted(hostPrototype, "an iterator's prototype");
   heap.defineHidden(
-    iterator,
+    prototype,
     "next",
     heap.createFunction(
       "next",
       0,
-      () => {
-        if (heap.isOld(iterator)) throw heap.refuse("an iterator that outlives its step");
+      (receiver) => {
+        const values = receiver instanceof JsObject ? running.get(receiver) : undefined;
+        if (!(receiver instanceof JsObject) || values === undefined) {
+          throw heap.createError("TypeError", "next called on an incompatible receiver");
+        }
+        if (heap.isOld(receiver)) throw heap.refuse("an iterator that outlives its step");
         const result = values.next();
         return heap.createPlain([
           ["value", result.done === true ? undefined : result.value],
@@ -52,12 +55,19 @@ export const createIterator = (heap: Heap, values: Iterator<JsValue>, prototype:
       listNothing,
     ),
   );
-  heap.defineHidden(
-    iterator,
-    Symbol.iterator,
-    heap.createFunction("[Symbol.iterator]", 0, (receiver) => receiver, listNothing),
-  );
-  return iterator;
+  const common = heap.getHosted(Object.getPrototypeOf(hostPrototype), "Iterator's prototype");
+  if (!common.properties.has(Symbol.iterator)) {
+    heap.defineHidden(
+      common,
+      Symbol.iterator,
+      heap.createFunction("[Symbol.iterator]", 0, (receiver) => receiver, listNothing),
+    );
+  }
+  return (values: Iterator<JsValue>) => {
+    const iterator = heap.createObject("Object", prototype);
+    running.set(iterator, values);
+    return iterator;
+  };
 };
 
 /** The values that for...of and a spread take from a value. */

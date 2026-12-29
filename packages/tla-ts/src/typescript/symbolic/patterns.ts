@@ -1,6 +1,6 @@
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
-import { createIterator, getIteratorPrototype } from "./iteration";
+import { addIterator } from "./iteration";
 import { createDataProperty, JsObject, type JsValue } from "./values";
 
 const FLAGS = [
@@ -165,7 +165,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     return result + text.slice(end);
   };
 
-  const matchIterator = getIteratorPrototype(heap, "".matchAll(/a/g));
+  const createMatchIterator = addIterator(heap, "".matchAll(/a/g));
   tools.addMethods(heap.getPrototype("String"), {
     replace: (receiver, args) => replace(receiver, args, false),
     replaceAll: (receiver, args) => replace(receiver, args, true),
@@ -184,7 +184,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
         createPattern(args[0] === undefined ? "" : heap.toText(args[0]), "g");
       const text = readText(receiver);
       const matches = runPattern(pattern, (search) => [...text.matchAll(search)]);
-      return createIterator(heap, matches.map(createMatch).values(), matchIterator);
+      return createMatchIterator(matches.map(createMatch).values());
     },
     search: (receiver, args) => {
       const pattern =

@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-A proof reads the start index of `includes`. Before, it ignored the index, so it proved the false claim `[1, 2].includes(1, 1)`. A proof also throws now where JavaScript's built-in functions throw, such as `new Map("a")` or `"a".includes(/a/)`, and it reads the limit of `split` when the separator is `undefined` and the options of `createHash`. It refuses a few calls that it got wrong, such as `take` and `drop` of an iterator, and `concat` with `Symbol.isConcatSpreadable`.
+Fixes false proofs about JavaScript's built-in functions. `tla tlapm` ignored the start index of `includes`, so it proved the false claim `[1, 2].includes(1, 1)`. It also ignored some limits of `split(undefined, limit)` and the options of `createHash`, and it didn't throw where JavaScript throws, such as for `new Map("a")` or `"a".includes(/a/)`. It now refuses `take`, `drop` and the other helper methods of an iterator, `concat` with `Symbol.isConcatSpreadable`, and a few rare calls, such as `Object.assign` with a primitive. Before, it gave a wrong result for them.
