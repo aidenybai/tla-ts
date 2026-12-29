@@ -1,4 +1,4 @@
-import { type FocusEvent, type MouseEvent, useRef, useState } from "react";
+import { type FocusEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { TLA } from "tla";
 
 const describe = (target: EventTarget | null) =>
@@ -141,7 +141,7 @@ export function Labelled() {
   );
 }
 
-export function Join() {
+const JoinForm = (props: { first?: ReactNode }) => {
   const [log, setLog] = useState("");
   const getFocused = () => describe(document.activeElement);
   return (
@@ -152,6 +152,7 @@ export function Join() {
       }}
     >
       <input {...EMPTY} />
+      {props.first}
       <button
         id="join"
         onClick={() => {
@@ -163,6 +164,14 @@ export function Join() {
       </button>
     </form>
   );
+};
+
+export function Join() {
+  return <JoinForm />;
+}
+
+export function Blocked() {
+  return <JoinForm first={<button disabled>Off</button>} />;
 }
 
 export const joinsWithFocus = () => !getText("join")?.includes("submit in body");
@@ -174,17 +183,19 @@ export function Search() {
       id="search"
       onSubmit={(event) => {
         event.preventDefault();
-        const focused = describe(document.activeElement);
+        const isBox = document.activeElement?.matches("[type]") === true;
+        const focused = isBox ? "checkbox" : describe(document.activeElement);
         if (sent !== focused) setSent(focused);
       }}
     >
+      <input type="checkbox" checked={false} onChange={() => {}} />
       <input {...EMPTY} />
       {sent}
     </form>
   );
 }
 
-export const searchesFromField = () => getText("search") !== "body";
+export const searchesFromField = () => ["nothing", "input", undefined].includes(getText("search"));
 
 export function Sizes() {
   const [size, setSize] = useState("");

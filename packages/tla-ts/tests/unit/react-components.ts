@@ -31,12 +31,10 @@ export type ComponentStep =
 
 export const COMPONENTS = join(FIXTURES, "components");
 
-export const checkComponents = (
+const useProgram = <Result>(
   file: string,
-  steps: ComponentStep[],
-  replaced: [string, string][] = [],
-  nodeEnv = "production",
-  stepEngine?: string,
+  replaced: [string, string][],
+  run: (directory: string) => Result,
 ) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-components-"));
   try {
@@ -69,12 +67,18 @@ export const checkComponents = (
       join(directory, "driver.mjs"),
       `${DRIVER_IMPORT.replace(DOM_MODULE, "./dom.mjs")}${getDriverCode(focusUse)}\nexport { ${Object.values(DRIVER).join(", ")} };\n`,
     );
-    const environment = { ...process.env, NODE_ENV: nodeEnv };
-    const node = spawnSync(process.execPath, ["--input-type=module"], {
-      cwd: directory,
-      encoding: "utf8",
-      env: environment,
-      input: `const driver = await import("./driver.mjs");
+    return run(directory);
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
+};
+
+const runSteps = (directory: string, steps: ComponentStep[], nodeEnv: string) => {
+  const node = spawnSync(process.execPath, ["--input-type=module"], {
+    cwd: directory,
+    encoding: "utf8",
+    env: { ...process.env, NODE_ENV: nodeEnv },
+    input: `const driver = await import("./driver.mjs");
 const exported = await import("./component.mjs");
 for (const step of ${JSON.stringify(steps)}) {
 try {
@@ -97,7 +101,25 @@ try {
   console.log(\`\${step.name ?? step.event} throws: \${error.name}: \${error.message}\`);
 }
 }`,
-    });
+  });
+  return (node.stdout + node.stderr).split("\n").filter((line) => line !== "");
+};
+
+export const runComponents = (
+  file: string,
+  steps: ComponentStep[],
+  replaced: [string, string][] = [],
+) => useProgram(file, replaced, (directory) => runSteps(directory, steps, "production"));
+
+export const checkComponents = (
+  file: string,
+  steps: ComponentStep[],
+  replaced: [string, string][] = [],
+  nodeEnv = "production",
+  stepEngine?: string,
+) =>
+  useProgram(file, replaced, (directory) => {
+    const environment = { ...process.env, NODE_ENV: nodeEnv };
     const cli = spawnSync(process.execPath, [DIST_CLI, "-workers", "1", join(directory, file)], {
       encoding: "utf8",
       env:
@@ -105,7 +127,7 @@ try {
     });
     const output = cli.stdout + cli.stderr;
     return {
-      node: (node.stdout + node.stderr).split("\n").filter((line) => line !== ""),
+      node: runSteps(directory, steps, nodeEnv),
       notes: output.split("\n").filter((line) => line.startsWith("tla-ts ")),
       thrown: [
         ...output.matchAll(/^"([\w ]+(?: \\"(?:[^"\\]|\\.)*\\")? (?:throws|leaves).*)"$/gm),
@@ -120,10 +142,7 @@ try {
           output,
         )?.[1],
     };
-  } finally {
-    rmSync(directory, { recursive: true });
-  }
-};
+  });
 
 export const PASSING = "Model checking completed. No error has been found.";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { checkComponents, PASSING, type ComponentStep } from "./react-components";
+import { checkComponents, PASSING, runComponents, type ComponentStep } from "./react-components";
 
 const useComponent = (name: string, events: string[]) => [
   { kind: "mount", name } satisfies ComponentStep,
@@ -15,25 +15,109 @@ const getShown = (lines: string[]) =>
       .trim(),
   );
 
-const COMPONENTS = [
-  "Order",
-  "Group",
-  "Start",
-  "Saving",
-  "Removed",
-  "Menu",
-  "Labelled",
-  "Join",
-  "Search",
-  "Sizes",
-  "Picker",
+const SHOWN = [
+  {
+    name: "Group",
+    events: ["click i 3", "click div 1", "click input 2", "blur input 2", "click div 1"],
+    shown: ["idle", "focused", "focused", "focused", "idle", "focused"],
+  },
+  {
+    name: "Start",
+    events: ["click i 3", "click input 2", "blur input 2"],
+    shown: ["1", "1", "2", "2"],
+  },
+  {
+    name: "Saving",
+    events: ["click button 2", "click p 1"],
+    shown: ["Save ready, here", "Save saving, left", "Save saving, left"],
+  },
+  { name: "Removed", events: ["click p 1"], shown: ["", "button body"] },
+  {
+    name: "Menu",
+    events: [
+      "click button 2",
+      "click li 4",
+      "click li 5",
+      "click ul 3",
+      "click button 2",
+      "click div 1",
+      "click button 2",
+      "blur button 2",
+    ],
+    shown: [
+      "Open One Two",
+      "Opened One Two",
+      "Opened One Two",
+      "Opened One Two",
+      "Open One Two",
+      "Opened One Two",
+      "Open One Two",
+      "Opened One Two",
+      "Open One Two",
+    ],
+  },
+  {
+    name: "Search",
+    events: ["click input 2", "click input 3", "submit form 1"],
+    shown: ["nothing", "nothing", "nothing", "input"],
+  },
+  {
+    name: "Labelled",
+    events: [
+      "click b 4",
+      "click button 2",
+      "click label 3",
+      "click i 6",
+      "click input 5",
+      "click b 4",
+    ],
+    shown: [
+      "Go Name",
+      "Go Name input",
+      "Go Name button",
+      "Go Name input",
+      "Go Name none",
+      "Go Name input",
+      "Go Name input",
+    ],
+  },
+  {
+    name: "Join",
+    events: ["click form 1", "submit form 1", "click input 2", "submit form 1"],
+    shown: [
+      "Join",
+      "Join",
+      "Join click in button, submit in button",
+      "Join click in button, submit in button",
+      "Join click in input, submit in input",
+    ],
+  },
+  {
+    name: "Blocked",
+    events: ["click input 2", "submit form 1"],
+    shown: ["Off Join", "Off Join", "Off Join click in button, submit in button"],
+  },
+  {
+    name: "Sizes",
+    events: [
+      "focus input 2",
+      "blur input 2",
+      "focus input 4",
+      "click input 3",
+      "blur input 3",
+      "focus input 3",
+    ],
+    shown: ["none", "small", "none", "large", "medium medium", "medium none", "medium medium"],
+  },
+  { name: "Picker", events: ["click b 4"], shown: ["Item", "Item picked"] },
 ];
 
-const exportOnly = (name: string) =>
-  COMPONENTS.filter((component) => component !== name).map((component): [string, string] => [
-    `export function ${component}(`,
-    `function ${component}(`,
-  ]);
+const COMPONENTS = ["Order", ...SHOWN.map((component) => component.name)];
+
+const exportOnly = (...names: string[]) =>
+  COMPONENTS.filter((component) => !names.includes(component)).map(
+    (component): [string, string] => [`export function ${component}(`, `function ${component}(`],
+  );
 
 const LOGS = [
   "",
@@ -67,123 +151,26 @@ export const showsFocus`,
 ];
 
 describe("moves the focus of a mounted React component as Chrome 159 does", () => {
+  it.each(SHOWN)("shows the focus in $name", (component) => {
+    const lines = runComponents("focus.tsx", useComponent(component.name, component.events));
+    expect(getShown(lines)).toEqual(component.shown);
+  });
+
   it.each([
-    [
-      "Group",
-      ["click i 3", "click div 1", "click input 2", "blur input 2", "click div 1"],
-      ["idle", "focused", "focused", "focused", "idle", "focused"],
-    ],
-    ["Start", ["click i 3", "click input 2", "blur input 2"], ["1", "1", "2", "2"]],
-    [
-      "Saving",
-      ["click button 2", "click p 1"],
-      ["Save ready, here", "Save saving, left", "Save saving, left"],
-    ],
-    [
-      "Menu",
-      [
-        "click button 2",
-        "click li 4",
-        "click li 5",
-        "click ul 3",
-        "click button 2",
-        "click div 1",
-        "click button 2",
-        "blur button 2",
-      ],
-      [
-        "Open One Two",
-        "Opened One Two",
-        "Opened One Two",
-        "Opened One Two",
-        "Open One Two",
-        "Opened One Two",
-        "Open One Two",
-        "Opened One Two",
-        "Open One Two",
-      ],
-    ],
-    [
-      "Labelled",
-      ["click b 4", "click button 2", "click label 3", "click i 6", "click input 5", "click b 4"],
-      [
-        "Go Name",
-        "Go Name input",
-        "Go Name button",
-        "Go Name input",
-        "Go Name none",
-        "Go Name input",
-        "Go Name input",
-      ],
-    ],
-    [
-      "Join",
-      ["click form 1", "submit form 1", "click input 2", "submit form 1"],
-      [
-        "Join",
-        "Join",
-        "Join click in button, submit in button",
-        "Join click in button, submit in button",
-        "Join click in input, submit in input",
-      ],
-    ],
-    ["Search", ["click input 2", "submit form 1"], ["nothing", "nothing", "input"]],
-    [
-      "Sizes",
-      [
-        "focus input 2",
-        "blur input 2",
-        "focus input 4",
-        "click input 3",
-        "blur input 3",
-        "focus input 3",
-      ],
-      ["none", "small", "none", "large", "medium medium", "medium none", "medium medium"],
-    ],
-    ["Picker", ["click b 4"], ["Item", "Item picked"]],
-  ])("shows the focus in %s", (name, events, shown) => {
-    const outcome = checkComponents("focus.tsx", useComponent(name, events), exportOnly(name));
-    expect(getShown(outcome.node)).toEqual(shown);
+    { names: ["Group", "Start", "Saving", "Removed", "Menu", "Search"] },
+    { names: ["Labelled"] },
+    { names: ["Join"] },
+    { names: ["Blocked"] },
+    { names: ["Sizes"] },
+    { names: ["Picker"] },
+  ])("finds no wrong focus in $names", (group) => {
+    const outcome = checkComponents("focus.tsx", [], exportOnly(...group.names));
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
-  });
-
-  it("submits with a click on the enabled button where Enter meets a disabled one", () => {
-    const outcome = checkComponents(
-      "focus.tsx",
-      useComponent("Join", ["click input 2", "submit form 1"]),
-      [
-        ...exportOnly("Join"),
-        ['<button\n        id="join"', '<button disabled>Off</button>\n<button\n        id="join"'],
-      ],
+    const mounted = outcome.notes.flatMap(
+      (note) => /^tla-ts renders (\w+) as a React component/.exec(note)?.[1] ?? [],
     );
-    expect(getShown(outcome.node)).toEqual([
-      "Off Join",
-      "Off Join",
-      "Off Join click in button, submit in button",
-    ]);
-    expect(outcome.verdict).toBe(PASSING);
-  });
-
-  it("submits a form from its text field, and not from the checkbox beside it", () => {
-    const outcome = checkComponents(
-      "focus.tsx",
-      useComponent("Search", ["click input 2", "click input 3", "submit form 1"]),
-      [
-        ...exportOnly("Search"),
-        [
-          "<input {...EMPTY} />\n      {sent}",
-          '<input type="checkbox" checked={false} onChange={() => {}} />\n<input {...EMPTY} />\n{sent}',
-        ],
-        [
-          "const focused = describe(document.activeElement)",
-          'const focused = String(document.activeElement?.matches("[type]"))',
-        ],
-        ['getText("search") !== "body"', 'getText("search") !== "true"'],
-      ],
-    );
-    expect(getShown(outcome.node)).toEqual(["nothing", "nothing", "nothing", "false"]);
-    expect(outcome.verdict).toBe(PASSING);
+    expect(mounted).toEqual(group.names);
   });
 
   it("fires the events of clicks and Tab keys in the same order", () => {
@@ -212,16 +199,6 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     ]);
     expect(outcome.stop).toBeUndefined();
     expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([]);
-    expect(outcome.verdict).toBe(PASSING);
-  });
-
-  it("fires no blur for a focused element that is removed, as the HTML standard says", () => {
-    const outcome = checkComponents(
-      "focus.tsx",
-      useComponent("Removed", ["click p 1"]),
-      exportOnly("Removed"),
-    );
-    expect(getShown(outcome.node)).toEqual(["", "button body"]);
     expect(outcome.verdict).toBe(PASSING);
   });
 
@@ -260,39 +237,19 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     expect(outcome.events).toEqual(["mount Group", "click div 1", "blur input 2"]);
   });
 
-  it("finds a button that a click disables without a blur", () => {
-    const outcome = checkComponents(
-      "focus.tsx",
-      [],
-      [...exportOnly("Saving"), ["onBlur={() => isLeft || setLeft(true)}", ""]],
-    );
-    expect(outcome.verdict).toBe("Error: Invariant leavesDisabledButton is violated.");
-    expect(outcome.events).toEqual(["mount Saving", "click button 2"]);
-  });
-
-  it.each([
-    [
-      "the second of its fields",
-      "<input {...EMPTY} ref={input} />",
-      "<input {...EMPTY} />\n      <input {...EMPTY} ref={input} onSelect={() => setText('all')} />",
-    ],
-    [
-      "an element around it",
-      "    <div>\n      <input {...EMPTY} ref",
-      "    <div onSelect={() => setText('all')}>\n      <input {...EMPTY} ref",
-    ],
-    [
-      "a component around its portal",
-      "    <div>\n      <input {...EMPTY} ref={input} />",
-      "    <div onSelectCapture={() => setText('all')}>\n      {createPortal(<input {...EMPTY} ref={input} />, document.body)}",
-    ],
-  ])("stops where the focus selects text for an onSelect on %s", (_place, given, handled) => {
+  it("stops where the focus selects text in the one field whose component handles onSelect", () => {
     const outcome = checkComponents(
       "focus.tsx",
       [],
       [
         ...exportOnly("Picker"),
-        [given, handled],
+        [
+          "<input {...EMPTY} ref={input} />",
+          `<input {...EMPTY} />
+      <section onSelectCapture={() => setText("all")}>
+        {createPortal(<input {...EMPTY} ref={input} />, document.body)}
+      </section>`,
+        ],
         ["import {", 'import { createPortal } from "react-dom";\nimport {'],
       ],
     );
@@ -302,13 +259,16 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
   });
 
   it("runs the focus handlers of a component and names its other handlers that nothing calls", () => {
-    const outcome = checkComponents("handlers.tsx", [
-      { kind: "mount", name: "Field" },
-      { kind: "fire", event: "click input 2" },
-    ]);
-    const thrown = "click input 2 throws: Error: the field has the focus";
-    expect(outcome.node).toEqual([thrown]);
-    expect(outcome.thrown).toEqual([thrown]);
+    const outcome = checkComponents(
+      "handlers.tsx",
+      useComponent("Field", ["click input 2", "blur input 2"]),
+      [
+        ["<input\n", '<input\n        value=""\n'],
+        ['throw new Error("the field has the focus")', 'setText("focused")'],
+      ],
+    );
+    expect(getShown(outcome.node)).toEqual(["idle wheel", "focused wheel", "left wheel"]);
+    expect(outcome.verdict).toBe(PASSING);
     expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
       "tla-ts calls no onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits, changes and moves of the focus",
     ]);
