@@ -180,24 +180,30 @@ TLA.invariant(() => total < 3);`,
   });
 
   it.each([
-    ["without state", "export const add = (left: 0 | 1) => left + 1;"],
+    ["a module without state", "left === right", "export const add = (left: 0 | 1) => left + 1;"],
     [
-      "with state",
+      "a module with state",
+      "left === right",
       "let count: 0 | 1 = 0;\nexport const flip = () => { count = count === 0 ? 1 : 0; };",
     ],
-  ])("gets one line when its parameter takes no value, in a module %s", (_title, source) => {
-    const result = checkProgram(`export class Lock {
+    [
+      "a module whose state it reads",
+      "left === right && count === 0",
+      "let count: 0 | 1 = 0;\nexport const flip = () => { count = count === 0 ? 1 : 0; };",
+    ],
+  ])("gets one line when its parameter takes no value, in %s", (_title, result, source) => {
+    const checked = checkProgram(`export class Lock {
   code: string;
   constructor(code: string) {
     this.code = code;
     throw new Error("no lock");
   }
 }
-export const isSame = (left: Lock, right: Lock) => left === right;
+export const isSame = (left: Lock, right: Lock) => ${result};
 ${source}`);
-    expect(result.output.match(/tla-ts calls no isSame/g)).toHaveLength(1);
-    expect(result.output).toContain("tla-ts checks 1 of the 2 functions that model.ts exports");
-    expect(result.status).toBe(0);
+    expect(checked.output.match(/tla-ts calls no isSame/g)).toHaveLength(1);
+    expect(checked.output).toContain("tla-ts checks 1 of the 2 functions that model.ts exports");
+    expect(checked.status).toBe(0);
   });
 
   it.each([
