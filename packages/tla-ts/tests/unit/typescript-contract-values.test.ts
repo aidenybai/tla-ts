@@ -34,7 +34,7 @@ export const read = (id: string) => {
   if (!ids.has(id)) return;
   last = id;
 };
-TLA.contract(read, ({ args, exit }) => exit.ok && last !== args[0]);`,
+TLA.contract(read, ({ exit }) => exit.ok && last !== "zebra-7");`,
     ],
     [
       "an object that an export returns",
@@ -56,6 +56,16 @@ TLA.contract(read, ({ args, exit }) => exit.ok && exit.value === args[0].id);`,
       `const known = new Set(["zebra-7"]);
 export const read = (id: string) => (known.has(id) ? 0 : 1);
 TLA.contract(read, ({ exit }) => exit.ok && exit.value <= 1);`,
+    ],
+    [
+      "the contract is right and the call changes the module's state",
+      `const ids = new Set(["zebra-7"]);
+let last = "";
+export const read = (id: string) => {
+  if (ids.has(id)) last = id;
+  return 0;
+};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 0);`,
     ],
     [
       "no caller gets the object",
