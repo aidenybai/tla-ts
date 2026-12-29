@@ -13634,7 +13634,6 @@ const growTable = (table: StateTable) => {
 
 const SUMMARY_WORDS = 4;
 
-/** Stores the new states of a chunk, and writes what each expanded state found to summaries. */
 const mergeStates = (
   records: Int32Array,
   count: number,
@@ -13651,7 +13650,7 @@ const mergeStates = (
   let wrap = (mask << 1) | 1;
   let capacity = table.capacity;
   let target = keys.words;
-  let limit = (keys.data.length - RESERVED_BYTES) >> 2;
+  const limit = (keys.data.length - RESERVED_BYTES) >> 2;
   let size = keys.size >> 2;
   let page = keys.pages.length - 1;
   let startData = starts.data;
