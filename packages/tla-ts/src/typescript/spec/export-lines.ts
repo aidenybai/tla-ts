@@ -10,9 +10,16 @@ export interface ExportCounts {
 
 const MAX_LISTED = 10;
 
+const MAX_NAMED = 30;
+
 export const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
 
 export const BOTH_FORMAT = new Intl.ListFormat("en");
+
+export const formatFirst = (names: readonly string[], count: number) =>
+  BOTH_FORMAT.format(
+    names.length > count ? [...names.slice(0, count), `${names.length - count} more`] : names,
+  );
 
 export const SKIPPED_EXPORT = "tla-ts calls no ";
 
@@ -22,7 +29,10 @@ export const listNames = (
   names: readonly string[],
   printOne: (name: string) => string,
   printAll: (names: string) => string,
-) => (isLongList(names) ? [printAll(names.join(", "))] : names.map(printOne));
+) =>
+  isLongList(names)
+    ? [printAll(names.length > MAX_NAMED ? formatFirst(names, MAX_LISTED) : names.join(", "))]
+    : names.map(printOne);
 
 export const getPackageLines = (names: readonly string[]) =>
   listNames(

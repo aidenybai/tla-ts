@@ -7,7 +7,9 @@ const EFFECT_PROPERTY = /^(~effect\/Effect|__@EffectTypeId@\d+)$/;
 
 const LAYER_PROPERTY = /^(~effect\/Layer|__@LayerTypeId@\d+)$/;
 
-const DATA_PROPERTY = /^(_tag|message|~effect\/Context\/Service|__@TagTypeId@\d+)$/;
+const DATA_PROPERTY = /^(stack|~effect\/Context\/Service|__@TagTypeId@\d+)$/;
+
+const RESULT_TAG = /^(None|Some|Left|Right|Success|Failure)$/;
 
 export const isInProgram = (node: ts.Node) => !node.getSourceFile().isDeclarationFile;
 
@@ -44,10 +46,15 @@ export const createKindReader = (
     type.isUnion()
       ? type.types.some((member) => hasProperty(member, name))
       : checker.getPropertiesOfType(type).some((property) => name.test(property.name));
+  const isResult = (type: ts.Type) => {
+    const tag = checker.getPropertyOfType(type, "_tag");
+    const tagType = tag && checker.getTypeOfSymbol(tag);
+    return tagType?.isStringLiteral() === true && RESULT_TAG.test(tagType.value);
+  };
   const isEffect = (type: ts.Type): boolean =>
     type.isUnion()
       ? type.types.some(isEffect)
-      : hasProperty(type, EFFECT_PROPERTY) && !hasProperty(type, DATA_PROPERTY);
+      : hasProperty(type, EFFECT_PROPERTY) && !hasProperty(type, DATA_PROPERTY) && !isResult(type);
   const isLayer = (type: ts.Type) => hasProperty(type, LAYER_PROPERTY);
   const holdsFunction = (type: ts.Type) =>
     [type, ...(isTypeReference(type) ? checker.getTypeArguments(type) : [])]
