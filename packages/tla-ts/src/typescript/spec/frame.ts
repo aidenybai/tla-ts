@@ -369,6 +369,7 @@ interface ExportFacts {
   nameStarts: readonly number[];
   assumed: string[];
   isPartial: boolean;
+  unbuilt: readonly UnbuiltObject[];
   guarded: ReadonlyMap<Parameter, Guard>;
 }
 
@@ -731,6 +732,8 @@ const mapRungs = <Result>(
 const FIELD_MARK = "\u0001";
 
 const NAME_MARK = "\u0002";
+
+const UNBUILT_MARK = "\u0003";
 
 const BOUND_PREFIXES = [
   "argument",
@@ -2239,7 +2242,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return hasUnnumberedName || NUMBERED_BOUND_NAME.test(hidden) ? hideBoundWords(text) : hidden;
   };
   const assumed = RUNGS.map(() => new Set<string>());
-  const getAssumed = (index: number) => [...assumed[index]].filter((note) => note !== PARTIAL_NOTE);
+  const getAssumed = (index: number) =>
+    [...assumed[index]].filter((note) => note !== PARTIAL_NOTE && !note.startsWith(UNBUILT_MARK));
+  const unbuiltObjects: UnbuiltObject[] = [];
+  const unbuiltPositions = new Map<ts.Symbol | undefined, number>();
+  const getUnbuiltObjects = (index: number) => {
+    const positions = [...assumed[index]].flatMap((note) =>
+      note.startsWith(UNBUILT_MARK) ? note.slice(UNBUILT_MARK.length).split(",").map(Number) : [],
+    );
+    return [...new Set(positions)].map((position) => unbuiltObjects[position]);
+  };
   const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
       if (group & (1 << index)) assumed[index].add(note);
@@ -2955,7 +2967,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
   };
-  const unbuiltObjects = new Map<string, Map<ts.Symbol | undefined, UnbuiltObject>>();
   const getConstruction = (type: ts.Type, mask: number): Construction => {
     const symbol = getTarget(type);
     readConstructedCut(symbol);
@@ -3119,21 +3130,29 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ),
         ),
       ];
-      const note = `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`;
-      addAssumed(group, note);
-      const objects = unbuiltObjects.get(note) ?? new Map<ts.Symbol | undefined, UnbuiltObject>();
-      unbuiltObjects.set(note, objects);
-      for (const left of omissions) {
+      addAssumed(
+        group,
+        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`,
+      );
+      const unbuilt = omissions.flatMap((left) => {
         const call = getLabel(left.constructor);
+        const made = left.constructor.symbol;
         if (
-          !left.isIncomparable &&
-          left.mask & (1 << index) &&
-          !omitted.includes(call) &&
-          parts.every((part) => part.symbol !== left.constructor.symbol)
+          left.isIncomparable ||
+          (left.mask & (1 << index)) === 0 ||
+          omitted.includes(call) ||
+          parts.some((part) => part.symbol === made)
         ) {
-          objects.set(left.constructor.symbol, { call, type: symbol });
+          return [];
         }
-      }
+        const position = unbuiltPositions.get(made) ?? unbuiltObjects.length;
+        if (position === unbuiltObjects.length) {
+          unbuiltPositions.set(made, position);
+          unbuiltObjects.push({ call, type: symbol });
+        }
+        return [position];
+      });
+      if (unbuilt.length > 0) addAssumed(group, `${UNBUILT_MARK}${unbuilt.join(",")}`);
       if ((uncoveredMask & (1 << index)) === 0 && !isFilled(type, parts)) {
         addAssumed(group, PARTIAL_NOTE);
       }
@@ -5315,6 +5334,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ...new Set(getAssumed(index).map((note) => writeBoundNames(resolveFields(note)))),
       ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
       isPartial: assumed[index].has(PARTIAL_NOTE),
+      unbuilt: getUnbuiltObjects(index),
       guarded,
     });
   };
@@ -5553,6 +5573,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         nameStarts: facts.nameStarts,
         assumed: facts.assumed,
         isPartial: facts.isPartial,
+        unbuilt: facts.unbuilt,
         guarded: facts.guarded,
       };
     }
@@ -6474,16 +6495,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const unbuiltByFunction = called.flatMap((definition) => {
     const found =
       partlyCalled.has(definition) || untypedCalls.has(definition)
-        ? []
-        : (factsByExport.get(definition)?.assumed ?? []).flatMap((note) => [
-            ...(unbuiltObjects.get(note) ?? []),
-          ]);
-    return found.length === 0 ? [] : [found];
+        ? undefined
+        : factsByExport.get(definition)?.unbuilt;
+    return found === undefined || found.length === 0 ? [] : [found];
   });
   if (unbuiltByFunction.length > 0) {
-    notes.push(
-      getUnbuiltNote(unbuiltByFunction.length, [...new Map(unbuiltByFunction.flat()).values()]),
-    );
+    notes.push(getUnbuiltNote(unbuiltByFunction.length, [...new Set(unbuiltByFunction.flat())]));
   }
   for (const [name, levels] of cutLevels) {
     notes.push(

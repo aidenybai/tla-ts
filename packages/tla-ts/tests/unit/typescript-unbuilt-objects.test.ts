@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
 import { frameModel } from "../../src/typescript/spec/frame";
 
@@ -85,4 +88,35 @@ it.each([
       `${BOXES}export const relabel = (${parameter}, value: any): Box => ({ kind: String(value), open: () => "again" });\n`,
     ),
   ).toEqual([]);
+});
+
+it("counts no function that takes another type of the same name", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-unbuilt-"));
+  try {
+    for (const side of ["left", "right"]) {
+      writeFileSync(
+        join(directory, `${side}.ts`),
+        `export interface Box { readonly ${side}: number; open(): string }\n`,
+      );
+    }
+    const source = `import type { Box as LeftBox } from "./left.ts";
+import type { Box as RightBox } from "./right.ts";
+interface Both extends LeftBox, RightBox {}
+export const makeBoth = (): Both => ({ left: 1, right: 1, open: () => "both" });
+export const fromAny = (value: any): LeftBox => ({ left: value, open: () => "any" });
+export const readLeft = (box: LeftBox): number => box.left;
+export const readRight = (box: RightBox): number => box.right;
+`;
+    const path = join(directory, "both.ts");
+    writeFileSync(path, source);
+    const notes = frameModel(source, path).notes;
+    for (const name of ["readLeft", "readRight"]) {
+      expect(notes).toContainEqual(
+        expect.stringMatching(`^tla-ts calls ${name} with .*:= makeBoth\\(\\)$`),
+      );
+    }
+    expect(notes).toContainEqual(expect.stringMatching(/^tla-ts may miss what 1 function does /));
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
 });
