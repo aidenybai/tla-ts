@@ -51,6 +51,7 @@ interface JsTlaCompiled extends CompiledSpec {
   exportCounts: ExportCounts | undefined;
   exportTables: ReadonlyMap<string, number> | undefined;
   notes: readonly string[];
+  assuming: readonly string[];
 }
 
 interface ProgramSources {
@@ -59,6 +60,7 @@ interface ProgramSources {
   isLowerable?: boolean;
   isLoopNative?: boolean;
   isEnvironmentLearned?: boolean;
+  isTraced?: boolean;
 }
 
 export const compileJsTla = (
@@ -82,6 +84,8 @@ export const compileJsTla = (
       isLowerable: sources.isLowerable,
       isLoopNative: sources.isLoopNative,
       isEnvironmentLearned: sources.isEnvironmentLearned,
+      isClassKept: true,
+      isTraced: sources.isTraced,
     });
   const isScriptFile = model.isScript;
   const spec = isScriptFile
@@ -108,6 +112,9 @@ export const compileJsTla = (
         !model.isScript && model.isLowered && isLoweredStop(stopMessage)
           ? compileJsTla(options, runtime, { ...sources, isLowerable: false }, heldExports)
           : undefined,
+      model.isScript
+        ? undefined
+        : () => compileJsTla(options, runtime, { ...sources, isTraced: true }, heldExports),
     );
     return {
       name: compiled.name,
@@ -118,6 +125,7 @@ export const compileJsTla = (
       preparedModules: compiled.preparedModules,
       learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
+      orderView: compiled.orderView,
     };
   };
   return {
@@ -126,6 +134,7 @@ export const compileJsTla = (
     exportCounts: model.exportCounts,
     exportTables: isScriptFile ? undefined : model.exportTables,
     notes: model.notes,
+    assuming: model.assuming,
     regions: spec.regions.flatMap((region) => {
       const declaration = sourceFile.statements.find((statement) =>
         ts.isVariableStatement(statement)

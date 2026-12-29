@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,7 +18,7 @@ afterAll(() => {
 });
 
 export const copyFixtures = (directory: string) => {
-  const copy = mkdtempSync(join(tmpdir(), "tla-ts-typescript-"));
+  const copy = realpathSync(mkdtempSync(join(tmpdir(), "tla-ts-typescript-")));
   copies.push(copy);
   cpSync(join(FIXTURES, directory), copy, { recursive: true });
   return copy;
@@ -32,7 +32,11 @@ export const writeCallers = (directory: string, text: string) => {
 };
 
 export const runCli = (directory: string, args: string[]) =>
-  spawnSync(process.execPath, [DIST_CLI, ...args], { cwd: directory, encoding: "utf8" });
+  spawnSync(process.execPath, [DIST_CLI, ...args], {
+    cwd: directory,
+    encoding: "utf8",
+    maxBuffer: 1 << 26,
+  });
 
 export const getExit = (result: ReturnType<typeof runCli>) => [
   result.status,

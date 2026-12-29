@@ -3898,10 +3898,31 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
       });
 
-      it("stops at a format of the time now", async () => {
-        expect((await checkScript("new Intl.DateTimeFormat().format();")).message).toContain(
-          "tla-ts can't",
-        );
+      it.each([
+        ["reads", "now.length;", "tla-ts can't read a text of the time now"],
+        [
+          "compares",
+          "now === format.format();",
+          "tla-ts can't tell whether a text of the time now",
+        ],
+      ])("stops where a program %s a format of the time now", async (_verb, use, message) => {
+        const source = `const format = new Intl.DateTimeFormat(); const now = format.format(); ${use}`;
+        expect((await checkScript(source)).message).toContain(message);
+      });
+
+      it("runs a program that formats the time now to check a time zone, as Luxon does", async () => {
+        const source = `
+          const isZone = (timeZone: string) => {
+            try {
+              new Intl.DateTimeFormat("en-US", { timeZone }).format();
+              return true;
+            } catch {
+              return false;
+            }
+          };
+          if (!isZone("UTC") || isZone("nowhere")) throw new Error("wrong");
+        `;
+        expect((await checkScript(source)).message).toBeUndefined();
       });
     },
   );
@@ -4421,14 +4442,14 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         name: "the top level of an entry module and the frames Node runs it from",
         program: 'const result = new Error("m").stack;',
         expected:
-          "Error: m\n    at file:///tla-ts/stack.ts:1:16\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error: m\n    at file:///tla-ts/stack.ts:1:16\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "a named function's frame and an anonymous function's location",
         program:
           'function named() { return [1].map(() => new Error(""))[0]; }\nconst result = named().stack;',
         expected:
-          "Error\n    at file:///tla-ts/stack.ts:1:41\n    at Array.map (<anonymous>)\n    at named (file:///tla-ts/stack.ts:1:31)\n    at file:///tla-ts/stack.ts:2:16\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error\n    at file:///tla-ts/stack.ts:1:41\n    at Array.map (<anonymous>)\n    at named (file:///tla-ts/stack.ts:1:31)\n    at file:///tla-ts/stack.ts:2:16\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "a method's frame by its receiver's type and the key it's called by",
@@ -4442,21 +4463,21 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         program:
           "class Base { error: Error; constructor() { this.error = new Error(); } static make() { return new Derived(); } }\nclass Derived extends Base {}\nconst result = Base.make().error.stack;",
         expected:
-          "Error\n    at new Base (file:///tla-ts/stack.ts:1:57)\n    at new Derived (file:///tla-ts/stack.ts:2:1)\n    at Base.make (file:///tla-ts/stack.ts:1:95)\n    at file:///tla-ts/stack.ts:3:21\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error\n    at new Base (file:///tla-ts/stack.ts:1:57)\n    at new Derived (file:///tla-ts/stack.ts:2:1)\n    at Base.make (file:///tla-ts/stack.ts:1:95)\n    at file:///tla-ts/stack.ts:3:21\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "the frames a built-in shows and those it hides",
         program:
           "function cb(this: unknown) { return new Error(); }\nconst result = [cb].map((f) => f.call(new Map()))[0].stack;",
         expected:
-          "Error\n    at Map.cb (file:///tla-ts/stack.ts:1:37)\n    at file:///tla-ts/stack.ts:2:34\n    at Array.map (<anonymous>)\n    at file:///tla-ts/stack.ts:2:21\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error\n    at Map.cb (file:///tla-ts/stack.ts:1:37)\n    at file:///tla-ts/stack.ts:2:34\n    at Array.map (<anonymous>)\n    at file:///tla-ts/stack.ts:2:21\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "a generator's body above its next",
         program:
           'function* steps() { yield new Error("g"); }\nError.stackTraceLimit = 1;\nconst named = steps().next().value.stack;\nError.stackTraceLimit = 10;\nconst result = named + "|" + (function* () { yield new Error(); })().next().value.stack;',
         expected:
-          "Error: g\n    at steps (file:///tla-ts/stack.ts:1:27)|Error\n    at file:///tla-ts/stack.ts:5:52\n    at Generator.next (<anonymous>)\n    at file:///tla-ts/stack.ts:5:70\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error: g\n    at steps (file:///tla-ts/stack.ts:1:27)|Error\n    at file:///tla-ts/stack.ts:5:52\n    at Generator.next (<anonymous>)\n    at file:///tla-ts/stack.ts:5:70\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "the frame of a promise job's function",
@@ -4514,6 +4535,24 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           'let result = "";\nfunction inner() { return new Error("inner"); }\nasync function outer() { await null; result = inner().stack ?? ""; }\nouter().then(() => {});\nawait null;',
         expected:
           "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:27)\n    at outer (file:///tla-ts/stack.ts:3:47)",
+      },
+      {
+        name: "a reaction that a reaction adds",
+        program:
+          'let result = "";\nPromise.resolve().then(() => Promise.resolve().then(function inner() { result = new Error("inner").stack ?? ""; })).then(() => {});\nawait null;\nawait null;',
+        expected: "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:81)",
+      },
+      {
+        name: "a reaction whose promise resolves another",
+        program:
+          'let result = "";\nnew Promise((resolve) => { Promise.resolve().then(() => { result = new Error("made").stack ?? ""; }).then(resolve); }).then(() => {});\nawait null;',
+        expected: "Error: made\n    at file:///tla-ts/stack.ts:2:68",
+      },
+      {
+        name: "a reaction whose promise two others wait for",
+        program:
+          'let result = "";\nconst made = Promise.resolve().then(() => { result = new Error("two").stack ?? ""; });\n(async () => { await made; })();\nmade.then(() => {});\nawait null;',
+        expected: "Error: two\n    at file:///tla-ts/stack.ts:2:54",
       },
       {
         name: "the top level of a module that an await resumed",
@@ -4593,6 +4632,21 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           "Error\n    at job (file:///tla-ts/stack.ts:2:51)\n    at async file:///tla-ts/stack.ts:2:1",
           "Error\n    at job (file:///tla-ts/stack.ts:2:51)",
         ],
+        [
+          "let e: Error | undefined;\nawait Promise.all([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:55\n    at async Promise.all (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:55",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.allSettled([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:62\n    at async Promise.allSettled (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:62",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.any([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:55\n    at async Promise.any (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:55",
+        ],
       ];
       for (const [program, node, wrong] of programs) {
         for (const expected of [node, wrong]) {
@@ -4633,6 +4687,28 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       for (const [source, stop] of stops) {
         expect((await checkModule(source)).message).toContain(stop);
       }
+    });
+
+    it("stops at a stack captured again on an error whose message Node writes", async () => {
+      const caught =
+        'let error: unknown;\ntry { decodeURIComponent("%"); } catch (thrown) { error = thrown; }\nconst holder: { stack?: string; message?: string } = Object(error);\n';
+      const child = "const heir: { stack?: string } = Object.create(holder);\n";
+      const reads = [
+        `${caught}Error.captureStackTrace(holder);\nholder.stack;`,
+        `${caught}${child}Error.captureStackTrace(heir);\nheir.stack;`,
+      ];
+      for (const source of reads) {
+        expect((await checkModule(source)).message).toContain(
+          "tla-ts can't read the message that Node writes for an error it throws",
+        );
+      }
+    });
+
+    it("reads a stack captured again after the program gives the error a message", async () => {
+      const getProgram = (expected: string) =>
+        `let error: unknown;\ntry { decodeURIComponent("%"); } catch (thrown) { error = thrown; }\nconst holder: { stack?: string; message?: string } = Object(error);\nholder.message = "mine";\nError.captureStackTrace(holder);\nconst result = holder.stack?.split("\\n")[0] ?? "";\nif (result !== "${expected}") throw new Error(result);`;
+      expect((await checkModule(getProgram("URIError: mine"))).message).toBeUndefined();
+      expect((await checkModule(getProgram("URIError"))).message).toContain(THREW);
     });
   });
 

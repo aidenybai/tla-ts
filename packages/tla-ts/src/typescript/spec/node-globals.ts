@@ -44,3 +44,6 @@ export const BLOB_DEFINITION = {
       filled == HiddenSet(get.s, target, SV("stream"), Val(stream))
   IN Ok(HiddenSet(filled, O(filled, prototype).slots.handler, SV("get"), Val(get)), Val(host))`,
 };
+
+export const URL_BUILTINS = String.raw`  IF ${getStreamCall("unclonable")} THEN HostMethod(s, N("unclonable"), 1, TRUE, N("process.nextTick"), "nextTick", N("unclonable")) ELSE
+  IF id = <<"Module", "nextTick">> /\ O(s, f).slots.data = N("unclonable") THEN ResultThen(Undefined, PrivateFieldAdd(s, OrdinaryGetOwnProperty(O(s, Arg(args, 3)), SV("0")).value, UnclonableName, Undefined)) ELSE`;

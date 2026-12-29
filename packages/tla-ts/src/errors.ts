@@ -170,6 +170,13 @@ export class TlaStoppedAttemptError extends TlaError {
   }
 }
 
+export class TlaLeftExpansionError extends TlaError {
+  constructor() {
+    super("");
+    this.name = "TlaLeftExpansionError";
+  }
+}
+
 export class TlaOutOfMemoryError extends TlaError {
   // OutOfMemoryError#getMessage, which TLC prints for a failed initial predicate and as a FingerprintException's reason.
   constructor(
@@ -564,6 +571,14 @@ export class TlaMissingBackendError extends TlaError {
   }
 }
 
+/** Raised for a recorded trace that can't be read, or that names what the spec doesn't have. */
+export class TlaTraceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaTraceError";
+  }
+}
+
 export class TlaUnsupportedError extends TlaError {
   constructor(message: string, cause?: unknown) {
     super(message, cause);
@@ -637,6 +652,13 @@ export class TlaTakenNameError extends TlaTypeScriptError {
     super(`tla-ts can't name ${taken} in TLA+, which ${reason}`);
     this.name = "TlaTypeScriptError";
     this.taken = taken;
+  }
+}
+
+export class TlaExportedLawError extends TlaTypeScriptError {
+  constructor(name: string, node: ts.Node) {
+    super(`tla-ts can't translate the law ${name}`, node);
+    this.name = "TlaTypeScriptError";
   }
 }
 

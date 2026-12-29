@@ -2351,6 +2351,33 @@ ${Array.from(
     });
   });
 
+  it.each([
+    [
+      "is empty",
+      "  interface AbortSignal {}\n",
+      "tla-ts calls no isMissing: its parameter signal takes values it can't list: AbortSignal isn't finite",
+    ],
+    [
+      "has no static any",
+      "  interface AbortSignal {\n    readonly aborted: boolean;\n    throwIfAborted(): void;\n  }\n  var AbortSignal: { new (): AbortSignal; abort(reason?: any): AbortSignal };\n",
+      "tla-ts calls isMissing with methods as tables of no argument\n",
+    ],
+  ])("treats an AbortSignal type that %s as any other interface", (_name, declared, note) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "globals.d.ts"), `export {};\ndeclare global {\n${declared}}\n`);
+    writeFileSync(
+      join(directory, "model.ts"),
+      `import type {} from "./globals.d.ts";
+export const isMissing = (signal: AbortSignal) => signal === undefined;
+export const isOff = (value: boolean) => !value;
+`,
+    );
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.stdout).toContain(note);
+    expect(result.stdout).toContain("No error has been found");
+    expect(result.status).toBe(0);
+  });
+
   it("builds an argument's options without an AbortSignal and still calls an AbortSignal parameter with both", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -2837,6 +2864,76 @@ export const measure = (box: Box) => {
           ? "tla-ts checks 1 of the 1 functions that lib.js exports: the lines above say which 1 it calls only on the program's own literal calls\n"
           : "shout throws: TypeError: text.toUpperCase is not a function",
       );
+    });
+
+    const CONDITION = '"the program makes this call only behind a condition: test/shout.js:3"\n';
+
+    it.each([
+      "if (isReady) shout(5);",
+      "isReady ? shout(5) : undefined;",
+      "isReady && shout(5);",
+      "while (isReady) shout(5);",
+      "for (const _entry of []) shout(5);",
+      "switch (isReady) { case true: shout(5); }",
+      "try { run(); } catch { shout(5); }",
+      "if (!isReady) return; shout(5);",
+      "isReady?.run(shout(5));",
+      "const read = (text = shout(5)) => text; read(1);",
+    ])("says that the program makes a call only behind a condition, in %s", (statement) => {
+      const directory = writePackage({
+        "test/shout.js": `import { shout } from "../lib.js";\nexport const run = (isReady) => {\n  ${statement}\n};\n`,
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`at |-> "lib.js:1"]\n${CONDITION}`);
+    });
+
+    it.each([
+      "shout(5);",
+      "if (shout(5)) run();",
+      "[1].map(() => shout(5));",
+      "const read = () => { return 1; }; shout(5);",
+      "while (true) shout(5);",
+      "for (;;) shout(5);",
+      "class Reader { text = shout(5); }",
+      "if (isReady) shout(5); shout(5);",
+      "shout(5); if (isReady) shout(5);",
+    ])("doesn't say so for the call in %s", (statement) => {
+      const directory = writePackage({
+        "test/shout.js": `import { shout } from "../lib.js";\nexport const run = () => {\n  ${statement}\n};\n`,
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).not.toContain("behind a condition");
+    });
+
+    it.each([
+      ["if (isReady) shout(5);", "shout(5);", false],
+      ["shout(5);", "if (isReady) shout(5);", false],
+      ["if (isReady) shout(5);", "if (isReady) shout(5);", true],
+    ])("compares equal calls in two files, %s and %s", (first, second, isNoted) => {
+      const getFile = (statement: string) =>
+        `import { shout } from "../lib.js";\nexport const run = (isReady) => {\n  ${statement}\n};\n`;
+      const directory = writePackage({
+        "test/first.js": getFile(first),
+        "test/second.js": getFile(second),
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout.includes("behind a condition")).toBe(isNoted);
+      expect(
+        result.stdout.includes('only behind a condition: test/first.js:3, test/second.js:3"\n'),
+      ).toBe(isNoted);
+    });
+
+    it("says so only for the call that it names", () => {
+      const directory = writePackage({
+        "test/shout.js":
+          'import { shout } from "../lib.js";\nif (process.argv.length > 9) {\n  shout("a", 1);\n}\nshout(5);\n',
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).not.toContain("behind a condition");
     });
 
     it("resolves a call through the declaration file beside the export", () => {
@@ -3829,6 +3926,22 @@ console.log(JSON.stringify(holds));`,
       expect(getExit(runCli(directory, ["src"]))).toEqual([
         255,
         `TlaTypeScriptError: ${message}\n`,
+      ]);
+    });
+
+    it.each([
+      ["export const limit = 3;\n", "it exports no function"],
+      [
+        'export const set = async (value: 1 | "1") => value;\n',
+        "it can call none of the functions\ntla-ts calls no main.set: its parameter value is a union of string and number, whose values TLC can't compare",
+      ],
+    ])("stops at a directory that holds %j", (source, reason) => {
+      const directory = copyFixtures("service");
+      mkdirSync(join(directory, "bare"));
+      writeFileSync(join(directory, "bare/main.ts"), source);
+      expect(getExit(runCli(directory, ["bare"]))).toEqual([
+        255,
+        `TlaTypeScriptError: tla-ts can't check bare: ${reason}\n`,
       ]);
     });
   });
