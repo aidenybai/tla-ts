@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { frameModel } from "../../src/typescript/spec/frame";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 interface ChangedProgram {
@@ -261,5 +262,151 @@ describe("repeats a check only where a state can change what it does", () => {
     const result = runCli(directory, ["model.ts"]);
     expect(result.stdout).toContain("check throws: TypeError: Cannot mix BigInt and other types");
     expect(result.status).toBe(10);
+  });
+});
+
+const GROW = `let count = 0;
+export const grow = () => {
+  if (count < 2) count += 1;
+};
+`;
+const FAULT = "(undefined as unknown as { size: number }).size";
+const LISTED = `const memo = { size: 0 };
+const list = [memo];
+`;
+const LISTED_CHECK = `export const check = (size: 0 | 1) => ([...list][0].size === 2 ? ${FAULT} : size);
+`;
+
+const REACHED_PROGRAMS = [
+  [
+    "a getter",
+    `${GROW}const box = { get now() { return count; } };
+export const check = (size: 0 | 1) => (box.now === 2 ? ${FAULT} : size);
+`,
+  ],
+  [
+    "a function in an array",
+    `${GROW}const held = [() => count];
+export const check = (size: 0 | 1) => (held[0]() === 2 ? ${FAULT} : size);
+`,
+  ],
+  [
+    "an exported function in an array",
+    `${GROW}export const read = (size: 0 | 1) => count * size;
+const held = [read];
+export const check = (size: 0 | 1) => (held[0](1) === 2 ? ${FAULT} : size);
+`,
+  ],
+  [
+    "eval",
+    `${GROW}export const check = (size: 0 | 1) => (eval("cou" + "nt") === 2 ? ${FAULT} : size);
+`,
+  ],
+  [
+    "a step that also writes elsewhere",
+    `${LISTED}let count = 0;
+export const grow = () => {
+  if (count < 2) count += 1;
+  for (const item of list) item.size = count;
+};
+${LISTED_CHECK}`,
+  ],
+  [
+    "another check that writes in a later state",
+    `${GROW}${LISTED}export const touch = (size: 0 | 1) => {
+  if (count === 2) for (const item of list) item.size = 2;
+  return size;
+};
+${LISTED_CHECK}`,
+  ],
+  [
+    "an async function that writes in a later state",
+    `${GROW}${LISTED}export const touch = async () => {
+  if (count === 2) for (const item of list) item.size = 2;
+};
+${LISTED_CHECK}`,
+  ],
+  [
+    "a check that writes and then throws in the start state",
+    `${GROW}${LISTED}/** @throws {RangeError} */
+export const touch = (size: 0 | 1) => {
+  for (const item of list) if (item.size < 2) item.size += 1;
+  throw new RangeError("full");
+};
+${LISTED_CHECK}`,
+  ],
+  [
+    "a method that writes",
+    `${GROW}${LISTED}export class Box {
+  mark() {
+    for (const item of list) item.size = 2;
+  }
+}
+${LISTED_CHECK}`,
+  ],
+  [
+    "an object in the variable",
+    `${LISTED}const odd = { valueOf: () => { for (const item of list) item.size = 2; return 1; } };
+let count = 0;
+export const grow = () => {
+  if (count === 0) count = odd as unknown as number;
+};
+export const sum = (size: 0 | 1) => count + size;
+${LISTED_CHECK}`,
+  ],
+];
+
+const getUnreached = (program: string) => {
+  const framed = frameModel(program, "/model.ts");
+  return framed.kind === "framed" ? [...framed.unreached] : [];
+};
+
+describe("calls a check in the start state alone where no step can reach what it reads", () => {
+  it.each([
+    ["one variable", GROW, ["check"]],
+    ["a function declaration", GROW.replace("const grow = () =>", "function grow()"), ["check"]],
+    ["a variable in an invariant", `${GROW}export const isSmall = () => count < 3;\n`, ["check"]],
+    ["an exported variable", GROW.replace("let", "export let"), []],
+    ["a variable in another function", `${GROW}const read = () => count;\n`, []],
+    ["a step that another function names", `${GROW}const steps = [grow];\n`, []],
+    [
+      "a step that calls a method",
+      `${GROW}export const log = () => {\n  count = [1].length;\n};\n`,
+      [],
+    ],
+    ["this", `${GROW}export const top = function (this: unknown) {\n  return this;\n};\n`, []],
+    ["globalThis", `${GROW}void globalThis;\n`, []],
+    ["an import of another file", `import "./other.ts";\n${GROW}`, []],
+  ])("finds what no step can reach beside %s", (_name, steps, unreached) => {
+    const check = "export const check = (size: 0 | 1) => [size, 1].join();\n";
+    expect(getUnreached(`${steps}${check}`)).toEqual(unreached);
+  });
+
+  it.each(REACHED_PROGRAMS)("reports a later throw that comes through %s", (_name, program) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "model.ts"), program);
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+    expect(result.status).toBe(14);
+  });
+
+  it.each([
+    ["exported constants", GROW],
+    [
+      "function declarations",
+      "let count = 0;\nexport function grow() {\n  if (count < 2) count += 1;\n}\n",
+    ],
+  ])("doesn't repeat a check beside steps in %s", (_name, steps) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.ts"),
+      `${steps}export const check = (first: 0 | 1, second: 0 | 1) => [first, second].toSorted().join();\n`,
+    );
+    const result = runCli(directory, ["-coverage", "1", "model.ts"]);
+    expect(result.stdout).toContain("<grow ");
+    const calls = /^<check [^\n]*\n(?: [^\n]*\n)*? {2}\|line [^:\n]*: (\d+)\n/m.exec(result.stdout);
+    expect(calls?.[1] ?? "0").toBe("0");
+    expect(result.stdout).toContain("3 distinct states found");
+    expect(result.status).toBe(0);
   });
 });

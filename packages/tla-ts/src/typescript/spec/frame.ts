@@ -32,7 +32,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
-import { isFixedCall } from "./fixed-calls";
+import { findClosedFunctions, isFixedCall } from "./fixed-calls";
 import { hasIdentifier, type Lookup, readStepGuards, type StepGuard } from "./guards";
 import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
@@ -5849,7 +5849,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const repeated = new Set<string>();
-  const unreached = new Set<string>();
+  const fixed = new Set<string>();
   const getHeldText = (collection: TestedCollection) =>
     collection.kind === "object"
       ? `the object in ${collection.expression.getText()}`
@@ -6003,6 +6003,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         checker,
         getSymbol,
       );
+    if (isFixed) fixed.add(name);
     if (!isRendered && !isInvariant && !isFixed) repeated.add(name);
     list(isInvariant ? "INVARIANTS" : "ASSUME", name);
   };
@@ -6596,6 +6597,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : [[name, found && `${getShownName(found)} ${growths.get(found.node)}`] as const];
     }),
   );
+  const closed =
+    !isService &&
+    instances.length === 0 &&
+    components.size === 0 &&
+    hooks.size === 0 &&
+    steps.length > 0 &&
+    program.sourceFiles.length === 1
+      ? findClosedFunctions(sourceFile, checker, getSymbol)
+      : undefined;
+  const isUnreached =
+    closed !== undefined &&
+    steps.every((definition) => closed.has(definition.declaration)) &&
+    called.every(
+      (definition) =>
+        !callSites.has(definition.name) &&
+        (closed.has(definition.declaration) ||
+          repeated.has(definition.name) ||
+          fixed.has(definition.name)),
+    );
   return {
     kind: "framed" as const,
     isScript: called.length === 0,
@@ -6676,7 +6696,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     shownInstances,
     unsettled,
     repeated,
-    unreached,
+    unreached: new Set(
+      isUnreached
+        ? called.flatMap((definition) =>
+            repeated.has(definition.name) && !closed.has(definition.declaration)
+              ? [definition.name]
+              : [],
+          )
+        : [],
+    ),
     awaited: new Set(
       called.flatMap((definition) =>
         isAwaited(definition.node)
