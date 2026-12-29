@@ -231,7 +231,7 @@ export const Menu`,
       [
         "const found = ",
         `const names = ${JSON.stringify(names)}.map(([tag]) => Object.prototype.toString.call(document.createElement(tag)));
-        if (names.join() !== ${JSON.stringify(names.map(([, name]) => `[object ${name}]`).join())}) throw new Error(names.join());
+        if (names.join() !== ${JSON.stringify(names.map((pair) => `[object ${pair[1]}]`).join())}) throw new Error(names.join());
         const found = `,
       ],
     ]);
