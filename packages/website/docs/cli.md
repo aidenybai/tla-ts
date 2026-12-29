@@ -83,7 +83,7 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 
 ### Check a trace from real code
 
-`--trace <file>` checks whether the spec allows a sequence of states that real code recorded. TLA-ts follows the trace instead of searching every state. It works for a `.tla.ts` model and for a `.tla` spec:
+`--trace <file>` checks whether the spec allows a sequence of states that real code recorded. TLA-ts follows the trace instead of searching every state. It works for a `.tla.ts` model, a `.tla` spec, a service directory and a module with contracts:
 
 ```shell
 npx tla lock.tla.ts --trace trace.ndjson
@@ -113,7 +113,42 @@ holder = 'b'
 
 A state that violates an invariant exits with 12, as in a search. A trace file that TLA-ts can't read, or that names an unknown variable or action, exits with 255.
 
-`--trace` takes one spec. It doesn't combine with `-simulate`, `-generate`, `-dfid` or `-dump`, and it doesn't check contracts or a service directory.
+`--trace` takes one spec. It doesn't combine with `-simulate`, `-generate`, `-dfid` or `-dump`.
+
+#### Trace a service
+
+For [a directory checked as a service](/docs/separate-models#check-a-directory-as-a-service), a step can hold the variables that the check prints: `running`, `returned`, `openRequests` and those of each file, such as `store.stock`. Record one step when a call starts and one when a request finishes:
+
+```json
+{ "store.stock": 1, "running": [] }
+{ "action": "shop_buy", "state": { "running": ["shop.buy()"] } }
+{ "action": "CompleteRequest", "state": { "openRequests": ["sell"] } }
+{ "store.stock": 0, "returned": ["shop.buy() returns TRUE"] }
+```
+
+If your trace runs more than 2 calls of a function at once, raise the limit with `-calls`. A trace check doesn't compare the results with a one-at-a-time order of the calls.
+
+#### Trace a module with contracts
+
+For a `.tla.ts` file that states contracts with `TLA.contract`, each step after the first is a call. TLA-ts evaluates the contract of the call on the recorded values, and it needs no prover:
+
+```json
+{ "count": 0 }
+{ "action": "increment", "args": [4], "state": { "count": 4 } }
+{ "action": "reset", "state": { "count": 0 } }
+```
+
+These are the keys of a call:
+
+- **`action`**: the name of the function or of its contract.
+- **`args`**: a list of the arguments, with `null` for a function. Leave it out if the function takes none.
+- **`returns`** or **`throws`**: the result, or the name of the error's class. TLA-ts asks for one if the function returns a value and the contract reads how the call ended. If you leave both out for a function that returns nothing, the call returned.
+- **`calls`**: how the call used the function it was given, as a list of `{ "args": [4], "returns": 7 }`.
+- **`state`**: every variable of the module after the call.
+
+Where the module declares a `bigint`, write a string that ends in `n`, such as `"5n"`.
+
+A call that its contract doesn't allow exits with 15, and so does a first state that `Init` doesn't allow. A state that breaks an exported invariant exits with 12. You can leave out a field of `State` that no code holds. TLA-ts then says that it doesn't check that field.
 
 ## Options for `tla tlapm`
 
