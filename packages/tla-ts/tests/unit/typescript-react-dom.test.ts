@@ -30,6 +30,31 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("lists the fields that Chrome lists for a selector", () => {
+    const outcome = checkComponents("fields.tsx", [
+      { kind: "mount", name: "Fields" },
+      { kind: "fire", event: "click button 7" },
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each(["input, section", "form input", "input:checked", "[style]", '[type="RADIO"]'])(
+    "stops at querySelectorAll(%j) instead of an empty list",
+    (selector) => {
+      const outcome = checkComponents(
+        "fields.tsx",
+        [{ kind: "mount", name: "Fields" }],
+        [['querySelectorAll("section")', `querySelectorAll(${JSON.stringify(selector)})`]],
+      );
+      expect(outcome.stop).toBe(
+        "tla-ts can't run the browser's ParentNode.querySelectorAll, which its DOM model leaves out",
+      );
+    },
+  );
+
   it("rejects a handler that expects another element for a selector", () => {
     const outcome = checkComponents("menu.tsx", MENU, [
       [
@@ -150,6 +175,98 @@ export const Menu`,
     ]);
     expect(outcome.stop).toBe(
       "tla-ts can't run the browser's EventTarget.dispatchEvent, which its DOM model leaves out",
+    );
+  });
+
+  const OBJECTS: ComponentStep[] = [
+    { kind: "mount", name: "Objects" },
+    ...["element", "text", "document", "window", "global", "event", "created", "style"].map(
+      (_subject, index): ComponentStep => ({ kind: "fire", event: `click button ${index + 1}` }),
+    ),
+  ];
+
+  it.each(["on", "off", "differential"])(
+    "reads the members of Object.prototype from the browser's objects as Chrome does, with the step engine %s",
+    (stepEngine) => {
+      const outcome = checkComponents("objects.tsx", OBJECTS, [], "production", stepEngine);
+      expect(outcome.node).toEqual([]);
+      expect(outcome.difference).toBeUndefined();
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.thrown).toEqual([]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
+  it.each([
+    ["element", "Symbol.toStringTag"],
+    ["text", "Symbol.toStringTag"],
+    ["document", "Symbol.toStringTag"],
+    ["window", "window.toString"],
+    ["global", "window.toString"],
+    ["created", "Symbol.toStringTag"],
+  ])("stops where a program turns the browser's %s into a string, at %s", (name, member) => {
+    const outcome = checkComponents("objects.tsx", OBJECTS, [
+      [
+        "const found = ",
+        `if (name === "${name}") String(getSubject(event));\n        const found = `,
+      ],
+    ]);
+    expect(outcome.stop).toBe(
+      `tla-ts can't run the browser's ${member}, which its DOM model leaves out`,
+    );
+  });
+
+  it("stops at a member that only some elements have", () => {
+    const outcome = checkComponents("objects.tsx", OBJECTS, [['"noSuchMember" in', '"href" in']]);
+    expect(outcome.stop).toMatch(
+      /^tla-ts can't run the browser's \w+\.href, which its DOM model leaves out$/,
+    );
+  });
+
+  const MEMBERS: ComponentStep[] = [
+    { kind: "mount", name: "Members" },
+    { kind: "fire", event: "click button 1" },
+  ];
+
+  it.each(["on", "off", "differential"])(
+    "reads a style object and a mouse click as Chrome does, with the step engine %s",
+    (stepEngine) => {
+      const outcome = checkComponents("members.tsx", MEMBERS, [], "production", stepEngine);
+      expect(outcome.node).toEqual([]);
+      expect(outcome.difference).toBeUndefined();
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.thrown).toEqual([]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
+  it.each([
+    ["event.currentTarget.style.cssText", "CSSStyleDeclarationBase.cssText"],
+    ["event.currentTarget.style.length", "CSSStyleDeclarationBase.length"],
+    [
+      '(event.currentTarget.style.margin = "1px") + event.currentTarget.style.marginTop',
+      "CSSStyleProperties.marginTop",
+    ],
+    [
+      'Object.assign(event.currentTarget.style, { color: "#fff" }).color',
+      "CSSStyleProperties.color",
+    ],
+    ['Object.assign(event.currentTarget.style, { width: "0" }).width', "CSSStyleProperties.width"],
+    ['Object.assign(event.currentTarget.style, { flex: "none" }).flex', "CSSStyleProperties.flex"],
+    [
+      'event.currentTarget.style.setProperty("color", "red", "important")',
+      "CSSStyleDeclarationBase.setProperty",
+    ],
+    ['typeof event.clientX === "number"', "MouseEvent.clientX"],
+    ["event.pageY === 0", "MouseEvent.pageY"],
+    ["event.nativeEvent.offsetX", "MouseEvent.offsetX"],
+    ["event.nativeEvent.stopImmediatePropagation()", "Event.stopImmediatePropagation"],
+  ])("stops at %s, which the DOM model leaves out", (expression, member) => {
+    const outcome = checkComponents("members.tsx", MEMBERS, [
+      ["const style = ", `void (${expression});\n      const style = `],
+    ]);
+    expect(outcome.stop).toBe(
+      `tla-ts can't run the browser's ${member}, which its DOM model leaves out`,
     );
   });
 });

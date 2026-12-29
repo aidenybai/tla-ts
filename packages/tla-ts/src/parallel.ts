@@ -25,7 +25,7 @@ import {
   writeStateFingerprint,
   type SharedFingerprintBuffers,
 } from "./fingerprints";
-import { createLearner } from "./learning";
+import { compileTraced, createLearner } from "./learning";
 import {
   type CliSettings,
   createCheckEnvironment,
@@ -196,6 +196,12 @@ export const checkWithClock = async (
   const transfer = (options.workers ?? 1) < 2 ? undefined : await import("./transfer");
   const checkAttempt = (attemptOptions: CheckOptions & CliSettings, hostKeys: readonly Value[]) => {
     const config = getModelConfig(attemptOptions);
+    const trace = attemptOptions.trace;
+    if (trace !== undefined) {
+      return import("./trace-validation").then((validation) =>
+        validation.validateTrace({ ...attemptOptions, config, ...createAttempt(hostKeys) }, trace),
+      );
+    }
     const fallBack = (createdString?: string) => {
       if (createdString !== undefined) {
         attemptOptions.onProgress?.({ kind: "sequential-fallback", string: createdString });
@@ -311,7 +317,7 @@ export const checkWithClock = async (
       ? (await import("./successor-workers")).successorWorkerLauncher
       : options.successorWorkers;
   const result = await checkLearning({
-    ...options,
+    ...(options.trace === undefined ? options : compileTraced(options)),
     natives,
     successorWorkers,
     onLawMet: (name) => {
@@ -320,7 +326,9 @@ export const checkWithClock = async (
     },
   });
   const accepted =
-    result.status === "success" && options.preparedModules !== undefined
+    options.trace === undefined &&
+    result.status === "success" &&
+    options.preparedModules !== undefined
       ? getAcceptedCompiledSpec(options.preparedModules)
       : undefined;
   if (accepted?.checked === undefined || accepted.source !== options.source) return result;

@@ -600,10 +600,14 @@ const createJsTlaProgramOperators = (
       name: "RunProgram",
       arity: 1,
       evaluate: (args, context) => {
-        const result = callReplaced("RunProgram", args, context);
-        if (context !== undefined)
-          reportLeftTask(context.environment.runtime, MODULE_LOAD, undefined);
-        return result;
+        const runtime = context?.environment.runtime;
+        try {
+          const result = callReplaced("RunProgram", args, context);
+          if (runtime !== undefined) reportLeftTask(runtime, MODULE_LOAD, undefined);
+          return result;
+        } finally {
+          if (runtime !== undefined) runtime.leftTask = undefined;
+        }
       },
       evaluateUnary: undefined,
       evaluateBinary: undefined,
@@ -2898,9 +2902,12 @@ const createEsRuntimeOperators = (
       evaluate: (args, context) => {
         const runtime = context?.environment.runtime;
         const name = getUnitsText(getField(getValue(args[1]), FIELDS.value));
-        if (runtime !== undefined && name !== undefined && !runtime.metLaws.has(name)) {
-          runtime.metLaws.add(name);
-          runtime.onLawMet?.(name);
+        if (runtime !== undefined && name !== undefined) {
+          runtime.reportedEvents.add(`law ${name}`);
+          if (!runtime.metLaws.has(name)) {
+            runtime.metLaws.add(name);
+            runtime.onLawMet?.(name);
+          }
         }
         return callReplaced("MetCall", args, context);
       },

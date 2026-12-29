@@ -77,6 +77,7 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
+  thrownPrefixes?: ReadonlyMap<string, string>;
   isStateless?: boolean;
   callNames?: ReadonlyMap<string, string>;
   literalCalls?: LiteralCalls;
@@ -457,7 +458,8 @@ NodeErrorSource(s, v, where) ==
   LET o == O(s, v) IN
   IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace THEN Empty ELSE
-  LET keeps == IF "stack" \notin DOMAIN o.slots /\ o.slots.trace.limit >= 1 THEN "yes" ELSE NodeKeepsPlace(s, v) IN
+  LET shown == IF "stack" \in DOMAIN o.slots \/ "header" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN "yes" ELSE IF "shown" \in DOMAIN o.slots.trace THEN o.slots.trace.shown ELSE "no"
+      keeps == IF shown = "no" THEN "yes" ELSE IF shown = "maybe" /\ NodeKeepsPlace(s, v) = "no" THEN "unknown" ELSE NodeKeepsPlace(s, v) IN
   IF keeps # "yes" THEN (IF keeps = "no" THEN NodeRethrowPlace(s, where, NodeRejectionPlace) ELSE Empty) ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
   IF w.count # 1 \/ w.positions[1] = <<>> \/ PositionFile(w.positions[1]) \notin DOMAIN FileLines THEN Empty ELSE
@@ -684,6 +686,7 @@ interface EntryOptions {
   isBounded?: boolean;
   isEnvironmentLearned?: boolean;
   isClassKept?: boolean;
+  isTraced?: boolean;
 }
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
@@ -692,6 +695,7 @@ const isEntryCacheAllowed = (options: EntryOptions) =>
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
   options.limitedInstances === undefined &&
+  options.isTraced !== true &&
   (options.heldExports === undefined || options.heldExports.size === 0);
 
 const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>
@@ -1035,6 +1039,7 @@ const tryLoadCachedEntry = async (
     frame: image.frame,
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
+    thrownPrefixes: new Map(image.thrownPrefixes),
     isStateless: image.isStateless,
     callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
     literalCalls: new Map(image.literalCalls),
@@ -1197,6 +1202,7 @@ const compileJsTlaEntry = async (
         frame: model.frame,
         exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
         shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
+        thrownPrefixes: [...model.thrownPrefixes],
         isStateless: model.isStateless,
         callNames: [...model.callNames],
         literalCalls: [...model.literalCalls],
@@ -1222,6 +1228,7 @@ const compileJsTlaEntry = async (
     frame: model.isScript ? undefined : model.frame,
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
+    thrownPrefixes: model.isScript ? undefined : model.thrownPrefixes,
     isStateless: !model.isScript && model.isStateless,
     callNames: model.isScript ? undefined : model.callNames,
     literalCalls: model.isScript ? undefined : model.literalCalls,
@@ -1496,6 +1503,7 @@ export const compileServiceDirectory = async (
     assuming: model.assuming,
     exportTables: model.exportTables,
     shownNames: model.shownNames,
+    thrownPrefixes: model.thrownPrefixes,
     isStateless: model.isStateless,
     callNames: model.callNames,
     literalCalls: model.literalCalls,

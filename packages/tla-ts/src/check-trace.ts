@@ -13,7 +13,6 @@ import { getActionLabel, type SpecAction } from "./spec-description";
 import type { Successor } from "./successors";
 import {
   formatState,
-  formatValue,
   getDiffBase,
   getFingerprintError,
   getPrintedCopy,
@@ -256,9 +255,6 @@ export const createTraceBuilder = (context: TraceContext) => {
     config.view === undefined
       ? []
       : captureAtState(state, level, () => search.fingerprintView(state)).lines;
-  const formatValues = (state: Value[]) => {
-    for (const index of search.getTlcOrder()) formatValue(state[index]);
-  };
   // TLC's ModelChecker#printTraceAndStop reports the error StatePrinter throws as it fingerprints the step it prints.
   const getStateFingerprint = (state: Value[], level: number) =>
     captureAtState(state, level, () => {
@@ -527,7 +523,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       if (!isRecorded || isUnprinted) return [];
       return captureAtState(state, position + 1, () => {
         try {
-          formatValues(state);
+          search.formatValues(state);
         } catch (error) {
           if (!(error instanceof TlaEvaluationError)) throw error;
         }
@@ -986,7 +982,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     const printedOutput = is174
       ? []
       : [
-          ...(isRecorded ? captureAtState(state, 1, () => formatValues(state)).lines : []),
+          ...(isRecorded ? captureAtState(state, 1, () => search.formatValues(state)).lines : []),
           ...(printedFingerprint?.lines ?? getViewOutput(state, 1)),
         ];
     const traceOutput =

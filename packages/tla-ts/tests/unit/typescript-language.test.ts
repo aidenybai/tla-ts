@@ -558,6 +558,40 @@ export const add = TLA.contract(
     expect(result.status).toBe(75);
   });
 
+  it.each(["1", "4"])(
+    "names only the contract that no call meets beside one met in a late state, with -workers %s",
+    async (workers) => {
+      const folder = writeFiles({
+        "main.ts": `const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+class Box {
+  total = 0;
+  add(value: 1 | 2 | 3 | 4) {
+    this.total = (this.total + value) % 300;
+    return this.total;
+  }
+}
+TLA.contract(Box.prototype.add, ({ args, exit }) => {
+  TLA.assume(exit.ok && exit.value === 290 && args[0] === 4);
+  return exit.ok && exit.value === 290;
+});
+const box = new Box();
+export const add = (value: 1 | 2 | 3 | 4) => box.add(value);
+export const read = (page: 1) => box.total * page;
+TLA.contract(read, ({ exit }) => {
+  TLA.assume(box.total > 300);
+  return exit.ok && exit.value === 99;
+});
+export const isFine = () => parts.length === 1;
+`,
+      });
+      const result = await run(folder, ["-workers", workers, "main.ts"]);
+      expect(result.output.split("\n").filter((line) => line.startsWith("Error: "))).toEqual([
+        "Error: No call that tla-ts makes meets what readContract assumes, so a check of it says nothing",
+      ]);
+      expect(result.status).toBe(75);
+    },
+  );
+
   it.each([
     ["a static field", "class Held {\n  static total = 0;\n}", "Held.total = 1;", 3],
     [
@@ -1301,6 +1335,29 @@ export const settles = TLA.leadsTo((room: Room) => lit.has(room), isDone);
   });
 });
 
+describe("a contract that runs a function with a loop again on the earlier state", () => {
+  it.each([
+    ["===", 0, 0],
+    ["!==", 12, 3],
+  ])("compares the results with %s", async (operator, checkStatus, proveStatus) => {
+    const results = await runBoth({
+      "main.ts": `export const double = (value: 7 | 8) => {
+  let index = 0;
+  while (index < 2) index += 1;
+  return [value].map((item) => item * 2)[0];
+};
+TLA.loopInvariant(double, ({ locals }) => locals.index >= 0);
+TLA.contract(
+  double,
+  ({ args: [value], exit, pre }) => exit.ok && pre(() => double(value)) ${operator} exit.value,
+);
+`,
+    });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+});
+
 describe("a property of state that no action changes", () => {
   it.each([
     ["TLA.eventually", "TLA.eventually(() => box.total === 1);", 13],
@@ -1418,6 +1475,58 @@ export const law = TLA.forall((value: 0 | 1) => {
     const result = await run(folder, ["-workers", "1", "main.ts"]);
     expect(result.output).toContain("2 distinct states found");
     expect(result.status).toBe(0);
+  });
+});
+
+describe("TLA.loopInvariant of a loop that writes an object of the module", () => {
+  const boxed = `const box = { total: 0 };
+export const fill = (size: 1 | 2 | 3) => {
+  let index = 0;
+  box.total = 0;
+  while (index < size) {
+    index += 1;
+    box.total += 1;
+  }
+};
+`;
+  const listed = `const box: { list: number[] } = { list: [] };
+export const fill = (size: 1 | 2 | 3) => {
+  let index = 0;
+  box.list = [];
+  while (index < size) {
+    index += 1;
+    box.list.push(index);
+  }
+};
+`;
+
+  it.each([
+    ["a property", boxed, "box.total === locals.index", "box.total === size", 0, 0],
+    ["a property", boxed, "box.total === locals.index", "box.total === 3", 12, 3],
+    ["a property that it says nothing about", boxed, "true", "box.total === 0", 12, 3],
+    ["a new array", listed, "box.list.length === locals.index", "box.list.length === size", 0, 0],
+    ["a new array", listed, "box.list.length === locals.index", "box.list[0] === 2", 12, 3],
+  ])("covers %s: %#", async (_title, source, invariant, claim, checkStatus, proveStatus) => {
+    const results = await runBoth({
+      "main.ts": `${source}TLA.loopInvariant(
+  fill,
+  ({ args: [size], locals }) => locals.index >= 0 && locals.index <= size && ${invariant},
+);
+TLA.contract(fill, ({ args: [size], exit }) => exit.ok && ${claim});
+`,
+    });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+
+  it("rejects a contract that calls the object unchanged", async () => {
+    const results = await runBoth({
+      "main.ts": `${boxed}TLA.loopInvariant(fill, ({ locals }) => locals.index >= 0);
+TLA.contract(fill, () => TLA.unchanged(() => box.total));
+`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
   });
 });
 

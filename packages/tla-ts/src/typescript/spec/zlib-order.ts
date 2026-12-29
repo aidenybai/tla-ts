@@ -106,8 +106,8 @@ const MODEL_ALIAS = /^ModelAlias == (ApplyTo\(\w+, (\w+)\))$/m;
 
 const STEP_PATCHES: readonly (readonly [pattern: RegExp, replacement: string])[] = [
   [
-    /^StepEnd\(s\) == ClockStepEnd\(CanonicalState\(\[WithoutMatch\(s\)(.*)$/m,
-    "StepEnd(s) == OrderEnd(s, ClockStepEnd(CanonicalState([OrderStripped(WithoutMatch(s))$1)",
+    /^StepEnd\(s\) == (Clock\w+End\(CanonicalState\(\[)WithoutMatch\(s\)(.*)$/m,
+    "StepEnd(s) == OrderEnd(s, $1OrderStripped(WithoutMatch(s))$2)",
   ],
   [MODEL_ALIAS, `ModelAlias == OrderShown($2, $1)\n${ORDER_VIEW} == OrderStripped($2)`],
   [/^(\w*SymmetricView\w* == ApplyTo\(\w+, )(\w+)\)$/m, "$1OrderStripped($2))"],
