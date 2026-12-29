@@ -428,14 +428,16 @@ export const deeper = (): Path<"a"> => as(${getNested(13, '"13"')});
   });
 
   it("shares its 8 levels with the types it holds that hold it in turn", () => {
-    const result = check(`interface First<T> { left: Second<T[]> | null; right: Second<() => T> | null }
-interface Second<T> { left: Third<T[]> | null; right: Third<() => T> | null }
-interface Third<T> { value: number; left: First<T[]> | null; right: First<() => T> | null }
-export const wrong = (): First<number> => as({ left: { left: { value: "1", left: null, right: null }, right: null }, right: null });
-`);
+    const getLink = (name: string, next: string) =>
+      `interface ${name}<T> { value: number; next: ${next}<T[]> | null; other?: ${next}<() => T> }\n`;
+    const result = check(
+      `${getLink("First", "Second")}${getLink("Second", "Third")}${getLink("Third", "First")}export const wrong = (): First<number> => as(${getNested(9, '"9"')});
+export const deeper = (): First<number> => as(${getNested(10, '"10"')});
+`,
+    );
     expect(result.status).toBe(0);
     expect(getReturned(result.stdout.split("\n"))).toEqual([
-      'wrong: an object whose left.left.value is "1"',
+      `wrong: an object whose ${"next.".repeat(8)}value is "9"`,
     ]);
     expect(result.stdout).toContain(getNote("First"));
   });
