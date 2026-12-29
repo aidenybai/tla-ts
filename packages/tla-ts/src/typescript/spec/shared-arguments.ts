@@ -259,9 +259,3 @@ export const findUnsharedValues = (
   visit(node);
   return found;
 };
-
-export const getUnsharedNote = (unshared: readonly string[]) => {
-  const named = unshared.slice(0, MOST_NAMED);
-  const others = unshared.length - named.length;
-  return `tla-ts doesn't try one object as both of the values named here: ${BOTH_FORMAT.format(others === 0 ? named : [...named, `${others} more`])}`;
-};

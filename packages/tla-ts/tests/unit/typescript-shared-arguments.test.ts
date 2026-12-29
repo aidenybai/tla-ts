@@ -462,14 +462,15 @@ export const isRight = TLA.forall((left: Key, right: Other) => (left as object) 
   it.each(["TLA.values(key)", "TLA.values(keys.first)", "[key]", "list"])(
     "breaks a law that lists the module's own object as %s",
     (values) => {
-    const result = checkProgram(`const key = { id: 0 };
+      const result = checkProgram(`const key = { id: 0 };
 const keys = { first: key };
 const list = [key];
 export const isRight = TLA.forall(${values}, (left, right) => left !== right);`);
-    expect(result.output).not.toContain("one object");
-    expect(result.output).toContain("Error: Invariant isRight is violated");
-    expect(result.status).toBe(12);
-  });
+      expect(result.output).not.toContain("one object");
+      expect(result.output).toContain("Error: Invariant isRight is violated");
+      expect(result.status).toBe(12);
+    },
+  );
 });
 
 describe("a method that can take its own object", () => {

@@ -1,14 +1,9 @@
 import ts from "@typescript/typescript6";
+import { HELPER_PREFIX } from "../../contracts/lowered-tags";
 import { getValueSymbol } from "../../contracts/subject";
 import { isPrimitiveType } from "../proof-domains";
 import { isLibraryNode } from "./class-members";
-import {
-  getWrittenTarget,
-  HELPER_PREFIX,
-  getObjectUse,
-  type Change,
-  type Constants,
-} from "./constants";
+import { getWrittenTarget, getObjectUse, type Change, type Constants } from "./constants";
 
 type StateKind = "primitive" | "constant" | "object";
 
@@ -62,7 +57,7 @@ const isObjectWrite = (node: ts.Node) => {
   );
 };
 
-const isPropertyName = (node: ts.Identifier) =>
+const isPropertyName = (node: ts.MemberName) =>
   (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) ||
   (ts.isBindingElement(node.parent) && node.parent.propertyName === node);
 
@@ -158,7 +153,7 @@ export const readStateUse = (
     }
   };
 
-  const visitName = (node: ts.Identifier) => {
+  const visitName = (node: ts.MemberName) => {
     if (node.text.startsWith(HELPER_PREFIX)) return;
     const symbol = getValueSymbol(checker, node);
     if (symbol === undefined && isPropertyName(node) && node.text !== "constructor") return;
@@ -218,7 +213,10 @@ export const readStateUse = (
       if (added === undefined) addObject("a method that the program replaces", node, false);
       else visit(added);
     }
-    if (ts.isIdentifier(node)) visitName(node);
+    if (ts.isPropertyDeclaration(node) && isStatic(node) && !ts.isMemberName(node.name)) {
+      visitDeclaration(node, node.name.getText(), node.name, false);
+    }
+    if (ts.isMemberName(node)) visitName(node);
     else ts.forEachChild(node, visit);
   };
 
