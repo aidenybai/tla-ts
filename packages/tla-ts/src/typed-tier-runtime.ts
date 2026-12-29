@@ -2515,7 +2515,7 @@ const createExpand = (
     };
   };
   const isFoundCounted = search !== undefined && live === undefined;
-  let mergedHashes: Int32Array | undefined;
+  let mergedHashes: Int32Array<SharedArrayBuffer> | undefined;
   let skippedChunks = MAXIMUM_SKIPPED_CHUNKS;
   const expand = (chunk: TypedChunk): TypedChunkResult => {
     mergedHashes = chunk.coordHashes ?? mergedHashes;

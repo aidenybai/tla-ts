@@ -5,6 +5,7 @@ import {
   getDefinitionExpressions,
   getExceptAtExpression,
   getReferencedName,
+  someChild,
   isLocallyResolved,
   isRecursiveConstruction,
   type ApplyExpression,
@@ -111,7 +112,7 @@ import {
   isNonconstant,
 } from "./dependencies";
 import { CONSTANT_LEVEL, VARIABLE_LEVEL } from "./levels";
-import { getLevel } from "./liveness";
+import { getLevel, type LiveAtoms } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import { getBoundNames } from "./resolve";
 import {
@@ -128,6 +129,7 @@ import {
 import type { SpecAction } from "./spec-description";
 import { permuteValue, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
+import { findTraceLasso } from "./trace-liveness";
 import {
   bindValue,
   evaluate,
@@ -394,6 +396,8 @@ interface TypedCheck {
   variableOrder: number[];
   liveness: Solution[] | undefined;
   actions: SpecAction[] | undefined;
+  /** Whether each call of the next-state relation takes the steps of one action only. */
+  isActionChosen?: boolean;
   livenessCheck: "default" | "final" | "off";
   isHandedOver: boolean;
   workers: number;
@@ -12061,7 +12065,8 @@ const getBoundValues = (program: Program, scope: Scope | undefined) => {
     if (
       binding.kind === "Thunk" &&
       binding.control === "Clear" &&
-      ((isUnassigned(binding.state) && isUnassigned(binding.next)) ||
+      (binding.cache !== undefined ||
+        (isUnassigned(binding.state) && isUnassigned(binding.next)) ||
         getLevel(binding.expression, binding.scope, program.environment) === CONSTANT_LEVEL)
     ) {
       bound.set(current.name, { name: current.name, value: undefined, thunk: binding });
@@ -12937,7 +12942,14 @@ const compileSpec = (
       ? `(_lw[_i + ${index}] !== 0)`
       : `(_lw[_i + ${index}] | 0)`;
   const initCode = init?.();
-  const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
+  const getChosenStep = (start: number, end: number): string => {
+    if (end - start === 1) return `{ ${next[start]()} }`;
+    const middle = (start + end) >> 1;
+    return `if (C[0] < ${middle}) { ${getChosenStep(start, middle)} } else { ${getChosenStep(middle, end)} }`;
+  };
+  const stepCode = check.isActionChosen
+    ? getChosenStep(0, next.length)
+    : next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const nextCode = dropUnusedRecords(`${getDeclarations(nextFunctions.names)} ${stepCode}`);
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
@@ -13760,13 +13772,16 @@ const runPasses = <Result>(
   }
 };
 
+const getLazyFunctions = (environment: Environment) =>
+  environment.startupValues.flatMap((value) =>
+    typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
+  );
+
 export const runTypedSearch = (
   environment: Environment,
   check: TypedCheck,
 ): TypedResult | TlaError | undefined => {
-  const lazyFunctions = environment.startupValues.flatMap((value) =>
-    typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
-  );
+  const lazyFunctions = getLazyFunctions(environment);
   const threads = check.workers === 1 || check.liveness ? getHelperThreads() : check.workers;
   const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
@@ -14023,6 +14038,67 @@ const getPlainEncoder = (
   }
 };
 
+const getLastName = (name: string) => name.slice(name.lastIndexOf("!") + 1);
+
+/** Whether the definitions only ever apply a function, which leaves it as TLC first evaluated it. */
+const isOnlyApplied = (
+  definition: Definition,
+  environment: Environment,
+  reached: ReadonlySet<Definition>,
+) => {
+  const name = getLastName(definition.name);
+  const isRead = (node: Expression): boolean => {
+    if (node.kind === "FunctionApplication" && node.function.kind === "Identifier") {
+      return node.args.some(isRead);
+    }
+    const read = getReferencedName(node);
+    if (read !== undefined) {
+      const target = environment.substitutions.get(read) ?? read;
+      if (getLastName(read) === name || getLastName(target) === name) return true;
+    }
+    return someChild(node, isRead);
+  };
+  for (const reader of reached) if (isRead(reader.body)) return false;
+  return true;
+};
+
+/** Whether TLC's evaluation leaves every constant that a simulation can print as it is. */
+const areReachedSorted = (environment: Environment, reached: ReadonlySet<Definition>) => {
+  const isShownSorted = (definition: Definition) => {
+    const value =
+      environment.bodyValues.get(definition.body) ?? getStartupValue(definition, environment);
+    return (
+      value === undefined ||
+      isPrintedSorted(value) ||
+      (typeof value === "object" &&
+        value.kind === "LazyFunction" &&
+        value.enumerated === undefined &&
+        isOnlyApplied(definition, environment, reached))
+    );
+  };
+  return (
+    [...environment.constants.values()].every(isPrintedSorted) && [...reached].every(isShownSorted)
+  );
+};
+
+const createStepProgram = (environment: Environment, plains: Plains, states: Value[][]) => {
+  const program = createProgram(
+    environment,
+    plains,
+    environment.variables.map(createVar),
+    Array.from(
+      { length: environment.variableIndex.size - environment.variables.length },
+      createVar,
+    ),
+  );
+  for (const state of states) {
+    for (let index = 0; index < state.length; index++) {
+      unifyValue(program.variableTypes[index], state[index], plains);
+    }
+  }
+  return program;
+};
+
 export type HoldsStep = (state: Value[], next: Value[]) => boolean;
 
 export type StepExpressions = Pick<TypedCheck, "invariants" | "actionProperties">;
@@ -14035,35 +14111,12 @@ export const compileStepChecks = (
   steps: Value[][][],
   engine: RuleEngine | undefined,
 ): HoldsStep | undefined => {
-  const isShownSorted = (definition: Definition) => {
-    const value =
-      environment.bodyValues.get(definition.body) ?? getStartupValue(definition, environment);
-    return value === undefined || isPrintedSorted(value);
-  };
-  if (
-    ![...environment.constants.values()].every(isPrintedSorted) ||
-    ![...reached].every(isShownSorted)
-  ) {
-    return undefined;
-  }
+  if (!areReachedSorted(environment, reached)) return undefined;
   const never = createIdentifier("FALSE");
   return runPasses(environment, (plains) => {
     if (plains.isInitCompiled) throw INIT;
     if (plains.recordWords > 0) throw REC_WIDE;
-    const program = createProgram(
-      environment,
-      plains,
-      environment.variables.map(createVar),
-      Array.from(
-        { length: environment.variableIndex.size - environment.variables.length },
-        createVar,
-      ),
-    );
-    for (const state of steps.flat()) {
-      for (let index = 0; index < state.length; index++) {
-        unifyValue(program.variableTypes[index], state[index], plains);
-      }
-    }
+    const program = createStepProgram(environment, plains, steps.flat());
     const compiled = compileSpec(
       program,
       {
@@ -14119,6 +14172,177 @@ export const compileStepChecks = (
     for (const step of steps) holds(step[0], step[1]);
     return holds;
   });
+};
+
+export type SteppedCheck = Omit<
+  TypedCheck,
+  | "isActionChosen"
+  | "isDeadlockChecked"
+  | "isFingerprintDistanceTaken"
+  | "livenessCheck"
+  | "isHandedOver"
+  | "workers"
+  | "engine"
+  | "captureInitialOutput"
+  | "reportInitialStates"
+  | "reportProgress"
+>;
+
+/** Takes the steps of a behavior, which a simulation picks one by one. Every method may throw where only the interpreter can go on. */
+export interface CompiledSteps {
+  start: (initial: number) => void;
+  /** Finds the successors of the current state by an action. The result is false if one breaks a property. */
+  expand: (action: number, level: number) => boolean;
+  /** The states that the last call of `expand` generated, and those of them in the model. */
+  counts: { generated: number; kept: number };
+  take: (position: number) => void;
+  readState: () => Value[];
+  /** Absent if the interpreter checks the temporal properties. */
+  trace?: {
+    /** Adds the current state, unless it repeats the last one, and returns whether it did. */
+    addState: () => boolean;
+    getLength: () => number;
+    /** Whether the states since `start` break a temporal property. */
+    hasLasso: () => boolean;
+  };
+}
+
+/** Compiles the steps of a simulation, or returns undefined if TLC's evaluation could change what it prints. */
+export const compileSteps = (
+  environment: Environment,
+  reached: ReadonlySet<Definition>,
+  checks: SteppedCheck,
+  initialStates: Value[][],
+  tryBehaviors: (steps: CompiledSteps) => void,
+  engine: RuleEngine | undefined,
+): CompiledSteps | undefined => {
+  if (!areReachedSorted(environment, reached) || environment.variables.length === 0) {
+    return undefined;
+  }
+  const lazyFunctions = getLazyFunctions(environment);
+  const compiledSteps = runPasses(environment, (plains) => {
+    if (plains.isInitCompiled) throw INIT;
+    if (plains.recordWords > 0) throw REC_WIDE;
+    const program = createStepProgram(environment, plains, initialStates);
+    const solutions = checks.liveness ?? [];
+    const atoms = getLiveAtoms(solutions);
+    const compiled = compileSpec(
+      program,
+      {
+        ...checks,
+        symmetry: undefined,
+        view: solutions.length === 0 ? undefined : checks.view,
+        isActionChosen: true,
+        isDeadlockChecked: false,
+        isFingerprintDistanceTaken: false,
+        livenessCheck: "off",
+        isHandedOver: false,
+        workers: 1,
+        engine,
+        captureInitialOutput: () => {},
+        reportInitialStates: () => {},
+        reportProgress: undefined,
+      },
+      atoms,
+      [],
+      checks.actions,
+    );
+    const encoders = new Map<Type, PlainEncoder>();
+    const variableEncoders = program.variableTypes.map((type) =>
+      getPlainEncoder(type, plains, encoders),
+    );
+    const plainInitials = initialStates.map((state) =>
+      variableEncoders.map((encode, index) => encode(state[index])),
+    );
+    const readers = program.variableTypes.map((type) => createValueReader(type, plains));
+    const width = readers.length;
+    const counts = { generated: 0, kept: 0 };
+    const kept: Plain[][] = [];
+    let current: Plain[] = [];
+    let holdsProperties: ((next: Plain[]) => boolean) | undefined;
+    let isHeld = true;
+    const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
+      if (!isHeld) return;
+      counts.generated++;
+      const state = isUnchanged ? current : successor;
+      if (
+        !holdsInvariants(compiled, state, current) ||
+        (holdsProperties !== undefined && !holdsProperties(state))
+      ) {
+        isHeld = false;
+        return;
+      }
+      if (!isInModel(compiled, state, current)) return;
+      const target = (kept[counts.kept++] ??= []);
+      for (let index = 0; index < width; index++) target[index] = state[index];
+    };
+    const positions = new Map(atoms.map((atom, position) => [atom, position]));
+    const holdsAtom = (atom: LiveAtom, state: Plain[], next: Plain[]) => {
+      const position = positions.get(atom);
+      if (position === undefined) throw DEOPT;
+      const binding = compiled.liveBindings[position];
+      return compiled.liveAtoms[binding.template](state, next, binding.bound);
+    };
+    const liveAtoms: LiveAtoms<Plain[]> = {
+      holdsState: (atom, state) => holdsAtom(atom, state, state),
+      holdsAction: holdsAtom,
+    };
+    const trace: Plain[][] = [];
+    const arena = createArena();
+    const hash = new Int32Array(2);
+    const getHash = (state: Plain[]) => {
+      hashState(compiled, checks.view === undefined, state, arena, hash);
+      return (BigInt(hash[0]) << 32n) | BigInt.asUintN(32, BigInt(hash[1]));
+    };
+    const steps: CompiledSteps = {
+      start: (initial) => {
+        current = plainInitials[initial].slice();
+        trace.length = 0;
+      },
+      expand: (action, level) => {
+        counts.generated = 0;
+        counts.kept = 0;
+        isHeld = true;
+        program.level.value = level + 1;
+        compiled.taken[0] = action;
+        const runtime = environment.runtime;
+        const warn = runtime.warn;
+        runtime.warn = HELPERS.deopt;
+        try {
+          holdsProperties = compiled.actionProperties?.(current);
+          compiled.next(current, onSuccessor);
+        } finally {
+          runtime.warn = warn;
+        }
+        return isHeld;
+      },
+      counts,
+      take: (position) => {
+        const taken = kept[position];
+        kept[position] = current;
+        current = taken;
+      },
+      readState: () => readers.map((read, index) => read(current[index])),
+      ...(solutions.length > 0 && {
+        trace: {
+          addState: () => {
+            if (trace.length > 0 && isSame(trace[trace.length - 1], current)) return false;
+            trace.push(current.slice());
+            return true;
+          },
+          getLength: () => trace.length,
+          hasLasso: () =>
+            findTraceLasso(trace, getHash, isSame, solutions, liveAtoms, true, undefined) !==
+            undefined,
+        },
+      }),
+    };
+    tryBehaviors(steps);
+    return steps;
+  });
+  // The interpreter goes on where TLC hasn't enumerated a lazy function yet.
+  for (const value of lazyFunctions) value.enumerated = undefined;
+  return compiledSteps;
 };
 
 const isCompiledConstant = (environment: Environment, expression: Expression) =>
