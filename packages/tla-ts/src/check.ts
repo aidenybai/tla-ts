@@ -637,6 +637,7 @@ export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
 const LEAST_WAITING_IN_PROOF = 2;
+const MINIMUM_WAITING_MS = 0.5;
 const LOWERED_HEAP: Expression = {
   kind: "Apply",
   operator: "ModelState@ProgramCode",
@@ -3394,7 +3395,11 @@ const searchStates = (
         first,
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
-          if (isParallel && proving === environment) {
+          if (
+            isParallel &&
+            proving === environment &&
+            unknownStates.length - position >= LEAST_WAITING_IN_PROOF
+          ) {
             proofWorkers ??= startWorkers(position, unknownStates, levels, LEAST_WAITING_IN_PROOF);
           }
           const visitTaken = proofWorkers?.take(position, isSeen);
@@ -3496,6 +3501,14 @@ const searchStates = (
       ? reportLasso(liveness, typedLasso)
       : undefined;
   };
+  const searchStartedAt = clock.now();
+  const isWaitingWorkWorthwhile = (index: number, dueAt: number) => {
+    const now = clock.now();
+    return (
+      now >= dueAt &&
+      (states.length - index) * (now - searchStartedAt) >= MINIMUM_WAITING_MS * index
+    );
+  };
   const searchQueue = () => {
     for (
       let index = typedLasso ? states.length : 0;
@@ -3510,7 +3523,7 @@ const searchStates = (
       if (
         isWorkerStartDue &&
         states.length - index > 1 &&
-        (workersDueAt === undefined || clock.now() >= workersDueAt)
+        (workersDueAt === undefined || isWaitingWorkWorthwhile(index, workersDueAt))
       ) {
         isWorkerStartDue = false;
         successorWorkers = startWorkers(index, states, depths, options.workers ?? 1);

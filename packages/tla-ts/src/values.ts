@@ -3005,6 +3005,26 @@ export const isSameValue = createSameValueCheck(false);
 
 export const isInterchangeableValue = createSameValueCheck(true);
 
+/** Whether two values are alike down to parts they share. It says no when that takes more than following functions. */
+export const isSharedTree = (left: Value, right: Value): boolean => {
+  if (left === right) return true;
+  if (!(left instanceof SortedFunction) || !(right instanceof SortedFunction)) return false;
+  const shape = left.shape;
+  if (shape !== right.shape || (shape <= 0 && left.domain !== right.domain)) return false;
+  if (left.functionClass !== right.functionClass) return false;
+  if (((left.flags | right.flags) & VALUE_UNSORTED) !== 0) return false;
+  const leftRange = left.range;
+  const rightRange = right.range;
+  const length = leftRange.length;
+  if (length !== rightRange.length) return false;
+  for (let index = 0; index < length; index++) {
+    const leftPart = leftRange[index];
+    const rightPart = rightRange[index];
+    if (leftPart !== rightPart && !isSharedTree(leftPart, rightPart)) return false;
+  }
+  return true;
+};
+
 const areSameForms = (left: Value[] | undefined, right: Value[] | undefined) => {
   if (left === right) return true;
   if (left === undefined || right === undefined || left.length !== right.length) return false;
@@ -10118,6 +10138,39 @@ const UNFINGERPRINTABLE_HASH = 0x2f6b1c4d;
 
 export const isUnfingerprintableHash = (hash: number) => hash === UNFINGERPRINTABLE_HASH;
 
+const hashEntries = (
+  shape: number,
+  functionClass: FunctionValue["functionClass"],
+  domain: Value[],
+  range: Value[],
+) => {
+  let hash = FUNCTION_HASH_SEED;
+  const length = domain.length;
+  if (shape > 0) {
+    const keyHashMuls = shapeKeyHashMuls[shape];
+    for (let index = 0; index < length; index++) {
+      const itemHash = getValueHash(range[index]);
+      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
+      hash = (hash + finalizeHash((keyHashMuls[index] + itemHash) | 0)) | 0;
+    }
+  } else if (functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
+    for (let index = 0; index < length; index++) {
+      const itemHash = getValueHash(range[index]);
+      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
+      hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[index] + itemHash) | 0)) | 0;
+    }
+  } else {
+    for (let index = 0; index < length; index++) {
+      const keyHash = getValueHash(domain[index]);
+      if (keyHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
+      const itemHash = getValueHash(range[index]);
+      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
+      hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
+    }
+  }
+  return hash;
+};
+
 const computeValueHash = (value: SetValue | FunctionValue) => {
   if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) return getPageHash(value);
   if ((value.flags & VALUE_TEXT_UNITS) !== 0 && value instanceof TextUnits) {
@@ -10147,34 +10200,7 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
     }
     return hash;
   }
-  let hash = FUNCTION_HASH_SEED;
-  const shape = value.shape;
-  const domain = value.domain;
-  const range = value.range;
-  const length = domain.length;
-  if (shape > 0) {
-    const keyHashMuls = shapeKeyHashMuls[shape];
-    for (let index = 0; index < length; index++) {
-      const itemHash = getValueHash(range[index]);
-      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-      hash = (hash + finalizeHash((keyHashMuls[index] + itemHash) | 0)) | 0;
-    }
-  } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
-    for (let index = 0; index < length; index++) {
-      const itemHash = getValueHash(range[index]);
-      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-      hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[index] + itemHash) | 0)) | 0;
-    }
-  } else {
-    for (let index = 0; index < length; index++) {
-      const keyHash = getValueHash(domain[index]);
-      if (keyHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-      const itemHash = getValueHash(range[index]);
-      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-      hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
-    }
-  }
-  return hash;
+  return hashEntries(value.shape, value.functionClass, value.domain, value.range);
 };
 
 const INTERVAL_PREFIX_SIZE = 1025;
@@ -10307,7 +10333,14 @@ export const getValueHash = (value: Value): number => {
   if (typeof value === "number") return getNumberHash(value);
   if (typeof value === "boolean") return value ? 0x2b7e1516 : 0x28aed2a6;
   if (typeof value === "string") return hashString(value);
-  if (value instanceof SortedFunction && value.hash !== 0) return value.hash;
+  if (value instanceof SortedFunction) {
+    if (value.hash !== 0) return value.hash;
+    if ((value.flags & VALUE_UNSORTED) !== 0) return UNFINGERPRINTABLE_HASH;
+    const hash = hashEntries(value.shape, value.functionClass, value.domain, value.range);
+    value.hash = hash;
+    if (hash !== UNFINGERPRINTABLE_HASH) value.flags |= VALUE_SELF_COMPARED;
+    return hash;
+  }
   if (value.kind === "Set" || value.kind === "Function") {
     // TLC sorts a set in place as it fingerprints it, also a union that inherited its hash, so every lookup marks it.
     if (value.kind === "Set") value.flags |= VALUE_NORMALIZED;
@@ -10406,6 +10439,41 @@ export const getFunctionKeyFingerprintMuls = (fn: FunctionValue): Int32Array | u
       ? TUPLE_KEY_FINGERPRINT_MULS
       : undefined;
 
+const fingerprintEntries = (
+  shape: number,
+  functionClass: FunctionValue["functionClass"],
+  domain: Value[],
+  range: Value[],
+) => {
+  let fingerprint = FUNCTION_FINGERPRINT_SEED;
+  const length = domain.length;
+  if (shape > 0) {
+    const keyFingerprintMuls = shapeKeyFingerprintMuls[shape];
+    for (let index = 0; index < length; index++) {
+      fingerprint =
+        (fingerprint +
+          finalizeFingerprint(
+            (keyFingerprintMuls[index] + getValueFingerprint(range[index])) | 0,
+          )) |
+        0;
+    }
+  } else if (functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
+    for (let index = 0; index < length; index++) {
+      fingerprint =
+        (fingerprint +
+          finalizeFingerprint(
+            (TUPLE_KEY_FINGERPRINT_MULS[index] + getValueFingerprint(range[index])) | 0,
+          )) |
+        0;
+    }
+  } else {
+    for (let index = 0; index < length; index++) {
+      fingerprint = (fingerprint + getEntryFingerprint(domain[index], range[index])) | 0;
+    }
+  }
+  return fingerprint;
+};
+
 const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
     return getPageFingerprint(value);
@@ -10443,36 +10511,7 @@ const computeValueFingerprint = (value: SetValue | FunctionValue) => {
     }
     return fingerprint;
   }
-  let fingerprint = FUNCTION_FINGERPRINT_SEED;
-  const shape = value.shape;
-  const domain = value.domain;
-  const range = value.range;
-  const length = domain.length;
-  if (shape > 0) {
-    const keyFingerprintMuls = shapeKeyFingerprintMuls[shape];
-    for (let index = 0; index < length; index++) {
-      fingerprint =
-        (fingerprint +
-          finalizeFingerprint(
-            (keyFingerprintMuls[index] + getValueFingerprint(range[index])) | 0,
-          )) |
-        0;
-    }
-  } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
-    for (let index = 0; index < length; index++) {
-      fingerprint =
-        (fingerprint +
-          finalizeFingerprint(
-            (TUPLE_KEY_FINGERPRINT_MULS[index] + getValueFingerprint(range[index])) | 0,
-          )) |
-        0;
-    }
-  } else {
-    for (let index = 0; index < length; index++) {
-      fingerprint = (fingerprint + getEntryFingerprint(domain[index], range[index])) | 0;
-    }
-  }
-  return fingerprint;
+  return fingerprintEntries(value.shape, value.functionClass, value.domain, value.range);
 };
 
 const INTERVAL_FINGERPRINT_PREFIX = createIntervalPrefix((element) =>
@@ -10504,6 +10543,17 @@ export const getValueFingerprint = (value: Value): number => {
   }
   if (typeof value === "boolean") return value ? 0x3b9aca07 : 0x1f123bb5;
   if (typeof value === "string") return fingerprintString(value);
+  if (value instanceof SortedFunction) {
+    if (value.fingerprint === 0) {
+      value.fingerprint = fingerprintEntries(
+        value.shape,
+        value.functionClass,
+        value.domain,
+        value.range,
+      );
+    }
+    return value.fingerprint;
+  }
   if (value.kind === "Set" || value.kind === "Function") {
     if (value.fingerprint === 0) value.fingerprint = computeValueFingerprint(value);
     return value.fingerprint;
