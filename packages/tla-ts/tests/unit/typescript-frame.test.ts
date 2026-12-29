@@ -230,19 +230,19 @@ describe("note a collection whose values no call tries", () => {
       "a WeakMap",
       `const known = new WeakMap<object, number>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a WeakMap that the function gets a value from",
       `const known = new WeakMap<object, number>();
 export const bump = (id: { count: number }) => { if (known.get(id) === 2) id.count = 1; };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a WeakSet",
       `const known = new WeakSet<object>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a Set that the function makes",
@@ -258,7 +258,7 @@ export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1
       "a WeakSet that the function deletes from",
       `const known = new WeakSet<object>();
 export const bump = (id: { count: number }) => { known.delete(id); };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a Set that holds other types",

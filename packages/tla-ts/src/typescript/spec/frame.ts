@@ -33,7 +33,7 @@ import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { hasIdentifier, readMemberTests, readStepGuards, type StepGuard } from "./guards";
-import { findHandedObject } from "./handed-objects";
+import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
 import { createStateWrites } from "./state-writes";
 import {
@@ -318,11 +318,20 @@ interface Guard {
   sets: ts.Expression[];
 }
 
-export interface TestedCollection {
+interface ListedCollection {
   expression: ts.Expression;
   index: number;
   kind: "array" | "map" | "object" | "set";
 }
+
+interface WeakCollection {
+  expression: ts.Expression;
+  index: number;
+  kind: "weak";
+  keys: readonly string[];
+}
+
+export type TestedCollection = ListedCollection | WeakCollection;
 
 export interface TestedStep {
   action: string;
@@ -4755,16 +4764,41 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         (declaration) => ts.findAncestor(declaration, (parent) => parent === scope) !== undefined,
       )) ||
     (ts.forEachChild(node, (child) => readsFunction(child, scope) || undefined) ?? false);
-  const exportedVariables = new Set(
-    helpers.flatMap((declared) => {
-      const symbol = getSymbol(declared.identifier);
-      return symbol !== undefined &&
-        isValueVariable(declared.declaration) &&
-        getExportNames(declared).length > 0
-        ? [symbol]
-        : [];
-    }),
+  const exportedValues = helpers.filter(
+    (declared) => isValueVariable(declared.declaration) && getExportNames(declared).length > 0,
   );
+  const exportedVariables = new Set(
+    exportedValues.flatMap((declared) => getSymbol(declared.identifier) ?? []),
+  );
+  const handedReferences = [
+    ...exportedValues.flatMap((declared) =>
+      isIdentifier(declared.identifier)
+        ? [{ node: declared.identifier, text: declared.identifier.text }]
+        : [],
+    ),
+    ...exported.flatMap((definition) => {
+      const reference =
+        definition.imported === undefined && definition.method === undefined
+          ? findReturnedReference(definition.body)
+          : undefined;
+      return reference === undefined ||
+        readsFunction(reference.node, definition.node) ||
+        findWrittenState(reference.node, new Set()) !== undefined
+        ? []
+        : [reference];
+    }),
+  ];
+  const getHandedKeys = (parameterType: ts.Type) => [
+    ...new Set(
+      handedReferences.flatMap((reference) => {
+        const type = checker.getNonNullableType(checker.getTypeAtLocation(reference.node));
+        return (type.isUnion() ? type.types : [type]).some(isObjectType) &&
+          checker.isTypeAssignableTo(type, parameterType)
+          ? [reference.text]
+          : [];
+      }),
+    ),
+  ];
   const getHandedObject = (object: ts.Expression) =>
     findHandedObject(
       object,
@@ -4825,9 +4859,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : isArray
           ? checker.getIndexTypeOfType(type, ts.IndexKind.Number)
           : getTypeArguments(type).at(0);
+      const read = { expression: test.collection, index };
+      const collection: TestedCollection =
+        isWeak && !isObject
+          ? { ...read, kind: "weak", keys: getHandedKeys(parameter.type) }
+          : { ...read, kind: isObject ? "object" : isArray ? "array" : isMap ? "map" : "set" };
       const getUntried = () => {
+        if (collection.kind === "weak" && collection.keys.length === 0) {
+          return "it tries only the ones that are exported or that an export returns as they are";
+        }
         if (handed === "perhaps") return "it tries only an object that an export returns as it is";
-        if (isWeak && !isObject) return "it tries only what a Set, a Map or an array holds";
         if (
           definition.imported !== undefined ||
           definition.method !== undefined ||
@@ -4839,21 +4880,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         if (findWrittenState(test.collection, new Set()) !== undefined) {
           return "reading it changes the state";
         }
-        return element === undefined || !checker.isTypeAssignableTo(element, parameter.type)
+        return collection.kind !== "weak" &&
+          (element === undefined || !checker.isTypeAssignableTo(element, parameter.type))
           ? `it can hold values that ${parameter.name} can't take`
           : undefined;
       };
-      return [
-        {
-          parameter: parameter.name,
-          collection: {
-            expression: test.collection,
-            index,
-            kind: isObject ? "object" : isArray ? "array" : isMap ? "map" : "set",
-          } satisfies TestedCollection,
-          untried: getUntried(),
-        },
-      ];
+      return [{ parameter: parameter.name, collection, untried: getUntried() }];
     });
   };
   const isTried = (definition: Exported) =>
@@ -6023,10 +6055,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       continue;
     }
     for (const test of readTests(definition)) {
-      if (test.untried === undefined) continue;
-      notes.push(
-        `tla-ts doesn't call ${getShownName(definition)} with ${getHeldText(test.collection)} as ${test.parameter}: ${test.untried}`,
-      );
+      const held = `${getShownName(definition)} with ${getHeldText(test.collection)} as ${test.parameter}`;
+      if (test.untried !== undefined) {
+        notes.push(`tla-ts doesn't call ${held}: ${test.untried}`);
+      } else if (test.collection.kind === "weak") {
+        notes.push(
+          `tla-ts calls ${held} only where they are exported or an export returns them as they are`,
+        );
+      }
     }
     if (steps.includes(definition)) {
       translateStep(definition, facts);
