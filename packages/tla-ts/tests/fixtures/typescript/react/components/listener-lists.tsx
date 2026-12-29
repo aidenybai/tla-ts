@@ -89,7 +89,9 @@ export const Signal = () => (
     id="signal"
     listen={(add) => {
       const controller = new AbortController();
-      document.addEventListener("click", () => add("aborted"), { signal: AbortSignal.abort() });
+      document.addEventListener("click", () =>
+        document.addEventListener("click", () => add("aborted"), { signal: AbortSignal.abort() }),
+      );
       document.addEventListener(
         "click",
         () => {

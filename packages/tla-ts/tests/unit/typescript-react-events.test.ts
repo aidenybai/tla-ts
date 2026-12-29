@@ -191,7 +191,7 @@ describe("checks the React components a file exports as React renders them in No
       heard: ["false false true ", "false false true "],
     },
     { title: "until its signal is aborted", name: "Signal", heard: ["first ", ""] },
-    // Chrome removes by type, function and phase at an abort, unlike the DOM standard.
+    // Chrome and Node's EventTarget remove by type, function and phase at an abort, unlike the DOM standard.
     {
       title: "until a signal it was added with is aborted, even if it was added again since",
       name: "Readded",
