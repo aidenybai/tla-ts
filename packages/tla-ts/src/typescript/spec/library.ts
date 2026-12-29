@@ -371,7 +371,7 @@ export const HOOKS = new Map([
   ["HostProcess", "key"],
   ["HostBuiltinModule", "id"],
   ["HostNavigator", "key"],
-  ["HostEntryFrames", "file"],
+  ["HostEntryFrames", "isAsync"],
   ["HostDefaultStackTraceLimit", "file"],
   ["HostDateFormat", "key"],
   ["HostLocale", "tag"],

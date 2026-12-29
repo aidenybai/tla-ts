@@ -46,4 +46,4 @@ export const BLOB_DEFINITION = {
 };
 
 export const URL_BUILTINS = String.raw`  IF ${getStreamCall("unclonable")} THEN HostMethod(s, N("unclonable"), 1, TRUE, N("process.nextTick"), "nextTick", N("unclonable")) ELSE
-  IF id = <<"Module", "nextTick">> /\ O(s, f).slots.data = N("unclonable") THEN PrivateFieldAdd(s, OrdinaryGetOwnProperty(O(s, Arg(args, 3)), SV("0")).value, UnclonableName, Undefined) ELSE`;
+  IF id = <<"Module", "nextTick">> /\ O(s, f).slots.data = N("unclonable") THEN ResultThen(Undefined, PrivateFieldAdd(s, OrdinaryGetOwnProperty(O(s, Arg(args, 3)), SV("0")).value, UnclonableName, Undefined)) ELSE`;

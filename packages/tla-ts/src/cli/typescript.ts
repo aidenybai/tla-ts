@@ -219,6 +219,13 @@ export const getMissingConstantNote = async (message: string, path: string) => {
   return `${place} only declares ${name}. If your build sets it, set it on globalThis in a file that is imported first.`;
 };
 
+export const getReactBuildNote = (message: string, notes: readonly string[]) =>
+  message.includes("can't run the host's performance,") &&
+  process.env.NODE_ENV !== "production" &&
+  notes.some((note) => /^tla-ts renders .* as a React (?:component|hook)/.test(note))
+    ? `tla-ts ran React's development build, because NODE_ENV isn't "production". That build times each render with performance, and React's production build doesn't. Set NODE_ENV=production to check with the production build.`
+    : undefined;
+
 export const isClassLimitStop = (message: string, limited: LimitedClasses) =>
   getAssertText(message) === limited.stop;
 
@@ -458,7 +465,8 @@ NodeErrorSource(s, v, where) ==
   LET o == O(s, v) IN
   IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace THEN Empty ELSE
-  LET keeps == IF "stack" \notin DOMAIN o.slots /\ o.slots.trace.limit >= 1 THEN "yes" ELSE NodeKeepsPlace(s, v) IN
+  LET shown == IF "stack" \in DOMAIN o.slots \/ "header" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN "yes" ELSE IF "shown" \in DOMAIN o.slots.trace THEN o.slots.trace.shown ELSE "no"
+      keeps == IF shown = "no" THEN "yes" ELSE IF shown = "maybe" /\ NodeKeepsPlace(s, v) = "no" THEN "unknown" ELSE NodeKeepsPlace(s, v) IN
   IF keeps # "yes" THEN (IF keeps = "no" THEN NodeRethrowPlace(s, where, NodeRejectionPlace) ELSE Empty) ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
   IF w.count # 1 \/ w.positions[1] = <<>> \/ PositionFile(w.positions[1]) \notin DOMAIN FileLines THEN Empty ELSE
@@ -685,6 +693,7 @@ interface EntryOptions {
   isBounded?: boolean;
   isEnvironmentLearned?: boolean;
   isClassKept?: boolean;
+  isTraced?: boolean;
 }
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
@@ -693,6 +702,7 @@ const isEntryCacheAllowed = (options: EntryOptions) =>
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
   options.limitedInstances === undefined &&
+  options.isTraced !== true &&
   (options.heldExports === undefined || options.heldExports.size === 0);
 
 const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>

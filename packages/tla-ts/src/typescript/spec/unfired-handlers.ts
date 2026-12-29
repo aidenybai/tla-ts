@@ -1,8 +1,8 @@
 import ts from "@typescript/typescript6";
 
-const FIRED = new Set(
-  ["onChange", "onClick", "onInput", "onSubmit"].flatMap((name) => [name, `${name}Capture`]),
-);
+const FIRED = ["onChange", "onClick", "onInput", "onSubmit"];
+
+const FIRED_WITH_FOCUS = [...FIRED, "onBlur", "onFocus", "onMouseDown", "onMouseUp"];
 
 const isInProgram = (node: ts.Node) => !node.getSourceFile().isDeclarationFile;
 
@@ -11,14 +11,29 @@ const isDomHandler = (node: ts.Node) =>
   node.parent.name.text.endsWith("Attributes") &&
   node.getSourceFile().fileName.includes("/node_modules/@types/react/");
 
-export const getUnfiredHandlers = (checker: ts.TypeChecker, component: ts.Node): string[] => {
+export const getUnfiredHandlers = (
+  checker: ts.TypeChecker,
+  component: ts.Node,
+  isFocusUsed: boolean,
+): string[] => {
+  const fired = isFocusUsed ? FIRED_WITH_FOCUS : FIRED;
   const handlers = new Set<string>();
   const addHandlers = (props: ts.Expression, names: readonly string[]) => {
-    const unfired = names.filter((name) => /^on[A-Z]/.test(name) && !FIRED.has(name));
+    const unfired = names.filter(
+      (name) => /^on[A-Z]/.test(name) && !fired.includes(name.replace(/Capture$/, "")),
+    );
     if (unfired.length === 0) return;
     const type = checker.getContextualType(props);
+    const isUntypedElement =
+      ts.isJsxAttributes(props) &&
+      ts.isIdentifier(props.parent.tagName) &&
+      /^[a-z]/.test(props.parent.tagName.text) &&
+      type !== undefined &&
+      (type.flags & ts.TypeFlags.Any) !== 0;
     for (const name of unfired) {
-      if (type?.getProperty(name)?.declarations?.every(isDomHandler) === true) handlers.add(name);
+      if (isUntypedElement || type?.getProperty(name)?.declarations?.every(isDomHandler) === true) {
+        handlers.add(name);
+      }
     }
   };
   const visited = new Set<ts.Node>();
@@ -42,7 +57,10 @@ export const getUnfiredHandlers = (checker: ts.TypeChecker, component: ts.Node):
       addHandlers(
         node,
         node.properties.flatMap((property) =>
-          property.name === undefined ? [] : [property.name.getText()],
+          property.name !== undefined &&
+          (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))
+            ? [property.name.text]
+            : [],
         ),
       );
     } else if (ts.isIdentifier(node)) {

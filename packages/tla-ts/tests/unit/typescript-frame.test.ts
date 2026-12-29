@@ -186,6 +186,18 @@ export const decode = <A extends string | number>(item: Box<A>) => item.value;
     expect(frame.text).not.toContain("[listed |-> [type1 |-> ");
   });
 
+  it("says nothing about a type that only its values read", () => {
+    const notes = frameModel(
+      `type Rows<T> = readonly Rows<T[]>[];
+interface Options { label: bigint | { a: 1 }; isRows: (value: unknown) => value is Rows<number> }
+export const compare = (options: Options) => 0;
+`,
+      "/project/rows.ts",
+    ).notes?.join("\n");
+    expect(notes).toContain("tla-ts calls no compare: ");
+    expect(notes).not.toContain("levels deep");
+  });
+
   it("names no constructor as left out that a later pass calls", () => {
     const notes = frameModel(
       `interface Wrapped<Value> { readonly value: Value; isWrapped(): boolean }
@@ -339,13 +351,19 @@ describe("note a collection whose values no call tries", () => {
       "a WeakMap",
       `const known = new WeakMap<object, number>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
+    ],
+    [
+      "a WeakMap that the function gets a value from",
+      `const known = new WeakMap<object, number>();
+export const bump = (id: { count: number }) => { if (known.get(id) === 2) id.count = 1; };`,
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a WeakSet",
       `const known = new WeakSet<object>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a Set that the function makes",
@@ -361,7 +379,7 @@ export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1
       "a WeakSet that the function deletes from",
       `const known = new WeakSet<object>();
 export const bump = (id: { count: number }) => { known.delete(id); };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a Set that holds other types",

@@ -737,8 +737,6 @@ ${check}
     });
 
     const STUBS = [
-      ["assert", "ok", "assert.ok"],
-      ["assert/strict", "ok", "assert.ok"],
       ["cluster", "fork", "cluster.fork"],
       ["dgram", "createSocket", "dgram.createSocket"],
       ["http2", "connect", "http2.connect"],
@@ -752,6 +750,7 @@ ${check}
       ["tls", "connect", "tls.connect"],
       ["vm", "runInThisContext", "vm.runInThisContext"],
     ] as const;
+    const LISTED = ["assert", "assert/strict", ...STUBS.map((stub) => stub[0])];
 
     it.each([false, true])(
       "lists the names of the modules that it only loads, wrongly: %s",
@@ -759,7 +758,7 @@ ${check}
         const directory = writeFacts(
           "loads.mjs",
           (check) =>
-            `${STUBS.map((stub, index) => `import * as all${index} from "node:${stub[0]}";\n`).join("")}const facts = [${STUBS.map((_stub, index) => `Object.getOwnPropertyNames(all${index}), typeof all${index}.default`).join(", ")}].map(String).join("|");\n${check}\n`,
+            `${LISTED.map((id, index) => `import * as all${index} from "node:${id}";\n`).join("")}const facts = [${LISTED.map((_id, index) => `Object.getOwnPropertyNames(all${index}), typeof all${index}.default`).join(", ")}].map(String).join("|");\n${check}\n`,
           isWrong,
         );
         const node = getExit(runNode(directory, "loads.mjs"));
@@ -776,6 +775,35 @@ ${check}
       const result = runCli(directory, ["member.mjs"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toContain(`tla-ts can't run Node's ${member}, which`);
+    });
+
+    // https://github.com/aidenybai/tla-ts/issues/3690
+    it.each([
+      [
+        "node:events",
+        'import { EventEmitter } from "node:events";\nconst call = (listener) => { new EventEmitter().on("go", listener).emit("go"); };',
+      ],
+      [
+        "node:util",
+        'import { inspect } from "node:util";\nconst call = (custom) => { inspect({ [inspect.custom]: custom }); };',
+      ],
+    ])("stops where a stack is read that runs through %s", (_name, text) => {
+      const getRun = (read: string) => {
+        const directory = writeFiles({
+          "stack.mjs": `${text}\nlet made;\ncall(() => { made = new Error("made"); });\n${read}\n`,
+        });
+        return [runNode(directory, "stack.mjs"), runCli(directory, ["stack.mjs"])];
+      };
+      const read = getRun("if (!made.stack.includes(' (node:')) throw new Error('no frame');");
+      expect(read[0].status).toBe(0);
+      expect(read[1].status).toBe(75);
+      expect(read[1].stdout).toContain(
+        "tla-ts can't read an error's stack, as it can't tell the frames that Node writes in it",
+      );
+      const unread = getRun("if (made.message !== 'made') throw new Error('other');");
+      expect(unread.map((run) => run.status)).toEqual([0, 0]);
+      const thrown = getRun("throw made;");
+      expect(getExit(thrown[1])).toEqual(getExit(thrown[0]));
     });
 
     it("takes node:path/posix, node:path/win32 and node:util/types from their parents", () => {
@@ -2521,7 +2549,7 @@ registerHooks({
       );
       const result = runCli(directory, ["long.mjs"]);
       expect([0, 1]).not.toContain(result.status);
-      expect(result.stdout).toContain(
+      expect(result.stdout, result.stderr).toContain(
         "tla-ts can't print what Node prints for this uncaught exception",
       );
     });

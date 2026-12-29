@@ -128,6 +128,7 @@ const EXIT_CODES: Record<CheckStatus, number> = {
   "liveness-violation": EXIT_STATUS.livenessViolation,
   "postcondition-violation": EXIT_STATUS.assumptionViolation,
   "periodic-violation": EXIT_STATUS.assumptionViolation,
+  "trace-mismatch": EXIT_STATUS.traceMismatch,
   error: EXIT_STATUS.error,
 };
 
@@ -437,11 +438,12 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  const printMissingConstant = async (message: string | undefined) => {
+  const printStopNote = async (message: string | undefined) => {
     if (compiled === undefined || message === undefined) return;
-    const note = await (
-      await import("./typescript")
-    ).getMissingConstantNote(message, compiled.path);
+    const { getMissingConstantNote, getReactBuildNote } = await import("./typescript");
+    const note =
+      (await getMissingConstantNote(message, compiled.path)) ??
+      getReactBuildNote(message, compiled.notes);
     if (note !== undefined) console.error(note);
   };
   const counted =
@@ -885,10 +887,19 @@ const checkSpec = async (
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
       if (args.workers > 1) setFlagsFromString("--sparkplug");
       const callGraph =
-        compiled?.serviceVariables &&
-        (await import("../typescript/spec/linearize")).createCallGraph(compiled.serviceVariables);
+        compiled?.serviceVariables === undefined || args.tracePath !== undefined
+          ? undefined
+          : (await import("../typescript/spec/linearize")).createCallGraph(
+              compiled.serviceVariables,
+            );
+      const trace =
+        args.tracePath === undefined
+          ? undefined
+          : (await import("./trace-file")).readTraceFile(args.tracePath);
       const checked = await check({
         ...options,
+        trace,
+        isService: compiled?.serviceVariables !== undefined,
         stateGraph: callGraph?.stateGraph,
         onLongSearch: optimizeEverywhere,
       }).finally(optimizeEverywhere);
@@ -911,16 +922,17 @@ const checkSpec = async (
       }
       const nodeExit = result.failure && getScriptExit(result.failure.message);
       if (nodeExit !== undefined) {
-        await printMissingConstant(stopMessage);
+        await printStopNote(stopMessage);
         return nodeExit;
       }
-      const exportLines = result.status === "success" ? getExportLinesOfRun() : undefined;
+      const isSearched = result.status === "success" && trace === undefined;
+      const exportLines = isSearched ? getExportLinesOfRun() : undefined;
       if (exportLines?.uncalled !== undefined) {
         console.log(exportLines.uncalled);
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
-      const unmetLines = result.status === "success" ? getUnmetLines() : [];
+      const unmetLines = isSearched ? getUnmetLines() : [];
       if (unmetLines.length > 0) {
         for (const line of unmetLines) console.log(line);
         printFinished();
@@ -942,13 +954,13 @@ const checkSpec = async (
         printer,
         timing,
         endlessCounter,
+        trace?.length,
       );
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      await printMissingConstant(stopMessage);
-      const isCutShort =
-        result.status === "success" && (compiled?.exportCounts?.partlyChecked ?? 0) > 0;
+      await printStopNote(stopMessage);
+      const isCutShort = isSearched && (compiled?.exportCounts?.partlyChecked ?? 0) > 0;
       return isCutShort ||
         (!result.violation?.hasReportedThrow &&
           stopMessage !== undefined &&
@@ -969,13 +981,13 @@ const checkSpec = async (
       if (!(error instanceof TlaError)) throw error;
       const nodeExit = getScriptExit(error.message);
       if (nodeExit !== undefined) {
-        await printMissingConstant(error.message);
+        await printStopNote(error.message);
         return nodeExit;
       }
       if (error instanceof TlaSyntaxError) console.log(formatSanyErrors(error, fileName));
       if (!timing.isParsed) printCheckProgress(printer, { kind: "parsed" }, timing, directory);
       const exitCode = printFailure(error);
-      await printMissingConstant(error.message);
+      await printStopNote(error.message);
       return exitCode;
     }
   };
@@ -1085,6 +1097,10 @@ export const checkSpecs = async (
     console.error("Error: -config applies to one specification, but several were given.");
     return 1;
   }
+  if (parsed.tracePath !== undefined && specPaths.length > 1) {
+    console.error("Error: --trace applies to one specification, but several were given.");
+    return 1;
+  }
   const findSpec = (path: string) =>
     fileSystem.existsSync(path) || isAbsolute(path)
       ? path
@@ -1150,7 +1166,9 @@ export const checkSpecs = async (
               if (held !== undefined) releaseHeldOutput(held);
               const program = contracts.readLanguageFile(path);
               if ((await import("../contracts/program")).isContractProgram(program)) {
-                return contracts.checkContracts(program, parsed.workers);
+                return parsed.tracePath === undefined
+                  ? contracts.checkContracts(program, parsed.workers)
+                  : contracts.checkContractTrace(program, parsed.tracePath);
               }
               return contracts.checkSpecification(
                 program,
@@ -1203,7 +1221,9 @@ export const checkSpecs = async (
                   isBounded:
                     parsed.mode !== "model-check" ||
                     parsed.dfidDepth !== undefined ||
+                    parsed.tracePath !== undefined ||
                     parsed.moduleOperators.length > 0,
+                  isTraced: parsed.tracePath !== undefined,
                   isEnvironmentLearned:
                     parsed.mode === "model-check" && parsed.dfidDepth === undefined,
                 })

@@ -26,6 +26,7 @@ import {
   TlaSetBoundError,
   TlaStackOverflowError,
   TlaStoreLimitError,
+  TlaWithheldValueError,
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
   formatRange,
@@ -58,8 +59,11 @@ import {
   type CounterProof,
   createFullFormEnvironment,
   type CounterSearch,
+  type CounterTries,
   findCounter,
   getCounterName,
+  isSameNumber,
+  MOST_TRIED_COUNTERS,
   proveCounter,
 } from "./endless-counter";
 import { isEndlessAnytime } from "./endless-clock";
@@ -182,7 +186,9 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
-import type { SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
+import { expandAhead } from "./state-expansion";
+import type { ExpandHere, SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
+import type { ObservedStep, TraceMismatch } from "./trace-validation";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { TypedResult } from "./typed-tier";
@@ -193,11 +199,15 @@ import {
   DEFAULT_SET_BOUND,
   formatInitialState,
   formatValue,
+  forgetConversions,
+  getLazySets,
   getRankedCount,
   getValueHash,
   isEqualLikeTlc,
   isSameValue,
   KeptValues,
+  type LazySet,
+  thawStringOrder,
   truncateStringOrder,
   type Value,
 } from "./values";
@@ -231,6 +241,8 @@ export interface CheckOptions {
   isDiffTrace?: boolean;
   /** TLC's -maxSetSize: the most elements TLC enumerates into a set, or states into a list of them. */
   maxSetSize?: number;
+  /** The states that real code recorded, which the check follows instead of searching. A step constrains only the variables it holds. */
+  trace?: readonly ObservedStep[];
   /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile, which gets a long one as bytes. */
   dump?: StateDump;
   /** Receives the state graph, which the check of a service's calls reads after the search. */
@@ -381,6 +393,7 @@ export type CheckStatus =
   | "liveness-violation"
   | "postcondition-violation"
   | "periodic-violation"
+  | "trace-mismatch"
   | "deadlock"
   | "error";
 
@@ -474,6 +487,8 @@ export interface CheckResult {
   /** Above 0 after a success that a proof about an endless counter ended, which counts only the states before it. */
   queuedStates: number;
   depth: number;
+  /** Where the spec stops allowing the `trace` option, with the status "trace-mismatch". */
+  mismatch?: TraceMismatch;
   /** Once TLC computed all the initial states without a violation or an error. */
   initialStates: InitialStates | undefined;
   /** How many expanded states found each number of new states, when TLC prints the outdegree. */
@@ -2486,6 +2501,46 @@ const searchStates = (
   if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
     options.onProgress?.({ kind: "one-worker" });
   }
+  const createExpandHere =
+    (lazySets: readonly LazySet[]): ExpandHere =>
+    (state, level, seen, isRepeatSkipped) => {
+      const outer = {
+        getLevel: runtime.getLevel,
+        getCurrentState: runtime.getCurrentState,
+        hasWarned: runtime.hasWarned,
+        printed: runtime.printed,
+        leftTask: runtime.leftTask,
+        thrownBinding: runtime.thrownBinding,
+      };
+      const askedCount = options.hostKeys?.length ?? 0;
+      const restoreConversions = forgetConversions(lazySets);
+      environment.isExpandingAhead = true;
+      try {
+        return runAside(() => {
+          const expansion = runtime.runWithoutNotes(() =>
+            expandAhead(
+              { next, scope: spec.scope, environment },
+              [...state],
+              level,
+              seen,
+              isRepeatSkipped,
+            ),
+          );
+          const isSilent =
+            output.getCapturedLines()?.length === 0 &&
+            (options.hostKeys?.length ?? 0) === askedCount;
+          return { ...expansion, isKept: expansion.isKept && isSilent };
+        }).result;
+      } catch (error) {
+        if (error instanceof TlaWithheldValueError) return undefined;
+        throw error;
+      } finally {
+        Object.assign(runtime, outer);
+        restoreConversions();
+        environment.isExpandingAhead = false;
+        thawStringOrder();
+      }
+    };
   const startWorkers = (
     index: number,
     startStates: readonly Value[][],
@@ -2494,6 +2549,7 @@ const searchStates = (
   ) => {
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
+    const lazySets = values && getLazySets(values.unsent);
     return (
       values &&
       launched.workers?.start(
@@ -2509,6 +2565,7 @@ const searchStates = (
         index,
         leastWaiting,
         runtime.reportedEvents,
+        lazySets && createExpandHere(lazySets),
       )
     );
   };
@@ -3150,7 +3207,7 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
-  let counterTries =
+  const provableTries =
     environment.runtimeModules.size > 0 &&
     !isNextSplit &&
     !coverage &&
@@ -3166,7 +3223,11 @@ const searchStates = (
     config.periodic === undefined
       ? COUNTER_TRIES
       : 0;
-  let clockCounterTries = clockCover === undefined ? 0 : counterTries;
+  const counterTries: CounterTries = { left: provableTries, failed: [] };
+  const clockCounterTries: CounterTries = {
+    left: clockCover === undefined ? 0 : provableTries,
+    failed: [],
+  };
   const runAside = <Result>(run: () => Result) => {
     const rankedCount = getRankedCount();
     const askedCount = options.hostKeys?.length ?? 0;
@@ -3185,19 +3246,20 @@ const searchStates = (
         forEachSuccessor(next, start, environment, visit, spec.scope);
       }),
     ).result;
-  const findFirstCounter = (parent: Value[], first: number) => {
-    for (let index = first; index < states.length; index++) {
-      const counter = findCounter(parent, states[index]);
-      if (counter !== undefined) return { counter, before: parent, after: states[index] };
-      if (clockCover === undefined) continue;
-      const before = hideClockBounds(parent);
-      const after = hideClockBounds(states[index]);
-      const timed = findCounter(before, after);
-      if (timed !== undefined && canGoOn(timed, states[index])) {
-        return { counter: timed, before, after };
-      }
+  const findUntriedCounter = (parent: Value[], state: Value[], failed: readonly Counter[]) => {
+    const hasFailed = (counter: Counter) =>
+      failed.some((failedCounter) => isSameNumber(failedCounter, counter));
+    const counter = findCounter(parent, state);
+    if (counter !== undefined) {
+      return hasFailed(counter) ? undefined : { counter, before: parent, after: state };
     }
-    return undefined;
+    if (clockCover === undefined) return undefined;
+    const before = hideClockBounds(parent);
+    const after = hideClockBounds(state);
+    const timed = findCounter(before, after);
+    return timed !== undefined && !hasFailed(timed) && canGoOn(timed, state)
+      ? { counter: timed, before, after }
+      : undefined;
   };
   const getHeap = (state: Value[]) =>
     environment.runtimeModules.has("ESNative")
@@ -3233,7 +3295,7 @@ const searchStates = (
     );
     return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
   };
-  const runTrial = (counter: Counter, first: number, proving: Environment) => {
+  const runTrial = (counter: Counter, first: number, proving: Environment, triedStates: number) => {
     const tried = new Map<Expression, Map<string, Set<Value>>>();
     const calls = nextActions.filter((action) => {
       let isUntried = !tried.has(action.expression);
@@ -3246,36 +3308,39 @@ const searchStates = (
       }
       return isUntried;
     });
-    return runProof(
-      counter,
-      first,
-      proving,
-      (unknownStates, _levels, position, _isSeen, onSuccessor) => {
-        let count = 0;
-        for (const call of calls) {
-          count += forEachSuccessor(
-            call.expression,
-            unknownStates[position],
-            proving,
-            (successor) => {
-              onSuccessor(successor);
-              return false;
-            },
-            call.scope,
-          );
-        }
-        return count;
-      },
+    return runtime.runWithoutNotes(() =>
+      runProof(
+        counter,
+        first,
+        proving,
+        (unknownStates, _levels, position, _isSeen, onSuccessor) => {
+          if (position >= triedStates) return 0;
+          let count = 0;
+          for (const call of calls) {
+            count += forEachSuccessor(
+              call.expression,
+              unknownStates[position],
+              proving,
+              (successor) => {
+                onSuccessor(successor);
+                return false;
+              },
+              call.scope,
+            );
+          }
+          return count;
+        },
+      ),
     );
   };
   const proveIn = (proving: Environment, counter: Counter, first: number): CounterProof => {
-    if (runTrial(counter, first, proving).kind === "unproved") return { kind: "unproved" };
+    if (runTrial(counter, first, proving, 1).kind === "unproved") return { kind: "unproved" };
     const isParallel = isWorkerStartDue || successorWorkers !== undefined;
     successorWorkers?.stop();
     successorWorkers = undefined;
     let proofWorkers: SuccessorWorkers | undefined;
     try {
-      return runProof(
+      const proof = runProof(
         counter,
         first,
         proving,
@@ -3293,6 +3358,11 @@ const searchStates = (
             : forEachSuccessor(next, unknownStates[position], proving, visit, spec.scope);
         },
       );
+      return proof.kind === "proved" &&
+        proof.fault !== undefined &&
+        runTrial(counter, first, proving, Infinity).kind === "unproved"
+        ? { kind: "unproved" }
+        : proof;
     } finally {
       proofWorkers?.stop();
       isWorkerStartDue = isParallel;
@@ -3418,16 +3488,15 @@ const searchStates = (
         runtime.generatedStates >= COUNTED_STATES;
       const isEarly =
         !isCounted &&
-        clockCounterTries > 0 &&
+        clockCounterTries.left > 0 &&
         runtime.generatedStates >= COUNTED_CLOCK_STATES &&
         clockCover?.hasStates() === true;
-      if (newStateCount > 0 && (isEarly || (isCounted && counterTries > 0))) {
-        if (isEarly) clockCounterTries--;
-        else counterTries--;
-        const found = findFirstCounter(states[index], states.length - newStateCount);
-        if (found !== undefined) {
-          if (isEarly) clockCounterTries = 0;
-          else counterTries = 0;
+      if (newStateCount > 0 && (isEarly || (isCounted && counterTries.left > 0))) {
+        const tries = isEarly ? clockCounterTries : counterTries;
+        tries.left--;
+        for (let position = states.length - newStateCount; position < states.length; position++) {
+          const found = findUntriedCounter(states[index], states[position], tries.failed);
+          if (found === undefined) continue;
           const counter = found.counter;
           const proof = proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
@@ -3440,6 +3509,11 @@ const searchStates = (
               isCountingUp: counter.step > 0,
             });
             return createResult("success");
+          }
+          tries.failed.push(counter);
+          if (tries.failed.length === MOST_TRIED_COUNTERS) {
+            tries.left = 0;
+            break;
           }
         }
       }

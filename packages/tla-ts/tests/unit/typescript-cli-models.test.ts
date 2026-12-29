@@ -2866,6 +2866,76 @@ export const measure = (box: Box) => {
       );
     });
 
+    const CONDITION = '"the program makes this call only behind a condition: test/shout.js:3"\n';
+
+    it.each([
+      "if (isReady) shout(5);",
+      "isReady ? shout(5) : undefined;",
+      "isReady && shout(5);",
+      "while (isReady) shout(5);",
+      "for (const _entry of []) shout(5);",
+      "switch (isReady) { case true: shout(5); }",
+      "try { run(); } catch { shout(5); }",
+      "if (!isReady) return; shout(5);",
+      "isReady?.run(shout(5));",
+      "const read = (text = shout(5)) => text; read(1);",
+    ])("says that the program makes a call only behind a condition, in %s", (statement) => {
+      const directory = writePackage({
+        "test/shout.js": `import { shout } from "../lib.js";\nexport const run = (isReady) => {\n  ${statement}\n};\n`,
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`at |-> "lib.js:1"]\n${CONDITION}`);
+    });
+
+    it.each([
+      "shout(5);",
+      "if (shout(5)) run();",
+      "[1].map(() => shout(5));",
+      "const read = () => { return 1; }; shout(5);",
+      "while (true) shout(5);",
+      "for (;;) shout(5);",
+      "class Reader { text = shout(5); }",
+      "if (isReady) shout(5); shout(5);",
+      "shout(5); if (isReady) shout(5);",
+    ])("doesn't say so for the call in %s", (statement) => {
+      const directory = writePackage({
+        "test/shout.js": `import { shout } from "../lib.js";\nexport const run = () => {\n  ${statement}\n};\n`,
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).not.toContain("behind a condition");
+    });
+
+    it.each([
+      ["if (isReady) shout(5);", "shout(5);", false],
+      ["shout(5);", "if (isReady) shout(5);", false],
+      ["if (isReady) shout(5);", "if (isReady) shout(5);", true],
+    ])("compares equal calls in two files, %s and %s", (first, second, isNoted) => {
+      const getFile = (statement: string) =>
+        `import { shout } from "../lib.js";\nexport const run = (isReady) => {\n  ${statement}\n};\n`;
+      const directory = writePackage({
+        "test/first.js": getFile(first),
+        "test/second.js": getFile(second),
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout.includes("behind a condition")).toBe(isNoted);
+      expect(
+        result.stdout.includes('only behind a condition: test/first.js:3, test/second.js:3"\n'),
+      ).toBe(isNoted);
+    });
+
+    it("says so only for the call that it names", () => {
+      const directory = writePackage({
+        "test/shout.js":
+          'import { shout } from "../lib.js";\nif (process.argv.length > 9) {\n  shout("a", 1);\n}\nshout(5);\n',
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).not.toContain("behind a condition");
+    });
+
     it("resolves a call through the declaration file beside the export", () => {
       const directory = writePackage({
         "lib.d.ts": "export declare function shout(text: string, times: number): string;\n",
