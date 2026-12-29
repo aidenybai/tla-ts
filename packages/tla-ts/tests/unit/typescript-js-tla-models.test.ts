@@ -2917,6 +2917,30 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  it.each([
+    ["holds a draw", "let held = 0;", "held = Math.random();", 2],
+    ["holds a draw and draws another", "let held = 0;", "held = Math.random(); Math.random();", 2],
+    ["draws and holds nothing", "let held = 0;", "held = 1; Math.random();", 2],
+    ["draws nothing", "let held = 0;", "held = (held + 1) % 3;", 3],
+    [
+      "calls the program's own Math.random",
+      "let held = 0;\nMath.random = () => 0.5;",
+      "held = Math.random();",
+      2,
+    ],
+    [
+      "draws after the program deletes Math",
+      "let held = 0;\nconst math = Math;\ndelete (globalThis as any).Math;",
+      "held = math.random();",
+      2,
+    ],
+  ])("ends a step that %s as ESCanonical does", async (_step, declare, body, distinct) => {
+    const source = `${declare}\nexport const run = () => { ${body} };\nexport const isNumber = () => typeof held === "number";\n`;
+    const result = await checkModel(source, "spec.ts", "compared");
+    expect(result.message).toBeUndefined();
+    expect(result.distinct).toBe(distinct);
+  });
+
   describe("renumbers the objects after one a step adds ahead of them", () => {
     const getSource = (operator: string) =>
       `const front: object[] = [];\nconst items = Array.from({ length: 300 }, (_, index) => ({ index }));\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    front.unshift({ count });\n    count += 1;\n  }\n};\nexport const isKept = () =>\n  count ${operator} 2 && front.length === count && items.every((item, index) => item.index === index);\n`;
