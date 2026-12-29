@@ -33,8 +33,10 @@ jobs:
           for ref in $REFS; do
             git checkout -q $ref -- packages/tla-ts/src && bun run --cwd packages/tla-ts build > build.txt 2>&1 && bun packages/tla-ts/scripts/build-aot.ts --outfile "$PWD/packages/tla-ts/tla-${ref:0:7}" > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
           done
-          rm -rf packages/tla-ts/dist && git rm -rq --cached packages/tla-ts/src && rm -rf packages/tla-ts/src && git checkout -q $MAIN -- packages/tla-ts/src && bun run --cwd packages/tla-ts build > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
-          mv packages/tla-ts/dist packages/tla-ts/dist-main
+          git worktree add -q ../main $MAIN
+          for folder in . packages/tla-ts packages/lint-plugin packages/conformance; do [ -d $folder/node_modules ] && ln -s "$PWD/$folder/node_modules" ../main/$folder/node_modules; done
+          bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
+          cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
       - run: |
           set -a; . bench/settings.sh; JOBS=$JOBS_${{ matrix.part }}; set +a
           bun bench/ab.ts
