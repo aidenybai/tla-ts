@@ -104,6 +104,33 @@ export const read = () => {
     expect(result.stdout).toContain('"read throws: reached');
   });
 
+  it("counts no contract as met that only the unknown number in a failed proof could meet, with 4 workers", () => {
+    const result = check(
+      `import { TLA } from "tla";
+let stage: "a" | "b" | "c" = "a";
+export const pick = (next: "a" | "b" | "c") => {
+  stage = next;
+};
+${TEN_THOUSAND_CALLS.replace("store.count++", 'if (stage === "a" && store.count < 1) store.count++')}class Box {
+  get(text: string) {
+    return text;
+  }
+}
+TLA.contract(Box.prototype.get, ({ args, exit }) => {
+  TLA.assume(args[0] === "b" && store.count === 7);
+  return exit.ok;
+});
+const box = new Box();
+export const show = () => {
+  box.get(stage);
+};
+`,
+      4,
+    );
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain("No call that tla-ts makes meets what Box_getContract assumes");
+  });
+
   it("counts a contract as met that the first unknown state meets", () => {
     const result = check(
       `import { TLA } from "tla";
