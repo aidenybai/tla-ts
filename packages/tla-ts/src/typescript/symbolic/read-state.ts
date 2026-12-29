@@ -3,16 +3,15 @@ import { HELPER_PREFIX } from "../../contracts/lowered-tags";
 import { getValueSymbol } from "../../contracts/subject";
 import { isPrimitiveType } from "../proof-domains";
 import { isLibraryNode } from "./class-members";
-import { getWrittenTarget, getObjectUse, type Change, type Constants } from "./constants";
+import { getObjectUse, isObjectWrite, type Change, type Constants } from "./constants";
 
 type StateKind = "primitive" | "constant" | "object";
 
 interface NamedState {
   name: string;
   kind: StateKind;
-  /** The constant that this passes on as a whole, so that other code may read what it inherits. */
-  whole?: ts.Declaration;
   isInherited?: boolean;
+  isRefused?: boolean;
   /** The constant that no code of the program writes, but that outside code can reach. */
   exported?: ts.Declaration;
   isAssigned: boolean;
@@ -44,18 +43,6 @@ const isAssignmentTarget = (node: ts.Node) =>
   ts.isBinaryExpression(node.parent) &&
   node.parent.left === node &&
   node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
-
-const WRITING_NAMES = new Set(["Object", "Reflect", "apply", "bind", "call"]);
-
-const isObjectWrite = (node: ts.Node) => {
-  const target = getWrittenTarget(node);
-  return (
-    (target !== undefined && !ts.isIdentifier(target)) ||
-    ((ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
-      !ts.isVariableDeclarationList(node.initializer)) ||
-    (ts.isIdentifier(node) && WRITING_NAMES.has(node.text))
-  );
-};
 
 const isPropertyName = (node: ts.MemberName) =>
   (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) ||
@@ -102,8 +89,8 @@ export const readStateUse = (
       use.states.push({
         name,
         kind: "constant",
-        whole: objectUse === "whole" ? declaration : undefined,
         isInherited: objectUse === "inherited",
+        isRefused: constants.isRefused(declaration),
         isAssigned,
         node,
         change: undefined,
@@ -243,7 +230,8 @@ export const findWrite = (reads: readonly NamedState[], code: StateUse): Change 
     code.states.find((named) => named.change !== undefined) ??
     code.states.find((named) => named.kind !== "constant");
   if (state !== undefined) {
-    return state.change ?? { node: state.node, text: `this uses ${state.name}` };
+    const change = state.change ?? { node: state.node, text: `this uses ${state.name}` };
+    return ts.isVariableDeclaration(state.node) ? change : { node: change.node, text: change.text };
   }
   if (code.unknownCall !== undefined) {
     return { node: code.unknownCall, text: "this may call any function" };
@@ -251,6 +239,18 @@ export const findWrite = (reads: readonly NamedState[], code: StateUse): Change 
   return code.write !== undefined && isReadingObject(reads)
     ? { node: code.write, text: "this may write any object" }
     : undefined;
+};
+
+export const findConstantUse = (label: string, code: StateUse): Change | undefined => {
+  const constant = code.states.find(
+    (named) => named.isRefused === true && !ts.isVariableDeclaration(named.node),
+  );
+  return (
+    constant && {
+      node: constant.node,
+      text: `this uses the constant ${constant.name}, and ${label} may call an object that a caller passes`,
+    }
+  );
 };
 
 /** Whether these are all static fields with plain values, which no instance of a class can be or hold. */

@@ -56,6 +56,21 @@ const prove = (body: string, method = "smt,zenon") => {
   });
 };
 
+const TOKEN_CONSTANT = `interface Token { readonly kind: "token" }
+const token: Token = Object.freeze({ kind: "token" });`;
+
+const KEPT_TOKEN = `${TOKEN_CONSTANT}
+let last: Token = token;
+export const keep = (): void => { last = token; };
+export const count = (isAsked: boolean): number => { if (!isAsked) return 1; keep(); return 2; };
+TLA.contract(keep, ({ post, exit }) => exit.ok && post(() => last) === token && TLA.modifies(() => [last]));
+TLA.contract(count, ({ exit }) => exit.ok && exit.value === 1 && TLA.modifies(() => [last]));`;
+
+const getExportedLimit = (value: string, field: string) => `const state: any = { max: 1 };
+export const LIMIT: any = ${value};
+export const raise = (given: any) => { given.max = 5; };
+export const isSmall = TLA.forall((step: 0 | 1) => LIMIT.${field} + step < 3);`;
+
 const expectUnproved = async (body: string) => {
   expect(await getBodyVerdict(body, 400)).toBe("not proved");
   expect((await prove(body, "zenon")).status).toBe(3);
@@ -238,7 +253,7 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
       "if ((given as unknown) !== NONE) [...given];",
     ],
   ])(
-    "prints that it assumes that no code changes the state through %s",
+    "refuses a law when code that can't run may change the state through %s",
     async (_name, type, member, code) => {
       const result = await prove(`const state = { count: 0 };
 interface Given { ${type} }
@@ -247,11 +262,268 @@ const evil: Given = { ${member} };
 export const getEvil = () => evil;
 export const use = async (given: Given) => { ${code} };
 export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
+      expect(result.status).toBe(255);
       expect(result.output).toContain(
-        "assumed: use changes nothing that the laws and the contracts read",
+        "this uses the constant NONE, and use may call an object that a caller passes",
       );
     },
   );
+
+  it.each([
+    ["an argument", "async (given: Tool) => { given.run(); return NONE.id; }"],
+    ["this", "async function (this: Tool) { this.run(); return NONE.id; }"],
+    ["arguments", "async function () { (arguments[0] as Tool).run(); return NONE.id; }"],
+    [
+      "a value sent to a generator",
+      "function* (): Generator<number, number, Tool> { (yield 1).run(); return NONE.id; }",
+    ],
+    ["a helper's constant", "async (given: Tool) => { given.run(); return getId(); }"],
+  ])("refuses code that can't run, reads a constant and calls %s", async (_name, use) => {
+    const result = await prove(`const state = { count: 0 };
+interface Tool { run(): void }
+const NONE = { id: 1 };
+const getId = () => NONE.id;
+const evil: Tool = { run() { state.count = 5; } };
+export const getEvil = () => evil;
+export const use = ${use};
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("this uses the constant NONE, and use may call an object");
+  });
+
+  it.each([
+    [
+      "a class whose parameter names another field",
+      "export class Tool { run(given: { other?: number }) { Object.assign(given, { max: 5 }); } }",
+    ],
+    [
+      "a class that reads arguments",
+      "export class Tool { run() { Object.assign(arguments[0], { max: 5 }); } }",
+    ],
+    [
+      "a function that writes this",
+      "export function raise(this: { max: number }) { this.max = 5; }",
+    ],
+  ])("asks to freeze an exported constant that a law reads beside %s", async (_name, code) => {
+    const law = `${code}\nexport const isSmall = TLA.forall((step: 0 | 1) => LIMIT.max + step < 3);`;
+    const result = await prove(`export const LIMIT = { max: 1 };\n${law}`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("If nothing writes LIMIT, declare it with Object.freeze");
+    const frozen = await prove(`export const LIMIT = Object.freeze({ max: 1 });\n${law}`);
+    expect(frozen.status).toBe(0);
+  });
+
+  it.each([
+    ["holds an object that isn't frozen", "Object.freeze({ inner: { max: 1 } })", "inner.max"],
+    ["has a getter", "Object.freeze({ get max() { return state.max; } })", "max"],
+    ["is a Map", 'Object.freeze(new Map([["max", 1]]))', "size"],
+    ["is a Date", "Object.freeze(new Date(1))", "getTime()"],
+    ["inherits the field", "Object.freeze(Object.create(state))", "max"],
+    ["is sealed", "Object.seal({ max: 1 })", "max"],
+    ["is const only to TypeScript", "{ max: 1 } as const", "max"],
+    [
+      "is frozen under a condition",
+      "state.max > 0 ? Object.freeze({ max: 1 }) : { max: 1 }",
+      "max",
+    ],
+  ])("refuses a law on an exported constant that %s", async (_name, value, field) => {
+    expect((await prove(getExportedLimit(value, field))).status).toBe(255);
+  });
+
+  it("proves a law on an exported constant that is frozen when it is declared", async () => {
+    expect((await prove(getExportedLimit("Object.freeze({ max: 1 })", "max"))).status).toBe(0);
+  });
+
+  it.each([
+    ["Object.defineProperty", 'Object.defineProperty(Object.prototype, "self", GETTER);'],
+    [
+      "a function that a caller runs",
+      'export const install = () => { Object.defineProperty(Object.prototype, "self", GETTER); };',
+    ],
+    [
+      "a renamed Reflect",
+      'const { tool = Reflect }: any = {};\ntool.defineProperty(tool.getPrototypeOf({}), "self", GETTER);',
+    ],
+  ])("refuses a law on a constant that a getter from %s may hand out", async (_name, change) => {
+    const result = await prove(`${change.replace("GETTER", "{ get() { return this; } }")}
+const state: any = { count: 0 };
+export class Api {
+  box: { count: number };
+  constructor(box: { count: number }) { this.box = box; }
+  raise() { this.box.count = 2; }
+}
+export const get = () => state.self;
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("this changes Object.prototype, so other code may get state");
+  });
+
+  it("proves an invariant in a program that adds a method to Object.prototype", async () => {
+    const result =
+      await prove(`(Object.prototype as any).pick = function (key: string) { return this[key]; };
+let count = 0;
+export const add = () => { if (count < 1) count += 1; };
+TLA.invariant(() => count <= 1);`);
+    expect(result.status).toBe(0);
+  });
+
+  it.each(["{ max: 1 }", "Object.freeze({ max: 1 })"])(
+    "doesn't advise to freeze a constant %s that would still be refused",
+    async (value) => {
+      const result = await prove(`const limits = ${value};
+let count = 0;
+export const add = () => { if (count < 1) count += 1; };
+export const load = async (send: (given: object) => void) => { send(limits); };
+export const isPositive = TLA.forall((step: 0 | 1) => count + limits.max + step >= 0);`);
+      expect(result.status).toBe(255);
+      expect(result.output).not.toContain("Object.freeze");
+    },
+  );
+
+  it("shows how to freeze an exported constant that a line of its own freezes", async () => {
+    const result = await prove(`export const LIMIT = { max: 1 };
+Object.freeze(LIMIT);
+export const isSmall = TLA.forall((step: 0 | 1) => LIMIT.max + step < 3);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("as in const LIMIT = Object.freeze({ … })");
+  });
+
+  it.each([
+    ["a class", "export class Tool { run(given: any) { CODE } }"],
+    ["a static method", "export class Tool { static run(given: any) { CODE } }"],
+    ["a constructor", "export class Tool { constructor(given: any) { CODE } }"],
+    ["a returned class", "export const make = () => class { run(given: any) { CODE } };"],
+    ["a returned function", "export const make = () => (given: any) => { CODE };"],
+    ["a returned object", "export const make = () => ({ run(given: any) { CODE } });"],
+    ["a thrown class", "export const fail = () => { throw class { run(given: any) { CODE } }; };"],
+  ])(
+    "refuses a law on what a frozen constant inherits when %s may write Object.prototype",
+    async (_name, code) => {
+      const run = async (write: string, read: string) =>
+        prove(`export const LIMIT = Object.freeze({ max: 1 });
+${code.replace("CODE", write)}
+export const isSmall = TLA.forall((step: 0 | 1) => ${read} + step < 3);`);
+      const field = await run("given.extra = 5;", "LIMIT.max + ((LIMIT as any).extra ?? 0)");
+      expect(field.status).toBe(255);
+      expect(field.output).toMatch(/leaves LIMIT alone|reads what the constant LIMIT inherits/);
+      expect((await run("given.extra = 5;", "LIMIT.max")).status).toBe(0);
+    },
+  );
+
+  it.each([
+    ["hasOwnProperty", 'LIMIT.max + (LIMIT.hasOwnProperty("max") ? 0 : 5)'],
+    ["toString in a template", "`${LIMIT}`.length - 14"],
+    ["toString in a sum", '(LIMIT + "").length - 14'],
+    ["valueOf", "((LIMIT as any) + 1 === 10 ? 5 : 0)"],
+    ["toJSON", "JSON.stringify(LIMIT).length - 9"],
+    ["any field with in", '("extra" in LIMIT ? 5 : 0)'],
+    ["a field with a pattern", "(({ extra }: any) => extra ?? 0)(LIMIT)"],
+    ["toString with ==", '((LIMIT as any) == "x" ? 5 : 0)'],
+  ])(
+    "refuses a law that reads %s of a frozen constant beside a class that writes",
+    async (_name, read) => {
+      const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
+export class Tool { run(given: any) { Object.assign(given, arguments[1]); } }
+export const isSmall = TLA.forall((step: 0 | 1) => ${read} + step < 3);`);
+      expect(result.status).toBe(255);
+      expect(result.output).toContain("reads what the constant LIMIT inherits");
+    },
+  );
+
+  it.each([
+    ["another constant", "const other = LIMIT;", "other"],
+    ["a variable", "let other = LIMIT;", "other"],
+    ["a list", "", "[LIMIT][0]"],
+    ["an object", "const holder = { held: LIMIT };", "holder.held"],
+    ["a Map", "", "new Map([[1, LIMIT]]).get(1)"],
+    ["a function that returns it", "const getLimit = () => LIMIT;", "getLimit()"],
+    ["an object that inherits it", "", "Object.create(LIMIT)"],
+  ])(
+    "refuses a law on what a frozen constant inherits, read through %s",
+    async (_name, code, read) => {
+      const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
+${code}
+class Base { constructor(given: object) { return given; } }
+class Adder extends Base { extra = 5; }
+export const run = async (given: object) => { new Adder(given); };
+export const isSmall = TLA.forall((step: 0 | 1) => ((${read} as any).extra ?? 0) + step < 3);`);
+      expect(result.status).toBe(255);
+      expect(result.output).toContain("reads what the constant LIMIT inherits");
+    },
+  );
+
+  it.each([
+    "!((LIMIT as any) < 6)",
+    "Number.isNaN((LIMIT as any) - 1)",
+    "Number.isNaN(+(LIMIT as any))",
+    '({ "[object Object]": true } as any)[LIMIT as any]',
+    "(LIMIT as any) != (5 as unknown as null)",
+  ])("refuses the law %s, which calls a method that a frozen constant inherits", async (test) => {
+    const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
+export const isSame = TLA.forall((step: 0 | 1) => ${test} && step < 2);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("reads what the constant LIMIT inherits");
+  });
+
+  it.each([
+    "(LIMIT as any) != null",
+    "(LIMIT as any) != undefined",
+    '"max" in LIMIT',
+    "Object.keys(LIMIT).length === 1",
+    "(({ max }: { max: number }) => max)(LIMIT) === 1",
+  ])("proves the law %s, which reads nothing that a frozen constant inherits", async (test) => {
+    const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
+export const run = async (given: any) => { given.extra = 5; };
+export const isSame = TLA.forall((step: 0 | 1) => ${test} && step < 2);`);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    "{ id: 1 } as const",
+    "{ id: 1 } as Key",
+    "{ id: 1 } satisfies Key",
+    "({ id: 1 })",
+    "{ id: 1 }!",
+  ])("refuses an async function that uses the constant %s and may call a getter", async (value) => {
+    const result = await prove(`let count = 0;
+const NONE = ${value};
+const evil: Key = { get id() { count = 5; return 1; } };
+export const getEvil = (): Key => evil;
+export const use = async (given: Key) => { void NONE.id; void given.id; };
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("this uses the constant NONE");
+  });
+
+  it.each([
+    ["String.prototype", '(String.prototype as any).trim = () => "long";'],
+    [
+      "Number.prototype",
+      'Object.defineProperty(Number.prototype, "self", { get() { return this; } });',
+    ],
+    ["Array.from", "(Array as any).from = () => [];"],
+    ["JSON.stringify", '(JSON as any).stringify = () => "";'],
+    ["Math.max", "(Math as any).max = () => 5;"],
+    [
+      "Array.prototype in a function",
+      "export const install = () => { (Array.prototype as any).extra = 5; };",
+    ],
+  ])("refuses an exported frozen constant in a program that changes %s", async (_name, code) => {
+    const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
+${code}
+let count = 0;
+export const add = () => { if (count < 1) count += LIMIT.max; };
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 5);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("can't prove the exported constant LIMIT");
+  });
+
+  it("proves a law on an exported constant beside a class that writes only its own fields", async () => {
+    const result = await prove(`export const LIMIT = { max: 1 };
+export class Counter { count = 0; add(step: number) { this.count += step; } }
+export const isSmall = TLA.forall((step: 0 | 1) => LIMIT.max + step < 3);`);
+    expect(result.status).toBe(0);
+  });
 
   it("proves only the right claim when a caller can pass a frozen constant", async () => {
     const body = `${FROZEN}\n${GET_NONE}\n${RUN}\n`;
@@ -406,14 +678,6 @@ export const isZero = TLA.forall((step: 0 | 1) => helper.count + step < 2);`,
 TLA.contract(Api.prototype.getToken, ({ this: api, exit }) => exit.ok && exit.value === token && TLA.modifies(() => [api.size]));
 TLA.contract(Api.prototype.ask, ({ this: api, exit }) => exit.ok && exit.value === 1 && TLA.modifies(() => [api.size]));`,
     ],
-    [
-      "a variable holds it",
-      `let last: Token = token;
-export const keep = (): void => { last = token; };
-export const count = (isAsked: boolean): number => { if (!isAsked) return 1; keep(); return 2; };
-TLA.contract(keep, ({ post, exit }) => exit.ok && post(() => last) === token && TLA.modifies(() => [last]));
-TLA.contract(count, ({ exit }) => exit.ok && exit.value === 1 && TLA.modifies(() => [last]));`,
-    ],
     ...[
       ["a field of the result holds it", "{ held: Token }", "({ held: token })", "held"],
       ["an array in the result holds it", "{ list: Token[] }", "({ list: [token] })", "list[0]"],
@@ -425,10 +689,19 @@ TLA.contract(wrap, ({ exit }) => exit.ok && exit.value.${row[3]} === token && TL
 TLA.contract(count, ({ exit }) => exit.ok && exit.value === 1 && TLA.modifies(() => []));`,
     ]),
   ])("doesn't skip the path after a call whose contract says that %s", async (_name, body) => {
-    await expectUnproved(`interface Token { readonly kind: "token" }
-const token: Token = Object.freeze({ kind: "token" });
+    await expectUnproved(`${TOKEN_CONSTANT}
 ${body}
 export const show = async () => token;`);
+  });
+
+  it("doesn't skip the path after a call whose contract says that a variable holds it", async () => {
+    await expectUnproved(`${KEPT_TOKEN}\nexport const show = () => token;`);
+  });
+
+  it("refuses the contract when an async function also uses the constant that a variable holds", async () => {
+    const result = await prove(`${KEPT_TOKEN}\nexport const show = async () => token;`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("this uses the constant token, and show may call an object");
   });
 
   it.each([

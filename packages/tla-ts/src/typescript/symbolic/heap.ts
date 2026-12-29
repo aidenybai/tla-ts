@@ -191,6 +191,8 @@ export const createHeap = (
 ) => {
   let count = 0;
   let builtinCount = 0;
+  let prototypeWrite: ts.Node | undefined;
+  let builtinWrite: ts.Node | undefined;
   let boundary = 0;
   const loaded: (JsObject | Binding)[] = [];
   let unknownCount = 0;
@@ -337,7 +339,7 @@ export const createHeap = (
       : decideKnown(test);
 
   const written = new Set<JsObject>();
-  const inherited = new Set<JsObject>();
+  const inherited = new Map<JsObject, ts.Node | undefined>();
 
   let depth = 0;
 
@@ -372,6 +374,10 @@ export const createHeap = (
         "tla-ts can't prove a write into an object that the state or a parameter holds, which another reference may share: replace the object",
         heap.node,
       );
+    }
+    if (builtinCount > 0 && (object.host !== undefined || object.id < builtinCount)) {
+      builtinWrite ??= heap.node;
+      if (object === objectPrototype) prototypeWrite ??= heap.node;
     }
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
       throw refuse("a write into one of JavaScript's own objects");
@@ -608,7 +614,9 @@ export const createHeap = (
   };
 
   const getPrototypeOf = (object: JsObject) => {
-    if (boundary > 0 && !object.isExtensible) inherited.add(object);
+    if (boundary > 0 && !object.isExtensible && !inherited.has(object)) {
+      inherited.set(object, heap.node);
+    }
     return readPrototype(object);
   };
 
@@ -1373,6 +1381,8 @@ export const createHeap = (
     loaded,
     addStack,
     isBuiltin: (object: JsObject) => object.id < builtinCount,
+    getPrototypeWrite: () => prototypeWrite,
+    getBuiltinWrite: () => builtinWrite,
     settleBuiltins: () => {
       builtinCount = count;
     },

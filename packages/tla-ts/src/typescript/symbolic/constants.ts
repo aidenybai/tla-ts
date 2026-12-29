@@ -16,6 +16,49 @@ const isHelper = (node: ts.Node) =>
   ts.isIdentifier(node.name) &&
   node.name.text.startsWith(HELPER_PREFIX);
 
+const WRITING_NAMES = new Set(["Object", "Reflect", "apply", "bind", "call"]);
+
+export const isObjectWrite = (node: ts.Node) => {
+  const target = getWrittenTarget(node);
+  return (
+    (target !== undefined && !ts.isIdentifier(target)) ||
+    ((ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
+      !ts.isVariableDeclarationList(node.initializer)) ||
+    (ts.isIdentifier(node) && WRITING_NAMES.has(node.text))
+  );
+};
+
+const isOwnField = (target: ts.Expression) => {
+  if (
+    !ts.isPropertyAccessExpression(target) ||
+    target.expression.kind !== ts.SyntaxKind.ThisKeyword
+  ) {
+    return false;
+  }
+  const owner = ts.findAncestor(
+    target,
+    (outer) =>
+      ts.isPropertyDeclaration(outer) || (ts.isFunctionLike(outer) && !ts.isArrowFunction(outer)),
+  );
+  return owner !== undefined && ts.isClassLike(owner.parent);
+};
+
+const isPackageImport = (node: ts.Node) =>
+  ts.isImportDeclaration(node) &&
+  ts.isStringLiteral(node.moduleSpecifier) &&
+  node.moduleSpecifier.text !== "tla" &&
+  !node.moduleSpecifier.text.startsWith(".");
+
+const isWritingObjects = (node: ts.Node): boolean => {
+  if (ts.isTypeNode(node) || isHelper(node)) return false;
+  const target = getWrittenTarget(node);
+  return (
+    (isObjectWrite(node) && (target === undefined || !isOwnField(target))) ||
+    isPackageImport(node) ||
+    ts.forEachChild(node, isWritingObjects) === true
+  );
+};
+
 const isConst = (declaration: ts.Declaration): declaration is ts.VariableDeclaration =>
   ts.isVariableDeclaration(declaration) &&
   (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0;
@@ -66,6 +109,9 @@ const getPlainObject = (checker: ts.TypeChecker, value: ts.Expression) => {
     ? node
     : undefined;
 };
+
+const isBareLiteral = (declaration: ts.VariableDeclaration) =>
+  declaration.initializer !== undefined && ts.isObjectLiteralExpression(declaration.initializer);
 
 const isLibraryFreeze = (checker: ts.TypeChecker, node: ts.Node) =>
   ts.isPropertyAccessExpression(node) &&
@@ -182,6 +228,7 @@ const getStaticOwner = (node: ts.Node) => {
 export interface Change {
   node: ts.Node;
   text: string;
+  advice?: string;
 }
 
 interface ObjectCheck {
@@ -221,11 +268,13 @@ export const createConstants = (
   checker: ts.TypeChecker,
   files: readonly ts.SourceFile[],
   isFrozen: (declaration: ts.VariableDeclaration) => boolean,
+  getPrototypeWrite: () => ts.Node | undefined,
 ) => {
   const escaped = new Map<ts.Symbol, ts.Node>();
   const exported = new Map<ts.Symbol, ts.Node>();
   const passedClasses = new Set<ts.Symbol>();
   const compared = new Set<ts.Symbol>();
+  const frozen: ts.VariableDeclaration[] = [];
   let evalCall: ts.Node | undefined;
   let freezeWrite: ts.Node | undefined;
 
@@ -243,6 +292,14 @@ export const createConstants = (
   const visit = (node: ts.Node) => {
     if ((ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) || isHelper(node)) return;
     if (ts.isIdentifier(node)) visitName(node);
+    if (
+      ts.isVariableDeclaration(node) &&
+      isConst(node) &&
+      node.initializer !== undefined &&
+      getFrozenObject(checker, node.initializer) !== undefined
+    ) {
+      frozen.push(node);
+    }
     if (ts.isCallExpression(node)) {
       const callee = skipCasts(node.expression);
       if (ts.isIdentifier(callee) && callee.text === "eval") evalCall ??= node;
@@ -261,6 +318,7 @@ export const createConstants = (
     ts.forEachChild(node, visit);
   };
   for (const file of files) visit(file);
+  const isProgramWriting = files.some(isWritingObjects);
 
   const findExport = (declaration: ts.VariableDeclaration) => {
     const symbol = checker.getSymbolAtLocation(declaration.name);
@@ -270,6 +328,7 @@ export const createConstants = (
   };
 
   return {
+    frozen,
     getLiteral: (declaration: ts.Declaration) =>
       isConst(declaration) && declaration.initializer !== undefined
         ? (getPlainObject(checker, declaration.initializer) ??
@@ -292,17 +351,34 @@ export const createConstants = (
       if (getPlainObject(checker, declaration.initializer) === undefined) return UNKNOWN_OBJECT;
       const symbol = checker.getSymbolAtLocation(declaration.name);
       const node = evalCall ?? (symbol && escaped.get(symbol)) ?? findExport(declaration);
+      const prototypeWrite = getPrototypeWrite();
+      if (node === undefined && prototypeWrite !== undefined) {
+        return {
+          isFixed: false,
+          change: {
+            node: prototypeWrite,
+            text: `this changes Object.prototype, so other code may get ${name}`,
+            advice: `If nothing writes ${name}, declare it with Object.freeze`,
+          },
+        };
+      }
       return {
         isFixed: node === undefined,
         change: node && {
           node,
           text:
             symbol !== undefined && compared.has(symbol)
-              ? `this may let code write ${name}, or pass it back as an argument. If nothing writes ${name}, declare it with Object.freeze. The claim must then also hold when the argument is ${name}`
-              : `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
+              ? `this may let code write ${name}, or pass it back as an argument`
+              : `this may let code write ${name}`,
+          advice:
+            symbol !== undefined && compared.has(symbol)
+              ? `If nothing writes ${name}, declare it with Object.freeze. The claim must then also hold when the argument is ${name}`
+              : `If nothing writes ${name}, declare it with Object.freeze, as in const ${name} = Object.freeze({ … })`,
         },
       };
     },
+    isRefused: (declaration: ts.Declaration) =>
+      isProgramWriting || !isConst(declaration) || !isBareLiteral(declaration),
     isOnlyExported: (declaration: ts.Declaration) => {
       const symbol = isConst(declaration)
         ? checker.getSymbolAtLocation(declaration.name)
@@ -310,9 +386,11 @@ export const createConstants = (
       return (
         isConst(declaration) &&
         declaration.initializer !== undefined &&
+        isBareLiteral(declaration) &&
         getPlainObject(checker, declaration.initializer) !== undefined &&
         symbol !== undefined &&
         evalCall === undefined &&
+        !isProgramWriting &&
         !escaped.has(symbol)
       );
     },
