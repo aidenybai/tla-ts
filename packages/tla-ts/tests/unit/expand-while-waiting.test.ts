@@ -17,16 +17,17 @@ import {
 } from "../../src/successor-workers";
 import { encodeWorkerModules } from "../../src/typescript/spec/worker-program";
 import { encodeWorkerValues } from "../../src/typescript/spec/worker-values";
-import { formatValue, getModelValueCount, getValueFlags } from "../../src/values";
+import { formatValue, getModelValueCount, getValueFlags, type Value } from "../../src/values";
 
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-ahead-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-type Use = "none" | "dropped" | "repeated" | "taken";
+type Use = "none" | "dropped" | "repeated" | "taken" | "left";
 
 interface Counts {
   kept: number;
   dropped: number;
+  left?: number;
 }
 
 const createLaunch = (use: Use, counts: Counts) => (): SuccessorLaunch => ({
@@ -44,13 +45,18 @@ const createLaunch = (use: Use, counts: Counts) => (): SuccessorLaunch => ({
             levels[position],
             seen,
             startup.isRepeatSkipped,
+            () => {
+              if (use !== "left") return false;
+              counts.left = (counts.left ?? 0) + 1;
+              return true;
+            },
           );
           const isKept = expansion?.isKept === true;
           counts[isKept ? "kept" : "dropped"]++;
           expansions.set(position, isKept ? expansion : undefined);
         }
         const expansion = expansions.get(index);
-        if (use !== "taken" || expansion === undefined) return undefined;
+        if ((use !== "taken" && use !== "left") || expansion === undefined) return undefined;
         return visitExpansion(expansion, reportedEvents, isSeen);
       },
       addSeen: () => {},
@@ -292,6 +298,107 @@ export const box = (value: 1 | 2): Box => new Box(value);
       counts: { kept: 1, dropped: 1 },
       outcome: expected.outcome,
     });
+  });
+
+  it.each([
+    ["runs a long loop", "() => {\n    total = spin(chosen);\n  }"],
+    [
+      "runs a long loop inside a try whose catch and finally change the state",
+      `() => {
+    try {
+      total = spin(chosen);
+    } catch {
+      total = -1;
+    } finally {
+      ends += 1;
+    }
+  }`,
+    ],
+    [
+      "runs a long loop in an async function after an await",
+      `async () => {
+    try {
+      await null;
+      total = spin(chosen);
+    } catch {
+      total = -1;
+    } finally {
+      ends += 1;
+    }
+  }`,
+    ],
+  ])("%s, which the search leaves and runs again at its turn", async (_title, act) => {
+    const file = join(directory, "long-loop.ts");
+    writeFileSync(
+      file,
+      `let chosen = 0;
+let total = 0;
+let ends = 0;
+const spin = (seed: number) => {
+  let sum = seed;
+  for (let round = 0; round < seed * 50_000; round++) sum = (sum * 31 + round) % 1009;
+  return sum;
+};
+export const begin = () => {
+  if (chosen === 0) chosen = 1;
+};
+export const choose = (value: 2 | 3 | 4) => {
+  if (chosen !== 1 || total === 0) return;
+  chosen = value;
+  total = 0;
+};
+const run = ${act};
+export const act = () => {
+  if (chosen !== 0 && total === 0) return run();
+};
+export const isFine = () => chosen !== 3 || total === 0;
+`,
+    );
+    const compiled = await compileTypeScriptFile(file);
+    const options = { ...compiled, natives };
+    const expected = await run("none", options);
+    expect(expected.outcome.status).toBe("invariant-violation");
+    const left = await run("left", options);
+    expect(left.outcome).toEqual(expected.outcome);
+    expect([left.counts.dropped, left.counts.left]).toEqual([2, 2]);
+  });
+
+  it("asks the host for an answer before a long loop, and forgets the question", async () => {
+    const file = join(directory, "asking-loop.ts");
+    writeFileSync(
+      file,
+      `let chosen = 0;
+let text = "";
+export const choose = (value: 1 | 2 | 3) => {
+  chosen = value;
+};
+export const write = () => {
+  if (chosen === 1) text = "broken";
+  if (text !== "" || chosen === 2) return;
+  const shown = (chosen === 0 ? 5 : 5 + chosen).toLocaleString("de-DE");
+  let sum = 0;
+  for (let round = 0; round < 10 + chosen * 50_000; round++) sum = (sum * 31 + round) % 1009;
+  text = shown + sum;
+};
+export const isFine = () => text !== "broken";
+`,
+    );
+    const compiled = await compileTypeScriptFile(file);
+    let learnedCount = 0;
+    const options = {
+      ...compiled,
+      natives,
+      learnKeys: (keys: readonly (Value | undefined)[]) => {
+        learnedCount++;
+        return compiled.learnKeys?.(keys) ?? compiled;
+      },
+    };
+    const expected = await run("none", options);
+    expect(expected.outcome.status).toBe("invariant-violation");
+    const expectedCount = learnedCount;
+    const left = await run("left", options);
+    expect(left).toEqual({ counts: { kept: 2, dropped: 1, left: 1 }, outcome: expected.outcome });
+    expect([expectedCount, learnedCount]).toEqual([0, 0]);
   });
 
   it.each([

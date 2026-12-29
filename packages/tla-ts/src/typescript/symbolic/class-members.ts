@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
-import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
-import { isObjectType, isTypeReference } from "../context";
+import { isAssignment, isUpdate } from "../../contracts/subject";
+import { isTypeReference } from "../context";
 import type { Heap } from "./heap";
 import type { JsObject, JsValue } from "./values";
 
@@ -33,7 +33,9 @@ export const isLibraryNode = (node: ts.Node) =>
 const isHidden = (declaration: ts.Declaration) => {
   const name = ts.getNameOfDeclaration(declaration);
   return (
-    (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Private) !== 0 ||
+    (ts.getCombinedModifierFlags(declaration) &
+      (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !==
+      0 ||
     (name !== undefined && ts.isPrivateIdentifier(name))
   );
 };
@@ -47,54 +49,33 @@ const isActing = (node: ts.Node): boolean =>
   isAssignment(node) ||
   ts.forEachChild(node, isActing) === true;
 
-const FUNCTION_TYPES = new Set(["CallableFunction", "Function", "NewableFunction"]);
-
-const isFunctionType = (type: ts.Type) => {
-  const owner = type.getSymbol()?.declarations?.[0];
-  return (
-    type.getCallSignatures().length + type.getConstructSignatures().length > 0 ||
-    (owner !== undefined && isLibraryNode(owner) && FUNCTION_TYPES.has(type.symbol.name))
-  );
-};
-
-const holdsMatch = (
+const holdsFunction = (
   checker: ts.TypeChecker,
   type: ts.Type,
   node: ts.Node,
-  isMatch: (type: ts.Type) => boolean,
   seen: Set<ts.Type>,
 ): boolean => {
   if (seen.has(type)) return false;
   seen.add(type);
   if (type.isUnionOrIntersection()) {
-    return type.types.some((part) => holdsMatch(checker, part, node, isMatch, seen));
+    return type.types.some((part) => holdsFunction(checker, part, node, seen));
   }
-  if (type.flags & ts.TypeFlags.NonPrimitive) return true;
-  if (type.flags & ts.TypeFlags.TypeParameter) {
-    const constraint = checker.getBaseConstraintOfType(type);
-    return constraint !== undefined && holdsMatch(checker, constraint, node, isMatch, seen);
-  }
-  if ((type.flags & ts.TypeFlags.Object) === 0) {
+  if ((type.flags & (ts.TypeFlags.Object | ts.TypeFlags.NonPrimitive)) === 0) {
     return (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
   }
-  if (isMatch(type)) return true;
+  if (type.getCallSignatures().length + type.getConstructSignatures().length > 0) return true;
   const owner = type.getSymbol()?.declarations?.[0];
-  const isMapped = isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Mapped) !== 0;
-  if (checker.isArrayLikeType(type) || (owner !== undefined && isLibraryNode(owner) && !isMapped)) {
+  if (checker.isArrayLikeType(type) || (owner !== undefined && isLibraryNode(owner))) {
     return (
       isTypeReference(type) &&
-      checker.getTypeArguments(type).some((part) => holdsMatch(checker, part, node, isMatch, seen))
+      checker.getTypeArguments(type).some((part) => holdsFunction(checker, part, node, seen))
     );
   }
-  const properties = type.getProperties();
-  const indexes = checker.getIndexInfosOfType(type);
-  return (
-    properties.length + indexes.length === 0 ||
-    indexes.some((index) => holdsMatch(checker, index.type, node, isMatch, seen)) ||
-    properties.some((property) =>
-      holdsMatch(checker, checker.getTypeOfSymbolAtLocation(property, node), node, isMatch, seen),
-    )
-  );
+  return type
+    .getProperties()
+    .some((property) =>
+      holdsFunction(checker, checker.getTypeOfSymbolAtLocation(property, node), node, seen),
+    );
 };
 
 const isField = (property: ts.Symbol) =>
@@ -111,108 +92,13 @@ export const isHoldingFunction = (checker: ts.TypeChecker, symbol: ts.Symbol) =>
       .some(
         (property) =>
           isField(property) &&
-          holdsMatch(
+          holdsFunction(
             checker,
             checker.getTypeOfSymbolAtLocation(property, declaration),
             declaration,
-            isFunctionType,
             new Set([type]),
           ),
       )
-  );
-};
-
-/** Whether outside code can give an instance of a class this object, through a field or a parameter. */
-export const isTakingObject = (
-  checker: ts.TypeChecker,
-  symbol: ts.Symbol,
-  object: ts.Declaration,
-) => {
-  const declaration = symbol.valueDeclaration;
-  if (declaration === undefined) return true;
-  const type = checker.getDeclaredTypeOfSymbol(symbol);
-  const objectType = checker.getTypeAtLocation(object);
-  const isTaking = (part: ts.Symbol) =>
-    holdsMatch(
-      checker,
-      checker.getTypeOfSymbolAtLocation(part, declaration),
-      declaration,
-      (held) => checker.isTypeAssignableTo(objectType, held),
-      new Set([type]),
-    );
-  const classType = checker.getTypeOfSymbolAtLocation(symbol, declaration);
-  return (
-    classType
-      .getConstructSignatures()
-      .some((signature) => signature.getParameters().some(isTaking)) ||
-    [...type.getProperties(), ...classType.getProperties()].some((property) => {
-      if (property.name === "prototype") return false;
-      const signatures = checker
-        .getTypeOfSymbolAtLocation(property, declaration)
-        .getCallSignatures();
-      return signatures.length === 0
-        ? isTaking(property)
-        : signatures.some((signature) => signature.getParameters().some(isTaking));
-    })
-  );
-};
-
-const isOpaque = (node: ts.Node): boolean =>
-  node.kind === ts.SyntaxKind.SuperKeyword ||
-  ts.isAssertionExpression(node) ||
-  (node.kind === ts.SyntaxKind.ThisKeyword &&
-    !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node)) ||
-  ts.forEachChild(node, isOpaque) === true;
-
-const listClassChain = (
-  checker: ts.TypeChecker,
-  declaration: ts.Declaration | undefined,
-): ts.ClassLikeDeclaration[] | undefined => {
-  if (declaration === undefined || !ts.isClassLike(declaration)) return undefined;
-  const base = declaration.heritageClauses?.find(
-    (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
-  )?.types[0];
-  if (base === undefined) return [declaration];
-  if (!ts.isIdentifier(base.expression)) return undefined;
-  const bases = listClassChain(checker, getValueSymbol(checker, base.expression)?.valueDeclaration);
-  return bases === undefined ? undefined : [declaration, ...bases];
-};
-
-/** Whether no instance, field or parameter of a class can hold an object, so its code reaches only the objects that it names. */
-export const isHoldingNoObject = (
-  checker: ts.TypeChecker,
-  symbol: ts.Symbol,
-  hasAdditions: (node: ts.ClassLikeDeclaration) => boolean,
-) => {
-  const chain = listClassChain(checker, symbol.valueDeclaration);
-  if (chain === undefined || chain.some((node) => isOpaque(node) || hasAdditions(node))) {
-    return false;
-  }
-  const declaration = chain[0];
-  const isHoldingObject = (part: ts.Symbol) =>
-    holdsMatch(
-      checker,
-      checker.getTypeOfSymbolAtLocation(part, declaration),
-      declaration,
-      () => true,
-      new Set(),
-    );
-  const classType = checker.getTypeOfSymbolAtLocation(symbol, declaration);
-  return (
-    ![
-      ...checker.getDeclaredTypeOfSymbol(symbol).getProperties(),
-      ...classType.getProperties().filter((property) => property.name !== "prototype"),
-    ].some((property) =>
-      (property.flags & ts.SymbolFlags.Method) === 0
-        ? isHoldingObject(property)
-        : checker
-            .getTypeOfSymbolAtLocation(property, declaration)
-            .getCallSignatures()
-            .some((signature) => signature.getParameters().some(isHoldingObject)),
-    ) &&
-    !classType
-      .getConstructSignatures()
-      .some((signature) => signature.getParameters().some(isHoldingObject))
   );
 };
 
@@ -312,7 +198,7 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
           },
         ];
       }
-      if (holdsMatch(checker, memberType, declaration, isFunctionType, new Set([instanceType]))) {
+      if (holdsFunction(checker, memberType, declaration, new Set([instanceType]))) {
         throw new TlaTypeScriptError(
           `tla-ts can't prove the field ${name}, which holds functions that a caller can run`,
           node,
@@ -323,7 +209,9 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
 
   const signatures = classType.getConstructSignatures();
   const maker = signatures[0]?.getDeclaration();
-  const isMade = maker === undefined || !isHidden(maker);
+  const isMade =
+    (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Abstract) === 0 &&
+    (maker === undefined || !isHidden(maker));
   return [
     ...(isMade
       ? [

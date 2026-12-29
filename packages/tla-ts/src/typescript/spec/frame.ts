@@ -423,6 +423,11 @@ interface ConstructedPart {
   domains: Domain[];
 }
 
+interface IncomparableConstructor {
+  constructor: Constructor;
+  mask: number;
+}
+
 interface Construction {
   domains: readonly (Domain | undefined)[];
   partialMask: number;
@@ -2961,6 +2966,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ) {
       return NOT_CONSTRUCTED;
     }
+    const incomparable: IncomparableConstructor[] = [];
     let found = RUNGS.map(() => NO_PARTS);
     let uncoveredMask = mask;
     const addParts = (group: readonly Factory[]) => {
@@ -2973,6 +2979,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         const instantiation = getInstantiation(constructor, type);
         if (instantiation === undefined || !constructor.path.every((part) => isFieldName(part))) {
           continue;
+        }
+        for (const omitted of incomparable) {
+          if (omitted.constructor === constructor) omitted.mask &= ~missing;
         }
         const previous = new Map(
           [...instantiation.keys()].map((key) => [key, substitutions.get(key)] as const),
@@ -3012,6 +3021,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           });
           const shorter = largeMask === 0 ? undefined : getShorter(largeMask);
           const failedMask = getRungMask(calledMask, (index) => !Array.isArray(domains[index]));
+          const incomparableMask = getRungMask(failedMask, (index) => {
+            const called = domains[index];
+            return !Array.isArray(called) && called.isIncomparable === true;
+          });
+          if (incomparableMask !== 0) incomparable.push({ constructor, mask: incomparableMask });
           if (failedMask !== 0) dropAssumed(failedMask, takenCounts, effectStart);
           const shortest = failedMask === 0 ? undefined : getShorter(failedMask);
           return mapRungs(calledMask, [domains, shorter, shortest], (index) => {
@@ -3078,9 +3092,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const domains = mapRungs(mask, [found], (index, group) => {
       const parts = found[index];
       if (parts.length === 0) return undefined;
+      const omitted = [
+        ...new Set(
+          incomparable.flatMap((left) =>
+            left.mask & (1 << index) ? [getLabel(left.constructor)] : [],
+          ),
+        ),
+      ];
       addAssumed(
         group,
-        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
+        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`,
       );
       if ((uncoveredMask & (1 << index)) === 0 && !isFilled(type, parts)) {
         addAssumed(group, PARTIAL_NOTE);

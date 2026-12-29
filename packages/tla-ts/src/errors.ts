@@ -170,6 +170,13 @@ export class TlaStoppedAttemptError extends TlaError {
   }
 }
 
+export class TlaLeftExpansionError extends TlaError {
+  constructor() {
+    super("");
+    this.name = "TlaLeftExpansionError";
+  }
+}
+
 export class TlaOutOfMemoryError extends TlaError {
   // OutOfMemoryError#getMessage, which TLC prints for a failed initial predicate and as a FingerprintException's reason.
   constructor(
