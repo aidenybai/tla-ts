@@ -10,12 +10,12 @@ import { copyFixtures, runCli, runNode } from "./typescript-cli-harness";
 const UNREAD = "tla-ts can't read the message that Node writes for an error it throws";
 const UNPRINTED = "tla-ts can't print what Node prints for this uncaught exception";
 
-const checkFile = async (source: string, file = "assert.ts") => {
+const checkFile = async (source: string, file = "assert.ts", isLowerable = true) => {
   const path = join(copyFixtures("passing"), file);
   writeFileSync(path, source);
   const prints: string[] = [];
   const result = await check({
-    ...(await compileTypeScriptFile(path)),
+    ...(await compileTypeScriptFile(path, { isLowerable })),
     onPrint: (text) => prints.push(text),
   });
   return { path, prints, result };
@@ -413,16 +413,16 @@ export const add = (part: "a" | "b") => {
 export const isShort = () => text.length < 3;
 `;
 
-  it("reaches every state", () => {
-    const result = checkWithCli(COMPRESSED);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("7 distinct states found");
+  it("reaches every state", async () => {
+    expect((await checkFile(COMPRESSED, "assert.ts", false)).result).toMatchObject({
+      status: "success",
+      distinctStates: 7,
+    });
   });
 
-  it("violates a wrong bound", () => {
-    expect(checkWithCli(COMPRESSED.replace("< 3", "< 2")).stdout).toContain(
-      "Invariant isShort is violated",
-    );
+  it("violates a wrong bound", async () => {
+    const wrong = COMPRESSED.replace("< 3", "< 2");
+    expect((await checkFile(wrong, "assert.ts", false)).result.status).toBe("invariant-violation");
   });
 });
 
