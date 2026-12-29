@@ -1385,14 +1385,38 @@ TLA.contract(Box.prototype.fill, ({ this: box, args: [isAsked], post, exit }) =>
   );
 
   it.each([
+    ["exit.value <= 2", "proved"],
+    ["exit.value === 2", "not proved"],
+  ])("considers that a call returns what a variable holds by then: %s", async (claim, verdict) => {
+    expect(
+      await getVerdict(
+        `import { TLA } from "tla";
+interface Token { readonly id: number }
+let last: Token = { id: 0 };
+export const getLast = (): Token => last;
+export const ask = (): number => {
+  const made: Token = { id: 1 };
+  last = made;
+  return getLast() === made ? 1 : 2;
+};
+TLA.contract(getLast, ({ exit }) => exit.ok && TLA.modifies(() => []));
+TLA.contract(ask, ({ exit }) => exit.ok && ${claim} && TLA.modifies(() => [last]));
+`,
+        verdict === "proved" ? undefined : 400,
+      ),
+    ).toBe(verdict);
+  });
+
+  it.each([
     ["as unknown as", "this.held = Yield as unknown as Exit;"],
     ["any", "const next: any = Yield; this.held = next;"],
     ["@ts-expect-error", "// @ts-expect-error\n    this.held = Yield;"],
   ])(
-    "refuses to tell a field from a module's object by its type where %s may store that object",
+    "doesn't tell a field from a module's object by its type where %s may store that object",
     async (_name, write) => {
       expect(
-        await getVerdict(`import { TLA } from "tla";
+        await getVerdict(
+          `import { TLA } from "tla";
 interface Exit { readonly kind: "exit"; readonly value: number }
 interface Yielded { readonly kind: "yield" }
 const Yield: Yielded = { kind: "yield" };
@@ -1406,8 +1430,10 @@ export class Fiber {
   }
 }
 TLA.contract(Fiber.prototype.isApart, ({ exit }) => exit.ok && exit.value === true && TLA.modifies(() => []));
-`),
-      ).toBe(IDENTITY_REFUSAL);
+`,
+          400,
+        ),
+      ).toBe("not proved");
     },
   );
 

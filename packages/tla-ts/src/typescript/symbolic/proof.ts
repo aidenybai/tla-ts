@@ -567,6 +567,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   });
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
+  const compared = new Map<string, ReadonlySet<JsObject>>();
+  let areTypesTrue: boolean | undefined;
   let names = createNames(PROOF_NAMES);
   let unknowns = new Map<string, Parameter>();
   let terms = new Map<string, Origin>();
@@ -650,10 +652,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     callOpened: (callee, receiver, args) => contracts.callOpened(callee, receiver, args),
     addAssumption,
     areTypesTrue: () =>
-      findMistypedValue(
-        checker,
-        program.sourceFiles.filter((file) => !file.isDeclarationFile),
-      ) === undefined,
+      (areTypesTrue ??=
+        findMistypedValue(
+          checker,
+          program.sourceFiles.filter((file) => !file.isDeclarationFile),
+        ) === undefined),
+    compared: () => compared.get(running) ?? new Set(),
+    compare: (object) => {
+      compared.set(running, new Set([...(compared.get(running) ?? []), object]));
+      throw new Restart();
+    },
   });
   let requireCovered = () => {};
   const contracts = createContracts({
@@ -1091,7 +1099,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
     const openArguments = (parameters: ProgramFunction["opened"]) => {
       given = parameters.map((parameter) =>
-        heap.resolve(values.open(parameter.type, parameter.name, values.listModuleObjects())),
+        heap.resolve(values.open(parameter.type, parameter.name)),
       );
       return given;
     };

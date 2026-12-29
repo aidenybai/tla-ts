@@ -179,6 +179,17 @@ TLA.contract(ask, ({ args: [isAsked], exit }) => exit.ok && exit.value === (isAs
     expect(results.proved.status).toBe(3);
   });
 
+  it("proves fiber beside a function that takes any", async () => {
+    const result = await prove("fiber", [
+      [
+        "const suspend =",
+        "export const show = (value: any): string => String(value);\n\nconst suspend =",
+      ],
+    ]);
+    expect(result.output).toMatch(/\[INFO\]: All \d+ obligations proved\./);
+    expect(result.status).toBe(0);
+  });
+
   it.each(BUGS)("doesn't prove %s", async (_bug, name, edits) => {
     const result = await prove(name, edits);
     expect(result.output).toMatch(/\[ERROR\]: \d+\/\d+ obligations? failed\.\n/);

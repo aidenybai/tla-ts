@@ -32,6 +32,10 @@ export interface OpenedValuesOptions {
   callOpened: (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => JsValue;
   addAssumption: (text: string) => void;
   areTypesTrue: () => boolean;
+  /** The module's objects that this run compares with a value of which only the type is known. */
+  compared: () => ReadonlySet<JsObject>;
+  /** Starts the proof again with one more such object. */
+  compare: (object: JsObject) => never;
 }
 
 export type OpenedValues = ReturnType<typeof createOpenedValues>;
@@ -69,15 +73,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
           heap.has(object, property.name),
       );
 
-  const listModuleObjects = () =>
-    heap.loaded.flatMap((held) =>
-      held instanceof JsObject &&
-      !heap.isBuiltin(held) &&
-      held.host === undefined &&
-      held.call === undefined
-        ? [held]
-        : [],
-    );
+  const isPossible = (object: JsObject, type: ts.Type) =>
+    hasDeclaredFields(object, type) || !options.areTypesTrue();
+
+  const isModuleObject = (object: JsObject) =>
+    !heap.isBuiltin(object) &&
+    object.host === undefined &&
+    object.call === undefined &&
+    heap.loaded.includes(object);
 
   const findAlias = (
     type: ts.Type,
@@ -89,12 +92,12 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   ) => {
     const candidates = [
       ...known.flatMap((other) => (isComparable(type, other.type) ? [other.object] : [])),
-      ...others.filter(
+      ...[...others, ...options.compared()].filter(
         (other) =>
           other.opened === undefined &&
           other.className === className &&
           (prototype === undefined || other.prototype === prototype) &&
-          hasDeclaredFields(other, type),
+          isPossible(other, type),
       ),
     ].filter((object) => object.className === className && object.call === undefined);
     const alias = [...new Set(candidates)].find((object) =>
@@ -146,8 +149,11 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   const register = (object: JsObject, type: ts.Type, path: string, others: readonly JsObject[]) => {
     object.opened = path;
-    object.isApartFrom = (held) =>
-      others.includes(held) || (!hasDeclaredFields(held, type) && options.areTypesTrue());
+    const compared = options.compared();
+    object.isToldApart = (held) =>
+      others.includes(held) ||
+      compared.has(held) ||
+      (isModuleObject(held) && (!isPossible(held, type) || options.compare(held)));
     known.push({ object, type });
     return object;
   };
@@ -322,7 +328,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   return {
     open,
-    listModuleObjects,
+    isModuleObject,
     createBase,
     getElementType,
     getType: (object: JsObject) => types.get(object),
