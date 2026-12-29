@@ -117,7 +117,7 @@ const SPECIAL_ARGUMENTS = new Map([
 ]);
 
 const UNCOMPARED = new Map([
-  ["console.createTask", "belongs to V8's inspector"],
+  ["console.createTask", "Vitest replaces Node's console"],
   ["performance.now", "gives the time"],
   ["Date.now", "gives the time"],
   ["Math.random", "depends on chance"],

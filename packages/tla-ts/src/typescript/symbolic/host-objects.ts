@@ -95,7 +95,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         throw heap.createError("TypeError", "Method called on an incompatible receiver");
       }
       const text = heap.toText(args[0]);
-      const segments = heap.createPlain();
+      const segments = createLike(segmenter.segment(text), "segments");
       heap.defineHidden(
         segments,
         Symbol.iterator,
@@ -115,8 +115,11 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     },
   });
 
+  const createLike = (host: object, name: string) =>
+    heap.createObject("Object", heap.getHosted(Object.getPrototypeOf(host), `${name}'s prototype`));
+
   const createHasher = (hash: Hash | Hmac) => {
-    const hasher = heap.createPlain();
+    const hasher = createLike(hash, "a hash");
     const requireFresh = () => {
       if (heap.isOld(hasher)) throw heap.refuse("a hash that outlives its step");
     };
@@ -139,10 +142,15 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     return hasher;
   };
 
-  const createChannel = () => {
-    const channel = heap.createPlain([["hasSubscribers", false]]);
-    tools.addMethods(channel, { publish: () => undefined });
-    return channel;
+  const readChannelName = (value: JsValue) => {
+    if (heap.isText(value)) return heap.toText(value);
+    throw heap.refuse("a diagnostics channel whose name isn't a string");
+  };
+
+  const addChannel = (host: object, name: string) => {
+    const hosted = heap.getHosted(host, `the channel ${name}`);
+    heap.defineHidden(hosted, "hasSubscribers", false);
+    return hosted;
   };
 
   const addStorages = (object: JsObject) => {
@@ -188,13 +196,34 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
       const crypto = process.getBuiltinModule("crypto");
       tools.addMethods(object, {
         createHash: (_receiver, args) =>
-          createHasher(tools.runHost("createHash", () => crypto.createHash(heap.toText(args[0])))),
+          createHasher(
+            tools.runHost("createHash", () =>
+              Reflect.apply(
+                crypto.createHash,
+                crypto,
+                args.map((value) => tools.toHost(value)),
+              ),
+            ),
+          ),
         randomUUID: () =>
           heap.readHost("crypto.randomUUID()", "00000000-0000-4000-8000-000000000000"),
       });
     }
     if (name === "diagnostics_channel") {
-      tools.addMethods(object, { channel: createChannel, tracingChannel: createChannel });
+      const diagnostics = process.getBuiltinModule("diagnostics_channel");
+      tools.addMethods(object, {
+        channel: (_receiver, args) => {
+          const label = readChannelName(args[0]);
+          const hosted = addChannel(diagnostics.channel(label), label);
+          heap.defineHidden(hosted, "name", label);
+          tools.addMethods(hosted, { publish: () => undefined });
+          return hosted;
+        },
+        tracingChannel: (_receiver, args) => {
+          const label = readChannelName(args[0]);
+          return addChannel(diagnostics.tracingChannel(label), label);
+        },
+      });
     }
   };
 
