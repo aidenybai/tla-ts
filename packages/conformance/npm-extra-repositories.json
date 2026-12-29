@@ -4958,5 +4958,10 @@
     "name": "vite-plus",
     "repository": "https://github.com/voidzero-dev/vite-plus.git",
     "commit": "c3de17cd01ba4b3762c2ac46b1a6e259007c5793"
+  },
+  {
+    "name": "pathe",
+    "repository": "https://github.com/unjs/pathe.git",
+    "commit": "bc7477a01f0bd60ada017add8142c9f9d69ccdc5"
   }
 ]
