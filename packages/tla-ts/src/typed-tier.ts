@@ -14536,6 +14536,8 @@ const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
+const LONG_SEARCH_MS = 30;
+const LONG_SEARCH_HANDOFF = 256;
 const LIVE_HANDOFF_MS = 5;
 const SECOND_THREAD_CHUNK_MS = 8;
 const GROWTH_STEPS = 2;
@@ -15831,8 +15833,10 @@ const search = (
     ahead === undefined ? index : finishAhead(ahead.mergeAhead(index + 1));
   const expandInWorkers = (index: number, active: TypedWorkers) => {
     const waiting = statistics.distinct - index - 1;
-    const handoff = isMainExpanding ? SECOND_THREAD_HANDOFF : WORKER_HANDOFF_CHUNK * active.count;
-    stateMs = (performance.now() - startedAt) / (index + 1);
+    const elapsed = performance.now() - startedAt;
+    const secondHandoff = elapsed < LONG_SEARCH_MS ? SECOND_THREAD_HANDOFF : LONG_SEARCH_HANDOFF;
+    const handoff = isMainExpanding ? secondHandoff : WORKER_HANDOFF_CHUNK * active.count;
+    stateMs = elapsed / (index + 1);
     const isWorthwhile =
       waiting >= handoff || (isMainExpanding && waiting * stateMs >= SECOND_THREAD_HANDOFF_MS);
     if (index < earliestHandoff || !isWorthwhile) return index;
