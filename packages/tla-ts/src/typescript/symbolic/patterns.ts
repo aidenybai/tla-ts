@@ -105,10 +105,10 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     RegExp,
   );
   const prototype = constructor.prototype;
-  tools.addAccessor(prototype, "source", (receiver) => getPattern(receiver).source);
+  tools.addAccessor(prototype, "source", (receiver) => requirePattern(receiver, "source").source);
   tools.addAccessor(prototype, "flags", (receiver) => requirePattern(receiver, "flags").flags);
   for (const flag of FLAGS) {
-    tools.addAccessor(prototype, flag, (receiver) => getPattern(receiver)[flag]);
+    tools.addAccessor(prototype, flag, (receiver) => requirePattern(receiver, flag)[flag]);
   }
   tools.addMethods(prototype, {
     exec: (receiver, args) => {

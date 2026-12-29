@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { TlaTypeScriptError } from "../../src/errors";
@@ -328,7 +329,52 @@ const compareCalls = (builtIn: BuiltIn) => {
   return { differences, compared, seen };
 };
 
+const HIDDEN_PROTOTYPES = [
+  "[].values()",
+  "new Map().values()",
+  "new Set().values()",
+  '""[Symbol.iterator]()',
+  '"".matchAll(/a/g)',
+  "(function* () {})()",
+  "(function* () {})",
+  "(async () => {})",
+  "(async function* () {})",
+  "(async function* () {})()",
+  "Int8Array",
+  "Int8Array.prototype",
+].map((code) => `Object.getPrototypeOf(${code})`);
+
+const listStandardGlobals = (): string[] =>
+  runInNewContext("Object.getOwnPropertyNames(globalThis)");
+
+const isObject = (value: unknown) =>
+  typeof value === "function" || (typeof value === "object" && value !== null);
+
+const listNodeObjects = () =>
+  [
+    ...listStandardGlobals().flatMap((name) => [name, `${name}.prototype`]),
+    ...HIDDEN_PROTOTYPES,
+  ].filter((code) => isObject(runInNode(`(() => { try { return ${code}; } catch {} })()`)));
+
+const listNodeKeys = (code: string) =>
+  (code === "globalThis" ? listStandardGlobals() : Reflect.ownKeys(Object(runInNode(code)))).map(
+    (key) => (typeof key === "symbol" ? (key.description ?? "") : JSON.stringify(key)),
+  );
+
 describe("built-in functions", () => {
+  it.each(listNodeObjects())("%s has the members that Node's has", (code) => {
+    const differences = listNodeKeys(code).flatMap((key) =>
+      [`typeof (${code})[${key}]`, `${key} in ${code}`].flatMap((read) => {
+        const found = realm.call(read);
+        const expected = callInNode(read);
+        return found === undefined || found === expected
+          ? []
+          : [`${read}: Node ${expected}, tla-ts ${found}`];
+      }),
+    );
+    expect(differences).toEqual([]);
+  });
+
   it.each(
     realm
       .listBuiltIns()
