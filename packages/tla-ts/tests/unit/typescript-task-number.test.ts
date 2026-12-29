@@ -109,6 +109,15 @@ describe("the number that React's scheduler gives a task", () => {
     expect(result.output).toContain(STOP);
   });
 
+  it("says that a recorded trace can't be compared with it", () => {
+    writeFileSync(join(directory, "trace.ndjson"), '{"last":0}\n{"last":1}\n');
+    const result = checkModel("", ["--trace", "trace.ndjson"]);
+    expect(result.status).toBe(15);
+    expect(result.output).toContain(
+      "(tla-ts can't compare the number that React's scheduler gives a task)",
+    );
+  });
+
   it("stops a TLA.view of a suspended function that holds it", () => {
     const result = checkModel(`const waiting = (function* (): Generator<number> {
   const held = schedule(3, () => {}).id;
