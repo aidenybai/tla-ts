@@ -64,6 +64,7 @@ import { createConstants, type Constants } from "./constants";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
 import {
+  findConstantUse,
   findWrite,
   isMaybeShared,
   isReadingStaticValues,
@@ -791,13 +792,17 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const classSymbol = findClassSymbol(checker, held.symbol);
       const code = declaration && readUse([declaration]);
       const write = code && findWrite(reads, code);
+      const constantUse = write === undefined && code ? findConstantUse(label, code) : undefined;
       if (
         reads.length > 0 &&
         (declaration === undefined ||
           write !== undefined ||
+          constantUse !== undefined ||
           (classSymbol !== undefined && isHoldingFunction(checker, classSymbol)))
       ) {
-        const change = reads.every((state) => state.change !== undefined) ? reads[0].change : write;
+        const change =
+          constantUse ??
+          (reads.every((state) => state.change !== undefined) ? reads[0].change : write);
         throw new TlaTypeScriptError(
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}${change === undefined ? "" : `. ${new TlaTypeScriptError(change.text, change.node).message}`}`,
         );
@@ -824,6 +829,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           value,
           listOpened: (signature, node) => listOpened(checker, signature, node),
         });
+        const code = readUse(symbol.declarations ?? []);
+        if (code.write !== undefined && members.some((member) => member.isOnInstance)) {
+          unreadWrites.set(symbol.name, code.write);
+        }
         const reads = getReads().filter(
           (state) =>
             state.exported === undefined || isTakingObject(checker, symbol, state.exported),
@@ -832,7 +841,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           reads.length > 0 &&
           (members.some((member) => member.isOnInstance) ||
             reads.some((state) => state.exported !== undefined)) &&
-          isMaybeShared(reads, readUse(symbol.declarations ?? [])) &&
+          isMaybeShared(reads, code) &&
           !(
             isReadingStaticValues(checker, reads) &&
             isHoldingNoObject(checker, symbol, (node) => !classAdditions.isKnownUnchanged(node))
@@ -1473,15 +1482,26 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       );
     }
   }
-  for (const [label, node] of unreadWrites) {
-    for (const state of readUse(claims).states) {
-      const value = state.whole && findConstant(state.whole);
-      if (value !== undefined && heap.inherited.has(value)) {
-        throw new TlaTypeScriptError(
-          `tla-ts can't prove that ${label} leaves ${state.name} alone, which a law, a contract or an invariant reads: a claim reads a field that ${state.name} inherits, and this may write any object`,
-          node,
-        );
+  const exports = listExports(entry, checker).flatMap((held) => {
+    const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
+    return declaration === undefined || claims.includes(declaration)
+      ? []
+      : [{ path: held.path, declaration }];
+  });
+  for (const state of readUse(claims).states) {
+    const value = state.whole && findConstant(state.whole);
+    if (value === undefined || !heap.inherited.has(value)) continue;
+    if (exports.some((held) => held.declaration === state.whole)) {
+      for (const held of exports) {
+        const write = readUse([held.declaration]).write;
+        if (write !== undefined) unreadWrites.set(held.path, write);
       }
+    }
+    for (const [label, node] of unreadWrites) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't prove that ${label} leaves ${state.name} alone, which a law, a contract or an invariant reads: a claim reads a field that ${state.name} inherits, and this may write any object`,
+        node,
+      );
     }
   }
   if ([...heap.frozen].some((object) => heap.written.has(object))) {

@@ -16,6 +16,49 @@ const isHelper = (node: ts.Node) =>
   ts.isIdentifier(node.name) &&
   node.name.text.startsWith(HELPER_PREFIX);
 
+const WRITING_NAMES = new Set(["Object", "Reflect", "apply", "bind", "call"]);
+
+export const isObjectWrite = (node: ts.Node) => {
+  const target = getWrittenTarget(node);
+  return (
+    (target !== undefined && !ts.isIdentifier(target)) ||
+    ((ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
+      !ts.isVariableDeclarationList(node.initializer)) ||
+    (ts.isIdentifier(node) && WRITING_NAMES.has(node.text))
+  );
+};
+
+const isOwnField = (target: ts.Expression) => {
+  if (
+    !ts.isPropertyAccessExpression(target) ||
+    target.expression.kind !== ts.SyntaxKind.ThisKeyword
+  ) {
+    return false;
+  }
+  const owner = ts.findAncestor(
+    target,
+    (outer) =>
+      ts.isPropertyDeclaration(outer) || (ts.isFunctionLike(outer) && !ts.isArrowFunction(outer)),
+  );
+  return owner !== undefined && ts.isClassLike(owner.parent);
+};
+
+const isPackageImport = (node: ts.Node) =>
+  ts.isImportDeclaration(node) &&
+  ts.isStringLiteral(node.moduleSpecifier) &&
+  node.moduleSpecifier.text !== "tla" &&
+  !node.moduleSpecifier.text.startsWith(".");
+
+const isWritingObjects = (node: ts.Node): boolean => {
+  if (ts.isTypeNode(node) || isHelper(node)) return false;
+  const target = getWrittenTarget(node);
+  return (
+    (isObjectWrite(node) && (target === undefined || !isOwnField(target))) ||
+    isPackageImport(node) ||
+    ts.forEachChild(node, isWritingObjects) === true
+  );
+};
+
 const isConst = (declaration: ts.Declaration): declaration is ts.VariableDeclaration =>
   ts.isVariableDeclaration(declaration) &&
   (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0;
@@ -261,6 +304,7 @@ export const createConstants = (
     ts.forEachChild(node, visit);
   };
   for (const file of files) visit(file);
+  const isProgramWriting = files.some(isWritingObjects);
 
   const findExport = (declaration: ts.VariableDeclaration) => {
     const symbol = checker.getSymbolAtLocation(declaration.name);
@@ -299,10 +343,15 @@ export const createConstants = (
           text:
             symbol !== undefined && compared.has(symbol)
               ? `this may let code write ${name}, or pass it back as an argument. If nothing writes ${name}, declare it with Object.freeze. The claim must then also hold when the argument is ${name}`
-              : `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
+              : `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze, as in const ${name} = Object.freeze({ … })`,
         },
       };
     },
+    isRefused: (declaration: ts.Declaration) =>
+      isProgramWriting ||
+      (isConst(declaration) &&
+        declaration.initializer !== undefined &&
+        getFrozenObject(checker, declaration.initializer) !== undefined),
     isOnlyExported: (declaration: ts.Declaration) => {
       const symbol = isConst(declaration)
         ? checker.getSymbolAtLocation(declaration.name)
@@ -313,6 +362,7 @@ export const createConstants = (
         getPlainObject(checker, declaration.initializer) !== undefined &&
         symbol !== undefined &&
         evalCall === undefined &&
+        !isProgramWriting &&
         !escaped.has(symbol)
       );
     },
