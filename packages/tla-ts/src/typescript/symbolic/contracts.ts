@@ -5,6 +5,7 @@ import { getArithmetic, getTruth } from "./arithmetic";
 import { Pending, Thrown, type Heap, type ObjectState } from "./heap";
 import type { LoopRule } from "./interpreter";
 import { createChoice, type OpenedValues } from "./opened-values";
+import { listSettledAssumptions } from "./settled-assumptions";
 import {
   Choice,
   createDataProperty,
@@ -109,6 +110,7 @@ export const createContracts = (options: ContractsOptions) => {
   const loopFunctions = new Map<ts.Node, number>();
   const loopCells = new Map<string, Map<string, string>>();
   const loadedBindings = new Map<string, Binding>();
+  const loadedObjects = new Map<string, JsObject>();
   let counts: number[] = [];
   let freezeCounts: number[] = [];
   let activations: Activation[] = [];
@@ -119,7 +121,9 @@ export const createContracts = (options: ContractsOptions) => {
   let lawQuantifierCount = 0;
   let isMet = false;
   let isBroken = false;
+  let settledAssumptions: ReadonlySet<string> | undefined;
   let start = 0;
+  let firstMark = 0;
 
   const isTrue = (value: JsValue) => heap.test(getTruth(value));
 
@@ -220,9 +224,14 @@ export const createContracts = (options: ContractsOptions) => {
     }
   };
 
-  const listReachable = (roots: readonly JsValue[]) => {
+  const listReachable = (roots: readonly Stored[]) => {
     const found = new Set<JsObject>();
-    const waiting = roots.filter((root) => root instanceof JsObject);
+    const waiting: JsObject[] = [];
+    const add = (part: Stored) => {
+      const value = part instanceof Choice ? part.member?.value : part;
+      if (value instanceof JsObject) waiting.push(value);
+    };
+    for (const root of roots) add(root);
     for (let object = waiting.pop(); object !== undefined; object = waiting.pop()) {
       if (found.has(object) || heap.isBuiltin(object)) continue;
       found.add(object);
@@ -234,10 +243,7 @@ export const createContracts = (options: ContractsOptions) => {
         ...(object.base?.added ?? []),
         ...(object.base?.elements.values() ?? []),
       ];
-      for (const part of parts) {
-        const value = part instanceof Choice ? part.member?.value : part;
-        if (value instanceof JsObject) waiting.push(value);
-      }
+      for (const part of parts) add(part);
     }
     return found;
   };
@@ -646,6 +652,13 @@ export const createContracts = (options: ContractsOptions) => {
   };
 
   const assume = (holds: JsValue, text: JsValue) => {
+    if (
+      settledAssumptions !== undefined &&
+      quantifierCount === 0 &&
+      !settledAssumptions.has(heap.toText(text))
+    ) {
+      return true;
+    }
     if (!isTrue(heap.equals(holds, true))) {
       if (isAssuming || quantifierCount > 0) throw new Unmet();
       throw new Vacuous(true);
@@ -692,6 +705,8 @@ export const createContracts = (options: ContractsOptions) => {
     activations.push(activation);
     const pending = heap.createOpaque("how a call ended");
     heap.pending = pending;
+    const node = getFunctionNode(spec);
+    settledAssumptions = node === undefined ? new Set() : listSettledAssumptions(node, checker);
     const call = heap.createPlain([
       ["subject", subject],
       ["self", self],
@@ -703,9 +718,10 @@ export const createContracts = (options: ContractsOptions) => {
     try {
       heap.runAt(mark(), () => evaluate({ spec, holds }, call));
     } catch (error) {
-      if (!(error instanceof Pending)) throw error;
+      if (!(error instanceof Pending) && !(error instanceof Thrown)) throw error;
     } finally {
       heap.pending = undefined;
+      settledAssumptions = undefined;
     }
     activation.isRunning = true;
     return undefined;
@@ -830,10 +846,13 @@ export const createContracts = (options: ContractsOptions) => {
     const forget = (bindings: readonly Binding[]) => {
       const round = ++callCount;
       const objects = new Map<string, JsObject>();
+      const loaded = heap.getDifference(firstMark, mark());
       for (const object of listReachable([
         frame.receiver,
         ...frame.args,
         ...bindings.map((binding) => heap.resolve(binding.value)),
+        ...loaded.objects.flatMap((change) => (heap.isOld(change.object) ? [change.object] : [])),
+        ...loaded.bindings.flatMap((change) => (heap.isOld(change.binding) ? [change.after] : [])),
       ])) {
         objects.set(getName(object), object);
       }
@@ -842,7 +861,7 @@ export const createContracts = (options: ContractsOptions) => {
         const [owner, key] = cell.split(/ (.*)/s);
         const path = `loop_${round}.${key}`;
         const binding = namedBindings.get(owner) ?? loadedBindings.get(owner);
-        const object = objects.get(owner);
+        const object = objects.get(owner) ?? loadedObjects.get(owner);
         if (binding !== undefined) heap.setBinding(binding, openKind(kind, path));
         else if (object !== undefined && key === "[]") {
           const type = values.getType(object);
@@ -892,6 +911,7 @@ export const createContracts = (options: ContractsOptions) => {
         if (change.before.entries !== undefined) {
           throw heap.refuse("an invariant of a loop that writes into a Map or a Set");
         }
+        if (heap.isOld(change.object)) loadedObjects.set(getName(change.object), change.object);
         if (change.object.className === "Array") {
           add(`${getName(change.object)} []`, "array");
           continue;
@@ -974,6 +994,7 @@ export const createContracts = (options: ContractsOptions) => {
     callOpened,
     replaceCall,
     getLoopRule,
+    hasLoopRules: () => loopSpecifications.size > 0,
     didBreak: () => isBroken,
     reset: () => {
       counts = [];
@@ -988,7 +1009,7 @@ export const createContracts = (options: ContractsOptions) => {
       isBroken = false;
       start = heap.getCount();
       values.reset();
-      mark();
+      firstMark = mark();
     },
   };
 };

@@ -26,6 +26,7 @@ export const VALUE_TAGS = new Set([
   ...PREDICATE_TAGS.keys(),
   "always",
   "leadsTo",
+  "target",
   "view",
   "refines",
 ]);

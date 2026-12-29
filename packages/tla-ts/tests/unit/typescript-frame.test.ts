@@ -125,6 +125,30 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
   });
 });
 
+describe("number the variables that a parameter's values bind", () => {
+  it("counts the values tried for a smaller set, but none for a parameter left out", () => {
+    const frame = frameModel(
+      `export class Box<T> {
+  constructor(readonly items: readonly T[], readonly next?: Box<T>) {}
+}
+export class Lock {
+  constructor(readonly flags: readonly boolean[], readonly owner: symbol) {}
+}
+export const open = <T>(box: Box<T>, other: Box<T>, spare: readonly T[], lock?: Lock) => [box, other, spare, lock];
+export const count = (flags: readonly boolean[]) => flags.length;
+`,
+      "/project/box.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    expect(
+      frame.text
+        .split("\n")
+        .filter((line) => /^(open|count) == /.test(line))
+        .map((line) => [...line.matchAll(/(\w+_\d+) \\in/g)].map((match) => match[1])),
+    ).toEqual([["argument_6", "length_25", "argument_7", "length_27", "length_28"], ["length_29"]]);
+  });
+});
+
 describe("call no function that tells a missing optional argument from undefined", () => {
   const getSource = (parameter: string) => `let missed = false;
 export function submit(${parameter}) {
@@ -206,13 +230,19 @@ describe("note a collection whose values no call tries", () => {
       "a WeakMap",
       `const known = new WeakMap<object, number>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
+    ],
+    [
+      "a WeakMap that the function gets a value from",
+      `const known = new WeakMap<object, number>();
+export const bump = (id: { count: number }) => { if (known.get(id) === 2) id.count = 1; };`,
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a WeakSet",
       `const known = new WeakSet<object>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a Set that the function makes",
@@ -228,7 +258,7 @@ export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1
       "a WeakSet that the function deletes from",
       `const known = new WeakSet<object>();
 export const bump = (id: { count: number }) => { known.delete(id); };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a Set that holds other types",

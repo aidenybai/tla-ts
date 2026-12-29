@@ -120,8 +120,29 @@ export const small = () => count < 2;
 class Cat { age = 1; }
 class Box { value: unknown; constructor(value: unknown) { this.value = value; } }
 class Bound { read = () => this; }
+class Dog { age = 1; }
+class Secret { #step: unknown; constructor(step: unknown) { this.#step = step; } get step() { return this.#step; } }
+class Tagged { tag: unknown; constructor(tag: unknown) { this.tag = tag; } read = () => this; }
+const readers = [class { read() { return 1; } }, class { read() { return 2; } }];
 const speak = () => 1;
 const makeSpeak = () => () => 1;
+const count = (step: unknown) => function next() { return step; };
+const makeStep = (step: unknown) => class Step { read() { return step; } };
+const readThis = function (this: unknown) { return this; };
+const label = Symbol("label");
+const hide = (key: PropertyKey, value: unknown) => Object.defineProperty({}, key, { value });
+const holdSelf = (step: unknown) => { const read = () => [read, step]; return read; };
+const holdEach = (step: unknown) => { const first = () => second, second = () => [first, step]; return first; };
+const wrap = (step: number) => new Proxy({}, { get: () => step });
+const target = {};
+class Same { constructor(value: object) { return value; } }
+class Stamp extends Same { #step: unknown; constructor(value: object, step: unknown) { super(value); this.#step = step; } static read(value: Stamp) { return value.#step; } }
+const stamp = (value: object, step: unknown) => new Stamp(value, step);
+const edit = (step: unknown) => { Object.assign(Cat.prototype, { step }); return new Cat(); };
+const getMethod = (step: unknown) => ({ __proto__: { step }, read() { return super.step; } }).read;
+const note = (value: unknown) => new WeakMap([[target, value]]);
+const generate = function* (step: number) { yield step; yield step + 1; };
+const drain = (steps: Generator<number>) => { steps.next(); return steps; };
 `;
 
   const runPair = (first: string, second: string) =>
@@ -163,6 +184,70 @@ export const isKnown = (): boolean => value !== 2;
     ["an invalid Date and a valid one", "new Date(NaN)", "new Date(0)"],
     ["instances whose fields hold a number and its text", "new Box(1.5)", 'new Box("1.5")'],
     ["a function and an object that names it", "speak", '{ function: "speak" }'],
+    ["instances of two classes with the same fields", "new Cat()", "new Dog()"],
+    ["an instance and an object with its fields", "new Cat()", "{ age: 1 }"],
+    ["instances whose private fields differ", "new Secret(1)", "new Secret(2)"],
+    [
+      "instances whose private fields hold different Maps",
+      "new Secret(new Map([[1, 2]]))",
+      "new Secret(new Map([[1, 3]]))",
+    ],
+    ["instances of two classes made by one function", "new (makeStep(1))()", "new (makeStep(2))()"],
+    ["objects with different prototypes", "Object.create({ a: 1 })", "Object.create({ a: 2 })"],
+    ["an object without a prototype and one with it", "Object.create(null)", "{}"],
+    ["objects whose symbol properties differ", "{ [label]: 1 }", "{ [label]: 2 }"],
+    ["objects whose non-enumerable properties differ", 'hide("step", 1)', 'hide("step", 2)'],
+    [
+      "arrays whose named properties differ",
+      "Object.assign([1], { step: 1 })",
+      "Object.assign([1], { step: 2 })",
+    ],
+    [
+      "Sets whose named properties differ",
+      "Object.assign(new Set([1]), { step: 1 })",
+      "Object.assign(new Set([1]), { step: 2 })",
+    ],
+    ["instances of classes with different methods", "new readers[0]()", "new readers[1]()"],
+    ["objects whose added private fields differ", "stamp({}, 1)", "stamp({}, 2)"],
+    [
+      "private fields that hold Sets in another order",
+      "new Secret(new Set([1, 2]))",
+      "new Secret(new Set([2, 1]))",
+    ],
+    [
+      "private fields that hold one object twice and two equal ones",
+      "((held) => new Secret([held, held]))({ step: 1 })",
+      "new Secret([{ step: 1 }, { step: 1 }])",
+    ],
+    ["functions with different code", "() => 1", "() => 2"],
+    ["functions that close over different values", "count(1)", "count(2)"],
+    [
+      "functions with different properties",
+      "Object.assign(count(1), { step: 1 })",
+      "Object.assign(count(1), { step: 2 })",
+    ],
+    ["functions that hold themselves and different values", "holdSelf(1)", "holdSelf(2)"],
+    ["functions that hold each other and different values", "holdEach(1)", "holdEach(2)"],
+    ["instances that their own functions hold", "new Tagged([1])", "new Tagged([2])"],
+    ["methods whose objects inherit different values", "getMethod(1)", "getMethod(2)"],
+    ["instances whose prototype changed", "edit(1)", "edit(2)"],
+    ["functions bound to different values", "readThis.bind(1)", "readThis.bind(2)"],
+    ["errors with different messages", 'new Error("a")', 'new Error("b")'],
+    ["an error and a TypeError", 'new Error("a")', 'new TypeError("a")'],
+    ["regular expressions with different sources", "/a/", "/b/"],
+    ["regular expressions with different flags", "/a/", "/a/g"],
+    ["boxed numbers", "new Number(1)", "new Number(2)"],
+    ["typed arrays with different bytes", "new Uint8Array([1])", "new Uint8Array([2])"],
+    ["typed arrays of different types", "new Uint8Array(1)", "new Int8Array(1)"],
+    ["buffers with different bytes", "new Uint8Array([1]).buffer", "new Uint8Array([2]).buffer"],
+    ["WeakMaps that hold different values", "note(1)", "note(2)"],
+    ["WeakSets with and without an object", "new WeakSet([target])", "new WeakSet()"],
+    ["Proxies whose traps close over different values", "wrap(1)", "wrap(2)"],
+    ["promises that resolve to different values", "Promise.resolve(1)", "Promise.resolve(2)"],
+    ["a pending promise and a resolved one", "new Promise(() => {})", "Promise.resolve()"],
+    ["generators at different steps", "generate(1)", "drain(generate(1))"],
+    ["generators with different arguments", "generate(1)", "generate(2)"],
+    ["an array iterator and one that ended", "[1].values()", "[].values()"],
   ])("keeps %s apart", async (_pair, first, second) => {
     const run = await runPair(first, second);
     expect(run.result.status).toBe("success");
@@ -175,6 +260,22 @@ export const isKnown = (): boolean => value !== 2;
     ["objects in another order", "{ a: 1, b: 2 }", "{ b: 2, a: 1 }"],
     ["two Dates of one time", "new Date(1)", "new Date(1)"],
     ["two instances of one class", "new Cat()", "new Cat()"],
+    [
+      "Sets of instances in another order",
+      "new Set([new Cat(), new Dog()])",
+      "new Set([new Dog(), new Cat()])",
+    ],
+    [
+      "one object held twice and two equal ones",
+      "((held) => ({ first: held, second: held }))({ step: 1 })",
+      "{ first: { step: 1 }, second: { step: 1 } }",
+    ],
+    ["instances whose private fields are equal", "new Secret([1])", "new Secret([1])"],
+    ["functions that close over equal values", "count([1])", "count([1])"],
+    ["functions that hold themselves and equal values", "holdSelf(1)", "holdSelf(1)"],
+    ["functions that hold each other and equal values", "holdEach(1)", "holdEach(1)"],
+    ["errors with one message", 'new Error("a")', 'new Error("a")'],
+    ["promises that resolve to one value", "Promise.resolve(1)", "Promise.resolve(1)"],
   ])("takes %s as one value", async (_pair, first, second) => {
     const run = await runPair(first, second);
     expect(run.result.status).toBe("success");
@@ -187,11 +288,129 @@ export const isKnown = (): boolean => value !== 2;
     ["an instance with an arrow function in a field", "new Bound()"],
     ["an error", 'new Error("a")'],
     ["a regular expression", "/a/"],
-    ["a Date of the clock's time", "new Date()"],
   ])("accepts %s", async (_kind, value) => {
     const run = await runPair(value, "2.5");
     expect(run.result.status).toBe("success");
     expect(run.result.distinctStates).toBe(3);
+  });
+
+  it.each([
+    ["a Date of the clock's time", "new Date()", "tla-ts can't read the host's clock"],
+    [
+      "a private field with the clock's time",
+      "new Secret(Date.now())",
+      "tla-ts can't read the host's clock",
+    ],
+    [
+      "a function that closes over a random value",
+      "count(Math.random())",
+      "tla-ts can't show a value made from Math.random",
+    ],
+  ])("stops at %s", async (_kind, value, message) => {
+    const run = await runPair(value, "2.5");
+    expect(run.result.status).toBe("error");
+    expect(run.result.failure?.message).toContain(message);
+  });
+
+  it("stops at a Date of the clock's time that a violation depends on", async () => {
+    const model = `
+import { TLA } from "tla";
+let opened: Date | null = null;
+let seen: Date | null = null;
+let isLate = false;
+export const open = () => {
+  if (opened !== null) return;
+  opened = new Date();
+  seen = opened;
+};
+export const touch = () => { if (opened !== null && !isLate) seen = new Date(); };
+export const mark = () => {
+  if (opened !== null && seen !== null && seen.getTime() - opened.getTime() > 1000) isLate = true;
+};
+export const isOnTime = () => !isLate;
+`;
+    const options = { isLowerable: false };
+    const plain = await runModel(model, new Map(), "model.tla.ts", options);
+    const viewed = await runModel(
+      `${model}export const view = TLA.view(() => ({ seen, isLate }));`,
+      new Map(),
+      "model.tla.ts",
+      options,
+    );
+    expect(plain.result.status).toBe("invariant-violation");
+    expect(viewed.result.status).toBe("error");
+    expect(viewed.result.failure?.message).toContain("tla-ts can't read the host's clock");
+  });
+
+  it.each([
+    [
+      "the model's own",
+      "",
+      "let ticks = 0;\nconst tick = () => { ticks = (ticks + 1) % 4; };\nconst getTicks = () => ticks;",
+    ],
+    ["an imported module's", 'import { getTicks, tick } from "./ticks.ts";', ""],
+  ])("leaves out %s variables that a returned function reads", async (_kind, imports, code) => {
+    const run = await runModel(
+      `
+import { TLA } from "tla";
+${imports}
+${code}
+export const step = () => tick();
+export const view = TLA.view(() => getTicks);
+export const isBounded = () => getTicks() < 4;
+`,
+      new Map([
+        [
+          "ticks.ts",
+          "let ticks = 0;\nexport const tick = () => { ticks = (ticks + 1) % 4; };\nexport const getTicks = () => ticks;\n",
+        ],
+      ]),
+    );
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(1);
+  });
+
+  it("leaves out the static field of a class whose instance it returns", async () => {
+    const run = await runModel(`
+import { TLA } from "tla";
+class Clock { static ticks = 0; static tick() { Clock.ticks = (Clock.ticks + 1) % 3; } read() { return Clock.ticks; } }
+const clock = new Clock();
+export const tick = () => Clock.tick();
+export const view = TLA.view(() => clock);
+export const isBounded = () => clock.read() < 3;
+`);
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(1);
+  });
+
+  it("finds a violation behind a private field", async () => {
+    const run = await runModel(`
+import { TLA } from "tla";
+class Counter {
+  #value = 0;
+  add() { this.#value += 1; }
+  get value() { return this.#value; }
+}
+const counter = new Counter();
+export const add = () => { if (counter.value < 3) counter.add(); };
+export const view = TLA.view(() => counter);
+export const isSmall = () => counter.value < 3;
+`);
+    expect(run.result.status).toBe("invariant-violation");
+  });
+
+  it("finds a violation behind the exports of a module", async () => {
+    const run = await runModel(
+      `
+import { TLA } from "tla";
+import * as store from "./store.ts";
+export const add = () => { if (store.value < 3) store.add(); };
+export const view = TLA.view(() => store);
+export const isSmall = () => store.value < 3;
+`,
+      new Map([["store.ts", "export let value = 0;\nexport const add = () => { value += 1; };\n"]]),
+    );
+    expect(run.result.status).toBe("invariant-violation");
   });
 
   it.each([
@@ -807,6 +1026,65 @@ export const refinesAbstractTs = TLA.refines("./abstract-bank.tla.ts", () => ({
     const { result } = await runModel(buggyImpl, files, "buggy.tla.ts");
     expect(result.status).toBe("liveness-violation");
   });
+
+  it("writes each state of an abstract .tla.ts contract once", async () => {
+    const abstractRing = `
+let ring = "state 0";
+export const move = (to: 0 | 1 | 2 | 3) => {
+  ring = "state " + to;
+};
+`;
+    const implModel = `
+import { TLA } from "tla";
+let at = 0;
+export const step = () => {
+  at = (at + 1) % 4;
+};
+export const refinesRing = TLA.refines("./abstract-ring.tla.ts", () => ({ ring: "state " + at }));
+`;
+    const files = new Map([["abstract-ring.tla.ts", abstractRing]]);
+    const run = await runModel(implModel, files, "ring.tla.ts");
+    expect(run.result.status).toBe("success");
+    const modules = ["ProgramCode", "RefinementAbstract1"].map(run.compiled.loadModule).join("");
+    expect(modules.match(/state \d/g)?.toSorted()).toEqual([
+      "state 0",
+      "state 1",
+      "state 2",
+      "state 3",
+    ]);
+  });
+
+  it.each([
+    ["on", "success"],
+    ["other", "liveness-violation"],
+  ])(
+    "refines a .tla.ts contract whose variables have the names of the generated constants (%s)",
+    async (shown, status) => {
+      const abstractNames = `
+let AbstractGraph = "off";
+let AbstractGraph_ = 0;
+let AbstractEdges = 0;
+export const AbstractStates = () => {
+  AbstractGraph = AbstractGraph === "off" ? "on" : "off";
+};
+`;
+      const implModel = `
+import { TLA } from "tla";
+let isOn = false;
+export const flip = () => {
+  isOn = !isOn;
+};
+export const refinesNames = TLA.refines("./abstract-names.tla.ts", () => ({
+  AbstractGraph: isOn ? "${shown}" : "off",
+  AbstractGraph_: 0,
+  AbstractEdges: 0,
+}));
+`;
+      const files = new Map([["abstract-names.tla.ts", abstractNames]]);
+      const run = await runModel(implModel, files, "names.tla.ts");
+      expect(run.result.status).toBe(status);
+    },
+  );
 
   it("combines TLA.view, TLA.symmetric, and TLA.refines together on an imported module", async () => {
     const abstractUsersTla = `---- MODULE AbstractUsers ----

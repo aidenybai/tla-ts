@@ -8,6 +8,9 @@ const WORK_STOP = "tla-ts can't tell when Node finishes zlib's work among other 
 
 export const ORDER_VIEW = "OrderView";
 
+export const getOrderView = (config: string) =>
+  config.split("\n").includes(`VIEW ${ORDER_VIEW}`) ? ORDER_VIEW : undefined;
+
 // Node reads UV_THREADPOOL_SIZE with C's atoi.
 const getThreadCount = (setting: string | undefined) => {
   if (setting === undefined) return DEFAULT_THREADS;
@@ -103,8 +106,8 @@ const MODEL_ALIAS = /^ModelAlias == (ApplyTo\(\w+, (\w+)\))$/m;
 
 const STEP_PATCHES: readonly (readonly [pattern: RegExp, replacement: string])[] = [
   [
-    /^StepEnd\(s\) == ClockStepEnd\(CanonicalState\(\[WithoutMatch\(s\)(.*)$/m,
-    "StepEnd(s) == OrderEnd(s, ClockStepEnd(CanonicalState([OrderStripped(WithoutMatch(s))$1)",
+    /^StepEnd\(s\) == (Clock\w+End\(RandomStepEnd\(CanonicalState\(\[)WithoutMatch\(s\)(.*)$/m,
+    "StepEnd(s) == OrderEnd(s, $1OrderStripped(WithoutMatch(s))$2)",
   ],
   [MODEL_ALIAS, `ModelAlias == OrderShown($2, $1)\n${ORDER_VIEW} == OrderStripped($2)`],
   [/^(\w*SymmetricView\w* == ApplyTo\(\w+, )(\w+)\)$/m, "$1OrderStripped($2))"],

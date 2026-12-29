@@ -379,7 +379,10 @@ export const buildTreeNameIndex = (
         hasNonIdentifierName = true;
       }
       if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
-      if (first === 67 && (name.startsWith("Convert") || name.startsWith("Check"))) {
+      if (
+        first === 67 &&
+        (name.startsWith("Convert") || name.startsWith("Check") || name.startsWith("Construct"))
+      ) {
         cPrefixNames.push(name);
       } else if (first === 77 && name.startsWith("ModuleNode")) {
         moduleNodeNames.push(name);

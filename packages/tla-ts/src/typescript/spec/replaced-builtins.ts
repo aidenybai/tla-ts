@@ -113,7 +113,7 @@ const PROPERTY_WRITERS = new Set([
   "bind",
 ]);
 
-const COMPARISONS = new Set([
+export const COMPARISONS = new Set([
   ts.SyntaxKind.EqualsEqualsToken,
   ts.SyntaxKind.EqualsEqualsEqualsToken,
   ts.SyntaxKind.ExclamationEqualsToken,

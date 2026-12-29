@@ -9761,6 +9761,84 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
   });
 
+  it.each<[string, string[]]>([
+    [
+      "[g : UNION {2, <<1>>} \\X {}, h : {1}]",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 65 of module M: 2",
+        "|line 5, col 19 to line 5, col 61 of module M: 2",
+        "||line 5, col 24 to line 5, col 60 of module M: 2",
+        "|||line 5, col 29 to line 5, col 50 of module M: 2",
+        "||||line 5, col 35 to line 5, col 50 of module M: 2:2",
+        "|||||line 5, col 35 to line 5, col 44 of module M: 2",
+        "|||||line 5, col 49 to line 5, col 50 of module M: 2",
+        "|||line 5, col 53 to line 5, col 59 of module M: 2",
+      ],
+    ],
+    [
+      "(UNION {2, <<1>>} \\X {}) \\X {1}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 59 of module M: 2",
+        "|line 5, col 19 to line 5, col 55 of module M: 2",
+        "||line 5, col 24 to line 5, col 54 of module M: 2",
+        "|||line 5, col 25 to line 5, col 46 of module M: 2",
+        "||||line 5, col 31 to line 5, col 46 of module M: 2:2",
+        "|||||line 5, col 31 to line 5, col 40 of module M: 2",
+        "|||||line 5, col 45 to line 5, col 46 of module M: 2",
+        "|||line 5, col 52 to line 5, col 54 of module M: 2",
+      ],
+    ],
+    [
+      "{1} \\X (UNION {2, <<1>>} \\X {})",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 59 of module M: 2",
+        "|line 5, col 19 to line 5, col 55 of module M: 2",
+        "||line 5, col 24 to line 5, col 54 of module M: 2",
+        "|||line 5, col 24 to line 5, col 26 of module M: 2",
+        "|||line 5, col 32 to line 5, col 53 of module M: 2",
+        "||||line 5, col 38 to line 5, col 53 of module M: 2:2",
+        "|||||line 5, col 38 to line 5, col 47 of module M: 2",
+        "|||||line 5, col 52 to line 5, col 53 of module M: 2",
+      ],
+    ],
+  ])(
+    "sorts no component of a product that has an empty one under coverage: Head(%s)",
+    async (argument, lines) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ Head(${argument}) = 1\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect(result.failure?.message).toBe(
+        "The argument of Head should be a sequence, but instead it is:\n{}",
+      );
+      expect(formatCoverage(result)?.at(-1)).toEqual(lines);
+    },
+  );
+
+  it("sizes no domain of an empty set of functions under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ {} = [{z \\in [(({1, 2} \\ {1}) \\X {2, <<1>>}) -> {}] : TRUE} -> {1}]\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect([result.status, formatCoverage(result)?.at(-1)]).toEqual([
+      "deadlock",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 85 of module M: 1",
+        "|line 5, col 19 to line 5, col 20 of module M: 1",
+        "|line 5, col 24 to line 5, col 85 of module M: 1:2",
+        "||line 5, col 25 to line 5, col 77 of module M: 1",
+        "||line 5, col 82 to line 5, col 84 of module M: 1",
+      ],
+    ]);
+  });
+
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x\nInit == x = 2\nNext == x' = 0 /\\ [i \\in {x} |-> <<i>>[4]][x] = 0\n====",
@@ -27329,6 +27407,136 @@ describe("f @@ g matches TLC", () => {
       message: `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\n${reason}`,
     });
   });
+
+  it.each([
+    '({e \\in {{1} \\X {1, 2}} \\X {1} : TRUE}) = {e \\in {{"a"} \\X {1}} \\X {1} : TRUE}',
+    '(UNION {({{1} \\X {1, 2}} \\X {1})}) = UNION {({{"a"} \\X {1}} \\X {1})}',
+    '(UNION SUBSET {{1} \\X {1, 2}}) = UNION SUBSET {{"a"} \\X {1}}',
+  ])("compares the elements of two sets with equality, as TLC does, in %s", async (equation) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${equation}\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to check equality of integer 1 with non-integer:\n"a"`,
+    ]);
+  });
+
+  it.each([
+    [
+      '{[{1} -> {1, 2}], [{"a"} -> {1}]}',
+      "\\A q \\in DOMAIN y : y[q] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<[{1} -> {1, 2}]>>, <<[{"a"} -> {1}]>>}',
+      "\\A q \\in DOMAIN y : y[<<q[1]>>] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<[{1} -> {1, 2}]>>, <<[{"a"} -> {1}]>>}',
+      "\\A q \\in DOMAIN y : y[q] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<<<{"a"} \\X {1}>>>>, <<<<{1} \\X {1, 2}>>>>, <<<<{1, 2, 3}>>>>}',
+      "\\A q \\in DOMAIN y : y[<<q[1]>>] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{[i \\in {<<{"a"} \\X {1}>>} |-> 1], [i \\in {<<{1} \\X {1, 2}>>} |-> 1], [i \\in {<<{1, 2, 3}>>} |-> 1]}',
+      "\\A q \\in DOMAIN y : y[[i \\in DOMAIN q |-> 1]] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{<<{"a"} \\X {1}>>}, {<<{1} \\X {1, 2}>>}, {<<{1, 2, 3}>>}}',
+      "\\A q \\in DOMAIN y : y[{e \\in q : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{{"a"} \\X {1}}, {{1} \\X {1, 2}}, {{1, 2, 3}}}',
+      "\\A q \\in DOMAIN y : y[{e \\in q : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{{<<{"a"} \\X {1}>>}}, {{<<{1} \\X {1, 2}>>}}, {{<<{1, 2, 3}>>}}}',
+      "\\A q \\in DOMAIN y : y[{e \\in q : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<[{"a"} -> {1}]>>, <<{<<1>>, <<2>>}>>, <<[{1} -> 1..5]>>}',
+      "y[<<[{1} -> {1, 2}]>>] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<{"a"} \\X {1}>>, <<{1} \\X {1, 2}>>}',
+      "y[<<{1} \\X {1, 2}>>] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{[f |-> [{"a"} -> {1}]], [f |-> [{1} -> {1, 2}]]}',
+      "[y EXCEPT ![[f |-> [{1} -> {1, 2}]]] = 1] = y",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<1, [{"a"} -> {1, 2, 3}]>>, <<1, [{1} -> {1, 2}]>>}',
+      "(y @@ y)[<<1, [{1} -> {1, 2}]>>] = 1",
+      'Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{[i \\in {[{1} -> {1, 2}]} |-> 1], [i \\in {[{"a"} -> {1}]} |-> 1]}',
+      "\\A q \\in DOMAIN y : (([i \\in DOMAIN q |-> 1] :> 1) @@ y)[[i \\in DOMAIN q |-> 1]] = 1",
+      'Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check equality of integer 1 with non-integer:\n"a"',
+    ],
+    [
+      '{{{"a"} \\X {1}}, {{1} \\X {1, 2}}}',
+      "y[{{1} \\X {1, 2}}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{e \\in {{"a"} \\X {1}} \\X {1} : TRUE}, {e \\in {{1} \\X {1, 2}} \\X {1} : TRUE}}',
+      "y[{e \\in {{1} \\X {1, 2}} \\X {1} : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{e \\in [{1} -> {{"a"} \\X {1}}] : TRUE}, {e \\in [{1} -> {{1} \\X {1, 2}}] : TRUE}}',
+      "y[{e \\in [{1} -> {{1} \\X {1, 2}}] : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{e \\in [g : {{"a"} \\X {1}}] : TRUE}, {e \\in [g : {{1} \\X {1, 2}}] : TRUE}}',
+      "y[{e \\in [g : {{1} \\X {1, 2}}] : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{UNION {({{"a"} \\X {1}} \\X {1})}, UNION {({{1} \\X {1, 2}} \\X {1})}}',
+      "y[UNION {({{1} \\X {1, 2}} \\X {1})}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{(SUBSET {<<{"a"} \\X {1}>>}) \\ {{}}, (SUBSET {<<{1} \\X {1, 2}>>}) \\ {{}}}',
+      "y[(SUBSET {<<{1} \\X {1, 2}>>}) \\ {{}}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{SUBSET ({"a"} \\X {1}), SUBSET ({1} \\X {1, 2})}',
+      "y[SUBSET ({1} \\X {1, 2})] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+  ])(
+    "fails as TLC does on a key that an earlier key can't be compared with, in [k \\in %s |-> 1] and %s",
+    async (keys, expression, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = [k \\in ${keys} |-> 1]\nNext == ${expression} /\\ x' = 0 /\\ y' = y\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual([
+        "error",
+        `${UNEXPECTED_EXCEPTION}${message}`,
+      ]);
+    },
+  );
 
   it.each([
     ["([a |-> 1] :> 1 @@ (3 :> 1 @@ 4 :> 1) :> 2)[[a |-> 1]]", "1"],

@@ -119,6 +119,7 @@ import {
   type CheckerRuntime,
   type ExportChecks,
   type TaskListener,
+  type ThrowListener,
 } from "./runtime";
 import {
   createIncompleteSuccessorError,
@@ -223,9 +224,15 @@ export interface CliSettings {
   exportChecks?: ExportChecks;
   /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
   onTaskLeft?: TaskListener;
+  /** Receives each error that a call throws in a state and that is no violation. */
+  onThrow?: ThrowListener;
   /** Receives each law and contract whose assumptions a call met, once. */
   onLawMet?: (name: string) => void;
   literalCalls?: LiteralCalls;
+  /** Whether a call that has no step can't start, as in a service, rather than changes nothing. */
+  isService?: boolean;
+  /** Whether a check against a trace kept an edited program, which doesn't show the variables of the files it imports. */
+  isImportHidden?: boolean;
 }
 
 interface EnvironmentSettings
@@ -385,7 +392,7 @@ const formatConfigValue = (value: Value) => {
   }
 };
 
-const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
+export const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
   const key = environment.rootKeys.get(name);
   if (key === undefined) throw createUndefinedNameError(kind, name);
   if (environment.constants.has(key) || getBuiltin(key, environment)) {
@@ -1284,6 +1291,7 @@ export interface Search {
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
   toFingerprintState: (viewState: Value[]) => Value[];
   fingerprintView: (state: Value[]) => void;
+  formatValues: (state: (Value | undefined)[]) => void;
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
@@ -1519,6 +1527,7 @@ export const createCheckEnvironment = (
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
+    onThrow: options.onThrow,
     onLawMet: options.onLawMet,
     literalCalls: options.literalCalls,
     maxHeapObjects: options.maxHeapObjects,
@@ -2305,7 +2314,7 @@ export const createSearch = (
         properties.actionProperties.some(
           (property) => getScopeExpressions(property.scope) === undefined,
         ) ||
-        (properties.liveness.length > 0 && (liveness === undefined || view !== undefined));
+        (properties.liveness.length > 0 && liveness === undefined);
       if (isInterpreted || spec.init === undefined || spec.next === undefined) return undefined;
       const invariantExpressions = invariants.map((invariant) => invariant.expression);
       const constraintExpressions = constraints.map((constraint) => constraint.expression);
@@ -2378,6 +2387,12 @@ export const createSearch = (
     },
     getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    formatValues: (state) => {
+      for (const index of getTlcOrder()) {
+        const value = state[index];
+        if (value !== undefined) formatValue(value);
+      }
+    },
     fingerprintView: (state) => {
       for (const item of getViewState(state)) markFingerprinted(item);
     },
