@@ -3624,11 +3624,11 @@ const planModel = (
       const graphOp = getFreeName(`RefinementGraph${refinement.index + 1}`);
       const substitutions = [
         ...refinement.variables.map((field) => `${field} <- ${stateOp}.${field}`),
-        ...(refinement.graph === undefined ? [] : [`AbstractGraph <- ${graphOp}`]),
+        ...(refinement.graph === undefined ? [] : [`${refinement.graph.constant} <- ${graphOp}`]),
       ].join(", ");
       const abstractVars = `<<${refinement.variables.map((v) => `${stateOp}.${v}`).join(", ")}>>`;
       steps.push(
-        ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph}`]),
+        ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph.definition}`]),
         `${stateOp} == ApplyTo(${mapOp}, ${variable})`,
         `${instanceOp} == INSTANCE ${refinement.moduleName} WITH ${substitutions}`,
         refinement.spec !== undefined

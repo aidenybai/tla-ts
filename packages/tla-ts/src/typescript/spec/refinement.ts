@@ -11,6 +11,11 @@ import type { ProgramSystem } from "../system";
 import type { JsTlaSpec } from "./compile";
 import type { ModelRefinement } from "./frame";
 
+interface RefinementGraph {
+  readonly constant: string;
+  readonly definition: string;
+}
+
 export interface PreparedRefinement {
   readonly name: string;
   readonly index: number;
@@ -22,7 +27,7 @@ export interface PreparedRefinement {
   readonly nextName: string;
   readonly hasLiveness: boolean;
   readonly fingerprint: string;
-  readonly graph: string | undefined;
+  readonly graph: RefinementGraph | undefined;
   readonly extraConfigLines: readonly string[];
   readonly loadModule: (name: string) => string | undefined;
 }
@@ -366,15 +371,17 @@ const prepareTsRefinement = (
   const nextTuple = `[${variables.map((v) => `${v} |-> ${v}'`).join(", ")}]`;
   const varsTuple = `<<${variables.join(", ")}>>`;
   const steps = [...edges].map((edge) => `<<${edge[0]}, {${[...edge[1]].join(", ")}}>>`);
-  const graph = `LET AbstractStates == <<\n  ${[...stateByText.keys()].join(",\n  ")}\n>> IN [initial |-> {${[...initialStates].join(", ")}}, steps |-> <<\n  ${steps.join(",\n  ")}\n>>]`;
+  let constant = "AbstractGraph";
+  while (variables.includes(constant)) constant += "_";
+  const definition = `LET AbstractStates == <<\n  ${[...stateByText.keys()].join(",\n  ")}\n>> IN [initial |-> {${[...initialStates].join(", ")}}, steps |-> <<\n  ${steps.join(",\n  ")}\n>>]`;
 
   const abstractModuleSource = [
     `---- MODULE ${moduleName} ----`,
     "EXTENDS TLC, ESCanonical",
-    "CONSTANTS TsNull, TsUndefined, AbstractGraph",
+    `CONSTANTS TsNull, TsUndefined, ${constant}`,
     `VARIABLES ${variables.join(", ")}`,
-    `Init == ${stateTuple} \\in AbstractGraph.initial`,
-    `Next == RefinementStepHolds(AbstractGraph.steps, ${stateTuple}, ${nextTuple})`,
+    `Init == ${stateTuple} \\in ${constant}.initial`,
+    `Next == RefinementStepHolds(${constant}.steps, ${stateTuple}, ${nextTuple})`,
     `Spec == Init /\\ [][Next]_${varsTuple}`,
     "====",
   ].join("\n");
@@ -389,8 +396,14 @@ const prepareTsRefinement = (
     initName: "Init",
     nextName: "Next",
     hasLiveness: false,
-    fingerprint: hashParts(["ts", targetPath, refinement.spec ?? "", abstractModuleSource, graph]),
-    graph,
+    fingerprint: hashParts([
+      "ts",
+      targetPath,
+      refinement.spec ?? "",
+      abstractModuleSource,
+      definition,
+    ]),
+    graph: { constant, definition },
     extraConfigLines: [],
     loadModule: (name) => (name === moduleName ? abstractModuleSource : undefined),
   };
