@@ -233,13 +233,11 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.notes.at(-1)).toBe(BUILD_NOTE);
   });
 
-  it("names no other build where React's production build stops", () => {
+  it("names no other build where a component of React's production build reads performance", () => {
     const outcome = checkComponents("counter.tsx", COUNTER, [
-      ["count.value}<", 'String(document.querySelector("video > a"))}<'],
+      ["count.value}<", "typeof performance.measure}<"],
     ]);
-    expect(outcome.stop).toBe(
-      "tla-ts can't run the browser's ParentNode.querySelector, which its DOM model leaves out",
-    );
+    expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
     expect(outcome.notes).not.toContain(BUILD_NOTE);
   });
 
