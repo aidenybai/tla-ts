@@ -31,6 +31,7 @@ describe.concurrent("npm packages", () => {
   it.each([
     ["ajv-cart.ts", 4],
     ["ajv-reading.ts", 24],
+    ["ajv-schemas.ts", 4],
     ["cron-parser-schedule.ts", 7],
     ["date-fns-months.ts", 10],
     ["decimal-methods.ts", 30],
@@ -110,6 +111,7 @@ describe.concurrent("npm packages", () => {
 
   it.each([
     ["ajv-reading.ts", 30],
+    ["ajv-schemas.ts", 39],
     ["cron-parser-quarters.ts", 22],
     ["cron-parser-schedule.ts", 79],
     ["date-fns-months.ts", 44],
