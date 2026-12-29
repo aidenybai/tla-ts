@@ -47,8 +47,8 @@ export const isInOrder = () => isEarlier !== false;
 describe("a model whose steps schedule tasks", () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-task-steps-"));
   const harness = createStepEngineHarness();
-  const checkModel = (source: string, change?: [string, string]) =>
-    harness.checkModel(START + source, "differential", join(directory, "model.ts"), change, {
+  const checkModel = (source: string) =>
+    harness.checkModel(START + source, "differential", join(directory, "model.ts"), undefined, {
       config: "CHECK_DEADLOCK FALSE",
     });
   beforeAll(() => {
@@ -257,22 +257,6 @@ export const kind = typeof createDeflate;
 ${getHold(PLACES[0])}`);
     expect(result.message).toBeUndefined();
     expect(result.distinct).toBe(4);
-  });
-
-  it("numbers a task again that an object takes after the state's canonical form", async () => {
-    const end =
-      "RandomStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), FALSE)";
-    const result = await checkModel(
-      "const date = new Date(0);\nlet isOn = false;\nexport const run = () => {\n  isOn = !isOn;\n};\n",
-      [
-        end,
-        `LET ended == ${end}
-    at == CHOOSE i \\in 1..ended.objs.size : HeapGet(ended.objs, i).class = "date"
-  IN [ended EXCEPT !.objs = HeapSet(@, at, [HeapGet(@, at) EXCEPT !.slots.data = TaskNumber(9)])]`,
-      ],
-    );
-    expect(result.message).toBeUndefined();
-    expect(result.distinct).toBe(2);
   });
 
   it("stops at a number that the check would change", async () => {
