@@ -7,6 +7,9 @@ export const MONITOR_NAME = "$tlaMonitor";
 /** The parameter that a lowered contract and a lowered loop invariant take the call in. */
 export const CALL_NAME = "$tlaCall";
 
+/** The helper that calls a function with each value of the sets that a TLA.forall lists. */
+export const FORALL_NAME = "$tlaForall";
+
 /** The helper whose argument the checker prints as a note. */
 export const NOTE_NAME = "$tlaNote";
 

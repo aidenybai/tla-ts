@@ -13,7 +13,14 @@ import {
   STATE_CODE,
 } from "./helper-code";
 import { LANGUAGE_MODULES } from "./language";
-import { CALL_NAME, LOWERED_TAG_PREFIX, MET_NAME, MONITOR_NAME, NOTE_NAME } from "./lowered-tags";
+import {
+  CALL_NAME,
+  FORALL_NAME,
+  LOWERED_TAG_PREFIX,
+  MET_NAME,
+  MONITOR_NAME,
+  NOTE_NAME,
+} from "./lowered-tags";
 
 const Kind = ts.SyntaxKind;
 
@@ -60,7 +67,7 @@ const HELPERS = new Map([
   ["domain", "$tlaDomain"],
   ["eq", "$tlaEq"],
   ["exists", "$tlaExists"],
-  ["forall", "$tlaForall"],
+  ["forall", FORALL_NAME],
 ]);
 
 const CALL_HELPERS = new Map([

@@ -1,5 +1,12 @@
 import ts from "@typescript/typescript6";
-import { isGlobalType, isObjectType } from "../context";
+import { FORALL_NAME } from "../../contracts/lowered-tags";
+import {
+  getPassedParameters,
+  getReturned,
+  isGlobalType,
+  isObjectType,
+  skipCasts,
+} from "../context";
 import { isWritten } from "./lowered-instance";
 
 interface TakenParameter {
@@ -7,9 +14,29 @@ interface TakenParameter {
   type: ts.Type;
 }
 
-export interface SharedArgument {
-  kept: number;
+type GetSymbol = (node: ts.Node) => ts.Symbol | undefined;
+
+interface SharingFunction {
+  parameters: readonly TakenParameter[];
+  receiver?: ts.Type;
+  body: ts.Node;
+  checker: ts.TypeChecker;
+  getSymbol: GetSymbol;
+}
+
+interface SharedArgument {
+  kept: number | "this";
   dropped: number;
+}
+
+interface ArgumentPair {
+  left: number;
+  right: number;
+}
+
+interface FoundSharedArguments {
+  shared: SharedArgument[];
+  overlapping: ArgumentPair[];
 }
 
 const mayBeObject = (type: ts.Type): boolean =>
@@ -31,24 +58,49 @@ const getReadPath = (value: ts.Node): ts.Node =>
     ? getReadPath(getCastValue(value.parent))
     : value;
 
-export const findSharedArguments = (
-  parameters: readonly TakenParameter[],
-  body: ts.Node,
-  checker: ts.TypeChecker,
-  getSymbol: (node: ts.Node) => ts.Symbol | undefined,
-): SharedArgument[] => {
+const getMembers = (type: ts.Type) => (type.isUnion() ? type.types : [type]);
+
+const haveCommonValue = (left: ts.Type, right: ts.Type, checker: ts.TypeChecker) =>
+  getMembers(left).some((leftMember) =>
+    getMembers(right).some(
+      (rightMember) =>
+        (mayBeObject(leftMember) && mayBeObject(rightMember)) ||
+        checker.isTypeAssignableTo(leftMember, rightMember) ||
+        checker.isTypeAssignableTo(rightMember, leftMember),
+    ),
+  );
+
+const canOneObjectFit = (left: ts.Type, right: ts.Type, checker: ts.TypeChecker) =>
+  getMembers(left).some(
+    (leftMember) =>
+      isObjectType(leftMember) &&
+      getMembers(right).some(
+        (rightMember) =>
+          isObjectType(rightMember) &&
+          checker.getPropertiesOfType(leftMember).every((property) => {
+            const other = checker.getPropertyOfType(rightMember, property.name);
+            return (
+              other === undefined ||
+              haveCommonValue(
+                checker.getTypeOfSymbol(property),
+                checker.getTypeOfSymbol(other),
+                checker,
+              )
+            );
+          }),
+      ),
+  );
+
+export const findSharedArguments = (called: SharingFunction): FoundSharedArguments => {
+  const body = called.body;
+  const checker = called.checker;
   const implementation =
     ts.isFunctionLike(body.parent) && "body" in body.parent && body.parent.body === body
-      ? body.parent
+      ? getPassedParameters(body.parent)
       : undefined;
-  const isUsed = (index: number, isFunction: boolean) => {
-    const name = implementation?.parameters.at(index)?.name;
-    const symbol = name !== undefined && ts.isIdentifier(name) ? getSymbol(name) : undefined;
-    if (symbol === undefined) return true;
+  const isUsed = (isNamed: (node: ts.Node) => boolean, isFunction: boolean) => {
     const findUse = (node: ts.Node): ts.Node | undefined => {
-      if (!ts.isIdentifier(node) || getSymbol(node) !== symbol) {
-        return ts.forEachChild(node, findUse);
-      }
+      if (!isNamed(node)) return ts.forEachChild(node, findUse);
       const value = getCastValue(node);
       const path = getReadPath(value);
       const isOnlyRead = isFunction
@@ -58,33 +110,150 @@ export const findSharedArguments = (
     };
     return findUse(body) !== undefined;
   };
-  const objects = parameters.flatMap((parameter, index) =>
-    parameter.node.dotDotDotToken === undefined &&
-    (parameter.type.isUnion() ? parameter.type.types : [parameter.type]).some(isObjectType)
-      ? [{ parameter, index }]
-      : [],
-  );
-  if (objects.length < 2) return [];
-  const taken = objects.map((entry) => {
-    const type = checker.getNonNullableType(entry.parameter.type);
+  const isParameterUsed = (index: number, isFunction: boolean) => {
+    const name = implementation?.at(index)?.name;
+    const symbol = name !== undefined && ts.isIdentifier(name) ? called.getSymbol(name) : undefined;
+    return (
+      symbol === undefined ||
+      isUsed((node) => ts.isIdentifier(node) && called.getSymbol(node) === symbol, isFunction)
+    );
+  };
+  const taken = called.parameters.flatMap((parameter, index) => {
+    const listed = checker.getBaseConstraintOfType(parameter.type) ?? parameter.type;
+    if (parameter.node.dotDotDotToken !== undefined || !getMembers(listed).some(isObjectType)) {
+      return [];
+    }
+    const type = checker.getNonNullableType(listed);
     const isFunction =
       checker.getSignaturesOfType(type, ts.SignatureKind.Call).length > 0 ||
       isGlobalType(checker, type, ["Function"]);
-    return { ...entry, isFunction, isUsed: isUsed(entry.index, isFunction) };
+    return [
+      {
+        index,
+        type: parameter.type,
+        listed,
+        isFunction,
+        isUsed: isParameterUsed(index, isFunction),
+      },
+    ];
   });
-  return taken.flatMap((left, position) =>
-    taken.slice(position + 1).flatMap((right) => {
+  const receiver = called.receiver;
+  const isReceiverUsed =
+    receiver !== undefined && isUsed((node) => node.kind === ts.SyntaxKind.ThisKeyword, false);
+  const shared: SharedArgument[] =
+    receiver === undefined
+      ? []
+      : taken.flatMap((parameter) =>
+          (isReceiverUsed || parameter.isUsed) &&
+          checker.isTypeAssignableTo(receiver, parameter.type)
+            ? [{ kept: "this", dropped: parameter.index }]
+            : [],
+        );
+  const overlapping: ArgumentPair[] = [];
+  for (const [position, left] of taken.entries()) {
+    for (const right of taken.slice(position + 1)) {
       const isShared =
         left.isFunction && right.isFunction
           ? left.isUsed && right.isUsed
           : left.isUsed || right.isUsed;
-      if (!isShared) return [];
-      if (checker.isTypeAssignableTo(left.parameter.type, right.parameter.type)) {
-        return [{ kept: left.index, dropped: right.index }];
+      if (!isShared) continue;
+      if (checker.isTypeAssignableTo(left.type, right.type)) {
+        shared.push({ kept: left.index, dropped: right.index });
+      } else if (checker.isTypeAssignableTo(right.type, left.type)) {
+        shared.push({ kept: right.index, dropped: left.index });
+      } else if (canOneObjectFit(left.listed, right.listed, checker)) {
+        overlapping.push({ left: left.index, right: right.index });
       }
-      return checker.isTypeAssignableTo(right.parameter.type, left.parameter.type)
-        ? [{ kept: right.index, dropped: left.index }]
-        : [];
-    }),
+    }
+  }
+  return { shared, overlapping };
+};
+
+export const findAppliedFunction = (node: ts.Node): ts.ArrowFunction | undefined => {
+  const applied = ts.isCallExpression(node) ? skipCasts(node.expression) : undefined;
+  return applied !== undefined && ts.isArrowFunction(applied)
+    ? applied
+    : ts.forEachChild(node, findAppliedFunction);
+};
+
+const createsObjects = (set: ts.Expression, checker: ts.TypeChecker): boolean => {
+  const values = skipCasts(set);
+  if (ts.isIdentifier(values) || ts.isPropertyAccessExpression(values)) return false;
+  return (
+    !ts.isArrayLiteralExpression(values) ||
+    values.elements.some((element) =>
+      ts.isSpreadElement(element)
+        ? createsObjects(element.expression, checker)
+        : !ts.isIdentifier(element) &&
+          !ts.isPropertyAccessExpression(element) &&
+          mayBeObject(checker.getTypeAtLocation(element)),
+    )
   );
+};
+
+const readListed = (value: ts.Expression, getSymbol: GetSymbol) => {
+  const list =
+    ts.isElementAccessExpression(value) && ts.isCallExpression(value.expression)
+      ? getSymbol(value.expression.expression)?.valueDeclaration
+      : undefined;
+  return list !== undefined && ts.isFunctionDeclaration(list) && list.body !== undefined
+    ? getReturned(list.body).at(0)
+    : undefined;
+};
+
+const readQuantifier = (
+  node: ts.Node,
+  getSymbol: GetSymbol,
+): { callback: ts.ArrowFunction; sets: (ts.Expression | undefined)[] } | undefined => {
+  if (!ts.isCallExpression(node)) return undefined;
+  const called = skipCasts(node.expression);
+  if (ts.isArrowFunction(called)) {
+    return { callback: called, sets: node.arguments.map((value) => readListed(value, getSymbol)) };
+  }
+  if (!ts.isIdentifier(called) || called.text !== FORALL_NAME) return undefined;
+  const sets = node.arguments[0];
+  const holds = node.arguments[1];
+  if (!ts.isArrayLiteralExpression(sets)) return undefined;
+  const isMeeting =
+    ts.isArrowFunction(holds) && holds.parameters.at(0)?.dotDotDotToken !== undefined;
+  const callback = isMeeting ? findAppliedFunction(holds) : skipCasts(holds);
+  return callback !== undefined && ts.isArrowFunction(callback)
+    ? { callback, sets: [...sets.elements] }
+    : undefined;
+};
+
+export const findUnsharedValues = (
+  node: ts.Node,
+  checker: ts.TypeChecker,
+  getSymbol: GetSymbol,
+): [string, string][] => {
+  const found: [string, string][] = [];
+  const visit = (inner: ts.Node): void => {
+    ts.forEachChild(inner, visit);
+    const quantifier = readQuantifier(inner, getSymbol);
+    if (quantifier === undefined) return;
+    const listed = quantifier.callback.parameters.map((parameter, index) => {
+      const set = quantifier.sets.at(index);
+      const type =
+        set !== undefined && createsObjects(set, checker)
+          ? checker.getIndexTypeOfType(checker.getTypeAtLocation(set), ts.IndexKind.Number)
+          : undefined;
+      return { node: parameter, type: type ?? checker.getUndefinedType() };
+    });
+    const pairs = findSharedArguments({
+      parameters: listed,
+      body: quantifier.callback.body,
+      checker,
+      getSymbol,
+    }).shared;
+    for (const pair of pairs) {
+      if (pair.kept === "this") continue;
+      const names = [pair.kept, pair.dropped]
+        .toSorted((left, right) => left - right)
+        .map((index) => listed[index].node.name.getText());
+      found.push([names[0], names[1]]);
+    }
+  };
+  visit(node);
+  return found;
 };

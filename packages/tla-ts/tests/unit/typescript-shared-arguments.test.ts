@@ -224,17 +224,222 @@ TLA.invariant(() => last !== 2);`,
       "tla-ts doesn't call compare with one object as both left and right: the function chooses left from the state\n",
     ],
     [
-      "the file doesn't export the function of a contract",
-      `const compare = (left: Key, right: Key) => left !== right;
-export const start = () => { last = compare({ id: 0 }, { id: 0 }) ? 1 : 0; };
-TLA.contract(compare, ({ exit }) => exit.ok && exit.value);`,
-      "tla-ts doesn't check the contract of compare with one object as both left and right: it tries that only for a function that the file itself exports\n",
+      "one object would need the fields of two types",
+      `interface Named { name: "a" }
+export const compare = (key: Key, named: Named) => { last = (key as object) === named ? 2 : 1; };
+TLA.invariant(() => last !== 2);`,
+      "tla-ts doesn't call compare with one object as both key and named: it builds no object that fits two types\n",
     ],
   ])("gets a line when %s", (_title, source, line) => {
     const result = checkProgram(`interface Key { id: 0 | 1 }
 let last = 0;
 ${source}`);
     expect(result.output).toContain(line);
+    expect(result.status).toBe(0);
+  });
+});
+
+describe("a law or a private contract that gets one object as two arguments", () => {
+  it.each([
+    [
+      "a law that compares two objects",
+      "isRight",
+      "<<[id |-> 0], [id |-> 0]>>",
+      `interface Key { id: 0 | 1 }
+export const isRight = TLA.forall((left: Key, right: Key) => left !== right);`,
+    ],
+    [
+      "a law that compares two arrays",
+      "isRight",
+      "<<<<>>, <<>>>>",
+      `export const isRight = TLA.forall((left: (0 | 1)[], right: (0 | 1)[]) => left !== right);`,
+    ],
+    [
+      "a law that calls a function which writes to both",
+      "isRight",
+      "<<[id |-> 0], [id |-> 0]>>",
+      `interface Key { id: 0 | 1 | 2 }
+const write = (left: Key, right: Key) => {
+  left.id = 1;
+  right.id = 2;
+  return left.id;
+};
+export const isRight = TLA.forall((left: Key, right: Key) => write(left, right) === 1);`,
+    ],
+    [
+      "a contract of a function that the file doesn't export",
+      "isOtherContract",
+      "<<[id |-> 0], [id |-> 0]>>",
+      `interface Key { id: 0 | 1 }
+const isOther = (left: Key, right: Key) => left !== right;
+export const start = () => isOther({ id: 0 }, { id: 0 });
+TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`,
+    ],
+    [
+      "a law that only its first and third argument break",
+      "isRight",
+      "<<[id |-> 0], [id |-> 1], [id |-> 0]>>",
+      `interface Key { id: 0 | 1 }
+export const isRight = TLA.forall(
+  (left: Key, middle: Key, right: Key) => left !== right || middle.id === 0,
+);`,
+    ],
+    [
+      "a private contract that only its first and third argument break",
+      "isOtherContract",
+      "<<[id |-> 0], 1, [id |-> 0]>>",
+      `interface Key { id: 0 | 1 }
+const isOther = (left: Key, middle: 0 | 1, right: Key) => left !== right || middle === 0;
+export const start = () => isOther({ id: 0 }, 0, { id: 0 });
+TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`,
+    ],
+  ])("breaks %s", (_title, name, values, source) => {
+    const result = checkProgram(source);
+    expect(result.output).toContain(`[ function |-> "${name}",
+  arguments |-> ${values},
+  oneObject |-> "left and right" ]`);
+    expect(result.output).toContain(`Error: Invariant ${name} is violated`);
+    expect(result.status).toBe(12);
+  });
+
+  it("breaks the contract of a generic function whose type holds only objects", () => {
+    const result = checkProgram(`interface Key { id: 0 | 1 }
+const isOther = <Value extends Key>(left: Value, right: Value) => left !== right;
+export const start = () => isOther({ id: 0 }, { id: 0 });
+TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`);
+    expect(result.output).toContain("Error: Invariant isOtherContract is violated");
+    expect(result.status).toBe(12);
+  });
+
+  it.each([
+    [
+      "TLA.contract itself takes",
+      "",
+      "(left: Key, right: Key) => left !== right",
+      "contractAt3Contract",
+    ],
+    [
+      "a property holds",
+      "const keys = { isOther(left: Key, right: Key) { return left !== right; } };",
+      "keys.isOther",
+      "contractAt3Contract",
+    ],
+  ])("breaks the contract of a function that %s", (_title, declared, subject, name) => {
+    const result = checkProgram(`interface Key { id: 0 | 1 } ${declared}
+TLA.contract(${subject}, ({ exit }) => exit.ok && exit.value);`);
+    expect(result.output).toContain(`Error: Invariant ${name} is violated`);
+    expect(result.status).toBe(12);
+  });
+
+  it.each([
+    [
+      "in a module without state",
+      `export const isRight = TLA.forall((left: Key, right: Key) => left.id + right.id < 3);`,
+      "0 states generated, 0 distinct states found",
+    ],
+    [
+      "in a module with state",
+      `let count: 0 | 1 = 0;
+export const flip = () => { count = count === 0 ? 1 : 0; };
+export const isRight = TLA.forall((left: Key, right: Key) => left.id + right.id + count < 4);`,
+      "3 states generated, 2 distinct states found",
+    ],
+    [
+      "that excludes one object",
+      `let count: 0 | 1 = 0;
+export const flip = () => { count = count === 0 ? 1 : 0; };
+export const isRight = TLA.forall((left: Key, right: Key) => left === right || count < 2);`,
+      "3 states generated, 2 distinct states found",
+    ],
+  ])("keeps a right law %s", (_title, source, states) => {
+    const result = checkProgram(`interface Key { id: 0 | 1 }\n${source}`);
+    expect(result.output).toContain(states);
+    expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "the values are listed as new objects",
+      `export const isRight = TLA.forall(
+  TLA.values({ id: 0 }, { id: 1 }), (left, right) => left !== right);`,
+      "tla-ts doesn't check isRight with one object as both left and right: each parameter gets its own objects from the values that TLA.forall lists\n",
+    ],
+    [
+      "a rule lists the values as new objects",
+      `let count: 0 | 1 = 0;
+export const flip = () => { count = count === 0 ? 1 : 0; };
+export const isRight = TLA.invariant(() =>
+  TLA.forall([{ id: 0 }], (left, right) => left !== right));`,
+      "tla-ts doesn't check isRight with one object as both left and right: each parameter gets its own objects from the values that TLA.forall lists\n",
+    ],
+    [
+      "one object would need the fields of two types",
+      `interface Named { name: "a" }
+interface Aged { age: 1 }
+export const isRight = TLA.forall((named: Named, aged: Aged) => (named as object) !== aged);`,
+      "tla-ts doesn't check isRight with one object as both named and aged: it builds no object that fits two types\n",
+    ],
+    [
+      "it takes three objects",
+      `interface Key { id: 0 | 1 }
+export const isRight = TLA.forall(
+  (first: Key, second: Key, third: Key) => first !== second || second !== third);`,
+      "tla-ts checks isRight with one object as two arguments, but not as three, and not with two such pairs\n",
+    ],
+  ])("gets a line when %s", (_title, source, line) => {
+    const result = checkProgram(source);
+    expect(result.output).toContain(line);
+    expect(result.status).toBe(0);
+  });
+
+  it("gets no line when no object fits both types", () => {
+    const result = checkProgram(`interface Key { kind: "a" }
+interface Other { kind: "b" }
+export const isRight = TLA.forall((left: Key, right: Other) => (left as object) !== right);`);
+    expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+
+  it("checks a law with the module's own object as two listed values", () => {
+    const result = checkProgram(`const key = { id: 0 };
+export const isRight = TLA.forall(TLA.values(key), (left, right) => left !== right);`);
+    expect(result.output).toContain("Error: Invariant isRight is violated");
+    expect(result.status).toBe(12);
+  });
+});
+
+describe("a method that gets its own object as an argument", () => {
+  it("breaks an invariant", () => {
+    const result = checkProgram(`let last = 0;
+export class Key {
+  id: 0 | 1 = 0;
+  compare(other: Key) { last = this === other ? 2 : 1; }
+}
+TLA.invariant(() => last !== 2);`);
+    expect(result.output).toContain("WithThis");
+    expect(result.status).toBe(12);
+  });
+
+  it("breaks its contract", () => {
+    const result = checkProgram(`export class Key {
+  id: 0 | 1 = 0;
+  isOther(other: Key): number { return this === other ? 0 : 1; }
+}
+export const run = (step: 0 | 1) => step;
+TLA.contract(Key.prototype.isOther, ({ exit }) => exit.ok && exit.value === 1);`);
+    expect(result.output).toContain("The contract Key_isOtherContract doesn't hold for a call");
+    expect(result.status).toBe(14);
+  });
+
+  it("isn't called when it only reads numbers", () => {
+    const result = checkProgram(`let isLarger = false;
+export class Key {
+  id: 0 | 1 = 0;
+  compare(other: Key) { isLarger = this.id > other.id; }
+}
+TLA.invariant(() => !isLarger || isLarger);`);
+    expect(result.output).not.toContain("WithThis");
     expect(result.status).toBe(0);
   });
 });

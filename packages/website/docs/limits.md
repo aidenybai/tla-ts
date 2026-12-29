@@ -134,7 +134,7 @@ An exported class or object gets a line that names each member TLA-ts skips:
 tla-ts calls no set value or [Symbol.iterator] of Form
 ```
 
-TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never changes an object after the call that took it. It passes one object as two arguments, but not as three, and not as `this` and an argument.
+TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never changes an object after the call that took it. It passes one object as two arguments, or as `this` and an argument, in a call and in a law or a contract. It doesn't pass one object as three arguments, or as an argument and a field inside another one.
 
 On a React component, TLA-ts fires clicks, submits and changes of a field. It moves the focus only in a program that names it, such as with `onFocus`, `autoFocus`, `tabIndex`, `.focus()` or `document.activeElement`. There it also presses Tab and Shift+Tab, and no other key. A line names each other handler that the component renders, such as `onKeyDown`, and each event listener it adds that no event calls, such as `window.addEventListener("keydown", …)`.
 
