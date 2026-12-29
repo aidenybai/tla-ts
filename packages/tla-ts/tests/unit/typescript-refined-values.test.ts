@@ -316,13 +316,13 @@ const SWAPPED: Pair[] = [
   },
   {
     kind: "a number and its text in a Map's value",
-    create: 'new Map<string, unknown>([["a", step], ["b", step === 1 ? 1.5 : "1.5"]])',
+    create: 'new Map().set("a", step).set("b", step === 1 ? 1.5 : "1.5")',
     read: 'typeof value.get("b")',
     reason: "a number and a string",
   },
   {
     kind: "a number and its text in a Map's value with a number as key",
-    create: 'new Map<number, unknown>([[7, step], [8, step === 1 ? 1.5 : "1.5"]])',
+    create: 'new Map().set(7, step).set(8, step === 1 ? 1.5 : "1.5")',
     read: "typeof value.get(8)",
     reason: "a number and a string",
   },
