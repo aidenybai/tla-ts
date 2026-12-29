@@ -45,6 +45,7 @@ const SLOW_TESTS = [
   "runtime-tables",
   "step-engine",
   "step-engine-clock",
+  "step-engine-constructors",
   "step-engine-steps",
   "step-engine-strings",
   "successor-workers",
