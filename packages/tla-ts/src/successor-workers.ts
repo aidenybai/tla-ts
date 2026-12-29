@@ -315,11 +315,9 @@ const visitExpanded = (
   reportedEvents: ReadonlySet<string>,
   isSeen: IsSeenSuccessor | undefined,
 ): ReturnType<SuccessorWorkers["take"]> => {
-  if (
-    expanded.flags !== getValueFlags() ||
-    expanded.events?.some((event) => !reportedEvents.has(event)) === true
-  ) {
-    return undefined;
+  if (expanded.flags !== getValueFlags()) return undefined;
+  if (expanded.events !== undefined) {
+    for (const event of expanded.events) if (!reportedEvents.has(event)) return undefined;
   }
   const hashes = expanded.hashes;
   const fingerprints = expanded.fingerprints;
