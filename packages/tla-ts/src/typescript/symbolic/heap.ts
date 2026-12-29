@@ -131,8 +131,6 @@ interface Hooks {
   replaceCall: ReplaceCall | undefined;
   pending: Symbolic | undefined;
   runStateMethod: StateMethod | undefined;
-  /** Whether an opened object may be this constant, which a caller can get and pass back. */
-  isMaybeSame: ((opened: JsObject, constant: JsObject) => boolean) | undefined;
 }
 
 interface Visit {
@@ -600,14 +598,18 @@ export const createHeap = (
     return concrete instanceof JsObject || Boolean(concrete);
   };
 
-  const getPrototypeOf = (object: JsObject): JsObject | null => {
+  const readPrototype = (object: JsObject): JsObject | null => {
     const trap = getTrap(object, "getPrototypeOf");
     if (trap !== undefined) {
       const prototype = runTrap(object, trap, []);
       return prototype instanceof JsObject ? prototype : null;
     }
+    return object.proxy === undefined ? object.prototype : readPrototype(object.proxy.target);
+  };
+
+  const getPrototypeOf = (object: JsObject) => {
     if (boundary > 0 && !object.isExtensible) inherited.add(object);
-    return object.proxy === undefined ? object.prototype : getPrototypeOf(object.proxy.target);
+    return readPrototype(object);
   };
 
   const readDescriptor = (descriptor: JsObject, known: Property | undefined): Property => {
@@ -1169,6 +1171,24 @@ export const createHeap = (
     value === null ||
     (isOpaque(value) && (test(equals(value, undefined)) || test(equals(value, null))));
 
+  const isMaybeSame = (given: JsObject, held: JsObject) => {
+    const stored = held.origin ?? held;
+    return (
+      (stored.isCopy || isSharable(stored)) &&
+      (given.term !== undefined ||
+        (given.opened !== undefined &&
+          stored.opened === undefined &&
+          given.isToldApart?.(stored) !== true))
+    );
+  };
+
+  const isMaybeFunction = (given: JsValue, held: JsValue) =>
+    given instanceof JsObject &&
+    held instanceof JsObject &&
+    given.opened !== undefined &&
+    given.call === undefined &&
+    held.call !== undefined;
+
   const equals = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return left === right;
     if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
@@ -1177,6 +1197,9 @@ export const createHeap = (
     if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
       const names = [getLabel(left), getLabel(right)].sort();
       return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
+    }
+    if (isMaybeFunction(left, right) || isMaybeFunction(right, left)) {
+      throw refuse("a comparison by identity of a function with a value of an object type");
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
     if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
@@ -1196,24 +1219,13 @@ export const createHeap = (
       left !== right &&
       left instanceof JsObject &&
       right instanceof JsObject &&
-      ((left.term !== undefined && (right.isCopy || isSharable(right))) ||
-        (right.term !== undefined && (left.isCopy || isSharable(left))))
+      (isMaybeSame(left, right) || isMaybeSame(right, left))
     ) {
       for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
       throw refuse("a comparison by identity of an object that the state holds");
     }
     if (left instanceof JsObject && right instanceof JsObject) {
-      const first = left.origin ?? left;
-      const second = right.origin ?? right;
-      if (
-        heap.isMaybeSame?.(first, second) === true ||
-        heap.isMaybeSame?.(second, first) === true
-      ) {
-        throw refuse(
-          "a comparison by identity with a constant that a caller can get and pass back",
-        );
-      }
-      return first === second;
+      return (left.origin ?? left) === (right.origin ?? right);
     }
     return left === right;
   };
@@ -1302,12 +1314,7 @@ export const createHeap = (
     setProperty(object, name, property);
   };
 
-  const hooks: Hooks = {
-    replaceCall: undefined,
-    pending: undefined,
-    runStateMethod: undefined,
-    isMaybeSame: undefined,
-  };
+  const hooks: Hooks = { replaceCall: undefined, pending: undefined, runStateMethod: undefined };
 
   const heap = {
     node: start,
@@ -1317,6 +1324,7 @@ export const createHeap = (
     runAt,
     getStateAt,
     getDifference,
+    listWritten,
     getLabel,
     getCount: () => count,
     getFreezeCount: () => freezeCount,
@@ -1376,6 +1384,7 @@ export const createHeap = (
     addPrivate,
     getPrototype,
     getPrototypeOf,
+    readPrototype,
     refuse,
     touch,
     setProperty,

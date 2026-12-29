@@ -4,7 +4,7 @@ import { getPresent } from "../../get-present";
 import { getArithmetic, getTruth } from "./arithmetic";
 import { Pending, Thrown, type Heap, type ObjectState } from "./heap";
 import type { LoopRule } from "./interpreter";
-import { createChoice, type OpenedValues, type Source } from "./opened-values";
+import { createChoice, type OpenedValues } from "./opened-values";
 import { listSettledAssumptions } from "./settled-assumptions";
 import {
   Choice,
@@ -173,12 +173,7 @@ export const createContracts = (options: ContractsOptions) => {
   const isContainer = (value: JsValue): value is JsObject =>
     value instanceof JsObject && ["Array", "Map", "Set"].includes(value.className);
 
-  const havocArray = (
-    array: JsObject,
-    elementType: ts.Type | undefined,
-    path: string,
-    isResult: boolean,
-  ) => {
+  const havocArray = (array: JsObject, elementType: ts.Type | undefined, path: string) => {
     if (array.className !== "Array") {
       throw heap.refuse(
         `a call that may change a ${array.className}, which its contract doesn't list`,
@@ -188,30 +183,35 @@ export const createContracts = (options: ContractsOptions) => {
     for (const key of array.properties.keys()) {
       if (typeof key === "string" && /^\d+$/.test(key)) array.properties.delete(key);
     }
-    array.base = values.createBase(elementType, path, isResult);
+    array.base = values.createBase(elementType, path);
   };
 
-  const replaceContainer = (current: JsObject, type: ts.Type, name: string, source: Source) => {
+  const replaceContainer = (
+    current: JsObject,
+    type: ts.Type,
+    name: string,
+    others: readonly JsObject[],
+  ) => {
     if (heap.test(heap.getUnknown(`${name} is kept`, `${name}_isKept`))) return current;
     const next = heap.resolve(
-      values.open(type, name, {
-        ...source,
-        others: source.others.filter((other) => other !== current),
-      }),
+      values.open(
+        type,
+        name,
+        others.filter((other) => other !== current),
+      ),
     );
-    if (isContainer(next))
-      havocArray(next, values.getElementType(type), `${name}.replaced`, source.isResult);
+    if (isContainer(next)) havocArray(next, values.getElementType(type), `${name}.replaced`);
     return next;
   };
 
-  const havoc = (cell: Cell, path: string, source: Source) => {
+  const havoc = (cell: Cell, path: string, others: readonly JsObject[]) => {
     const name = `${path}.${cell.kind === "binding" ? cell.binding.name : getKeyText(cell.key)}`;
     const current = readCell(cell);
     if (isContainer(current))
-      havocArray(current, values.getElementType(cell.type), `${name}.contents`, source.isResult);
+      havocArray(current, values.getElementType(cell.type), `${name}.contents`);
     const next = isContainer(current)
-      ? replaceContainer(current, cell.type, name, source)
-      : values.open(cell.type, name, source);
+      ? replaceContainer(current, cell.type, name, others)
+      : values.open(cell.type, name, others);
     if (cell.kind === "binding") heap.setBinding(cell.binding, next);
     else {
       const known = cell.object.properties.get(cell.key);
@@ -248,6 +248,27 @@ export const createContracts = (options: ContractsOptions) => {
     return found;
   };
 
+  const listReturnable = (given: readonly Stored[]) => {
+    const written = heap.listWritten(firstMark);
+    const found = listReachable([
+      ...given,
+      ...[...written.objects].filter((object) => object.term !== undefined || heap.isOld(object)),
+      ...[...written.bindings].map((binding) => binding.value),
+    ]);
+    for (const object of found) {
+      const closure = object.getClosure?.();
+      for (const held of listReachable([
+        ...(object.listCaptured?.() ?? []),
+        ...(closure === undefined ? [] : [closure.receiver]),
+        ...(closure?.bindings.flatMap((binding) => (heap.isOld(binding) ? [] : [binding.value])) ??
+          []),
+      ])) {
+        found.add(held);
+      }
+    }
+    return [...found].filter((object) => !values.isModuleObject(object));
+  };
+
   const evaluate = (specification: Formula, call: JsObject) =>
     heap.call(specification.holds, undefined, [call, specification.spec]);
 
@@ -276,17 +297,14 @@ export const createContracts = (options: ContractsOptions) => {
       ["post", createReader()],
     ]);
     const cells = readCells(heap.call(specification.getCells, undefined, [context]));
-    const source: Source = {
-      others: [...listReachable([receiver, ...args])],
-      isResult: subject.opened === undefined,
-    };
-    for (const cell of cells) havoc(cell, path, source);
+    const others = listReturnable([receiver, ...args]);
+    for (const cell of cells) havoc(cell, path, others);
     const signature = specification.subjectType?.getCallSignatures().at(-1);
     const isReturning = heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`));
     const result = isReturning
       ? signature === undefined
         ? heap.createOpaque(`${path}.result`)
-        : heap.resolve(values.open(signature.getReturnType(), `${path}.result`, source))
+        : heap.resolve(values.open(signature.getReturnType(), `${path}.result`, others))
       : heap.createOpaque(`${path}.error`);
     const exit = heap.createPlain([
       ["ok", isReturning],
@@ -868,7 +886,7 @@ export const createContracts = (options: ContractsOptions) => {
         if (binding !== undefined) heap.setBinding(binding, openKind(kind, path));
         else if (object !== undefined && key === "[]") {
           const type = values.getType(object);
-          havocArray(object, type && values.getElementType(type), path, false);
+          havocArray(object, type && values.getElementType(type), path);
         } else if (object !== undefined) {
           const property = [...object.properties].find((entry) => getKeyText(entry[0]) === key);
           if (property?.[1].kind === "data") {
@@ -975,6 +993,13 @@ export const createContracts = (options: ContractsOptions) => {
     if (name === "one") {
       return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
     }
+    if (name === "prototype") {
+      const prototypes = args.map((value) =>
+        value instanceof JsObject ? heap.readPrototype(value) : null,
+      );
+      return prototypes[0] === prototypes[1];
+    }
+    if (name === "kind") return args[0] instanceof JsObject ? args[0].className : "Object";
     if (name === "assume") return assume(args[0], args[1]);
     if (name === "try") return runQuantified(args[0], args[1]);
     if (name === "law") return runLaw(args[0]);

@@ -127,6 +127,11 @@ const BUGS: readonly (readonly [bug: string, name: string, edits: readonly Edit[
     [["this._yielded = value;", "this._yielded = undefined;"]],
   ],
   [
+    "a fiber that yields with another value",
+    "fiber",
+    [["this.yieldWith(exitSucceed(value))", "this.yieldWith(exitSucceed(value + 1))"]],
+  ],
+  [
     "a fiber that calls a frame with another value",
     "fiber",
     [["cont.contA(value, this)", "cont.contA(value + 1, this)"]],
@@ -159,6 +164,35 @@ describe.concurrent("the TLA language in ordinary TypeScript", () => {
     const result = await check(name, edits);
     expect(result.output).toContain("Error: ");
     expect([12, 14, 75]).toContain(result.status);
+  });
+
+  it("doesn't prove a wrong value after a call of a function in another file that returns its object", async () => {
+    const results = await runBoth({
+      "token.ts": `export interface Token { readonly kind: "token" }
+const token: Token = { kind: "token" };
+export const getToken = (): Token => token;
+TLA.contract(getToken, ({ exit }) => exit.ok && exit.value === token && TLA.modifies(() => []));`,
+      "main.ts": `import { getToken } from "./token.ts";
+export const ask = (isAsked: boolean): number => {
+  if (!isAsked) return 1;
+  getToken();
+  return 2;
+};
+TLA.contract(ask, ({ args: [isAsked], exit }) => exit.ok && exit.value === (isAsked ? 999 : 1) && TLA.modifies(() => []));`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
+  it("proves fiber beside a function that takes any", async () => {
+    const result = await prove("fiber", [
+      [
+        "const suspend =",
+        "export const show = (value: any): string => String(value);\n\nconst suspend =",
+      ],
+    ]);
+    expect(result.output).toMatch(/\[INFO\]: All \d+ obligations proved\./);
+    expect(result.status).toBe(0);
   });
 
   it.each(BUGS)("doesn't prove %s", async (_bug, name, edits) => {
