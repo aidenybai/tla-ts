@@ -132,6 +132,8 @@ export interface StateTable {
   mask: number;
   capacity: number;
   zeroIndex: number;
+  /** The slots of a chunk's states, read together so that the CPU loads them at the same time, and combined so that the compiler keeps the reads. */
+  touched: number;
 }
 
 export interface FastEmitContext {
@@ -150,6 +152,8 @@ export interface WorkerEmitContext {
   sentCount: number;
   coordHashes: Int32Array<SharedArrayBuffer> | undefined;
   coordMask: number;
+  /** How many states of the chunk the main thread had already merged. */
+  found: number;
   claims: Int32Array;
   /** The first state of the chunk. */
   first: number;
@@ -2219,6 +2223,10 @@ export type ReplaceSearch = (
   level: { value: number },
 ) => WorkerSearch;
 
+/** The mask of the smallest state table that a CPU's cache doesn't hold. */
+export const FIRST_UNCACHED_MASK = 2 ** 19 - 1;
+const MAXIMUM_SKIPPED_CHUNKS = 15;
+const MINIMUM_FOUND_RATIO = 8;
 export const LIVE_HEAD_WORDS = 6;
 export const LIVE_STEP_WORDS = 6;
 export const IDENTITY_WORDS = 2;
@@ -2318,6 +2326,7 @@ const createExpand = (
     sentCount: 0,
     coordHashes: undefined,
     coordMask: 0,
+    found: 0,
     claims: new Int32Array(0),
     first: 0,
     records,
@@ -2359,6 +2368,7 @@ const createExpand = (
         const storedLow = coordHashes[base];
         const storedHigh = coordHashes[base + 1];
         if (storedLow === low && storedHigh === high) {
+          workerCtx.found++;
           claimState(claims, low, high, MERGED);
           return true;
         }
@@ -2504,8 +2514,11 @@ const createExpand = (
       inputBytes: chunk.bytes,
     };
   };
+  const isFoundCounted = search !== undefined && live === undefined;
+  let mergedHashes: Int32Array | undefined;
+  let skippedChunks = MAXIMUM_SKIPPED_CHUNKS;
   const expand = (chunk: TypedChunk): TypedChunkResult => {
-    workerCtx.coordHashes = chunk.coordHashes ?? workerCtx.coordHashes;
+    mergedHashes = chunk.coordHashes ?? mergedHashes;
     workerCtx.claims = chunk.claims ?? workerCtx.claims;
     if (chunk.isInitial === true) return checkInitialStates(chunk);
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
@@ -2513,6 +2526,14 @@ const createExpand = (
     bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
     bytes.size = 0;
     workerCtx.coordMask = chunk.coordMask ?? 0;
+    workerCtx.found = 0;
+    const isLookupWorthwhile =
+      !isFoundCounted ||
+      workerCtx.coordMask < FIRST_UNCACHED_MASK ||
+      skippedChunks === MAXIMUM_SKIPPED_CHUNKS;
+    if (isLookupWorthwhile) skippedChunks = 0;
+    else skippedChunks++;
+    workerCtx.coordHashes = isLookupWorthwhile ? mergedHashes : undefined;
     workerCtx.first = chunk.first;
     const stateCount = chunk.count;
     let isFailed = false;
@@ -2553,6 +2574,11 @@ const createExpand = (
     } catch (error) {
       isFailed = true;
       isRecordMissing = error === REC_WIDE;
+    }
+    if (isLookupWorthwhile && isFoundCounted) {
+      const sentStates = (records.size - count * headWords) / stepWords;
+      if (workerCtx.found * MINIMUM_FOUND_RATIO > sentStates)
+        skippedChunks = MAXIMUM_SKIPPED_CHUNKS;
     }
     return {
       first: chunk.first,

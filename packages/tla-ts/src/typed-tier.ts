@@ -19,6 +19,7 @@ import {
   type SourceLocation,
 } from "./ast";
 import {
+  FIRST_UNCACHED_MASK,
   addPage,
   ATOM_BASE,
   configureTypedTierRuntime,
@@ -13478,6 +13479,25 @@ interface LiveWords {
   starts: Words;
 }
 
+const touchSlots = (
+  records: Int32Array,
+  count: number,
+  headWords: number,
+  stepWords: number,
+  hashes: Int32Array,
+  mask: number,
+) => {
+  let touched = 0;
+  let record = 0;
+  for (let index = 0; index < count; index++) {
+    const end = (record + headWords + Math.imul(records[record + 3], stepWords)) | 0;
+    for (record = (record + headWords) | 0; record < end; record = (record + stepWords) | 0) {
+      touched ^= hashes[(records[record + 1] & mask) << 1];
+    }
+  }
+  return touched;
+};
+
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
@@ -14291,6 +14311,7 @@ const search = (
     mask: INITIAL_TABLE_MASK,
     capacity: getTableCapacity(INITIAL_TABLE_MASK),
     zeroIndex: -1,
+    touched: 0,
   };
   const keyHash = new Int32Array(2);
   const statistics = plains.statistics;
@@ -15148,6 +15169,9 @@ const search = (
       let mask = table.mask;
       let mask2 = (mask << 1) | 1;
       const merging = { data: result.inputBytes, position: 0 };
+      if (mask >= FIRST_UNCACHED_MASK) {
+        table.touched = touchSlots(records, result.count, headWords, stepWords, hashes, mask);
+      }
       let record = 0;
       let byte = 0;
       for (let index = merged; index < chunkEnd; index++) {
