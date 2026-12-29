@@ -118,3 +118,28 @@ TLA.loopInvariant(add, () => {
     expect(result.status).toBe(0);
   });
 });
+
+describe("an invariant that calls code that changes the state", () => {
+  it.each([
+    ["a method", "items.pop();\n  return items.length === 0;", "items"],
+    ["a function", "set(2);\n  return count < 3;", "count"],
+  ])("names what %s changes", (_title, body, name) => {
+    const result = checkProgram(`${PROGRAM}TLA.invariant(() => {\n  ${body}\n});`);
+    expect(result.output).toContain(
+      `invariantAt13 calls code that changes ${name}: what it reads after that call can differ from the program's state, and tla-ts drops the change\n`,
+    );
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "an invariant that changes only a copy",
+      "TLA.invariant(() => [...items].reverse().length === 1);",
+    ],
+    ["a law", "TLA.forall((step: 0 | 1) => {\n  set(step);\n  return count === step;\n});"],
+  ])("prints no such line for %s", (_title, rule) => {
+    const result = checkProgram(`${PROGRAM}${rule}`);
+    expect(result.output).not.toContain("calls code that changes");
+    expect(result.status).toBe(0);
+  });
+});
