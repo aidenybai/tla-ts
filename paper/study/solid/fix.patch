@@ -1,0 +1,28 @@
+diff --git a/packages/solid/src/reactive/signal.ts b/packages/solid/src/reactive/signal.ts
+index a20f8854..5d7a0f23 100644
+--- a/packages/solid/src/reactive/signal.ts
++++ b/packages/solid/src/reactive/signal.ts
+@@ -685,7 +685,10 @@ export function createResource<T, S, R>(
+     const c = SuspenseContext && useContext(SuspenseContext),
+       v = value(),
+       err = error();
+-    if (err !== undefined && !pr) throw err;
++    if (err !== undefined) {
++      track();
++      if (!pr) throw err;
++    }
+     if (Listener && !Listener.user && c) {
+       createComputed(() => {
+         track();
+@@ -761,7 +764,10 @@ export function createResource<T, S, R>(
+       get() {
+         if (!resolved) return read();
+         const err = error();
+-        if (err && !pr) throw err;
++        if (err) {
++          track();
++          if (!pr) throw err;
++        }
+         return value();
+       }
+     }

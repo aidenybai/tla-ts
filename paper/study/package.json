@@ -1,0 +1,18 @@
+{
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#lib": "./lib.ts"
+  },
+  "scripts": {
+    "tables": "node tables.ts",
+    "study": "node study.ts",
+    "solid": "node solid/run.ts",
+    "replay": "node overview/replay.ts"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "fast-check": "^5.0.1",
+    "typescript": "^5.9.3"
+  }
+}
