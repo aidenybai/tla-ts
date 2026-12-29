@@ -59,6 +59,7 @@ import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS }
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
 import { findSharedArguments, type SharedArgument } from "./shared-arguments";
+import { getSkippedExports } from "./skipped-exports";
 import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
 import { getUnfiredEvents } from "./unfired-handlers";
 import {
@@ -168,7 +169,14 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
     notes: [],
     assuming: [],
     exportCounts: hasExports(sourceFile, commonJs)
-      ? { called: 0, functions: 0, partlyCalled: 0, calledOnLiterals: 0, partlyChecked: 0 }
+      ? {
+          called: 0,
+          functions: 0,
+          effects: 0,
+          partlyCalled: 0,
+          calledOnLiterals: 0,
+          partlyChecked: 0,
+        }
       : undefined,
   };
 };
@@ -1826,13 +1834,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         found.asteriskToken !== undefined &&
         !boundDeclarations.has(declared.declaration) &&
         getExportNames(declared).length > 0
-        ? [{ name: declared.name, node: found }]
+        ? [{ name: declared.name, node: found, identifier: declared.identifier }]
         : [];
     }),
     ...classMembers.flatMap((found) => {
       const node = found.member.node;
       return !ts.isGetAccessorDeclaration(node) && node.asteriskToken !== undefined
-        ? [{ name: found.name, node }]
+        ? [{ name: found.name, node, identifier: node }]
         : [];
     }),
   ];
@@ -6487,24 +6495,34 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts calls ${getShownName(factory.definition)}, but not ${factory.uncalled.join(" or ")}`,
     );
   }
-  notes.push(
-    ...getSkippedMemberNotes(
-      checker,
-      mapExports(sourceFile, [], [sourceFile], (binding, path) => {
-        const module = checker.getSymbolAtLocation(binding.file);
-        const symbol = module && checker.tryGetMemberInModuleExports(binding.name, module);
-        return symbol === undefined ? [] : [{ name: path, symbol }];
-      }),
-      {
-        sourceFile,
-        functions: new Set<ts.Node>(
-          [...boundExported, ...reexported, ...unplainExported].map(
-            (definition) => definition.node,
-          ),
-        ),
-        members: memberNodes,
-      },
+  const exportedSymbols = mapExports(sourceFile, [], [sourceFile], (binding, path) => {
+    const module = checker.getSymbolAtLocation(binding.file);
+    const symbol = module && checker.tryGetMemberInModuleExports(binding.name, module);
+    return symbol === undefined ? [] : [{ name: path, symbol }];
+  });
+  const skippedExports = getSkippedExports(checker, exportedSymbols, {
+    getSymbol,
+    coveredDeclarations: new Set(
+      [...exported, ...unplainExported].map((definition) =>
+        isIdentifier(definition.identifier) ? definition.identifier.parent : definition.identifier,
+      ),
     ),
+    states: new Set(declarations.filter(isLet).map((declared) => declared.declaration)),
+    called: callable.map((definition) => ({
+      name: getShownName(definition),
+      declaration: definition.declaration,
+      returned: getReturnType(definition),
+    })),
+  });
+  notes.push(
+    ...skippedExports.notes,
+    ...getSkippedMemberNotes(checker, exportedSymbols, {
+      sourceFile,
+      functions: new Set<ts.Node>(
+        [...boundExported, ...reexported, ...unplainExported].map((definition) => definition.node),
+      ),
+      members: memberNodes,
+    }),
     ...called.flatMap((definition) => {
       if (!components.has(definition)) return [];
       const unfired = getUnfiredEvents(checker, definition.node, focusUse !== undefined);
@@ -6595,7 +6613,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     exportCounts: hasExports(sourceFile, commonJs)
       ? {
           called: called.filter((definition) => !partlyCalled.has(definition)).length,
-          functions: exported.length + unplainExported.length,
+          functions: exported.length + unplainExported.length + skippedExports.functions,
+          effects: skippedExports.effects,
           partlyCalled: called.filter((definition) => partlyCalled.has(definition)).length,
           calledOnLiterals: called.filter((definition) => callSites.has(definition.name)).length,
           partlyChecked: callable.length - called.length,

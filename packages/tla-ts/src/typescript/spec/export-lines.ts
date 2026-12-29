@@ -1,6 +1,7 @@
 export interface ExportCounts {
   called: number;
   functions: number;
+  effects: number;
   partlyCalled: number;
   calledOnLiterals: number;
   partlyChecked: number;
@@ -10,11 +11,12 @@ export const SKIPPED_EXPORT = "tla-ts calls no ";
 
 export const getExportLines = (counts: ExportCounts, name: string) => {
   const taken = counts.called + counts.partlyCalled;
+  const total = counts.functions + counts.effects;
   const reasons =
     taken === 0
       ? []
       : [
-          ...(taken + counts.partlyChecked < counts.functions
+          ...(taken + counts.partlyChecked < total
             ? [
                 `why it calls none of the ${counts.partlyChecked + counts.partlyCalled > 0 ? "rest" : "others"}`,
               ]
@@ -41,6 +43,6 @@ export const getExportLines = (counts: ExportCounts, name: string) => {
     skipped:
       reasons.length === 0
         ? undefined
-        : `tla-ts checks ${counts.called} of the ${counts.functions} functions that ${name} exports: the lines above say ${reasons.join(", and ")}`,
+        : `tla-ts checks ${counts.called} of the ${total} functions${counts.effects > 0 ? " and Effects" : ""} that ${name} exports: the lines above say ${reasons.join(", and ")}`,
   };
 };

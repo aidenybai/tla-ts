@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { hasModifier, isTypeReference, skipCasts } from "../context";
 import { SKIPPED_EXPORT } from "./export-lines";
 
-const MAX_LISTED = 10;
+export const MAX_LISTED = 10;
 
 export const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
 
