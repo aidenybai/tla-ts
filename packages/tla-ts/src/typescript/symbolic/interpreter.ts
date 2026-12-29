@@ -2016,16 +2016,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     };
   };
 
-  const listClasses = () =>
-    [...classes].map((entry) => ({
-      created: entry[0],
-      node: entry[1].node,
-      home: entry[1].home,
-    }));
-
   return {
     findClass,
-    listClasses,
     loopRules,
     createModuleScope,
     declareModule,
