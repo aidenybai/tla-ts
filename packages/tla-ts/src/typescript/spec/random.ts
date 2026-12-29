@@ -122,7 +122,8 @@ const DEFINITIONS = [
    <<"Promise", "resolve">>, <<"Promise", "reject">>, <<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>,
    <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>, <<"Promise", "allSettledReject">>, <<"Promise", "anyReject">>,
    <<"Promise", "thenFinally">>, <<"Promise", "catchFinally">>, <<"Await", "fulfilled">>, <<"Await", "rejected">>,
-   <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>}`,
+   <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>,
+   <<"AsyncFromSync", "unwrap">>, <<"AsyncFromSync", "close">>}`,
   `RandomBuiltinAllowed(id, this, args) ==
   id \\in RandomBuiltins \\/ ~(IsRandomValue(this) \\/ \\E i \\in DOMAIN args : IsRandomValue(args[i]))`,
 ];
@@ -132,6 +133,22 @@ const getKeyArm = (call: string) => ({
   to: `CASE o.class \\in {"string", "typedArray", "namespace"} /\\ IsRandomString(k) -> RandomKeyStop
     [] o.class = "proxy" -> ${call}`,
 });
+
+const PASSED_READS = [
+  {
+    name: "ArrayIteratorResume",
+    state: "moved",
+    object: "slots.iterated",
+    key: "Index(slots.next)",
+  },
+  { name: "IteratorStepValue", state: "d.s", object: "Val(r)", key: `SV("value")` },
+  { name: "ForInOfNextThen", state: "done.s", object: "Val(r)", key: `SV("value")` },
+  { name: "AsyncFromSyncContinuation", state: "done.s", object: "result", key: `SV("value")` },
+  { name: "YieldStarInnerThen", state: "done.s", object: "Val(r)", key: `SV("value")` },
+  { name: "YieldStarReturnThen", state: "done.s", object: "Val(r)", key: `SV("value")` },
+  { name: "YieldStarYield", state: "s", object: "innerResult", key: `SV("value")` },
+  { name: "CopyDataKeys", state: "d.s", object: "from", key: "k" },
+];
 
 const PATCHES: DefinitionPatch[] = [
   {
@@ -266,6 +283,16 @@ const PATCHES: DefinitionPatch[] = [
     name: "Get",
     from: `Get(s, v, k) == GetV(s, v, k, v)`,
     to: `Get(s, v, k) == RandomFetched(GetV(s, v, k, v))`,
+  },
+  ...PASSED_READS.map((read) => ({
+    name: read.name,
+    from: `Get(${read.state}, ${read.object}, ${read.key})`,
+    to: `GetV(${read.state}, ${read.object}, ${read.key}, ${read.object})`,
+  })),
+  {
+    name: "StringListFrom",
+    from: `Append(acc, Val(next).value.value)`,
+    to: `Append(acc, StrUnits(Val(next).value))`,
   },
   {
     name: "ToPrimitive",

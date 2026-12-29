@@ -6641,10 +6641,11 @@ export const specialize = (
               (rest) =>
                 checked(
                   "value",
-                  apply("Get", [
+                  apply("GetV", [
                     "done.s",
                     applyStatic1(TEXT_VAL, "r"),
                     apply("SV", [string("value")]),
+                    applyStatic1(TEXT_VAL, "r"),
                   ]),
                   rest,
                 ),
