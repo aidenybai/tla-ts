@@ -324,8 +324,9 @@ TLA.contract(
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
     expect(result.output).toContain(
-      "assumed: count changes nothing that the laws and the contracts read\n",
+      "assumed: count: each loop that has a TLA.loopInvariant ends\n",
     );
+    expect(result.output).not.toContain("count changes nothing");
     expect(result.status).toBe(status);
   });
 
@@ -1063,6 +1064,244 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
     expect(results.proved.status).toBe(0);
   });
 
+  const STATE_CLAIMS = `export const bump = (step: 0 | 1) => {
+  count = step;
+  return count;
+};
+export const isSmall = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => count < 2);
+`;
+
+  it.each([
+    ["a method", "evil() { count = 2; }", 3],
+    ["a method that then throws", 'evil() { count = 2; throw new Error("no"); }', 3],
+    ["a method that calls a helper", "evil() { raise(); }", 3],
+    ["a setter", "set level(next: 0 | 1 | 2) { count = next; }", 3],
+    ["a getter", "get level() { count = 2; return 1; }", 3],
+    ["a static method", "static evil() { count = 2; }", 3],
+    ["a constructor", "constructor() { count = 2; }", 3],
+    [
+      "a constructor that calls a private method",
+      "constructor() { this.#set(); } #set() { count = 2; }",
+      3,
+    ],
+    ["an async method", "async evil() { count = 2; }", 255],
+    ["a field that holds a function", "evil = () => { count = 2; };", 255],
+    [
+      "a parameter default",
+      "evil(step = (() => { count = 2; return 1; })()) { return step; }",
+      255,
+    ],
+  ])("doesn't prove an invariant that %s of a class breaks", async (_title, member, status) => {
+    const folder = writeFiles({
+      "main.ts": `export let count: 0 | 1 | 2 = 0;
+const raise = () => {
+  count = 2;
+};
+export class Api { ${member} }
+${STATE_CLAIMS}`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(status);
+  });
+
+  it.each([
+    ["breaks", "count = 2;", 3],
+    ["only reads", "return count;", 0],
+  ])("runs a method of another file's class that %s the state", async (_title, body, status) => {
+    const folder = writeFiles({
+      "model.ts": `export let count: 0 | 1 | 2 = 0;
+export class Api { touch() { ${body} } }
+export const bump = (step: 0 | 1) => {
+  count = step;
+  return count;
+};
+`,
+      "main.ts": `import { count } from "./model.ts";
+export { Api, bump } from "./model.ts";
+export const isSmall = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => count < 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(status);
+  });
+
+  it("proves an invariant that every member of a class keeps", async () => {
+    const results = await runBoth({
+      "main.ts": `export let count: 0 | 1 | 2 = 0;
+export class Api {
+  size: 0 | 1 = 0;
+  grow(by: 0 | 1) {
+    this.size = by;
+    return this.size + count;
+  }
+  set level(next: 0 | 1) {
+    count = next;
+  }
+  get total() {
+    return this.size;
+  }
+  static of() {
+    return new Api();
+  }
+}
+${STATE_CLAIMS}`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["async function", "async () => { count = 2; }"],
+    ["generic function", "<Value>(value: Value) => { count = 2; return value; }"],
+    ["function that takes a callback", "(run: () => void) => { run(); count = 2; }"],
+    ["async function that calls a helper", "async () => { raise(); }"],
+  ])("refuses a law on state that an %s it can't run may write", async (_title, code) => {
+    const results = await runBoth({
+      "main.ts": `let count = 0;
+const raise = () => {
+  count = 2;
+};
+export const evil = ${code};
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
+`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.output).toContain(
+      "tla-ts can't prove that evil leaves count alone, which a law, a contract or an invariant reads",
+    );
+    expect(results.proved.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "a function through an imported helper",
+      'import { read, setCount } from "./model.ts";\nexport const run = async () => { setCount(); };',
+      "run",
+    ],
+    [
+      "a function through an import that it awaits",
+      'import { read } from "./model.ts";\nexport const run = async () => { (await import("./model.ts"))["setCount"](); };',
+      "run",
+    ],
+    [
+      "a method through an imported helper",
+      'import { read, setCount } from "./model.ts";\nexport class Api { async run() { setCount(); } }',
+      "Api.run",
+    ],
+    [
+      "an inherited method",
+      'import { read, setCount } from "./model.ts";\nclass Base { async run() { setCount(); } }\nexport class Api extends Base { size = 0; }',
+      "Api.run",
+    ],
+  ])("refuses a law on state that %s may write", async (_title, code, name) => {
+    const results = await runBoth({
+      "model.ts": `let count = 0;
+export const read = () => count;
+export const setCount = () => {
+  count = 2;
+};
+`,
+      "main.ts": `${code}
+export const isSmall = TLA.forall((step: 0 | 1) => read() + step < 2);
+`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.output).toContain(`tla-ts can't prove that ${name} leaves count alone`);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it.each([
+    ["in a field", "box = state; evil() { this.box.count = 2; }"],
+    ["in a field that an async method writes", "box = state; async evil() { this.box.count = 2; }"],
+    [
+      "in a field that it reads first",
+      "box = state; evil() { const box = this.box; box.count = 2; }",
+    ],
+    [
+      "that its constructor stores",
+      "box: { count: number }; constructor() { this.box = state; } evil() { this.box.count = 2; }",
+    ],
+    [
+      "that its constructor takes",
+      "box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; }",
+    ],
+  ])("refuses a law on an object that a class holds %s", async (_title, members) => {
+    const folder = writeFiles({
+      "main.ts": `const state = { count: 0 };
+export class Api { ${members} }
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/tla-ts can't prove that Api(\.evil)? leaves state alone/);
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "is itself in a module",
+      `class Api { size = 0; evil() { this.size = 2; } }
+const shared = new Api();
+export { Api };
+export const getShared = () => shared;`,
+      "shared.size",
+    ],
+    [
+      "compares a field with an object of the module",
+      `const mark = { kind: 1 };
+let count = 0;
+export class Api { box = mark; evil() { if (this.box === mark) count = 2; } }`,
+      "count",
+    ],
+    [
+      "calls a function that it holds",
+      `let count = 0;
+export class Api {
+  held: () => void;
+  constructor(held: () => void) { this.held = held; }
+  evil() { this.held(); }
+}
+export const make = () => new Api(() => { count = 2; });`,
+      "count",
+    ],
+  ])("refuses a law on state when an instance %s", async (_title, code, read) => {
+    const folder = writeFiles({
+      "main.ts": `${code}
+export const isSmall = TLA.forall((step: 0 | 1) => ${read} + step < 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/tla-ts can't prove that Api(\.\w+)? leaves \w+ alone/);
+    expect(result.status).toBe(255);
+  });
+
+  it("proves a law on state beside a class that only reads its own fields", async () => {
+    const results = await runBoth({
+      "main.ts": `const state = { count: 0 };
+export class Api { size = 0; read() { return this.size; } }
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it("proves a law on state beside a function that it can't run and that names no state", async () => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const wrap = async <Value>(value: Value) => value;
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "assumed: wrap changes nothing that the laws and the contracts read\n",
+    );
+    expect(result.status).toBe(0);
+  });
+
   it("leaves an export that it can't model out of a proof of laws, and says so", async () => {
     const folder = writeFiles({
       "main.ts": `interface Tree {
@@ -1335,6 +1574,29 @@ export const settles = TLA.leadsTo((room: Room) => lit.has(room), isDone);
   });
 });
 
+describe("a contract that runs a function with a loop again on the earlier state", () => {
+  it.each([
+    ["===", 0, 0],
+    ["!==", 12, 3],
+  ])("compares the results with %s", async (operator, checkStatus, proveStatus) => {
+    const results = await runBoth({
+      "main.ts": `export const double = (value: 7 | 8) => {
+  let index = 0;
+  while (index < 2) index += 1;
+  return [value].map((item) => item * 2)[0];
+};
+TLA.loopInvariant(double, ({ locals }) => locals.index >= 0);
+TLA.contract(
+  double,
+  ({ args: [value], exit, pre }) => exit.ok && pre(() => double(value)) ${operator} exit.value,
+);
+`,
+    });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+});
+
 describe("a property of state that no action changes", () => {
   it.each([
     ["TLA.eventually", "TLA.eventually(() => box.total === 1);", 13],
@@ -1452,6 +1714,93 @@ export const law = TLA.forall((value: 0 | 1) => {
     const result = await run(folder, ["-workers", "1", "main.ts"]);
     expect(result.output).toContain("2 distinct states found");
     expect(result.status).toBe(0);
+  });
+});
+
+describe("TLA.loopInvariant of a loop that writes an object of the module", () => {
+  const boxed = `const box = { total: 0 };
+export const fill = (size: 1 | 2 | 3) => {
+  let index = 0;
+  box.total = 0;
+  while (index < size) {
+    index += 1;
+    box.total += 1;
+  }
+};
+`;
+  const listed = `const box: { list: number[] } = { list: [] };
+export const fill = (size: 1 | 2 | 3) => {
+  let index = 0;
+  box.list = [];
+  while (index < size) {
+    index += 1;
+    box.list.push(index);
+  }
+};
+`;
+
+  it.each([
+    ["a property", boxed, "box.total === locals.index", "box.total === size", 0, 0],
+    ["a property", boxed, "box.total === locals.index", "box.total === 3", 12, 3],
+    ["a property that it says nothing about", boxed, "true", "box.total === 0", 12, 3],
+    ["a new array", listed, "box.list.length === locals.index", "box.list.length === size", 0, 0],
+    ["a new array", listed, "box.list.length === locals.index", "box.list[0] === 2", 12, 3],
+  ])("covers %s: %#", async (_title, source, invariant, claim, checkStatus, proveStatus) => {
+    const results = await runBoth({
+      "main.ts": `${source}TLA.loopInvariant(
+  fill,
+  ({ args: [size], locals }) => locals.index >= 0 && locals.index <= size && ${invariant},
+);
+TLA.contract(fill, ({ args: [size], exit }) => exit.ok && ${claim});
+`,
+    });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+
+  it.each([
+    ["proves", "box.total >= 0 && box.total <= 3", 0, 0],
+    ["doesn't prove", "box.total < 3", 12, 3],
+  ])(
+    "%s an invariant of the module through a loop invariant: %s",
+    async (_title, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `${boxed}TLA.loopInvariant(
+  fill,
+  ({ args: [size], locals }) =>
+    locals.index >= 0 && locals.index <= size && box.total === locals.index,
+);
+TLA.contract(fill, ({ args: [size], exit }) => exit.ok && box.total === size);
+TLA.invariant(() => ${claim});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
+  it("doesn't prove a loop invariant that breaks only after an earlier call", async () => {
+    const folder = writeFiles({
+      "main.ts": `${boxed.replace("box.total = 0;", "box.total = box.total > 2 ? 7 : 0;")}TLA.loopInvariant(
+  fill,
+  ({ args: [size], locals }) =>
+    locals.index >= 0 && locals.index <= size && box.total === locals.index,
+);
+TLA.contract(fill, ({ args: [size], exit }) => exit.ok && box.total === size);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(3);
+  });
+
+  it("rejects a contract that calls the object unchanged", async () => {
+    const results = await runBoth({
+      "main.ts": `${boxed}TLA.loopInvariant(fill, ({ locals }) => locals.index >= 0);
+TLA.contract(fill, () => TLA.unchanged(() => box.total));
+`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
   });
 });
 

@@ -1,6 +1,7 @@
 import { IconChevronSm } from "@pierre/icons";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
+import { ScrollFade } from "@/components/scroll-fade";
 import { DOCS_GROUPS, DOCS_SLUGS, getDocsRoute } from "@/lib/docs";
 
 const LINK_CLASS_NAME =
@@ -12,6 +13,7 @@ interface PartProps {
 
 const DocsRoot = (props: PartProps) => (
   <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28 lg:grid lg:max-w-none lg:grid-cols-[minmax(192px,1fr)_minmax(0,596px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-[48px] lg:[&>footer]:col-start-2 lg:[&>footer]:self-start">
+    <ScrollFade />
     {props.children}
   </main>
 );
@@ -59,7 +61,7 @@ const DocsPages = (props: PagesProps) => {
         id={navigationId}
         aria-label="Docs pages"
         className={cn(
-          "flex flex-col gap-5 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-2",
+          "flex flex-col gap-5 lg:max-h-[calc(100dvh-12rem)] lg:scroll-fade-y lg:overflow-y-auto lg:overscroll-contain lg:pr-2",
           !isOpen && "max-lg:hidden",
         )}
       >

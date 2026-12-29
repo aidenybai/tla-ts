@@ -398,7 +398,8 @@ export interface PlainFunctionPlan {
   order: PlainOrder | undefined;
 }
 
-const isExactOrder = (order: PlainOrder): boolean => {
+/** Whether every two values of the type compare, and only equal ones compare as equal. */
+export const isExactOrder = (order: PlainOrder): boolean => {
   switch (order.kind) {
     case "number":
     case "rank":

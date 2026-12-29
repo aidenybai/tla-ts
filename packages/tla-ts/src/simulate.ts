@@ -42,6 +42,7 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { getActionLabel, toActionValue, type SpecAction } from "./spec-description";
+import { StepChecks, type StepCompiler } from "./step-checks";
 import { forEachSuccessor, type Successor } from "./successors";
 import {
   formatErrorMessage,
@@ -93,6 +94,8 @@ interface SimulationOptions extends CheckOptions {
   shownNames?: ReadonlyMap<string, string>;
   onSimulation: (output: SimulationOutput) => void;
   clock?: Clock;
+  /** Compiles the invariants and the action properties once a simulation has spent long enough on them. */
+  compileStepChecks?: StepCompiler;
 }
 
 export interface SimulationStatistics {
@@ -748,6 +751,30 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     isException: false,
     isSummarized: true,
   });
+  const typedChecks =
+    options.compileStepChecks === undefined || search.isCheckImpure()
+      ? undefined
+      : search.getTypedChecks([]);
+  const shownNames = [
+    config.specification,
+    config.init,
+    config.next,
+    config.alias,
+    config.view,
+    config.rlReward,
+    ...config.invariants,
+    ...config.properties,
+    ...config.constraints,
+    ...config.actionConstraints,
+    ...config.postconditions,
+    ...specification.moduleOperators.map((operator) => operator.key),
+  ].filter((name) => name !== undefined);
+  const stepChecks =
+    typedChecks && typedChecks.invariants.length + typedChecks.actionProperties.length > 0
+      ? new StepChecks((steps) =>
+          options.compileStepChecks?.(environment, shownNames, typedChecks, steps),
+        )
+      : undefined;
   const generator = options.isGenerating ? { random: worker.random, kept: 0 } : undefined;
   const getSuccessors = (current: TraceNode, index: number) => {
     const action = nextActions[index];
@@ -765,23 +792,29 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       runtime.deferred = undefined;
       statistics.generatedStates++;
       try {
-        const violated = search.findViolatedInvariant(node.state, current.state);
-        if (violated) {
-          failure = toWorkerError(
-            MESSAGE_CODE.invariantViolatedBehavior,
-            `Invariant ${getShownName(violated.name)} is violated.`,
-            node,
-          );
-          return true;
-        }
-        const property = search.findViolatedActionProperty(current.state, node.state);
-        if (property) {
-          failure = toWorkerError(
-            MESSAGE_CODE.actionPropertyViolatedBehavior,
-            `Action property ${getShownName(property.name)} is violated.`,
-            node,
-          );
-          return true;
+        if (stepChecks?.holds(current.state, node.state) !== true) {
+          const startedAt = stepChecks?.start();
+          const violated = search.findViolatedInvariant(node.state, current.state);
+          if (violated) {
+            failure = toWorkerError(
+              MESSAGE_CODE.invariantViolatedBehavior,
+              `Invariant ${getShownName(violated.name)} is violated.`,
+              node,
+            );
+            return true;
+          }
+          const property = search.findViolatedActionProperty(current.state, node.state);
+          if (property) {
+            failure = toWorkerError(
+              MESSAGE_CODE.actionPropertyViolatedBehavior,
+              `Action property ${getShownName(property.name)} is violated.`,
+              node,
+            );
+            return true;
+          }
+          if (startedAt !== undefined) {
+            stepChecks?.finish(startedAt, current.state, node.state);
+          }
         }
       } catch (error) {
         const headed = toProgramError(error, environment.runtimeModules);
@@ -876,8 +909,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         try {
           const text = formatState(step.state, base, node.level);
           fingerprintPrinted(node, step.state);
-          // TLC's MCState formats the state itself, also when StatePrinter prints its ALIAS.
-          formatState(toRecord(node.state), undefined, node.level);
+          // TLC's MCState formats the state's values, also when StatePrinter prints its ALIAS.
+          search.formatValues(node.state);
           return text;
         } catch {
           return undefined;
@@ -1078,8 +1111,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
             node.level,
           );
           fingerprintPrinted(node, step.state);
-          // TLC's MCState formats the state itself, also when StatePrinter prints its ALIAS.
-          formatState(toRecord(node.incomplete ?? node.state), undefined, node.level);
+          // TLC's MCState formats the state's values, also when StatePrinter prints its ALIAS.
+          search.formatValues(node.incomplete ?? node.state);
           printedStates.push(text);
         } catch (error) {
           if (isTraceStateFailure(error)) failure = toException(error);

@@ -188,11 +188,13 @@ const isCaseDependentFailure = (specifier: string, containingFile: string, url: 
   ].some(isCaseDependent);
 };
 
-const getNodeCode = (id: string) => {
+export const getNodeSources = () => {
   const binding: unknown = Reflect.get(process, "binding");
-  const natives: unknown = typeof binding === "function" ? binding.call(process, "natives") : {};
-  const code: unknown =
-    typeof natives === "object" && natives !== null ? Reflect.get(natives, id) : undefined;
+  return Object(typeof binding === "function" ? binding.call(process, "natives") : undefined);
+};
+
+const getNodeCode = (id: string) => {
+  const code: unknown = Reflect.get(getNodeSources(), id);
   return typeof code === "string" ? code : undefined;
 };
 
@@ -203,12 +205,16 @@ const getNodeLocation = (id: string, number: number, column: number) => {
     : `node:${id}:${number}\n${line}\n${line.slice(0, column - 1).replace(/[^\t]/g, " ")}^`;
 };
 
-const getCallLocation = (id: string, beforeCall: RegExp) => {
-  const code = getNodeCode(id) ?? "";
+export const getCallPosition = (code: string, beforeCall: RegExp) => {
   const calls = [...code.matchAll(beforeCall)];
   if (calls.length !== 1) return undefined;
   const lines = code.slice(0, calls[0].index + calls[0][0].length).split("\n");
-  return getNodeLocation(id, lines.length, lines[lines.length - 1].length + 1);
+  return { line: lines.length, column: lines[lines.length - 1].length + 1 };
+};
+
+const getCallLocation = (id: string, beforeCall: RegExp) => {
+  const position = getCallPosition(getNodeCode(id) ?? "", beforeCall);
+  return position === undefined ? undefined : getNodeLocation(id, position.line, position.column);
 };
 
 const getEntryRethrow = () =>
@@ -284,20 +290,20 @@ const parseNodeOptionsEnvVar = (nodeOptions: string) => {
   return envArgv;
 };
 
+const hasNodeArgument = (name: RegExp) =>
+  [...process.execArgv, ...parseNodeOptionsEnvVar(process.env.NODE_OPTIONS ?? "")].some(
+    (argument) => name.test(argument),
+  );
+
+export const hasConfigFile = () =>
+  hasNodeArgument(
+    /^--(?:config-file|experimental-config-file|experimental-default-config-file)(?:=|$)/,
+  );
+
+export const hasPreloads = () => hasNodeArgument(/^--(?:import|experimental-loader|loader)(?:=|$)/);
+
 // Node runs the entry through its async loader once a flag preloads a module or loader, and reports the first throw there.
-const isThrowReported = () => {
-  const args = [...process.execArgv, ...parseNodeOptionsEnvVar(process.env.NODE_OPTIONS ?? "")];
-  if (
-    args.some((argument) =>
-      /^--(?:config-file|experimental-config-file|experimental-default-config-file)(?:=|$)/.test(
-        argument,
-      ),
-    )
-  ) {
-    return undefined;
-  }
-  return args.some((argument) => /^--(?:import|experimental-loader|loader)(?:=|$)/.test(argument));
-};
+const isThrowReported = () => (hasConfigFile() ? undefined : hasPreloads());
 
 const isNodeErrorShape = (error: Error) => {
   const prototype: unknown = Object.getPrototypeOf(error);
@@ -346,6 +352,9 @@ export const recordThrowSites = (): ThrowSites => {
     nodePath.join(process.getBuiltinModule("node:os").tmpdir(), "tla-ts-resolve-"),
   );
   const inner = fileSystem.mkdtempSync(nodePath.join(directory, "directory-"));
+  const closed = nodePath.join(directory, "node_modules/closed");
+  fileSystem.mkdirSync(closed, { recursive: true });
+  fileSystem.writeFileSync(nodePath.join(closed, "package.json"), '{ "exports": {} }');
   const getSite = (specifier: string) => {
     try {
       resolveImport(module, specifier, nodePath.join(directory, "entry.mjs"));
@@ -359,6 +368,10 @@ export const recordThrowSites = (): ThrowSites => {
       package: getSite("tla-ts-absent-package"),
       module: getSite("./absent.mjs"),
       directory: getSite(`./${nodePath.basename(inner)}`),
+      exports: getSite("closed"),
+      name: getSite("@closed"),
+      importName: getSite("#"),
+      separator: getSite("./closed%2Fentry.mjs"),
       hint: getThrowSource(new Error("\nDid you mean to import it?")),
       rethrow: getRethrowSource(),
       rethrows: readRethrowLocations(),
@@ -428,8 +441,12 @@ const REQUIRE_CONDITIONS = new Set(["require", "node", "node-addons", "module-sy
 const PACKAGE_SPECIFIER =
   /^(@[^./\\%][^/\\%]*\/[^/\\%]+|@\/[^/\\%]+|[^./\\%@#][^/\\%]*)(\/[^\\%]*)?$/;
 
-const getPackageParts = (specifier: string) =>
-  URL.canParse(specifier) ? null : PACKAGE_SPECIFIER.exec(specifier);
+const HOST_PACKAGE_SPECIFIER = /^(@[^/%\\]*\/[^/%\\]*|[^@./%\\][^/%\\]*)(\/.*)?$/s;
+
+const getPackageParts = (specifier: string, system: ProgramSystem) =>
+  URL.canParse(specifier)
+    ? null
+    : (system.isHost ? HOST_PACKAGE_SPECIFIER : PACKAGE_SPECIFIER).exec(specifier);
 
 interface PackageConfig {
   name: string | undefined;
@@ -483,6 +500,47 @@ const parseJson = (text: string): unknown => {
     if (!(error instanceof SyntaxError)) throw error;
     return undefined;
   }
+};
+
+interface SpecifierError {
+  name: "Error" | "TypeError";
+  code: string;
+  message: string;
+  site: "exports" | "name" | "importName" | "separator";
+}
+
+const getSpecifierError = (
+  specifier: string,
+  reason: string,
+  containingFile: string,
+  site: "name" | "importName" | "separator",
+): SpecifierError => ({
+  name: "TypeError",
+  code: "ERR_INVALID_MODULE_SPECIFIER",
+  message: `Invalid module "${specifier}" ${reason} imported from ${getNativePath(containingFile)}`,
+  site,
+});
+
+const getSeparatorError = (path: string, containingFile: string) =>
+  getSpecifierError(
+    path,
+    'must not include encoded "/" or "\\" characters',
+    containingFile,
+    "separator",
+  );
+
+const getExportsError = (
+  directory: string,
+  subpath: string,
+  containingFile: string,
+): SpecifierError => {
+  const manifest = getNativePath(`${directory}/package.json`);
+  return {
+    name: "Error",
+    code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
+    message: `${subpath === "." ? `No "exports" main defined in ${manifest}` : `Package subpath '${subpath}' is not defined by "exports" in ${manifest}`} imported from ${getNativePath(containingFile)}`,
+    site: "exports",
+  };
 };
 
 type Failure = "invalid-target" | "failure";
@@ -630,6 +688,7 @@ const resolvePackageMap = (
   conditions: ReadonlySet<string>,
   isImports: boolean,
   literal: ts.StringLiteralLike,
+  containingFile: string,
 ) => {
   const getStop = (reason: string) => getPackageStop(literal, directory, reason);
   const packageUrl = new URL(
@@ -650,11 +709,13 @@ const resolvePackageMap = (
     isFailed || typeof map !== "object" || map === null || Array.isArray(map)
       ? undefined
       : resolveMap(packageUrl, map, request, conditions, isImports, getStop);
+  if (!isImports && !isFailed && (found === undefined || found === null))
+    return { error: getExportsError(directory, request, containingFile) };
   if (typeof found !== "object" || found === null) return undefined;
   if (!(found instanceof URL)) return found;
   if (found.search !== "" || found.hash !== "")
     throw getStop(`maps ${request} to a URL with a query or a fragment`);
-  if (/%2F|%5C/i.test(found.pathname)) return undefined;
+  if (/%2F|%5C/i.test(found.pathname)) return { encodedPath: found.pathname };
   const path = decodeURIComponent(found.pathname).slice(directory.startsWith("/") ? 0 : 1);
   return system.fileExists(path) ? system.realpath(path) : { missingPath: path };
 };
@@ -666,7 +727,31 @@ interface PackageResolution {
   isAbsent?: boolean;
   // The path of the file that Node looks for and doesn't find.
   missingPath?: string;
+  // The path with an encoded separator, which Node doesn't look for.
+  encodedPath?: string;
+  // What Node throws at a specifier that it doesn't look for.
+  error?: SpecifierError;
+  absentPackage?: { name: string; importer: string };
 }
+
+const isInvalidPackageName = (specifier: string) => {
+  const name = /^(?:@[^/]*\/)?[^/]*/.exec(specifier)?.[0] ?? "";
+  return /^\.|%|\\/.test(name) || (name.startsWith("@") && !name.includes("/"));
+};
+
+const resolveUrl = (system: ProgramSystem, url: URL, containingFile: string): PackageResolution => {
+  if (/%2F|%5C/i.test(url.pathname)) {
+    return {
+      file: undefined,
+      isMissing: true,
+      encodedPath: url.pathname,
+    };
+  }
+  const path = decodeURIComponent(url.pathname).slice(getPathRoot(containingFile) === "/" ? 0 : 1);
+  return system.fileExists(path)
+    ? { file: system.realpath(path), isMissing: false }
+    : { file: undefined, isMissing: true, missingPath: path };
+};
 
 const resolvePackage = (
   system: ProgramSystem,
@@ -697,11 +782,35 @@ const resolvePackage = (
     specifier.startsWith("#") &&
     (!isRequire || own?.imports !== undefined)
   ) {
+    if (specifier === "#" || specifier.endsWith("/")) {
+      return {
+        file: undefined,
+        isMissing: true,
+        error: getSpecifierError(
+          specifier,
+          "is not a valid internal imports specifier name",
+          containingFile,
+          "importName",
+        ),
+      };
+    }
     const file =
       scope === undefined || own === undefined
         ? undefined
-        : resolvePackageMap(system, scope, specifier, own, conditions, true, literal);
+        : resolvePackageMap(
+            system,
+            scope,
+            specifier,
+            own,
+            conditions,
+            true,
+            literal,
+            containingFile,
+          );
     if (typeof file !== "object") return { file, isMissing: file === undefined };
+    if ("error" in file) return { file: undefined, isMissing: true, error: file.error };
+    if ("encodedPath" in file)
+      return { file: undefined, isMissing: true, encodedPath: file.encodedPath };
     if ("missingPath" in file)
       return { file: undefined, isMissing: true, missingPath: file.missingPath };
     if (!system.isHost) {
@@ -713,9 +822,19 @@ const resolvePackage = (
     }
     return resolvePackage(system, literal, `${scope}/package.json`, isRequire, file.specifier);
   }
-  const parts = getPackageParts(specifier);
+  const parts = getPackageParts(specifier, system);
   if (parts === null) {
-    if (system.isHost) return { file: undefined, isMissing: !URL.canParse(specifier) };
+    if (system.isHost) {
+      const isMissing = !URL.canParse(specifier);
+      return {
+        file: undefined,
+        isMissing,
+        error:
+          isMissing && isInvalidPackageName(specifier)
+            ? getSpecifierError(specifier, "is not a valid package name", containingFile, "name")
+            : undefined,
+      };
+    }
     throw new TlaTypeScriptError(`tla-ts can't resolve ${specifier} without Node`, literal);
   }
   const name = parts[1];
@@ -727,12 +846,23 @@ const resolvePackage = (
         literal,
       );
     }
-    const file = resolvePackageMap(system, directory, subpath, config, conditions, false, literal);
+    const file = resolvePackageMap(
+      system,
+      directory,
+      subpath,
+      config,
+      conditions,
+      false,
+      literal,
+      containingFile,
+    );
     return typeof file === "object"
       ? {
           file: undefined,
           isMissing: true,
           missingPath: "missingPath" in file ? file.missingPath : undefined,
+          encodedPath: "encodedPath" in file ? file.encodedPath : undefined,
+          error: "error" in file ? file.error : undefined,
         }
       : { file, isMissing: file === undefined };
   };
@@ -757,16 +887,18 @@ const resolvePackage = (
     const config = system.directoryExists(found) ? readPackage(system, found, literal) : undefined;
     if (system.isHost && config?.exports === undefined) {
       const path = `${modules}/${specifier}`;
-      const file = isRequire
-        ? loadRequired(system, path)
-        : subpath === "."
-          ? loadAsDirectory(system, found)
-          : [path].find(system.fileExists);
+      if (!isRequire && !system.directoryExists(found)) continue;
+      if (!isRequire && subpath !== ".") {
+        return resolveUrl(
+          system,
+          new URL(subpath, pathToFileURL(`${found}/package.json`)),
+          containingFile,
+        );
+      }
+      const file = isRequire ? loadRequired(system, path) : loadAsDirectory(system, found);
       if (file !== undefined) return { file: system.realpath(file), isMissing: false };
-      if (isRequire || !system.directoryExists(found)) continue;
-      return subpath === "."
-        ? { file: undefined, isMissing: true }
-        : { file: undefined, isMissing: true, missingPath: path };
+      if (isRequire) continue;
+      return { file: undefined, isMissing: true };
     }
     // Node's import takes the first package's directory, and its require the first with exports.
     if (
@@ -779,7 +911,12 @@ const resolvePackage = (
       return resolveIn(found, config);
     }
   }
-  return { file: undefined, isMissing: !isRequire || system.isHost, isAbsent: true };
+  return {
+    file: undefined,
+    isMissing: !isRequire || system.isHost,
+    isAbsent: true,
+    absentPackage: { name, importer: containingFile },
+  };
 };
 
 // Node's require also looks in NODE_PATH and in these directories of the home directory.
@@ -806,12 +943,7 @@ const resolvePath = (
       ? { file: undefined, isMissing: true, isAbsent: true }
       : { file: system.realpath(required), isMissing: false };
   }
-  const url = new URL(specifier, pathToFileURL(containingFile));
-  if (/%2F|%5C/i.test(url.pathname)) return { file: undefined, isMissing: true };
-  const path = decodeURIComponent(url.pathname).slice(getPathRoot(containingFile) === "/" ? 0 : 1);
-  return system.fileExists(path)
-    ? { file: system.realpath(path), isMissing: false }
-    : { file: undefined, isMissing: true, missingPath: path };
+  return resolveUrl(system, new URL(specifier, pathToFileURL(containingFile)), containingFile);
 };
 
 // Node's resolveAsCommonJS: the specifier that a failed import should have had, by what a require finds.
@@ -862,11 +994,32 @@ const getImportFailure = (
   isLinkedSync: boolean,
 ): ResolutionFailure | undefined => {
   const specifier = literal.text;
-  const path = resolved.missingPath;
-  const name = getPackageParts(specifier)?.[1];
-  if (path === undefined && (resolved.isAbsent !== true || name === undefined)) return undefined;
-  if (path === undefined && hasGlobalModules(system)) return undefined;
   const base = getNativePath(containingFile);
+  const sites = getThrowSites(system);
+  const isThrown = isLinkedSync ? isThrowReported() : true;
+  const error =
+    resolved.encodedPath === undefined
+      ? resolved.error
+      : getSeparatorError(resolved.encodedPath, containingFile);
+  if (error !== undefined) {
+    if (isCaseDependentFailure(specifier, base, undefined)) return undefined;
+    const thrownAt =
+      isThrown === undefined ? undefined : isThrown ? sites?.[error.site] : sites?.rethrow;
+    return {
+      name: error.name,
+      code: error.code,
+      message: error.message,
+      url: undefined,
+      stderr:
+        thrownAt === undefined
+          ? undefined
+          : `${thrownAt}\n\n${error.name} [${error.code}]: ${error.message} {\n  code: '${error.code}'\n}`,
+    };
+  }
+  const path = resolved.missingPath;
+  const absent = resolved.absentPackage;
+  if (path === undefined && absent === undefined) return undefined;
+  if (path === undefined && hasGlobalModules(system)) return undefined;
   const isDirectory = path !== undefined && system.directoryExists(path);
   const url =
     path === undefined
@@ -875,8 +1028,6 @@ const getImportFailure = (
         ? new URL(specifier, pathToFileURL(containingFile)).href
         : pathToFileURL(path).href;
   if (isCaseDependentFailure(specifier, base, url)) return undefined;
-  const sites = getThrowSites(system);
-  const isThrown = isLinkedSync ? isThrowReported() : true;
   const hint = getImportHint(system, literal, containingFile);
   const site =
     isThrown === undefined
@@ -894,7 +1045,7 @@ const getImportFailure = (
   const text = isDirectory
     ? `Directory import '${path}' is not supported resolving ES modules imported from ${base}`
     : path === undefined
-      ? `Cannot find package '${name}' imported from ${base}`
+      ? `Cannot find package '${absent?.name}' imported from ${getNativePath(absent?.importer ?? "")}`
       : `Cannot find module '${path}' imported from ${base}`;
   const message = `${text}${hint}`;
   const inspect = process.getBuiltinModule("node:util").inspect;

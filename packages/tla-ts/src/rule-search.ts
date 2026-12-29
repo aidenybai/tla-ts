@@ -93,11 +93,12 @@ const createRuleKeys = (
           view(getImage === undefined ? state : getImage(state), keepView);
           return viewed;
         };
-  if (rules.key === undefined) return { represent };
-  if (rules.key.isSymmetric) return { represent, hashKey: createKeyHasher(rules.key, inputs) };
+  if (rules.key === undefined) return { represent, startParent: undefined };
+  if (rules.key.isSymmetric) return { represent, ...createKeyHasher(rules.key, inputs) };
   const hashView = createViewHasher(rules.key);
   return {
     represent,
+    startParent: undefined,
     hashKey:
       rules.image === undefined && view === undefined
         ? hashView
@@ -401,11 +402,24 @@ export const createRuledSpec = (
   level: RuleLevel,
 ): CompiledSpec => {
   const steps = createRuleSteps(rules, inputs, recPools, compiled, level);
+  const { startParent, ...keys } = createRuleKeys(rules, inputs, compiled, steps.view);
+  const next = steps.next ?? compiled.next;
   return {
     ...compiled,
     ...(rules.codec && createCodec(rules.codec)),
-    ...createRuleKeys(rules, inputs, compiled, steps.view),
+    ...keys,
     ...steps,
+    next:
+      startParent === undefined
+        ? next
+        : (state, emit) => {
+            startParent(state);
+            try {
+              next(state, emit);
+            } finally {
+              startParent(undefined);
+            }
+          },
     createFastEmit: undefined,
     createFastNext: undefined,
     createWorkerEmit: undefined,

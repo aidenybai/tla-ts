@@ -1880,6 +1880,8 @@ const sourceFileJsDocModes = new WeakMap<ts.SourceFile, ts.JSDocParsingMode>();
 interface TypeLoading {
   /** Whether to load each package in the project's types, though the names in the files resolve without them. */
   isLoadingTypes?: boolean;
+  /** Whether to load the files that the entry imports, though its own text checks without them. */
+  isLoadingImports?: boolean;
 }
 
 interface RunProject extends TypeLoading {
@@ -2090,7 +2092,8 @@ const createRootsProgram = (
     libraries === undefined &&
     ts.sys !== undefined &&
     roots.length === 1 &&
-    project?.projectReferences === undefined
+    project?.projectReferences === undefined &&
+    loading.isLoadingImports !== true
   ) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
@@ -2435,7 +2438,11 @@ export const getRunProgram = (
   if (runProjects === undefined) return undefined;
   const path = fileName.replaceAll("\\", "/");
   const run = runProjects.get(path);
-  if (run !== undefined && (loading.isLoadingTypes !== true || run.isLoadingTypes === true)) {
+  if (
+    run !== undefined &&
+    (loading.isLoadingTypes !== true || run.isLoadingTypes === true) &&
+    (loading.isLoadingImports !== true || run.isLoadingImports === true)
+  ) {
     return run.program;
   }
   const program = createRootsProgram(

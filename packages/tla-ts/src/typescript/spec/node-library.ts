@@ -49,6 +49,12 @@ export const URL_SOURCE_IDS = [
 
 export const ENCODING_SOURCE_IDS = ["internal/encoding/util", "internal/encoding"] as const;
 
+export const ASSERT_SOURCE_IDS = [
+  "internal/assert/assertion_error",
+  "internal/assert/utils",
+  "assert",
+] as const;
+
 // The files of Node's own library that a program's built-in modules run.
 const SOURCE_IDS = [
   "path",
@@ -70,6 +76,8 @@ const SOURCE_IDS = [
   ...CRYPTO_SOURCE_IDS,
   ...URL_SOURCE_IDS,
   ...ENCODING_SOURCE_IDS,
+  ...ASSERT_SOURCE_IDS,
+  "internal/util/comparisons",
   "url",
   "internal/http/common",
   "internal/http/outgoing",
@@ -177,8 +185,12 @@ export interface NodeCrypto {
   constants: Record<string, string | number>;
 }
 
+/** The frames below a throw of an entry module, or null where Node's source has none of the known calls. */
+export type EntryFrameRecord = readonly (readonly string[] | null)[];
+
 export interface NodeLibrary {
   throwSites: ThrowSites;
+  entryFrames: EntryFrameRecord;
   sources: Partial<Record<NodeSourceId, string>>;
   exports: Record<NodeModuleId, NodeExport[]>;
   /** The modules whose exports are a plain object with only enumerable keys. */
@@ -336,6 +348,10 @@ export interface ThrowSites {
   package: string | undefined;
   module: string | undefined;
   directory: string | undefined;
+  exports: string | undefined;
+  name: string | undefined;
+  importName: string | undefined;
+  separator: string | undefined;
   hint: string | undefined;
   rethrow: string | undefined;
   rethrows: RethrowLocations;
@@ -441,9 +457,10 @@ const isPlainModule = (id: NodeModuleId) => {
 const isLoadedAsFunction = (id: NodeModuleId) =>
   typeof process.getBuiltinModule(`node:${id}`) === "function";
 
-const readLibrary = (throwSites: ThrowSites) => ({
+const readLibrary = (throwSites: ThrowSites, entryFrames: EntryFrameRecord) => ({
   license: NODE_LICENSE,
   throwSites,
+  entryFrames,
   sources: Object.fromEntries(SOURCE_IDS.map((id) => [id, readSource(id)])),
   exports: Object.fromEntries(EXPORTING_IDS.map((id) => [id, readExports(id)])),
   plainModules: EXPORTING_IDS.filter(isPlainModule),
@@ -459,7 +476,7 @@ const readLibrary = (throwSites: ThrowSites) => ({
 });
 
 // Bun has none of the files of Node's library, and its modules export other names, so the build records Node's.
-export const recordNodeLibrary = (throwSites: ThrowSites) => {
+export const recordNodeLibrary = (throwSites: ThrowSites, entryFrames: EntryFrameRecord) => {
   const bun = process.versions.bun;
   if (bun !== undefined) throw new TlaError(`tla-ts can't record Node's library on Bun ${bun}`);
   const missingRequire = readMissingRequire();
@@ -471,7 +488,7 @@ export const recordNodeLibrary = (throwSites: ThrowSites) => {
   }
   return {
     process: { ...readProcess(), missingRequire },
-    library: readLibrary(throwSites),
+    library: readLibrary(throwSites, entryFrames),
   };
 };
 
@@ -547,6 +564,8 @@ export const getHttpTables = (system: ProgramSystem) =>
   getRecorded(system)?.httpTables ?? readHttpTables();
 
 export const getThrowSites = (system: ProgramSystem) => getRecorded(system)?.throwSites;
+
+export const getRecordedEntryFrames = (system: ProgramSystem) => getRecorded(system)?.entryFrames;
 
 export const getGlobalNames = (system: ProgramSystem) =>
   getRecorded(system)?.globals ?? readGlobals();

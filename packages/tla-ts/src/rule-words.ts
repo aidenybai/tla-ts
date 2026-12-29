@@ -563,22 +563,22 @@ export const runWords = (
         const wanted = references[code[offset + 4]];
         let index = registers[second] | 0;
         let isFound = false;
-        while (!isFound) {
+        for (;;) {
           const item = list[index];
           if (!Array.isArray(item)) return offset;
           const tag = item[position];
           if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
           const value = item[readWord(table, tag)];
           if (value === undefined) return offset;
-          if (value === wanted) {
-            isFound = true;
-            references[target] = item;
-            references[code[offset + 7]] = value;
-          } else {
+          isFound = value === wanted;
+          if (!isFound) {
             index += step;
             if (index !== (index | 0)) return offset;
-            if (index >= length) break;
+            if (index < length) continue;
           }
+          references[target] = item;
+          references[code[offset + 7]] = value;
+          break;
         }
         registers[second] = index;
         registers[code[next + 2]] = length;
@@ -605,7 +605,7 @@ export const runWords = (
         const otherWanted = references[code[offset + (isFirst ? 38 : 37)]];
         let index = registers[second] | 0;
         let found = 0;
-        while (found === 0) {
+        for (;;) {
           const item = list[index];
           if (!Array.isArray(item)) return offset;
           const tag = item[position];
@@ -626,21 +626,19 @@ export const runWords = (
               const otherValue = item[readWord(otherTable, otherTag)];
               if (place >= limit && otherValue !== undefined) {
                 found = otherValue === otherWanted ? 7 : 0;
-                if (found === 7) {
-                  registers[code[offset + 19]] = place;
-                  references[other] = otherValue;
-                }
+                registers[code[offset + 19]] = place;
+                references[other] = otherValue;
               }
             }
           }
-          if (found !== 0) {
-            references[target] = item;
-            references[code[offset + 7]] = value;
-          } else {
+          if (found === 0) {
             index += step;
             if (index !== (index | 0)) return offset;
-            if (index >= length) break;
+            if (index < length) continue;
           }
+          references[target] = item;
+          references[code[offset + 7]] = value;
+          break;
         }
         registers[second] = index;
         registers[code[next + 2]] = length;
@@ -658,19 +656,19 @@ export const runWords = (
         const wanted = registers[code[offset + 10]] | 0;
         let index = registers[second] | 0;
         let isFound = false;
-        while (!isFound) {
+        for (;;) {
           const item = list[index];
           if (!Array.isArray(item)) return offset;
           const value = item[position];
           if (typeof value !== "number" || value !== (value | 0)) return offset;
-          if ((value | 0) === wanted) {
-            isFound = true;
-            references[target] = item;
-          } else {
+          isFound = (value | 0) === wanted;
+          if (!isFound) {
             index += step;
             if (index !== (index | 0)) return offset;
-            if (index >= length) break;
+            if (index < length) continue;
           }
+          references[target] = item;
+          break;
         }
         registers[second] = index;
         registers[code[next + 2]] = length;

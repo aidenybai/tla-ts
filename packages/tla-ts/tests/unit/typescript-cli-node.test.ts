@@ -551,6 +551,10 @@ describe("the CLI with TypeScript files", () => {
       "mapped/package.json":
         '{ "name": "mapped", "type": "module", "imports": { "#inner": "exported/part" }, "exports": "./index.js" }',
       "mapped/index.js": 'export { value } from "#inner";\n',
+      "broken/package.json":
+        '{ "name": "broken", "type": "module", "imports": { "#absent": "absent/part", "#encoded": "legacy/lib%2Fpart.js" }, "exports": { "./absent": "./absent.js", "./encoded": "./encoded.js", "./*": "./lib/*.js", "./closed": null } }',
+      "broken/absent.js": 'import "#absent";\n',
+      "broken/encoded.js": 'import "#encoded";\n',
     };
     const writePackages = (file: string, source: string) => {
       const directory = copyFixtures("passing");
@@ -651,6 +655,15 @@ describe("the CLI with TypeScript files", () => {
       ["a file without its extension", "main.mjs", 'import "./helper";'],
       ["a package's file without its extension", "main.mjs", 'import "legacy/lib/part";'],
       ["a required package that is absent", "main.cjs", 'require("absent");'],
+      ["a package without a main in its exports", "main.mjs", 'import "broken";'],
+      ["a subpath that a package's exports close", "main.mjs", 'import "broken/closed";'],
+      ["a package's name that isn't valid", "main.mjs", 'import "@absent";'],
+      ["an absent package's path with a space", "main.mjs", 'import "absent/a%20b";'],
+      ["an invalid name of an import", "main.mjs", 'import "#";'],
+      ["an encoded separator", "main.mjs", 'import "./a%2Fb.mjs";'],
+      ["an encoded separator that a pattern takes", "main.mjs", 'import "broken/a%2Fb";'],
+      ["an absent package that imports name", "main.mjs", 'import "broken/absent";'],
+      ["an encoded separator that imports name", "main.mjs", 'import "broken/encoded";'],
     ])("reports %s as Node does", (_name, file, source) => {
       const directory = writePackages(file, `${source}\n`);
       writeFileSync(join(directory, "helper.js"), "module.exports = 1;\n");
@@ -880,8 +893,6 @@ ${check}
     });
 
     const STUBS = [
-      ["assert", "ok", "assert.ok"],
-      ["assert/strict", "ok", "assert.ok"],
       ["cluster", "fork", "cluster.fork"],
       ["dgram", "createSocket", "dgram.createSocket"],
       ["http2", "connect", "http2.connect"],
@@ -895,6 +906,7 @@ ${check}
       ["tls", "connect", "tls.connect"],
       ["vm", "runInThisContext", "vm.runInThisContext"],
     ] as const;
+    const LISTED = ["assert", "assert/strict", ...STUBS.map((stub) => stub[0])];
 
     it.each([false, true])(
       "lists the names of the modules that it only loads, wrongly: %s",
@@ -902,7 +914,7 @@ ${check}
         const directory = writeFacts(
           "loads.mjs",
           (check) =>
-            `${STUBS.map((stub, index) => `import * as all${index} from "node:${stub[0]}";\n`).join("")}const facts = [${STUBS.map((_stub, index) => `Object.getOwnPropertyNames(all${index}), typeof all${index}.default`).join(", ")}].map(String).join("|");\n${check}\n`,
+            `${LISTED.map((id, index) => `import * as all${index} from "node:${id}";\n`).join("")}const facts = [${LISTED.map((_id, index) => `Object.getOwnPropertyNames(all${index}), typeof all${index}.default`).join(", ")}].map(String).join("|");\n${check}\n`,
           isWrong,
         );
         const node = getExit(runNode(directory, "loads.mjs"));
@@ -919,6 +931,35 @@ ${check}
       const result = runCli(directory, ["member.mjs"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toContain(`tla-ts can't run Node's ${member}, which`);
+    });
+
+    // https://github.com/aidenybai/tla-ts/issues/3690
+    it.each([
+      [
+        "node:events",
+        'import { EventEmitter } from "node:events";\nconst call = (listener) => { new EventEmitter().on("go", listener).emit("go"); };',
+      ],
+      [
+        "node:util",
+        'import { inspect } from "node:util";\nconst call = (custom) => { inspect({ [inspect.custom]: custom }); };',
+      ],
+    ])("stops where a stack is read that runs through %s", (_name, text) => {
+      const getRun = (read: string) => {
+        const directory = writeFiles({
+          "stack.mjs": `${text}\nlet made;\ncall(() => { made = new Error("made"); });\n${read}\n`,
+        });
+        return [runNode(directory, "stack.mjs"), runCli(directory, ["stack.mjs"])];
+      };
+      const read = getRun("if (!made.stack.includes(' (node:')) throw new Error('no frame');");
+      expect(read[0].status).toBe(0);
+      expect(read[1].status).toBe(75);
+      expect(read[1].stdout).toContain(
+        "tla-ts can't read an error's stack, as it can't tell the frames that Node writes in it",
+      );
+      const unread = getRun("if (made.message !== 'made') throw new Error('other');");
+      expect(unread.map((run) => run.status)).toEqual([0, 0]);
+      const thrown = getRun("throw made;");
+      expect(getExit(thrown[1])).toEqual(getExit(thrown[0]));
     });
 
     it("takes node:path/posix, node:path/win32 and node:util/types from their parents", () => {

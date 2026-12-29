@@ -71,7 +71,6 @@ jobs:
 
   checks:
     name: build, typecheck and lint
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps: &package-checks
@@ -118,7 +117,6 @@ jobs:
   windows:
     name: package on Windows
     needs: [plan, checks]
-    if: needs.plan.outputs.is-package-affected == 'true'
     runs-on: windows-latest
     timeout-minutes: 10
     defaults:

@@ -48,7 +48,8 @@ import { listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
-import { createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
+import { findMemberNames, isOwnFile } from "./dom-names";
+import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
 import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
@@ -199,10 +200,40 @@ interface TypeTerm {
   isOuterType: readonly boolean[];
   symbols: readonly (ts.Symbol | undefined)[];
   isOuterSymbol: readonly boolean[];
+  nodes: readonly ts.TypeNode[];
+  nodeLevels: readonly number[];
 }
 
 const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined) =>
   outer.some((innerType) => innerType.getSymbol() === symbol);
+
+const getSourceNode = (type: ts.Type) => (isTypeReference(type) ? type.node : undefined);
+
+// HACK: TypeScript doesn't declare the id. It rises where a type grows and falls inside a type written out.
+const getTypeId = (type: ts.Type) => ("id" in type && typeof type.id === "number" ? type.id : 0);
+
+const hasNoTypeArguments = (type: ts.Type) =>
+  type.aliasSymbol === undefined
+    ? type.isClassOrInterface()
+    : type.aliasTypeArguments === undefined;
+
+const countLevels = (outer: readonly ts.Type[], node: ts.TypeNode) => {
+  const first = outer.findIndex((innerType) => getSourceNode(innerType) === node);
+  if (first === -1) return 0;
+  let levels = 0;
+  let oldestId = Infinity;
+  for (const type of outer.slice(first)) {
+    if (hasNoTypeArguments(type)) {
+      levels = 0;
+      oldestId = Infinity;
+    }
+    if (getSourceNode(type) === undefined) continue;
+    const id = getTypeId(type);
+    levels = id < oldestId ? 1 : levels + 1;
+    oldestId = Math.min(oldestId, id);
+  }
+  return levels;
+};
 
 const hasPair = (pairs: readonly TypePair[], pair: TypePair) =>
   pairs.some((other) => other.value === pair.value && other.type === pair.type);
@@ -211,7 +242,8 @@ const isSameOuter = (typeTerm: TypeTerm, outer: readonly ts.Type[]) =>
   typeTerm.types.every((query, index) => outer.includes(query) === typeTerm.isOuterType[index]) &&
   typeTerm.symbols.every(
     (query, index) => hasOuterSymbol(outer, query) === typeTerm.isOuterSymbol[index],
-  );
+  ) &&
+  typeTerm.nodes.every((query, index) => countLevels(outer, query) === typeTerm.nodeLevels[index]);
 
 interface Declared {
   name: string;
@@ -517,6 +549,7 @@ const MOST_CONSTRUCTED_DEPTH = 2;
 const MOST_PATH_LENGTH = 3;
 
 const MOST_NESTED_TYPES = 24;
+const MOST_NESTED_LEVELS = 8;
 
 export const UNKNOWN_VALUES = [
   { label: "undefined", value: "[s |-> s, v |-> Undefined]", lowered: "Undefined" },
@@ -1008,6 +1041,8 @@ interface FrameOptions {
   heldExports?: ReadonlyMap<number, string>;
   compiled?: ts.SourceFile;
   isService?: boolean;
+  /** Finds the variables of the files that the entry imports, as a service does. */
+  isTraced?: boolean;
   instances?: readonly ClassInstance[];
   unbuiltInstances?: ReadonlyMap<string, string>;
   limitedInstances?: ReadonlyMap<string, LimitedInstance>;
@@ -1024,15 +1059,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const compiled =
     options.compiled ?? parseFile(fileName, getCompiledText(fileName, source, system));
   const isService = options.isService ?? false;
+  const isEveryFileShown = isService || options.isTraced === true;
   const instances = options.instances ?? [];
   const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
-  const program = createProgram(
-    source,
-    fileName.replaceAll("\\", "/"),
-    options.library,
-    system,
-    options,
-  );
+  const program = createProgram(source, fileName.replaceAll("\\", "/"), options.library, system, {
+    isLoadingTypes: options.isLoadingTypes,
+    isLoadingImports: options.isTraced,
+  });
   const sourceFile = program.sourceFile;
   const checker = program.checker;
   const names = createNames(new Set([...MODEL_NAMES, ...(options.reserved ?? [])]));
@@ -1132,7 +1165,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           )))
     );
   };
-  const serviceFiles = isService
+  const shownFiles = isEveryFileShown
     ? program.sourceFiles.filter(
         (file) => file !== sourceFile && !file.fileName.includes("/node_modules/"),
       )
@@ -1146,11 +1179,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const owners = findWrites(node).map((owner) => owner.name);
       for (const root of [...roots, ...owners]) {
         const found =
-          isIdentifier(root) && (isService || declaredNames.has(root.text))
+          isIdentifier(root) && (isEveryFileShown || declaredNames.has(root.text))
             ? getSymbol(root)
             : undefined;
         const symbol =
-          isService && found !== undefined && (found.flags & ts.SymbolFlags.Alias) !== 0
+          isEveryFileShown && found !== undefined && (found.flags & ts.SymbolFlags.Alias) !== 0
             ? checker.getAliasedSymbol(found)
             : found;
         if (symbol !== undefined && isLiteralObject(symbol)) changed.add(symbol);
@@ -1159,7 +1192,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ts.forEachChild(node, (child) => findChanged(child, isInFunction || isFunctionLike(node)));
   };
   findChanged(sourceFile, false);
-  for (const serviceFile of serviceFiles) findChanged(serviceFile, false);
+  for (const shownFile of shownFiles) findChanged(shownFile, false);
   const isValueVariable = (node: ts.Node | undefined): node is ts.VariableDeclaration => {
     if (node === undefined || !isVariableDeclaration(node)) return false;
     const initializer = node.initializer === undefined ? undefined : skipCasts(node.initializer);
@@ -4176,6 +4209,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return isAccepted;
   };
   const brands = new Set<string>();
+  const cutTypes = new Set<string>();
   const isPrimitive = (type: ts.Type) => TYPE_KINDS.some((entry) => type.flags & entry.flag);
   const openRules: TypeTermRules = { known: new Map(), getChosen: () => undefined };
   const chosenRules: TypeTermRules = {
@@ -4201,10 +4235,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     for (const known of rules.known.get(type) ?? []) if (isSameOuter(known, outer)) return known;
     const types = new Set([type]);
     const symbols = new Set<ts.Symbol | undefined>();
+    const nodes = new Set<ts.TypeNode>();
     const getInner = (inner: ts.Type) => {
       const innerTerm = getTypeTerm(inner, [...outer, type], rules);
       for (const query of innerTerm.types) if (query !== type) types.add(query);
       for (const query of innerTerm.symbols) if (query !== type.getSymbol()) symbols.add(query);
+      for (const query of innerTerm.nodes) nodes.add(query);
       return innerTerm.text;
     };
     const getPrimitiveKinds = () =>
@@ -4228,6 +4264,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.IndexedAccess)
       ) {
         return ANY_TERM;
+      }
+      const node = getSourceNode(type);
+      if (node !== undefined) {
+        nodes.add(node);
+        if (countLevels(outer, node) >= MOST_NESTED_LEVELS) {
+          const alias = ts.findAncestor(node, isTypeAliasDeclaration);
+          cutTypes.add((alias?.name ?? node).getText());
+          return ANY_TERM;
+        }
       }
       if (type.flags & ts.TypeFlags.TypeParameter) {
         const chosen = rules.getChosen(type);
@@ -4378,6 +4423,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isOuterType: [...types].map((query) => outer.includes(query)),
       symbols: [...symbols],
       isOuterSymbol: [...symbols].map((query) => hasOuterSymbol(outer, query)),
+      nodes: [...nodes],
+      nodeLevels: [...nodes].map((query) => countLevels(outer, query)),
     };
     rules.known.set(type, [...(rules.known.get(type) ?? []), typeTerm]);
     return typeTerm;
@@ -5977,6 +6024,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts checks the declared return type of these functions only with -checkTypes: ${uncompared.map(getShownName).join(", ")}`,
     );
   }
+  for (const name of cutTypes) {
+    notes.push(
+      `tla-ts checks values of the type ${name} only ${MOST_NESTED_LEVELS} levels deep: it accepts any value nested deeper`,
+    );
+  }
   const calledNodes = new Set<ts.Node>(callable.map((definition) => definition.node));
   const factories = called.flatMap((definition) => {
     const type = getReturnType(definition);
@@ -6112,7 +6164,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     source: parseModule(text),
     config,
     variables: stateNames.map((name): StateVariable => ({ name })),
-    moduleVariables: serviceFiles.map((file) => ({
+    moduleVariables: shownFiles.map((file) => ({
       path: file.fileName,
       names: file.statements
         .flatMap(getDeclared)
@@ -6200,6 +6252,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),
     ),
+    readCoordinates:
+      components.size === 0
+        ? []
+        : findMemberNames(program.sourceFiles.filter(isOwnFile), COORDINATES),
     hooks: new Set(
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),

@@ -82,36 +82,64 @@ describe("typed tier", () => {
     await expectSame(`${MIXED}Inv == (${invariant}) \\/ TRUE`, true);
   });
 
-  it("gives the same error, trace and exit code with four workers", () => {
-    const directory = mkdtempSync(join(tmpdir(), "tla-kinds-"));
-    writeFileSync(join(directory, "M.tla"), getModule(`${MIXED}Inv == r.a = 1 \\/ TRUE`));
-    writeFileSync(join(directory, "M.cfg"), CONFIG);
-    const reports = ["1", "4"].flatMap((workers) =>
-      ["0", "1"].map((rules) => {
-        const result = spawnSync(
-          process.execPath,
-          [CLI, "-workers", workers, "-fp", "0", "-seed", "1", "-noTE", "M.tla"],
-          {
-            cwd: directory,
-            encoding: "utf8",
-            timeout: 60_000,
-            env: { ...process.env, TLA_TS_RULES: rules },
-          },
-        );
-        const lines = result.stdout.split("\n");
-        const start = lines.findIndex((line) => line.startsWith("Error:"));
-        return {
-          status: result.status,
-          lines: lines
-            .slice(start)
-            .filter((line) => !/^(?:Finished|Progress)|\d+ states generated|depth/.test(line)),
-        };
-      }),
-    );
-    expect(reports[0].status).toBe(75);
-    expect(reports[0].lines[0]).toContain("Evaluating invariant Inv failed.");
-    for (const report of reports) expect(report).toEqual(reports[0]);
-  });
+  it.each([
+    ["an invariant", 76, "Inv == n < 5 \\/ r.a # 7", "", "INVARIANT Inv"],
+    ["a guard", 75, "", "\\/ (n = 5 /\\ r.a = 1 /\\ UNCHANGED <<r, n, s>>)", ""],
+    ["an order", 255, "", "\\/ (n = 5 /\\ r.a < 3 /\\ UNCHANGED <<r, n, s>>)", ""],
+    ["a set", 76, "Inv == n < 5 \\/ r.a \\in {0, 1, 2, 3} \\/ TRUE", "", "INVARIANT Inv"],
+    ["an interval", 76, "Inv == n < 5 \\/ r.a \\in 0..3 \\/ TRUE", "", "INVARIANT Inv"],
+    ["a constraint", 75, "Small == n < 5 \\/ r.a # 2", "", "CONSTRAINT Small"],
+    ["a step", 75, "Move == [][r'.a # r.a \\/ n < 9]_<<r, n, s>>", "", "PROPERTY Move"],
+    ["a new set", 75, "", '\\/ (n = 5 /\\ s\' = {r.a, "w"} /\\ UNCHANGED <<r, n>>)', ""],
+    ["a domain", 76, "Inv == n < 5 \\/ [k \\in 0..2 |-> k][r.a] < 3", "", "INVARIANT Inv"],
+    ["a sum", 76, "Inv == n < 5 \\/ r.a + 1 > 0", "", "INVARIANT Inv"],
+    ["a temporal property", 255, "Ends == <>[](r.a = 2)", "", "PROPERTY Ends"],
+  ])(
+    "gives the same error, trace and exit code with four workers where %s compares the kinds",
+    (_name, exitCode, definition, step, option) => {
+      const directory = mkdtempSync(join(tmpdir(), "tla-kinds-"));
+      const body = `VARIABLES r, n, s
+Init == r = [a |-> 0, b |-> "x"] /\\ n = 0 /\\ s = {}
+Next == \\/ n < 6 /\\ n' = n + 1 /\\ r' = [r EXCEPT !.a = n % 3] /\\ s' = s
+        \\/ n = 4 /\\ r' = [r EXCEPT !.a = "y"] /\\ n' = 5 /\\ s' = {r.b}
+        \\/ n > 0 /\\ r.b = "x" /\\ r' = [r EXCEPT !.b = "z"] /\\ UNCHANGED <<n, s>>
+        \\/ n > 2 /\\ s' = {r.b, "w"} /\\ UNCHANGED <<r, n>>
+        ${step}
+${definition}`;
+      writeFileSync(join(directory, "M.tla"), getModule(body));
+      writeFileSync(
+        join(directory, "M.cfg"),
+        `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n${option}\n`,
+      );
+      const reports = ["1", "4"].flatMap((workers) =>
+        ["0", "1"].map((rules) => {
+          const result = spawnSync(
+            process.execPath,
+            [CLI, "-workers", workers, "-fp", "0", "-seed", "1", "-noTE", "M.tla"],
+            {
+              cwd: directory,
+              encoding: "utf8",
+              timeout: 60_000,
+              env: { ...process.env, TLA_TS_RULES: rules },
+            },
+          );
+          const lines = result.stdout.split("\n");
+          const start = lines.findIndex((line) => line.startsWith("Error:"));
+          return {
+            status: result.status,
+            text: lines
+              .slice(start)
+              .filter((line) => !/^(?:Finished|Progress)|\d+ states generated|depth/.test(line))
+              .join("\n"),
+          };
+        }),
+      );
+      expect(reports[0].status).toBe(exitCode);
+      expect(reports[0].text).toMatch(/Attempted to |should be an integer|should be a/);
+      expect(reports[0].text).toContain("State 5:");
+      for (const report of reports) expect(report).toEqual(reports[0]);
+    },
+  );
 
   it.each([
     [

@@ -26,6 +26,7 @@ const createProject = (name: string, bunVersion: string) => {
     `#!/bin/sh
 if [ "$1" = "--version" ]; then echo ${bunVersion}; exit; fi
 cp compiled-units.ts "${directory}/units.ts"
+cp -R contracts-language "${directory}/contracts-language"
 printf '%s\\n' "$@" > "${directory}/arguments"
 `,
     { mode: 0o755 },
@@ -56,6 +57,19 @@ describe.skipIf(process.platform === "win32")("tla compile", () => {
       /^--define=__TLA_TS_BUILD_ID__="[0-9a-f]{64}"$/,
     );
     expect(args.find((argument) => argument.startsWith("--outfile="))).toMatch(/\/counter$/);
+  });
+
+  it("puts the files that an import of tla names in the executable", () => {
+    const directory = createProject("compile-language", "1.5.0");
+    expect(compile(directory, "Counter.tla", "-deadlock").status).toBe(0);
+    expect(readFileSync(join(directory, "arguments"), "utf8").split("\n")).toContain(
+      "--asset=contracts-language",
+    );
+    for (const name of ["language.ts", "operators.ts"]) {
+      expect(readFileSync(join(directory, "contracts-language", name), "utf8")).toBe(
+        readFileSync(join(import.meta.dirname, "../../src/contracts", name), "utf8"),
+      );
+    }
   });
 
   it("names the executable after the specification", () => {

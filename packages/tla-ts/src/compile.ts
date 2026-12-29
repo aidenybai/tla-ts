@@ -46,6 +46,8 @@ const acceptedCompiledSpecs = new WeakMap<
     readonly loadModule?: CompiledSpec["loadModule"];
     /** Compiles the program for the full engine where the fast one stopped with this message. */
     readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
+    /** Compiles the program with what a comparison with a trace reads. */
+    readonly compileTraced?: () => CompiledSpec;
     readonly checked?: CheckedProgram;
   }
 >();
@@ -57,8 +59,16 @@ export const markAcceptedCompiledSpec = (
   program?: CompileOptions,
   loadModule?: CompiledSpec["loadModule"],
   recompile?: (stopMessage: string) => CompiledSpec | undefined,
+  compileTraced?: () => CompiledSpec,
 ) => {
-  acceptedCompiledSpecs.set(preparedModules, { source, config, program, loadModule, recompile });
+  acceptedCompiledSpecs.set(preparedModules, {
+    source,
+    config,
+    program,
+    loadModule,
+    recompile,
+    compileTraced,
+  });
 };
 
 export const getAcceptedCompiledSpec = (preparedModules: readonly PreparedModule[]) =>

@@ -15,7 +15,6 @@ import {
 import { toRule } from "./rule-markers";
 import {
   hasTarget,
-  isJump,
   ItemKind,
   OP_STRIDE,
   Operation,
@@ -31,9 +30,11 @@ import {
 } from "./rule-constants";
 import { getEffects, Liveness } from "./rule-liveness";
 import { mergeCopies } from "./rule-copies";
+import { countFromZero } from "./rule-counts";
 import { fuseOperations } from "./rule-fusion";
 import { reuseLoads } from "./rule-loads";
 import { specializePaths } from "./rule-paths";
+import { testLoopsLast } from "./rule-searches";
 import {
   ONE,
   parseRule,
@@ -619,164 +620,6 @@ class Restart extends Error {}
 
 class LargeRule extends Error {}
 
-const stepLoop = (code: number[], offset: number) => {
-  const step = offset - OP_STRIDE;
-  const start = code[offset + 5];
-  const index = code[step + 1];
-  if (step < 0 || code[step] !== Operation.Add || code[step + 2] !== index) return false;
-  const isItem = code[start] === Operation.Length;
-  const test = isItem ? start + OP_STRIDE : start;
-  if (code[test] !== Operation.JumpAtLeast || code[test + 1] !== index) return false;
-  const limit = code[test + 2];
-  const added = code[step + 3];
-  if (limit === index || added === index || added === limit) return false;
-  if (isItem && code[start + 1] !== limit) return false;
-  code[step] = isItem ? Operation.NextItem : Operation.NextWord;
-  code[step + 2] = limit;
-  code[step + 3] = added;
-  code[step + 4] = isItem ? code[start + 2] : 0;
-  code[step + 5] = test + OP_STRIDE;
-  code[offset + 5] = code[test + 5];
-  return true;
-};
-
-const searchBits = (code: number[], offset: number) => {
-  const test = offset + OP_STRIDE;
-  const operation = code[test];
-  const isItem = operation === Operation.JumpItemNotEqual || operation === Operation.JumpItemEqual;
-  const position = code[offset + 1];
-  if (!isItem || code[test + 2] !== position || code[test + 5] !== offset) return;
-  if (code[test + 4] === position || code[test + 4] === code[offset + 2]) return;
-  const isEqual = operation === Operation.JumpItemNotEqual;
-  code[offset] = isEqual ? Operation.FindEqualItem : Operation.FindOtherItem;
-};
-
-const MAXIMUM_ITEM_TESTS = 8;
-
-const IS_ITEM_TEST = new Uint8Array(128);
-for (const operation of [
-  Operation.LoadArray,
-  Operation.LoadTagged,
-  Operation.LoadTableItem,
-  Operation.LoadField,
-  Operation.JumpLess,
-  Operation.JumpDifferentArray,
-]) {
-  IS_ITEM_TEST[operation] = 1;
-}
-
-const moveBox = (code: number[], next: number, isTarget: Uint8Array) => {
-  const start = code[next + 5];
-  const last = Math.min(next, start + MAXIMUM_ITEM_TESTS * OP_STRIDE);
-  for (let offset = start; offset < last; offset += OP_STRIDE) {
-    if (offset !== start && isTarget[offset] === 1) return;
-    if (code[offset] === Operation.Box) {
-      if (code[offset + 3] === ItemKind.Array || code[offset + 2] === code[next + 1]) return;
-      for (let test = start; test < offset; test += OP_STRIDE) {
-        const isWritten =
-          code[test] === Operation.LoadTableItem || code[test] === Operation.LoadField;
-        if (isWritten && code[test + 1] === code[offset + 2]) return;
-      }
-      const box = code.slice(offset, offset + OP_STRIDE);
-      code.copyWithin(start + OP_STRIDE, start, offset);
-      for (let field = 0; field < OP_STRIDE; field++) code[start + field] = box[field];
-      return;
-    }
-    if (IS_ITEM_TEST[code[offset]] === 0) return;
-  }
-};
-
-const getListStart = (code: number[], next: number) => {
-  const start = code[next + 5];
-  return code[start] === Operation.Box ? start + OP_STRIDE : start;
-};
-
-const hasSecondTest = (code: number[], start: number, next: number, firstValue: number) => {
-  const less = start + OP_STRIDE;
-  const load = less + OP_STRIDE;
-  const jump = load + OP_STRIDE;
-  const isRead =
-    (code[start] === Operation.LoadTableItem || code[start] === Operation.LoadField) &&
-    code[less] === Operation.JumpLess &&
-    code[load] === Operation.LoadTagged &&
-    code[jump] === Operation.JumpDifferentArray;
-  if (!isRead || code[jump + 5] !== next) return false;
-  const index = code[next + 1];
-  const length = code[next + 2];
-  const list = code[getListStart(code, next) + 2];
-  const item = code[start + 2];
-  const place = code[start + 1];
-  const value = code[load + 1];
-  if (item !== code[getListStart(code, next) + 1] || item !== code[load + 2]) return false;
-  if (code[less + 1] !== place || [value, list, item].includes(firstValue)) return false;
-  for (const register of [code[start + 3], code[less + 2], code[load + 3]]) {
-    if (register === index || register === length || register === place) return false;
-  }
-  if (code[jump + 1] !== value && code[jump + 2] !== value) return false;
-  const wanted = code[jump + 1] === value ? code[jump + 2] : code[jump + 1];
-  return ![value, item, firstValue].includes(wanted) && value !== list && value !== item;
-};
-
-const searchItems = (code: number[], next: number) => {
-  const index = code[next + 1];
-  const length = code[next + 2];
-  const start = getListStart(code, next);
-  const list = code[start + 2];
-  const test = start + OP_STRIDE;
-  const item = code[start + 1];
-  const isLoaded =
-    code[start] === Operation.LoadArray &&
-    (code[next] === Operation.NextWord || code[next + 4] === list) &&
-    code[start + 3] === index &&
-    item !== list;
-  if (!isLoaded) return;
-  if (code[test] === Operation.JumpItemNotEqual) {
-    const registers = [code[test + 2], code[test + 4]];
-    if (code[test + 1] !== item || code[test + 5] !== next) return;
-    if (registers.includes(index) || registers.includes(length)) return;
-    code[start] = Operation.FindRecord;
-    code[start + 5] = next;
-    return;
-  }
-  const jump = test + OP_STRIDE;
-  const value = code[test + 1];
-  const position = code[test + 3];
-  if (code[test] !== Operation.LoadTagged || code[jump] !== Operation.JumpDifferentArray) return;
-  if (code[test + 2] !== item || code[jump + 5] !== next) return;
-  if (position === index || position === length || value === list || value === item) return;
-  if (code[jump + 1] !== value && code[jump + 2] !== value) return;
-  const wanted = code[jump + 1] === value ? code[jump + 2] : code[jump + 1];
-  if (wanted === value || wanted === item) return;
-  const isPair = hasSecondTest(code, jump + OP_STRIDE, next, value);
-  code[start] = isPair ? Operation.FindTaggedPair : Operation.FindTagged;
-  code[start + 4] = wanted;
-  code[start + 5] = next;
-};
-
-const testLoopsLast = (code: number[]) => {
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (code[offset] === Operation.NextBit) searchBits(code, offset);
-    const start = code[offset + 5];
-    if (code[offset] !== Operation.Jump || stepLoop(code, offset)) continue;
-    const operation = code[start];
-    if (!isJump(operation) || operation === Operation.Jump) continue;
-    if (code[start + 5] !== offset + OP_STRIDE) continue;
-    for (let field = 1; field < 5; field++) code[offset + field] = code[start + field];
-    code[offset] = operation % 2 === 1 ? operation + 1 : operation - 1;
-    code[offset + 5] = start + OP_STRIDE;
-  }
-  const isTarget = new Uint8Array(code.length + OP_STRIDE);
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (hasTarget(code[offset])) isTarget[code[offset + 5]] = 1;
-  }
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (code[offset] !== Operation.NextItem && code[offset] !== Operation.NextWord) continue;
-    moveBox(code, offset, isTarget);
-    searchItems(code, offset);
-  }
-  return code;
-};
-
 const startLists = (code: number[]) => {
   const started = code.slice();
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
@@ -999,10 +842,11 @@ class RuleCompiler {
         const registers = this.getRegisters();
         const inputs = this.scope.shapes.length * this.scope.states.length;
         const fused = this.fuse(simplifyJumps(reuseLoads(this.code, registers, inputs)));
-        const code = testLoopsLast(fused.slice());
+        const code = testLoopsLast(fused.slice(), registers);
         const getFasterCode = () => {
-          const paths = specializePaths(fused, this.constants, registers, inputs);
-          const copied = mergeCopies(testLoopsLast(paths), registers);
+          const counted = countFromZero(fused, registers, this.constants);
+          const paths = specializePaths(counted, this.constants, registers, inputs);
+          const copied = mergeCopies(testLoopsLast(paths, registers), registers);
           const faster = this.saveFrames(copied, registers);
           return { code: faster, fused: fuseOperations(faster, copied, registers, this.calls) };
         };

@@ -69,6 +69,9 @@ interface ParsedProject {
 
 export type LearnedLibrary =
   | "util"
+  | "assert"
+  | "assertErrors"
+  | "comparisons"
   | "stream"
   | "timers"
   | "http"

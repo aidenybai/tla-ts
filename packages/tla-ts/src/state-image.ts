@@ -1,4 +1,5 @@
 import { createComparison, type PlainOrder } from "./plain-order";
+import { createKeyedValues, type KeyedValue } from "./keyed-image";
 import { createPackedSet, type PackedSet } from "./packed-image";
 import type { ImageKind } from "./rule-plans";
 import { isNumbers } from "./state-codec";
@@ -260,27 +261,56 @@ export const createRepresentative = (
   const kept = new Int32Array(count);
   const isLoaded = new Uint8Array(count);
   const atomCount = inputs.ranks.length;
+  const everyImage = Int32Array.from({ length: imageCount + 1 }, (_image, index) => index);
+  const listed = new Int32Array(imageCount + 1);
   let nodes: ImageNode[] | undefined;
   let packedSets: (PackedSet | undefined)[] = [];
+  let keyedValues: KeyedValue[] = [];
   let imageRanks = inputs.ranks;
   return (state: Plain[]): Plain[] => {
     if (nodes === undefined) {
       nodes = createNodes(plan.plans, inputs.ranks);
       packedSets = plan.plans.map((variable) => createPackedSet(variable, inputs.ranks));
+      keyedValues = createKeyedValues(plan.plans, inputs.ranks, imageCount);
       imageRanks = getImageRanks(inputs.ranks, inputs.atoms);
     }
     const smallest = state.slice();
-    kept.fill(-1);
-    pending.fill(-1);
-    for (let position = 0; position < count; position++) {
-      const packed = packedSets[position];
-      isLoaded[position] = 0;
-      if (packed === undefined || !packed.load(state[variables[position]])) continue;
-      isLoaded[position] = 1;
-      packed.keep(imageRanks, 0);
+    listed.set(everyImage);
+    let left = imageCount + 1;
+    let first = 0;
+    for (; first < keyedValues.length && left > 1; first++) {
+      const keyed = keyedValues[first];
+      if (!keyed.load(state[variables[first]])) break;
+      left = keyed.keepSmallest(imageRanks, listed, left);
     }
-    for (let candidate = 0; candidate < imageCount; candidate++) {
+    const start = listed[0] - 1;
+    if (left === 1 || first === count) {
+      if (start === -1) return smallest;
+      image.select(start);
       for (let position = 0; position < count; position++) {
+        const variable = variables[position];
+        smallest[variable] = image.permute(nodes[position], state[variable]);
+      }
+      return smallest;
+    }
+    kept.fill(start);
+    pending.fill(-1);
+    for (let position = first; position < count; position++) {
+      const variable = variables[position];
+      const packed = packedSets[position];
+      isLoaded[position] = packed?.load(state[variable]) === true ? 1 : 0;
+      if (isLoaded[position] === 1) {
+        packed?.keep(imageRanks, atomCount * (start + 1));
+        continue;
+      }
+      kept[position] = -1;
+      if (start === -1) continue;
+      image.select(start);
+      smallest[variable] = image.permute(nodes[position], state[variable]);
+    }
+    for (let index = 1; index < left; index++) {
+      const candidate = listed[index] - 1;
+      for (let position = first; position < count; position++) {
         const node = nodes[position];
         const variable = variables[position];
         const value = state[variable];
