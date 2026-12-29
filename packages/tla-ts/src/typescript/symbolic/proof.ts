@@ -54,6 +54,7 @@ import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import {
   isHoldingFunction,
+  isHoldingNoObject,
   isTakingObject,
   listClassMembers,
   type ClassMember,
@@ -821,7 +822,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           reads.length > 0 &&
           (members.some((member) => member.isOnInstance) ||
             reads.some((state) => state.exported !== undefined)) &&
-          isMaybeShared(reads, readUse(symbol.declarations ?? []))
+          isMaybeShared(reads, readUse(symbol.declarations ?? [])) &&
+          !(
+            isHoldingNoObject(checker, symbol) &&
+            (symbol.declarations ?? []).every(
+              (node) => ts.isClassLike(node) && classAdditions.get(node)?.length === 0,
+            )
+          )
         ) {
           throw new TlaTypeScriptError(
             `tla-ts can't prove the class ${symbol.name}, whose instances may share an object with a module`,

@@ -1873,6 +1873,55 @@ ${write}
     expect(result.status).toBe(0);
   });
 
+  const runConfigClass = async (members: string) => {
+    const folder = writeFiles({
+      "main.ts": `class Config { static count = 0; }
+export class Api {
+${members}
+}
+export const isSmall = TLA.forall((step: 0 | 1) => Config.count + step < 2);
+`,
+    });
+    return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+  };
+
+  it.each([
+    ["a method", "go() { const box = [Config][0]; box.count = 0; }"],
+    ["a getter", "get size() { const box = [Config][0]; box.count = 0; return 1; }"],
+    ["a setter", "set size(_size: 0 | 1) { const box = [Config][0]; box.count = 0; }"],
+    [
+      "a class with a private number",
+      "#size = 0; go() { this.#size = 1; const box = [Config][0]; box.count = 0; }",
+    ],
+  ])("proves a law that %s keeps when it uses a class as an object", async (_title, members) => {
+    expect((await runConfigClass(members)).status).toBe(0);
+  });
+
+  it("doesn't prove a law that a method breaks when it uses a class as an object", async () => {
+    expect((await runConfigClass("go() { const box = [Config][0]; box.count = 5; }")).status).toBe(
+      3,
+    );
+  });
+
+  it.each([
+    [
+      "a parameter",
+      "give() { return Config; } go(other: { count: number }) { const box = [Config][0]; box.count = 0; other.count = 5; }",
+    ],
+    [
+      "a field behind a cast",
+      "take() { (this as { box?: typeof Config }).box = [Config][0]; } go() { const box = (this as { box?: typeof Config }).box; if (box) box.count = 5; }",
+    ],
+    [
+      "a field behind an alias",
+      "take() { const self: { box?: typeof Config } = this; self.box = [Config][0]; } go() { const self: { box?: typeof Config } = this; if (self.box) self.box.count = 5; }",
+    ],
+  ])("refuses a class that can reach a shared object through %s", async (_title, members) => {
+    const result = await runConfigClass(members);
+    expect(result.output).toContain("whose instances may share an object with a module");
+    expect(result.status).toBe(255);
+  });
+
   const RETURNED = `export class Api {
   held: () => void;
   constructor(held: () => void) { this.held = held; }

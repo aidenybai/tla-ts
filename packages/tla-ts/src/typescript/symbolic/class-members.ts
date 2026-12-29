@@ -157,6 +157,51 @@ export const isTakingObject = (
   );
 };
 
+const isOpaque = (node: ts.Node): boolean =>
+  node.kind === ts.SyntaxKind.SuperKeyword ||
+  ts.isAssertionExpression(node) ||
+  (node.kind === ts.SyntaxKind.ThisKeyword &&
+    !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node)) ||
+  ts.forEachChild(node, isOpaque) === true;
+
+/** Whether no instance, field or parameter of a class can hold an object, so its code reaches only the objects that it names. */
+export const isHoldingNoObject = (checker: ts.TypeChecker, symbol: ts.Symbol) => {
+  const declaration = symbol.valueDeclaration;
+  if (
+    declaration === undefined ||
+    !ts.isClassLike(declaration) ||
+    declaration.heritageClauses !== undefined ||
+    isOpaque(declaration)
+  ) {
+    return false;
+  }
+  const isHoldingObject = (part: ts.Symbol) =>
+    holdsMatch(
+      checker,
+      checker.getTypeOfSymbolAtLocation(part, declaration),
+      declaration,
+      () => true,
+      new Set(),
+    );
+  const classType = checker.getTypeOfSymbolAtLocation(symbol, declaration);
+  return (
+    ![
+      ...checker.getDeclaredTypeOfSymbol(symbol).getProperties(),
+      ...classType.getProperties().filter((property) => property.name !== "prototype"),
+    ].some((property) =>
+      (property.flags & ts.SymbolFlags.Method) === 0
+        ? isHoldingObject(property)
+        : checker
+            .getTypeOfSymbolAtLocation(property, declaration)
+            .getCallSignatures()
+            .some((signature) => signature.getParameters().some(isHoldingObject)),
+    ) &&
+    !classType
+      .getConstructSignatures()
+      .some((signature) => signature.getParameters().some(isHoldingObject))
+  );
+};
+
 export const listClassMembers = (options: ClassMembersOptions): ClassMember[] => {
   const checker = options.checker;
   const heap = options.heap;
