@@ -221,6 +221,17 @@ export const Sheet = ({ page }: { page?: Page }) => <p>{page?.title}</p>;
       "tla-ts renders Sheet without its prop page: its prop page is Page | undefined, whose values tla-ts can't list",
     );
   });
+
+  it("names the sample of a prop that it lists only a second time", () => {
+    const frame = frameModel(
+      `export const Sheet = ({ part }: { part: bigint | { a: string } }) => <p>{String(part)}</p>;\n`,
+      join(import.meta.dirname, "../fixtures/typescript/react/components/sheet.tsx"),
+      { react: { isReactJsx: true, isMountable: true } },
+    );
+    expect(frame.notes?.map((note) => note.replaceAll(/integer_\d+/g, "integer"))).toContain(
+      String.raw`tla-ts renders Sheet with its prop part only from ({[bigint |-> integer] : integer \in -3..3}) \cup ([a : ({"", "a", "b"})]), a sample of the values of bigint | { a: string; }`,
+    );
+  });
 });
 
 describe("number the variables that a parameter's values bind", () => {

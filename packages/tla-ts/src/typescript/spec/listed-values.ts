@@ -14,10 +14,34 @@ interface MapValues {
   value: ListedValues;
 }
 
-interface FunctionValues {
-  kind: "function";
-  owner: string;
-  entries: ReadonlyMap<string, FunctionEntry>;
+interface TaggedValues {
+  kind: "tagged";
+  name: string;
+  values: ListedValues;
+}
+
+interface TableValues {
+  kind: "table";
+  keys: readonly string[];
+  values: ListedValues;
+  isOptional: boolean;
+}
+
+interface SequenceValues {
+  kind: "sequence";
+  elements: readonly ListedValues[];
+  required: number;
+}
+
+interface HeldValues {
+  values: ListedValues;
+}
+
+interface ObjectValues {
+  kind: "object";
+  keys: readonly string[];
+  fields: readonly HeldValues[];
+  optional: readonly number[];
 }
 
 interface ConstructedValues {
@@ -29,16 +53,22 @@ interface UnionValues {
   members: readonly ListedValues[];
 }
 
-interface FunctionEntry {
-  values: ListedValues;
+interface FunctionEntry extends HeldValues {
   isOptional: boolean;
 }
+
+interface FunctionValues {
+  owner: string;
+  entries: ReadonlyMap<string, FunctionEntry>;
+}
+
+type StoredFunction = TaggedValues | TableValues | SequenceValues | ObjectValues;
 
 export type ListedValues =
   | PrimitiveValues
   | SetValues
   | MapValues
-  | FunctionValues
+  | StoredFunction
   | ConstructedValues
   | UnionValues;
 
@@ -63,31 +93,42 @@ export const getUnionValues = (members: readonly ListedValues[]): ListedValues =
 export const getSequence = (
   elements: readonly ListedValues[],
   required = elements.length,
-): FunctionValues => ({
-  kind: "function",
-  owner: "array",
-  entries: new Map(
-    elements.map((values, position) => [
-      String(position + 1),
-      { values, isOptional: position >= required },
-    ]),
-  ),
-});
+): SequenceValues => ({ kind: "sequence", elements, required });
 
-export const getTagged = (name: string, values: ListedValues): FunctionValues => ({
-  kind: "function",
-  owner: name,
-  entries: new Map([[JSON.stringify(name), { values, isOptional: false }]]),
+export const getTagged = (name: string, values: ListedValues): TaggedValues => ({
+  kind: "tagged",
+  name,
+  values,
 });
 
 export const getTable = (
   keys: readonly string[],
   values: ListedValues,
   isOptional = false,
-): FunctionValues => ({
-  kind: "function",
-  owner: "table",
-  entries: new Map(keys.map((key) => [key, { values, isOptional }])),
+): TableValues => ({ kind: "table", keys, values, isOptional });
+
+const getEntries = (stored: StoredFunction): [string, FunctionEntry][] => {
+  switch (stored.kind) {
+    case "tagged":
+      return [[JSON.stringify(stored.name), { values: stored.values, isOptional: false }]];
+    case "table":
+      return stored.keys.map((key) => [key, stored]);
+    case "sequence":
+      return stored.elements.map((values, position) => [
+        String(position + 1),
+        { values, isOptional: position >= stored.required },
+      ]);
+    case "object":
+      return stored.keys.map((key, position) => [
+        key,
+        { values: stored.fields[position].values, isOptional: stored.optional.includes(position) },
+      ]);
+  }
+};
+
+const getFunction = (stored: StoredFunction): FunctionValues => ({
+  owner: stored.kind === "tagged" ? stored.name : stored.kind,
+  entries: new Map(getEntries(stored)),
 });
 
 export const getPrimitiveTexts = (values: ListedValues): readonly string[] =>
@@ -112,14 +153,12 @@ const getPrimitiveKinds = (values: PrimitiveValues) => {
   return kinds;
 };
 
-const getKeys = (values: MapValues | FunctionValues): ListedValues =>
-  values.kind === "map"
-    ? values.key
-    : getPrimitives(
-        values.entries.size > 0
-          ? [...values.entries.keys()]
-          : [values.owner === "array" ? "1" : '""'],
-      );
+const getKeys = (values: FunctionValues): ListedValues =>
+  getPrimitives(
+    values.entries.size > 0
+      ? [...values.entries.keys()]
+      : [values.owner === "sequence" ? "1" : '""'],
+  );
 
 const getMembers = (values: ListedValues): readonly ListedValues[] =>
   values.kind === "union" ? values.members.flatMap(getMembers) : [values];
@@ -147,14 +186,15 @@ export const areComparable = (values: readonly ListedValues[]): boolean => {
     if (member.kind === "primitive") kinds |= getPrimitiveKinds(member);
     else if (member.kind === "set") elements.push(member.element);
     else if (member.kind === "map") maps.push(member);
-    else if (member.kind === "function") functions.push(member);
+    else if (member.kind !== "constructed" && member.kind !== "union")
+      functions.push(getFunction(member));
   }
   const functionCount = maps.length + functions.length + (holdsConstructed ? 1 : 0);
   if ((kinds & (kinds - 1)) !== 0) return false;
   if (kinds !== 0 && elements.length + functionCount > 0) return false;
   if (elements.length + functionCount < 2) return true;
   if (elements.length > 0) return functionCount === 0 && areInnerComparable(elements);
-  const keys = [...maps, ...functions].map(getKeys);
+  const keys = [...maps.map((map) => map.key), ...functions.map(getKeys)];
   if (holdsConstructed) {
     if (keys.some((names) => getPrimitiveTexts(names).includes(CONSTRUCTED_KEY))) return false;
     keys.push(getPrimitives([CONSTRUCTED_KEY]));
@@ -210,7 +250,7 @@ const getFunctionOverlap = (
   for (const [key, entry] of right.entries) {
     if (!entry.isOptional && !left.entries.has(key)) return "none";
   }
-  const isSequence = left.owner === "array" || right.owner === "array";
+  const isSequence = left.owner === "sequence" || right.owner === "sequence";
   if (isSequence && last > count) return "none";
   if (isMixed) return "mixed";
   for (const [key, entry] of left.entries) {
@@ -260,7 +300,7 @@ const findOverlap = (
     return left.kind === right.kind ? "same" : "none";
   }
   if (left.kind === "map") {
-    if (right.kind === "function") return getMapOverlap(left, right, comparedPairs);
+    if (right.kind !== "map") return getMapOverlap(left, getFunction(right), comparedPairs);
     const keys = getOverlap(left.key, right.key, comparedPairs);
     const values = getOverlap(left.value, right.value, comparedPairs);
     return keys !== "none" && values !== "none" && (keys === "mixed" || values === "mixed")
@@ -268,8 +308,8 @@ const findOverlap = (
       : "same";
   }
   return right.kind === "map"
-    ? getMapOverlap(right, left, comparedPairs)
-    : getFunctionOverlap(left, right, comparedPairs);
+    ? getMapOverlap(right, getFunction(left), comparedPairs)
+    : getFunctionOverlap(getFunction(left), getFunction(right), comparedPairs);
 };
 
 const getOverlap = (

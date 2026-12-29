@@ -3991,7 +3991,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return getUniform({
         text: `{[${getBoundName("field", mask)} \\in {} |-> TRUE]}`,
         size: 1,
-        values: { kind: "function", owner: "object", entries: new Map() },
+        values: { kind: "object", keys: [], fields: [], optional: [] },
       });
     }
     const keyedValue = getKeyedValue(type);
@@ -4083,6 +4083,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       if (!isNarrowed) break;
     }
+    const keys = properties.map((property) => property.name);
+    const fieldKeys = keys.map((key) => (isNumericKey(key) ? key : formatString(key)));
+    const optional = properties.flatMap((property, position) =>
+      property.flags & ts.SymbolFlags.Optional ? [position] : [],
+    );
     return mapRungs(mask, [listedFields, narrowedNumbers], (index, group): Domain | Infinite => {
       const fields = listedFields[index];
       if (!Array.isArray(fields)) return fields;
@@ -4097,22 +4102,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         }
         addAssumed(group, `numbers in ${printType(type)} as ${numbers}`);
       }
-      const keys = properties.map((property) => property.name);
       const unnamed = keys.find((key) => !isNumericKey(key) && !isFieldName(key));
       if (unnamed !== undefined) return getInfinite(type, `TLA+ can't name the field ${unnamed}`);
-      const values: ListedValues = {
-        kind: "function",
-        owner: "object",
-        entries: new Map(
-          keys.map((key, position) => [
-            isNumericKey(key) ? key : formatString(key),
-            { values: fields[position].values, isOptional: isOptionalField(position) },
-          ]),
-        ),
-      };
-      const optional = properties.flatMap((property, position) =>
-        property.flags & ts.SymbolFlags.Optional ? [position] : [],
-      );
+      const values: ListedValues = { kind: "object", keys: fieldKeys, fields, optional };
       if (optional.length > 0 && keys.some(isNumericKey)) {
         return getInfinite(
           type,
