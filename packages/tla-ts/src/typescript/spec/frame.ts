@@ -15,6 +15,8 @@ import {
   getBoundNames,
   getClassMembers,
   getExportedClasses,
+  getPassedParameters,
+  getThisParameter,
   type ClassMember,
   hasExports,
   hasModifier,
@@ -44,7 +46,7 @@ import {
 import { getUnitsOf } from "./units";
 import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
-import { listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
+import { CALL_NAME, listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
@@ -200,10 +202,40 @@ interface TypeTerm {
   isOuterType: readonly boolean[];
   symbols: readonly (ts.Symbol | undefined)[];
   isOuterSymbol: readonly boolean[];
+  nodes: readonly ts.TypeNode[];
+  nodeLevels: readonly number[];
 }
 
 const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined) =>
   outer.some((innerType) => innerType.getSymbol() === symbol);
+
+const getSourceNode = (type: ts.Type) => (isTypeReference(type) ? type.node : undefined);
+
+// HACK: TypeScript doesn't declare the id. It rises where a type grows and falls inside a type written out.
+const getTypeId = (type: ts.Type) => ("id" in type && typeof type.id === "number" ? type.id : 0);
+
+const hasNoTypeArguments = (type: ts.Type) =>
+  type.aliasSymbol === undefined
+    ? type.isClassOrInterface()
+    : type.aliasTypeArguments === undefined;
+
+const countLevels = (outer: readonly ts.Type[], node: ts.TypeNode) => {
+  const first = outer.findIndex((innerType) => getSourceNode(innerType) === node);
+  if (first === -1) return 0;
+  let levels = 0;
+  let oldestId = Infinity;
+  for (const type of outer.slice(first)) {
+    if (hasNoTypeArguments(type)) {
+      levels = 0;
+      oldestId = Infinity;
+    }
+    if (getSourceNode(type) === undefined) continue;
+    const id = getTypeId(type);
+    levels = id < oldestId ? 1 : levels + 1;
+    oldestId = Math.min(oldestId, id);
+  }
+  return levels;
+};
 
 const hasPair = (pairs: readonly TypePair[], pair: TypePair) =>
   pairs.some((other) => other.value === pair.value && other.type === pair.type);
@@ -212,7 +244,8 @@ const isSameOuter = (typeTerm: TypeTerm, outer: readonly ts.Type[]) =>
   typeTerm.types.every((query, index) => outer.includes(query) === typeTerm.isOuterType[index]) &&
   typeTerm.symbols.every(
     (query, index) => hasOuterSymbol(outer, query) === typeTerm.isOuterSymbol[index],
-  );
+  ) &&
+  typeTerm.nodes.every((query, index) => countLevels(outer, query) === typeTerm.nodeLevels[index]);
 
 interface Declared {
   name: string;
@@ -518,6 +551,7 @@ const MOST_CONSTRUCTED_DEPTH = 2;
 const MOST_PATH_LENGTH = 3;
 
 const MOST_NESTED_TYPES = 24;
+const MOST_NESTED_LEVELS = 8;
 
 export const UNKNOWN_VALUES = [
   { label: "undefined", value: "[s |-> s, v |-> Undefined]", lowered: "Undefined" },
@@ -1265,7 +1299,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     visited.add(declaration);
     return isStateReference(getRoot(skipCasts(declaration.initializer)), visited);
   };
-  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
+  const getWrittenState = (node: ts.Node): ts.Identifier | undefined => {
     const written = getWritten(node);
     const root =
       written === undefined
@@ -1275,11 +1309,38 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               isIdentifier(candidate) && isStateReference(candidate, new Set()),
           );
     if (root !== undefined) return root;
-    const owner = findWrites(node)
+    return findWrites(node)
       .map((found) => found.name)
       .filter(isIdentifier)
       .find((name) => isStateReference(name, new Set()));
-    if (owner !== undefined) return owner;
+  };
+  const isContractRule = (node: ts.Node) =>
+    isArrowFunction(node) && node.parameters[1]?.name.getText() === CALL_NAME;
+  const rejectAssignment = (node: ts.Node): void => {
+    const target = isCallExpression(node)
+      ? undefined
+      : ts.isDeleteExpression(node)
+        ? node.expression
+        : getWritten(node);
+    if (
+      target !== undefined &&
+      (getWrittenState(node) !== undefined ||
+        findWrites(node).some((owner) => isContractRule(owner.parent)))
+    ) {
+      throw new TlaTypeScriptError(
+        `A rule may only read the state, and this one changes ${target.getText()}: write === to compare, or call a function that makes the change`,
+        node,
+      );
+    }
+    ts.forEachChild(node, rejectAssignment);
+  };
+  const rejectContractAssignments = (node: ts.Node): void =>
+    isContractRule(node)
+      ? rejectAssignment(node)
+      : ts.forEachChild(node, rejectContractAssignments);
+  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
+    const written = getWrittenState(node);
+    if (written !== undefined) return written;
     if (isCallExpression(node)) {
       const callee = node.expression;
       const calleeName = isIdentifier(callee)
@@ -4022,23 +4083,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const keptCounts = new Map<Exported, number>();
   const keptProps = new Map<Exported, ReadonlySet<string>>();
   const getParameters = (definition: Exported): Parameter[] =>
-    definition.node.parameters.slice(0, keptCounts.get(definition)).map((node, index) => {
-      const symbol = definition.signature?.value.getParameters()[index];
-      const type =
-        symbol === undefined
-          ? getType(node)
-          : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration);
-      return {
-        node,
-        name: node.name.getText(),
-        symbol: isIdentifier(node.name) ? getSymbol(node.name) : undefined,
-        type:
-          node.initializer === undefined
-            ? type
-            : checker.getNullableType(type, ts.TypeFlags.Undefined),
-        props: index === 0 ? keptProps.get(definition) : undefined,
-      };
-    });
+    getPassedParameters(definition.node)
+      .slice(0, keptCounts.get(definition))
+      .map((node, index) => {
+        const symbol = definition.signature?.value.getParameters()[index];
+        const type =
+          symbol === undefined
+            ? getType(node)
+            : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration);
+        return {
+          node,
+          name: node.name.getText(),
+          symbol: isIdentifier(node.name) ? getSymbol(node.name) : undefined,
+          type:
+            node.initializer === undefined
+              ? type
+              : checker.getNullableType(type, ts.TypeFlags.Undefined),
+          props: index === 0 ? keptProps.get(definition) : undefined,
+        };
+      });
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
@@ -4177,6 +4240,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return isAccepted;
   };
   const brands = new Set<string>();
+  const cutTypes = new Set<string>();
   const isPrimitive = (type: ts.Type) => TYPE_KINDS.some((entry) => type.flags & entry.flag);
   const openRules: TypeTermRules = { known: new Map(), getChosen: () => undefined };
   const chosenRules: TypeTermRules = {
@@ -4202,10 +4266,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     for (const known of rules.known.get(type) ?? []) if (isSameOuter(known, outer)) return known;
     const types = new Set([type]);
     const symbols = new Set<ts.Symbol | undefined>();
+    const nodes = new Set<ts.TypeNode>();
     const getInner = (inner: ts.Type) => {
       const innerTerm = getTypeTerm(inner, [...outer, type], rules);
       for (const query of innerTerm.types) if (query !== type) types.add(query);
       for (const query of innerTerm.symbols) if (query !== type.getSymbol()) symbols.add(query);
+      for (const query of innerTerm.nodes) nodes.add(query);
       return innerTerm.text;
     };
     const getPrimitiveKinds = () =>
@@ -4229,6 +4295,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.IndexedAccess)
       ) {
         return ANY_TERM;
+      }
+      const node = getSourceNode(type);
+      if (node !== undefined) {
+        nodes.add(node);
+        if (countLevels(outer, node) >= MOST_NESTED_LEVELS) {
+          const alias = ts.findAncestor(node, isTypeAliasDeclaration);
+          cutTypes.add((alias?.name ?? node).getText());
+          return ANY_TERM;
+        }
       }
       if (type.flags & ts.TypeFlags.TypeParameter) {
         const chosen = rules.getChosen(type);
@@ -4379,6 +4454,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isOuterType: [...types].map((query) => outer.includes(query)),
       symbols: [...symbols],
       isOuterSymbol: [...symbols].map((query) => hasOuterSymbol(outer, query)),
+      nodes: [...nodes],
+      nodeLevels: [...nodes].map((query) => countLevels(outer, query)),
     };
     rules.known.set(type, [...(rules.known.get(type) ?? []), typeTerm]);
     return typeTerm;
@@ -4667,7 +4744,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const picksParameter = (definition: Exported) =>
     readStepGuards(
       definition.body,
-      definition.node.parameters.map((parameter) => parameter.name.getText()),
+      getPassedParameters(definition.node).map((parameter) => parameter.name.getText()),
     ).length > 0 && readStateGuards(definition, getParameters(definition)).size > 0;
   const readsFunction = (node: ts.Node, scope: ts.Node): boolean =>
     node.kind === ts.SyntaxKind.ThisKeyword ||
@@ -4679,7 +4756,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const readTests = (definition: Exported) => {
     const found = readMemberTests(
       definition.body,
-      definition.node.parameters.map((parameter) => parameter.name.getText()),
+      getPassedParameters(definition.node).map((parameter) => parameter.name.getText()),
     );
     if (found.length === 0) return [];
     const parameters = getParameters(definition);
@@ -4701,7 +4778,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const isKeyed = isSetType(checker, type) || isMap || isWeak;
       const isTested = {
         delete: isKeyed,
-        get: isMap,
+        get: isMap || isWeak,
         has: isKeyed,
         includes: isArray,
       }[test.method];
@@ -4752,7 +4829,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (
       written !== undefined &&
       definition.method === undefined &&
-      definition.node.parameters.length === 0 &&
+      getPassedParameters(definition.node).length === 0 &&
       returnType !== undefined &&
       (returnType.flags & ts.TypeFlags.BooleanLike) !== 0 &&
       getTag(definition) === undefined
@@ -4853,9 +4930,24 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isInfinite(getListedText(parameter.type, facts.domains[index]))
     );
   };
+  const getDeclaredThis = (definition: Exported) => {
+    const declared = getThisParameter(definition.node);
+    return definition.method !== undefined || declared === undefined
+      ? undefined
+      : getType(declared);
+  };
+  const isUndefinedThis = (type: ts.Type) =>
+    (type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0;
   const getUncalledReason = (definition: Exported, facts: ExportFacts) => {
     if (getTag(definition) !== undefined) return undefined;
     const node = definition.node;
+    const declaredThis = getDeclaredThis(definition);
+    if (
+      declaredThis !== undefined &&
+      !checker.isTypeAssignableTo(checker.getUndefinedType(), declaredThis)
+    ) {
+      return `it declares this as ${printType(declaredThis)}, and tla-ts passes no this`;
+    }
     const omitted = node.parameters.find(
       (parameter) => parameter.questionToken !== undefined || parameter.initializer !== undefined,
     );
@@ -4873,7 +4965,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return `its parameters make ${count.toLocaleString("en-US")} argument lists, more than the ${setBound.toLocaleString("en-US")} it lists`;
     }
     if (found !== undefined) return getUnlistedReason(found.parameter, facts.domains[found.index]);
-    return definition.node.parameters.length === 0 &&
+    return getPassedParameters(definition.node).length === 0 &&
       !isSyncStarted(definition) &&
       (isFunctionDeclaration(definition.node) ||
         isArrowFunction(definition.node) ||
@@ -5040,7 +5132,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const body = definition.body;
     return (
       isExiting &&
-      definition.node.parameters.length === 0 &&
+      getPassedParameters(definition.node).length === 0 &&
       (isBlock(body)
         ? body.statements.length === 1 && isProcessExit(body.statements[0])
         : isProcessExit(body))
@@ -5055,7 +5147,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         readComponent !== undefined &&
         definition.method === undefined &&
         returned !== undefined &&
-        definition.node.parameters.every((parameter) => parameter.dotDotDotToken === undefined) &&
+        getPassedParameters(definition.node).every(
+          (parameter) => parameter.dotDotDotToken === undefined,
+        ) &&
         readComponent(
           getParameters(definition).map((parameter) => parameter.type),
           returned,
@@ -5298,10 +5392,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     else if (isHook)
       notes.push(
-        `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
+        `tla-ts renders ${shownName} as a React hook, in a component that calls it${getPassedParameters(definition.node).length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
       );
     else if (signatureText !== "" || taking !== "")
       notes.push(`tla-ts calls ${shownName}${signatureText}${taking}`);
+    const declaredThis = getDeclaredThis(definition);
+    if (
+      reason === undefined &&
+      declaredThis !== undefined &&
+      !(declaredThis.isUnion() ? declaredThis.types : [declaredThis]).every(isUndefinedThis)
+    ) {
+      notes.push(
+        `tla-ts calls ${shownName} only with this undefined, though it declares this as ${printType(declaredThis)}`,
+      );
+    }
     if (reason === undefined && facts.isPartial) partlyCalled.add(definition);
     if (reason === undefined && leftOut.length > 0) {
       keptCounts.set(definition, kept);
@@ -5609,8 +5713,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const previousStates = called.flatMap((definition) =>
-    PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "") && definition.node.parameters.length === 1
-      ? [{ definition, parameter: definition.node.parameters[0] }]
+    PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "") &&
+    getPassedParameters(definition.node).length === 1
+      ? [{ definition, parameter: getPassedParameters(definition.node)[0] }]
       : [],
   );
   const getImportNames = (file: ts.SourceFile) =>
@@ -5707,6 +5812,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const importedFiles = new Set(
     importedDefinitions.map((definition) => definition.node.getSourceFile()),
   );
+  for (const file of [sourceFile, ...importedFiles]) rejectContractAssignments(file);
   const assuming = listMet([
     sourceFile.text,
     ...importedDefinitions.map((definition) => definition.node.getText()),
@@ -5822,6 +5928,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     rung = facts.rung;
     const tag = getTag(definition);
     if (tag !== undefined) {
+      const rule = isIdentifier(definition.body)
+        ? getAnyFunction(getSymbol(definition.body)?.valueDeclaration)
+        : undefined;
+      rejectAssignment(rule ?? definition.body);
       translateProperty(definition, tag, facts);
       continue;
     }
@@ -5847,7 +5957,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (
       definition.method === undefined &&
       !components.has(definition) &&
-      definition.node.parameters.length === 0 &&
+      getPassedParameters(definition.node).length === 0 &&
       settledType !== undefined &&
       (isAsync || (settledType.flags & ts.TypeFlags.BooleanLike) === 0) &&
       ((settledType.flags &
@@ -5865,14 +5975,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isCallExpression(skipCasts(declaration.initializer));
     if (
       definition.method !== undefined ||
-      definition.node.parameters.length > 0 ||
+      getPassedParameters(definition.node).length > 0 ||
       returnType === undefined ||
       (returnType.flags & ts.TypeFlags.BooleanLike) === 0 ||
       isBuilt
     ) {
       if (
         variables.length > 0 &&
-        definition.node.parameters.length > 0 &&
+        getPassedParameters(definition.node).length > 0 &&
         returnType !== undefined &&
         (returnType.flags & ts.TypeFlags.BooleanLike) !== 0
       ) {
@@ -5976,6 +6086,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   if (uncompared.length > 0) {
     notes.push(
       `tla-ts checks the declared return type of these functions only with -checkTypes: ${uncompared.map(getShownName).join(", ")}`,
+    );
+  }
+  for (const name of cutTypes) {
+    notes.push(
+      `tla-ts checks values of the type ${name} only ${MOST_NESTED_LEVELS} levels deep: it accepts any value nested deeper`,
     );
   }
   const calledNodes = new Set<ts.Node>(callable.map((definition) => definition.node));

@@ -994,6 +994,7 @@ export const createContracts = (options: ContractsOptions) => {
     callOpened,
     replaceCall,
     getLoopRule,
+    hasLoopRules: () => loopSpecifications.size > 0,
     didBreak: () => isBroken,
     reset: () => {
       counts = [];

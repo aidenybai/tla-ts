@@ -808,6 +808,82 @@ export const NUMBERS = ["", "0", "1"];
 
 export const COORDINATES = ["clientX", "clientY", "pageX", "pageY", "screenX", "screenY"];
 
+const ELEMENT_TAGS = [
+  "HTMLAnchorElement a",
+  "HTMLAreaElement area",
+  "HTMLAudioElement audio",
+  "HTMLBRElement br",
+  "HTMLBaseElement base",
+  "HTMLBodyElement body",
+  "HTMLButtonElement button",
+  "HTMLCanvasElement canvas",
+  "HTMLDListElement dl",
+  "HTMLDataElement data",
+  "HTMLDataListElement datalist",
+  "HTMLDetailsElement details",
+  "HTMLDialogElement dialog",
+  "HTMLDirectoryElement dir",
+  "HTMLDivElement div",
+  "HTMLElement abbr acronym address article aside b basefont bdi bdo big center cite code dd dfn dt em figcaption figure footer header hgroup i kbd layer main mark nav nobr noembed noframes noscript plaintext rb rp rt rtc ruby s samp search section small strike strong sub summary sup tt u var wbr",
+  "HTMLEmbedElement embed",
+  "HTMLFencedFrameElement fencedframe",
+  "HTMLFieldSetElement fieldset",
+  "HTMLFontElement font",
+  "HTMLFormElement form",
+  "HTMLFrameElement frame",
+  "HTMLFrameSetElement frameset",
+  "HTMLGeolocationElement geolocation",
+  "HTMLHRElement hr",
+  "HTMLHeadElement head",
+  "HTMLHeadingElement h1 h2 h3 h4 h5 h6",
+  "HTMLHtmlElement html",
+  "HTMLIFrameElement iframe",
+  "HTMLImageElement img",
+  "HTMLInputElement input",
+  "HTMLLIElement li",
+  "HTMLLabelElement label",
+  "HTMLLegendElement legend",
+  "HTMLLinkElement link",
+  "HTMLMapElement map",
+  "HTMLMarqueeElement marquee",
+  "HTMLMenuElement menu",
+  "HTMLMetaElement meta",
+  "HTMLMeterElement meter",
+  "HTMLModElement del ins",
+  "HTMLOListElement ol",
+  "HTMLObjectElement object",
+  "HTMLOptGroupElement optgroup",
+  "HTMLOptionElement option",
+  "HTMLOutputElement output",
+  "HTMLParagraphElement p",
+  "HTMLParamElement param",
+  "HTMLPictureElement picture",
+  "HTMLPreElement listing pre xmp",
+  "HTMLProgressElement progress",
+  "HTMLQuoteElement blockquote q",
+  "HTMLScriptElement script",
+  "HTMLSelectElement select",
+  "HTMLSelectedContentElement selectedcontent",
+  "HTMLSlotElement slot",
+  "HTMLSourceElement source",
+  "HTMLSpanElement span",
+  "HTMLStyleElement style",
+  "HTMLTableCaptionElement caption",
+  "HTMLTableCellElement td th",
+  "HTMLTableColElement col colgroup",
+  "HTMLTableElement table",
+  "HTMLTableRowElement tr",
+  "HTMLTableSectionElement tbody tfoot thead",
+  "HTMLTemplateElement template",
+  "HTMLTextAreaElement textarea",
+  "HTMLTimeElement time",
+  "HTMLTitleElement title",
+  "HTMLTrackElement track",
+  "HTMLUListElement ul",
+  "HTMLVideoElement video",
+  "HTMLUnknownElement annotation-xml color-profile font-face font-face-format font-face-name font-face-src font-face-uri missing-glyph",
+];
+
 export const DOM_MODEL = `const setOwn = (object, fields) => {
   for (const key of Object.keys(fields)) {
     Reflect.defineProperty(object, key, { value: fields[key], writable: true, enumerable: true, configurable: true });
@@ -969,6 +1045,11 @@ class Element extends Node {
     if (this.tagName === "INPUT") setOwn(this, { value: "", isChecked: undefined });
     if (this.tagName === "TEXTAREA") setOwn(this, { type: "textarea", rawValue: "", isDirty: false });
     if (this.tagName === "SELECT") setOwn(this, { value: "" });
+  }
+  get [Symbol.toStringTag]() {
+    if (this.namespaceURI !== HTML) return getMissing(this, Symbol.toStringTag);
+    const names = "${ELEMENT_TAGS.join("|")}".split("|").map((names) => names.split(" ")).find((names) => names.includes(this.localName));
+    return names?.[0] ?? (this.localName.includes("-") ? "HTMLElement" : "HTMLUnknownElement");
   }
   setAttribute(name, value) {
     this.attributes.set(getAttributeName(this, name), String(value));

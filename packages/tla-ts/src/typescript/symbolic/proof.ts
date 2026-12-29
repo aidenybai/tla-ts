@@ -52,9 +52,12 @@ import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
+import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
+import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
 import { createReferences } from "./references";
+import { dropWeakEntries } from "./weak-entries";
 import {
   countShapeMembers,
   createShapes,
@@ -124,7 +127,7 @@ interface ProgramFunction {
   kind: FunctionKind;
   /** What an assumption says, as the program writes it. */
   text: string;
-  exportedName: string;
+  held: ListedExport;
   name: string;
   node: ts.Node;
   value: JsObject;
@@ -135,6 +138,8 @@ interface ProgramFunction {
   /** Whether the proof drops what the function writes. */
   isDropping: boolean;
   isMaybeBoolean: boolean;
+  /** The public member of an exported class that this runs. */
+  member?: ClassMember;
 }
 
 interface Link {
@@ -325,11 +330,14 @@ const createExplorer = (entry: ts.SourceFile) => {
   return { decide, explore, isKnownTrue, getPath };
 };
 
-type SkipReason = "temporal" | "class" | "unread" | "unsupported";
+type SkipReason = "temporal" | "unread";
 
 const SEARCHED_TAGS = [...TEMPORAL_TAGS.keys(), "always", "leadsTo", "refines"];
 
-const isClassSymbol = (symbol: ts.Symbol) => (symbol.flags & ts.SymbolFlags.Class) !== 0;
+const findClassSymbol = (checker: ts.TypeChecker, symbol: ts.Symbol) => {
+  const found = getValueSymbol(checker, symbol);
+  return found !== undefined && (found.flags & ts.SymbolFlags.Class) !== 0 ? found : undefined;
+};
 
 const listTypeValues = (checker: ts.TypeChecker, type: ts.Type): JsValue[] | undefined => {
   if (type.isUnion()) {
@@ -388,8 +396,10 @@ const readFunctions = (
   exports: ReadonlyMap<string, Binding>,
   getFresh: (name: string) => string,
   getParameterDomain: (type: ts.Type, node: ts.Node) => string,
-  skip: (name: string, reason: SkipReason) => void,
+  skipTemporal: (name: string) => void,
+  skipUnread: (held: ListedExport, label: string, error: unknown) => never,
   isSkipped: (name: string) => boolean,
+  listMembers: (symbol: ts.Symbol, value: JsObject) => ClassMember[],
 ): ProgramFunction[] => {
   const listed = listExports(entry, checker).filter((held) => {
     const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
@@ -428,15 +438,28 @@ const readFunctions = (
     const tags = getPresent(kinds.get(symbol));
     if (name === undefined || isSkipped(held.path)) return [];
     if (SEARCHED_TAGS.some((tag) => tags.has(tag))) {
-      skip(held.path, "temporal");
+      skipTemporal(held.path);
       return [];
     }
     if (hasFree && !(value instanceof JsObject)) return [];
-    if (hasFree && value instanceof JsObject && value.isConstructor && isClassSymbol(symbol)) {
-      skip(held.path, "class");
-      return [];
-    }
     const node = symbol.declarations?.[0] ?? entry;
+    const classSymbol = findClassSymbol(checker, symbol);
+    if (hasFree && value instanceof JsObject && value.isConstructor && classSymbol !== undefined) {
+      return listMembers(classSymbol, value).map((member) => ({
+        kind: "action",
+        text: "",
+        held,
+        name: getFresh(`${name}_${member.name.replace(/\W+/g, "_")}`),
+        node: member.node,
+        value,
+        parameters: [],
+        opened: member.opened,
+        isBoolean: false,
+        isDropping: false,
+        isMaybeBoolean: false,
+        member,
+      }));
+    }
     const signatures = checker.getTypeOfSymbolAtLocation(symbol, node).getCallSignatures();
     if (!(value instanceof JsObject) || value.call === undefined || signatures.length !== 1) {
       throw new TlaTypeScriptError(
@@ -450,7 +473,7 @@ const readFunctions = (
         {
           kind: free,
           text: free === "assume" ? String(JSON.parse(tags.get(free) ?? '""')) : "",
-          exportedName: held.path,
+          held,
           name,
           node,
           value,
@@ -489,7 +512,7 @@ const readFunctions = (
       {
         kind: isInvariant || isBooleanType(returnType) ? "invariant" : "action",
         text: "",
-        exportedName: held.path,
+        held,
         opened: [],
         name,
         node,
@@ -506,12 +529,17 @@ const readFunctions = (
       return readFunction(held);
     } catch (error) {
       const isGoal = FREE_KINDS.some((kind) => getPresent(kinds.get(held.symbol)).has(kind));
-      if (!isStateless || isGoal || !(error instanceof TlaTypeScriptError)) throw error;
-      skip(held.path, "unsupported");
-      return [];
+      const isClass = hasFree && findClassSymbol(checker, held.symbol) !== undefined;
+      if (isGoal || (!isStateless && !isClass)) throw error;
+      return skipUnread(held, held.path, error);
     }
   });
 };
+
+const getLabel = (programFunction: ProgramFunction) =>
+  programFunction.member === undefined
+    ? programFunction.held.path
+    : `${programFunction.held.path}.${programFunction.member.name}`;
 
 const isEveryMember = (type: ts.Type, isMember: (member: ts.Type) => boolean): boolean =>
   type.isUnion() ? type.types.every((member) => isEveryMember(member, isMember)) : isMember(type);
@@ -528,6 +556,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const checker = program.checker;
   const isLanguageFile =
     entry.text.includes(`@${LOWERED_TAG_PREFIX}`) || listMarkedExports(entry, checker).length > 0;
+  const claims = listExports(entry, checker).flatMap((held) => {
+    const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
+    const tags = declaration === undefined ? new Map<string, string>() : getTags(declaration);
+    return declaration !== undefined && [...FREE_KINDS, "invariant"].some((kind) => tags.has(kind))
+      ? [declaration]
+      : [];
+  });
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
   let names = createNames(PROOF_NAMES);
@@ -560,7 +595,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const pinned = new Set<string>();
   const undescribed = new Set<string>();
   const skipped = new Map<string, SkipReason>();
+  const ruled = new Set<string>();
   let running = "";
+  let given: JsValue[] = [];
 
   const describeRunning = (text: string) => (running === "" ? text : `${running}: ${text}`);
 
@@ -618,7 +655,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     values,
     addAssumption,
     addUndescribed: (text) => undescribed.add(describeRunning(text)),
-    getPath: explorer.getPath,
+    getPath: () => `${running} ${explorer.getPath()}`,
     requireCovered: () => requireCovered(),
     restart: () => {
       throw new Restart();
@@ -696,14 +733,65 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         .join(", ")}]`;
     };
 
+    const isConstantFixed = () =>
+      !program.sourceFiles.some((file) => !file.isDeclarationFile && isWritingObjects(file));
+
+    const listReads = () => {
+      const isFixed = isConstantFixed();
+      return readStateUse(checker, claims).states.filter(
+        (state) => !state.isAssigned && !(isFixed && state.kind === "constant"),
+      );
+    };
+
+    const skipUnread = (held: ListedExport, label: string, error: unknown): never => {
+      const cause = error instanceof Overflow ? error.error : error;
+      if (!(cause instanceof TlaTypeScriptError)) throw error;
+      const reads = listReads();
+      const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
+      const classSymbol = findClassSymbol(checker, held.symbol);
+      if (
+        reads.length > 0 &&
+        (declaration === undefined ||
+          (classSymbol !== undefined && isHoldingFunction(checker, classSymbol)) ||
+          isMaybeWriting(reads, readStateUse(checker, [declaration]), isConstantFixed()))
+      ) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
+        );
+      }
+      skipped.set(held.path, "unread");
+      throw new Restart();
+    };
+
     const functions = readFunctions(
       entry,
       checker,
       loaded,
       names.getFresh,
       getParameterDomain,
-      (name, reason) => skipped.set(name, reason),
+      (name) => skipped.set(name, "temporal"),
+      skipUnread,
       (name) => skipped.get(name) === "unread",
+      (symbol, value) => {
+        const members = listClassMembers({
+          checker,
+          heap,
+          symbol,
+          value,
+          listOpened: (signature, node) => listOpened(checker, signature, node),
+        });
+        const reads = listReads();
+        if (
+          reads.length > 0 &&
+          members.some((member) => member.isOnInstance) &&
+          isMaybeShared(reads, readStateUse(checker, symbol.declarations ?? []))
+        ) {
+          throw heap.refuse(
+            `the class ${symbol.name}, whose instances may share an object with a module`,
+          );
+        }
+        return members;
+      },
     );
     const places: Place[] = [];
 
@@ -973,46 +1061,65 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
-    const callFree = (programFunction: ProgramFunction) => {
-      heap.replaceCall = contracts.replaceCall;
-      interpreter.loopRules.find = contracts.getLoopRule;
+    const runNamed = (programFunction: ProgramFunction, call: () => JsValue) => {
       running = programFunction.name;
       contracts.reset();
       try {
-        return heap.call(
-          programFunction.value,
-          undefined,
-          programFunction.opened.map((parameter) =>
-            heap.resolve(values.open(parameter.type, parameter.name)),
-          ),
-        );
+        return call();
       } finally {
         running = "";
+      }
+    };
+
+    const runByLoopRules = (programFunction: ProgramFunction, call: () => JsValue) => {
+      heap.replaceCall = contracts.replaceCall;
+      interpreter.loopRules.find = contracts.getLoopRule;
+      try {
+        return runNamed(programFunction, call);
+      } finally {
         heap.replaceCall = undefined;
         interpreter.loopRules.find = undefined;
       }
     };
 
-    const callFunction = (programFunction: ProgramFunction) =>
-      programFunction.isDropping || isFree(programFunction.kind)
-        ? callFree(programFunction)
-        : callAction(programFunction);
+    const openArguments = (parameters: ProgramFunction["opened"]) => {
+      given = parameters.map((parameter) =>
+        heap.resolve(values.open(parameter.type, parameter.name)),
+      );
+      return given;
+    };
 
-    const callAction = (programFunction: ProgramFunction) =>
-      heap.call(
-        programFunction.value,
-        undefined,
-        programFunction.parameters.map((parameter, index) =>
-          heap.resolve(
-            openParameter(
-              parameter.type,
-              parameter.name,
-              { owner: programFunction.value, path: `argument ${index}` },
-              programFunction.node,
-            ),
+    const callExport = (programFunction: ProgramFunction) => {
+      const member = programFunction.member;
+      return member === undefined
+        ? callAction(programFunction)
+        : member.run(openArguments(member.opened));
+    };
+
+    const callFunction = (programFunction: ProgramFunction) => {
+      if (programFunction.isDropping || isFree(programFunction.kind)) {
+        return runByLoopRules(programFunction, () =>
+          heap.call(programFunction.value, undefined, openArguments(programFunction.opened)),
+        );
+      }
+      const call = () => callExport(programFunction);
+      if (ruled.has(getLabel(programFunction))) return runByLoopRules(programFunction, call);
+      return programFunction.member === undefined ? call() : runNamed(programFunction, call);
+    };
+
+    const callAction = (programFunction: ProgramFunction) => {
+      given = programFunction.parameters.map((parameter, index) =>
+        heap.resolve(
+          openParameter(
+            parameter.type,
+            parameter.name,
+            { owner: programFunction.value, path: `argument ${index}` },
+            programFunction.node,
           ),
         ),
       );
+      return heap.call(programFunction.value, undefined, given);
+    };
 
     const noteLoaded = (programFunction: ProgramFunction) => {
       const changed = heap.getChanges();
@@ -1054,12 +1161,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
               heap.test(getTruth(result));
             return { result: holds, changes: getChanges(opened, false) };
           }
+          dropWeakEntries(heap, heap.getChanges(), [result, ...given]);
           return { result, changes: getChanges(opened, true) };
         } catch (error) {
           if (error instanceof Thrown) {
-            return isLanguageFile && opened !== undefined && programFunction.kind === "action"
-              ? { result: undefined, changes: getChanges(opened, true) }
-              : undefined;
+            if (!isLanguageFile || opened === undefined || programFunction.kind !== "action") {
+              return undefined;
+            }
+            dropWeakEntries(heap, heap.getChanges(), [error.value, ...given]);
+            return { result: undefined, changes: getChanges(opened, true) };
           }
           if (error instanceof Refuted) return { result: false, changes: [] };
           if (error instanceof Vacuous) {
@@ -1107,6 +1217,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             callFunction(programFunction);
             if (!isLinkHeld(link)) isKept = false;
           } catch (error) {
+            if (error instanceof Vacuous || error instanceof Refuted) return undefined;
             if (!(error instanceof Thrown)) throw error;
             isKept = false;
           } finally {
@@ -1190,9 +1301,19 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         const isUnsupported =
           error instanceof TlaTypeScriptError ||
           (error instanceof Overflow && (joined !== undefined || listed.size === 0));
-        if (!isLenient || isFree(programFunction.kind) || !isUnsupported) throw error;
-        skipped.set(programFunction.exportedName, "unread");
-        throw new Restart();
+        const label = getLabel(programFunction);
+        if (!isUnsupported || isFree(programFunction.kind)) throw error;
+        if (
+          contracts.hasLoopRules() &&
+          programFunction.kind === "action" &&
+          !programFunction.isDropping &&
+          !ruled.has(label)
+        ) {
+          ruled.add(label);
+          throw new Restart();
+        }
+        if (programFunction.member === undefined && !isLenient) throw error;
+        return skipUnread(programFunction.held, label, error);
       }
     };
 

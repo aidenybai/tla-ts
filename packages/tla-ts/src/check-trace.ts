@@ -499,7 +499,10 @@ export const createTraceBuilder = (context: TraceContext) => {
       const state = steps[position].state;
       const record = aliased ?? toRecord(state);
       printedRecords[position] = record;
-      const isDiffed = options.isDiffTrace && position > 0 && (isLasso || position < last);
+      const isDiffed =
+        options.isDiffTrace &&
+        position > 0 &&
+        (isLasso || position < last || traceOptions.incomplete !== undefined);
       let text: string | undefined;
       const formatted = captureAtState(state, position + 1, () => {
         try {
