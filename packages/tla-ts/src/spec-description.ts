@@ -75,6 +75,7 @@ import { LITERAL_KINDS } from "./tlc/replay";
 import { createTlcRecord } from "./tlc/tlcext-operators";
 import { resolveSynonym, TLC_RECORD_STRINGS, TLC_RUNTIME_STRINGS } from "./tlc/jar-data";
 import { getSanyStandardModuleText } from "./sany/standard-loader";
+import { createLiteralValue, formatLiteral, type LiteralValue } from "./literals";
 import { parseModule } from "./parser";
 import { getStandardModule } from "./standard-definitions";
 import type { TlcVersion } from "./tlc/version";
@@ -85,6 +86,7 @@ export interface SpecAction {
   head?: SourceRange;
   body?: SourceRange;
   parameters: [string, Value][];
+  literals?: readonly LiteralValue[];
   context: [string, Value][];
   expression: Expression;
   scope: Scope | undefined;
@@ -137,10 +139,14 @@ export const toActionValue = (action: SpecAction, coverage?: Value) => {
     ["location", toLocationValue(action.location)],
   ];
   if (coverage !== undefined) fields.push(["coverage", coverage]);
-  if (action.parameters.length > 0) {
+  const parameters: [string, Value][] =
+    action.literals === undefined
+      ? action.parameters
+      : [["arguments", createTuple(action.literals.map(createLiteralValue))]];
+  if (parameters.length > 0) {
     fields.push(
-      ["context", createTlcRecord(action.parameters)],
-      ["parameters", createTuple(action.parameters.map((parameter) => parameter[0]))],
+      ["context", createTlcRecord(parameters)],
+      ["parameters", createTuple(parameters.map((parameter) => parameter[0]))],
     );
   }
   return createTlcRecord(fields);
@@ -399,7 +405,7 @@ const getInstanceActions = (
   }
   if (!called) return [{ ...instanceAction, parameters: [], context, expression, scope }];
   if (!hasConstantArguments(args, scope, environment)) return callAction();
-  return tryCollect(() => {
+  return tryCollect<SpecAction[]>(() => {
     const boundScope = bindSplitArguments(called, args, scope, environment);
     const parameters = getParameters(called, boundScope).map((parameter): [string, Value] => [
       parameter[0].replace(/#\d+$/, ""),
@@ -448,15 +454,20 @@ const getActions = (
       closure,
     );
   };
-  const createSplitAction = (): SpecAction => ({
-    name: closure?.name ?? UNNAMED_ACTION,
-    location: expression.location,
-    ...getDefinitionRanges(definition),
-    parameters: getParameters(closure, scope),
-    context,
-    expression,
-    scope,
-  });
+  const createSplitAction = (): SpecAction => {
+    const name = closure?.name ?? UNNAMED_ACTION;
+    const parameters = getParameters(closure, scope);
+    return {
+      name,
+      location: expression.location,
+      ...getDefinitionRanges(definition),
+      parameters,
+      literals: environment.runtime.literalCalls?.get(name)?.[Number(parameters[0][1]) - 1],
+      context,
+      expression,
+      scope,
+    };
+  };
   if (LITERAL_KINDS.has(expression.kind)) throw createRelationError(expression);
   const predicate = getActionPredicate(expression);
   if (predicate !== expression) {
@@ -1210,10 +1221,12 @@ export const getSubscriptVariables = (
   return collect(subscript, scope) ? variables : undefined;
 };
 
-const formatParameters = (action: SpecAction) =>
-  action.parameters.length === 0
-    ? ""
-    : `(${action.parameters.map((parameter) => formatValue(parameter[1])).join(",")})`;
+const formatParameters = (action: SpecAction) => {
+  const texts =
+    action.literals?.map(formatLiteral) ??
+    action.parameters.map((parameter) => formatValue(parameter[1]));
+  return texts.length === 0 ? "" : `(${texts.join(",")})`;
+};
 
 interface ActionLabel {
   version?: TlcVersion;

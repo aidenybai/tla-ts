@@ -10,6 +10,7 @@ import { TlaCorruptTraceError, TlaEvaluationError, TlaUnsupportedError } from ".
 import type { Builtin } from "../evaluate";
 import { getFlag, getPath, readBytes, type FileSystem } from "../json";
 import { prettyPrint } from "../pretty-print";
+import { isError } from "../realm-checks";
 import {
   convertAndCacheSet,
   createFunction,
@@ -327,7 +328,7 @@ const readGzipHeader = (
 };
 
 const isZlibError = (error: unknown, code: string): error is Error =>
-  error instanceof Error && "code" in error && error.code === code;
+  isError(error) && "code" in error && error.code === code;
 
 const inflatePrefix = (bytes: Uint8Array, start: number, end: number) =>
   process.getBuiltinModule("node:zlib").inflateRawSync(bytes.subarray(start, end), {

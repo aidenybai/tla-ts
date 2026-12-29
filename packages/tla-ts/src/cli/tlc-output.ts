@@ -22,6 +22,7 @@ import type {
   Violation,
 } from "../check";
 import type { DepthFirstOutput } from "../dfid";
+import { formatObserved } from "../observed-values";
 import { getTraceFailure } from "../check-failure";
 import { getTracePrintFailure, isTraceStateFailure, TlaEvaluationError } from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
@@ -33,6 +34,7 @@ import {
   getOutDegreeSummary,
 } from "../tlc/summary";
 import type { TlcVersion } from "../tlc/version";
+import type { TraceMismatch } from "../trace-validation";
 import {
   createMessagePrinter,
   formatTlcDate,
@@ -110,9 +112,26 @@ const COUNTER_EXAMPLE = {
 
 const TRACE_MODES = {
   "error-trace": { heading: BEHAVIOR, isLastDiffed: false },
+  "first-step": { heading: BEHAVIOR, isLastDiffed: true },
   "counter-example": { heading: COUNTER_EXAMPLE, isLastDiffed: true },
   "final-lasso": { heading: COUNTER_EXAMPLE, isLastDiffed: true },
 };
+
+const STEP_CHECK_CODES: number[] = [
+  MESSAGE_CODE.invariantViolatedBehavior,
+  MESSAGE_CODE.invariantEvaluationFailed,
+  MESSAGE_CODE.actionPropertyViolatedBehavior,
+  MESSAGE_CODE.actionPropertyEvaluationFailed,
+];
+
+// Deviation from TLC: 1.7.4 also diffs an incomplete successor of an initial state, which drops it from the trace.
+const getErrorTraceMode = (printer: MessagePrinter, trace: TraceStep[], code: number | undefined) =>
+  printer.version === "1.7.4" &&
+  trace.length === 2 &&
+  code !== undefined &&
+  STEP_CHECK_CODES.includes(code)
+    ? "first-step"
+    : "error-trace";
 
 const printTraceState = (printer: MessagePrinter, level: number, step: TraceStep, text: string) =>
   printer.print(
@@ -128,7 +147,7 @@ const printTrace = (
   isFailed: boolean,
 ) => {
   const heading = TRACE_MODES[mode].heading;
-  const isRebuiltAfterHeading = mode !== "error-trace" && printer.version === "1.7.4";
+  const isRebuiltAfterHeading = heading === COUNTER_EXAMPLE && printer.version === "1.7.4";
   if (trace.length > 0 || isFailed) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
   try {
     for (let index = 0; index < trace.length; index++) {
@@ -139,7 +158,7 @@ const printTrace = (
       const isDiffed =
         printer.isDiffTrace &&
         index > 0 &&
-        (TRACE_MODES[mode].isLastDiffed || index < trace.length - 1);
+        (TRACE_MODES[mode].isLastDiffed || isFailed || index < trace.length - 1);
       printTraceState(
         printer,
         index + 1,
@@ -402,6 +421,11 @@ export const printCheckProgress = (
         "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
       );
       return;
+    case "states-kept":
+      process.stderr.write(
+        `Warning: ${progress.name} keeps every state, so a check that stores a time may not end.\n`,
+      );
+      return;
     case "warning":
       print(progress.code, MESSAGE_LEVEL.warning, progress.text);
       return;
@@ -498,6 +522,7 @@ const printViolation = (
     },
     // TLC returns TLC_ASSUMPTION_FALSE for a FALSE _PERIODIC without printing its message.
     "periodic-violation": undefined,
+    "trace-mismatch": undefined,
   }[status];
   const isProperty = status === "property-violation";
   const isLasso = loopStart !== undefined && !isProperty;
@@ -517,7 +542,11 @@ const printViolation = (
     printTrace(
       printer,
       violation.trace,
-      isLasso ? lassoMode : isProperty ? "counter-example" : "error-trace",
+      isLasso
+        ? lassoMode
+        : isProperty
+          ? "counter-example"
+          : getErrorTraceMode(printer, violation.trace, headline?.code),
       violation.traceFailure !== undefined,
     );
   }
@@ -629,7 +658,12 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
     initialState ? `${message}\n${initialState}` : message,
   );
   printTraceOutput(printer, failure.trace[0]?.output);
-  printTrace(printer, failure.trace, "error-trace", failure.traceFailure !== undefined);
+  printTrace(
+    printer,
+    failure.trace,
+    getErrorTraceMode(printer, failure.trace, failure.code),
+    failure.traceFailure !== undefined,
+  );
   printTraceFailure(printer, failure.traceFailure);
   printTraceOutput(printer, failure.traceOutput);
   printPostcondition(printer, failure.postcondition);
@@ -650,11 +684,26 @@ const printEndlessCounter = (printer: MessagePrinter, counter: EndlessCounter) =
   );
 };
 
+const printMismatch = (printer: MessagePrinter, mismatch: TraceMismatch) => {
+  const action = mismatch.action === undefined ? "" : ` (${mismatch.action})`;
+  const values = Object.entries(mismatch.state).map(
+    (entry) => `${entry[0]} = ${formatObserved(entry[1])}`,
+  );
+  printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, mismatch.message);
+  printer.print(
+    MESSAGE_CODE.general,
+    MESSAGE_LEVEL.none,
+    `Step ${mismatch.step} of the trace${action}:\n${values.length === 0 ? "no variables" : values.join("\n")}\n`,
+  );
+  printTrace(printer, mismatch.trace, "error-trace", false);
+};
+
 export const printResult = (
   result: CheckResult,
   printer: MessagePrinter,
   timing: Timing,
   endlessCounter?: EndlessCounter,
+  traceLength?: number,
 ) => {
   const print = printer.print;
   if (endlessCounter !== undefined && result.status === "success")
@@ -672,6 +721,14 @@ export const printResult = (
     const additionalViolation = result.additionalViolation;
     if (additionalViolation) printViolation("property-violation", additionalViolation, printer);
     if (result.liveCallStack) printNestedExpressions(printer, result.liveCallStack);
+  } else if (result.mismatch) {
+    printMismatch(printer, result.mismatch);
+  } else if (traceLength !== undefined) {
+    print(
+      MESSAGE_CODE.success,
+      MESSAGE_LEVEL.none,
+      `The spec allows the trace: a behavior of the spec matches ${traceLength === 1 ? "its 1 step" : `all of its ${traceLength} steps`}.`,
+    );
   } else if (result.status === "success") {
     printLivenessEnd(printer, timing);
     printSuccess(
@@ -697,6 +754,7 @@ export const printResult = (
     MESSAGE_LEVEL.none,
     `${result.generatedStates} states generated, ${result.distinctStates} distinct states found, ${result.queuedStates} states left on queue.`,
   );
+  if (traceLength !== undefined) return;
   const is174 = printer.version === "1.7.4";
   const outDegrees = is174 ? (result.outDegrees ?? result.violationOutDegrees) : result.outDegrees;
   if (!is174 || outDegrees) {
@@ -737,6 +795,14 @@ export const printStartupBanner = (printer: MessagePrinter, args: SeededArgument
       MESSAGE_CODE.depthFirstModelChecking,
       MESSAGE_LEVEL.none,
       `Running depth-first search Model-Checking with fp ${args.fingerprintIndex} and seed ${args.seed} with ${workers}).`,
+    );
+    return;
+  }
+  if (args.tracePath !== undefined) {
+    printer.print(
+      MESSAGE_CODE.modelChecking,
+      MESSAGE_LEVEL.none,
+      `Checking the trace in ${args.tracePath}.`,
     );
     return;
   }

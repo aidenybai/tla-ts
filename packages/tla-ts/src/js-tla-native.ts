@@ -1,12 +1,19 @@
 import type { Expression } from "./ast";
-import { TlaEvalSourceError, TlaEvaluationError, TlaInvariantError } from "./errors";
+import {
+  TlaEvalSourceError,
+  TlaEvaluationError,
+  TlaHeapBudgetError,
+  TlaInvariantError,
+} from "./errors";
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
+import { MODULE_LOAD, reportLeftTask, type LeftTask } from "./runtime";
 import {
   createStepEngineOperators,
-  createStepEngineRunModuleNode,
+  createStepEngineRuntimeOperators,
   IS_STEP_ENGINE_ON,
 } from "./step-engine";
 import { callOperatorCode, resolveStoredDispatchOperator } from "./step-engine/program";
@@ -589,6 +596,25 @@ const createJsTlaProgramOperators = (
   };
   return [
     ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
+    {
+      kind: "Builtin",
+      name: "RunProgram",
+      arity: 1,
+      evaluate: (args, context) => {
+        const runtime = context?.environment.runtime;
+        try {
+          const result = callReplaced("RunProgram", args, context);
+          if (runtime !== undefined) reportLeftTask(runtime, MODULE_LOAD, undefined);
+          return result;
+        } finally {
+          if (runtime !== undefined) runtime.leftTask = undefined;
+        }
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: true,
+    },
+    createTaskRun("OrderRunFrom", 2, callReplaced),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;
@@ -913,7 +939,12 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }
     return shapes.array(["larray", createTuple(elements)]);
   };
-  const defineStop = (name: string, isAll: boolean) =>
+  const defineStop = (
+    name: string,
+    isStopTruthy: boolean,
+    missing: Value,
+    getFound: (elements: Value[], index: number) => Value,
+  ) =>
     define(name, 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
@@ -929,9 +960,9 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         if (getType(result) === "bail") return nc.bailVal;
         const truth = getTruthy(result);
         if (truth === undefined) return undefined;
-        if (truth !== isAll) return truth ? nc.trueVal : nc.falseVal;
+        if (truth === isStopTruthy) return getFound(elements, index);
       }
-      return isAll ? nc.trueVal : nc.falseVal;
+      return missing;
     });
   return [
     defineValues("IsLComposite", 1, (args) => {
@@ -1209,8 +1240,12 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         ? undefined
         : createTuple(fastResults(elements, args[1]));
     }),
-    defineStop("LEvery", true),
-    defineStop("LSome", false),
+    defineStop("LEvery", false, nc.trueVal, () => nc.falseVal),
+    defineStop("LSome", true, nc.falseVal, () => nc.trueVal),
+    defineStop("LFind", true, nc.undefinedVal, (elements, index) => elements[index]),
+    defineStop("LFindIndex", true, createInt(shapes, -1), (_elements, index) =>
+      createInt(shapes, index),
+    ),
     define("LMap", 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
@@ -2045,6 +2080,17 @@ const assignKeys = (
 const createOk = (shapes: Shapes, state: Value, value: Value, empty: Value) =>
   shapes.ok([state, shapes.completion(["normal", value, empty])]);
 
+const MATH = createField("Math");
+const KEPT_RANDOMS = createField("keptRandoms");
+
+const hasNoStepDraw = (state: Value | undefined) => {
+  const math = getField(getField(state, FIELDS.realm), MATH);
+  if (math === undefined) return false;
+  const object = getHeapEntry(getField(getField(state, FIELDS.objs), FIELDS.pages), math);
+  const slots = getField(object, FIELDS.slots);
+  return slots !== undefined && getField(slots, KEPT_RANDOMS) === undefined;
+};
+
 const getEnvironment = (state: Value, index: Value) =>
   getHeapEntry(getField(getField(state, FIELDS.envs), FIELDS.pages), index);
 
@@ -2774,7 +2820,46 @@ const getExportedNamesNative = (
   return names;
 };
 
-const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
+const LEFT_TASKS = new Map<Value | undefined, LeftTask>([
+  ["timer", "timer"],
+  ["delayTimer", "timer"],
+  ["immediate", "immediate"],
+  ["message", "message"],
+  ["work", "work"],
+  ["waiters", "waiters"],
+]);
+
+const createTaskRun = (name: string, arity: number, callReplaced: CallReplaced): Builtin => ({
+  kind: "Builtin",
+  name,
+  arity,
+  evaluate: (args, context) => {
+    const runtime = context?.environment.runtime;
+    for (const task of getTuple(getField(args[0], FIELDS.tasks)) ?? []) {
+      if (runtime !== undefined) runtime.leftTask ??= LEFT_TASKS.get(getField(task, FIELDS.kind));
+    }
+    return callReplaced(name, args, context);
+  },
+  evaluateUnary: undefined,
+  evaluateBinary: undefined,
+  isReplacedBodyAnalyzed: true,
+});
+
+const createBudgetOperators = (callReplaced: CallReplaced, maxHeapObjects: number): Builtin[] => {
+  const define = createDefine(callReplaced);
+  const checkBudget = (args: Value[]) => {
+    const objects = Number(getField(getField(args[0], FIELDS.objs), FIELDS.size));
+    const environments = Number(getField(getField(args[0], FIELDS.envs), FIELDS.size));
+    if (objects + environments >= maxHeapObjects) throw new TlaHeapBudgetError(maxHeapObjects);
+    return undefined;
+  };
+  return [define("Alloc", 2, checkBudget), define("AllocEnv", 2, checkBudget)];
+};
+
+const createEsRuntimeOperators = (
+  callReplaced: CallReplaced,
+  maxHeapObjects: number | undefined,
+): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
   const heapGet: KeptEvaluation = {
@@ -2784,6 +2869,7 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
       callReplaced("HeapGet", [heap, index], context),
   };
   return [
+    ...(maxHeapObjects === undefined ? [] : createBudgetOperators(callReplaced, maxHeapObjects)),
     ...createEvalStubs(define, "", "a compiled spec"),
     {
       kind: "Builtin",
@@ -2820,6 +2906,27 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     define("OrdinaryGetOwnProperty", 2, (args, context) =>
       getOwnDescriptor(getValue(args[0]), getValue(args[1]), getConstant(context, "Absent")),
     ),
+    createTaskRun("RunTasks", 1, callReplaced),
+    {
+      kind: "Builtin",
+      name: "MetCall",
+      arity: 2,
+      evaluate: (args, context) => {
+        const runtime = context?.environment.runtime;
+        const name = getUnitsText(getField(getValue(args[1]), FIELDS.value));
+        if (runtime !== undefined && name !== undefined) {
+          runtime.reportedEvents.add(`law ${name}`);
+          if (!runtime.metLaws.has(name)) {
+            runtime.metLaws.add(name);
+            runtime.onLawMet?.(name);
+          }
+        }
+        return callReplaced("MetCall", args, context);
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: true,
+    },
     define("UnhandledRejection", 1, (args, context) => {
       const state = getValue(args[0]);
       const objects = getField(state, FIELDS.objs);
@@ -2897,7 +3004,7 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
     createNamespaceGet(callReplaced, shapes),
     createIdentifierValue(callReplaced, shapes),
-    ...(IS_STEP_ENGINE_ON ? [createStepEngineRunModuleNode(callReplaced)] : []),
+    ...(IS_STEP_ENGINE_ON ? createStepEngineRuntimeOperators(callReplaced) : []),
     define("SortDistinctUnits", 1, (args) => {
       const list = getTuple(getValue(args[0]));
       if (list === undefined) return undefined;
@@ -3230,20 +3337,30 @@ export interface Natives {
     name: string,
     callReplaced: CallReplaced,
     definitionNames: readonly string[],
+    maxHeapObjects: number | undefined,
     learner?: HostLearner,
   ) => Builtin[] | undefined;
   createNativeCompiler: typeof createNativeCompiler;
 }
 
 export const natives: Natives = {
-  getOverrides: (name, callReplaced, definitionNames, learner) => {
-    if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
+  getOverrides: (name, callReplaced, definitionNames, maxHeapObjects, learner) => {
+    if (name === "ESCanonical") {
+      return [
+        ...JS_TLA_CANONICAL_OPERATORS,
+        ...JS_TLA_REFINED_OPERATORS,
+        createDefine(callReplaced)("RandomStepEnd", 2, (args) => {
+          const state = getValue(args[0]);
+          return hasNoStepDraw(state) ? state : undefined;
+        }),
+      ];
+    }
     if (name === "ESNative") {
       return [...createPlainOperators(callReplaced), ...createJsTlaNativeOperators(callReplaced)];
     }
     if (name === "ESBigNat") return createEsBigNatOperators(callReplaced);
     if (name === "ESNumber") return createEsNumberOperators(callReplaced);
-    if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced);
+    if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced, maxHeapObjects);
     if (name === "ProgramCode") {
       return createJsTlaProgramOperators(callReplaced, definitionNames, learner);
     }

@@ -1,3 +1,10 @@
+export const THROW_NODE_ERROR = `const throwNodeError = (constructor, code, message) => {
+  const error = ReflectConstruct(constructor, [message]);
+  ObjectDefineProperty(error, "code", { __proto__: null, value: code, writable: true, configurable: true, enumerable: true });
+  throw error;
+};
+`;
+
 export const BUFFER_BINDING_PRIMORDIALS = [
   "ArrayBufferIsView",
   "ArrayPrototypePush",
@@ -45,12 +52,7 @@ const HEX = "0123456789abcdef";
 const CHUNK = 8192;
 
 // THROW_ERR_* from src/node_errors.h: the error, with code as an own data property.
-const throwNodeError = (constructor, code, message) => {
-  const error = ReflectConstruct(constructor, [message]);
-  ObjectDefineProperty(error, "code", { __proto__: null, value: code, writable: true, configurable: true, enumerable: true });
-  throw error;
-};
-const throwOutOfBounds = () => throwNodeError(RangeError, "ERR_OUT_OF_RANGE", "Index out of range");
+${THROW_NODE_ERROR}const throwOutOfBounds = () => throwNodeError(RangeError, "ERR_OUT_OF_RANGE", "Index out of range");
 const throwNotString = () => throwNodeError(TypeError, "ERR_INVALID_ARG_TYPE", "argument must be a string");
 const throwNotBuffer = () => throwNodeError(TypeError, "ERR_INVALID_ARG_TYPE", "argument must be a buffer");
 
@@ -74,7 +76,7 @@ const parseArrayIndex = (value, defaultValue) => {
 };
 const toIntegerValue = (value) => {
   const number = +value;
-  return NumberIsNaN(number) ? 0 : MathTrunc(number);
+  return NumberIsNaN(number) ? 0 : MathTrunc(number) + 0;
 };
 
 const fromCodeUnits = (units, count) => {
@@ -211,13 +213,16 @@ const writeString = (bytes, start, count, string, encoding) => {
 
 const unbase64 = (unit) => (unit > 0xff ? -1 : unit < UNBASE64.length ? UNBASE64[unit] : -1);
 
+// Before 26.15, Node reads base64 and hex by the low byte of each UTF-16 unit.
+const getTextUnit = NODE_MINOR < 15 ? (string, index) => StringPrototypeCharCodeAt(string, index) & 0xff : StringPrototypeCharCodeAt;
+
 // nbytes::Base64Decode, through Base64DecodeGroupSlow one group at a time.
 const decodeBase64 = (bytes, start, count, string) => {
   const length = string.length;
   let size = length;
-  if (size >= 2 && StringPrototypeCharCodeAt(string, size - 1) === 61) {
+  if (size >= 2 && getTextUnit(string, size - 1) === 61) {
     size--;
-    if (StringPrototypeCharCodeAt(string, size - 1) === 61) size--;
+    if (getTextUnit(string, size - 1) === 61) size--;
   }
   const decodedSize = length < 2 ? 0 : size > 1 ? MathFloor(size / 4) * 3 + MathFloor(((size % 4) + 1) / 2) : 0;
   const available = MathMin(count, decodedSize);
@@ -225,7 +230,7 @@ const decodeBase64 = (bytes, start, count, string) => {
   let written = 0;
   const readDigit = () => {
     for (;;) {
-      const unit = StringPrototypeCharCodeAt(string, index);
+      const unit = getTextUnit(string, index);
       const digit = unbase64(unit);
       index += 1;
       if (digit >= 0) return digit;
@@ -253,10 +258,10 @@ const decodeBase64 = (bytes, start, count, string) => {
   const maxWritten = MathFloor(available / 3) * 3;
   let maxIndex = MathFloor(length / 4) * 4;
   while (index < maxIndex && written < maxWritten) {
-    const a = unbase64(StringPrototypeCharCodeAt(string, index));
-    const b = unbase64(StringPrototypeCharCodeAt(string, index + 1));
-    const c = unbase64(StringPrototypeCharCodeAt(string, index + 2));
-    const d = unbase64(StringPrototypeCharCodeAt(string, index + 3));
+    const a = unbase64(getTextUnit(string, index));
+    const b = unbase64(getTextUnit(string, index + 1));
+    const c = unbase64(getTextUnit(string, index + 2));
+    const d = unbase64(getTextUnit(string, index + 3));
     if (a < 0 || b < 0 || c < 0 || d < 0) {
       if (!decodeGroup()) return written;
       maxIndex = index + MathFloor((length - index) / 4) * 4;
@@ -279,8 +284,8 @@ const decodeHex = (bytes, start, count, string) => {
   const length = string.length;
   let index = 0;
   for (; index < count && index * 2 + 1 < length; index++) {
-    const high = unhex(StringPrototypeCharCodeAt(string, index * 2));
-    const low = unhex(StringPrototypeCharCodeAt(string, index * 2 + 1));
+    const high = unhex(getTextUnit(string, index * 2));
+    const low = unhex(getTextUnit(string, index * 2 + 1));
     if (high < 0 || low < 0) return index;
     bytes[start + index] = high * 16 + low;
   }
@@ -385,11 +390,18 @@ const getIndexOfOffset = (length, offset, needleLength, isForward) =>
     ? offset + length >= 0 ? length + offset : isForward || needleLength === 0 ? 0 : -1
     : offset + needleLength <= length ? offset : needleLength === 0 ? length : isForward ? -1 : length - 1;
 
+// C++ casts the end to int64_t, which gives another number on x64 than on Arm from 2 ** 63.
+const getSearchEnd = (end, length) => {
+  if (end === undefined) unmodeled("Buffer search");
+  if (end >= 2 ** 63) unmodeled("Buffer search up to 2 ** 63 or more");
+  return MathMin(MathMax(toIntegerValue(end), 0), length);
+};
+
 // GetIndexOfSearchRange: the start and end of the search, or the answer without one.
 const getSearchRange = (haystackLength, needleLength, offset, end, isForward, encoding, isUcs2Aligned) => {
-  let searchEnd = MathMin(MathMax(end, 0), haystackLength);
+  let searchEnd = getSearchEnd(end, haystackLength);
   if (encoding === encodings.utf16le) searchEnd -= searchEnd % 2;
-  const start = getIndexOfOffset(haystackLength, offset, needleLength, isForward);
+  const start = getIndexOfOffset(haystackLength, toIntegerValue(offset), needleLength, isForward);
   if (needleLength === 0) return { answer: MathMin(start, searchEnd) };
   if (haystackLength === 0 || start <= -1) return { answer: -1 };
   let first = start;
@@ -451,7 +463,7 @@ function indexOfString(view, needle, offset, encoding, isForward, end) {
   const haystack = getViewBytes(view);
   const haystackLength = encoding === encodings.utf16le ? getLength(haystack) - (getLength(haystack) % 2) : getLength(haystack);
   const needleLength = getNeedleSize(needle, encoding);
-  const range = getSearchRange(haystackLength, needleLength, offset, end, isForward, encoding, true);
+  const range = getSearchRange(haystackLength, needleLength, offset, end, isForward, encoding, NODE_MINOR >= 11);
   if (range.answer !== undefined) return range.answer;
   if (encoding === encodings.utf16le) {
     if (range.end < 2 || needle.length < 1) return -1;
@@ -474,9 +486,9 @@ function indexOfBuffer(view, needleView, offset, encoding, isForward, end) {
 function indexOfNumber(view, needle, offset, isForward, end) {
   const bytes = getViewBytes(view);
   const length = getLength(bytes);
-  const start = getIndexOfOffset(length, offset, 1, isForward);
+  const searchEnd = getSearchEnd(end, length);
+  const start = getIndexOfOffset(length, toIntegerValue(offset), 1, isForward);
   if (start <= -1 || length === 0) return -1;
-  const searchEnd = MathMin(MathMax(end, 0), length);
   const value = needle & 0xff;
   if (isForward) {
     if (start >= searchEnd) return -1;

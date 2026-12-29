@@ -66,9 +66,26 @@ interface ParsedProject {
   fileNames: ReadonlySet<string>;
 }
 
+export type LearnedLibrary =
+  | "util"
+  | "assert"
+  | "assertErrors"
+  | "comparisons"
+  | "stream"
+  | "timers"
+  | "http"
+  | "url"
+  | "urlParse"
+  | "encoding"
+  | "crypto"
+  | "zlib"
+  | "brotliDecoder"
+  | "brotliEncoder";
+
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
+  readLibraries?: ReadonlyMap<LearnedLibrary, string>;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
   directoryExists: (path: string) => boolean;

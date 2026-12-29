@@ -1,5 +1,7 @@
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { desugar } from "../../src/contracts/desugar";
+import { createLanguageSystem } from "../../src/contracts/language-system";
 import { TlaTypeScriptError } from "../../src/errors";
 import { check } from "../../src/parallel";
 import { compileModelToJsTla } from "../../src/typescript/spec/model";
@@ -22,8 +24,11 @@ const runModel = async (
   fileName = "model.tla.ts",
   options: RunOptions = {},
 ) => {
-  const system = createMemorySystem(files, { fileName, source });
-  const compiled = compileModelToJsTla(source, fileName, runtime, { ...options, system });
+  const system = createLanguageSystem(createMemorySystem(files, { fileName, source }), "check");
+  const compiled = compileModelToJsTla(desugar(source, fileName, "check"), fileName, runtime, {
+    ...options,
+    system,
+  });
   if (compiled.isScript) throw new Error("Expected a stateful model, got a script");
   const result = await check({
     ...compiled,
@@ -33,7 +38,7 @@ const runModel = async (
   return { compiled, result };
 };
 
-describe("@view state-space abstraction", () => {
+describe("TLA.view state-space abstraction", () => {
   it("collapses irrelevant fields from imported production code into fewer distinct states", async () => {
     const repoCode = `
 export class Repo {
@@ -75,12 +80,12 @@ export const ping = () => {
 export const bounded = () => repo.commits.length <= 2;
 `;
     const withViewModel = `
+import { TLA } from "tla";
 ${baseModel}
-/** @view */
-export const view = () => ({
+export const view = TLA.view(() => ({
   count: repo.commits.length,
   authors: new Set(repo.commits.map((c) => c.author)),
-});
+}));
 `;
     const files = new Map([["repo.ts", repoCode]]);
     const withoutView = await runModel(baseModel, files);
@@ -88,14 +93,13 @@ export const view = () => ({
 
     expect(withoutView.result.status).toBe("success");
     expect(withView.result.status).toBe("success");
-    // Without @view: debugTicks & nonces explode the state space.
-    // With @view: only (count in 0..2, authors subset of {alice, bob}) -> 6 distinct abstract states!
     expect(withView.result.distinctStates).toBe(6);
     expect(withoutView.result.distinctStates).toBeGreaterThan(withView.result.distinctStates * 5);
   });
 
-  it("still catches invariant violations on the concrete state under @view", async () => {
+  it("still catches invariant violations on the concrete state under TLA.view", async () => {
     const model = `
+import { TLA } from "tla";
 let count = 0;
 let noise = 0;
 
@@ -104,8 +108,7 @@ export const step = () => {
   noise += 1;
 };
 
-/** @view */
-export const view = () => ({ count });
+export const view = TLA.view(() => ({ count }));
 
 export const small = () => count < 2;
 `;
@@ -117,19 +120,40 @@ export const small = () => count < 2;
 class Cat { age = 1; }
 class Box { value: unknown; constructor(value: unknown) { this.value = value; } }
 class Bound { read = () => this; }
+class Dog { age = 1; }
+class Secret { #step: unknown; constructor(step: unknown) { this.#step = step; } get step() { return this.#step; } }
+class Tagged { tag: unknown; constructor(tag: unknown) { this.tag = tag; } read = () => this; }
+const readers = [class { read() { return 1; } }, class { read() { return 2; } }];
 const speak = () => 1;
 const makeSpeak = () => () => 1;
+const count = (step: unknown) => function next() { return step; };
+const makeStep = (step: unknown) => class Step { read() { return step; } };
+const readThis = function (this: unknown) { return this; };
+const label = Symbol("label");
+const hide = (key: PropertyKey, value: unknown) => Object.defineProperty({}, key, { value });
+const holdSelf = (step: unknown) => { const read = () => [read, step]; return read; };
+const holdEach = (step: unknown) => { const first = () => second, second = () => [first, step]; return first; };
+const wrap = (step: number) => new Proxy({}, { get: () => step });
+const target = {};
+class Same { constructor(value: object) { return value; } }
+class Stamp extends Same { #step: unknown; constructor(value: object, step: unknown) { super(value); this.#step = step; } static read(value: Stamp) { return value.#step; } }
+const stamp = (value: object, step: unknown) => new Stamp(value, step);
+const edit = (step: unknown) => { Object.assign(Cat.prototype, { step }); return new Cat(); };
+const getMethod = (step: unknown) => ({ __proto__: { step }, read() { return super.step; } }).read;
+const note = (value: unknown) => new WeakMap([[target, value]]);
+const generate = function* (step: number) { yield step; yield step + 1; };
+const drain = (steps: Generator<number>) => { steps.next(); return steps; };
 `;
 
   const runPair = (first: string, second: string) =>
     runModel(
-      `${DECLARATIONS}
+      `import { TLA } from "tla";
+${DECLARATIONS}
 let value: unknown = 1;
 export const setFirst = () => { if (value === 1) value = ${first}; };
 export const setSecond = () => { if (value === 1) value = ${second}; };
 export const reset = () => { value = 1; };
-/** @view */
-export const view = () => value;
+export const view = TLA.view(() => value);
 export const isKnown = (): boolean => value !== 2;
 `,
       new Map(),
@@ -160,6 +184,70 @@ export const isKnown = (): boolean => value !== 2;
     ["an invalid Date and a valid one", "new Date(NaN)", "new Date(0)"],
     ["instances whose fields hold a number and its text", "new Box(1.5)", 'new Box("1.5")'],
     ["a function and an object that names it", "speak", '{ function: "speak" }'],
+    ["instances of two classes with the same fields", "new Cat()", "new Dog()"],
+    ["an instance and an object with its fields", "new Cat()", "{ age: 1 }"],
+    ["instances whose private fields differ", "new Secret(1)", "new Secret(2)"],
+    [
+      "instances whose private fields hold different Maps",
+      "new Secret(new Map([[1, 2]]))",
+      "new Secret(new Map([[1, 3]]))",
+    ],
+    ["instances of two classes made by one function", "new (makeStep(1))()", "new (makeStep(2))()"],
+    ["objects with different prototypes", "Object.create({ a: 1 })", "Object.create({ a: 2 })"],
+    ["an object without a prototype and one with it", "Object.create(null)", "{}"],
+    ["objects whose symbol properties differ", "{ [label]: 1 }", "{ [label]: 2 }"],
+    ["objects whose non-enumerable properties differ", 'hide("step", 1)', 'hide("step", 2)'],
+    [
+      "arrays whose named properties differ",
+      "Object.assign([1], { step: 1 })",
+      "Object.assign([1], { step: 2 })",
+    ],
+    [
+      "Sets whose named properties differ",
+      "Object.assign(new Set([1]), { step: 1 })",
+      "Object.assign(new Set([1]), { step: 2 })",
+    ],
+    ["instances of classes with different methods", "new readers[0]()", "new readers[1]()"],
+    ["objects whose added private fields differ", "stamp({}, 1)", "stamp({}, 2)"],
+    [
+      "private fields that hold Sets in another order",
+      "new Secret(new Set([1, 2]))",
+      "new Secret(new Set([2, 1]))",
+    ],
+    [
+      "private fields that hold one object twice and two equal ones",
+      "((held) => new Secret([held, held]))({ step: 1 })",
+      "new Secret([{ step: 1 }, { step: 1 }])",
+    ],
+    ["functions with different code", "() => 1", "() => 2"],
+    ["functions that close over different values", "count(1)", "count(2)"],
+    [
+      "functions with different properties",
+      "Object.assign(count(1), { step: 1 })",
+      "Object.assign(count(1), { step: 2 })",
+    ],
+    ["functions that hold themselves and different values", "holdSelf(1)", "holdSelf(2)"],
+    ["functions that hold each other and different values", "holdEach(1)", "holdEach(2)"],
+    ["instances that their own functions hold", "new Tagged([1])", "new Tagged([2])"],
+    ["methods whose objects inherit different values", "getMethod(1)", "getMethod(2)"],
+    ["instances whose prototype changed", "edit(1)", "edit(2)"],
+    ["functions bound to different values", "readThis.bind(1)", "readThis.bind(2)"],
+    ["errors with different messages", 'new Error("a")', 'new Error("b")'],
+    ["an error and a TypeError", 'new Error("a")', 'new TypeError("a")'],
+    ["regular expressions with different sources", "/a/", "/b/"],
+    ["regular expressions with different flags", "/a/", "/a/g"],
+    ["boxed numbers", "new Number(1)", "new Number(2)"],
+    ["typed arrays with different bytes", "new Uint8Array([1])", "new Uint8Array([2])"],
+    ["typed arrays of different types", "new Uint8Array(1)", "new Int8Array(1)"],
+    ["buffers with different bytes", "new Uint8Array([1]).buffer", "new Uint8Array([2]).buffer"],
+    ["WeakMaps that hold different values", "note(1)", "note(2)"],
+    ["WeakSets with and without an object", "new WeakSet([target])", "new WeakSet()"],
+    ["Proxies whose traps close over different values", "wrap(1)", "wrap(2)"],
+    ["promises that resolve to different values", "Promise.resolve(1)", "Promise.resolve(2)"],
+    ["a pending promise and a resolved one", "new Promise(() => {})", "Promise.resolve()"],
+    ["generators at different steps", "generate(1)", "drain(generate(1))"],
+    ["generators with different arguments", "generate(1)", "generate(2)"],
+    ["an array iterator and one that ended", "[1].values()", "[].values()"],
   ])("keeps %s apart", async (_pair, first, second) => {
     const run = await runPair(first, second);
     expect(run.result.status).toBe("success");
@@ -172,6 +260,22 @@ export const isKnown = (): boolean => value !== 2;
     ["objects in another order", "{ a: 1, b: 2 }", "{ b: 2, a: 1 }"],
     ["two Dates of one time", "new Date(1)", "new Date(1)"],
     ["two instances of one class", "new Cat()", "new Cat()"],
+    [
+      "Sets of instances in another order",
+      "new Set([new Cat(), new Dog()])",
+      "new Set([new Dog(), new Cat()])",
+    ],
+    [
+      "one object held twice and two equal ones",
+      "((held) => ({ first: held, second: held }))({ step: 1 })",
+      "{ first: { step: 1 }, second: { step: 1 } }",
+    ],
+    ["instances whose private fields are equal", "new Secret([1])", "new Secret([1])"],
+    ["functions that close over equal values", "count([1])", "count([1])"],
+    ["functions that hold themselves and equal values", "holdSelf(1)", "holdSelf(1)"],
+    ["functions that hold each other and equal values", "holdEach(1)", "holdEach(1)"],
+    ["errors with one message", 'new Error("a")', 'new Error("a")'],
+    ["promises that resolve to one value", "Promise.resolve(1)", "Promise.resolve(1)"],
   ])("takes %s as one value", async (_pair, first, second) => {
     const run = await runPair(first, second);
     expect(run.result.status).toBe("success");
@@ -184,7 +288,6 @@ export const isKnown = (): boolean => value !== 2;
     ["an instance with an arrow function in a field", "new Bound()"],
     ["an error", 'new Error("a")'],
     ["a regular expression", "/a/"],
-    ["a Date of the clock's time", "new Date()"],
   ])("accepts %s", async (_kind, value) => {
     const run = await runPair(value, "2.5");
     expect(run.result.status).toBe("success");
@@ -192,31 +295,150 @@ export const isKnown = (): boolean => value !== 2;
   });
 
   it.each([
+    ["a Date of the clock's time", "new Date()", "tla-ts can't read the host's clock"],
+    [
+      "a private field with the clock's time",
+      "new Secret(Date.now())",
+      "tla-ts can't read the host's clock",
+    ],
+    [
+      "a function that closes over a random value",
+      "count(Math.random())",
+      "tla-ts can't show a value made from Math.random",
+    ],
+  ])("stops at %s", async (_kind, value, message) => {
+    const run = await runPair(value, "2.5");
+    expect(run.result.status).toBe("error");
+    expect(run.result.failure?.message).toContain(message);
+  });
+
+  it("stops at a Date of the clock's time that a violation depends on", async () => {
+    const model = `
+import { TLA } from "tla";
+let opened: Date | null = null;
+let seen: Date | null = null;
+let isLate = false;
+export const open = () => {
+  if (opened !== null) return;
+  opened = new Date();
+  seen = opened;
+};
+export const touch = () => { if (opened !== null && !isLate) seen = new Date(); };
+export const mark = () => {
+  if (opened !== null && seen !== null && seen.getTime() - opened.getTime() > 1000) isLate = true;
+};
+export const isOnTime = () => !isLate;
+`;
+    const options = { isLowerable: false };
+    const plain = await runModel(model, new Map(), "model.tla.ts", options);
+    const viewed = await runModel(
+      `${model}export const view = TLA.view(() => ({ seen, isLate }));`,
+      new Map(),
+      "model.tla.ts",
+      options,
+    );
+    expect(plain.result.status).toBe("invariant-violation");
+    expect(viewed.result.status).toBe("error");
+    expect(viewed.result.failure?.message).toContain("tla-ts can't read the host's clock");
+  });
+
+  it.each([
+    [
+      "the model's own",
+      "",
+      "let ticks = 0;\nconst tick = () => { ticks = (ticks + 1) % 4; };\nconst getTicks = () => ticks;",
+    ],
+    ["an imported module's", 'import { getTicks, tick } from "./ticks.ts";', ""],
+  ])("leaves out %s variables that a returned function reads", async (_kind, imports, code) => {
+    const run = await runModel(
+      `
+import { TLA } from "tla";
+${imports}
+${code}
+export const step = () => tick();
+export const view = TLA.view(() => getTicks);
+export const isBounded = () => getTicks() < 4;
+`,
+      new Map([
+        [
+          "ticks.ts",
+          "let ticks = 0;\nexport const tick = () => { ticks = (ticks + 1) % 4; };\nexport const getTicks = () => ticks;\n",
+        ],
+      ]),
+    );
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(1);
+  });
+
+  it("leaves out the static field of a class whose instance it returns", async () => {
+    const run = await runModel(`
+import { TLA } from "tla";
+class Clock { static ticks = 0; static tick() { Clock.ticks = (Clock.ticks + 1) % 3; } read() { return Clock.ticks; } }
+const clock = new Clock();
+export const tick = () => Clock.tick();
+export const view = TLA.view(() => clock);
+export const isBounded = () => clock.read() < 3;
+`);
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(1);
+  });
+
+  it("finds a violation behind a private field", async () => {
+    const run = await runModel(`
+import { TLA } from "tla";
+class Counter {
+  #value = 0;
+  add() { this.#value += 1; }
+  get value() { return this.#value; }
+}
+const counter = new Counter();
+export const add = () => { if (counter.value < 3) counter.add(); };
+export const view = TLA.view(() => counter);
+export const isSmall = () => counter.value < 3;
+`);
+    expect(run.result.status).toBe("invariant-violation");
+  });
+
+  it("finds a violation behind the exports of a module", async () => {
+    const run = await runModel(
+      `
+import { TLA } from "tla";
+import * as store from "./store.ts";
+export const add = () => { if (store.value < 3) store.add(); };
+export const view = TLA.view(() => store);
+export const isSmall = () => store.value < 3;
+`,
+      new Map([["store.ts", "export let value = 0;\nexport const add = () => { value += 1; };\n"]]),
+    );
+    expect(run.result.status).toBe("invariant-violation");
+  });
+
+  it.each([
     ["setNumber runs first", "zText"],
     ["setText runs first", "aText"],
   ])("finds a violation behind a number and its text where %s", async (_order, setText) => {
     const run = await runModel(`
+import { TLA } from "tla";
 let price: number | string = 0;
 export const setNumber = () => { if (price === 0) price = 1.5; };
 export const ${setText} = () => { if (price === 0) price = "1.5"; };
 export const reset = () => { price = 0; };
-/** @view */
-export const view = () => price;
+export const view = TLA.view(() => price);
 export const isNumber = (): boolean => typeof price === "number";
 `);
     expect(run.result.status).toBe("invariant-violation");
   });
 
-  it("counts an object keyed by a @symmetric type up to permutations", async () => {
+  it("counts an object keyed by a TLA.symmetric type up to permutations", async () => {
     const run = await runModel(
       `
-/** @symmetric */
+import { TLA } from "tla";
 type User = "u1" | "u2" | "u3";
+TLA.symmetric<User>();
 const scores: Record<string, number | string> = { total: 0 };
 export const score = (user: User) => { if (!(user in scores)) scores[user] = 1.5; };
 export const done = () => { if (Object.keys(scores).length === 4) process.exit(0); };
-/** @view */
-export const view = () => ({ ...scores });
+export const view = TLA.view(() => ({ ...scores }));
 export const isBounded = (): boolean => Object.keys(scores).length <= 4;
 `,
       new Map(),
@@ -227,14 +449,13 @@ export const isBounded = (): boolean => Object.keys(scores).length <= 4;
     expect(run.result.distinctStates).toBe(4);
   });
 
-  it("rejects multiple @view functions", () => {
+  it("rejects multiple TLA.view functions", () => {
     const source = `
+import { TLA } from "tla";
 let x = 0;
 export const inc = () => { if (x < 2) x += 1; };
-/** @view */
-export const v1 = () => x;
-/** @view */
-export const v2 = () => x;
+export const v1 = TLA.view(() => x);
+export const v2 = TLA.view(() => x);
 `;
     const system = createMemorySystem(new Map(), { fileName: "bad.tla.ts", source });
     expect(() => compileModelToJsTla(source, "bad.tla.ts", runtime, { system })).toThrow(
@@ -243,8 +464,8 @@ export const v2 = () => x;
   });
 });
 
-describe("@symmetric reduction across imported modules", () => {
-  it("reduces interchangeable users by N! on an imported module using @view", async () => {
+describe("TLA.symmetric reduction across imported modules", () => {
+  it("reduces interchangeable users by N! on an imported module using TLA.view", async () => {
     const storeCode = `
 export class UserStore {
   active = new Set<string>();
@@ -256,10 +477,11 @@ export class UserStore {
   }
 }
 `;
-    const makeModel = (symmetricTag: string) => `
+    const makeModel = (symmetry: string) => `
+import { TLA } from "tla";
 import { UserStore } from "./store.ts";
 
-${symmetricTag}
+${symmetry}
 type User = "u1" | "u2" | "u3";
 
 const store = new UserStore();
@@ -268,31 +490,31 @@ export const activate = (u: User) => {
   if (store.active.size < 3) store.activate(u);
 };
 
-/** @view */
-export const view = () => ({
+export const view = TLA.view(() => ({
   active: new Set(store.active),
-});
+}));
 
 export const maxThree = () => store.active.size <= 3;
 `;
     const files = new Map([["store.ts", storeCode]]);
-    // Without @symmetric: 2^3 = 8 subsets of {u1, u2, u3}
     const plain = await runModel(makeModel(""), files);
-    // With @symmetric: only 4 distinct orbits (size 0, 1, 2, 3)!
-    const sym = await runModel(makeModel("/** @symmetric */"), files);
+    const symmetric = await runModel(makeModel("TLA.symmetric<User>();"), files);
 
     expect(plain.result.status).toBe("success");
-    expect(sym.result.status).toBe("success");
+    expect(symmetric.result.status).toBe("success");
     expect(plain.result.distinctStates).toBe(8);
-    expect(sym.result.distinctStates).toBe(4);
-    expect(sym.compiled.notes).toContain("tla-ts checks the model up to permutations of User");
+    expect(symmetric.result.distinctStates).toBe(4);
+    expect(symmetric.compiled.notes).toContain(
+      "tla-ts checks the model up to permutations of User",
+    );
   });
 
-  it("applies @symmetric automatically across imported modules even without @view", async () => {
+  it("applies TLA.symmetric automatically across imported modules even without TLA.view", async () => {
     const files = new Map([["helper.ts", "export const id = (x: string) => x;\n"]]);
-    const makeSource = (tag: string) => `
+    const makeSource = (symmetry: string) => `
+import { TLA } from "tla";
 import { id } from "./helper.ts";
-${tag}
+${symmetry}
 type User = "u1" | "u2" | "u3";
 let seen = new Set<string>();
 export const add = (u: User) => { if (!seen.has(u)) seen.add(id(u)); };
@@ -300,26 +522,26 @@ export const done = () => { if (seen.size === 3) process.exit(0); };
 export const bounded = () => seen.size <= 3;
 `;
     const plain = await runModel(makeSource(""), files);
-    const sym = await runModel(makeSource("/** @symmetric */"), files);
+    const symmetric = await runModel(makeSource("TLA.symmetric<User>();"), files);
     expect(plain.result.status).toBe("success");
-    expect(sym.result.status).toBe("success");
-    // Without @symmetric: 1 + 3 + 6 + 6 = 16 insertion-ordered Set states.
-    // With @symmetric (automatic heap symmetry): 1 + 1 + 1 + 1 = 4 distinct orbits!
+    expect(symmetric.result.status).toBe("success");
     expect(plain.result.distinctStates).toBe(16);
-    expect(sym.result.distinctStates).toBe(4);
-    expect(sym.compiled.notes).toContain("tla-ts checks the model up to permutations of User");
+    expect(symmetric.result.distinctStates).toBe(4);
+    expect(symmetric.compiled.notes).toContain(
+      "tla-ts checks the model up to permutations of User",
+    );
   });
 
   it.each([
     [
       'active.size <= 2 || active.has("u3")',
-      'tla-ts checks the model up to permutations of User, as its @symmetric tag asks, but t_sym.ts:6 names "u3": a violation that singles "u3" out may be missed',
+      'tla-ts checks the model up to permutations of User, as TLA.symmetric asks, but t_sym.ts:7 names "u3": a violation that singles "u3" out may be missed',
     ],
     ["active.size <= 2", "tla-ts checks the model up to permutations of User"],
   ])(
-    "notes whether a check of %s names a member of a type tagged @symmetric",
+    "notes whether a check of %s names a member of a type tagged TLA.symmetric",
     async (invariant, note) => {
-      const source = `/** @symmetric */\ntype User = "u1" | "u2" | "u3";\nlet active = new Set<User>();\nexport const activate = (u: User) => { if (active.size < 2) active.add(u); };\nexport const done = () => { if (active.size === 2) process.exit(0); };\nexport const holds = () => ${invariant};\n`;
+      const source = `import { TLA } from "tla";\nTLA.symmetric<User>();\ntype User = "u1" | "u2" | "u3";\nlet active = new Set<User>();\nexport const activate = (u: User) => { if (active.size < 2) active.add(u); };\nexport const done = () => { if (active.size === 2) process.exit(0); };\nexport const holds = () => ${invariant};\n`;
       const symmetric = await runModel(source, new Map(), "t_sym.ts");
       expect(symmetric.result.status).toBe("success");
       expect(symmetric.compiled.notes.filter((text) => text.includes("permutations"))).toEqual([
@@ -328,7 +550,7 @@ export const bounded = () => seen.size <= 3;
     },
   );
 
-  it("scales @symmetric + @view natively to 5 interchangeable users (120 permutations) and multiple sets", async () => {
+  it("scales TLA.symmetric + TLA.view natively to 5 interchangeable users (120 permutations) and multiple sets", async () => {
     const storeCode = `
 export class AccessControl {
   grants = new Set<string>();
@@ -341,10 +563,11 @@ export class AccessControl {
 }
 `;
     const fiveUsersModel = `
+import { TLA } from "tla";
 import { AccessControl } from "./acl.ts";
 
-/** @symmetric */
 type User = "u1" | "u2" | "u3" | "u4" | "u5";
+TLA.symmetric<User>();
 
 const acl = new AccessControl();
 
@@ -352,21 +575,20 @@ export const grant = (u: User) => {
   if (acl.grants.size < 2) acl.grant(u, "reader");
 };
 
-/** @view */
-export const view = () => ({
+export const view = TLA.view(() => ({
   users: new Set([...acl.grants].map((entry) => entry.split(":")[0])),
-});
+}));
 
 export const bounded = () => acl.grants.size <= 2;
 `;
     const files = new Map([["acl.ts", storeCode]]);
-    const sym = await runModel(fiveUsersModel, files);
-    expect(sym.result.status).toBe("success");
+    const symmetric = await runModel(fiveUsersModel, files);
+    expect(symmetric.result.status).toBe("success");
     // Up to 2 of 5 interchangeable users -> 3 distinct orbits (size 0, 1, 2) instead of 1 + 5 + 10 = 16.
-    expect(sym.result.distinctStates).toBe(3);
+    expect(symmetric.result.distinctStates).toBe(3);
   });
 
-  it("supports multiple @symmetric type sets simultaneously with @view", async () => {
+  it("supports multiple TLA.symmetric type sets simultaneously with TLA.view", async () => {
     const files = new Map([
       [
         "assign.ts",
@@ -385,33 +607,33 @@ export class Assignments {
       ],
     ]);
     const makeModel = (tags: boolean) => `
+import { TLA } from "tla";
 import { Assignments } from "./assign.ts";
-${tags ? "/** @symmetric */" : ""}
+${tags ? "TLA.symmetric<User>();" : ""}
 type User = "u1" | "u2";
-${tags ? "/** @symmetric */" : ""}
+${tags ? "TLA.symmetric<Task>();" : ""}
 type Task = "t1" | "t2";
 const board = new Assignments();
 export const assign = (u: User, t: Task) => {
   if (board.pairs.length < 2) board.assign(u, t);
 };
-/** @view */
-export const view = () => ({
+export const view = TLA.view(() => ({
   pairs: new Set(board.pairs.map(([u, t]) => ({ u, t }))),
-});
+}));
 export const ok = () => board.pairs.length <= 2;
 `;
     const plain = await runModel(makeModel(false), files);
-    const sym = await runModel(makeModel(true), files);
+    const symmetric = await runModel(makeModel(true), files);
     expect(plain.result.status).toBe("success");
-    expect(sym.result.status).toBe("success");
+    expect(symmetric.result.status).toBe("success");
     // Without symmetry: 1 + 4 + 6 = 11 states.
     // With User x Task symmetry: size 0 (1) + size 1 (1) + size 2 (same user, same task, disjoint = 3) = 5 orbits!
     expect(plain.result.distinctStates).toBe(11);
-    expect(sym.result.distinctStates).toBe(5);
+    expect(symmetric.result.distinctStates).toBe(5);
   });
 });
 
-describe("@actionConstraint transition pruning", () => {
+describe("TLA.constraint transition pruning", () => {
   it("prunes transitions using previous and next state without editing imported code", async () => {
     const counterCode = `
 export class Counter {
@@ -422,6 +644,7 @@ export class Counter {
 }
 `;
     const model = `
+import { TLA } from "tla";
 import { Counter } from "./counter.ts";
 
 const counter = new Counter();
@@ -438,8 +661,7 @@ export const done = () => {
   if (value === 5) process.exit(0);
 };
 
-/** @actionConstraint */
-export const smallStep = (prev: { value: number }) => value - prev.value <= 1;
+export const smallStep = TLA.constraint((prev: { value: number }) => value - prev.value <= 1);
 
 export const maxFive = () => value <= 5;
 `;
@@ -460,6 +682,7 @@ export class Counter {
 }
 `;
     const model = `
+import { TLA } from "tla";
 import { Counter } from "./counter.ts";
 
 const counter = new Counter();
@@ -470,9 +693,8 @@ export const jump = (delta: 1 | 2 | 5) => {
   }
 };
 
-/** @actionConstraint */
-export const smallStep = (prev: { counter: { value: number } }) =>
-  counter.value - prev.counter.value <= 1;
+export const smallStep = TLA.constraint((prev: { counter: { value: number } }) =>
+  counter.value - prev.counter.value <= 1);
 
 export const maxFive = () => counter.value <= 5;
 `;
@@ -501,30 +723,30 @@ export const step = () => {
 ${property}
 `;
 
-  it("checks an @always function", async () => {
+  it("checks an TLA.always function", async () => {
     const checked = await runModel(
-      getModel(`/** @always */
-export const grows = (prev: { box: typeof box; s: typeof s; t: typeof t }) => prev.box.n <= box.n;`),
+      getModel(`import { TLA } from "tla";
+export const grows = TLA.always((prev: { box: typeof box; s: typeof s; t: typeof t }) => prev.box.n <= box.n);`),
       files,
     );
     expect(checked.result.status).toBe("liveness-violation");
   });
 
-  it("checks an @always function whose before-state type has 2^64 values", async () => {
+  it("checks an TLA.always function whose before-state type has 2^64 values", async () => {
     const flags = Array.from({ length: 64 }, (_value, index) => `flag${index}: boolean`).join("; ");
     const checked = await runModel(
-      getModel(`/** @always */
-export const grows = (prev: { box: typeof box; ${flags} }) => prev.box.n <= box.n;`),
+      getModel(`import { TLA } from "tla";
+export const grows = TLA.always((prev: { box: typeof box; ${flags} }) => prev.box.n <= box.n);`),
       files,
     );
     expect(checked.result.status).toBe("liveness-violation");
   });
 
-  it("applies an @actionConstraint function", async () => {
+  it("applies an TLA.constraint function", async () => {
     const checked = await runModel(
-      getModel(`/** @actionConstraint */
-export const stopsAtOne = (prev: { box: typeof box; s: typeof s; t: typeof t }) =>
-  prev.box.n + box.n < 3;`),
+      getModel(`import { TLA } from "tla";
+export const stopsAtOne = TLA.constraint((prev: { box: typeof box; s: typeof s; t: typeof t }) =>
+  prev.box.n + box.n < 3);`),
       files,
     );
     expect(checked.result.status).toBe("success");
@@ -575,32 +797,35 @@ ${property}
     ],
   ])("reads %s", async (_kind, declaration, property) => {
     const checked = await runModel(
-      getModel(declaration, `/** @always */\nexport const isSame = ${property};`),
+      getModel(
+        declaration,
+        `import { TLA } from "tla";\nexport const isSame = TLA.always(${property});`,
+      ),
       files,
     );
     expect(checked.result.status).toBe("success");
     expect(checked.result.distinctStates).toBe(3);
   });
 
-  it("reports an @always function that a step makes false", async () => {
+  it("reports an TLA.always function that a step makes false", async () => {
     const checked = await runModel(
       getModel(
         limits,
-        `/** @always */
-export const staysBelow = (before: { limits: typeof limits; count: number }) =>
-  before.count < before.limits.max;`,
+        `import { TLA } from "tla";
+export const staysBelow = TLA.always((before: { limits: typeof limits; count: number }) =>
+  before.count < before.limits.max);`,
       ),
     );
     expect(checked.result.status).toBe("liveness-violation");
   });
 
-  it("applies an @actionConstraint function", async () => {
+  it("applies an TLA.constraint function", async () => {
     const checked = await runModel(
       getModel(
         limits,
-        `/** @actionConstraint */
-export const starts = (before: { limits: typeof limits; count: number }) =>
-  before.count < before.limits.max;`,
+        `import { TLA } from "tla";
+export const starts = TLA.constraint((before: { limits: typeof limits; count: number }) =>
+  before.count < before.limits.max);`,
       ),
     );
     expect(checked.result.status).toBe("success");
@@ -608,7 +833,7 @@ export const starts = (before: { limits: typeof limits; count: number }) =>
   });
 });
 
-describe("@refines abstract contract refinement checking", () => {
+describe("TLA.refines abstract contract refinement checking", () => {
   const abstractBankTla = `---- MODULE AbstractBank ----
 EXTENDS Integers
 VARIABLES balances
@@ -657,8 +882,9 @@ export class TwoPhaseLedger {
 }
 `;
 
-  it("proves a multi-step TypeScript implementation refines a hand-written .tla spec (with stuttering + @view)", async () => {
+  it("proves a multi-step TypeScript implementation refines a hand-written .tla spec (with stuttering + TLA.view)", async () => {
     const implModel = `
+import { TLA } from "tla";
 import { TwoPhaseLedger, type Account } from "./ledger.ts";
 
 const ledger = new TwoPhaseLedger({ a: 2, b: 2 });
@@ -675,16 +901,14 @@ export const rollback = () => {
   ledger.rollback();
 };
 
-/** @view */
-export const view = () => ({
+export const view = TLA.view(() => ({
   balances: { ...ledger.balances },
   pending: ledger.pending === null ? null : { ...ledger.pending },
-});
+}));
 
-/** @refines ./AbstractBank.tla */
-export const refinesBank = () => ({
+export const refinesBank = TLA.refines("./AbstractBank.tla", () => ({
   balances: { ...ledger.balances },
-});
+}));
 `;
     const files = new Map([
       ["AbstractBank.tla", abstractBankTla],
@@ -696,6 +920,7 @@ export const refinesBank = () => ({
 
   it("detects when a concrete implementation violates a .tla abstract contract", async () => {
     const buggyModel = `
+import { TLA } from "tla";
 import { TwoPhaseLedger, type Account } from "./ledger.ts";
 
 const ledger = new TwoPhaseLedger({ a: 2, b: 2 });
@@ -711,10 +936,9 @@ export const buggyCommit = () => {
   ledger.pending = null;
 };
 
-/** @refines ./AbstractBank.tla */
-export const refinesBank = () => ({
+export const refinesBank = TLA.refines("./AbstractBank.tla", () => ({
   balances: { ...ledger.balances },
-});
+}));
 `;
     const files = new Map([
       ["AbstractBank.tla", abstractBankTla],
@@ -738,6 +962,7 @@ export const transfer = (from: Account, to: Account, amt: 1 | 2) => {
 export const conservation = () => balances.a + balances.b === 4;
 `;
     const implModel = `
+import { TLA } from "tla";
 import { TwoPhaseLedger, type Account } from "./ledger.ts";
 
 const ledger = new TwoPhaseLedger({ a: 2, b: 2 });
@@ -754,16 +979,14 @@ export const rollback = () => {
   ledger.rollback();
 };
 
-/** @view */
-export const view = () => ({
+export const view = TLA.view(() => ({
   balances: { ...ledger.balances },
   pending: ledger.pending === null ? null : { ...ledger.pending },
-});
+}));
 
-/** @refines ./abstract-bank.tla.ts */
-export const refinesAbstractTs = () => ({
+export const refinesAbstractTs = TLA.refines("./abstract-bank.tla.ts", () => ({
   balances: { ...ledger.balances },
-});
+}));
 `;
     const files = new Map([
       ["abstract-bank.tla.ts", abstractBankTs],
@@ -787,6 +1010,7 @@ export const transfer = (from: Account, to: Account, amt: 1 | 2) => {
 export const conservation = () => balances.a + balances.b === 4;
 `;
     const buggyImpl = `
+import { TLA } from "tla";
 let a = 2;
 let b = 2;
 
@@ -794,17 +1018,75 @@ export const badStep = () => {
   if (a > 0) a -= 1; // drops money without crediting b!
 };
 
-/** @refines ./abstract-bank.tla.ts */
-export const refinesAbstractTs = () => ({
+export const refinesAbstractTs = TLA.refines("./abstract-bank.tla.ts", () => ({
   balances: { a, b },
-});
+}));
 `;
     const files = new Map([["abstract-bank.tla.ts", abstractBankTs]]);
     const { result } = await runModel(buggyImpl, files, "buggy.tla.ts");
     expect(result.status).toBe("liveness-violation");
   });
 
-  it("combines @view, @symmetric, and @refines together on an imported module", async () => {
+  it("writes each state of an abstract .tla.ts contract once", async () => {
+    const abstractRing = `
+let ring = "state 0";
+export const move = (to: 0 | 1 | 2 | 3) => {
+  ring = "state " + to;
+};
+`;
+    const implModel = `
+import { TLA } from "tla";
+let at = 0;
+export const step = () => {
+  at = (at + 1) % 4;
+};
+export const refinesRing = TLA.refines("./abstract-ring.tla.ts", () => ({ ring: "state " + at }));
+`;
+    const files = new Map([["abstract-ring.tla.ts", abstractRing]]);
+    const run = await runModel(implModel, files, "ring.tla.ts");
+    expect(run.result.status).toBe("success");
+    const modules = ["ProgramCode", "RefinementAbstract1"].map(run.compiled.loadModule).join("");
+    expect(modules.match(/state \d/g)?.toSorted()).toEqual([
+      "state 0",
+      "state 1",
+      "state 2",
+      "state 3",
+    ]);
+  });
+
+  it.each([
+    ["on", "success"],
+    ["other", "liveness-violation"],
+  ])(
+    "refines a .tla.ts contract whose variables have the names of the generated constants (%s)",
+    async (shown, status) => {
+      const abstractNames = `
+let AbstractGraph = "off";
+let AbstractGraph_ = 0;
+let AbstractEdges = 0;
+export const AbstractStates = () => {
+  AbstractGraph = AbstractGraph === "off" ? "on" : "off";
+};
+`;
+      const implModel = `
+import { TLA } from "tla";
+let isOn = false;
+export const flip = () => {
+  isOn = !isOn;
+};
+export const refinesNames = TLA.refines("./abstract-names.tla.ts", () => ({
+  AbstractGraph: isOn ? "${shown}" : "off",
+  AbstractGraph_: 0,
+  AbstractEdges: 0,
+}));
+`;
+      const files = new Map([["abstract-names.tla.ts", abstractNames]]);
+      const run = await runModel(implModel, files, "names.tla.ts");
+      expect(run.result.status).toBe(status);
+    },
+  );
+
+  it("combines TLA.view, TLA.symmetric, and TLA.refines together on an imported module", async () => {
     const abstractUsersTla = `---- MODULE AbstractUsers ----
 EXTENDS FiniteSets
 VARIABLES active
@@ -828,10 +1110,11 @@ export class UserService {
 }
 `;
     const implModel = `
+import { TLA } from "tla";
 import { UserService } from "./user-service.ts";
 
-/** @symmetric */
 type User = "u1" | "u2" | "u3";
+TLA.symmetric<User>();
 
 const svc = new UserService();
 
@@ -839,15 +1122,13 @@ export const register = (u: User) => {
   if (!svc.active.has(u)) svc.register(u);
 };
 
-/** @view */
-export const view = () => ({
+export const view = TLA.view(() => ({
   active: new Set(svc.active),
-});
+}));
 
-/** @refines ./AbstractUsers.tla */
-export const refinesUsers = () => ({
+export const refinesUsers = TLA.refines("./AbstractUsers.tla", () => ({
   active: new Set(svc.active),
-});
+}));
 `;
     const files = new Map([
       ["AbstractUsers.tla", abstractUsersTla],
@@ -861,20 +1142,20 @@ export const refinesUsers = () => ({
 
   it("detects an initial-state refinement violation against a .tla contract", async () => {
     const wrongInit = `
+import { TLA } from "tla";
 let a = 99;
 let b = 2;
 export const noop = () => {
   if (a < 0) a = 0;
 };
-/** @refines ./AbstractBank.tla */
-export const refinesBank = () => ({ balances: { a, b } });
+export const refinesBank = TLA.refines("./AbstractBank.tla", () => ({ balances: { a, b } }));
 `;
     const files = new Map([["AbstractBank.tla", abstractBankTla]]);
     const { result } = await runModel(wrongInit, files, "wrong-init.tla.ts");
     expect(result.status).toBe("liveness-violation");
   });
 
-  it("loads sibling .cfg CONSTANTS and supports explicit Spec name in @refines", async () => {
+  it("loads sibling .cfg CONSTANTS and supports explicit Spec name in TLA.refines", async () => {
     const abstractWithConst = `---- MODULE AbstractBounded ----
 EXTENDS Integers
 CONSTANT MaxVal
@@ -887,6 +1168,7 @@ Spec == Init /\\ [][Next]_vars
 `;
     const abstractCfg = `CONSTANT MaxVal = 3\n`;
     const impl = `
+import { TLA } from "tla";
 let x = 0;
 let internalRetries = 0;
 
@@ -901,11 +1183,9 @@ export const advance = () => {
   }
 };
 
-/** @view */
-export const view = () => ({ x });
+export const view = TLA.view(() => ({ x }));
 
-/** @refines ./AbstractBounded.tla Spec */
-export const refinesBounded = () => ({ x });
+export const refinesBounded = TLA.refines("./AbstractBounded.tla", "Spec", () => ({ x }));
 `;
     const files = new Map([
       ["AbstractBounded.tla", abstractWithConst],
@@ -916,7 +1196,7 @@ export const refinesBounded = () => ({ x });
     expect(result.distinctStates).toBe(4);
   });
 
-  it("reads SPECIFICATION from sibling .cfg and keeps @symmetric for pure-safety Spec", async () => {
+  it("reads SPECIFICATION from sibling .cfg and keeps TLA.symmetric for pure-safety Spec", async () => {
     const abstractSpecTla = `---- MODULE AbstractSet ----
 EXTENDS FiniteSets
 VARIABLES items
@@ -929,10 +1209,11 @@ MainSpec == Start /\\ [][Step]_vars
 `;
     const abstractSpecCfg = `SPECIFICATION MainSpec\n`;
     const impl = `
+import { TLA } from "tla";
 import { SetBox } from "./set-box.ts";
 
-/** @symmetric */
 type Item = "a" | "b" | "c";
+TLA.symmetric<Item>();
 
 const box = new SetBox();
 
@@ -940,11 +1221,9 @@ export const put = (x: Item) => {
   if (!box.items.has(x)) box.put(x);
 };
 
-/** @view */
-export const view = () => ({ items: new Set(box.items) });
+export const view = TLA.view(() => ({ items: new Set(box.items) }));
 
-/** @refines ./AbstractSet.tla */
-export const refinesSet = () => ({ items: new Set(box.items) });
+export const refinesSet = TLA.refines("./AbstractSet.tla", () => ({ items: new Set(box.items) }));
 `;
     const files = new Map([
       ["AbstractSet.tla", abstractSpecTla],
@@ -960,7 +1239,7 @@ export const refinesSet = () => ({ items: new Set(box.items) });
     expect(compiled.notes).toContain("tla-ts checks the model up to permutations of Item");
   });
 
-  it("refines an abstract .tla.ts contract whose observable state is defined by @view", async () => {
+  it("refines an abstract .tla.ts contract whose observable state is defined by TLA.view", async () => {
     const abstractStoreCode = `
 export class AbstractCounter {
   count = 0;
@@ -974,6 +1253,7 @@ export class AbstractCounter {
 }
 `;
     const abstractTsModel = `
+import { TLA } from "tla";
 import { AbstractCounter } from "./abstract-counter.ts";
 
 const counter = new AbstractCounter();
@@ -982,12 +1262,12 @@ export const inc = () => {
   counter.inc();
 };
 
-/** @view */
-export const view = () => ({ count: counter.count });
+export const view = TLA.view(() => ({ count: counter.count }));
 
 export const bounded = () => counter.count <= 3;
 `;
     const concreteImpl = `
+import { TLA } from "tla";
 let count = 0;
 let pending = false;
 
@@ -1006,8 +1286,7 @@ export const done = () => {
   if (count === 3) process.exit(0);
 };
 
-/** @refines ./abstract-counter.tla.ts Spec */
-export const refinesCounter = () => ({ count });
+export const refinesCounter = TLA.refines("./abstract-counter.tla.ts", "Spec", () => ({ count }));
 `;
     const files = new Map([
       ["abstract-counter.ts", abstractStoreCode],

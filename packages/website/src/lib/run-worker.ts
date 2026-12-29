@@ -7,6 +7,7 @@ import {
 import type { JsTlaHost } from "../../../tla-ts/src/typescript/spec/prepare";
 import { checkCodeLength } from "./code-length";
 import type { CompileRequest, CompileResponse, JsTlaRequest, JsTlaResponse } from "./js-tla-worker";
+import { getFoldedTokens } from "./output-rows";
 import { runCheck, WORKER_STACK, type RunProgress } from "./run-check";
 import { getErrorResult, UNFINISHED_TITLE } from "./run-error";
 
@@ -75,7 +76,7 @@ const getCompiled = async (request: CompileRequest): Promise<CompileResponse> =>
       ...response,
       kind: "compiled",
       compilation,
-      tla: loaded.highlight(compilation.tla, "tlaplus"),
+      tlaTokens: getFoldedTokens(compilation, loaded.highlight),
     };
   } catch (error) {
     if (error instanceof LoadError) throw error;

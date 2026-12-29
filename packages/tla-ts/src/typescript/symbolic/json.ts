@@ -95,10 +95,19 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
 
   const json = heap.createPlain();
   heap.bindHost(json, JSON);
+
+  const parseText = (text: string): unknown => {
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw heap.createHostError("SyntaxError", error.message);
+    }
+  };
   tools.addMethods(json, {
     parse: (_receiver, args) => {
       const text = heap.toText(args[0]);
-      const parsed: unknown = tools.runHost("JSON.parse", () => JSON.parse(text));
+      const parsed: unknown = parseText(text);
       const value = tools.fromHost(parsed);
       return isCallable(args[1]) ? revive(heap.createPlain([["", value]]), "", args[1]) : value;
     },

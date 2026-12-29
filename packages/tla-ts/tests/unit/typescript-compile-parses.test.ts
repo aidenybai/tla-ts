@@ -170,7 +170,13 @@ describe("a TypeScript file's compile", () => {
     expect(await getMetadata(path)).toEqual({
       path,
       isScript: false,
-      exportCounts: { called: 1, functions: 1, calledOnLiterals: 0, partlyChecked: 0 },
+      exportCounts: {
+        called: 1,
+        functions: 1,
+        partlyCalled: 0,
+        calledOnLiterals: 0,
+        partlyChecked: 0,
+      },
     });
   });
 
@@ -188,7 +194,13 @@ describe("a TypeScript file's compile", () => {
     expect(await getMetadata(entry)).toEqual({
       path,
       isScript: false,
-      exportCounts: { called: 1, functions: 1, calledOnLiterals: 0, partlyChecked: 0 },
+      exportCounts: {
+        called: 1,
+        functions: 1,
+        partlyCalled: 0,
+        calledOnLiterals: 0,
+        partlyChecked: 0,
+      },
     });
   });
 });
