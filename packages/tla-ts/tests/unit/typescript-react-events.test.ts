@@ -205,6 +205,53 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(verdict);
   });
 
+  it.each([
+    [
+      "clicks nothing inside a disabled button",
+      '<button disabled><b className="inside">Send</b></button>',
+      PASSING,
+    ],
+    [
+      "clicks nothing inside a button in a disabled fieldset",
+      '<fieldset disabled><legend>To</legend><button><i><b className="inside">Send</b></i></button></fieldset>',
+      PASSING,
+    ],
+    [
+      "clicks no option of a disabled select",
+      '<select disabled value="Send" onChange={() => {}}><option className="inside">Send</option></select>',
+      PASSING,
+    ],
+    [
+      "clicks a disabled fieldset",
+      '<fieldset disabled className="inside">To</fieldset>',
+      "Error: Invariant neverSendsB is violated.",
+    ],
+    [
+      "clicks a paragraph in a disabled fieldset",
+      '<fieldset disabled><p className="inside">To</p></fieldset>',
+      "Error: Invariant neverSendsB is violated.",
+    ],
+    [
+      "clicks what is inside a button in the first legend of a disabled fieldset",
+      '<fieldset disabled><legend><button><b className="inside">Send</b></button></legend></fieldset>',
+      "Error: Invariant neverSendsB is violated.",
+    ],
+  ])("%s", (_title, content, verdict) => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [{ kind: "mount", name: "Search" }],
+      [
+        [
+          "<p>{query}</p>",
+          `<section onClick={(event) => { if ((event.target as Element).matches(".inside")) sent = "b"; }}>${content}</section>`,
+        ],
+        ["sent = query;", ""],
+      ],
+    );
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(verdict);
+  });
+
   it("submits no form that has only a checkbox, as Enter does nothing there", () => {
     const outcome = checkComponents(
       "search.tsx",
