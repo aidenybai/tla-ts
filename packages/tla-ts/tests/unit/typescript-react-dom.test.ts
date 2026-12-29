@@ -222,6 +222,7 @@ export const Menu`,
       ["b", "HTMLElement"],
       ["x-menu", "HTMLElement"],
       ["blink", "HTMLUnknownElement"],
+      ["font-face", "HTMLUnknownElement"],
       ["htmlelement", "HTMLUnknownElement"],
     ];
     const outcome = checkComponents("objects.tsx", OBJECTS, [
