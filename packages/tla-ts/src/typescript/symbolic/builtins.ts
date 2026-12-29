@@ -113,7 +113,7 @@ export const createGlobals = (
   };
 
   const defineAll = (object: JsObject, descriptors: JsValue) => {
-    const source = tools.requireObject(descriptors);
+    const source = requireOwner(descriptors);
     for (const key of heap.getKeys(source)) {
       if (heap.getOwn(source, key)?.isEnumerable !== true) continue;
       requireDefined(defineOne(object, key, heap.get(source, key)), key);
@@ -181,7 +181,7 @@ export const createGlobals = (
   );
   tools.addMethods(objects.constructor, {
     assign: (_receiver, args) => {
-      const target = tools.requireObject(args[0]);
+      const target = requireOwner(args[0]);
       for (const source of args.slice(1)) copyProperties(target, source);
       return target;
     },
@@ -191,10 +191,10 @@ export const createGlobals = (
       heap.createArray(getEnumerable(args[0]).map((entry) => heap.createArray(entry))),
     fromEntries: (_receiver, args) =>
       heap.createPlain(
-        [...iterate(heap, args[0])].map((entry) => [
-          heap.toKey(heap.get(entry, "0")),
-          heap.get(entry, "1"),
-        ]),
+        [...iterate(heap, args[0])].map((entry) => {
+          const pair = tools.requireObject(entry);
+          return [heap.toKey(heap.get(pair, "0")), heap.get(pair, "1")];
+        }),
       ),
     freeze: (_receiver, args) => heap.freeze(args[0]),
     seal: (_receiver, args) => heap.seal(args[0]),
@@ -215,7 +215,12 @@ export const createGlobals = (
     },
     getPrototypeOf: (_receiver, args) =>
       args[0] instanceof JsObject ? heap.getPrototypeOf(args[0]) : heap.getObject(args[0]),
-    setPrototypeOf: (_receiver, args) => setPrototype(args[0], args[1]),
+    setPrototypeOf: (_receiver, args) => {
+      if (args[0] === undefined || args[0] === null) {
+        throw heap.createError("TypeError", "Object.setPrototypeOf called on null or undefined");
+      }
+      return setPrototype(args[0], args[1] === null ? null : tools.requireObject(args[1]));
+    },
     defineProperty: (_receiver, args) => {
       const key = heap.toKey(args[1]);
       requireDefined(defineOne(tools.requireObject(args[0]), key, args[2]), key);
@@ -224,18 +229,18 @@ export const createGlobals = (
     defineProperties: (_receiver, args) => defineAll(tools.requireObject(args[0]), args[1]),
     getOwnPropertyDescriptor: (_receiver, args) => readDescriptor(args[0], args[1]),
     getOwnPropertyDescriptors: (_receiver, args) => {
-      const object = tools.requireObject(args[0]);
+      const object = requireOwner(args[0]);
       return heap.createPlain(
         heap.getKeys(object).map((key) => [key, readDescriptor(object, key)]),
       );
     },
     getOwnPropertyNames: (_receiver, args) =>
       heap.createArray(
-        heap.getKeys(tools.requireObject(args[0])).filter((key) => typeof key === "string"),
+        heap.getKeys(requireOwner(args[0])).filter((key) => typeof key === "string"),
       ),
     getOwnPropertySymbols: (_receiver, args) =>
       heap.createArray(
-        heap.getKeys(tools.requireObject(args[0])).filter((key) => typeof key === "symbol"),
+        heap.getKeys(requireOwner(args[0])).filter((key) => typeof key === "symbol"),
       ),
     hasOwn: (_receiver, args) =>
       heap.getOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
@@ -247,11 +252,17 @@ export const createGlobals = (
     propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) =>
       heap.getOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true,
     isPrototypeOf: (receiver: JsValue, args: readonly JsValue[]) => {
-      let object = args[0] instanceof JsObject ? heap.getPrototypeOf(args[0]) : null;
+      if (!(args[0] instanceof JsObject)) return false;
+      heap.getObject(receiver);
+      let object = heap.getPrototypeOf(args[0]);
       while (object !== null && object !== receiver) object = heap.getPrototypeOf(object);
       return object !== null;
     },
-    valueOf: (receiver: JsValue) => receiver,
+    valueOf: (receiver: JsValue) => {
+      heap.getObject(receiver);
+      if (receiver instanceof JsObject) return receiver;
+      throw heap.refuse("a primitive's object");
+    },
     toString: (receiver: JsValue) => {
       if (receiver === undefined) return "[object Undefined]";
       if (receiver === null) return "[object Null]";
@@ -266,12 +277,15 @@ export const createGlobals = (
     },
   });
 
+  const objectToString = heap.get(objects.prototype, "toString");
   objects.prototype.properties.set("__proto__", {
     kind: "accessor",
-    get: heap.createFunction("get __proto__", 0, (receiver) =>
-      heap.getPrototypeOf(heap.getObject(receiver)),
-    ),
+    get: heap.createFunction("get __proto__", 0, (receiver) => {
+      const object = heap.getObject(receiver);
+      return receiver instanceof JsObject ? heap.getPrototypeOf(object) : object;
+    }),
     set: heap.createFunction("set __proto__", 1, (receiver, args) => {
+      heap.getObject(receiver);
       if (args[0] === null || args[0] instanceof JsObject) setPrototype(receiver, args[0]);
       return undefined;
     }),
@@ -292,7 +306,12 @@ export const createGlobals = (
   functions.prototype.call = () => undefined;
   tools.addMethods(functions.prototype, {
     call: (receiver, args) => heap.call(receiver, args[0], args.slice(1)),
-    apply: (receiver, args) => heap.call(receiver, args[0], tools.list(args[1])),
+    apply: (receiver, args) =>
+      heap.call(
+        receiver,
+        args[0],
+        args[1] === undefined || args[1] === null ? [] : tools.list(tools.requireObject(args[1])),
+      ),
     bind: (receiver, args) => {
       const target = tools.requireFunction(receiver);
       const bound = heap.createFunction(
@@ -324,18 +343,33 @@ export const createGlobals = (
   heap.defineHidden(
     functions.prototype,
     Symbol.hasInstance,
-    heap.createFunction("[Symbol.hasInstance]", 1, (receiver, args) =>
-      isInstance(receiver, args[0]),
+    heap.createFunction(
+      "[Symbol.hasInstance]",
+      1,
+      (receiver, args) =>
+        receiver instanceof JsObject &&
+        receiver.call !== undefined &&
+        isInstance(receiver, args[0]),
     ),
   );
 
   const isEqual = (left: JsValue, right: JsValue) => heap.test(heap.equals(left, right));
+
+  const isElement = (array: JsValue, index: number, value: JsValue, searched: JsValue) =>
+    isEqual(value, searched) &&
+    (value !== undefined || heap.has(heap.getObject(array), String(index)));
 
   const findPosition = (array: JsValue, isFound: (value: JsValue, index: number) => boolean) => {
     for (let index = 0; index < tools.getLength(array); index++) {
       if (isFound(heap.get(array, String(index)), index)) return index;
     }
     return -1;
+  };
+
+  const getFirst = (array: JsValue, index: JsValue) => {
+    const length = tools.getLength(array);
+    const start = length === 0 ? 0 : tools.toCount(index, 0);
+    return start < 0 ? length + start : start;
   };
 
   const isTruthy = (value: JsValue) => heap.test(getTruth(value));
@@ -352,14 +386,20 @@ export const createGlobals = (
     args: readonly JsValue[],
     isDone: (result: JsValue, value: JsValue, index: number) => boolean,
   ) => {
-    const callback = tools.requireFunction(args[0]);
     const length = tools.getLength(receiver);
+    const callback = tools.requireFunction(args[0]);
     for (let index = 0; index < length; index++) {
       if (!heap.has(heap.getObject(receiver), String(index))) continue;
       const value = heap.get(receiver, String(index));
       if (isDone(heap.call(callback, args[1], [value, index, receiver]), value, index)) return true;
     }
     return false;
+  };
+
+  const createTest = (receiver: JsValue, args: readonly JsValue[]) => {
+    const callback = tools.requireFunction(args[0]);
+    return (value: JsValue, index: number) =>
+      isTruthy(heap.call(callback, args[1], [value, index, receiver]));
   };
 
   const requirePlainArray = (receiver: JsValue) => {
@@ -476,6 +516,7 @@ export const createGlobals = (
     },
     from: (receiver, args) => {
       requireOwnTarget(receiver instanceof JsObject ? receiver : undefined, arrays.constructor);
+      if (args[1] !== undefined) tools.requireFunction(args[1]);
       const source = args[0];
       const values =
         heap.isText(source) || heap.get(source, Symbol.iterator) !== undefined
@@ -488,7 +529,7 @@ export const createGlobals = (
       );
     },
   });
-  tools.addMethods(arrays.prototype, {
+  const arrayMethods: Methods = {
     push: (receiver, args) => {
       if (!(receiver instanceof JsObject) || receiver.base === undefined) {
         return append(receiver, args);
@@ -533,9 +574,13 @@ export const createGlobals = (
     concat: (receiver, args) => {
       requirePlainArray(receiver);
       return heap.createArray(
-        [receiver, ...args].flatMap((value) =>
-          value instanceof JsObject && value.className === "Array" ? listFilled(value) : [value],
-        ),
+        [receiver, ...args].flatMap((value) => {
+          if (!(value instanceof JsObject)) return [value];
+          if (heap.get(value, Symbol.isConcatSpreadable) !== undefined) {
+            throw heap.refuse("a concat of an object with Symbol.isConcatSpreadable");
+          }
+          return value.className === "Array" ? listFilled(value) : [value];
+        }),
       );
     },
     reverse: (receiver) => {
@@ -551,25 +596,32 @@ export const createGlobals = (
         .list(receiver)
         .map((value) => (value === undefined || value === null ? "" : heap.toText(value)))
         .join(args[0] === undefined ? "," : heap.toText(args[0])),
-    toString: (receiver: JsValue) => heap.call(heap.get(receiver, "join"), receiver, []),
-    includes: (receiver, args) =>
-      findPosition(
-        receiver,
-        (value) => isEqual(value, args[0]) || (Number.isNaN(value) && Number.isNaN(args[0])),
-      ) >= 0,
-    indexOf: (receiver, args) => {
-      const start = tools.toCount(args[1], 0);
-      const first = start < 0 ? tools.getLength(receiver) + start : start;
-      return findPosition(receiver, (value, index) => index >= first && isEqual(value, args[0]));
+    toString: (receiver: JsValue) => {
+      const join = heap.get(receiver, "join");
+      const isCallable = join instanceof JsObject && join.call !== undefined;
+      return heap.call(isCallable ? join : objectToString, receiver, []);
     },
-    findIndex: (receiver, args) =>
-      findPosition(receiver, (value, index) =>
-        isTruthy(heap.call(args[0], args[1], [value, index, receiver])),
-      ),
-    find: (receiver, args) => {
-      const found = findPosition(receiver, (value, index) =>
-        isTruthy(heap.call(args[0], args[1], [value, index, receiver])),
+    includes: (receiver, args) => {
+      const first = getFirst(receiver, args[1]);
+      return (
+        findPosition(
+          receiver,
+          (value, index) =>
+            index >= first &&
+            (isEqual(value, args[0]) || (Number.isNaN(value) && Number.isNaN(args[0]))),
+        ) >= 0
       );
+    },
+    indexOf: (receiver, args) => {
+      const first = getFirst(receiver, args[1]);
+      return findPosition(
+        receiver,
+        (value, index) => index >= first && isElement(receiver, index, value, args[0]),
+      );
+    },
+    findIndex: (receiver, args) => findPosition(receiver, createTest(receiver, args)),
+    find: (receiver, args) => {
+      const found = findPosition(receiver, createTest(receiver, args));
       return found < 0 ? undefined : heap.get(receiver, String(found));
     },
     forEach: (receiver, args) => {
@@ -599,6 +651,7 @@ export const createGlobals = (
     every: (receiver, args) => !visit(receiver, args, (result) => !isTruthy(result)),
     reduce: (receiver, args) => {
       const values = listFilled(receiver);
+      const callback = tools.requireFunction(args[0]);
       if (args.length < 2 && values.length === 0) {
         throw heap.createError("TypeError", "Reduce of empty array with no initial value");
       }
@@ -607,18 +660,19 @@ export const createGlobals = (
         .slice(skipped)
         .reduce<JsValue>(
           (total, value, index) =>
-            heap.call(args[0], undefined, [total, value, index + skipped, receiver]),
+            heap.call(callback, undefined, [total, value, index + skipped, receiver]),
           skipped === 1 ? values[0] : args[1],
         );
     },
     reduceRight: (receiver, args) => {
       const values = listFilled(receiver);
+      const callback = tools.requireFunction(args[0]);
       if (args.length < 2 && values.length === 0) {
         throw heap.createError("TypeError", "Reduce of empty array with no initial value");
       }
       const last = values.length - 1;
       return (args.length < 2 ? values.slice(0, last) : values).reduceRight<JsValue>(
-        (total, value, index) => heap.call(args[0], undefined, [total, value, index, receiver]),
+        (total, value, index) => heap.call(callback, undefined, [total, value, index, receiver]),
         args.length < 2 ? values[last] : args[1],
       );
     },
@@ -637,20 +691,13 @@ export const createGlobals = (
     },
     lastIndexOf: (receiver, args) => {
       if (args.length > 1) throw heap.refuse("a lastIndexOf that starts at an index");
-      return tools.list(receiver).findLastIndex((value) => isEqual(value, args[0]));
+      return tools
+        .list(receiver)
+        .findLastIndex((value, index) => isElement(receiver, index, value, args[0]));
     },
-    findLast: (receiver, args) =>
-      tools
-        .list(receiver)
-        .findLast((value, index) =>
-          isTruthy(heap.call(args[0], args[1], [value, index, receiver])),
-        ),
+    findLast: (receiver, args) => tools.list(receiver).findLast(createTest(receiver, args)),
     findLastIndex: (receiver, args) =>
-      tools
-        .list(receiver)
-        .findLastIndex((value, index) =>
-          isTruthy(heap.call(args[0], args[1], [value, index, receiver])),
-        ),
+      tools.list(receiver).findLastIndex(createTest(receiver, args)),
     flat: (receiver, args) => {
       requirePlainArray(receiver);
       return heap.createArray(
@@ -659,9 +706,11 @@ export const createGlobals = (
     },
     flatMap: (receiver, args) => {
       requirePlainArray(receiver);
+      const values = listFilled(receiver);
+      const callback = tools.requireFunction(args[0]);
       return heap.createArray(
-        listFilled(receiver).flatMap((value, index) => {
-          const result = heap.call(args[0], args[1], [value, index, receiver]);
+        values.flatMap((value, index) => {
+          const result = heap.call(callback, args[1], [value, index, receiver]);
           return isArray(result) ? listFilled(result) : [result];
         }),
       );
@@ -690,10 +739,26 @@ export const createGlobals = (
     },
     toSorted: (receiver, args) => heap.createArray(sortValues(tools.list(receiver), args[0])),
     toReversed: (receiver) => heap.createArray(tools.list(receiver).reverse()),
-    keys: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "keys")),
-    values: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "values")),
-    entries: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "entries")),
-  });
+    keys: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "keys"), [].values()),
+    values: (receiver) =>
+      createIterator(heap, iterateBuiltin(heap, receiver, "values"), [].values()),
+    entries: (receiver) =>
+      createIterator(heap, iterateBuiltin(heap, receiver, "entries"), [].values()),
+  };
+  const requireArrayLike = (receiver: JsValue) => {
+    heap.getObject(receiver);
+    if (!(receiver instanceof JsObject)) throw heap.refuse("a method of Array on a primitive");
+    return receiver;
+  };
+  tools.addMethods(
+    arrays.prototype,
+    Object.fromEntries(
+      Object.entries(arrayMethods).map(([name, method]): [string, Method] => [
+        name,
+        (receiver, args) => method(requireArrayLike(receiver), args),
+      ]),
+    ),
+  );
   heap.defineHidden(arrays.prototype, Symbol.iterator, heap.get(arrays.prototype, "values"));
 
   const requireEntries = (value: JsValue) => {
@@ -705,6 +770,12 @@ export const createGlobals = (
   };
 
   const setEntry = (map: JsObject, key: JsValue, value: JsValue) => {
+    if (map.className !== "Map" && map.className !== "Set") {
+      const isRegistered = typeof key === "symbol" && Symbol.keyFor(key) !== undefined;
+      if (isRegistered || (typeof key !== "symbol" && !(key instanceof JsObject))) {
+        throw heap.createError("TypeError", `Invalid value used in ${map.className}`);
+      }
+    }
     const known =
       key instanceof Quotient ? heap.toConcrete(key, "a quotient as a key of a Map or a Set") : key;
     const found = heap.findEntry(map, known);
@@ -712,6 +783,9 @@ export const createGlobals = (
     getPresent(map.entries).set(found === undefined ? known : found.key, value);
     return map;
   };
+
+  const getHostIterator = (receiver: JsValue) =>
+    requireEntries(receiver).className === "Map" ? new Map().values() : new Set().values();
 
   const collectionMethods: Methods = {
     has: (receiver, args) => heap.findEntry(requireEntries(receiver), args[0]) !== undefined,
@@ -731,14 +805,19 @@ export const createGlobals = (
       return undefined;
     },
     forEach: (receiver, args) => {
-      for (const [key, value] of getPresent(requireEntries(receiver).entries)) {
-        heap.call(args[0], args[1], [value, key, receiver]);
+      const map = requireEntries(receiver);
+      const callback = tools.requireFunction(args[0]);
+      for (const [key, value] of getPresent(map.entries)) {
+        heap.call(callback, args[1], [value, key, receiver]);
       }
       return undefined;
     },
-    keys: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "keys")),
-    values: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "values")),
-    entries: (receiver) => createIterator(heap, iterateBuiltin(heap, receiver, "entries")),
+    keys: (receiver) =>
+      createIterator(heap, iterateBuiltin(heap, receiver, "keys"), getHostIterator(receiver)),
+    values: (receiver) =>
+      createIterator(heap, iterateBuiltin(heap, receiver, "values"), getHostIterator(receiver)),
+    entries: (receiver) =>
+      createIterator(heap, iterateBuiltin(heap, receiver, "entries"), getHostIterator(receiver)),
   };
   const mapMethods: Methods = {
     get: (receiver, args) => {
@@ -760,7 +839,12 @@ export const createGlobals = (
         if (args[0] === undefined || args[0] === null) return created;
         const add = heap.get(created, adder);
         for (const entry of iterate(heap, args[0])) {
-          heap.call(add, created, isMap ? [heap.get(entry, "0"), heap.get(entry, "1")] : [entry]);
+          const pair = isMap ? tools.requireObject(entry) : undefined;
+          heap.call(
+            add,
+            created,
+            pair === undefined ? [entry] : [heap.get(pair, "0"), heap.get(pair, "1")],
+          );
         }
         return created;
       }),
@@ -812,8 +896,15 @@ export const createGlobals = (
   heap.defineHidden(errors.prototype, "name", "Error");
   heap.defineHidden(errors.prototype, "message", "");
   tools.addMethods(errors.prototype, {
-    toString: (receiver: JsValue) =>
-      `${heap.toText(heap.get(receiver, "name"))}: ${heap.toText(heap.get(receiver, "message"))}`,
+    toString: (receiver: JsValue) => {
+      const error = tools.requireObject(receiver);
+      const name = heap.get(error, "name");
+      const message = heap.get(error, "message");
+      return [name === undefined ? "Error" : name, message === undefined ? "" : message]
+        .map(heap.toText)
+        .filter((text) => text !== "")
+        .join(": ");
+    },
   });
   tools.addMethods(errors.constructor, {
     captureStackTrace: (_receiver, args) => {
@@ -877,12 +968,13 @@ export const createGlobals = (
   tools.addMethods(reflect, {
     ownKeys: (_receiver, args) => heap.createArray(heap.getKeys(tools.requireObject(args[0]))),
     has: (_receiver, args) => heap.has(tools.requireObject(args[0]), heap.toKey(args[1])),
-    get: (_receiver, args) =>
-      heap.get(
-        tools.requireObject(args[0]),
-        heap.toKey(args[1]),
-        args.length > 2 ? args[2] : args[0],
-      ),
+    get: (_receiver, args) => {
+      const object = tools.requireObject(args[0]);
+      if (args.length > 2 && args[2] === undefined) {
+        throw heap.refuse("a Reflect.get with undefined as its receiver");
+      }
+      return heap.get(object, heap.toKey(args[1]), args.length > 2 ? args[2] : object);
+    },
     set: (_receiver, args) => {
       const object = tools.requireObject(args[0]);
       return heap.trySet(
@@ -899,9 +991,14 @@ export const createGlobals = (
       defineOne(tools.requireObject(args[0]), heap.toKey(args[1]), args[2]),
     deleteProperty: (_receiver, args) =>
       heap.remove(tools.requireObject(args[0]), heap.toKey(args[1])),
-    apply: (_receiver, args) => heap.call(args[0], args[1], tools.list(args[2])),
+    apply: (_receiver, args) =>
+      heap.call(args[0], args[1], tools.list(tools.requireObject(args[2]))),
     construct: (_receiver, args) =>
-      heap.construct(args[0], tools.list(args[1]), args.length > 2 ? args[2] : args[0]),
+      heap.construct(
+        args[0],
+        tools.list(tools.requireObject(args[1])),
+        args.length > 2 ? args[2] : args[0],
+      ),
   });
   heap.defineHidden(globals, "Reflect", reflect);
 
@@ -918,7 +1015,12 @@ export const createGlobals = (
   tools.addMethods(symbols.constructor, {
     for: (_receiver, args) => Symbol.for(heap.toText(args[0])),
   });
-  tools.addMethods(symbols.prototype, { toString: (receiver: JsValue) => String(receiver) });
+  tools.addMethods(symbols.prototype, {
+    toString: (receiver: JsValue) => {
+      if (typeof receiver === "symbol") return String(receiver);
+      throw heap.createError("TypeError", "toString called on a value that is not a symbol");
+    },
+  });
   tools.addAccessor(symbols.prototype, "description", (receiver) => {
     if (typeof receiver === "symbol") return receiver.description;
     throw heap.refuse("a primitive's object");
@@ -985,7 +1087,13 @@ export const createGlobals = (
       return !heap.test(isLarge) && getRelation(">=", args[0], -LARGEST_SAFE, heap.node);
     }),
   });
-  tools.addMethods(numbers.prototype, { valueOf: (receiver: JsValue) => receiver });
+  tools.addValueOf(
+    numbers.prototype,
+    (value) =>
+      typeof value === "number" ||
+      value instanceof Quotient ||
+      (value instanceof Symbolic && value.type === "number"),
+  );
   tools.addHostMethods(numbers.constructor, Number, true);
   tools.addHostMethods(numbers.prototype, Number.prototype, false);
   tools.addMethods(globals, {
@@ -1011,7 +1119,11 @@ export const createGlobals = (
     },
     Boolean,
   );
-  tools.addMethods(booleans.prototype, { valueOf: (receiver: JsValue) => receiver });
+  tools.addValueOf(
+    booleans.prototype,
+    (value) =>
+      typeof value === "boolean" || (value instanceof Symbolic && value.type === "boolean"),
+  );
   const strings = tools.addConstructor(
     "String",
     1,
@@ -1023,10 +1135,14 @@ export const createGlobals = (
     },
     String,
   );
-  tools.addMethods(strings.prototype, { valueOf: (receiver: JsValue) => receiver });
+  tools.addValueOf(strings.prototype, heap.isText);
   tools.addMethods(strings.constructor, {
     raw: (_receiver, args) => {
-      const parts = tools.list(heap.get(args[0], "raw")).map(heap.toText);
+      const raw = heap.get(args[0], "raw");
+      if (raw === undefined || raw === null) {
+        throw heap.createError("TypeError", "Cannot convert undefined or null to object");
+      }
+      const parts = tools.list(raw).map(heap.toText);
       return parts
         .map((part, index) =>
           index + 1 < parts.length && index + 1 < args.length
@@ -1041,14 +1157,18 @@ export const createGlobals = (
   heap.defineHidden(
     strings.prototype,
     Symbol.iterator,
-    heap.createFunction("[Symbol.iterator]", 0, (receiver) =>
-      createIterator(heap, heap.toText(receiver)[Symbol.iterator]()),
-    ),
+    heap.createFunction("[Symbol.iterator]", 0, (receiver) => {
+      heap.getObject(receiver);
+      return createIterator(heap, heap.toText(receiver)[Symbol.iterator](), ""[Symbol.iterator]());
+    }),
   );
   const integers = tools.addConstructor(
     "BigInt",
     1,
-    (_receiver, args) => {
+    (_receiver, args, newTarget) => {
+      if (newTarget !== undefined) {
+        throw heap.createError("TypeError", "BigInt is not a constructor");
+      }
       const value = heap.toConcrete(
         heap.toPrimitive(args[0], "number"),
         "a BigInt that depends on the state",
@@ -1166,10 +1286,15 @@ export const createGlobals = (
     ["platform", process.platform],
   ]);
   tools.addMethods(hostProcess, {
-    getBuiltinModule: (_receiver, args) =>
-      args[0] === STATE_MODULE && heap.runStateMethod !== undefined
-        ? heap.runStateMethod(heap.toText(args[1]), args.slice(2))
-        : getHostModule(heap.toText(args[0])),
+    getBuiltinModule: (_receiver, args) => {
+      if (args[0] === STATE_MODULE && heap.runStateMethod !== undefined) {
+        return heap.runStateMethod(heap.toText(args[1]), args.slice(2));
+      }
+      if (!heap.isText(args[0])) {
+        throw heap.createError("TypeError", 'The "id" argument must be of type string');
+      }
+      return getHostModule(heap.toText(args[0]));
+    },
   });
   heap.bindHost(hostProcess, process);
   heap.defineHidden(globals, "process", hostProcess);

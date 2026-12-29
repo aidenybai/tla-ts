@@ -36,7 +36,6 @@ const SHARED = [
   "entries",
   "reverse",
   "fill",
-  "toString",
 ];
 
 export type TypedArrays = ReturnType<typeof addTypedArrays>;
@@ -113,8 +112,19 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     receiver instanceof JsObject ? receiver.typed?.elements[Symbol.toStringTag] : undefined,
   );
   const arrays = heap.getPrototype("Array");
-  for (const name of SHARED) heap.defineHidden(common, name, heap.get(arrays, name));
-  heap.defineHidden(common, Symbol.iterator, heap.get(arrays, "values"));
+  for (const name of SHARED) {
+    const method = tools.requireFunction(heap.get(arrays, name));
+    heap.defineHidden(
+      common,
+      name,
+      heap.createFunction(name, 0, (receiver, args) => {
+        requireTyped(receiver);
+        return heap.call(method, receiver, args);
+      }),
+    );
+  }
+  heap.defineHidden(common, "toString", heap.get(arrays, "toString"));
+  heap.defineHidden(common, Symbol.iterator, heap.get(common, "values"));
 
   const getRange = (args: readonly JsValue[]): [number, number | undefined] => [
     tools.toCount(args[0], 0),
@@ -133,9 +143,10 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     },
     set: (receiver, args) => {
       const typed = requireTyped(receiver);
-      const source = listElements(args[0]).map(toElement);
       const offset = tools.toCount(args[1], 0);
-      if (offset < 0 || offset + source.length > typed.elements.length) {
+      if (offset < 0) throw heap.createError("RangeError", "offset is out of bounds");
+      const source = listElements(args[0]).map(toElement);
+      if (offset + source.length > typed.elements.length) {
         throw heap.createError("RangeError", "offset is out of bounds");
       }
       heap.touch(typed.owner);
@@ -144,8 +155,9 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     },
     map: (receiver, args) => {
       const mapped = create(requireTyped(receiver).elements.slice());
+      const callback = tools.requireFunction(args[0]);
       for (const [index, value] of tools.list(receiver).entries()) {
-        heap.set(mapped, String(index), heap.call(args[0], args[1], [value, index, receiver]));
+        heap.set(mapped, String(index), heap.call(callback, args[1], [value, index, receiver]));
       }
       return mapped;
     },

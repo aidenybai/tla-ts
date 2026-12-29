@@ -53,6 +53,13 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     throw heap.createError("TypeError", "a value is not a RegExp");
   };
 
+  const requirePattern = (value: JsValue, name: string) => {
+    if (value instanceof JsObject && value.pattern === undefined) {
+      throw heap.refuse(`RegExp.prototype.${name} of an object that is not a RegExp`);
+    }
+    return getPattern(value);
+  };
+
   const runPattern = <Result>(value: JsValue, run: (pattern: RegExp) => Result): Result => {
     const pattern = getPattern(value);
     if (heap.get(value, "exec") !== execute) throw heap.refuse("a RegExp with a replaced exec");
@@ -99,7 +106,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
   );
   const prototype = constructor.prototype;
   tools.addAccessor(prototype, "source", (receiver) => getPattern(receiver).source);
-  tools.addAccessor(prototype, "flags", (receiver) => getPattern(receiver).flags);
+  tools.addAccessor(prototype, "flags", (receiver) => requirePattern(receiver, "flags").flags);
   for (const flag of FLAGS) {
     tools.addAccessor(prototype, flag, (receiver) => getPattern(receiver)[flag]);
   }
@@ -109,10 +116,11 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       return createMatch(runPattern(receiver, (pattern) => pattern.exec(text)));
     },
     test: (receiver, args) => {
+      requirePattern(receiver, "test");
       const text = heap.toText(args[0]);
       return runPattern(receiver, (pattern) => pattern.test(text));
     },
-    toString: (receiver: JsValue) => String(getPattern(receiver)),
+    toString: (receiver: JsValue) => String(requirePattern(receiver, "toString")),
   });
   const execute = heap.get(prototype, "exec");
 
@@ -170,10 +178,12 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
         : createMatch(runPattern(pattern, (search) => text.match(search)));
     },
     matchAll: (receiver, args) => {
-      const pattern = readPattern(args[0]) ?? createPattern(heap.toText(args[0]), "g");
+      const pattern =
+        readPattern(args[0]) ??
+        createPattern(args[0] === undefined ? "" : heap.toText(args[0]), "g");
       const text = readText(receiver);
       const matches = runPattern(pattern, (search) => [...text.matchAll(search)]);
-      return createIterator(heap, matches.map(createMatch).values());
+      return createIterator(heap, matches.map(createMatch).values(), "".matchAll(/a/g));
     },
     search: (receiver, args) => {
       const pattern =
@@ -185,7 +195,10 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     split: (receiver, args) => {
       const pattern = readPattern(args[0]);
       const text = readText(receiver);
-      const limit = args[1] === undefined ? undefined : Number(heap.toText(args[1]));
+      const limit =
+        args[1] === undefined
+          ? undefined
+          : Number(heap.toText(heap.toPrimitive(args[1], "number"))) >>> 0;
       if (pattern !== undefined) {
         return tools.fromHost(runPattern(pattern, (search) => text.split(search, limit)));
       }

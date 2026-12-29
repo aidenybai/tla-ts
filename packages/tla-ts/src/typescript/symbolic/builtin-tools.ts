@@ -172,7 +172,13 @@ export const createTools = (heap: Heap, globals: JsObject) => {
           if (resultType !== undefined && args.some(isUnknown))
             return heap.createUnknown(resultType);
           const inputs = args.map((value) =>
-            heap.toConcrete(heap.toPrimitive(value, "default"), what),
+            value instanceof JsObject
+              ? {
+                  [Symbol.match]: value.pattern !== undefined || heap.get(value, Symbol.match),
+                  [Symbol.toPrimitive]: (hint: "default" | "number" | "string") =>
+                    heap.toConcrete(heap.toPrimitive(value, hint), what),
+                }
+              : heap.toConcrete(value, what),
           );
           if (!isStatic && (receiver === undefined || receiver === null)) {
             throw heap.createError("TypeError", `${name} called on null or undefined`);
@@ -183,6 +189,15 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       );
     }
   };
+
+  const addValueOf = (prototype: JsObject, isOwn: (value: JsValue) => boolean) =>
+    addMethods(prototype, {
+      valueOf: (receiver: JsValue) => {
+        if (isOwn(receiver)) return receiver;
+        if (receiver instanceof JsObject) throw heap.refuse("a primitive's valueOf of an object");
+        throw heap.createError("TypeError", "valueOf called on an incompatible receiver");
+      },
+    });
 
   const addConstructor = (name: Intrinsic, length: number, run: Call, host: object) => {
     const constructor = heap.createFunction(name, length, run);
@@ -234,6 +249,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     fromHost,
     toHost,
     addHostMethods,
+    addValueOf,
     addConstructor,
     getNewPrototype,
     constructOnly,
