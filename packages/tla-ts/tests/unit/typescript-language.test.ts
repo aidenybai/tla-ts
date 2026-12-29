@@ -1085,6 +1085,8 @@ TLA.invariant(() => count < 2);
       "constructor() { this.#set(); } #set() { count = 2; }",
       3,
     ],
+    ["a protected method", "protected evil() { count = 2; }", 3],
+    ["a protected constructor", "protected constructor() { count = 2; }", 3],
     ["an async method", "async evil() { count = 2; }", 255],
     ["a field that holds a function", "evil = () => { count = 2; };", 255],
     [
@@ -1275,6 +1277,53 @@ export const isSmall = TLA.forall((step: 0 | 1) => ${read} + step < 2);
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
     expect(result.output).toMatch(/tla-ts can't prove that Api(\.\w+)? leaves \w+ alone/);
     expect(result.status).toBe(255);
+  });
+
+  it("doesn't prove an invariant that the constructor of an abstract class breaks", async () => {
+    const folder = writeFiles({
+      "main.ts": `export let count: 0 | 1 | 2 = 0;
+export abstract class Api { constructor() { count = 2; } }
+${STATE_CLAIMS}`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(3);
+  });
+
+  it.each([
+    ["Array.forEach", "[0].forEach(new Hidden().evil, state);"],
+    ["Array.map", "[0].map(new Hidden().evil, state);"],
+    ["a spread argument", "[0].forEach(...([new Hidden().evil, state] as const));"],
+    ["Array.from", "Array.from([0], new Hidden().evil, state);"],
+    ["JSON.stringify", "JSON.stringify(state, new Hidden().evil);"],
+    ["a call", "new Hidden().evil.call(state);"],
+    ["a base constructor", "new Child();"],
+  ])("refuses a law on an object that %s passes as this", async (_title, statement) => {
+    const folder = writeFiles({
+      "main.ts": `const state = { count: 0 };
+class Hidden { count = 0; evil() { this.count = 2; return 1; } }
+class Parent { count = 0; constructor() { return state; } }
+class Child extends Parent { constructor() { super(); this.count = 2; } }
+export const go = async () => { ${statement} };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that go leaves state alone");
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    ["reads a field of it", "const read = limits.max; return read;"],
+    ["takes it apart", "const { max } = limits; return max;"],
+  ])("proves a law on a constant beside an async function that %s", async (_title, body) => {
+    const folder = writeFiles({
+      "main.ts": `const limits = { max: 1 };
+export const wait = async () => { ${body} };
+export const isSmall = TLA.forall((step: 0 | 1) => step <= limits.max);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
   });
 
   it("proves a law on state beside a class that only reads its own fields", async () => {

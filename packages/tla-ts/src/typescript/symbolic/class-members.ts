@@ -33,9 +33,7 @@ export const isLibraryNode = (node: ts.Node) =>
 const isHidden = (declaration: ts.Declaration) => {
   const name = ts.getNameOfDeclaration(declaration);
   return (
-    (ts.getCombinedModifierFlags(declaration) &
-      (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !==
-      0 ||
+    (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Private) !== 0 ||
     (name !== undefined && ts.isPrivateIdentifier(name))
   );
 };
@@ -209,9 +207,7 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
 
   const signatures = classType.getConstructSignatures();
   const maker = signatures[0]?.getDeclaration();
-  const isMade =
-    (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Abstract) === 0 &&
-    (maker === undefined || !isHidden(maker));
+  const isMade = maker === undefined || !isHidden(maker);
   return [
     ...(isMade
       ? [
