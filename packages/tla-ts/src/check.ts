@@ -1166,7 +1166,7 @@ const searchStates = (
   // Deviation from TLC: ModelChecker's main-thread replay throws a NullPointerException in TLCExt#getTrace, so TLC blames a constraint that reads Trace.
   // Deviation from TLC: that replay collects each action's successors in a StateVec that -maxSetSize bounds, so TLC prints the frames where the list overflows under the message of the error it replays.
   // TLC replays an error on its main thread, whose generator for random values goes on from the initial states.
-  const replayNext = (index: number) =>
+  const replayNext = (index: number, successorsBeforeStop = Number.POSITIVE_INFINITY) =>
     runtime.runWithStartupRandom(() =>
       getReplayFailure(environment, (tracing) => {
         const state = states[index];
@@ -1179,8 +1179,14 @@ const searchStates = (
         const actions = coverage ? coverageActions : nextActions;
         if (actions.some(isLiteralAction)) return;
         const callStack = tracing.callStack.expressions;
+        let unlistedCount = successorsBeforeStop;
         const listFinished: ListFinished | undefined = shouldListFinished
-          ? (expression, scope) => listFinishedSuccessors(expression, state, environment, scope)
+          ? (expression, scope) => {
+              if (unlistedCount <= 0) return undefined;
+              const successors = listFinishedSuccessors(expression, state, environment, scope);
+              unlistedCount -= successors?.length ?? 0;
+              return successors;
+            }
           : undefined;
         for (let actionIndex = 0; actionIndex < actions.length; actionIndex++) {
           const action = actions[actionIndex];
@@ -2626,7 +2632,11 @@ const searchStates = (
       return { kind: "checked", callStack: getLiveCallStack(index, liveSuccessors) };
     }
   };
-  const replayFailedNext = (index: number, liveSuccessors: LiveSuccessor[]) => {
+  const replayFailedNext = (
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+    successorsBeforeStop?: number,
+  ) => {
     const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
     const added = live.result;
     if (added.kind === "overflowed") return { result: {}, lines: live.lines, isOverflowed: true };
@@ -2634,7 +2644,7 @@ const searchStates = (
       const result: FailureOptions = { phase: "behavior-graph", callStack: added.callStack };
       return { result, lines: live.lines, isOverflowed: false };
     }
-    const replay = captureOutput(() => replayNext(index));
+    const replay = captureOutput(() => replayNext(index, successorsBeforeStop));
     const result: FailureOptions =
       replay.result ?? (is174 ? {} : { outDegrees: getFailureOutDegrees() });
     return { result, lines: [...live.lines, ...replay.lines], isOverflowed: false };
@@ -2709,7 +2719,7 @@ const searchStates = (
     if (isVirtualMachineError(error))
       return reportVirtualMachineError(error, index, counterExample);
     const checked = getNextFailureTrace(index, counterExample);
-    const replay = replayFailedNext(index, liveSuccessors);
+    const replay = replayFailedNext(index, liveSuccessors, runtime.generatedStates - generated);
     const failure = createFailureResult(
       withNextStateExitCode(error),
       withTrailingOutput(checked.behavior, replay.lines),

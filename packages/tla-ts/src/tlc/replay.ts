@@ -520,6 +520,7 @@ const addState = (replay: Replay, state: Value[], node: number) => {
 };
 
 const addFinished = (replay: Replay, expression: Expression, scope: Scope | undefined) => {
+  if (expression.kind === "Exists") return undefined;
   const successors = replay.listFinished?.(expression, scope);
   if (successors === undefined) return undefined;
   for (const successor of successors) replay.onState(successor);
