@@ -185,12 +185,9 @@ const createLaunch =
         };
       };
       const work = () => {
-        if (held !== undefined) {
-          notify(control, RESULTS);
-          if (--drainsLeft === 0) {
-            send(held);
-            held = undefined;
-          }
+        if (held !== undefined && --drainsLeft === 0) {
+          send(held);
+          held = undefined;
         }
         for (
           let message = receiveMessageOnPort(port);
@@ -233,7 +230,7 @@ const createLaunch =
           window: WINDOW,
           seen: createSeenFingerprints(),
           ports: channels.map((channel) => channel.port1),
-          receive: createReceiver((receiver) => {
+          receive: createReceiver(control, (receiver) => {
             if (receiver === channels[0].port1) work();
           }),
           stop: () => {
@@ -257,11 +254,12 @@ const createLaunch =
 
 const MOST_RECEIVES = 100_000;
 
-const createReceiver = (onReceive: (port: MessagePort) => void) => {
+const createReceiver = (control: Int32Array, onReceive: (port: MessagePort) => void) => {
   let receives = 0;
   return (port: MessagePort) => {
     if (++receives > MOST_RECEIVES) throw new Error("the search waits for a result forever");
     onReceive(port);
+    notify(control, RESULTS);
     return receiveMessageOnPort(port);
   };
 };
@@ -518,7 +516,7 @@ describe("a split state that the search leaves early", () => {
         window: WINDOW,
         seen: createSeenFingerprints(),
         ports: [channel.port1],
-        receive: createReceiver(() => {}),
+        receive: createReceiver(control, () => {}),
         stop: () => {},
         splitLimits: { leastActions: 2, leastActionTime: 0 },
       },
