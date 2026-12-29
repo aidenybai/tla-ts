@@ -198,7 +198,6 @@ export const Menu`,
   );
 
   it.each([
-    ["element", "Symbol.toStringTag"],
     ["text", "Symbol.toStringTag"],
     ["document", "Symbol.toStringTag"],
     ["window", "window.toString"],
@@ -213,6 +212,56 @@ export const Menu`,
     ]);
     expect(outcome.stop).toBe(
       `tla-ts can't run the browser's ${member}, which its DOM model leaves out`,
+    );
+  });
+
+  it("names the interface of an element as Chrome 159 does", () => {
+    const names = [
+      ["a", "HTMLAnchorElement"],
+      ["area", "HTMLAreaElement"],
+      ["button", "HTMLButtonElement"],
+      ["th", "HTMLTableCellElement"],
+      ["b", "HTMLElement"],
+      ["x-menu", "HTMLElement"],
+      ["blink", "HTMLUnknownElement"],
+      ["font-face", "HTMLUnknownElement"],
+      ["htmlelement", "HTMLUnknownElement"],
+    ];
+    const outcome = checkComponents("objects.tsx", OBJECTS, [
+      [
+        "const found = ",
+        `const names = ${JSON.stringify(names)}.map(([tag]) => Object.prototype.toString.call(document.createElement(tag)));
+        if (names.join() !== ${JSON.stringify(names.map((pair) => `[object ${pair[1]}]`).join())}) throw new Error(names.join());
+        const found = `,
+      ],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each(["a", "area"])(
+    "stops at String() of an %s element, which a browser gives as its URL",
+    (tag) => {
+      const outcome = checkComponents("objects.tsx", OBJECTS, [
+        ["const found = ", `String(document.createElement("${tag}"));\n        const found = `],
+      ]);
+      expect(outcome.stop).toBe(
+        "tla-ts can't run the browser's HTMLHyperlinkElementUtils.toString, which its DOM model leaves out",
+      );
+    },
+  );
+
+  it("stops at the interface of an SVG element", () => {
+    const outcome = checkComponents("objects.tsx", OBJECTS, [
+      [
+        "const found = ",
+        'String(document.createElementNS("http://www.w3.org/2000/svg", "g"));\n        const found = ',
+      ],
+    ]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's Symbol.toStringTag, which its DOM model leaves out",
     );
   });
 
