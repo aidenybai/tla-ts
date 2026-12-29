@@ -37,6 +37,53 @@ export const Twice = () => (
   />
 );
 
+export const Repeated = () => (
+  <Heard
+    id="repeated"
+    listen={(add) => {
+      const ping = () => {
+        const event = document.createEvent("Event");
+        event.initEvent("ping", false, false);
+        document.dispatchEvent(event);
+      };
+      const hear = () => {
+        add("ping");
+        ping();
+      };
+      document.addEventListener("ping", hear, { once: true });
+      document.addEventListener("click", ping);
+    }}
+  />
+);
+
+export const Mismatched = () => (
+  <Heard
+    id="mismatched"
+    listen={(add) => {
+      const hear = (event: Event) => add(`phase-${event.eventPhase}`);
+      document.addEventListener("click", hear);
+      document.removeEventListener("click", hear, true);
+      document.addEventListener("click", hear, true);
+      document.removeEventListener("click", hear, { capture: false });
+    }}
+  />
+);
+
+export const Passive = () => (
+  <Heard
+    id="passive"
+    listen={(add) => {
+      const prevent = (event: Event) => {
+        event.preventDefault();
+        add(String(event.defaultPrevented));
+      };
+      document.addEventListener("click", prevent, { passive: true });
+      document.body.addEventListener("click", prevent, { passive: true });
+      window.addEventListener("click", prevent);
+    }}
+  />
+);
+
 export const Signal = () => (
   <Heard
     id="signal"
@@ -100,6 +147,9 @@ export const Listener = () => (
 const HEARD_IN_CHROME = new Map([
   ["once", ["once "]],
   ["twice", ["phase-1 phase-3 "]],
+  ["repeated", ["ping "]],
+  ["mismatched", ["phase-1 "]],
+  ["passive", ["false false true "]],
   ["signal", ["first "]],
   ["removed", ["first "]],
   ["added", ["first ", "first added "]],

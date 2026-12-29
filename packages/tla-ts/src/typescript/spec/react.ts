@@ -958,7 +958,7 @@ class Node {
     const capture = Boolean(given.capture);
     const entries = this.listeners[type] ?? [];
     if (given.signal?.aborted || entries.some((entry) => entry.listener === listener && entry.capture === capture)) return;
-    entries.push({ listener, capture, isOnce: Boolean(given.once) });
+    entries.push({ listener, capture, isOnce: Boolean(given.once), isPassive: Boolean(given.passive) });
     this.listeners[type] = entries;
     given.signal?.addEventListener("abort", () => this.removeEventListener(type, listener, capture));
   }
@@ -1273,6 +1273,7 @@ class Element extends Node {
       const added = {
         capture: false,
         isOnce: false,
+        isPassive: false,
         handler: value,
         listener: (event) => {
           if (typeof added.handler === "function" && added.handler.call(this, event) === false) event.preventDefault();
@@ -1400,7 +1401,7 @@ class Document extends Node {
         this.isPropagationStopped = true;
       },
       preventDefault() {
-        if (this.cancelable) this.defaultPrevented = true;
+        if (this.cancelable && !this.isInPassive) this.defaultPrevented = true;
       },
     });
     return event;
@@ -1431,7 +1432,7 @@ const reportException = (error) => {
       this.isPropagationStopped = true;
     },
     preventDefault() {
-      this.defaultPrevented = true;
+      if (!this.isInPassive) this.defaultPrevented = true;
     },
   });
   if (!runListeners(event, false).defaultPrevented) reported.push(error);
@@ -1606,6 +1607,7 @@ const runListeners = (event, isReported) => {
     for (const entry of [...(node.listeners[event.type] ?? [])]) {
       if (entry.capture !== isCapture || !node.listeners[event.type]?.includes(entry)) continue;
       if (entry.isOnce) node.removeEventListener(event.type, entry.listener, isCapture);
+      event.isInPassive = entry.isPassive;
       if (!isReported) callListener(node, entry.listener, event);
       else {
         try {
@@ -1614,6 +1616,7 @@ const runListeners = (event, isReported) => {
           reportException(error);
         }
       }
+      event.isInPassive = false;
     }
   };
   const previous = window.event;
@@ -1676,7 +1679,7 @@ const dispatch = (target, type) => {
       this.isPropagationStopped = true;
     },
     preventDefault() {
-      this.defaultPrevented = true;
+      if (!this.isInPassive) this.defaultPrevented = true;
     },
     ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
   });

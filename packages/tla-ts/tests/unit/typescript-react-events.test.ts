@@ -175,6 +175,21 @@ describe("checks the React components a file exports as React renders them in No
       name: "Twice",
       heard: ["phase-1 phase-3 ", "phase-1 phase-3 "],
     },
+    {
+      title: "that runs once before it can send its event again",
+      name: "Repeated",
+      heard: ["ping ", ""],
+    },
+    {
+      title: "until it is removed for the same phase",
+      name: "Mismatched",
+      heard: ["phase-1 ", "phase-1 "],
+    },
+    {
+      title: "that is passive without letting it prevent the default",
+      name: "Passive",
+      heard: ["false false true ", "false false true "],
+    },
     { title: "until its signal is aborted", name: "Signal", heard: ["first ", ""] },
     {
       title: "unless an earlier listener removes it",
