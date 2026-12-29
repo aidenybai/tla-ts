@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createStepEngineHarness, getCounts } from "./step-engine-harness";
+import { createStepEngineHarness, getCounts, type Mode } from "./step-engine-harness";
 
 const harness = createStepEngineHarness();
 
-const checkBothEngines = async (start: string, body: string) => {
+const checkEngines = async (modes: Mode[], start: string, body: string) => {
   const source = `let isDone = false;
 export const run = ${start} => {
   if (isDone) return;
@@ -13,10 +13,14 @@ export const run = ${start} => {
 `;
   const settings = { config: "CHECK_DEADLOCK FALSE" };
   const native = await harness.checkModel(source, "differential", undefined, undefined, settings);
-  const plain = await harness.checkModel(source, "off", undefined, undefined, settings);
-  expect(getCounts(native)).toEqual(getCounts(plain));
+  for (const mode of modes) {
+    const other = await harness.checkModel(source, mode, undefined, undefined, settings);
+    expect(getCounts(other)).toEqual(getCounts(native));
+  }
   return native;
 };
+
+const checkBothEngines = (start: string, body: string) => checkEngines(["off"], start, body);
 
 const VALUES = [
   "Date.now()",
@@ -175,6 +179,68 @@ describe.each(VALUES)("gives %s", (value) => {
   });
 
   it.each([
+    ["pop", `const got = [1, ${value}].pop();`],
+    [
+      "pop of an object like an array",
+      `const got = Array.prototype.pop.call({ length: 1, 0: ${value} });`,
+    ],
+    ["shift", `const got = [${value}, 1].shift();`],
+    [
+      "shift of an object like an array",
+      `const got = Array.prototype.shift.call({ length: 1, 0: ${value} });`,
+    ],
+    [
+      "the next place at a shift",
+      `const list = [{}, ${value}]; list.shift(); const got = list[0];`,
+    ],
+    [
+      "the next place at a splice",
+      `const list = [1, ${value}]; list.splice(0, 1); const got = list[0];`,
+    ],
+    [
+      "the next place at an unshift",
+      `const list = [${value}]; list.unshift(1 as never); const got = list[1];`,
+    ],
+    [
+      "Object.defineProperty",
+      `const got = Object.defineProperty({} as any, "at", { value: ${value} }).at;`,
+    ],
+    [
+      "Object.defineProperty from a getter",
+      `const got = Object.defineProperty({} as any, "at", { get value() { return ${value}; } }).at;`,
+    ],
+    [
+      "Object.defineProperty of a frozen object's property of another type",
+      `const got = ${value}; let error: unknown;
+  try { Object.defineProperty(Object.freeze({ at: null }), "at", { value: got as any }); } catch (thrown) { error = thrown; }
+  if (!(error instanceof TypeError)) throw new Error("wrong");`,
+    ],
+    [
+      "Object.defineProperties",
+      `const got = Object.defineProperties({} as any, { at: { value: ${value} } }).at;`,
+    ],
+    [
+      "Reflect.defineProperty",
+      `const held: any = {}; Reflect.defineProperty(held, "at", { value: ${value} }); const got = held.at;`,
+    ],
+    ["Object.create", `const got = Object.create(null, { at: { value: ${value} } }).at;`],
+    ["an error's cause", `const got = new Error("odd", { cause: ${value} }).cause;`],
+    [
+      "the cause of an AggregateError",
+      `const got = new AggregateError([], "odd", { cause: ${value} }).cause;`,
+    ],
+  ])("through %s", async (_name, statement) => {
+    const result = await checkEngines(
+      ["on", "off"],
+      "()",
+      `${statement}
+  if (typeof got !== typeof ${value}) throw new Error("wrong");`,
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.distinct).toBe(2);
+  });
+
+  it.each([
     ["read from", `new Proxy(Object.freeze({ at: null }), { get: () => ${value} }).at;`],
     [
       "written to",
@@ -299,5 +365,41 @@ it.each([
   ],
 ])("still stops where a program %s", async (_name, statement) => {
   const result = await checkBothEngines("()", statement);
+  expect(result.message).toContain(RANDOM_STOP);
+});
+
+it.each([
+  [
+    "defines a frozen property as the value it holds",
+    `const value = Math.random();
+  Object.defineProperty(Object.freeze({ at: value }), "at", { value });`,
+  ],
+  [
+    "defines a read-only property again",
+    `const held = Object.defineProperty({}, "at", { value: Math.random() });
+  Object.defineProperty(held, "at", { value: Math.random() });`,
+  ],
+  [
+    "defines a frozen property with Reflect",
+    `Reflect.defineProperty(Object.freeze({ at: 0.5 }), "at", { value: Math.random() });`,
+  ],
+  [
+    "describes a proxy's frozen target",
+    `Object.getOwnPropertyDescriptor(new Proxy(Object.freeze({ at: 0.5 }), { getOwnPropertyDescriptor: () => ({ value: Math.random(), enumerable: true }) }), "at");`,
+  ],
+  [
+    "makes a property writable by chance",
+    `Object.defineProperty({}, "at", { writable: Math.random() as any });`,
+  ],
+  ["sets an array's length", `Object.defineProperty([], "length", { value: Math.random() });`],
+  [
+    "defines an element of a typed array",
+    `Object.defineProperty(new Float64Array(1), "0", { value: Math.random() });`,
+  ],
+  ["compares what pop gives", "if ([Math.random()].pop() === 0.5) throw new Error();"],
+  ["compares what shift gives", "if ([Math.random(), 1].shift() === 0.5) throw new Error();"],
+  ["prints an error's cause", `String(new Error("odd", { cause: ${TEXT} }).cause) === "a";`],
+])("still stops where a program %s", async (_name, statement) => {
+  const result = await checkEngines(["on", "off"], "()", statement);
   expect(result.message).toContain(RANDOM_STOP);
 });

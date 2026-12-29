@@ -279,6 +279,31 @@ const PATCHES: DefinitionPatch[] = [
     from: `Get(d.s, from, k)`,
     to: `GetV(d.s, from, k, from)`,
   },
+  {
+    name: "ArrayMethod",
+    from: `e == Get(s, o, Index(newLen))`,
+    to: `e == GetV(s, o, Index(newLen), o)`,
+  },
+  {
+    name: "ArrayMethod",
+    from: `LET first == Get(s, o, SV("0"))`,
+    to: `LET first == GetV(s, o, SV("0"), o)`,
+  },
+  {
+    name: "MoveElements",
+    from: `Get(present.s, o, fromKey)`,
+    to: `GetV(present.s, o, fromKey, o)`,
+  },
+  {
+    name: "ReadDescriptorFields",
+    from: `Get(h.s, v, DescriptorKey(f))`,
+    to: `GetV(h.s, v, DescriptorKey(f), v)`,
+  },
+  {
+    name: "InstallErrorCause",
+    from: `Get(has.s, options, SV("cause"))`,
+    to: `GetV(has.s, options, SV("cause"), options)`,
+  },
   ...[
     ["IteratorStepValue", "d.s, Val(r)"],
     ["AsyncFromSyncContinuation", "done.s, result"],
