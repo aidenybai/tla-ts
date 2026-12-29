@@ -1027,6 +1027,33 @@ export const refinesAbstractTs = TLA.refines("./abstract-bank.tla.ts", () => ({
     expect(result.status).toBe("liveness-violation");
   });
 
+  it("writes each state of an abstract .tla.ts contract once", async () => {
+    const abstractRing = `
+let ring = "state 0";
+export const move = (to: 0 | 1 | 2 | 3) => {
+  ring = "state " + to;
+};
+`;
+    const implModel = `
+import { TLA } from "tla";
+let at = 0;
+export const step = () => {
+  at = (at + 1) % 4;
+};
+export const refinesRing = TLA.refines("./abstract-ring.tla.ts", () => ({ ring: "state " + at }));
+`;
+    const files = new Map([["abstract-ring.tla.ts", abstractRing]]);
+    const run = await runModel(implModel, files, "ring.tla.ts");
+    expect(run.result.status).toBe("success");
+    const modules = ["ProgramCode", "RefinementAbstract1"].map(run.compiled.loadModule).join("");
+    expect(modules.match(/state \d/g)?.toSorted()).toEqual([
+      "state 0",
+      "state 1",
+      "state 2",
+      "state 3",
+    ]);
+  });
+
   it("combines TLA.view, TLA.symmetric, and TLA.refines together on an imported module", async () => {
     const abstractUsersTla = `---- MODULE AbstractUsers ----
 EXTENDS FiniteSets

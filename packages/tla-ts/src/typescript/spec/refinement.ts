@@ -22,6 +22,7 @@ export interface PreparedRefinement {
   readonly nextName: string;
   readonly hasLiveness: boolean;
   readonly fingerprint: string;
+  readonly graph: string | undefined;
   readonly extraConfigLines: readonly string[];
   readonly loadModule: (name: string) => string | undefined;
 }
@@ -215,6 +216,7 @@ const prepareTlaRefinement = (
     nextName,
     hasLiveness: specHasLiveness(parsed, spec),
     fingerprint: hashParts(fingerprintParts),
+    graph: undefined,
     extraConfigLines,
     loadModule,
   };
@@ -275,6 +277,7 @@ const prepareTsRefinement = (
   }
 
   const stateByFp = new Map<bigint, string>();
+  const stateByText = new Map<string, string>();
   const initialStates = new Set<string>();
   const edges = new Map<string, Set<string>>();
 
@@ -313,8 +316,10 @@ const prepareTsRefinement = (
       }
     }
     const formatted = formatRecordValue(record, variables);
-    stateByFp.set(fingerprint, formatted);
-    return formatted;
+    const reference = stateByText.get(formatted) ?? `AbstractStates[${stateByText.size + 1}]`;
+    stateByText.set(formatted, reference);
+    stateByFp.set(fingerprint, reference);
+    return reference;
   };
 
   const stateGraph: StateGraph = {
@@ -360,28 +365,16 @@ const prepareTsRefinement = (
   const stateTuple = `[${variables.map((v) => `${v} |-> ${v}`).join(", ")}]`;
   const nextTuple = `[${variables.map((v) => `${v} |-> ${v}'`).join(", ")}]`;
   const varsTuple = `<<${variables.join(", ")}>>`;
-  const initBody =
-    initialStates.size === 0 ? "FALSE" : `${stateTuple} \\in {${[...initialStates].join(", ")}}`;
-  const edgeEntries = [...edges].map(
-    ([from, targets]) => `<<${from}, {${[...targets].join(", ")}}>>`,
-  );
-  const edgesDef =
-    edgeEntries.length === 0
-      ? "AbstractEdges == <<>>"
-      : `AbstractEdges == <<\n  ${edgeEntries.join(",\n  ")}\n>>`;
-  const nextBody =
-    edgeEntries.length === 0
-      ? "FALSE"
-      : `RefinementStepHolds(AbstractEdges, ${stateTuple}, ${nextTuple})`;
+  const steps = [...edges].map((edge) => `<<${edge[0]}, {${[...edge[1]].join(", ")}}>>`);
+  const graph = `LET AbstractStates == <<\n  ${[...stateByText.keys()].join(",\n  ")}\n>> IN [initial |-> {${[...initialStates].join(", ")}}, steps |-> <<\n  ${steps.join(",\n  ")}\n>>]`;
 
   const abstractModuleSource = [
     `---- MODULE ${moduleName} ----`,
     "EXTENDS TLC, ESCanonical",
-    "CONSTANTS TsNull, TsUndefined",
+    "CONSTANTS TsNull, TsUndefined, AbstractGraph",
     `VARIABLES ${variables.join(", ")}`,
-    edgesDef,
-    `Init == ${initBody}`,
-    `Next == ${nextBody}`,
+    `Init == ${stateTuple} \\in AbstractGraph.initial`,
+    `Next == RefinementStepHolds(AbstractGraph.steps, ${stateTuple}, ${nextTuple})`,
     `Spec == Init /\\ [][Next]_${varsTuple}`,
     "====",
   ].join("\n");
@@ -396,7 +389,8 @@ const prepareTsRefinement = (
     initName: "Init",
     nextName: "Next",
     hasLiveness: false,
-    fingerprint: hashParts(["ts", targetPath, refinement.spec ?? "", abstractModuleSource]),
+    fingerprint: hashParts(["ts", targetPath, refinement.spec ?? "", abstractModuleSource, graph]),
+    graph,
     extraConfigLines: [],
     loadModule: (name) => (name === moduleName ? abstractModuleSource : undefined),
   };
