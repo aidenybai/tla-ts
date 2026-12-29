@@ -1586,7 +1586,7 @@ export const getEvents = () => {
 
 const runListeners = (event, isReported) => {
   const path = [];
-  for (let node = event.target; node !== null && node !== undefined; node = node.parentNode) path.push(node);
+  for (let node = event.target; node !== null && node !== undefined; node = node === document ? window : node.parentNode) path.push(node);
   const run = (node, phase, isCapture) => {
     event.currentTarget = node;
     event.eventPhase = phase;

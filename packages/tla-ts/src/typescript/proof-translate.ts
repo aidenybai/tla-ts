@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
-import { hasModifier, isTypeReference } from "./context";
+import { hasModifier, isTypeReference, getUse } from "./context";
 import { createNames, type Names } from "./names";
 import { getTags } from "./spec/tags";
 import {
@@ -291,18 +291,6 @@ export const skipOuter = (node: ts.Expression): ts.Expression =>
   ts.isTypeAssertionExpression(node)
     ? skipOuter(node.expression)
     : node;
-
-const getUse = (node: ts.Node): ts.Node => {
-  const parent = node.parent;
-  return (ts.isParenthesizedExpression(parent) ||
-    ts.isAsExpression(parent) ||
-    ts.isNonNullExpression(parent) ||
-    ts.isSatisfiesExpression(parent) ||
-    ts.isTypeAssertionExpression(parent)) &&
-    parent.expression === node
-    ? getUse(parent)
-    : node;
-};
 
 const isEscaping = (node: ts.Node) => {
   const use = getUse(node);
