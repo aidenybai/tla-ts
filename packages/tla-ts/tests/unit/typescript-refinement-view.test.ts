@@ -1054,6 +1054,38 @@ export const refinesRing = TLA.refines("./abstract-ring.tla.ts", () => ({ ring: 
     ]);
   });
 
+  it.each([
+    ["on", "success"],
+    ["other", "liveness-violation"],
+  ])(
+    "refines a .tla.ts contract whose variables have the names of the generated constants (%s)",
+    async (shown, status) => {
+      const abstractNames = `
+let AbstractGraph = "off";
+let AbstractGraph_ = 0;
+let AbstractEdges = 0;
+export const AbstractStates = () => {
+  AbstractGraph = AbstractGraph === "off" ? "on" : "off";
+};
+`;
+      const implModel = `
+import { TLA } from "tla";
+let isOn = false;
+export const flip = () => {
+  isOn = !isOn;
+};
+export const refinesNames = TLA.refines("./abstract-names.tla.ts", () => ({
+  AbstractGraph: isOn ? "${shown}" : "off",
+  AbstractGraph_: 0,
+  AbstractEdges: 0,
+}));
+`;
+      const files = new Map([["abstract-names.tla.ts", abstractNames]]);
+      const run = await runModel(implModel, files, "names.tla.ts");
+      expect(run.result.status).toBe(status);
+    },
+  );
+
   it("combines TLA.view, TLA.symmetric, and TLA.refines together on an imported module", async () => {
     const abstractUsersTla = `---- MODULE AbstractUsers ----
 EXTENDS FiniteSets

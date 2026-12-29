@@ -10,6 +10,7 @@ import { printDefinition } from "../../printer";
 import {
   findTimerValue,
   getCommonJsExports,
+  getPassedParameters,
   hasModifier,
   hasTopLevelAwait,
   isCast,
@@ -66,11 +67,11 @@ import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
 import { defineAbstractValues, defineRefinedSwap, defineRefinedValue } from "./refined-value";
+import { addFocus, getDriverCode } from "./dom-focus";
 import { defineViewValue } from "./view";
 import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
-  DRIVER_CODE,
   DRIVER_IMPORT,
   type DomTables,
   getDomModel,
@@ -1399,6 +1400,13 @@ const planModel = (
       documented: string[];
     }
   >();
+  const getTaken = (node: ts.SignatureDeclaration) => {
+    const taken = getPassedParameters(node);
+    return {
+      parameters: taken.map((parameter) => parameter.name.getText()),
+      types: taken.map((parameter) => parameter.type),
+    };
+  };
   const getFunction = (node: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined =>
     node === undefined
       ? undefined
@@ -1436,8 +1444,7 @@ const planModel = (
       const name = statement.name?.text ?? "*default*";
       const called = today.signatures.get(name) ?? statement;
       exported.set(name, {
-        parameters: called.parameters.map((parameter) => parameter.name.getText()),
-        types: called.parameters.map((parameter) => parameter.type),
+        ...getTaken(called),
         tags: getTags(statement),
         documented: getDocumentedErrors(statement),
         node: called,
@@ -1447,8 +1454,7 @@ const planModel = (
       const node = getFunction(statement.expression);
       if (node !== undefined) {
         exported.set("*default*", {
-          parameters: node.parameters.map((parameter) => parameter.name.getText()),
-          types: node.parameters.map((parameter) => parameter.type),
+          ...getTaken(node),
           tags: getTags(statement),
           documented: getDocumentedErrors(statement),
           node,
@@ -1476,8 +1482,7 @@ const planModel = (
           (isExported || listed.has(declaration.name.text))
         ) {
           exported.set(declaration.name.text, {
-            parameters: functionNode.parameters.map((parameter) => parameter.name.getText()),
-            types: functionNode.parameters.map((parameter) => parameter.type),
+            ...getTaken(functionNode),
             tags: getTags(statement),
             documented: getDocumentedErrors(statement),
             node: functionNode,
@@ -1506,8 +1511,7 @@ const planModel = (
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${name}`);
     }
     exported.set(name, {
-      parameters: found.node.parameters.map((parameter) => parameter.name.getText()),
-      types: found.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(found.node),
       tags: getTags(found.tagged),
       documented: getDocumentedErrors(found.tagged),
       node: found.node,
@@ -1515,8 +1519,7 @@ const planModel = (
   }
   for (const [binding, method] of today.methods) {
     exported.set(binding, {
-      parameters: method.node.parameters.map((parameter) => parameter.name.getText()),
-      types: method.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(method.node),
       tags: getTags(method.node),
       documented: getDocumentedErrors(method.node),
       node: method.node,
@@ -1524,8 +1527,7 @@ const planModel = (
   }
   for (const [binding, imported] of today.imported) {
     exported.set(binding, {
-      parameters: imported.node.parameters.map((parameter) => parameter.name.getText()),
-      types: imported.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(imported.node),
       tags: getTags(imported.statement),
       documented: getDocumentedErrors(imported.statement),
       node: imported.node,
@@ -1561,7 +1563,7 @@ const planModel = (
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
-    ...(isDriven ? [DRIVER_CODE] : []),
+    ...(isDriven ? [getDriverCode(today.focusUse)] : []),
     ...(options.isService === true
       ? [
           getIoDriverCode({
@@ -2248,10 +2250,7 @@ const planModel = (
     const tests =
       node === undefined || !("body" in node) || node.body === undefined
         ? []
-        : readMemberTests(
-            node.body,
-            node.parameters.map((parameter) => parameter.name.getText()),
-          );
+        : readMemberTests(node.body, getTaken(node).parameters);
     const expressions = collections.map((collection) => {
       const test = tests.at(collection.index);
       if (test === undefined) {
@@ -2269,10 +2268,11 @@ const planModel = (
       return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
     }
     const reads = expressions
-      .map(
-        (expression, index) =>
-          `() => ${getStrippedText(expression)}${collections[index].kind === "map" ? ".keys()" : ""}`,
-      )
+      .map((expression, index) => {
+        const read = getStrippedText(expression);
+        const kind = collections[index].kind;
+        return `() => ${kind === "object" ? `[${read}].filter((held) => held != null)` : kind === "map" ? `${read}.keys()` : read}`;
+      })
       .join(", ");
     appended.push(
       `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
@@ -2750,7 +2750,7 @@ const planModel = (
   const hasRest = (name: string) =>
     exported.get(name)?.node.parameters.at(-1)?.dotDotDotToken !== undefined;
   const isRestAt = (name: string, index: number) =>
-    hasRest(name) && index === (exported.get(name)?.node.parameters.length ?? 0) - 1;
+    hasRest(name) && index === (exported.get(name)?.parameters.length ?? 0) - 1;
   const getSpreader = (domain: Expression) => {
     const tupleFactors = getTupleFactors(domain);
     if (tupleFactors !== undefined) {
@@ -3643,11 +3643,11 @@ const planModel = (
       const graphOp = getFreeName(`RefinementGraph${refinement.index + 1}`);
       const substitutions = [
         ...refinement.variables.map((field) => `${field} <- ${stateOp}.${field}`),
-        ...(refinement.graph === undefined ? [] : [`AbstractGraph <- ${graphOp}`]),
+        ...(refinement.graph === undefined ? [] : [`${refinement.graph.constant} <- ${graphOp}`]),
       ].join(", ");
       const abstractVars = `<<${refinement.variables.map((v) => `${stateOp}.${v}`).join(", ")}>>`;
       steps.push(
-        ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph}`]),
+        ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph.definition}`]),
         `${stateOp} == ApplyTo(${mapOp}, ${variable}).shown`,
         `${instanceOp} == INSTANCE ${refinement.moduleName} WITH ${substitutions}`,
         `${name} == ${refinement.spec === undefined ? `${instanceOp}!${refinement.initName} /\\ [][${instanceOp}!${refinement.nextName}]_${abstractVars}` : `${instanceOp}!${refinement.spec}`} /\\ [][ApplyTo(${keptOp}, <<${variable}, ${variable}'>>)]_vars`,
@@ -3829,7 +3829,12 @@ const planModel = (
       (operatorName) =>
         `${operatorName}(target) == {x[3] : x \\in {y \\in ApplyTo(${events}, ${variable}) : y[1] = "change" /\\ y[2] = target}}`,
     );
-    const fired = ["click", "change", "submit"].map((kind) => {
+    const fired = [
+      "click",
+      "change",
+      "submit",
+      ...(today.focusUse === undefined ? [] : ["focus", "blur"]),
+    ].map((kind) => {
       const name = getFreeName(kind);
       steps.push(
         `${name}(target${kind === "change" ? ", value" : ""}) == ${variable}' \\in ApplyTo(${fire}, <<${variable}, ${JSON.stringify(kind)}, target, ${kind === "change" ? "value" : '""'}>>)`,
@@ -4401,7 +4406,8 @@ const planModel = (
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     domModel: isDriven
-      ? (packageCoordinates) => getDomModel([...today.readCoordinates, ...packageCoordinates])
+      ? (packageCoordinates) =>
+          addFocus(getDomModel([...today.readCoordinates, ...packageCoordinates]), today.focusUse)
       : undefined,
     domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     refinementKey:
