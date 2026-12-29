@@ -365,7 +365,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             known == IF asked = Absent THEN cell.box ELSE [cell.box EXCEPT !.kids = TableKnown(@, asked)]
             filled == LayoutFill([StripFree(g) EXCEPT !.tall = Absent, !.isUntabled = FALSE], IF ~isTall /\ asked = Absent THEN known ELSE [known EXCEPT !.kids = TableLoose(@)], 0, 0, wide, Absent, <<>>, FALSE)
             tall == Tall(filled)
-        IN [cell EXCEPT !.box = known] @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(filled.first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
+        IN [cell EXCEPT !.box = known] @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(IF LayoutIsBaseless(cell.box) THEN Absent ELSE filled.first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
       cells == [i \in DOMAIN grid.cells |-> Measured(grid.cells[i])] \o <<>>
       IsBased(cell) == cell.box.node = Null \/ TableWord(cell.box.v) \notin {N("top"), N("middle"), N("bottom")}
       In(row) == SelectSeq(cells, LAMBDA cell : cell.row = row)
@@ -489,12 +489,12 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
         <<Grounded(LayoutFrame(strip.box.node, strip.box.v, ColumnLeft(strip.from, strip.to - strip.from + 1) - (IF strip.to >= strip.from THEN 0 ELSE IF isRight THEN 0 - gaps[1] ELSE gaps[1]), start + gaps[2], TableAcross(widths, gone.cols, strip.from, strip.to - strip.from + 1, gaps[1]), deep, TableNone), "col", strip.from, strip.to)>>)
       \* Rows and their groups hold the positioned boxes in them, and move with what they hold (CSS Positioned Layout 3 §2.1).
       GroupOf(row) == LET i == CHOOSE k \in DOMAIN grid.ends : grid.ends[k] >= row /\ \A other \in DOMAIN grid.ends : grid.ends[other] >= row => k <= other IN [i |-> i, box |-> grid.sections[i].box, first |-> grid.ends[i] - Len(grid.sections[i].rows) + 1, last |-> grid.ends[i]]
-      Carried(moving, holder, first, last) ==
-        LET port == <<left + gaps[1], RowTop(first), full, Deep(first, last - first + 1)>>
+      Carried(moving, holder, begin, depth) ==
+        LET port == <<left + gaps[1], begin, full, depth>>
             mine == IF moving.pending = <<>> \/ ~LayoutHolds(holder.v) THEN [frags |-> <<>>, pending |-> moving.pending] ELSE LayoutHeld(g, holder, moving.pending, port[1], port[2], port[3], port[4], Absent, [frags |-> moving.frags, port |-> Absent])
         IN IF holder.node = Null THEN moving ELSE LayoutMoved(holder, [frags |-> moving.frags \o mine.frags, pending |-> mine.pending], full, h)
-      InGroup(moving, row) == LET group == GroupOf(row) IN IF group.box.display = N("table-row") THEN moving ELSE Carried(moving, group.box, group.first, group.last)
-      InRow(moving, row) == InGroup(Carried(moving, grid.rows[row], row, row), row)
+      InGroup(moving, row) == LET group == GroupOf(row) IN IF group.box.display = N("table-row") THEN moving ELSE Carried(moving, group.box, RowTop(group.first), Deep(group.first, group.last - group.first + 1))
+      InRow(moving, row) == InGroup(Carried(moving, grid.rows[row], RowTop(row), Deep(row, 1)), row)
       Loose(kids, from) == LET mine == SelectSeq(kids, LayoutIsLoose) IN [frags |-> <<>>, pending |-> [i \in DOMAIN mine |-> [box |-> mine[i], x |-> left, y |-> from, right |-> left + inner, isRight |-> isRight, within |-> Null, rect |-> Absent]] \o <<>>]
       rowFrags == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : IF grid.rows[row].node = Null THEN <<>> ELSE InRow([frags |-> <<Grounded(LayoutFrame(grid.rows[row].node, grid.rows[row].v, left + gaps[1], RowTop(row), full, Deep(row, 1), TableNone), "row", row, row)>>, pending |-> <<>>], row).frags)
       groupFrags == ConcatMap([i \in DOMAIN grid.sections |-> i] \o <<>>, LAMBDA i :
@@ -505,7 +505,9 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
            ELSE LayoutMoved(section.box, [frags |-> <<Grounded(LayoutFrame(section.box.node, section.box.v, left + gaps[1], IF section.rows = <<>> THEN start + gaps[2] ELSE RowTop(first), full, IF section.rows = <<>> THEN 0 ELSE Deep(first, last - first + 1), TableNone), "row", first, last)>>, pending |-> <<>>], full, h).frags)
       rowed == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : LET group == GroupOf(row) IN
         <<InRow(Loose(grid.rows[row].kids, RowTop(row)), row)>> \o (IF row # group.first \/ group.box.display = N("table-row") THEN <<>> ELSE <<InGroup(Loose(group.box.kids, RowTop(row)), row)>>))
-      placed == ([i \in DOMAIN cells |-> InRow(Celled(cells[i]), cells[i].row)] \o <<>>) \o rowed
+      bare == SelectSeq(grid.sections, LAMBDA section : section.rows = <<>> /\ section.box.node # Null)
+      emptied == [i \in DOMAIN bare |-> Carried(Loose(bare[i].box.kids, start + gaps[2]), bare[i].box, start + gaps[2], 0)] \o <<>>
+      placed == ([i \in DOMAIN cells |-> InRow(Celled(cells[i]), cells[i].row)] \o <<>>) \o rowed \o emptied
       height == LayoutInset(edges, 1) + LayoutInset(edges, 3) + tall + grown - LayoutSum([row \in DOMAIN grid.rows |-> IF row \in gone.rows THEN heights[row] + gaps[2] ELSE 0] \o <<>>)
       lower == WebFold(Captioned, [none EXCEPT !.y = top + height], SelectSeq(grid.captions, IsLow))
       LineLeft(line) == LET offset == LayoutSum([i \in 1..line |-> IF i \in gone.cols THEN 0 ELSE widths[i]] \o <<>>) IN IF isRight THEN left + inner - offset ELSE left + offset

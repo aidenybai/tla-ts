@@ -586,7 +586,7 @@ LayoutGrid(strips, box, x, y, w, given, floats) ==
             free == LayoutMax(rows[2] - own[2] - FlexSpace(FlexMargins(edges, 2)), 0)
             reached == IF ~isTall \/ item.node = Null \/ ModeIsCrossed(item) THEN item ELSE [item EXCEPT !.v = (N("height") :> GridSizeText(item, edges, 2, free)) @@ LayoutUncalced(item.v, {N("height")}) @@ @]
             size == IF item.display = N("embedded") THEN LET used == LayoutEmbeddedSize(g, GridTold(box, item, edges, hold, room), edges, hold[1], hold[2]) IN <<used.w, used.h>>
-                    ELSE <<IF isLanes /\ ~isStacked /\ GridIsStretched(box, item, edges, 1) THEN FlexClamp(g, item, edges, 1, hold, FlexCalced(item, edges, 1, hold, LayoutMax(one.area[2] - own[1] - FlexSpace(FlexMargins(edges, 1)), 0))) ELSE IF ~isLanes /\ GridFollows(box, item) THEN GridWide(IF ModeIsCrossed(item) THEN [g EXCEPT !.across = rows[2]] ELSE g, box, reached, edges, one.area[2]) ELSE one.w,
+                    ELSE <<IF isLanes /\ ~isStacked /\ GridIsStretched(box, item, edges, 1) THEN FlexClamp(g, item, edges, 1, hold, FlexCalced(item, edges, 1, hold, LayoutMax(one.area[2] - own[1] - FlexSpace(FlexMargins(edges, 1)), 0))) ELSE IF ~isLanes /\ GridFollows(box, tied[i]) THEN GridWide(IF ModeIsCrossed(item) THEN [g EXCEPT !.across = rows[2]] ELSE g, box, reached, edges, one.area[2]) ELSE one.w,
                            IF isTall THEN FlexClamp(g, item, edges, 2, hold, FlexCalced(item, edges, 2, hold, free)) ELSE IF asked # Absent THEN FlexClamp(g, item, edges, 2, hold, asked) ELSE IF isCapped THEN FlexClamp(g, item, edges, 2, hold, one.h) ELSE one.h>>
             Offset(axis) ==
               LET margins == FlexMargins(edges, axis)

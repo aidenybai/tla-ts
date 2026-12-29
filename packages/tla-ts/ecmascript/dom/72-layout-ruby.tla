@@ -74,12 +74,14 @@ RubyKids(kids, v) ==
             count == WebFold(LAMBDA acc, list : LayoutMax(acc, Len(list)), Len(bases), notes)
             Note(k, i) == IF i > Len(notes[k]) THEN Absent ELSE LET box == notes[k][i].box IN IF Hides(segment.levels[k], box, IF i > Len(bases) THEN <<>> ELSE RubyText(bases[i].box.kids)) THEN Absent ELSE box
             column == [i \in 1..count |-> [base |-> IF i > Len(bases) THEN Absent ELSE bases[i].box, notes |-> [k \in DOMAIN notes |-> Note(k, i)] \o <<>>, gap |-> Absent]]
+            \* Annotations without a base have an empty one (§2.3.2).
+            bare == [base |-> Absent, notes |-> [k \in DOMAIN notes |-> Absent] \o <<>>, gap |-> Absent]
             isSpanned == \E k \in DOMAIN levels : levels[k].span # Absent
             isPlain == [i \in 1..count |-> (\A k \in DOMAIN levels : column[i].notes[k] = Absent) /\ column[i].base # Absent]
             order == WebFold(LAMBDA acc, cell : IF cell.isSpace THEN [acc EXCEPT !.out = Append(@, [space |-> cell.box])] ELSE [out |-> Append(acc.out, [at |-> acc.at]), at |-> acc.at + 1], [out |-> <<>>, at |-> 1], segment.bases).out
                      \o [i \in 1..(count - Len(bases)) |-> [at |-> Len(bases) + i]]
         IN IF segment.levels = <<>> THEN ConcatMap(segment.bases, LAMBDA cell : IF cell.isSpace THEN cell.box.kids ELSE Inline(cell.box))
-           ELSE IF isSpanned THEN Atom([i \in DOMAIN order |-> IF "space" \in DOMAIN order[i] THEN [base |-> Absent, notes |-> [k \in DOMAIN notes |-> Absent] \o <<>>, gap |-> order[i].space.v] ELSE column[order[i].at]] \o <<>>, levels, segment.holder)
+           ELSE IF isSpanned THEN Atom(IF order = <<>> THEN <<bare>> ELSE [i \in DOMAIN order |-> IF "space" \in DOMAIN order[i] THEN [bare EXCEPT !.gap = order[i].space.v] ELSE column[order[i].at]] \o <<>>, levels, segment.holder)
            ELSE ConcatMap(order, LAMBDA one : IF "space" \in DOMAIN one THEN one.space.kids ELSE IF isPlain[one.at] THEN Inline(column[one.at].base) ELSE Atom(<<column[one.at]>>, levels, segment.holder))
   IN ConcatMap(RubySegments(RubyEntries(kids, N("ruby-base"), v), v), LAMBDA segment : IF "space" \in DOMAIN segment THEN segment.space ELSE Laid(segment))
 \* Whether a line may break before or after a group, which the first or last unit of its bases decides (§3.5).

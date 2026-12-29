@@ -75,7 +75,7 @@ StripIsWhole(g, box) == IF ModeIsTurned(box) THEN TRUE ELSE IF box.node = Null T
 StripIsKept(box) == IF box.node = Null THEN FALSE ELSE box.v[N("break-inside")] \in {N("avoid"), N("avoid-column")}
 \* What the breaks before or after a box are, with those of its first or last kid in the flow (§3.1.1).
 StripBreaks(g, box, name) ==
-  LET kids == IF LayoutHasLines(box) \/ StripIsWhole(g, box) \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) \/ LayoutIsTable(box) \/ ColumnsIsHolder(box) THEN <<>> ELSE SelectSeq(box.kids, LayoutIsBlock)
+  LET kids == IF LayoutHasLines(box) \/ LayoutIsBaseless(box) \/ StripIsWhole(g, box) \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) \/ LayoutIsTable(box) \/ ColumnsIsHolder(box) THEN <<>> ELSE SelectSeq(box.kids, LayoutIsBlock)
       own == IF box.node = Null THEN {} ELSE {box.v[name]}
       \* A flex container has those of the items at its edge (CSS Flexible Box Layout 1 §10).
       items == IF LayoutIsFlex(box) THEN FlexKids(box).items ELSE <<>>

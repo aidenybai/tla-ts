@@ -210,10 +210,15 @@ LayoutHeldSize(box, axis) ==
       isHeld == words \cap {N("size"), N("strict")} # {} \/ (axis = across /\ N("inline-size") \in words)
       given == WebSplit(box.v[IF axis = 1 THEN N("contain-intrinsic-width") ELSE N("contain-intrinsic-height")], 1, 1, <<>>)
   IN IF "held" \in DOMAIN box THEN box.held[axis] ELSE IF box.k \notin {"block", "atom"} \/ LayoutIsTable(box) THEN Absent ELSE IF box.node = Null THEN Absent ELSE IF ~isHeld THEN Absent ELSE LayoutOr(LayoutLength(N("left"), given[Len(given)], Absent), 0)
+\* Whether a grid's tracks without its items give it a size on an axis, since it contains that size (CSS Containment 2 §3.1).
+LayoutIsTracked(box, axis) ==
+  IF ~LayoutIsGrid(box) THEN FALSE ELSE LayoutHeldSize(box, axis) # Absent /\ TypedEnds(box.v[IF axis = 1 THEN N("contain-intrinsic-width") ELSE N("contain-intrinsic-height")], N("none"))
 \* Whether containment gives a box a formatting context of its own.
 LayoutIsApart(box) ==
   IF box.node = Null \/ box.k \notin {"block", "atom"} THEN FALSE
   ELSE Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("strict"), N("content"), N("layout"), N("paint")} # {} \/ Range(WebSplit(box.v[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size")} # {}
+\* Whether layout containment hides a box's baselines and the forced breaks at its edges (CSS Containment 2 §3.2).
+LayoutIsBaseless(box) == IF box.node = Null THEN FALSE ELSE Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("layout"), N("strict"), N("content")} # {}
 \* Whether a block starts a block formatting context of its own (CSS 2 §9.4.1).
 LayoutIsFlex(box) == box.display \in {N("flex"), N("inline-flex")}
 \* Whether a box scrolls on an axis, 1 across or 2 down, and on either one (CSS Overflow 3 §3.1).
@@ -461,7 +466,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       \* What a fieldset's legend needs beyond the border that it's in.
       spill == IF legend = 0 \/ LayoutHeldSize(box, 2) # Absent THEN 0 ELSE LayoutMax(titled.h - plain.border[1], 0)
       edges == IF spill = 0 THEN plain ELSE [plain EXCEPT !.border[1] = @ + spill]
-      alone == IF given # Absent THEN Absent ELSE IF "rows" \in DOMAIN box THEN PickTall(g, box) ELSE LayoutHeldSize(box, 2)
+      alone == IF given # Absent THEN Absent ELSE IF "rows" \in DOMAIN box THEN PickTall(g, box) ELSE IF LayoutIsTracked(box, 2) THEN LayoutGrid(StripFree(g), [box EXCEPT !.kids = <<>>], 0, 0, w, Absent, <<>>).bottom ELSE LayoutHeldSize(box, 2)
       h == IF alone = Absent THEN IF given = Absent THEN given ELSE LayoutMax(given - spill, 0) ELSE LayoutClamp(box.v, alone, N("height"), Absent, LayoutInset(edges, 1) + LayoutInset(edges, 3))
       left == x + LayoutInset(edges, 4)
       top == y + LayoutInset(edges, 1)
@@ -469,7 +474,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       isRoot == ~LayoutIsOpenBox(g, box) \/ box.node = g.root
       isOpen == LayoutIsOpenTop(g, box, edges)
       fill == IF h # Absent THEN Absent ELSE QuirkFill(g, box, edges)
-      filled == LayoutInlined(g, box, LayoutFill(QuirkInside(ModeKnown(g, box, h, sides), box, h, fill), IF legend = 0 THEN LayoutPadded(box, room) ELSE [LayoutPadded(box, room) EXCEPT !.kids = SubSeq(@, 1, legend - 1) \o SubSeq(@, legend + 1, Len(@))], left, top, w, IF "base" \in DOMAIN box THEN box.base ELSE IF "isLoose" \in DOMAIN box /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) THEN Absent ELSE h, IF isRoot THEN <<>> ELSE floats, isOpen))
+      filled == LayoutInlined(g, box, LayoutFill(QuirkInside(ModeKnown(g, box, h, sides), box, h, fill), IF legend = 0 THEN LayoutPadded(box, room) ELSE [LayoutPadded(box, room) EXCEPT !.kids = SubSeq(@, 1, legend - 1) \o SubSeq(@, legend + 1, Len(@))], left, top, w, IF LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN h ELSE IF "base" \in DOMAIN box THEN box.base ELSE IF "isLoose" \in DOMAIN box THEN Absent ELSE h, IF isRoot THEN <<>> ELSE floats, isOpen))
       floor == IF isRoot THEN WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), IF g.clamp = Absent THEN filled.floats ELSE <<>>) ELSE filled.bottom
       isShut == LayoutHeldSize(box, 2) # Absent \/ isRoot \/ h # Absent \/ LayoutInset(edges, 3) # 0
       hasMark == "mark" \in DOMAIN box
@@ -529,10 +534,10 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
                !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF "decor" \notin DOMAIN filled THEN <<>> ELSE IF filled.decor.gaps = <<>> THEN <<>> ELSE [decor |-> GapsShifted(filled.decor, 0 - x, 0 - y)]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A box with layout containment has no baseline (CSS Containment 2 §3.2), and a scroll container keeps its own in its border box (CSS Align §9.1).
-      isBaseless == IF box.node = Null THEN FALSE ELSE Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("layout"), N("strict"), N("content")} # {}
+      isBaseless == LayoutIsBaseless(box)
       Based(base) == IF base = Absent \/ isBaseless THEN Absent ELSE IF ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
   IN [frags |-> own \o title.frags \o titles.frags \o ported.frags, pending |-> titles.pending \o held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
-      trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, first |-> Based(inner.first), last |-> Based(inner.last)] @@ (IF "early" \in DOMAIN filled THEN [early |-> filled.early] ELSE <<>>) @@ (IF "asks" \in DOMAIN filled THEN [asks |-> filled.asks] ELSE <<>>) @@ (IF "clamp" \in DOMAIN filled THEN [clamp |-> [tall |-> natural] @@ filled.clamp] ELSE <<>>)
+      trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, first |-> Based(inner.first), last |-> Based(inner.last)] @@ (IF "early" \in DOMAIN filled THEN [early |-> filled.early] ELSE <<>>) @@ (IF "asks" \in DOMAIN filled /\ ~isBaseless THEN [asks |-> filled.asks] ELSE <<>>) @@ (IF "clamp" \in DOMAIN filled THEN [clamp |-> [tall |-> natural] @@ filled.clamp] ELSE <<>>)
 \* A fieldset's first legend in its flow, which is in its border, or 0.
 LayoutLegend(g, box) ==
   LET found == {i \in DOMAIN box.kids : box.kids[i].k = "block" /\ (IF box.kids[i].k # "block" THEN FALSE ELSE ~LayoutIsLoose(box.kids[i]) /\ box.kids[i].node # Null /\ WebIsHtml(g.s, box.kids[i].node, {N("legend")}))} IN
@@ -554,7 +559,7 @@ LayoutFilled(g, box, x, y, w, h, floats, isOpen) ==
   ELSE IF LayoutHasLines(box) THEN LayoutLines(g, box, x, y, w, h, floats)
   ELSE LET Ready(kid) == LayoutSettled(IF kid.k = "block" /\ LayoutReaches(kid) /\ kid.flow # "positioned" THEN LayoutStretch(kid, w, IF h = Absent /\ box.node \in {Null, g.root, g.body} THEN g.tall ELSE h, LayoutMutes(g, box, kid, w)) ELSE kid, w, h)
            begun == LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent) @@ [isOpen |-> isOpen, start |-> Absent, early |-> Absent, asks |-> <<{}, {}>>]
-           paged == WebFold(LAMBDA state, kid : StripNext(g, box, state, Ready(kid), x, w, h), [acc |-> begun, paged |-> StripBegun], box.kids)
+           paged == WebFold(LAMBDA state, kid : StripNext(g, box, state, Ready(kid), x, w, h), [acc |-> begun, paged |-> IF LayoutIsBaseless(box) THEN [StripBegun EXCEPT !.asks = <<{}, {}>>] ELSE StripBegun], box.kids)
        IN IF g.clamp # Absent THEN ClampFill(g, box, begun, [i \in DOMAIN box.kids |-> Ready(box.kids[i])] \o <<>>, x, w, h) ELSE IF g.strip = Absent THEN WebFold(LAMBDA acc, kid : LayoutNext(g, box, acc, Ready(kid), x, w, h), begun, box.kids) ELSE [StripEnded(g.strip, paged.acc) EXCEPT !.early = paged.paged.early, !.asks = LayoutOr(paged.paged.asks, @)]
 \* A container of items with its padding as lengths, since its limits can count that padding too.
 LayoutPadded(box, base) ==
@@ -698,8 +703,9 @@ LayoutBoundWide(g, box, size, base, extra, free) ==
   IN IF least = Absent THEN high ELSE LayoutMax(high, least)
 \* The same with the limits that a ratio brings from the height.
 LayoutClampWide(g, box, size, base, extra, free) ==
-  IF AspectIsLoose(box, N("width")) /\ box.v[N("aspect-ratio")] # N("auto") THEN AspectClamp(g, box, size, base, extra, LayoutWide(g, box, N("min-width"), base, extra, free), LayoutWide(g, box, N("max-width"), base, extra, free))
-  ELSE LayoutBoundWide(g, box, size, base, extra, free)
+  IF box.v[N("aspect-ratio")] = N("auto") THEN LayoutBoundWide(g, box, size, base, extra, free)
+  ELSE IF AspectIsLoose(box, N("width")) THEN AspectClamp(g, box, size, base, extra, LayoutWide(g, box, N("min-width"), base, extra, free), LayoutWide(g, box, N("max-width"), base, extra, free))
+  ELSE LayoutMax(LayoutBoundWide(g, box, size, base, extra, free), IF box.v[N("min-width")] \in LayoutContentWords THEN LayoutOr(AspectWide(box, N("height"), base, extra), 0) ELSE 0)
 \* Where an align attribute above a block puts it, or the text alignment that browsers have for that, or Absent (HTML §15.3.2).
 LayoutLean(s, box, node) ==
   LET word == box.v[N("text-align")]
@@ -781,7 +787,7 @@ LayoutPlainSize(g, kid, edges, room, base) ==
   IN [w |-> IF isPulled THEN LayoutClamp(v, Wide(Across(usedTall)), N("width"), room, wide) ELSE usedWide, h |-> usedTall]
 \* Whether an image has a ratio but nothing that gives it a size, so that its container does (CSS Sizing 3 §5.1).
 LayoutIsUnsized(g, box) ==
-  IF box.display # N("embedded") THEN FALSE ELSE IF box.v[N("width")] # N("auto") \/ box.v[N("height")] # N("auto") THEN FALSE
+  IF box.display # N("embedded") THEN FALSE ELSE IF box.v[N("width")] # N("auto") \/ box.v[N("height")] # N("auto") \/ LayoutHeldSize(box, 1) # Absent THEN FALSE
   ELSE LET natural == LayoutNatural(g, box) IN WebFieldOr(natural, "isFilling", FALSE) /\ (natural.isScaled \/ AspectOf(box) # Absent)
 \* The width of a number of characters, from the average and the widest one of a font, in whole pixels (HTML §15.5.6).
 LayoutCharacters(font, count) == LET Whole(units) == ((units + 32) \div 64) * 64 IN (count - 1) * Whole(font.advance) + LayoutMax(Whole(font.advance), Whole(font.size))
@@ -847,6 +853,7 @@ LayoutSpanOf(g, box) ==
   IF ModeIsTurned(box) /\ box.display # N("embedded") THEN ModeSpan(g, box)
   ELSE IF LayoutIsUnsized(g, box) THEN <<0, 0>> ELSE IF box.display = N("embedded") THEN LET edges == LayoutEdges(box.v, 0) IN LET size == LayoutEmbeddedSize(g, box, edges, Absent, Absent).w IN <<size, size>>
   ELSE IF LayoutHeldSize(box, 1) # Absent /\ ColumnsIsHolder(box) /\ TypedEnds(box.v[N("contain-intrinsic-width")], N("none")) THEN ColumnsSpan(g, [box EXCEPT !.kids = <<>>])
+  ELSE IF LayoutIsTracked(box, 1) THEN GridSpan(g, [box EXCEPT !.kids = <<>>])
   ELSE IF LayoutHeldSize(box, 1) # Absent THEN <<LayoutHeldSize(box, 1), LayoutHeldSize(box, 1)>>
   ELSE IF LayoutIsTable(box) THEN TableSpan(g, box, FALSE)
   ELSE IF RubyIsGroup(box) THEN LET w == LayoutSum(RubyWidths(g, box)) IN <<w, w>>
@@ -1061,6 +1068,9 @@ LayoutGlyphs(units, first, end) == Cardinality({k \in first..(end - 1) : ~(units
 LayoutIsWide(unit) == unit \in 11904..55215 \/ unit \in 63744..64255 \/ unit \in 65280..65376
 \* Whether an ideograph beyond the first plane is there, whose first half is one of the planes 2 and 3.
 LayoutIsWidePair(units, i) == units[i] \in 55360..55487 /\ i < Len(units)
+\* How many letters of the host's font are as wide as a run. An ideograph is an em wide, and other letters are half of one.
+LayoutHalves(font, units, first, end) ==
+  LayoutGlyphs(units, first, end) + (IF font.advance = font.size THEN 0 ELSE Cardinality({k \in first..(end - 1) : (LayoutIsWide(units[k]) /\ units[k] \notin 12330..12335 \cup {12441, 12442}) \/ LayoutIsWidePair(units, k)}))
 LayoutRunWidth(v, units, shown, first, last) ==
   LET font == LayoutFont(v)
       letter == LayoutOr(LayoutLength(N("letter-spacing"), v[N("letter-spacing")], font.size), 0)

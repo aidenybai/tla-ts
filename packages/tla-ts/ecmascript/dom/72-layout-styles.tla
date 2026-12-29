@@ -82,9 +82,10 @@ LayoutKnown(s, cx, target) ==
                @@ (IF values[N("text-orientation")] = N("upright") /\ values[N("writing-mode")] \in {N("vertical-rl"), N("vertical-lr")} THEN N("direction") :> N("ltr") ELSE <<>>)
       used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
+      shown == LayoutShownAs(s, cx, target, values)
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> above.used[N("direction")] ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
          !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
          !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
 \* The legacy boxes, which are flex containers whose properties have other names (Compatibility §3.1.2). A clamp that needs one has no effect elsewhere.
@@ -139,6 +140,13 @@ LayoutShadows(s, node, acc) ==
 LayoutCanContain(s, node, display) ==
   LET isReplaced == ShapeIsOuter(s, node) \/ (WebIsHtml(s, node, LayoutEmbedded) /\ ~EmbedIsPlain(s, node)) IN
   display \notin TableParts \cup RubyInner \cup {N("table"), N("inline-table"), N("contents"), N("ruby"), N("inline list-item")} /\ (display # N("inline") \/ isReplaced) /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
+\* The containment of a box that has no layout and paint containment (CSS Containment 2 §3.2 and §3.3): the inner parts of a table, except its
+\* cells and captions, the inner parts of ruby, and an inline box that isn't replaced.
+LayoutContained(s, node, isPseudo, contain, display) ==
+  LET isReplaced == ~isPseudo /\ (ShapeIsOuter(s, node) \/ (WebIsHtml(s, node, LayoutEmbedded) /\ ~EmbedIsPlain(s, node)))
+      isOutside == display \in (TableParts \ {N("table-cell"), N("table-caption")}) \cup RubyInner \/ (display \in {N("inline"), N("inline list-item"), N("ruby")} /\ ~isReplaced)
+      words == Range(WebSplit(contain, 1, 1, <<>>))
+  IN IF contain = N("none") \/ ~isOutside THEN <<>> ELSE N("contain") :> IF words \cap {N("style"), N("strict"), N("content")} = {} THEN N("none") ELSE N("style")
 \* Whether a box shows a text that isn't in the tree, which has the place of a marker.
 LayoutIsTold(s, node) == ImageIsText(s, node) \/ LayoutIsUnsummed(s, node) \/ (IF WebIsHtml(s, node, {N("option"), N("optgroup")}) THEN WebHasAttr(s, node, N("label")) ELSE FALSE)
 \* The style of every element, from the root down, so that each inherits what is already known.

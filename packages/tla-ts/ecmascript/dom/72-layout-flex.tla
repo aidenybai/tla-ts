@@ -103,7 +103,7 @@ FlexItem(g, box, item, m, room) ==
       sized == IF isTable /\ m = 2 /\ item.node # Null THEN [item EXCEPT !.v = (N("min-height") :> N("0px")) @@ @] ELSE item
       \* The size of the content doesn't depend on the main size that the item asks for, but the ratio can give it.
       natural == IF crossed # Absent THEN crossed ELSE IF isPlaced THEN Shown(freed) ELSE IF hasRatio /\ m = 2 THEN AspectDown(item.v, AspectOf(item), wide, extra[1], extra[2])
-                 ELSE IF m = 1 THEN IF basis = N("auto") THEN FlexCalced(item, bare, 1, room, span[2]) ELSE span[2] ELSE FlexTall(g, sized, bare, wide, room)
+                 ELSE IF m = 1 THEN LET most == IF hasRatio THEN AspectWithin(item, span[2], 1, room, extra) ELSE span[2] IN IF basis = N("auto") THEN FlexCalced(item, bare, 1, room, most) ELSE most ELSE FlexTall(g, sized, bare, wide, room)
       \* A height that a table asks for doesn't have its captions in it.
       isTitled == m = 2 /\ TableIsTitled(item)
       Titled(size) ==
@@ -321,8 +321,8 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
             side == CASE align = N("center") -> 1 [] align \in {N("end"), N("self-end")} -> IF isTurned # isSwapped THEN 0 ELSE 2 [] align \in {N("start"), N("self-start")} -> IF isTurned # isSwapped THEN 2 ELSE 0
                        [] (align = N("flow-end")) # isCrossBack -> 2 [] OTHER -> 0
             Toward(axis) == LET at == IF axis = c THEN side ELSE IF isMainBack THEN 2 - main ELSE main IN
-              [way |-> CASE at = 1 -> "middle" [] at = 2 -> "high" [] OTHER -> "low", isRight |-> axis = 1 /\ isRight, isStretched |-> FALSE, mid |-> Absent, isSafe |-> FALSE,
-               isUnsafe |-> IF axis = c THEN align \in {N("normal"), N("stretch")} ELSE LayoutWord(v, N("justify-content")) = N("normal")]
+              [way |-> CASE at = 1 -> "middle" [] at = 2 -> "high" [] OTHER -> "low", isRight |-> axis = 1 /\ isRight, isStretched |-> FALSE, mid |-> Absent, isSafe |-> axis # c /\ LayoutIsSafe(v, N("justify-content")),
+               isUnsafe |-> IF axis = c THEN align \in {N("normal"), N("stretch")} ELSE ~LayoutIsSafe(v, N("justify-content"))]
         IN [box |-> kid, x |-> x, y |-> y, right |-> x + w, isRight |-> FALSE, within |-> Null,
             rect |-> [w |-> w, h |-> IF isRow THEN cross ELSE size, node |-> box.node, aligns |-> <<Toward(1), Toward(2)>>]]
       waits == [i \in DOMAIN kids.loose |-> Wait([kids.loose[i] EXCEPT !.flow = "positioned"])] \o <<>>

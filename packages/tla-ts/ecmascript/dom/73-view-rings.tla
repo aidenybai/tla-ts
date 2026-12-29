@@ -54,7 +54,7 @@ SketchShadows(got, frag, common, Value(_), isInner) ==
             hole == IF isInner THEN IF cast.w <= 0 \/ cast.h <= 0 THEN <<>> ELSE RimCorners(RimEdge(cast), round) ELSE RimCorners(edge, pairs)
             mask == SketchPath(got, node, PathPieces(RimCorners(wall, RimSquare) \o (IF blur # 0 /\ isInner THEN <<>> ELSE hole)), TRUE, Own)
             shown == IF isInner THEN base ELSE IF blur = 0 THEN cast ELSE SketchSpread(cast, <<blur, blur, blur, blur>>)
-            fields == (N("masks") :> SketchList(Append(masks, mask))) @@ (N("fill") :> QuoteJSONString(IF ink = <<>> THEN N("currentcolor") ELSE CssRawText(ink))) @@ (N("rest") :> QuoteJSONString(IF blur = 0 THEN <<>> ELSE N("box-shadow:") \o CssRawText(parts)))
+            fields == (N("masks") :> SketchList(Append(masks, SketchList(<<mask>>)))) @@ (N("fill") :> QuoteJSONString(IF ink = <<>> THEN N("currentcolor") ELSE CssRawText(ink))) @@ (N("rest") :> QuoteJSONString(IF blur = 0 THEN <<>> ELSE N("box-shadow:") \o CssRawText(parts)))
                       @@ (N("radii") :> SketchRadii(got, node, edge, IF isInner THEN [k \in 1..4 |-> LayoutNum(0 - ins[k])] \o <<>> ELSE outs))
         IN IF (\E k \in DOMAIN parts : IsWord(parts[k])) # isInner \/ shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, common, shown, fields)>>
   IN IF Value(N("box-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
@@ -140,7 +140,7 @@ SketchDecorating(got, node) ==
         LET line == RimValue(got, up, N("text-decoration-line")) IN
         [isShut |-> IsApart(up), out |-> IF line = N("none") \/ LayoutValues(got, up)[N("display")] = N("contents") THEN acc.out ELSE Append(acc.out, [node |-> up, lines |-> Range(WebTokens(line))])]
   IN WebFold(Step, [isShut |-> FALSE, out |-> <<>>], ups).out
-SketchLines(got, frag, common) ==
+SketchLines(got, frag, common, tint) ==
   LET list == SketchDecorating(got, IF frag.node.type = "pseudo" THEN frag.node ELSE ViewTaker(got.s, frag))
       \* A line keeps to the baseline of the box that decorates, whatever the text under it does (CSS Text Decoration 4 §2.1).
       BaseOf(node) ==
@@ -160,15 +160,34 @@ SketchLines(got, frag, common) ==
             y == CASE line = N("underline") -> base + offset + (IF isUnder THEN font.descent ELSE 0) [] line = N("overline") -> base - font.ascent - thick [] OTHER -> base - font.ascent \div 3 - thick \div 2
             isKnown == ~ModeIsTall(frag.mode) /\ line \in {N("underline"), N("overline"), N("line-through")} /\ style # N("wavy") /\ Told(N("text-decoration-skip-ink")) # N("all")
             isBroken == style \in {N("dotted"), N("dashed")}
-            ink == QuoteJSONString(Told(N("text-decoration-color")))
+            ink == IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("text-decoration-color")))
             clear == N("\"\"")
             Bar(top) ==
               SketchBare(got, frag.node, common, [frag EXCEPT !.y = top, !.h = thick],
-                (N("color") :> QuoteJSONString(Told(N("color")))) @@ (IF ~isBroken THEN N("fill") :> ink ELSE (N("borders") :> SketchList(<<CssNumberText(LayoutNum(thick)), N("0"), N("0"), N("0")>>)) @@ (N("styles") :> SketchList(<<QuoteJSONString(style), clear, clear, clear>>)) @@ (N("colors") :> SketchList(<<ink, clear, clear, clear>>))))
+                (N("color") :> IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("color")))) @@ (IF ~isBroken THEN N("fill") :> ink ELSE (N("borders") :> SketchList(<<CssNumberText(LayoutNum(thick)), N("0"), N("0"), N("0")>>)) @@ (N("styles") :> SketchList(<<QuoteJSONString(style), clear, clear, clear>>)) @@ (N("colors") :> SketchList(<<ink, clear, clear, clear>>))))
             bars == IF style # N("double") THEN <<y>> ELSE CASE line = N("underline") -> <<y, y + 2 * thick>> [] line = N("overline") -> <<y, y - 2 * thick>> [] OTHER -> <<y - thick, y + thick>>
         IN IF ~isKnown THEN <<SketchBare(got, frag.node, common, frag, N("rest") :> QuoteJSONString(N("text-decoration-line:") \o line \o <<32>> \o style))>> ELSE [i \in DOMAIN bars |-> Bar(bars[i])] \o <<>>
       Each(line) == ConcatMap([i \in DOMAIN list |-> list[Len(list) + 1 - i]] \o <<>>, LAMBDA one : IF line \in one.lines THEN Of(one, line) ELSE <<>>)
   IN IF list = <<>> \/ frag.w <= 0 THEN <<<<>>, <<>>>> ELSE <<Each(N("underline")) \o Each(N("overline")) \o Each(N("spelling-error")) \o Each(N("grammar-error")), Each(N("line-through"))>>
+\* The shadows of a text and its lines, the last one first (CSS Text Decoration 3 §4). A blurred one covers what it can reach.
+SketchTextShadows(got, frag, common, told, Value(_)) ==
+  LET list == CssCommas(CssTokensOf(Value(N("text-shadow"))))
+      Of(i) ==
+        LET parts == CssNoSpace(list[Len(list) + 1 - i])
+            lengths == SelectSeq(parts, LAMBDA part : part.t \in {"dimension", "number"})
+            word == CssRawText(SelectSeq(parts, LAMBDA part : part.t \notin {"dimension", "number"}))
+            Length(k) == IF k > Len(lengths) THEN 0 ELSE LayoutOr(LayoutLength(N("left"), CssRawText(<<lengths[k]>>), 0), 0)
+            blur == Length(3)
+            tint == QuoteJSONString(IF word = <<>> \/ WebLower(word) = N("currentcolor") THEN Value(N("color")) ELSE word)
+            cast == [frag EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)]
+            shown == IF blur = 0 THEN cast ELSE SketchSpread(cast, <<blur, blur, blur, blur>>)
+            Cast(field) ==
+              CASE field[1] = N("color") -> <<field[1], tint>> [] field[1] = N("quad") -> <<field[1], SketchPlace(got, frag.node, shown)>>
+                [] field[1] = N("size") -> <<field[1], SketchNumbers(<<LayoutNum(shown.w), LayoutNum(shown.h)>>)>> [] field[1] = N("cover") /\ blur # 0 -> <<field[1], QuoteJSONString(N("text-shadow:") \o CssRawText(parts))>> [] OTHER -> field
+            fields == [k \in DOMAIN common |-> Cast(common[k])] \o <<>>
+            lines == SketchLines(got, cast, fields, tint)
+        IN lines[1] \o (IF told = <<>> THEN <<>> ELSE <<SketchObject(fields \o told)>>) \o lines[2]
+  IN IF Value(N("text-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 
 \* The collapsed borders of a table, which are over the backgrounds of all blocks in it and under its other content (CSS Tables 3 §4.3).
 SketchRims(got, frag, at, common) ==

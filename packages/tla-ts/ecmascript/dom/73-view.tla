@@ -65,7 +65,7 @@ LayoutAdvance(s, given, frag, at) ==
       whole == IF ModeIsTall(frag.mode) THEN frag.h ELSE frag.w
       size == whole - frag.hyphen
   IN
-  IF at <= frag.from THEN 0 ELSE IF frag.isShut \/ at >= frag.to THEN whole ELSE IF all = 0 THEN 0 ELSE IF frag.font.faces = <<>> THEN (size \div all) * LayoutGlyphs(units, from, here)
+  IF at <= frag.from THEN 0 ELSE IF frag.isShut \/ at >= frag.to THEN whole ELSE IF all = 0 THEN 0
   ELSE FontRunWidth(frag.font, units, from, here) + ((size - FontRunWidth(frag.font, units, from, to)) \div all) * LayoutGlyphs(units, from, here)
 \* Ranges: the border boxes of the elements that are selected and not within another selected one, and the text (§8).
 ViewRangeBoxes(got, s, node, start, end, isInner) ==

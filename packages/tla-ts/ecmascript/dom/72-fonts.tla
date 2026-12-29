@@ -142,7 +142,7 @@ FontWide(faces, size, codes) ==
       One(code) ==
         LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
             face == IF able = {} THEN IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last ELSE faces[CHOOSE i \in able : \A other \in able : i <= other]
-        IN IF code \in FontHidden THEN 0 ELSE IF face.font = Absent THEN LayoutUnits(NumMul(LayoutNum(IF face.isAhem THEN size ELSE size \div 2), face.scale))
+        IN IF code \in FontHidden THEN 0 ELSE IF face.font = Absent THEN LayoutUnits(NumMul(LayoutNum(IF face.isAhem \/ LayoutIsWide(code) \/ code \in 131072..262143 THEN size ELSE size \div 2), face.scale))
            ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(size), face.scale), NumFromInt(FontWidth(face.font, FontGlyph(face.font, code)))), NumFromInt(face.font.units)))
   IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
 FontRunWidth(font, units, first, end) ==
@@ -153,7 +153,7 @@ FontRunWidth(font, units, first, end) ==
   IN IF isPlain THEN FontFlatWidth(font, units, first, end) ELSE FontFlatWidth(font, rest, 1, Len(rest) + 1) + (end - first - Len(rest)) * (font.ascent + font.descent)
 FontFlatWidth(font, units, first, end) ==
   IF font.faces = <<>> THEN
-    LET count == LayoutGlyphs(units, first, end) IN IF font.exact = Absent THEN count * font.advance ELSE 0 - LayoutUnits(NumMul(NumFromInt(0 - count), font.exact))
+    LET count == LayoutHalves(font, units, first, end) IN IF font.exact = Absent THEN count * font.advance ELSE 0 - LayoutUnits(NumMul(NumFromInt(0 - count), font.exact))
   ELSE FontWide(font.faces, font.size, WebCodePoints(SubSeq(units, first, end - 1)))
 
 \* Faces. A FontFace's slots are the descriptors' values, or rule for the one of a style rule, whose descriptors they are, and src, bytes, status,
