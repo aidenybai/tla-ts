@@ -795,6 +795,17 @@ Inv == level.pair.zed # 4 /\\ level.last.zed # 4`,
       [6, 6, 3],
     ],
     [
+      "equal initial records whose fields are written in different orders",
+      "level, seen",
+      `Init == seen = {} /\\ (level = [zed |-> 1, ask |-> 2] \\/ level = [ask |-> 2, zed |-> 1]
+    \\/ level = [ask |-> 1, zed |-> 2] \\/ level = [ask |-> 4, mid |-> 1] \\/ level = [ask |-> 3])
+Next == \\E n \\in {5, 1000} : IF level.ask < 3
+    THEN seen' = {n, level.ask} /\\ level' = [zed |-> level.ask, ask |-> level.zed + 1]
+    ELSE UNCHANGED <<level, seen>>
+Inv == level.ask # 3 \\/ level = [ask |-> 3] \\/ level.zed = 1`,
+      [14, 9, 3],
+    ],
+    [
       "EXCEPT on a variable key of a record that later holds a function",
       "level",
       `Init == level = [u \\in Users |-> [chat |-> "none", files |-> "none"]]
