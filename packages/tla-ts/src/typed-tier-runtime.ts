@@ -2364,7 +2364,7 @@ const createExpand = (
       ? createWordWorkerNext(workerCtx)
       : undefined;
   const fingerprintWords = search?.fingerprintWords;
-  const stateWords = (compiled.stateBytes ?? 0) >>> 2;
+  const stateWords = worker.rules?.areWordsBooleans.length ?? 0;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
     fastWorkerNext === undefined &&

@@ -14854,7 +14854,7 @@ const search = (
     reader.position = start;
     if (fingerprintWords !== undefined) {
       const states = readWords();
-      const length = (compiled.stateBytes ?? 0) >>> 2;
+      const length = program.variableTypes.length;
       for (; reader.position < end; reader.position += length << 2) {
         fingerprintWords(states, reader.position >>> 2);
         addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
@@ -15252,7 +15252,7 @@ const search = (
         }
       : undefined;
   const expandWords = fastEmitCtx && compiled.createWordNext?.(fastEmitCtx);
-  const stateWords = (compiled.stateBytes ?? 0) >>> 2;
+  const stateWords = program.variableTypes.length;
   const fastNext =
     expandWords === undefined && fastEmitCtx !== undefined && compiled.createFastNext !== undefined
       ? compiled.createFastNext(fastEmitCtx)
