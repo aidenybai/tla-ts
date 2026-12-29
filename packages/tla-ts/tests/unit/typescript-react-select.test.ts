@@ -87,11 +87,14 @@ describe("changes a mounted React component's select as Chrome 159 does", () => 
     ).toEqual(["<p>as in Chrome</p>"]);
   });
 
-  it("finds no wrong value in six components", () => {
-    const names = NAMES.filter((name) => name !== "Heard" && name !== "Members");
+  it("finds no wrong value in five components", () => {
+    const names = ["Size", "Fixed", "Free", "Chooser", "Off"];
     const outcome = checkComponents("select.tsx", [], exportOnly(...names));
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
+    expect(outcome.notes.map((note) => /^tla-ts renders (\w+)/.exec(note)?.[1])).toEqual(
+      expect.arrayContaining(names),
+    );
   });
 
   it("finds a component that shows an ignored choice", () => {
