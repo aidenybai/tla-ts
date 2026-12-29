@@ -865,6 +865,21 @@ ${check}
         expect(result.stdout).toContain(getUnmodeledStop("worker_threads.isInternalThread"));
       });
 
+      it.each(["isFrozen", "isSealed", "freeze", "seal", "preventExtensions"])(
+        "stops where a program calls Object.%s on it",
+        (method) => {
+          const directory = writeFiles({
+            "read.cjs": `Object.${method}(require("node:worker_threads"));\n`,
+          });
+          expect(runNode(directory, "read.cjs").status).toBe(0);
+          const result = runCli(directory, ["read.cjs"]);
+          expect(result.status).toBe(75);
+          expect(result.stdout).toContain(
+            "tla-ts can't run Node's worker_threads, which reads or changes the host",
+          );
+        },
+      );
+
       it("runs where a program prints a description, which needs no value", () => {
         const directory = writeFiles({
           "print.cjs":
