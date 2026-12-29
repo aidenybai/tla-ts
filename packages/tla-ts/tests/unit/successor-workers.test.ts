@@ -1494,7 +1494,7 @@ export const step = (by: 0 | 1 | 2) => {
   place = place * 3 + by + (mix(place) > 1009 ? 1 : 0);
 };
 export const wait = () => {
-  if (depth === 7 && place % 300 === 299) rounds = count(2_200_000);
+  if (depth === 7 && place % 240 === 239) rounds = count(2_200_000);
 };
 export const breakLate = () => {
   if (depth === 7 && place === 1000) isBroken = true;
