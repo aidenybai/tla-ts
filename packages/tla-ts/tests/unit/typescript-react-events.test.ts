@@ -136,6 +136,37 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("runs the listeners of the window as Chrome 159 does", () => {
+    const outcome = checkComponents("window.tsx", [
+      { kind: "mount", name: "Order" },
+      { kind: "fire", event: "click button 1" },
+      { kind: "view" },
+      { kind: "mount", name: "Stopped" },
+      { kind: "fire", event: "click button 1" },
+      { kind: "view" },
+      { kind: "mount", name: "Focused" },
+      { kind: "fire", event: "click button 1" },
+      { kind: "view" },
+    ]);
+    expect(outcome.node.map((html) => /<i>(.*?)<\/i>/.exec(html)?.[1])).toEqual([
+      "window:capture, document:capture, body:capture, react, body, document, window",
+      "window:capture, document:capture, body:capture, react, body, document",
+      "window:capture, document:capture, body:capture, react",
+    ]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("finds a listener of the window that throws", () => {
+    const outcome = checkComponents("window-throws.tsx", [
+      { kind: "mount", name: "Menu" },
+      { kind: "fire", event: "click button 1" },
+    ]);
+    expect(outcome.node).toEqual(["click button 1 throws: Error: the window was clicked"]);
+    expect(outcome.thrown).toEqual(["click button 1 throws: Error: the window was clicked"]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
   it("names the handlers of an element in a file that needs none of React's types", () => {
     const outcome = checkComponents(
       "search.tsx",
