@@ -62,7 +62,7 @@ const DEFINITIONS = [
   IF IsAbrupt(r) THEN r
   ELSE IF ~IsInRange(Val(r).value, 2, 36) THEN ThrowError(r.s, "RangeError")
   ELSE Ok(r.s, RandomString(<<[marker |-> [id |-> x.id, ops |-> <<[op |-> "toString", args |-> <<NumToInt(Val(r).value)>>]>>]]>>))`,
-  `RandomSlice(s, str, args) ==
+  `RandomSlice(s, m, str, args) ==
   LET st == ToIntegerOrInfinity(s, Arg(args, 1)) IN IF IsAbrupt(st) THEN st ELSE
   LET en == IF Arg(args, 2) = Undefined THEN Ok(st.s, Undefined) ELSE ToIntegerOrInfinity(st.s, Arg(args, 2)) IN
   IF IsAbrupt(en) THEN en
@@ -70,7 +70,11 @@ const DEFINITIONS = [
           \\/ (Val(en) # Undefined /\\ ~NumFitsInt(Val(en).value))
   THEN RandomReadStop(<<str>>)
   ELSE LET marker == str.parts[1].marker
-           bounds == IF Val(en) = Undefined THEN <<NumToInt(Val(st).value)>> ELSE <<NumToInt(Val(st).value), NumToInt(Val(en).value)>>
+           given == IF Val(en) = Undefined THEN <<NumToInt(Val(st).value)>> ELSE <<NumToInt(Val(st).value), NumToInt(Val(en).value)>>
+           clamped == [i \\in DOMAIN given |-> IF given[i] < 0 THEN 0 ELSE given[i]]
+           bounds == CASE m = "slice" -> given
+                       [] Len(clamped) = 2 /\\ clamped[1] > clamped[2] -> <<clamped[2], clamped[1]>>
+                       [] OTHER -> clamped
        IN Ok(en.s, RandomString(<<[marker |-> [marker EXCEPT !.ops = Append(@, [op |-> "slice", args |-> bounds])]]>>))`,
   `RandomStringGet(s, str, k) ==
   IF IsSymbol(k) \\/ ("host" \\notin DOMAIN k /\\ k # SV("length") /\\ ~IsCanonicalIntegerUnits(k.value))
@@ -117,7 +121,7 @@ const DEFINITIONS = [
   `RandomFetched(r) == IF ~IsAbrupt(r) /\\ IsRandomValue(Val(r)) THEN RandomReadStop(<<Val(r)>>) ELSE r`,
   `IteratorValue(s, r) == GetV(s, r, SV("value"), r)`,
   `RandomBuiltins ==
-  {<<"Number", "toString">>, <<"String", "slice">>, <<"String", "toString">>, <<"String", "valueOf">>,
+  {<<"Number", "toString">>, <<"String", "slice">>, <<"String", "substring">>, <<"String", "toString">>, <<"String", "valueOf">>,
    <<"Error", "setStack">>, <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>,
    <<"Module", "domGet">>, <<"Module", "domSet">>, <<"Module", "domHas">>,
    <<"Promise", "resolve">>, <<"Promise", "reject">>, <<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>,
@@ -158,7 +162,7 @@ const PATCHES: DefinitionPatch[] = [
     name: "StringBuiltin",
     from: `    [] OTHER ->
          IF IsNullish(this)`,
-    to: `    [] m = "slice" /\\ IsRandomString(this) -> RandomSlice(s, this, args)
+    to: `    [] m \\in {"slice", "substring"} /\\ IsRandomString(this) -> RandomSlice(s, m, this, args)
     [] OTHER ->
          IF IsNullish(this)`,
   },
