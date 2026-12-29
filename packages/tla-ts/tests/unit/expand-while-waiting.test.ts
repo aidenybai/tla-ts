@@ -27,6 +27,7 @@ type Use = "none" | "dropped" | "repeated" | "taken" | "left";
 interface Counts {
   kept: number;
   dropped: number;
+  left?: number;
 }
 
 const createLaunch = (use: Use, counts: Counts) => (): SuccessorLaunch => ({
@@ -44,7 +45,11 @@ const createLaunch = (use: Use, counts: Counts) => (): SuccessorLaunch => ({
             levels[position],
             seen,
             startup.isRepeatSkipped,
-            () => use === "left",
+            () => {
+              if (use !== "left") return false;
+              counts.left = (counts.left ?? 0) + 1;
+              return true;
+            },
           );
           const isKept = expansion?.isKept === true;
           counts[isKept ? "kept" : "dropped"]++;
@@ -330,19 +335,23 @@ export const box = (value: 1 | 2): Box => new Box(value);
 let total = 0;
 let ends = 0;
 const spin = (seed: number) => {
-  const rounds = seed === 0 ? 10 : 100_000;
   let sum = seed;
-  for (let round = 0; round < rounds; round++) sum = (sum * 31 + round) % 1009;
+  for (let round = 0; round < seed * 50_000; round++) sum = (sum * 31 + round) % 1009;
   return sum;
 };
-export const choose = (value: 1 | 2 | 3) => {
+export const begin = () => {
+  if (chosen === 0) chosen = 1;
+};
+export const choose = (value: 2 | 3 | 4) => {
+  if (chosen !== 1 || total === 0) return;
   chosen = value;
+  total = 0;
 };
 const run = ${act};
 export const act = () => {
-  if (chosen !== 1 && total === 0) return run();
+  if (chosen !== 0 && total === 0) return run();
 };
-export const isFine = () => total === 0 || chosen !== 3;
+export const isFine = () => chosen !== 3 || total === 0;
 `,
     );
     const compiled = await compileTypeScriptFile(file);
@@ -351,7 +360,7 @@ export const isFine = () => total === 0 || chosen !== 3;
     expect(expected.outcome.status).toBe("invariant-violation");
     const left = await run("left", options);
     expect(left.outcome).toEqual(expected.outcome);
-    expect(left.counts.dropped).toBe(2);
+    expect([left.counts.dropped, left.counts.left]).toEqual([2, 2]);
   });
 
   it("asks the host for an answer before a long loop, and forgets the question", async () => {
@@ -366,9 +375,9 @@ export const choose = (value: 1 | 2 | 3) => {
 export const write = () => {
   if (chosen === 1) text = "broken";
   if (text !== "" || chosen === 2) return;
-  const shown = (chosen === 0 ? 5 : 1234.5 + chosen).toLocaleString("de-DE");
+  const shown = (chosen === 0 ? 5 : 5 + chosen).toLocaleString("de-DE");
   let sum = 0;
-  for (let round = 0; round < (chosen === 0 ? 10 : 100_000); round++) sum = (sum * 31 + round) % 1009;
+  for (let round = 0; round < 10 + chosen * 50_000; round++) sum = (sum * 31 + round) % 1009;
   text = shown + sum;
 };
 export const isFine = () => text !== "broken";
@@ -388,7 +397,7 @@ export const isFine = () => text !== "broken";
     expect(expected.outcome.status).toBe("invariant-violation");
     const expectedCount = learnedCount;
     const left = await run("left", options);
-    expect(left).toEqual({ counts: { kept: 2, dropped: 1 }, outcome: expected.outcome });
+    expect(left).toEqual({ counts: { kept: 2, dropped: 1, left: 1 }, outcome: expected.outcome });
     expect([expectedCount, learnedCount]).toEqual([0, 0]);
   });
 
