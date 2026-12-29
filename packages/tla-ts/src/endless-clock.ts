@@ -1,9 +1,9 @@
 import { areWithin, BOUNDS_PATH, getBounds, getLimbs, hideClockBounds } from "./clock-cover";
-import { type Counter, findCounter, getField, isFunction } from "./endless-counter";
+import { type Counter, findCounter, getField, isFunction, isSameNumber } from "./endless-counter";
 import { isVirtualMachineError, TlaError } from "./errors";
 import { joinLimbs, splitLimbs } from "./step-engine/limbs";
 import type { Successor } from "./successors";
-import { createRecord, createTuple, isSameValue, updateFunction, type Value } from "./values";
+import { createRecord, createTuple, updateFunction, type Value } from "./values";
 
 const UNITS_PER_MS = 512n;
 const DELAY_SHIFT = 23n;
@@ -99,9 +99,8 @@ export const isEndlessAnytime = (
       const bounds = getBounds(successor.state);
       isRepeated =
         repeated !== undefined &&
-        repeated.variable === counter.variable &&
+        isSameNumber(repeated, counter) &&
         repeated.step === counter.step &&
-        isSameValue(createTuple(repeated.path), createTuple(counter.path)) &&
         laterBounds !== undefined &&
         bounds !== undefined &&
         areWithin(laterBounds, bounds);
