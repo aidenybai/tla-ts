@@ -33,9 +33,10 @@ import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { isFixedCall } from "./fixed-calls";
-import { hasIdentifier, readMemberTests, readStepGuards, type StepGuard } from "./guards";
+import { hasIdentifier, readStepGuards, type StepGuard } from "./guards";
 import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
+import { createParameterLookups } from "./parameter-lookups";
 import { createStateWrites } from "./state-writes";
 import {
   getTags,
@@ -330,12 +331,14 @@ interface Guard {
 interface ListedCollection {
   expression: ts.Expression;
   index: number;
+  helper: string | undefined;
   kind: "array" | "map" | "object" | "set";
 }
 
 interface WeakCollection {
   expression: ts.Expression;
   index: number;
+  helper: string | undefined;
   kind: "weak";
   keys: readonly string[];
 }
@@ -4870,19 +4873,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       exportedVariables,
       getSymbol,
     );
+  const findLookups = createParameterLookups(getSymbol, getTopLevelDeclaration);
   const readTests = (definition: Exported, isContracted = false) => {
-    const found = readMemberTests(
-      definition.body,
-      getPassedParameters(definition.node).map((parameter) => parameter.name.getText()),
-    );
+    const found = findLookups(definition.node, definition.body);
     if (found.length === 0) return [];
     const parameters = getParameters(definition);
     const chosen = readStateGuards(definition, parameters);
     const seen = new Set<string>();
-    return found.flatMap((test, index) => {
+    const tried = new Set<string>();
+    return found.flatMap((lookup) => {
+      const test = lookup.test;
       const parameter = parameters.find(
-        (candidate) =>
-          candidate.symbol !== undefined && candidate.symbol === getSymbol(test.parameter),
+        (candidate) => candidate.symbol !== undefined && candidate.symbol === lookup.parameter,
       );
       if (
         parameter === undefined ||
@@ -4904,7 +4906,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const handed =
         isObject &&
         (type.isUnion() ? type.types : [type]).some(isObjectType) &&
-        !readsFunction(test.collection, definition.node)
+        !readsFunction(test.collection, lookup.scope)
           ? getHandedObject(test.collection)
           : "never";
       const isTested = {
@@ -4916,14 +4918,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }[test.method];
       if (!isTested) return [];
       const key = `${parameter.name} ${test.collection.getText()}`;
-      if (seen.has(key)) return [];
+      if ((lookup.helper === undefined ? seen : tried).has(key)) return [];
       seen.add(key);
       const element = isObject
         ? type
         : isArray
           ? checker.getIndexTypeOfType(type, ts.IndexKind.Number)
           : getTypeArguments(type).at(0);
-      const read = { expression: test.collection, index };
+      const read = { expression: test.collection, index: lookup.index, helper: lookup.helper };
       const collection: TestedCollection =
         isWeak && !isObject
           ? { ...read, kind: "weak", keys: getHandedKeys(parameter.type) }
@@ -4940,7 +4942,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ) {
           return "it tries them only for a function that the file itself exports";
         }
-        if (readsFunction(test.collection, definition.node)) return "only the function can read it";
+        if (readsFunction(test.collection, lookup.scope)) return "only the function can read it";
         if (findWrittenState(test.collection, new Set()) !== undefined) {
           return "reading it changes the state";
         }
@@ -4949,7 +4951,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ? `it can hold values that ${parameter.name} can't take`
           : undefined;
       };
-      return [{ parameter: parameter.name, collection, untried: getUntried() }];
+      const untried = getUntried();
+      if (untried === undefined) tried.add(key);
+      return untried !== undefined && lookup.helper !== undefined
+        ? []
+        : [{ parameter: parameter.name, collection, untried }];
     });
   };
   const isTried = (definition: Exported) =>
@@ -5587,6 +5593,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ),
     );
   }
+  const canChange = hasState && (variables.length > 0 || steps.length > 0);
   const growths = new Map<ts.Node, string>(
     classMembers.flatMap((found) => {
       const node = found.member.node;
@@ -5946,7 +5953,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       !isRendered &&
       (definition.method?.instance !== undefined ||
         readsState(definition.declaration, new Set([definition.declaration])) ||
-        (hasState &&
+        (canChange &&
           ((definition.method !== undefined && hasThis(definition.body)) ||
             readsHolder(
               definition.declaration,
@@ -6491,7 +6498,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? []
         : [entry[0], ...entry[1].map((name) => `  ${name}`)],
     ),
-    ...(exits.length > 0 || (variables.length === 0 && hasState) ? ["CHECK_DEADLOCK FALSE"] : []),
+    ...(exits.length > 0 || (variables.length === 0 && canChange) ? ["CHECK_DEADLOCK FALSE"] : []),
   ].join("\n");
   const calledPaths = new Map<string, CalledPath>();
   for (const [field, constructor] of constructors) {
