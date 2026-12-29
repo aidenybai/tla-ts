@@ -43,6 +43,12 @@ describe("measured npm studies", () => {
     await expect(verifyStudy({ ...study, proposed })).rejects.toThrow("Could not prove LessWork");
   });
 
+  it("rejects a study that proves a second theorem", async () => {
+    const study = PERFORMANCE_STUDIES[0];
+    const proposed = `${study.proposed}\nTHEOREM \\A n \\in Nat : n + 1 > n OBVIOUS`;
+    await expect(verifyStudy({ ...study, proposed })).rejects.toThrow("Could not prove LessWork");
+  });
+
   it("rejects savings for two points when D3 returns before building a hull", async () => {
     const study = PERFORMANCE_STUDIES.find((entry) => entry.slug === "d3-polygon-mirrored-hull");
     if (!study) throw new TlaConfigError("Missing hull study");

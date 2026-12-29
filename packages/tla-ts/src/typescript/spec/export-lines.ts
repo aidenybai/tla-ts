@@ -1,6 +1,7 @@
 export interface ExportCounts {
   called: number;
   functions: number;
+  partlyCalled: number;
   calledOnLiterals: number;
   partlyChecked: number;
 }
@@ -8,15 +9,21 @@ export interface ExportCounts {
 export const SKIPPED_EXPORT = "tla-ts calls no ";
 
 export const getExportLines = (counts: ExportCounts, name: string) => {
+  const taken = counts.called + counts.partlyCalled;
   const reasons =
-    counts.called === 0
+    taken === 0
       ? []
       : [
-          ...(counts.called + counts.partlyChecked < counts.functions
-            ? [`why it calls none of the ${counts.partlyChecked > 0 ? "rest" : "others"}`]
+          ...(taken + counts.partlyChecked < counts.functions
+            ? [
+                `why it calls none of the ${counts.partlyChecked + counts.partlyCalled > 0 ? "rest" : "others"}`,
+              ]
             : []),
           ...(counts.partlyChecked > 0
             ? [`which ${counts.partlyChecked} it called only in the first states of their class`]
+            : []),
+          ...(counts.partlyCalled > 0
+            ? [`which ${counts.partlyCalled} it calls with only some parameter values`]
             : []),
           ...(counts.calledOnLiterals > 0
             ? [`which ${counts.calledOnLiterals} it calls only on the program's own literal calls`]
@@ -24,7 +31,7 @@ export const getExportLines = (counts: ExportCounts, name: string) => {
         ];
   return {
     uncalled:
-      counts.called !== 0
+      taken !== 0
         ? undefined
         : counts.partlyChecked > 0
           ? `tla-ts can't check any export of ${name} in every state, for the reasons above`

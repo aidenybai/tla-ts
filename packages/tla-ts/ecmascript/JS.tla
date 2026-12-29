@@ -944,6 +944,7 @@ RECURSIVE GroupEntries(_, _, _)
 RECURSIVE ForEachFrom(_, _, _, _, _)
 RECURSIVE MapBuiltin(_, _, _, _, _, _)
 RECURSIVE CollectionIteratorNext(_, _, _)
+RECURSIVE CollectionIteratorResume(_, _, _)
 RECURSIVE NextLiveIndex(_, _)
 RECURSIVE MapIteratorBuiltin(_, _, _, _, _, _)
 RECURSIVE SetIteratorBuiltin(_, _, _, _, _, _)
@@ -1542,7 +1543,8 @@ RECURSIVE ReadyRequests(_, _, _, _)
 RECURSIVE GatherAsyncDependencies(_, _, _)
 RECURSIVE GatherAsyncRequests(_, _, _, _, _)
 RECURSIVE ModuleLink(_, _)
-RECURSIVE SetStatuses(_, _, _)
+RECURSIVE SetStatuses(_, _, _, _)
+RECURSIVE ModulesWith(_, _)
 RECURSIVE SyntheticLink(_, _)
 RECURSIVE InnerModuleLinking(_, _, _, _)
 RECURSIVE LinkRequests(_, _, _, _, _)
@@ -8595,14 +8597,19 @@ IteratorComplete(s, r) ==
   LET d == Get(s, r, SV("done")) IN
   IF IsAbrupt(d) THEN d ELSE Ok(d.s, ToBooleanValue(Val(d)))
 \* IteratorStepValue (§7.4.10), returning [done, value, iterator] with the updated record. When it
-\* is abrupt, the iterator is done. When next is %ArrayIteratorPrototype%.next, its result object
-\* is never allocated, since no code can observe it, and a heap that never frees would keep it.
+\* is abrupt, the iterator is done. When next is %ArrayIteratorPrototype%.next, or that of a Map or
+\* a Set, its result object is never allocated, since no code can observe it, and a heap that never
+\* frees would keep it.
 IteratorStepValue(s, it) ==
   IF it.kind = "list" THEN
     IF it.list = <<>> THEN Ok(s, [done |-> TRUE, value |-> Undefined, iterator |-> Done(it)])
     ELSE Ok(s, [done |-> FALSE, value |-> Head(it.list), iterator |-> [it EXCEPT !.list = Tail(@)]])
-  ELSE IF IsObject(it.next) /\ O(s, it.next).class = "builtin" /\ O(s, it.next).slots.id = <<"ArrayIterator", "next">> THEN
-    LET r == InCallerRealm(s, ArrayIteratorResume(EnterRealm(s, O(s, it.next).slots.realm), it.iterator)) IN
+  ELSE IF IsObject(it.next) /\ O(s, it.next).class = "builtin"
+          /\ O(s, it.next).slots.id \in {<<"ArrayIterator", "next">>, <<"MapIterator", "next">>, <<"SetIterator", "next">>} THEN
+    LET family == O(s, it.next).slots.id[1]
+        entered == EnterRealm(s, O(s, it.next).slots.realm)
+        r == InCallerRealm(s, IF family = "ArrayIterator" THEN ArrayIteratorResume(entered, it.iterator)
+                              ELSE CollectionIteratorResume(entered, it.iterator, IF family = "MapIterator" THEN "mapIterator" ELSE "setIterator")) IN
     IF IsAbrupt(r) THEN r
     ELSE IF Val(r).done THEN Ok(r.s, [done |-> TRUE, value |-> Undefined, iterator |-> Done(it)])
     ELSE Ok(r.s, [done |-> FALSE, value |-> Val(r).value, iterator |-> it])
@@ -12560,20 +12567,25 @@ MapBuiltin(s, f, m, this, args, nt) ==
 \* resume the closures of CreateMapIterator (§24.1.5.1) and CreateSetIterator (§24.2.6.1). The
 \* iterator holds its collection, or Undefined once it is done, and the index it has reached.
 CollectionIteratorNext(s, this, class) ==
+  LET r == CollectionIteratorResume(s, this, class) IN
+  IF IsAbrupt(r) THEN r ELSE CreateIterResultObject(r.s, Val(r).value, Val(r).done)
+\* A step of the iterator, as [done, value] rather than the iterator result object, which
+\* IteratorStepValue need not allocate.
+CollectionIteratorResume(s, this, class) ==
   IF ~HasClass(s, this, class) THEN ThrowTypeError(s)
   ELSE LET slots == O(s, this).slots IN
-  IF slots.collection = Undefined THEN CreateIterResultObject(s, Undefined, TRUE)
+  IF slots.collection = Undefined THEN Ok(s, [done |-> TRUE, value |-> Undefined])
   ELSE LET isMap == class = "mapIterator"
            list == IF isMap THEN MapData(s, slots.collection) ELSE SetData(s, slots.collection)
            i == NextLiveIndex(list, slots.index)
-       IN IF i = 0 THEN CreateIterResultObject(SetO(s, this, [O(s, this) EXCEPT !.slots.collection = Undefined]), Undefined, TRUE)
+       IN IF i = 0 THEN Ok(SetO(s, this, [O(s, this) EXCEPT !.slots.collection = Undefined]), [done |-> TRUE, value |-> Undefined])
           ELSE LET s1 == SetO(s, this, [O(s, this) EXCEPT !.slots.index = i])
                    key == IF isMap THEN list[i].key ELSE list[i]
                    value == IF isMap THEN list[i].value ELSE list[i]
-               IN CASE slots.kind = "key" -> CreateIterResultObject(s1, key, FALSE)
-                    [] slots.kind = "value" -> CreateIterResultObject(s1, value, FALSE)
+               IN CASE slots.kind = "key" -> Ok(s1, [done |-> FALSE, value |-> key])
+                    [] slots.kind = "value" -> Ok(s1, [done |-> FALSE, value |-> value])
                     [] OTHER -> LET pair == CreateArrayFromList(s1, <<key, value>>) IN
-                                CreateIterResultObject(pair.s, Val(pair), FALSE)
+                                Ok(pair.s, [done |-> FALSE, value |-> Val(pair)])
 NextLiveIndex(list, i) ==
   IF i >= Len(list) THEN 0 ELSE IF list[i + 1] # Empty THEN i + 1 ELSE NextLiveIndex(list, i + 1)
 MapIteratorBuiltin(s, f, m, this, args, nt) == CollectionIteratorNext(s, this, "mapIterator")
@@ -17529,13 +17541,16 @@ GatherAsyncRequests(s, m, phases, seen, acc) ==
 ModuleLink(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN Ok(SyntheticLink(s, m), Empty) ELSE
   LET r == InnerModuleLinking(s, m, <<>>, 0) IN
-  IF IsAbrupt(r) THEN Abrupt(SetStatuses(r.s, "linking", [status |-> "unlinked"]), r.c) ELSE Ok(r.s, Empty)
-\* The modules with the status from, with fields set. Only the modules on the DFS stack have
-\* status "linking" or "evaluating".
-SetStatuses(s, from, fields) ==
+  IF IsAbrupt(r) THEN Abrupt(SetStatuses(r.s, "linking", ModulesWith(s, "linking"), [status |-> "unlinked"]), r.c) ELSE Ok(r.s, Empty)
+\* The modules with the status from, with fields set, except those of outer, which had it before. Only
+\* the modules on the DFS stack have status "linking" or "evaluating", and an outer one may catch the
+\* error of a module that it requires.
+SetStatuses(s, from, outer, fields) ==
   LET modules == s.modules IN
   [s EXCEPT !.modules = [m \in DOMAIN modules |->
-                           IF modules[m].kind = "source" /\ modules[m].status = from THEN fields @@ modules[m] ELSE modules[m]]]
+                           IF modules[m].kind = "source" /\ modules[m].status = from /\ m \notin outer
+                           THEN fields @@ modules[m] ELSE modules[m]]]
+ModulesWith(s, status) == {m \in DOMAIN s.modules : s.modules[m].status = status}
 SyntheticLink(s, m) ==
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
       created == CreateMutableBinding(env.s, env.e, N("default"), FALSE)
@@ -17622,7 +17637,8 @@ ModuleEvaluate(s, m0) ==
      LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
          r == InnerModuleEvaluation(SetModule(cap.s, m, [capability |-> Val(cap)]), m, <<>>, 0)
          settled == CASE IsAbrupt(r) ->
-                           Call(SetStatuses(r.s, "evaluating", [status |-> "evaluated", error |-> r.c.value]),
+                           Call(SetStatuses(r.s, "evaluating", ModulesWith(s, "evaluating"),
+                                            [status |-> "evaluated", error |-> r.c.value]),
                                 Val(cap).reject, Undefined, <<r.c.value>>)
                       [] ModuleAt(r.s, m).status = "evaluated" -> Call(r.s, Val(cap).resolve, Undefined, <<Undefined>>)
                       [] OTHER -> Ok(r.s, Undefined)
@@ -17699,13 +17715,14 @@ AsyncModuleExecutionFulfilled(s, m) ==
 SettleEvaluated(s, m) ==
   LET s1 == SetModule(s, m, [asyncOrder |-> -1, status |-> "evaluated"]) IN
   IF ModuleAt(s1, m).capability = Empty THEN s1 ELSE Call(s1, ModuleAt(s1, m).capability.resolve, Undefined, <<Undefined>>).s
-\* GatherAvailableAncestors (§16.2.1.6.1.3.3), returning [s, list].
+\* GatherAvailableAncestors (§16.2.1.6.1.3.3), returning [s, list]. The specification reads the
+\* cycle root of a module that threw before its cycle was complete, which has none.
 GatherAvailableAncestors(s, m, list) == GatherFrom(s, ModuleAt(s, m).asyncParents, list)
 GatherFrom(s, parents, list) ==
   IF parents = <<>> THEN [s |-> s, list |-> list] ELSE
   LET ancestor == Head(parents)
       s1 == SetModule(s, ancestor, [pendingAsync |-> ModuleAt(s, ancestor).pendingAsync - 1])
-      more == CASE ancestor \in Range(list) \/ ModuleAt(s, ModuleAt(s, ancestor).cycleRoot).error # Empty -> [s |-> s, list |-> list]
+      more == CASE ancestor \in Range(list) \/ ModuleAt(s, ancestor).error # Empty \/ ModuleAt(s, ModuleAt(s, ancestor).cycleRoot).error # Empty -> [s |-> s, list |-> list]
                 [] ModuleAt(s1, ancestor).pendingAsync # 0 -> [s |-> s1, list |-> list]
                 [] ModuleAt(s1, ancestor).hasTLA -> [s |-> s1, list |-> Append(list, ancestor)]
                 [] OTHER -> GatherAvailableAncestors(s1, ancestor, Append(list, ancestor))

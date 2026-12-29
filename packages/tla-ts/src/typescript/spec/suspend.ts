@@ -32,6 +32,7 @@ interface Capture {
 
 const RESULT_KINDS = new Map<string, FrameArg>([
   ["StatementResult", "result"],
+  ["Statements", "result"],
   ["IdentifierValue", "result"],
   ["MemberValue", "result"],
   ["ArrayCreate", "result"],
@@ -155,7 +156,7 @@ const renameCalls = (expression: Expression, calls: ReadonlyMap<string, string>)
   return operator === undefined ? mapped : { ...mapped, operator };
 };
 
-const CODE_NAME = /^Code(?:[0-9a-z]{8}_)?\d+$/;
+const CODE_NAME = /^(?:Code|Checked)(?:[0-9a-z]{8}_)?\d+$/;
 
 const collectStoredReferencedNames = (
   store: ReturnType<typeof getCodeStore>,
@@ -491,11 +492,11 @@ export const suspendDefinitions = (
     const read = getNames(rest);
     const captures = scope
       .filter((local) => local.name !== name && read.has(local.name))
-      .map((local) =>
-        RESULT_CAPTURES.has(local.kind) && !isReadAsResult(rest, local.name)
-          ? ({ name: local.name, kind: "state" } satisfies Capture)
-          : local,
-      );
+      .map((local): Capture => {
+        if (local.kind !== "state" && !RESULT_CAPTURES.has(local.kind)) return local;
+        if (!isReadAsResult(rest, local.name)) return { name: local.name, kind: "state" };
+        return local.kind === "state" ? { name: local.name, kind: "opaque" } : local;
+      });
     const id = steps.length + 1;
     const step = `Resume${id}`;
     steps.push({ name: step, captures });

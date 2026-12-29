@@ -1,5 +1,5 @@
 import { getPresent } from "../../get-present";
-import type { Heap } from "./heap";
+import { listNothing, type Heap } from "./heap";
 import { JsObject, type JsValue } from "./values";
 
 type IterationKind = "keys" | "values" | "entries";
@@ -35,19 +35,24 @@ export const createIterator = (heap: Heap, values: Iterator<JsValue>) => {
   heap.defineHidden(
     iterator,
     "next",
-    heap.createFunction("next", 0, () => {
-      if (heap.isOld(iterator)) throw heap.refuse("an iterator that outlives its step");
-      const result = values.next();
-      return heap.createPlain([
-        ["value", result.done === true ? undefined : result.value],
-        ["done", result.done === true],
-      ]);
-    }),
+    heap.createFunction(
+      "next",
+      0,
+      () => {
+        if (heap.isOld(iterator)) throw heap.refuse("an iterator that outlives its step");
+        const result = values.next();
+        return heap.createPlain([
+          ["value", result.done === true ? undefined : result.value],
+          ["done", result.done === true],
+        ]);
+      },
+      listNothing,
+    ),
   );
   heap.defineHidden(
     iterator,
     Symbol.iterator,
-    heap.createFunction("[Symbol.iterator]", 0, (receiver) => receiver),
+    heap.createFunction("[Symbol.iterator]", 0, (receiver) => receiver, listNothing),
   );
   return iterator;
 };

@@ -1,7 +1,7 @@
 import { getChildren, type Expression } from "../ast";
 import { TlaStepEngineFallback } from "../errors";
 import { CODE_FRAME_KINDS, getCodeFrameKinds } from "../js-tla-canonical";
-import { FRAME_ARGS, SUSPENDING_STEPS, type FrameArg } from "../js-tla-frames";
+import { FRAME_ARGS, type FrameArg } from "../js-tla-frames";
 import { LOCAL_RESOLUTION } from "../resolve";
 import { createRecord, createTuple, type Value } from "../values";
 import { addCount, counts, registers, STATE } from "./engine";
@@ -11,8 +11,10 @@ import {
   abrupt,
   addReference,
   codeJs,
+  compileCompletion,
   compileExpression,
   compileTruth,
+  completionToTla,
   convert,
   createFragment,
   createUnit,
@@ -22,7 +24,9 @@ import {
   getParamScope,
   HELPERS,
   isAbruptGuard,
+  getLoopKey,
   isLocal,
+  isSuspendingKey,
   joinBranches,
   nextVersion,
   pushScopeLocal,
@@ -43,17 +47,23 @@ import { getTlaDefinition } from "./program";
 
 type Result = NativeValue | typeof ABRUPT;
 
-const SUSPENDING_KEYS = new Set(
-  [...SUSPENDING_STEPS, "YieldStarResumeThen"].map((step) => `${step}@ESRuntime`),
-);
-
 const ARG_REPS = new Map<FrameArg, Rep>([
   ["plain", "raw"],
+  ["key", "raw"],
   ["value", "n"],
   ["context", "n"],
   ["iterator", "raw"],
   ["binding", "result"],
   ["result", "result"],
+  ["loop", "n"],
+  ["index", "result"],
+  ["list", "result"],
+  ["callee", "result"],
+  ["opaque", "result"],
+  ["reference", "n"],
+  ["values", "n"],
+  ["environment", "raw"],
+  ["completion", "raw"],
 ]);
 
 const LOCATION = { line: 0, column: 0 };
@@ -118,7 +128,6 @@ export const createSuspendingCode = (
   natives: NativePorts,
   runs: Map<string, (...args: Slot[]) => Result>,
 ) => {
-  const suspending = new Map<string, boolean>();
   const fragments = new Map<string, Fragment | null>();
   const resumptions = new Map<string | number, Resumption | null>();
   const bodies = new Map<number, Fragment | null>();
@@ -130,33 +139,29 @@ export const createSuspendingCode = (
     }
     return getCodeFrameKinds(environment, id).slice(1);
   };
-  const isSuspendingKey = (key: string): boolean => {
-    if (SUSPENDING_KEYS.has(key)) return true;
-    if (!key.endsWith("@ProgramCode")) return false;
-    const known = suspending.get(key);
-    if (known !== undefined) return known;
-    suspending.set(key, false);
-    const definition = getTlaDefinition(natives.program, key);
-    const isFound =
-      definition?.kind === "Operator" && canSuspend(getFastDefinitionBody(natives, definition));
-    suspending.set(key, isFound);
-    return isFound;
-  };
-  const getLoopKey = (expression: Expression) => {
-    if (expression.kind !== "Record" || !expression.fields.some((field) => field.name === "labels"))
-      return undefined;
-    const id = expression.fields.find((field) => field.name === "id")?.value;
-    if (id?.kind === "Number") return `Loop${id.value}@ProgramCode`;
-    return id?.kind === "Identifier" ? id.name.replace(/^LoopId/, "Loop") : undefined;
-  };
   const canSuspend = (expression: Expression): boolean => {
     if (expression.kind === "Identifier") {
-      return !isLocal(expression) && isSuspendingKey(expression.name);
+      return !isLocal(expression) && isSuspendingKey(natives, expression.name);
     }
-    if (expression.kind === "Apply" && isSuspendingKey(expression.operator)) return true;
+    if (expression.kind === "Apply" && isSuspendingKey(natives, expression.operator)) return true;
     const loop = getLoopKey(expression);
-    if (loop !== undefined && isSuspendingKey(loop)) return true;
+    if (loop !== undefined && isSuspendingKey(natives, loop)) return true;
     return getChildren(expression).some(canSuspend);
+  };
+
+  const isCompiledLoop = (expression: Expression) => {
+    const loop = getLoopKey(expression);
+    return (
+      loop !== undefined &&
+      expression.kind === "Record" &&
+      !expression.fields.some(
+        (field) =>
+          field.name === "iteratorKind" &&
+          field.value.kind === "String" &&
+          field.value.value === "async",
+      ) &&
+      getFragment(loop) !== null
+    );
   };
 
   const getKeptSlotJs = (unit: Unit, scope: Map<string, Local>, argument: Expression) => {
@@ -177,9 +182,11 @@ export const createSuspendingCode = (
       throw new TlaStepEngineFallback(`a frame of ${kinds.join(", ")}`);
     }
     return args.map((argument, index) =>
-      ARG_REPS.get(kinds[index]) === "result"
-        ? `${addReference(unit, keepResult)}(${getKeptSlotJs(unit, scope, argument)})`
-        : convert(unit, compileExpression(unit, scope, argument), "raw"),
+      kinds[index] === "completion"
+        ? `${addReference(unit, completionToTla)}(${compileCompletion(unit, scope, argument)})`
+        : ARG_REPS.get(kinds[index]) === "result"
+          ? `${addReference(unit, keepResult)}(${getKeptSlotJs(unit, scope, argument)})`
+          : convert(unit, compileExpression(unit, scope, argument), "raw"),
     );
   };
   const bindSuspended = (unit: Unit, scope: Map<string, Local>, name: string, code: Code) => {
@@ -328,7 +335,7 @@ export const createSuspendingCode = (
     if (
       kinds === undefined ||
       !expression.operator.endsWith("@ESRuntime") ||
-      kept.some(canSuspend) ||
+      kept.some((argument) => canSuspend(argument) && !isCompiledLoop(argument)) ||
       getResumption(step) === null
     ) {
       throw new TlaStepEngineFallback(`${step} of a suspension`);
@@ -355,12 +362,11 @@ export const createSuspendingCode = (
       js: `(${suspended.test}?${pass}:(${getSavingJs(suspended.slot)},${convert(unit, rest, "result")}))`,
     };
   };
-  const compileOperator = (
+  const compileRun = (
     unit: Unit,
     scope: Map<string, Local>,
     expression: Expression & { kind: "Apply" },
   ): Code => {
-    if (!isSuspendingKey(expression.operator)) return compileExpression(unit, scope, expression);
     const step = expression.operator.replace("@ESRuntime", "");
     const kinds = FRAME_ARGS.get(step);
     const run = runs.get(step);
@@ -377,6 +383,14 @@ export const createSuspendingCode = (
     nextVersion(unit);
     return { rep: "result", js: `${addReference(unit, run)}(${args.join(",")})` };
   };
+  const compileOperator = (
+    unit: Unit,
+    scope: Map<string, Local>,
+    expression: Expression & { kind: "Apply" },
+  ): Code =>
+    isSuspendingKey(natives, expression.operator)
+      ? compileRun(unit, scope, expression)
+      : compileExpression(unit, scope, expression);
   const compile = (unit: Unit, scope: Map<string, Local>, expression: Expression): Code => {
     if (!canSuspend(expression)) return compileExpression(unit, scope, expression);
     if (expression.kind === "Let") return compileLet(unit, scope, expression);
@@ -386,7 +400,11 @@ export const createSuspendingCode = (
     }
     const args = expression.args;
     if (canSuspend(args[args.length - 1])) return compileStep(unit, scope, expression);
-    if (args.some(canSuspend)) {
+    const suspending = args.filter(canSuspend);
+    if (suspending.length === 1 && isCompiledLoop(suspending[0])) {
+      return compileExpression(unit, scope, expression);
+    }
+    if (suspending.length > 0) {
       throw new TlaStepEngineFallback("a suspension in another form");
     }
     if (!expression.operator.endsWith("@ProgramCode")) {
@@ -412,7 +430,7 @@ export const createSuspendingCode = (
   };
   const createSuspendingUnit = () => {
     const unit = createUnit(natives);
-    unit.isSuspending = isSuspendingKey;
+    unit.isSuspending = (key) => isSuspendingKey(natives, key);
     return unit;
   };
   const attempt = <Compiled>(key: string, run: () => Compiled): Compiled | null => {
@@ -490,7 +508,7 @@ export const createSuspendingCode = (
     unit.slotCount++;
     const body = isCode
       ? compile(unit, scope, getFastDefinitionBody(natives, definition))
-      : compileOperator(unit, scope, {
+      : (runs.has(step) ? compileRun : compileOperator)(unit, scope, {
           kind: "Apply",
           operator: key,
           args: definition.params.map((param) => ({
@@ -528,6 +546,15 @@ export const createSuspendingCode = (
   };
 
   return {
+    getAsyncBody: (key: string): Fragment | null => {
+      const definition = getTlaDefinition(natives.program, key);
+      const isAsyncCode =
+        definition?.kind === "Operator" &&
+        definition.body.kind === "Let" &&
+        definition.body.definitions[0].name === "cap";
+      return isAsyncCode ? getFragment(key.replace(/^Code/, "AsyncBody")) : null;
+    },
+    getSuspendingLoop: getFragment,
     getBody: (body: Value): Fragment | null => {
       const id = getNumber(getFieldOf(body, FIELDS.code));
       const found = bodies.get(id);

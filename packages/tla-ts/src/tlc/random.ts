@@ -3,6 +3,7 @@ import { TlaEvaluationError } from "../errors";
 import { prettyPrint } from "../pretty-print";
 import type { TlcVersion } from "./version";
 import {
+  addCost,
   createRecord,
   createSet,
   createSortedFunction,
@@ -12,6 +13,7 @@ import {
   formatValue,
   getBinomialCoefficient,
   getCardinality,
+  getElementCostModel,
   getFunctionDomain,
   getIntervalSize,
   getKSubsetDrawElements,
@@ -25,6 +27,7 @@ import {
   markSortedSet,
   MAXIMUM_INTEGER,
   normalizeShallowly,
+  setCostModel,
   toSetEnumLikeTlc,
   type Value,
 } from "../values";
@@ -346,12 +349,15 @@ const getProduct = (set: CartesianProduct): Product => {
       return {
         lists: set.sets.map((constituent) => toSetEnumLikeTlc(constituent).elements),
         create: (elements) =>
-          createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
+          setCostModel(
+            createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
+            getElementCostModel(set.cost),
+          ),
       };
     case "ProductSet":
       return {
         lists: set.factors.map((constituent) => toSetEnumLikeTlc(constituent).elements),
-        create: createTuple,
+        create: (elements) => setCostModel(createTuple(elements), getElementCostModel(set.cost)),
       };
   }
 };
@@ -481,7 +487,7 @@ export const createRandomOrder = (
   const size = Number(indexed.size);
   const node = charges && isConvertedApart(set) ? getValueNode(charges, set) : undefined;
   // TLC's EnumerableValue#elements(k) lists a set that has no enumerator of its own, up to the null after its last element.
-  if (charges && node !== undefined) charges.secondary[node] += size + 1;
+  if (charges && node !== undefined) addCost(charges.costs, node, size + 1);
   const enumerator = createSubsetEnumerator(size, size, random, version);
   let position = 0;
   return {

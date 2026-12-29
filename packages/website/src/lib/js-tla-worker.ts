@@ -1,7 +1,7 @@
-import type { Compilation } from "./compilation";
+import type { Compilation, Precompiled } from "./compilation";
 import { getErrorResult, UNFINISHED_TITLE } from "./run-error";
-import type { RunProgress, RunRequest, RunResult } from "./run-worker";
-import type { Source } from "./site-data";
+import type { RunProgress, RunRequest, RunResult } from "./run-check";
+import type { Token } from "./site-data";
 import { createPartsContext } from "./utils";
 
 export interface CompileRequest {
@@ -12,7 +12,7 @@ export interface CompileRequest {
 export interface CompiledResponse extends CompileRequest {
   kind: "compiled";
   compilation: Compilation;
-  tla: Source;
+  tlaTokens: Record<number, Token[]>;
 }
 
 interface FailedCompile extends CompileRequest {
@@ -27,9 +27,19 @@ export type JsTlaRequest = RunRequest | { compile: CompileRequest };
 export type JsTlaResponse =
   | RunResult
   | { compiled: CompileResponse }
+  | { isLoaded: true }
   | { progress: RunProgress }
   | { failed: string }
   | { unloaded: string };
+
+export type ResultOrigin = "checked" | "recorded" | "confirmed";
+
+type ResultListener = (result: RunResult, origin: ResultOrigin) => void;
+
+interface CurrentCheck {
+  onResult: ResultListener;
+  recorded: RunResult | undefined;
+}
 
 const UNLOADED_MESSAGE = "The checker didn’t load. Check your connection, then try again.";
 
@@ -66,25 +76,33 @@ export const takeCrashNote = () => {
 
 export const createJsTlaWorker = () => {
   let worker: Worker | undefined;
+  let loading: Promise<void> | undefined;
   const compileListeners = new Set<(response: CompileResponse) => void>();
   const progressListeners = new Set<(progress: RunProgress) => void>();
-  let runListener: ((result: RunResult) => void) | undefined;
+  let currentCheck: CurrentCheck | undefined;
+  let recordedLoad: AbortController | undefined;
   let lastCompile: CompileRequest | undefined;
+  let sentCompile: CompileRequest | undefined;
 
   const fail = (kind: FailedCompile["kind"], message: string) => {
     if (lastCompile !== undefined) {
       for (const listener of compileListeners) listener({ ...lastCompile, kind, error: message });
     }
-    const listener = runListener;
-    runListener = undefined;
-    listener?.(
+    const stopped = currentCheck;
+    currentCheck = undefined;
+    if (stopped === undefined || stopped.recorded !== undefined) return;
+    stopped.onResult(
       kind === "unloaded" ? getErrorResult(message) : getErrorResult(UNFINISHED_TITLE, message),
+      "checked",
     );
   };
 
   const getWorker = () => {
     if (worker !== undefined) return worker;
+    sentCompile = undefined;
     const started = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
+    const loaded = Promise.withResolvers<void>();
+    loading = loaded.promise;
     const unload = (message: string) => {
       started.terminate();
       if (worker === started) worker = undefined;
@@ -97,25 +115,50 @@ export const createJsTlaWorker = () => {
       }
       if ("failed" in event.data) {
         fail("failed", event.data.failed);
+        sendReplacement();
+        return;
+      }
+      if ("isLoaded" in event.data) {
+        loaded.resolve();
         return;
       }
       if ("compiled" in event.data) {
         const compiled = event.data.compiled;
         for (const listener of compileListeners) listener(compiled);
+        sendReplacement();
         return;
       }
       if ("progress" in event.data) {
         for (const listener of progressListeners) listener(event.data.progress);
         return;
       }
-      const listener = runListener;
-      runListener = undefined;
-      listener?.(event.data);
+      const finished = currentCheck;
+      currentCheck = undefined;
+      if (finished === undefined) return;
+      if (finished.recorded !== undefined && event.data.title === UNFINISHED_TITLE) return;
+      const isConfirmed = JSON.stringify(finished.recorded) === JSON.stringify(event.data);
+      finished.onResult(
+        (isConfirmed && finished.recorded) || event.data,
+        isConfirmed ? "confirmed" : "checked",
+      );
     };
     started.onerror = (event) =>
       unload(event.message ? `The checker failed: ${event.message}` : UNLOADED_MESSAGE);
     worker = started;
     return started;
+  };
+
+  const sendCompile = () => {
+    const current = getWorker();
+    if (lastCompile === undefined || sentCompile !== undefined) return;
+    sentCompile = lastCompile;
+    current.postMessage({ compile: lastCompile } satisfies JsTlaRequest);
+  };
+
+  const sendReplacement = () => {
+    const isReplaced = sentCompile !== undefined && sentCompile !== lastCompile;
+    sentCompile = undefined;
+    if (isReplaced) sendCompile();
   };
 
   return {
@@ -134,7 +177,7 @@ export const createJsTlaWorker = () => {
         fileName: request.fileName,
         characters: request.source.length,
       });
-      getWorker().postMessage({ compile: request } satisfies JsTlaRequest);
+      sendCompile();
     },
     listenToProgress: (listener: (progress: RunProgress) => void) => {
       progressListeners.add(listener);
@@ -142,17 +185,37 @@ export const createJsTlaWorker = () => {
         progressListeners.delete(listener);
       };
     },
-    run: (request: RunRequest, onResult: (result: RunResult) => void) => {
-      runListener = onResult;
-      leaveCrashNote("run", {
-        fileName: request.typescript.fileName,
-        characters: request.typescript.source.length,
-      });
-      getWorker().postMessage(request satisfies JsTlaRequest);
+    run: (request: RunRequest, onResult: ResultListener, loadRun: Precompiled["loadRun"]) => {
+      const check = (recorded?: RunResult) => {
+        sendReplacement();
+        currentCheck = { onResult, recorded };
+        leaveCrashNote("run", {
+          fileName: request.typescript.fileName,
+          characters: request.typescript.source.length,
+        });
+        getWorker().postMessage(request satisfies JsTlaRequest);
+      };
+      if (loadRun === undefined) return check();
+      const load = new AbortController();
+      recordedLoad = load;
+      loadRun().then(
+        async (recorded) => {
+          if (load.signal.aborted) return;
+          onResult(recorded, "recorded");
+          getWorker();
+          await loading;
+          if (!load.signal.aborted) check(recorded);
+        },
+        () => {
+          if (!load.signal.aborted) check();
+        },
+      );
     },
+    isChecking: () => currentCheck !== undefined,
     stopRun: () => {
-      if (runListener === undefined) return;
-      runListener = undefined;
+      recordedLoad?.abort();
+      if (currentCheck === undefined) return;
+      currentCheck = undefined;
       clearCrashNote("run");
       worker?.terminate();
       worker = undefined;

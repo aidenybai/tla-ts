@@ -17,6 +17,7 @@ import {
   setRecordFields,
   stringToUnits,
   TextUnits,
+  toFiniteFunction,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
@@ -1373,6 +1374,23 @@ const getEnvironmentParts = (row: EnvironmentRow): SharedParts => {
   return { keys: [], items };
 };
 
+const getWritableLength = (length: NDesc | undefined) =>
+  length?.writable === true && typeof length.value === "number" ? length.value : undefined;
+
+export const getPushedLength = (record: Value) => {
+  const isRow = record instanceof ObjectRow;
+  if ((isRow ? record.objectClass : getField(record, FIELDS.class)) !== "array") return undefined;
+  if (isRow && record.namedBucket !== undefined) {
+    return record.ext && record.namedBucket.size === 1
+      ? getWritableLength(record.namedBucket.get("length"))
+      : undefined;
+  }
+  const named = lookup(getFieldOf(record, FIELDS.props), NAMED);
+  return getField(record, FIELDS.ext) === true && isFunctionValue(named) && named.range.length === 1
+    ? getWritableLength(descriptorFromTla(named.range[0]))
+    : undefined;
+};
+
 class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
@@ -2250,9 +2268,13 @@ export class NativeHeap {
   }
 
   private syncIntrinsics() {
-    const realm = this.getField(FIELDS.realm);
-    if (realm !== this.intrinsicRealm) {
-      this.intrinsicRealm = realm;
+    const field = this.getField(FIELDS.realm);
+    if (field !== this.intrinsicRealm) {
+      this.intrinsicRealm = field;
+      const realm =
+        typeof field === "object" && field.kind === "LazyFunction" && !field.isApplicationObserved
+          ? toFiniteFunction(field)
+          : field;
       if (typeof realm === "object" && realm.kind === "Function") {
         const map = new Map<string, number>();
         for (let index = 0; index < realm.domain.length; index++) {
@@ -3727,7 +3749,7 @@ export class NativeHeap {
   allocFunctionEnvironment(
     outer: number,
     _layout: EnvironmentLayout,
-    isStrictThis: boolean,
+    hasThis: boolean,
     thisNative: NativeValue,
     func: NObj,
   ) {
@@ -3742,9 +3764,9 @@ export class NativeHeap {
     }
     this.envValidEpoch[id] = this.envEpoch;
     this.envIsLexical[id] = 1;
-    this.envThisTag[id] = isStrictThis ? 1 : 0;
-    if (isStrictThis) this.envThisValue[id] = thisNative;
-    this.envLazyMode[id] = isStrictThis ? 1 : 2;
+    this.envThisTag[id] = hasThis ? 1 : 0;
+    if (hasThis) this.envThisValue[id] = thisNative;
+    this.envLazyMode[id] = hasThis ? 1 : 2;
     this.envLazyThis[id] = thisNative;
     this.envLazyFunc[id] = func;
     this.dirtyEnvironments.push(id);
@@ -3883,6 +3905,27 @@ export class NativeHeap {
     this.sharedBindings[id] = row.bindings;
     this.isEnvironmentShared[id] = true;
     return row;
+  }
+
+  materializeWrites(): FunctionValue {
+    return this.getStateWith(
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.objs),
+        this.objectPages,
+        this.baseObjectSize,
+        Math.min(this.baseObjectSize, this.objectSize),
+        this.dirtyObjects,
+        true,
+      ),
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.envs),
+        this.environmentPages,
+        this.baseEnvironmentSize,
+        Math.min(this.baseEnvironmentSize, this.environmentSize),
+        this.dirtyEnvironments,
+        false,
+      ),
+    );
   }
 
   materialize(): FunctionValue {
@@ -4185,14 +4228,14 @@ export class BudgetedNativeHeap extends NativeHeap {
   override allocFunctionEnvironment(
     outer: number,
     layout: EnvironmentLayout,
-    isStrictThis: boolean,
+    hasThis: boolean,
     thisNative: NativeValue,
     func: NObj,
   ) {
     if (this.objectSize + this.environmentSize >= this.maxSize) {
       throw new TlaHeapBudgetError(this.maxSize);
     }
-    return super.allocFunctionEnvironment(outer, layout, isStrictThis, thisNative, func);
+    return super.allocFunctionEnvironment(outer, layout, hasThis, thisNative, func);
   }
 
   override allocDeclarativeEnvironment(outer: number, layout: EnvironmentLayout) {

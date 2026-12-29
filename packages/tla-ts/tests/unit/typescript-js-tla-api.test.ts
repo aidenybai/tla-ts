@@ -126,7 +126,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
             : (name) => name === module.name ? spec.loadModule(name).replace(...module.edit) : spec.loadModule(name),
           onPrint: () => {},
           maxHeapObjects: request.budget?.maxHeapObjects,
-          exportChecks: request.budget && { tables: spec.exportTables, mark: () => {} },
+          exportChecks: request.budget && spec.exportTables && { tables: spec.exportTables, mark: () => {} },
         });
       const result = request.isCheckedTwice ? await checkSpec().then(checkSpec) : await checkSpec();
       parentPort.postMessage({
@@ -526,8 +526,9 @@ export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
     });
 
     describe("of a model checked up to permutations", () => {
-      const symmetric = `/** @symmetric */
+      const symmetric = `import { TLA } from "tla";
 type User = "u1" | "u2" | "u3";
+TLA.symmetric<User>();
 interface Entry { user: User; count: number }
 const box: { entries: Entry[]; held: Entry | null } = { entries: [], held: null };
 export const add = (user: User) => {
@@ -556,7 +557,7 @@ export const isShort = () => box.entries.length < 3;
   describe("with a refinement", () => {
     const getRefinedOutcome = (module?: SpecEdit["module"]) =>
       getOutcome(
-        `${getSource(5)}/** @refines ./Abstract.tla */\nexport const refines = () => ({ total: box.seats[0].taken + box.seats[1].taken });\n`,
+        `import { TLA } from "tla";\n${getSource(5)}export const refines = TLA.refines("./Abstract.tla", () => ({ total: box.seats[0].taken + box.seats[1].taken }));\n`,
         "seats.tla.ts",
         false,
         true,
@@ -721,7 +722,7 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
   describe("a refinement whose abstract module is edited", () => {
     const getEditedOutcome = (text: string, specEdit?: SpecEdit) =>
       getOutcome(
-        `let total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\n/** @refines ./Abstract.tla */\nexport const refines = () => ({ total });\n`,
+        `import { TLA } from "tla";\nlet total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\nexport const refines = TLA.refines("./Abstract.tla", () => ({ total }));\n`,
         "model.tla.ts",
         false,
         true,
@@ -782,6 +783,55 @@ describe("run a step's chain of timers within the CLI's stack", () => {
     expect(await getCliStackOutcome(getSource(9600), "chain.ts")).toMatchObject({
       status: "invariant-violation",
       name: "isFirst",
+    });
+  });
+});
+
+describe("make an error in a job whose promises wait for each other", () => {
+  it("stops at the stack's limit, where Node never ends", async () => {
+    const source = `let seen = "";
+export const run = () => {
+  let settle: (value: unknown) => void = () => {};
+  const start = new Promise((resolve) => { settle = resolve; });
+  void start.then(() => {}).then(settle);
+  void Promise.resolve(1).then(() => { seen = new Error("late").message; }).then(settle);
+};
+`;
+    const outcome = await getCliStackOutcome(source, "cycle.ts");
+    expect(outcome.status).toBe("error");
+    expect(outcome.message).toContain("StackOverflowError");
+  });
+});
+
+describe("run 30,000 awaits that throw at once in one step", () => {
+  const source = `let left = -1;
+const promise = Promise.resolve();
+Object.defineProperty(promise, "constructor", { get() { throw 0; } });
+const work = async () => {
+  while (left > 0) {
+    try { await promise; } catch { left -= 1; }
+  }
+};
+export const run = () => {
+  left = 30000;
+  void work();
+};
+export const isOpen = () => left !== 0;
+`;
+
+  it("agrees with Node", async () => {
+    expect(
+      runNode(
+        {
+          "awaits.ts": source,
+          "run.mts": 'import { isOpen, run } from "./awaits.ts";\nrun();\nconsole.log(isOpen());\n',
+        },
+        "run.mts",
+      ).stdout,
+    ).toBe("false\n");
+    expect(await getCliStackOutcome(source, "awaits.ts")).toMatchObject({
+      status: "invariant-violation",
+      name: "isOpen",
     });
   });
 });
@@ -858,6 +908,19 @@ describe("compile a program on a browser's worker, which has no files", () => {
       message: "main.cjs:1:27 tla-ts can't load the module ./limit.cjs",
     });
   });
+
+  it.each(["main.js", "main.mjs"])(
+    "places a type on the first line of %s where tsc places it",
+    async (fileName) => {
+      const source =
+        "const limit: number = 3;\nlet total = 0;\nexport const isSmall = () => total < limit;\n";
+      expect((await getBrowserOutcome(source, fileName, true)).error).toEqual({
+        name: "TlaTypeScriptError",
+        isTlaError: true,
+        message: `${fileName}:1:14 Type annotations can only be used in TypeScript files.`,
+      });
+    },
+  );
 
   it("stops at a model's types without TypeScript's declaration files", async () => {
     const source = getSource("const limit = 3;");
@@ -1151,6 +1214,291 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const outcome = await getHeld(getSource(false), [[0, reason]]);
       expect(outcome.notes).toContain(`tla-ts calls no diverge: ${reason}`);
       expect(outcome).toMatchObject({ status: "success" });
+    });
+  });
+
+  describe("stop at a heap budget in code that can suspend, and in a sloppy function", () => {
+    const LOOP = "const out = [];\n  while (out.length < SIZE) out.push({});";
+    const MAKE = `const make = (size) => {\n  const out = [];\n  while (out.length < size) out.push({});\n  return out;\n};\n`;
+    const PROGRAMS = [
+      [
+        "an async function after its await",
+        "after.mjs",
+        `const run = async () => {\n  await null;\n  ${LOOP}\n};\nawait run();\n`,
+      ],
+      [
+        "an async function before its await",
+        "before.mjs",
+        `const run = async () => {\n  ${LOOP}\n  await null;\n};\nawait run();\n`,
+      ],
+      ["a module after a top-level await", "top.mjs", `await null;\n${LOOP}\n`],
+      [
+        "a generator",
+        "generator.mjs",
+        `const run = function* () {\n  ${LOOP}\n  yield out.length;\n};\nrun().next();\n`,
+      ],
+      [
+        "an indirect eval after a sloppy call",
+        "sloppy.mjs",
+        `(0, eval)(${JSON.stringify(`function getThis() {\n  return this;\n}\ngetThis();\nvar out = [];\nwhile (out.length < SIZE) out.push({});`)});\n`,
+      ],
+      [
+        "a sloppy function that declares a function in a block",
+        "block.cjs",
+        `function run() {\n  {\n    function inner() {}\n  }\n  ${LOOP}\n}\nrun();\n`,
+      ],
+    ];
+    const getSized = (text: string, size: number) => text.replaceAll("SIZE", String(size));
+    const getBudgeted = (source: string, fileName: string) =>
+      getBrowserOutcome(source, fileName, true, true, undefined, false, {
+        maxHeapObjects: 2000,
+        heldExports: [],
+      });
+
+    it.each(PROGRAMS)("stops a loop past the budget in %s", async (_name, fileName, text) => {
+      const source = getSized(text, 1500);
+      expect(runNode({ [fileName]: source }, fileName).status).toBe(0);
+      expect((await getBudgeted(source, fileName)).error).toMatchObject({
+        name: "TlaHeapBudgetError",
+        message: "tla-ts can't check this program within 2000 heap objects and environments",
+      });
+    });
+
+    it.each(PROGRAMS)("passes a loop within the budget in %s", async (_name, fileName, text) => {
+      expect(await getBudgeted(getSized(text, 300), fileName)).toMatchObject({ status: "success" });
+    });
+
+    const MIXED = `${MAKE}const run = async () => {\n  const first = make(SIZE);\n  await null;\n  ${LOOP}\n  const last = make(SIZE);\n  if (first.length + out.length + last.length !== 3 * SIZE) throw new Error("lost");\n};\nawait run();\n`;
+
+    it("counts each object once where native code and the evaluator take turns", async () => {
+      const source = getSized(MIXED, 250);
+      expect(runNode({ "mixed.mjs": source }, "mixed.mjs").status).toBe(0);
+      expect(await getBudgeted(source, "mixed.mjs")).toMatchObject({ status: "success" });
+    });
+
+    it("adds up the objects that native code and the evaluator make", async () => {
+      expect((await getBudgeted(getSized(MIXED, 400), "mixed.mjs")).error).toMatchObject({
+        name: "TlaHeapBudgetError",
+      });
+    });
+  });
+
+  describe("stop at a loop that only adds to an array", () => {
+    const getBudgetOutcome = (source: string) =>
+      getBrowserOutcome(source, "endless.ts", true, true, undefined, false, {
+        maxHeapObjects: 20_000,
+        heldExports: [],
+      });
+
+    it.each([
+      ["a while loop", "while (true) out.push({});"],
+      ["a for loop", "for (;;) out.push({});"],
+      ["a do loop", "do {\n    out.push({});\n  } while (true);"],
+      [
+        "a loop that toggles a flag",
+        "let isOn = false;\n  for (;;) {\n    isOn = !isOn;\n    out.push({ isOn });\n  }",
+      ],
+      ["a loop that spreads", "while (true) out.push(...[{}, {}]);"],
+      [
+        "a loop whose turns run closures",
+        "while (true) {\n    const last = {};\n    const getLast = () => last;\n    out.push(getLast());\n  }",
+      ],
+    ])("names the export and the line of %s", async (_title, loop) => {
+      const source = `export const fill = () => {\n  const out: unknown[] = [];\n  ${loop}\n};\n`;
+      const line = source.split("\n").findIndex((text) => /^  (?:while|for|do)/.test(text)) + 1;
+      expect((await getBudgetOutcome(source)).error).toMatchObject({
+        name: "TlaEndlessLoopError",
+        exportIndex: 0,
+        message: `tla-ts can't finish a call: the loop on line ${line} of endless.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory`,
+      });
+    });
+
+    it.each([
+      [
+        "runs at the top level of a module",
+        "const out: unknown[] = [];\nwhile (true) out.push({});\nexport {};\n",
+      ],
+      [
+        "runs in a block at the top level of a module",
+        "{\n  const out: unknown[] = [];\n  while (true) out.push({});\n}\nexport {};\n",
+      ],
+      [
+        "runs where a shared buffer exists",
+        "const buffer = new SharedArrayBuffer(4);\nconst fill = () => {\n  const out: unknown[] = [];\n  while (true) out.push({});\n};\nfill();\nbuffer.slice(0);\n",
+      ],
+      [
+        "counts its turns",
+        "const fill = () => {\n  const out: unknown[] = [];\n  let count = 0;\n  while (true) {\n    count++;\n    out.push({});\n  }\n};\nfill();\n",
+      ],
+    ])("fills the heap for a loop that %s", async (_title, source) => {
+      expect((await getBudgetOutcome(source)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it.each([
+      [
+        "reads its length",
+        "const out: number[] = [];\n  while (true) {\n    if (out.length === LIMIT) return out.length;\n    out.push(1);\n  }",
+      ],
+      [
+        "reads what push returns",
+        "const out: number[] = [];\n  while (out.push(1) !== LIMIT);\n  return out.length;",
+      ],
+      [
+        "calls a closure that reads it",
+        "const out: number[] = [];\n  const isFull = () => out.length === LIMIT;\n  while (!isFull()) out.push(1);\n  return out.length;",
+      ],
+      [
+        "reads it by another name",
+        "const out: number[] = [];\n  const view = out;\n  while (view.length < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "reads it through a field",
+        "const out: number[] = [];\n  const box = { list: out };\n  while (box.list.length < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "reads it through a map",
+        'const out: number[] = [];\n  const map = new Map([["out", out]]);\n  while (map.get("out")!.length < LIMIT) out.push(1);\n  return out.length;',
+      ],
+      [
+        "reads it through a generator",
+        "const out: number[] = [];\n  const lengths = (function* () {\n    while (true) yield out.length;\n  })();\n  while (lengths.next().value! < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "pauses at each turn",
+        "const filler = (function* (): Generator<void, void, number> {\n    const out: number[] = [];\n    while (true) out.push(yield);\n  })();\n  let count = 0;\n  while (count < LIMIT) {\n    filler.next(1);\n    count++;\n  }\n  return count;",
+      ],
+      [
+        "reads it through an eval",
+        'const out: number[] = [];\n  while (eval("out.length") < LIMIT) out.push(1);\n  return out.length;',
+      ],
+      [
+        "calls a closure that an eval made",
+        'const out: number[] = [];\n  const isFull = eval("() => out.length === LIMIT");\n  while (!isFull()) out.push(1);\n  return out.length;',
+      ],
+      [
+        "calls its caller's closure",
+        "const list: number[] = [];\n  const fill = (values: number[], isFull: () => boolean) => {\n    const out = values;\n    while (!isFull()) out.push(1);\n    return out.length;\n  };\n  return fill(list, () => list.length === LIMIT);",
+      ],
+      [
+        "pushes to a proxy",
+        'const list: number[] = [];\n  const set = (target: number[], key: string | symbol, value: unknown) => {\n    if (target.length === LIMIT) throw new Error("full");\n    return Reflect.set(target, key, value);\n  };\n  const out = new Proxy(list, { set });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return list.length;\n  }',
+      ],
+      [
+        "pushes to a subclass",
+        "class Bounded extends Array<number> {\n    push(value: number) {\n      return bounded.call(this, value);\n    }\n  }\n  const out = new Bounded();\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "pushes through its own push",
+        'const out: number[] = [];\n  Object.defineProperty(out, "push", { value: bounded });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }',
+      ],
+      [
+        "pushes through a replaced Array.prototype.push",
+        "const out: number[] = [];\n  Array.prototype.push = bounded as typeof push;\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "replaces Array.prototype.push at each turn",
+        "const out: number[] = [];\n  const replace = (value: unknown) => {\n    Array.prototype.push = value as typeof push;\n  };\n  try {\n    while (true) {\n      replace(bounded);\n      out.push(1);\n      replace(push);\n    }\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "pushes through another prototype",
+        "const out: number[] = [];\n  Object.setPrototypeOf(out, Object.create(Array.prototype, { push: { value: bounded } }));\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "reaches a setter on Array.prototype",
+        "const out: number[] = [];\n  Object.defineProperty(Array.prototype, LIMIT, { set: stop });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "reaches a setter on Object.prototype",
+        "const out: number[] = [];\n  Object.defineProperty(Object.prototype, LIMIT, { set: stop });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "counts its turns",
+        "const out: number[] = [];\n  for (let count = 0; count < LIMIT; count++) out.push(1);\n  return out.length;",
+      ],
+      [
+        "counts its turns in a closure's variable",
+        "const out: number[] = [];\n  let count = 0;\n  const next = () => ++count;\n  while (next() <= LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "counts its turns in a variable that its closures capture",
+        "const out: number[] = [];\n  for (let count = 0; count < LIMIT; count++) {\n    (() => count)();\n    out.push(1);\n  }\n  return out.length;",
+      ],
+      [
+        "counts its turns in a field",
+        "const out: number[] = [];\n  const box = { count: 0 };\n  while (box.count++ < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "pushes to a proxy that alone holds the array",
+        'const set = (target: number[], key: string | symbol, value: unknown) => {\n    if (target.length === LIMIT) throw new Error("full");\n    return Reflect.set(target, key, value);\n  };\n  const out = new Proxy([] as number[], { set });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }',
+      ],
+      [
+        "gives an eval its value",
+        'return eval("let count = 0; const out = []; while (count < LIMIT) { count++; out.push(count); }");',
+      ],
+    ])("runs a loop to its end that %s", async (_title, body) => {
+      const source = `const LIMIT = 4500;\nconst push = Array.prototype.push;\nconst stop = () => {\n  throw new Error("full");\n};\nconst bounded = function (this: number[], value: number) {\n  "use strict";\n  return this.length === LIMIT ? stop() : push.call(this, value);\n};\nconst fill = () => {\n  ${body}\n};\nconst length = fill();\nthrow new Error("length " + length);\n`;
+      expect(runNode({ "ends.ts": source }, "ends.ts").stderr).toContain("Error: length 4500");
+      expect(getFailure(await getOutcome(source, "ends.ts"))).toContain('"length 4500"');
+    });
+  });
+
+  describe("stop at a heap budget where eval runs a loop itself", () => {
+    const LOOPS = [
+      ["a direct eval", "eval"],
+      ["an indirect eval", "(0, eval)"],
+    ];
+    const getSource = (call: string, condition: string, expected: string) =>
+      `const length = ${call}("var out = []; while (${condition}) out.push({}); out.length");\nif (length !== ${expected}) throw new Error(\`made \${length}\`);\nexport {};\n`;
+    const getBudgeted = (source: string) =>
+      getBrowserOutcome(source, "loop.ts", true, true, undefined, false, {
+        maxHeapObjects: 20_000,
+        heldExports: [],
+      });
+
+    it.each(LOOPS)("stops an endless loop in %s", async (_name, call) => {
+      const source = getSource(call, "true", "0");
+      expect(
+        runNode({ "loop.mts": source }, "loop.mts", {
+          ...process.env,
+          NODE_OPTIONS: "--max-old-space-size=20",
+        }).stderr,
+      ).toContain("JavaScript heap out of memory");
+      expect((await getBudgeted(source)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it.each(LOOPS)("passes a loop within the budget in %s", async (_name, call) => {
+      const source = getSource(call, "out.length < 1000", "1000");
+      expect(runNode({ "loop.mts": source }, "loop.mts").status).toBe(0);
+      expect(await getBudgeted(source)).toMatchObject({ status: "success" });
+    });
+
+    it.each(LOOPS)("rejects another length after a loop in %s", async (_name, call) => {
+      const source = getSource(call, "out.length < 1000", "999");
+      expect(runNode({ "loop.mts": source }, "loop.mts").stderr).toContain("Error: made 1000");
+      expect(getFailure(await getBudgeted(source))).toContain("made 1000");
+    });
+  });
+
+  describe("count the objects among a check's arguments in a heap budget", () => {
+    const getBudgeted = (count: number) => {
+      const names = Array.from({ length: count }, (_value, index) => `"field${index}"`).join(" | ");
+      return getBrowserOutcome(
+        `type Fields<Value> = Record<${names}, Value>;\nexport const read = (rows: Fields<Fields<Fields<0>>>): number => rows.field0.field0.field0;\n`,
+        "rows.ts",
+        true,
+        true,
+        undefined,
+        false,
+        { maxHeapObjects: 1_300, heldExports: [] },
+      );
+    };
+
+    it("stops at an argument of 421 objects", async () => {
+      expect((await getBudgeted(20)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it("passes an argument of 7 objects", async () => {
+      expect(await getBudgeted(2)).toMatchObject({ status: "success" });
     });
   });
 

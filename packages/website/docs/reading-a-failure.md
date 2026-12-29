@@ -82,13 +82,13 @@ The lines before the first `Error:` describe the run. The output keeps the forma
 
 The first `Error:` line names the exported function that failed. Its wording tells you the kind of rule:
 
-| First error line                                  | Meaning                                                                                  |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `Invariant stockIsNotNegative is violated.`       | The invariant returned `false` in the last state                                         |
-| `Action property neverDecreases is violated.`     | The `@always` function returned `false` for the last step                                |
-| `Temporal property finishes was violated.`        | An `@eventually`, `@alwaysEventually`, `@eventuallyAlways` or `@leadsTo` property failed |
-| `The first argument of Assert evaluated to FALSE` | A check threw. The next line is the error message                                        |
-| `Deadlock reached.`                               | No action can run in the last state. Only with `-checkDeadlock`                          |
+| First error line                                  | Meaning                                                         |
+| ------------------------------------------------- | --------------------------------------------------------------- |
+| `Invariant stockIsNotNegative is violated.`       | The invariant returned `false` in the last state                |
+| `Action property neverDecreases is violated.`     | The `TLA.always` function returned `false` for the last step    |
+| `Temporal property finishes was violated.`        | A `TLA.eventually` or `TLA.leadsTo` property failed             |
+| `The first argument of Assert evaluated to FALSE` | A check threw. The next line is the error message               |
+| `Deadlock reached.`                               | No action can run in the last state. Only with `-checkDeadlock` |
 
 ## The trace
 
