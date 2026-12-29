@@ -838,6 +838,10 @@ ${check}
         ["writes value by Reflect", 'Reflect.set(desc, "value", 1);'],
         ["redefines value", 'Object.defineProperty(desc, "value", { value: 1 });'],
         ["hides value", 'Object.defineProperty(desc, "value", { enumerable: false });'],
+        [
+          "defines value as a class field",
+          "class Base { constructor() { return desc; } }\nnew (class extends Base { value = 1; })();",
+        ],
         ["freezes it", "Object.freeze(desc);"],
         ["seals it", "Object.seal(desc);"],
       ])("stops where a program %s", (_name, use) => {

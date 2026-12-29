@@ -1632,6 +1632,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return true;
     }
     if (
+      isBuiltinGetter(current, MODULE_HOST_STOP_ID) ||
       !isPlain(descriptor.value) ||
       !isPlain(descriptor.get) ||
       !isPlain(descriptor.set) ||
