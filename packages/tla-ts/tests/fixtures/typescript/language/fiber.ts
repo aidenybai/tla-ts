@@ -18,7 +18,7 @@ interface Frame {
   readonly contA: (value: number, fiber: Fiber) => Step;
 }
 
-const Yield: Yielded = { kind: "yield" };
+const Yield: Yielded = Object.freeze({ kind: "yield" });
 
 const exitSucceed = (value: number): Exit => ({ kind: "exit", value });
 

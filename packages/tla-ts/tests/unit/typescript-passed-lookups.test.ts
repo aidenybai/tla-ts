@@ -161,6 +161,10 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
       'let current = "";\nexport const check = (count: number) => mark(count > 0 && known.has(current));\nexport const choose = (id: string) => { current = id; };',
     ],
     [
+      "a global",
+      "interface Shown { show: () => string }\nexport const getShow = () => Array.prototype.toString;\nexport const read = (item: Shown) => mark(item.show !== Array.prototype.toString);",
+    ],
+    [
       "a value that isn't from a parameter",
       'const item = { id: "a" };\nexport const read = (id: string) => mark(known.has(item.id) && id === "a");',
     ],

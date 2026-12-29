@@ -1167,6 +1167,163 @@ if (facts !== "true,${kind},true") throw new Error(facts);
     });
   });
 
+  describe("styles text for a stream as Node's styleText does", () => {
+    const COLOR_NAMES = [
+      "CI",
+      "COLORTERM",
+      "FORCE_COLOR",
+      "NODE_DISABLE_COLORS",
+      "NO_COLOR",
+      "TERM",
+    ];
+    const getEnvironment = (settings: Record<string, string>) => ({
+      ...Object.fromEntries(
+        Object.entries(process.env).filter((entry) => !COLOR_NAMES.includes(entry[0])),
+      ),
+      ...settings,
+    });
+    const STREAMS = `import { styleText } from "node:util";
+const terminal = { isTTY: true, on() {}, write() {} };
+const streams = [process.stdout, process.stderr, process.stdin, terminal, { ...terminal, isTTY: false }, { ...terminal, getColorDepth: () => 1 }, { ...terminal, getColorDepth: () => 4 }, { getWriter() {}, abort() {}, isTTY: true }, { pipeThrough() {}, getReader() {}, cancel() {} }];
+const styled = [styleText("red", "a"), ...streams.map((stream) => styleText(["red", "#abc"], "a", { stream }))];
+const found = styled.map((text) => text.length).join();
+`;
+
+    it.each([
+      [{}, "1,1,1,1,35,1,1,35,35,1"],
+      [{ FORCE_COLOR: "1" }, "11,35,35,35,35,35,35,35,35,35"],
+      [{ FORCE_COLOR: "0" }, "1,1,1,1,1,1,1,1,1,1"],
+      [{ NO_COLOR: "1" }, "1,1,1,1,35,1,1,35,35,1"],
+    ])("on pipes with %o", (settings, expected) => {
+      const directory = copyFixtures("passing");
+      const run = (args: string[], wanted: string) => {
+        writeFileSync(
+          join(directory, "style.mjs"),
+          `${STREAMS}if (found !== "${wanted}") throw new Error(found);\n`,
+        );
+        return spawnSync(process.execPath, [...args, "style.mjs"], {
+          cwd: directory,
+          encoding: "utf8",
+          env: getEnvironment(settings),
+        }).status;
+      };
+      expect([run([], expected), run([DIST_CLI], expected)]).toEqual([0, 0]);
+      expect(run([DIST_CLI], "")).toBe(1);
+    });
+
+    it.runIf(process.platform === "linux").each([
+      [{ TERM: "xterm-256color" }, "true,true,true"],
+      [{ TERM: "dumb" }, "false,false,true"],
+      [{ TERM: "xterm", NO_COLOR: "1" }, "false,false,true"],
+      [{ TERM: "dumb", FORCE_COLOR: "2" }, "true,true,true"],
+    ])("on a terminal with %o", (settings, expected) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "style.mjs"),
+        `import { styleText } from "node:util";
+const found = ["stdout", "stderr", "stdin"].map((name) => styleText("red", "a", { stream: process[name] }) !== "a").join();
+if (found !== "${expected}") throw new Error(found);
+`,
+      );
+      const run = (args: string[]) =>
+        spawnSync(
+          "script",
+          ["-qec", [process.execPath, ...args, "style.mjs"].join(" "), "/dev/null"],
+          { cwd: directory, encoding: "utf8", env: getEnvironment(settings) },
+        ).status;
+      expect([run([]), run([DIST_CLI])]).toEqual([0, 0]);
+    });
+
+    it("stops where Node warns that FORCE_COLOR wins over NO_COLOR", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "style.mjs"), STREAMS);
+      const result = spawnSync(process.execPath, [DIST_CLI, "style.mjs"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: getEnvironment({ FORCE_COLOR: "1", NO_COLOR: "1" }),
+      });
+      expect(result.stdout).toContain("tla-ts can't run Node's process.emitWarning");
+      expect(result.status).toBe(75);
+    });
+
+    it("checks an invariant that styles text", () => {
+      const directory = copyFixtures("passing");
+      const getModel = (limit: number) => `import { styleText } from "node:util";
+let count = 0;
+export const add = () => { count = (count + 1) % 3; };
+export const isSmall = () => styleText("red", String(count)).includes("${limit}") === false;
+`;
+      const run = (limit: number) => {
+        writeFileSync(join(directory, "count.ts"), getModel(limit));
+        return spawnSync(process.execPath, [DIST_CLI, "count.ts"], {
+          cwd: directory,
+          encoding: "utf8",
+          env: getEnvironment({ FORCE_COLOR: "0" }),
+        });
+      };
+      const passing = run(3);
+      expect(passing.stdout).toContain("3 distinct states found");
+      expect(passing.status).toBe(0);
+      expect(run(2).stdout).toContain("Invariant isSmall is violated.");
+    });
+  });
+
+  describe("reads NODE_DEBUG for util.debuglog as Node does", () => {
+    const runLogger = (sections: string | undefined, use: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "logger.mjs"),
+        `import { debuglog } from "node:util";\nconst logger = debuglog("one");\n${use}\n`,
+      );
+      const run = (args: string[]) =>
+        spawnSync(process.execPath, [...args, "logger.mjs"], {
+          cwd: directory,
+          encoding: "utf8",
+          env: { ...process.env, NODE_DEBUG: sections },
+        });
+      return { checked: run([DIST_CLI]), node: run([]) };
+    };
+
+    it.each([
+      [undefined, false],
+      ["one", true],
+      ["ONE,two", true],
+      ["o*", true],
+      ["on", false],
+      ["o.e", false],
+    ])("with %s", (sections, isEnabled) => {
+      const matching = runLogger(sections, `if (logger.enabled !== ${isEnabled}) throw 1;`);
+      expect([matching.node.status, matching.checked.status]).toEqual([0, 0]);
+      const other = runLogger(sections, `if (logger.enabled === ${isEnabled}) throw 1;`);
+      expect([other.node.status, other.checked.status]).toEqual([1, 1]);
+    });
+
+    it("stops where Node writes the process's id", () => {
+      const written = runLogger("one", 'logger("text");');
+      expect(written.node.stderr).toMatch(/^ONE \d+: text\n$/);
+      expect(written.checked.stdout).toContain(
+        "tla-ts can't read process.pid, whose value differs",
+      );
+      expect(written.checked.status).toBe(75);
+    });
+  });
+
+  it("checks an invariant that logs with util.debuglog", () => {
+    const directory = copyFixtures("passing");
+    const getModel = (limit: number) => `import { debuglog } from "node:util";
+const debug = debuglog("count");
+let count = 0;
+export const add = () => { debug("add %d", count); count = (count + 1) % 3; };
+export const isSmall = () => { debug("read"); return count < ${limit}; };
+`;
+    writeFileSync(join(directory, "count.ts"), getModel(3));
+    const passing = runCli(directory, ["count.ts"]);
+    expect(passing.stdout).toContain("3 distinct states found");
+    expect(passing.status).toBe(0);
+    writeFileSync(join(directory, "count.ts"), getModel(2));
+    expect(runCli(directory, ["count.ts"]).stdout).toContain("Invariant isSmall is violated.");
+  });
+
   describe("imports Node's util as Node does", () => {
     const getModule = (length: number) =>
       `import util, { TextEncoder as Encoder } from "node:util";\nif (util !== process.getBuiltinModule("util") || Encoder !== TextEncoder) throw new Error("util");\nif (new util.TextEncoder().encode("ab").length !== ${length}) throw new Error("length");\n`;
