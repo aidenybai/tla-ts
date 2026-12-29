@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Expression } from "../../src/ast";
 import { parseConfig } from "../../src/config";
+import { desugar } from "../../src/contracts/desugar";
 import { createProgram } from "../../src/typescript/program";
 import { frameModel } from "../../src/typescript/spec/frame";
 import { getPresent } from "../../src/get-present";
@@ -262,7 +263,8 @@ const encode = (value: unknown, seen = new Map<object, number>()): string => {
   return `${kind === "Array" ? `A${Reflect.get(value, "length")}` : "O"}(${keys.map((key) => `${key}:${encode(Reflect.get(value, key), seen)}`).join(",")})`;
 };
 
-export const exploreModel = async (source: string, fileName: string): Promise<Explored> => {
+export const exploreModel = async (written: string, fileName: string): Promise<Explored> => {
+  const source = desugar(written, fileName, "check");
   const frame = frameModel(source, fileName);
   if (frame.kind !== "framed") throw new Error("The search can't frame a class it can't build");
   const config = parseConfig(frame.config);
@@ -510,7 +512,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         isCall:
           definition?.kind === "Operator" &&
           (definition.body.kind === "Let" || definition.body.kind === "Forall"),
-        isAssumed: tags.some((entry) => entry[0] === name && entry[1] === "assume"),
+        isAssumed: tags.some((entry) => entry[0] === name && entry[1] === "tla$assume"),
       };
     });
     const exit = new Error("process.exit");

@@ -135,6 +135,7 @@ export const createJsTlaWorker = () => {
       const finished = currentCheck;
       currentCheck = undefined;
       if (finished === undefined) return;
+      if (finished.recorded !== undefined && event.data.title === UNFINISHED_TITLE) return;
       const isConfirmed = JSON.stringify(finished.recorded) === JSON.stringify(event.data);
       finished.onResult(
         (isConfirmed && finished.recorded) || event.data,

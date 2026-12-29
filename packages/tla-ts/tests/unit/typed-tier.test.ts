@@ -65,6 +65,15 @@ const checkOnTier = async (options: CheckOptions) => {
   };
 };
 
+const getAccessModule = (variables: string, spec: string) => `---- MODULE Access ----
+EXTENDS Integers, FiniteSets, TLC
+VARIABLE ${variables}
+Users == {"u1", "u2"}
+Areas == {"chat", "files"}
+Levels == {"none", "read", "write"}
+${spec}
+====`;
+
 describe("typed tier matches TLC", () => {
   it.each([
     ["ForallBranches", 10],
@@ -632,6 +641,315 @@ describe("typed tier matches TLC", () => {
       isTierDeclined: false,
       counts: [16, 16, 4],
     });
+  });
+
+  it("reports a violation that only a state merged by the VIEW has, not the stored state, as TLC does", async () => {
+    const result = await check(readFixture(FIXTURES, "MergedState"));
+    expect([
+      result.status,
+      result.violation?.trace.map((step) => formatValue(step.state.hidden)),
+      result.violation?.loopStart,
+      [result.generatedStates, result.distinctStates, result.depth],
+    ]).toEqual(["liveness-violation", ["0"], 0, [3, 1, 1]]);
+  });
+
+  it("reports a violated property of a variable that the VIEW hides, with TLC's trace", async () => {
+    const result = await check({
+      ...readFixture(FIXTURES, "HiddenVariable"),
+      config: "SPECIFICATION Spec\nPROPERTY LeavesOne\nVIEW View\nCHECK_DEADLOCK FALSE",
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.violation?.trace.map((step) => [
+        formatValue(step.state.phase),
+        formatValue(step.state.hidden),
+      ]),
+      result.violation?.loopStart,
+      [result.generatedStates, result.distinctStates, result.depth],
+    ]).toEqual([
+      "liveness-violation",
+      "LeavesOne",
+      [
+        ['"new"', "0"],
+        ['"grown"', "1"],
+        ['"rested"', "1"],
+      ],
+      1,
+      [7, 3, 2],
+    ]);
+  });
+
+  it("compares nested functions on integer and model value keys, as TLC compares them", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyTables"))).toEqual({
+      isTierDeclined: false,
+      counts: [1777, 256, 10],
+    });
+  });
+
+  it("reports TLC's error comparing a nested function on an interval with one on model values", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyClash"))).toEqual({
+      isTierDeclined: false,
+      counts: [2, 3, 2],
+      message:
+        "Evaluating invariant Same failed.\nAttempted to compare an integer with non-integer:\nNil.",
+    });
+  });
+
+  it.each([
+    [
+      "a function stored over a record",
+      "level",
+      `Init == level = [u \\in Users |-> [files |-> "none", chat |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels :
+    level' = [level EXCEPT ![u] = [a \\in Areas |-> IF a = "chat" THEN c ELSE @[a]]]
+Inv == \\A u \\in Users : level[u].files = "none" /\\ level[u]["chat"] \\in Levels`,
+      [55, 9, 3],
+    ],
+    [
+      "a record of functions and records",
+      "level",
+      `Init == level = [chat |-> [a \\in Areas |-> 0], files |-> [chat |-> 0, files |-> 0]]
+Next == \\/ \\E a, b \\in Areas : level' = [level EXCEPT ![a][b] = (@ + 1) % 3]
+        \\/ level' = [chat |-> level.files, files |-> level["chat"]]
+Inv == level.chat.files + level.files.chat < 4`,
+      [124, 45, 5],
+    ],
+    [
+      "EXCEPT on a field, on a string and on a variable",
+      "level",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels, a \\in Areas :
+    \\/ level' = [level EXCEPT ![u] = [chat |-> c, files |-> @.chat]]
+    \\/ level' = [level EXCEPT ![u].files = c]
+    \\/ level' = [level EXCEPT ![u]["chat"] = c]
+    \\/ level' = [level EXCEPT ![u][a] = @, !["u1"].chat = c]
+    \\/ level' = [level EXCEPT ![u] = [[chat |-> c, files |-> c] EXCEPT !.files = level[u][a]]]
+Inv == TRUE`,
+      [4861, 81, 5],
+    ],
+    [
+      "a set that holds a value once in either form",
+      "seen",
+      `Init == seen = {}
+Next == \\E c \\in Levels :
+    \\/ seen' = seen \\cup {[chat |-> c, files |-> "none"]}
+    \\/ seen' = seen \\cup {[a \\in Areas |-> c]}
+Inv == Cardinality(seen) < 5 \\/ [chat |-> "none", files |-> "none"] \\notin seen`,
+      [163, 32, 6],
+    ],
+    [
+      "records and functions of sets",
+      "seen",
+      `Init == seen = {}
+Next == \\E n \\in 0..2 :
+    \\/ seen' = seen \\cup {[chat |-> {n}, files |-> {}]}
+    \\/ seen' = seen \\cup {[a \\in Areas |-> {n} \\ {0}]}
+Inv == \\A s \\in seen : s.chat \\subseteq 0..2`,
+      [385, 64, 7],
+    ],
+    [
+      "sets of records and sets of functions",
+      "level",
+      `Init == level \\in [Users -> [chat : {"none", "read"}, files : {"none"}]]
+Next == \\E u \\in Users :
+    \\/ \\E r \\in [files : Levels, chat : {"read"}] : level' = [level EXCEPT ![u] = r]
+    \\/ \\E g \\in [Areas -> Levels] : level' = [level EXCEPT ![u] = g]
+Inv == level \\in [Users -> [chat : Levels, files : Levels]] /\\ level \\in [Users -> [Areas -> Levels]]`,
+      [1948, 81, 3],
+    ],
+    [
+      "merged records",
+      "level",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels :
+    level' = [level EXCEPT ![u] = [chat |-> c] @@ [files |-> "read", chat |-> "none"]]
+Inv == \\A u \\in Users : level[u].files \\in {"none", "read"}`,
+      [97, 16, 3],
+    ],
+    [
+      "the domain of a record stored where a function was",
+      "level",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels : level' = [level EXCEPT ![u] = [chat |-> c, files |-> "read"]]
+Inv == \\A u \\in Users : DOMAIN level[u] = Areas /\\ \\A a \\in DOMAIN level[u] : level[u][a] \\in Levels`,
+      [97, 16, 3],
+    ],
+    [
+      "fields too large for a packed function",
+      "level",
+      `Init == level = [a \\in Areas |-> 0]
+Next == \\E n \\in {1, 200000, 70000} : level' = [chat |-> n - 1, files |-> level.chat]
+Inv == level.files >= 0`,
+      [28, 9, 3],
+    ],
+    [
+      "initial records that it reads again after a value too large to pack",
+      "level",
+      `Init == level = [last |-> [zed |-> 1, chat |-> 2], pair |-> [zed |-> 3, ask |-> 4]]
+Next == \\E n \\in {5, 70000} :
+    \\/ level' = [last |-> [a \\in {"zed", "chat"} |-> IF a = "chat" THEN level.pair.ask ELSE n],
+                 pair |-> [ask |-> level.last.zed, zed |-> level.last["chat"]]]
+    \\/ level' = [level EXCEPT !.last = [chat |-> level.pair.ask, zed |-> n]]
+Inv == level.pair.zed # 4 /\\ level.last.zed # 4`,
+      [6, 6, 3],
+    ],
+    [
+      "equal initial records whose fields are written in different orders",
+      "level, seen",
+      `Init == seen = {} /\\ (level = [zed |-> 1, ask |-> 2] \\/ level = [ask |-> 2, zed |-> 1]
+    \\/ level = [ask |-> 1, zed |-> 2] \\/ level = [ask |-> 4, mid |-> 1] \\/ level = [ask |-> 3])
+Next == \\E n \\in {5, 1000} : IF level.ask < 3
+    THEN seen' = {n, level.ask} /\\ level' = [zed |-> level.ask, ask |-> level.zed + 1]
+    ELSE UNCHANGED <<level, seen>>
+Inv == level.ask # 3 \\/ level = [ask |-> 3] \\/ level.zed = 1`,
+      [14, 9, 3],
+    ],
+    [
+      "EXCEPT on a variable key of a record that later holds a function",
+      "level",
+      `Init == level = [u \\in Users |-> [chat |-> "none", files |-> "none"]]
+Next == \\E u \\in Users, a \\in Areas, c \\in Levels :
+    \\/ level' = [level EXCEPT ![u][a] = c]
+    \\/ level' = [level EXCEPT ![u] = [b \\in Areas |-> IF b = a THEN c ELSE "read"]]
+Inv == level["u1"].chat # "write" \\/ level["u2"].files # "write"`,
+      [192, 52, 3],
+    ],
+    [
+      "fields in another order than the function's keys",
+      "level",
+      `Init == level = [u \\in Users |-> [files |-> 7, chat |-> 7]]
+Next == \\E u \\in Users, r \\in {[chat |-> 0, files |-> 1], [a \\in Areas |-> IF a = "files" THEN 0 ELSE 1]} :
+    level' = [level EXCEPT ![u] = r]
+Inv == TRUE`,
+      [37, 9, 3],
+    ],
+    [
+      "a record looked up in a set of functions",
+      "level, seen",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> 2]] /\\ seen = {}
+Next == \\E u \\in Users, n \\in 0..2 :
+    \\/ [chat |-> n, files |-> n] \\in seen /\\ seen' = {} /\\ level' = [level EXCEPT ![u] = [chat |-> 1, files |-> 1]]
+    \\/ level' = [x \\in Users |-> level[u]] /\\ seen' = {level[x] : x \\in Users}
+Inv == TRUE`,
+      [61, 8, 5],
+    ],
+  ])("keeps %s in the fast search, with TLC's states", async (_title, variables, spec, counts) => {
+    expect(
+      await checkOnTier({
+        source: getAccessModule(variables, spec),
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      }),
+    ).toEqual({ isTierDeclined: false, counts });
+  });
+
+  it.each([
+    [
+      "a record without one of the function's keys",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels : level' = [level EXCEPT ![u] = [chat |-> c]]
+Inv == \\A u \\in Users : level[u].chat \\in Levels`,
+      [97, 16, 3],
+    ],
+    [
+      "a record with one more key than the function",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels : level' = [level EXCEPT ![u] = [chat |-> c, files |-> c, more |-> c]]
+Inv == \\A u \\in Users : level[u].chat \\in Levels`,
+      [97, 16, 3],
+    ],
+    [
+      "a record whose fields have different types",
+      `Init == level = [a \\in Areas |-> 0]
+Next == \\E n \\in 0..3 : level' = [chat |-> n, files |-> <<n>>] \\/ level' = [a \\in Areas |-> n]
+Inv == level.chat \\in 0..3`,
+      [65, 8, 2],
+    ],
+    [
+      "EXCEPT on a field that the record lacks",
+      `Init == level = [chat |-> 0, files |-> 0]
+Next == level' = [level EXCEPT !.more = 1] \\/ level' = [a \\in Areas |-> (level[a] + 1) % 3]
+Inv == level.chat = level.files`,
+      [7, 3, 3],
+    ],
+  ])("checks %s in the interpreter, with TLC's states", async (_title, spec, counts) => {
+    expect(
+      await checkOnTier({
+        source: getAccessModule("level", spec),
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      }),
+    ).toEqual({ isTierDeclined: true, counts });
+  });
+
+  it.each([
+    [
+      "a stored function",
+      "[chat |-> 0, files |-> 0]",
+      "[a \\in Areas |-> 1]",
+      'Attempted to apply function:\n[chat |-> 1, files |-> 1]\nto argument "more", which is not in the domain of the function.',
+    ],
+    [
+      "a stored record",
+      "[a \\in Areas |-> 0]",
+      "[chat |-> 1, files |-> 1]",
+      "Attempted to access nonexistent field 'more' of record\n[chat |-> 1, files |-> 1]",
+    ],
+  ])(
+    "reports the read of a key that %s lacks as TLC does",
+    async (_title, first, second, message) => {
+      expect(
+        await checkOnTier({
+          source: getAccessModule(
+            "level",
+            `Init == level = ${first}\nNext == level' = ${second}\nInv == level.chat = 0 \\/ level["more"] = 1`,
+          ),
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        }),
+      ).toEqual({
+        isTierDeclined: true,
+        counts: [2, 2, 2],
+        message: `Evaluating invariant Inv failed.\n${message}`,
+      });
+    },
+  );
+
+  it("reports EXCEPT on a field of a function with integer keys as TLC does", async () => {
+    expect(
+      await checkOnTier({
+        source: getAccessModule(
+          "level",
+          `Init == level = [n \\in 0..9 \\cup {11} |-> 0]
+Next == level' = [level EXCEPT !.chat = 1] \\/ \\E n \\in {1, 3} : level' = [level EXCEPT ![n] = 2]`,
+        ),
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({
+      isTierDeclined: true,
+      counts: [1, 1, 1],
+      message:
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of integer 0 with non-integer:\n"chat"',
+    });
+  });
+
+  it("prints a trace whose set held both forms of a value first, as TLC does", async () => {
+    const options = {
+      source: getAccessModule(
+        "seen",
+        `Init == seen = {[a \\in Areas |-> "none"], [chat |-> "none", files |-> "none"], [files |-> "read", chat |-> "none"]}
+Next == \\E c \\in Levels :
+    \\/ seen' = seen \\cup {[chat |-> c, files |-> "none"]}
+    \\/ seen' = seen \\cup {[a \\in Areas |-> c]}
+Inv == Cardinality(seen) < 4`,
+      ),
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    };
+    expect((await checkOnTier(options)).isTierDeclined).toBe(false);
+    const result = await check(options);
+    expect(result.violation?.trace.map((step) => formatValue(step.state.seen))).toEqual([
+      '{[chat |-> "none", files |-> "none"], [chat |-> "none", files |-> "read"]}',
+      '{[chat |-> "none", files |-> "none"], [chat |-> "none", files |-> "read"], [chat |-> "read", files |-> "none"]}',
+      '{[chat |-> "none", files |-> "none"], [chat |-> "none", files |-> "read"], [chat |-> "read", files |-> "none"], [chat |-> "read", files |-> "read"]}',
+    ]);
   });
 
   it.each([

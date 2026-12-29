@@ -1316,6 +1316,38 @@ it.each([
   },
 );
 
+it.each([
+  ["a violated invariant", "INVARIANT Inv", 1n, false, ["1:3", "1:3"]],
+  ["two violations under -continue", "INVARIANT Inv", 2n, true, ["1:6", "1:6", "1:6"]],
+  ["a violated liveness property", "PROPERTY Prop", 1n, false, ["1:6", "1:6"]],
+])(
+  "compares the states of a trace with their predecessors as often as TLC's SimulationWorker, for %s",
+  (_title, check, traceCount, isContinued, expected) => {
+    const counts: (string | undefined)[] = [];
+    simulate({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES y, z\nInit == y = <<3, 1, 2>> /\\ z = 0\nNext == y' = [i \\in 1..2 |-> i] /\\ z' = z\nSpec == Init /\\ [][Next]_<<y, z>>\nInv == TLCGet(\"level\") < 2\nProp == <>(z = 5)\n====",
+      config: `SPECIFICATION Spec\n${check}`,
+      seed: 4n,
+      traceDepth: 5,
+      traceCount,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      coverage: 1,
+      isContinued,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        const tuple = output.coverage.relations
+          .flatMap((relation) => relation.expressions)
+          .find((item) => item.location.startsWith("line 4, col 9 to"));
+        counts.push(tuple && `${tuple.count}:${tuple.cost}`);
+      },
+    });
+    expect(counts).toEqual(expected);
+  },
+);
+
 const getDiffTraceOutputs = (definitions: string, isDiffTrace: boolean) => {
   const outputs: string[] = [];
   const status = simulate({
