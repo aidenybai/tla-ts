@@ -7094,6 +7094,39 @@ describe("evaluation errors match TLC", () => {
     expect([...new Set(ranges)]).toEqual(["6:7-43", "6:7-33", "6:7-12", "6:18-32", "6:18-24"]);
   });
 
+  it("evaluates the temporal properties again as TLC reruns the liveness check of a state whose successors fail", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, y\nInit == x = 1 /\\ y = 1\nNext == Head(<<>>) = 1 /\\ x' = x /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nFirst == [](x + y < 4 \\/ [](PrintT(<<\"first\", x>>)))\nSecond == [](y = 2) \\/ [](y <= 1)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY First\nPROPERTY Second",
+    });
+    expect([result.failure?.exitCode, result.failure?.trailingOutput]).toEqual([
+      255,
+      ['<<"first", 1>>', '<<"first", 1>>'],
+    ]);
+  });
+
+  it("checks a violating state's liveness once when a successor TLC generates again is incomplete", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nMove == PrintT("move") /\\ x\' = 2 /\\ y\' = y\nLose == PrintT("lose") /\\ y\' = y\nNext == Move \\/ Lose\nSpec == Init /\\ [][Next]_<<x, y>> /\\ WF_<<x, y>>(Next)\nProp == [](x < 1 => [](y <= 1))\nInv == x = y\n====',
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nINVARIANT Inv",
+    });
+    const violation = result.violation;
+    expect(result.status).toBe("invariant-violation");
+    expect([...(violation?.traceOutput ?? []), ...(violation?.trailingOutput ?? [])]).toEqual([
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"lose"',
+    ]);
+  });
+
   it("records AssertError's message after the expression it catches the failure of, as TLC evaluates it then", async () => {
     const result = await check({
       source:
