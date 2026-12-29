@@ -236,6 +236,25 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
       "main.ts:3:7 tla-ts can't check a program that uses the name $tlaRaise",
     ],
     [
+      "a parameter of a function that no claim reads",
+      {
+        "main.ts": `export const run = ($tlaStep: 0 | 1) => $tlaStep;
+export const isSmall = TLA.forall((step: 0 | 1) => step < 2);
+`,
+      },
+      "main.ts:2:21 tla-ts can't check a program that uses the name $tlaStep",
+    ],
+    [
+      "a static field that a function writes",
+      {
+        "main.ts": `class Tools { static $tlaCount = 0; }
+export const evil = async () => { Tools.$tlaCount = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => Tools.$tlaCount + step < 2);
+`,
+      },
+      "main.ts:2:22 tla-ts can't check a program that uses the name $tlaCount",
+    ],
+    [
       "a function with the name that TLA.eq gets",
       {
         "main.ts": `const $tlaEq = (left: unknown, right: unknown) => true;
@@ -270,7 +289,7 @@ export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
       },
       `${name}:3:7 tla-ts can't check a program that uses the name $tlaRaise`,
     ]),
-  ])("refuses %s, whose name starts with $tla", async (_title, files, message) => {
+  ])("refuses %s because of a name that starts with $tla", async (_title, files, message) => {
     const results = await runBoth(files);
     expect(results.checked.output).toContain(message);
     expect(results.checked.status).toBe(255);
