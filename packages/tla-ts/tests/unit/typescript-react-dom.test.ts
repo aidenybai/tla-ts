@@ -217,6 +217,8 @@ export const Menu`,
 
   it("names the interface of an element as Chrome 159 does", () => {
     const names = [
+      ["a", "HTMLAnchorElement"],
+      ["area", "HTMLAreaElement"],
       ["button", "HTMLButtonElement"],
       ["th", "HTMLTableCellElement"],
       ["b", "HTMLElement"],
@@ -229,7 +231,7 @@ export const Menu`,
       [
         "const found = ",
         `const names = ${JSON.stringify(names)}.map(([tag]) => Object.prototype.toString.call(document.createElement(tag)));
-        if (names.join() !== ${JSON.stringify(names.map(([, name]) => `[object ${name}]`).join())}) throw new Error(names.join());
+        if (names.join() !== ${JSON.stringify(names.map((pair) => `[object ${pair[1]}]`).join())}) throw new Error(names.join());
         const found = `,
       ],
     ]);
@@ -238,6 +240,18 @@ export const Menu`,
     expect(outcome.thrown).toEqual([]);
     expect(outcome.verdict).toBe(PASSING);
   });
+
+  it.each(["a", "area"])(
+    "stops at String() of an %s element, which a browser gives as its URL",
+    (tag) => {
+      const outcome = checkComponents("objects.tsx", OBJECTS, [
+        ["const found = ", `String(document.createElement("${tag}"));\n        const found = `],
+      ]);
+      expect(outcome.stop).toBe(
+        "tla-ts can't run the browser's HTMLHyperlinkElementUtils.toString, which its DOM model leaves out",
+      );
+    },
+  );
 
   it("stops at the interface of an SVG element", () => {
     const outcome = checkComponents("objects.tsx", OBJECTS, [
