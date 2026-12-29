@@ -1532,6 +1532,27 @@ const planModel = (
       node: imported.node,
     });
   }
+  const sharedCallCode = [...today.sharedCalls].map(([name, shared]) => {
+    const found = exported.get(bindings.get(shared.action) ?? shared.action);
+    if (found === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.action}`);
+    }
+    const count = today.keptCounts.get(shared.action) ?? found.parameters.length;
+    const isTaken = (_value: unknown, index: number) => index < count && index !== shared.dropped;
+    const parameters = found.parameters.filter(isTaken);
+    const wrapper = getBoundText(name);
+    exported.set(wrapper, { ...found, parameters, types: found.types.filter(isTaken) });
+    const isSpread = found.node.parameters.at(-1)?.dotDotDotToken !== undefined;
+    const getTakenText = (index: number) =>
+      `${isSpread && index === found.parameters.length - 1 ? "..." : ""}taken${index}`;
+    const indexes = Array.from({ length: count }, (_value, index) => index);
+    return `const ${wrapper} = (${indexes
+      .filter((index) => index !== shared.dropped)
+      .map(getTakenText)
+      .join(
+        ", ",
+      )}) => ${getBoundText(shared.called)}(${indexes.map((index) => getTakenText(index === shared.dropped ? shared.kept : index)).join(", ")});`;
+  });
   for (const [name, binding] of bindings) {
     if (today.variables.some((stateVariable) => stateVariable.name === name)) continue;
     if (today.properties.has(name)) continue;
@@ -1585,6 +1606,7 @@ const planModel = (
         ? [getMethodCode(entry[0], entry[1])]
         : [],
     ),
+    ...sharedCallCode,
   ];
   const entries = new Set([
     ...(isDriven ? Object.values(DRIVER) : []),
