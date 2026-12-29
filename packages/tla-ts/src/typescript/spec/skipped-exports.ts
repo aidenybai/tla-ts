@@ -1,184 +1,147 @@
 import ts from "@typescript/typescript6";
-import { SKIPPED_EXPORT } from "./export-lines";
-import { getReachedDeclarations, type ReachRoot } from "./reached-exports";
-import { MAX_LISTED, type ExportedValue } from "./skipped-members";
-
-interface CalledFunction {
-  name: string;
-  declaration: ts.Node;
-  returned: ts.Type | undefined;
-}
+import { getSignatures, resolveAlias, type ExportKinds, type SkippedKind } from "./export-kinds";
+import { getPackageLines, listNames, SKIPPED_EXPORT } from "./export-lines";
+import type { CalledFunction, ReachTest } from "./reached-exports";
+import type { ExportedValue } from "./skipped-members";
 
 interface KnownExports {
-  getSymbol: (node: ts.Node) => ts.Symbol | undefined;
+  kinds: ExportKinds;
   coveredDeclarations: ReadonlySet<ts.Node>;
   states: ReadonlySet<ts.Node>;
   called: readonly CalledFunction[];
+  createReachTest: () => ReachTest;
 }
 
 interface SkippedExports {
   notes: string[];
   functions: number;
   effects: number;
+  layers: number;
 }
 
 interface SkippedValue {
   name: string;
   declarations: readonly ts.Declaration[];
-  kind: "effect" | "effect function" | "function";
+  kind: SkippedKind;
 }
-
-const EFFECT_PROPERTY = /^(~effect\/Effect|__@EffectTypeId@\d+)$/;
-
-const LAYER_PROPERTY = /^(~effect\/Layer|__@LayerTypeId@\d+)$/;
-
-const getSignatures = (type: ts.Type) =>
-  (type.isUnion() ? type.types : [type]).flatMap((member) => member.getCallSignatures());
-
-const isUncalledFunction = (node: ts.Node) => {
-  if (!ts.isFunctionLike(node)) return false;
-  const user = ts.findAncestor(node.parent, (parent) => !ts.isParenthesizedExpression(parent));
-  return user === undefined || !ts.isCallOrNewExpression(user);
-};
-
-const isGeneratorExpression = (node: ts.Node) =>
-  ts.isFunctionExpression(node) && node.asteriskToken !== undefined;
 
 const getSkippedReason = (declaration: ts.Declaration, states: ReadonlySet<ts.Node>) =>
   ts.isBindingElement(declaration)
     ? "a destructuring declares it"
     : states.has(declaration)
       ? "the program can change it"
-      : "tla-ts doesn't see its code, and its export declares no type";
+      : declaration.getSourceFile().isDeclarationFile
+        ? "its code is in a package"
+        : "tla-ts doesn't see its code, and its export declares no type";
 
 export const getSkippedExports = (
   checker: ts.TypeChecker,
   exported: readonly ExportedValue[],
   known: KnownExports,
 ): SkippedExports => {
-  const hasProperty = (type: ts.Type, name: RegExp): boolean =>
-    type.isUnion()
-      ? type.types.some((member) => hasProperty(member, name))
-      : checker.getPropertiesOfType(type).some((property) => name.test(property.name));
-  const isEffect = (type: ts.Type) => hasProperty(type, EFFECT_PROPERTY);
-  const buildsEffect = (type: ts.Type) =>
-    isEffect(type) ||
-    hasProperty(type, LAYER_PROPERTY) ||
-    getSignatures(type).some((signature) => isEffect(signature.getReturnType()));
-  const files = new Set<ts.SourceFile>();
-  const skipped: SkippedValue[] = [];
-  for (const value of exported) {
-    const symbol =
-      (value.symbol.flags & ts.SymbolFlags.Alias) === 0
-        ? value.symbol
-        : checker.getAliasedSymbol(value.symbol);
+  const kinds = known.kinds;
+  const skipped = exported.flatMap((value): SkippedValue[] => {
+    const symbol = resolveAlias(checker, value.symbol);
     const declarations = symbol.declarations ?? [];
-    for (const declaration of declarations) files.add(declaration.getSourceFile());
     if (
       declarations.length === 0 ||
       declarations.some((node) => known.coveredDeclarations.has(node))
     ) {
-      continue;
+      return [];
     }
-    const type = checker.getNonNullableType(checker.getTypeOfSymbol(symbol));
-    const signatures = getSignatures(type);
-    if (signatures.length > 0) {
-      const isBuilder = signatures.some((signature) => isEffect(signature.getReturnType()));
-      skipped.push({
-        name: value.name,
-        declarations,
-        kind: isBuilder ? "effect function" : "function",
-      });
-    } else if (type.getConstructSignatures().length === 0 && isEffect(type)) {
-      skipped.push({ name: value.name, declarations, kind: "effect" });
-    }
-  }
-  const isBuilder = (definition: CalledFunction) =>
-    definition.returned !== undefined && isEffect(definition.returned);
-  const builders = known.called.filter(isBuilder);
-  if (skipped.length === 0 && builders.length === 0) return { notes: [], functions: 0, effects: 0 };
-
-  const runners: ReachRoot[] = [];
-  const callers: ReachRoot[] = [];
-  for (const definition of known.called) {
-    const parent = definition.declaration.parent;
-    const node = ts.isClassLike(parent) ? parent : definition.declaration;
-    if (isBuilder(definition)) callers.push({ node, isSkipped: isGeneratorExpression });
-    else runners.push({ node, isSkipped: () => false });
-  }
-  for (const statement of [...files].flatMap((file) => [...file.statements])) {
-    if (!ts.isVariableStatement(statement) && !ts.isDeclarationStatement(statement)) {
-      runners.push({ node: statement, isSkipped: isUncalledFunction });
-      continue;
-    }
-    const values = ts.isVariableStatement(statement)
-      ? statement.declarationList.declarations.flatMap((node) => node.initializer ?? [])
-      : ts.isExportAssignment(statement)
-        ? [statement.expression]
+    const type = checker.getTypeOfSymbol(symbol);
+    if ((symbol.flags & ts.SymbolFlags.ValueModule) !== 0) {
+      return checker
+        .getPropertiesOfType(type)
+        .some((property) => getSignatures(checker.getTypeOfSymbol(property)).length > 0)
+        ? [{ name: `function of ${value.name}`, declarations, kind: "function" }]
         : [];
-    for (const node of values) {
-      if (ts.isIdentifier(node)) continue;
-      if (buildsEffect(checker.getTypeAtLocation(node))) {
-        callers.push({ node, isSkipped: ts.isFunctionLike });
-      } else {
-        runners.push({ node, isSkipped: isUncalledFunction });
-      }
     }
+    const kind = kinds.getKind(type, declarations[0]);
+    return kind === undefined ? [] : [{ name: value.name, declarations, kind }];
+  });
+  const returnsEffect = (definition: CalledFunction) =>
+    definition.returned !== undefined && kinds.isEffect(definition.returned);
+  const builders = known.called.filter(
+    (definition) =>
+      definition.returned !== undefined &&
+      (kinds.isEffect(definition.returned) || kinds.isLayer(definition.returned)),
+  );
+  if (skipped.length === 0 && builders.length === 0) {
+    return { notes: [], functions: 0, effects: 0, layers: 0 };
   }
-  const run = getReachedDeclarations(checker, known.getSymbol, files, runners);
-  const reached = getReachedDeclarations(checker, known.getSymbol, files, [...runners, ...callers]);
-  const isListed = (value: SkippedValue) =>
-    !value.declarations.some((node) => (value.kind === "effect" ? run : reached).has(node));
 
-  const effects: string[] = [];
-  const effectFunctions: string[] = [];
+  const isReached = known.createReachTest();
+  const listed = skipped.filter((value) => !isReached(value.kind, value.declarations));
+  const getNames = (kind: SkippedKind) =>
+    listed.filter((value) => value.kind === kind).map((value) => value.name);
+  const effects = getNames("effect");
+  const layers = getNames("layer");
+  const effectFunctions = getNames("effect function");
+  const packages = getNames("package");
+  const untyped = getNames("any");
   const others = new Map<string, string[]>();
-  for (const value of skipped.filter(isListed)) {
-    if (value.kind === "effect") effects.push(value.name);
-    else if (value.kind === "effect function") effectFunctions.push(value.name);
-    else {
-      const reason = getSkippedReason(value.declarations[0], known.states);
-      others.set(reason, [...(others.get(reason) ?? []), value.name]);
-    }
+  for (const value of listed.filter((entry) => entry.kind === "function")) {
+    const reason = getSkippedReason(value.declarations[0], known.states);
+    others.set(reason, [...(others.get(reason) ?? []), value.name]);
   }
-  const returning = builders
-    .filter((definition) => !run.has(definition.declaration))
+  const returning = builders.filter((definition) => !isReached("effect", [definition.declaration]));
+  const returningEffects = returning.filter(returnsEffect).map((definition) => definition.name);
+  const returningLayers = returning
+    .filter((definition) => !returnsEffect(definition))
     .map((definition) => definition.name);
-  const list = (
-    names: readonly string[],
-    printOne: (name: string) => string,
-    printAll: (names: string) => string,
-  ) => (names.length > MAX_LISTED ? [printAll(names.join(", "))] : names.map(printOne));
   return {
     notes: [
-      ...list(
+      ...listNames(
         effects,
         (name) => `tla-ts runs no ${name}: it is an Effect`,
         (names) =>
           `tla-ts runs none of these ${effects.length} exports, which are Effects: ${names}`,
       ),
-      ...list(
+      ...listNames(
+        layers,
+        (name) => `tla-ts builds no ${name}: it is a Layer`,
+        (names) =>
+          `tla-ts builds none of these ${layers.length} exports, which are Layers: ${names}`,
+      ),
+      ...listNames(
         effectFunctions,
         (name) => `${SKIPPED_EXPORT}${name}: it returns an Effect, which tla-ts doesn't run`,
         (names) =>
           `tla-ts calls none of these ${effectFunctions.length} exports, which return Effects that it doesn't run: ${names}`,
       ),
       ...[...others].flatMap(([reason, names]) =>
-        list(
+        listNames(
           names,
           (name) => `${SKIPPED_EXPORT}${name}: ${reason}`,
           (all) =>
             `tla-ts calls none of these ${names.length} exports: ${all}. For each, ${reason}`,
         ),
       ),
-      ...list(
-        returning,
+      ...getPackageLines(packages),
+      ...listNames(
+        untyped,
+        (name) => `tla-ts can't tell whether ${name} is a function: its type is any`,
+        (names) =>
+          `tla-ts can't tell which of these ${untyped.length} exports are functions, as their type is any: ${names}`,
+      ),
+      ...listNames(
+        returningEffects,
         (name) => `tla-ts calls ${name}, but doesn't run the Effect it returns`,
         (names) =>
-          `tla-ts calls these ${returning.length} exports, but doesn't run the Effects they return: ${names}`,
+          `tla-ts calls these ${returningEffects.length} exports, but doesn't run the Effects they return: ${names}`,
+      ),
+      ...listNames(
+        returningLayers,
+        (name) => `tla-ts calls ${name}, but doesn't build the Layer it returns`,
+        (names) =>
+          `tla-ts calls these ${returningLayers.length} exports, but doesn't build the Layers they return: ${names}`,
       ),
     ],
-    functions: skipped.filter((value) => value.kind !== "effect" && isListed(value)).length,
+    functions: listed.filter(
+      (value) => value.kind === "function" || value.kind === "effect function",
+    ).length,
     effects: effects.length,
+    layers: layers.length,
   };
 };

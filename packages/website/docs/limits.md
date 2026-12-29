@@ -147,6 +147,17 @@ tla-ts calls cancel, but doesn't run the Effect it returns
 
 A function that runs the Effect, such as `() => Effect.runSync(reserve)`, lets TLA-ts find a violation in it. When there is none, such a check may run out of memory, because Effect numbers each run. No line names an export that another one of your exports uses this way.
 
+The members of an exported object get the same lines. TLA-ts also names a Layer, a package's function that you export again, and an export of type `any`:
+
+```text
+tla-ts runs no reserve of desk: it is an Effect
+tla-ts builds no live: it is a Layer
+tla-ts calls no debounce: its code is in a package
+tla-ts can't tell whether handler is a function: its type is any
+```
+
+When you export an object that a package makes, such as `new Queue(…)`, TLA-ts calls none of its methods. A line says so only if your code gives the object a function, as in `new Queue({ run: save })`, or as in `queue.on("done", save)` at the top level of a module. An object without such a function gets no line.
+
 TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never changes an object after the call that took it. It passes one object as two arguments, but not as three, and not as `this` and an argument.
 
 On a React component, TLA-ts fires clicks, submits and changes of a field. It moves the focus only in a program that names it, such as with `onFocus`, `autoFocus`, `tabIndex`, `.focus()` or `document.activeElement`. There it also presses Tab and Shift+Tab, and no other key. A line names each other handler that the component renders, such as `onKeyDown`, and each event listener it adds that no event calls, such as `window.addEventListener("keydown", …)`.

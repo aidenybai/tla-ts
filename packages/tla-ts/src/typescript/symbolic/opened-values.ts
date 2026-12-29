@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
 import { simple } from "../proof-values";
-import { isLibraryNode } from "./class-members";
+import { isLibraryNode } from "../context";
 import type { Heap } from "./heap";
 import {
   Choice,

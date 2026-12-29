@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getAnyFunction, getBoundNames, getPassedParameters, skipCasts } from "../context";
 import { type Lookup, readLookups } from "./guards";
-import { BOTH_FORMAT } from "./skipped-members";
+import { BOTH_FORMAT } from "./export-lines";
 
 const MOST_NAMED = 3;
 

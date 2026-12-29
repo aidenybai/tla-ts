@@ -276,6 +276,9 @@ const isPossiblyCallable = (declaration: ts.VariableDeclaration) => {
   );
 };
 
+export const isLibraryNode = (node: ts.Node) =>
+  /(?:^|\/)lib\.[\w.]*d\.ts$/.test(node.getSourceFile().fileName);
+
 export const isAssignmentTarget = (node: ts.Node) =>
   ts.isBinaryExpression(node.parent) &&
   node.parent.left === node &&

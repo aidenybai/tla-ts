@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isAssignment, isUpdate } from "../../contracts/subject";
-import { isTypeReference } from "../context";
+import { isLibraryNode, isTypeReference } from "../context";
 import type { Heap } from "./heap";
 import type { JsObject, JsValue } from "./values";
 
@@ -26,9 +26,6 @@ interface ClassMembersOptions {
   value: JsObject;
   listOpened: (signature: ts.Signature, node: ts.Node) => OpenedParameter[];
 }
-
-export const isLibraryNode = (node: ts.Node) =>
-  /(?:^|\/)lib\.[\w.]*d\.ts$/.test(node.getSourceFile().fileName);
 
 const isHidden = (declaration: ts.Declaration) => {
   const name = ts.getNameOfDeclaration(declaration);

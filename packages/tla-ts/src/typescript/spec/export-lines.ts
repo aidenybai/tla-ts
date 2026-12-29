@@ -2,16 +2,45 @@ export interface ExportCounts {
   called: number;
   functions: number;
   effects: number;
+  layers: number;
   partlyCalled: number;
   calledOnLiterals: number;
   partlyChecked: number;
 }
 
+const MAX_LISTED = 10;
+
+export const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
+
+export const BOTH_FORMAT = new Intl.ListFormat("en");
+
 export const SKIPPED_EXPORT = "tla-ts calls no ";
+
+export const isLongList = (list: readonly unknown[]) => list.length > MAX_LISTED;
+
+export const listNames = (
+  names: readonly string[],
+  printOne: (name: string) => string,
+  printAll: (names: string) => string,
+) => (isLongList(names) ? [printAll(names.join(", "))] : names.map(printOne));
+
+export const getPackageLines = (names: readonly string[]) =>
+  listNames(
+    names,
+    (name) =>
+      `${SKIPPED_EXPORT}method of ${name}: its code is in a package, and the program gives it a function`,
+    (all) =>
+      `tla-ts calls no method of these ${names.length} values: ${all}. Their code is in a package, and the program gives each a function`,
+  );
 
 export const getExportLines = (counts: ExportCounts, name: string) => {
   const taken = counts.called + counts.partlyCalled;
-  const total = counts.functions + counts.effects;
+  const total = counts.functions + counts.effects + counts.layers;
+  const listed = [
+    "functions",
+    ...(counts.effects > 0 ? ["Effects"] : []),
+    ...(counts.layers > 0 ? ["Layers"] : []),
+  ];
   const reasons =
     taken === 0
       ? []
@@ -43,6 +72,6 @@ export const getExportLines = (counts: ExportCounts, name: string) => {
     skipped:
       reasons.length === 0
         ? undefined
-        : `tla-ts checks ${counts.called} of the ${total} functions${counts.effects > 0 ? " and Effects" : ""} that ${name} exports: the lines above say ${reasons.join(", and ")}`,
+        : `tla-ts checks ${counts.called} of the ${total} ${BOTH_FORMAT.format(listed)} that ${name} exports: the lines above say ${reasons.join(", and ")}`,
   };
 };

@@ -59,8 +59,10 @@ import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS }
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
 import { findSharedArguments, type SharedArgument } from "./shared-arguments";
+import { createKindReader, resolveAlias } from "./export-kinds";
+import { createReachTest } from "./reached-exports";
 import { getSkippedExports } from "./skipped-exports";
-import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
+import { getSkippedMemberNotes } from "./skipped-members";
 import { getUnfiredEvents } from "./unfired-handlers";
 import {
   type CalledMember,
@@ -147,7 +149,7 @@ const {
 } = ts;
 
 import { collectTypeChecks } from "./type-checks";
-import { getExportLines, SKIPPED_EXPORT, type ExportCounts } from "./export-lines";
+import { EITHER_FORMAT, getExportLines, SKIPPED_EXPORT, type ExportCounts } from "./export-lines";
 export { getExportLines, SKIPPED_EXPORT, type ExportCounts };
 
 export interface StateVariable {
@@ -173,6 +175,7 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
           called: 0,
           functions: 0,
           effects: 0,
+          layers: 0,
           partlyCalled: 0,
           calledOnLiterals: 0,
           partlyChecked: 0,
@@ -6495,24 +6498,45 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts calls ${getShownName(factory.definition)}, but not ${factory.uncalled.join(" or ")}`,
     );
   }
-  const exportedSymbols = mapExports(sourceFile, [], [sourceFile], (binding, path) => {
+  const programExports = mapExports(sourceFile, [], [sourceFile], (binding, path) => {
     const module = checker.getSymbolAtLocation(binding.file);
     const symbol = module && checker.tryGetMemberInModuleExports(binding.name, module);
     return symbol === undefined ? [] : [{ name: path, symbol }];
   });
+  const entryModule = checker.getSymbolAtLocation(sourceFile);
+  const packageExports = (
+    entryModule === undefined ? [] : checker.getExportsOfModule(entryModule)
+  ).flatMap((symbol) =>
+    resolveAlias(checker, symbol).valueDeclaration?.getSourceFile().isDeclarationFile === true
+      ? [{ name: symbol.name, symbol }]
+      : [],
+  );
+  const exportedSymbols = [...programExports, ...packageExports];
+  const kinds = createKindReader(checker, getSymbol);
+  const calledFunctions = callable.map((definition) => ({
+    name: getShownName(definition),
+    declaration: definition.declaration,
+    returned: getReturnType(definition),
+  }));
+  const getReachTest = (memberNames: readonly string[]) =>
+    createReachTest(
+      checker,
+      getSymbol,
+      kinds,
+      programExports.map((value) => resolveAlias(checker, value.symbol)),
+      calledFunctions,
+      memberNames,
+    );
   const skippedExports = getSkippedExports(checker, exportedSymbols, {
-    getSymbol,
+    kinds,
     coveredDeclarations: new Set(
       [...exported, ...unplainExported].map((definition) =>
         isIdentifier(definition.identifier) ? definition.identifier.parent : definition.identifier,
       ),
     ),
     states: new Set(declarations.filter(isLet).map((declared) => declared.declaration)),
-    called: callable.map((definition) => ({
-      name: getShownName(definition),
-      declaration: definition.declaration,
-      returned: getReturnType(definition),
-    })),
+    called: calledFunctions,
+    createReachTest: () => getReachTest([]),
   });
   notes.push(
     ...skippedExports.notes,
@@ -6522,6 +6546,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         [...boundExported, ...reexported, ...unplainExported].map((definition) => definition.node),
       ),
       members: memberNodes,
+      kinds,
+      getSymbol,
+      createReachTest: getReachTest,
     }),
     ...called.flatMap((definition) => {
       if (!components.has(definition)) return [];
@@ -6615,6 +6642,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           called: called.filter((definition) => !partlyCalled.has(definition)).length,
           functions: exported.length + unplainExported.length + skippedExports.functions,
           effects: skippedExports.effects,
+          layers: skippedExports.layers,
           partlyCalled: called.filter((definition) => partlyCalled.has(definition)).length,
           calledOnLiterals: called.filter((definition) => callSites.has(definition.name)).length,
           partlyChecked: callable.length - called.length,
