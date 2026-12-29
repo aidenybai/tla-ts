@@ -3251,20 +3251,27 @@ const planModel = (
             args: names.map((bound) => ({ kind: "Identifier", name: bound, location })),
             location,
           };
-    return bounds.length === 0
-      ? applied
-      : {
-          kind: "Exists",
-          bounds: bounds.map((bound) => {
-            const domain = getArgumentDomain(bound.set, isSkippable);
-            const reached = isUnreached ? `Reached${domain}` : domain;
-            const definition = `${reached} == IF IsNeverChanged THEN {} ELSE ${domain}`;
-            if (isUnreached && !laterSteps.includes(definition)) laterSteps.push(definition);
-            return { ...bound, set: { kind: "Identifier", name: reached, location } };
-          }),
-          body: applied,
-          location,
-        };
+    if (bounds.length === 0) return applied;
+    const constantBounds = bounds.map((bound) => ({
+      ...bound,
+      set: {
+        kind: "Identifier" as const,
+        name: getArgumentDomain(bound.set, isSkippable),
+        location,
+      },
+    }));
+    if (!isUnreached) return { kind: "Exists", bounds: constantBounds, body: applied, location };
+    const domain = constantBounds[0].set.name;
+    const reached = `Reached${domain}`;
+    const definition = `${reached} == IF IsNeverChanged THEN {} ELSE ${domain}`;
+    if (!laterSteps.includes(definition)) laterSteps.push(definition);
+    const rest = constantBounds.slice(1);
+    return {
+      kind: "Exists",
+      bounds: [{ ...constantBounds[0], set: { ...constantBounds[0].set, name: reached } }],
+      body: rest.length === 0 ? applied : { kind: "Exists", bounds: rest, body: applied, location },
+      location,
+    };
   };
   const checkFairness: Expression[] = [];
   const addCheckStep = (name: string, step: Expression) => {
@@ -3277,17 +3284,11 @@ const planModel = (
         : undefined;
     if (kind === undefined) return;
     const location = module.location;
-    const getFair = (action: Expression): Expression => ({
-      kind,
-      subscript: { kind: "Identifier", name: "vars", location },
-      action,
-      location,
-    });
-    checkFairness.push(
-      step.kind === "Exists"
-        ? { ...step, kind: "Forall", body: getFair(step.body) }
-        : getFair(step),
-    );
+    const getFair = (action: Expression): Expression =>
+      action.kind === "Exists"
+        ? { ...action, kind: "Forall", body: getFair(action.body) }
+        : { kind, subscript: { kind: "Identifier", name: "vars", location }, action, location };
+    checkFairness.push(getFair(step));
   };
   const checkStepNames = new Set(
     config.invariants.filter((name) => {
