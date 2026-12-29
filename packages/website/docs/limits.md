@@ -42,7 +42,7 @@ TLA-ts also calls a function with the values of a `Set`, a `Map` or an array tha
 
 Where a function takes an object with methods, TLA-ts builds the object with the program's own exports. It can't use an export whose arguments it can't list, such as one that takes `any`. One line per file then counts the functions and names up to three of those exports:
 
-```txt
+```text
 tla-ts may miss what 2 functions do with other objects, such as one from fromAny(value) or parse(input): it can't list their arguments
 ```
 
