@@ -1115,15 +1115,17 @@ const IDENTITY_REFUSAL = "a comparison by identity of an object that the state h
 
 const UNPROVED = new RegExp(`^(?:not proved|${IDENTITY_REFUSAL})$`);
 
-const getVerdict = async (source: string, timeLimitMs = 5000) => {
+const getVerdict = async (source: string, timeLimitMs?: number) => {
   try {
     const proof = await getProgramProof({ source, fileName: "spec.ts" });
     const result = await prove({
       source: proof.source,
       cache: false,
-      backends: [{ name: "z3", timeLimitMs }],
+      ...(timeLimitMs === undefined ? {} : { backends: [{ name: "z3", timeLimitMs }] }),
     });
-    return result.obligations.every((obligation) => obligation.status === "proved")
+    return result.obligations.every((obligation) =>
+      ["proved", "trivial"].includes(obligation.status),
+    )
       ? "proved"
       : "not proved";
   } catch (error) {

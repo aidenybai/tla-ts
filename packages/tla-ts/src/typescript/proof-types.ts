@@ -2,6 +2,10 @@ import ts from "@typescript/typescript6";
 import { isPrimitiveType } from "./proof-domains";
 import { HELPER_PREFIX } from "./symbolic/read-state";
 
+const isDeclaredName = (node: ts.Expression) =>
+  (ts.isParameter(node.parent) || ts.isVariableDeclaration(node.parent)) &&
+  node.parent.name === node;
+
 /** Finds a value whose TypeScript type may not describe it, so that an object may look like a number. */
 export const findMistypedValue = (
   checker: ts.TypeChecker,
@@ -9,8 +13,12 @@ export const findMistypedValue = (
 ): ts.Node | undefined => {
   const isMistyped = (node: ts.Expression) => {
     const type = checker.getNonNullableType(checker.getTypeAtLocation(node));
-    if ((type.flags & ts.TypeFlags.Any) !== 0) return true;
     const expected = checker.getContextualType(node);
+    if ((type.flags & ts.TypeFlags.Any) !== 0) {
+      return expected === undefined
+        ? !isDeclaredName(node)
+        : (expected.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) === 0;
+    }
     return (
       expected !== undefined &&
       (expected.flags & ts.TypeFlags.TypeParameter) === 0 &&
