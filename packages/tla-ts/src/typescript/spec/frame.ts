@@ -32,7 +32,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
-import { findClosedFunctions, isFixedCall } from "./fixed-calls";
+import { canImportAgain, findClosedFunctions, isFixedCall } from "./fixed-calls";
 import { hasIdentifier, type Lookup, readStepGuards, type StepGuard } from "./guards";
 import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
@@ -6602,20 +6602,24 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     instances.length === 0 &&
     components.size === 0 &&
     hooks.size === 0 &&
-    steps.length > 0 &&
-    program.sourceFiles.length === 1
-      ? findClosedFunctions(sourceFile, checker, getSymbol)
+    steps.length > 0
+      ? findClosedFunctions(
+          sourceFile,
+          steps.map((definition) => definition.declaration),
+          checker,
+          getSymbol,
+        )
       : undefined;
   const isUnreached =
     closed !== undefined &&
-    steps.every((definition) => closed.has(definition.declaration)) &&
     called.every(
       (definition) =>
         !callSites.has(definition.name) &&
         (closed.has(definition.declaration) ||
           repeated.has(definition.name) ||
           fixed.has(definition.name)),
-    );
+    ) &&
+    !canImportAgain(sourceFile, program.sourceFiles, checker);
   return {
     kind: "framed" as const,
     isScript: called.length === 0,

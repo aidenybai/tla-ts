@@ -277,7 +277,36 @@ const list = [memo];
 const LISTED_CHECK = `export const check = (size: 0 | 1) => ([...list][0].size === 2 ? ${FAULT} : size);
 `;
 
+const GROW_FIELD = `const state = { count: 0 };
+export const grow = () => {
+  if (state.count < 2) state.count += 1;
+};
+`;
+
 const REACHED_PROGRAMS = [
+  [
+    "an array that holds the object",
+    `${GROW_FIELD}const held = [state];
+export const check = (size: 0 | 1) => (held[0].count === 2 ? ${FAULT} : size);
+`,
+  ],
+  [
+    "a copy of the object",
+    `${GROW_FIELD}const held = [() => ({ ...state })];
+export const check = (size: 0 | 1) => (held[0]().count === 2 ? ${FAULT} : size);
+`,
+  ],
+  [
+    "a setter of the object",
+    `${LISTED}const state = {
+  get count() { return 0; },
+  set count(_count: number) { for (const item of list) item.size = 2; },
+};
+export const grow = () => {
+  state.count = 1;
+};
+${LISTED_CHECK}`,
+  ],
   [
     "a getter",
     `${GROW}const box = { get now() { return count; } };
@@ -365,6 +394,13 @@ describe("calls a check in the start state alone where no step can reach what it
   it.each([
     ["one variable", GROW, ["check"]],
     ["a function declaration", GROW.replace("const grow = () =>", "function grow()"), ["check"]],
+    ["the field of an object", GROW_FIELD, ["check"]],
+    ["a cast field", GROW_FIELD.replace("state.count +=", "(state as any).count +="), ["check"]],
+    ["a field that the object doesn't start with", GROW_FIELD.replace("count: 0", "size: 0"), []],
+    ["an object with a prototype", GROW_FIELD.replace("{ count", "{ __proto__: null, count"), []],
+    ["an exported object", GROW_FIELD.replace("const state", "export const state"), []],
+    ["an optional field", GROW_FIELD.replace("(state.count", "(state?.count"), []],
+    ["a type of the object", `${GROW_FIELD}type State = typeof state;\n`, []],
     ["a variable in an invariant", `${GROW}export const isSmall = () => count < 3;\n`, ["check"]],
     ["an exported variable", GROW.replace("let", "export let"), []],
     ["a variable in another function", `${GROW}const read = () => count;\n`, []],
@@ -382,6 +418,52 @@ describe("calls a check in the start state alone where no step can reach what it
     expect(getUnreached(`${steps}${check}`)).toEqual(unreached);
   });
 
+  it.each([
+    [
+      "imports the model again",
+      `import * as model from "./model.ts";
+export const list = [{ get size() { return model.read(1); } }];
+`,
+      `${GROW}export const read = (size: 0 | 1) => count * size;
+`,
+    ],
+    [
+      "imports the model through a third file",
+      `import * as model from "./third.ts";
+export const list = [{ get size() { return model.read(1); } }];
+`,
+      `${GROW}export const read = (size: 0 | 1) => count * size;
+`,
+    ],
+    [
+      "holds an object that the step writes",
+      "export const list = [{ size: 0 }];\n",
+      `let count = 0;
+export const grow = () => {
+  if (count < 2) count += 1;
+  for (const item of list) item.size = count;
+};
+`,
+    ],
+    [
+      "starts a timer",
+      "export const list = [{ size: 0 }];\nsetTimeout(() => {\n  for (const item of list) item.size = 2;\n}, 1000);\n",
+      GROW,
+    ],
+  ])("reports a later throw where another file %s", (_name, other, steps) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{ "type": "module" }');
+    writeFileSync(join(directory, "third.ts"), 'export * from "./model.ts";\n');
+    writeFileSync(join(directory, "other.ts"), other);
+    writeFileSync(
+      join(directory, "model.ts"),
+      `import { list } from "./other.ts";\n${steps}${LISTED_CHECK}`,
+    );
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+    expect(result.status).toBe(14);
+  });
+
   it.each(REACHED_PROGRAMS)("reports a later throw that comes through %s", (_name, program) => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "model.ts"), program);
@@ -396,8 +478,11 @@ describe("calls a check in the start state alone where no step can reach what it
       "function declarations",
       "let count = 0;\nexport function grow() {\n  if (count < 2) count += 1;\n}\n",
     ],
+    ["the field of an object", GROW_FIELD],
+    ["a file that imports a constant", `import { LIMIT } from "./limit.ts";\nvoid LIMIT;\n${GROW}`],
   ])("doesn't repeat a check beside steps in %s", (_name, steps) => {
     const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "limit.ts"), "export const LIMIT = 2;\n");
     writeFileSync(
       join(directory, "model.ts"),
       `${steps}export const check = (first: 0 | 1, second: 0 | 1) => [first, second].toSorted().join();\n`,

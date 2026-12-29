@@ -62,11 +62,14 @@ const getArgumentValue = (type: ts.Type | undefined): FixedValue | undefined => 
 
 type SymbolReader = (node: ts.Node) => ts.Symbol | undefined;
 
-const createFixedReader = (
-  checker: ts.TypeChecker,
-  getSymbol: SymbolReader,
-  variables: ReadonlySet<ts.Symbol>,
-) => {
+interface OwnState {
+  readonly variables: ReadonlySet<ts.Symbol>;
+  readonly fields: ReadonlyMap<ts.Symbol, ReadonlySet<string>>;
+}
+
+const NO_STATE: OwnState = { variables: new Set(), fields: new Map() };
+
+const createFixedReader = (checker: ts.TypeChecker, getSymbol: SymbolReader, state: OwnState) => {
   const open = new Set<ts.Node>();
   const proved: FixedFunction[] = [];
   const getConstant = (node: ts.Identifier) => {
@@ -121,9 +124,20 @@ const createFixedReader = (
       if (value !== undefined) locals.set(symbol, value);
       return true;
     };
+    const isOwnField = (target: ts.Expression): boolean => {
+      if (!ts.isPropertyAccessExpression(target) || target.questionDotToken !== undefined) {
+        return false;
+      }
+      const owner = skipCasts(target.expression);
+      const symbol = ts.isIdentifier(owner) ? getSymbol(owner) : undefined;
+      return symbol !== undefined && state.fields.get(symbol)?.has(target.name.text) === true;
+    };
     const isPrimitiveLocal = (target: ts.Expression): boolean => {
+      if (isOwnField(target)) return true;
       const symbol = ts.isIdentifier(target) ? getSymbol(target) : undefined;
-      return symbol !== undefined && (locals.get(symbol) === "primitive" || variables.has(symbol));
+      return (
+        symbol !== undefined && (locals.get(symbol) === "primitive" || state.variables.has(symbol))
+      );
     };
     const isPrimitive = (expression: ts.Expression) => getValue(expression) === "primitive";
     const isPrimitiveExpression = (expression: ts.Expression): boolean => {
@@ -174,7 +188,7 @@ const createFixedReader = (
         const symbol = getSymbol(expression);
         const local = symbol === undefined ? undefined : locals.get(symbol);
         if (local !== undefined) return local;
-        if (symbol !== undefined && variables.has(symbol)) return "primitive";
+        if (symbol !== undefined && state.variables.has(symbol)) return "primitive";
         const constant = getConstant(expression);
         return (constant !== undefined && isLiteral(constant)) ||
           (expression.text === "undefined" && symbol?.declarations === undefined)
@@ -182,6 +196,7 @@ const createFixedReader = (
           : undefined;
       }
       if (ts.isPropertyAccessExpression(expression)) {
+        if (isOwnField(expression)) return "primitive";
         const record =
           expression.questionDotToken === undefined ? getValue(expression.expression) : undefined;
         return record === undefined || record === "primitive"
@@ -235,7 +250,7 @@ export const isFixedCall = (
   createFixedReader(
     checker,
     getSymbol,
-    new Set(),
+    NO_STATE,
   )(getConstInitializer(declaration), types.map(getArgumentValue));
 
 const REFLECTIVE_NAMES = new Set([
@@ -256,9 +271,6 @@ const REFLECTIVE_NAMES = new Set([
 const isReflective = (node: ts.Node): boolean =>
   node.kind === ts.SyntaxKind.ThisKeyword ||
   ts.isImportEqualsDeclaration(node) ||
-  ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-    node.moduleSpecifier !== undefined &&
-    !(ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.startsWith("node:"))) ||
   node.kind === ts.SyntaxKind.ImportKeyword ||
   ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && REFLECTIVE_NAMES.has(node.text)) ||
   ts.forEachChild(node, isReflective) === true;
@@ -275,84 +287,136 @@ const isPlainStart = (initializer: ts.Expression | undefined): boolean =>
     initializer.operator === ts.SyntaxKind.MinusToken &&
     isLiteral(initializer.operand));
 
+const getOwnFields = (initializer: ts.Expression | undefined) => {
+  const literal = initializer === undefined ? undefined : skipCasts(initializer);
+  if (literal === undefined || !ts.isObjectLiteralExpression(literal)) return undefined;
+  const fields = new Set<string>();
+  for (const property of literal.properties) {
+    if (
+      !ts.isPropertyAssignment(property) ||
+      !ts.isIdentifier(property.name) ||
+      property.name.text === "__proto__" ||
+      !isPlainStart(property.initializer)
+    ) {
+      return undefined;
+    }
+    fields.add(property.name.text);
+  }
+  return fields;
+};
+
+const getOwnState = (sourceFile: ts.SourceFile, getSymbol: SymbolReader) => {
+  const variables = new Set<ts.Symbol>();
+  const fields = new Map<ts.Symbol, ReadonlySet<string>>();
+  const names = new Set<string>();
+  const holders = new Set<ts.Node>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement) || isExported(statement)) continue;
+    const kind = statement.declarationList.flags & ts.NodeFlags.BlockScoped;
+    for (const declared of statement.declarationList.declarations) {
+      const symbol = getSymbol(declared.name);
+      if (!ts.isIdentifier(declared.name) || symbol === undefined) continue;
+      const isVariable = kind === ts.NodeFlags.Let && isPlainStart(declared.initializer);
+      const ownFields =
+        kind === ts.NodeFlags.Const ? getOwnFields(declared.initializer) : undefined;
+      if (isVariable) variables.add(symbol);
+      if (ownFields !== undefined) fields.set(symbol, ownFields);
+      if (!isVariable && ownFields === undefined) continue;
+      names.add(declared.name.text);
+      holders.add(declared);
+    }
+  }
+  return { variables, fields, names, holders };
+};
+
+const getModuleSpecifiers = (file: ts.SourceFile) =>
+  file.statements.flatMap((statement) =>
+    (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+    (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
+      ? (statement.moduleSpecifier ?? [])
+      : [],
+  );
+
+const REENTRY =
+  /\bimport\s*(?:\(|\/[/*])|\bimport\s+\w+\s*=|\brequire\b|\bcreateRequire\b|\bgetBuiltinModule\b|\bregisterHooks\b|\bmodule\b|\beval\b|\bFunction\b|\bconstructor["'`\]]|\.\s*constructor\b/;
+
+export const canImportAgain = (
+  sourceFile: ts.SourceFile,
+  files: readonly ts.SourceFile[],
+  checker: ts.TypeChecker,
+): boolean =>
+  files.some(
+    (file) =>
+      (file !== sourceFile && REENTRY.test(file.text)) ||
+      getModuleSpecifiers(file).some((specifier) => {
+        if (ts.isStringLiteral(specifier) && specifier.text.startsWith("node:")) {
+          return specifier.text === "node:module";
+        }
+        const imported = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
+        return (
+          imported === undefined ||
+          !ts.isSourceFile(imported) ||
+          imported === sourceFile ||
+          !files.includes(imported)
+        );
+      }),
+  );
+
 export const findClosedFunctions = (
   sourceFile: ts.SourceFile,
+  steps: readonly ts.Node[],
   checker: ts.TypeChecker,
   getSymbol: SymbolReader,
 ): ReadonlySet<ts.Node> | undefined => {
-  if (isReflective(sourceFile)) return undefined;
-  const variables = new Set<ts.Symbol>();
-  const variableNames = new Set<string>();
-  for (const statement of sourceFile.statements) {
-    if (
-      !ts.isVariableStatement(statement) ||
-      isExported(statement) ||
-      (statement.declarationList.flags & ts.NodeFlags.BlockScoped) !== ts.NodeFlags.Let
-    ) {
-      continue;
-    }
-    for (const declared of statement.declarationList.declarations) {
-      const symbol = getSymbol(declared.name);
-      if (
-        !ts.isIdentifier(declared.name) ||
-        symbol === undefined ||
-        !isPlainStart(declared.initializer)
-      ) {
-        return undefined;
-      }
-      variables.add(symbol);
-      variableNames.add(declared.name.text);
-    }
-  }
-  const isFixedFunction = createFixedReader(checker, getSymbol, variables);
-  const closed = new Set<ts.Node>();
-  const closedNames = new Set<string>();
-  const names = new Map<string, number>();
-  const countNames = (node: ts.Node) => {
-    if (ts.isIdentifier(node)) names.set(node.text, (names.get(node.text) ?? 0) + 1);
-    ts.forEachChild(node, countNames);
+  const own = getOwnState(sourceFile, getSymbol);
+  const isFixedFunction = createFixedReader(checker, getSymbol, own);
+  const isClosed = (declaration: ts.Node): boolean => {
+    const node = ts.isFunctionDeclaration(declaration)
+      ? declaration
+      : getConstInitializer(declaration);
+    return (
+      node !== undefined &&
+      ts.isFunctionLike(node) &&
+      isFixedFunction(
+        node,
+        node.parameters.map((parameter) =>
+          isPrimitiveType(checker.getTypeAtLocation(parameter)) ? "primitive" : undefined,
+        ),
+      )
+    );
   };
-  const hasVariable = (node: ts.Node): boolean =>
-    (ts.isIdentifier(node) && variableNames.has(node.text)) ||
-    ts.forEachChild(node, hasVariable) === true;
-  countNames(sourceFile);
+  if (!steps.every(isClosed) || isReflective(sourceFile)) return undefined;
+  const hasState = (node: ts.Node): boolean =>
+    !own.holders.has(node) &&
+    ((ts.isIdentifier(node) && own.names.has(node.text)) ||
+      ts.forEachChild(node, hasState) === true);
+  const closed = new Set<ts.Node>(steps);
   for (const statement of sourceFile.statements) {
-    if (ts.isVariableStatement(statement) && !isExported(statement)) {
-      const declared = statement.declarationList.declarations;
-      const isLet = (statement.declarationList.flags & ts.NodeFlags.Let) !== 0;
-      if (!isLet && declared.some(hasVariable)) return undefined;
-      continue;
-    }
-    if (!hasVariable(statement)) continue;
+    if (!hasState(statement)) continue;
     const declaration =
       ts.isVariableStatement(statement) && statement.declarationList.declarations.length === 1
         ? statement.declarationList.declarations[0]
         : statement;
-    const node = ts.isFunctionDeclaration(declaration)
-      ? declaration
-      : getConstInitializer(declaration);
+    if (!isExported(statement) || !isClosed(declaration)) return undefined;
+    closed.add(declaration);
+  }
+  const closedNames = new Set<string>();
+  for (const declaration of closed) {
     const name =
       ts.isFunctionDeclaration(declaration) || ts.isVariableDeclaration(declaration)
         ? declaration.name
         : undefined;
-    if (
-      !isExported(statement) ||
-      name === undefined ||
-      !ts.isIdentifier(name) ||
-      node === undefined ||
-      !isFixedFunction(
-        node,
-        ts.isFunctionLike(node)
-          ? node.parameters.map((parameter) =>
-              isPrimitiveType(checker.getTypeAtLocation(parameter)) ? "primitive" : undefined,
-            )
-          : [],
-      )
-    ) {
+    if (name === undefined || !ts.isIdentifier(name) || declaration.getSourceFile() !== sourceFile)
       return undefined;
-    }
-    closed.add(declaration);
     closedNames.add(name.text);
   }
-  return [...closedNames].every((name) => names.get(name) === 1) ? closed : undefined;
+  const seen = new Set<string>();
+  const isNamedOnce = (node: ts.Node): boolean => {
+    if (ts.isIdentifier(node) && closedNames.has(node.text)) {
+      if (seen.has(node.text)) return false;
+      seen.add(node.text);
+    }
+    return ts.forEachChild(node, (child) => !isNamedOnce(child)) !== true;
+  };
+  return isNamedOnce(sourceFile) ? closed : undefined;
 };
