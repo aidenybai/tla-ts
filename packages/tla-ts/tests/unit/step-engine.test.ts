@@ -5934,6 +5934,29 @@ export const add = (by: 1 | 2) => total.bump(by);
     expect(off.output).toContain("3. Line 900, column 3 to line 903, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
+
+  it("prints the nested expressions of an argument's constructor that throws as JS.tla does", () => {
+    const [native, off] = runScript(
+      `let total = 0;
+class Box {
+  readonly value: number;
+  constructor(value: number) {
+    if (total === 1 && value === 2) throw new RangeError("full");
+    this.value = value;
+  }
+}
+export const box = (value: 1 | 2): Box => new Box(value);
+export const put = (item: Box) => {
+  total = Math.min(total + item.value, 3);
+};
+`,
+      ["on", "off"],
+      "spec.ts",
+    );
+    expect(off.status).toBe(75);
+    expect(off.output).toContain("40. Line 774, column 33 to line 774, column 122 in ProgramCode");
+    expect(native).toEqual(off);
+  });
 });
 
 describe("writes to an object whose record a set of arguments built", () => {
