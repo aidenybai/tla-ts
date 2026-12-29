@@ -101,19 +101,6 @@ const renderFocus = (run) => {
   if (focused !== null && !isFocusable(focused)) moveFocus(null, run);
 };
 
-const getLabelled = (element) => {
-  const label = getPath(element).find((node) => node.tagName === "LABEL");
-  if (label === undefined || getActivated(element, label) !== null) return null;
-  const isLabelable = (node) =>
-    ["BUTTON", "INPUT", "METER", "OUTPUT", "PROGRESS", "SELECT", "TEXTAREA"].includes(node.tagName);
-  const id = label.getAttribute("for");
-  const control =
-    id === null
-      ? getElements(label).find((node) => isLabelable(node) && node.type !== "hidden")
-      : getElements(document).find((node) => node.getAttribute("id") === id);
-  return control !== undefined && isLabelable(control) && isFocusable(control) ? control : null;
-};
-
 const isPressable = (element) => document.contains(element) && !isDisabled(element);
 
 const press = (element, run) => {
@@ -138,8 +125,9 @@ const FOCUS_FIRE = `export const fire = (kind, label, value, run) => {
   if (kind === "focus") return renderFocus(run);
   if (kind === "click") press(element, run);
   if ((kind !== "submit" || pressSubmitter(element, run)) && isPressable(element)) {
-    const labelled = run(() => act(kind, element, value, run)) ?? null;
-    if (labelled !== null) moveFocus(labelled, run);
+    const control = getControl(run(() => act(kind, element, value, run)) ?? null);
+    if (control !== null && isFocusable(control)) moveFocus(control, run);
+    if (control !== null && isPressable(control)) run(() => act("click", control));
   }
   renderFocus(run);
 };`;
@@ -277,17 +265,14 @@ const runListeners = `,
   ],
   ["const dispatch = (target, type) =>", "const dispatch = (target, type, fields) =>"],
   [
-    `      this.defaultPrevented = true;
+    `      if (!this.isInPassive) this.defaultPrevented = true;
     },
     ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
   });
   return runListeners(event, false);
 };
-
-export const fire = (kind, label, value, run) => {
-  const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
 `,
-    `      if (this.cancelable) this.defaultPrevented = true;
+    `      if (this.cancelable && !this.isInPassive) this.defaultPrevented = true;
     },
     ...(type === "click" ? CLICK : type === "submit" ? { submitter: getPressedSubmitter(target) } : fields),
   });
@@ -295,15 +280,17 @@ export const fire = (kind, label, value, run) => {
 };
 
 ${FOCUS_MOVES}
-
-const act = (kind, element, value, run) => {
 `,
   ],
   [
-    "    if (!dispatch(element, kind).defaultPrevented && link !== null) followLink(link, isActivated);",
-    `    if (dispatch(element, kind).defaultPrevented) return null;
-    if (link !== null) followLink(link, isActivated);
-    return getLabelled(element);`,
+    `export const fire = (kind, label, value, run) => {
+  const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
+  const control = getControl(run(() => act(kind, element, value, run)) ?? null);
+  if (control !== null) run(() => act("click", control));
+};
+
+`,
+    "",
   ],
   [
     "const getText = ",
@@ -331,9 +318,5 @@ export const getDriverCode = (use: FocusUse | undefined) =>
         [
           "const container = $tlaTsDomContainer();\n  const root = $tlaTsCreateRoot(container);",
           "const root = $tlaTsDomContainer($tlaTsCreateRoot);",
-        ],
-        [
-          "$tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value, $tlaTsFlushSync))",
-          "$tlaTsDomFire(kind, label, value, $tlaTsFlushSync)",
         ],
       ]);

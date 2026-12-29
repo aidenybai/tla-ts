@@ -6,7 +6,7 @@ const MAX_LISTED = 10;
 
 export const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
 
-const BOTH_FORMAT = new Intl.ListFormat("en");
+export const BOTH_FORMAT = new Intl.ListFormat("en");
 
 export interface ExportedValue {
   name: string;

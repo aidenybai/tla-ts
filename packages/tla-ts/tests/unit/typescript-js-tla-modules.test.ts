@@ -6401,6 +6401,20 @@ check(util.toUSVString("a\\ud800b"), "a\\ufffdb");`,
     );
   });
 
+  it("styles text without a stream as Node's styleText does", async () => {
+    await checkCases(
+      `const style = (format, text) => util.styleText(format, text, { validateStream: false });
+check(style("red", "a"), "\\u001b[31ma\\u001b[39m");
+check(style(["bold", "underline"], "a"), "\\u001b[1m\\u001b[4ma\\u001b[24m\\u001b[22m");
+check(style("none", "a"), "a");
+check(style("dim", "x" + style("bold", "y") + "z"), "\\u001b[2mx\\u001b[1my\\u001b[22m\\u001b[2mz\\u001b[22m");
+check(style("red", "\\u001b[39m a \\u001b[39m b"), "\\u001b[31m\\u001b[31m a \\u001b[31m b\\u001b[39m");
+check(style("#f0a", "a"), "\\u001b[38;2;255;0;170ma\\u001b[39m");
+check(style(["#102030", "bold"], "a"), "\\u001b[38;2;16;32;48m\\u001b[1ma\\u001b[22m\\u001b[39m");`,
+      7,
+    );
+  });
+
   it("formats and inherits as jws and jwa do", async () => {
     await checkCases(
       `import { EventEmitter } from "node:events";
@@ -6419,6 +6433,28 @@ check(stream.data, "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9");
 check(seen.join(), "eyJzdWIiOiJhbGljZSJ9");
 check(typeError('"%s" is not a valid algorithm.', "HS1").message, '"HS1" is not a valid algorithm.');`,
       3,
+    );
+  });
+
+  it("makes the loggers that Node's debuglog makes without NODE_DEBUG", async () => {
+    await checkCases(
+      `const attempt = (run) => { try { return String(run()); } catch (error) { return error.name; } };
+check([util.debug === util.debuglog, util.debuglog.name, util.debuglog.length].join(), "true,debuglog,2");
+const logger = util.debuglog("first");
+check([logger.name, logger.length, logger.enabled, Object.keys(logger).join()].join(), "logger,0,false,enabled");
+check(JSON.stringify(Object.getOwnPropertyDescriptor(logger, "enabled")), '{"enumerable":true,"configurable":true}');
+check([logger(), logger("a"), logger("%s", 1), logger("%s", 1, 2, 3)].join(), ",,,");
+let given = [];
+const read = util.debuglog("second", (made) => { given.push(made.enabled); });
+check([read.enabled, read("x"), given.length].join(), "false,,0");
+const called = util.debuglog("third", (made) => { given.push(made.enabled, Object.keys(made).join()); });
+check([called("x", 1, 2, 3), given.join("|"), called("x"), given.length, called.enabled].join(), ",false|enabled,,2,false");
+check(attempt(() => typeof util.debuglog()), "function");
+check(attempt(() => util.debuglog()("x")), "TypeError");
+check(attempt(() => util.debuglog(Symbol("s")).enabled), "TypeError");
+check(attempt(() => util.debuglog(5).enabled), "false");
+check(attempt(() => util.debuglog({ toString: () => "o" })("x")), "undefined");`,
+      11,
     );
   });
 

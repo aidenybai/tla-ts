@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { checkComponents, PASSING, type ComponentStep } from "./react-components";
+import {
+  checkComponents,
+  PASSING,
+  runComponents,
+  SCHEDULER_CLOCK,
+  type ComponentStep,
+} from "./react-components";
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const ENDLESS =
@@ -78,6 +84,179 @@ describe("checks the React components a file exports as React renders them in No
     ]);
     expect(outcome.thrown).toEqual([]);
     expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    { hook: "useLayoutEffect", stop: undefined, verdict: PASSING },
+    { hook: "useEffect", stop: SCHEDULER_CLOCK, verdict: undefined },
+  ])("names the listeners of $hook that no event it fires calls", (listening) => {
+    const outcome = checkComponents(
+      "listeners.tsx",
+      [
+        { kind: "mount", name: "Shortcut" },
+        { kind: "fire", event: "click p 1" },
+        { kind: "view" },
+        { kind: "fire", event: 'change input 2 "a"' },
+        { kind: "view" },
+      ],
+      [
+        ["useLayoutEffect, ", "useEffect, useLayoutEffect, "],
+        ["  useLayoutEffect(() => {\n    window", `  ${listening.hook}(() => {\n    window`],
+      ],
+    );
+    expect(outcome.node).toEqual([
+      "<p><input></input><i>click</i></p>",
+      "<p><input></input><i>input</i></p>",
+    ]);
+    expect(outcome.notes.filter((note) => note.includes("listener"))).toEqual([
+      "tla-ts calls no keydown, resize, pointerdown, change, or message listener that Shortcut adds: it fires only click, submit, input, change of a select",
+      "tla-ts may never call the listener that Shortcut adds for the event type: it fires only click, submit, input, change of a select",
+    ]);
+    expect(outcome.stop).toBe(listening.stop);
+    expect(outcome.verdict).toBe(listening.verdict);
+  });
+
+  it("names the listeners that a move of the focus doesn't call", () => {
+    const outcome = checkComponents(
+      "listeners.tsx",
+      [
+        { kind: "mount", name: "Shortcut" },
+        { kind: "fire", event: "click input 2" },
+        { kind: "view" },
+      ],
+      [
+        ['"pointerdown", throwUnheard', '"mousedown", hear'],
+        [
+          'window.addEventListener("message", throwUnheard)',
+          'field.current?.addEventListener("focus", hear);\n    window.addEventListener("blur", throwUnheard)',
+        ],
+        ["<p ref={box}>", "<p ref={box} onFocus={() => undefined}>"],
+      ],
+    );
+    expect(outcome.node).toEqual(["<p><input></input><i>click</i></p>"]);
+    expect(outcome.notes.filter((note) => note.includes("listener"))).toEqual([
+      "tla-ts calls no keydown, resize, change, or blur listener that Shortcut adds: it fires only click, submit, input, change of a select, mousedown, mouseup, and focus and blur of an element",
+      "tla-ts may never call the listener that Shortcut adds for the event type: it fires only click, submit, input, change of a select, mousedown, mouseup, and focus and blur of an element",
+    ]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const WINDOW_ORDER = "window:capture, document:capture, body:capture, react, body, document";
+
+  it.each([
+    { title: "around those of the document", name: "Order", log: `${WINDOW_ORDER}, window` },
+    { title: "unless the document stops the click", name: "Stopped", log: WINDOW_ORDER },
+    {
+      title: "in the capture phase of a focus, which doesn't bubble",
+      name: "Focused",
+      log: "window:capture, document:capture, body:capture, react",
+    },
+  ])("runs the listeners of the window $title", (listening) => {
+    expect(
+      runComponents("window.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+      ]),
+    ).toEqual([`<button><i>${listening.log}</i></button>`]);
+  });
+
+  it("runs the listeners of the window in Chrome's order in each state", () => {
+    const outcome = checkComponents("window.tsx", []);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    { title: "that runs once", name: "Once", heard: ["once ", ""] },
+    {
+      title: "added twice for one phase only once",
+      name: "Twice",
+      heard: ["phase-1 phase-3 ", "phase-1 phase-3 "],
+    },
+    {
+      title: "that runs once before it can send its event again",
+      name: "Repeated",
+      heard: ["ping ", ""],
+    },
+    {
+      title: "until it is removed for the same phase",
+      name: "Mismatched",
+      heard: ["phase-1 ", "phase-1 "],
+    },
+    {
+      title: "that is passive without letting it prevent the default",
+      name: "Passive",
+      heard: ["false false true ", "false false true "],
+    },
+    { title: "until its signal is aborted", name: "Signal", heard: ["first ", ""] },
+    // Chrome and Node's EventTarget remove by type, function and phase at an abort, unlike the DOM standard.
+    {
+      title: "until a signal it was added with is aborted, even if it was added again since",
+      name: "Readded",
+      heard: ["first ", "first "],
+    },
+    {
+      title: "added again by an abort listener of its signal",
+      name: "Renewed",
+      heard: ["heard first ", "first heard "],
+    },
+    {
+      title: "never once its signal is aborted, even from an abort listener",
+      name: "Aborting",
+      heard: ["abort ", ""],
+    },
+    {
+      title: "only if it is a function or an object",
+      name: "Refused",
+      heard: Array.from(
+        { length: 2 },
+        () =>
+          "TypeError: Failed to execute 'addEventListener' on 'EventTarget': parameter 2 is not of type 'Object'. TypeError: Failed to execute 'removeEventListener' on 'EventTarget': parameter 2 is not of type 'Object'. ",
+      ),
+    },
+    {
+      title: "unless an earlier listener removes it",
+      name: "Removed",
+      heard: ["first ", "first "],
+    },
+    {
+      title: "from the event after the one that adds it",
+      name: "Added",
+      heard: ["first ", "first added "],
+    },
+    {
+      title: "that is an object, and a function on its element",
+      name: "Listener",
+      heard: ["object true ", "object true "],
+    },
+  ])("runs a listener $title", (listening) => {
+    expect(
+      runComponents("listener-lists.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+      ]),
+    ).toEqual(listening.heard.map((text) => `<button><i>${text}</i></button>`));
+  });
+
+  it("runs the listeners that Chrome runs in each state", () => {
+    const outcome = checkComponents("listener-lists.tsx", []);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("finds a listener of the window that throws", () => {
+    const outcome = checkComponents("window-throws.tsx", [
+      { kind: "mount", name: "Menu" },
+      { kind: "fire", event: "click button 1" },
+    ]);
+    expect(outcome.node).toEqual(["click button 1 throws: Error: the window was clicked"]);
+    expect(outcome.thrown).toEqual(["click button 1 throws: Error: the window was clicked"]);
+    expect(outcome.verdict).toBeUndefined();
   });
 
   it("names the handlers of an element in a file that needs none of React's types", () => {
@@ -252,6 +431,73 @@ describe("checks the React components a file exports as React renders them in No
     );
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(verdict);
+  });
+
+  const TERMS: ComponentStep[] = [
+    { kind: "mount", name: "Terms" },
+    { kind: "fire", event: "click b 3" },
+    { kind: "view" },
+  ];
+  const LABEL = `<label>
+        <b>{log}</b>
+        <input type="checkbox" />
+      </label>`;
+
+  it.each([
+    ["the checkbox in a label", LABEL],
+    [
+      "the checkbox that gets the focus",
+      LABEL.replace("<input", "<input onFocus={() => undefined}"),
+    ],
+    [
+      "the control that htmlFor names",
+      '<label htmlFor="terms"><b>{log}</b></label><button id="terms" />',
+    ],
+    [
+      "the control that the label's click renders",
+      '<label><b>{log}</b>{log !== "" && <input />}</label>',
+    ],
+    [
+      "the first control in a label",
+      '<label><b>{log}</b><input type="hidden" /><button /><input disabled /></label>',
+    ],
+  ])("clicks %s after a click on its text", (_control, label) => {
+    const outcome = checkComponents("labels.tsx", TERMS, [[LABEL, label]]);
+    expect(outcome.node.map((html) => /<b>(.*?)<\/b>/.exec(html)?.[1])).toEqual(["text, control"]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    ["a disabled control", LABEL, LABEL.replace("<input", "<input disabled")],
+    [
+      "the control of a label whose click is prevented",
+      "<label>",
+      "<label onClick={(event) => event.preventDefault()}>",
+    ],
+    [
+      "a control where the text is in a button",
+      "<b>{log}</b>",
+      '<button type="button"><b>{log}</b></button>',
+    ],
+    [
+      "a control that the label's click disables",
+      '<input type="checkbox" />',
+      '<input type="checkbox" disabled={log !== ""} />',
+    ],
+    [
+      "a hidden input before a disabled control",
+      '<input type="checkbox" />',
+      '<input type="hidden" /><input disabled />',
+    ],
+    ["a control that htmlFor doesn't name", "<label>", '<label htmlFor="other">'],
+  ])("doesn't click %s after a click on the label's text", (_control, given, label) => {
+    const steps = TERMS.map((step) =>
+      step.kind === "fire" && label.includes("<button") ? { ...step, event: "click b 4" } : step,
+    );
+    const outcome = checkComponents("labels.tsx", steps, [[given, label]]);
+    expect(outcome.node.map((html) => /<b>(.*?)<\/b>/.exec(html)?.[1])).toEqual(["text"]);
+    expect(outcome.verdict).toBe("Error: Invariant clicksControlToo is violated.");
   });
 
   it("submits no form that has only a checkbox, as Enter does nothing there", () => {

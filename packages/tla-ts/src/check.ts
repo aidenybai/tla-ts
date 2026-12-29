@@ -2507,7 +2507,7 @@ const searchStates = (
   }
   const createExpandHere =
     (lazySets: readonly LazySet[]): ExpandHere =>
-    (state, level, seen, isRepeatSkipped) => {
+    (state, level, seen, isRepeatSkipped, shouldLeave) => {
       const outer = {
         getLevel: runtime.getLevel,
         getCurrentState: runtime.getCurrentState,
@@ -2515,10 +2515,12 @@ const searchStates = (
         printed: runtime.printed,
         leftTask: runtime.leftTask,
         thrownBinding: runtime.thrownBinding,
+        shouldLeaveExpansion: runtime.shouldLeaveExpansion,
       };
       const askedCount = options.hostKeys?.length ?? 0;
       const restoreConversions = forgetConversions(lazySets);
       environment.isExpandingAhead = true;
+      runtime.shouldLeaveExpansion = shouldLeave;
       try {
         return runAside(() => {
           const expansion = runtime.runWithoutNotes(() =>
