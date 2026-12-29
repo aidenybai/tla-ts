@@ -1,16 +1,9 @@
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { countStatesInNode } from "./node-paths";
 import { createStepEngineHarness, getCounts } from "./step-engine-harness";
 
 const harness = createStepEngineHarness();
 const checkModel = harness.checkModel;
-
-beforeAll(async () => {
-  await Promise.all([
-    checkModel("export const run = () => {};", "differential"),
-    checkModel("export const run = () => {};", "off"),
-  ]);
-});
 
 const FIELDS = "  input: number;\n  value: number;\n";
 const PLAIN = `class Plain {
