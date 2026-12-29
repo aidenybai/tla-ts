@@ -1936,7 +1936,7 @@ export const listFinishedSuccessors = (
   scope?: Scope,
 ) => {
   const successors: Value[][] = [];
-  environment.isListingFinished = true;
+  environment.isReplaying = true;
   try {
     forEachSuccessor(
       expression,
@@ -1951,8 +1951,6 @@ export const listFinishedSuccessors = (
     return successors;
   } catch {
     return undefined;
-  } finally {
-    environment.isListingFinished = false;
   }
 };
 
