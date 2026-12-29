@@ -58,6 +58,7 @@ const work = async (data: WorkerData) => {
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
   let isShown = false;
+  let expandedIndex = -1;
   let leastRoundsToGiveUp = 2 ** 20;
   const created = createCheckEnvironment(
     start.config,
@@ -141,6 +142,8 @@ const work = async (data: WorkerData) => {
     Atomics.store(control, claimWord, -1);
     notify(control, RESULTS);
   };
+  environment.runtime.shouldLeaveExpansion = (rounds) =>
+    rounds >= leastRoundsToGiveUp && Atomics.load(control, AWAITED) === expandedIndex + 1;
   const expand = (index: number) => {
     receive();
     for (const queuedIndex of queued.keys()) if (queuedIndex < index) queued.delete(queuedIndex);
@@ -165,8 +168,7 @@ const work = async (data: WorkerData) => {
       });
     }
     isShown = false;
-    environment.runtime.shouldLeaveExpansion = (rounds) =>
-      rounds >= leastRoundsToGiveUp && Atomics.load(control, AWAITED) === index + 1;
+    expandedIndex = index;
     const expansion = expandAhead(
       { next, scope: search.spec.scope, environment },
       parent,
