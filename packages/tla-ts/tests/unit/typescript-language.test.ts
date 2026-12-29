@@ -1880,6 +1880,45 @@ ${write}
     expect(result.status).toBe(0);
   });
 
+  it.each([
+    [
+      "a getter that the program replaces",
+      0,
+      `export class Api { async wait() { return 1; } get evil() { return 1; } }
+Object.defineProperty(Api.prototype, "evil", { get: () => { count = VALUE; return 1; } });`,
+    ],
+    [
+      "a getter that the program replaces",
+      5,
+      `export class Api { async wait() { return 1; } get evil() { return 1; } }
+Object.defineProperty(Api.prototype, "evil", { get: () => { count = VALUE; return 1; } });`,
+    ],
+    [
+      "a method that an async function calls",
+      0,
+      `const Inner = class { raise() { return 1; } };
+Inner.prototype.raise = () => { count = VALUE; return 1; };
+export const evil = async () => { new Inner().raise(); };`,
+    ],
+    [
+      "a method that an async function calls",
+      5,
+      `const Inner = class { raise() { return 1; } };
+Inner.prototype.raise = () => { count = VALUE; return 1; };
+export const evil = async () => { new Inner().raise(); };`,
+    ],
+  ])("refuses a law on state that %s sets to %d", async (_title, value, code) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+${code.replace("VALUE", String(value))}
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/tla-ts can't prove that \S+ leaves count alone/);
+    expect(result.status).toBe(255);
+  });
+
   const runConfigClass = async (members: string, base = "class Base {}") => {
     const folder = writeFiles({
       "main.ts": `class Config { static count = 0; }
