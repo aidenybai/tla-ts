@@ -582,6 +582,22 @@ it('reads TLCGet("level") as 1 in the invariant of an initial state it replays f
 });
 
 it.each([
+  ["no initial state", "x \\in {}", "TRUE", "<<1, 1, 0>>"],
+  ["a constraint that excludes every initial state", "x = 1", "x > 5", "<<1, 1, 1>>"],
+])(
+  'reads TLCGet("diameter") as 1 in the postcondition with %s',
+  async (_title, init, constraint, printed) => {
+    const prints: string[] = [];
+    await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == ${init}\nNext == x' = x\nCon == ${constraint}\nPost == PrintT(<<TLCGet("diameter"), TLCGet("stats").diameter, TLCGet("generated")>>)\n====`,
+      config: "INIT Init\nNEXT Next\nCONSTRAINT Con\nPOSTCONDITION Post",
+      onPrint: (text) => prints.push(text),
+    });
+    expect(prints).toEqual([printed]);
+  },
+);
+
+it.each([
   [
     "the postcondition",
     'Inv == PrintT(<<"inv", x, TLCGet("diameter")>>)',

@@ -16,10 +16,24 @@ import {
   markDeferredBodyBuilt,
   registerDeferredBody,
 } from "../../lazy-body";
+import { getPresent } from "../../get-present";
 import { createModuleView, LAZY_LEVELS } from "../../module-view";
 import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
-import { getRuntimeRealmKey, type HostRealm, type RealmQuery, recordHostRealm } from "./realm";
+import { isOwnThread } from "./host-builtins";
+import {
+  getHostRealmText,
+  getOwnGlobals,
+  getRuntimeRealmKey,
+  hasNodeFlags,
+  type HostGlobal,
+  type HostRealm,
+  readNewGlobals,
+  type RealmQuery,
+  recordHostRealm,
+  type RuntimeRealm,
+} from "./realm";
+import { createRealmValues } from "./realm-values";
 
 interface Stub {
   name: string;
@@ -520,14 +534,16 @@ export const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTla
 };
 
 // Bun gives itself Node's version but has its own globals, so only Node records a realm.
-export const recordNodeRealm = (query: RealmQuery) => {
+export const recordNodeRealm = (query: RealmQuery, globals: readonly HostGlobal[]) => {
   const bun = globalThis.process?.versions.bun;
   if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
-  return recordHostRealm(query);
+  return recordHostRealm(query, globals);
 };
 
-const getPreparedRealm = (prepared: PreparedHost): HostRealm => {
-  if (globalThis.process?.versions.bun === undefined) return recordNodeRealm(prepared.realmQuery);
+const getPreparedRealm = (prepared: PreparedHost, globals: readonly HostGlobal[]): HostRealm => {
+  if (globalThis.process?.versions.bun === undefined) {
+    return recordNodeRealm(prepared.realmQuery, globals);
+  }
   const path = process.getBuiltinModule("node:path").join(import.meta.dirname, REALM_FILE);
   return JSON.parse(process.getBuiltinModule("node:fs").readFileSync(path, "utf8"));
 };
@@ -727,35 +743,81 @@ export const readPreparedHost = (
   };
 };
 
-const applyPreparedModuleGlobals = (realm: HostRealm, prepared: PreparedHost) => {
-  const records = prepared.moduleGlobalRecords;
-  if (records === undefined || prepared.nodeVersion !== globalThis.process?.versions.node) return;
-  const globals = realm.moduleGlobals;
-  for (let index = 0; index < globals.length; index++) {
-    const name = globals[index].name;
-    if (name !== "localStorage" && Object.hasOwn(records, name)) {
-      const value = records[name];
-      globals[index] = { name, record: value === null ? undefined : value };
-    }
-  }
+type BuiltHost = NonNullable<ReturnType<typeof readPreparedHost>>;
+
+export const readBuiltHost = (directory: string): BuiltHost | undefined => {
+  const host = readPreparedHost(false);
+  return host?.prepared.textsHash === getJsTlaDirectoryHash(directory) ? host : undefined;
 };
 
-export interface BuiltRuntime {
-  parts: RuntimeParts;
-  realm: HostRealm;
-  isRealmRecorded: boolean;
-}
+const getBuiltGlobals = (prepared: PreparedHost | undefined): HostGlobal[] =>
+  prepared?.nodeVersion === globalThis.process?.versions.node
+    ? Object.entries(prepared?.moduleGlobalRecords ?? {}).map((entry) => ({
+        name: entry[0],
+        record: entry[1] ?? undefined,
+      }))
+    : [];
 
-export const readBuiltRuntime = (directory: string): BuiltRuntime | undefined => {
-  const loaded = readPreparedHost(false);
-  const prepared = loaded?.prepared;
-  if (prepared?.textsHash !== getJsTlaDirectoryHash(directory)) return undefined;
-  const realm = getPreparedRealm(prepared);
-  const isRealmRecorded = getRuntimeRealmKey(realm) === prepared.realmKey;
-  if (isRealmRecorded) applyPreparedModuleGlobals(realm, prepared);
-  return {
-    parts: readPrepared(prepared, loaded?.oobTexts, loaded?.loadExtensionsGraph),
-    realm,
-    isRealmRecorded,
+export const getHostGlobals = async (prepared: PreparedHost | undefined): Promise<HostGlobal[]> => {
+  const own = getOwnGlobals();
+  if (globalThis.process?.versions.bun !== undefined) return own;
+  const built = getBuiltGlobals(prepared);
+  if (
+    !hasNodeFlags() &&
+    built.length === own.length &&
+    built.every((global, index) => global.name === own[index].name)
+  )
+    return built;
+  if (isOwnThread()) return own;
+  return readNewGlobals((built.length === 0 ? own : built).map((global) => global.name));
+};
+
+const startRealm = (parts: RuntimeParts, realm: RuntimeRealm): RuntimeParts => {
+  const built = parts.modules[parts.modules.length - 1];
+  const definitions = new Map(
+    built.module.definitions.map((definition) => [definition.name, definition]),
+  );
+  const values = getPresent(built.values);
+  const tables = getPresent(built.viewTables);
+  const realmValues = createRealmValues(realm, (name) =>
+    getPresent(values.get(getPresent(definitions.get(name)))),
+  );
+  const hostRealm = getPresent(definitions.get("HostRealm"));
+  const unit = tables.lineUnits[hostRealm.location.line - 1];
+  const lineCount = tables.unitStarts[unit + 1] - tables.unitStarts[unit];
+  const lines = built.text.split("\n");
+  lines.splice(
+    hostRealm.location.line - 1,
+    lineCount,
+    getHostRealmText(realm).replaceAll("\n", "") + "\n".repeat(lineCount - 1),
+  );
+  const started: PreparedModule = {
+    ...built,
+    text: lines.join("\n"),
+    values: new DecodedMap(
+      new Map(
+        [...values.keys()].map((definition) => [
+          definition,
+          { get: () => realmValues.get(definition.name) ?? getPresent(values.get(definition)) },
+        ]),
+      ),
+    ),
   };
+  return { ...parts, modules: [...parts.modules.slice(0, -1), started] };
+};
+
+export const startRuntime = (parts: RuntimeParts, realm: HostRealm, realmKey: string) =>
+  createJsTlaRuntime(
+    getRuntimeRealmKey(realm) === realmKey ? parts : startRealm(parts, realm),
+    realm,
+  );
+
+export const startBuiltRuntime = (host: BuiltHost, globals: readonly HostGlobal[]) => {
+  // V8 runs 1% more instructions for a small check when the runtime is decoded before Node's built-ins are read.
+  const realm = getPreparedRealm(host.prepared, globals);
+  return startRuntime(
+    readPrepared(host.prepared, host.oobTexts, host.loadExtensionsGraph),
+    realm,
+    host.prepared.realmKey,
+  );
 };

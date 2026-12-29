@@ -179,16 +179,22 @@ export const traceFingerprintFailure = <Input>(
   coverage: Coverage | undefined,
 ) => {
   const depth = callStack.expressions.length;
-  const failure = runUncounted(coverage, () => getFingerprintFailure(fingerprint, input));
+  const failure = runUncounted(coverage, () =>
+    getFingerprintFailure(fingerprint, input, callStack),
+  );
   callStack.expressions.length = depth;
   return freezeFingerprintFailure(error, failure?.receivers ?? [], callStack);
 };
 
 export const formatReplayed = (state: Record<string, Value>, callStack: CallStack) => {
   let text = "";
-  const failure = getFingerprintFailure((printed: Record<string, Value>) => {
-    text = formatInitialState(printed);
-  }, state);
+  const failure = getFingerprintFailure(
+    (printed: Record<string, Value>) => {
+      text = formatInitialState(printed);
+    },
+    state,
+    callStack,
+  );
   if (failure) throw freezeFingerprintFailure(failure.error, failure.receivers, callStack);
   return text;
 };
@@ -199,7 +205,7 @@ export const fingerprintReplayed = (
   callStack: CallStack,
 ) => {
   for (const index of order) {
-    const failure = getFingerprintFailure(fingerprintValue, fingerprintState[index]);
+    const failure = getFingerprintFailure(fingerprintValue, fingerprintState[index], callStack);
     if (failure) throw freezeFingerprintFailure(failure.error, failure.receivers, callStack);
   }
 };

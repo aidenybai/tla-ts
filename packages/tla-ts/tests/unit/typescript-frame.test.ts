@@ -1,5 +1,7 @@
+import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { frameModel } from "../../src/typescript/spec/frame";
+import { getClassInstances, getInstanceText } from "../../src/typescript/spec/instances";
 
 const isTypeChecker = (value: object) =>
   typeof Reflect.get(value, "getTypeAtLocation") === "function";
@@ -32,7 +34,7 @@ export const open = (box: Box) => box.size;
 
   it("reaches no type checker from a model that constructs a class", () => {
     const frame = frameModel(source, "/project/box.ts");
-    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     expect(frame.constructors.size).toBe(1);
     expect(reachesTypeChecker(frame)).toBe(false);
   });
@@ -50,7 +52,7 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
 
   it("reuses the numbered field whose domains match, past a lower field with other domains", () => {
     const frame = frameModel(source, "/project/box.ts");
-    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     const fields = frame.text
       .split("\n")
       .flatMap((line) => /^(\w+) == .*\[constructed \|-> \[(\w+) \|->/.exec(line)?.slice(1) ?? []);
@@ -92,6 +94,24 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
       ["number[]", "number[]", "boolean[]"],
       ["new_Box", "new_Box_1"],
     ],
+    [
+      "with a record field that has the numbered name of a variable it binds",
+      "constructor(readonly value: T)",
+      ["unknown", "{ index_1: unknown }", "{ index_1: unknown }"],
+      ["new_Box", "new_Box_1", "new_Box_2"],
+    ],
+    [
+      "with a record field that has the name of a variable that another argument binds",
+      "constructor(readonly value: T, readonly other: { index: boolean })",
+      ["unknown", "unknown"],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "with a string that holds the marks around the number of a variable",
+      "constructor(readonly value: T)",
+      ['"\\u00021\\u0002"', '"\\u00022\\u0002"'],
+      ["new_Box", "new_Box_1"],
+    ],
   ])("names a field for a domain %s", (_title, member, types, fields) => {
     const uses = types.map(
       (type, index) => `export const read${index} = (box: Box<${type}>) => box.value;`,
@@ -100,8 +120,32 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
       `export class Box<T> { ${member} {} }\n${uses.join("\n")}\n`,
       "/project/box.ts",
     );
-    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     expect([...frame.constructors.keys()]).toEqual(fields);
+  });
+});
+
+describe("number the variables that a parameter's values bind", () => {
+  it("counts the values tried for a smaller set, but none for a parameter left out", () => {
+    const frame = frameModel(
+      `export class Box<T> {
+  constructor(readonly items: readonly T[], readonly next?: Box<T>) {}
+}
+export class Lock {
+  constructor(readonly flags: readonly boolean[], readonly owner: symbol) {}
+}
+export const open = <T>(box: Box<T>, other: Box<T>, spare: readonly T[], lock?: Lock) => [box, other, spare, lock];
+export const count = (flags: readonly boolean[]) => flags.length;
+`,
+      "/project/box.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    expect(
+      frame.text
+        .split("\n")
+        .filter((line) => /^(open|count) == /.test(line))
+        .map((line) => [...line.matchAll(/(\w+_\d+) \\in/g)].map((match) => match[1])),
+    ).toEqual([["argument_6", "length_25", "argument_7", "length_27", "length_28"], ["length_29"]]);
   });
 });
 
@@ -186,13 +230,19 @@ describe("note a collection whose values no call tries", () => {
       "a WeakMap",
       `const known = new WeakMap<object, number>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
+    ],
+    [
+      "a WeakMap that the function gets a value from",
+      `const known = new WeakMap<object, number>();
+export const bump = (id: { count: number }) => { if (known.get(id) === 2) id.count = 1; };`,
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a WeakSet",
       `const known = new WeakSet<object>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
-      "it tries only what a Set, a Map or an array holds",
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a Set that the function makes",
@@ -203,6 +253,12 @@ export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1
       "a Map that the function makes and gets a value from",
       `export const bump = (id: string) => { const known = new Map([["x7", 1]]); return known.get(id); };`,
       "only the function can read it",
+    ],
+    [
+      "a WeakSet that the function deletes from",
+      `const known = new WeakSet<object>();
+export const bump = (id: { count: number }) => { known.delete(id); };`,
+      "it tries only the ones that are exported or that an export returns as they are",
     ],
     [
       "a Set that holds other types",
@@ -231,7 +287,7 @@ export const bump = (id: string) => known.has(id);`,
 describe("note the methods of a returned object, which no call reaches", () => {
   const getFrame = (source: string) => {
     const frame = frameModel(source, "/project/factory.ts");
-    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     return frame;
   };
   const counter = `() => {
@@ -298,6 +354,57 @@ export const run = () => { const counter = create(); counter.add(); return count
     );
     expect(frame.notes).toEqual([
       "tla-ts calls create, but not the methods of what it returns: read",
+    ]);
+  });
+});
+
+describe("choose the arguments of an exported class's constructor", () => {
+  const frameClass = (parameters: string) => {
+    const path = "/project/form.ts";
+    const source = `export class Form {\n  constructor(${parameters}) {}\n  size() { return 1; }\n}\n`;
+    const instances = getClassInstances(
+      ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true),
+    );
+    return frameModel(`${source}${getInstanceText(instances, true)}`, path, { instances });
+  };
+
+  it.each([
+    ["arrays up to length 3", "first: number[], second: unknown"],
+    ["arrays up to length 1", "first: number[], second: number[], third: unknown"],
+  ])("tries %s, as for a function with the same parameters", (arrays, parameters) => {
+    const unknowns = 'unknown := undefined, null, 0, "", true, {}, []';
+    const frame = frameClass(parameters);
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    expect(frame.notes).toEqual([`tla-ts calls new Form with ${arrays}; ${unknowns}`]);
+    expect(
+      frameModel(`export const make = (${parameters}) => 1;\n`, "/project/make.ts"),
+    ).toMatchObject({
+      notes: [`tla-ts calls make with ${unknowns}; ${arrays}`],
+    });
+  });
+
+  it("skips a class as it skips a function whose parameters have no smaller set of values", () => {
+    const parameters = ["first", "second", "third", "fourth", "fifth"]
+      .map((name) => `${name}: unknown`)
+      .join(", ");
+    const lists =
+      'make 16,807 argument lists with unknown := undefined, null, 0, "", true, {}, [], more than the 10,000 it calls with values in place of a type';
+    const frame = frameClass(parameters);
+    expect(frame.kind === "unbuilt" && [...frame.unbuilt]).toEqual([
+      ["Form", `the parameters of new Form ${lists}`],
+    ]);
+    expect(
+      frameModel(`export const make = (${parameters}) => 1;\n`, "/project/make.ts"),
+    ).toMatchObject({ notes: [`tla-ts calls no make: its parameters ${lists}`] });
+  });
+
+  it("builds no class whose arrays make more lists than TLC can list", () => {
+    const frame = frameClass("first: number[], second: number[], third: number[]");
+    expect(frame.kind === "unbuilt" && [...frame.unbuilt]).toEqual([
+      [
+        "Form",
+        "the parameters of new Form make 64,000,000 argument lists, more than the 1,000,000 it lists",
+      ],
     ]);
   });
 });

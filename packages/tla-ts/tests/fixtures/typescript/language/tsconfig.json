@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "esnext",
+    "module": "preserve",
+    "skipLibCheck": true,
+    "types": [],
+    "paths": { "tla": ["../../../../src/contracts/language.ts"] }
+  }
+}

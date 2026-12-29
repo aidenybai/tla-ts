@@ -526,8 +526,9 @@ export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
     });
 
     describe("of a model checked up to permutations", () => {
-      const symmetric = `/** @symmetric */
+      const symmetric = `import { TLA } from "tla";
 type User = "u1" | "u2" | "u3";
+TLA.symmetric<User>();
 interface Entry { user: User; count: number }
 const box: { entries: Entry[]; held: Entry | null } = { entries: [], held: null };
 export const add = (user: User) => {
@@ -556,7 +557,7 @@ export const isShort = () => box.entries.length < 3;
   describe("with a refinement", () => {
     const getRefinedOutcome = (module?: SpecEdit["module"]) =>
       getOutcome(
-        `${getSource(5)}/** @refines ./Abstract.tla */\nexport const refines = () => ({ total: box.seats[0].taken + box.seats[1].taken });\n`,
+        `import { TLA } from "tla";\n${getSource(5)}export const refines = TLA.refines("./Abstract.tla", () => ({ total: box.seats[0].taken + box.seats[1].taken }));\n`,
         "seats.tla.ts",
         false,
         true,
@@ -721,7 +722,7 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
   describe("a refinement whose abstract module is edited", () => {
     const getEditedOutcome = (text: string, specEdit?: SpecEdit) =>
       getOutcome(
-        `let total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\n/** @refines ./Abstract.tla */\nexport const refines = () => ({ total });\n`,
+        `import { TLA } from "tla";\nlet total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\nexport const refines = TLA.refines("./Abstract.tla", () => ({ total }));\n`,
         "model.tla.ts",
         false,
         true,
@@ -782,6 +783,55 @@ describe("run a step's chain of timers within the CLI's stack", () => {
     expect(await getCliStackOutcome(getSource(9600), "chain.ts")).toMatchObject({
       status: "invariant-violation",
       name: "isFirst",
+    });
+  });
+});
+
+describe("make an error in a job whose promises wait for each other", () => {
+  it("stops at the stack's limit, where Node never ends", async () => {
+    const source = `let seen = "";
+export const run = () => {
+  let settle: (value: unknown) => void = () => {};
+  const start = new Promise((resolve) => { settle = resolve; });
+  void start.then(() => {}).then(settle);
+  void Promise.resolve(1).then(() => { seen = new Error("late").message; }).then(settle);
+};
+`;
+    const outcome = await getCliStackOutcome(source, "cycle.ts");
+    expect(outcome.status).toBe("error");
+    expect(outcome.message).toContain("StackOverflowError");
+  });
+});
+
+describe("run 30,000 awaits that throw at once in one step", () => {
+  const source = `let left = -1;
+const promise = Promise.resolve();
+Object.defineProperty(promise, "constructor", { get() { throw 0; } });
+const work = async () => {
+  while (left > 0) {
+    try { await promise; } catch { left -= 1; }
+  }
+};
+export const run = () => {
+  left = 30000;
+  void work();
+};
+export const isOpen = () => left !== 0;
+`;
+
+  it("agrees with Node", async () => {
+    expect(
+      runNode(
+        {
+          "awaits.ts": source,
+          "run.mts": 'import { isOpen, run } from "./awaits.ts";\nrun();\nconsole.log(isOpen());\n',
+        },
+        "run.mts",
+      ).stdout,
+    ).toBe("false\n");
+    expect(await getCliStackOutcome(source, "awaits.ts")).toMatchObject({
+      status: "invariant-violation",
+      name: "isOpen",
     });
   });
 });
@@ -1167,6 +1217,72 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
+  describe("stop at a heap budget in code that can suspend, and in a sloppy function", () => {
+    const LOOP = "const out = [];\n  while (out.length < SIZE) out.push({});";
+    const MAKE = `const make = (size) => {\n  const out = [];\n  while (out.length < size) out.push({});\n  return out;\n};\n`;
+    const PROGRAMS = [
+      [
+        "an async function after its await",
+        "after.mjs",
+        `const run = async () => {\n  await null;\n  ${LOOP}\n};\nawait run();\n`,
+      ],
+      [
+        "an async function before its await",
+        "before.mjs",
+        `const run = async () => {\n  ${LOOP}\n  await null;\n};\nawait run();\n`,
+      ],
+      ["a module after a top-level await", "top.mjs", `await null;\n${LOOP}\n`],
+      [
+        "a generator",
+        "generator.mjs",
+        `const run = function* () {\n  ${LOOP}\n  yield out.length;\n};\nrun().next();\n`,
+      ],
+      [
+        "an indirect eval after a sloppy call",
+        "sloppy.mjs",
+        `(0, eval)(${JSON.stringify(`function getThis() {\n  return this;\n}\ngetThis();\nvar out = [];\nwhile (out.length < SIZE) out.push({});`)});\n`,
+      ],
+      [
+        "a sloppy function that declares a function in a block",
+        "block.cjs",
+        `function run() {\n  {\n    function inner() {}\n  }\n  ${LOOP}\n}\nrun();\n`,
+      ],
+    ];
+    const getSized = (text: string, size: number) => text.replaceAll("SIZE", String(size));
+    const getBudgeted = (source: string, fileName: string) =>
+      getBrowserOutcome(source, fileName, true, true, undefined, false, {
+        maxHeapObjects: 2000,
+        heldExports: [],
+      });
+
+    it.each(PROGRAMS)("stops a loop past the budget in %s", async (_name, fileName, text) => {
+      const source = getSized(text, 1500);
+      expect(runNode({ [fileName]: source }, fileName).status).toBe(0);
+      expect((await getBudgeted(source, fileName)).error).toMatchObject({
+        name: "TlaHeapBudgetError",
+        message: "tla-ts can't check this program within 2000 heap objects and environments",
+      });
+    });
+
+    it.each(PROGRAMS)("passes a loop within the budget in %s", async (_name, fileName, text) => {
+      expect(await getBudgeted(getSized(text, 300), fileName)).toMatchObject({ status: "success" });
+    });
+
+    const MIXED = `${MAKE}const run = async () => {\n  const first = make(SIZE);\n  await null;\n  ${LOOP}\n  const last = make(SIZE);\n  if (first.length + out.length + last.length !== 3 * SIZE) throw new Error("lost");\n};\nawait run();\n`;
+
+    it("counts each object once where native code and the evaluator take turns", async () => {
+      const source = getSized(MIXED, 250);
+      expect(runNode({ "mixed.mjs": source }, "mixed.mjs").status).toBe(0);
+      expect(await getBudgeted(source, "mixed.mjs")).toMatchObject({ status: "success" });
+    });
+
+    it("adds up the objects that native code and the evaluator make", async () => {
+      expect((await getBudgeted(getSized(MIXED, 400), "mixed.mjs")).error).toMatchObject({
+        name: "TlaHeapBudgetError",
+      });
+    });
+  });
+
   describe("stop at a loop that only adds to an array", () => {
     const getBudgetOutcome = (source: string) =>
       getBrowserOutcome(source, "endless.ts", true, true, undefined, false, {
@@ -1323,6 +1439,66 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = `const LIMIT = 4500;\nconst push = Array.prototype.push;\nconst stop = () => {\n  throw new Error("full");\n};\nconst bounded = function (this: number[], value: number) {\n  "use strict";\n  return this.length === LIMIT ? stop() : push.call(this, value);\n};\nconst fill = () => {\n  ${body}\n};\nconst length = fill();\nthrow new Error("length " + length);\n`;
       expect(runNode({ "ends.ts": source }, "ends.ts").stderr).toContain("Error: length 4500");
       expect(getFailure(await getOutcome(source, "ends.ts"))).toContain('"length 4500"');
+    });
+  });
+
+  describe("stop at a heap budget where eval runs a loop itself", () => {
+    const LOOPS = [
+      ["a direct eval", "eval"],
+      ["an indirect eval", "(0, eval)"],
+    ];
+    const getSource = (call: string, condition: string, expected: string) =>
+      `const length = ${call}("var out = []; while (${condition}) out.push({}); out.length");\nif (length !== ${expected}) throw new Error(\`made \${length}\`);\nexport {};\n`;
+    const getBudgeted = (source: string) =>
+      getBrowserOutcome(source, "loop.ts", true, true, undefined, false, {
+        maxHeapObjects: 20_000,
+        heldExports: [],
+      });
+
+    it.each(LOOPS)("stops an endless loop in %s", async (_name, call) => {
+      const source = getSource(call, "true", "0");
+      expect(
+        runNode({ "loop.mts": source }, "loop.mts", {
+          ...process.env,
+          NODE_OPTIONS: "--max-old-space-size=20",
+        }).stderr,
+      ).toContain("JavaScript heap out of memory");
+      expect((await getBudgeted(source)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it.each(LOOPS)("passes a loop within the budget in %s", async (_name, call) => {
+      const source = getSource(call, "out.length < 1000", "1000");
+      expect(runNode({ "loop.mts": source }, "loop.mts").status).toBe(0);
+      expect(await getBudgeted(source)).toMatchObject({ status: "success" });
+    });
+
+    it.each(LOOPS)("rejects another length after a loop in %s", async (_name, call) => {
+      const source = getSource(call, "out.length < 1000", "999");
+      expect(runNode({ "loop.mts": source }, "loop.mts").stderr).toContain("Error: made 1000");
+      expect(getFailure(await getBudgeted(source))).toContain("made 1000");
+    });
+  });
+
+  describe("count the objects among a check's arguments in a heap budget", () => {
+    const getBudgeted = (count: number) => {
+      const names = Array.from({ length: count }, (_value, index) => `"field${index}"`).join(" | ");
+      return getBrowserOutcome(
+        `type Fields<Value> = Record<${names}, Value>;\nexport const read = (rows: Fields<Fields<Fields<0>>>): number => rows.field0.field0.field0;\n`,
+        "rows.ts",
+        true,
+        true,
+        undefined,
+        false,
+        { maxHeapObjects: 1_300, heldExports: [] },
+      );
+    };
+
+    it("stops at an argument of 421 objects", async () => {
+      expect((await getBudgeted(20)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it("passes an argument of 7 objects", async () => {
+      expect(await getBudgeted(2)).toMatchObject({ status: "success" });
     });
   });
 
