@@ -8736,3 +8736,32 @@ describe("keeps the parts of its starting states that differ, as Node does", () 
     expect([result.status, result.distinct], result.message).toEqual(["success", expected]);
   });
 });
+
+describe("runs Node's own URL classes", () => {
+  const readUrl = (address: string) => {
+    const url = new URL(address);
+    url.searchParams.append("key", "value");
+    return [url.href, new URLSearchParams(url.search).get("a")].join();
+  };
+  const getSource = (expected: string) => `const url = new URL("http://host/path?a=1");
+url.searchParams.append("key", "value");
+const text = [url.href, new URLSearchParams(url.search).get("a")].join();
+if (text !== ${JSON.stringify(expected)}) throw new Error("wrong: " + text);
+let isDone = false;
+export const finish = () => {
+  isDone = true;
+};
+`;
+
+  it("as Node and JS.tla do", async () => {
+    const result = await checkModel(getSource(readUrl("http://host/path?a=1")), "differential");
+    expect(result.message).toBeUndefined();
+    expect(result.distinct).toBe(2);
+  });
+
+  it("rejects another result", async () => {
+    expect((await checkModel(getSource(""), "off")).message).toContain(
+      "wrong: http://host/path?a=1&key=value,1",
+    );
+  });
+});
