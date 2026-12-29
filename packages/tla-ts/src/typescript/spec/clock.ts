@@ -374,29 +374,9 @@ ClockShownText(t, v) ==
   \o ClockJoin([q \in 1..(v.p - 1) |-> IF v.n = 0 /\ ClockIsRead(t, v.p) /\ ClockIsRead(t, q) THEN ClockLimitsText(t, v, q) ELSE ""])`;
 
 export const CLOCK_CANONICAL = String.raw`IsLoadFound(ends, end) == \E i \in DOMAIN ends : ends[i] = end
-ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE]
-ClockObjectNodes(o, r) ==
-  Range(ObjectRefs(o, r))
-  \cup (CASE o.class \in {"number", "date"} -> Range(ObjectRef(o.slots.data, r))
-          [] o.class = "weakMap" -> UNION {Range(MaybeRef(o.slots.weakMapData[k], r)) : k \in DOMAIN o.slots.weakMapData}
-          [] OTHER -> {})
 ClockHolders(s, initial) ==
-  LET r == ClockRealm(s)
-      objects == {i \in Range(ChangedRealmObjects(s, initial)) \cup ((initial.objs.size + 1)..s.objs.size) :
-                    ClockObjectNodes(HeapGet(s.objs, i), r) # {}}
-      envs == {i \in 1..s.envs.size : EnvironmentRefs(HeapGet(s.envs, i), r) # <<>>}
-      modules == {i \in DOMAIN s.modules : ModuleRefs(s.modules[i], r) # <<>>}
-  IN [nodes |-> (UNION {ClockObjectNodes(HeapGet(s.objs, i), r) : i \in objects})
-                \cup (UNION {Range(EnvironmentRefs(HeapGet(s.envs, i), r)) : i \in envs})
-                \cup (UNION {Range(ModuleRefs(s.modules[i], r)) : i \in modules}),
-      objects |-> objects, envs |-> envs, modules |-> modules]
-ClockRenamedObject(o, names, r) ==
-  LET renamed == RenameObject(o, names, r) IN
-  IF o.class \in {"number", "date"} THEN [renamed EXCEPT !.slots.data = RenameValue(@, names, r)] ELSE renamed
-RECURSIVE ClockRenamedObjects(_, _, _, _, _)
-ClockRenamedObjects(h, ids, objs, names, r) ==
-  IF ids = <<>> THEN h
-  ELSE ClockRenamedObjects(HeapSet(h, Head(ids), ClockRenamedObject(WithoutDropped(HeapGet(h, Head(ids)), objs), names, r)), Tail(ids), objs, names, r)
+  LET holders == TagHolders(s, initial, TagRealm(s, "clock"))
+  IN [nodes |-> Range(holders.numbers), objects |-> Range(holders.objects), envs |-> Range(holders.envs), modules |-> Range(holders.modules)]
 ClockKept(t, nodes) ==
   LET held == nodes \cup (IF t.last = 0 THEN {} ELSE {t.last})
   IN held \cup UNION {UNION {{f.p, f.n} \ {0} : f \in Range(t.nodes[x].terms)} : x \in {y \in held : ClockIsSumNode(t, y)}}
@@ -404,8 +384,8 @@ ClockIsLost(node, kept) == node.kind = "round" /\ ~(({node.p, node.n} \ {0}) \su
 ClockLost(node) == [node EXCEPT !.kind = "value", !.p = 0, !.n = 0, !.c = BigIntZero]
 ClockCanon(s) ==
   LET t == s.time
-      r == ClockRealm(s)
       holders == ClockHolders(s, InitialState)
+      places == [objects |-> SortInts(holders.objects), envs |-> SortInts(holders.envs), modules |-> SortInts(holders.modules)]
       kept == ClockKept(t, holders.nodes)
       order == SortInts(kept)
       names == [x \in kept \cup {0} |-> IF x = 0 THEN 0 ELSE CHOOSE i \in DOMAIN order : order[i] = x]
@@ -415,9 +395,7 @@ ClockCanon(s) ==
           [] x.kind # "round" -> x
           [] ClockIsLost(x, kept) -> ClockLost(x)
           [] OTHER -> [x EXCEPT !.p = names[@], !.n = names[@]]
-  IN [s EXCEPT !.objs = ClockRenamedObjects(@, SortInts(holders.objects), @, names, r),
-               !.envs = RenameEnvironmentsIn(@, SortInts(holders.envs), names, r),
-               !.modules = [i \in DOMAIN @ |-> IF i \in holders.modules THEN RenameModule(@[i], names, r) ELSE @[i]],
+  IN [RenameTagged(s, places, names, TagRealm(s, "clock")) EXCEPT
                !.time = [nodes |-> [i \in 1..Len(order) |-> node(t.nodes[order[i]])],
                          bounds |-> [i \in 0..Len(order) |-> [j \in 0..Len(order) |-> t.bounds[old[i]][old[j]]]],
                          last |-> names[t.last]]]

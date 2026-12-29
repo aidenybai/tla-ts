@@ -769,7 +769,7 @@ HeldIdsOf(pairs, ids) ==
                IN HeldIdsOf([i \in DOMAIN from |-> <<from[i], to[i]>>] \o Tail(pairs), (run.id :> base.id) @@ ids)`;
 
 const HELD_VALUES =
-  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, clocks |-> FALSE]
+  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, tag |-> ""]
 HeldNumbers ==
   [id \in (HeldRealm.objects + 1)..ModelRun.objs.size |->
      IF id \in DOMAIN HeldIds THEN HeldIds[id] ELSE ModelBase.objs.size + id - HeldRealm.objects]
@@ -3848,7 +3848,7 @@ const planModel = (
     }`;
   const initialSteps = [
     ...(isModuleFile && options.isService !== true ? [CLOCK_LOADS] : []),
-    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel" : "StepEnd"}(s)}`,
+    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel(s)" : lowered === undefined ? "StepEnd(RandomLoadEnd(s))" : "StepEnd(s)"}}`,
     `InitialChoice(a) ==\n  ${getLoadedChoice()}\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     choose.length === 0
       ? "InitialStates(s) == ApplyTo(InitialChoice, <<s>>)"
@@ -4249,8 +4249,8 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))`,
-            "StartState(s) == StepEnd(ModelStart(s))",
+            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(RandomStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), ${isKeepingReadNumbers ? "TRUE" : "FALSE"}))`,
+            "StartState(s) == StepEnd(RandomLoadEnd(ModelStart(s)))",
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
