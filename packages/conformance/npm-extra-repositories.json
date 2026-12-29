@@ -4938,5 +4938,10 @@
     "name": "fractional-indexing",
     "repository": "https://github.com/rocicorp/fractional-indexing.git",
     "commit": "648d2e60705bb6c7786f5f071d4e3f46deb74067"
+  },
+  {
+    "name": "vite-plus",
+    "repository": "https://github.com/voidzero-dev/vite-plus.git",
+    "commit": "c3de17cd01ba4b3762c2ac46b1a6e259007c5793"
   }
 ]
