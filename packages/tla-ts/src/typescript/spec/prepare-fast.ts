@@ -812,9 +812,12 @@ export const startRuntime = (parts: RuntimeParts, realm: HostRealm, realmKey: st
     realm,
   );
 
-export const startBuiltRuntime = (host: BuiltHost, globals: readonly HostGlobal[]) =>
-  startRuntime(
+export const startBuiltRuntime = (host: BuiltHost, globals: readonly HostGlobal[]) => {
+  // V8 runs 1% more instructions for a small check when the runtime is decoded before Node's built-ins are read.
+  const realm = getPreparedRealm(host.prepared, globals);
+  return startRuntime(
     readPrepared(host.prepared, host.oobTexts, host.loadExtensionsGraph),
-    getPreparedRealm(host.prepared, globals),
+    realm,
     host.prepared.realmKey,
   );
+};
