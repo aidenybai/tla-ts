@@ -141,7 +141,7 @@ const printTrace = (
       const isDiffed =
         printer.isDiffTrace &&
         index > 0 &&
-        (TRACE_MODES[mode].isLastDiffed || index < trace.length - 1);
+        (TRACE_MODES[mode].isLastDiffed || isFailed || index < trace.length - 1);
       printTraceState(
         printer,
         index + 1,

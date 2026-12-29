@@ -4185,6 +4185,62 @@ describe("the CLI fails to open a file as TLC does", () => {
   );
 });
 
+it.each<[string, string, string, string[], string[]]>([
+  [
+    "the VIEW fails on",
+    "x' = x + 1",
+    "VIEW Failing",
+    [],
+    ["State 1", "/\\ x = 0", "/\\ y = 7", "State 2", "/\\ x = 1", "State 3", "/\\ x = 2"],
+  ],
+  [
+    "the VIEW fails on, with an ALIAS",
+    "x' = x + 1",
+    "VIEW Failing\nALIAS Alias",
+    [],
+    ["State 1", "/\\ y = 7", "/\\ x = 0", "State 2", "/\\ x = 1", "State 3", "/\\ x = 2"],
+  ],
+  [
+    "leaves x unassigned, under -coverage",
+    "IF x < 2 THEN x' = x + 1 ELSE TRUE",
+    "",
+    ["-coverage", "1"],
+    [
+      "State 1",
+      "/\\ x = 0",
+      "/\\ y = 7",
+      "State 2",
+      "/\\ x = 1",
+      "State 3",
+      "/\\ x = 2",
+      "State 4",
+      "/\\ x = null",
+      "/\\ y = 7",
+    ],
+  ],
+])(
+  "prints with -difftrace only what changed in the state before a successor that %s, as TLC does",
+  (_name, next, config, flags, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "diff-failed-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLES x, y\nInit == x = 0 /\\ y = 7\nNext == (${next}) /\\ y' = y\nFailing == <<1, 2, 3>>[x + 1]\nAlias == [y |-> y, x |-> x]\n====\n`,
+    );
+    writeFileSync(join(directory, "M.cfg"), `INIT Init\nNEXT Next\n${config}\n`);
+    const result = cli.runCliWith(directory, [
+      "-difftrace",
+      "-noGenerateSpecTE",
+      ...flags,
+      "M.tla",
+    ]);
+    expect([result.status, result.stdout.match(/^(?:State \d+|\/\\ .*)/gm)]).toEqual([
+      75,
+      expected,
+    ]);
+  },
+);
+
 it.each<[string, string, string[], number, string[]]>([
   [
     "Printed",

@@ -1193,6 +1193,32 @@ export const holds = (): boolean =>
   storage.getStore() === undefined;`,
     ],
     [
+      "the graphemes and words of a text",
+      `const segment = (text: string, granularity?: "grapheme" | "word") => [
+  ...new Intl.Segmenter("en", { granularity }).segment(text),
+];
+const words = segment("Hi you", "word");
+export const holds = (): boolean =>
+  segment("e\\u0301a").length === 2 &&
+  segment("").length === 0 &&
+  words.map((part) => part.segment + part.index).join() === "Hi0, 2,you3" &&
+  words.filter((part) => part.isWordLike).length === 2;`,
+    ],
+    [
+      "the message of JSON.parse's error",
+      `const readMessage = (text: string) => {
+  try {
+    JSON.parse(text);
+  } catch (error) {
+    return error instanceof SyntaxError ? error.message : "other";
+  }
+};
+export const holds = (): boolean =>
+  readMessage("") === "Unexpected end of JSON input" &&
+  readMessage("undefined") === '"undefined" is not valid JSON' &&
+  readMessage("[]") === undefined;`,
+    ],
+    [
       "a property that import.meta doesn't have",
       `export const holds = (): boolean => Reflect.get(Object, "env") === import.meta.env;`,
     ],
