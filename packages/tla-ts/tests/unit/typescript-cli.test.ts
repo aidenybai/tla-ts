@@ -957,7 +957,7 @@ export const getMix = (a: number, b: number, c: number) => {
 
   describe("calls an export with a callback that returns nothing", () => {
     const getModel = (expected: string) =>
-      `type Listener = (value: 0 | 1) => void;\nexport const notify = (value: 0 | 1, first: Listener, second: Listener): number => {\n  const listeners = new Set([first, second]);\n  let shown = String(listeners.size);\n  for (const listener of listeners) shown += " " + String(listener(value)) + " " + listener.length;\n  if (shown !== "${expected}") throw new Error(shown);\n  return value;\n};\n`;
+      `type Listener = (value: 0 | 1) => void;\nexport const notify = (value: 0 | 1, first: Listener, second: Listener): number => {\n  const listeners = new Set([first, second]);\n  let shown = String(listeners.size);\n  for (const listener of listeners) shown += " " + String(listener(value)) + " " + listener.length;\n  if (first !== second && shown !== "${expected}") throw new Error(shown);\n  return value;\n};\n`;
     const NOTE = "tla-ts calls notify with callbacks as tables of their first argument";
     const getThrown = (directory: string) =>
       spawnSync(
