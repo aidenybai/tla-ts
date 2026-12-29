@@ -52,9 +52,6 @@ const LOGS = [
   "mousedown button in a, blur a from button in body, focus button from a in button, mouseup button in button, click button in button",
   "mousedown button in body, focus button from none in button, mouseup button in button, click button in button",
   "mousedown button in button, mouseup button in button, click button in button",
-  "mousedown i in a, blur a from none in body, mouseup i in body, click i in body",
-  "mousedown i in body, mouseup i in body, click i in body",
-  "mousedown i in button, blur button from none in body, mouseup i in body, click i in body",
   "mousedown section in a, blur a from none in body, mouseup section in body, click section in body",
   "mousedown section in body, mouseup section in body, click section in body",
   "mousedown section in button, blur button from none in body, mouseup section in body, click section in body",
@@ -121,7 +118,7 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     ],
     [
       "Join",
-      ["click i 4", "submit form 1", "click input 2", "submit form 1"],
+      ["click form 1", "submit form 1", "click input 2", "submit form 1"],
       [
         "Join",
         "Join",
@@ -157,10 +154,7 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
       useComponent("Join", ["click input 2", "submit form 1"]),
       [
         ...exportOnly("Join"),
-        [
-          "<button\n        onClick={() => {\n          const clicked",
-          "<button disabled>Off</button>\n<button\n        onClick={() => {\n          const clicked",
-        ],
+        ['<button\n        id="join"', '<button disabled>Off</button>\n<button\n        id="join"'],
       ],
     );
     expect(getShown(outcome.node)).toEqual([
@@ -178,8 +172,8 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
       [
         ...exportOnly("Search"),
         [
-          '<input />\n      <i id="search">',
-          '<input type="checkbox" />\n<input />\n<i id="search">',
+          "<input {...EMPTY} />\n      {sent}",
+          '<input type="checkbox" checked={false} onChange={() => {}} />\n<input {...EMPTY} />\n{sent}',
         ],
         [
           "const focused = describe(document.activeElement)",
@@ -193,12 +187,12 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
   });
 
   it.each([
-    ["a second field", "<input />\n<input />"],
-    ["only a checkbox", '<input type="checkbox" />'],
+    ["a second field", "<input {...EMPTY} />\n<input {...EMPTY} />"],
+    ["only a checkbox", '<input type="checkbox" checked={false} onChange={() => {}} />'],
   ])("submits no form that has %s and no submit button", (_fields, inputs) => {
     const outcome = checkComponents("focus.tsx", useComponent("Search", ["click input 2"]), [
       ...exportOnly("Search"),
-      ['<input />\n      <i id="search">', `${inputs}\n      <i id="search">`],
+      ["<input {...EMPTY} />\n      {sent}", `${inputs}\n      {sent}`],
       ['getText("search") !== "body"', '["nothing", undefined].includes(getText("search"))'],
     ]);
     expect(getShown(outcome.node)).toEqual(["nothing", "nothing"]);
@@ -215,19 +209,19 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
         "blur a 2",
         "focus button 3",
         "focus a 2",
-        "click i 5",
+        "click section 1",
       ]),
       [...exportOnly("Order"), getRecorded(LOGS)],
     );
     expect(getShown(outcome.node)).toEqual([
-      "Link Go",
-      "Link Go mousedown b in body, focus button from none in button, mouseup b in button, click b in button",
-      "Link Go mousedown a in button, blur button from a in body, focus a from button in a, mouseup a in a, click a in a",
-      "Link Go mousedown a in a, mouseup a in a, click a in a",
-      "Link Go blur a from none in body",
-      "Link Go focus button from none in button",
-      "Link Go blur button from a in body, focus a from button in a",
-      "Link Go mousedown i in a, blur a from none in body, mouseup i in body, click i in body",
+      "Go",
+      "mousedown b in body, focus button from none in button, mouseup b in button, click b in button Go",
+      "mousedown a in button, blur button from a in body, focus a from button in a, mouseup a in a, click a in a Go",
+      "mousedown a in a, mouseup a in a, click a in a Go",
+      "blur a from none in body Go",
+      "focus button from none in button Go",
+      "blur button from a in body, focus a from button in a Go",
+      "mousedown section in a, blur a from none in body, mouseup section in body, click section in body Go",
     ]);
     expect(outcome.stop).toBeUndefined();
     expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([]);
@@ -246,14 +240,14 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
 
   it("finds an order that only a click on another element gives", () => {
     const missing =
-      "mousedown i in button, blur button from none in body, mouseup i in body, click i in body";
+      "mousedown section in button, blur button from none in body, mouseup section in body, click section in body";
     const outcome = checkComponents(
       "focus.tsx",
       [],
       [...exportOnly("Order"), getRecorded(LOGS.filter((log) => log !== missing))],
     );
     expect(outcome.verdict).toBe("Error: Invariant isRecorded is violated.");
-    expect(outcome.events).toEqual(["mount Order", "click button 3", "click i 5"]);
+    expect(outcome.events).toEqual(["mount Order", "click button 3", "click section 1"]);
   });
 
   it("finds a handler that misses a blur", () => {
@@ -277,16 +271,20 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
   });
 
   it.each([
-    ["the field", "<input ref={input} />", "<input ref={input} onSelect={() => setText('all')} />"],
+    [
+      "the field",
+      "<input {...EMPTY} ref={input} />",
+      "<input {...EMPTY} ref={input} onSelect={() => setText('all')} />",
+    ],
     [
       "an element around it",
-      "    <div>\n      <input ref",
-      "    <div onSelect={() => setText('all')}>\n      <input ref",
+      "    <div>\n      <input {...EMPTY} ref",
+      "    <div onSelect={() => setText('all')}>\n      <input {...EMPTY} ref",
     ],
     [
       "a component around its portal",
-      "    <div>\n      <input ref={input} />",
-      "    <div onSelectCapture={() => setText('all')}>\n      {createPortal(<input ref={input} />, document.body)}",
+      "    <div>\n      <input {...EMPTY} ref={input} />",
+      "    <div onSelectCapture={() => setText('all')}>\n      {createPortal(<input {...EMPTY} ref={input} />, document.body)}",
     ],
   ])("stops where the focus selects text for an onSelect on %s", (_place, given, handled) => {
     const outcome = checkComponents(

@@ -1,9 +1,14 @@
 import { type FocusEvent, type MouseEvent, useRef, useState } from "react";
+import { TLA } from "tla";
 
 const describe = (target: EventTarget | null) =>
   target !== null && "tagName" in target ? String(target.tagName).toLowerCase() : "none";
 
 const getText = (id: string) => document.querySelector(`#${id}`)?.textContent;
+
+export const shown = TLA.view(() => [document.body.textContent, describe(document.activeElement)]);
+
+const EMPTY = { value: "", onChange: () => {} };
 
 export function Order() {
   const [log, setLog] = useState("");
@@ -20,11 +25,12 @@ export function Order() {
   };
   return (
     <section onMouseDownCapture={add} onMouseUp={add} onClick={add} onFocus={add} onBlur={add}>
-      <a tabIndex={0}>Link</a>
+      <a id="log" tabIndex={0}>
+        {log}
+      </a>
       <button>
         <b>Go</b>
       </button>
-      <i id="log">{log}</i>
     </section>
   );
 }
@@ -34,7 +40,12 @@ export function Group() {
   const input = useRef<HTMLInputElement>(null);
   return (
     <div onClick={() => input.current?.focus()}>
-      <input ref={input} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
+      <input
+        {...EMPTY}
+        ref={input}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      />
       <i id="group">{isFocused ? "focused" : "idle"}</i>
     </div>
   );
@@ -48,7 +59,7 @@ export function Start() {
   const [count, setCount] = useState(0);
   return (
     <p>
-      <input autoFocus onFocus={() => count < 2 && setCount(count + 1)} />
+      <input {...EMPTY} autoFocus onFocus={() => count < 2 && setCount(count + 1)} />
       <i>{count}</i>
     </p>
   );
@@ -124,7 +135,7 @@ export function Labelled() {
       <label htmlFor="name">
         <b>Name</b>
       </label>
-      <input id="name" type="checkbox" />
+      <input id="name" {...EMPTY} />
       <i>{active}</i>
     </p>
   );
@@ -140,16 +151,16 @@ export function Join() {
         setLog((previous) => `${previous}, submit in ${getFocused()}`);
       }}
     >
-      <input />
+      <input {...EMPTY} />
       <button
+        id="join"
         onClick={() => {
           const clicked = `click in ${getFocused()}`;
           if (log !== clicked) setLog(clicked);
         }}
       >
-        Join
+        {`Join ${log}`}
       </button>
-      <i id="join">{log}</i>
     </form>
   );
 }
@@ -160,14 +171,15 @@ export function Search() {
   const [sent, setSent] = useState("nothing");
   return (
     <form
+      id="search"
       onSubmit={(event) => {
         event.preventDefault();
         const focused = describe(document.activeElement);
         if (sent !== focused) setSent(focused);
       }}
     >
-      <input />
-      <i id="search">{sent}</i>
+      <input {...EMPTY} />
+      {sent}
     </form>
   );
 }
@@ -179,6 +191,7 @@ export function Sizes() {
   const [seen, setSeen] = useState("none");
   return (
     <p
+      id="seen"
       onFocus={(event: FocusEvent<HTMLInputElement>) => setSeen(event.target.value)}
       onBlur={() => setSeen("none")}
     >
@@ -192,7 +205,7 @@ export function Sizes() {
           onChange={() => setSize(name)}
         />
       ))}
-      <i id="seen">{`${size} ${seen}`}</i>
+      {`${size} ${seen}`}
     </p>
   );
 }
@@ -213,14 +226,14 @@ export function Picker() {
   const input = useRef<HTMLInputElement>(null);
   return (
     <div>
-      <input ref={input} />
+      <input {...EMPTY} ref={input} />
       <Item
         onSelect={() => {
           input.current?.focus();
           if (text === "") setText("picked");
         }}
       />
-      <i>{text}</i>
+      {text}
     </div>
   );
 }
