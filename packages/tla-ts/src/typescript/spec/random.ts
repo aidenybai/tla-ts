@@ -8,25 +8,32 @@ import {
 } from "./library";
 
 const UNKNOWN_FRAMES = "as it can't tell the frames that Node writes in it";
-const getStop = (stack: string, random: string) =>
-  `Assert(FALSE, IF StackIn(values) THEN "tla-ts can't ${stack}, ${UNKNOWN_FRAMES}" ELSE "tla-ts can't ${random}")`;
+const getStop = (now: string, stack: string, random: string) =>
+  `Assert(FALSE, IF NowIn(values) THEN "tla-ts can't ${now}, which each run reads anew" ELSE IF StackIn(values) THEN "tla-ts can't ${stack}, ${UNKNOWN_FRAMES}" ELSE "tla-ts can't ${random}")`;
 const KEY_STOP = `Assert(FALSE, "tla-ts can't tell which property a key made from Math.random names, as the host picks its value at random")`;
 const KEYS_STOP = `Assert(FALSE, "tla-ts can't list the keys of an object with a key made from Math.random, as the host picks its value at random")`;
 
 const DEFINITIONS = [
   `IsStackText(v) ==
-  IsRandomString(v) /\\ \\E i \\in DOMAIN v.parts : "marker" \\in DOMAIN v.parts[i] /\\ "stack" \\in DOMAIN v.parts[i].marker`,
+  IsRandomString(v) /\\ \\E i \\in DOMAIN v.parts : "marker" \\in DOMAIN v.parts[i] /\\ {"stack", "now"} \\cap DOMAIN v.parts[i].marker # {}`,
+  `NowIn(values) ==
+  \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ IsRandomString(values[i]) /\\
+    \\E j \\in DOMAIN values[i].parts : "marker" \\in DOMAIN values[i].parts[j] /\\ "now" \\in DOMAIN values[i].parts[j].marker`,
+  `NowText == RandomString(<<[units |-> <<>>], [marker |-> [now |-> TRUE]]>>)`,
   `StackIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ IsStackText(values[i])`,
   `UnknownStack(units) == RandomString(<<[units |-> units], [marker |-> [stack |-> TRUE]]>>)`,
   `RandomReadStop(values) == ${getStop(
+    "read a text of the time now",
     "read an error's stack",
     "read a value made from Math.random, which the host picks at random",
   )}`,
   `RandomEqualStop(values) == ${getStop(
+    "tell whether a text of the time now equals another string",
     "tell whether an error's stack equals another string",
     "tell whether a value made from Math.random equals another, as the host picks its value at random",
   )}`,
   `RandomShowStop(values) == ${getStop(
+    "show a text of the time now",
     "show an error's stack",
     "show a value made from Math.random, which the host picks at random",
   )}`,
@@ -83,14 +90,13 @@ const DEFINITIONS = [
   IN UnitsDiffer(LeadUnits(x), LeadUnits(y), wx, wy) \\/ UnitsDiffer(TrailUnits(x), TrailUnits(y), wx, wy)`,
   `RandomEqual(x, y) ==
   CASE ClockIn(<<x, y>>) -> ${CLOCK_EQUALITY_ASSERT}
-    [] x.type # y.type -> FALSE
     [] x = y /\\ ~StackIn(<<x>>) -> TRUE
     [] x.type = "string" /\\ RandomDistinct(x, y) -> FALSE
     [] OTHER -> RandomEqualStop(<<x, y>>)`,
   `RandomLooseEqual(x, y) ==
   CASE ClockIn(<<x, y>>) -> HostValueStop(<<x, y>>)
     [] x.type = y.type -> RandomEqual(x, y)
-    [] IsNullish(x) \\/ IsNullish(y) -> FALSE
+    [] IsNullish(x) \\/ IsNullish(y) \\/ IsSymbol(x) \\/ IsSymbol(y) -> FALSE
     [] OTHER -> HostValueStop(<<x, y>>)`,
   `RandomKeyStop == ${KEY_STOP}`,
   `RandomIsIndex(k) ==
@@ -109,10 +115,16 @@ const DEFINITIONS = [
   `StrUnits(v) == IF "host" \\in DOMAIN v THEN RandomReadStop(<<v>>) ELSE v.value`,
   `IsRandomValue(v) == "host" \\in DOMAIN v /\\ v.host = "random"`,
   `RandomFetched(r) == IF ~IsAbrupt(r) /\\ IsRandomValue(Val(r)) THEN RandomReadStop(<<Val(r)>>) ELSE r`,
+  `IteratorValue(s, r) == GetV(s, r, SV("value"), r)`,
   `RandomBuiltins ==
   {<<"Number", "toString">>, <<"String", "slice">>, <<"String", "toString">>, <<"String", "valueOf">>,
    <<"Error", "setStack">>, <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>,
-   <<"Module", "domGet">>, <<"Module", "domSet">>, <<"Module", "domHas">>}`,
+   <<"Module", "domGet">>, <<"Module", "domSet">>, <<"Module", "domHas">>,
+   <<"Promise", "resolve">>, <<"Promise", "reject">>, <<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>,
+   <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>, <<"Promise", "allSettledReject">>, <<"Promise", "anyReject">>,
+   <<"Promise", "thenFinally">>, <<"Promise", "catchFinally">>, <<"Await", "fulfilled">>, <<"Await", "rejected">>,
+   <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>,
+   <<"AsyncFromSync", "unwrap">>, <<"AsyncFromSync", "close">>}`,
   `RandomBuiltinAllowed(id, this, args) ==
   id \\in RandomBuiltins \\/ ~(IsRandomValue(this) \\/ \\E i \\in DOMAIN args : IsRandomValue(args[i]))`,
 ];
@@ -124,6 +136,12 @@ const getKeyArm = (call: string) => ({
 });
 
 const PATCHES: DefinitionPatch[] = [
+  {
+    name: "DateTimeFormatMethod",
+    from: `    [] m \\in {"DateTimeFormat.boundFormat", "DateTimeFormat.formatToParts"} ->`,
+    to: `    [] m = "DateTimeFormat.boundFormat" /\\ Arg(args, 1) = Undefined -> Ok(s, NowText)
+    [] m \\in {"DateTimeFormat.boundFormat", "DateTimeFormat.formatToParts"} ->`,
+  },
   {
     name: "ToBooleanValue",
     from: `IF HostValueIn(<<v>>) THEN`,
@@ -201,8 +219,8 @@ const PATCHES: DefinitionPatch[] = [
   },
   {
     name: "IsStrictlyEqual",
-    from: `IF HostValueIn(<<x, y>>) THEN HostValueStop(<<x, y>>) ELSE`,
-    to: `IF HostValueIn(<<x, y>>) THEN RandomEqual(x, y) ELSE`,
+    from: `HostValueIn(<<x, y>>) THEN HostValueStop(<<x, y>>) ELSE`,
+    to: `HostValueIn(<<x, y>>) THEN RandomEqual(x, y) ELSE`,
   },
   {
     name: "IsLooselyEqual",
@@ -250,6 +268,32 @@ const PATCHES: DefinitionPatch[] = [
     name: "Get",
     from: `Get(s, v, k) == GetV(s, v, k, v)`,
     to: `Get(s, v, k) == RandomFetched(GetV(s, v, k, v))`,
+  },
+  {
+    name: "ArrayIteratorResume",
+    from: `Get(moved, slots.iterated, Index(slots.next))`,
+    to: `GetV(moved, slots.iterated, Index(slots.next), slots.iterated)`,
+  },
+  {
+    name: "CopyDataKeys",
+    from: `Get(d.s, from, k)`,
+    to: `GetV(d.s, from, k, from)`,
+  },
+  ...[
+    ["IteratorStepValue", "d.s, Val(r)"],
+    ["AsyncFromSyncContinuation", "done.s, result"],
+    ["YieldStarInnerThen", "done.s, Val(r)"],
+    ["YieldStarReturnThen", "done.s, Val(r)"],
+    ["YieldStarYield", "s, innerResult"],
+  ].map((reader) => ({
+    name: reader[0],
+    from: `Get(${reader[1]}, SV("value"))`,
+    to: `IteratorValue(${reader[1]})`,
+  })),
+  {
+    name: "StringListFrom",
+    from: `Append(acc, Val(next).value.value)`,
+    to: `Append(acc, StrUnits(Val(next).value))`,
   },
   {
     name: "ToPrimitive",

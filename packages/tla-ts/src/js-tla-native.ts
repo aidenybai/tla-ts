@@ -1,12 +1,19 @@
 import type { Expression } from "./ast";
-import { TlaEvalSourceError, TlaEvaluationError, TlaInvariantError } from "./errors";
+import {
+  TlaEvalSourceError,
+  TlaEvaluationError,
+  TlaHeapBudgetError,
+  TlaInvariantError,
+} from "./errors";
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
+import { MODULE_LOAD, reportLeftTask, type LeftTask } from "./runtime";
 import {
   createStepEngineOperators,
-  createStepEngineRunModuleNode,
+  createStepEngineRuntimeOperators,
   IS_STEP_ENGINE_ON,
 } from "./step-engine";
 import { callOperatorCode, resolveStoredDispatchOperator } from "./step-engine/program";
@@ -589,6 +596,25 @@ const createJsTlaProgramOperators = (
   };
   return [
     ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
+    {
+      kind: "Builtin",
+      name: "RunProgram",
+      arity: 1,
+      evaluate: (args, context) => {
+        const runtime = context?.environment.runtime;
+        try {
+          const result = callReplaced("RunProgram", args, context);
+          if (runtime !== undefined) reportLeftTask(runtime, MODULE_LOAD, undefined);
+          return result;
+        } finally {
+          if (runtime !== undefined) runtime.leftTask = undefined;
+        }
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: true,
+    },
+    createTaskRun("OrderRunFrom", 2, callReplaced),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;
@@ -2783,7 +2809,46 @@ const getExportedNamesNative = (
   return names;
 };
 
-const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
+const LEFT_TASKS = new Map<Value | undefined, LeftTask>([
+  ["timer", "timer"],
+  ["delayTimer", "timer"],
+  ["immediate", "immediate"],
+  ["message", "message"],
+  ["work", "work"],
+  ["waiters", "waiters"],
+]);
+
+const createTaskRun = (name: string, arity: number, callReplaced: CallReplaced): Builtin => ({
+  kind: "Builtin",
+  name,
+  arity,
+  evaluate: (args, context) => {
+    const runtime = context?.environment.runtime;
+    for (const task of getTuple(getField(args[0], FIELDS.tasks)) ?? []) {
+      if (runtime !== undefined) runtime.leftTask ??= LEFT_TASKS.get(getField(task, FIELDS.kind));
+    }
+    return callReplaced(name, args, context);
+  },
+  evaluateUnary: undefined,
+  evaluateBinary: undefined,
+  isReplacedBodyAnalyzed: true,
+});
+
+const createBudgetOperators = (callReplaced: CallReplaced, maxHeapObjects: number): Builtin[] => {
+  const define = createDefine(callReplaced);
+  const checkBudget = (args: Value[]) => {
+    const objects = Number(getField(getField(args[0], FIELDS.objs), FIELDS.size));
+    const environments = Number(getField(getField(args[0], FIELDS.envs), FIELDS.size));
+    if (objects + environments >= maxHeapObjects) throw new TlaHeapBudgetError(maxHeapObjects);
+    return undefined;
+  };
+  return [define("Alloc", 2, checkBudget), define("AllocEnv", 2, checkBudget)];
+};
+
+const createEsRuntimeOperators = (
+  callReplaced: CallReplaced,
+  maxHeapObjects: number | undefined,
+): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
   const heapGet: KeptEvaluation = {
@@ -2793,6 +2858,7 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
       callReplaced("HeapGet", [heap, index], context),
   };
   return [
+    ...(maxHeapObjects === undefined ? [] : createBudgetOperators(callReplaced, maxHeapObjects)),
     ...createEvalStubs(define, "", "a compiled spec"),
     {
       kind: "Builtin",
@@ -2829,6 +2895,27 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     define("OrdinaryGetOwnProperty", 2, (args, context) =>
       getOwnDescriptor(getValue(args[0]), getValue(args[1]), getConstant(context, "Absent")),
     ),
+    createTaskRun("RunTasks", 1, callReplaced),
+    {
+      kind: "Builtin",
+      name: "MetCall",
+      arity: 2,
+      evaluate: (args, context) => {
+        const runtime = context?.environment.runtime;
+        const name = getUnitsText(getField(getValue(args[1]), FIELDS.value));
+        if (runtime !== undefined && name !== undefined) {
+          runtime.reportedEvents.add(`law ${name}`);
+          if (!runtime.metLaws.has(name)) {
+            runtime.metLaws.add(name);
+            runtime.onLawMet?.(name);
+          }
+        }
+        return callReplaced("MetCall", args, context);
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: true,
+    },
     define("UnhandledRejection", 1, (args, context) => {
       const state = getValue(args[0]);
       const objects = getField(state, FIELDS.objs);
@@ -2906,7 +2993,7 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
     createNamespaceGet(callReplaced, shapes),
     createIdentifierValue(callReplaced, shapes),
-    ...(IS_STEP_ENGINE_ON ? [createStepEngineRunModuleNode(callReplaced)] : []),
+    ...(IS_STEP_ENGINE_ON ? createStepEngineRuntimeOperators(callReplaced) : []),
     define("SortDistinctUnits", 1, (args) => {
       const list = getTuple(getValue(args[0]));
       if (list === undefined) return undefined;
@@ -3239,20 +3326,23 @@ export interface Natives {
     name: string,
     callReplaced: CallReplaced,
     definitionNames: readonly string[],
+    maxHeapObjects: number | undefined,
     learner?: HostLearner,
   ) => Builtin[] | undefined;
   createNativeCompiler: typeof createNativeCompiler;
 }
 
 export const natives: Natives = {
-  getOverrides: (name, callReplaced, definitionNames, learner) => {
-    if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
+  getOverrides: (name, callReplaced, definitionNames, maxHeapObjects, learner) => {
+    if (name === "ESCanonical") {
+      return [...JS_TLA_CANONICAL_OPERATORS, ...JS_TLA_REFINED_OPERATORS];
+    }
     if (name === "ESNative") {
       return [...createPlainOperators(callReplaced), ...createJsTlaNativeOperators(callReplaced)];
     }
     if (name === "ESBigNat") return createEsBigNatOperators(callReplaced);
     if (name === "ESNumber") return createEsNumberOperators(callReplaced);
-    if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced);
+    if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced, maxHeapObjects);
     if (name === "ProgramCode") {
       return createJsTlaProgramOperators(callReplaced, definitionNames, learner);
     }

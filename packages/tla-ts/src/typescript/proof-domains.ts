@@ -27,6 +27,12 @@ const isEveryMember = (type: ts.Type, flags: ts.TypeFlags): boolean =>
 
 export const isBooleanType = (type: ts.Type) => isEveryMember(type, ts.TypeFlags.BooleanLike);
 
+export const isMaybeBooleanType = (type: ts.Type): boolean =>
+  !isBooleanType(type) &&
+  (type.isUnion()
+    ? type.types.some((member) => isBooleanType(member) || isMaybeBooleanType(member))
+    : (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0);
+
 export const isNumberType = (type: ts.Type) =>
   isEveryMember(type, ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike);
 

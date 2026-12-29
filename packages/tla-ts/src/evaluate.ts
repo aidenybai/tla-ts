@@ -109,11 +109,12 @@ import {
   applyFunctionWith,
   describeMissingArgument,
   compareValues,
-  copyExceptPath,
   combineFunctions,
   createFunction,
   addBoundedElement,
   createNonIntegerKeyError,
+  findCountedKeyIndex,
+  findKeyIndexLikeTlc,
   forEachElement,
   getFilterInput,
   isBeyondSetBound,
@@ -184,6 +185,7 @@ import {
   toFiniteSet,
   toFunctionRecord,
   updateFunction,
+  updateTracedFunction,
   valuesEqual,
   type FilteredSetValue,
   type CountedLazyFunctionValue,
@@ -237,7 +239,13 @@ export interface Builtin {
   evaluateLazy?: (args: Expression[], context: Context) => Value;
   kept?: KeptEvaluation;
   evaluateValues?: (args: Value[], context: Context) => Value | undefined;
+  around?: AroundEvaluation;
   signature?: string;
+}
+
+export interface AroundEvaluation {
+  valueCount: number;
+  evaluate: (values: Value[], callReplaced: () => Value, context: Context) => Value;
 }
 
 export interface KeptEvaluation {
@@ -424,6 +432,10 @@ export interface PushingLoop {
 
 export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
 
+interface StartStates {
+  latest: Value | undefined;
+}
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
@@ -455,7 +467,9 @@ export interface Environment {
   preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: DeferredStartupTable;
+  isExpandingAhead?: boolean;
   startupErrors: (TlaAssertionError | undefined)[];
+  startStates: StartStates | undefined;
   tlcEvalValues: WeakMap<Expression, Value>;
   substitutedDefinitions: Set<Definition>;
   enabledSubstitutions: WeakSet<Expression>;
@@ -1730,7 +1744,9 @@ export const getStartupValue = (definition: Definition, environment: Environment
   }
   const deferralCode = environment.deferredStartup.states[definitionId];
   if (deferralCode === DEFERRED_NONE) return value;
-  if (deferralCode === DEFERRED_WITHHELD) throw new TlaWithheldValueError(definition.name);
+  if (deferralCode === DEFERRED_WITHHELD || environment.isExpandingAhead === true) {
+    throw new TlaWithheldValueError(definition.name);
+  }
   environment.deferredStartup.states[definitionId] = DEFERRED_NONE;
   environment.deferredStartup.count--;
   try {
@@ -2084,12 +2100,18 @@ const evaluateAtStartup = (
   }
   const context = { environment, scope: undefined, state: EMPTY_STATE, next: undefined };
   const value = environment.runtime.evaluateAtStartup(() => {
-    const startup = toStartupValue(
-      definition,
-      compileDefinitionBody(definition, environment, getInterpretedEntryEvaluator)(context),
-    );
-    normalizeDeeply(startup);
-    return startup;
+    const outerStarts = environment.startStates;
+    environment.startStates = { latest: undefined };
+    try {
+      const startup = toStartupValue(
+        definition,
+        compileDefinitionBody(definition, environment, getInterpretedEntryEvaluator)(context),
+      );
+      normalizeDeeply(startup);
+      return startup;
+    } finally {
+      environment.startStates = outerStarts;
+    }
   }, definition.name);
   const body = definition.kind === "Operator" ? definition.body : undefined;
   if (
@@ -4753,7 +4775,7 @@ const compileApply = (
         }),
         undefined,
       );
-      tlcEvalValues.set(expression, value);
+      if (environment.isExpandingAhead !== true) tlcEvalValues.set(expression, value);
       return value;
     };
   }
@@ -5030,7 +5052,7 @@ export const getFunctionBuilder = (
       return false;
     });
     isNormalizing = true;
-    return hasLazyKeys(domain) || hasTypedModelValues()
+    return hasLazyKeys(domain) || hasTypedModelValues() || (coverage && canMixElements(domain))
       ? sortLikeFcnRcdValue(
           pairs.map((pair) => pair[0]),
           pairs.map((pair) => pair[1]),
@@ -5195,7 +5217,8 @@ const compileExcept = (
     if (step.kind === "Field") return step.name;
     return step.args[0](context);
   };
-  const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
+  const findKeyIndex = environment.coverage ? findCountedKeyIndex : findKeyIndexLikeTlc;
+  const isTraced = environment.callStack !== undefined || environment.coverage !== undefined;
   const symbolic = environment.symbolic;
   return (context) => {
     let current = evaluateFunction(context);
@@ -5218,9 +5241,11 @@ const compileExcept = (
         );
       };
       current =
-        symbolic?.update(current, keys, replace) ?? updateFunction(current, keys, 0, replace);
+        symbolic?.update(current, keys, replace) ??
+        (isTraced
+          ? updateTracedFunction(current, keys, replace, findKeyIndex)
+          : updateFunction(current, keys, 0, replace));
       if (!isFound) warnExceptMissed(expression, context);
-      else if (isCopied) current = copyExceptPath(current, keys, 0);
     }
     return current;
   };

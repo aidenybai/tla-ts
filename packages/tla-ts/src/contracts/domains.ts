@@ -10,7 +10,7 @@ export const isObjectType = (type: ts.Type) =>
 export const isOpaqueType = (type: ts.Type) =>
   (type.flags & (ts.TypeFlags.TypeParameter | ts.TypeFlags.Unknown)) !== 0;
 
-const isVoidType = (type: ts.Type) =>
+export const isVoidType = (type: ts.Type) =>
   (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0;
 
 export const getKeySet = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node) => {
