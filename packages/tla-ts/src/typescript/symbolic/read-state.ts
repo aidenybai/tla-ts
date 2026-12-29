@@ -131,7 +131,7 @@ export const readStateUse = (
         kind: "object",
         exported: constants.isOnlyExported(declaration) ? declaration : undefined,
         isAssigned,
-        isCompared: ts.isIdentifier(node) && isCompared(node),
+        isCompared: ts.isIdentifier(node) && isCompared(checker, node),
         node,
         change: check.change,
       });

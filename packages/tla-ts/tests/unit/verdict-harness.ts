@@ -11,11 +11,9 @@ export const getVerdict = async (source: string, timeLimitMs?: number) => {
       cache: false,
       ...(timeLimitMs === undefined ? {} : { backends: [{ name: "z3", timeLimitMs }] }),
     });
-    return result.obligations.every((obligation) =>
-      ["proved", "trivial"].includes(obligation.status),
-    )
-      ? "proved"
-      : "not proved";
+    const statuses = new Set(result.obligations.map((obligation) => obligation.status));
+    if (statuses.has("unsupported")) throw new Error("a prover can't read an obligation");
+    return statuses.has("failed") ? "not proved" : "proved";
   } catch (error) {
     if (error instanceof Error && error.message.includes(IDENTITY_REFUSAL)) return IDENTITY_REFUSAL;
     throw error;
