@@ -302,6 +302,36 @@ const SWAPPED: Pair[] = [
     read: "Array.isArray(value.list)",
     reason: "an array and an object",
   },
+  {
+    kind: "a number and its text in an array's first element",
+    create: '[step === 1 ? 1.5 : "1.5", step]',
+    read: "typeof value[0]",
+    reason: "a number and a string",
+  },
+  {
+    kind: "a number and its text in an array's last element",
+    create: '[step, step === 1 ? 1.5 : "1.5"]',
+    read: "typeof value[1]",
+    reason: "a number and a string",
+  },
+  {
+    kind: "a number and its text in a Map's value",
+    create: 'new Map<string, unknown>([["a", step], ["b", step === 1 ? 1.5 : "1.5"]])',
+    read: 'typeof value.get("b")',
+    reason: "a number and a string",
+  },
+  {
+    kind: "a number and its text in a Map's value with a number as key",
+    create: 'new Map<number, unknown>([[7, step], [8, step === 1 ? 1.5 : "1.5"]])',
+    read: "typeof value.get(8)",
+    reason: "a number and a string",
+  },
+  {
+    kind: "a number and its text in an object's property with an index",
+    create: '({ 7: step, 8: step === 1 ? 1.5 : "1.5" })',
+    read: "typeof value[8]",
+    reason: "a number and a string",
+  },
 ];
 
 describe("a value that a step replaces in TLA.refines", () => {
