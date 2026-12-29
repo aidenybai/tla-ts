@@ -42,16 +42,16 @@ const WRITTEN = [
 const READ = [
   "a=1",
   "a=1; b=1 2",
-  "a=3; b=1 2",
-  "a=3; b=1 2; c",
-  "a=3; b=1 2; c",
-  "a=3; b=1 2; c",
+  "b=1 2; a=3",
+  "b=1 2; a=3; c",
+  "b=1 2; a=3; c",
+  "b=1 2; a=3; c",
   "a=3; c",
   "a=3; c; b=x=y",
   "c; b=x=y",
   "c; b=x=y; a=4",
-  "d; b=x=y; a=4",
-  "b=x=y; a=4",
+  "b=x=y; a=4; d",
+  "b=x=y; a=4; d",
 ];
 
 export function Written() {

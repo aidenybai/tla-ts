@@ -39,6 +39,7 @@ describe("keeps the cookies that a mounted React component writes", () => {
     "theme=dark; expires=Fri, 01 Jan 2027 00:00:00 GMT",
     "theme=é",
     "__Host-theme=dark",
+    "=theme=dark",
   ])("stops at the cookie %j, which a browser may refuse", (cookie) => {
     const outcome = checkComponents(
       "cookies.tsx",
