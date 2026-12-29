@@ -133,16 +133,21 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
   },
 ];
 
+const HOST_STOPS = new Map<string, LearnedLibrary>([
+  ["tla-ts can't run the host's process, which JS.tla leaves out", "process"],
+  ["tla-ts can't run the host's async_hooks, which JS.tla leaves out", "asyncHooks"],
+]);
+
 const UNPORTED_EXPORT =
   /^tla-ts can't run Node's (?:util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)|zlib\.\w*[zZ]std)/;
 
 const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.pattern.test(text));
 
 const getStoppedLibrary = (text: string) => {
-  const stop = isReferenceNode() ? getLibraryStop(text) : undefined;
-  if (stop === undefined || Number(process.versions.node.split(".")[1]) < stop.firstMinor) {
-    return undefined;
-  }
+  if (!isReferenceNode()) return undefined;
+  const stop = getLibraryStop(text);
+  if (stop === undefined) return HOST_STOPS.get(text);
+  if (Number(process.versions.node.split(".")[1]) < stop.firstMinor) return undefined;
   const variables = process.config.variables;
   // A Node built on the system's zlib or brotli compresses to other bytes than Node's own, which the ports follow.
   const isSystemLibrary =

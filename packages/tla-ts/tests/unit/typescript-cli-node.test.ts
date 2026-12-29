@@ -974,6 +974,26 @@ ${check}
         expect(result.stdout).toContain(stop);
       });
 
+      it.each([
+        ["an ES module", "list.mjs", [], false],
+        ["an ES module", "list.mjs", [], true],
+        ["a simulation", "list.cjs", ["-simulate", "num=1"], false],
+        ["a simulation", "list.cjs", ["-simulate", "num=1"], true],
+      ])("lists the global process in %s (%s %j), wrongly: %s", (_kind, name, options, isWrong) => {
+        const directory = writeFacts(
+          name,
+          (
+            check,
+          ) => `const facts = JSON.stringify([Object.keys(process), Object.keys({ ...Object.getOwnPropertyDescriptors(process) })]);
+${check}
+`,
+          isWrong,
+        );
+        const node = getExit(runNode(directory, name));
+        expect(node[0]).toBe(isWrong ? 1 : 0);
+        expect(getExit(runCli(directory, [...options, name]))).toEqual(node);
+      });
+
       it.each([false, true])("requires a process that it names nowhere, wrongly: %s", (isWrong) => {
         const directory = writeFiles({
           "read.cjs": `const { platform } = require("node:process");\nif (platform !== "${isWrong ? "none" : process.platform}") throw new Error(platform);\n`,

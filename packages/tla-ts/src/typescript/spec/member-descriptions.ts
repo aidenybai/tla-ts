@@ -2,17 +2,6 @@ import { getProcessExports } from "../host-env";
 import { UNREAD_MEMBER } from "./unread-exports";
 import { getUnitsOf } from "./units";
 
-const REQUIRE_CALLS = {
-  process: /\brequire\(\s*["'`](?:node:)?process["'`]\s*\)/,
-  async_hooks: /\brequire\(\s*["'`](?:node:)?async_hooks["'`]\s*\)/,
-};
-
-export const isRequiring = (text: string, id: keyof typeof REQUIRE_CALLS) =>
-  REQUIRE_CALLS[id].test(text);
-
-export const isInspecting = (text: string) =>
-  /\b(?:__esModule|getOwnProperty\w+|getPrototypeOf|ownKeys)\b/.test(text);
-
 const getBoolean = (value: boolean | undefined) => (value === true ? "TRUE" : "FALSE");
 
 const getMembers = (owner: object, keys: readonly string[]) =>
