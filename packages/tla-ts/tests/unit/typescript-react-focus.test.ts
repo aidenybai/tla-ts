@@ -156,14 +156,16 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     expect(getShown(lines)).toEqual(component.shown);
   });
 
-  it.each([
-    { names: ["Group", "Start", "Saving", "Removed", "Menu", "Search"] },
-    { names: ["Labelled"] },
-    { names: ["Join"] },
-    { names: ["Blocked"] },
-    { names: ["Sizes"] },
-    { names: ["Picker"] },
-  ])("finds no wrong focus in $names", (group) => {
+  it.each(
+    [
+      ["Group", "Start", "Saving", "Removed", "Menu", "Search"],
+      ["Labelled"],
+      ["Join"],
+      ["Blocked"],
+      ["Sizes"],
+      ["Picker"],
+    ].map((names) => ({ names, title: names.join(", ") })),
+  )("finds no wrong focus in $title", (group) => {
     const outcome = checkComponents("focus.tsx", [], exportOnly(...group.names));
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
@@ -238,17 +240,16 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
   });
 
   it("stops where the focus selects text in the one field whose component handles onSelect", () => {
+    const field = "<input {...EMPTY} autoFocus onFocus={() => count < 2 && setCount(count + 1)} />";
     const outcome = checkComponents(
       "focus.tsx",
       [],
       [
-        ...exportOnly("Picker"),
+        ...exportOnly("Start"),
         [
-          "<input {...EMPTY} ref={input} />",
+          field,
           `<input {...EMPTY} />
-      <section onSelectCapture={() => setText("all")}>
-        {createPortal(<input {...EMPTY} ref={input} />, document.body)}
-      </section>`,
+      <b onSelectCapture={() => setCount(9)}>{createPortal(${field}, document.body)}</b>`,
         ],
         ["import {", 'import { createPortal } from "react-dom";\nimport {'],
       ],
@@ -263,6 +264,7 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
       "handlers.tsx",
       useComponent("Field", ["click input 2", "blur input 2"]),
       [
+        ["export function Plain", "function Plain"],
         ["<input\n", '<input\n        value=""\n'],
         ['throw new Error("the field has the focus")', 'setText("focused")'],
       ],
