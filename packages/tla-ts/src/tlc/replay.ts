@@ -489,12 +489,16 @@ const proceed = (
   return isProduced;
 };
 
+const countInitialState = (replay: Replay, node: number) => {
+  const coverage = replay.coverage;
+  if (!coverage || !replay.isInit) return;
+  countCoverage(coverage, node);
+  countCoverage(coverage, coverage.roots[node]);
+};
+
 const addState = (replay: Replay, state: Value[], node: number) => {
   const coverage = replay.coverage;
-  if (coverage && replay.isInit) {
-    countCoverage(coverage, node);
-    countCoverage(coverage, coverage.roots[node]);
-  }
+  countInitialState(replay, node);
   if (!coverage || coverage.frames.length === 0) {
     replay.onState(state);
     return true;
@@ -516,6 +520,7 @@ const proceedItems = (
 ): boolean => {
   if (items === undefined) {
     if (isComplete(partial)) return addState(replay, partial, node);
+    countInitialState(replay, node);
     return replay.onIncomplete?.(partial) ?? false;
   }
   const coverage = replay.coverage;
@@ -621,7 +626,7 @@ const proceedAssigned = (
             false,
           );
     if (!isHeld) {
-      if (coverage && replay.isInit) coverage.secondary[coverage.roots[node]]++;
+      if (coverage && replay.isInit) coverage.costs.secondary[coverage.roots[node]]++;
       const current = replay.current;
       if (current && item.kind === "Predicate" && item.expression.kind === "Unchanged") {
         const variables = getUnchangedVariables(item.expression.expression, replay.environment);
@@ -1563,18 +1568,38 @@ export const getReplayedSuccessors = (
   state: Value[],
   environment: Environment,
   onFull: (successors: Value[][]) => void,
-): Value[][] => {
+) => {
   const successors: Value[][] = [];
+  let listedCount = 0;
   let count = 0;
-  const node = action.node ?? -1;
-  walkSuccessors(action, node, state, environment, (next) => {
-    if (successors.length === getSetBound()) onFull(successors);
-    successors.push(next);
+  let isIncomplete = false;
+  const countSuccessor = () => {
+    if (listedCount === getSetBound()) {
+      onFull(successors);
+      listedCount = 0;
+    }
+    listedCount++;
     count++;
-  });
+  };
+  const node = action.node ?? -1;
+  walkSuccessors(
+    action,
+    node,
+    state,
+    environment,
+    (next) => {
+      countSuccessor();
+      if (!isIncomplete) successors.push(next);
+    },
+    () => {
+      countSuccessor();
+      isIncomplete = true;
+      return true;
+    },
+  );
   const coverage = environment.coverage;
   if (coverage && node !== -1) coverage.primary[node] += count;
-  return successors;
+  return { successors, count, isIncomplete };
 };
 
 export const walkSuccessors = (

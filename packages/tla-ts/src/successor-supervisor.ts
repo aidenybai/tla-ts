@@ -17,7 +17,7 @@ const control = data.start.control;
 for (let worker = 0; worker < data.ports.length; worker++) {
   const port = data.ports[worker];
   const thread = new threads.Worker(new URL("./successor-worker.js", import.meta.url), {
-    workerData: { start: data.start, port, worker } satisfies WorkerData,
+    workerData: { isOwnThread: true, start: data.start, port, worker } satisfies WorkerData,
     transferList: [port],
     resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: data.heapLimitMb },
     stdout: true,

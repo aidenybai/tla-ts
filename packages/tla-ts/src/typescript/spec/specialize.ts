@@ -18,6 +18,7 @@ import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import { getGlobalKeyWord, isGlobalObject, readGlobalObject } from "./global-object";
 import { HOOKS } from "./library";
 import { UNNAMED_STOP } from "./stop";
+import { UNREAD_PREFIX } from "./unread-exports";
 import {
   areModuleUnitsEnabled,
   type CompiledFileUnit,
@@ -1507,6 +1508,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 interface SpecializeOptions {
   hasFrameLocals: boolean;
   isNamed: boolean;
+  isClockCompared: boolean;
   getNativePath: (path: string) => string;
   typeChecks: ProgramTypeChecks | undefined;
   scriptOffset: number;
@@ -1847,7 +1849,10 @@ export const specialize = (
     .map((_id, index) => index)
     .toSorted((left, right) => fileIds[left] - fileIds[right]);
   const unitsEnabled =
-    options.typeChecks === undefined && areModuleUnitsEnabled() && !options.isNamed;
+    options.typeChecks === undefined &&
+    areModuleUnitsEnabled() &&
+    !options.isNamed &&
+    !options.isClockCompared;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -3838,20 +3843,7 @@ export const specialize = (
         return value((node as ts.ParenthesizedExpression).expression, scope);
       case SK.ConditionalExpression: {
         const condNode = node as ts.ConditionalExpression;
-        const test = value(condNode.condition, scope);
-        const whenTrue = value(condNode.whenTrue, scope);
-        const whenFalse = value(condNode.whenFalse, scope);
-        const tested = test("s", "ctx");
-        const trueValue = whenTrue("r.s", "ctx");
-        const falseValue = whenFalse("r.s", "ctx");
-        return defineCode(
-          "Conditional",
-          checked(
-            "r",
-            tested,
-            ifThen(apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")]), trueValue, falseValue),
-          ),
-        );
+        return conditional(condNode, scope, value);
       }
       case SK.PrefixUnaryExpression:
       case SK.PostfixUnaryExpression: {
@@ -4239,8 +4231,38 @@ export const specialize = (
     );
   };
 
+  const conditional = (
+    node: ts.ConditionalExpression,
+    scope: Scope,
+    compileBranch: (branch: ts.Expression, scope: Scope) => Code,
+  ): Code => {
+    const test = value(node.condition, scope);
+    const whenTrue = compileBranch(node.whenTrue, scope);
+    const whenFalse = compileBranch(node.whenFalse, scope);
+    const tested = test("s", "ctx");
+    const trueValue = whenTrue("r.s", "ctx");
+    const falseValue = whenFalse("r.s", "ctx");
+    return defineCode(
+      "Conditional",
+      checked(
+        "r",
+        tested,
+        ifThen(apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")]), trueValue, falseValue),
+      ),
+    );
+  };
+
+  const returned = (node: ts.Expression, scope: Scope): Code => {
+    if (options.typeChecks !== undefined) return value(node, scope);
+    const inner = getUnwrapped(node);
+    if (isTemplateExpression(inner)) return template(inner, scope, "ReturnedToStr");
+    return isConditionalExpression(inner)
+      ? conditional(inner, scope, returned)
+      : value(node, scope);
+  };
+
   // V8 appends each part of a template as it comes, so a string past its maximum length throws before the next substitution runs.
-  const template = (node: ts.TemplateExpression, scope: Scope): Code => {
+  const template = (node: ts.TemplateExpression, scope: Scope, toText = "ToStr"): Code => {
     const steps: Step[] = [];
     let left = node.head.text === "" ? undefined : getStr(node.head.text);
     let result = "";
@@ -4250,7 +4272,7 @@ export const specialize = (
       steps.push(
         (rest) => checked(`${name}v`, evaluated, rest),
         (rest) =>
-          checked(name, apply("ToStr", [`${name}v.s`, applyStatic1(TEXT_VAL, `${name}v`)]), rest),
+          checked(name, apply(toText, [`${name}v.s`, applyStatic1(TEXT_VAL, `${name}v`)]), rest),
       );
       result = name;
       if (left !== undefined) {
@@ -5217,7 +5239,7 @@ export const specialize = (
             ? statementList(body.statements, scope)(state, context)
             : checked(
                 "e",
-                value(body, scope)(state, context),
+                returned(body, scope)(state, context),
                 apply("Abrupt", [
                   "e.s",
                   getCompletion("return", applyStatic1(TEXT_VAL, "e"), "Empty"),
@@ -5982,7 +6004,7 @@ export const specialize = (
       }
       if (node.expression === undefined)
         return (state) => apply("Abrupt", [state, getCompletion("return", "Undefined", "Empty")]);
-      const result = value(node.expression, scope);
+      const result = returned(node.expression, scope);
       return (state, context) =>
         scope.isAsyncGenerator
           ? apply("ReturnThen", [context, result(state, context)])
@@ -6089,7 +6111,7 @@ export const specialize = (
       }
       const name = declaration.name.text;
       words.add(name);
-      if (initializer === undefined && !isLet) continue;
+      if ((initializer === undefined && !isLet) || name.startsWith(UNREAD_PREFIX)) continue;
       const lhs = `l${index + 1}`;
       const referenced = nameReference(declaration.name, scope)(state, "ctx");
       steps.push((rest) => checked(lhs, referenced, rest));
@@ -6619,11 +6641,7 @@ export const specialize = (
               (rest) =>
                 checked(
                   "value",
-                  apply("Get", [
-                    "done.s",
-                    applyStatic1(TEXT_VAL, "r"),
-                    apply("SV", [string("value")]),
-                  ]),
+                  apply("IteratorValue", ["done.s", applyStatic1(TEXT_VAL, "r")]),
                   rest,
                 ),
               bindThen,
@@ -6716,11 +6734,16 @@ export const specialize = (
       if (!isCaseClause(clause)) continue;
       const selector = value(clause.expression, scope);
       const rest = define("CaseSearch", ["s", "ctx", "input"], search);
+      const selected = selector("s", "ctx");
       search = checked(
         "r",
-        selector("s", "ctx"),
+        options.isClockCompared
+          ? apply("EqualityRightThen", ["input", string("==="), selected])
+          : selected,
         ifThen(
-          apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
+          options.isClockCompared
+            ? apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")])
+            : apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
           apply(runs[index], ["r.s", "ctx", "Undefined"]),
           apply(rest, ["r.s", "ctx", "input"]),
         ),

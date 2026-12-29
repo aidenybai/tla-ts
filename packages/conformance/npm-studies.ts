@@ -286208,7 +286208,7 @@ index 8dadde838..b96991038 100644
     example:
       "The docs say `clearReplies` clears the replies for the request, and the memory storage clears all of them. On SQLite, the chunk stayed. Storage holds back a request with an unacknowledged chunk, so it never ran again. If the chunk was acknowledged, the request ran again, but saving its first chunk failed.",
     cause:
-      "The query deleted only the final reply, which has `kind = 0`. The patch deletes every reply to the request. It also deletes old chunk acknowledgements, which storage would otherwise deliver to the next run.",
+      "The query deleted only the final reply, which has `kind = 0`. The patch deletes every reply to the request. It also deletes old chunk acknowledgements, which storage would otherwise deliver to the next run.\n\n[Effect #12350](https://github.com/Effect-TS/effect/pull/12350) fixed this after 4.2.2. Saving two chunks and resetting twice now leaves no replies. The next run can save chunk zero again.",
     action: "resetStream()",
     observation: "afterReset",
     actual: "1 left, 0 delivered, Failure",
@@ -286978,7 +286978,7 @@ index c0c78a0af..10f518b71 100644
     example:
       "The docs say a race fails or completes only when both sides do so before emitting. One side was empty and the other failed with `offline`. The race failed with `offline`, which is in its error type. `Stream.catch` didn't run its handler, so the whole stream failed. When both sides failed, the handler ran.",
     cause:
-      "Effect signals the end of a stream with a special `Done` error. The race reported the `Done` of the empty side together with the real error. `Stream.catch` treats anything with a `Done` in it as a normal end. The patch removes the `Done` when there's also a real error.",
+      "Effect signals the end of a stream with a special `Done` error. The race reported the `Done` of the empty side together with the real error. `Stream.catch` treats anything with a `Done` in it as a normal end. The patch removes the `Done` when there's also a real error.\n\nAfter [this change to stream recovery](https://github.com/Effect-TS/effect/commit/c1943c09d808c3975dcaf71ff93750c345aa5a8a), `Stream.catch` handles the error whichever side finishes empty. The example still fails on 4.2.2.",
     action: "recoverRace()",
     observation: "result",
     actual: "failed",
@@ -333705,6 +333705,163 @@ index c3b67ba..09029ee 100644
 `,
   },
   {
+    name: "@nvidia-elements/cli",
+    version: "2.2.20",
+    slug: "nvidia-elements-vscode-settings",
+    file: "projects/internals/tools/src/project/setup-agent.ts",
+    line: 146,
+    project: "NVIDIA Elements",
+    finder: "FredAmartey",
+    title: "NVIDIA Elements setup erases VS Code settings when the file has a comment",
+    summary:
+      "A comment or trailing comma in `.vscode/settings.json` makes `nve project.setup` replace the workspace settings with its own HTML data paths.",
+    example:
+      "The workspace sets `editor.tabSize` to 3. Setup keeps it in plain JSON. Add a line comment above that setting and setup reports success but drops the setting. A trailing comma has the same effect.",
+    cause:
+      "VS Code accepts comments and trailing commas in its settings. `JSON.parse` rejects both. Setup treats the file as empty and writes only `html.customData`. The patch edits that property in place with a parser that accepts the same syntax as VS Code.",
+    action: 'setup("comment",1)',
+    observation: "tabSize",
+    actual: "missing",
+    expected: 3,
+    invariant: "preservesTabSize",
+    property:
+      "Setup runs twice on each file. The model checks the tab size after each run with plain JSON, a comment, a trailing comma and both together.",
+    trace: String.raw`State 1: <Initial predicate>
+tabSize = 3
+
+State 2: <setup("comment",1)>
+tabSize = "missing"`,
+    states: 1,
+    dependencies: [
+      "esbuild@0.28.2",
+      "jsonc-parser@3.3.1",
+      "zod@4.6.7",
+      "fflate@0.8.3",
+      "@pnpm/catalogs.config@0.1.2",
+      "@pnpm/exportable-manifest@7.0.7",
+      "@pnpm/read-project-manifest@6.0.10",
+      "@pnpm/workspace.read-manifest@2.2.2",
+      "adm-zip@0.6.1",
+    ],
+    model: `import { outputs } from "./outputs.ts"
+
+let tabSize: number | string = 3
+
+export const setup = (format: "plain" | "comment" | "trailingComma" | "both", run: 1 | 2) => {
+  tabSize = outputs[format][run - 1]
+}
+
+export const preservesTabSize = () => tabSize === 3
+`,
+    record: `import { buildSync } from "esbuild"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { parse } from "jsonc-parser"
+
+buildSync({
+  entryPoints: ["package/projects/internals/tools/src/project/setup-agent.ts"],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  packages: "external",
+  loader: { ".md": "text" },
+  outfile: "writer.mjs",
+})
+const { writeVSCodeSettings } = await import("./writer.mjs")
+const directory = mkdtempSync(join(tmpdir(), "settings-"))
+try {
+  const path = writeVSCodeSettings(directory)
+  const formats = {
+    plain: '{"editor.tabSize": 3}',
+    comment: '{\\n  // team\\n  "editor.tabSize": 3\\n}',
+    trailingComma: '{"editor.tabSize": 3,}',
+    both: '{\\n  // team\\n  "editor.tabSize": 3,\\n}',
+  }
+  const rows = {}
+  for (const [name, contents] of Object.entries(formats)) {
+    writeFileSync(path, contents)
+    const sizes = []
+    for (let run = 0; run < 2; run++) {
+      writeVSCodeSettings(directory)
+      const text = readFileSync(path, "utf8")
+      const errors = []
+      const settings = parse(text, errors, { allowTrailingComma: true })
+      if (errors.length || !settings["html.customData"]?.includes("./node_modules/@nvidia-elements/core/dist/data.html.json"))
+        throw new Error("setup did not add custom data to valid settings")
+      sizes.push(settings["editor.tabSize"] ?? "missing")
+    }
+    rows[name] = sizes
+  }
+  console.log(JSON.stringify(rows))
+} finally {
+  rmSync(directory, { recursive: true, force: true })
+}
+`,
+    patch: `diff --git a/projects/internals/tools/src/project/setup-agent.ts b/projects/internals/tools/src/project/setup-agent.ts
+--- a/projects/internals/tools/src/project/setup-agent.ts
++++ b/projects/internals/tools/src/project/setup-agent.ts
+@@ -4,4 +4,6 @@
+ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+ import { join, resolve } from 'node:path';
++
++import { applyEdits, modify, parseTree, type ParseError } from 'jsonc-parser';
+\x20
+ import { getNPMClient } from '../internal/node.js';
+@@ -141,21 +143,16 @@
+   const settingsPath = resolve(join(cwd, '.vscode', 'settings.json'));
+\x20
+-  let existing: Record<string, unknown> = {};
+-  try {
+-    if (existsSync(settingsPath)) {
+-      existing = JSON.parse(readFileSync(settingsPath, 'utf-8'));
+-    }
+-  } catch {
+-    // start fresh if file is invalid
+-  }
+-
+-  const updated = {
+-    ...existing,
+-    'html.customData': VSCODE_HTML_CUSTOM_DATA
+-  };
++  const text = existsSync(settingsPath) ? readFileSync(settingsPath, 'utf-8') : '{}';
++  const errors: ParseError[] = [];
++  const settings = parseTree(text, errors, { allowTrailingComma: true });
++  const input = errors.length === 0 && settings?.type === 'object' ? text : '{}';
++  const edits = modify(input, ['html.customData'], VSCODE_HTML_CUSTOM_DATA, {
++    formattingOptions: { insertSpaces: true, tabSize: 2, eol: input.includes('\\r\\n') ? '\\r\\n' : '\\n' }
++  });
++  const updated = applyEdits(input, edits);
+\x20
+   const dir = settingsPath.substring(0, settingsPath.lastIndexOf('/'));
+   mkdirSync(dir, { recursive: true });
+-  writeFileSync(settingsPath, JSON.stringify(updated, null, 2) + '\\n');
++  writeFileSync(settingsPath, updated.endsWith('\\n') ? updated : updated + '\\n');
+   return settingsPath;
+ }
+diff --git a/projects/internals/tools/package.json b/projects/internals/tools/package.json
+--- a/projects/internals/tools/package.json
++++ b/projects/internals/tools/package.json
+@@ -209,4 +209,5 @@
+     "fast-glob": "catalog:",
+     "ignore": "7.0.17",
++    "jsonc-parser": "3.3.1",
+     "minisearch": "7.2.0",
+     "publint": "catalog:",
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1160,4 +1160,7 @@
+         specifier: 7.0.17
+         version: 7.0.17
++      jsonc-parser:
++        specifier: 3.3.1
++        version: 3.3.1
+       minisearch:
+         specifier: 7.2.0
+`,
+  },
+  {
     name: "readdirp-alwaysstat-skips-the-recursive-symlink-check",
     version: "5.1.1",
     file: "index.ts",
@@ -334319,6 +334476,96 @@ index 1d43609d2..3be596f5e 100644
 `,
   },
   {
+    name: "ufo",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.6.4",
+    slug: "ufo-trailing-slash-query-fragment",
+    file: "src/utils.ts",
+    line: 15,
+    project: "ufo",
+    finder: "ayush-khatode",
+    title:
+      "hasTrailingSlash and withTrailingSlash matched slashes inside query strings and fragments",
+    summary:
+      '`hasTrailingSlash("/foo?k=/", true)` returned `true` and `withTrailingSlash("/foo?k=/", true)` returned `"/foo?k=/"` instead of `"/foo/?k=/"` because `TRAILING_SLASH_RE` matched slashes inside the query or fragment.',
+    example:
+      'The README and JSDoc state that when `respectQueryAndFragment` is `true`, `withTrailingSlash` only adds a trailing slash if it is not part of the query or fragment, and `test/trailing-slash.test.ts` already asserts `withoutTrailingSlash("foo?k=/", true) === "foo?k=/"`. Passing a URL whose query or fragment ends with `/` or contains `/?` or `/#` (such as `"/foo?k=/"`, `"/foo#h/"`, or `"/foo?a=/#h"`) causes `hasTrailingSlash` to return `true` and `withTrailingSlash` to skip adding a trailing slash to the pathname. Tracked upstream in unjs/ufo#379.',
+    cause:
+      "`TRAILING_SLASH_RE = /\\/$|\\/\\?|\\/#/` is unanchored and matches anywhere in the input string, including query and fragment values. The patch anchors it to the path portion before `?` or `#` (`/^[^?#]*\\/(?:$|[?#])/`).",
+    action: 'check("/foo", "?k=/")',
+    observation: "result",
+    actual: "/foo?k=/",
+    expected: "/foo/?k=/",
+    invariant: "trailingSlashRespectsQueryAndFragment",
+    property:
+      '`check` combines five paths (with and without trailing slashes) with six query/fragment suffixes (including working cases and ones with slashes in the query or fragment), then runs `hasTrailingSlash`, `withTrailingSlash`, and `withoutTrailingSlash` with `respectQueryAndFragment = true`. `trailingSlashRespectsQueryAndFragment` requires `hasTrailingSlash` to match `parseURL(url).pathname.endsWith("/")`, `withTrailingSlash` to end the pathname with `/` while preserving search and hash, and `withoutTrailingSlash` to strip any non-root trailing slash while preserving search and hash.',
+    trace: String.raw`State 1: <Initial predicate>
+/\ url = ""
+/\ detected = FALSE
+/\ result = ""
+/\ stripped = ""
+
+State 2: <check("/foo","?k=/")>
+/\ url = "/foo?k=/"
+/\ detected = TRUE
+/\ result = "/foo?k=/"
+/\ stripped = "/foo?k=/"`,
+    states: 31,
+    model: `import {
+  hasTrailingSlash,
+  parseURL,
+  withTrailingSlash,
+  withoutTrailingSlash,
+} from "./module.js";
+
+type Path = "/foo" | "/foo/" | "/" | "https://example.com" | "https://example.com/";
+type Suffix = "" | "?a=1" | "?k=/" | "#h" | "#h/" | "?a=/#h";
+
+let url = "";
+let detected = false;
+let result = "";
+let stripped = "";
+
+export function check(path: Path, suffix: Suffix): void {
+  url = path + suffix;
+  detected = hasTrailingSlash(url, true);
+  result = withTrailingSlash(url, true);
+  stripped = withoutTrailingSlash(url, true);
+}
+
+export function trailingSlashRespectsQueryAndFragment(): boolean {
+  if (url === "") return true;
+  const before = parseURL(url);
+  const afterWith = parseURL(result);
+  const afterWithout = parseURL(stripped);
+  const expectedHas = before.pathname.endsWith("/");
+  return (
+    detected === expectedHas &&
+    afterWith.pathname.endsWith("/") &&
+    afterWith.search === before.search &&
+    afterWith.hash === before.hash &&
+    (before.pathname === "/" || !afterWithout.pathname.endsWith("/")) &&
+    afterWithout.search === before.search &&
+    afterWithout.hash === before.hash
+  );
+}`,
+    patch: String.raw`diff --git a/src/utils.ts b/src/utils.ts
+index ea98aba..259cfc4 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -12,7 +12,7 @@ const PROTOCOL_STRICT_REGEX = /^[\s\w\0+.-]{2,}:([/\\]{1,2})/;
+ const PROTOCOL_REGEX = /^[\s\w\0+.-]{2,}:([/\\]{2})?/;
+ const PROTOCOL_RELATIVE_REGEX = /^([/\\]\s*){2,}[^/\\]/;
+ const PROTOCOL_SCRIPT_RE = /^[\s\0]*(blob|data|javascript|vbscript):$/i;
+-const TRAILING_SLASH_RE = /\/$|\/\?|\/#/;
++const TRAILING_SLASH_RE = /^[^?#]*\/(?:$|[?#])/;
+ const JOIN_LEADING_SLASH_RE = /^\.?\//;
+ 
+ /**
+`,
+  },
+  {
     name: "effect-release",
     version: "4.2.2",
     slug: "effect-transaction-lost-permit",
@@ -334468,6 +334715,358 @@ index 83f648adb..d126787fb 100644
 `,
   },
   {
+    name: "mui-tel-input",
+    version: "12.0.0",
+    dependencies: ["libphonenumber-js@1.13.19"],
+    bundle: "node",
+    entry: "src/shared/helpers/phone.ts",
+    slug: "mui-tel-input-shared-calling-code",
+    file: "src/shared/helpers/phone.ts",
+    line: 51,
+    project: "MUI Tel Input",
+    finder: "viclafouch",
+    title: "A phone input kept the French flag for an American number",
+    summary:
+      'After a French number, typing `+1213` gave `countryCode: "FR"` with `countryCallingCode: "1"`.',
+    example:
+      "You select France, clear the field and type `+1213`. The flag stays French until the number is whole. A form that reads `info.countryCode` stores `FR` for an American number. The same happens with `+44`, `+7`, `+39` and the other calling codes that more than one country uses.",
+    cause:
+      "`AsYouType.getCountry()` returns `undefined` while a shared calling code is ambiguous. `resolveCountry` then returned the previous country without comparing its calling code. The patch keeps that country only when it uses the typed calling code. Otherwise it shows the main country of the code, and the whole number corrects it.",
+    action: 'replaceNumber("+1213")',
+    observation: "country",
+    actual: "FR",
+    expected: "US",
+    invariant: "countryOwnsCallingCode",
+    property:
+      "`replaceNumber` replaces a French number with a French, Belgian, American or British one, partial or whole. `countryOwnsCallingCode` requires a country that uses the calling code. Issue #190 of the package states this rule: `+1` gives the US flag and `+44` the UK flag.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ callingCode = "33"
+/\ country = "FR"
+
+State 2: <replaceNumber("+1213")>
+/\ callingCode = "1"
+/\ country = "FR"`,
+    states: 4,
+    model: `import { getInfoOfState, getStateOfTypedText, getStateOfValue } from "./module.js";
+
+const options = { forceCallingCode: false, disableFormatting: false };
+const owners = {
+  "33": ["FR"],
+  "32": ["BE"],
+  "1": ["US", "CA"],
+  "44": ["GB", "GG", "IM", "JE"],
+};
+let callingCode = "33";
+let country: string | null = "FR";
+
+export const replaceNumber = (
+  text: "+33612345678" | "+32470123456" | "+1213" | "+12133734253" | "+44" | "+447911",
+) => {
+  const french = getStateOfValue("+33612345678", null, options);
+  const info = getInfoOfState(getStateOfTypedText(text, french, options), "input");
+  callingCode = info.countryCallingCode;
+  country = info.countryCode;
+};
+
+export const countryOwnsCallingCode = (): boolean => owners[callingCode].includes(country);`,
+    patch: `diff --git a/src/components/country-list/country-list.tsx b/src/components/country-list/country-list.tsx
+index a358733..39ea2f7 100644
+--- a/src/components/country-list/country-list.tsx
++++ b/src/components/country-list/country-list.tsx
+@@ -66,7 +66,10 @@ export const CountryList = ({
+   } = useAutocomplete<Country>({
+     open: true,
+     options: countries,
+-    value: selectedCountry,
++    value: selectedCountry && { ...selectedCountry },
++    isOptionEqualToValue: (option, country) => {
++      return option.isoCode === country.isoCode
++    },
+     inputValue: search,
+     autoHighlight: true,
+     getOptionLabel: ({ name }) => {
+diff --git a/src/shared/helpers/country.ts b/src/shared/helpers/country.ts
+index e879784..1d41e49 100644
+--- a/src/shared/helpers/country.ts
++++ b/src/shared/helpers/country.ts
+@@ -1,4 +1,5 @@
+ import { getCountryCallingCode } from 'libphonenumber-js'
++import metadata from 'libphonenumber-js/metadata.min'
+ import {
+   CONTINENTS,
+   type MuiTelInputContinent
+@@ -22,14 +23,10 @@ export function getCallingCodeWithPlus(isoCode: MuiTelInputCountry): string {
+   return \`+\${getCountryCallingCode(isoCode)}\`
+ }
+ 
+-export function matchIsSharedCallingCode(
+-  countryA: MuiTelInputCountry,
+-  countryB: MuiTelInputCountry
+-): boolean {
+-  return (
+-    countryA !== countryB &&
+-    getCountryCallingCode(countryA) === getCountryCallingCode(countryB)
+-  )
++export function getCountriesOfCallingCode(
++  callingCode: string
++): readonly MuiTelInputCountry[] {
++  return metadata.country_calling_codes[callingCode] ?? []
+ }
+ 
+ export function getValidCountry(
+@@ -58,6 +55,18 @@ export function matchIsCountryAccepted(
+   )
+ }
+ 
++export function matchIsCountryListed(
++  isoCode: MuiTelInputCountry,
++  { onlyCountries, excludedCountries, continents }: CountryFilters
++): boolean {
++  return matchIsCountryAccepted(
++    isoCode,
++    onlyCountries?.length
++      ? { onlyCountries }
++      : { excludedCountries, continents }
++  )
++}
++
+ function sortByName(
+   countries: readonly MuiTelInputCountry[],
+   displayNames: Intl.DisplayNames
+@@ -79,24 +88,16 @@ function sortByName(
+ export function filterCountries(
+   countries: readonly MuiTelInputCountry[],
+   displayNames: Intl.DisplayNames,
+-  {
+-    onlyCountries,
+-    excludedCountries,
+-    continents,
+-    preferredCountries = []
+-  }: FilterCountriesOptions
++  { preferredCountries = [], ...filters }: FilterCountriesOptions
+ ): MuiTelInputCountry[] {
+-  const filters = onlyCountries?.length
+-    ? { onlyCountries }
+-    : { excludedCountries, continents }
+-  const matchIsAccepted = (isoCode: MuiTelInputCountry) => {
+-    return matchIsCountryAccepted(isoCode, filters)
++  const matchIsListed = (isoCode: MuiTelInputCountry) => {
++    return matchIsCountryListed(isoCode, filters)
+   }
+ 
+   return [
+     ...new Set([
+-      ...preferredCountries.filter(matchIsAccepted),
+-      ...sortByName(countries.filter(matchIsAccepted), displayNames)
++      ...preferredCountries.filter(matchIsListed),
++      ...sortByName(countries.filter(matchIsListed), displayNames)
+     ])
+   ]
+ }
+diff --git a/src/shared/helpers/phone.ts b/src/shared/helpers/phone.ts
+index 1b23e57..fbe749e 100644
+--- a/src/shared/helpers/phone.ts
++++ b/src/shared/helpers/phone.ts
+@@ -8,8 +8,8 @@ import type {
+ import {
+   type CountryFilters,
+   getCallingCodeWithPlus,
+-  matchIsCountryAccepted,
+-  matchIsSharedCallingCode
++  getCountriesOfCallingCode,
++  matchIsCountryListed
+ } from './country'
+ 
+ const EXTENSION_REGEX = /\\s*(?:;ext=|e?xt(?:ension)?\\.?|x|#)\\s*(\\d*)\\s*$/iu
+@@ -17,9 +17,12 @@ const EXTENSION_REGEX = /\\s*(?:;ext=|e?xt(?:ension)?\\.?|x|#)\\s*(\\d*)\\s*$/iu
+ export type PhoneState = {
+   inputValue: string
+   isoCode: MuiTelInputCountry | null
++  isCountryGuessed: boolean
+   extension: string
+ }
+ 
++type CountryState = Pick<PhoneState, 'isoCode' | 'isCountryGuessed'>
++
+ export type PhoneOptions = CountryFilters &
+   Pick<MuiTelInputProps, 'defaultCountry' | 'formatValue' | 'withExtension'> & {
+     forceCallingCode: boolean
+@@ -43,18 +46,74 @@ function splitExtension(value: string) {
+   return { number: value.slice(0, value.length - suffix.length), extension }
+ }
+ 
+-function resolveCountry(
+-  typedCountry: MuiTelInputCountry | undefined,
+-  previousCountry: MuiTelInputCountry | null
++function guessCountry(
++  callingCode: string,
++  likelyCountries: readonly (MuiTelInputCountry | null | undefined)[],
++  options: PhoneOptions
+ ): MuiTelInputCountry | null {
+-  if (!typedCountry) {
+-    return previousCountry
++  const countries = getCountriesOfCallingCode(callingCode)
++  const [mainCountry = null] = countries
++  const guess = [...likelyCountries, ...countries].find((isoCode) => {
++    return (
++      isoCode &&
++      countries.includes(isoCode) &&
++      matchIsCountryListed(isoCode, options)
++    )
++  })
++
++  return guess ?? mainCountry
++}
++
++function resolveCountry(
++  asYouType: AsYouType,
++  previousState: CountryState | null,
++  options: PhoneOptions
++): CountryState | null {
++  const callingCode = asYouType.getCallingCode()
++  const typedCountry = asYouType.getCountry()
++  const previousCountry = previousState?.isoCode
++
++  if (!callingCode || getCountriesOfCallingCode(callingCode).length === 0) {
++    return null
+   }
+ 
+-  return previousCountry &&
+-    matchIsSharedCallingCode(typedCountry, previousCountry)
+-    ? previousCountry
+-    : typedCountry
++  if (
++    previousState &&
++    previousCountry &&
++    !previousState.isCountryGuessed &&
++    getCountriesOfCallingCode(callingCode).includes(previousCountry)
++  ) {
++    return { isoCode: previousCountry, isCountryGuessed: false }
++  }
++
++  if (typedCountry) {
++    return { isoCode: typedCountry, isCountryGuessed: false }
++  }
++
++  const guess = guessCountry(
++    callingCode,
++    [previousCountry, options.defaultCountry],
++    options
++  )
++
++  return { isoCode: guess, isCountryGuessed: guess !== options.defaultCountry }
++}
++
++function getCountryWithoutCallingCode(
++  asYouType: AsYouType,
++  previousState: CountryState | null,
++  { defaultCountry }: PhoneOptions
++): CountryState {
++  const country = asYouType.getCountry() ?? defaultCountry ?? null
++  const isPreviousCountryKept =
++    country &&
++    previousState?.isoCode &&
++    getCallingCodeWithPlus(country) ===
++      getCallingCodeWithPlus(previousState.isoCode)
++
++  return isPreviousCountryKept
++    ? previousState
++    : { isoCode: country, isCountryGuessed: false }
+ }
+ 
+ function formatPhone(
+@@ -73,7 +132,7 @@ function formatPhone(
+ 
+ export function getStateOfValue(
+   value: string,
+-  previousCountry: MuiTelInputCountry | null,
++  previousState: CountryState | null,
+   options: PhoneOptions
+ ): PhoneState {
+   const { defaultCountry, forceCallingCode, withExtension } = options
+@@ -81,8 +140,9 @@ export function getStateOfValue(
+     ? splitExtension(value)
+     : { number: value, extension: '' }
+   const phone = parsePhone(number, defaultCountry)
+-  const country = phone.asYouType.getCountry() ?? defaultCountry
+-  const isoCode = country ? resolveCountry(country, previousCountry) : null
++  const { isoCode, isCountryGuessed } =
++    resolveCountry(phone.asYouType, previousState, options) ??
++    getCountryWithoutCallingCode(phone.asYouType, previousState, options)
+   const inputValue =
+     forceCallingCode && phone.formattedValue === '+'
+       ? ''
+@@ -93,6 +153,7 @@ export function getStateOfValue(
+       inputValue ||
+       (defaultCountry ? getCallingCodeWithPlus(defaultCountry) : ''),
+     isoCode,
++    isCountryGuessed,
+     extension
+   }
+ }
+@@ -124,17 +185,16 @@ export function getStateOfTypedText(
+   const phone = parsePhone(
+     toInternational(number, previousState, options.forceCallingCode)
+   )
+-  const isoCode = resolveCountry(
+-    phone.asYouType.getCountry(),
+-    previousState.isoCode
+-  )
++  const { isoCode, isCountryGuessed } =
++    resolveCountry(phone.asYouType, previousState, options) ?? previousState
+   const isRefused =
+     phone.numberValue !== '' &&
+-    (!isoCode || !matchIsCountryAccepted(isoCode, options))
++    (!isoCode || !matchIsCountryListed(isoCode, options))
+ 
+   return {
+     extension: extension || previousState.extension,
+     isoCode: isRefused ? null : isoCode,
++    isCountryGuessed,
+     inputValue: isRefused
+       ? phone.numberValue
+       : formatPhone(phone, isoCode, options)
+@@ -159,6 +219,7 @@ export function getStateOfCountry(
+   return {
+     ...previousState,
+     isoCode,
++    isCountryGuessed: false,
+     inputValue: formatPhone(phone, isoCode, options)
+   }
+ }
+@@ -197,6 +258,7 @@ export function matchIsSameState(
+   return (
+     stateA.inputValue === stateB.inputValue &&
+     stateA.isoCode === stateB.isoCode &&
++    stateA.isCountryGuessed === stateB.isCountryGuessed &&
+     stateA.extension === stateB.extension
+   )
+ }
+diff --git a/src/shared/hooks/use-phone.ts b/src/shared/hooks/use-phone.ts
+index 4744b8e..23ed752 100644
+--- a/src/shared/hooks/use-phone.ts
++++ b/src/shared/hooks/use-phone.ts
+@@ -66,7 +66,7 @@ export function usePhone({
+     setPreviousValue(value)
+     setHistory((currentHistory) => {
+       const { present } = currentHistory
+-      const newState = getStateOfValue(value, present.isoCode, options)
++      const newState = getStateOfValue(value, present, options)
+ 
+       return matchIsSameState(newState, present)
+         ? currentHistory
+@@ -170,6 +170,8 @@ export function usePhone({
+         pushEntry(history, getStateOfCountry(isoCode, state, options)),
+         'country'
+       )
++    } else if (state.isCountryGuessed) {
++      setHistory(replacePresent(history, { ...state, isCountryGuessed: false }))
+     }
+   }
+ 
+`,
+  },
+  {
     name: "effect-release",
     version: "4.2.2",
     slug: "effect-path-file-url-drive",
@@ -334551,6 +335150,539 @@ index ebb0749a6..ae26e3cb0 100644
    return filepath
  }
  
+`,
+  },
+  {
+    name: "@bitkyc08/opencodex",
+    version: "2.100.35",
+    slug: "opencodex-retry-delay",
+    file: "src/lib/retry-delay.ts",
+    line: 38,
+    project: "OpenCodex",
+    finder: "FredAmartey",
+    title: "OpenCodex adds a second to some retry delays",
+    summary:
+      "For a 429 response that says `try again in 0.07h`, OpenCodex tells the client to wait 253 seconds instead of 252.",
+    example:
+      "With no Retry-After header, the message `try again in 0.07h` sets the client’s wait. The parser rounds up to whole seconds after adding all the parts. This delay is already a whole number of seconds.",
+    cause:
+      "JavaScript evaluates `0.07 * 3600` as `252.00000000000003`. Rounding up adds a second. The patch adds the fractional digits by place so it can tell an exact second from a delay just over it.",
+    action: 'advise("0.07")',
+    observation: "result",
+    actual: 253,
+    expected: 252,
+    invariant: "waitInWholeSeconds",
+    property:
+      "The model checks the wait for 0.07, 0.5, 1.1 and 1.01 hours. Each converts to an exact number of seconds.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ result = 0
+/\ expected = 0
+
+State 2: <advise("0.07")>
+/\ result = 253
+/\ expected = 252`,
+    states: 5,
+    model: `import { parseRetryAfterFromMessage } from "./package/src/lib/retry-delay.ts"
+
+let result = 0
+let expected = 0
+
+export const advise = (hours: "0.07" | "0.5" | "1.1" | "1.01") => {
+  result = parseRetryAfterFromMessage("try again in " + hours + "h") ?? -1
+  expected = hours === "0.07" ? 252 : hours === "0.5" ? 1800 : hours === "1.1" ? 3960 : 3636
+}
+
+export const waitInWholeSeconds = () => result === expected
+`,
+    patch: `diff --git a/src/lib/retry-delay.ts b/src/lib/retry-delay.ts
+index 337103abc..7ebe36428 100644
+--- a/src/lib/retry-delay.ts
++++ b/src/lib/retry-delay.ts
+@@ -22,4 +22,19 @@ function durationSeconds(tail: string, allowBareSeconds: boolean): number | unde
+   if (allowBareSeconds && rest.startsWith("~")) rest = rest.slice(1).trimStart();
+   let seconds = 0;
++  const fractions: { digits: string; factor: number }[] = [];
++  let places = 0;
++  const add = (amount: string, unit: number) => {
++    let [whole, digits = ""] = amount.split(".");
++    if (unit === 0.001) {
++      digits = whole!.slice(-3).padStart(3, "0") + digits;
++      whole = whole!.slice(0, -3);
++      unit = 1;
++    }
++    seconds += Number(whole) * unit;
++    if (digits.length) {
++      fractions.push({ digits, factor: unit });
++      places = Math.max(places, digits.length);
++    }
++  };
+   let components = 0;
+   while (true) {
+@@ -31,10 +46,10 @@ function durationSeconds(tail: string, allowBareSeconds: boolean): number | unde
+       const bare = /^(\\d+(?:\\.\\d+)?)(?=\\s*(?:$|[,;!?)\\]}]|\\.(?=\\s|$)))/.exec(rest);
+       if (!bare) return undefined;
+-      seconds = Number(bare[1]);
++      add(bare[1]!, 1);
+       break;
+     }
+     const unit = UNIT_SECONDS[component[2]!.toLowerCase()];
+     if (unit === undefined) return undefined;
+-    seconds += Number(component[1]) * unit;
++    add(component[1]!, unit);
+     if (!Number.isFinite(seconds) || ++components > MAX_COMPONENTS) return undefined;
+     rest = rest.slice(component[0].length);
+@@ -50,5 +65,14 @@ function durationSeconds(tail: string, allowBareSeconds: boolean): number | unde
+     rest = next;
+   }
+-  const rounded = Math.ceil(seconds);
++  // Carry decimal places from right to left. Rounding the carry up preserves
++  // the final ceiling without nudging exact totals like 0.07 hours past 252.
++  let carry = 0;
++  for (let i = places - 1; i >= 0; i--) {
++    for (const { digits, factor } of fractions) {
++      if (i < digits.length) carry += Number(digits[i]) * factor;
++    }
++    carry = Math.ceil(carry / 10);
++  }
++  const rounded = seconds + carry;
+   return Number.isSafeInteger(rounded) && rounded > 0 ? rounded : undefined;
+ }
+`,
+  },
+  {
+    name: "fractional-indexing",
+    version: "4.0.0",
+    slug: "fractional-indexing-reversed-bounds",
+    file: "src/index.js",
+    line: 583,
+    project: "fractional-indexing",
+    finder: "dibas-np",
+    title: "fractional-indexing returned keys in descending order for reversed bounds",
+    summary:
+      '`generateNKeysBetween("a2", "a1", 2)` returned `["a1l", "a1V"]`, which is descending. The function documents that it returns distinct keys in sorted order.',
+    example:
+      'An app moves two items between their neighbors and passes the upper neighbor first. `generateNKeysBetween("a2", "a1", 2)` returns `["a1l", "a1V"]`. The app assigns the keys in array order, so the two items swap places when it sorts by key. No error is thrown.',
+    cause:
+      "Version 3.3.0 let callers pass the bounds in either order. `generateKeyBetween` swaps reversed bounds, but `generateNKeysBetween` passed them on in the original order. It put the keys between the upper bound and the middle key first. Version 3.2.0 threw `a2 >= a1` for the same call. The patch swaps reversed bounds before it generates the keys on each side of the middle key.",
+    action: `insert("a2", "a1", 2)`,
+    observation: "keys",
+    actual: ["a1l", "a1V"],
+    expected: ["a1G", "a1V"],
+    invariant: "keysAreSortedBetweenBounds",
+    property:
+      "`insert` asks for up to three keys between two bounds, in either order or with an open end. It skips equal bounds, which have no key between them. `keysAreSortedBetweenBounds` requires the requested number of keys, in ascending order, strictly between the lower and the upper bound.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ start = Null
+/\ end = Null
+/\ count = 0
+/\ keys = <<>>
+
+State 2: <insert("a2","a1",2)>
+/\ start = "a2"
+/\ end = "a1"
+/\ count = 2
+/\ keys = <<"a1l", "a1V">>`,
+    states: 187,
+    model: `import { generateNKeysBetween } from "./package/src/index.js";
+
+type Bound = "Zz" | "a0" | "a0V" | "a1" | "a2" | null;
+
+let start: Bound = null;
+let end: Bound = null;
+let count = 0;
+let keys: string[] = [];
+
+export const insert = (first: Bound, second: Bound, total: 0 | 1 | 2 | 3) => {
+  if (first !== null && first === second) return;
+  keys = generateNKeysBetween(first, second, total);
+  start = first;
+  end = second;
+  count = total;
+};
+
+export const keysAreSortedBetweenBounds = () => {
+  const isReversed = start !== null && end !== null && start > end;
+  const low = isReversed ? end : start;
+  const high = isReversed ? start : end;
+  return (
+    keys.length === count &&
+    keys.every(
+      (key, index) =>
+        (low === null || low < key) &&
+        (high === null || key < high) &&
+        (index === 0 || keys[index - 1] < key),
+    )
+  );
+};
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index ef2e8f4..20b1f28 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -579,6 +579,13 @@ export function generateNKeysBetween(
+   }
+   const mid = Math.floor(n / 2);
+   const c = generateKeyBetween(a, b, digits, intDigits);
++  // generateKeyBetween accepts its bounds in either order.  swap them here too,
++  // so that the keys on each side of \`c\` come out in ascending order.
++  if (a > b) {
++    const temp = a;
++    a = b;
++    b = temp;
++  }
+   return [
+     ...generateNKeysBetween(a, c, mid, digits, intDigits),
+     c,
+diff --git a/src/test.js b/src/test.js
+index 8dee36b..501f971 100644
+--- a/src/test.js
++++ b/src/test.js
+@@ -107,6 +107,16 @@ testN(
+   "501 502 503 5035 504 505 506 507 508 509 51 511 512 513 514 515 516 517 518 519"
+ );
+ 
++// The bounds may be passed in either order; the keys are still ascending.
++testN("52", "50", 2, "505 51");
++testN("52", "50", 3, "505 51 515");
++testN(
++  "52",
++  "50",
++  20,
++  "501 502 503 5035 504 505 506 507 508 509 51 511 512 513 514 515 516 517 518 519"
++);
++
+ /**
+  * @param {string | null} a
+  * @param {string | null} b
+`,
+  },
+  {
+    name: "vite-plus",
+    version: "1.12.0",
+    slug: "vite-plus-vpx-at-sign-path",
+    file: "packages/cli/src/vpx-script.ts",
+    line: 405,
+    project: "Vite+",
+    finder: "ranjith7022",
+    title: "Vite+ read an @ in a file path as a package version",
+    summary:
+      "`vpx ./@acme/deploy.sh` went to `vp dlx` instead of running the executable file at that path.",
+    example:
+      "A project keeps an executable at `./@acme/deploy.sh`. `vpx ./@acme/deploy.sh prod` passes the path to the package manager, which looks for a package there. On Windows with npm, the same command on a `.cmd` file exits with `ENOENT` for `deploy.cmd\\package.json`. The same file under `./tools` runs.",
+    cause:
+      "`packageInvocation` calls `hasVersionSpec` before it checks for an explicit path, and `hasVersionSpec` accepts any `@` in the text. The [design document](https://github.com/voidzero-dev/vite-plus/blob/c3de17cd01ba4b3762c2ac46b1a6e259007c5793/rfcs/vpx-script-execution.md) says that an explicit path to an existing executable file runs directly.\n\nThe patch returns early for explicit paths in `hasVersionSpec` and `commandName`. It makes the same change to the global CLI, which is written in Rust and which this report doesn't check. The global CLI also looked up explicit paths in `node_modules/.bin` first, and the patch stops that. A tarball such as `./@acme/pkg-1.0.0.tgz` reached `vp dlx` only through this bug. With the patch, `vpx` treats it like a tarball in any other directory and doesn't run it as a package. The fix is [merged upstream](https://github.com/voidzero-dev/vite-plus/pull/4154).",
+    action: 'runFile("./@acme/deploy.sh")',
+    observation: "command",
+    actual: "dlx",
+    expected: "run",
+    invariant: "executablePathsRunDirectly",
+    property:
+      "Node calls `packageInvocation` on real files and records the command it chooses. `runFile` reads the result for an executable file in a plain directory and in two directories whose names contain `@`. `runInstalled` reads it for a binary in `node_modules/.bin`, and `runPackage` for two versioned packages and a package directory. `executablePathsRunDirectly` requires `run` for the files and the installed binary, and `dlx` for the packages.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ kind = "none"
+/\ command = ""
+
+State 2: <runFile("./@acme/deploy.sh")>
+/\ kind = "file"
+/\ command = "dlx"`,
+    states: 4,
+    model: `import { outputs } from "./outputs.ts";
+
+let kind: "none" | "file" | "installed" | "dlx" = "none";
+let command = "";
+
+export const runFile = (path: "./tools/deploy.sh" | "./@acme/deploy.sh" | "./app@2/deploy.sh") => {
+  kind = "file";
+  command = outputs[path];
+};
+
+export const runInstalled = () => {
+  kind = "installed";
+  command = outputs.eslint;
+};
+
+export const runPackage = (spec: "eslint@9" | "@vue/cli@5" | "./pkg@2") => {
+  kind = "dlx";
+  command = outputs[spec];
+};
+
+export const executablePathsRunDirectly = () =>
+  kind === "none" || command === (kind === "dlx" ? "dlx" : "run");`,
+    record: `import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { packageInvocation, parseVpxArgs } from "./package/packages/cli/src/vpx-script.ts";
+
+const cwd = realpathSync(mkdtempSync(join(tmpdir(), "vpx-path-")));
+
+const writeExecutable = (...segments: string[]) => {
+  const file = join(cwd, ...segments);
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, "#!/bin/sh\\n");
+  chmodSync(file, 0o755);
+};
+
+const readCommand = (spec: string) => {
+  const { flags, positional } = parseVpxArgs([spec, "prod"]);
+  const result = packageInvocation(flags, [positional[0], ...positional.slice(1)], cwd);
+  return "command" in result ? result.command : "error";
+};
+
+for (const directory of ["tools", "@acme", "app@2"]) writeExecutable(directory, "deploy.sh");
+writeExecutable("node_modules", ".bin", process.platform === "win32" ? "eslint.cmd" : "eslint");
+mkdirSync(join(cwd, "pkg@2"));
+writeFileSync(join(cwd, "pkg@2", "package.json"), "{}");
+
+const outputs = Object.fromEntries(
+  [
+    "./tools/deploy.sh",
+    "./@acme/deploy.sh",
+    "./app@2/deploy.sh",
+    "./pkg@2",
+    "eslint",
+    "eslint@9",
+    "@vue/cli@5",
+  ].map((spec) => [spec, readCommand(spec)]),
+);
+console.log(JSON.stringify(outputs));
+rmSync(cwd, { recursive: true, force: true });
+`,
+    patch: `diff --git a/crates/vp_global_cli/src/commands/vpx.rs b/crates/vp_global_cli/src/commands/vpx.rs
+index ae31aac..afa5ce5 100644
+--- a/crates/vp_global_cli/src/commands/vpx.rs
++++ b/crates/vp_global_cli/src/commands/vpx.rs
+@@ -7,6 +7,9 @@
+ //! 3. System PATH (excluding vite-plus bin directory)
+ //! 4. Remote download via \`vp dlx\`
+ //!
++//! An explicit path (\`vpx ./tools/deploy.sh\`) names its own program, so it skips the
++//! lookups by name: a file runs, and a package directory goes to \`vp dlx\`.
++//!
+ //! A script file (\`vpx ./seed.ts\`) or leading Node.js options run Node.js with
+ //! the script loader instead; see [\`super::vpx_script\`].
+ 
+@@ -150,8 +153,12 @@ pub async fn execute_vpx(args: &[String], cwd: &AbsolutePath) -> i32 {
+             return 1;
+         }
+ 
++        // A path joined to \`node_modules/.bin\` can reach another program, so steps 1 and
++        // 2 are only for names.
++        let is_path = vpx_script::is_explicit_path(cmd_spec);
++
+         // 1. Try local node_modules/.bin
+-        if let Some(local_bin) = find_local_binary(cwd, &cmd_name) {
++        if !is_path && let Some(local_bin) = find_local_binary(cwd, &cmd_name) {
+             tracing::debug!("vpx: found local binary at {}", local_bin.as_path().display());
+             let child_env = match tool_env(cwd) {
+                 Ok(env) => env,
+@@ -165,7 +172,7 @@ pub async fn execute_vpx(args: &[String], cwd: &AbsolutePath) -> i32 {
+         }
+ 
+         // 2. Try global vp packages
+-        if let Some(global_bin) = find_global_binary(&cmd_name).await {
++        if !is_path && let Some(global_bin) = find_global_binary(&cmd_name).await {
+             tracing::debug!("vpx: found global binary at {}", global_bin.path.as_path().display());
+             return execute_global_binary(global_bin, &positional[1..], cwd).await;
+         }
+@@ -181,6 +188,7 @@ pub async fn execute_vpx(args: &[String], cwd: &AbsolutePath) -> i32 {
+                 output::error(&format!("vpx: {e}"));
+                 return 1;
+             }
++            None if is_path => find_explicit_program(cmd_spec, cwd),
+             None => find_on_path(&cmd_name),
+         };
+         if let Some(path_bin) = &path_bin
+@@ -296,6 +304,18 @@ async fn execute_global_binary(bin: GlobalBinary, args: &[String], cwd: &Absolut
+     }
+ }
+ 
++/// Find the program that an explicit path names, relative to \`cwd\`.
++///
++/// A package directory names no program: \`vp dlx\` runs it. It is checked first because
++/// on Windows the \`PATHEXT\` lookup, which finds \`tool.cmd\` for \`./tool\`, would also find
++/// a \`tool.cmd\` next to a \`tool\` directory.
++fn find_explicit_program(path: &str, cwd: &AbsolutePath) -> Option<AbsolutePathBuf> {
++    if cwd.join(path).as_path().is_dir() {
++        return None;
++    }
++    vp_command::resolve_bin(path, None, cwd).ok()
++}
++
+ /// Find a command on system PATH, excluding the vite-plus bin directory.
+ ///
+ /// This prevents vpx from finding itself (or other vite-plus shims) on PATH.
+@@ -403,8 +423,12 @@ pub fn find_local_binary(cwd: &AbsolutePath, cmd: &str) -> Option<AbsolutePathBu
+ /// Check if a package spec includes a version (e.g., \`eslint@9\`).
+ ///
+ /// Scoped packages like \`@vue/cli\` are not version specs, but
+-/// \`@vue/cli@5.0.0\` is.
++/// \`@vue/cli@5.0.0\` is. An \`@\` in an explicit path, as in \`./@scope/deploy.sh\`, is part
++/// of the path.
+ pub fn has_version_spec(spec: &str) -> bool {
++    if vpx_script::is_explicit_path(spec) {
++        return false;
++    }
+     if spec.starts_with('@') {
+         // Scoped package: @scope/pkg@version
+         if let Some(slash_pos) = spec.find('/') {
+@@ -423,7 +447,11 @@ pub fn has_version_spec(spec: &str) -> bool {
+ /// - \`eslint@9\` → \`eslint\`
+ /// - \`@vue/cli\` → \`cli\`
+ /// - \`@vue/cli@5.0.0\` → \`cli\`
++/// - \`./@scope/deploy.sh\` → \`./@scope/deploy.sh\`
+ fn extract_command_name(spec: &str) -> String {
++    if vpx_script::is_explicit_path(spec) {
++        return spec.to_string();
++    }
+     if spec.starts_with('@') {
+         // Scoped package: @scope/pkg or @scope/pkg@version
+         if let Some(slash_pos) = spec.find('/') {
+@@ -845,6 +873,57 @@ mod tests {
+         assert!(result.is_none());
+     }
+ 
++    // =========================================================================
++    // find_explicit_program tests
++    // =========================================================================
++
++    /// Write a program at \`path\`; on Windows, the \`.cmd\` that \`PATHEXT\` finds for it.
++    fn write_program(path: &AbsolutePath) -> AbsolutePathBuf {
++        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
++        #[cfg(windows)]
++        let path = AbsolutePathBuf::new(path.as_path().with_extension("cmd")).unwrap();
++        std::fs::write(path.as_path(), "#!/bin/sh\\n").unwrap();
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            std::fs::set_permissions(path.as_path(), std::fs::Permissions::from_mode(0o755))
++                .unwrap();
++        }
++        path.to_absolute_path_buf()
++    }
++
++    #[test]
++    fn test_find_explicit_program_runs_the_named_version() {
++        let temp_dir = tempfile::tempdir().unwrap();
++        let root = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
++        let app = root.join("apps").join("web");
++        let root_tool = write_program(&root.join("node_modules/@acme/tool/bin/tool"));
++        let app_tool = write_program(&app.join("node_modules/@acme/tool/bin/tool"));
++
++        let find = |path: &str| {
++            let found = find_explicit_program(path, &app).unwrap();
++            std::fs::canonicalize(found.as_path()).unwrap()
++        };
++        let canonical = |path: &AbsolutePath| std::fs::canonicalize(path.as_path()).unwrap();
++        assert_eq!(find("../../node_modules/@acme/tool/bin/tool"), canonical(&root_tool));
++        assert_eq!(find("./node_modules/@acme/tool/bin/tool"), canonical(&app_tool));
++    }
++
++    #[test]
++    fn test_find_explicit_program_ignores_package_directory() {
++        let temp_dir = tempfile::tempdir().unwrap();
++        let root = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
++        let package_dir = root.join("tool");
++        std::fs::create_dir_all(&package_dir).unwrap();
++        std::fs::write(package_dir.join("package.json"), "{}").unwrap();
++        // The sibling that the \`PATHEXT\` lookup finds for \`./tool\`.
++        #[cfg(windows)]
++        write_program(&package_dir);
++
++        assert!(find_explicit_program("./tool", &root).is_none());
++        assert!(find_explicit_program(package_dir.as_path().to_str().unwrap(), &root).is_none());
++    }
++
+     // =========================================================================
+     // find_global_binary tests
+     // =========================================================================
+diff --git a/crates/vp_global_cli/src/commands/vpx_script.rs b/crates/vp_global_cli/src/commands/vpx_script.rs
+index 81bb822..5a7fe89 100644
+--- a/crates/vp_global_cli/src/commands/vpx_script.rs
++++ b/crates/vp_global_cli/src/commands/vpx_script.rs
+@@ -349,7 +349,7 @@ fn is_script(token: &str, cwd: &AbsolutePath) -> Result<bool, ScriptError> {
+     Ok(path.as_path().is_file() && has_vpx_shebang(&path))
+ }
+ 
+-fn is_explicit_path(token: &str) -> bool {
++pub fn is_explicit_path(token: &str) -> bool {
+     if token.starts_with("./") || token.starts_with("../") || token.starts_with('/') {
+         return true;
+     }
+diff --git a/crates/vp_global_cli/src/commands/vpx_script_cases.json b/crates/vp_global_cli/src/commands/vpx_script_cases.json
+index 09bcb21..cd2b06a 100644
+--- a/crates/vp_global_cli/src/commands/vpx_script_cases.json
++++ b/crates/vp_global_cli/src/commands/vpx_script_cases.json
+@@ -100,7 +100,11 @@
+     { "spec": "create-vue@latest", "versioned": true, "command": "create-vue" },
+     { "spec": "@vue/cli", "versioned": false, "command": "cli" },
+     { "spec": "@vue/cli@5.0.0", "versioned": true, "command": "cli" },
+-    { "spec": "@scope", "versioned": false, "command": "@scope" }
++    { "spec": "@scope", "versioned": false, "command": "@scope" },
++    { "spec": "./deploy.sh", "versioned": false, "command": "./deploy.sh" },
++    { "spec": "./@scope/deploy.sh", "versioned": false, "command": "./@scope/deploy.sh" },
++    { "spec": "../app@2/deploy.sh", "versioned": false, "command": "../app@2/deploy.sh" },
++    { "spec": "/opt/@scope/deploy", "versioned": false, "command": "/opt/@scope/deploy" }
+   ],
+   "explicitPrograms": [
+     {
+diff --git a/packages/cli/src/__tests__/vpx-script.spec.ts b/packages/cli/src/__tests__/vpx-script.spec.ts
+index 662bbfc..9447b4d 100644
+--- a/packages/cli/src/__tests__/vpx-script.spec.ts
++++ b/packages/cli/src/__tests__/vpx-script.spec.ts
+@@ -289,6 +289,17 @@ describe('packageInvocation', () => {
+     });
+     expect(runPackage(['./tools'], dir)).toEqual({ command: 'dlx', args: ['./tools'] });
+   });
++
++  it('does not take an \`@\` in an explicit path for a version', () => {
++    const dir = project({ '@scope/deploy.sh': '', 'tools@2/package.json': '{}' });
++    chmodSync(path.join(dir, '@scope/deploy.sh'), 0o755);
++    expect(runPackage(['./@scope/deploy.sh', 'x'], dir)).toEqual({
++      command: 'run',
++      file: path.join(dir, '@scope/deploy.sh'),
++      args: ['x'],
++    });
++    expect(runPackage(['./tools@2'], dir)).toEqual({ command: 'dlx', args: ['./tools@2'] });
++  });
+ });
+ 
+ describe('script hooks', () => {
+diff --git a/packages/cli/src/vpx-script.ts b/packages/cli/src/vpx-script.ts
+index 37fc3ee..57d55de 100644
+--- a/packages/cli/src/vpx-script.ts
++++ b/packages/cli/src/vpx-script.ts
+@@ -396,8 +396,14 @@ export function canExecDirectly(file: string): boolean {
+   return path.isAbsolute(interpreter) && isNativeExecutable(interpreter);
+ }
+ 
+-/** Whether a package spec names a version, as in \`eslint@9\` or \`@vue/cli@5\`. */
++/**
++ * Whether a package spec names a version, as in \`eslint@9\` or \`@vue/cli@5\`. An \`@\` in an
++ * explicit path, as in \`./@scope/deploy.sh\`, is part of the path.
++ */
+ export function hasVersionSpec(spec: string): boolean {
++  if (isExplicitPath(spec)) {
++    return false;
++  }
+   if (spec.startsWith('@')) {
+     const slash = spec.indexOf('/');
+     return slash !== -1 && spec.slice(slash + 1).includes('@');
+@@ -405,8 +411,14 @@ export function hasVersionSpec(spec: string): boolean {
+   return spec.includes('@');
+ }
+ 
+-/** The binary name a package spec runs: \`eslint@9\` → \`eslint\`, \`@vue/cli@5\` → \`cli\`. */
++/**
++ * The binary name a package spec runs: \`eslint@9\` → \`eslint\`, \`@vue/cli@5\` → \`cli\`. An
++ * explicit path is its own name.
++ */
+ export function commandName(spec: string): string {
++  if (isExplicitPath(spec)) {
++    return spec;
++  }
+   if (spec.startsWith('@')) {
+     const slash = spec.indexOf('/');
+     return slash === -1 ? spec : spec.slice(slash + 1).split('@')[0];
 `,
   },
   {

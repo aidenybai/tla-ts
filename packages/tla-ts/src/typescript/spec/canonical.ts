@@ -1,18 +1,28 @@
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../js-tla-frames";
 import { CLOCK_CANONICAL } from "./clock";
 import { INSPECTED_TEXT } from "./inspected";
+import { RANDOM_CANONICAL } from "./random";
 
 const kind = (name: FrameArg) => FRAME_ARG_KINDS.indexOf(name);
 
 export const CANONICAL_MODULE = String.raw`---- MODULE ESCanonical ----
 EXTENDS ESRuntime
 CodeArgs == <<>>
+IsDrawn(part) == "marker" \in DOMAIN part /\ "id" \in DOMAIN part.marker
+TaggedNumbers(v) ==
+  CASE v.host = "clock" -> SelectSeq(<<v.p, v.n>>, LAMBDA x : x # 0)
+    [] v.type = "string" -> ConcatMap(v.parts, LAMBDA part : IF IsDrawn(part) THEN <<part.marker.id>> ELSE <<>>)
+    [] OTHER -> <<v.id>>
+RenameTaggedNumbers(v, number) ==
+  CASE v.host = "clock" -> [v EXCEPT !.p = number[@], !.n = number[@]]
+    [] v.type = "string" -> [v EXCEPT !.parts = [i \in DOMAIN @ |-> IF IsDrawn(@[i]) THEN [@[i] EXCEPT !.marker.id = number[@]] ELSE @[i]]]
+    [] OTHER -> [v EXCEPT !.id = number[@]]
 \* The objects that a value refers to beyond the r.objects of the realm, and the environments
-\* beyond its r.environments, as negative numbers, or where r.clocks the reads of the host's clock
-\* that a time refers to.
+\* beyond its r.environments, as negative numbers, or the numbers that
+\* a value of the host tagged r.tag holds.
 ObjectRef(v, r) ==
   IF v.type = "object" /\ v.id > r.objects THEN <<v.id>>
-  ELSE IF r.clocks /\ IsClock(v) THEN SelectSeq(<<v.p, v.n>>, LAMBDA x : x # 0)
+  ELSE IF r.tag # "" /\ "host" \in DOMAIN v /\ v.host = r.tag THEN TaggedNumbers(v)
   ELSE <<>>
 MaybeRef(v, r) == IF v = Absent \/ v = Empty THEN <<>> ELSE ObjectRef(v, r)
 EnvironmentRef(e, r) == IF e > r.environments THEN <<-e>> ELSE <<>>
@@ -35,9 +45,9 @@ IteratorRefs(it, r) ==
     [] OTHER -> ValueRefs(it.list, r)
 ReferenceRefs(ref, r) ==
   IF ref = Empty \/ ref.type # "reference" THEN MaybeRef(ref, r)
-  ELSE (IF ref.base.type = "env" THEN EnvironmentRef(ref.base.env, r) ELSE MaybeRef(ref.base, r)) \o MaybeRef(ref.this, r)
+  ELSE (IF ref.base.type = "env" THEN EnvironmentRef(ref.base.env, r) ELSE MaybeRef(ref.base, r)) \o MaybeRef(ref.name, r) \o MaybeRef(ref.this, r)
 ArgRefs(kind, a, r) ==
-  CASE kind = ${kind("state")} -> ModelStop("a suspended call that holds a state")
+  CASE kind = ${kind("state")} -> ModelStop("a suspended call that holds a state") [] kind = ${kind("opaque")} -> ModelStop("a suspended call that holds a state")
     [] kind = ${kind("value")} -> MaybeRef(a, r)
     [] kind = ${kind("values")} -> ValueRefs(a, r)
     [] kind = ${kind("environment")} -> EnvironmentRef(a, r)
@@ -54,6 +64,8 @@ ArgRefs(kind, a, r) ==
     [] kind = ${kind("index")} -> <<>>
     [] kind = ${kind("list")} -> ValueRefs(a.c.value, r)
     [] kind = ${kind("callee")} -> MaybeRef(a.c.value.f, r) \o MaybeRef(a.c.value.this, r)
+    [] kind = ${kind("key")} -> ObjectRef(a, r)
+    [] kind = ${kind("keys")} -> ValueRefs(a, r)
     [] OTHER -> <<>>
 FrameArgKinds ==
   [${[...FRAME_ARGS].map((entry) => `${entry[0]} |-> <<${entry[1].map(kind).join(", ")}>>`).join(", ")}]
@@ -272,7 +284,7 @@ CanonicalClosure(s, walk, r) ==
   IN IF more = <<>> THEN walk ELSE CanonicalClosure(s, CanonicalWalk(s, more, walk, r), r)
 RenameValue(v, number, r) ==
   IF v.type = "object" /\ v.id > r.objects THEN Obj(number[v.id])
-  ELSE IF r.clocks /\ IsClock(v) THEN [v EXCEPT !.p = number[@], !.n = number[@]]
+  ELSE IF r.tag # "" /\ "host" \in DOMAIN v /\ v.host = r.tag THEN RenameTaggedNumbers(v, number)
   ELSE v
 RenameMaybe(v, number, r) == IF v = Absent \/ v = Empty THEN v ELSE RenameValue(v, number, r)
 RenameEnvironment(e, number, r) == IF e > r.environments THEN number[-e] ELSE e
@@ -299,7 +311,7 @@ RenameIterator(it, number, r) ==
 RenameReference(ref, number, r) ==
   IF ref = Empty \/ ref.type # "reference" THEN RenameMaybe(ref, number, r)
   ELSE [ref EXCEPT !.base = IF @.type = "env" THEN EnvBase(RenameEnvironment(@.env, number, r)) ELSE RenameMaybe(@, number, r),
-                   !.this = RenameMaybe(@, number, r)]
+                   !.name = RenameMaybe(@, number, r), !.this = RenameMaybe(@, number, r)]
 RenameArg(kind, a, number, r) ==
   CASE kind = ${kind("value")} -> RenameMaybe(a, number, r)
     [] kind = ${kind("values")} -> RenameValues(a, number, r)
@@ -318,6 +330,8 @@ RenameArg(kind, a, number, r) ==
     [] kind = ${kind("list")} -> [a EXCEPT !.s = Empty, !.c.value = RenameValues(@, number, r)]
     [] kind = ${kind("callee")} ->
          [a EXCEPT !.s = Empty, !.c.value.f = RenameMaybe(@, number, r), !.c.value.this = RenameMaybe(@, number, r)]
+    [] kind = ${kind("key")} -> RenameValue(a, number, r)
+    [] kind = ${kind("keys")} -> RenameValues(a, number, r)
     [] OTHER -> a
 \* The entries that a Map or Set iterator has passed and the canonical form drops, of the collection
 \* in objs that it iterates.
@@ -464,7 +478,7 @@ CanonicalStateOf(s, initial, files) ==
   THEN ModelStop("pending work")
   ELSE IF \E k \in DOMAIN s.required : ~s.required[k].loaded THEN ModelStop("a module that require is loading")
   ELSE
-  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size, clocks |-> FALSE]
+  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size, tag |-> ""]
       changed == ChangedRealmObjects(s, initial)
       roots == ConcatMap([e \in 1..r.environments |-> e], LAMBDA e : EnvironmentRefs(HeapGet(s.envs, e), r))
                \o ConcatMap(changed, LAMBDA i : ObjectRefs(HeapGet(s.objs, i), r))
@@ -491,12 +505,58 @@ CanonicalStateOf(s, initial, files) ==
         !.contextFrame = RenameMaybe(@, number, r),
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
         !.out = <<>>]
+\* The places of the state s that hold numbers of the host tagged r.tag, and the numbers in the order held.
+TagRealm(s, tag) == [objects |-> s.objs.size, environments |-> s.envs.size, tag |-> tag]
+FieldKeyNumbers(slots, r) == IF "fields" \in DOMAIN slots THEN ConcatMap(slots.fields, LAMBDA e : ObjectRef(e.key, r)) ELSE <<>>
+ObjectNumbers(o, r) ==
+  ValueRefs(o.keys, r) \o ObjectRefs(o, r)
+  \o (CASE o.class \in {"number", "date"} -> ObjectRef(o.slots.data, r)
+        [] o.class = "weakMap" -> ConcatMap(SortInts({k.id : k \in DOMAIN o.slots.weakMapData}), LAMBDA id : MaybeRef(o.slots.weakMapData[Obj(id)], r))
+        [] o.class = "function" -> FieldKeyNumbers(o.slots, r) \o MaybeRef(o.slots.initializerName, r)
+        [] o.class = "builtin" -> FieldKeyNumbers(o.slots, r)
+        [] OTHER -> <<>>)
+HeldPlaces(places, held) == ConcatMap([i \in DOMAIN places |-> i], LAMBDA i : IF held[i] = <<>> THEN <<>> ELSE <<places[i]>>)
+TagHolders(s, initial, r) ==
+  LET objects == ChangedRealmObjects(s, initial) \o [i \in 1..(s.objs.size - initial.objs.size) |-> initial.objs.size + i]
+      envs == [i \in 1..s.envs.size |-> i]
+      modules == [i \in DOMAIN s.modules |-> i]
+      inObjects == [i \in DOMAIN objects |-> ObjectNumbers(HeapGet(s.objs, objects[i]), r)]
+      inEnvs == [i \in DOMAIN envs |-> EnvironmentRefs(HeapGet(s.envs, i), r)]
+      inModules == [i \in DOMAIN modules |-> ModuleRefs(s.modules[i], r)]
+  IN [numbers |-> ConcatMap(inObjects \o inEnvs \o inModules, LAMBDA held : held),
+      objects |-> HeldPlaces(objects, inObjects), envs |-> HeldPlaces(envs, inEnvs), modules |-> HeldPlaces(modules, inModules)]
+RenameFieldKeys(slots, number, r) ==
+  IF "fields" \in DOMAIN slots THEN [slots EXCEPT !.fields = [i \in DOMAIN @ |-> [@[i] EXCEPT !.key = RenameValue(@, number, r)]]] ELSE slots
+RenameKeys(o, number, r) ==
+  IF "randomKeys" \notin DOMAIN o \/ NamedBucket \notin DOMAIN o.props THEN o
+  ELSE LET props == o.props[NamedBucket] IN
+       [o EXCEPT !.keys = RenameValues(@, number, r),
+                 !.props[NamedBucket] = [k \in {RenameValue(x, number, r) : x \in DOMAIN props} |->
+                                           props[CHOOSE x \in DOMAIN props : RenameValue(x, number, r) = k]]]
+RenameTaggedObject(o, number, r) ==
+  LET renamed == RenameKeys(RenameObject(o, number, r), number, r) IN
+  CASE o.class \in {"number", "date"} -> [renamed EXCEPT !.slots.data = RenameValue(@, number, r)]
+    [] o.class = "function" ->
+         [renamed EXCEPT !.slots = [RenameFieldKeys(@, number, r) EXCEPT !.initializerName = RenameMaybe(@, number, r)]]
+    [] o.class = "builtin" -> [renamed EXCEPT !.slots = RenameFieldKeys(@, number, r)]
+    [] OTHER -> renamed
+RECURSIVE RenameTaggedObjects(_, _, _, _, _)
+RenameTaggedObjects(h, ids, objs, number, r) ==
+  IF ids = <<>> THEN h
+  ELSE RenameTaggedObjects(HeapSet(h, Head(ids), RenameTaggedObject(WithoutDropped(HeapGet(h, Head(ids)), objs), number, r)), Tail(ids), objs, number, r)
+RenameTagged(s, holders, number, r) ==
+  [s EXCEPT !.objs = RenameTaggedObjects(@, holders.objects, @, number, r),
+            !.envs = RenameEnvironmentsIn(@, holders.envs, number, r),
+            !.modules = [i \in DOMAIN @ |-> IF i \in Range(holders.modules) THEN RenameModule(@[i], number, r) ELSE @[i]]]
 ${CLOCK_CANONICAL}
+${RANDOM_CANONICAL}
 CanonicalSymmetry(v, sets) == v
 CanonicalSymHeap(s, initial, sets) == s
 RefinementStepHolds(edgePairs, from, to) ==
   \E i \in DOMAIN edgePairs : edgePairs[i][1] = from /\ to \in edgePairs[i][2]
 RefinementValue(tag, state, value) == value
+KindsOf(s, v, whole) == whole
+KindsKept(shown, kinds, nextShown, nextKinds, kept) == kept
 ShownOr(value, text) == value
 ${INSPECTED_TEXT}
 ====

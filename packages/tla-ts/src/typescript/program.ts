@@ -1,10 +1,17 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../compile";
 import { TlaTypeScriptError } from "../errors";
-import { createJavaScriptFile, getDeclaredFormat, resolveModule } from "./common-js";
+import {
+  createJavaScriptFile,
+  getDeclaredFormat,
+  resolveImport,
+  resolveModule,
+  resolveRequire,
+} from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
 import { hasNonErasableSyntax } from "./spec/strip-types";
+import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
 import { mayReadJsDoc } from "./spec/tags";
 import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
 
@@ -941,7 +948,7 @@ const hasDirectCountedMutation = (body: ts.ConciseBody): boolean => {
 const canUseCorePreludeForPrimitiveExports = (sourceFile: ts.SourceFile): boolean => {
   if (sourceFile.typeReferenceDirectives.length > 0) return false;
   if (/\.[jt]sx$/.test(sourceFile.fileName)) return false;
-  if (sourceFile.text.includes("@symmetric")) return false;
+  if (sourceFile.text.includes(`@${LOWERED_TAG_PREFIX}symmetric`)) return false;
   let exportedCount = 0;
   const isSafePrimitiveFunction = (
     fn: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
@@ -1873,6 +1880,8 @@ const sourceFileJsDocModes = new WeakMap<ts.SourceFile, ts.JSDocParsingMode>();
 interface TypeLoading {
   /** Whether to load each package in the project's types, though the names in the files resolve without them. */
   isLoadingTypes?: boolean;
+  /** Whether to load the files that the entry imports, though its own text checks without them. */
+  isLoadingImports?: boolean;
 }
 
 interface RunProject extends TypeLoading {
@@ -2064,7 +2073,7 @@ const getProgramOptions = (project: ts.ParsedCommandLine | undefined): ts.Compil
   jsxImportSource: undefined,
 });
 
-interface ProgramText {
+export interface ProgramText {
   path: string;
   text: string;
 }
@@ -2083,7 +2092,8 @@ const createRootsProgram = (
     libraries === undefined &&
     ts.sys !== undefined &&
     roots.length === 1 &&
-    project?.projectReferences === undefined
+    project?.projectReferences === undefined &&
+    loading.isLoadingImports !== true
   ) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
@@ -2110,7 +2120,7 @@ const createRootsProgram = (
       ? fileName.startsWith(`${libraryHost.getDefaultLibLocation?.()}/`)
       : libraries.has(fileName);
   const host: ts.CompilerHost = system.isHost
-    ? { ...libraryHost, realpath: system.realpath }
+    ? { ...libraryHost, readFile: system.readFile, realpath: system.realpath }
     : {
         ...libraryHost,
         getSourceFile: (fileName, languageVersion) => {
@@ -2420,14 +2430,21 @@ const createRootsProgram = (
   return created;
 };
 
-export const getRunProgram = (fileName: string, loading: TypeLoading = {}) => {
+export const getRunProgram = (
+  fileName: string,
+  loading: TypeLoading = {},
+  system = getHostSystem(),
+) => {
   if (runProjects === undefined) return undefined;
   const path = fileName.replaceAll("\\", "/");
   const run = runProjects.get(path);
-  if (run !== undefined && (loading.isLoadingTypes !== true || run.isLoadingTypes === true)) {
+  if (
+    run !== undefined &&
+    (loading.isLoadingTypes !== true || run.isLoadingTypes === true) &&
+    (loading.isLoadingImports !== true || run.isLoadingImports === true)
+  ) {
     return run.program;
   }
-  const system = getHostSystem();
   const program = createRootsProgram(
     [path],
     getProject(path, system),
@@ -2479,19 +2496,13 @@ export const createProgram = (
   loading: TypeLoading = {},
 ) => {
   const run =
-    library === defaultLibrary && system.isHost ? getRunProgram(path, loading) : undefined;
+    library === defaultLibrary && system.isHost ? getRunProgram(path, loading, system) : undefined;
   const runFile = run?.getSourceFile(path);
+  const project = getCallerProject(path, library, system);
   const program =
     run !== undefined && runFile?.fileName === path && runFile.text === source
       ? run
-      : createRootsProgram(
-          [path],
-          library.texts === undefined || !system.isHost ? getProject(path, system) : undefined,
-          library,
-          system,
-          { path, text: source },
-          loading,
-        );
+      : createRootsProgram([path], project, library, system, { path, text: source }, loading);
   const checker = program.getTypeChecker();
   const sourceFile = program.getSourceFile(path);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
@@ -2500,6 +2511,7 @@ export const createProgram = (
     sourceFiles: program.getSourceFiles().filter((file) => !file.isDeclarationFile),
     checker,
     options: program.getCompilerOptions(),
+    hasNullChecks: (project?.options.strictNullChecks ?? project?.options.strict) !== false,
   };
 };
 
@@ -2516,6 +2528,59 @@ export const createCallerProgram = (source: string, path: string, callers: reado
     system,
     { path, text: source },
   );
+};
+
+const IMPORTED_NAME =
+  /\b(from|import|require|module|path|types)(?:[\s(=]|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*\n)*(["'`])([^"'`\n]+)\2/g;
+
+export interface ImportSearch {
+  entry: string;
+  files: readonly ProgramText[];
+  library?: Library;
+  system: ProgramSystem;
+}
+
+export const followImports = (given: ImportSearch) => {
+  const system = given.system;
+  const project = getCallerProject(given.entry, given.library ?? getDefaultLibrary(), system);
+  if ((project?.projectReferences ?? []).length > 0) return undefined;
+  const options = getProgramOptions(project);
+  const resolutions = ts.createModuleResolutionCache(
+    system.getCurrentDirectory(),
+    (fileName) => fileName,
+    options,
+  );
+  const files = new Map(given.files.map((file) => [system.realpath(file.path), file]));
+  const imported = new Set<string>();
+  const resolved = new Set<string>();
+  for (const file of files.values()) {
+    const isJavaScript = isJavaScriptFile(file.path);
+    const directory = file.path.slice(0, file.path.lastIndexOf("/"));
+    for (const match of file.text.matchAll(IMPORTED_NAME)) {
+      const name = match[1] === "path" && !/^[./]/.test(match[3]) ? `./${match[3]}` : match[3];
+      const key = `${isJavaScript}\0${directory}\0${name}`;
+      if (resolved.has(key)) continue;
+      resolved.add(key);
+      const typed = isJavaScript
+        ? undefined
+        : ts.resolveModuleName(name, file.path, options, system, resolutions).resolvedModule;
+      const targets =
+        typed === undefined || JAVASCRIPT_EXTENSIONS.has(typed.extension)
+          ? [
+              typed?.resolvedFileName,
+              resolveImport(system, name, file.path),
+              resolveRequire(system, name, file.path),
+            ]
+          : [typed.resolvedFileName];
+      for (const target of targets) {
+        if (target === undefined || !/\.[cm]?[jt]sx?$/.test(target)) continue;
+        const path = system.realpath(target);
+        imported.add(path);
+        if (!files.has(path)) files.set(path, { path, text: system.readFile(path) ?? "" });
+      }
+    }
+  }
+  return { files, imported };
 };
 
 export interface CallerSearch {

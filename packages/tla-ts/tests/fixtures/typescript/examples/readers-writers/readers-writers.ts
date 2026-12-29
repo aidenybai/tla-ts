@@ -1,3 +1,5 @@
+import { TLA } from "tla";
+
 // A port of ReadersWriters.tla from tlaplus/Examples, with two actors where MC.tla has three.
 type Actor = 1 | 2;
 type Access = "read" | "write";
@@ -16,19 +18,18 @@ const getSorted = (values: Iterable<Actor>) =>
 const getWaiting = (access: Access) =>
   new Set(waiting.filter((request) => request[0] === access).map((request) => request[1]));
 
-/** @fair */
 export const tryRead = (actor: Actor) => {
   if (getWaiting("read").has(actor)) return;
   waiting.push(["read", actor]);
 };
+TLA.fair(tryRead);
 
-/** @fair */
 export const tryWrite = (actor: Actor) => {
   if (getWaiting("write").has(actor)) return;
   waiting.push(["write", actor]);
 };
+TLA.fair(tryWrite);
 
-/** @fair */
 export const readOrWrite = () => {
   if (waiting.length === 0 || writers.size !== 0) return;
   const request = waiting[0];
@@ -37,13 +38,14 @@ export const readOrWrite = () => {
   if (request[0] === "read") readers = getSorted([...readers, request[1]]);
   else writers = getSorted([...writers, request[1]]);
 };
+TLA.fair(readOrWrite);
 
-/** @fair */
 export const stop = (actor: Actor) => {
   if (!readers.union(writers).has(actor)) return;
   if (readers.has(actor)) readers.delete(actor);
   else writers.delete(actor);
 };
+TLA.fair(stop);
 
 export const typeOK = () =>
   readers.isSubsetOf(actors) &&
@@ -54,14 +56,10 @@ export const typeOK = () =>
 
 export const safety = () => !(readers.size !== 0 && writers.size !== 0) && writers.size <= 1;
 
-/** @alwaysEventually */
-export const reads = (actor: Actor) => readers.has(actor);
+export const reads = TLA.always(TLA.eventually((actor: Actor) => readers.has(actor)));
 
-/** @alwaysEventually */
-export const writes = (actor: Actor) => writers.has(actor);
+export const writes = TLA.always(TLA.eventually((actor: Actor) => writers.has(actor)));
 
-/** @alwaysEventually */
-export const stopsReading = (actor: Actor) => !readers.has(actor);
+export const stopsReading = TLA.always(TLA.eventually((actor: Actor) => !readers.has(actor)));
 
-/** @alwaysEventually */
-export const stopsWriting = (actor: Actor) => !writers.has(actor);
+export const stopsWriting = TLA.always(TLA.eventually((actor: Actor) => !writers.has(actor)));

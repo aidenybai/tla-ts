@@ -4915,9 +4915,19 @@
     "commit": "ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754"
   },
   {
+    "name": "@nvidia-elements/cli",
+    "repository": "https://github.com/NVIDIA/elements.git",
+    "commit": "72f8a165a7db40bf8642094b15718be91914505b"
+  },
+  {
     "name": "effect-release",
     "repository": "https://github.com/Effect-TS/effect.git",
     "commit": "41ae3ce37fa43400c9ec758dfaaaa07ee7708e82"
+  },
+  {
+    "name": "ufo",
+    "repository": "https://github.com/unjs/ufo.git",
+    "commit": "f06c800d0c59f2a4a1b9ba65eb6cb61a84419be6"
   },
   {
     "name": "marked-release",
@@ -4925,9 +4935,29 @@
     "commit": "245f1bd3aed0286d8bcc881c2dce0e8a422790f8"
   },
   {
+    "name": "mui-tel-input",
+    "repository": "https://github.com/viclafouch/mui-tel-input.git",
+    "commit": "0edefee6d50f0eb4122584764973fdde13becfd3"
+  },
+  {
     "name": "superjson-release",
     "repository": "https://github.com/flightcontrolhq/superjson.git",
     "commit": "7b64de69e68e0e8049a3fdd1bb810bb05921262e"
+  },
+  {
+    "name": "@bitkyc08/opencodex",
+    "repository": "https://github.com/lidge-jun/opencodex.git",
+    "commit": "c07e59a229034263f0c8bbdf76b3b303c4020761"
+  },
+  {
+    "name": "fractional-indexing",
+    "repository": "https://github.com/rocicorp/fractional-indexing.git",
+    "commit": "648d2e60705bb6c7786f5f071d4e3f46deb74067"
+  },
+  {
+    "name": "vite-plus",
+    "repository": "https://github.com/voidzero-dev/vite-plus.git",
+    "commit": "c3de17cd01ba4b3762c2ac46b1a6e259007c5793"
   },
   {
     "name": "pathe",

@@ -1,8 +1,8 @@
-const isCall = (name: string) =>
+export const getStreamCall = (name: string) =>
   String.raw`id = <<"Module", "processGet">> /\ Arg(args, 2) = SV("nextTick") /\ Arg(args, 3) = SV("tla-ts:${name}")`;
 
-export const STREAM_BUILTINS = String.raw`  IF ${isCall("frame")} THEN Ok(s, s.contextFrame) ELSE
-  IF ${isCall("stack")} THEN HostMethod(s, N("stack"), 1, TRUE, N("process.nextTick"), "nextTick", N("stack")) ELSE
+export const STREAM_BUILTINS = String.raw`  IF ${getStreamCall("frame")} THEN Ok(s, s.contextFrame) ELSE
+  IF ${getStreamCall("stack")} THEN HostMethod(s, N("stack"), 1, TRUE, N("process.nextTick"), "nextTick", N("stack")) ELSE
   IF id = <<"Module", "nextTick">> /\ O(s, f).slots.data = N("stack") THEN StreamStack(s, args) ELSE`;
 
 // destroy.js reads an error's stack only to make V8 format it, which a program can observe unless the stack is V8's own.

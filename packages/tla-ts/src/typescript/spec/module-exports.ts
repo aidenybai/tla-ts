@@ -11,8 +11,15 @@ interface ExportEntries {
   stars: (ts.SourceFile | undefined)[];
 }
 
+export interface ExportBinding {
+  kind: "binding";
+  file: ts.SourceFile;
+  name: string;
+  local: string;
+}
+
 type ExportResolution =
-  | { kind: "binding"; file: ts.SourceFile; name: string; local: string }
+  | ExportBinding
   | { kind: "namespace"; file: ts.SourceFile }
   | { kind: "ambiguous" }
   | { kind: "unknown" };
