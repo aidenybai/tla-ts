@@ -840,22 +840,28 @@ export class FingerprintProgram {
       let table = (words[segment + 1] + Math.imul(following, stride)) | 0;
       for (let index = length - 1; index >= 0; index--) {
         const item = items[index];
+        const fields = Array.isArray(item) ? item : undefined;
         for (let leaf = firstLeaf; leaf < endLeaf; leaf = (leaf + LEAF_STRIDE) | 0) {
           const position = leaves[leaf + 2] | 0;
-          const value = position < 0 ? item : Array.isArray(item) ? item[position] : undefined;
-          const word = typeof value === "number" ? value | 0 : value === true ? 1 : 0;
-          if (typeof value !== "number" && typeof value !== "boolean") return false;
+          const value = position < 0 ? item : fields === undefined ? undefined : fields[position];
           const count = leaves[leaf + 4] | 0;
           let entry = 0;
-          if (leaves[leaf] === LeafKind.Bits) {
-            entry = (word >>> leaves[leaf + 3]) & count;
-          } else if (typeof value === "boolean" || value < ATOM_BASE) {
-            entry = typeof value === "boolean" ? word : (word - leaves[leaf + 3]) | 0;
-            if (entry < 0 || entry >= count) return false;
+          if (typeof value === "number") {
+            const word = value | 0;
+            if (leaves[leaf] === LeafKind.Bits) {
+              entry = (word >>> leaves[leaf + 3]) & count;
+            } else if (value < ATOM_BASE) {
+              entry = (word - leaves[leaf + 3]) | 0;
+              if (entry < 0 || entry >= count) return false;
+            } else {
+              entry = (value - ATOM_BASE) | 0;
+              if (entry >= (leaves[leaf + 7] | 0)) return false;
+              entry = (entry + count) | 0;
+            }
           } else {
-            entry = (value - ATOM_BASE) | 0;
-            if (entry >= (leaves[leaf + 7] | 0)) return false;
-            entry = (entry + count) | 0;
+            if (typeof value !== "boolean" || leaves[leaf] === LeafKind.Bits) return false;
+            entry = value ? 1 : 0;
+            if (entry >= count) return false;
           }
           const place = (table + (leaves[leaf + 5] | 0) + (entry << 1)) | 0;
           high ^= words[place];

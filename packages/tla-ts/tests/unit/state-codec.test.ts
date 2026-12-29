@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { HashKind, PlanKind } from "../../src/rule-plans";
 import { createStateCodec, type StatePlan, type VariablePlan } from "../../src/state-codec";
-import { ATOM_BASE, type Arena, type Plain } from "../../src/typed-tier-runtime";
+import {
+  ATOM_BASE,
+  hashIntMatrix,
+  mixHash,
+  type Arena,
+  type Plain,
+} from "../../src/typed-tier-runtime";
 
 const createPlan = (kind: number, items: StatePlan[] = [], extra: Partial<StatePlan> = {}) => ({
   kind,
@@ -292,6 +298,47 @@ describe("state codec", () => {
     }
     expect(hashes.size).toBe(successors.length);
   });
+
+  it.each([true, false])(
+    "hashes a queue that keeps its parent's first rows as it hashes the whole queue, in place: %s",
+    (isInPlace) => {
+      const message = createPlan(PlanKind.Fixed, [SCALAR, SCALAR]);
+      const variables = [{ plan: createPlan(PlanKind.List, [message]), hashKind: HashKind.Matrix }];
+      const codec = createStateCodec(variables, isInPlace);
+      const arena = createArena();
+      const random = createRandom(11);
+      const createRow = () => [random(9), random(3)];
+      const queues = Array.from({ length: 120 }, (_queue, index) =>
+        Array.from({ length: (index * 7) % 45 }, createRow),
+      );
+      for (const queue of queues) codec.encode([queue], arena);
+      const cursor = { data: arena.data, position: 0 };
+      const found = new Int32Array(2);
+      const wanted = new Int32Array(2);
+      for (const queue of queues) {
+        const rows = getList(codec.decode(cursor)[0]);
+        expect(rows).toEqual(queue);
+        const place = random(rows.length + 1);
+        const steps = [
+          [...rows, createRow()],
+          rows.slice(1),
+          rows.slice(0, place),
+          [...rows, createRow(), createRow()],
+          [...rows.slice(0, place), createRow(), ...rows.slice(place)],
+          rows,
+          [createRow(), ...rows],
+          rows.toReversed(),
+          [...rows, createRow()],
+        ];
+        for (const step of steps) {
+          codec.hash([step], arena, found);
+          const numbers = step.map((row) => getList(row).map(Number));
+          hashIntMatrix(numbers, mixHash(0x811c9dc5), mixHash(0x9747b28c), wanted);
+          expect(found).toEqual(wanted);
+        }
+      }
+    },
+  );
 
   it("tells a string from the integer with the same number in records that it hashes by parts", () => {
     const record = createPlan(PlanKind.Fixed, [MIXED]);
