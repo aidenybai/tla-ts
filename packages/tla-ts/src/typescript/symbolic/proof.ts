@@ -586,8 +586,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const value = binding?.kind === "constant" ? heap.resolve(binding.value) : undefined;
     return value instanceof JsObject ? value : undefined;
   };
-  const readUse = (roots: readonly ts.Declaration[]) => {
-    constants ??= createConstants(
+  const getConstants = () =>
+    (constants ??= createConstants(
       checker,
       program.sourceFiles.filter((file) => !file.isDeclarationFile),
       (declaration) => {
@@ -602,9 +602,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         );
       },
       heap.getPrototypeWrite,
-    );
-    return readStateUse(checker, constants, classAdditions.list, roots);
-  };
+    ));
+  const readUse = (roots: readonly ts.Declaration[]) =>
+    readStateUse(checker, getConstants(), classAdditions.list, roots);
   const getReads = () => listReads(readUse(claims));
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
@@ -640,7 +640,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const undescribed = new Set<string>();
   const skipped = new Map<string, SkipReason>();
   const ruled = new Set<string>();
-  const unreadWrites = new Map<string, ts.Node>();
   let running = "";
   let given: JsValue[] = [];
 
@@ -808,7 +807,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}${change === undefined ? "" : `. ${new TlaTypeScriptError(change.text, change.node).message}`}${change?.advice === undefined ? "" : `. ${change.advice}`}`,
         );
       }
-      if (code?.write !== undefined) unreadWrites.set(label, code.write);
       skipped.set(held.path, "unread");
       throw new Restart();
     };
@@ -830,10 +828,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           value,
           listOpened: (signature, node) => listOpened(checker, signature, node),
         });
-        const code = readUse(symbol.declarations ?? []);
-        if (code.write !== undefined && members.some((member) => member.isOnInstance)) {
-          unreadWrites.set(symbol.name, code.write);
-        }
         const reads = getReads().filter(
           (state) =>
             state.exported === undefined || isTakingObject(checker, symbol, state.exported),
@@ -842,7 +836,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           reads.length > 0 &&
           (members.some((member) => member.isOnInstance) ||
             reads.some((state) => state.exported !== undefined)) &&
-          isMaybeShared(reads, code) &&
+          isMaybeShared(reads, readUse(symbol.declarations ?? [])) &&
           !(
             isReadingStaticValues(checker, reads) &&
             isHoldingNoObject(checker, symbol, (node) => !classAdditions.isKnownUnchanged(node))
@@ -1209,7 +1203,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const readChangedClasses = () => {
       if (!classAdditions.didAddTo(heap.getChanges().objects.keys())) return;
       skipped.clear();
-      unreadWrites.clear();
       throw new Restart();
     };
 
@@ -1483,27 +1476,28 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       );
     }
   }
-  const exports = listExports(entry, checker).flatMap((held) => {
-    const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
-    return declaration === undefined || claims.includes(declaration)
-      ? []
-      : [{ path: held.path, declaration }];
-  });
-  for (const state of readUse(claims).states) {
-    const value = state.whole && findConstant(state.whole);
-    if (value === undefined || !heap.inherited.has(value)) continue;
-    if (exports.some((held) => held.declaration === state.whole)) {
-      for (const held of exports) {
-        const write = readUse([held.declaration]).write;
-        if (write !== undefined) unreadWrites.set(held.path, write);
-      }
-    }
-    for (const [label, node] of unreadWrites) {
+  const exported = new Set(
+    listExports(entry, checker).map(
+      (held) => getValueSymbol(checker, held.symbol)?.declarations?.[0],
+    ),
+  );
+  const builtinWrite = readUse(claims).states.some((state) => !state.isAssigned)
+    ? heap.getBuiltinWrite()
+    : undefined;
+  for (const declaration of getConstants().frozen) {
+    const name = declaration.name.getText();
+    if (builtinWrite !== undefined && exported.has(declaration)) {
       throw new TlaTypeScriptError(
-        `tla-ts can't prove that ${label} leaves ${state.name} alone, which a law, a contract or an invariant reads: a claim reads a field that ${state.name} inherits, and this may write any object`,
-        node,
+        `tla-ts can't prove the exported constant ${name} in a program that changes one of JavaScript's own objects`,
+        builtinWrite,
       );
     }
+    const value = findConstant(declaration);
+    if (value === undefined || !heap.inherited.has(value)) continue;
+    throw new TlaTypeScriptError(
+      `tla-ts can't prove code that reads what the constant ${name} inherits, which a caller may change: read only the fields that ${name} declares`,
+      heap.inherited.get(value) ?? declaration,
+    );
   }
   if ([...heap.frozen].some((object) => heap.written.has(object))) {
     throw heap.refuse("a write into an object that a function also freezes: do one of them");

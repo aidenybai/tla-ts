@@ -405,7 +405,7 @@ ${code.replace("CODE", write)}
 export const isSmall = TLA.forall((step: 0 | 1) => ${read} + step < 3);`);
       const field = await run("given.extra = 5;", "LIMIT.max + ((LIMIT as any).extra ?? 0)");
       expect(field.status).toBe(255);
-      expect(field.output).toContain("leaves LIMIT alone");
+      expect(field.output).toMatch(/leaves LIMIT alone|reads what the constant LIMIT inherits/);
       expect((await run("given.extra = 5;", "LIMIT.max")).status).toBe(0);
     },
   );
@@ -426,9 +426,99 @@ export const isSmall = TLA.forall((step: 0 | 1) => ${read} + step < 3);`);
 export class Tool { run(given: any) { Object.assign(given, arguments[1]); } }
 export const isSmall = TLA.forall((step: 0 | 1) => ${read} + step < 3);`);
       expect(result.status).toBe(255);
-      expect(result.output).toContain("a claim reads a field that LIMIT inherits");
+      expect(result.output).toContain("reads what the constant LIMIT inherits");
     },
   );
+
+  it.each([
+    ["another constant", "const other = LIMIT;", "other"],
+    ["a variable", "let other = LIMIT;", "other"],
+    ["a list", "", "[LIMIT][0]"],
+    ["an object", "const holder = { held: LIMIT };", "holder.held"],
+    ["a Map", "", "new Map([[1, LIMIT]]).get(1)"],
+    ["a function that returns it", "const getLimit = () => LIMIT;", "getLimit()"],
+    ["an object that inherits it", "", "Object.create(LIMIT)"],
+  ])(
+    "refuses a law on what a frozen constant inherits, read through %s",
+    async (_name, code, read) => {
+      const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
+${code}
+class Base { constructor(given: object) { return given; } }
+class Adder extends Base { extra = 5; }
+export const run = async (given: object) => { new Adder(given); };
+export const isSmall = TLA.forall((step: 0 | 1) => ((${read} as any).extra ?? 0) + step < 3);`);
+      expect(result.status).toBe(255);
+      expect(result.output).toContain("reads what the constant LIMIT inherits");
+    },
+  );
+
+  it.each([
+    "!((LIMIT as any) < 6)",
+    "Number.isNaN((LIMIT as any) - 1)",
+    "Number.isNaN(+(LIMIT as any))",
+    '({ "[object Object]": true } as any)[LIMIT as any]',
+    "(LIMIT as any) != (5 as unknown as null)",
+  ])("refuses the law %s, which calls a method that a frozen constant inherits", async (test) => {
+    const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
+export const isSame = TLA.forall((step: 0 | 1) => ${test} && step < 2);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("reads what the constant LIMIT inherits");
+  });
+
+  it.each([
+    "(LIMIT as any) != null",
+    "(LIMIT as any) != undefined",
+    '"max" in LIMIT',
+    "Object.keys(LIMIT).length === 1",
+    "!((LIMIT as object) instanceof Counter)",
+    "(({ max }: { max: number }) => max)(LIMIT) === 1",
+  ])("proves the law %s, which reads nothing that a frozen constant inherits", async (test) => {
+    const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
+class Counter { count = 0; }
+export const run = async (given: any) => { given.extra = 5; };
+export const isSame = TLA.forall((step: 0 | 1) => ${test} && step < 2);`);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    "{ id: 1 } as const",
+    "{ id: 1 } as Key",
+    "{ id: 1 } satisfies Key",
+    "({ id: 1 })",
+    "{ id: 1 }!",
+  ])("refuses an async function that uses the constant %s and may call a getter", async (value) => {
+    const result = await prove(`let count = 0;
+const NONE = ${value};
+const evil: Key = { get id() { count = 5; return 1; } };
+export const getEvil = (): Key => evil;
+export const use = async (given: Key) => { void NONE.id; void given.id; };
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("this uses the constant NONE");
+  });
+
+  it.each([
+    ["String.prototype", '(String.prototype as any).trim = () => "long";'],
+    [
+      "Number.prototype",
+      'Object.defineProperty(Number.prototype, "self", { get() { return this; } });',
+    ],
+    ["Array.from", "(Array as any).from = () => [];"],
+    ["JSON.stringify", '(JSON as any).stringify = () => "";'],
+    ["Math.max", "(Math as any).max = () => 5;"],
+    [
+      "Array.prototype in a function",
+      "export const install = () => { (Array.prototype as any).extra = 5; };",
+    ],
+  ])("refuses an exported frozen constant in a program that changes %s", async (_name, code) => {
+    const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
+${code}
+let count = 0;
+export const add = () => { if (count < 1) count += LIMIT.max; };
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 5);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("can't prove the exported constant LIMIT");
+  });
 
   it("proves a law on an exported constant beside a class that writes only its own fields", async () => {
     const result = await prove(`export const LIMIT = { max: 1 };

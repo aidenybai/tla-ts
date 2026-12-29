@@ -110,6 +110,9 @@ const getPlainObject = (checker: ts.TypeChecker, value: ts.Expression) => {
     : undefined;
 };
 
+const isBareLiteral = (declaration: ts.VariableDeclaration) =>
+  declaration.initializer !== undefined && ts.isObjectLiteralExpression(declaration.initializer);
+
 const isLibraryFreeze = (checker: ts.TypeChecker, node: ts.Node) =>
   ts.isPropertyAccessExpression(node) &&
   node.name.text === "freeze" &&
@@ -271,6 +274,7 @@ export const createConstants = (
   const exported = new Map<ts.Symbol, ts.Node>();
   const passedClasses = new Set<ts.Symbol>();
   const compared = new Set<ts.Symbol>();
+  const frozen: ts.VariableDeclaration[] = [];
   let evalCall: ts.Node | undefined;
   let freezeWrite: ts.Node | undefined;
 
@@ -288,6 +292,14 @@ export const createConstants = (
   const visit = (node: ts.Node) => {
     if ((ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) || isHelper(node)) return;
     if (ts.isIdentifier(node)) visitName(node);
+    if (
+      ts.isVariableDeclaration(node) &&
+      isConst(node) &&
+      node.initializer !== undefined &&
+      getFrozenObject(checker, node.initializer) !== undefined
+    ) {
+      frozen.push(node);
+    }
     if (ts.isCallExpression(node)) {
       const callee = skipCasts(node.expression);
       if (ts.isIdentifier(callee) && callee.text === "eval") evalCall ??= node;
@@ -316,6 +328,7 @@ export const createConstants = (
   };
 
   return {
+    frozen,
     getLiteral: (declaration: ts.Declaration) =>
       isConst(declaration) && declaration.initializer !== undefined
         ? (getPlainObject(checker, declaration.initializer) ??
@@ -365,10 +378,7 @@ export const createConstants = (
       };
     },
     isRefused: (declaration: ts.Declaration) =>
-      isProgramWriting ||
-      (isConst(declaration) &&
-        declaration.initializer !== undefined &&
-        getFrozenObject(checker, declaration.initializer) !== undefined),
+      isProgramWriting || !isConst(declaration) || !isBareLiteral(declaration),
     isOnlyExported: (declaration: ts.Declaration) => {
       const symbol = isConst(declaration)
         ? checker.getSymbolAtLocation(declaration.name)
@@ -376,6 +386,7 @@ export const createConstants = (
       return (
         isConst(declaration) &&
         declaration.initializer !== undefined &&
+        isBareLiteral(declaration) &&
         getPlainObject(checker, declaration.initializer) !== undefined &&
         symbol !== undefined &&
         evalCall === undefined &&

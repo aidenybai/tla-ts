@@ -192,6 +192,7 @@ export const createHeap = (
   let count = 0;
   let builtinCount = 0;
   let prototypeWrite: ts.Node | undefined;
+  let builtinWrite: ts.Node | undefined;
   let boundary = 0;
   const loaded: (JsObject | Binding)[] = [];
   let unknownCount = 0;
@@ -338,7 +339,7 @@ export const createHeap = (
       : decideKnown(test);
 
   const written = new Set<JsObject>();
-  const inherited = new Set<JsObject>();
+  const inherited = new Map<JsObject, ts.Node | undefined>();
 
   let depth = 0;
 
@@ -374,7 +375,10 @@ export const createHeap = (
         heap.node,
       );
     }
-    if (object === objectPrototype && builtinCount > 0) prototypeWrite ??= heap.node;
+    if (builtinCount > 0 && (object.host !== undefined || object.id < builtinCount)) {
+      builtinWrite ??= heap.node;
+      if (object === objectPrototype) prototypeWrite ??= heap.node;
+    }
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
       throw refuse("a write into one of JavaScript's own objects");
     recordObject(object);
@@ -610,7 +614,9 @@ export const createHeap = (
   };
 
   const getPrototypeOf = (object: JsObject) => {
-    if (boundary > 0 && !object.isExtensible) inherited.add(object);
+    if (boundary > 0 && !object.isExtensible && !inherited.has(object)) {
+      inherited.set(object, heap.node);
+    }
     return readPrototype(object);
   };
 
@@ -1376,6 +1382,7 @@ export const createHeap = (
     addStack,
     isBuiltin: (object: JsObject) => object.id < builtinCount,
     getPrototypeWrite: () => prototypeWrite,
+    getBuiltinWrite: () => builtinWrite,
     settleBuiltins: () => {
       builtinCount = count;
     },

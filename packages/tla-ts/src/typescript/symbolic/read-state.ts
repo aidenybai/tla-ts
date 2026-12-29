@@ -10,8 +10,6 @@ type StateKind = "primitive" | "constant" | "object";
 interface NamedState {
   name: string;
   kind: StateKind;
-  /** The constant that this passes on as a whole, so that other code may read what it inherits. */
-  whole?: ts.Declaration;
   isInherited?: boolean;
   isRefused?: boolean;
   /** The constant that no code of the program writes, but that outside code can reach. */
@@ -91,7 +89,6 @@ export const readStateUse = (
       use.states.push({
         name,
         kind: "constant",
-        whole: objectUse === "own" ? undefined : declaration,
         isInherited: objectUse === "inherited",
         isRefused: constants.isRefused(declaration),
         isAssigned,
