@@ -127,7 +127,7 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       getLines(
         "export const reserve = same(() => 1);\nexport const limits = store;\nexport class Effect {}\nexport const effect = new Effect();",
       ),
-    ).toEqual(["tla-ts calls reserve by its type's signature (): number", undefined]);
+    ).toEqual(["tla-ts calls reserve by its type's signature (): 1", undefined]);
   });
 
   it.each([
@@ -146,6 +146,10 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
     [
       "a function that an exported class calls",
       "export const reserve = debounce(() => {});\nexport class Desk { book() { reserve(); } }",
+    ],
+    [
+      "a function called for the place of an assignment",
+      "export const reserve = debounce(() => {});\nconst counts = [0];\ncounts[Number(reserve())] = 1;",
     ],
     [
       "a function called as the program starts",

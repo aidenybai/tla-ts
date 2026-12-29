@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
+import { isAssignmentTarget } from "../context";
 import { isLibraryNode } from "./class-members";
 
 const HELPER_PREFIX = "$tla";
@@ -30,11 +31,6 @@ const isStatic = (node: ts.Declaration) =>
 
 const isConst = (node: ts.VariableDeclaration) =>
   (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
-
-const isAssignmentTarget = (node: ts.Node) =>
-  ts.isBinaryExpression(node.parent) &&
-  node.parent.left === node &&
-  node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
 
 const isPrimitiveType = (type: ts.Type): boolean =>
   type.isUnion()

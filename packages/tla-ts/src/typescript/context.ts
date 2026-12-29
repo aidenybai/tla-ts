@@ -276,6 +276,11 @@ const isPossiblyCallable = (declaration: ts.VariableDeclaration) => {
   );
 };
 
+export const isAssignmentTarget = (node: ts.Node) =>
+  ts.isBinaryExpression(node.parent) &&
+  node.parent.left === node &&
+  node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+
 export const getBoundNames = (name: ts.BindingName): ts.Identifier[] =>
   ts.isIdentifier(name)
     ? [name]

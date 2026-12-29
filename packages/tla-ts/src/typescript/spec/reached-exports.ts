@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { getBoundNames } from "../context";
+import { getBoundNames, isAssignmentTarget } from "../context";
 
 export interface ReachRoot {
   node: ts.Node;
@@ -49,7 +49,7 @@ export const getReachedDeclarations = (
     const isSkipped = root.isSkipped;
     const visit = (node: ts.Node): void => {
       if (isSkipped(node) || ts.isTypeNode(node)) return;
-      if (ts.isIdentifier(node) && names.has(node.text)) {
+      if (ts.isIdentifier(node) && names.has(node.text) && !isAssignmentTarget(node)) {
         for (const declaration of getDeclarations(node)) {
           if (
             declaration === node.parent ||

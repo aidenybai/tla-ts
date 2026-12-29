@@ -145,7 +145,7 @@ tla-ts runs no reserve: it is an Effect
 tla-ts calls cancel, but doesn't run the Effect it returns
 ```
 
-To check an Effect, export a function that runs it, such as `() => Effect.runSync(reserve)`. No line names an export that another one of your exports uses this way.
+A function that runs the Effect, such as `() => Effect.runSync(reserve)`, lets TLA-ts find a violation in it. When there is none, such a check may run out of memory, because Effect numbers each run. No line names an export that another one of your exports uses this way.
 
 TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never changes an object after the call that took it. It passes one object as two arguments, but not as three, and not as `this` and an argument.
 
