@@ -1127,7 +1127,7 @@ export const isRight = () => sold + stock === 2;
   });
 
   describe("starts a service's exported async calls and completes their requests in any order", () => {
-    const directory = mkdtempSync(join(tmpdir(), "tla-ts-service-"));
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), "tla-ts-service-")));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, "src"));
     copyFileSync(join(SERVICE, "store.ts"), join(directory, "store.ts"));
