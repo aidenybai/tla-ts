@@ -45,7 +45,6 @@ export const createParameterLookups = (
   getSymbol: SymbolReader,
   getTopLevelDeclaration: (symbol: ts.Symbol | undefined) => ts.Declaration | undefined,
 ) => {
-  const readFunctions = new Map<ts.Node, FunctionLookups>();
   const getOriginal = (identifier: ts.Identifier) => {
     const seen = new Set<ts.Symbol>();
     let symbol = getSymbol(identifier);
@@ -80,11 +79,9 @@ export const createParameterLookups = (
           },
         ];
   };
-  const readFunction = (node: ts.SignatureDeclaration, body: ts.ConciseBody) => {
-    const known = readFunctions.get(body);
-    if (known !== undefined) return known;
+  const readFunction = (node: ts.SignatureDeclaration, body: ts.ConciseBody): FunctionLookups => {
     const names = getPassedParameters(node).map((parameter) => parameter.name.getText());
-    const read: FunctionLookups = {
+    return {
       own: readMemberTests(body, names).map((test, index) => ({
         test,
         index,
@@ -94,8 +91,6 @@ export const createParameterLookups = (
         getPassedOn(passed.parameter, passed.callee, passed.index),
       ),
     };
-    readFunctions.set(body, read);
-    return read;
   };
   const findInHelpers = (read: FunctionLookups, parameter: ts.Symbol): ParameterLookup[] => {
     const seen = new Set([parameter]);
