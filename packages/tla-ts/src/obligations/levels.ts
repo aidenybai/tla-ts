@@ -638,6 +638,7 @@ export const getLevelInfo = (
         params: EMPTY_PARAMS,
       };
     }
+    // tlapm finds a parameter's uses by name, so an outer variable with the same name counts as one.
     const weights: boolean[] = [];
     for (let index = 0; index < params.length; index++) {
       const name = params[index].name;
