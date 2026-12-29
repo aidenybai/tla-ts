@@ -1577,8 +1577,12 @@ const planModel = (
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
   for (const [name, step] of today.testedSteps) {
-    const found = exported.get(step.action);
-    if (found !== undefined) exported.set(name, found);
+    const action = exported.get(step.action);
+    const checked = exported.get(name);
+    if (action === undefined || checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${step.action}`);
+    }
+    exported.set(name, { ...action, tags: checked.tags, documented: checked.documented });
   }
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
