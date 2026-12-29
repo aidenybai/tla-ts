@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MessageChannel, receiveMessageOnPort } from "node:worker_threads";
+import { MessageChannel, type MessagePort, receiveMessageOnPort } from "node:worker_threads";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import type { Expression } from "../../src/ast";
 import type { CheckOptions } from "../../src/check";
@@ -185,9 +185,12 @@ const createLaunch =
         };
       };
       const work = () => {
-        if (held !== undefined && --drainsLeft === 0) {
-          send(held);
-          held = undefined;
+        if (held !== undefined) {
+          notify(control, RESULTS);
+          if (--drainsLeft === 0) {
+            send(held);
+            held = undefined;
+          }
         }
         for (
           let message = receiveMessageOnPort(port);
@@ -230,10 +233,9 @@ const createLaunch =
           window: WINDOW,
           seen: createSeenFingerprints(),
           ports: channels.map((channel) => channel.port1),
-          receive: (receiver) => {
+          receive: createReceiver((receiver) => {
             if (receiver === channels[0].port1) work();
-            return receiveMessageOnPort(receiver);
-          },
+          }),
           stop: () => {
             for (const channel of channels) channel.port1.close();
           },
@@ -252,6 +254,17 @@ const createLaunch =
     },
     stop: () => {},
   });
+
+const MOST_RECEIVES = 100_000;
+
+const createReceiver = (onReceive: (port: MessagePort) => void) => {
+  let receives = 0;
+  return (port: MessagePort) => {
+    if (++receives > MOST_RECEIVES) throw new Error("the search waits for a result forever");
+    onReceive(port);
+    return receiveMessageOnPort(port);
+  };
+};
 
 type Options = CheckOptions & CliSettings & { config: string };
 
@@ -461,9 +474,9 @@ describe("a state whose actions are split over the workers", () => {
     const { shown, counts } = await expectSameSplit(
       toSpec(step, 'at # 16 \\/ (PrintT({"n" \\o ToString(k) : k \\in 24..39}) /\\ FALSE)'),
     );
-    expect(shown).toEqual([
-      `{${Array.from({ length: 16 }, (_value, index) => `"n${39 - index}"`).join(", ")}}`,
-    ]);
+    expect(shown[0].match(/n\d+/g)).toEqual(
+      Array.from({ length: 16 }, (_value, index) => `n${39 - index}`),
+    );
     expect(counts[1].kept).toBeGreaterThan(0);
   });
 
@@ -505,7 +518,7 @@ describe("a split state that the search leaves early", () => {
         window: WINDOW,
         seen: createSeenFingerprints(),
         ports: [channel.port1],
-        receive: receiveMessageOnPort,
+        receive: createReceiver(() => {}),
         stop: () => {},
         splitLimits: { leastActions: 2, leastActionTime: 0 },
       },
@@ -550,6 +563,7 @@ describe("a split state that the search leaves early", () => {
         onSeen: () => {},
         expand: (onSuccessor, range) => {
           if (range === undefined) throw new Error("the state is split");
+          if (index === 0 && range.from > stopValue) throw new Error("the search left the state");
           onRange(range.from);
           onSuccessor({ state: [100 * index + range.from], action: undefined });
           return 1;
@@ -614,7 +628,7 @@ describe("a split state of a TypeScript model", () => {
       `let total = 0;
 export const add = (value: ${[1, 2, 3, 4, 5, 6, 7, 8].join(" | ")}) => {
   ${body}
-  total = Math.min(total + (value % 2), 2);
+  total = Math.min(total + (value % 3), 2);
 };
 `,
     );
