@@ -1003,6 +1003,34 @@ ${check}
         expect(getExit(runCli(directory, ["read.cjs"]))).toEqual(node);
       });
 
+      const PROCESS_COPY = `${ESBUILD_0_28_2_HELPERS}
+const host = __toESM(require("node:process"));
+if (host.platform !== process.platform) throw new Error("platform");
+`;
+
+      it.each([
+        ["reads process.on", 'process.on("exit", () => {});\n', 75],
+        ["copies process", PROCESS_COPY, 0],
+        [
+          "copies process, then reads process.on",
+          `${PROCESS_COPY}process.on("exit", () => {});\n`,
+          75,
+        ],
+        [
+          "copies process, then reads on from the copy",
+          `${PROCESS_COPY}host.on("exit", () => {});\n`,
+          75,
+        ],
+      ])("stops at process.on, not at a copy, where a program %s", (_name, text, status) => {
+        const directory = writeFiles({ "on.cjs": text });
+        expect(runNode(directory, "on.cjs").status).toBe(0);
+        const result = runCli(directory, ["on.cjs"]);
+        expect(result.status).toBe(status);
+        expect(
+          result.stdout.includes("tla-ts can't run the host's process, which JS.tla leaves out"),
+        ).toBe(status === 75);
+      });
+
       it("stops where a program reads a method that process inherits", () => {
         const directory = writeFiles({
           "read.cjs": 'Object.getPrototypeOf(require("node:process")).on;\n',
