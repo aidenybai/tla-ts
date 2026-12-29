@@ -763,8 +763,30 @@ describe("the CLI with TypeScript files", () => {
     // https://github.com/aidenybai/tla-ts/issues/3676
     describe("into a CommonJS file", () => {
       const COPIES = [
-        { id: "worker_threads", modelled: "MessageChannel", unmodelled: "isMainThread" },
-        { id: "http2", modelled: "connect", unmodelled: "sensitiveHeaders" },
+        {
+          id: "worker_threads",
+          modelled: "MessageChannel",
+          unmodelled: "isMainThread",
+          stop: getUnmodeledStop("worker_threads.isMainThread"),
+        },
+        {
+          id: "http2",
+          modelled: "connect",
+          unmodelled: "sensitiveHeaders",
+          stop: getUnmodeledStop("http2.sensitiveHeaders"),
+        },
+        {
+          id: "process",
+          modelled: "exit",
+          unmodelled: "binding",
+          stop: "tla-ts can't run the host's process, which JS.tla leaves out",
+        },
+        {
+          id: "async_hooks",
+          modelled: "AsyncLocalStorage",
+          unmodelled: "createHook",
+          stop: getUnmodeledStop("async_hooks.createHook"),
+        },
       ].flatMap((source) => [
         {
           ...source,
@@ -793,7 +815,7 @@ describe("the CLI with TypeScript files", () => {
         expect(runNode(directory, "copy.cjs").status).toBe(1);
         const result = runCli(directory, ["copy.cjs"]);
         expect(result.status).toBe(75);
-        expect(result.stdout).toContain(getUnmodeledStop(`${copy.id}.${copy.unmodelled}`));
+        expect(result.stdout).toContain(copy.stop);
       });
 
       it.each([false, true])(
@@ -895,6 +917,110 @@ ${check}
         expect(runNode(directory, "print.cjs").status).toBe(0);
         expect(getExit(runCli(directory, ["print.cjs"]))).toEqual([0, ""]);
       });
+
+      it.each([
+        [
+          "process",
+          false,
+          `read("platform").value === process.platform, read("stdout").get() === process.stdout, read("exitCode").get(), read("domain").value, typeof read("argv0").value, typeof read("features").value, read("env").value === process.env, typeof Object.getPrototypeOf(source)`,
+        ],
+        [
+          "async_hooks",
+          false,
+          `read("AsyncLocalStorage").get() === source.AsyncLocalStorage, source.missing, source.__esModule, source.toString === Object.prototype.toString, Object.getPrototypeOf(source) === Object.prototype`,
+        ],
+        ["process", true, "source.missing"],
+        ["async_hooks", true, "source.missing"],
+      ])("describes every member of node:%s, wrongly: %s", (id, isWrong, values) => {
+        const directory = writeFacts(
+          "describe.cjs",
+          (check) => `const source = require("node:${id}");
+const read = (key) => Object.getOwnPropertyDescriptor(source, key);
+const getFacts = (key) => {
+  const desc = read(key);
+  return [typeof key, String(key), Object.keys(desc), typeof desc.get, desc.get?.name, desc.get?.length, typeof desc.set, desc.writable, desc.enumerable, desc.configurable].map(String).join(":");
+};
+const facts = [
+  ...Reflect.ownKeys(source).map(getFacts), Object.getOwnPropertyNames(source), Object.keys(source), Object.keys(Object.getOwnPropertyDescriptors(source)),
+  ...["on", "env", "createHook", "missing"].map((key) => Object.hasOwn(source, key)), ${values},
+].map(String).join("|");
+${check}
+`,
+          isWrong,
+        );
+        const node = getExit(runNode(directory, "describe.cjs"));
+        expect(node[0]).toBe(isWrong ? 1 : 0);
+        expect(getExit(runCli(directory, ["describe.cjs"]))).toEqual(node);
+      });
+
+      it.each([
+        ["process", "binding", ".value", getUnmodeledStop("process.binding")],
+        ["process", "pid", ".value = 1", getUnmodeledStop("process.pid")],
+        ["process", "report", ".get()", getUnmodeledStop("process.report")],
+        [
+          "process",
+          "features",
+          ".value.uv",
+          "tla-ts can't run the host's process.features, which JS.tla leaves out",
+        ],
+        ["async_hooks", "createHook", ".value", getUnmodeledStop("async_hooks.createHook")],
+      ])("stops at the description of node:%s's %s with %s", (id, key, use, stop) => {
+        const directory = writeFiles({
+          "read.cjs": `Object.getOwnPropertyDescriptor(require("node:${id}"), "${key}")${use};\n`,
+        });
+        expect(runNode(directory, "read.cjs").status).toBe(0);
+        const result = runCli(directory, ["read.cjs"]);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(stop);
+      });
+
+      it("stops where a program reads a method that process inherits", () => {
+        const directory = writeFiles({
+          "read.cjs": 'Object.getPrototypeOf(require("node:process")).on;\n',
+        });
+        expect(runNode(directory, "read.cjs").status).toBe(0);
+        const result = runCli(directory, ["read.cjs"]);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't run the host's process, which JS.tla leaves out",
+        );
+      });
+
+      it.each([false, true])(
+        "runs in a program with every other replaced operator, then reads a member: %s",
+        (isRead) => {
+          const directory = writeFiles({
+            "names.mjs":
+              'import * as all from "node:worker_threads";\nexport const isNamed = "isMainThread" in all;\n',
+            "copy.cjs": `${ESBUILD_0_28_2_HELPERS}
+const threads = __toESM(require("node:worker_threads"));
+const host = __toESM(require("node:process"));
+const hooks = __toESM(require("node:async_hooks"));
+const assert = require("node:assert");
+const zlib = require("node:zlib");
+const seen = [typeof threads.MessageChannel, typeof host.exit, typeof hooks.AsyncResource];
+if (zlib.inflateSync(zlib.deflateSync(Buffer.from("hello hello"))).toString() !== "hello hello") throw new Error("zlib");
+try { assert.strictEqual(1, 2); } catch (error) { seen.push(error.code, error.generatedMessage); }
+if (new Function("a", "return a + 1")(1) !== 2 || (0, eval)("1 + 1") !== 2) throw new Error("eval");
+const plain = Object.defineProperty({}, "a", { get: () => 1, configurable: true });
+if (plain.__lookupGetter__("a")() !== 1 || Object.freeze({ b: 1 }).b !== 1) throw new Error("plain");
+process.nextTick(() => seen.push("tick"));
+const start = performance.now();
+if (performance.now() < start) throw new Error("clock");
+(async () => {
+  const names = await import("./names.mjs");
+  await new Promise((resolve) => setTimeout(resolve));
+  if (!names.isNamed || seen.join() !== "function,function,function,ERR_ASSERTION,true,tick") throw new Error(seen.join());
+  ${isRead ? 'Object.getOwnPropertyDescriptor(require("node:worker_threads"), "threadId").value;' : ""}
+})().catch((error) => setTimeout(() => { throw error; }));
+`,
+          });
+          expect(getExit(runNode(directory, "copy.cjs"))).toEqual([0, ""]);
+          const result = runCli(directory, ["copy.cjs"]);
+          expect(result.status).toBe(isRead ? 75 : 0);
+          expect(result.stdout.includes(getUnmodeledStop("worker_threads.threadId"))).toBe(isRead);
+        },
+      );
     });
 
     describe.each(["worker_threads", "process", "async_hooks"])("of node:%s", (id) => {
