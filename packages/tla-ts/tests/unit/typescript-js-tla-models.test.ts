@@ -120,7 +120,7 @@ const worker = new Worker(
         spec.mode === "raw"
           ? "StepEnd(s) == " + start + "ClockStepEnd(RandomStepEnd(" + state + ", FALSE))" + end
           : spec.mode === "compared"
-            ? "StepEnd(s) == " + start + "LET c == (LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")) drawn == RandomStepEnd(c, FALSE) native == ClockStepEnd(drawn) IN IF drawn # PlainRandomStepEnd(c, FALSE) THEN Assert(FALSE, \\"the native draw numbers differ\\") ELSE IF native = PlainClockStepEnd(drawn) THEN native ELSE Assert(FALSE, \\"the native clock scan differs\\")" + end
+            ? "StepEnd(s) == " + start + "LET canonical == CanonicalState(" + state + ") IN IF canonical # PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) THEN Assert(FALSE, \\"the native canonical form differs\\") ELSE LET drawn == RandomStepEnd(canonical, FALSE) native == ClockStepEnd(drawn) IN IF drawn # PlainRandomStepEnd(canonical, FALSE) THEN Assert(FALSE, \\"the native draw numbers differ\\") ELSE IF native = PlainClockStepEnd(drawn) THEN native ELSE Assert(FALSE, \\"the native clock scan differs\\")" + end
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
