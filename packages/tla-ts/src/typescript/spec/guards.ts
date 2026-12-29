@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { skipCasts } from "../context";
 import { COMPARISONS } from "./replaced-builtins";
 
 export interface StepGuard {
@@ -78,7 +79,58 @@ export interface MemberTest {
   method: "delete" | "equals" | "get" | "has" | "includes";
 }
 
+const findCopies = (body: ts.Node, parameters: readonly string[]) => {
+  const names = [...parameters];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined &&
+      (node.parent.flags & ts.NodeFlags.Const) !== 0
+    ) {
+      const original = skipCasts(node.initializer);
+      if (ts.isIdentifier(original) && names.includes(original.text)) names.push(node.name.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return names;
+};
+
+export interface PassedParameter {
+  parameter: ts.Identifier;
+  callee: ts.Identifier;
+  index: number;
+}
+
+export const readPassedParameters = (
+  body: ts.Node,
+  parameters: readonly string[],
+): PassedParameter[] => {
+  const names = findCopies(body, parameters);
+  const passed: PassedParameter[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const callee = skipCasts(node.expression);
+      for (const [index, argument] of node.arguments.entries()) {
+        const parameter = skipCasts(argument);
+        if (
+          ts.isIdentifier(callee) &&
+          ts.isIdentifier(parameter) &&
+          names.includes(parameter.text)
+        ) {
+          passed.push({ parameter, callee, index });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return passed;
+};
+
 export const readMemberTests = (body: ts.Node, parameters: readonly string[]): MemberTest[] => {
+  const names = findCopies(body, parameters);
   const tests: MemberTest[] = [];
   const visit = (node: ts.Node): void => {
     if (
@@ -86,12 +138,12 @@ export const readMemberTests = (body: ts.Node, parameters: readonly string[]): M
       ts.isPropertyAccessExpression(node.expression) &&
       node.arguments.length === 1
     ) {
-      const argument = node.arguments[0];
+      const argument = skipCasts(node.arguments[0]);
       const method = node.expression.name.text;
       if (
         (method === "delete" || method === "get" || method === "has" || method === "includes") &&
         ts.isIdentifier(argument) &&
-        parameters.includes(argument.text)
+        names.includes(argument.text)
       ) {
         tests.push({ parameter: argument, collection: node.expression.expression, method });
       }
@@ -101,8 +153,9 @@ export const readMemberTests = (body: ts.Node, parameters: readonly string[]): M
         [node.left, node.right],
         [node.right, node.left],
       ]) {
-        if (ts.isIdentifier(side) && parameters.includes(side.text)) {
-          tests.push({ parameter: side, collection: other, method: "equals" });
+        const parameter = skipCasts(side);
+        if (ts.isIdentifier(parameter) && names.includes(parameter.text)) {
+          tests.push({ parameter, collection: other, method: "equals" });
         }
       }
     }
