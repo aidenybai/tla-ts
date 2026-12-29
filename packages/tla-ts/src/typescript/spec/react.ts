@@ -895,7 +895,7 @@ export const DOM_MODEL = `const setOwn = (object, fields) => {
 
 class Node {
   constructor(nodeType, nodeName, ownerDocument, nodeValue) {
-    setOwn(this, { nodeType, nodeName, ownerDocument, nodeValue, childNodes: [], parentNode: null, listeners: [] });
+    setOwn(this, { nodeType, nodeName, ownerDocument, nodeValue, childNodes: [], parentNode: null, listeners: Object.create(null) });
   }
   get firstChild() {
     return this.childNodes[0] ?? null;
@@ -953,14 +953,22 @@ class Node {
     return child;
   }
   addEventListener(type, listener, options) {
-    const capture = options === true || (typeof options === "object" && options.capture === true);
-    this.listeners.push({ type, listener, capture });
+    if (listener === null || listener === undefined) return;
+    const given = typeof options === "object" && options !== null ? options : { capture: options };
+    const capture = Boolean(given.capture);
+    const entries = this.listeners[type] ?? [];
+    if (given.signal?.aborted || entries.some((entry) => entry.listener === listener && entry.capture === capture)) return;
+    entries.push({ listener, capture, isOnce: Boolean(given.once) });
+    this.listeners[type] = entries;
+    given.signal?.addEventListener("abort", () => this.removeEventListener(type, listener, capture));
   }
   removeEventListener(type, listener, options) {
-    const capture = options === true || (typeof options === "object" && options.capture === true);
-    this.listeners = this.listeners.filter(
-      (entry) => entry.type !== type || entry.listener !== listener || entry.capture !== capture,
+    const capture = Boolean(typeof options === "object" && options !== null ? options.capture : options);
+    const entries = (this.listeners[type] ?? []).filter(
+      (entry) => entry.listener !== listener || entry.capture !== capture,
     );
+    if (entries.length === 0) delete this.listeners[type];
+    else this.listeners[type] = entries;
   }
   dispatchEvent(event) {
     if (event === null || typeof event !== "object" || event.isInitialized !== true) return getMissing(this, "dispatchEvent");
@@ -1254,23 +1262,23 @@ class Element extends Node {
     else setMissing(this, "name", value);
   }
   get onclick() {
-    return this.listeners.find((entry) => "handler" in entry)?.handler ?? null;
+    return this.listeners.click?.find((entry) => "handler" in entry)?.handler ?? null;
   }
   set onclick(value) {
-    const entry = this.listeners.find((other) => "handler" in other);
+    const entry = this.listeners.click?.find((other) => "handler" in other);
     if (value === null || (typeof value !== "object" && typeof value !== "function")) {
-      this.listeners = this.listeners.filter((other) => other !== entry);
+      if (entry !== undefined) this.removeEventListener("click", entry.listener);
     } else if (entry !== undefined) entry.handler = value;
     else {
       const added = {
-        type: "click",
         capture: false,
+        isOnce: false,
         handler: value,
         listener: (event) => {
           if (typeof added.handler === "function" && added.handler.call(this, event) === false) event.preventDefault();
         },
       };
-      this.listeners.push(added);
+      this.listeners.click = [...(this.listeners.click ?? []), added];
     }
   }
 }
@@ -1313,7 +1321,7 @@ class Document extends Node {
       document: this,
       event: undefined,
       HTMLIFrameElement: class HTMLIFrameElement {},
-      listeners: [],
+      listeners: Object.create(null),
       addEventListener: Node.prototype.addEventListener,
       removeEventListener: Node.prototype.removeEventListener,
       dispatchEvent: Node.prototype.dispatchEvent,
@@ -1498,7 +1506,7 @@ const followLink = (link, isActivated) => {
     getElements(document).every((element) => element.tagName !== "BASE") &&
     (scheme === undefined || scheme === "http:" || scheme === "https:") &&
     (isFragment
-      ? window.listeners.every((entry) => entry.type !== "hashchange" && entry.type !== "popstate")
+      ? ["hashchange", "popstate"].every((type) => window.listeners[type] === undefined)
       : !url.includes("#"));
   if (!isKnown) navigation = ["unknown", href];
   else if (!isFragment) navigation = ["follow", href];
@@ -1584,18 +1592,24 @@ export const getEvents = () => {
   });
 };
 
+const callListener = (node, listener, event) => {
+  if (typeof listener === "function") listener.call(node, event);
+  else listener.handleEvent(event);
+};
+
 const runListeners = (event, isReported) => {
   const path = [];
   for (let node = event.target; node !== null && node !== undefined; node = node === document ? window : node.parentNode) path.push(node);
   const run = (node, phase, isCapture) => {
     event.currentTarget = node;
     event.eventPhase = phase;
-    for (const entry of node.listeners) {
-      if (entry.type !== event.type || entry.capture !== isCapture) continue;
-      if (!isReported) entry.listener(event);
+    for (const entry of [...(node.listeners[event.type] ?? [])]) {
+      if (entry.capture !== isCapture || !node.listeners[event.type]?.includes(entry)) continue;
+      if (entry.isOnce) node.removeEventListener(event.type, entry.listener, isCapture);
+      if (!isReported) callListener(node, entry.listener, event);
       else {
         try {
-          entry.listener(event);
+          callListener(node, entry.listener, event);
         } catch (error) {
           reportException(error);
         }

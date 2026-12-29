@@ -168,6 +168,47 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it.each([
+    { title: "that runs once", name: "Once", heard: ["once ", ""] },
+    {
+      title: "added twice for one phase only once",
+      name: "Twice",
+      heard: ["phase-1 phase-3 ", "phase-1 phase-3 "],
+    },
+    { title: "until its signal is aborted", name: "Signal", heard: ["first ", ""] },
+    {
+      title: "unless an earlier listener removes it",
+      name: "Removed",
+      heard: ["first ", "first "],
+    },
+    {
+      title: "from the event after the one that adds it",
+      name: "Added",
+      heard: ["first ", "first added "],
+    },
+    {
+      title: "that is an object, and a function on its element",
+      name: "Listener",
+      heard: ["object true ", "object true "],
+    },
+  ])("runs a listener $title", (listening) => {
+    expect(
+      runComponents("listener-lists.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+      ]),
+    ).toEqual(listening.heard.map((text) => `<button><i>${text}</i></button>`));
+  });
+
+  it("runs the listeners that Chrome runs in each state", () => {
+    const outcome = checkComponents("listener-lists.tsx", []);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it("finds a listener of the window that throws", () => {
     const outcome = checkComponents("window-throws.tsx", [
       { kind: "mount", name: "Menu" },
