@@ -324,8 +324,9 @@ TLA.contract(
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
     expect(result.output).toContain(
-      "assumed: count changes nothing that the laws and the contracts read\n",
+      "assumed: count: each loop that has a TLA.loopInvariant ends\n",
     );
+    expect(result.output).not.toContain("count changes nothing");
     expect(result.status).toBe(status);
   });
 

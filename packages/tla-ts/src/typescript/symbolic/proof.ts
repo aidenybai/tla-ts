@@ -653,7 +653,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     values,
     addAssumption,
     addUndescribed: (text) => undescribed.add(describeRunning(text)),
-    getPath: explorer.getPath,
+    getPath: () => `${running} ${explorer.getPath()}`,
     requireCovered: () => requireCovered(),
     restart: () => {
       throw new Restart();
@@ -1059,61 +1059,46 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
-    const callByLoopRules = (call: () => JsValue) => {
+    const runNamed = (programFunction: ProgramFunction, call: () => JsValue) => {
+      running = programFunction.name;
+      contracts.reset();
+      try {
+        return call();
+      } finally {
+        running = "";
+      }
+    };
+
+    const runByLoopRules = (programFunction: ProgramFunction, call: () => JsValue) => {
       heap.replaceCall = contracts.replaceCall;
       interpreter.loopRules.find = contracts.getLoopRule;
       try {
-        return call();
+        return runNamed(programFunction, call);
       } finally {
         heap.replaceCall = undefined;
         interpreter.loopRules.find = undefined;
       }
     };
 
-    const callFree = (programFunction: ProgramFunction) => {
-      running = programFunction.name;
-      contracts.reset();
-      try {
-        return callByLoopRules(() =>
-          heap.call(
-            programFunction.value,
-            undefined,
-            programFunction.opened.map((parameter) =>
-              heap.resolve(values.open(parameter.type, parameter.name)),
-            ),
-          ),
-        );
-      } finally {
-        running = "";
-      }
-    };
+    const openArguments = (parameters: ProgramFunction["opened"]) =>
+      parameters.map((parameter) => heap.resolve(values.open(parameter.type, parameter.name)));
 
-    const callMember = (programFunction: ProgramFunction, member: ClassMember) => {
-      running = programFunction.name;
-      contracts.reset();
-      try {
-        return member.run(
-          member.opened.map((parameter) =>
-            heap.resolve(values.open(parameter.type, parameter.name)),
-          ),
-        );
-      } finally {
-        running = "";
-      }
-    };
-
-    const callExport = (programFunction: ProgramFunction) =>
-      programFunction.member === undefined
+    const callExport = (programFunction: ProgramFunction) => {
+      const member = programFunction.member;
+      return member === undefined
         ? callAction(programFunction)
-        : callMember(programFunction, programFunction.member);
+        : member.run(openArguments(member.opened));
+    };
 
     const callFunction = (programFunction: ProgramFunction) => {
       if (programFunction.isDropping || isFree(programFunction.kind)) {
-        return callFree(programFunction);
+        return runByLoopRules(programFunction, () =>
+          heap.call(programFunction.value, undefined, openArguments(programFunction.opened)),
+        );
       }
-      if (!ruled.has(getLabel(programFunction))) return callExport(programFunction);
-      contracts.reset();
-      return callByLoopRules(() => callExport(programFunction));
+      const call = () => callExport(programFunction);
+      if (ruled.has(getLabel(programFunction))) return runByLoopRules(programFunction, call);
+      return programFunction.member === undefined ? call() : runNamed(programFunction, call);
     };
 
     const callAction = (programFunction: ProgramFunction) =>
