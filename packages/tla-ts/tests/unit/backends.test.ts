@@ -306,7 +306,7 @@ describe("prove survives solvers that misbehave", () => {
   });
 
   it("doesn't trust LS4 once ptl_to_trp has failed", async () => {
-    useScripts({ ptl_to_trp: "echo 'and(['; exit 1", ls4: "echo UNSAT" });
+    useScripts({ ptl_to_trp: "echo 'and(['; exit 1", ls4: "cat > /dev/null; echo UNSAT" });
     expect(await proveTheorem("THEOREM [](x = 1) BY PTL")).toMatchObject([
       { status: "failed", reason: "ls4 exited with code 1: UNSAT" },
     ]);

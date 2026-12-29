@@ -10800,6 +10800,25 @@ const readScalars = (cursor: Cursor, length: number, read: PlainReader) => {
   for (let index = 0; index < length; index++) read(cursor);
 };
 
+interface FieldLayout {
+  position: number;
+  read: PlainReader;
+}
+
+interface RecordLayout {
+  blank: Plain[];
+  fields: Map<Value, FieldLayout>;
+}
+
+const getRecordLayout = (layouts: RecordLayout[], names: Value[]) => {
+  const layout = layouts.find(
+    (candidate) =>
+      candidate.fields.size === names.length && names.every((name) => candidate.fields.has(name)),
+  );
+  if (layout === undefined) throw UNSUPPORTED;
+  return layout;
+};
+
 const getPlainReader = (
   type: Type,
   plains: Plains,
@@ -10847,30 +10866,42 @@ const getPlainReader = (
       };
     }
     case "Rec": {
-      const fieldReaders = new Map<string, PlainReader>();
+      const layouts: RecordLayout[] = [];
       const read: PlainReader = (cursor) => {
         const first = readScalar(cursor);
         if (first === 1) return toPlain(plains.values[readScalar(cursor)], resolved, plains);
         const length = first - SIZE_BASE;
         // eslint-disable-next-line unicorn/no-new-array
-        const names = new Array<string>(length);
+        const names = new Array<Value>(length);
         for (let index = 0; index < length; index++) {
           readScalar(cursor);
-          names[index] = String(plains.values[readScalar(cursor)]);
+          names[index] = plains.values[readScalar(cursor)];
         }
-        const sorted = names.toSorted();
-        const tag = resolved.shapes.length === 1 ? [] : [getShapeIndex(resolved, sorted)];
-        const fields: Plain[] = [...tag, ...sorted.map(() => 0)];
-        for (const name of names) {
-          const readField = fieldReaders.get(name);
-          if (readField === undefined) throw UNSUPPORTED;
-          fields[tag.length + sorted.indexOf(name)] = readField(cursor);
+        const layout = layouts.length === 1 ? layouts[0] : getRecordLayout(layouts, names);
+        const items = layout.blank.slice();
+        for (let index = 0; index < length; index++) {
+          const field = layout.fields.get(names[index]);
+          if (field === undefined) throw UNSUPPORTED;
+          items[field.position] = field.read(cursor);
         }
-        return fields;
+        return items;
       };
       readers.set(resolved, read);
-      for (const [name, field] of resolved.fields) {
-        fieldReaders.set(name, getPlainReader(field, plains, readers));
+      for (let index = 0; index < resolved.shapes.length; index++) {
+        const shape = resolved.shapes[index];
+        const tag = resolved.shapes.length === 1 ? [] : [index];
+        layouts.push({
+          blank: [...tag, ...shape.map(() => 0)],
+          fields: new Map(
+            shape.map((name, position) => [
+              name,
+              {
+                position: tag.length + position,
+                read: getPlainReader(getFieldType(resolved, name), plains, readers),
+              },
+            ]),
+          ),
+        });
       }
       return read;
     }

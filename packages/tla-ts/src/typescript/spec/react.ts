@@ -191,7 +191,9 @@ const skipDomStatement = (
 const HOST_INTERFACES = [
   "Event",
   "ErrorEvent",
+  "FocusEvent",
   "InputEvent",
+  "MouseEvent",
   "PointerEvent",
   "SubmitEvent",
   "CSSStyleDeclaration",
@@ -1386,8 +1388,8 @@ const isSubmitButton = (element) =>
     : element.tagName === "INPUT" && ["image", "submit"].includes(element.type);
 
 const isDisabled = (element) => {
+  if (!["BUTTON", "INPUT", "OPTGROUP", "OPTION", "SELECT", "TEXTAREA"].includes(element.tagName)) return false;
   if (element.hasAttribute("disabled")) return true;
-  if (!["BUTTON", "INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)) return false;
   let child = element;
   for (let parent = element.parentNode; parent !== null; parent = parent.parentNode) {
     if (
@@ -1401,26 +1403,35 @@ const isDisabled = (element) => {
   return false;
 };
 
+const getFormElements = (form) => {
+  const inside = getElements(form);
+  return getElements(document).filter((element) =>
+    element.hasAttribute("form") ? element.getAttribute("form") === form.getAttribute("id") : inside.includes(element),
+  );
+};
+
+// Chrome submits no form from a date or time field, and the HTML standard does.
+const isTextField = (element) =>
+  element.tagName === "INPUT" && ![...UNTYPED, ...UNLISTED, "hidden"].includes(element.type);
+
 const isSubmittable = (form) => {
-  const elements = getElements(document).filter((element) =>
-    element.hasAttribute("form") ? element.getAttribute("form") === form.getAttribute("id") : getElements(form).includes(element),
-  );
+  const elements = getFormElements(form);
   const buttons = elements.filter(isSubmitButton);
-  // Chrome submits no form from a date or time field, and the HTML standard does.
-  const fields = elements.filter(
-    (element) =>
-      element.tagName === "INPUT" && ![...UNTYPED, ...UNLISTED, "hidden"].includes(element.type),
-  );
+  const fields = elements.filter(isTextField);
   return buttons.length === 0
     ? fields.length === 1 && !isDisabled(fields[0])
     : buttons.some((button) => !isDisabled(button));
 };
 
-export const getEvents = () =>
-  getRendered().flatMap((element, index) => {
+export const getEvents = () => {
+  const rendered = getRendered();
+  const unclickable = rendered
+    .filter((element) => element.tagName === "BUTTON" && isDisabled(element))
+    .flatMap(getElements);
+  return rendered.flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
     const type = element.tagName === "INPUT" ? element.type : "";
-    if (type === "hidden" || isDisabled(element)) return [];
+    if (type === "hidden" || isDisabled(element) || unclickable.includes(element)) return [];
     if (UNLISTED.includes(type)) return [["stop", label, type]];
     const isTyped =
       element.tagName === "TEXTAREA" ||
@@ -1443,6 +1454,7 @@ export const getEvents = () =>
       ...values.flatMap((value) => (value === element.value ? [] : [["change", label, value]])),
     ];
   });
+};
 
 const runListeners = (event, isReported) => {
   const path = [];
@@ -1499,14 +1511,8 @@ const CLICK = {
 for (const name of ${JSON.stringify(COORDINATES)})
   CLICK[name] = new Proxy({}, { get: () => INTERFACES.click[name] });
 
-const getSubmitter = (form) => {
-  const button = getElements(form).find((element) =>
-    element.tagName === "BUTTON"
-      ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
-      : element.tagName === "INPUT" && ["image", "submit"].includes(element.type),
-  );
-  return button === undefined || button.hasAttribute("disabled") ? null : button;
-};
+const getSubmitter = (form) =>
+  getFormElements(form).find((element) => isSubmitButton(element) && !isDisabled(element)) ?? null;
 
 const dispatch = (target, type) => {
   const event = Object.create(INTERFACES[type]);
