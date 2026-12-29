@@ -63,6 +63,30 @@ describe.each([...PLACES, ...LATE_PLACES])("keeps a time of the host's clock in 
   });
 });
 
+describe.each([
+  ["changes", "neighbor.changes = 1;"],
+  ["replaces", "neighbor = { changes: 1 };"],
+])("through a step that %s another object", (_verb, change) => {
+  it.each([...PLACES, ...LATE_PLACES])("keeps a time in $name", async (place) => {
+    const result = await checkModel(
+      getModel(
+        `let neighbor = { changes: 0 };
+export const change = () => {
+  if (phase !== 1 || neighbor.changes === 1) return;
+  ${change}
+};
+${nameHeld(place.declare, "held")}`,
+        `Date.now();\n  ${nameHeld(place.store("Date.now()"), "held")}`,
+        `const time = ${nameHeld(place.load, "held")};
+  const now = Date.now();
+  order = ${getOrder("time", "now")};`,
+      ),
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.distinct).toBe(1 + 2 * (1 + 3));
+  });
+});
+
 const TIME_CASES: [name: string, hold: string, compare: string, outcomes: number][] = [
   [
     "the order of two reads",
