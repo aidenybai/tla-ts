@@ -551,6 +551,10 @@ describe("the CLI with TypeScript files", () => {
       "mapped/package.json":
         '{ "name": "mapped", "type": "module", "imports": { "#inner": "exported/part" }, "exports": "./index.js" }',
       "mapped/index.js": 'export { value } from "#inner";\n',
+      "broken/package.json":
+        '{ "name": "broken", "type": "module", "imports": { "#absent": "absent/part", "#encoded": "legacy/lib%2Fpart.js" }, "exports": { "./absent": "./absent.js", "./encoded": "./encoded.js", "./*": "./lib/*.js", "./closed": null } }',
+      "broken/absent.js": 'import "#absent";\n',
+      "broken/encoded.js": 'import "#encoded";\n',
     };
     const writePackages = (file: string, source: string) => {
       const directory = copyFixtures("passing");
@@ -651,6 +655,15 @@ describe("the CLI with TypeScript files", () => {
       ["a file without its extension", "main.mjs", 'import "./helper";'],
       ["a package's file without its extension", "main.mjs", 'import "legacy/lib/part";'],
       ["a required package that is absent", "main.cjs", 'require("absent");'],
+      ["a package without a main in its exports", "main.mjs", 'import "broken";'],
+      ["a subpath that a package's exports close", "main.mjs", 'import "broken/closed";'],
+      ["a package's name that isn't valid", "main.mjs", 'import "@absent";'],
+      ["an absent package's path with a space", "main.mjs", 'import "absent/a%20b";'],
+      ["an invalid name of an import", "main.mjs", 'import "#";'],
+      ["an encoded separator", "main.mjs", 'import "./a%2Fb.mjs";'],
+      ["an encoded separator that a pattern takes", "main.mjs", 'import "broken/a%2Fb";'],
+      ["an absent package that imports name", "main.mjs", 'import "broken/absent";'],
+      ["an encoded separator that imports name", "main.mjs", 'import "broken/encoded";'],
     ])("reports %s as Node does", (_name, file, source) => {
       const directory = writePackages(file, `${source}\n`);
       writeFileSync(join(directory, "helper.js"), "module.exports = 1;\n");

@@ -348,6 +348,10 @@ export interface ThrowSites {
   package: string | undefined;
   module: string | undefined;
   directory: string | undefined;
+  exports: string | undefined;
+  name: string | undefined;
+  importName: string | undefined;
+  separator: string | undefined;
   hint: string | undefined;
   rethrow: string | undefined;
   rethrows: RethrowLocations;
