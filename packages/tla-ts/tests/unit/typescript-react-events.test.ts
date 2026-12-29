@@ -276,7 +276,7 @@ describe("checks the React components a file exports as React renders them in No
     ],
     [
       "the control that the label's click renders",
-      '<label><b>{log}</b>{log === "" ? <input key="1" disabled /> : <input key="2" />}</label>',
+      '<label><b>{log}</b>{log !== "" && <input />}</label>',
     ],
     [
       "the first control in a label",
