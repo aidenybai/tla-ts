@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
 import { frameModel } from "../../src/typescript/spec/frame";
+import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 const BOXES = `interface Box { readonly kind: string; open(): string }
 export const fromText = (text: "a"): Box => ({ kind: text, open: () => text });
@@ -119,4 +120,57 @@ export const readRight = (box: RightBox): number => box.right;
   } finally {
     rmSync(directory, { recursive: true });
   }
+});
+
+it("names each default export that has no name of its own", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-unbuilt-"));
+  try {
+    writeFileSync(
+      join(directory, "type.ts"),
+      "export interface Box { readonly kind: string; open(): string }\n",
+    );
+    for (const [name, parameter] of [
+      ["listed", ""],
+      ["first", "one: any"],
+      ["second", "two: any"],
+    ]) {
+      writeFileSync(
+        join(directory, `${name}.ts`),
+        `import type { Box } from "./type.ts";
+export default (${parameter}): Box => ({ kind: "${name}", open: () => "open" });
+`,
+      );
+    }
+    const source = `import type { Box } from "./type.ts";
+export { default as listed } from "./listed.ts";
+export { default as first } from "./first.ts";
+export { default as second } from "./second.ts";
+export const read = (box: Box): number => box.kind.length;
+`;
+    const path = join(directory, "boxes.ts");
+    writeFileSync(path, source);
+    expect(frameModel(source, path).notes).toContain(
+      'tla-ts may miss what 1 function does with other objects, such as one from import("./first.ts").default(one) or import("./second.ts").default(two): it can\'t list their arguments',
+    );
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
+});
+
+it("prints its line once, after the line about one object as two arguments", () => {
+  const directory = copyFixtures("passing");
+  writeFileSync(
+    join(directory, "model.ts"),
+    `import { TLA } from "tla";
+${BOXES}${FROM_ANY}interface Lid { size: 1 }
+export const isOther = TLA.forall((box: Box, lid: Lid) => (box as object) !== lid);
+`,
+  );
+  const lines = runCli(directory, ["model.ts"])
+    .stdout.split("\n")
+    .filter((line) => /one object as both|with other objects/.test(line));
+  expect(lines).toEqual([
+    "tla-ts doesn't try one object as both of the values named here: isOther (box and lid)",
+    "tla-ts may miss what 2 functions do with other objects, such as one from fromAny(value): it can't list its arguments",
+  ]);
 });

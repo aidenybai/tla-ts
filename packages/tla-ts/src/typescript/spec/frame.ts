@@ -425,6 +425,9 @@ interface Factory extends Constructor {
   symbol: ts.Symbol | undefined;
 }
 
+const getFunctionKey = (symbol: ts.Symbol | undefined, called: CalledFunction) =>
+  symbol ?? getFunctionText(called);
+
 interface ConstructedPart {
   symbol: ts.Symbol | undefined;
   constructor: Constructor;
@@ -2251,7 +2254,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const getAssumed = (index: number) =>
     [...assumed[index]].filter((note) => note !== PARTIAL_NOTE && !note.startsWith(UNBUILT_MARK));
   const unbuiltObjects: UnbuiltObject[] = [];
-  const unbuiltPositions = new Map<ts.Symbol | undefined, number>();
+  const unbuiltPositions = new Map<ts.Symbol | string, number>();
   const getUnbuiltObjects = (index: number) => {
     const positions = [...assumed[index]].flatMap((note) =>
       note.startsWith(UNBUILT_MARK) ? note.slice(UNBUILT_MARK.length).split(",").map(Number) : [],
@@ -3142,12 +3145,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
       const unbuilt = omissions.flatMap((left) => {
         const call = getLabel(left.constructor);
-        const made = left.constructor.symbol;
+        const made = getFunctionKey(left.constructor.symbol, left.constructor);
         if (
           left.isIncomparable ||
           (left.mask & (1 << index)) === 0 ||
           omitted.includes(call) ||
-          parts.some((part) => part.symbol === made)
+          parts.some((part) => getFunctionKey(part.symbol, part.constructor) === made)
         ) {
           return [];
         }
