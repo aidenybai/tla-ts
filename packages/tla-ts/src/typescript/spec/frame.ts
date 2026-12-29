@@ -60,6 +60,7 @@ import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
 import { findSharedArguments, type SharedArgument } from "./shared-arguments";
 import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
+import { getUnbuiltNote, type UnbuiltObject } from "./unbuilt-objects";
 import { getUnfiredEvents } from "./unfired-handlers";
 import {
   type CalledMember,
@@ -423,9 +424,10 @@ interface ConstructedPart {
   domains: Domain[];
 }
 
-interface IncomparableConstructor {
-  constructor: Constructor;
+interface OmittedConstructor {
+  constructor: Factory;
   mask: number;
+  isIncomparable: boolean;
 }
 
 interface Construction {
@@ -2953,6 +2955,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
   };
+  const unbuiltObjects = new Map<string, Map<ts.Symbol | undefined, UnbuiltObject>>();
   const getConstruction = (type: ts.Type, mask: number): Construction => {
     const symbol = getTarget(type);
     readConstructedCut(symbol);
@@ -2966,7 +2969,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ) {
       return NOT_CONSTRUCTED;
     }
-    const incomparable: IncomparableConstructor[] = [];
+    const omissions: OmittedConstructor[] = [];
+    const isOwnType = (taken: ts.Type) =>
+      [taken, ...(taken.isUnion() ? taken.types : [])].some((member) =>
+        getOwnTargets(member).includes(symbol),
+      );
+    const takesOwnType = (constructor: Constructor) =>
+      constructor.parameters.some(
+        (parameter) =>
+          isOwnType(parameter.type) ||
+          (isTypeReference(parameter.type) &&
+            checker.getTypeArguments(parameter.type).some(isOwnType)),
+      );
     let found = RUNGS.map(() => NO_PARTS);
     let uncoveredMask = mask;
     const addParts = (group: readonly Factory[]) => {
@@ -2980,7 +2994,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         if (instantiation === undefined || !constructor.path.every((part) => isFieldName(part))) {
           continue;
         }
-        for (const omitted of incomparable) {
+        for (const omitted of omissions) {
           if (omitted.constructor === constructor) omitted.mask &= ~missing;
         }
         const previous = new Map(
@@ -3025,7 +3039,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             const called = domains[index];
             return !Array.isArray(called) && called.isIncomparable === true;
           });
-          if (incomparableMask !== 0) incomparable.push({ constructor, mask: incomparableMask });
+          if (incomparableMask !== 0) {
+            omissions.push({ constructor, mask: incomparableMask, isIncomparable: true });
+          }
+          const unlistedMask = failedMask & ~incomparableMask;
+          if (unlistedMask !== 0 && !takesOwnType(constructor)) {
+            omissions.push({ constructor, mask: unlistedMask, isIncomparable: false });
+          }
           if (failedMask !== 0) dropAssumed(failedMask, takenCounts, effectStart);
           const shortest = failedMask === 0 ? undefined : getShorter(failedMask);
           return mapRungs(calledMask, [domains, shorter, shortest], (index) => {
@@ -3094,15 +3114,26 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (parts.length === 0) return undefined;
       const omitted = [
         ...new Set(
-          incomparable.flatMap((left) =>
-            left.mask & (1 << index) ? [getLabel(left.constructor)] : [],
+          omissions.flatMap((left) =>
+            left.isIncomparable && left.mask & (1 << index) ? [getLabel(left.constructor)] : [],
           ),
         ),
       ];
-      addAssumed(
-        group,
-        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`,
-      );
+      const note = `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`;
+      addAssumed(group, note);
+      const objects = unbuiltObjects.get(note) ?? new Map<ts.Symbol | undefined, UnbuiltObject>();
+      unbuiltObjects.set(note, objects);
+      for (const left of omissions) {
+        const call = getLabel(left.constructor);
+        if (
+          !left.isIncomparable &&
+          left.mask & (1 << index) &&
+          !omitted.includes(call) &&
+          parts.every((part) => part.symbol !== left.constructor.symbol)
+        ) {
+          objects.set(left.constructor.symbol, { call, type: symbol });
+        }
+      }
       if ((uncoveredMask & (1 << index)) === 0 && !isFilled(type, parts)) {
         addAssumed(group, PARTIAL_NOTE);
       }
@@ -6440,6 +6471,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : [{ name: getShownName(entry.definition), collections: [...new Set(collections)] }];
   });
   if (missed.length > 0) notes.push(getMissedNote(missed));
+  const unbuiltByFunction = called.flatMap((definition) => {
+    const found =
+      partlyCalled.has(definition) || untypedCalls.has(definition)
+        ? []
+        : (factsByExport.get(definition)?.assumed ?? []).flatMap((note) => [
+            ...(unbuiltObjects.get(note) ?? []),
+          ]);
+    return found.length === 0 ? [] : [found];
+  });
+  if (unbuiltByFunction.length > 0) {
+    notes.push(
+      getUnbuiltNote(unbuiltByFunction.length, [...new Map(unbuiltByFunction.flat()).values()]),
+    );
+  }
   for (const [name, levels] of cutLevels) {
     notes.push(
       `tla-ts checks values of the type ${name} only ${levels} levels deep: it accepts any value nested deeper`,
