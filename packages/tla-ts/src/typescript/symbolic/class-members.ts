@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
-import { isAssignment, isUpdate } from "../../contracts/subject";
+import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
 import { isObjectType, isTypeReference } from "../context";
 import type { Heap } from "./heap";
 import type { JsObject, JsValue } from "./values";
@@ -164,17 +164,31 @@ const isOpaque = (node: ts.Node): boolean =>
     !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node)) ||
   ts.forEachChild(node, isOpaque) === true;
 
+const listClassChain = (
+  checker: ts.TypeChecker,
+  declaration: ts.Declaration | undefined,
+): ts.ClassLikeDeclaration[] | undefined => {
+  if (declaration === undefined || !ts.isClassLike(declaration)) return undefined;
+  const base = declaration.heritageClauses?.find(
+    (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
+  )?.types[0];
+  if (base === undefined) return [declaration];
+  if (!ts.isIdentifier(base.expression)) return undefined;
+  const bases = listClassChain(checker, getValueSymbol(checker, base.expression)?.valueDeclaration);
+  return bases === undefined ? undefined : [declaration, ...bases];
+};
+
 /** Whether no instance, field or parameter of a class can hold an object, so its code reaches only the objects that it names. */
-export const isHoldingNoObject = (checker: ts.TypeChecker, symbol: ts.Symbol) => {
-  const declaration = symbol.valueDeclaration;
-  if (
-    declaration === undefined ||
-    !ts.isClassLike(declaration) ||
-    declaration.heritageClauses !== undefined ||
-    isOpaque(declaration)
-  ) {
+export const isHoldingNoObject = (
+  checker: ts.TypeChecker,
+  symbol: ts.Symbol,
+  hasAdditions: (node: ts.ClassLikeDeclaration) => boolean,
+) => {
+  const chain = listClassChain(checker, symbol.valueDeclaration);
+  if (chain === undefined || chain.some((node) => isOpaque(node) || hasAdditions(node))) {
     return false;
   }
+  const declaration = chain[0];
   const isHoldingObject = (part: ts.Symbol) =>
     holdsMatch(
       checker,

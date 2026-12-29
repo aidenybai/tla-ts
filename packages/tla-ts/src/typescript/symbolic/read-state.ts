@@ -255,6 +255,22 @@ export const findWrite = (reads: readonly NamedState[], code: StateUse): Change 
     : undefined;
 };
 
+/** Whether these are all static fields with plain values, which no instance of a class can be or hold. */
+export const isReadingStaticValues = (checker: ts.TypeChecker, reads: readonly NamedState[]) =>
+  reads.every((state) => {
+    const declarations = getValueSymbol(checker, state.node)?.declarations ?? [];
+    return (
+      declarations.length > 0 &&
+      declarations.every(
+        (declaration) =>
+          ts.isPropertyDeclaration(declaration) &&
+          isStatic(declaration) &&
+          !declaration.getSourceFile().isDeclarationFile &&
+          isPrimitiveType(checker.getTypeAtLocation(declaration)),
+      )
+    );
+  });
+
 /** Whether an instance of a class may hold, or be, an object that a module holds too. */
 export const isMaybeShared = (reads: readonly NamedState[], code: StateUse) =>
   code.states.some((state) => state.kind !== "primitive") ||

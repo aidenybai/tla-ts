@@ -63,7 +63,13 @@ import { findClassAdditions } from "./class-additions";
 import { createConstants, type Constants } from "./constants";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
-import { findWrite, isMaybeShared, listReads, readStateUse } from "./read-state";
+import {
+  findWrite,
+  isMaybeShared,
+  isReadingStaticValues,
+  listReads,
+  readStateUse,
+} from "./read-state";
 import { createReferences } from "./references";
 import {
   countShapeMembers,
@@ -824,10 +830,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             reads.some((state) => state.exported !== undefined)) &&
           isMaybeShared(reads, readUse(symbol.declarations ?? [])) &&
           !(
-            isHoldingNoObject(checker, symbol) &&
-            (symbol.declarations ?? []).every(
-              (node) => ts.isClassLike(node) && classAdditions.get(node)?.length === 0,
-            )
+            isReadingStaticValues(checker, reads) &&
+            isHoldingNoObject(checker, symbol, (node) => classAdditions.get(node)?.length !== 0)
           )
         ) {
           throw new TlaTypeScriptError(

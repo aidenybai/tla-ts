@@ -1267,6 +1267,13 @@ export const getShared = () => shared;`,
       "shared.size",
     ],
     [
+      "is itself in a static field",
+      `export class Api { size = 0; evil() { this.size = 2; } }
+class Config { static shared = new Api(); }
+export const getShared = () => Config.shared;`,
+      "Config.shared.size",
+    ],
+    [
       "compares a field with an object of the module",
       `const mark = { kind: 1 };
 let count = 0;
@@ -1873,10 +1880,11 @@ ${write}
     expect(result.status).toBe(0);
   });
 
-  const runConfigClass = async (members: string) => {
+  const runConfigClass = async (members: string, base = "class Base {}") => {
     const folder = writeFiles({
       "main.ts": `class Config { static count = 0; }
-export class Api {
+${base}
+export class Api extends Base {
 ${members}
 }
 export const isSmall = TLA.forall((step: 0 | 1) => Config.count + step < 2);
@@ -1895,6 +1903,23 @@ export const isSmall = TLA.forall((step: 0 | 1) => Config.count + step < 2);
     ],
   ])("proves a law that %s keeps when it uses a class as an object", async (_title, members) => {
     expect((await runConfigClass(members)).status).toBe(0);
+  });
+
+  it.each([
+    ["proves a law that an inherited method keeps", 0, 0],
+    ["doesn't prove a law that an inherited method breaks", 5, 3],
+  ])("%s when it uses a class as an object", async (_title, value, status) => {
+    const base = `class Base { go() { const box = [Config][0]; box.count = ${value}; } }`;
+    expect((await runConfigClass("", base)).status).toBe(status);
+  });
+
+  it("refuses a class whose base holds a shared object", async () => {
+    const result = await runConfigClass(
+      "go() { this.box.count = 5; }",
+      "class Base { box = [Config][0]; }",
+    );
+    expect(result.output).toContain("tla-ts can't prove the field box, which holds functions");
+    expect(result.status).toBe(255);
   });
 
   it("doesn't prove a law that a method breaks when it uses a class as an object", async () => {
