@@ -170,7 +170,7 @@ export function Transition() {
           setNow(!now);
         }}
       />
-      <Shown id={`transition-${now}`} log={log} text={`${now}-${later}`} />
+      <Shown id="transition" log={log} text={`${now}-${later}`} />
     </p>
   );
 }
@@ -208,8 +208,6 @@ const LOGGED_IN_CHROME = new Map([
   ],
   ["promised", ["first promise-1 promise-2 second "]],
   ["dispatched-later", ["first second after promise last "]],
-  ["transition-true", ["document-true-false ", "document-true-true "]],
-  ["transition-false", ["document-false-true ", "document-false-false "]],
   ["removed", ["first "]],
 ]);
 

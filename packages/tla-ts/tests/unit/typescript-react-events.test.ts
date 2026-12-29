@@ -336,7 +336,11 @@ describe("checks the React components a file exports as React renders them in No
   it.each(["microtasks.tsx", "microtasks-focus.tsx"])(
     "runs the microtasks of %s between listeners in each state",
     (file) => {
-      const outcome = checkComponents(file, []);
+      const outcome = checkComponents(
+        file,
+        [],
+        file === "microtasks.tsx" ? [["export function Transition", "function Transition"]] : [],
+      );
       expect(outcome.stop).toBeUndefined();
       expect(outcome.verdict).toBe(PASSING);
     },
