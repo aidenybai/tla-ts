@@ -12,6 +12,7 @@ import {
   type CodeInputs,
   type CompiledSpec,
   type ExpandWords,
+  type WordExpander,
   type FastEmitContext,
   type FingerprinterCode,
   type Plain,
@@ -481,7 +482,7 @@ export const createRuleNext = (
   compiled: CompiledSpec,
   ruleLevel: RuleLevel,
   context: FastEmitContext,
-): ExpandWords | undefined => {
+): WordExpander | undefined => {
   const search = compileWordSearch(rules, inputs, recPools, compiled, ruleLevel);
   return search && createWordNext(search, context);
 };
@@ -538,9 +539,9 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
         : undefined,
     },
     fingerprint: code && createInterpretedFingerprinter(code, words, recPools),
-    fingerprintWords:
+    wordFingerprinter:
       isWordSearch && code?.steps !== undefined && !worker.isRepresented
-        ? createWordFingerprinter(code.steps, code, words)
+        ? createWordFingerprinter(code.steps, code)
         : undefined,
   };
 };

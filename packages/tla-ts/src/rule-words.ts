@@ -133,7 +133,7 @@ const emitWords = (
   }
   const end = (size + width) | 0;
   emits[0] = end;
-  return end + width > emitted.length;
+  return end > (emits[1] | 0);
 };
 
 /** Runs operations until one that calls other code or fails, and returns its offset. */
@@ -1181,7 +1181,7 @@ export const runWords = (
       }
       case 59 satisfies typeof Operation.Emit: {
         const last = tables.length - 1;
-        if (emitWords(tables[last], tables[last - 1], registers, target + 1, first)) return offset;
+        if (emitWords(tables[last], tables[last - 1], registers, target + 2, first)) return offset;
         break;
       }
       default:

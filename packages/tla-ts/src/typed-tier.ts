@@ -14831,15 +14831,11 @@ const search = (
     keys.pages[page] = EMPTY_PAGE;
   };
   const fingerprinterCode = stateFingerprinter.code;
-  const fingerprintWords =
+  const wordFingerprinter =
     compiled.createWordNext !== undefined &&
     fingerprinterCode?.steps !== undefined &&
     !isRepresented
-      ? check.engine?.createWordFingerprinter(
-          fingerprinterCode.steps,
-          fingerprinterCode,
-          stateFingerprinter.words,
-        )
+      ? check.engine?.createWordFingerprinter(fingerprinterCode.steps, fingerprinterCode)
       : undefined;
   let wordPage = keys.data;
   let pageWords = keys.words;
@@ -14850,14 +14846,22 @@ const search = (
     }
     return pageWords;
   };
+  const addWordFingerprints = (states: Int32Array, start: number, count: number) => {
+    if (wordFingerprinter === undefined) return;
+    wordFingerprinter.fingerprint(states, start, count);
+    const { lows, highs } = wordFingerprinter;
+    for (let lane = 0; lane < count; lane++) addFingerprintWords(lows[lane], highs[lane]);
+  };
   const addFingerprints = (start: number, end: number) => {
     reader.position = start;
-    if (fingerprintWords !== undefined) {
+    if (wordFingerprinter !== undefined) {
       const states = readWords();
       const length = program.variableTypes.length;
-      for (; reader.position < end; reader.position += length << 2) {
-        fingerprintWords(states, reader.position >>> 2);
-        addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
+      while (reader.position < end) {
+        const place = reader.position >>> 2;
+        const count = Math.min(((end >>> 2) - place) / length, 64);
+        addWordFingerprints(states, place, count);
+        reader.position += (count * length) << 2;
       }
       return;
     }
@@ -15251,10 +15255,10 @@ const search = (
           growTable,
         }
       : undefined;
-  const expandWords = fastEmitCtx && compiled.createWordNext?.(fastEmitCtx);
+  const wordExpander = fastEmitCtx && compiled.createWordNext?.(fastEmitCtx);
   const stateWords = program.variableTypes.length;
   const fastNext =
-    expandWords === undefined && fastEmitCtx !== undefined && compiled.createFastNext !== undefined
+    wordExpander === undefined && fastEmitCtx !== undefined && compiled.createFastNext !== undefined
       ? compiled.createFastNext(fastEmitCtx)
       : undefined;
   const stepEmit = useFastSuccessor
@@ -15980,6 +15984,19 @@ const search = (
     });
   };
   if (useFastSuccessor) {
+    const finishExpansion = (last: number) => {
+      let index = last;
+      if ((index & 63) === 63) {
+        check.reportProgress?.(
+          statistics.generated,
+          statistics.distinct,
+          Math.max(statistics.distinct - index - 2, 0),
+          statistics.depth,
+        );
+        if (pool) index = expandInWorkers(index, pool);
+      }
+      return index + 1 === mergeAt ? skipMerged(index) : index;
+    };
     const isDeadlockChecked = check.isDeadlockChecked;
     const decodeState = compiled.decode;
     const nextState = compiled.next;
@@ -16008,30 +16025,53 @@ const search = (
         isFingerprintedOnRead = true;
       }
       const position = reader.position;
-      const isExpandedAsWords = expandWords !== undefined;
+      program.level.value = level.depth + 1;
+      let following = 0;
+      if (wordExpander !== undefined) {
+        const pageEnd = keys.ends[reader.page] ?? keys.size;
+        const inPage = ((pageEnd - position) >>> 2) / stateWords;
+        const last = mergeAt > index ? Math.min(level.end, mergeAt) : level.end;
+        following = Math.min(last - index, inPage, 64 - (index & 63));
+        const states = readWords();
+        const start = position >>> 2;
+        const canExpandAll = !isFingerprintedOnRead || wordFingerprinter !== undefined;
+        const expanded = canExpandAll
+          ? wordExpander.expandAll(states, start, index, following, isDeadlockChecked)
+          : 0;
+        if (expanded > 0) {
+          if (isFingerprintedOnRead) addWordFingerprints(states, start, expanded);
+          reader.position = position + ((expanded * stateWords) << 2);
+          const freshEnds = wordExpander.freshEnds;
+          let firstFresh = 0;
+          for (let parent = 0; parent < expanded; parent++) {
+            const found = freshEnds[parent] - firstFresh;
+            firstFresh = freshEnds[parent];
+            outDegrees[Math.min(found, OUT_DEGREE_BUCKETS - 1)]++;
+            if (isPathKept) pushFinds(finds, found);
+          }
+          index = finishExpansion(index + expanded - 1);
+          continue;
+        }
+      }
+      const isExpandedAsWords = wordExpander !== undefined;
       const state = isExpandedAsWords ? NO_STATE : decodeState(reader);
       if (isExpandedAsWords) reader.position = position + (stateWords << 2);
       if (isFingerprintedOnRead) {
-        if (isExpandedAsWords && fingerprintWords !== undefined) {
-          fingerprintWords(readWords(), position >>> 2);
+        if (isExpandedAsWords && wordFingerprinter !== undefined) {
+          addWordFingerprints(readWords(), position >>> 2, 1);
         } else {
           fpFn(isExpandedAsWords ? decodeState({ data: reader.data, position }) : state);
+          addFingerprintWords(fpWords[0], fpWords[1]);
         }
-        addFingerprintWords(fpWords[0], fpWords[1]);
       }
       expanding.state = state;
       expanding.index = index;
-      program.level.value = level.depth + 1;
       expansion.successors = 0;
       expansion.newStates = 0;
       compiled.composed[0] = 0;
       try {
-        if (expandWords !== undefined) {
-          const pageEnd = keys.ends[reader.page] ?? keys.size;
-          const inPage = ((pageEnd - position) >>> 2) / stateWords;
-          const last = mergeAt > index ? Math.min(level.end, mergeAt) : level.end;
-          const following = Math.min(last - index, inPage, 64 - (index & 63));
-          expandWords(readWords(), position >>> 2, index, following);
+        if (wordExpander !== undefined) {
+          wordExpander.expandOne(readWords(), position >>> 2, index, following);
         } else if (fastNext !== undefined) fastNext(state);
         else nextState(state, stepEmit);
       } catch (error) {
@@ -16062,16 +16102,7 @@ const search = (
       statistics.generated += compiled.composed[0];
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
-      if ((index & 63) === 63) {
-        check.reportProgress?.(
-          statistics.generated,
-          statistics.distinct,
-          Math.max(statistics.distinct - index - 2, 0),
-          statistics.depth,
-        );
-        if (pool) index = expandInWorkers(index, pool);
-      }
-      if (index + 1 === mergeAt) index = skipMerged(index);
+      index = finishExpansion(index);
     }
   } else {
     for (let index = 0; index < statistics.distinct; index++) {

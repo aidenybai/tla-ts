@@ -168,6 +168,13 @@ export interface WorkerEmitContext {
   growBytes: (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => void;
 }
 
+/** Fingerprints up to 64 states that follow each other. */
+export interface WordFingerprinter {
+  lows: Int32Array;
+  highs: Int32Array;
+  fingerprint: (states: Int32Array, start: number, count: number) => void;
+}
+
 /** Expands the state at an index, whose words start at a position, and may expand the ones after it too. */
 export type ExpandWords = (
   states: Int32Array,
@@ -175,6 +182,20 @@ export type ExpandWords = (
   index: number,
   following: number,
 ) => void;
+
+export interface WordExpander {
+  /** Expands a run of states and adds what it finds, or returns 0 if they must be expanded one at a time. */
+  expandAll: (
+    states: Int32Array,
+    start: number,
+    index: number,
+    following: number,
+    isDeadlockChecked: boolean,
+  ) => number;
+  expandOne: ExpandWords;
+  /** Where the new states of each state of the run end. */
+  freshEnds: Int32Array;
+}
 
 export interface CompiledSpec {
   init: ((emit: (state: Plain[]) => void) => void) | undefined;
@@ -199,7 +220,7 @@ export interface CompiledSpec {
   ) => (successor: Plain[], isUnchanged: boolean) => void;
   createWorkerNext?: (context: WorkerEmitContext) => ((state: Plain[]) => void) | undefined;
   /** Expand states that are 32-bit words without decoding them. */
-  createWordNext?: (context: FastEmitContext) => ExpandWords | undefined;
+  createWordNext?: (context: FastEmitContext) => WordExpander | undefined;
   createWordWorkerNext?: (context: WorkerEmitContext) => ExpandWords | undefined;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
@@ -2227,7 +2248,7 @@ export interface WorkerSearch {
   compiled: CompiledSpec;
   fingerprint: ((state: Plain[]) => void) | undefined;
   /** Fingerprints the state at a position, for states that are their words. */
-  fingerprintWords?: (states: Int32Array, start: number) => void;
+  wordFingerprinter?: WordFingerprinter;
 }
 
 export type ReplaceSearch = (
@@ -2363,7 +2384,7 @@ const createExpand = (
     isEncoded && !hasModelConstraints && !hasActionProperties && createWordWorkerNext !== undefined
       ? createWordWorkerNext(workerCtx)
       : undefined;
-  const fingerprintWords = search?.fingerprintWords;
+  const wordFingerprinter = search?.wordFingerprinter;
   const stateWords = worker.rules?.areWordsBooleans.length ?? 0;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
@@ -2574,8 +2595,14 @@ const createExpand = (
         for (; count < stateCount; count++) {
           const start = count * stateWords;
           if (chunk.isFingerprinted) {
-            if (fingerprintWords !== undefined) fingerprintWords(parents, start);
-            else {
+            if (wordFingerprinter !== undefined) {
+              const lane = count & 63;
+              if (lane === 0) {
+                wordFingerprinter.fingerprint(parents, start, Math.min(stateCount - count, 64));
+              }
+              words[0] = wordFingerprinter.lows[lane];
+              words[1] = wordFingerprinter.highs[lane];
+            } else {
               cursor.position = start << 2;
               fingerprint?.(compiled.decode(cursor));
             }
