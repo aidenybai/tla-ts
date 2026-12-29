@@ -32,6 +32,7 @@ const SLOW_TESTS = [
   "ecmascript-elements",
   "ecmascript-number",
   "ecmascript-sort",
+  "expand-while-waiting",
   "js-tla-evaluator",
   "js-tla-native",
   "js-tla-native-bindings",
