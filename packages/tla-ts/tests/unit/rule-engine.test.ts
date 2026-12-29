@@ -1175,6 +1175,76 @@ describe("rule engine", () => {
     }
   });
 
+  it("keeps what the last item gave to variables from outside of a search", () => {
+    const word = { kind: "word" as const };
+    const row = { kind: "array" as const, item: undefined, fields: [word, MIXED, MIXED, MIXED] };
+    const rows = { kind: "array" as const, item: row, fields: [] };
+    const places = [Int32Array.of(1, 2, 3, 1), Int32Array.of(2, 3, 1, 3)];
+    const tests = [
+      "if (row[0] !== kept) continue;",
+      "kept = row[0]; if (kept !== index) continue;",
+      "first = row[D[0][row[0]]]; if (first !== second) continue;",
+      "first = row[D[0][row[0]]]; if (first !== kept) continue; second = row[D[1][row[0]]]; if (second !== 6) continue;",
+      "if (row[D[0][row[0]]] !== first) continue; if ((D[1][row[0]] >= 0 ? row[D[1][row[0]]] : H.deopt()) !== second) continue;",
+      "first = second; if (row[D[0][row[0]]] !== first) continue;",
+      "first = kept; if (row[D[0][row[0]]] !== first) continue; second = 5;",
+    ];
+    const lists: Plain[][] = [
+      [],
+      [[0, 5, 6, 7]],
+      [
+        [3, 6, 5, 7],
+        [1, 5, 6, 5],
+        [0, 2, 6, 5],
+      ],
+    ];
+    const kinds = new Set<number>();
+    for (const test of tests) {
+      for (const isOutside of [false, true]) {
+        const start = isOutside ? "index = 0" : "let index = 0";
+        const source = `const list = state[0]; let kept = state[1], first = state[2], second = state[3], row = state[4], count = 0${isOutside ? ", index = 0" : ""}; for (${start}; index < list.length && ((row = list[index]), true); index++) { ${isOutside ? test : test.replace("index", "2")} count = count + 1; kept = 2; } emit([list, kept, first, second, row, count], false);`;
+        const program = compileRule(source, {
+          constants: { H: HELPERS, D: places },
+          states: ["state"],
+          shapes: [rows, word, MIXED, MIXED, row, word],
+          isStateEmitted: true,
+        });
+        for (const list of lists) {
+          for (const first of [2, 5, 6]) {
+            const state = [list, first & 3, first, 5, [1, 5, 6, 7], 0];
+            const expected: unknown[] = [];
+            // eslint-disable-next-line no-new-func
+            new Function("H", "D", "state", "emit", source)(
+              HELPERS,
+              places,
+              state,
+              (next: Plain[]) => expected.push(structuredClone(next)),
+            );
+            for (const code of [program, program.getFasterCode()]) {
+              const found: unknown[] = [];
+              const runner = createRuleRunner(
+                { ...program, ...code },
+                new Int32Array(0),
+                () => {},
+                (next) => found.push(structuredClone(next)),
+              );
+              for (const place of [0, 2, 3, 4]) runner.references[place] = state[place];
+              runner.registers[1] = first & 3;
+              runner.run();
+              expect(found, source).toEqual(expected);
+              for (let offset = 0; offset < code.code.length; offset += OP_STRIDE) {
+                kinds.add(code.code[offset]);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(kinds).toContain(Operation.FindRecord);
+    expect(kinds).toContain(Operation.FindTagged);
+    expect(kinds).toContain(Operation.FindTaggedPair);
+  });
+
   it("finds, adds and tests pooled records in loops as the generated code does", () => {
     const source = `const all = state[0]; let set = state[1]; let seen = 0;
       for (let i = 0; i < all.length; i++) {
