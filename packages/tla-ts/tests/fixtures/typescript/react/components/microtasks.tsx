@@ -2,7 +2,6 @@ import {
   startTransition,
   type ReactNode,
   type RefObject,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -40,7 +39,7 @@ const Shown = (props: { id: string; log: Log; text: ReactNode }) => {
 export function Menu() {
   const log = useRef<HTMLElement>(null);
   const [isOpen, setOpen] = useState(false);
-  useEffect(
+  useLayoutEffect(
     () =>
       isOpen
         ? listen(document, "click", () => {
@@ -167,11 +166,11 @@ export function Transition() {
     <p>
       <button
         onClick={() => {
-          startTransition(() => setLater(true));
-          setNow(true);
+          startTransition(() => setLater(!later));
+          setNow(!now);
         }}
       />
-      <Shown id="transition" log={log} text={`${now}-${later}`} />
+      <Shown id={`transition-${now}`} log={log} text={`${now}-${later}`} />
     </p>
   );
 }
@@ -179,14 +178,14 @@ export function Transition() {
 export function Removed() {
   const log = useRef<HTMLElement>(null);
   const [isOn, setOn] = useState(true);
-  useLayoutEffect(
-    () =>
-      listen(document, "click", () => {
-        add(log, "first");
-        setOn(false);
-      }),
-    [],
-  );
+  useLayoutEffect(() => {
+    const turnOff = () => {
+      add(log, "first");
+      setOn(false);
+    };
+    document.addEventListener("click", turnOff, { once: true });
+    return () => document.removeEventListener("click", turnOff);
+  }, []);
   useLayoutEffect(
     () => (isOn ? listen(document, "click", () => add(log, "second")) : undefined),
     [isOn],
@@ -209,7 +208,8 @@ const LOGGED_IN_CHROME = new Map([
   ],
   ["promised", ["first promise-1 promise-2 second "]],
   ["dispatched-later", ["first second after promise last "]],
-  ["transition", ["document-true-false ", "document-true-true "]],
+  ["transition-true", ["document-true-false ", "document-true-true "]],
+  ["transition-false", ["document-false-true ", "document-false-false "]],
   ["removed", ["first "]],
 ]);
 
