@@ -69,7 +69,9 @@ export function Stock() {
         <option disabled={!isOpen}>small</option>
       </select>
       <i>{isOpen ? "small" : ""}</i>
-      <button onClick={() => setOpen(true)}>Open</button>
+      <button disabled={isOpen} onClick={() => setOpen(true)}>
+        Open
+      </button>
     </p>
   );
 }

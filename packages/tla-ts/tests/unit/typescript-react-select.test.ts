@@ -118,23 +118,23 @@ describe("changes a mounted React component's select as Chrome 159 does", () => 
     expect(outcome.verdict).toBe("Error: Invariant showsValue is violated.");
   });
 
-  it.each(["multiple", "size"])(
-    "stops at a select with %s, which picks options in another way",
-    (name) => {
-      const outcome = checkComponents(
-        "select.tsx",
-        [],
+  it.each([
+    { name: "multiple", attribute: "multiple" },
+    { name: "size", attribute: 'size={size === "small" ? undefined : 2}' },
+  ])("stops at a select with $name, which picks options in another way", (select) => {
+    const outcome = checkComponents(
+      "select.tsx",
+      [],
+      [
+        ...exportOnly("Free"),
         [
-          ...exportOnly("Free"),
-          [
-            "<select onChange={(event) => setSize(event.target.value)}>{SIZES}",
-            `<select ${name}={2 as never} onChange={(event) => setSize(event.target.value)}>{SIZES}`,
-          ],
+          "<select onChange={(event) => setSize(event.target.value)}>{SIZES}",
+          `<select ${select.attribute} onChange={(event) => setSize(event.target.value)}>{SIZES}`,
         ],
-      );
-      expect(outcome.stop).toBe(
-        `tla-ts can't run the browser's HTMLSelectElement.${name}, which its DOM model leaves out`,
-      );
-    },
-  );
+      ],
+    );
+    expect(outcome.stop).toBe(
+      `tla-ts can't run the browser's HTMLSelectElement.${select.name}, which its DOM model leaves out`,
+    );
+  });
 });
