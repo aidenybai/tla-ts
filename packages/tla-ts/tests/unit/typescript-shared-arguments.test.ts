@@ -163,6 +163,15 @@ export const add = (left: () => 0 | 1, right: () => 0 | 1) => { total = left() +
 TLA.invariant(() => total < 3);`,
       "13 states generated, 3 distinct states found",
     ],
+    [
+      "compares one with null and calls the other",
+      `let total = 0;
+export const add = (left: () => 0 | 1, right: () => 0 | 1) => {
+  total = left === null ? 3 : right();
+};
+TLA.invariant(() => total < 3);`,
+      "9 states generated, 2 distinct states found",
+    ],
   ])("isn't called when it %s", (_title, source, states) => {
     const result = checkProgram(source);
     expect(result.output).toContain(states);
