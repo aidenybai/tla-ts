@@ -1297,7 +1297,7 @@ TLA.invariant(() => last !== 2);
       expect(
         await getVerdict(`import { TLA } from "tla";
 interface Key { id: number }
-const root: Key = { id: 1 };
+const root: Key = Object.freeze({ id: 1 });
 export const getRoot = () => root;
 ${claim}
 `),
@@ -1315,7 +1315,7 @@ ${claim}
         await getVerdict(
           `import { TLA } from "tla";
 interface Key { id: number }
-const NONE: Key = { id: 1 };
+const NONE: Key = Object.freeze({ id: 1 });
 export const getNone = () => NONE;
 export const run = (key: Key) => (key === NONE ? 0 : key.id);
 TLA.contract(run, ({ args: [key], exit }) => exit.ok && (${claim}));
@@ -1490,7 +1490,7 @@ TLA.contract(ask, ({ exit }) => exit.ok && ${claim} && TLA.modifies(() => [${cha
     expect(
       await getVerdict(`import { TLA } from "tla";
 interface Key { id: number }
-const root: Key = { id: 1 };
+const root: Key = Object.freeze({ id: 1 });
 export const getRoot = () => root;
 export const describeKey = (key: Key) => (key === root ? 1 : 2);
 export const DescribeKey = TLA.contract(describeKey, ({ args: [key], exit }) => exit.ok && (exit.value === 2 || key.id === 1));

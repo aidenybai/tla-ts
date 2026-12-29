@@ -6,7 +6,6 @@ import {
   getWrittenTarget,
   HELPER_PREFIX,
   getObjectUse,
-  isCompared,
   type Change,
   type Constants,
 } from "./constants";
@@ -22,7 +21,6 @@ interface NamedState {
   /** The constant that no code of the program writes, but that outside code can reach. */
   exported?: ts.Declaration;
   isAssigned: boolean;
-  isCompared?: boolean;
   node: ts.Node;
   change: Change | undefined;
 }
@@ -81,20 +79,10 @@ export const readStateUse = (
   const isPrimitive = (declaration: ts.Declaration) =>
     isPrimitiveType(checker.getTypeAtLocation(declaration));
 
-  const isFixed = (declaration: ts.Declaration): boolean =>
+  const isFixed = (declaration: ts.Declaration) =>
     ts.isVariableDeclaration(declaration) &&
     isConst(declaration) &&
-    (isFunctionValue(declaration.initializer) ||
-      isFunctionName(declaration.initializer) ||
-      isPrimitive(declaration));
-
-  const isFunctionName = (node: ts.Expression | undefined) =>
-    node !== undefined &&
-    ts.isIdentifier(node) &&
-    checker.getTypeAtLocation(node).getCallSignatures().length > 0 &&
-    getValueSymbol(checker, node)?.declarations?.every(
-      (declaration) => ts.isFunctionLike(declaration) || isFixed(declaration),
-    ) === true;
+    (isFunctionValue(declaration.initializer) || isPrimitive(declaration));
 
   const addObject = (name: string, node: ts.Node, isAssigned: boolean) =>
     use.states.push({ name, kind: "object", isAssigned, node, change: undefined });
@@ -131,7 +119,6 @@ export const readStateUse = (
         kind: "object",
         exported: constants.isOnlyExported(declaration) ? declaration : undefined,
         isAssigned,
-        isCompared: ts.isIdentifier(node) && isCompared(node),
         node,
         change: check.change,
       });
@@ -254,10 +241,9 @@ const isReadingObject = (reads: readonly NamedState[]) =>
 
 /** Finds what in this code may change the state that the claims read. */
 export const findWrite = (reads: readonly NamedState[], code: StateUse): Change | undefined => {
-  const states = code.states.filter((named) => named.isCompared !== true);
   const state =
-    states.find((named) => named.change !== undefined) ??
-    states.find((named) => named.kind !== "constant");
+    code.states.find((named) => named.change !== undefined) ??
+    code.states.find((named) => named.kind !== "constant");
   if (state !== undefined) {
     return state.change ?? { node: state.node, text: `this uses ${state.name}` };
   }

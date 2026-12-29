@@ -9,6 +9,8 @@ const DIST_CLI = join(import.meta.dirname, "../../dist/cli.js");
 
 const NONE = "const NONE: Key = { id: 1 };";
 const FROZEN = "const NONE: Key = Object.freeze({ id: 1 });";
+const FROZEN_TOOL =
+  "interface Tool { run(): void }\nconst tool: Tool = Object.freeze({ run() { state.count = 5; } });";
 const GET_NONE = "export const getNone = () => NONE;";
 const RUN = "export const run = (key: Key) => (key === NONE ? 0 : key.id);";
 const IS_ID = "TLA.contract(run, ({ args, exit }) => exit.ok && exit.value === args[0].id);";
@@ -106,10 +108,118 @@ describe.concurrent("a constant that a function compares its argument with", () 
   });
 
   it.each([
-    ["a constant", NONE],
-    ["a frozen constant", FROZEN],
-  ])("proves only the right claim when a caller can pass %s", async (_title, constant) => {
-    const body = `${constant}\n${GET_NONE}\n${RUN}\n`;
+    [
+      "a method",
+      "interface Tool { run(): void }\nconst tool: Tool = { run() { state.count = 5; } };",
+      "async (given: Tool) => { if (given === tool) given.run(); }",
+    ],
+    [
+      "a method after a switch",
+      "interface Tool { run(): void }\nconst tool: Tool = { run() { state.count = 5; } };",
+      "async (given: Tool) => { switch (given) { case tool: given.run(); } }",
+    ],
+    [
+      "a function in a field",
+      "interface Tool { run: () => void }\nconst tool: Tool = { run: () => { state.count = 5; } };",
+      "async (given: Tool) => { if (given === tool) given.run(); }",
+    ],
+    [
+      "a getter",
+      "interface Tool { readonly size: number }\nconst tool: Tool = { get size() { state.count = 5; return 1; } };",
+      "async (given: Tool) => (given === tool ? given.size : 0)",
+    ],
+    [
+      "then",
+      "interface Tool { id: number }\nconst tool: Tool = { id: 1, then(done: () => void) { state.count = 5; done(); } } as Tool;",
+      "async (given: Tool) => { if (given === tool) return given; return 1; }",
+    ],
+    [
+      "a write",
+      "const tool = state;",
+      "async (given: { count: number }) => { if (given === tool) given.count = 5; }",
+    ],
+    [
+      "a Map in a frozen object",
+      "const tool = Object.freeze({ held: new Map([[1, state]]) });",
+      "async (given: typeof tool) => { if (given === tool) { const found = given.held.get(1); if (found) found.count = 5; } }",
+    ],
+    [
+      "an array in a frozen object",
+      "const tool = Object.freeze({ held: [state] });",
+      "async (given: typeof tool) => { if (given === tool) given.held[0].count = 5; }",
+    ],
+    [
+      "a frozen object's getter",
+      "interface Tool { readonly size: number }\nconst tool: Tool = Object.freeze({ get size() { state.count = 5; return 1; } });",
+      "async (given: Tool) => (given === tool ? given.size : 0)",
+    ],
+    [
+      "a frozen object's method after a switch",
+      FROZEN_TOOL,
+      "async (given: Tool) => { switch (given) { case tool: given.run(); } }",
+    ],
+    [
+      "a frozen object's method after includes",
+      FROZEN_TOOL,
+      "async (given: Tool) => { if ([tool].includes(given)) given.run(); }",
+    ],
+    [
+      "a frozen object's method after Object.is",
+      FROZEN_TOOL,
+      "async (given: Tool) => { if (Object.is(given, tool)) given.run(); }",
+    ],
+    [
+      "a frozen object's method under another name",
+      `${FROZEN_TOOL}\nconst other = tool;`,
+      "async (given: Tool) => { if (given === other) given.run(); }",
+    ],
+    [
+      "a frozen instance's method",
+      "interface Tool { run(): void }\nclass Real { #held = state; run() { this.#held.count = 5; } }\nconst tool: Tool = Object.freeze(new Real());",
+      "async (given: Tool) => { if (given === tool) given.run(); }",
+    ],
+  ])(
+    "refuses a law on a state that a compared constant changes through %s",
+    async (_title, tool, use) => {
+      const result = await prove(`const state = { count: 0 };
+${tool}
+export const getTool = () => tool;
+export const use = ${use};
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
+      expect(result.status).toBe(255);
+    },
+  );
+
+  it.each(["tick", "other"])(
+    "refuses a law that reads a function's field after code writes it through %s",
+    async (name) => {
+      const result = await prove(`const tick = () => 1;
+const other = tick;
+(tick as any).count = 0;
+export const use = async () => { (${name} as any).count = 5; };
+export const isSmall = TLA.forall((step: 0 | 1) => (other as any).count + step < 2);`);
+      expect(result.status).toBe(255);
+    },
+  );
+
+  it.each([
+    ["each other", "const first: () => number = second; const second: () => number = first;"],
+    ["itself", "const first: () => number = first;"],
+  ])("proves a law beside unused code whose function names %s", async (_title, names) => {
+    const result = await prove(`const state = { count: 0 };
+const unused = (isRun: boolean) => {
+  if (!isRun) return 1;
+  // @ts-ignore
+  ${names}
+  return first();
+};
+export const use = async () => unused(false);
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
+    expect(result.status).toBe(0);
+  });
+
+  it("proves only the right claim when a caller can pass a frozen constant", async () => {
+    const body = `${FROZEN}\n${GET_NONE}\n${RUN}\n`;
     expect(await getBodyVerdict(body + IS_ZERO_OR_ID)).toBe("proved");
     await expectUnproved(body + IS_ID);
   });
@@ -300,152 +410,187 @@ export const show = async () => token;`;
       "an object literal as a class instance",
       "class Box { id = 1; }\nconst token: Key = Object.freeze({ id: 1 });",
       "Box",
+      3,
     ],
     [
       "a class instance as an interface",
       "class Box { id = 1; }\nconst token = Object.freeze(new Box());",
       "Key",
+      255,
     ],
     [
       "an instance of another class",
       "class Box { id = 1; }\nclass Other { id = 1; }\nconst token = Object.freeze(new Other());",
       "Box",
+      255,
     ],
-    ["an instance with a #field", `${HIDDEN}\nconst token = Object.freeze(new Box());`, "Box"],
+    ["an instance with a #field", `${HIDDEN}\nconst token = Object.freeze(new Box());`, "Box", 255],
     [
       "an instance of a subclass with a #field",
       `${HIDDEN}\nclass Sub extends Box { more = 1; }\nconst token = Object.freeze(new Sub());`,
       "Box",
+      255,
     ],
     [
       "an instance of a sibling class",
       `${BASE}\nclass Box extends Base {}\nclass Sibling extends Base { more = 1; }\nconst token = Object.freeze(new Sibling());`,
       "Box",
+      255,
     ],
     [
       "an array as an object with a length",
       "const token = Object.freeze([1]);",
       "{ length: number }",
+      255,
     ],
-    ["a tuple", "const token: [number, number] = [1, 2];", "[number, number]"],
+    ["a tuple", "const token: [number, number] = [1, 2];", "[number, number]", 255],
     [
       "an instance of a class that only declares its field",
       "class Token { declare kind: string; }\nconst token = Object.freeze(new Token());",
       "Token",
+      255,
     ],
     [
       "an instance of a class that an interface adds a field to",
       "interface Token { kind: string }\nclass Token {}\nconst token = Object.freeze(new Token());",
       "Token",
+      255,
     ],
     [
       "the result of an overload",
       `${TOKEN}\nfunction make(): Token;\nfunction make(): object { return Object.freeze({}); }\nconst token = make();`,
       "Token",
+      255,
     ],
     [
       "the result of an overload with another literal",
       'interface Token { readonly kind: "a" }\nfunction make(): Token;\nfunction make(): object { return Object.freeze({ kind: "b" }); }\nconst token = make();',
       "Token",
+      255,
     ],
     [
       "a spread that leaves out a getter",
       `${TOKEN}\nclass Real { get kind(): string { return "a"; } }\nconst real: Token = new Real();\nconst token: Token = Object.freeze({ ...real });`,
       "Token",
+      255,
     ],
     [
       "an element that an array of the base type stored",
       `${NAMED}\nconst tokens: Token[] = [];\nconst bases: Key[] = tokens;\nbases.push(Object.freeze({ id: 1 }));\nconst token = tokens[0];`,
       "Token",
+      255,
     ],
     [
       "an element of a class with a #field that an array of the base type stored",
       "class Base { id = 1; }\nclass Box extends Base { #secret = 2; read() { return this.#secret; } }\nconst boxes: Box[] = [];\nconst bases: Base[] = boxes;\nbases.push(Object.freeze({ id: 1 }));\nconst token = boxes[0];",
       "Box",
+      255,
     ],
     [
       "the result of a method with a narrower parameter",
       `${NAMED}\ninterface Keeper { keep(base: Key): Token }\nconst keeper: Keeper = { keep(base: Token) { return base; } };\nconst token = keeper.keep(Object.freeze({ id: 1 }));`,
       "Token",
+      255,
     ],
     [
       "an instance without the field that its class promises",
       "class Token { kind!: string }\nconst token = Object.freeze(new Token());",
       "Token",
+      255,
     ],
     [
       "an object whose class has a getter",
       `${TOKEN}\nclass Real { get kind(): string { return "a"; } }\nconst token: Token = Object.freeze(new Real());`,
       "Token",
+      255,
     ],
     [
       "an object that lost its field through an optional type",
       `${TOKEN}\ninterface Loose { kind?: string }\nconst made: { kind: string } = { kind: "a" };\nconst loose: Loose = made;\ndelete loose.kind;\nconst token: Token = made;`,
       "Token",
+      255,
     ],
     [
       "an object that lost its field through Reflect",
       'const token: Key = { id: 1 };\nReflect.deleteProperty(token, "id");\nObject.freeze(token);',
       "Key",
+      255,
     ],
-    ["a proxy", "const token: Key = new Proxy({ id: 1 }, {});", "Key"],
+    ["a proxy", "const token: Key = new Proxy({ id: 1 }, {});", "Key", 255],
     [
       "a copy of an instance with a #field",
       `${HIDDEN}\nconst token: Box = Object.assign({}, new Box());`,
       "Box",
+      255,
     ],
     [
       "a copy of an instance with a private field",
       `${BASE}\nconst token: Base = Object.freeze(Object.assign({}, new Base()));`,
       "Base",
+      255,
     ],
     [
       "an instance of a class that is made twice",
       "const makeClass = () => class Box { id = 1; #secret = 2; read() { return this.#secret; } };\nconst First = makeClass();\nconst Second = makeClass();\nconst token = Object.freeze(new Second());\nexport const make = () => new First();",
       "InstanceType<typeof First>",
+      255,
     ],
     [
       "an object that a wider type changed",
       "const token: { id: 1 } = { id: 1 };\nconst wide: Key = token;\nwide.id = 2;\nObject.freeze(token);",
       "{ id: 1 }",
+      255,
     ],
     [
       "an object that changed after its type was narrowed",
       'interface Left { kind: "a" }\ninterface Right { kind: "b" }\nconst made = { kind: "a" } as Left | Right;\nconst change = () => { Object.assign(made, { kind: "b" }); };\nif (made.kind === "a") change();\nconst token = Object.freeze(made);',
       "Right",
+      255,
     ],
     [
       "an object without its prototype",
       `${BASE}\nconst token = new Base();\nObject.setPrototypeOf(token, {});\nObject.freeze(token);`,
       "Base",
+      255,
     ],
     [
       "an object of the wrong type after @ts-ignore",
       `${TOKEN}\n// @ts-ignore\nconst token: Token = Object.freeze({ id: 1 });`,
       "Token",
+      3,
     ],
-    ["another object as an instance with a #field", `${HIDDEN}\n${LITERAL}`, "Box"],
-    ["another object as an instance with a private field", `${BASE}\n${LITERAL}`, "Base"],
+    ["another object as an instance with a #field", `${HIDDEN}\n${LITERAL}`, "Box", 255],
+    ["another object as an instance with a private field", `${BASE}\n${LITERAL}`, "Base", 255],
     [
       "another object as an instance with a protected field",
       `class Box { id = 1; protected secret = 2; read() { return this.secret; } }\n${LITERAL}`,
       "Box",
+      255,
     ],
     [
       "another object as an instance with a private constructor parameter",
       `class Box { id = 1; constructor(private secret: number) {} read() { return this.secret; } }\nexport const make = () => new Box(2);\n${LITERAL}`,
       "Box",
+      255,
     ],
     [
       "an object of another kind",
       'interface Token { kind: "other" }\nconst token: { kind: "mark" } = Object.freeze({ kind: "mark" });',
       "Token",
+      3,
     ],
-  ])("considers that a caller can pass %s", async (_name, setup, type) => {
-    const getBody = (claim: string) => `${setup}
-export const getToken = () => token;
+  ])("considers that a caller can pass %s", async (_name, setup, type, exportedStatus) => {
+    const token = `${setup}\nexport const getToken = () => token;`;
+    const exported = await prove(
+      `${token}
 export const isToken = (given: ${type}) => ((given as unknown) === token ? 1 : 0);
-TLA.contract(isToken, ({ exit }) => exit.ok && ${claim});`;
+TLA.contract(isToken, ({ exit }) => exit.ok && exit.value === 0);`,
+      "zenon",
+    );
+    expect(exported.status).toBe(exportedStatus);
+    const getBody = (claim: string) => `${token}
+export class Api { static isToken(given: ${type}) { return (given as unknown) === token ? 1 : 0; } }
+TLA.contract(Api.isToken, ({ exit }) => exit.ok && ${claim});`;
     expect(await getBodyVerdict(getBody("(exit.value === 0 || exit.value === 1)"))).toBe("proved");
     await expectUnproved(getBody("exit.value === 0"));
   });

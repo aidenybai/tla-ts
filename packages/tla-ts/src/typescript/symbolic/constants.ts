@@ -122,7 +122,7 @@ const isFieldRead = (node: ts.Identifier) => {
   );
 };
 
-export const isCompared = (node: ts.Identifier) => {
+const isCompared = (node: ts.Identifier) => {
   const parent = getNameUse(node).parent;
   return (
     ts.isCaseClause(parent) ||
