@@ -14,7 +14,7 @@ const getStyle = (values: Record<string, string>) =>
     "text-emphasis-position": "over",
     ...values,
   })
-    .map(([name, value]) => `(N("${name}") :> N("${value}"))`)
+    .map((entry) => `(N("${entry[0]}") :> N("${entry[1]}"))`)
     .join(" @@ ");
 
 it("spaces ideographs from letters and digits, but not from punctuation", async () => {
