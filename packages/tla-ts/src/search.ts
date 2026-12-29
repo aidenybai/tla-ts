@@ -539,10 +539,7 @@ export const reportStartup = (
           const totalWidth =
             image.entries.length + image.initialStateCount * image.initialStateWidth;
           const decoded =
-            createStateDecoder(
-              totalWidth,
-              true,
-            )({
+            createStateDecoder(totalWidth, true).decode({
               words: image.words,
               strings: image.strings,
               count: image.count,

@@ -619,7 +619,7 @@ Next ==
     });
     const encoder = createStateEncoder();
     const isEncoded = encoder.encode(result.violation?.trace.map((step) => step.state.y) ?? []);
-    const decoded = createStateDecoder(1)(encoder.finish()).flat();
+    const decoded = createStateDecoder(1).decode(encoder.finish()).flat();
     expect([
       isEncoded,
       decoded.map((innerValue) => [getJavaClassName(innerValue), formatValue(innerValue)]),

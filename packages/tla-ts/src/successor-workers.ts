@@ -163,7 +163,9 @@ export const addTableObjects = (table: ObjectTable, objects: readonly object[]) 
 export interface WorkerUpdate {
   first: number;
   epoch: number;
-  states: EncodedStates[];
+  states: EncodedStates;
+  /** Where each state's words start, or -1 for one that can't be encoded. */
+  starts: number[];
   levels: number[];
   strings: string[];
   flags: number;
@@ -175,7 +177,9 @@ export interface WorkerResult {
   index: number;
   epoch: number;
   expansionTime: number;
-  successors: (EncodedStates | undefined)[] | undefined;
+  successors: EncodedStates | undefined;
+  /** Where each successor's words start, or -1 for one that the search has seen. */
+  starts: Int32Array | undefined;
   hashes: Int32Array | undefined;
   fingerprints: Int32Array | undefined;
   actions: (string | undefined)[];
@@ -364,7 +368,8 @@ export const startSuccessorWorkers = (
   const ports = launched.ports;
   const count = ports.length;
   let sentSeen = seen.slots;
-  const decode = createStateDecoder(states[first]?.length ?? 0);
+  const decoder = createStateDecoder(states[first]?.length ?? 0);
+  const encoder = createStateEncoder();
   const results = new Map<number, WorkerResult>();
   let table = createObjectTable(0, seeds);
   let previousTable: ObjectTable | undefined;
@@ -389,23 +394,23 @@ export const startSuccessorWorkers = (
       previousTable = table;
       table = createObjectTable(table.epoch + 1, seeds);
     }
+    const starts: number[] = [];
+    for (let position = from; position < end; position++) {
+      const start = encoder.getLength();
+      const isEncoded = encoder.encode(states[position], table);
+      if (isEncoded) addTableObjects(table, encoder.getObjects());
+      starts.push(isEncoded ? start : -1);
+    }
     const update: WorkerUpdate = {
       first: from,
       epoch: table.epoch,
-      states: [],
-      levels: [],
+      states: encoder.finish(),
+      starts,
+      levels: levels.slice(from, end),
       strings,
       flags,
       seen: isSeenGrown ? seen.slots.buffer : undefined,
     };
-    for (let position = from; position < end; position++) {
-      const encoder = createStateEncoder();
-      if (encoder.encode(states[position], table)) {
-        addTableObjects(table, encoder.getObjects());
-      }
-      update.states.push(encoder.finish());
-      update.levels.push(levels[position]);
-    }
     for (const port of ports) port.postMessage(update);
     published = Math.max(published, end);
     Atomics.store(control, PUBLISHED, published);
@@ -501,6 +506,7 @@ export const startSuccessorWorkers = (
             : undefined;
       if (
         result?.successors === undefined ||
+        result.starts === undefined ||
         result.flags !== getValueFlags() ||
         !base ||
         result.events?.some((event) => !reportedEvents.has(event)) === true
@@ -508,6 +514,7 @@ export const startSuccessorWorkers = (
         return undefined;
       }
       const successors = result.successors;
+      const starts = result.starts;
       const hashes = result.hashes;
       const fingerprints = result.fingerprints;
       const isSeenAt = (position: number) =>
@@ -516,24 +523,24 @@ export const startSuccessorWorkers = (
         fingerprints !== undefined &&
         hashes[position] !== -1 &&
         isSeen(hashes[position], fingerprints[2 * position], fingerprints[2 * position + 1]);
-      for (let position = 0; position < successors.length; position++) {
-        if (successors[position] === undefined && !isSeenAt(position)) return undefined;
+      for (let position = 0; position < starts.length; position++) {
+        if (starts[position] === -1 && !isSeenAt(position)) return undefined;
       }
       return (onSuccessor, onSeen) => {
         let ranked = 0;
         const rankUntil = (mark: number) => {
           for (; ranked < mark; ranked++) rankString(result.strings[ranked]);
         };
-        for (let position = 0; position < successors.length; position++) {
+        for (let position = 0; position < starts.length; position++) {
           rankUntil(result.marks[position]);
-          const encoded = successors[position];
-          if (encoded === undefined || isSeenAt(position)) {
+          const start = starts[position];
+          if (start === -1 || isSeenAt(position)) {
             onSeen();
             continue;
           }
           const hash = hashes?.[position] ?? -1;
           const isStoppedThere = onSuccessor({
-            state: decode(encoded, base)[0],
+            state: decoder.decodeAt(successors, base, start),
             action: result.actions[position],
             fingerprint:
               fingerprints !== undefined && hash !== -1
@@ -543,7 +550,7 @@ export const startSuccessorWorkers = (
           if (isStoppedThere) return position + 1;
         }
         rankUntil(result.strings.length);
-        return successors.length;
+        return starts.length;
       };
     },
     addSeen: (hash, firstWord, secondWord) => addSeenFingerprint(seen, hash, firstWord, secondWord),
