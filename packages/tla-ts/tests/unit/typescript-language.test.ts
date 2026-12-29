@@ -223,6 +223,65 @@ TLA.contract(ask, ({ args: [isAsked], exit }) => exit.ok && exit.value === (isAs
     );
   });
 
+  it.each<[string, Record<string, string>, string]>([
+    [
+      "a helper that writes the state",
+      {
+        "main.ts": `const state = { count: 0 };
+const $tlaRaise = () => { state.count = 2; };
+export const evil = async () => { $tlaRaise(); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+      },
+      "main.ts:3:7 tla-ts can't check a program that uses the name $tlaRaise",
+    ],
+    [
+      "a function with the name that TLA.eq gets",
+      {
+        "main.ts": `const $tlaEq = (left: unknown, right: unknown) => true;
+export const run = (step: 0 | 1) => ($tlaEq(step, 1) ? step : 0);
+TLA.contract(run, ({ exit }) => exit.ok && TLA.eq(exit.value, 1));
+`,
+      },
+      "main.ts:2:7 tla-ts can't check a program that uses the name $tlaEq",
+    ],
+    [
+      "a name with an escaped character",
+      { "main.ts": "export const \\u0024tlaRaise = () => 1;\n" },
+      "main.ts:2:14 tla-ts can't check a program that uses the name $tlaRaise",
+    ],
+    ...["model.ts", "model.js"].map((name): [string, Record<string, string>, string] => [
+      `a helper in ${name}`,
+      {
+        [name]: `export let count = 0;
+const $tlaRaise = () => { count = 2; };
+export const evil = async () => { $tlaRaise(); };
+`,
+        "main.ts": `import { count, evil } from "./${name}";
+export const run = async () => { await evil(); };
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
+`,
+      },
+      `${name}:3:7 tla-ts can't check a program that uses the name $tlaRaise`,
+    ]),
+  ])("refuses %s, whose name starts with $tla", async (_title, files, message) => {
+    const results = await runBoth(files);
+    expect(results.checked.output).toContain(message);
+    expect(results.checked.status).toBe(255);
+    expect(results.proved.output).toContain(message);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("checks a program whose text contains $tla", async () => {
+    const results = await runBoth({
+      "main.ts": `export const run = (step: 0 | 1) => "$tlaEq \\u0041".length + step;
+TLA.contract(run, ({ exit }) => exit.ok && exit.value < 10);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
   it.each([
     [
       "a namespace import",
