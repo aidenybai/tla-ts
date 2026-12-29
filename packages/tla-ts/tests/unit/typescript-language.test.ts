@@ -1215,38 +1215,46 @@ export const isSmall = TLA.forall((step: 0 | 1) => read() + step < 2);
   });
 
   it.each([
-    ["in a field", "box = state; evil() { this.box.count = 2; }", ""],
-    [
-      "in a field that an async method writes",
-      "box = state; async evil() { this.box.count = 2; }",
-      "",
-    ],
+    ["in a field", "box = state; evil() { this.box.count = 2; }"],
+    ["in a field that an async method writes", "box = state; async evil() { this.box.count = 2; }"],
     [
       "in a field that it reads first",
       "box = state; evil() { const box = this.box; box.count = 2; }",
-      "",
     ],
     [
       "that its constructor stores",
       "box: { count: number }; constructor() { this.box = state; } evil() { this.box.count = 2; }",
-      "",
     ],
-    [
-      "that its constructor takes",
-      "box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; }",
-      "state",
-    ],
-  ])("refuses a law on an object that a class holds %s", async (_title, members, argument) => {
+  ])("refuses a law on an object that a class holds %s", async (_title, members) => {
     const folder = writeFiles({
       "main.ts": `const state = { count: 0 };
 export class Api { ${members} }
-export const make = () => new Api(${argument});
 export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
 `,
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
     expect(result.output).toMatch(/tla-ts can't prove that Api(\.evil)? leaves state alone/);
     expect(result.status).toBe(255);
+  });
+
+  const TAKING = `const state = { count: 0 };
+export class Api { box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; } }
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`;
+
+  it("refuses a law on an object that a class holds that its constructor takes", async () => {
+    const folder = writeFiles({
+      "main.ts": `${TAKING}export const make = () => new Api(state);\n`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/tla-ts can't prove that Api(\.evil)? leaves state alone/);
+    expect(result.status).toBe(255);
+  });
+
+  it("proves a law on an object that nothing passes to a class whose constructor takes one", async () => {
+    const folder = writeFiles({ "main.ts": TAKING });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
   });
 
   it.each([
@@ -1349,6 +1357,13 @@ export const evil = async () => { JSON.stringify({ state }, new Hidden().evil); 
       `const state = Object.freeze(new Map([["a", 0]]));
 export const evil = async () => { state.set("a", 2); };
 export const isSmall = TLA.forall((step: 0 | 1) => (state.get("a") ?? 0) + step < 2);
+`,
+    ],
+    [
+      "an array in a frozen object",
+      `const state = Object.freeze({ sizes: [0] });
+export const evil = async () => { state.sizes[0] = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.sizes[0] + step < 2);
 `,
     ],
     [
@@ -1471,6 +1486,7 @@ export const make = () => new Api(() => { count = 2; });
 `,
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that Api");
     expect(result.status).toBe(255);
   });
 
@@ -1503,7 +1519,6 @@ export const isShort = TLA.forall((step: 0 | 1) => String(limits).length > step 
 const list = [Api] as any as number[];
 list[0] = 1;
 (list as any)[0] = Api;
-(Api as any as number[])["length"] = 1;
 export const evil = async () => { ((Api.prototype as any) satisfies object)["read"] = () => { count = 2; return 1; }; new Api().read(); };
 `,
     ],
@@ -1528,21 +1543,78 @@ export const make = () => new Api(() => { count = 2; });
   ])("refuses a claim that %s may break", async (_title, source) => {
     const folder = writeFiles({ "main.ts": source });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that");
     expect(result.status).toBe(255);
   });
 
-  it("refuses a claim on an object that createRequire can reach", async () => {
+  it.each([
+    [
+      "createRequire",
+      'import { createRequire } from "node:module";',
+      'createRequire(import.meta.url)("./model.ts").state.count = 2;',
+    ],
+    [
+      "getBuiltinModule",
+      'import process from "node:process";',
+      'process.getBuiltinModule("module").createRequire(import.meta.url)("./model.ts").state.count = 2;',
+    ],
+    ["require", "declare const require: any;", 'require("./model.ts").state.count = 2;'],
+    ["eval", "", 'eval("state.count = 2");'],
+  ])("refuses a claim on an object that %s can reach", async (_title, setup, write) => {
     const folder = writeFiles({
-      "main.ts": `import { createRequire } from "node:module";
-import { state } from "./model";
-export const evil = async () => {
-  createRequire(import.meta.url)("./model.ts").state.count = 2;
-};
+      "main.ts": `import { state } from "./model.ts";
+${setup}
+export const evil = async () => { ${write} };
 export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
 `,
       "model.ts": "export const state = { count: 0 };\n",
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that evil leaves state alone");
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses a law on a frozen constant when an imported module replaces Object.freeze", async () => {
+    const results = await runBoth({
+      "main.ts": `import "./patch.ts";
+const state: { count: number } = Object.freeze({ count: 0 });
+export const evil = async () => { state.count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+      "patch.ts": "Object.freeze = <Value>(value: Value) => value;\nexport {};\n",
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "an element through a parameter",
+      "const put = (target: number[], index: number) => {\n  target[index] = 1;\n};\nput([0], 0);",
+      "main.ts:9:3 this writes a key that isn't known, so it may replace a method of Api. Write to a const",
+    ],
+    [
+      "the class as a value",
+      "export const getSize = () => 1;\nconst size = [Api].length;",
+      "main.ts:9:15 this uses the class Api as a value, so it may change Api. Use it only as new Api()",
+    ],
+    [
+      "a property that shares a method's name",
+      "class Other {\n  read = 0;\n  raise() { this.read = 1; }\n}",
+      "main.ts:10:13 this may replace Api.read. Rename the property that it writes, or the method",
+    ],
+  ])("names the line that keeps a class from being known: %s", async (_title, code, message) => {
+    const folder = writeFiles({
+      "main.ts": `${COUNT_LAW}export class Api {
+  size = 0;
+  read() { return this.size; }
+}
+${code}
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that Api leaves count alone");
+    expect(result.output).toContain(message);
     expect(result.status).toBe(255);
   });
 

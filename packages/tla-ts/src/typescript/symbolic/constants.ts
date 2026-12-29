@@ -173,29 +173,47 @@ const isSymbolKey = (node: ts.Expression) =>
   ts.isIdentifier(node.expression) &&
   node.expression.text === "Symbol";
 
-const isWrittenMember = (member: ts.ClassElement, writtenNames: ReadonlySet<string>) => {
+const findMemberWrite = (
+  member: ts.ClassElement,
+  writtenNames: ReadonlyMap<string, ts.Node>,
+): ts.Node | undefined => {
   const name = member.name;
-  if (name === undefined || ts.isPropertyDeclaration(member)) return false;
-  if (!ts.isComputedPropertyName(name)) return writtenNames.has(name.text);
+  if (name === undefined || ts.isPropertyDeclaration(member)) return undefined;
+  if (!ts.isComputedPropertyName(name)) return writtenNames.get(name.text);
   const key = getKey(name.expression);
-  return key === undefined
-    ? writtenNames.size > 0 && !isSymbolKey(name.expression)
-    : writtenNames.has(key);
+  if (key !== undefined) return writtenNames.get(key);
+  return isSymbolKey(name.expression) ? undefined : [...writtenNames.values()][0];
 };
 
-/** Tells which objects and classes no code of the program can change. */
+/** The code that may change an object or a class, and what to do about it. */
+export interface Change {
+  node: ts.Node;
+  text: string;
+}
+
+interface ObjectCheck {
+  isFixed: boolean;
+  /** The code that keeps a constant of plain values from being fixed. */
+  change: Change | undefined;
+}
+
+const addFirst = <Key>(nodes: Map<Key, ts.Node>, key: Key, node: ts.Node) => {
+  if (!nodes.has(key)) nodes.set(key, node);
+};
+
+/** Finds the code of a program that may change its constant objects and its classes. */
 export const createConstants = (
   checker: ts.TypeChecker,
   files: readonly ts.SourceFile[],
   isFrozen: (declaration: ts.VariableDeclaration) => boolean,
 ) => {
-  const escaped = new Set<ts.Symbol>();
-  const changed = new Set<ts.Symbol>();
-  const writtenNames = new Set<string>();
-  let isReachedByName = false;
-  let isPrototypeRead = false;
-  let isElementWritten = false;
-  let isFreezeNamed = false;
+  const escaped = new Map<ts.Symbol, ts.Node>();
+  const changed = new Map<ts.Symbol, ts.Node>();
+  const writtenNames = new Map<string, ts.Node>();
+  let moduleLoad: ts.Node | undefined;
+  let prototypeRead: ts.Node | undefined;
+  let elementWrite: ts.Node | undefined;
+  let freezeName: ts.Node | undefined;
 
   const isOwnLiteral = (value: ts.Expression) => {
     const node = skipCasts(value);
@@ -222,17 +240,17 @@ export const createConstants = (
     const name = ts.isPropertyAccessExpression(node)
       ? node.name.text
       : getKey(node.argumentExpression);
-    if (name === undefined) isElementWritten = true;
-    else writtenNames.add(name);
+    if (name === undefined) elementWrite ??= node;
+    else addFirst(writtenNames, name, node);
   };
 
   const visitText = (node: ts.Identifier | ts.StringLiteralLike) => {
-    if (PROTOTYPE_NAMES.has(node.text)) isPrototypeRead = true;
-    if (node.text === "prototype" && !isClassPrototype(node)) isPrototypeRead = true;
-    if (node.text === "freeze" && !isLibraryFreeze(checker, node.parent)) isFreezeNamed = true;
-    if (ts.isIdentifier(node) && LOADING_NAMES.has(node.text)) isReachedByName = true;
+    if (PROTOTYPE_NAMES.has(node.text)) prototypeRead ??= node;
+    if (node.text === "prototype" && !isClassPrototype(node)) prototypeRead ??= node;
+    if (node.text === "freeze" && !isLibraryFreeze(checker, node.parent)) freezeName ??= node;
+    if (ts.isIdentifier(node) && LOADING_NAMES.has(node.text)) moduleLoad ??= node;
     if (/^(?:node:)?module$/.test(node.text) && ts.isImportDeclaration(node.parent)) {
-      isReachedByName = true;
+      moduleLoad ??= node;
     }
   };
 
@@ -240,19 +258,19 @@ export const createConstants = (
     if (isDeclared(node)) return;
     const symbol = getValueSymbol(checker, node);
     if (symbol === undefined) return;
-    if (!isFieldRead(node)) escaped.add(symbol);
-    if (!isClassRead(node)) changed.add(symbol);
+    if (!isFieldRead(node)) addFirst(escaped, symbol, node);
+    if (!isClassRead(node)) addFirst(changed, symbol, node);
     if (
       symbol.declarations?.some(ts.isSourceFile) === true &&
       !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node)
     ) {
-      isReachedByName = true;
+      moduleLoad ??= node;
     }
   };
 
   const visit = (node: ts.Node) => {
     if ((ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) || isHelper(node)) return;
-    if (node.kind === ts.SyntaxKind.ImportKeyword) isReachedByName = true;
+    if (node.kind === ts.SyntaxKind.ImportKeyword) moduleLoad ??= node;
     if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) visitText(node);
     if (
       (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
@@ -271,30 +289,73 @@ export const createConstants = (
     isPlainObject(checker, declaration.initializer);
 
   return {
-    isPlain,
-    isFixed: (declaration: ts.Declaration) => {
-      if (isPrototypeRead) return false;
-      if (
+    checkObject: (declaration: ts.Declaration): ObjectCheck => {
+      const name = ts.getNameOfDeclaration(declaration)?.getText() ?? "the object";
+      const isFrozenHere =
         isConst(declaration) &&
         declaration.initializer !== undefined &&
-        isFrozenLiteral(checker, declaration.initializer)
-      ) {
-        return !isFreezeNamed && isFrozen(declaration);
+        isFrozenLiteral(checker, declaration.initializer);
+      if (!isFrozenHere && !isPlain(declaration)) return { isFixed: false, change: undefined };
+      if (prototypeRead !== undefined) {
+        return {
+          isFixed: false,
+          change: { node: prototypeRead, text: `this may change what ${name} inherits` },
+        };
       }
-      const symbol = isPlain(declaration)
-        ? checker.getSymbolAtLocation(declaration.name)
-        : undefined;
-      return symbol !== undefined && !isReachedByName && !escaped.has(symbol);
+      if (isFrozenHere) {
+        if (freezeName !== undefined) {
+          return {
+            isFixed: false,
+            change: {
+              node: freezeName,
+              text: `this may replace Object.freeze, so ${name} may not be frozen`,
+            },
+          };
+        }
+        return { isFixed: isFrozen(declaration), change: undefined };
+      }
+      const symbol = checker.getSymbolAtLocation(declaration.name);
+      const node = moduleLoad ?? (symbol === undefined ? declaration : escaped.get(symbol));
+      return {
+        isFixed: node === undefined,
+        change: node && {
+          node,
+          text: `this may write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
+        },
+      };
     },
-    isKnownClass: (declaration: ts.ClassLikeDeclaration) => {
+    findClassChange: (declaration: ts.ClassLikeDeclaration): Change | undefined => {
+      const name = declaration.name?.text ?? "the class";
       const symbol =
         declaration.name === undefined ? undefined : checker.getSymbolAtLocation(declaration.name);
+      const use = symbol && changed.get(symbol);
+      if (use !== undefined) {
+        return {
+          node: use,
+          text: `this uses the class ${name} as a value, so it may change ${name}. Use it only as new ${name}(), extends ${name}, instanceof ${name} or ${name}.member`,
+        };
+      }
+      if (elementWrite !== undefined) {
+        return {
+          node: elementWrite,
+          text: `this writes a key that isn't known, so it may replace a method of ${name}. Write to a const that is declared with an array or object literal, or use a literal key`,
+        };
+      }
+      for (const member of declaration.members) {
+        const write = findMemberWrite(member, writtenNames);
+        if (write !== undefined) {
+          return {
+            node: write,
+            text: `this may replace ${name}.${member.name?.getText() ?? ""}. Rename the property that it writes, or the method`,
+          };
+        }
+      }
+      const node = prototypeRead ?? moduleLoad;
       return (
-        !isPrototypeRead &&
-        !isReachedByName &&
-        (symbol === undefined || !changed.has(symbol)) &&
-        !isElementWritten &&
-        !declaration.members.some((member) => isWrittenMember(member, writtenNames))
+        node && {
+          node,
+          text: `this may change the class ${name}. Remove it, or put the claims in a separate file`,
+        }
       );
     },
   };

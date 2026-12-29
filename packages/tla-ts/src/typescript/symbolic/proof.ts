@@ -56,7 +56,7 @@ import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-m
 import { createConstants, type Constants } from "./constants";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
-import { isMaybeShared, isMaybeWriting, listReads, readStateUse } from "./read-state";
+import { findWrite, isMaybeShared, listReads, readStateUse } from "./read-state";
 import { createReferences } from "./references";
 import {
   countShapeMembers,
@@ -759,14 +759,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const reads = getReads();
       const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
       const classSymbol = findClassSymbol(checker, held.symbol);
+      const write = declaration && findWrite(reads, readUse([declaration]));
       if (
         reads.length > 0 &&
         (declaration === undefined ||
-          (classSymbol !== undefined && isHoldingFunction(checker, classSymbol)) ||
-          isMaybeWriting(reads, readUse([declaration])))
+          write !== undefined ||
+          (classSymbol !== undefined && isHoldingFunction(checker, classSymbol)))
       ) {
+        const change = reads.every((state) => state.change !== undefined) ? reads[0].change : write;
         throw new TlaTypeScriptError(
-          `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}${reads.every((state) => state.isPlain) ? `. If nothing writes ${reads[0].name}, declare it with Object.freeze` : ""}`,
+          `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}${change === undefined ? "" : `. ${new TlaTypeScriptError(change.text, change.node).message}`}`,
         );
       }
       skipped.set(held.path, "unread");
@@ -796,8 +798,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           members.some((member) => member.isOnInstance) &&
           isMaybeShared(reads, readUse(symbol.declarations ?? []))
         ) {
-          throw heap.refuse(
-            `the class ${symbol.name}, whose instances may share an object with a module`,
+          throw new TlaTypeScriptError(
+            `tla-ts can't prove the class ${symbol.name}, whose instances may share an object with a module`,
+            symbol.valueDeclaration,
           );
         }
         return members;
