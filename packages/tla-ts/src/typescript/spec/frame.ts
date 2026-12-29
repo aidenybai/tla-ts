@@ -57,7 +57,7 @@ import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS }
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
 import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
-import { getUnfiredHandlers } from "./unfired-handlers";
+import { getUnfiredEvents } from "./unfired-handlers";
 import {
   type CalledMember,
   type ClassInstance,
@@ -6279,14 +6279,27 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       },
     ),
     ...called.flatMap((definition) => {
-      const unfired = components.has(definition)
-        ? getUnfiredHandlers(checker, definition.node, focusUse !== undefined)
-        : [];
-      return unfired.length === 0
-        ? []
-        : [
-            `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired)} handler that ${getShownName(definition)} renders: it fires only clicks, submits${focusUse === undefined ? " and changes" : ", changes and moves of the focus"}`,
-          ];
+      if (!components.has(definition)) return [];
+      const unfired = getUnfiredEvents(checker, definition.node, focusUse !== undefined);
+      const shownName = getShownName(definition);
+      const events = `it fires only click, submit, input, change of a select${focusUse === undefined ? "" : ", mousedown, mouseup, and focus and blur of an element"}`;
+      return [
+        ...(unfired.handlers.length === 0
+          ? []
+          : [
+              `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired.handlers)} handler that ${shownName} renders: it fires only clicks, submits${focusUse === undefined ? " and changes" : ", changes and moves of the focus"}`,
+            ]),
+        ...(unfired.listeners.length === 0
+          ? []
+          : [
+              `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired.listeners)} listener that ${shownName} adds: ${events}`,
+            ]),
+        ...(unfired.unnamedListeners.length === 0
+          ? []
+          : [
+              `tla-ts may never call the listener that ${shownName} adds for the event ${EITHER_FORMAT.format(unfired.unnamedListeners)}: ${events}`,
+            ]),
+      ];
     }),
   );
   const calledTags = called.map(getTag);
