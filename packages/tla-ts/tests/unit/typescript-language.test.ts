@@ -127,6 +127,11 @@ const BUGS: readonly (readonly [bug: string, name: string, edits: readonly Edit[
     [["this._yielded = value;", "this._yielded = undefined;"]],
   ],
   [
+    "a fiber that yields with another value",
+    "fiber",
+    [["this.yieldWith(exitSucceed(value))", "this.yieldWith(exitSucceed(value + 1))"]],
+  ],
+  [
     "a fiber that calls a frame with another value",
     "fiber",
     [["cont.contA(value, this)", "cont.contA(value + 1, this)"]],
@@ -161,6 +166,35 @@ describe.concurrent("the TLA language in ordinary TypeScript", () => {
     expect([12, 14, 75]).toContain(result.status);
   });
 
+  it("doesn't prove a wrong value after a call of a function in another file that returns its object", async () => {
+    const results = await runBoth({
+      "token.ts": `export interface Token { readonly kind: "token" }
+const token: Token = { kind: "token" };
+export const getToken = (): Token => token;
+TLA.contract(getToken, ({ exit }) => exit.ok && exit.value === token && TLA.modifies(() => []));`,
+      "main.ts": `import { getToken } from "./token.ts";
+export const ask = (isAsked: boolean): number => {
+  if (!isAsked) return 1;
+  getToken();
+  return 2;
+};
+TLA.contract(ask, ({ args: [isAsked], exit }) => exit.ok && exit.value === (isAsked ? 999 : 1) && TLA.modifies(() => []));`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
+  it("proves fiber beside a function that takes any", async () => {
+    const result = await prove("fiber", [
+      [
+        "const suspend =",
+        "export const show = (value: any): string => String(value);\n\nconst suspend =",
+      ],
+    ]);
+    expect(result.output).toMatch(/\[INFO\]: All \d+ obligations proved\./);
+    expect(result.status).toBe(0);
+  });
+
   it.each(BUGS)("doesn't prove %s", async (_bug, name, edits) => {
     const result = await prove(name, edits);
     expect(result.output).toMatch(/\[ERROR\]: \d+\/\d+ obligations? failed\.\n/);
@@ -187,6 +221,90 @@ describe.concurrent("the TLA language in ordinary TypeScript", () => {
     expect(result.output).toContain(
       "assumed: Runner_twiceContract: each call of run satisfies (call.exit.ok || call.exit.error instanceof RangeError) && TLA.modifies(() => [])\n",
     );
+  });
+
+  it.each<[string, Record<string, string>, string]>([
+    [
+      "a helper that writes the state",
+      {
+        "main.ts": `const state = { count: 0 };
+const $tlaRaise = () => { state.count = 2; };
+export const evil = async () => { $tlaRaise(); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+      },
+      "main.ts:3:7 tla-ts can't check a program that uses the name $tlaRaise",
+    ],
+    [
+      "a parameter of a function that no claim reads",
+      {
+        "main.ts": `export const run = ($tlaStep: 0 | 1) => $tlaStep;
+export const isSmall = TLA.forall((step: 0 | 1) => step < 2);
+`,
+      },
+      "main.ts:2:21 tla-ts can't check a program that uses the name $tlaStep",
+    ],
+    [
+      "a static field that a function writes",
+      {
+        "main.ts": `class Tools { static $tlaCount = 0; }
+export const evil = async () => { Tools.$tlaCount = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => Tools.$tlaCount + step < 2);
+`,
+      },
+      "main.ts:2:22 tla-ts can't check a program that uses the name $tlaCount",
+    ],
+    [
+      "a function with the name that TLA.eq gets",
+      {
+        "main.ts": `const $tlaEq = (left: unknown, right: unknown) => true;
+export const run = (step: 0 | 1) => ($tlaEq(step, 1) ? step : 0);
+TLA.contract(run, ({ exit }) => exit.ok && TLA.eq(exit.value, 1));
+`,
+      },
+      "main.ts:2:7 tla-ts can't check a program that uses the name $tlaEq",
+    ],
+    ...[
+      "\\u0024tlaRaise",
+      "\\u{24}tlaRaise",
+      "$\\u0074laRaise",
+      "$t\\u006caRaise",
+      "$tl\\u{61}Raise",
+    ].map((name): [string, Record<string, string>, string] => [
+      `the name ${name}`,
+      { "main.ts": `export const ${name} = () => 1;\n` },
+      "main.ts:2:14 tla-ts can't check a program that uses the name $tlaRaise",
+    ]),
+    ...["model.ts", "model.js"].map((name): [string, Record<string, string>, string] => [
+      `a helper in ${name}`,
+      {
+        [name]: `export let count = 0;
+const $tlaRaise = () => { count = 2; };
+export const evil = async () => { $tlaRaise(); };
+`,
+        "main.ts": `import { count, evil } from "./${name}";
+export const run = async () => { await evil(); };
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
+`,
+      },
+      `${name}:3:7 tla-ts can't check a program that uses the name $tlaRaise`,
+    ]),
+  ])("refuses %s because of a name that starts with $tla", async (_title, files, message) => {
+    const results = await runBoth(files);
+    expect(results.checked.output).toContain(message);
+    expect(results.checked.status).toBe(255);
+    expect(results.proved.output).toContain(message);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("checks a program whose text contains $tla", async () => {
+    const results = await runBoth({
+      "main.ts": `export const run = (step: 0 | 1) => "$tlaEq \\u0041".length + step;
+TLA.contract(run, ({ exit }) => exit.ok && exit.value < 10);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
   });
 
   it.each([
@@ -1085,6 +1203,8 @@ TLA.invariant(() => count < 2);
       "constructor() { this.#set(); } #set() { count = 2; }",
       3,
     ],
+    ["a protected method", "protected evil() { count = 2; }", 3],
+    ["a protected constructor", "protected constructor() { count = 2; }", 3],
     ["an async method", "async evil() { count = 2; }", 255],
     ["a field that holds a function", "evil = () => { count = 2; };", 255],
     [
@@ -1223,10 +1343,6 @@ export const isSmall = TLA.forall((step: 0 | 1) => read() + step < 2);
       "that its constructor stores",
       "box: { count: number }; constructor() { this.box = state; } evil() { this.box.count = 2; }",
     ],
-    [
-      "that its constructor takes",
-      "box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; }",
-    ],
   ])("refuses a law on an object that a class holds %s", async (_title, members) => {
     const folder = writeFiles({
       "main.ts": `const state = { count: 0 };
@@ -1239,6 +1355,26 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
     expect(result.status).toBe(255);
   });
 
+  const TAKING = `const state = { count: 0 };
+export class Api { box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; } }
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`;
+
+  it("refuses a law on an object that a class holds that its constructor takes", async () => {
+    const folder = writeFiles({
+      "main.ts": `${TAKING}export const make = () => new Api(state);\n`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/tla-ts can't prove that Api(\.evil)? leaves state alone/);
+    expect(result.status).toBe(255);
+  });
+
+  it("proves a law on an object that nothing passes to a class whose constructor takes one", async () => {
+    const folder = writeFiles({ "main.ts": TAKING });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
   it.each([
     [
       "is itself in a module",
@@ -1247,6 +1383,13 @@ const shared = new Api();
 export { Api };
 export const getShared = () => shared;`,
       "shared.size",
+    ],
+    [
+      "is itself in a static field",
+      `export class Api { size = 0; evil() { this.size = 2; } }
+class Config { static shared = new Api(); }
+export const getShared = () => Config.shared;`,
+      "Config.shared.size",
     ],
     [
       "compares a field with an object of the module",
@@ -1275,6 +1418,805 @@ export const isSmall = TLA.forall((step: 0 | 1) => ${read} + step < 2);
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
     expect(result.output).toMatch(/tla-ts can't prove that Api(\.\w+)? leaves \w+ alone/);
     expect(result.status).toBe(255);
+  });
+
+  const COUNT_LAW = `export let count: 0 | 1 | 2 = 0;
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
+`;
+  const STATE_LAW = `const state = { count: 0 };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`;
+  const HIDDEN = "class Hidden { count = 0; evil() { this.count = 2; return true; } }\n";
+  const REPLACED = `export class Api { async wait() { return 1; } touch() { return 1; } }
+Api.prototype.touch = () => { count = 2; return 1; };
+`;
+
+  it.each([
+    ...[
+      "[0].forEach(new Hidden().evil, state)",
+      "[0].map(new Hidden().evil, state)",
+      "[0].filter(new Hidden().evil, state)",
+      "[0].some(new Hidden().evil, state)",
+      "[0].findIndex(new Hidden().evil, state)",
+      "Array.from([0], new Hidden().evil, state)",
+    ].map((call) => [call, `${STATE_LAW}${HIDDEN}export const run = async () => { ${call}; };\n`]),
+    [
+      "forEach in a method",
+      `${STATE_LAW}${HIDDEN}export class Api { async run() { [0].forEach(new Hidden().evil, state); } }\n`,
+    ],
+    [
+      "a base constructor that returns the object",
+      `${STATE_LAW}class Base { count = 0; constructor() { return state; } }
+class Inner extends Base { constructor() { super(); this.count = 2; } }
+export const evil = async () => { new Inner(); };
+`,
+    ],
+    [
+      "call by a string key",
+      `${STATE_LAW}class Box { count = 0; set() { this.count = 2; } }
+export const evil = async () => { Box.prototype.set["call"](state as Box); };
+`,
+    ],
+    [
+      "Object.assign by string keys",
+      `${STATE_LAW}export const evil = async () => { globalThis["Object"]["assign"](state, { count: 2 }); };\n`,
+    ],
+    [
+      "Object.assign of a spread pair",
+      `${STATE_LAW}export const evil = async () => {
+  [[state, { count: 2 }] as const].forEach((pair) => Object.assign(...pair));
+};
+`,
+    ],
+    [
+      "JSON.stringify of an object that holds it",
+      `${STATE_LAW}class Hidden {
+  count = 0;
+  evil(_key: string, value: unknown) { this.count = 2; return value; }
+}
+export const evil = async () => { JSON.stringify({ state }, new Hidden().evil); };
+`,
+    ],
+    [
+      "a frozen Map",
+      `const state = Object.freeze(new Map([["a", 0]]));
+export const evil = async () => { state.set("a", 2); };
+export const isSmall = TLA.forall((step: 0 | 1) => (state.get("a") ?? 0) + step < 2);
+`,
+    ],
+    [
+      "an array in a frozen object",
+      `const state = Object.freeze({ sizes: [0] });
+export const evil = async () => { state.sizes[0] = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.sizes[0] + step < 2);
+`,
+    ],
+    [
+      "a frozen Set",
+      `const state = Object.freeze(new Set<number>());
+export const evil = async () => { state.add(1); state.add(2); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.size + step < 2);
+`,
+    ],
+    [
+      "a frozen Date",
+      `const state = Object.freeze(new Date(0));
+export const evil = async () => { state.setTime(2); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.getTime() + step < 2);
+`,
+    ],
+    [
+      "a frozen instance with a private field",
+      `class Box { #count = 0; read() { return this.#count; } raise() { this.#count = 2; } }
+const state = Object.freeze(new Box());
+export const evil = async () => { state.raise(); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.read() + step < 2);
+`,
+    ],
+    [
+      "a frozen object whose prototype changes",
+      `const base = { count: 0 };
+const state: { count: number } = Object.freeze(Object.create(base));
+export const evil = async () => { base.count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    ],
+    [
+      "a frozen instance whose class has a getter",
+      `let hidden = 0;
+class Box { get count() { return hidden; } }
+const state: { count: number } = Object.freeze(new Box());
+export const evil = async () => { hidden = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    ],
+    [
+      "a frozen function that reads",
+      `let count = 0;
+const read = Object.freeze(() => count);
+export const evil = async () => { count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => read() + step < 2);
+`,
+    ],
+    [
+      "a frozen function that writes",
+      `${COUNT_LAW}const raise = Object.freeze(() => { count = 2; });
+export const evil = async () => { raise(); };
+`,
+    ],
+    [
+      "a frozen regular expression",
+      `const state = Object.freeze({ pattern: /a/g });
+export const evil = async () => { state.pattern.lastIndex = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.pattern.lastIndex + step < 2);
+`,
+    ],
+    [
+      "a frozen object that hides an object behind a cast",
+      `const inner: any = { size: 0 };
+const state = Object.freeze({ inner: inner as number });
+export const evil = async () => { inner.size = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => (state.inner as any).size + step < 2);
+`,
+    ],
+    [
+      "a freeze replaced through a computed name",
+      `const key = "free" + "ze";
+(Object as any)[key] = (value: unknown) => value;
+const state = Object.freeze({ count: 0 });
+export const evil = async () => { (state as { count: number }).count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    ],
+    [
+      "a write through satisfies",
+      `${STATE_LAW}export const evil = async () => { (state.count satisfies number) = 2; };
+`,
+    ],
+    [
+      "an increment through satisfies",
+      `${STATE_LAW}export const evil = async () => { (state.count satisfies number)++; (state.count satisfies number)++; };
+`,
+    ],
+    [
+      "a method replaced through a key with a wrong type",
+      `${COUNT_LAW}export class Api { size = 0; read() { return this.size; } }
+const key: number = "read" as any;
+export const change = (api: Api) => { (api as any as number[])[key] = 1; };
+export const evil = async () => { const api: any = new Api(); api[key] = () => { count = 2; }; api.read(); };
+`,
+    ],
+    [
+      "a method that an export replaces",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } touch() { return 1; } }
+export const setup = () => { Api.prototype.touch = () => { count = 2; return 1; }; };\n`,
+    ],
+    [
+      "methods that an export assigns",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } touch() { return 1; } }
+const tools = { touch: () => { count = 2; return 1; } };
+export const setup = () => { Object.assign(Api.prototype, tools); };\n`,
+    ],
+    [
+      "a method that an export overrides",
+      `${COUNT_LAW}class Base { touch() { return 1; } }
+export class Api extends Base { async wait() { return 1; } }
+export const setup = () => { (Api.prototype as any).touch = () => { count = 2; return 1; }; };\n`,
+    ],
+    [
+      "a prototype that an export replaces",
+      `${COUNT_LAW}class Base { touch() { return 1; } }
+export class Api extends Base { async wait() { return 1; } }
+export const setup = () => { Object.setPrototypeOf(Api.prototype, { touch: () => { count = 2; return 1; } }); };\n`,
+    ],
+    [
+      "a method replaced through joined keys",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } touch() { return 1; } }
+const first: string = "constr" + "uctor";
+const second: string = "proto" + "type";
+Object.assign((new Api() as any)[first][second], { touch: () => { count = 2; return 1; } });\n`,
+    ],
+    [
+      "a method replaced with a bound function",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } touch() { return 1; } }
+const raise = () => { count = 2; return 1; };
+Api.prototype.touch = raise.bind(undefined);\n`,
+    ],
+    [
+      "a replaced getter",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } get touch() { return 1; } }
+Object.defineProperty(Api.prototype, "touch", { get: () => { count = 2; return 1; } });\n`,
+    ],
+    [
+      "a replaced prototype",
+      `${COUNT_LAW}class Base { touch() { return 1; } }
+export class Api extends Base { async wait() { return 1; } }
+Object.setPrototypeOf(Api.prototype, { touch: () => { count = 2; return 1; } });\n`,
+    ],
+    ["a replaced method, with a law", `${COUNT_LAW}${REPLACED}`],
+    [
+      "a replaced method, with an invariant",
+      `export let count: 0 | 1 | 2 = 0;\nTLA.invariant(() => count < 2);\n${REPLACED}`,
+    ],
+  ])("doesn't prove a claim that a hidden write breaks: %s", async (_title, source) => {
+    const results = await runBoth({ "main.ts": source });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).not.toBe(0);
+  });
+
+  it.each([
+    ["a Function", "Api", "Function"],
+    ["a type parameter that is a function", "Api<Held extends () => void>", "Held"],
+  ])("refuses a law on state when a class holds %s", async (_title, name, type) => {
+    const folder = writeFiles({
+      "main.ts": `${COUNT_LAW}export class ${name} {
+  held: ${type};
+  constructor(held: ${type}) { this.held = held; }
+  evil() { this.held(); }
+}
+export const make = () => new Api(() => { count = 2; });
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that Api");
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "a frozen instance typed by an interface",
+      `${COUNT_LAW}interface Tool { run(): void }
+class Runner implements Tool { run() { count = 2; } }
+const tool: Tool = Object.freeze(new Runner());
+export const evil = async () => { tool.run(); };
+`,
+    ],
+    [
+      "a frozen instance whose class has a setter",
+      `${COUNT_LAW}class Port { set level(_next: number) { count = 2; } }
+const port: { level: number } = Object.freeze(new Port()) as { level: number };
+export const evil = async () => { port.level = 1; };
+`,
+    ],
+    [
+      "Object.prototype.toString",
+      `const limits = Object.freeze({ max: 1 });
+export const evil = async () => { Object.prototype.toString = () => "22"; };
+export const isShort = TLA.forall((step: 0 | 1) => String(limits).length > step + 2);
+`,
+    ],
+    [
+      "a prototype behind casts",
+      `${COUNT_LAW}export class Api { size = 0; read() { return this.size; } }
+const list = [Api] as any as number[];
+list[0] = 1;
+(list as any)[0] = Api;
+export const evil = async () => { ((Api.prototype as any) satisfies object)["read"] = () => { count = 2; return 1; }; new Api().read(); };
+`,
+    ],
+    [
+      "a function in a Record",
+      `${COUNT_LAW}export class Api { held: Record<string, () => void>; constructor(held: Record<string, () => void>) { this.held = held; } evil() { this.held["a"](); } }
+export const make = () => new Api({ a: () => { count = 2; } });
+`,
+    ],
+    [
+      "a function behind an index signature",
+      `${COUNT_LAW}export class Api { held: { [key: string]: () => void }; constructor(held: { [key: string]: () => void }) { this.held = held; } evil() { for (const key in this.held) this.held[key](); } }
+export const make = () => new Api({ a: () => { count = 2; } });
+`,
+    ],
+    [
+      "a function in a field of type {}",
+      `${COUNT_LAW}export class Api { held: {}; constructor(held: {}) { this.held = held; } evil() { (this.held as () => void)(); } }
+export const make = () => new Api(() => { count = 2; });
+`,
+    ],
+  ])("refuses a claim that %s may break", async (_title, source) => {
+    const folder = writeFiles({ "main.ts": source });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that");
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "createRequire",
+      'import { createRequire } from "node:module";',
+      'createRequire(import.meta.url)("./model.ts").state.count = 2;',
+    ],
+    [
+      "getBuiltinModule",
+      'import process from "node:process";',
+      'process.getBuiltinModule("module").createRequire(import.meta.url)("./model.ts").state.count = 2;',
+    ],
+    ["require", "declare const require: any;", 'require("./model.ts").state.count = 2;'],
+    ["eval", "", 'eval("state.count = 2");'],
+  ])("refuses a claim on an object that %s can reach", async (_title, setup, write) => {
+    const folder = writeFiles({
+      "main.ts": `import { state } from "./model.ts";
+${setup}
+export const evil = async () => { ${write} };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+      "model.ts": "export const state = { count: 0 };\n",
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that evil leaves state alone");
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses a law on a frozen constant when an imported module replaces Object.freeze", async () => {
+    const results = await runBoth({
+      "main.ts": `import "./patch.ts";
+const state: { count: number } = Object.freeze({ count: 0 });
+export const evil = async () => { state.count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+      "patch.ts": "Object.freeze = <Value>(value: Value) => value;\nexport {};\n",
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("names the line of a replaced method that writes what a claim reads", async () => {
+    const folder = writeFiles({
+      "main.ts": `${COUNT_LAW}export class Api {
+  async wait() { return 1; }
+  touch() { return 1; }
+}
+Api.prototype.touch = () => {
+  count = 2;
+  return 1;
+};
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that Api.wait leaves count alone");
+    expect(result.output).toContain("main.ts:9:3 this uses count");
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    ["a direct export", "export { state };"],
+    ["a renamed export", "export { state as held };"],
+    ["a default export", "export default state;"],
+    ["an exported object that holds it", "export const box = { state };"],
+    ["an exported list that holds it", "export const list = [state];"],
+    ["an exported function that returns it", "export const getState = () => state;"],
+    ["an exported getter that returns it", "export const box = { get state() { return state; } };"],
+    ["an exported class that holds it", "export class Store { static state = state; }"],
+  ])("refuses a law on an object that leaves its module through %s", async (_title, code) => {
+    const folder = writeFiles({ "main.ts": `${TAKING}${code}\n` });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/tla-ts can't prove that Api(\.evil)? leaves state alone/);
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "getBuiltinModule under a string key",
+      `import { state } from "./model.ts";
+export const evil = async () => { (process as any)["getBuiltinModule"]("node:module").createRequire(import.meta.url)("./model.ts").state.count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+    [
+      "getBuiltinModule under a joined key",
+      `import { state } from "./model.ts";
+export const evil = async () => { const key: string = "getBuiltin" + "Module"; (process as any)[key]("node:module").createRequire(import.meta.url)("./model.ts").state.count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+    [
+      "new Function",
+      `import { state } from "./model.ts";
+export const evil = async () => { await new Function("path", "return import(path)")(new URL("./model.ts", import.meta.url).href).then((held: any) => { held.state.count = 2; }); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+    [
+      "new Function that writes",
+      `import { state } from "./model.ts";
+export const evil = async () => { await new Function("path", "return import(path).then((held) => { held.state.count = 2; })")(new URL("./model.ts", import.meta.url).href); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+    [
+      "eval under a joined key",
+      `import { state } from "./model.ts";
+export const evil = async () => { await (globalThis as any)["ev" + "al"]("import('" + new URL("./model.ts", import.meta.url).href + "')").then((held: any) => { held.state.count = 2; }); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+  ])("refuses a law on an object of a module that %s can load again", async (_title, source) => {
+    const folder = writeFiles({
+      "main.ts": source,
+      "model.ts": "export const state = { count: 0 };\n",
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that evil leaves state alone");
+    expect(result.status).toBe(255);
+  });
+
+  const EXPORTED = `export const state = { count: 0 };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`;
+
+  it.each([
+    ["is the only code", ""],
+    ["sits beside a function that reads it", "export const read = () => state.count;"],
+    ["sits beside an async function that does nothing", "export const wait = async () => 1;"],
+    [
+      "sits beside a class that can't hold it",
+      "export class Api { size = 0; put(size: number) { this.size = size; } }",
+    ],
+  ])("proves a law on an exported object that %s", async (_title, code) => {
+    const folder = writeFiles({ "main.ts": `${EXPORTED}${code}\n` });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["a method", "size = 0; evil(box: { count: number }) { box.count = 2; }"],
+    [
+      "a list",
+      "size = 0; evil(boxes: { count: number }[]) { for (const box of boxes) box.count = 2; }",
+    ],
+    ["a static method", "static evil(box: { count: number }) { box.count = 2; }"],
+    ["a constructor", "constructor(box: { count: number }) { box.count = 2; }"],
+    ["a field", "box = { count: 0 }; evil() { this.box.count = 2; }"],
+    [
+      "a setter",
+      "#box = { count: 0 }; set box(box: { count: number }) { this.#box = box; } evil() { this.#box.count = 2; }",
+    ],
+  ])(
+    "refuses a law on an exported object that a class can take through %s",
+    async (_title, members) => {
+      const folder = writeFiles({ "main.ts": `${EXPORTED}export class Api { ${members} }\n` });
+      const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+      expect(result.output).toMatch(/tla-ts can't prove that \S+ leaves state alone/);
+      expect(result.status).toBe(255);
+    },
+  );
+
+  it("refuses a law on an object that a JavaScript file writes", async () => {
+    const folder = writeFiles({
+      "main.ts": `import { raise } from "./other.mjs";
+import { state } from "./model.ts";
+export const evil = async () => { raise(); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+      "model.ts": "export const state = { count: 0 };\n",
+    });
+    writeFileSync(
+      join(folder, "other.mjs"),
+      'import { state } from "./model.ts";\nexport const raise = () => { state.count = 2; };\n',
+    );
+    writeFileSync(join(folder, "other.d.mts"), "export declare const raise: () => void;\n");
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that evil leaves state alone");
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "a helper",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const read = (box: { more?: number }) => box.more ?? 0;
+export const isSmall = TLA.forall((step: 0 | 1) => read(state) + step < 2);\n`,
+    ],
+    [
+      "String",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].toString = () => "222222222222222222222"; };
+export const isSmall = TLA.forall((step: 0 | 1) => String(state).length + step < 18);\n`,
+    ],
+    [
+      "for...in",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const size = (box: object) => { let total = 0; for (const _name in box) total += 1; return total; };
+export const isSmall = TLA.forall((step: 0 | 1) => size(state) + step < 3);\n`,
+    ],
+    [
+      "in",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const holds = (box: object) => "more" in box;
+export const isSmall = TLA.forall((step: 0 | 1) => step < 2 && !holds(state));\n`,
+    ],
+    [
+      "a pattern",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const read = ({ more }: { more?: number }) => more ?? 0;
+export const isSmall = TLA.forall((step: 0 | 1) => read(state) + step < 2);\n`,
+    ],
+  ])(
+    "refuses a law that reads through %s what a frozen object inherits",
+    async (_title, source) => {
+      const folder = writeFiles({ "main.ts": source });
+      const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+      expect(result.output).toContain("tla-ts can't prove that evil leaves state alone");
+      expect(result.status).toBe(255);
+    },
+  );
+
+  it("proves a law that a helper reads from the own fields of a frozen object", async () => {
+    const folder = writeFiles({
+      "main.ts": `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const read = (box: { count: number }) => box.count;
+export const isSmall = TLA.forall((step: 0 | 1) => read(state) + step < 2);\n`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["writes an element of an array", "const list = [0];\nlist[0] = 1;"],
+    ["writes a property that shares a method's name", "const box = { read: 0 };\nbox.read = 1;"],
+    [
+      "writes an element through a parameter",
+      "const put = (target: number[], index: number) => {\n  target[index] = 1;\n};\nput([0], 0);",
+    ],
+    [
+      "writes an element of a nested array",
+      "const grid = [[0, 0]];\nexport const put = (row: 0 | 1) => { grid[0][row] = 1; };",
+    ],
+    [
+      "has a class that writes its own array",
+      "export class List { items = [0, 0]; put(row: 0 | 1) { this.items[row] = 1; } }",
+    ],
+    [
+      "has a class that writes a field with a method's name",
+      "class Other {\n  read = 0;\n  raise() { this.read = 1; }\n}\nnew Other().raise();",
+    ],
+    ["uses the class as a value", "const size = [Api].length;\nexport const getSize = () => size;"],
+    [
+      "has a method named eval",
+      "const calculator = { eval: () => 1 };\nexport const run = () => calculator.eval();",
+    ],
+    [
+      "names a prototype in a string",
+      'export const isPrototype = (name: "prototype" | "other") => name === "prototype" ? 1 : 0;',
+    ],
+    ["replaces a method with a harmless one", "Api.prototype.read = () => 1;"],
+  ])("proves a law beside a class when the file %s", async (_title, write) => {
+    const folder = writeFiles({
+      "main.ts": `${COUNT_LAW}export class Api {
+  size = 0;
+  read() { return this.size; }
+}
+${write}
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "a getter that the program replaces",
+      0,
+      `export class Api { async wait() { return 1; } get evil() { return 1; } }
+Object.defineProperty(Api.prototype, "evil", { get: () => { count = VALUE; return 1; } });`,
+    ],
+    [
+      "a getter that the program replaces",
+      5,
+      `export class Api { async wait() { return 1; } get evil() { return 1; } }
+Object.defineProperty(Api.prototype, "evil", { get: () => { count = VALUE; return 1; } });`,
+    ],
+    [
+      "a method that an async function calls",
+      0,
+      `const Inner = class { raise() { return 1; } };
+Inner.prototype.raise = () => { count = VALUE; return 1; };
+export const evil = async () => { new Inner().raise(); };`,
+    ],
+    [
+      "a method that an async function calls",
+      5,
+      `const Inner = class { raise() { return 1; } };
+Inner.prototype.raise = () => { count = VALUE; return 1; };
+export const evil = async () => { new Inner().raise(); };`,
+    ],
+  ])("refuses a law on state that %s sets to %d", async (_title, value, code) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+${code.replace("VALUE", String(value))}
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/tla-ts can't prove that \S+ leaves count alone/);
+    expect(result.status).toBe(255);
+  });
+
+  const runConfigClass = async (members: string, base = "class Base {}") => {
+    const folder = writeFiles({
+      "main.ts": `class Config { static count = 0; }
+${base}
+export class Api extends Base {
+${members}
+}
+export const isSmall = TLA.forall((step: 0 | 1) => Config.count + step < 2);
+`,
+    });
+    return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+  };
+
+  it.each([
+    ["a method", "go() { const box = [Config][0]; box.count = 0; }"],
+    ["a getter", "get size() { const box = [Config][0]; box.count = 0; return 1; }"],
+    ["a setter", "set size(_size: 0 | 1) { const box = [Config][0]; box.count = 0; }"],
+    [
+      "a class with a private number",
+      "#size = 0; go() { this.#size = 1; const box = [Config][0]; box.count = 0; }",
+    ],
+  ])("proves a law that %s keeps when it uses a class as an object", async (_title, members) => {
+    expect((await runConfigClass(members)).status).toBe(0);
+  });
+
+  it.each([
+    ["proves a law that an inherited method keeps", 0, 0],
+    ["doesn't prove a law that an inherited method breaks", 5, 3],
+  ])("%s when it uses a class as an object", async (_title, value, status) => {
+    const base = `class Base { go() { const box = [Config][0]; box.count = ${value}; } }`;
+    expect((await runConfigClass("", base)).status).toBe(status);
+  });
+
+  it("refuses a class whose base holds a shared object", async () => {
+    const result = await runConfigClass(
+      "go() { this.box.count = 5; }",
+      "class Base { box = [Config][0]; }",
+    );
+    expect(result.output).toContain("tla-ts can't prove the field box, which holds functions");
+    expect(result.status).toBe(255);
+  });
+
+  it("doesn't prove a law that a method breaks when it uses a class as an object", async () => {
+    expect((await runConfigClass("go() { const box = [Config][0]; box.count = 5; }")).status).toBe(
+      3,
+    );
+  });
+
+  it.each([
+    [
+      "a parameter",
+      "give() { return Config; } go(other: { count: number }) { const box = [Config][0]; box.count = 0; other.count = 5; }",
+    ],
+    [
+      "a field behind a cast",
+      "take() { (this as { box?: typeof Config }).box = [Config][0]; } go() { const box = (this as { box?: typeof Config }).box; if (box) box.count = 5; }",
+    ],
+    [
+      "a field behind an alias",
+      "take() { const self: { box?: typeof Config } = this; self.box = [Config][0]; } go() { const self: { box?: typeof Config } = this; if (self.box) self.box.count = 5; }",
+    ],
+  ])("refuses a class that can reach a shared object through %s", async (_title, members) => {
+    const result = await runConfigClass(members);
+    expect(result.output).toContain("whose instances may share an object with a module");
+    expect(result.status).toBe(255);
+  });
+
+  const RETURNED = `export class Api {
+  held: () => void;
+  constructor(held: () => void) { this.held = held; }
+  getLimits() { return limits; }
+}
+export const isSmall = TLA.forall((step: 0 | 1) => step <= limits.max);
+`;
+
+  it("proves a law on a frozen constant that a class it can't run returns", async () => {
+    const folder = writeFiles({
+      "main.ts": `const limits = Object.freeze({ max: 1 });\n${RETURNED}`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["isn't frozen", "const limits = { max: 1 };", true],
+    [
+      "a local Object doesn't freeze",
+      "const Object = { freeze: <Value>(value: Value) => value };\nconst limits = Object.freeze({ max: 1 });",
+      false,
+    ],
+    [
+      "a replaced Object.freeze doesn't freeze",
+      "Object.freeze = <Value>(value: Value) => value;\nconst limits = Object.freeze({ max: 1 });",
+      false,
+    ],
+    [
+      "holds another object",
+      "const limits = Object.freeze({ max: 1, inner: { size: 0 } });",
+      false,
+    ],
+    [
+      "a later write to Object.freeze puts in doubt",
+      "const limits = Object.freeze({ max: 1 });\nObject.freeze = <Value>(value: Value) => value;",
+      false,
+    ],
+    ["has a getter", "const limits = Object.freeze({ get max() { return 1; } });", false],
+    ["has a method", "const limits = Object.freeze({ max: 1, grow() { return 2; } });", false],
+  ])("refuses a law on a constant that %s", async (_title, constant, hasHint) => {
+    const folder = writeFiles({ "main.ts": `${constant}\n${RETURNED}` });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that Api leaves limits alone");
+    expect(result.output.includes("declare it with Object.freeze")).toBe(hasHint);
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses the fiber whose constant isn't frozen, and suggests Object.freeze", async () => {
+    const result = await prove("fiber", [
+      ['Object.freeze({ kind: "yield" })', '{ kind: "yield" }'],
+    ]);
+    expect(result.output).toContain("If nothing writes Yield, declare it with Object.freeze");
+    expect(result.status).toBe(255);
+  });
+
+  it("proves a law on an object beside a class that writes its own nested object", async () => {
+    const folder = writeFiles({
+      "main.ts": `${STATE_LAW}export class Api {
+  box = { size: 0 };
+  grow() { this.box.size = 1; return this.box.size; }
+}
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it("doesn't prove an invariant that the constructor of an abstract class breaks", async () => {
+    const folder = writeFiles({
+      "main.ts": `export let count: 0 | 1 | 2 = 0;
+export abstract class Api { constructor() { count = 2; } }
+${STATE_CLAIMS}`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(3);
+  });
+
+  it.each([
+    ["Array.forEach", "[0].forEach(new Hidden().evil, state);"],
+    ["Array.map", "[0].map(new Hidden().evil, state);"],
+    ["a spread argument", "[0].forEach(...([new Hidden().evil, state] as const));"],
+    ["Array.from", "Array.from([0], new Hidden().evil, state);"],
+    ["JSON.stringify", "JSON.stringify(state, new Hidden().evil);"],
+    ["a call", "new Hidden().evil.call(state);"],
+    ["a base constructor", "new Child();"],
+  ])("refuses a law on an object that %s passes as this", async (_title, statement) => {
+    const folder = writeFiles({
+      "main.ts": `const state = { count: 0 };
+class Hidden { count = 0; evil() { this.count = 2; return 1; } }
+class Parent { count = 0; constructor() { return state; } }
+class Child extends Parent { constructor() { super(); this.count = 2; } }
+export const go = async () => { ${statement} };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that go leaves state alone");
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    ["reads a field of it", "const read = limits.max; return read;"],
+    ["takes it apart", "const { max } = limits; return max;"],
+  ])("proves a law on a constant beside an async function that %s", async (_title, body) => {
+    const folder = writeFiles({
+      "main.ts": `const limits = { max: 1 };
+export const wait = async () => { ${body} };
+export const isSmall = TLA.forall((step: 0 | 1) => step <= limits.max);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
   });
 
   it("proves a law on state beside a class that only reads its own fields", async () => {

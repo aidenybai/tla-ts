@@ -337,6 +337,7 @@ export const createHeap = (
       : decideKnown(test);
 
   const written = new Set<JsObject>();
+  const inherited = new Set<JsObject>();
 
   let depth = 0;
 
@@ -597,13 +598,18 @@ export const createHeap = (
     return concrete instanceof JsObject || Boolean(concrete);
   };
 
-  const getPrototypeOf = (object: JsObject): JsObject | null => {
+  const readPrototype = (object: JsObject): JsObject | null => {
     const trap = getTrap(object, "getPrototypeOf");
     if (trap !== undefined) {
       const prototype = runTrap(object, trap, []);
       return prototype instanceof JsObject ? prototype : null;
     }
-    return object.proxy === undefined ? object.prototype : getPrototypeOf(object.proxy.target);
+    return object.proxy === undefined ? object.prototype : readPrototype(object.proxy.target);
+  };
+
+  const getPrototypeOf = (object: JsObject) => {
+    if (boundary > 0 && !object.isExtensible) inherited.add(object);
+    return readPrototype(object);
   };
 
   const readDescriptor = (descriptor: JsObject, known: Property | undefined): Property => {
@@ -1165,6 +1171,24 @@ export const createHeap = (
     value === null ||
     (isOpaque(value) && (test(equals(value, undefined)) || test(equals(value, null))));
 
+  const isMaybeSame = (given: JsObject, held: JsObject) => {
+    const stored = held.origin ?? held;
+    return (
+      (stored.isCopy || isSharable(stored)) &&
+      (given.term !== undefined ||
+        (given.opened !== undefined &&
+          stored.opened === undefined &&
+          given.isToldApart?.(stored) !== true))
+    );
+  };
+
+  const isMaybeFunction = (given: JsValue, held: JsValue) =>
+    given instanceof JsObject &&
+    held instanceof JsObject &&
+    given.opened !== undefined &&
+    given.call === undefined &&
+    held.call !== undefined;
+
   const equals = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return left === right;
     if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
@@ -1173,6 +1197,9 @@ export const createHeap = (
     if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
       const names = [getLabel(left), getLabel(right)].sort();
       return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
+    }
+    if (isMaybeFunction(left, right) || isMaybeFunction(right, left)) {
+      throw refuse("a comparison by identity of a function with a value of an object type");
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
     if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
@@ -1192,8 +1219,7 @@ export const createHeap = (
       left !== right &&
       left instanceof JsObject &&
       right instanceof JsObject &&
-      ((left.term !== undefined && (right.isCopy || isSharable(right))) ||
-        (right.term !== undefined && (left.isCopy || isSharable(left))))
+      (isMaybeSame(left, right) || isMaybeSame(right, left))
     ) {
       for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
       throw refuse("a comparison by identity of an object that the state holds");
@@ -1298,6 +1324,7 @@ export const createHeap = (
     runAt,
     getStateAt,
     getDifference,
+    listWritten,
     getLabel,
     getCount: () => count,
     getFreezeCount: () => freezeCount,
@@ -1357,6 +1384,7 @@ export const createHeap = (
     addPrivate,
     getPrototype,
     getPrototypeOf,
+    readPrototype,
     refuse,
     touch,
     setProperty,
@@ -1375,6 +1403,7 @@ export const createHeap = (
     remove,
     frozen,
     written,
+    inherited,
     isLocked,
     isFrozen,
     freeze,
