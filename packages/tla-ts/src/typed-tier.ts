@@ -216,7 +216,7 @@ interface RecType {
   kind: "Rec";
   shapes: string[][];
   fields: Map<string, Type>;
-  target: RecType | undefined;
+  target: RecType | FnType | undefined;
 }
 
 interface FnType {
@@ -506,6 +506,13 @@ const getShapeIndex = (record: RecType, names: string[]) =>
       (shape.length === names.length && shape.every((name, index) => name === names[index])),
   );
 
+const isRecordOnDomain = (record: RecType, domain: Value[]) =>
+  record.shapes.every(
+    (shape) =>
+      shape.length === domain.length &&
+      domain.every((key) => typeof key === "string" && shape.includes(key)),
+  );
+
 const isStructure = (type: Type) => ["Seq", "Tup", "Empty", "Fn", "Map", "Set"].includes(type.kind);
 
 const unify = (left: Type, right: Type): void => {
@@ -663,6 +670,17 @@ const unify = (left: Type, right: Type): void => {
     rightType.target = leftType;
     unify(leftType.keys.element, rightType.key);
     return unify(leftType.values.element, rightType.range);
+  }
+  if (leftType.kind === "Rec" && rightType.kind === "Fn") return unify(rightType, leftType);
+  // TLC compares, orders, fingerprints and prints a record as the function on its field names.
+  if (
+    leftType.kind === "Fn" &&
+    rightType.kind === "Rec" &&
+    isRecordOnDomain(rightType, leftType.domain)
+  ) {
+    rightType.target = leftType;
+    for (const field of rightType.fields.values()) unify(leftType.range, field);
+    return;
   }
   const kinds = [leftType.kind, rightType.kind];
   if (leftType.kind === "Map" && rightType.kind === "Seq") return unify(rightType, leftType);
@@ -4142,6 +4160,25 @@ const getSequenceLoop = (program: Program, name: string, elements: string, limit
   return `for (let ${items} = ${elements}, ${positions} = H.odometer(${items}, ${limits}), ${name}; ${positions} !== undefined && ((${name} = H.pick(${items}, ${positions})), true); ${positions} = H.advance(${positions}, ${items}.length))`;
 };
 
+const getRecordCode = (program: Program, type: Type, names: string[], items: string[]) => {
+  const record = resolveType(type);
+  if (record.kind === "Rec") {
+    const tag = record.shapes.length > 1 ? [getShapeIndex(record, names)] : [];
+    return `[${[...tag, ...items].join(", ")}]`;
+  }
+  if (record.kind !== "Fn") throw UNSUPPORTED;
+  const values = record.domain.map((key) => items[names.findIndex((name) => name === key)]);
+  const pack = getFnPack(record, program.plains);
+  if (pack === undefined) return `[${values.join(", ")}]`;
+  return values.reduce(
+    (packed, value, index) =>
+      pack.isBool
+        ? `H.packSetBool(${packed}, ${index}, ${value}, ${pack.len})`
+        : `H.packSet(${packed}, ${index}, ${value}, ${pack.len}, ${pack.bits}, ${pack.mask})`,
+    "0",
+  );
+};
+
 const getRecordHeader = (
   program: Program,
   element: Type,
@@ -4149,15 +4186,16 @@ const getRecordHeader = (
   loops: NamedSetLoop[],
   name: string,
 ) => {
-  const resolved = resolveType(element);
-  if (resolved.kind !== "Rec") throw UNSUPPORTED;
-  const shape = getShapeIndex(resolved, fieldNames);
-  const values = resolved.shapes[shape].map((field) => loops[fieldNames.indexOf(field)].name);
-  const record = resolved.shapes.length === 1 ? values : [shape, ...values];
+  const record = getRecordCode(
+    program,
+    element,
+    fieldNames,
+    loops.map((loop) => loop.name),
+  );
   const nested = fieldNames
     .toSorted((left, right) => compareValues(left, right))
     .map((field) => loops[fieldNames.indexOf(field)]);
-  return getNestedHeader(program, nested, name, `[${record.join(", ")}]`);
+  return getNestedHeader(program, nested, name, record);
 };
 
 const getNestedHeader = (
@@ -5464,7 +5502,7 @@ const compileMembership = (
     const record = getName(program, "r");
     const getShape = () => {
       const resolved = resolveType(element.type);
-      if (resolved.kind === "Rec") return resolved;
+      if (resolved.kind === "Rec" || resolved.kind === "Fn") return resolved;
       throw UNSUPPORTED;
     };
     return compileHoisting(hoisted, (values) => {
@@ -5475,6 +5513,10 @@ const compileMembership = (
             type: types[index],
             emit: () => {
               const resolved = getShape();
+              if (resolved.kind === "Fn") {
+                const bound = { type: resolved, emit: () => record };
+                return compileFieldApplication(program, bound, field.name).emit();
+              }
               const offset = resolved.shapes.length === 1 ? 0 : 1;
               return `${record}[${resolved.shapes[getShapeIndex(resolved, names)].indexOf(field.name) + offset}]`;
             },
@@ -5489,7 +5531,7 @@ const compileMembership = (
         emit: () => {
           const resolved = getShape();
           const isShape =
-            resolved.shapes.length === 1
+            resolved.kind === "Fn" || resolved.shapes.length === 1
               ? []
               : [`${record}[0] === ${getShapeIndex(resolved, names)}`];
           const checks = [...isShape, ...tests.map((test) => test.emit())];
@@ -6033,13 +6075,20 @@ const getFindCode = (program: Program, map: MapType, keys: string, key: string) 
   return `${getComparerHelperCode(program, map.keys.element, helper)}(${keys}, ${key})`;
 };
 
+const compileFieldApplication = (program: Program, record: Compiled, field: string) =>
+  compileApplication(program, record, compileConstant(program, field));
+
 const compileField = (program: Program, record: Compiled, field: string): Compiled => {
+  if (resolveType(record.type).kind === "Fn") {
+    return compileFieldApplication(program, record, field);
+  }
   const type = expectRecord(record.type);
   return {
     type: getFieldType(type, field),
     emit: () => {
-      const code = record.emit();
       const resolved = resolveType(record.type);
+      if (resolved.kind === "Fn") return compileFieldApplication(program, record, field).emit();
+      const code = record.emit();
       if (resolved.kind === "Rec" && resolved.shapes.length === 1) {
         const position = resolved.shapes[0].indexOf(field);
         return position === -1 ? "H.deopt()" : `(${code})[${position}]`;
@@ -6100,6 +6149,9 @@ const compileRecordApplication = (
   return {
     type: range,
     emit: () => {
+      if (resolveType(recordCode.type).kind === "Fn") {
+        return compileApplication(program, recordCode, argument).emit();
+      }
       const record = getBinding(program, "r", recordCode.emit());
       const key = getBinding(program, "k", argument.emit());
       const bound = { type: recordCode.type, emit: () => record.name };
@@ -6333,6 +6385,12 @@ interface Step {
   pack: FnPack | undefined;
 }
 
+const getFunctionStep = (program: Program, type: FnType, key: Compiled): Step => ({
+  index: getIndexCode(program, type, key.emit()),
+  isSparse: false,
+  pack: getFnPack(type, program.plains),
+});
+
 const usesExceptAt = (expression: Expression): boolean => {
   if (expression.kind === "ExceptAt") return true;
   if (expression.kind === "Except") return usesExceptAt(expression.function);
@@ -6355,13 +6413,20 @@ const compileExcept = (
       const resolved = resolveType(type);
       const field = step.kind === "Field" ? step.name : getFieldName(type, step.args);
       if (field !== undefined) {
-        const record = expectRecord(type);
-        steps.push((container) => ({
-          index: getFieldIndexCode(program, type, field, container),
-          isSparse: false,
-          pack: undefined,
-        }));
-        return getFieldType(record, field);
+        if (resolved.kind === "Fn") unify(resolved.key, createText());
+        const range =
+          resolved.kind === "Fn" ? resolved.range : getFieldType(expectRecord(type), field);
+        steps.push((container) => {
+          const current = resolveType(type);
+          return current.kind === "Fn"
+            ? getFunctionStep(program, current, compileConstant(program, field))
+            : {
+                index: getFieldIndexCode(program, type, field, container),
+                isSparse: false,
+                pack: undefined,
+              };
+        });
+        return range;
       }
       if (step.kind === "Field") throw UNSUPPORTED;
       if (resolved.kind === "Var") guessFunction(program, type);
@@ -6369,6 +6434,8 @@ const compileExcept = (
       if (resolved.kind === "Rec") {
         const range = compileRecordKey(type, argument.type);
         steps.push((container) => {
+          const current = resolveType(type);
+          if (current.kind === "Fn") return getFunctionStep(program, current, argument);
           const key = getBinding(program, "k", argument.emit());
           const code = getRecordKeyCode(
             program,
@@ -6393,12 +6460,7 @@ const compileExcept = (
               pack: undefined,
             };
           }
-          if (known.kind === "Fn")
-            return {
-              index: getIndexCode(program, known, argument.emit()),
-              isSparse: false,
-              pack: getFnPack(known, program.plains),
-            };
+          if (known.kind === "Fn") return getFunctionStep(program, known, argument);
           throw UNSUPPORTED;
         });
         return known.kind === "Fn" ? known.range : known.values.element;
@@ -6777,11 +6839,8 @@ const compileBuiltin = (
           ) {
             throw UNSUPPORTED;
           }
-          const record = resolveType(type);
-          const tag =
-            record.kind === "Rec" && record.shapes.length > 1 ? [getShapeIndex(record, names)] : [];
           const items = sources.map((source) => `${sides[source.side]}[${source.position}]`);
-          return `((${sides.join(", ")}) => [${[...tag, ...items].join(", ")}])(${left.emit()}, ${right.emit()})`;
+          return `((${sides.join(", ")}) => ${getRecordCode(program, type, names, items)})(${left.emit()}, ${right.emit()})`;
         },
       };
     }
@@ -7556,7 +7615,8 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () => {
           const items = values.map((value) => value.emit());
           const record = resolveType(type);
-          const isTagged = record.kind === "Rec" && record.shapes.length > 1;
+          if (record.kind !== "Rec") return getRecordCode(program, record, names, items);
+          const isTagged = record.shapes.length > 1;
           const prefix = isTagged ? [getShapeIndex(record, names)] : [];
           let constant: Plain[] | undefined = prefix.slice();
           for (let index = 0; index < items.length; index++) {
@@ -7576,9 +7636,9 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         isInfallible: () => values.every(isInfallible),
         recordParts: () => {
           const record = resolveType(type);
-          const isTagged = record.kind === "Rec" && record.shapes.length > 1;
+          if (record.kind !== "Rec") return undefined;
           return {
-            prefix: isTagged ? [getShapeIndex(record, names)] : [],
+            prefix: record.shapes.length > 1 ? [getShapeIndex(record, names)] : [],
             items: values.map((value) => value.emit()),
             itemTypes: values.map((value) => resolveType(value.type).kind),
           };
@@ -8926,14 +8986,6 @@ const writeValue = (bytes: Bytes, value: Value, plains: Plains): void => {
   }
   if (value.kind === "LazyFunction") return writeValue(bytes, toFiniteFunction(value), plains);
   const items = value.kind === "Function" ? value.range : getElements(value);
-  if (value.kind === "Function" && value.functionClass === "record") {
-    const names = getFieldNames(value);
-    writeScalar(bytes, names.length + SIZE_BASE);
-    for (const name of names) writeScalar(bytes, getAtom(plains, name));
-    for (let index = 0; index < names.length; index++)
-      writeValue(bytes, getField(value, names[index]), plains);
-    return;
-  }
   writeScalar(bytes, items.length + SIZE_BASE);
   if (value.kind === "Function") for (const inner of value.domain) writeValue(bytes, inner, plains);
   for (const inner of items) writeValue(bytes, inner, plains);
@@ -9030,14 +9082,17 @@ const getPlainReader = (
         const length = first - SIZE_BASE;
         // eslint-disable-next-line unicorn/no-new-array
         const names = new Array<string>(length);
-        for (let index = 0; index < length; index++)
+        for (let index = 0; index < length; index++) {
+          readScalar(cursor);
           names[index] = String(plains.values[readScalar(cursor)]);
-        const fields: Plain[] =
-          resolved.shapes.length === 1 ? [] : [getShapeIndex(resolved, names)];
+        }
+        const sorted = names.toSorted();
+        const tag = resolved.shapes.length === 1 ? [] : [getShapeIndex(resolved, sorted)];
+        const fields: Plain[] = [...tag, ...sorted.map(() => 0)];
         for (const name of names) {
           const readField = fieldReaders.get(name);
           if (readField === undefined) throw UNSUPPORTED;
-          fields.push(readField(cursor));
+          fields[tag.length + sorted.indexOf(name)] = readField(cursor);
         }
         return fields;
       };
