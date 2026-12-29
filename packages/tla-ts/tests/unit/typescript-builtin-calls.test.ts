@@ -4,6 +4,7 @@ import { TlaTypeScriptError } from "../../src/errors";
 import { createGlobals } from "../../src/typescript/symbolic/builtins";
 import { createHeap } from "../../src/typescript/symbolic/heap";
 import { createInterpreter } from "../../src/typescript/symbolic/interpreter";
+import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 import { JsObject } from "../../src/typescript/symbolic/values";
 
 interface BuiltIn {
@@ -343,5 +344,71 @@ describe("built-in functions", () => {
     expect(result.differences).toEqual([]);
     expect(ignored).toEqual([]);
     expect(result.compared.size).toBeGreaterThan(0);
+  });
+
+  const compileClaim = (claim: string) =>
+    compileSymbolicProofSpec({
+      source: `const items = [1, 2, 1];
+let count = 0;
+export const add = () => {
+  count = Math.min(count + 1, 2);
+};
+export const isRight = () => ${claim} && count < 3;
+`,
+      fileName: "spec.ts",
+    }).source;
+
+  it.each([
+    ["items.includes(2, 1)", "!items.includes(2, 1)"],
+    ["items.includes(1, 1)", "!items.includes(1, 1)"],
+    ["!items.includes(2, 2)", "items.includes(2, 2)"],
+    ["items.includes(1, -1)", "!items.includes(1, -1)"],
+    ["!items.includes(2, -1)", "items.includes(2, -1)"],
+    ["new Uint8Array(items).includes(1, 1)", "!new Uint8Array(items).includes(1, 1)"],
+    ['"a".split(undefined, NaN).length === 0', '"a".split(undefined, NaN).length === 1'],
+    ["[1, , 2].indexOf(undefined) < 0", "[1, , 2].indexOf(undefined) === 1"],
+  ])("tells %s from %s", (right, wrong) => {
+    expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
+    expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
+  });
+
+  it.each([
+    "Object.setPrototypeOf({}, 1 as never)",
+    "Object.fromEntries('a' as never)",
+    "new Map('a' as never)",
+    "new WeakMap().set(1 as never, 1)",
+    "new WeakSet().add(1 as never)",
+    "Array.from([], 1 as never)",
+    "[].find(1 as never)",
+    "[].reduce(1 as never, 0)",
+    "new Set().forEach(1 as never)",
+    "'a'.includes(/a/ as never)",
+    "String.raw(0 as never)",
+    "Reflect.apply(Math.max, undefined, 1 as never)",
+    "Symbol.prototype.toString.call(1)",
+    "new (BigInt as never as new (value: number) => bigint)(1)",
+  ])("knows that %s throws", (call) => {
+    const claim = `(() => { try { ${call}; return false; } catch { return true; } })()`;
+    expect(compileClaim(claim)).toContain("isRight ==\n  count < 3\n");
+  });
+
+  it.each([
+    ["items.values().take(1).toArray().length === 1", "a call of the host's take"],
+    ["Object.keys(Object.assign('a', {})).length === 1", "the own properties of a primitive"],
+    [
+      "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
+      "a concat of an object with Symbol.isConcatSpreadable",
+    ],
+    [
+      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
+      "RegExp.prototype.toString of an object that is not a RegExp",
+    ],
+    [
+      "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 1; })()",
+      "an array length that is an object",
+    ],
+  ])("refuses %s", (claim, reason) => {
+    const guarded = `(() => { try { return ${claim}; } catch { return true; } })()`;
+    expect(() => compileClaim(guarded)).toThrow(reason);
   });
 });
