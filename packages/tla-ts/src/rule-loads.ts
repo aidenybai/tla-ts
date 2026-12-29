@@ -434,6 +434,9 @@ export const reuseResults = (
       }
     }
     if (known !== undefined && known.register !== register) sources.set(register, known.register);
+    if (operation === Operation.Move && register !== reused[offset + 2]) {
+      sources.set(register, reused[offset + 2]);
+    }
     if (isReusable && known === undefined && !effect.used.includes(register)) {
       results.set(key, { register, sources: effect.used });
     }

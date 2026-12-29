@@ -30,6 +30,7 @@ import {
 } from "./rule-constants";
 import { getEffects, Liveness } from "./rule-liveness";
 import { mergeCopies } from "./rule-copies";
+import { countFromZero } from "./rule-counts";
 import { fuseOperations } from "./rule-fusion";
 import { reuseLoads } from "./rule-loads";
 import { specializePaths } from "./rule-paths";
@@ -843,7 +844,8 @@ class RuleCompiler {
         const fused = this.fuse(simplifyJumps(reuseLoads(this.code, registers, inputs)));
         const code = testLoopsLast(fused.slice(), registers);
         const getFasterCode = () => {
-          const paths = specializePaths(fused, this.constants, registers, inputs);
+          const counted = countFromZero(fused, registers, this.constants);
+          const paths = specializePaths(counted, this.constants, registers, inputs);
           const copied = mergeCopies(testLoopsLast(paths, registers), registers);
           const faster = this.saveFrames(copied, registers);
           return { code: faster, fused: fuseOperations(faster, copied, registers, this.calls) };

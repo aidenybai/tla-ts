@@ -55,7 +55,7 @@ enum Exit {
   Failed = -3,
 }
 
-const createLoop = (tests: number[][]) => {
+const createLoop = (tests: number[][], isTestedLast: boolean) => {
   const operations = [
     [Operation.Move, WORDS.index, WORDS.zero, 0, 0, 0],
     [Operation.Length, WORDS.length, ITEMS.list, 0, 0, 0],
@@ -64,7 +64,9 @@ const createLoop = (tests: number[][]) => {
     [Operation.BitXor, WORDS.sum, WORDS.sum, WORDS.index, 0, 0],
     [Operation.BitXor, WORDS.sum, WORDS.sum, WORDS.boxed, 0, 0],
     [Operation.Add, WORDS.index, WORDS.index, WORDS.step, 0, 0],
-    [Operation.Jump, 0, 0, 0, 0, OP_STRIDE],
+    isTestedLast
+      ? [Operation.JumpLess, WORDS.index, WORDS.length, 0, 0, 3 * OP_STRIDE]
+      : [Operation.Jump, 0, 0, 0, 0, OP_STRIDE],
     [Operation.Return, WORDS.step, 0, 0, 0, 0],
     [Operation.Return, WORDS.zero, 0, 0, 0, 0],
   ];
@@ -174,8 +176,11 @@ describe("searches in loops", () => {
     const endless = new Set([WORDS.index, WORDS.step]);
     const otherTable = getVariants(PAIR_TESTS.with(3, PAIR_TESTS[3].with(4, 2)));
     const variants = otherTable.filter((tests) => !endless.has(tests[3][1]));
-    for (const variant of [...variants, ...forms.flatMap(getVariants)]) {
-      const code = createLoop(variant);
+    const codes = [...variants, ...forms.flatMap(getVariants)].flatMap((tests) => [
+      createLoop(tests, false),
+      createLoop(tests, true),
+    ]);
+    for (const code of codes) {
       for (const isBoxRead of [false, true]) {
         const read = Array.from(
           { length: WORD_COUNT + ITEM_COUNT },

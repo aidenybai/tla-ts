@@ -1,4 +1,4 @@
-import { getEffects, Liveness } from "./rule-liveness";
+import { getEffects, Liveness, removeOperations } from "./rule-liveness";
 import { hasTarget, isJump, ItemKind, OP_STRIDE, Operation } from "./rule-operations";
 import type { RuleRegisters } from "./rule-operands";
 
@@ -21,6 +21,31 @@ const stepLoop = (code: number[], offset: number) => {
   code[step + 5] = test + OP_STRIDE;
   code[offset + 5] = code[test + 5];
   return true;
+};
+
+const fuseStep = (code: number[], offset: number) => {
+  const step = offset - OP_STRIDE;
+  if (code[offset] !== Operation.JumpLess || code[step] !== Operation.Add) return;
+  const index = code[offset + 1];
+  const limit = code[offset + 2];
+  const added = code[step + 3];
+  const isBack = code[offset + 5] < step;
+  if (!isBack || code[step + 1] !== index || code[step + 2] !== index) return;
+  if (limit === index || added === index || added === limit) return;
+  code[step] = Operation.NextWord;
+  code[step + 2] = limit;
+  code[step + 5] = code[offset + 5];
+};
+
+const isTestedBefore = (code: number[], offset: number) => {
+  const step = offset - OP_STRIDE;
+  return (
+    code[offset] === Operation.JumpLess &&
+    code[step] === Operation.NextWord &&
+    code[step + 1] === code[offset + 1] &&
+    code[step + 2] === code[offset + 2] &&
+    code[step + 5] === code[offset + 5]
+  );
 };
 
 const searchBits = (code: number[], offset: number) => {
@@ -161,6 +186,7 @@ const searchItems = (code: number[], next: number) => {
 export const testLoopsLast = (code: number[], registers: RuleRegisters) => {
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     if (code[offset] === Operation.NextBit) searchBits(code, offset);
+    fuseStep(code, offset);
     const start = code[offset + 5];
     if (code[offset] !== Operation.Jump || stepLoop(code, offset)) continue;
     const operation = code[start];
@@ -179,5 +205,8 @@ export const testLoopsLast = (code: number[], registers: RuleRegisters) => {
     moveBox(code, offset, isTarget, registers);
     searchItems(code, offset);
   }
-  return code;
+  return removeOperations(
+    code,
+    (offset) => isTarget[offset] === 1 || !isTestedBefore(code, offset),
+  );
 };
