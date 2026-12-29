@@ -264,6 +264,7 @@ export const createConstants = (
   checker: ts.TypeChecker,
   files: readonly ts.SourceFile[],
   isFrozen: (declaration: ts.VariableDeclaration) => boolean,
+  prototypeWrite: ts.Node | undefined,
 ) => {
   const escaped = new Map<ts.Symbol, ts.Node>();
   const exported = new Map<ts.Symbol, ts.Node>();
@@ -336,6 +337,15 @@ export const createConstants = (
       if (getPlainObject(checker, declaration.initializer) === undefined) return UNKNOWN_OBJECT;
       const symbol = checker.getSymbolAtLocation(declaration.name);
       const node = evalCall ?? (symbol && escaped.get(symbol)) ?? findExport(declaration);
+      if (node === undefined && prototypeWrite !== undefined) {
+        return {
+          isFixed: false,
+          change: {
+            node: prototypeWrite,
+            text: `this changes Object.prototype, so other code may get ${name}. If nothing writes ${name}, declare it with Object.freeze`,
+          },
+        };
+      }
       return {
         isFixed: node === undefined,
         change: node && {

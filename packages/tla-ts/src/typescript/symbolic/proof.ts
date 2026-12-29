@@ -601,6 +601,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           )
         );
       },
+      heap.getPrototypeWrite(),
     );
     return readStateUse(checker, constants, classAdditions.list, roots);
   };

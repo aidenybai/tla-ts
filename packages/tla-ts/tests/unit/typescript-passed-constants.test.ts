@@ -334,6 +334,35 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
     expect((await prove(getExportedLimit("Object.freeze({ max: 1 })", "max"))).status).toBe(0);
   });
 
+  it.each([
+    ["Object.defineProperty", 'Object.defineProperty(Object.prototype, "self", GETTER);'],
+    [
+      "a renamed Reflect",
+      'const { tool = Reflect }: any = {};\ntool.defineProperty(tool.getPrototypeOf({}), "self", GETTER);',
+    ],
+  ])("refuses a law on a constant that a getter from %s may hand out", async (_name, change) => {
+    const result = await prove(`${change.replace("GETTER", "{ get() { return this; } }")}
+const state: any = { count: 0 };
+export class Api {
+  box: { count: number };
+  constructor(box: { count: number }) { this.box = box; }
+  raise() { this.box.count = 2; }
+}
+export const get = () => state.self;
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
+    expect(result.status).toBe(255);
+    expect(result.output).toContain("this changes Object.prototype, so other code may get state");
+  });
+
+  it("proves an invariant in a program that adds a method to Object.prototype", async () => {
+    const result =
+      await prove(`(Object.prototype as any).pick = function (key: string) { return this[key]; };
+let count = 0;
+export const add = () => { if (count < 1) count += 1; };
+TLA.invariant(() => count <= 1);`);
+    expect(result.status).toBe(0);
+  });
+
   it("shows how to freeze an exported constant that a line of its own freezes", async () => {
     const result = await prove(`export const LIMIT = { max: 1 };
 Object.freeze(LIMIT);
