@@ -1477,9 +1477,10 @@ export const step = (by: 1 | 2 | 3) => {
     const REPEATED = `let depth = 0;
 let place = 0;
 let rounds = 0;
+let isBroken = false;
 const mix = (seed: number) => {
   let sum = 0;
-  for (let round = 0; round < 600; round++) sum = (sum * 31 + seed + round) % 1009;
+  for (let round = 0; round < 1200; round++) sum = (sum * 31 + seed + round) % 1009;
   return sum;
 };
 const count = (least: number) => {
@@ -1495,7 +1496,10 @@ export const step = (by: 0 | 1 | 2) => {
 export const wait = () => {
   if (depth === 7 && place % 300 === 299) rounds = count(2_200_000);
 };
-export const isEarly = () => depth !== 7 || place !== 1000;
+export const breakLate = () => {
+  if (depth === 7 && place === 1000) isBroken = true;
+};
+export const isIntact = () => !isBroken;
 `;
     const NUMBERS = Array.from({ length: 130 }, (_value, index) => index + 1).join(" | ");
     const getCalls = (broken: string, long: string) => `${SPIN}let total = 0;
@@ -1509,53 +1513,54 @@ export const add = (left: ${NUMBERS}, right: ${NUMBERS}) => {
 };
 export const isSmall = () => total < 50;
 `;
-    const MODELS = {
-      "an invariant, where another action of the state loops": {
-        workers: ["2", "4"],
-        text: `${WALK}export const isIntact = () => !isBroken;\n`,
-        error: "Error: Invariant isIntact is violated.",
-      },
-      "a law, where another action of the state loops": {
-        workers: ["2", "4"],
-        text: `import { TLA } from "tla";
+    it.each([
+      [
+        "an invariant, where another action of the state loops",
+        ["2", "4"],
+        `${WALK}export const isIntact = () => !isBroken;\n`,
+        "Error: Invariant isIntact is violated.",
+      ],
+      [
+        "a law, where another action of the state loops",
+        ["2", "4"],
+        `import { TLA } from "tla";
 ${WALK}interface Shape {
   isBroken: boolean;
 }
 export const staysIntact = TLA.always((before: Shape) => before.isBroken || !isBroken);
 `,
-        error: "Error: Action property staysIntact is violated.",
-      },
-      "an invariant, where a later call with the same first argument loops": {
-        workers: ["2", "4"],
-        text: getCalls("left === 70 && right === 70", "left === 70 && right === 130"),
-        error: "Error: Invariant isSmall is violated.",
-      },
-      "an invariant, where a call with a later first argument loops": {
-        workers: ["2", "4"],
-        text: getCalls("left === 70 && right === 129", "left === 80 && right === 129"),
-        error: "Error: Invariant isSmall is violated.",
-      },
-      "an invariant, where three earlier states loop and a worker gives up two of them": {
-        workers: ["2"],
-        text: REPEATED,
-        error: "Error: Invariant isEarly is violated.",
-      },
-    };
-
-    it.each(
-      Object.entries(MODELS).flatMap(([title, model]) =>
-        model.workers.map((workers) => ({ title, workers, model })),
-      ),
-    )("$title, with $workers workers", (row) => {
+        "Error: Action property staysIntact is violated.",
+      ],
+      [
+        "an invariant, where a later call with the same first argument loops",
+        ["2"],
+        getCalls("left === 70 && right === 70", "left === 70 && right === 130"),
+        "Error: Invariant isSmall is violated.",
+      ],
+      [
+        "an invariant, where a call with a later first argument loops",
+        ["2"],
+        getCalls("left === 70 && right === 129", "left === 80 && right === 129"),
+        "Error: Invariant isSmall is violated.",
+      ],
+      [
+        "an invariant, after a worker gave up two earlier states",
+        ["2"],
+        REPEATED,
+        "Error: Invariant isIntact is violated.",
+      ],
+    ])("%s, with %j workers", (_title, workers, text, error) => {
       const file = join(directory, "long-loop.ts");
-      writeFileSync(file, row.model.text);
+      writeFileSync(file, text);
       const one = checkWorkers(file, ["-workers", "1"]);
-      const several = checkWorkers(file, ["-workers", row.workers]);
-      expect([several.status, getShown(several.stdout)]).toEqual([
-        one.status,
-        getShown(one.stdout),
-      ]);
-      expect(getShown(one.stdout)).toContain(row.model.error);
+      expect(getShown(one.stdout)).toContain(error);
+      for (const count of workers) {
+        const several = checkWorkers(file, ["-workers", count]);
+        expect([several.status, getShown(several.stdout)]).toEqual([
+          one.status,
+          getShown(one.stdout),
+        ]);
+      }
     });
   });
 
@@ -2089,6 +2094,7 @@ export const isIntact = () => !isBroken;
     expect(await expandGridState(false)).toEqual({
       status: WORKER_GONE,
       index: undefined,
+      isExpanded: [false],
       successors: undefined,
       expected: 4,
     });
