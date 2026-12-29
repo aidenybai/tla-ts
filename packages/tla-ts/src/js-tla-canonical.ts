@@ -5661,7 +5661,11 @@ interface ParsedSymStringSets {
 
 const symStringSetsCache = new WeakMap<FunctionValue, ParsedSymStringSets>();
 
-const decodeJsStringRecord = (value: Value, minLen: number, maxLen: number): string | undefined => {
+export const decodeJsStringRecord = (
+  value: Value,
+  minLen: number,
+  maxLen: number,
+): string | undefined => {
   if (!isRecordValue(value) || value.domain.length !== 2) return undefined;
   const typeIndex = getFieldIndex(value, FIELDS.type);
   if (typeIndex === -1 || value.range[typeIndex] !== "string") return undefined;

@@ -66,7 +66,7 @@ ${name}(s, v) ==
                 data(k) == IF HasProp(o, k) THEN o.props[PropBucket(k)][k].value ELSE Absent
                 constructor == IF o.proto = Null THEN Empty ELSE ${constructorOf}(s, o.proto.id, O(s, o.proto))
                 class(text) ==
-                  IF o.proto = Null THEN <<"an object with no prototype">>
+                  IF o.proto = Null THEN <<text \o " with no prototype">>
                   ELSE IF o.proto \in {Intrinsic(s, n) : n \in {"ObjectPrototype", "ArrayPrototype", "SetPrototype", "MapPrototype"}} THEN <<text>>
                   ELSE LET f == O(s, constructor)
                            title == IF HasProp(f, SV("name")) THEN f.props[NamedBucket][SV("name")].value ELSE Absent
@@ -118,9 +118,9 @@ ${name}(s, v, place, depth) ==
                         IN apart([i \in DOMAIN entries |-> entries[i].key], "Map with keys") /\ all([i \in DOMAIN entries |-> entries[i].value])
                    [] OTHER -> all([i \in DOMAIN keys |-> o.props[PropBucket(keys[i])][keys[i]].value])`,
   );
-  const isComplete = define(
-    "RefinedComplete",
-    (name) => `${name}(s, v, place) == ShownWhole(s, v, ${isWhole}(s, v, place, 0))`,
+  const kinds = define(
+    "RefinedKinds",
+    (name) => `${name}(s, v, place) == KindsOf(s, v, ${isWhole}(s, v, place, 0))`,
   );
   const field = define(
     "RefinedField",
@@ -130,7 +130,7 @@ ${name}(s, v, place, depth) ==
   IN IF o.class = "map" THEN o.slots.mapData[CHOOSE i \in DOMAIN o.slots.mapData : o.slots.mapData[i] # Empty /\ o.slots.mapData[i].key = k].value
      ELSE o.props[PropBucket(k)][k].value`,
   );
-  return { isComplete, node, field };
+  return { kinds, node, field };
 };
 
 export const defineAbstractValues = (define: Define, place: string) => {
@@ -140,7 +140,7 @@ export const defineAbstractValues = (define: Define, place: string) => {
     (name) => String.raw`${name}(s, units) ==
   LET v == BindingValue(s, units)
       value == IF IsAbrupt(v) THEN Undefined ELSE Val(v)
-  IN IF ${refined.isComplete}(v.s, value, UnitsToString(units) \o ${JSON.stringify(place)}) THEN ${refined.node}(v.s, value).shown ELSE Empty`,
+  IN IF {${refined.kinds}(v.s, value, UnitsToString(units) \o ${JSON.stringify(place)})} = {} THEN Empty ELSE ${refined.node}(v.s, value).shown`,
   );
   const view = define(
     "RefinedView",
@@ -153,7 +153,7 @@ export const defineAbstractValues = (define: Define, place: string) => {
   IN IF keys # <<>> /\ \A i \in DOMAIN keys : IsString(keys[i]) /\ ~IsArrayIndex(keys[i])
      THEN [f \in DOMAIN shown |->
              LET value == ${refined.field}(s, v, StringUnits(f))
-             IN IF ${refined.isComplete}(s, value, f \o ${JSON.stringify(place)}) THEN ${refined.node}(s, value).shown ELSE Empty]
+             IN IF {${refined.kinds}(s, value, f \o ${JSON.stringify(place)})} = {} THEN Empty ELSE ${refined.node}(s, value).shown]
      ELSE shown`,
   );
   return { binding, view };
