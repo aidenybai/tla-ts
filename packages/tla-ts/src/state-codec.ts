@@ -192,6 +192,36 @@ export class StateWriter {
     }
   }
 
+  /** Writes a list whose items are often those of an earlier list, whose bytes it copies. */
+  writeList(
+    item: PlanNode,
+    items: Plain[],
+    earlier: Plain[],
+    source: Uint8Array,
+    start: number,
+    itemStarts: Int32Array,
+    end: number,
+  ) {
+    const length = items.length;
+    const known = earlier.length;
+    const shift = known > 1 && length > 0 && items[0] === earlier[1] ? 1 : 0;
+    this.writeNumber(length);
+    let index = 0;
+    while (index < length) {
+      const first = index + shift;
+      let next = first;
+      while (next < known && next - shift < length && items[next - shift] === earlier[next]) next++;
+      if (next === first) {
+        this.reserve(0);
+        this.write(item, items[index]);
+        index++;
+        continue;
+      }
+      this.copy(source, start + itemStarts[first], next < known ? start + itemStarts[next] : end);
+      index = next - shift;
+    }
+  }
+
   writeMixed(value: number) {
     if (value >= 0 && value < 64) {
       this.data[this.offset++] = value;
@@ -770,6 +800,30 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   };
   const isCurrent = (index: number, value: Plain) =>
     stateCount !== 0 && Array.isArray(value) && value === current[index];
+  const writeVariable = (index: number, value: Plain, output: StateWriter) => {
+    const readPart = readParts[index];
+    const earlier = current[index];
+    if (
+      stateCount !== 0 &&
+      readPart !== undefined &&
+      readPart.itemCount > 0 &&
+      Array.isArray(value) &&
+      Array.isArray(earlier) &&
+      readPart.itemCount === earlier.length
+    ) {
+      output.writeList(
+        plans[index].items[0],
+        value,
+        earlier,
+        source,
+        starts[index],
+        readPart.itemStarts,
+        starts[index + 1],
+      );
+    } else {
+      output.write(plans[index], value);
+    }
+  };
   const hashVariable = (index: number, value: Plain, output: StateWriter | undefined) => {
     const plan = plans[index];
     const first = firstSeeds[index];
@@ -813,7 +867,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         }
         if (output === undefined) throw DEOPT;
         const start = output.offset - output.arena.start;
-        output.write(plan, value);
+        writeVariable(index, value, output);
         written[index] = value;
         writtenStarts[index] = start;
         writtenEnds[index] = output.offset - output.arena.start;
@@ -829,7 +883,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         if (isCurrent(index, value)) output.copy(source, starts[index], starts[index + 1]);
         else if (hashWriter !== undefined && value === written[index])
           output.copy(hashWriter.data, writtenStarts[index], writtenEnds[index]);
-        else output.write(plans[index], value);
+        else writeVariable(index, value, output);
       }
       output.finish();
     },
@@ -900,23 +954,28 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   };
 };
 
-export const hashStateWords = (state: Int32Array, width: number, hash: Int32Array) => {
+export const hashStateWords = (
+  states: Int32Array,
+  start: number,
+  width: number,
+  hash: Int32Array,
+) => {
   let low = -2128831035;
   let high = -1756908916;
   if (width === 1) {
-    const word = state[0] | 0;
+    const word = states[start] | 0;
     low = Math.imul(low ^ word, 0x85ebca6b);
     low ^= low >>> 16;
     high = Math.imul(high ^ ((word + 0x9e3779b9) | 0), 0x27d4eb2d);
     high ^= high >>> 15;
   } else if (width === 2) {
-    low = Math.imul(low ^ state[0], 0x85ebca6b);
-    high = Math.imul(high ^ state[1], 0x27d4eb2d);
+    low = Math.imul(low ^ states[start], 0x85ebca6b);
+    high = Math.imul(high ^ states[start + 1], 0x27d4eb2d);
     low ^= low >>> 16;
     high ^= high >>> 15;
   } else {
     for (let index = 0; index < width; index++) {
-      const word = state[index] | 0;
+      const word = states[start + index] | 0;
       const first = Math.imul(word, 0xcc9e2d51);
       low ^= Math.imul((first << 15) | (first >>> 17), 0x1b873593);
       low = (Math.imul((low << 13) | (low >>> 19), 5) + 0xe6546b64) | 0;
@@ -960,7 +1019,7 @@ export const createWordCodec = (areWordsBooleans: boolean[], isInPlace: boolean)
     },
     hash: (state, _arena, hash) => {
       for (let index = 0; index < width; index++) input[index] = toWord(state[index]);
-      hashStateWords(input, width, hash);
+      hashStateWords(input, 0, width, hash);
     },
     decode: (cursor) => {
       if (cursor.data !== data) {

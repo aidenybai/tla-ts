@@ -120,6 +120,22 @@ const findPushed = (
   }
 };
 
+const emitWords = (
+  emitted: Int32Array,
+  emits: Int32Array,
+  registers: Int32Array,
+  start: number,
+  width: number,
+): boolean => {
+  const size = emits[0] | 0;
+  for (let word = 0; word < width; word++) {
+    emitted[size + word] = registers[emits[start + word]] | 0;
+  }
+  const end = (size + width) | 0;
+  emits[0] = end;
+  return end + width > emitted.length;
+};
+
 /** Runs operations until one that calls other code or fails, and returns its offset. */
 export const runWords = (
   code: Int32Array,
@@ -1162,6 +1178,11 @@ export const runWords = (
         const isInside = (registers[code[offset + 7] | 0] | 0) < length;
         offset = (isInside ? code[offset + 11] : offset + 2 * OP_STRIDE) | 0;
         continue;
+      }
+      case 59 satisfies typeof Operation.Emit: {
+        const last = tables.length - 1;
+        if (emitWords(tables[last], tables[last - 1], registers, target + 1, first)) return offset;
+        break;
       }
       default:
         return offset;

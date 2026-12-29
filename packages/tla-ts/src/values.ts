@@ -779,12 +779,91 @@ const hasUnequalPage = (left: Value[], right: Value[]) => {
   return false;
 };
 
+const compareRanges = (leftRange: Value[], rightRange: Value[], isEquality: boolean): number => {
+  for (let index = 0; index < leftRange.length; index++) {
+    const leftValue = leftRange[index];
+    const rightValue = rightRange[index];
+    if (leftValue === rightValue) {
+      if (
+        typeof leftValue !== "object" ||
+        leftValue.kind === "ModelValue" ||
+        ((leftValue.kind === "Function" || leftValue.kind === "Set") &&
+          (leftValue.flags & VALUE_SELF_COMPARED) !== 0)
+      ) {
+        continue;
+      }
+      compareWithItself(leftValue, isEquality);
+      continue;
+    }
+    const leftType = typeof leftValue;
+    if (leftType === typeof rightValue) {
+      if (leftType === "object") {
+        if (
+          (leftValue as ObjectValue).kind === "Function" &&
+          (rightValue as ObjectValue).kind === "Function"
+        ) {
+          if (
+            isEquality &&
+            isCanonicalPage(leftValue) &&
+            isCanonicalPage(rightValue) &&
+            hasUnequalPage(leftRange, rightRange)
+          ) {
+            return 1;
+          }
+          const cmp = compareFunctions(
+            leftValue as FunctionValue,
+            rightValue as FunctionValue,
+            isEquality,
+          );
+          if (cmp !== 0) return cmp;
+          continue;
+        }
+      } else {
+        if (isEquality) return 1;
+        if (leftType === "number") return (leftValue as number) - (rightValue as number);
+        if (leftType === "string") return compareStrings(leftValue as string, rightValue as string);
+        return leftValue < rightValue ? -1 : 1;
+      }
+    }
+    const valueComparison = isEquality
+      ? valuesEqual(leftValue, rightValue)
+        ? 0
+        : 1
+      : compareValues(leftValue, rightValue);
+    if (valueComparison !== 0) return valueComparison;
+  }
+  return 0;
+};
+
 // Deviation from TLC 1.7.4: compare domains before ranges to avoid false type errors on unequal domains (tlaplus/tlaplus#652).
 const compareFunctions = (
   left: FunctionValue,
   right: FunctionValue,
   isEquality: boolean,
 ): number => {
+  if (
+    left instanceof SortedFunction &&
+    right instanceof SortedFunction &&
+    left.writtenKeys === undefined &&
+    right.writtenKeys === undefined
+  ) {
+    const functionClass = left.functionClass;
+    if (functionClass === right.functionClass) {
+      if (functionClass === "tuple") {
+        const length = left.domain.length;
+        const otherLength = right.domain.length;
+        return length === otherLength
+          ? compareRanges(left.range, right.range, isEquality)
+          : length - otherLength;
+      }
+      const shape = left.shape;
+      if (functionClass === "record" && shape > 0 && shape === right.shape) {
+        left.flags |= VALUE_NORMALIZED;
+        right.flags |= VALUE_NORMALIZED;
+        return compareRanges(left.range, right.range, isEquality);
+      }
+    }
+  }
   if (left.functionClass === "record") left.flags |= VALUE_NORMALIZED;
   if (right.functionClass === "record") right.flags |= VALUE_NORMALIZED;
   const sharedFlags = left.flags & right.flags;
@@ -1024,61 +1103,7 @@ const compareFunctions = (
       }
     }
   }
-  const leftRange = left.range;
-  const rightRange = right.range;
-  for (let index = 0; index < leftRange.length; index++) {
-    const leftValue = leftRange[index];
-    const rightValue = rightRange[index];
-    if (leftValue === rightValue) {
-      if (
-        typeof leftValue !== "object" ||
-        leftValue.kind === "ModelValue" ||
-        ((leftValue.kind === "Function" || leftValue.kind === "Set") &&
-          (leftValue.flags & VALUE_SELF_COMPARED) !== 0)
-      ) {
-        continue;
-      }
-      compareWithItself(leftValue, isEquality);
-      continue;
-    }
-    const leftType = typeof leftValue;
-    if (leftType === typeof rightValue) {
-      if (leftType === "object") {
-        if (
-          (leftValue as ObjectValue).kind === "Function" &&
-          (rightValue as ObjectValue).kind === "Function"
-        ) {
-          if (
-            isEquality &&
-            isCanonicalPage(leftValue) &&
-            isCanonicalPage(rightValue) &&
-            hasUnequalPage(leftRange, rightRange)
-          ) {
-            return 1;
-          }
-          const cmp = compareFunctions(
-            leftValue as FunctionValue,
-            rightValue as FunctionValue,
-            isEquality,
-          );
-          if (cmp !== 0) return cmp;
-          continue;
-        }
-      } else {
-        if (isEquality) return 1;
-        if (leftType === "number") return (leftValue as number) - (rightValue as number);
-        if (leftType === "string") return compareStrings(leftValue as string, rightValue as string);
-        return leftValue < rightValue ? -1 : 1;
-      }
-    }
-    const valueComparison = isEquality
-      ? valuesEqual(leftValue, rightValue)
-        ? 0
-        : 1
-      : compareValues(leftValue, rightValue);
-    if (valueComparison !== 0) return valueComparison;
-  }
-  return 0;
+  return compareRanges(left.range, right.range, isEquality);
 };
 
 const compareSets = (left: SetValue, right: SetValue) => {
