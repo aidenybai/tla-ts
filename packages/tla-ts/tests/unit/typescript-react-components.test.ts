@@ -212,6 +212,18 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it("checks a component with React's development build where the program replaces performance", () => {
+    const outcome = checkComponents(
+      "counter.tsx",
+      COUNTER,
+      [["import {", 'import "./frozen-clock.ts";\nimport {']],
+      "development",
+    );
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   const BUILD_NOTE = `tla-ts ran React's development build, because NODE_ENV isn't "production". Most checks stop in that build. Set NODE_ENV=production to check with React's production build.`;
 
   it("stops at the performance API that React DOM's development build reads", () => {
