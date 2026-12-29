@@ -16,6 +16,12 @@ export declare const fn: <A>(run: (count: 1 | 2) => A) => (count: 1 | 2) => Effe
 export declare const debounce: <Args extends unknown[]>(run: (...args: Args) => void) => (...args: Args) => void;
 export declare const same: <Run>(run: Run) => Run;
 export declare const store: { limit: number };
+export interface Tagged extends Effect<number> { readonly _tag: "Success" | "SoldOut" }
+export interface Failed extends Effect<never>, Error {}
+export interface ServiceKey extends Effect<number> { readonly "~effect/Context/Service": unknown }
+export declare const succeed: () => Tagged;
+export declare const fail: () => Failed;
+export declare const service: () => ServiceKey;
 export declare const runSync: <A>(effect: Effect<A>) => A;
 export declare const gen: <A>(run: () => Generator<unknown, A>) => Effect<A>;
 export declare const layer: (effect: Effect<unknown>) => { readonly "~effect/Layer": unknown };
@@ -23,7 +29,7 @@ export declare const readAny: (run?: unknown) => any;
 export declare class Queue { constructor(options?: unknown); push(count: number): void; on(name: string, run: () => void): this; }
 `;
 
-const IMPORTS = `import { debounce, fn, gen, layer, Queue, readAny, runSync, same, store, sync, syncOld } from "./library";
+const IMPORTS = `import { debounce, fail, fn, gen, layer, Queue, readAny, runSync, same, service, store, succeed, sync, syncOld } from "./library";
 export const size = () => 1;
 `;
 
@@ -130,6 +136,14 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
         "export const reserve = same(() => 1);\nexport const limits = store;\nexport class Effect {}\nexport const effect = new Effect();",
       ),
     ).toEqual(["tla-ts calls reserve by its type's signature (): 1", undefined]);
+  });
+
+  it("says nothing about results, errors and services, which Effect's types call Effects", () => {
+    expect(
+      getLines(
+        "export const reserve = () => succeed();\nexport const refuse = () => fail();\nexport const result = succeed();\nexport const desk = service();",
+      ),
+    ).toEqual([undefined]);
   });
 
   it.each([
