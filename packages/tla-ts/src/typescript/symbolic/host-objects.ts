@@ -95,7 +95,10 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         throw heap.createError("TypeError", "Method called on an incompatible receiver");
       }
       const text = heap.toText(args[0]);
-      const segments = createLike(segmenter.segment(text), "segments");
+      const segments = heap.createObject(
+        "Object",
+        heap.getHosted(Object.getPrototypeOf(segmenter.segment(text)), "the segments' prototype"),
+      );
       heap.defineHidden(
         segments,
         Symbol.iterator,
@@ -115,11 +118,8 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     },
   });
 
-  const createLike = (host: object, name: string) =>
-    heap.createObject("Object", heap.getHosted(Object.getPrototypeOf(host), `${name}'s prototype`));
-
-  const createHasher = (hash: Hash | Hmac) => {
-    const hasher = createLike(hash, "a hash");
+  const createHasher = (hash: Hash | Hmac, prototype: JsObject) => {
+    const hasher = heap.createObject("Object", prototype);
     const requireFresh = () => {
       if (heap.isOld(hasher)) throw heap.refuse("a hash that outlives its step");
     };
@@ -194,6 +194,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     if (name === "path") tools.addHostMethods(object, host, true);
     if (name === "crypto") {
       const crypto = process.getBuiltinModule("crypto");
+      const hashPrototype = heap.getHosted(crypto.Hash.prototype, "a hash's prototype");
       tools.addMethods(object, {
         createHash: (_receiver, args) =>
           createHasher(
@@ -204,6 +205,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
                 args.map((value) => tools.toHost(value)),
               ),
             ),
+            hashPrototype,
           ),
         randomUUID: () =>
           heap.readHost("crypto.randomUUID()", "00000000-0000-4000-8000-000000000000"),
