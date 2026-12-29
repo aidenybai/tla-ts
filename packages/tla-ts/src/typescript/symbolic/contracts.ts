@@ -978,6 +978,13 @@ export const createContracts = (options: ContractsOptions) => {
     if (name === "one") {
       return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
     }
+    if (name === "prototype") {
+      const prototypes = args.map((value) =>
+        value instanceof JsObject ? heap.getPrototypeOf(value) : null,
+      );
+      return prototypes[0] === prototypes[1];
+    }
+    if (name === "kind") return args[0] instanceof JsObject ? args[0].className : "Object";
     if (name === "assume") return assume(args[0], args[1]);
     if (name === "try") return runQuantified(args[0], args[1]);
     if (name === "law") return runLaw(args[0]);

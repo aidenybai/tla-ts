@@ -1325,6 +1325,76 @@ ${claim}
     },
   );
 
+  it.each([
+    ["exit.value === 0 || exit.value === key.id", "proved"],
+    ["exit.value === key.id", "not proved"],
+  ])(
+    "considers both answers where a function compares its argument with an object of the module: %s",
+    async (claim, verdict) => {
+      expect(
+        await getVerdict(
+          `import { TLA } from "tla";
+interface Key { id: number }
+const NONE: Key = { id: 1 };
+export const getNone = () => NONE;
+export const run = (key: Key) => (key === NONE ? 0 : key.id);
+TLA.contract(run, ({ args: [key], exit }) => exit.ok && (${claim}));
+`,
+          verdict === "proved" ? undefined : 400,
+        ),
+      ).toBe(verdict);
+    },
+  );
+
+  const FROZEN = "const mark = Object.freeze({ kind: 0 });";
+
+  it.each([
+    [
+      "a function's prototype",
+      `${FROZEN}\nfunction Foo(this: any) {}`,
+      "Foo.prototype = Object.prototype;",
+      "!((mark as any) instanceof (Foo as any))",
+    ],
+    [
+      "a class's Symbol.hasInstance",
+      `${FROZEN}\nclass Foo {}`,
+      "Object.defineProperty(Foo, Symbol.hasInstance, { value: () => true });",
+      "!((mark as any) instanceof Foo)",
+    ],
+    [
+      "Object's Symbol.hasInstance",
+      FROZEN,
+      "Object.defineProperty(Object, Symbol.hasInstance, { value: () => false });",
+      "(mark as any) instanceof Object",
+    ],
+    [
+      "the prototype of its class",
+      "class Foo {}\nclass Bar { kind = 0; }\nconst mark = Object.freeze(new Bar());",
+      "Object.setPrototypeOf(Bar.prototype, Foo.prototype);",
+      "!((mark as any) instanceof Foo)",
+    ],
+    [
+      "the prototype of its class's base",
+      "class Foo {}\nclass Base {}\nclass Bar extends Base { kind = 0; }\nconst mark = Object.freeze(new Bar());",
+      "Object.setPrototypeOf(Base.prototype, Foo.prototype);",
+      "!((mark as any) instanceof Foo)",
+    ],
+  ])(
+    "refuses instanceof of a frozen object where code replaces %s",
+    async (_name, setup, write, claim) => {
+      await expect(
+        getProgramProof({
+          source: `import { TLA } from "tla";
+${setup}
+export const evil = async () => { ${write} };
+export const isSmall = TLA.forall((step: 0 | 1) => ${claim} && step < 2);
+`,
+          fileName: "spec.ts",
+        }),
+      ).rejects.toThrow("tla-ts can't prove that evil leaves mark alone");
+    },
+  );
+
   const TOKEN = `import { TLA } from "tla";
 interface Token { readonly kind: "token" }
 const token: Token = { kind: "token" };

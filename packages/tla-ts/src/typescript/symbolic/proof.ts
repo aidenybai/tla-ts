@@ -567,7 +567,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   });
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
-  const compared = new Map<string, ReadonlySet<JsObject>>();
+  const compared = new Map<string, Map<string, Set<JsObject>>>();
   let areTypesTrue: boolean | undefined;
   let names = createNames(PROOF_NAMES);
   let unknowns = new Map<string, Parameter>();
@@ -657,9 +657,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           checker,
           program.sourceFiles.filter((file) => !file.isDeclarationFile),
         ) === undefined),
-    compared: () => compared.get(running) ?? new Set(),
-    compare: (object) => {
-      compared.set(running, new Set([...(compared.get(running) ?? []), object]));
+    compared: (path) => compared.get(running)?.get(path) ?? new Set(),
+    compare: (path, object) => {
+      const paths = compared.get(running) ?? new Map<string, Set<JsObject>>();
+      compared.set(running, paths.set(path, new Set(paths.get(path)).add(object)));
       throw new Restart();
     },
   });

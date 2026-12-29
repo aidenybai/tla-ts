@@ -32,10 +32,10 @@ export interface OpenedValuesOptions {
   callOpened: (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => JsValue;
   addAssumption: (text: string) => void;
   areTypesTrue: () => boolean;
-  /** The module's objects that this run compares with a value of which only the type is known. */
-  compared: () => ReadonlySet<JsObject>;
+  /** The module's objects that this run compares with the value at a path. */
+  compared: (path: string) => ReadonlySet<JsObject>;
   /** Starts the proof again with one more such object. */
-  compare: (object: JsObject) => never;
+  compare: (path: string, object: JsObject) => never;
 }
 
 export type OpenedValues = ReturnType<typeof createOpenedValues>;
@@ -62,6 +62,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   const isComparable = (left: ts.Type, right: ts.Type) =>
     checker.isTypeAssignableTo(left, right) || checker.isTypeAssignableTo(right, left);
 
+  const hasField = (object: JsObject | null, name: string): boolean =>
+    object !== null && (object.properties.has(name) || hasField(object.prototype, name));
+
   const hasDeclaredFields = (object: JsObject, type: ts.Type) =>
     object.className === "Array" ||
     type
@@ -70,7 +73,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         (property) =>
           (property.flags & ts.SymbolFlags.Optional) !== 0 ||
           property.name.startsWith("__") ||
-          heap.has(object, property.name),
+          hasField(object, property.name),
       );
 
   const isPossible = (object: JsObject, type: ts.Type) =>
@@ -92,7 +95,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   ) => {
     const candidates = [
       ...known.flatMap((other) => (isComparable(type, other.type) ? [other.object] : [])),
-      ...[...others, ...options.compared()].filter(
+      ...[...others, ...options.compared(path)].filter(
         (other) =>
           other.opened === undefined &&
           other.className === className &&
@@ -149,11 +152,11 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   const register = (object: JsObject, type: ts.Type, path: string, others: readonly JsObject[]) => {
     object.opened = path;
-    const compared = options.compared();
+    const compared = options.compared(path);
     object.isToldApart = (held) =>
       others.includes(held) ||
       compared.has(held) ||
-      (isModuleObject(held) && (!isPossible(held, type) || options.compare(held)));
+      (isModuleObject(held) && (!isPossible(held, type) || options.compare(path, held)));
     known.push({ object, type });
     return object;
   };
