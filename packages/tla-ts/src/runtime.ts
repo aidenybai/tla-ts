@@ -62,7 +62,7 @@ export interface CheckerRuntime {
   sumPossibleCounts: (() => Map<string, number>) | undefined;
   evaluateAtStartup: <Result>(evaluate: () => Result, name: string) => Result;
   pause: (() => void) | undefined;
-  shouldLeaveExpansion: (() => boolean) | undefined;
+  shouldLeaveExpansion: ((rounds: number) => boolean) | undefined;
   files: FileSystem;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;

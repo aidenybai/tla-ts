@@ -11978,8 +11978,15 @@ export const isSuspendingLoop = (natives: NativePorts, loop: Value) => {
   return key === null || isSuspendingKey(natives, key);
 };
 
-const createLoopState = (natives: NativePorts, context: NativeValue, value: NativeValue) => {
-  if (natives.program.context.environment.runtime.shouldLeaveExpansion?.() === true) {
+const createLoopState = (
+  natives: NativePorts,
+  context: NativeValue,
+  value: NativeValue,
+  mark: number,
+) => {
+  if (
+    natives.program.context.environment.runtime.shouldLeaveExpansion?.(2 ** (mark + 1)) === true
+  ) {
     throw new TlaLeftExpansionError();
   }
   return createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
@@ -12040,7 +12047,7 @@ export const runLoop = (
       if (completion.type !== "iterate") return ABRUPT;
       context = completion.ctx;
       value = completion.value;
-      const after = createLoopState(natives, context, value);
+      const after = createLoopState(natives, context, value, mark);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -12080,7 +12087,7 @@ export const runLoop = (
       context = completion.ctx;
       value = completion.value;
       if (--remaining !== 0) continue;
-      const after = createLoopState(natives, context, value);
+      const after = createLoopState(natives, context, value, mark);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -12120,7 +12127,7 @@ export const runLoop = (
     context = completion.ctx;
     value = completion.value;
     if (--remaining !== 0) continue;
-    const after = createLoopState(natives, context, value);
+    const after = createLoopState(natives, context, value, mark);
     if (before !== undefined && valuesEqual(before, after)) {
       return crossResult(
         natives.program,

@@ -62,6 +62,7 @@ import { createSuccessorList, type StateExpansion } from "../../src/state-expans
 import { check, checkWithClock } from "../../src/parallel";
 import { createRuntime, reportLeftTask } from "../../src/runtime";
 import {
+  AWAITED,
   CLAIM,
   claimState,
   getClaimWord,
@@ -1272,6 +1273,7 @@ const expandGridState = async (
     next: Expression,
   ) => ReadonlySet<Definition> = getWorkerReach,
   file = "grid.ts",
+  awaited = -1,
 ) => {
   const compiled = await compileTypeScriptFile(join(WORKERS, file));
   const config = parseConfig(compiled.config);
@@ -1315,6 +1317,7 @@ const expandGridState = async (
   );
   const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
   control[getClaimWord(0)] = -1;
+  control[AWAITED] = awaited + 1;
   const channel = new MessageChannel();
   const supervisor = new Worker(join(DIST_CLI, "../successor-supervisor.js"), {
     workerData: {
@@ -1436,6 +1439,83 @@ describe("a check on several workers", () => {
     expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
     expect(several.stdout).toContain("Error: Invariant isUnseen is violated.");
     expect(several.stdout).toContain('seen = "{ x: 16, y: 15 }"');
+  });
+
+  describe("stops at an error that one worker finds before a loop of many rounds", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const SPIN = `const spin = (seed: number, rounds: number) => {
+  let sum = 0;
+  for (let round = 0; round < rounds; round++) sum = (sum * 31 + seed + round) % 1009;
+  return sum;
+};
+`;
+    const WALK = `${SPIN}let depth = 0;
+let trail = "";
+let isBroken = false;
+export const breakAtEnd = () => {
+  if (depth === 7) isBroken = true;
+};
+export const spinAtEnd = () => {
+  if (depth === 7) trail = \`\${spin(depth, 200_000_000)}\`;
+};
+export const step = (by: 1 | 2 | 3) => {
+  if (depth === 7) return;
+  depth += 1;
+  trail = \`\${trail}\${by}:\${spin(depth * 3 + by, 600)};\`;
+};
+`;
+    const NUMBERS = Array.from({ length: 130 }, (_value, index) => index + 1).join(" | ");
+    const getCalls = (broken: string, long: string) => `${SPIN}let total = 0;
+export const add = (left: ${NUMBERS}, right: ${NUMBERS}) => {
+  if (total === 3 && ${broken}) {
+    total = 50;
+    return;
+  }
+  const rest = spin(1, total === 3 && ${long} ? 200_000_000 : 60);
+  total = Math.min(total + ((left * right) % 3) + (rest > 1009 ? 1 : 0), 6);
+};
+export const isSmall = () => total < 50;
+`;
+    const MODELS = {
+      "an invariant, where another action of the state loops": {
+        text: `${WALK}export const isIntact = () => !isBroken;\n`,
+        error: "Error: Invariant isIntact is violated.",
+      },
+      "a law, where another action of the state loops": {
+        text: `import { TLA } from "tla";
+${WALK}interface Shape {
+  isBroken: boolean;
+}
+export const staysIntact = TLA.always((before: Shape) => before.isBroken || !isBroken);
+`,
+        error: "Error: Action property staysIntact is violated.",
+      },
+      "an invariant, where a later call with the same first argument loops": {
+        text: getCalls("left === 70 && right === 70", "left === 70 && right === 130"),
+        error: "Error: Invariant isSmall is violated.",
+      },
+      "an invariant, where a call with a later first argument loops": {
+        text: getCalls("left === 70 && right === 129", "left === 80 && right === 129"),
+        error: "Error: Invariant isSmall is violated.",
+      },
+    };
+
+    it.each(
+      Object.entries(MODELS).flatMap(([title, model]) =>
+        ["2", "4"].map((workers) => ({ title, workers, model })),
+      ),
+    )("$title, with $workers workers", (row) => {
+      const file = join(directory, "long-loop.ts");
+      writeFileSync(file, row.model.text);
+      const one = checkWorkers(file, ["-workers", "1"]);
+      const several = checkWorkers(file, ["-workers", row.workers]);
+      expect([several.status, getShown(several.stdout)]).toEqual([
+        one.status,
+        getShown(one.stdout),
+      ]);
+      expect(getShown(one.stdout)).toContain(row.model.error);
+    });
   });
 
   describe("checks a contract whose assumptions", () => {
@@ -1644,6 +1724,18 @@ export const isIntact = () => !isBroken;
     expect(expanded.successors).toEqual([true]);
   });
 
+  it.each([
+    ["give up a long loop in the state that the search waits for", 0, undefined],
+    ["finish a long loop in a state that the search doesn't wait for", 1, [true]],
+  ])("%s", async (_title, awaited, successors) => {
+    const expanded = await expandGridState(true, getWorkerReach, "long-loop.ts", awaited);
+    expect([expanded.index, expanded.status, expanded.successors]).toEqual([
+      0,
+      WORKER_READY,
+      successors,
+    ]);
+  });
+
   it("have a state expanded again only where the search hasn't reported one of its notes", () => {
     const noted = [
       undefined,
@@ -1740,7 +1832,7 @@ export const isIntact = () => !isBroken;
       flags: getValueFlags(),
       events: undefined,
       expansionTime: 1,
-      isThrown: false,
+      end: "finished",
       isKept: true,
     };
   };
@@ -1782,8 +1874,10 @@ export const isIntact = () => !isBroken;
     };
     const states = [[0], [1], [2], [3]];
     const expandedHere: Value[] = [];
+    const awaited: number[] = [];
     const workers = startOneWorker(control, channel.port1, states, (state) => {
       expandedHere.push(state[0]);
+      awaited.push(control[AWAITED] - 1);
       if (expandedHere.length === 2) sendResult(0);
       return expandToOne(state);
     });
@@ -1806,8 +1900,9 @@ export const isIntact = () => !isBroken;
     claimed.push(claimState(control, 16, 0));
     counts.push(take(2), take(3));
     channel.port1.close();
-    expect({ expandedHere, claimed, counts, taken }).toEqual({
+    expect({ expandedHere, awaited, claimed, counts, taken }).toEqual({
       expandedHere: [3, 2],
+      awaited: [0, 0],
       claimed: [1, 4],
       counts: [0, 0, 1, 1],
       taken: [[12], [13]],
@@ -1845,7 +1940,7 @@ export const isIntact = () => !isBroken;
           left.push(shouldLeave());
           answer(control, channel.port2);
           left.push(shouldLeave());
-          return { ...expandToOne(state), isThrown: true, isKept: false };
+          return { ...expandToOne(state), end: "left", isKept: false };
         },
       );
       control[CLAIM] = 1;
