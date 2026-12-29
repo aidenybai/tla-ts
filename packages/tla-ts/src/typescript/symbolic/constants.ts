@@ -1,9 +1,8 @@
 import ts from "@typescript/typescript6";
+import { HELPER_PREFIX } from "../../contracts/lowered-tags";
 import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
 import { getUse, hasModifier, skipCasts } from "../context";
 import { isLibraryNode } from "./class-members";
-
-export const HELPER_PREFIX = "$tla";
 
 export const getWrittenTarget = (node: ts.Node) => {
   if (ts.isDeleteExpression(node)) return node.expression;
