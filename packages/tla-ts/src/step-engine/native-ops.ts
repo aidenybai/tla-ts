@@ -1567,6 +1567,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (_state: unknown, target: NativeValue, key: NativeValue) => get(target, key),
   );
+  define("IteratorValue", ["state", "n"], "result", (_state: unknown, result: NativeValue) =>
+    result instanceof NObj
+      ? getV(result, "value", result)
+      : crossing("IteratorValue", ["state", "n"], [STATE, result]),
+  );
   define(
     "GetValueProperty",
     ["state", "n", "n"],
@@ -11776,10 +11781,14 @@ export const createNativePorts = (program: Program): NativePorts => {
         value = get(value, unitsToString(names[index]));
       }
       if (value === ABRUPT) return ABRUPT;
-      if (isNew !== false || !isCallable(value)) {
-        throw new TlaStepEngineFallback("a path call of a constructor or of no function");
+      if (!isCallable(value) || (isNew !== false && !isConstructor(value))) {
+        throw new TlaStepEngineFallback("a path call of no function or of no constructor");
       }
-      return settleModel(getModelPort("Call").run(STATE, value, thisValue, toList(args)));
+      return settleModel(
+        isNew === false
+          ? getModelPort("Call").run(STATE, value, thisValue, toList(args))
+          : constructObjectAt(toObject(value), toList(args), value, emptyTuple()),
+      );
     },
   );
   define("Completed", ["result"], "result", (result: Result) => {

@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.0.36
+
+### Patch Changes
+
+- [#3801](https://github.com/aidenybai/tla-ts/pull/3801) [`18ee597`](https://github.com/aidenybai/tla-ts/commit/18ee597328d89cea764712f9e7e5bf70cb58145a) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a `TLA.contract` with the values that the module holds in a `Set`, a `Map` or an array, and with an object of the module, when the function tests its parameter against them. Before, a contract that breaks only for such a value passed.
+
+- [#3802](https://github.com/aidenybai/tla-ts/pull/3802) [`1c73ab3`](https://github.com/aidenybai/tla-ts/commit/1c73ab37f9b23655923d3042ba83b9336bf32dab) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` runs Node's `util.debuglog`. A logger that `NODE_DEBUG` turns off writes nothing, as in Node. One that it turns on stops the check where it writes, because its line holds the process's id.
+
+- [#3776](https://github.com/aidenybai/tla-ts/pull/3776) [`af3a6bb`](https://github.com/aidenybai/tla-ts/commit/af3a6bb4d26771cd04de04beb00c894051169eba) Thanks [@aidenybai](https://github.com/aidenybai)! - Passes the right arguments to an exported function that declares `this`, such as `function set(this: void, step: 0 | 1)`. The check could pass the value for `this` as the first argument, so it tested the wrong values and could miss a broken invariant. A function that needs a `this` is no longer called without one, and a line says so.
+
+- [#3754](https://github.com/aidenybai/tla-ts/pull/3754) [`3106b25`](https://github.com/aidenybai/tla-ts/commit/3106b25e7b6b5767395de02c56c2093147b02616) Thanks [@aidenybai](https://github.com/aidenybai)! - With `-difftrace` and TLC 1.7.4's output, print only what changed in the second state of a trace that ends there with an invariant or action property.
+
+- [#3789](https://github.com/aidenybai/tla-ts/pull/3789) [`8f72cf5`](https://github.com/aidenybai/tla-ts/commit/8f72cf5eda0b3ea156e0906f03bd3e1fcf34881b) Thanks [@aidenybai](https://github.com/aidenybai)! - No longer clicks an element inside a disabled button of a React component. In a browser such a click reaches no handler, not even one around the button. A disabled `fieldset` itself now gets clicks, as in a browser.
+
+- [#3796](https://github.com/aidenybai/tla-ts/pull/3796) [`6d5dc9b`](https://github.com/aidenybai/tla-ts/commit/6d5dc9b8ce696085fb2b7b9bc7d66c4ded80aedd) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `document.cookie` in React components. The check used to stop at it. It still stops by name at a cookie that a browser may refuse, such as one with `secure`, `domain` or a date other than the usual one to delete a cookie.
+
+- [#3785](https://github.com/aidenybai/tla-ts/pull/3785) [`fd31210`](https://github.com/aidenybai/tla-ts/commit/fd312108f5b3d95b26007a0e239b75c543b82ea7) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a line when a `TLA.invariant` calls code that changes the state, as in `open.clear(); return open.size === 0;`. The check drops such a change, so the rule can hold where the program's own state breaks it.
+
+- [#3809](https://github.com/aidenybai/tla-ts/pull/3809) [`f4d572c`](https://github.com/aidenybai/tla-ts/commit/f4d572c52b557e613ad764cdbf12f705f07d3b1f) Thanks [@aidenybai](https://github.com/aidenybai)! - A check of a React component now names each event listener that the component adds and that no event of the check calls, such as `window.addEventListener("keydown", …)`. The check used to pass without a word about the listener.
+
+- [#3766](https://github.com/aidenybai/tla-ts/pull/3766) [`4abb8f2`](https://github.com/aidenybai/tla-ts/commit/4abb8f2fe9419713e1c9774050dc91f006dd3610) Thanks [@aidenybai](https://github.com/aidenybai)! - Gives an HTML element of a React component its browser name, such as `[object HTMLButtonElement]`, where a program turns it into a string. Since 0.0.34 the check stopped there, also inside React's development build.
+
+- [#3769](https://github.com/aidenybai/tla-ts/pull/3769) [`fded016`](https://github.com/aidenybai/tla-ts/commit/fded016bc2d4c3a7ce51a07b999cc1cd2f3307f1) Thanks [@aidenybai](https://github.com/aidenybai)! - Uses the main thread to expand queued states while it waits for a worker, so a check with several workers finishes sooner. The output stays the same.
+
+- [#3735](https://github.com/aidenybai/tla-ts/pull/3735) [`cf1060a`](https://github.com/aidenybai/tla-ts/commit/cf1060a9e5eb3d0e5c7e665837f36b878b18b2f1) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a file whose function returns a type that grows without end, such as `type Rows<T> = readonly Rows<T[]>[]`. Such a file stopped with `TlaStackLimitError` before, or never finished. tla-ts checks such a type only 8 levels deep, and prints a line that says so.
+
+- [#3798](https://github.com/aidenybai/tla-ts/pull/3798) [`f2c1ba3`](https://github.com/aidenybai/tla-ts/commit/f2c1ba3211a6e9adb72040a6ebf8b7c89a75a87c) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls a function with an object of the module when the function compares its parameter with that object, as `key === root` does, and an export returns or exports the object. Before, a check could pass although such a call breaks an invariant. A line says so when tla-ts can't tell whether a caller gets the object.
+
+- [#3810](https://github.com/aidenybai/tla-ts/pull/3810) [`2a43142`](https://github.com/aidenybai/tla-ts/commit/2a43142fd2431c3c5855986459a48682642fe0f7) Thanks [@aidenybai](https://github.com/aidenybai)! - A click on a label in a React component now also clicks the label's checkbox, radio button or other control, as in a browser. The check used to run only the handlers of the label.
+
+- [#3464](https://github.com/aidenybai/tla-ts/pull/3464) [`a17b2b1`](https://github.com/aidenybai/tla-ts/commit/a17b2b1d996f830113098f357b98c2a4ddfd50e4) Thanks [@aidenybai](https://github.com/aidenybai)! - Proves programs that fill a `WeakMap` or `WeakSet`, as lodash does. The proof drops an entry when the step that made its key ends and neither the state nor the caller can hold that key. It keeps an entry whose key an earlier step made, so it still refuses a program that keeps replacing such a key. It also proves an invariant that reads an object that the state holds twice.
+
+- [#3755](https://github.com/aidenybai/tla-ts/pull/3755) [`07e32a1`](https://github.com/aidenybai/tla-ts/commit/07e32a1b5fc35b2ea769b386eae66b7cb9903fdc) Thanks [@aidenybai](https://github.com/aidenybai)! - Ends a check of a program with an endless counter where another number changes first. After a failed proof about one number, the check now tries up to seven others.
+
+- [#3807](https://github.com/aidenybai/tla-ts/pull/3807) [`e52d373`](https://github.com/aidenybai/tla-ts/commit/e52d373d9075be9db6f025b783865eec987ad793) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a program that iterates over or spreads values made from `Math.random()`, where the check stopped before.
+
+- [#3790](https://github.com/aidenybai/tla-ts/pull/3790) [`a593713`](https://github.com/aidenybai/tla-ts/commit/a593713450ff5e2fc171e1e210a77340764e22b9) Thanks [@aidenybai](https://github.com/aidenybai)! - Says to set `NODE_ENV=production` where the check of a React component stops because React's development build reads `performance`.
+
+- [#3704](https://github.com/aidenybai/tla-ts/pull/3704) [`c4cca9b`](https://github.com/aidenybai/tla-ts/commit/c4cca9b2f105ef2ff8d9b4e07fb0110409b7c9ca) Thanks [@aidenybai](https://github.com/aidenybai)! - Models the focus in a React component whose own code uses it, for example with `focus()`, `autoFocus`, `onFocus`, `onBlur` or `document.activeElement`. A click moves the focus as it does in Chrome, and so does the Tab key. Before, `focus()` stopped the check, and `onFocus` and `onBlur` never ran. A click in such a component also calls `onMouseDown` and `onMouseUp`.
+
+- [#3800](https://github.com/aidenybai/tla-ts/pull/3800) [`a73113f`](https://github.com/aidenybai/tla-ts/commit/a73113fc67c1ac3aab7289337a6e92a93035fbfa) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks React components that render a `<select>`. Every such check used to stop at `HTMLSelectElement.multiple`. A user now picks each option that isn't disabled. A `<select>` with `multiple` or `size` still stops the check by name.
+
+- [#3759](https://github.com/aidenybai/tla-ts/pull/3759) [`5bb36a2`](https://github.com/aidenybai/tla-ts/commit/5bb36a27066f93e189782d1e188ea6a0160f409d) Thanks [@aidenybai](https://github.com/aidenybai)! - A spec that stores a record where a function on the same strings was, or the reverse, keeps the fast search. Before, the slower interpreter checked the whole spec.
+
+- [#3811](https://github.com/aidenybai/tla-ts/pull/3811) [`5875ee0`](https://github.com/aidenybai/tla-ts/commit/5875ee0dbde075b1670beee229e04bccc60aa024) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops `TLA.refines` where a step replaces a value by a different one that has the same TLA+ value, such as one Date by another or `[]` by `{}`. Such a step used to pass as one that changes nothing.
+
+  It now also stops if the value that you return holds something that TLA+ can't show, such as a Date, a function or a class with a private field, even if it never changes. Return only the parts that the spec needs, such as `date.getTime()`.
+
+- [#3770](https://github.com/aidenybai/tla-ts/pull/3770) [`c9607c0`](https://github.com/aidenybai/tla-ts/commit/c9607c0c5a93a01cd3be14cff9273e13f8619cd0) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a false proof. `tla tlapm` treated an object that a caller passes in as different from every object that an earlier step made, even when the caller got it from that step. It now refuses to compare the two by identity.
+
+- [#3780](https://github.com/aidenybai/tla-ts/pull/3780) [`03c7e85`](https://github.com/aidenybai/tla-ts/commit/03c7e859a19c2dc52143854c12bb07a474db1c1a) Thanks [@aidenybai](https://github.com/aidenybai)! - Refuses a rule that assigns the state itself, such as `TLA.invariant(() => (count = 2) < 3)`. The check dropped the assignment and passed, so `=` in place of `===` could hide a broken invariant. A rule can still call a function that changes the state.
+
+- [#3805](https://github.com/aidenybai/tla-ts/pull/3805) [`0f1afde`](https://github.com/aidenybai/tla-ts/commit/0f1afdecf1c1436bdc8fca2c12dde0626b392909) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls a function with one object as two arguments, when it compares two of its parameters, writes to one of them or passes one on. Before, a check passed when an invariant or a contract breaks only for such a call.
+
+- [#3803](https://github.com/aidenybai/tla-ts/pull/3803) [`21d8bd6`](https://github.com/aidenybai/tla-ts/commit/21d8bd613d6d2998ac24c634ce47ccf9ac8ae3dc) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` runs Node's `util.styleText`. It decides whether a stream takes colors as Node does, from the terminal and from variables such as `FORCE_COLOR`, `NO_COLOR` and `TERM`.
+
+- [#3786](https://github.com/aidenybai/tla-ts/pull/3786) [`a1c0f77`](https://github.com/aidenybai/tla-ts/commit/a1c0f77f622b9acf74357602d15d9ee1fe8724c1) Thanks [@aidenybai](https://github.com/aidenybai)! - Uses less time and memory in `TLA.refines` with a TypeScript target. The target's states are now stored once instead of once for each step that reaches them.
+
+- [#3788](https://github.com/aidenybai/tla-ts/pull/3788) [`d0dfc86`](https://github.com/aidenybai/tla-ts/commit/d0dfc866f5f17cbeea351c4b94a3eb243478064f) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a line when a file states a rule about its state, such as `TLA.invariant`, but exports no function that the check can call. Such a check reads the rule only as the program starts, and it ended with "No error has been found" and nothing else.
+
+- [#3804](https://github.com/aidenybai/tla-ts/pull/3804) [`6aab754`](https://github.com/aidenybai/tla-ts/commit/6aab7542a52dd2838de203b621066c3ab271db00) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` calls a function with a key of a `WeakMap` or `WeakSet` that the function looks up, when the file exports that key or an export returns it. A line says when it can't tell that a caller gets the key.
+
+- [#3763](https://github.com/aidenybai/tla-ts/pull/3763) [`55e5a0f`](https://github.com/aidenybai/tla-ts/commit/55e5a0f938066f9c7aaf76096ea244da0cccaaa1) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a line when a function calls `get` on a `WeakMap` with its parameter, because the check tries none of the map's keys there. It printed the line only for `has` and `delete`.
+
+- [#3813](https://github.com/aidenybai/tla-ts/pull/3813) [`048aa94`](https://github.com/aidenybai/tla-ts/commit/048aa9476825d1ec332069cb2ec386bed12900a5) Thanks [@aidenybai](https://github.com/aidenybai)! - A check of a React component now runs the listeners that the component adds to the window, such as `window.addEventListener("click", …)`. They never ran before, so the check could pass where such a listener throws.
+
 ## 0.0.35
 
 ### Patch Changes
