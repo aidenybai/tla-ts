@@ -596,11 +596,11 @@ export const startSuccessorWorkers = (
         index >= publishedStates &&
         isStateSplit(actionCount, stateTime, waitingStates, count, launched.splitLimits);
       const parts = isSplit ? Math.min(window, actionCount) : 1;
-      const first = getTask(index);
-      nextTaken = first;
+      const firstTask = getTask(index);
+      nextTaken = firstTask;
       if (isSplit || pace.isDue(startedAt, waitingStates)) {
         publish(index, isSplit ? index + 1 : index + window, parts);
-        Atomics.store(control, LIMIT, first + (isSplit ? parts : window));
+        Atomics.store(control, LIMIT, firstTask + (isSplit ? parts : window));
         notify(control, SIGNAL);
       }
       const handedOverAt = !isSplit && index < publishedStates ? startedAt : undefined;
@@ -614,7 +614,7 @@ export const startSuccessorWorkers = (
       };
       let successorCount = 0;
       for (let part = 0; part < parts && !isVisitStopped; part++) {
-        const expanded = takeTask(first + parts - 1 - part, handedOverAt);
+        const expanded = takeTask(firstTask + parts - 1 - part, handedOverAt);
         successorCount +=
           (expanded && visitExpanded(expanded, reportedEvents, visited)) ??
           visitor.expand(
@@ -622,8 +622,8 @@ export const startSuccessorWorkers = (
             isSplit ? getActionRange(part, parts, actionCount) : undefined,
           );
       }
-      releaseTasks(control, first + parts);
-      for (let task = first; task < first + parts; task++) {
+      releaseTasks(control, firstTask + parts);
+      for (let task = firstTask; task < firstTask + parts; task++) {
         results.delete(task);
         expandedHere.delete(task);
       }

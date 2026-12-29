@@ -77,7 +77,8 @@ const expandRange = (
   parts: number,
   isRepeatSkipped: boolean,
 ): StateExpansion | undefined => {
-  const { next, environment } = checked;
+  const next = checked.next;
+  const environment = checked.environment;
   if (next === undefined || environment === undefined) throw new Error("the check has started");
   const runtime = environment.runtime;
   const actions = getSpecDescription(
@@ -383,10 +384,10 @@ describe("the decision to split a state", () => {
 
 describe("a state whose actions are split over the workers", () => {
   it("passes, with every range used", async () => {
-    const { result, counts } = await expectSameSplit(toSpec(ADD));
-    expect(result.status).toBe("success");
-    expect(counts.map((count) => count.kept > 0)).toEqual([false, true, true, true]);
-    expect(counts.map((count) => count.dropped)).toEqual([0, 0, 0, 0]);
+    const split = await expectSameSplit(toSpec(ADD));
+    expect(split.result.status).toBe("success");
+    expect(split.counts.map((count) => count.kept > 0)).toEqual([false, true, true, true]);
+    expect(split.counts.map((count) => count.dropped)).toEqual([0, 0, 0, 0]);
   });
 
   it.each([
@@ -394,9 +395,9 @@ describe("a state whose actions are split over the workers", () => {
     ["a middle", 8],
     ["the last", 16],
   ])("breaks an invariant in %s range", async (_title, value) => {
-    const { result } = await expectSameSplit(toSpec(ADD, `at # ${value}`));
-    expect(result.status).toBe("invariant-violation");
-    expect(result.violation?.trace).toHaveLength(2);
+    const split = await expectSameSplit(toSpec(ADD, `at # ${value}`));
+    expect(split.result.status).toBe("invariant-violation");
+    expect(split.result.violation?.trace).toHaveLength(2);
   });
 
   it.each([
@@ -404,21 +405,21 @@ describe("a state whose actions are split over the workers", () => {
     ["a middle", 8],
     ["the last", 16],
   ])("throws an error in %s range", async (_title, number) => {
-    const { result } = await expectSameSplit(toSpec(stopAt(number, ERROR)));
-    expect(result.status).toBe("error");
-    expect(result.failure?.message).toContain("stopped");
+    const split = await expectSameSplit(toSpec(stopAt(number, ERROR)));
+    expect(split.result.status).toBe("error");
+    expect(split.result.failure?.message).toContain("stopped");
   });
 
   it("reports the violation of a front range, though a worker returned one of a back range first", async () => {
-    const { result, counts } = await expectSameSplit(toSpec(ADD, "at \\notin {3, 16}"));
-    expect(JSON.stringify(result.violation?.trace.at(-1))).toContain("3");
-    expect(counts[2].kept).toBe(WINDOW / 2);
+    const split = await expectSameSplit(toSpec(ADD, "at \\notin {3, 16}"));
+    expect(JSON.stringify(split.result.violation?.trace.at(-1))).toContain("3");
+    expect(split.counts[2].kept).toBe(WINDOW / 2);
   });
 
   it("throws the error of the first of two ranges", async () => {
     const step = `at < 3 /\\ (n = 7 => Assert(FALSE, "first")) /\\ (n = 15 => Assert(FALSE, "second")) /\\ at' = at + n /\\ seen' = seen`;
-    const { result } = await expectSameSplit(toSpec(step));
-    expect(result.failure?.message).toContain("first");
+    const split = await expectSameSplit(toSpec(step));
+    expect(split.result.failure?.message).toContain("first");
   });
 
   it("isn't split where Next prints", async () => {
@@ -431,67 +432,67 @@ describe("a state whose actions are split over the workers", () => {
 
   it("warns about a middle range once", async () => {
     const step = `at < 3 /\\ (n = 8 => [[a |-> 1] EXCEPT !.b = n].a = 1) /\\ at' = at + n /\\ seen' = seen`;
-    const { shown, counts } = await expectSameSplit(toSpec(step));
-    expect(shown.length).toBeGreaterThan(0);
-    expect(counts[1].dropped).toBeGreaterThan(0);
+    const split = await expectSameSplit(toSpec(step));
+    expect(split.shown.length).toBeGreaterThan(0);
+    expect(split.counts[1].dropped).toBeGreaterThan(0);
   });
 
   it("overflows the stack in a middle range", async () => {
-    const { result } = await expectSameSplit(
+    const split = await expectSameSplit(
       toSpec(stopAt(8, "Deep(1) = 0"), "TRUE", "RECURSIVE Deep(_)\nDeep(d) == 1 + Deep(d + 1)"),
     );
-    expect(result.status).toBe("error");
+    expect(split.result.status).toBe("error");
   });
 
   it("shows a trace through a split state, with the name of each action", async () => {
-    const { result } = await expectSameSplit(
+    const split = await expectSameSplit(
       toSpec(ADD, "at # 18", "Skip(n) == FALSE", "\\E n \\in 1..16 : Step(n) \\/ Skip(n)"),
     );
-    const trace = result.violation?.trace ?? [];
+    const trace = split.result.violation?.trace ?? [];
     expect(trace).toHaveLength(3);
     expect(JSON.stringify(trace)).toContain("Step");
   });
 
   it("orders strings as the first range that compares them does", async () => {
     const step = `at < 3 /\\ at' = at + n /\\ seen' = {"n" \\o ToString(40 - n), "n" \\o ToString(41 - n)}`;
-    const { shown, counts } = await expectSameSplit(
+    const split = await expectSameSplit(
       toSpec(step, "at # 16 \\/ (PrintT(seen) /\\ FALSE)"),
     );
-    expect(shown).toEqual(['{"n25", "n24"}']);
-    expect(counts[1].dropped).toBeGreaterThan(0);
+    expect(split.shown).toEqual(['{"n25", "n24"}']);
+    expect(split.counts[1].dropped).toBeGreaterThan(0);
   });
 
   it("creates model values and streamed sets in the order of the actions", async () => {
     const step = `at < 3 /\\ at' = at + n /\\ seen' = {TLCModelValue(ToString(40 - n)), TLCModelValue(ToString(41 - n))}`;
-    const { counts } = await expectSameSplit(toSpec(step, "at # 16 \\/ (PrintT(seen) /\\ FALSE)"));
-    expect(counts[1].dropped).toBeGreaterThan(0);
+    const split = await expectSameSplit(toSpec(step, "at # 16 \\/ (PrintT(seen) /\\ FALSE)"));
+    expect(split.counts[1].dropped).toBeGreaterThan(0);
   });
 
   it("ranks the strings of each range before the search checks its next successor", async () => {
     const step = `at < 3 /\\ at' = at + n /\\ seen' = {"n" \\o ToString(40 - n)} /\\ n # 8`;
-    const { shown, counts } = await expectSameSplit(
+    const split = await expectSameSplit(
       toSpec(step, 'at # 16 \\/ (PrintT({"n" \\o ToString(k) : k \\in 24..39}) /\\ FALSE)'),
     );
-    expect(shown[0].match(/n\d+/g)).toEqual(
+    expect(split.shown[0].match(/n\d+/g)).toEqual(
       Array.from({ length: 16 }, (_value, index) => `n${39 - index}`),
     );
-    expect(counts[1].kept).toBeGreaterThan(0);
+    expect(split.counts[1].kept).toBeGreaterThan(0);
   });
 
   it("notes that a range streamed a set", async () => {
-    const { counts } = await expectSameSplit(
+    const split = await expectSameSplit(
       toSpec(stopAt(12, "(SUBSET {at}) \\cup (SUBSET {9}) # {}"), "at # 16"),
     );
-    expect(counts[1].dropped).toBeGreaterThan(0);
+    expect(split.counts[1].dropped).toBeGreaterThan(0);
   });
 
   it("finds a deadlock only when no range has a successor", async () => {
     const options = toSpec("at < 3 /\\ n = 9 /\\ at' = at + n /\\ seen' = seen");
-    const { result } = await expectSameSplit({
+    const split = await expectSameSplit({
       ...options,
       config: options.config.replace("CHECK_DEADLOCK FALSE", "CHECK_DEADLOCK TRUE"),
     });
-    expect(result.status).toBe("deadlock");
+    expect(split.result.status).toBe("deadlock");
   });
 
   it("isn't split with -continue", async () => {
@@ -631,8 +632,8 @@ export const add = (value: ${[1, 2, 3, 4, 5, 6, 7, 8].join(" | ")}) => {
 `,
     );
     const compiled = await compileTypeScriptFile(file);
-    const { result, shown: actual, counts } = await expectSameSplit({ ...compiled, natives });
-    expect([result.status, actual]).toEqual([status, shown]);
-    expect(counts[1].dropped).toBeGreaterThanOrEqual(dropped);
+    const split = await expectSameSplit({ ...compiled, natives });
+    expect([split.result.status, split.shown]).toEqual([status, shown]);
+    expect(split.counts[1].dropped).toBeGreaterThanOrEqual(dropped);
   });
 });
