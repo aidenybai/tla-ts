@@ -4485,8 +4485,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const kind = TYPE_KINDS.find((entry) => type.flags & entry.flag);
     if (kind !== undefined) return getKindTerm(kind.kinds);
     if (!isObjectType(type)) return ANY_TERM;
-    if (type.getCallSignatures().length > 0) return getKindTerm(["function"]);
     if (isListType(type) && isStoppedAt(outer, depth, walk)) return ANY_TERM;
+    if (type.getCallSignatures().length > 0) return getKindTerm(["function"]);
     const elements = isTypeReference(type) ? checker.getTypeArguments(type) : [];
     if (checker.isArrayType(type)) {
       const element = yield elements[0];
