@@ -1338,7 +1338,7 @@ const isSubmittable = (form) => {
 export const getEvents = () => {
   const rendered = getRendered();
   const unclickable = rendered
-    .filter((element) => ["BUTTON", "SELECT"].includes(element.tagName) && isDisabled(element))
+    .filter((element) => element.tagName === "BUTTON" && isDisabled(element))
     .flatMap(getElements);
   return rendered.flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;

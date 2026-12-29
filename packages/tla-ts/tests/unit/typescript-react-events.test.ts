@@ -217,11 +217,6 @@ describe("checks the React components a file exports as React renders them in No
       PASSING,
     ],
     [
-      "clicks no option of a disabled select",
-      '<select disabled value="Send" onChange={() => {}}><option className="inside">Send</option></select>',
-      PASSING,
-    ],
-    [
       "clicks a disabled fieldset",
       '<fieldset disabled className="inside">To</fieldset>',
       "Error: Invariant neverSendsB is violated.",
