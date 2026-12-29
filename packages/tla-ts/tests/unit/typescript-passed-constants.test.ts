@@ -470,11 +470,9 @@ export const isSame = TLA.forall((step: 0 | 1) => ${test} && step < 2);`);
     "(LIMIT as any) != undefined",
     '"max" in LIMIT',
     "Object.keys(LIMIT).length === 1",
-    "!((LIMIT as object) instanceof Counter)",
     "(({ max }: { max: number }) => max)(LIMIT) === 1",
   ])("proves the law %s, which reads nothing that a frozen constant inherits", async (test) => {
     const result = await prove(`export const LIMIT = Object.freeze({ max: 1 });
-class Counter { count = 0; }
 export const run = async (given: any) => { given.extra = 5; };
 export const isSame = TLA.forall((step: 0 | 1) => ${test} && step < 2);`);
     expect(result.status).toBe(0);

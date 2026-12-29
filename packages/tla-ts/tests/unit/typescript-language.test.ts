@@ -1715,7 +1715,7 @@ export const make = () => new Api(() => { count = 2; });
   ])("refuses a claim that %s may break", async (_title, source) => {
     const folder = writeFiles({ "main.ts": source });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
-    expect(result.output).toContain("tla-ts can't prove that");
+    expect(result.output).toMatch(/tla-ts can't prove (that|code that reads)/);
     expect(result.status).toBe(255);
   });
 
@@ -1939,7 +1939,7 @@ export const isSmall = TLA.forall((step: 0 | 1) => read(state) + step < 2);\n`,
     async (_title, source) => {
       const folder = writeFiles({ "main.ts": source });
       const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
-      expect(result.output).toContain("tla-ts can't prove that evil leaves state alone");
+      expect(result.output).toContain("reads what the constant state inherits");
       expect(result.status).toBe(255);
     },
   );

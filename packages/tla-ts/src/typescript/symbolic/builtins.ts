@@ -317,8 +317,8 @@ export const createGlobals = (
   const isInstance = (constructor: JsValue, value: JsValue) => {
     const prototype = heap.get(constructor, "prototype");
     if (!(prototype instanceof JsObject)) throw heap.refuse("instanceof of a bound function");
-    let object = value instanceof JsObject ? heap.readPrototype(value) : null;
-    while (object !== null && object !== prototype) object = heap.readPrototype(object);
+    let object = value instanceof JsObject ? heap.getPrototypeOf(value) : null;
+    while (object !== null && object !== prototype) object = heap.getPrototypeOf(object);
     return object !== null;
   };
   heap.defineHidden(

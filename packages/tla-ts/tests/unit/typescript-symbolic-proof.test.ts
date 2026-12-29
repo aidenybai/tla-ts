@@ -1371,7 +1371,7 @@ export const isSmall = TLA.forall((step: 0 | 1) => ${claim} && step < 2);
 `,
           fileName: "spec.ts",
         }),
-      ).rejects.toThrow("tla-ts can't prove that evil leaves mark alone");
+      ).rejects.toThrow(/evil leaves mark alone|reads what the constant mark inherits/);
     },
   );
 
