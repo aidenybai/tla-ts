@@ -192,6 +192,7 @@ const HOST_INTERFACES = [
   "Event",
   "ErrorEvent",
   "FocusEvent",
+  "HTMLOptionsCollection",
   "InputEvent",
   "MouseEvent",
   "PointerEvent",
@@ -918,8 +919,10 @@ class Node {
     if (this.nodeType === 3 || this.nodeType === 8) this.nodeValue = text;
     else {
       for (const child of this.childNodes) child.parentNode = null;
+      const removed = this.childNodes;
       this.childNodes = [];
       if (text !== "") this.appendChild(this.ownerDocument.createTextNode(text));
+      for (const child of removed) updateOptions(this, child, false);
     }
   }
   get data() {
@@ -940,11 +943,13 @@ class Node {
     const index = before === null ? this.childNodes.length : this.childNodes.indexOf(before);
     this.childNodes.splice(index, 0, child);
     child.parentNode = this;
+    updateOptions(this, child, true);
     return child;
   }
   removeChild(child) {
     this.childNodes.splice(this.childNodes.indexOf(child), 1);
     child.parentNode = null;
+    updateOptions(this, child, false);
     return child;
   }
   addEventListener(type, listener, options) {
@@ -1019,6 +1024,52 @@ class NodeList {
 }
 for (const name of ["entries", "forEach", "keys", "values", Symbol.iterator]) NodeList.prototype[name] = Array.prototype[name];
 
+class HTMLOptionsCollection {
+  constructor() {
+    Reflect.defineProperty(this, "length", { value: 0, writable: true });
+  }
+  get [Symbol.toStringTag]() {
+    return "HTMLOptionsCollection";
+  }
+  item(index) {
+    return this[index] ?? null;
+  }
+  [Symbol.iterator]() {
+    return Array.prototype.values.call(this);
+  }
+}
+
+const getOptions = (element) =>
+  (element.tagName === "OPTION" ? [element] : getElements(element)).filter((node) => node.tagName === "OPTION");
+
+const getSelect = (node) => (node === null || node.tagName === "SELECT" ? node : getSelect(node.parentNode));
+
+const isOptionDisabled = (option) =>
+  option.hasAttribute("disabled") ||
+  (option.parentNode?.tagName === "OPTGROUP" && option.parentNode.hasAttribute("disabled"));
+
+const pickOption = (options, picked) => {
+  for (const option of options) option.isPicked = option === picked;
+};
+
+const pickDefault = (options) => {
+  if (!options.some((option) => option.isPicked)) pickOption(options, options.find((option) => !isOptionDisabled(option)));
+};
+
+const updateOptions = (node, child, isInserted) => {
+  const select = child.nodeType === 1 ? getSelect(node) : null;
+  const changed = select === null ? [] : getOptions(child);
+  if (changed.length === 0) return;
+  const options = getOptions(select);
+  const list = select.optionList;
+  for (let index = options.length; index < list.length; index += 1) delete list[index];
+  Object.assign(list, options);
+  list.length = options.length;
+  const picked = isInserted ? changed.filter((option) => option.isPicked) : [];
+  if (picked.length > 0) pickOption(options, picked[picked.length - 1]);
+  else if (!isInserted || !changed.every(isOptionDisabled)) pickDefault(options);
+};
+
 const INPUT_TYPES = ["button", "checkbox", "color", "date", "datetime-local", "email", "file", "hidden", "image", "month", "number", "password", "radio", "range", "reset", "search", "submit", "tel", "text", "time", "url", "week"];
 
 const FORM_FIELDS = ["BUTTON", "FIELDSET", "INPUT", "OBJECT", "OUTPUT", "SELECT", "TEXTAREA"];
@@ -1046,7 +1097,8 @@ class Element extends Node {
     setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: Object.create(stylePrototype) });
     if (this.tagName === "INPUT") setOwn(this, { value: "", isChecked: undefined });
     if (this.tagName === "TEXTAREA") setOwn(this, { type: "textarea", rawValue: "", isDirty: false });
-    if (this.tagName === "SELECT") setOwn(this, { value: "" });
+    if (this.tagName === "SELECT") setOwn(this, { optionList: new HTMLOptionsCollection() });
+    if (this.tagName === "OPTION") setOwn(this, { isPicked: false });
   }
   get [Symbol.toStringTag]() {
     if (this.namespaceURI !== HTML) return getMissing(this, Symbol.toStringTag);
@@ -1058,6 +1110,7 @@ class Element extends Node {
   }
   removeAttribute(name) {
     this.attributes.delete(getAttributeName(this, name));
+    if (name === "disabled" && ["OPTION", "OPTGROUP"].includes(this.tagName)) updateOptions(this, this, false);
   }
   getAttribute(name) {
     return this.attributes.get(getAttributeName(this, name)) ?? null;
@@ -1087,12 +1140,57 @@ class Element extends Node {
   set contentEditable(value) {
     setMissing(this, "contentEditable", value);
   }
+  get multiple() {
+    return this.tagName === "SELECT" ? false : getMissing(this, "multiple");
+  }
+  set multiple(value) {
+    if (this.tagName !== "SELECT" || value) setMissing(this, "multiple", value);
+  }
+  get options() {
+    return this.tagName === "SELECT" ? this.optionList : getMissing(this, "options");
+  }
+  set options(value) {
+    setMissing(this, "options", value);
+  }
+  get disabled() {
+    return this.tagName === "OPTION" ? this.hasAttribute("disabled") : getMissing(this, "disabled");
+  }
+  set disabled(value) {
+    setMissing(this, "disabled", value);
+  }
+  get selected() {
+    return this.tagName === "OPTION" ? this.isPicked : getMissing(this, "selected");
+  }
+  set selected(value) {
+    if (this.tagName !== "OPTION") return setMissing(this, "selected", value);
+    if (!value && !this.isPicked) return;
+    this.isPicked = Boolean(value);
+    const options = getSelect(this)?.optionList;
+    if (options === undefined) return;
+    if (this.isPicked) pickOption(options, this);
+    else pickDefault([...options]);
+  }
+  get defaultSelected() {
+    return this.tagName === "OPTION" ? this.hasAttribute("selected") : getMissing(this, "defaultSelected");
+  }
+  set defaultSelected(value) {
+    if (this.tagName !== "OPTION" || Boolean(value) !== this.isPicked) setMissing(this, "defaultSelected", value);
+    else if (value) this.setAttribute("selected", "");
+    else this.removeAttribute("selected");
+  }
   get value() {
+    if (this.tagName === "SELECT") return [...this.optionList].find((option) => option.isPicked)?.value ?? "";
+    if (this.tagName === "OPTION")
+      return this.getAttribute("value") ?? this.textContent.replace(/[\\t\\n\\f\\r ]+/g, " ").replace(/^ | $/g, "");
     if (this.tagName !== "TEXTAREA") return getMissing(this, "value");
     return (this.isDirty ? this.rawValue : this.textContent).replace(/\\r\\n?/g, "\\n");
   }
   set value(value) {
-    if (this.tagName !== "TEXTAREA") setMissing(this, "value", value);
+    if (this.tagName === "SELECT") {
+      const options = [...this.optionList];
+      pickOption(options, options.find((option) => option.value === String(value)));
+    } else if (this.tagName === "OPTION") this.setAttribute("value", value);
+    else if (this.tagName !== "TEXTAREA") setMissing(this, "value", value);
     else setOwn(this, { rawValue: value === null ? "" : String(value), isDirty: true });
   }
   get defaultValue() {
@@ -1465,16 +1563,14 @@ export const getEvents = () => {
     const type = element.tagName === "INPUT" ? element.type : "";
     if (type === "hidden" || isDisabled(element) || unclickable.includes(element)) return [];
     if (UNLISTED.includes(type)) return [["stop", label, type]];
+    if (["OPTION", "OPTGROUP"].includes(element.tagName) && getSelect(element) !== null) return [];
+    if (element.tagName === "SELECT" && element.hasAttribute("size")) return getMissing(element, "size");
     const isTyped =
       element.tagName === "TEXTAREA" ||
       (element.tagName === "INPUT" && !UNTYPED.includes(type));
     const values =
       element.tagName === "SELECT"
-        ? getElements(element).flatMap((option) =>
-            option.tagName === "OPTION"
-              ? [option.getAttribute("value") ?? option.textContent.replace(/[\\t\\n\\f\\r ]+/g, " ").replace(/^ | $/g, "")]
-              : [],
-          )
+        ? [...element.options].flatMap((option) => (isOptionDisabled(option) ? [] : [option.value]))
         : !isTyped
           ? []
           : type === "number"
@@ -1520,6 +1616,8 @@ const runListeners = (event, isReported) => {
 
 const getInterface = (name) => process.getBuiltinModule("tla-ts:dom", name) ?? Object.prototype;
 
+Object.setPrototypeOf(HTMLOptionsCollection.prototype, getInterface("HTMLOptionsCollection"));
+
 const INTERFACES = {
   change: eventMissing,
   click: getInterface("PointerEvent"),
@@ -1547,7 +1645,7 @@ const getSubmitter = (form) =>
   getFormElements(form).find((element) => isSubmitButton(element) && !isDisabled(element)) ?? null;
 
 const dispatch = (target, type) => {
-  const event = Object.create(INTERFACES[type]);
+  const event = Object.create(target.tagName === "SELECT" && type === "input" ? eventMissing : INTERFACES[type]);
   setOwn(event, {
     type,
     target,
@@ -1571,12 +1669,15 @@ const dispatch = (target, type) => {
   return runListeners(event, false);
 };
 
-export const fire = (kind, label, value) => {
+export const fire = (kind, label, value, run) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
   if (kind === "change") {
     if (element.tagName === "TEXTAREA") Reflect.set(Element.prototype, "value", value, element);
     else element.value = value;
-    dispatch(element, element.tagName === "SELECT" ? "change" : "input");
+    if (element.tagName === "SELECT") {
+      run(() => dispatch(element, "input"));
+      dispatch(element, "change");
+    } else dispatch(element, "input");
   } else if (kind === "click" && element.tagName === "INPUT" && (element.type === "checkbox" || element.type === "radio")) {
     const setChecked = (input, isChecked) => Reflect.set(Element.prototype, "checked", isChecked, input);
     const wasChecked = element.checked;
@@ -1696,7 +1797,7 @@ const ${DRIVER.events} = () => $tlaTsDomEvents();
 const ${DRIVER.fire} = (kind, label, value) => {
   $tlaTsEvent = kind === "change" ? \`change \${label} \${JSON.stringify(value)}\` : \`\${kind} \${label}\`;
   try {
-    $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
+    $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value, $tlaTsFlushSync));
   } finally {
     ${DRIVER.rethrow}();
   }
