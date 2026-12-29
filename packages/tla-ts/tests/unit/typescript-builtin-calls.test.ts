@@ -392,7 +392,10 @@ describe("built-in functions", () => {
 
   const compileClaim = (claim: string) =>
     compileSymbolicProofSpec({
-      source: `const items = [1, 2, 1];
+      source: `const { createHash } = process.getBuiltinModule("node:crypto");
+const { channel } = process.getBuiltinModule("node:diagnostics_channel");
+void [createHash, channel];
+const items = [1, 2, 1];
 let count = 0;
 export const add = () => {
   count = Math.min(count + 1, 2);
@@ -410,6 +413,20 @@ export const isRight = () => ${claim} && count < 3;
     ["!items.includes(2, -1)", "items.includes(2, -1)"],
     ["new Uint8Array(items).includes(1, 1)", "!new Uint8Array(items).includes(1, 1)"],
     ['"a".split(undefined, NaN).length === 0', '"a".split(undefined, NaN).length === 1'],
+    [
+      'createHash("shake256", { outputLength: 4 }).digest("hex").length === 8',
+      'createHash("shake256", { outputLength: 4 }).digest("hex").length === 64',
+    ],
+    [
+      'typeof createHash("sha256").copy === "function"',
+      'typeof createHash("sha256").copy === "undefined"',
+    ],
+    ['channel("a") === channel("a")', 'channel("a") !== channel("a")'],
+    ['channel("a").name === "a"', 'channel("a").name === undefined'],
+    [
+      'typeof new Intl.Segmenter("en").segment("ab").containing === "function"',
+      'typeof new Intl.Segmenter("en").segment("ab").containing === "undefined"',
+    ],
     ["[1, , 2].indexOf(undefined) < 0", "[1, , 2].indexOf(undefined) === 1"],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
