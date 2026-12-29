@@ -30,8 +30,7 @@ const writeFacts = (file: string, getText: (check: string) => string, isWrong: b
 const getUnmodeledStop = (member: string) =>
   `tla-ts can't run Node's ${member}, which it doesn't model yet`;
 
-// What esbuild 0.28.2 and TypeScript 6.0.3 write for a namespace import in a CommonJS file.
-const ESBUILD_HELPERS = `var __create = Object.create;
+const ESBUILD_0_28_2_HELPERS = `var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
@@ -54,7 +53,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 `;
-const TYPESCRIPT_HELPERS = `"use strict";
+const TYPESCRIPT_6_0_3_HELPERS = `"use strict";
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
     var desc = Object.getOwnPropertyDescriptor(m, k);
@@ -766,10 +765,13 @@ describe("the CLI with TypeScript files", () => {
       const COPY_CHECK =
         'if (typeof threads.MessageChannel !== "function" || typeof threads.default.Worker !== "function") throw new Error("copy");\n';
       const HELPERS = [
-        ["esbuild", `${ESBUILD_HELPERS}var threads = __toESM(require("node:worker_threads"));\n`],
+        [
+          "esbuild",
+          `${ESBUILD_0_28_2_HELPERS}var threads = __toESM(require("node:worker_threads"));\n`,
+        ],
         [
           "TypeScript",
-          `${TYPESCRIPT_HELPERS}const threads = __importStar(require("node:worker_threads"));\n`,
+          `${TYPESCRIPT_6_0_3_HELPERS}const threads = __importStar(require("node:worker_threads"));\n`,
         ],
       ];
 
