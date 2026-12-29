@@ -31,6 +31,10 @@ export interface OpenedValuesOptions {
   createParameter: (path: string, domain: string) => string;
   callOpened: (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => JsValue;
   addAssumption: (text: string) => void;
+  /** The module's objects that this run compares with the value at a path. */
+  compared: (path: string) => ReadonlySet<JsObject>;
+  /** Starts the proof again with one more such object. */
+  compare: (path: string, object: JsObject) => never;
 }
 
 export type OpenedValues = ReturnType<typeof createOpenedValues>;
@@ -57,23 +61,29 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   const isComparable = (left: ts.Type, right: ts.Type) =>
     checker.isTypeAssignableTo(left, right) || checker.isTypeAssignableTo(right, left);
 
+  const isModuleObject = (object: JsObject) =>
+    !heap.isBuiltin(object) &&
+    object.host === undefined &&
+    object.call === undefined &&
+    heap.loaded.includes(object);
+
   const findAlias = (
     type: ts.Type,
     path: string,
     choice: Choice,
     others: readonly JsObject[],
     className: "Object" | "Array",
-    prototype: JsObject | null | undefined,
   ) => {
     const candidates = [
-      ...known.flatMap((other) => (isComparable(type, other.type) ? [other.object] : [])),
-      ...others.filter(
-        (other) =>
-          other.opened === undefined &&
-          other.className === className &&
-          (prototype === undefined || other.prototype === prototype),
+      ...known.flatMap((other) =>
+        isComparable(type, other.type) && other.object.className === className
+          ? [other.object]
+          : [],
       ),
-    ].filter((object) => object.className === className && object.call === undefined);
+      ...[...others, ...options.compared(path)].filter(
+        (other) => other.opened === undefined && other.call === undefined,
+      ),
+    ];
     const alias = [...new Set(candidates)].find((object) =>
       heap.test(heap.getUnknown(`${path} is ${heap.getLabel(object)}`, `${path}_isShared`)),
     );
@@ -121,18 +131,37 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   const getElementType = (type: ts.Type) => checker.getIndexTypeOfType(type, ts.IndexKind.Number);
 
-  const register = (object: JsObject, type: ts.Type, path: string) => {
+  const register = (object: JsObject, type: ts.Type, path: string, others: readonly JsObject[]) => {
     object.opened = path;
+    const compared = options.compared(path);
+    object.isToldApart = (held) =>
+      others.includes(held) ||
+      compared.has(held) ||
+      (isModuleObject(held) && options.compare(path, held));
     known.push({ object, type });
     return object;
   };
 
   const openArray = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
-    const alias = findAlias(type, path, choice, others, "Array", undefined);
+    const alias = findAlias(type, path, choice, others, "Array");
     if (alias !== undefined) return alias;
     const array = heap.createArray([]);
     array.base = createBase(getElementType(type), path);
-    return register(array, type, path);
+    return register(array, type, path, others);
+  };
+
+  const openTuple = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
+    const alias = findAlias(type, path, choice, others, "Array");
+    if (alias !== undefined) return alias;
+    const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
+    const array = heap.createArray(members.map(() => undefined));
+    for (const member of members) {
+      array.properties.set(
+        member.name,
+        createDataProperty(open(checker.getTypeOfSymbol(member), `${path}[${member.name}]`)),
+      );
+    }
+    return register(array, type, path, others);
   };
 
   const openObject = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
@@ -152,10 +181,10 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     }
     const prototype = found === undefined ? undefined : heap.get(found.created, "prototype");
     const parent = prototype instanceof JsObject ? prototype : undefined;
-    const alias = findAlias(type, path, choice, others, "Object", parent);
+    const alias = findAlias(type, path, choice, others, "Object");
     if (alias !== undefined) return alias;
     const object = heap.createObject("Object", parent ?? heap.getPrototype("Object"));
-    register(object, type, path);
+    register(object, type, path, others);
     object.isKnownClass = found !== undefined;
     options.addAssumption(
       "an object has the fields that its type declares, as plain properties, and no object of a module is an argument",
@@ -272,21 +301,12 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       if (primitive !== undefined) return openPrimitive([primitive], path);
     }
     if (type.getCallSignatures().length > 0) return openFunction(type, path);
-    if (checker.isTupleType(type)) {
-      const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
-      const array = heap.createArray(members.map(() => undefined));
-      for (const member of members) {
-        array.properties.set(
-          member.name,
-          createDataProperty(open(checker.getTypeOfSymbol(member), `${path}[${member.name}]`)),
-        );
-      }
-      return array;
-    }
     const pick = (chosen: Choice) =>
-      checker.isArrayType(type)
-        ? openArray(type, path, chosen, others)
-        : openObject(type, path, chosen, others);
+      checker.isTupleType(type)
+        ? openTuple(type, path, chosen, others)
+        : checker.isArrayType(type)
+          ? openArray(type, path, chosen, others)
+          : openObject(type, path, chosen, others);
     return choice === undefined ? createChoice(pick) : pick(choice);
   };
 
@@ -297,6 +317,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   return {
     open,
+    isModuleObject,
     createBase,
     getElementType,
     getType: (object: JsObject) => types.get(object),
