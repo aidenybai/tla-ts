@@ -258,7 +258,10 @@ export const createHeap = (
   };
 
   const listWritten = (position: number) => {
-    const all = [...epochs.slice(position), ...visits.map((visit) => visit.hidden)];
+    const all = [
+      ...epochs.slice(position),
+      ...visits.flatMap((visit) => (position > visit.start ? [] : [visit.hidden])),
+    ];
     return {
       objects: new Set(all.flatMap((epoch) => [...epoch.objects.keys()])),
       bindings: new Set(all.flatMap((epoch) => [...epoch.bindings.keys()])),
@@ -464,6 +467,13 @@ export const createHeap = (
   const addStack = (object: JsObject) => {
     setProperty(object, "stack", stackAccessor);
     setProperty(object, stackName, createDataProperty(HOST_STACK));
+  };
+
+  const createHostError = (name: ErrorName, message: string) => {
+    const error = createObject("Error", getPrototype(name));
+    addStack(error);
+    defineHidden(error, "message", message);
+    return new Thrown(error, heap.node);
   };
 
   const createError = (name: ErrorName, message: string) => {
@@ -707,6 +717,15 @@ export const createHeap = (
   const readHost = (host: object, key: Key): Property | undefined => {
     const descriptor = Object.getOwnPropertyDescriptor(host, key);
     if (descriptor === undefined) return undefined;
+    if (descriptor.get !== undefined && host !== globalThis) {
+      return {
+        kind: "accessor",
+        get: getHosted(descriptor.get, String(key)),
+        set: descriptor.set === undefined ? undefined : getHosted(descriptor.set, String(key)),
+        isEnumerable: descriptor.enumerable === true,
+        isConfigurable: descriptor.configurable === true,
+      };
+    }
     const value: unknown = host === globalThis ? Reflect.get(host, key) : descriptor.value;
     const isObject = typeof value === "function" || (typeof value === "object" && value !== null);
     const isConstant =
@@ -914,6 +933,17 @@ export const createHeap = (
     return prototype !== null && has(prototype, key);
   };
 
+  const getHostKeys = (object: JsObject, host: object): Key[] => {
+    const constructor: unknown = Object.getOwnPropertyDescriptor(host, "constructor")?.value;
+    const isPrototype = typeof constructor === "function" && constructor.prototype === host;
+    const keys = Reflect.ownKeys(host);
+    const known = new Set(keys);
+    if (!isPrototype || getOrderedKeys(object).some((key) => !known.has(key))) {
+      throw refuse("the keys of one of JavaScript's own objects");
+    }
+    return keys;
+  };
+
   const getKeys = (object: JsObject): Key[] => {
     const trap = getTrap(object, "ownKeys");
     if (trap !== undefined) {
@@ -925,7 +955,7 @@ export const createHeap = (
         : [];
     }
     if (object.proxy !== undefined) return getKeys(object.proxy.target);
-    if (object.host !== undefined) throw refuse("the keys of one of JavaScript's own objects");
+    if (object.host !== undefined) return getHostKeys(object, object.host);
     requireListed(object);
     return getOrderedKeys(object);
   };
@@ -1105,6 +1135,19 @@ export const createHeap = (
     return value;
   };
 
+  const seal = (value: JsValue) => {
+    if (!(value instanceof JsObject) || isLocked(value)) return value;
+    if (value.proxy !== undefined || isSharable(value)) {
+      throw refuse("Object.seal of a proxy or of an object of the state");
+    }
+    value.isExtensible = false;
+    for (const [key, property] of value.properties) {
+      if (key instanceof PrivateName) continue;
+      value.properties.set(key, { ...property, isConfigurable: false });
+    }
+    return value;
+  };
+
   const isNegativeZero = (value: JsValue) =>
     value instanceof Symbolic
       ? decide(getUnknown(`${value.value.text} is -0`, "isNegativeZero"))
@@ -1149,8 +1192,8 @@ export const createHeap = (
       left !== right &&
       left instanceof JsObject &&
       right instanceof JsObject &&
-      ((left.term !== undefined && isSharable(right)) ||
-        (right.term !== undefined && isSharable(left)))
+      ((left.term !== undefined && (right.isCopy || isSharable(right))) ||
+        (right.term !== undefined && (left.isCopy || isSharable(left))))
     ) {
       for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
       throw refuse("a comparison by identity of an object that the state holds");
@@ -1285,6 +1328,7 @@ export const createHeap = (
     createArray,
     createFunction,
     createError,
+    createHostError,
     requireKnownLock,
     createDescriptor,
     createId: () => count++,
@@ -1334,6 +1378,7 @@ export const createHeap = (
     isLocked,
     isFrozen,
     freeze,
+    seal,
     isNegativeZero,
     equals,
     test,

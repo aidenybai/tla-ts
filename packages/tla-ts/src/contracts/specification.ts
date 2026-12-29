@@ -66,6 +66,7 @@ export const createSpecification = (
   contractModule: ContractModule,
   formulas: ContractFormulas,
   erasedGhosts?: ReadonlySet<string>,
+  isTraced = false,
 ): Specification => {
   const checker = contractModule.checker;
   const variables = contractModule.variables.filter(
@@ -144,7 +145,7 @@ export const createSpecification = (
     const body =
       erasedGhosts === undefined
         ? getAnd(precondition, promise)
-        : getImplication(
+        : (isTraced ? getAnd : getImplication)(
             precondition,
             args.reduce<Value>(
               (joined, argument, index) => {
@@ -206,11 +207,15 @@ export const createSpecification = (
     for (const definition of [contractModule.init, ...contractModule.invariants]) {
       if (definition !== undefined) moduleWriter.writer.define(definition);
     }
-  } else if (
-    contractModule.init !== undefined &&
-    formulas.isReplayable(contractModule.init.lambda.body, erasedGhosts)
-  ) {
-    moduleWriter.writer.define(contractModule.init);
+  } else {
+    for (const definition of [
+      contractModule.init,
+      ...(isTraced ? contractModule.invariants : []),
+    ]) {
+      if (definition !== undefined && formulas.isReplayable(definition.lambda.body, erasedGhosts)) {
+        moduleWriter.writer.define(definition);
+      }
+    }
   }
   return {
     definitions: moduleWriter.getSections().join("\n\n"),

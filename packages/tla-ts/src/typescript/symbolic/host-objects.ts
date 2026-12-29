@@ -1,9 +1,10 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Hash, Hmac } from "node:crypto";
 import { isUint8Array } from "../../realm-checks";
 import type { Tools } from "./builtin-tools";
 import { listNothing, type Heap } from "./heap";
 import type { TypedArrays } from "./typed-arrays";
-import { JsObject, type JsValue } from "./values";
+import { createDataProperty, JsObject, type JsValue } from "./values";
 
 const listClasses = (host: object) =>
   Object.getOwnPropertyNames(host).flatMap((name) => {
@@ -87,6 +88,33 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   };
   for (const constructor of IMMUTABLE) addClass(constructor);
 
+  tools.addMethods(heap.getHosted(Intl.Segmenter.prototype, "Segmenter's prototype"), {
+    segment: (receiver, args) => {
+      const segmenter = requireHost(receiver);
+      if (!(segmenter instanceof Intl.Segmenter)) {
+        throw heap.createError("TypeError", "Method called on an incompatible receiver");
+      }
+      const text = heap.toText(args[0]);
+      const segments = heap.createPlain();
+      heap.defineHidden(
+        segments,
+        Symbol.iterator,
+        heap.createFunction(
+          "[Symbol.iterator]",
+          0,
+          () => {
+            const list = heap.createArray(
+              Array.from(segmenter.segment(text), (segment) => tools.fromHost({ ...segment })),
+            );
+            return heap.call(heap.get(list, "values"), list, []);
+          },
+          listNothing,
+        ),
+      );
+      return segments;
+    },
+  });
+
   const createHasher = (hash: Hash | Hmac) => {
     const hasher = heap.createPlain();
     const requireFresh = () => {
@@ -117,7 +145,44 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     return channel;
   };
 
+  const addStorages = (object: JsObject) => {
+    const store = heap.createPrivateName("store");
+    const requireStorage = (receiver: JsValue): JsObject => {
+      if (receiver instanceof JsObject && receiver.properties.has(store)) return receiver;
+      throw heap.refuse("a method of AsyncLocalStorage on another object");
+    };
+    const getStore = (receiver: JsValue) => {
+      const property = requireStorage(receiver).properties.get(store);
+      return property?.kind === "data" ? heap.resolve(property.value) : undefined;
+    };
+    const hosted = heap.getHosted(AsyncLocalStorage, "AsyncLocalStorage");
+    const prototype = heap.getHosted(AsyncLocalStorage.prototype, "AsyncLocalStorage's prototype");
+    hosted.call = (_receiver, args, newTarget) => {
+      if (newTarget !== hosted || args[0] !== undefined) {
+        throw heap.refuse("an AsyncLocalStorage with options or of another class");
+      }
+      const storage = heap.createObject("Object", prototype);
+      storage.properties.set(store, createDataProperty(undefined));
+      return storage;
+    };
+    heap.defineHidden(object, "AsyncLocalStorage", hosted);
+    tools.addMethods(prototype, {
+      getStore,
+      run: (receiver, args) => {
+        const storage = requireStorage(receiver);
+        const previous = getStore(storage);
+        heap.setProperty(storage, store, createDataProperty(args[0]));
+        try {
+          return heap.call(args[1], null, args.slice(2));
+        } finally {
+          heap.setProperty(storage, store, createDataProperty(previous));
+        }
+      },
+    });
+  };
+
   const addModule = (name: string, host: object, object: JsObject) => {
+    if (name === "async_hooks") addStorages(object);
     if (name === "path") tools.addHostMethods(object, host, true);
     if (name === "crypto") {
       const crypto = process.getBuiltinModule("crypto");
@@ -150,6 +215,43 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
 
   tools.addMethods(heap.getHosted(crypto, "crypto"), {
     randomUUID: () => heap.readHost("crypto.randomUUID()", "00000000-0000-4000-8000-000000000000"),
+  });
+  const write = (_receiver: JsValue, args: readonly JsValue[]) => {
+    if (args.some((value) => value instanceof JsObject)) {
+      throw heap.refuse("a write of an object to the host's console");
+    }
+    return undefined;
+  };
+  const createTask = (_receiver: JsValue, args: readonly JsValue[]) => {
+    if (!heap.isText(args[0]) || heap.toText(args[0]) === "") {
+      throw heap.createError("Error", "First argument must be a non-empty string.");
+    }
+    const task = heap.createPlain();
+    const run = heap.createFunction(
+      "run",
+      0,
+      (receiver, inputs) => {
+        if (receiver !== task) {
+          throw heap.createError("Error", "'run' called with illegal receiver.");
+        }
+        const action = inputs[0];
+        if (!(action instanceof JsObject) || action.call === undefined) {
+          throw heap.createError("Error", "First argument must be a function.");
+        }
+        return heap.call(action, undefined, []);
+      },
+      () => [task],
+    );
+    heap.set(task, "run", run);
+    return task;
+  };
+  tools.addMethods(heap.getHosted(console, "console"), {
+    createTask,
+    debug: write,
+    error: write,
+    info: write,
+    log: write,
+    warn: write,
   });
   tools.addMethods(heap.getHosted(performance, "performance"), {
     now: () => heap.readHost("performance.now()", 0),

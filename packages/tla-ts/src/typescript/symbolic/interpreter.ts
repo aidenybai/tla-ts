@@ -3,7 +3,7 @@ import { stripTypes } from "../spec/strip-types";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import type { FoundClass } from "./opened-values";
-import { getBoundNames, hasModifier, skipCasts } from "../context";
+import { getBoundNames, getPassedParameters, hasModifier, skipCasts } from "../context";
 import {
   getArithmetic,
   getRelation,
@@ -39,6 +39,8 @@ import {
 } from "./values";
 
 const Kind = ts.SyntaxKind;
+
+const IMPORT_META: readonly string[] = ["dirname", "filename", "main", "resolve", "url"];
 
 type Completion =
   | { kind: "return"; value: JsValue }
@@ -246,11 +248,6 @@ const findVariables = (node: ts.Node, names: Set<string>) => {
   }
   ts.forEachChild(node, (child) => findVariables(child, names));
 };
-
-const getParameters = (node: FunctionLike) =>
-  node.parameters.filter(
-    (parameter) => !(ts.isIdentifier(parameter.name) && parameter.name.text === "this"),
-  );
 
 const isPropertyName = (node: ts.Identifier) => {
   const parent = node.parent;
@@ -568,7 +565,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const body = getPresent(node.body);
     const scope = createScope(closure, frame);
     const initializeName = createInitializer(scope);
-    const parameters = getParameters(node);
+    const parameters = getPassedParameters(node);
     for (const parameter of parameters) {
       for (const name of getBoundNames(parameter.name)) declare(scope, name.text, "variable");
     }
@@ -656,7 +653,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   const createFunction = (node: FunctionLike, scope: Scope, options: FunctionOptions): JsObject => {
     const isArrow = ts.isArrowFunction(node);
-    const parameters = getParameters(node);
+    const parameters = getPassedParameters(node);
     const optional = parameters.findIndex(
       (parameter) => parameter.initializer !== undefined || parameter.dotDotDotToken !== undefined,
     );
@@ -1202,6 +1199,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         const key = readKey(node, scope);
         if (key instanceof PrivateName) throw heap.refuse(node.getText());
         return { value: heap.get(parent, key, receiver), receiver };
+      }
+      if (
+        ts.isMetaProperty(node.expression) &&
+        node.expression.keywordToken === Kind.ImportKeyword &&
+        ts.isPropertyAccessExpression(node) &&
+        !IMPORT_META.includes(node.name.text)
+      ) {
+        return { value: undefined, receiver: undefined };
       }
       const object = evaluateLink(node.expression, scope);
       if (object === undefined) return undefined;
