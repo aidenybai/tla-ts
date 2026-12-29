@@ -243,17 +243,19 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.notes).not.toContain(BUILD_NOTE);
   });
 
-  it("names no other build where a component breaks an invariant in React's development build", () => {
+  it("names no other build where a component throws in React's development build", () => {
     const outcome = checkComponents(
       "counter.tsx",
       COUNTER,
       [
         ["import {", 'import "./frozen-clock.ts";\nimport {'],
-        ["export const Counter", "export const never = () => false;\nexport const Counter"],
+        ["useState(() => ({ value: start }))", "useState<{ value: number }>()"],
       ],
       "development",
     );
-    expect(outcome.verdict).toBe("Error: Invariant never is violated.");
+    expect(outcome.thrown).toEqual([
+      "Counter throws: TypeError: Cannot read properties of undefined (reading 'value')",
+    ]);
     expect(outcome.notes).not.toContain(BUILD_NOTE);
   });
 });
