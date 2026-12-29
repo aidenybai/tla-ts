@@ -103,6 +103,57 @@ export const Signal = () => (
   />
 );
 
+export const Readded = () => (
+  <Heard
+    id="readded"
+    listen={(add) => {
+      const controller = new AbortController();
+      const hear = () => add("second");
+      document.addEventListener("click", hear, { signal: controller.signal });
+      document.removeEventListener("click", hear);
+      document.addEventListener("click", () => {
+        add("first");
+        controller.abort();
+      });
+      document.addEventListener("click", hear);
+    }}
+  />
+);
+
+export const Aborting = () => (
+  <Heard
+    id="aborting"
+    listen={(add) => {
+      const controller = new AbortController();
+      controller.signal.addEventListener("abort", () => {
+        add("abort");
+        const event = document.createEvent("Event");
+        event.initEvent("ping", false, false);
+        document.dispatchEvent(event);
+      });
+      document.addEventListener("ping", () => add("ping"), { signal: controller.signal });
+      document.addEventListener("click", () => controller.abort());
+    }}
+  />
+);
+
+export const Refused = () => (
+  <Heard
+    id="refused"
+    listen={(add) =>
+      document.addEventListener("click", () => {
+        for (const method of ["addEventListener", "removeEventListener"] as const) {
+          try {
+            document[method]("click", "add" as never);
+          } catch (error) {
+            add(String(error));
+          }
+        }
+      })
+    }
+  />
+);
+
 export const Removed = () => (
   <Heard
     id="removed"
@@ -151,6 +202,14 @@ const HEARD_IN_CHROME = new Map([
   ["mismatched", ["phase-1 "]],
   ["passive", ["false false true "]],
   ["signal", ["first "]],
+  ["readded", ["first second "]],
+  ["aborting", ["abort "]],
+  [
+    "refused",
+    [
+      "TypeError: Failed to execute 'addEventListener' on 'EventTarget': parameter 2 is not of type 'Object'. TypeError: Failed to execute 'removeEventListener' on 'EventTarget': parameter 2 is not of type 'Object'. ",
+    ],
+  ],
   ["removed", ["first "]],
   ["added", ["first ", "first added "]],
   ["listener", ["object true "]],

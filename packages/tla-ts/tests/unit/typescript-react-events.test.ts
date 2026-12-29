@@ -192,6 +192,25 @@ describe("checks the React components a file exports as React renders them in No
     },
     { title: "until its signal is aborted", name: "Signal", heard: ["first ", ""] },
     {
+      title: "added again without the signal that is aborted",
+      name: "Readded",
+      heard: ["first second ", "first second "],
+    },
+    {
+      title: "never once its signal is aborted, even from an abort listener",
+      name: "Aborting",
+      heard: ["abort ", ""],
+    },
+    {
+      title: "only if it is a function or an object",
+      name: "Refused",
+      heard: Array.from(
+        { length: 2 },
+        () =>
+          "TypeError: Failed to execute 'addEventListener' on 'EventTarget': parameter 2 is not of type 'Object'. TypeError: Failed to execute 'removeEventListener' on 'EventTarget': parameter 2 is not of type 'Object'. ",
+      ),
+    },
+    {
       title: "unless an earlier listener removes it",
       name: "Removed",
       heard: ["first ", "first "],

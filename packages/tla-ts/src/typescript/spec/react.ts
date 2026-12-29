@@ -893,6 +893,23 @@ export const DOM_MODEL = `const setOwn = (object, fields) => {
   }
 };
 
+const isListener = (listener, method) => {
+  if (listener === null || listener === undefined) return false;
+  if (typeof listener === "function" || typeof listener === "object") return true;
+  throw new TypeError(\`Failed to execute '\${method}' on 'EventTarget': parameter 2 is not of type 'Object'.\`);
+};
+
+const getListener = (node, type, listener, capture) =>
+  node.listeners[type]?.find(
+    (entry) => entry.listener === listener && entry.capture === capture && !entry.signal?.aborted,
+  );
+
+const removeListener = (node, type, removed) => {
+  const entries = (node.listeners[type] ?? []).filter((entry) => entry !== removed);
+  if (entries.length === 0) delete node.listeners[type];
+  else node.listeners[type] = entries;
+};
+
 class Node {
   constructor(nodeType, nodeName, ownerDocument, nodeValue) {
     setOwn(this, { nodeType, nodeName, ownerDocument, nodeValue, childNodes: [], parentNode: null, listeners: Object.create(null) });
@@ -953,22 +970,24 @@ class Node {
     return child;
   }
   addEventListener(type, listener, options) {
-    if (listener === null || listener === undefined) return;
+    if (!isListener(listener, "addEventListener")) return;
     const given = typeof options === "object" && options !== null ? options : { capture: options };
     const capture = Boolean(given.capture);
-    const entries = this.listeners[type] ?? [];
-    if (given.signal?.aborted || entries.some((entry) => entry.listener === listener && entry.capture === capture)) return;
-    entries.push({ listener, capture, isOnce: Boolean(given.once), isPassive: Boolean(given.passive) });
-    this.listeners[type] = entries;
-    given.signal?.addEventListener("abort", () => this.removeEventListener(type, listener, capture));
+    if (given.signal?.aborted || getListener(this, type, listener, capture) !== undefined) return;
+    const entry = {
+      listener,
+      capture,
+      isOnce: Boolean(given.once),
+      isPassive: Boolean(given.passive),
+      signal: given.signal,
+    };
+    this.listeners[type] = [...(this.listeners[type] ?? []), entry];
+    given.signal?.addEventListener("abort", () => removeListener(this, type, entry));
   }
   removeEventListener(type, listener, options) {
+    if (!isListener(listener, "removeEventListener")) return;
     const capture = Boolean(typeof options === "object" && options !== null ? options.capture : options);
-    const entries = (this.listeners[type] ?? []).filter(
-      (entry) => entry.listener !== listener || entry.capture !== capture,
-    );
-    if (entries.length === 0) delete this.listeners[type];
-    else this.listeners[type] = entries;
+    removeListener(this, type, getListener(this, type, listener, capture));
   }
   dispatchEvent(event) {
     if (event === null || typeof event !== "object" || event.isInitialized !== true) return getMissing(this, "dispatchEvent");
@@ -1267,13 +1286,14 @@ class Element extends Node {
   set onclick(value) {
     const entry = this.listeners.click?.find((other) => "handler" in other);
     if (value === null || (typeof value !== "object" && typeof value !== "function")) {
-      if (entry !== undefined) this.removeEventListener("click", entry.listener);
+      removeListener(this, "click", entry);
     } else if (entry !== undefined) entry.handler = value;
     else {
       const added = {
         capture: false,
         isOnce: false,
         isPassive: false,
+        signal: undefined,
         handler: value,
         listener: (event) => {
           if (typeof added.handler === "function" && added.handler.call(this, event) === false) event.preventDefault();
@@ -1604,9 +1624,9 @@ const runListeners = (event, isReported) => {
   const run = (node, phase, isCapture) => {
     event.currentTarget = node;
     event.eventPhase = phase;
-    for (const entry of [...(node.listeners[event.type] ?? [])]) {
-      if (entry.capture !== isCapture || !node.listeners[event.type]?.includes(entry)) continue;
-      if (entry.isOnce) node.removeEventListener(event.type, entry.listener, isCapture);
+    for (const entry of node.listeners[event.type] ?? []) {
+      if (entry.capture !== isCapture || entry.signal?.aborted || !node.listeners[event.type]?.includes(entry)) continue;
+      if (entry.isOnce) removeListener(node, event.type, entry);
       event.isInPassive = entry.isPassive;
       if (!isReported) callListener(node, entry.listener, event);
       else {
