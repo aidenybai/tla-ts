@@ -78,10 +78,8 @@ export const isFixedCall = (
   const getFieldValue = (record: ts.Type, name: string): FixedValue | undefined => {
     const field = checker.getPropertyOfType(record, name);
     return field?.declarations?.every(
-      (declaration) =>
-        ts.isPropertySignature(declaration) && !declaration.getSourceFile().isDeclarationFile,
-    ) === true &&
-      (field.flags & ts.SymbolFlags.Optional) === 0
+      (written) => ts.isPropertySignature(written) && !written.getSourceFile().isDeclarationFile,
+    ) === true && (field.flags & ts.SymbolFlags.Optional) === 0
       ? getArgumentValue(checker.getTypeOfSymbol(field))
       : undefined;
   };
@@ -199,8 +197,7 @@ export const isFixedCall = (
       return (
         ts.isVariableStatement(statement) &&
         statement.declarationList.declarations.every((local) => {
-          const value =
-            local.initializer === undefined ? "primitive" : getValue(local.initializer);
+          const value = local.initializer === undefined ? "primitive" : getValue(local.initializer);
           return value !== undefined && setLocal(local.name, value);
         })
       );
@@ -212,8 +209,7 @@ export const isFixedCall = (
           parameter.dotDotDotToken === undefined &&
           parameter.initializer === undefined &&
           setLocal(parameter.name, index < values.length ? values[index] : "primitive"),
-      ) &&
-      (ts.isBlock(node.body) ? isFixedStatement(node.body) : isPrimitive(node.body));
+      ) && (ts.isBlock(node.body) ? isFixedStatement(node.body) : isPrimitive(node.body));
     open.delete(node);
     if (isFixed) proved.push({ node, values });
     return isFixed;

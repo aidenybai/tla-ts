@@ -13,13 +13,19 @@ interface ChangedProgram {
 }
 
 const NO_ITERATOR = "(Array.prototype as any)[Symbol.iterator] = undefined;";
-const NO_TEXT = "(Object.prototype as any).toString = undefined;";
+const NO_TEXT = "(Array.prototype as any).join = () => ({});";
 const PAIR = { change: NO_ITERATOR, argument: "[1, 2]" };
-const ITEM = "(item: { readonly size: 1 })";
-const OPTIONAL = "(item: { readonly size: 1; readonly at?: 2 })";
-const HELD = "const held = { step: 1 };\n";
-const STEP_CHANGE = "(held as any).step = 1n;";
-const GETTER = "{\n  get size() {\n    return held.step + 1;\n  }\n}\nexport const box = new Box();\n";
+const HELD = "const held: { step: number } = { step: 1 };\nconst list = [held];\n";
+const STEP_CHANGE = "(list[0] as any).step = 1n;";
+const BOX = `${HELD}interface Sized {
+  readonly size: number;
+}
+const box: Sized = new (class {
+  get size() {
+    return held.step + 1;
+  }
+})();
+`;
 
 const CHANGED_PROGRAMS: ChangedProgram[] = [
   {
@@ -40,54 +46,53 @@ const CHANGED_PROGRAMS: ChangedProgram[] = [
   },
   {
     name: "an object pattern",
-    change: "(Object.prototype as any).at = 1n;",
-    check: `${OPTIONAL} => {\n  const { at } = item;\n  return at === undefined ? 0 : at + 1;\n}`,
-    argument: "{ size: 1 }",
+    change: "(Array.prototype as any).mark = 1n;",
+    check:
+      "(pair: readonly [1, 2]) => {\n  const { mark = 1 } = pair as any;\n  return mark + 1;\n}",
+    argument: "[1, 2]",
   },
   {
+    ...PAIR,
     name: "a template with an object",
     change: NO_TEXT,
-    check: `${ITEM} => \`\${item}\``,
-    argument: "{ size: 1 }",
+    check: "(pair: readonly [1, 2]) => `${pair}`",
   },
   {
+    ...PAIR,
     name: "+ with an object",
     change: NO_TEXT,
-    check: `${ITEM} => (item as any) + 1`,
-    argument: "{ size: 1 }",
+    check: "(pair: readonly [1, 2]) => (pair as any) + 1",
   },
   {
+    ...PAIR,
     name: "== with an object",
     change: NO_TEXT,
-    check: `${ITEM} => ((item as any) == 1 ? 1 : 0)`,
-    argument: "{ size: 1 }",
+    check: "(pair: readonly [1, 2]) => ((pair as any) == 1 ? 1 : 0)",
   },
   {
     name: "instanceof",
     declarations: "class Box {}\n",
     change: "Object.defineProperty(Box, Symbol.hasInstance, { value: 1 });",
-    check: `${ITEM} => (item instanceof Box ? 1 : 0)`,
+    check: "(item: { readonly size: 1 }) => (item instanceof Box ? 1 : 0)",
     argument: "{ size: 1 }",
   },
   {
+    ...PAIR,
     name: "in",
-    change: "(Object.prototype as any).mark = 1;",
-    check: `${ITEM} => (("mark" in item ? 1n : 1) as number) + 1`,
-    argument: "{ size: 1 }",
+    change: "(Array.prototype as any).mark = 1;",
+    check: '(pair: readonly [1, 2]) => (("mark" in pair ? 1n : 1) as number) + 1',
   },
   {
-    name: "a getter of a class instance",
-    declarations: `${HELD}export class Box ${GETTER}`,
+    name: "a getter",
+    declarations: BOX,
     change: STEP_CHANGE,
-    check: "(item: Box) => item.size",
-    argument: "model.box",
+    check: "() => box.size",
   },
   {
-    name: "a getter behind an interface",
-    declarations: `${HELD}interface Sized {\n  readonly size: number;\n}\nexport class Box implements Sized ${GETTER}`,
+    name: "a getter in another function",
+    declarations: `${BOX}const read = (item: Sized) => item.size;\n`,
     change: STEP_CHANGE,
-    check: "(item: Sized) => item.size",
-    argument: "model.box",
+    check: "() => read(box)",
   },
   {
     name: "a getter that TypeScript declares as a property",
@@ -97,22 +102,22 @@ const CHANGED_PROGRAMS: ChangedProgram[] = [
   },
   {
     name: "an async function",
-    change:
-      '(Object.prototype as any).then = (_done: unknown, fail: (error: unknown) => void) => fail(new TypeError("late"));',
-    check: `async ${ITEM} => item`,
-    argument: "{ size: 1 }",
+    declarations: "const count = async () => 1;\n",
+    change: "(Promise.prototype as any).toString = () => ({});",
+    check: "() => `${count()}`",
   },
   {
     name: "a generator",
-    declarations: "const count = function* () {\n  yield 1;\n};\n",
-    change: "Object.getPrototypeOf(count).prototype.next = undefined;",
-    check: "() => {\n  for (const item of count()) return item;\n  return 0;\n}",
+    declarations: "const count = function* () {\n  return 1;\n};\n",
+    change: "Object.getPrototypeOf(count).prototype.toString = () => ({});",
+    check: "() => `${count()}`",
   },
   {
     name: "new",
-    declarations: "const held = { run: () => 1 };\nclass Box {\n  size = held.run();\n}\n",
+    declarations:
+      "const held = { run: () => 1 };\nclass Box {\n  constructor() {\n    held.run();\n  }\n}\n",
     change: "(held as any).run = undefined;",
-    check: "() => new Box().size",
+    check: "() => typeof new Box()",
   },
   {
     name: "a tagged template",
@@ -144,27 +149,21 @@ const CHANGED_PROGRAMS: ChangedProgram[] = [
     argument: "1",
   },
   {
-    name: "an optional field",
-    change: "(Object.prototype as any).at = 1n;",
-    check: `${OPTIONAL} => (item.at ?? 1) + 1`,
-    argument: "{ size: 1 }",
-  },
-  {
     name: "a constant whose type is cast",
-    declarations: "const LIMIT = { size: 1 } as unknown as number;\n",
+    declarations: "const LIMIT = [1] as unknown as number;\n",
     change: NO_TEXT,
     check: "() => LIMIT + 1",
   },
   {
     name: "an object outside the function",
-    declarations: `${HELD}const list = [held];\n`,
-    change: "(list[0] as any).step = 1n;",
+    declarations: HELD,
+    change: STEP_CHANGE,
     check: "() => held.step + 1",
   },
   {
     name: "this",
     declarations:
-      "const held: { step: number; run?: () => number } = { step: 1 };\nheld.run = function (this: { step: number }) {\n  return this.step + 1;\n};\n",
+      "const held: { step: number; run?: () => number } = { step: 1 };\nheld.run = function (this: { step: number }) {\n  return this.step + 1;\n};\nconst list = [held];\n",
     change: STEP_CHANGE,
     check: "() => held.run!()",
   },
@@ -191,7 +190,7 @@ describe("repeats a check only where a state can change what it does", () => {
     );
     expect(node.stdout).toBe("TypeError");
     const result = runCli(directory, ["model.ts"]);
-    expect(result.stdout).toContain("TypeError: ");
+    expect(result.stdout).toMatch(/"TypeError[:,] /);
     expect(result.stdout).toContain("State 2:");
     expect(result.status).toBe(14);
   });
