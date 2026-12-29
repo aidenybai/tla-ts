@@ -384,7 +384,17 @@ describe("a type that can grow at each level", () => {
     );
     expect(result.status).toBe(0);
     expect(getReturned(result.stdout.split("\n"))).toEqual([`wrong: an array whose ${path} is 1`]);
-    expect(result.stdout).toContain(" only 8 levels deep: it accepts any value nested deeper\n");
+    expect(result.stdout.split(getNote(name))).toHaveLength(2);
+  });
+
+  it("is named in the line where another type holds it", () => {
+    const result = check(`type Some<T> = T extends unknown ? readonly Some<T[]>[] : never;
+interface Holder { some: Some<number> }
+export const wrong = (): Holder => as({ some: [1] });
+`);
+    expect(getReturned(result.stdout.split("\n"))).toEqual(["wrong: an object whose some[0] is 1"]);
+    expect(result.stdout.split(getNote("Some"))).toHaveLength(2);
+    expect(result.stdout.split("levels deep")).toHaveLength(2);
   });
 
   const NEST = "interface Nest<Item> { value: number; next: Nest<Item[]> | null }\n";

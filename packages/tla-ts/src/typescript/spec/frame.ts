@@ -4318,14 +4318,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         built.level - entry.level >= MOST_NESTED_LEVELS,
     );
     if (start === -1) return false;
-    const named = getNamedType(outer, start);
-    if (!isLargerType(getNamedType(outer, depth), named)) return false;
+    if (!isLargerType(getNamedType(outer, depth), getNamedType(outer, start))) return false;
     outer[built.segment].hasStoppedType = true;
-    cutTypes.add(
-      named?.aliasSymbol?.name ??
-        named?.getSymbol()?.name ??
-        checker.typeToString(outer[start].term.type),
+    const place = built.place;
+    const declared = ts.findAncestor(
+      place === undefined || "kind" in place ? place : place.declarations?.[0],
+      (node) => isTypeAliasDeclaration(node) || isInterfaceDeclaration(node) || isClassLike(node),
     );
+    cutTypes.add(declared?.name?.text ?? checker.typeToString(outer[start].term.type));
     return true;
   };
   const buildTerms = function* (
