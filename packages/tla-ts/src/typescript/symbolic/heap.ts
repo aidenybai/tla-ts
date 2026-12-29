@@ -1168,7 +1168,10 @@ export const createHeap = (
   const isMaybeSame = (given: JsObject, held: JsObject) => {
     const stored = held.origin ?? held;
     return (
-      (given.term !== undefined || (given.opened !== undefined && stored.opened === undefined)) &&
+      (given.term !== undefined ||
+        (given.opened !== undefined &&
+          stored.opened === undefined &&
+          given.isApartFrom?.(stored) !== true)) &&
       (stored.isCopy || isSharable(stored))
     );
   };

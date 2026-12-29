@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
 import { isLibraryNode } from "./class-members";
 
-const HELPER_PREFIX = "$tla";
+export const HELPER_PREFIX = "$tla";
 
 type StateKind = "primitive" | "constant" | "object";
 

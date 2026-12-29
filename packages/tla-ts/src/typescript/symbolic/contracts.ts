@@ -276,7 +276,16 @@ export const createContracts = (options: ContractsOptions) => {
       ["post", createReader()],
     ]);
     const cells = readCells(heap.call(specification.getCells, undefined, [context]));
-    const others = [...listReachable([receiver, ...args])];
+    const others = [
+      ...new Set([
+        ...listReachable([
+          receiver,
+          ...args,
+          ...heap.loaded.flatMap((held) => (held instanceof JsObject ? [] : [held.value])),
+        ]),
+        ...values.listModuleObjects(),
+      ]),
+    ];
     for (const cell of cells) havoc(cell, path, others);
     const signature = specification.subjectType?.getCallSignatures().at(-1);
     const isReturning = heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`));

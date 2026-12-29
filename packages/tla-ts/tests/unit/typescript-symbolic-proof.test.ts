@@ -1111,6 +1111,27 @@ const HELD: [string, string][] = [
   ["a proxy", "const kept = new Proxy(first, {}); const read = () => kept.value;"],
 ];
 
+const IDENTITY_REFUSAL = "a comparison by identity of an object that the state holds";
+
+const UNPROVED = new RegExp(`^(?:not proved|${IDENTITY_REFUSAL})$`);
+
+const getVerdict = async (source: string, timeLimitMs = 5000) => {
+  try {
+    const proof = await getProgramProof({ source, fileName: "spec.ts" });
+    const result = await prove({
+      source: proof.source,
+      cache: false,
+      backends: [{ name: "z3", timeLimitMs }],
+    });
+    return result.obligations.every((obligation) => obligation.status === "proved")
+      ? "proved"
+      : "not proved";
+  } catch (error) {
+    if (error instanceof Error && error.message.includes(IDENTITY_REFUSAL)) return IDENTITY_REFUSAL;
+    throw error;
+  }
+};
+
 describe("the proof of a program that runs its packages' code", () => {
   it.each(HELD)(
     "keeps an object that a step replaces but %s still reads",
@@ -1213,7 +1234,7 @@ export const isUnfound = () => !isFound;
     ["WeakMap.get", "const table = new WeakMap([[root, 2]]);", "table.get(key) === 2"],
     ["WeakSet.has", "const list = new WeakSet([root]);", "list.has(key)"],
   ])(
-    "refuses to tell an argument from a module's object with %s in a law, a contract and a static method",
+    "doesn't prove that an argument is no object of the module with %s in a law, a contract and a static method",
     async (_name, setup, test) => {
       const claims = [
         `export const isOther = TLA.forall((key: Key) => !(${test}));`,
@@ -1225,18 +1246,18 @@ export const law = TLA.forall((step: 0 | 1) => step < 2);
 TLA.invariant(() => last !== 2);`,
       ];
       for (const claim of claims) {
-        await expect(
-          getProgramProof({
-            source: `import { TLA } from "tla";
+        expect(
+          await getVerdict(
+            `import { TLA } from "tla";
 interface Key { id: number }
 const root: Key = { id: 1 };
 export const getRoot = () => root;
 ${setup}
 ${claim}
 `,
-            fileName: "spec.ts",
-          }),
-        ).rejects.toThrow("a comparison by identity of an object that the state holds");
+            400,
+          ),
+        ).toMatch(UNPROVED);
       }
     },
   );
@@ -1262,6 +1283,133 @@ TLA.invariant(() => last !== 2);
       }),
     ).rejects.toThrow("a comparison by identity of an object that the state holds");
   });
+
+  it.each([
+    [
+      "a law about a function",
+      "export const isRoot = (key: Key) => (key === root ? 1 : 0);\nexport const isSafe = TLA.forall((key: Key) => isRoot(key) < 2);",
+    ],
+    [
+      "a contract",
+      "export const isRoot = (key: Key) => (key === root ? 1 : 0);\nTLA.contract(isRoot, ({ exit }) => exit.ok && exit.value < 2);",
+    ],
+    [
+      "a contract about a field",
+      "export const read = (key: Key) => (key === root ? 0 : key.id);\nTLA.contract(read, ({ args: [key], exit }) => exit.ok && (exit.value === 0 || exit.value === key.id));",
+    ],
+    [
+      "a law about a field",
+      "export const isSafe = TLA.forall((key: Key) => key !== root || key.id === 1);",
+    ],
+    [
+      "a law about two arguments",
+      "export const isSafe = TLA.forall((left: Key, right: Key) => left === right || left !== root || right !== root);",
+    ],
+    [
+      "a static method",
+      "let isFine = true;\nexport class Api { static run(key: Key) { if (key === root && root.id === 2) isFine = false; } }\nexport const law = TLA.forall((step: 0 | 1) => step < 2);\nTLA.invariant(() => isFine);",
+    ],
+  ])(
+    "proves %s that holds whether or not an argument is an object of the module",
+    async (_name, claim) => {
+      expect(
+        await getVerdict(`import { TLA } from "tla";
+interface Key { id: number }
+const root: Key = { id: 1 };
+export const getRoot = () => root;
+${claim}
+`),
+      ).toBe("proved");
+    },
+  );
+
+  const TOKEN = `import { TLA } from "tla";
+interface Token { readonly kind: "token" }
+const token: Token = { kind: "token" };
+`;
+
+  it.each([
+    ["function", "getToken();", "", 2, "proved"],
+    ["function", "getToken();", "", 999, "not proved"],
+    ["function that writes a variable", "keep();", "last", 2, "proved"],
+    ["function that writes a variable", "keep();", "last", 999, "not proved"],
+  ])(
+    "runs on after a call of a %s whose contract names an object of the module (%#)",
+    async (_name, call, changed, value, verdict) => {
+      expect(
+        await getVerdict(
+          `${TOKEN}
+let last: Token = token;
+export const getToken = (): Token => token;
+export const keep = (): void => { last = token; };
+TLA.contract(getToken, ({ exit }) => exit.ok && exit.value === token && TLA.modifies(() => []));
+TLA.contract(keep, ({ post, exit }) => exit.ok && post(() => last) === token && TLA.modifies(() => [last]));
+export const ask = (isAsked: boolean): number => {
+  if (!isAsked) return 1;
+  ${call}
+  return 2;
+};
+TLA.contract(ask, ({ args: [isAsked], exit }) => exit.ok && exit.value === (isAsked ? ${value} : 1) && TLA.modifies(() => [${changed}]));
+`,
+          verdict === "proved" ? undefined : 400,
+        ),
+      ).toBe(verdict);
+    },
+  );
+
+  it.each([
+    [2, "proved"],
+    [999, "not proved"],
+  ])(
+    "runs on after a call of a method whose contract names an object of the module, to a field of %i",
+    async (value, verdict) => {
+      expect(
+        await getVerdict(
+          `${TOKEN}
+export class Box {
+  value = 0;
+  getToken(): Token { return token; }
+  fill(isAsked: boolean): void {
+    if (!isAsked) return;
+    this.getToken();
+    this.value = 2;
+  }
+}
+TLA.contract(Box.prototype.getToken, ({ exit }) => exit.ok && exit.value === token && TLA.modifies(() => []));
+TLA.contract(Box.prototype.fill, ({ this: box, args: [isAsked], post, exit }) => exit.ok && (!isAsked || post(() => box.value) === ${value}) && TLA.modifies(() => [box.value]));
+`,
+          verdict === "proved" ? undefined : 400,
+        ),
+      ).toBe(verdict);
+    },
+  );
+
+  it.each([
+    ["as unknown as", "this.held = Yield as unknown as Exit;"],
+    ["any", "const next: any = Yield; this.held = next;"],
+    ["@ts-expect-error", "// @ts-expect-error\n    this.held = Yield;"],
+  ])(
+    "refuses to tell a field from a module's object by its type where %s may store that object",
+    async (_name, write) => {
+      expect(
+        await getVerdict(`import { TLA } from "tla";
+interface Exit { readonly kind: "exit"; readonly value: number }
+interface Yielded { readonly kind: "yield" }
+const Yield: Yielded = { kind: "yield" };
+export class Fiber {
+  held: Exit = { kind: "exit", value: 0 };
+  spoil(): void {
+    ${write}
+  }
+  isApart(): boolean {
+    return (this.held as Exit | Yielded) !== Yield;
+  }
+}
+TLA.contract(Fiber.prototype.isApart, ({ exit }) => exit.ok && exit.value === true && TLA.modifies(() => []));
+`),
+      ).toBe(IDENTITY_REFUSAL);
+    },
+  );
 
   it("proves a law that tells its argument from an object that it makes", async () => {
     const proof = await getProgramProof({

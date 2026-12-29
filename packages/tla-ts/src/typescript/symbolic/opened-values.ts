@@ -31,6 +31,7 @@ export interface OpenedValuesOptions {
   createParameter: (path: string, domain: string) => string;
   callOpened: (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => JsValue;
   addAssumption: (text: string) => void;
+  areTypesTrue: () => boolean;
 }
 
 export type OpenedValues = ReturnType<typeof createOpenedValues>;
@@ -57,6 +58,27 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   const isComparable = (left: ts.Type, right: ts.Type) =>
     checker.isTypeAssignableTo(left, right) || checker.isTypeAssignableTo(right, left);
 
+  const hasDeclaredFields = (object: JsObject, type: ts.Type) =>
+    object.className === "Array" ||
+    type
+      .getProperties()
+      .every(
+        (property) =>
+          (property.flags & ts.SymbolFlags.Optional) !== 0 ||
+          property.name.startsWith("__") ||
+          heap.has(object, property.name),
+      );
+
+  const listModuleObjects = () =>
+    heap.loaded.flatMap((held) =>
+      held instanceof JsObject &&
+      !heap.isBuiltin(held) &&
+      held.host === undefined &&
+      held.call === undefined
+        ? [held]
+        : [],
+    );
+
   const findAlias = (
     type: ts.Type,
     path: string,
@@ -71,7 +93,8 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         (other) =>
           other.opened === undefined &&
           other.className === className &&
-          (prototype === undefined || other.prototype === prototype),
+          (prototype === undefined || other.prototype === prototype) &&
+          hasDeclaredFields(other, type),
       ),
     ].filter((object) => object.className === className && object.call === undefined);
     const alias = [...new Set(candidates)].find((object) =>
@@ -121,8 +144,10 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   const getElementType = (type: ts.Type) => checker.getIndexTypeOfType(type, ts.IndexKind.Number);
 
-  const register = (object: JsObject, type: ts.Type, path: string) => {
+  const register = (object: JsObject, type: ts.Type, path: string, others: readonly JsObject[]) => {
     object.opened = path;
+    object.isApartFrom = (held) =>
+      others.includes(held) || (!hasDeclaredFields(held, type) && options.areTypesTrue());
     known.push({ object, type });
     return object;
   };
@@ -132,7 +157,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     if (alias !== undefined) return alias;
     const array = heap.createArray([]);
     array.base = createBase(getElementType(type), path);
-    return register(array, type, path);
+    return register(array, type, path, others);
   };
 
   const openObject = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
@@ -155,7 +180,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const alias = findAlias(type, path, choice, others, "Object", parent);
     if (alias !== undefined) return alias;
     const object = heap.createObject("Object", parent ?? heap.getPrototype("Object"));
-    register(object, type, path);
+    register(object, type, path, others);
     object.isKnownClass = found !== undefined;
     options.addAssumption(
       "an object has the fields that its type declares, as plain properties, and no object of a module is an argument",
@@ -297,6 +322,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   return {
     open,
+    listModuleObjects,
     createBase,
     getElementType,
     getType: (object: JsObject) => types.get(object),

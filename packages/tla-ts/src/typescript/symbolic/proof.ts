@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { findMistypedValue } from "../proof-types";
 import type { CompileOptions } from "../../compile";
 import { TlaTypeScriptError, TlaUnsettledCheckError } from "../../errors";
 import { getPresent } from "../../get-present";
@@ -62,6 +63,7 @@ import {
   countShapeMembers,
   createShapes,
   isConstantShape,
+  isHostShape,
   listScalars,
   Overflow,
   type Origin,
@@ -647,6 +649,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     createParameter,
     callOpened: (callee, receiver, args) => contracts.callOpened(callee, receiver, args),
     addAssumption,
+    areTypesTrue: () =>
+      findMistypedValue(
+        checker,
+        program.sourceFiles.filter((file) => !file.isDeclarationFile),
+      ) === undefined,
   });
   let requireCovered = () => {};
   const contracts = createContracts({
@@ -1084,7 +1091,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
     const openArguments = (parameters: ProgramFunction["opened"]) => {
       given = parameters.map((parameter) =>
-        heap.resolve(values.open(parameter.type, parameter.name)),
+        heap.resolve(values.open(parameter.type, parameter.name, values.listModuleObjects())),
       );
       return given;
     };
@@ -1391,7 +1398,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const shapes = proof.shapes;
 
   const variables = places.filter((place) => !isConstantShape(place.shape));
-  if (variables.length === 0 && places.length > 0) {
+  if (variables.length === 0 && places.some((place) => isHostShape(place.shape))) {
     throw heap.refuse("a state that holds only times and random values, which the host picks");
   }
   const hasClaim = [...proof.runs.keys()].some(

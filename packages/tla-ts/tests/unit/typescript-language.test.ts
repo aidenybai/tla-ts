@@ -161,6 +161,24 @@ describe.concurrent("the TLA language in ordinary TypeScript", () => {
     expect([12, 14, 75]).toContain(result.status);
   });
 
+  it("doesn't prove a wrong value after a call of a function in another file that returns its object", async () => {
+    const results = await runBoth({
+      "token.ts": `export interface Token { readonly kind: "token" }
+const token: Token = { kind: "token" };
+export const getToken = (): Token => token;
+TLA.contract(getToken, ({ exit }) => exit.ok && exit.value === token && TLA.modifies(() => []));`,
+      "main.ts": `import { getToken } from "./token.ts";
+export const ask = (isAsked: boolean): number => {
+  if (!isAsked) return 1;
+  getToken();
+  return 2;
+};
+TLA.contract(ask, ({ args: [isAsked], exit }) => exit.ok && exit.value === (isAsked ? 999 : 1) && TLA.modifies(() => []));`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
   it.each(BUGS)("doesn't prove %s", async (_bug, name, edits) => {
     const result = await prove(name, edits);
     expect(result.output).toMatch(/\[ERROR\]: \d+\/\d+ obligations? failed\.\n/);
