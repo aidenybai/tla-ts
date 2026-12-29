@@ -982,7 +982,10 @@ class Node {
       signal: given.signal,
     };
     this.listeners[type] = [...(this.listeners[type] ?? []), entry];
-    given.signal?.addEventListener("abort", () => removeListener(this, type, entry));
+    given.signal?.addEventListener("abort", () => {
+      const isKept = this.listeners[type]?.includes(entry);
+      removeListener(this, type, isKept ? entry : getListener(this, type, listener, capture));
+    });
   }
   removeEventListener(type, listener, options) {
     if (!isListener(listener, "removeEventListener")) return;

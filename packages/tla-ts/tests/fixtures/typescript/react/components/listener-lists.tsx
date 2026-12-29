@@ -120,6 +120,22 @@ export const Readded = () => (
   />
 );
 
+export const Renewed = () => (
+  <Heard
+    id="renewed"
+    listen={(add) => {
+      const controller = new AbortController();
+      const hear = () => add("heard");
+      controller.signal.addEventListener("abort", () => document.addEventListener("click", hear));
+      document.addEventListener("click", hear, { signal: controller.signal });
+      document.addEventListener("click", () => {
+        add("first");
+        controller.abort();
+      });
+    }}
+  />
+);
+
 export const Aborting = () => (
   <Heard
     id="aborting"
@@ -202,7 +218,8 @@ const HEARD_IN_CHROME = new Map([
   ["mismatched", ["phase-1 "]],
   ["passive", ["false false true "]],
   ["signal", ["first "]],
-  ["readded", ["first second "]],
+  ["readded", ["first "]],
+  ["renewed", ["heard first ", "first heard "]],
   ["aborting", ["abort "]],
   [
     "refused",

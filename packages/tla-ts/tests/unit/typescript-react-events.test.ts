@@ -191,10 +191,16 @@ describe("checks the React components a file exports as React renders them in No
       heard: ["false false true ", "false false true "],
     },
     { title: "until its signal is aborted", name: "Signal", heard: ["first ", ""] },
+    // Chrome removes by type, function and phase at an abort, unlike the DOM standard.
     {
-      title: "added again without the signal that is aborted",
+      title: "until a signal it was added with is aborted, even if it was added again since",
       name: "Readded",
-      heard: ["first second ", "first second "],
+      heard: ["first ", "first "],
+    },
+    {
+      title: "added again by an abort listener of its signal",
+      name: "Renewed",
+      heard: ["heard first ", "first heard "],
     },
     {
       title: "never once its signal is aborted, even from an abort listener",
