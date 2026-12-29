@@ -39,7 +39,7 @@ import { getCheckerConfigStrings } from "../../src/tlc/tlc-operators";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
 import { encodeWorkerModules } from "../../src/typescript/spec/worker-program";
 import { encodeWorkerValues, getWorkerReach } from "../../src/typescript/spec/worker-values";
-import { formatValue, getValueFlags, thawStringOrder, type Value } from "../../src/values";
+import { formatValue, getModelValueCount, getValueFlags, thawStringOrder, type Value } from "../../src/values";
 
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-split-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -271,7 +271,8 @@ const run = async (order: Order, leastSplitActions: number, options: Options) =>
       },
     },
   });
-  return { counts: checked.counts, outcome: { shown: checked.shown, result } };
+  return { counts: checked.counts, outcome: { shown: checked.shown, result, left: [getValueFlags(), getModelValueCount()] },
+  };
 };
 
 const SPLIT_ORDERS: Order[] = [
@@ -427,6 +428,27 @@ describe("a state whose actions are split over the workers", () => {
     expect(counts[1].dropped).toBeGreaterThan(0);
   });
 
+  it("ranks the strings of each range before the search checks its next successor", async () => {
+    const step = `at < 3 /\\ at' = at + n /\\ seen' = {"n" \\o ToString(40 - n)} /\\ n # 8`;
+    const { shown, counts } = await expectSameSplit(
+      toSpec(
+        step,
+        'at # 16 \\/ (PrintT({"n" \\o ToString(k) : k \\in 24..39}) /\\ FALSE)',
+      ),
+    );
+    expect(shown).toEqual([
+      `{${Array.from({ length: 16 }, (_value, index) => `"n${39 - index}"`).join(", ")}}`,
+    ]);
+    expect(counts[1].kept).toBeGreaterThan(0);
+  });
+
+  it("notes that a range streamed a set", async () => {
+    const { counts } = await expectSameSplit(
+      toSpec(stopAt(12, "(SUBSET {at}) \\cup (SUBSET {9}) # {}"), "at # 16"),
+    );
+    expect(counts[1].dropped).toBeGreaterThan(0);
+  });
+
   it("finds a deadlock only when no range has a successor", async () => {
     const options = toSpec("at < 3 /\\ n = 9 /\\ at' = at + n /\\ seen' = seen");
     const { result } = await expectSameSplit({
@@ -508,7 +530,10 @@ describe("a split state that the search leaves early", () => {
         },
       });
     const claimed: number[] = [];
-    const claim = () => claimed.push(claimState(control, WINDOW, 0));
+    const claim = () => {
+      const isOffered = control[CLAIM] < Math.min(control[PUBLISHED], control[LIMIT]);
+      claimed.push(isOffered ? claimState(control, WINDOW, 0) : -1);
+    };
     const counts = [
       visit(0, 2, (from) => {
         if (from === 0) claim();
