@@ -5949,18 +5949,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     dropped?: number,
   ) => {
     const sites = callSites.get(definition.name);
+    const bounds =
+      sites === undefined
+        ? declareParameters(definition).flatMap((parameter) =>
+            parameter.index === dropped
+              ? []
+              : [`${parameter.tla} \\in ${getDomain(facts, parameter, parameter.index)}`],
+          )
+        : [`${names.getFresh("call")} \\in 1..${sites.length}`];
     predicates.push(
-      `${name} == ${quantify(
-        "\\A",
-        sites === undefined
-          ? declareParameters(definition).flatMap((parameter) =>
-              parameter.index === dropped
-                ? []
-                : [`${parameter.tla} \\in ${getDomain(facts, parameter, parameter.index)}`],
-            )
-          : [`${names.getFresh("call")} \\in 1..${sites.length}`],
-        "LET result == TRUE IN result = result",
-      )}`,
+      `${name} == ${quantify("\\A", bounds, "LET result == TRUE IN result = result")}`,
     );
     const isRendered = components.has(definition) || hooks.has(definition);
     const isInvariant =
@@ -5974,18 +5972,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               new Set([definition.declaration]),
               hasStaticMember ? holdsState : isImportedHolder,
             ))));
-    if (
-      !isRendered &&
-      !isInvariant &&
-      !isFixedCall(
+    const isFixed =
+      sites === undefined &&
+      !bounds.some((bound) => bound.includes("[constructed |->")) &&
+      isFixedCall(
         definition.declaration,
         getParameters(definition).map((parameter) => parameter.type),
         checker,
         getSymbol,
-      )
-    ) {
-      repeated.add(name);
-    }
+      );
+    if (!isRendered && !isInvariant && !isFixed) repeated.add(name);
     list(isInvariant ? "INVARIANTS" : "ASSUME", name);
   };
   const previousStates = called.flatMap((definition) =>

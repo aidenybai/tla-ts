@@ -27,6 +27,9 @@ const box: Sized = new (class {
 })();
 `;
 
+const MADE_TYPE = "interface Box {\n  readonly value: number;\n  bump(): void;\n}\n";
+const MADE_GETTER = `${HELD}${MADE_TYPE}export const createBox = (): Box => ({\n  get value() {\n    return held.step;\n  },\n  bump() {},\n});\n`;
+
 const CHANGED_PROGRAMS: ChangedProgram[] = [
   {
     ...PAIR,
@@ -167,6 +170,34 @@ const CHANGED_PROGRAMS: ChangedProgram[] = [
     change: STEP_CHANGE,
     check: "() => held.run!()",
   },
+  {
+    name: "a getter of an argument that the program makes",
+    declarations: MADE_GETTER,
+    change: STEP_CHANGE,
+    check: "(box: Box) => box.value + 1",
+    argument: "model.createBox()",
+  },
+  {
+    name: "a record that holds an object that the program makes",
+    declarations: MADE_GETTER,
+    change: STEP_CHANGE,
+    check: "(item: { readonly box: Box }) => item.box.value + 1",
+    argument: "{ box: model.createBox() }",
+  },
+  {
+    name: "an argument that the program shares",
+    declarations: `${MADE_TYPE}const only: Box = { value: 1, bump() {} };\nconst boxes = [only];\nexport const getBox = (): Box => only;\n`,
+    change: "(boxes[0] as any).value = 1n;",
+    check: "(box: Box) => box.value + 1",
+    argument: "model.getBox()",
+  },
+  {
+    name: "an argument that a call in the file passes",
+    declarations: "export const use = () => check(1, [1] as any);\n",
+    change: NO_TEXT,
+    check: "(_unread: any, size: number) => size + 1",
+    argument: "1, [1]",
+  },
 ];
 
 const IDLE =
@@ -184,7 +215,7 @@ describe("repeats a check only where a state can change what it does", () => {
       [
         "--input-type=module",
         "-e",
-        `const model = await import("./model.ts"); const value = ${program.argument}; await model.check(value); model.change(); try { await model.check(value); } catch (error) { process.stdout.write(error.name); }`,
+        `const model = await import("./model.ts"); const values = [${program.argument ?? ""}]; await model.check.apply(undefined, values); model.change(); try { await model.check.apply(undefined, values); } catch (error) { process.stdout.write(error.name); }`,
       ],
       { cwd: directory, encoding: "utf8" },
     );
