@@ -337,7 +337,6 @@ export const createHeap = (
       : decideKnown(test);
 
   const written = new Set<JsObject>();
-  const homes = new Set<JsObject>();
   const inherited = new Set<JsObject>();
 
   let depth = 0;
@@ -366,14 +365,6 @@ export const createHeap = (
 
   const isOld = (object: { id: number }) => object.id < boundary;
 
-  const isStaticMethod = (object: JsObject, key: MemberKey | undefined) => {
-    if (!object.isConstructor || key === undefined) return false;
-    const property = object.properties.get(key);
-    return (
-      property?.kind === "data" && !property.isEnumerable && property.value instanceof JsObject
-    );
-  };
-
   const touch = (object: JsObject, key?: MemberKey) => {
     if (object.term !== undefined) {
       listRecord(object.term);
@@ -386,9 +377,6 @@ export const createHeap = (
       throw refuse("a write into one of JavaScript's own objects");
     recordObject(object);
     if (!isOld(object)) return;
-    if (boundary > 0 && (homes.has(object) || isStaticMethod(object, key))) {
-      throw refuse("a change to the methods of a class after the program loads");
-    }
     written.add(object);
     if (!objects.has(object)) objects.set(object, copyState(object));
   };
@@ -1389,7 +1377,6 @@ export const createHeap = (
     remove,
     frozen,
     written,
-    homes,
     inherited,
     isLocked,
     isFrozen,

@@ -59,7 +59,7 @@ import {
   listClassMembers,
   type ClassMember,
 } from "./class-members";
-import { findClassAdditions } from "./class-additions";
+import { createClassAdditions } from "./class-additions";
 import { createConstants, type Constants } from "./constants";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
@@ -604,7 +604,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     return readStateUse(
       checker,
       constants,
-      (declaration) => classAdditions.get(declaration) ?? [],
+      classAdditions.list,
       roots,
     );
   };
@@ -721,7 +721,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     }
   })();
   heap.settle();
-  const classAdditions = findClassAdditions(interpreter.listClasses(), heap.isBuiltin);
+  const classAdditions = createClassAdditions(interpreter.listClasses(), heap.isBuiltin);
   const snapshots = createSnapshots(heap);
   const references = createReferences(heap, snapshots);
 
@@ -833,7 +833,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           isMaybeShared(reads, readUse(symbol.declarations ?? [])) &&
           !(
             isReadingStaticValues(checker, reads) &&
-            isHoldingNoObject(checker, symbol, (node) => classAdditions.get(node)?.length !== 0)
+            isHoldingNoObject(checker, symbol, (node) => !classAdditions.isUnchanged(node))
           )
         ) {
           throw new TlaTypeScriptError(
@@ -1194,6 +1194,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
+    const readChangedClasses = () => {
+      if (!classAdditions.addChanged(heap.getChanges().objects.keys())) return;
+      skipped.clear();
+      unreadWrites.clear();
+      throw new Restart();
+    };
+
     const run = (programFunction: ProgramFunction, news?: News) =>
       explorer.explore(() => {
         heap.node = programFunction.node;
@@ -1206,6 +1213,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             noteLoaded(programFunction);
             return { result: holds, changes: [] };
           }
+          readChangedClasses();
           if (programFunction.isBoolean) {
             const holds =
               !(isFree(programFunction.kind) && contracts.didBreak()) &&
@@ -1216,6 +1224,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           return { result, changes: getChanges(opened, true) };
         } catch (error) {
           if (error instanceof Thrown) {
+            readChangedClasses();
             if (!isLanguageFile || opened === undefined || programFunction.kind !== "action") {
               return undefined;
             }

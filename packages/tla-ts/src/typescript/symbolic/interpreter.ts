@@ -947,7 +947,6 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       isConfigurable: false,
     });
     heap.defineHidden(prototype, "constructor", created);
-    heap.homes.add(prototype);
     const fields: { key: MemberKey; node: ts.PropertyDeclaration }[] = [];
     const isPrivateMethod = (member: ts.ClassElement) =>
       (ts.isMethodDeclaration(member) || ts.isAccessor(member)) &&
