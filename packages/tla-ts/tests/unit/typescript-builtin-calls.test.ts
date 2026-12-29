@@ -124,7 +124,7 @@ const SPECIAL_ARGUMENTS = new Map([
       ['Object.defineProperty(/a/, "flags", { value: "g" })', "undefined"],
     ],
   ],
-  ["String.prototype.replace", [['Object.defineProperty(/a/, "global", { value: true })', '"b"']]],
+  ["String.prototype.replace", [['Object.defineProperty(/a/g, "flags", { value: "" })', '"b"']]],
   ["Buffer.concat", [['[Buffer.from("a")]']]],
   ["Buffer.byteLength", [['"abcd"', '"hex"']]],
   ["Buffer.compare", [['Buffer.from("a")', 'Buffer.from("b")']]],
