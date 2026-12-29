@@ -7,7 +7,6 @@ import {
   hashBoolArray,
   hashBytes,
   hashIntArray,
-  hashIntMatrix,
   mixHash,
   RESERVED_BYTES,
   writeVarint,
@@ -667,6 +666,65 @@ const createPartHasher = (plan: PlanNode, firstSeed: number, secondSeed: number)
     : new PartHasher(root, leafCount, firstSeed, secondSeed);
 };
 
+class RowHasher {
+  registers: Int32Array;
+  parentCount: number;
+  hashedRows: number;
+
+  constructor() {
+    this.registers = new Int32Array(32);
+    this.parentCount = 0;
+    this.hashedRows = 0;
+  }
+
+  hash(
+    rows: number[][],
+    parentRows: Plain | undefined,
+    parentCount: number,
+    firstSeed: number,
+    secondSeed: number,
+    hash: Int32Array,
+  ) {
+    if (this.parentCount !== parentCount) {
+      this.parentCount = parentCount;
+      this.hashedRows = 0;
+    }
+    const count = rows.length;
+    let shared = 0;
+    if (parentCount !== 0 && Array.isArray(parentRows)) {
+      const end = Math.min(count, parentRows.length);
+      while (shared < end && rows[shared] === parentRows[shared]) shared++;
+      if (2 * shared > this.registers.length) {
+        const grown = new Int32Array(4 * shared);
+        grown.set(this.registers);
+        this.registers = grown;
+      }
+    }
+    const registers = this.registers;
+    const start = Math.min(shared, this.hashedRows);
+    let first = start === 0 ? firstSeed | 0 : registers[2 * start - 2] | 0;
+    let second = start === 0 ? secondSeed | 0 : registers[2 * start - 1] | 0;
+    for (let index = start; index < count; index++) {
+      const row = rows[index];
+      const length = row.length;
+      first = Math.imul(first ^ (first >>> 15) ^ length, 0x9e3779b1);
+      second = Math.imul(second ^ (second >>> 13) ^ length, 0x85ebca77);
+      for (let column = 0; column < length; column++) {
+        const word = row[column] | 0;
+        first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
+        second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
+      }
+      if (index < shared) {
+        registers[2 * index] = first;
+        registers[2 * index + 1] = second;
+        this.hashedRows = index + 1;
+      }
+    }
+    hash[0] = mixHash(first ^ count);
+    hash[1] = mixHash(second ^ count ^ (first >>> 16));
+  }
+}
+
 /** Writes and reads states in the format of the generated code, and hashes them. */
 export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean): StateCodec => {
   const count = variables.length;
@@ -692,6 +750,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       ? createPartHasher(plans[index], firstSeeds[index], secondSeeds[index])
       : undefined,
   );
+  const rowHashers = variables.map(() => new RowHasher());
   const isArenaUsed = variables.some(
     (variable, index) => variable.hashKind === HashKind.Bytes && hashers[index] === undefined,
   );
@@ -744,7 +803,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       case 4 satisfies typeof HashKind.Matrix: {
         const items = getItems(value);
         if (!isRows(items)) throw DEOPT;
-        hashIntMatrix(items, first, second, part);
+        rowHashers[index].hash(items, current[index], stateCount, first, second, part);
         return;
       }
       case 5 satisfies typeof HashKind.Bytes: {
