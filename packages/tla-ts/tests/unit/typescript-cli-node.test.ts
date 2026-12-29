@@ -762,33 +762,42 @@ describe("the CLI with TypeScript files", () => {
 
     // https://github.com/aidenybai/tla-ts/issues/3676
     describe("into a CommonJS file", () => {
-      const COPY_CHECK =
-        'if (typeof threads.MessageChannel !== "function" || typeof threads.default.Worker !== "function") throw new Error("copy");\n';
-      const HELPERS = [
-        [
-          "esbuild",
-          `${ESBUILD_0_28_2_HELPERS}var threads = __toESM(require("node:worker_threads"));\n`,
-        ],
-        [
-          "TypeScript",
-          `${TYPESCRIPT_6_0_3_HELPERS}const threads = __importStar(require("node:worker_threads"));\n`,
-        ],
-      ];
+      const COPIES = [
+        ["worker_threads", "MessageChannel", "isMainThread"],
+        ["http2", "connect", "sensitiveHeaders"],
+      ].flatMap(([id, modelled, unmodelled]) => [
+        {
+          id,
+          modelled,
+          unmodelled,
+          helper: "esbuild",
+          text: `${ESBUILD_0_28_2_HELPERS}var copy = __toESM(require("node:${id}"));\n`,
+        },
+        {
+          id,
+          modelled,
+          unmodelled,
+          helper: "TypeScript",
+          text: `${TYPESCRIPT_6_0_3_HELPERS}const copy = __importStar(require("node:${id}"));\n`,
+        },
+      ]);
 
-      it.each(HELPERS)("copies it with the helper of %s", (_name, text) => {
-        const directory = writeFiles({ "copy.cjs": `${text}${COPY_CHECK}` });
+      it.each(COPIES)("copies node:$id with the helper of $helper", (copy) => {
+        const directory = writeFiles({
+          "copy.cjs": `${copy.text}if (typeof copy.${copy.modelled} !== "function" || typeof copy.default.${copy.modelled} !== "function") throw new Error("copy");\n`,
+        });
         expect(getExit(runNode(directory, "copy.cjs"))).toEqual([0, ""]);
         expect(getExit(runCli(directory, ["copy.cjs"]))).toEqual([0, ""]);
       });
 
-      it.each(HELPERS)("stops where a copy of %s reads a member without a model", (_name, text) => {
+      it.each(COPIES)("stops where a copy of node:$id by $helper reads $unmodelled", (copy) => {
         const directory = writeFiles({
-          "copy.cjs": `${text}if (threads.isMainThread) throw new Error("main");\n`,
+          "copy.cjs": `${copy.text}if (copy.${copy.unmodelled}) throw new Error("read");\n`,
         });
         expect(runNode(directory, "copy.cjs").status).toBe(1);
         const result = runCli(directory, ["copy.cjs"]);
         expect(result.status).toBe(75);
-        expect(result.stdout).toContain(getUnmodeledStop("worker_threads.isMainThread"));
+        expect(result.stdout).toContain(getUnmodeledStop(`${copy.id}.${copy.unmodelled}`));
       });
 
       it.each([false, true])(
