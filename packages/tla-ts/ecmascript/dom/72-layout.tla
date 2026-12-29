@@ -101,9 +101,9 @@ LayoutIsDress(box) == box.k = "inline" /\ box.node = Null
 LayoutIsVoid(box) == LayoutIsBlank(box) \/ LayoutIsLoose(box)
 \* Runs of kids that a block interrupts, each as the kids of an anonymous block.
 LayoutRuns(kids, v) ==
-  LET Close(run) == IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) THEN SelectSeq(run, LayoutIsLoose) ELSE <<[k |-> "block", node |-> Null, v |-> IF v[N("text-overflow")] = N("clip") THEN LayoutBare @@ v ELSE (N("text-overflow") :> v[N("text-overflow")]) @@ LayoutBare @@ v, kids |-> run, flow |-> "flow", display |-> N("anonymous")]>>
-      done == WebFold(LAMBDA acc, kid : IF LayoutIsBlock(kid) THEN [out |-> acc.out \o Close(acc.run) \o <<kid>>, run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, kid)], [out |-> <<>>, run |-> <<>>], kids)
-  IN IF \E i \in DOMAIN kids : LayoutIsBlock(kids[i]) THEN done.out \o Close(done.run) ELSE kids
+  LET Close(out, run) == IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) THEN SelectSeq(run, LayoutIsLoose) ELSE <<[k |-> "block", node |-> Null, v |-> IF v[N("text-overflow")] = N("clip") THEN LayoutBare @@ v ELSE (N("text-overflow") :> v[N("text-overflow")]) @@ LayoutBare @@ v, kids |-> run, flow |-> "flow", display |-> N("anonymous")] @@ (IF \E i \in DOMAIN out : LayoutIsBlock(out[i]) THEN [isLater |-> TRUE] ELSE <<>>)>>
+      done == WebFold(LAMBDA acc, kid : IF LayoutIsBlock(kid) THEN [out |-> acc.out \o Close(acc.out, acc.run) \o <<kid>>, run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, kid)], [out |-> <<>>, run |-> <<>>], kids)
+  IN IF \E i \in DOMAIN kids : LayoutIsBlock(kids[i]) THEN done.out \o Close(done.out, done.run) ELSE kids
 \* The texts of an element without a box keep its style in inline boxes of their own (CSS Display 3 §2.5).
 LayoutDressed(kids, v) == [i \in DOMAIN kids |-> IF kids[i].k = "text" /\ ~LayoutIsBlank(kids[i]) THEN [k |-> "inline", node |-> Null, v |-> LayoutBare @@ v, kids |-> <<kids[i]>>, isFirst |-> TRUE, isLast |-> TRUE] ELSE kids[i]] \o <<>>
 \* The inline boxes that contain what's absolute and what's fixed in an inline box, given those around it.
@@ -662,8 +662,12 @@ LayoutStatic(box, kid, x, y, w) ==
   IN [box |-> kid, x |-> x, y |-> y, right |-> x + w, isRight |-> isPlain /\ box.v[N("direction")] = N("rtl"), within |-> Null, rect |-> IF isPlain THEN Absent ELSE [w |-> w, h |-> 0, node |-> Null, aligns |-> aligns]]
 \* The same for a box that would have been inline, alone on a line.
 LayoutStaticInline(box, kid, floats, x, y, w) ==
-  LET band == LayoutBand(floats, y, 1, x, x + w)
+  LET free == LayoutBand(floats, y, 1, x, x + w)
       isRight == box.v[N("direction")] = N("rtl")
+      Precedes(i) == LayoutIsBlock(box.kids[i]) /\ \E k \in (i + 1)..Len(box.kids) : box.kids[k] = kid
+      isLater == IF box.v[N("text-indent")] = N("0px") THEN FALSE ELSE \E i \in DOMAIN box.kids : Precedes(i)
+      indent == LayoutIndent((IF isLater THEN [isLater |-> TRUE] ELSE <<>>) @@ box, w, "first")
+      band == IF isRight THEN <<free[1], free[2] - indent>> ELSE <<free[1] + indent, free[2]>>
       align == box.v[N("text-align")]
       at == CASE align \in {N("center"), N("-webkit-center")} -> (band[1] + band[2]) \div 2
               [] align \in {N("left"), N("-webkit-left")} -> band[1]
@@ -671,10 +675,12 @@ LayoutStaticInline(box, kid, floats, x, y, w) ==
               [] OTHER -> IF (align = N("end")) = isRight THEN band[1] ELSE band[2]
   IN [LayoutStatic(box, kid, x, y, w) EXCEPT !.x = at, !.right = at, !.isRight = isRight, !.rect = Absent]
 \* A relatively positioned box moves after its layout (CSS 2 §9.4.3).
+LayoutNudged(box, w, h) ==
+  LET Add(acc, v) == LET one == LayoutNudge(v, w, h) IN <<acc[1] + one[1], acc[2] + one[2]>> IN IF "nudges" \in DOMAIN box THEN WebFold(Add, <<0, 0>>, box.nudges) ELSE <<0, 0>>
 LayoutMoved(box, placed, w, h) ==
-  LET Add(acc, v) == LET one == LayoutNudge(v, w, h) IN <<acc[1] + one[1], acc[2] + one[2]>>
-      own == IF box.node = Null THEN <<0, 0>> ELSE LayoutNudge(box.v, w, h)
-      by == IF "nudges" \in DOMAIN box THEN WebFold(Add, own, box.nudges) ELSE own
+  LET own == IF box.node = Null THEN <<0, 0>> ELSE LayoutNudge(box.v, w, h)
+      up == LayoutNudged(box, w, h)
+      by == <<own[1] + up[1], own[2] + up[2]>>
   IN
   IF by = <<0, 0>> THEN [frags |-> placed.frags, pending |-> placed.pending] ELSE [frags |-> LayoutShift(placed.frags, by[1], by[2]), pending |-> LayoutShiftWaiting(placed.pending, by[1], by[2])]
 LayoutNudge(v, w, h) ==
@@ -1116,17 +1122,19 @@ LayoutWords(box, units, shown, cuts, i, from, acc) ==
      ELSE LayoutWords(box, units, shown, cuts, i + 1, from, acc)
 LayoutSpacesEnd(units, i, stopsAtBreak, stopsAtTab) ==
   IF i > Len(units) THEN i ELSE IF ~LayoutIsSpace(units[i]) \/ (stopsAtBreak /\ units[i] = 10) \/ (stopsAtTab /\ units[i] = 9) THEN i ELSE LayoutSpacesEnd(units, i + 1, stopsAtBreak, stopsAtTab)
-LayoutItems(g, kids, room, isWrapped, within) ==
+\* What's in some inline boxes knows those that contain its positioned boxes, and moves with those that are relatively positioned.
+LayoutItems(g, kids, room, isWrapped, within, nudges) ==
   ConcatMap(kids, LAMBDA kid :
     LET edges == LayoutEdges(kid.v, room)
         near == IF BidiIsRight(kid.v) THEN 2 ELSE 4
         Edge(kind, i, isDrawn) == [k |-> kind, box |-> kid, edges |-> edges, isEdge |-> isDrawn, w |-> IF isDrawn THEN LayoutOr(edges.margin[i], 0) + LayoutInset(edges, i) ELSE 0, isEnd |-> FALSE]
-        inner == LayoutItems(g, kid.kids, room, kid.v[N("text-wrap-mode")] = N("wrap"), LayoutWithins(kid, within))
+        inner == LayoutItems(g, kid.kids, room, kid.v[N("text-wrap-mode")] = N("wrap"), LayoutWithins(kid, within), IF kid.v[N("position")] = N("relative") THEN Append(nudges, kid.v) ELSE nudges)
+        held == IF within = LayoutNowhere THEN kid ELSE [within |-> within] @@ kid
     IN CASE kid.k = "text" -> LET shown == CasingShown(g.s, kid.node, kid.units, kid.v) IN
                 <<[k |-> "run", box |-> kid, shown |-> shown, seen |-> IF shown = <<>> THEN kid.units ELSE [i \in DOMAIN kid.units |-> IF shown[i] = <<>> THEN kid.units[i] ELSE shown[i][1]] \o <<>>]>>
          [] kid.k = "break" -> <<[k |-> "break", node |-> kid.node, v |-> kid.v, w |-> 0, told |-> <<>>, from |-> 1, to |-> 1, isEnd |-> TRUE, isKept |-> TRUE, hyphen |-> 0, isHyphened |-> FALSE, rest |-> "stay"]>>
-         [] kid.k = "atom" -> LET isGroup == RubyIsGroup(kid) IN <<[k |-> "atom", box |-> kid, w |-> 0, isEnd |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, FALSE)), isStart |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, TRUE))]>>
-         [] kid.k = "block" -> <<[k |-> "loose", box |-> kid, w |-> 0, isEnd |-> FALSE, within |-> within[IF kid.v[N("position")] = N("fixed") THEN 2 ELSE 1]]>>
+         [] kid.k = "atom" -> LET isGroup == RubyIsGroup(kid) IN <<[k |-> "atom", box |-> held, w |-> 0, isEnd |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, FALSE)), isStart |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, TRUE))]>>
+         [] kid.k = "block" -> <<[k |-> "loose", box |-> IF nudges = <<>> THEN held ELSE [nudges |-> nudges] @@ held, w |-> 0, isEnd |-> FALSE, within |-> within[IF kid.v[N("position")] = N("fixed") THEN 2 ELSE 1]]>>
          [] OTHER -> <<Edge("open", near, kid.isFirst)>> \o inner \o <<Edge("close", 6 - near, kid.isLast)>>)
 \* The items without the spaces that collapse into an earlier one, and with each atom laid out.
 LayoutTidy(g, items, room, h) ==
@@ -1171,6 +1179,13 @@ LayoutHyphened(line) ==
   LET texts == {i \in DOMAIN line : line[i].k = "text"}
       last == CHOOSE i \in texts : \A other \in texts : other <= i
   IN IF LayoutHyphenAt(line) = 0 THEN line ELSE [line EXCEPT ![last].w = @ + line[last].hyphen, ![last].isHyphened = TRUE]
+\* The indent of a block's first line, or of a line after a forced break or a soft one (CSS Text 3 §8.1). An anonymous block after another
+\* block holds no first formatted line.
+LayoutIndent(box, w, place) ==
+  LET told == box.v[N("text-indent")]
+      Says(word) == FetchFind(told, word, 1) # 0
+      isTaken == CASE place = "soft" -> FALSE [] place = "first" /\ "isLater" \notin DOMAIN box -> TRUE [] OTHER -> Says(N("each-line"))
+  IN IF told = N("0px") THEN 0 ELSE IF isTaken # Says(N("hanging")) THEN LayoutOr(LayoutLength(N("text-indent"), told, w), 0) ELSE 0
 LayoutLineSpan(g, box) ==
   LET Items(kids) == QuirkUnwrapped(g, LayoutSpaced(g, box, LayoutTidied(g, box, kids, 0, Absent)))
       items == Items(box.kids)
@@ -1181,17 +1196,23 @@ LayoutLineSpan(g, box) ==
       sized == BreakNarrow(g, [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutChunkEnd(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[1]] ELSE item] \o <<>>)
       whole == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutBreakIn(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[2]] ELSE item] \o <<>>
       Floating(k) == WebFold(LAMBDA acc, item : IF item.k # "loose" THEN acc ELSE IF item.box.flow # "float" THEN acc ELSE LET w == LayoutOuterSpan(g, Settled(item.box))[k] IN IF k = 1 THEN LayoutMax(acc, w) ELSE acc + w, 0, items)
-      Chunks[i \in 1..(Len(sized) + 1)] == IF i > Len(sized) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == BreakTabbed(box, SubSeq(sized, IF LayoutIsGap(sized[i]) THEN i + 1 ELSE i, end), 0) IN LayoutMax(LayoutTight(chunk, FALSE) + (IF end = Len(sized) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
-      Runs(acc, item) == IF item.k = "break" THEN [most |-> LayoutMax(acc.most, LayoutTight(BreakTabbed(box, acc.run, 0), TRUE)), run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, item)]
-      runs == WebFold(Runs, [most |-> 0, run |-> <<>>], whole)
-  IN <<LayoutMax(Chunks[1], Floating(1)), LayoutMax(runs.most, LayoutTight(BreakTabbed(box, runs.run, 0), TRUE)) + Floating(2)>>
+      Chunks[i \in 1..(Len(sized) + 1)] == IF i > Len(sized) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == BreakTabbed(box, SubSeq(sized, IF LayoutIsGap(sized[i]) THEN i + 1 ELSE i, end), 0) IN LayoutMax(LayoutTight(chunk, FALSE) + LayoutIndent(box, 0, IF i = 1 THEN "first" ELSE IF sized[i - 1].k = "break" THEN "forced" ELSE "soft") + (IF end = Len(sized) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
+      Most(acc) == LayoutMax(acc.most, IF acc.run = <<>> THEN 0 ELSE LayoutTight(BreakTabbed(box, acc.run, acc.indent), TRUE) + acc.indent)
+      Runs(acc, item) == IF item.k = "break" THEN [most |-> Most(acc), run |-> <<>>, indent |-> LayoutIndent(box, 0, "forced")] ELSE [acc EXCEPT !.run = Append(@, item)]
+      runs == WebFold(Runs, [most |-> 0, run |-> <<>>, indent |-> LayoutIndent(box, 0, "first")], whole)
+  IN <<LayoutMax(Chunks[1], Floating(1)), Most(runs) + Floating(2)>>
 \* The area for a box in a positioned inline one, from the start of its first fragment to the end of its last one.
 LayoutInlinePort(v, frags) ==
   LET border == LayoutEdges(v, 0).border
-      left == frags[1].x + border[4]
-      top == frags[1].y + border[1]
+      Beside(end) == SelectSeq(frags, LAMBDA frag : frag.y = end.y)
+      Low(row) == WebFold(LAMBDA acc, frag : LayoutMin(acc, frag.x), row[1].x, row) + border[4]
+      High(row) == WebFold(LAMBDA acc, frag : LayoutMax(acc, frag.x + frag.w), row[1].x + row[1].w, row) - border[2]
       last == frags[Len(frags)]
-  IN <<left, top, LayoutMax(last.x + last.w - border[2], left), LayoutMax(last.y + last.h - border[3], top)>>
+      begun == Beside(frags[1])
+      ended == Beside(last)
+      top == frags[1].y + border[1]
+      sides == IF v[N("direction")] = N("rtl") THEN <<LayoutMin(Low(ended), High(begun)), High(begun)>> ELSE <<Low(begun), LayoutMax(High(ended), Low(begun))>>
+  IN <<sides[1], top, sides[2], LayoutMax(last.y + last.h - border[3], top)>>
 \* Places the boxes that wait for a positioned inline box, all of whose parts are in one block.
 LayoutInlined(g, box, placed) ==
   LET Settled(acc, one) ==
@@ -1204,7 +1225,7 @@ LayoutInlined(g, box, placed) ==
       settled == IF \A i \in DOMAIN placed.pending : placed.pending[i].within = Null THEN placed ELSE [placed EXCEPT !.frags = @ \o held.frags, !.pending = held.pending]
       Left(one) == IF one.within # Null THEN one ELSE [one EXCEPT !.within = box.within[IF one.box.v[N("position")] = N("fixed") THEN 2 ELSE 1]]
   IN IF box.node = Null \/ placed.pending = <<>> THEN placed ELSE IF "within" \notin DOMAIN box THEN settled ELSE [settled EXCEPT !.pending = [i \in DOMAIN settled.pending |-> Left(settled.pending[i])] \o <<>>]
-LayoutTidied(g, box, kids, w, h) == LayoutTidy(g, BreakRuns(g, LayoutItems(g, IF g.mode \in {N("vertical-rl"), N("vertical-lr")} THEN CombineKids(kids, box.v, Absent, Absent) ELSE kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere), box.v), w, h)
+LayoutTidied(g, box, kids, w, h) == LayoutTidy(g, BreakRuns(g, LayoutItems(g, IF g.mode \in {N("vertical-rl"), N("vertical-lr")} THEN CombineKids(kids, box.v, Absent, Absent) ELSE kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere, <<>>), box.v), w, h)
 LayoutBreakIn(items, i) == IF i > Len(items) THEN Len(items) ELSE IF items[i].k = "break" THEN i ELSE LayoutBreakIn(items, i + 1)
 LayoutLines(g, box, x, y, w, h, floats) ==
   LET tidied == LayoutTidied(g, box, box.kids, w, h)
@@ -1213,12 +1234,13 @@ LayoutLines(g, box, x, y, w, h, floats) ==
       plain == Leveled(tidied)
       hasLead == "leads" \in DOMAIN box
       items == IF hasLead THEN Leveled(LayoutTidied(g, box, LetterLined(g, box), w, h)) ELSE plain
-      indent == LayoutOr(LayoutLength(N("text-indent"), box.v[N("text-indent")], w), 0)
-      begun == [line |-> <<>>, indent |-> indent, open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, tall |-> h, rows |-> <<>>, told |-> <<0, Absent>>] @@ (IF "trims" \in DOMAIN box THEN [isFinal |-> FALSE, outer |-> Len(floats)] ELSE <<>>) @@ (IF BalanceIsOn(box) THEN BalanceNone ELSE <<>>) @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
+      begun == [line |-> <<>>, indent |-> LayoutIndent(box, w, "first"), open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, tall |-> h, rows |-> <<>>, told |-> <<0, Absent>>] @@ (IF "trims" \in DOMAIN box THEN [isFinal |-> FALSE, outer |-> Len(floats)] ELSE <<>>) @@ (IF BalanceIsOn(box) THEN BalanceNone ELSE <<>>) @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
       Lined(at, lack) == LayoutLinesFrom(g, box, items, 1, x, w, h, BalanceBegun(g, box, items, 1, x, w, h, [begun EXCEPT !.told = <<at, lack>>]))
       done == IF g.strip = Absent THEN Lined(0, Absent) ELSE StripLined(g, box, Lined)
   IN IF g.clamp # Absent THEN ClampLined(g, box, done, x, w, h) ELSE LayoutDone(done.frags, done.pending, done.floats, done.bottom, LayoutNoMargin, done.first, done.last) @@ (IF "early" \in DOMAIN done THEN [early |-> done.early] ELSE <<>>)
-LayoutIsFilled(line) == \E i \in DOMAIN line : line[i].k \in {"text", "atom", "break"} \/ (line[i].k = "space" /\ line[i].isKept) \/ (line[i].k \in {"open", "close"} /\ line[i].w # 0)
+\* Whether an inline box has a margin, border or padding at one of its ends, also where they add up to nothing (CSS 2 §9.4.2).
+LayoutIsEdged(item) == item.k \in {"open", "close"} /\ (item.w # 0 \/ (item.isEdge /\ LayoutInset(item.edges, IF (item.k = "open") # BidiIsRight(item.box.v) THEN 4 ELSE 2) # 0))
+LayoutIsFilled(line) == \E i \in DOMAIN line : line[i].k \in {"text", "atom", "break"} \/ (line[i].k = "space" /\ line[i].isKept) \/ LayoutIsEdged(line[i])
 \* Goes on after a line that is done. What follows a first line of its own style has the items of the others.
 LayoutLinesAfter(g, box, items, i, x, w, h, was, done) ==
   LET plain == was.later
@@ -1236,7 +1258,7 @@ LayoutEnded(g, box, acc, x, w, h, isLast) ==
   LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast))) ELSE StripFinish(g, box, acc, x, w, isLast)
       Step(got, item) ==
         IF item.box.flow = "float" THEN LayoutFloat(g, got, item.box, x, got.bottom, w, h) @@ got
-        ELSE [got EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x, y |-> got.bottom, right |-> x + w, isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
+        ELSE LET by == LayoutNudged(item.box, w, h) IN [got EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + by[1], y |-> got.bottom + by[2], right |-> x + w + by[1], isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
   IN ClampNoted(g, acc, IF acc.below = <<>> THEN done ELSE [WebFold(Step, done, acc.below) EXCEPT !.below = <<>>], isLast)
 LayoutLinesFrom(g, box, items, i, x, w, h, acc) ==
   LET end == LayoutChunkEnd(items, i)
@@ -1285,15 +1307,17 @@ LayoutTrimmed(line, box) ==
 \* The floats among a chunk's items go beside its line when they fit, and else below it.
 LayoutFloatsIn(g, box, chunk, x, w, h, acc, isLater) ==
   LET Step(done, item) ==
-        IF item.k # "loose" THEN [done EXCEPT !.w = @ + item.w] ELSE
+        IF item.k # "loose" THEN [done EXCEPT !.w = @ + item.w, !.isBegun = @ \/ item.w # 0 \/ LayoutIsEdged(item)] ELSE
         IF item.box.flow = "float" THEN
           LET alone == LayoutAlone(g, item.box, w, h)
               band == LayoutBand(done.floats, done.bottom, alone.h, x, x + w)
           IN IF done.w # 0 /\ (done.w + alone.w > band[2] - band[1] \/ \E k \in DOMAIN done.below : done.below[k].box.flow = "float") THEN [done EXCEPT !.below = Append(@, item)]
              ELSE LayoutFloat(g, done, item.box, x, done.bottom, w, h) @@ done
         ELSE LET isInline == FetchStarts(item.box.v[N("-display")], N("inline"))
-             IN IF ~isInline /\ done.w # 0 THEN [done EXCEPT !.below = Append(@, item)] ELSE [done EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + (IF isInline THEN done.w ELSE 0), y |-> done.bottom, right |-> x + w - (IF isInline THEN done.w ELSE 0), isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent] @@ (IF isInline /\ ~LayoutToward(box, item.box, 2).isStretched THEN [box |-> item.box, isLined |-> TRUE] ELSE <<>>))]
-  IN IF isLater THEN acc ELSE [k \in DOMAIN acc |-> WebFold(Step, acc @@ [w |-> LayoutTight(acc.line, FALSE)], chunk)[k]]
+                 lead == IF isInline THEN done.w + acc.indent ELSE 0
+                 by == LayoutNudged(item.box, w, h)
+             IN IF ~isInline /\ done.isBegun THEN [done EXCEPT !.below = Append(@, item)] ELSE [done EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + lead + by[1], y |-> done.bottom + by[2], right |-> x + w - lead + by[1], isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent] @@ (IF isInline /\ ~LayoutToward(box, item.box, 2).isStretched THEN [box |-> item.box, isLined |-> TRUE] ELSE <<>>))]
+  IN IF isLater THEN acc ELSE [k \in DOMAIN acc |-> WebFold(Step, acc @@ [w |-> LayoutTight(acc.line, FALSE), isBegun |-> LayoutTight(acc.line, FALSE) # 0 \/ \E i \in DOMAIN acc.line : LayoutIsEdged(acc.line[i])], chunk)[k]]
 
 \* A line whose items take what room is left, as [line, count, lead] with the number of places that it's shared among (CSS Text 3 §6.4). The
 \* expansion follows spaces and stands between letters of which one is wide, or between all letters. Around leaves half a share at each end.
@@ -1433,7 +1457,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
         LET made == Frags(parts[i])
             Row(frag) == [of |-> holder, at |-> i, isRight |-> isRight, rect |-> <<band[1] - frag.x, acc.bottom - frag.y, band[2] - band[1], height>>, marks |-> marks]
         IN IF parts[i].k = "inline" THEN made ELSE [k \in DOMAIN made |-> [rows |-> Append(WebFieldOr(made[k], "rows", <<>>), Row(made[k]))] @@ made[k]] \o <<>>
-  IN [acc EXCEPT !.line = <<>>, !.indent = 0, !.open = still, !.frags = @ \o (IF isRowed THEN ConcatMap([i \in DOMAIN parts |-> i] \o <<>>, Rowed) ELSE ConcatMap(flat, Frags)), !.pending = settled \o ConcatMap(flat, Waits), !.bottom = IF isEmpty THEN @ ELSE @ + height, !.first = IF isEmpty \/ @ # Absent THEN @ ELSE own, !.last = IF isEmpty THEN @ ELSE own]
+  IN [acc EXCEPT !.line = <<>>, !.indent = LayoutIndent(box, w, IF isLast THEN "forced" ELSE "soft"), !.open = still, !.frags = @ \o (IF isRowed THEN ConcatMap([i \in DOMAIN parts |-> i] \o <<>>, Rowed) ELSE ConcatMap(flat, Frags)), !.pending = settled \o ConcatMap(flat, Waits), !.bottom = IF isEmpty THEN @ ELSE @ + height, !.first = IF isEmpty \/ @ # Absent THEN @ ELSE own, !.last = IF isEmpty THEN @ ELSE own]
 \* A line without the collapsible spaces at its end.
 LayoutHung(line) ==
   LET Latest(set) == IF set = {} THEN 0 ELSE CHOOSE i \in set : \A other \in set : other <= i
@@ -1520,7 +1544,7 @@ LayoutSized(s, doc, sizes, found) ==
       edges == LayoutEdges(box.v, port[1])
       width == LayoutBlockWidth(inner, box, box, edges, port[1], port[2])
       placed == LayoutPlace(inner, box, width.x, LayoutOr(edges.margin[1], 0), width.w, LayoutBlockHeight(inner, box, edges, width.w, port[2]), <<>>, port[1])
-      Rooted(one, seen) == LayoutHeld(inner, [node |-> root, v |-> cx.initial, display |-> N("block")], <<[box |-> one, x |-> 0, y |-> 0, isRight |-> FALSE, right |-> 0, within |-> Null, rect |-> Absent]>>, 0, 0, port[1], port[2], Absent, [frags |-> seen, port |-> Absent]).frags
+      Rooted(one, seen) == LayoutHeld(inner, [node |-> root, v |-> cx.initial, display |-> N("block")], <<[box |-> one, x |-> 0, y |-> 0, isRight |-> top[N("direction")] = N("rtl"), right |-> port[1], within |-> Null, rect |-> Absent]>>, 0, 0, port[1], port[2], Absent, [frags |-> seen, port |-> Absent]).frags
       \* What is in the top layer, over what is laid out before it.
       Topped(before, node) ==
         LET back == LayoutPseudo(node, N("::backdrop"))

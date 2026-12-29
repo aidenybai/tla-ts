@@ -49,7 +49,8 @@ CombineAtom(text) ==
              @@ (N("text-align") :> N("start")) @@ (N("text-align-last") :> N("auto")) @@ (N("text-emphasis-style") :> N("none")) @@ (N("text-justify") :> N("none"))
              @@ (IF isMany THEN N("text-transform") :> JoinUnits(cases, <<32>>) ELSE <<>>) @@ (IF isForced THEN N("white-space-collapse") :> N("collapse") ELSE <<>>)
   IN [k |-> "atom", node |-> Null, v |-> LayoutBare @@ v, kids |-> <<>>, flow |-> "flow", display |-> N("inline-block"), whole |-> [text EXCEPT !.v = own @@ v]]
-\* Lays a run out as LayoutAlone does an atom: a square of one em, in whose middle the text is, squeezed where it's wider (§9.1.2 and §9.1.3).
+\* Lays a run out as LayoutAlone does an atom: a square of one em, in whose middle the text is, squeezed where it's wider (§9.1.2 and §9.1.3). A
+\* fragment's line has the box that one upright letter would have there, for the marks and lines beside it.
 CombineAlone(g, box) ==
   LET text == box.whole
       font == LayoutFont(box.v)
@@ -64,14 +65,15 @@ CombineAlone(g, box) ==
       Squeezed(units) == IF wide > size THEN (units * size) \div wide ELSE units
       lead == (size - Squeezed(wide)) \div 2
       drop == (size - lines.bottom) \div 2
+      over == font.ascent + LayoutHeadroom([font EXCEPT !.line = size])
       dot == EmphasisOf(box.v)
       Put(i) ==
         LET frag == lines.frags[i]
             left == lead + Squeezed(frag.x)
             top == drop + frag.y
-        IN [frag EXCEPT !.dot = IF i = 1 THEN dot ELSE Absent, !.x = left, !.y = top, !.w = lead + Squeezed(frag.x + frag.w) - left, !.line = <<0 - left, 0 - top, size, size>>] @@ [scale |-> <<share, OneNum>>, isCombined |-> TRUE, across |-> box.v[N("writing-mode")]]
+        IN [frag EXCEPT !.dot = IF i = 1 THEN dot ELSE Absent, !.rises = <<>>, !.x = left, !.y = top, !.w = lead + Squeezed(frag.x + frag.w) - left, !.line = <<size - over - font.descent - left, 0 - top, font.ascent + font.descent, size>>]
+           @@ [scale |-> <<share, OneNum>>, upright |-> [isFirst |-> i = 1, mode |-> box.v[N("writing-mode")], font |-> font]]
       rect == ModeRect(way, 0, 0, size, size)
-      over == font.ascent + LayoutHeadroom([font EXCEPT !.line = size])
   IN [dot |-> dot, frags |-> LayoutShift(ModeFrags(way, [i \in DOMAIN lines.frags |-> Put(i)] \o <<>>), 0 - rect[1], 0 - rect[2]), pending |-> <<>>, w |-> size, h |-> size,
       base |-> IF box.v[N("writing-mode")] = N("vertical-lr") THEN size - over ELSE over]
 \* What a run is for the end of a line: its text, without the spaces around it (§9.1.2).

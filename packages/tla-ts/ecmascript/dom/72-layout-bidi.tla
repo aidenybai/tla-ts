@@ -196,7 +196,7 @@ BidiLeveled(g, box, items) ==
                   \* The controls that a text begins with go with its first letter, so that they split no box.
                   own == [at \in 1..(end - starts[k] + 1) |-> levels[LayoutMax(starts[k] + at - 1, first)]] \o <<>>
                   isolates == {at \in starts[k]..end : cells[at].cls \in BidiStarts \cup {"PDI"}}
-              IN CASE one.k \in {"open", "close"} /\ isolates # {} -> <<one @@ [level |-> levels[CHOOSE at \in isolates : TRUE]]>> [] one.k \in {"open", "close", "loose"} -> <<one>> [] one.k = "atom" -> <<one @@ told @@ [level |-> levels[starts[k]]]>> [] one.k = "break" \/ own = <<>> -> <<one @@ told @@ [level |-> base]>>
+              IN CASE one.k \in {"open", "close"} /\ isolates # {} -> <<one @@ [level |-> levels[CHOOSE at \in isolates : TRUE]]>> [] one.k \in {"open", "close", "loose"} -> <<one>> [] one.k = "atom" -> <<one @@ told @@ [level |-> levels[starts[k]]]>> [] one.k = "break" \/ own = <<>> -> <<one @@ told @@ [level |-> IF one.k = "break" \/ starts[k] = 1 THEN base ELSE levels[starts[k] - 1]]>>
                    [] OTHER -> BidiPieces(g, one, own, told)
         IN IF item.k # "break" /\ i # Len(items) THEN [acc EXCEPT !.open = open, !.cells = cells, !.starts = starts]
            ELSE [out |-> acc.out \o ConcatMap([k \in DOMAIN starts |-> k] \o <<>>, Told), open |-> open, cells |-> root \o ConcatMap(open, LAMBDA one : BidiOpening(one.v)), starts |-> <<>>, first |-> i + 1, isRight |-> told.isRight]
@@ -221,7 +221,13 @@ BidiVisual(line, held) ==
       begun == [path |-> [i \in DOMAIN held |-> i] \o <<>>, boxes |-> [i \in DOMAIN held |-> [box |-> held[i].box, edges |-> Absent, starts |-> FALSE, ends |-> FALSE]] \o <<>>, leaves |-> <<>>, loose |-> <<>>]
       gathered == WebFold(Gather, begun, [i \in DOMAIN line |-> i] \o <<>>)
       bare == IF gathered.path = <<>> THEN FALSE ELSE ~\E k \in DOMAIN gathered.leaves : gathered.path[Len(gathered.path)] \in Range(gathered.leaves[k].path)
-      leaves == IF bare THEN Append(gathered.leaves, [item |-> Absent, path |-> gathered.path, level |-> Absent]) ELSE gathered.leaves
+      whole == IF bare THEN Append(gathered.leaves, [item |-> Absent, path |-> gathered.path, level |-> Absent]) ELSE gathered.leaves
+      IsSolid(leaf) == IF leaf.item = Absent THEN FALSE ELSE leaf.item.k \notin {"space", "break"}
+      solid == {at \in DOMAIN whole : IsSolid(whole[at])}
+      IsSpare(at) == IF whole[at].item = Absent THEN FALSE ELSE IF whole[at].item.k # "space" THEN FALSE ELSE
+        whole[at].item.rest = "drop" /\ (\A one \in solid : one < at) /\ \A id \in Range(whole[at].path) : \E one \in solid : id \in Range(whole[one].path)
+      \* A space that the end of the line drops is no part of the boxes that hold something else.
+      leaves == [at \in DOMAIN whole |-> IF IsSpare(at) THEN [whole[at] EXCEPT !.path = <<>>] ELSE whole[at]] \o <<>>
       Low(acc, at) ==
         LET leaf == leaves[Len(leaves) + 1 - at]
             isLow == acc.isLow /\ (IF leaf.item = Absent THEN TRUE ELSE leaf.item.k \in {"space", "break"})

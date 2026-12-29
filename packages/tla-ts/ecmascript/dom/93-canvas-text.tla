@@ -135,7 +135,7 @@ CanvasFonts(s, canvas, pen, codes) ==
       faces == FontFacesIn(set.s, set.v)
       font == pen.font
       width == IF pen.stretch = N("normal") THEN font.width ELSE pen.stretch
-      wish == [weight |-> FontWeightOf(font.weight), width |-> FontPercent(width), slope |-> FontSlope(font.style)]
+      wish == [weight |-> FontWeightOf(font.weight), width |-> FontPercent(width), slope |-> FontSlope(font.style), variations |-> N("normal"), opticalSize |-> font.size]
       families == FontFamilies(font.family)
       IsWanted(face) == /\ O(set.s, face).slots.status = "unloaded" /\ O(set.s, face).slots.src # Absent
                         /\ \E code \in Range(codes) : FontCovers(FontRanges(FontValue(set.s, face, "unicodeRange")), code)

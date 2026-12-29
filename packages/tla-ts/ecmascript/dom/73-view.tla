@@ -25,8 +25,21 @@ ViewPlain(frags) ==
             y == LayoutMin(acc.y, one.y)
         IN [acc EXCEPT !.x = x, !.y = y, !.w = LayoutMax(acc.x + acc.w, one.x + one.w) - x, !.h = LayoutMax(acc.y + acc.h, one.y + one.h) - y]
   IN IF frags = <<>> THEN LayoutBorderBox(Null, 0, 0, 0, 0) ELSE IF solid = <<>> THEN frags[1] ELSE WebFold(Join, solid[1], solid)
-Element_getClientRects(s, this, a) == LET got == ViewOf(s, this) IN ViewRects(got.s, ViewBoxes(got, got.own))
-Element_getBoundingClientRect(s, this, a) == LET got == ViewOf(s, this) IN LET made == ViewRect(got.s, ViewBounds(ViewBoxes(got, got.own))) IN Ok(made.s, made.v)
+\* The blocks that split an inline box, as nodes.
+ViewSplitters(got, node) ==
+  LET Of(kid) ==
+        LET v == LayoutValues(got, kid)
+            display == v[N("display")]
+        IN IF ~WebIs(got.s, kid, "Element") THEN <<>> ELSE IF display \in {N("inline"), N("contents")} THEN ViewSplitters(got, kid)
+           ELSE IF display = N("none") \/ FetchStarts(display, N("inline")) \/ v[N("float")] # N("none") \/ v[N("position")] \in {N("absolute"), N("fixed")} THEN <<>> ELSE <<kid>>
+  IN ConcatMap(LayoutKids(got.s, node), Of)
+\* The fragments of an element with those of the blocks in its inline box, which stand for the anonymous blocks around them (CSSOM View 1 §6).
+ViewPieces(got, node) ==
+  LET splitters == IF got.own = <<>> THEN <<>> ELSE IF got.own[1].k # "inline" THEN <<>> ELSE ViewSplitters(got, node)
+      all == {node} \cup Range(splitters)
+  IN IF splitters = <<>> THEN got.own ELSE SelectSeq(got.frags, LAMBDA one : one.node \in all /\ one.k # "marker")
+Element_getClientRects(s, this, a) == LET got == ViewOf(s, this) IN ViewRects(got.s, ViewBoxes(got, ViewPieces(got, this)))
+Element_getBoundingClientRect(s, this, a) == LET got == ViewOf(s, this) IN LET made == ViewRect(got.s, ViewBounds(ViewBoxes(got, ViewPieces(got, this)))) IN Ok(made.s, made.v)
 HTMLImageElement_get_x(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).x + got.scroll[1]))
 HTMLImageElement_get_y(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).y + got.scroll[2]))
 
@@ -247,7 +260,7 @@ ViewOffset(s, this, i) ==
   IN IF got.own = <<>> \/ this = WebBody(got.s, got.doc) THEN Ok(got.s, IntV(0)) ELSE Ok(got.s, ViewPixel(ViewUnzoomed(got, this, whole)))
 HTMLElement_get_offsetLeft(s, this) == ViewOffset(s, this, 1)
 HTMLElement_get_offsetTop(s, this) == ViewOffset(s, this, 2)
-ViewOffsetSize(s, this, i) == LET got == ViewOf(s, this) IN LET box == IF ViewIsTable(got, this) \/ ~ViewIsBlock(got) THEN ViewPlain(got.own) ELSE ViewStitched(got, got.own) IN Ok(got.s, IF got.own = <<>> THEN IntV(0) ELSE ViewPixel(ViewUnzoomed(got, this, IF i = 1 THEN box.w ELSE box.h)))
+ViewOffsetSize(s, this, i) == LET got == ViewOf(s, this) IN LET box == IF ViewIsTable(got, this) \/ ~ViewIsBlock(got) THEN ViewPlain(ViewPieces(got, this)) ELSE ViewStitched(got, got.own) IN Ok(got.s, IF got.own = <<>> THEN IntV(0) ELSE ViewPixel(ViewUnzoomed(got, this, IF i = 1 THEN box.w ELSE box.h)))
 HTMLElement_get_offsetWidth(s, this) == ViewOffsetSize(s, this, 1)
 HTMLElement_get_offsetHeight(s, this) == ViewOffsetSize(s, this, 2)
 

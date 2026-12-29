@@ -18163,5 +18163,25 @@
     "test": "css/css-writing-modes/text-combine-upright-parsing-invalid-002.html",
     "subtest": "Computed value for `text-combine-upright: digits calc(4e+2 / +2e2)` is `none`",
     "reason": "A math function is clamped to the range of its context and may give an integer (https://drafts.csswg.org/css-values-4/#calc-range)"
+  },
+  {
+    "test": "css/css-position/multicol/vlr-ltr-rtl-in-multicols.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "An inline box forms the containing block in its own writing mode, whose direction differs from the block's (https://drafts.csswg.org/css-position-3/#absolute-cb)."
+  },
+  {
+    "test": "css/css-position/multicol/vrl-ltr-rtl-in-multicols.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "An inline box forms the containing block in its own writing mode, whose direction differs from the block's (https://drafts.csswg.org/css-position-3/#absolute-cb)."
+  },
+  {
+    "test": "css/css-position/multicol/vlr-rtl-ltr-in-multicols.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "An inline box forms the containing block in its own writing mode, whose direction differs from the block's (https://drafts.csswg.org/css-position-3/#absolute-cb)."
+  },
+  {
+    "test": "css/css-position/multicol/vrl-rtl-ltr-in-multicols.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "An inline box forms the containing block in its own writing mode, whose direction differs from the block's (https://drafts.csswg.org/css-position-3/#absolute-cb)."
   }
 ]

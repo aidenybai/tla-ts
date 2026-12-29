@@ -159,7 +159,7 @@ SketchTile(request, words, room) ==
        [] OTHER -> <<IF ratio # Absent THEN NumMul(high, ratio) ELSE IF request.data.width # Absent THEN request.data.width ELSE room[1], high>>
 
 \* The lines that decorate a text fragment (CSS Text Decoration 4 §2), as the ones below its letters and the ones on them. Thickness and place
-\* come from the font of the box that has the decoration, and lines don't skip ink, which the draft leaves open.
+\* come from the font of the box that has the decoration.
 SketchDecorating(got, node) ==
   LET s == got.s
       ups == LayoutUps(s, node)
@@ -172,12 +172,63 @@ SketchDecorating(got, node) ==
         LET line == RimValue(got, up, N("text-decoration-line")) IN
         [isShut |-> IsApart(up), out |-> IF line = N("none") \/ LayoutValues(got, up)[N("display")] = N("contents") THEN acc.out ELSE Append(acc.out, [node |-> up, lines |-> Range(WebTokens(line))])]
   IN WebFold(Step, [isShut |-> FALSE, out |-> <<>>], ups).out
-SketchLines(got, frag, common, tint) ==
-  LET list == SketchDecorating(got, IF frag.node.type = "pseudo" THEN frag.node ELSE ViewTaker(got.s, frag))
+\* A fragment of a combined text as the one upright letter that it counts for (CSS Writing Modes 4 §9.1.2).
+SketchUpright(frag) ==
+  IF "upright" \notin DOMAIN frag THEN frag
+  ELSE [frag EXCEPT !.x = @ + frag.line[1], !.y = @ + frag.line[2], !.w = frag.line[3], !.h = IF frag.upright.isFirst THEN frag.line[4] ELSE 0, !.mode = frag.upright.mode, !.font = frag.upright.font]
+\* Where a line of a decorating box runs along a text fragment, as its two ends on the page, after its insets (CSS Text Decoration 4 §2.9.1). What
+\* a line of text is too short for is taken off the next one. The lines
+\* of each block have insets of their own, since they decorate an anonymous inline box in it (§2).
+SketchInset(got, frag, node, told) ==
+  LET v == LayoutValues(got, node)
+      isTall == ModeIsTall(frag.mode)
+      isBack == (v[N("direction")] = N("rtl")) # (frag.mode = N("sideways-lr"))
+      From(one) == IF isTall THEN one.y ELSE one.x
+      To(one) == From(one) + (IF isTall THEN one.h ELSE one.w)
+      Ups(one) == LayoutUps(got.s, IF one.node.type = "pseudo" THEN one.node ELSE ViewTaker(got.s, one))
+      Holder(one) == SelectSeq(Ups(one), LAMBDA up : LayoutValues(got, up)[N("display")] \notin {N("inline"), N("contents"), N("ruby")} \cup RubyInner)[1]
+      texts == SelectSeq([i \in DOMAIN got.frags |-> IF got.frags[i].k = "text" THEN SketchUpright(got.frags[i]) ELSE got.frags[i]] \o <<>>,
+                 LAMBDA one : IF one.k # "text" THEN FALSE ELSE To(one) > From(one) /\ \E i \in DOMAIN Ups(one) : Ups(one)[i] = node)
+      Line(one) == IF "line" \in DOMAIN one THEN <<one.x + one.line[1], one.y + one.line[2]>> ELSE <<>>
+      Join(acc, one) ==
+        LET holder == Holder(one)
+            isNew == IF acc.lines = <<>> THEN TRUE ELSE acc.holder # holder
+            begun == IF ~isNew THEN acc ELSE IF acc.isFound THEN [acc EXCEPT !.isOver = TRUE] ELSE [acc EXCEPT !.holder = holder, !.lines = <<>>]
+            i == Len(begun.lines)
+            found == begun.isFound \/ (Line(one) = Line(frag) /\ holder = Holder(frag))
+        IN IF begun.isOver THEN begun
+           ELSE IF (IF i = 0 THEN TRUE ELSE begun.lines[i].line # Line(one)) THEN [begun EXCEPT !.isFound = found, !.lines = Append(@, [line |-> Line(one), from |-> From(one), to |-> To(one)])]
+           ELSE [begun EXCEPT !.isFound = found, !.lines[i].from = LayoutMin(@, From(one)), !.lines[i].to = LayoutMax(@, To(one))]
+      lines == WebFold(Join, [lines |-> <<>>, holder |-> Null, isFound |-> FALSE, isOver |-> FALSE], texts).lines
+      at == CHOOSE i \in DOMAIN lines : lines[i].line = Line(frag)
+      Sum(from, to) == WebFold(LAMBDA sum, i : IF i \in from..to THEN sum + lines[i].to - lines[i].from ELSE sum, 0, [i \in DOMAIN lines |-> i] \o <<>>)
+      isCloned == v[N("box-decoration-break")] = N("clone")
+      words == CssNoSpace(CssTokensOf(told))
+      base == IF isCloned THEN lines[at].to - lines[at].from ELSE Sum(1, Len(lines))
+      Asked(token) == LET word == CssRawText(<<token>>) IN IF word = N("auto") THEN LayoutMax(LayoutFont(v).size \div 1024, 1) * 64 ELSE LayoutOr(LayoutLength(N("left"), word, base), 0)
+      Left(asked, isEdge, before) == IF isEdge \/ isCloned THEN asked ELSE LayoutMax(asked - before, 0)
+      first == Left(Asked(words[1]), at = 1, Sum(1, at - 1))
+      last == Left(Asked(words[Len(words)]), at = Len(lines), Sum(at + 1, Len(lines)))
+      from == lines[at].from + (IF isBack THEN last ELSE first)
+      to == lines[at].to - (IF isBack THEN first ELSE last)
+  IN <<IF From(frag) = lines[at].from THEN from ELSE LayoutMax(From(frag), from), IF To(frag) = lines[at].to THEN to ELSE LayoutMin(To(frag), to)>>
+\* Whether a line between two distances from the upper side of a letter in Ahem crosses its ink.
+SketchIsInked(letter, font, from, to) ==
+  CASE letter \in {32, 160} \/ letter \in 8192..8203 \/ letter = 12288 -> FALSE
+    [] letter = 112 -> to > font.ascent /\ from < font.ascent + font.descent
+    [] letter = 201 -> to > 0 /\ from < font.ascent
+    [] OTHER -> to > 0 /\ from < font.ascent + font.descent
+\* The lines are laid out as distances from the upper side of a text that runs to the right, and moved by the offset of a shadow. Solids has the
+\* letters whose ink the lines skip. It's empty for a font whose outlines the painter doesn't know.
+SketchLines(got, given, common, tint, by, solids) ==
+  LET frag == SketchUpright(given)
+      isTall == ModeIsTall(frag.mode)
+      isUpright == frag.mode \in {N("vertical-rl"), N("vertical-lr")} /\ frag.font.up # "none"
+      list == SketchDecorating(got, IF frag.node.type = "pseudo" THEN frag.node ELSE ViewTaker(got.s, frag))
       \* A line keeps to the baseline of the box that decorates, whatever the text under it does (CSS Text Decoration 4 §2.1).
       BaseOf(node) ==
         LET own == {i \in DOMAIN frag.rises : frag.rises[i].node = node}
-        IN frag.y + frag.font.ascent + (IF frag.rises = <<>> THEN 0 ELSE IF own = {} THEN frag.rises[1].by ELSE frag.rises[CHOOSE i \in own : TRUE].by)
+        IN frag.font.ascent + (IF frag.rises = <<>> THEN 0 ELSE IF own = {} THEN frag.rises[1].by ELSE frag.rises[CHOOSE i \in own : TRUE].by)
       Whole(units) == LayoutMax((units + 32) \div 64, 1) * 64
       Of(one, line) ==
         LET Told(name) == RimValue(got, one.node, name)
@@ -186,25 +237,46 @@ SketchLines(got, frag, common, tint) ==
             width == Told(N("text-decoration-thickness"))
             shift == Told(N("text-underline-offset"))
             style == Told(N("text-decoration-style"))
-            isUnder == FetchFind(Told(N("text-underline-position")), N("under"), 1) # 0
-            thick == Whole(IF width \in {N("auto"), N("from-font")} THEN font.size \div 10 ELSE LayoutOr(LayoutLength(N("left"), width, font.size), 0))
-            offset == IF shift # N("auto") THEN LayoutOr(LayoutLength(N("left"), shift, font.size), 0) ELSE IF isUnder THEN 0 ELSE Whole(thick \div 2)
-            y == CASE line = N("underline") -> base + offset + (IF isUnder THEN font.descent ELSE 0) [] line = N("overline") -> base - font.ascent - thick [] OTHER -> base - font.ascent \div 3 - thick \div 2
-            isKnown == ~ModeIsTall(frag.mode) /\ "isCombined" \notin DOMAIN frag /\ line \in {N("underline"), N("overline"), N("line-through")} /\ style # N("wavy") /\ Told(N("text-decoration-skip-ink")) # N("all")
+            sides == Range(WebSplit(Told(N("text-underline-position")), 1, 1, <<>>))
+            isUnder == isUpright \/ N("under") \in sides
+            \* Where no side is asked for, the line is on the right of Japanese, Korean and Mongolian, as in Firefox.
+            isOver == isUpright /\ N("left") \notin sides /\ (N("right") \in sides \/ CssMatchesLang(<<N("ja"), N("ko"), N("mn")>>, WebLower(WebLanguage(got.s, LayoutElement(one.node)))))
+            stroke == FontStroke(font)
+            isOwn == N("from-font") \in sides /\ ~isUpright /\ stroke # Absent
+            thick == Whole(IF width = N("from-font") /\ (IF stroke = Absent THEN FALSE ELSE stroke.thick # 0) THEN stroke.thick ELSE IF width \in {N("auto"), N("from-font")} THEN font.size \div 10 ELSE LayoutOr(LayoutLength(N("left"), width, font.size), 0))
+            offset == IF shift # N("auto") THEN LayoutOr(LayoutLength(N("left"), shift, font.size), 0) ELSE IF isUnder \/ isOwn THEN 0 ELSE Whole(thick \div 2)
+            isHigh == (line = N("overline")) # isOver
+            outer == IF line = N("underline") THEN offset + (IF isOwn THEN stroke.down ELSE 0) ELSE 0
+            y == CASE line = N("line-through") -> base - (IF isUpright THEN 0 ELSE font.ascent \div 3) - thick \div 2
+                   [] isHigh -> base - font.ascent - outer - thick [] OTHER -> base + outer + (IF isUnder \/ line = N("overline") THEN font.descent ELSE 0)
+            isKnown == line \in {N("underline"), N("overline"), N("line-through")} /\ style # N("wavy") /\ (solids # <<>> \/ Told(N("text-decoration-skip-ink")) # N("all"))
             isBroken == style \in {N("dotted"), N("dashed")}
             ink == IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("text-decoration-color")))
             clear == N("\"\"")
-            Bar(top) ==
-              SketchBare(got, frag.node, common, [frag EXCEPT !.y = top, !.h = thick],
-                (N("color") :> IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("color")))) @@ (IF ~isBroken THEN N("fill") :> ink ELSE (N("borders") :> SketchList(<<CssNumberText(LayoutNum(thick)), N("0"), N("0"), N("0")>>)) @@ (N("styles") :> SketchList(<<QuoteJSONString(style), clear, clear, clear>>)) @@ (N("colors") :> SketchList(<<ink, clear, clear, clear>>))))
-            bars == IF style # N("double") THEN <<y>> ELSE CASE line = N("underline") -> <<y, y + 2 * thick>> [] line = N("overline") -> <<y, y - 2 * thick>> [] OTHER -> <<y - thick, y + thick>>
-        IN IF ~isKnown THEN <<SketchBare(got, frag.node, common, frag, N("rest") :> QuoteJSONString(N("text-decoration-line:") \o line \o <<32>> \o style))>> ELSE [i \in DOMAIN bars |-> Bar(bars[i])] \o <<>>
+            inset == Told(N("text-decoration-inset"))
+            span == IF inset \in {N("0"), N("0px")} THEN IF isTall THEN <<frag.y, frag.y + frag.h>> ELSE <<frag.x, frag.x + frag.w>> ELSE SketchInset(got, frag, one.node, inset)
+            Edge(own, other) == IF isTall THEN <<other, other, other, own>> ELSE <<own, other, other, other>>
+            isSkipping == solids # <<>> /\ line # N("line-through") /\ Told(N("text-decoration-skip-ink")) # N("none")
+            wide == IF isTall THEN frag.h ELSE frag.w
+            Side(i) == (IF isTall THEN frag.y ELSE frag.x) + (wide * i) \div Len(solids)
+            \* The parts of a line between inks, from where it is among the letters.
+            Parts(top) ==
+              LET Cut(from, to) == IF from < to THEN <<<<from, to>>>> ELSE <<>>
+                  Step(acc, i) ==
+                    IF SketchIsInked(solids[IF frag.mode = N("sideways-lr") THEN Len(solids) + 1 - i ELSE i], frag.font, top, top + thick) THEN [out |-> acc.out \o Cut(acc.from, LayoutMin(Side(i - 1), span[2])), from |-> LayoutMax(Side(i), span[1])] ELSE acc
+                  done == WebFold(Step, [out |-> <<>>, from |-> span[1]], [i \in DOMAIN solids |-> i] \o <<>>)
+              IN IF ~isSkipping THEN <<span>> ELSE done.out \o Cut(done.from, span[2])
+            Bar(top, part) ==
+              SketchBare(got, frag.node, common,
+                [(IF ~isTall THEN [frag EXCEPT !.x = part[1] + by[1], !.y = @ + top + by[2], !.w = part[2] - part[1], !.h = thick] ELSE [frag EXCEPT !.y = part[1] + by[2], !.h = part[2] - part[1], !.x = by[1] + (IF frag.mode = N("sideways-lr") THEN @ + top ELSE @ + frag.w - top - thick), !.w = thick]) EXCEPT !.mode = N("horizontal-tb")],
+                (N("color") :> IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("color")))) @@ (IF ~isBroken THEN N("fill") :> ink ELSE (N("borders") :> SketchList(Edge(CssNumberText(LayoutNum(thick)), N("0")))) @@ (N("styles") :> SketchList(Edge(QuoteJSONString(style), clear))) @@ (N("colors") :> SketchList(Edge(ink, clear)))))
+            bars == IF style # N("double") THEN <<y>> ELSE IF line = N("line-through") THEN <<y - thick, y + thick>> ELSE <<y, IF isHigh THEN y - 2 * thick ELSE y + 2 * thick>>
+        IN IF ~isKnown THEN <<SketchBare(got, frag.node, common, frag, N("rest") :> QuoteJSONString(N("text-decoration-line:") \o line \o <<32>> \o style))>> ELSE IF span[2] <= span[1] THEN <<>> ELSE ConcatMap(bars, LAMBDA top : LET parts == Parts(top) IN [i \in DOMAIN parts |-> Bar(top, parts[i])] \o <<>>)
       Each(line) == ConcatMap([i \in DOMAIN list |-> list[Len(list) + 1 - i]] \o <<>>, LAMBDA one : IF line \in one.lines THEN Of(one, line) ELSE <<>>)
-  IN IF list = <<>> \/ frag.w <= 0 THEN <<<<>>, <<>>>> ELSE <<Each(N("underline")) \o Each(N("overline")) \o Each(N("spelling-error")) \o Each(N("grammar-error")), Each(N("line-through"))>>
+  IN IF list = <<>> \/ (IF isTall THEN frag.h ELSE frag.w) <= 0 THEN <<<<>>, <<>>>> ELSE <<Each(N("underline")) \o Each(N("overline")) \o Each(N("spelling-error")) \o Each(N("grammar-error")), Each(N("line-through"))>>
 \* The emphasis marks of a text, whose row they take over.
 SketchDots(got, frag, row, letters, tint, Value(_)) ==
-  LET isCombined == "isCombined" \in DOMAIN frag
-      square == [frag EXCEPT !.x = @ + frag.line[1], !.y = @ + frag.line[2], !.w = frag.line[3], !.h = frag.line[4], !.mode = frag.across]
+  LET isCombined == "upright" \in DOMAIN frag
       Of(place) ==
         LET own == [frag EXCEPT !.x = place[1], !.y = place[2], !.w = place[3], !.h = place[4]]
             wide == BidiAdvances(frag.dot.font, frag.dot.units)
@@ -214,9 +286,9 @@ SketchDots(got, frag, row, letters, tint, Value(_)) ==
                 [] field[1] = N("color") -> <<field[1], tint>> [] field[1] = N("letters") -> <<field[1], QuoteJSONString(frag.dot.units)>>
                 [] field[1] = N("advances") -> <<field[1], SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>> [] field[1] = N("font") -> <<field[1], QuoteJSONString(frag.dot.size \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>> [] OTHER -> field
         IN SketchObject([i \in DOMAIN row |-> Dotted(row[i])] \o <<>>)
-  IN IF "dot" \notin DOMAIN frag THEN <<>> ELSE IF frag.dot = Absent THEN <<>> ELSE LET places == IF isCombined THEN EmphasisPlaces(square, <<65532>>) ELSE EmphasisPlaces(frag, letters) IN [i \in DOMAIN places |-> Of(places[i])] \o <<>>
+  IN IF "dot" \notin DOMAIN frag THEN <<>> ELSE IF frag.dot = Absent THEN <<>> ELSE LET places == IF isCombined THEN EmphasisPlaces(SketchUpright(frag), <<65532>>) ELSE EmphasisPlaces(frag, letters) IN [i \in DOMAIN places |-> Of(places[i])] \o <<>>
 \* The shadows of a text and its lines, the last one first (CSS Text Decoration 3 §4). A blurred one covers what it can reach.
-SketchTextShadows(got, frag, common, told, letters, Value(_)) ==
+SketchTextShadows(got, frag, common, told, letters, solids, Value(_)) ==
   LET list == CssCommas(CssTokensOf(Value(N("text-shadow"))))
       Of(i) ==
         LET parts == CssNoSpace(list[Len(list) + 1 - i])
@@ -229,9 +301,9 @@ SketchTextShadows(got, frag, common, told, letters, Value(_)) ==
             hazy == SketchHazy(got, frag.node, common, <<i, 2, frag.x, frag.y, frag.from>>, blur, SketchList(SketchMasks(got, frag)))
             Cast(field) ==
               CASE field[1] = N("color") -> <<field[1], tint>> [] field[1] = N("quad") -> <<field[1], SketchPlace(got, frag.node, cast)>>
-                [] field[1] = N("size") -> <<field[1], SketchNumbers(<<LayoutNum(cast.w), LayoutNum(cast.h)>>)>> [] OTHER -> field
+                [] field[1] = N("size") -> <<field[1], SketchSize(cast)>> [] OTHER -> field
             fields == [k \in DOMAIN hazy |-> Cast(hazy[k])] \o <<>>
-            lines == SketchLines(got, cast, fields, tint)
+            lines == SketchLines(got, frag, fields, tint, <<Length(1), Length(2)>>, solids)
         IN lines[1] \o (IF told = <<>> THEN <<>> ELSE <<SketchObject(fields \o told)>> \o SketchDots(got, cast, fields \o told, letters, tint, Value)) \o lines[2]
   IN IF Value(N("text-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 

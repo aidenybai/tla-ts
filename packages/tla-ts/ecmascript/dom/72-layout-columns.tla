@@ -526,6 +526,8 @@ ColumnsRow(g, box, kids, x, w, h, d, spot, isBalanced, isFinal) ==
       done == IF groups > 0 THEN ColumnsTried(g, bare, way, grouped.leads, LayoutMax(ColumnsShare(SubSeq(runs, groups * count.n + 1, Len(runs)), count.n), 64), Absent) @@ [at |-> grouped.at, row |-> Absent]
               ELSE ColumnsRows(g, bare, way, d, <<>>, IF way.isShared THEN ColumnsShare(runs, count.n) ELSE 0, runs, spot)
       strip == done.strip
+      \* What waits for an inline box of the strip goes to its place before the strip is cut.
+      held == LayoutInlined([g EXCEPT !.strip = strip], [node |-> box.node], done.laid)
       final == LayoutMin(Len(strip.leads), LayoutMax((done.n + count.n - 1) \div count.n, 1) - 1)
       RowOf(i) == LayoutMin(i \div count.n, final)
       TallOf(row) == LET own == StripOf(strip, row * count.n) IN IF d.tall # Absent THEN LayoutMin(own.to - own.from, d.tall) ELSE own.to - own.from
@@ -553,7 +555,7 @@ ColumnsRow(g, box, kids, x, w, h, d, spot, isBalanced, isFinal) ==
       \* The last row has content in its first column only.
       isAlone == done.n = final * count.n + 1
       bottom == CASE done.n = 0 -> y [] d.isKept /\ isFinal /\ final = Len(strip.leads) -> done.row[2] [] way.isShared -> end [] spot.left # Absent -> IF isAlone THEN LayoutMin(end, TopOf(final) + LayoutMax(ColumnsLow(done.laid) - StripOf(strip, final * count.n).from, 0)) ELSE end [] d.isMost /\ done.n = 1 -> LayoutMin(d.end, done.laid.bottom) [] OTHER -> d.end
-  IN [frags |-> ColumnsCut(done.laid.frags, strip, x, d.strip # Absent, Place) \o told, pending |-> ConcatMap(done.laid.pending, Waits), isHollow |-> done.n = 0, bottom |-> bottom,
+  IN [frags |-> ColumnsCut(held.frags, strip, x, d.strip # Absent, Place) \o told, pending |-> ConcatMap(held.pending, Waits), isHollow |-> done.n = 0, bottom |-> bottom,
       first |-> Based(done.laid.first, LayoutMin), last |-> Based(done.laid.last, LayoutMax), decor |-> IF done.n = 0 \/ ~GapsShow(box) THEN [rows |-> <<>>, gaps |-> <<>>] ELSE decor, early |-> IF "early" \in DOMAIN done.laid /\ (IF "early" \in DOMAIN done.laid THEN done.laid.early # Absent ELSE FALSE) THEN done.laid.early ELSE IF d.strip # Absent /\ ColumnsIsBad(done.laid) THEN LayoutOr(done.lack, 64) ELSE Absent]
 \* A kid that a spanner splits has the rest of its height after its other parts.
 ColumnsRest(g, kids, frags, w, h) ==
