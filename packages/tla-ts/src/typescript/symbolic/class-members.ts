@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isAssignment, isUpdate } from "../../contracts/subject";
-import { isTypeReference } from "../context";
+import { isObjectType, isTypeReference } from "../context";
 import type { Heap } from "./heap";
 import type { JsObject, JsValue } from "./values";
 
@@ -73,17 +73,22 @@ const holdsFunction = (
   if (owner !== undefined && isLibraryNode(owner) && FUNCTION_TYPES.has(type.symbol.name)) {
     return true;
   }
-  if (checker.isArrayLikeType(type) || (owner !== undefined && isLibraryNode(owner))) {
+  const isMapped = isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Mapped) !== 0;
+  if (checker.isArrayLikeType(type) || (owner !== undefined && isLibraryNode(owner) && !isMapped)) {
     return (
       isTypeReference(type) &&
       checker.getTypeArguments(type).some((part) => holdsFunction(checker, part, node, seen))
     );
   }
-  return type
-    .getProperties()
-    .some((property) =>
+  const properties = type.getProperties();
+  const indexes = checker.getIndexInfosOfType(type);
+  return (
+    properties.length + indexes.length === 0 ||
+    indexes.some((index) => holdsFunction(checker, index.type, node, seen)) ||
+    properties.some((property) =>
       holdsFunction(checker, checker.getTypeOfSymbolAtLocation(property, node), node, seen),
-    );
+    )
+  );
 };
 
 const isField = (property: ts.Symbol) =>

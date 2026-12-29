@@ -1344,6 +1344,108 @@ export const evil = async () => { Box.prototype.set["call"](state as Box); };
 export const evil = async () => { JSON.stringify({ state }, new Hidden().evil); };
 `,
     ],
+    [
+      "a frozen Map",
+      `const state = Object.freeze(new Map([["a", 0]]));
+export const evil = async () => { state.set("a", 2); };
+export const isSmall = TLA.forall((step: 0 | 1) => (state.get("a") ?? 0) + step < 2);
+`,
+    ],
+    [
+      "a frozen Set",
+      `const state = Object.freeze(new Set<number>());
+export const evil = async () => { state.add(1); state.add(2); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.size + step < 2);
+`,
+    ],
+    [
+      "a frozen Date",
+      `const state = Object.freeze(new Date(0));
+export const evil = async () => { state.setTime(2); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.getTime() + step < 2);
+`,
+    ],
+    [
+      "a frozen instance with a private field",
+      `class Box { #count = 0; read() { return this.#count; } raise() { this.#count = 2; } }
+const state = Object.freeze(new Box());
+export const evil = async () => { state.raise(); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.read() + step < 2);
+`,
+    ],
+    [
+      "a frozen object whose prototype changes",
+      `const base = { count: 0 };
+const state: { count: number } = Object.freeze(Object.create(base));
+export const evil = async () => { base.count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    ],
+    [
+      "a frozen instance whose class has a getter",
+      `let hidden = 0;
+class Box { get count() { return hidden; } }
+const state: { count: number } = Object.freeze(new Box());
+export const evil = async () => { hidden = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    ],
+    [
+      "a frozen function that reads",
+      `let count = 0;
+const read = Object.freeze(() => count);
+export const evil = async () => { count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => read() + step < 2);
+`,
+    ],
+    [
+      "a frozen function that writes",
+      `${COUNT_LAW}const raise = Object.freeze(() => { count = 2; });
+export const evil = async () => { raise(); };
+`,
+    ],
+    [
+      "a frozen regular expression",
+      `const state = Object.freeze({ pattern: /a/g });
+export const evil = async () => { state.pattern.lastIndex = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.pattern.lastIndex + step < 2);
+`,
+    ],
+    [
+      "a frozen object that hides an object behind a cast",
+      `const inner: any = { size: 0 };
+const state = Object.freeze({ inner: inner as number });
+export const evil = async () => { inner.size = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => (state.inner as any).size + step < 2);
+`,
+    ],
+    [
+      "a freeze replaced through a computed name",
+      `const key = "free" + "ze";
+(Object as any)[key] = (value: unknown) => value;
+const state = Object.freeze({ count: 0 });
+export const evil = async () => { (state as { count: number }).count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+    ],
+    [
+      "a write through satisfies",
+      `${STATE_LAW}export const evil = async () => { (state.count satisfies number) = 2; };
+`,
+    ],
+    [
+      "an increment through satisfies",
+      `${STATE_LAW}export const evil = async () => { (state.count satisfies number)++; (state.count satisfies number)++; };
+`,
+    ],
+    [
+      "a method replaced through a key with a wrong type",
+      `${COUNT_LAW}export class Api { size = 0; read() { return this.size; } }
+const key: number = "read" as any;
+export const change = (api: Api) => { (api as any as number[])[key] = 1; };
+export const evil = async () => { const api: any = new Api(); api[key] = () => { count = 2; }; api.read(); };
+`,
+    ],
     ["a replaced method, with a law", `${COUNT_LAW}${REPLACED}`],
     [
       "a replaced method, with an invariant",
@@ -1370,6 +1472,94 @@ export const make = () => new Api(() => { count = 2; });
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
     expect(result.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "a frozen instance typed by an interface",
+      `${COUNT_LAW}interface Tool { run(): void }
+class Runner implements Tool { run() { count = 2; } }
+const tool: Tool = Object.freeze(new Runner());
+export const evil = async () => { tool.run(); };
+`,
+    ],
+    [
+      "a frozen instance whose class has a setter",
+      `${COUNT_LAW}class Port { set level(_next: number) { count = 2; } }
+const port: { level: number } = Object.freeze(new Port()) as { level: number };
+export const evil = async () => { port.level = 1; };
+`,
+    ],
+    [
+      "Object.prototype.toString",
+      `const limits = Object.freeze({ max: 1 });
+export const evil = async () => { Object.prototype.toString = () => "22"; };
+export const isShort = TLA.forall((step: 0 | 1) => String(limits).length > step + 2);
+`,
+    ],
+    [
+      "a prototype behind casts",
+      `${COUNT_LAW}export class Api { size = 0; read() { return this.size; } }
+const list = [Api] as any as number[];
+list[0] = 1;
+(list as any)[0] = Api;
+(Api as any as number[])["length"] = 1;
+export const evil = async () => { ((Api.prototype as any) satisfies object)["read"] = () => { count = 2; return 1; }; new Api().read(); };
+`,
+    ],
+    [
+      "a function in a Record",
+      `${COUNT_LAW}export class Api { held: Record<string, () => void>; constructor(held: Record<string, () => void>) { this.held = held; } evil() { this.held["a"](); } }
+export const make = () => new Api({ a: () => { count = 2; } });
+`,
+    ],
+    [
+      "a function behind an index signature",
+      `${COUNT_LAW}export class Api { held: { [key: string]: () => void }; constructor(held: { [key: string]: () => void }) { this.held = held; } evil() { for (const key in this.held) this.held[key](); } }
+export const make = () => new Api({ a: () => { count = 2; } });
+`,
+    ],
+    [
+      "a function in a field of type {}",
+      `${COUNT_LAW}export class Api { held: {}; constructor(held: {}) { this.held = held; } evil() { (this.held as () => void)(); } }
+export const make = () => new Api(() => { count = 2; });
+`,
+    ],
+  ])("refuses a claim that %s may break", async (_title, source) => {
+    const folder = writeFiles({ "main.ts": source });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses a claim on an object that createRequire can reach", async () => {
+    const folder = writeFiles({
+      "main.ts": `import { createRequire } from "node:module";
+import { state } from "./model";
+export const evil = async () => {
+  createRequire(import.meta.url)("./model.ts").state.count = 2;
+};
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+      "model.ts": "export const state = { count: 0 };\n",
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    ["an element of an array", "const list = [0];\nlist[0] = 1;"],
+    ["a property that shares a method's name", "const box = { read: 0 };\nbox.read = 1;"],
+  ])("proves a law beside a class when the file writes %s", async (_title, write) => {
+    const folder = writeFiles({
+      "main.ts": `${COUNT_LAW}export class Api {
+  size = 0;
+  read() { return this.size; }
+}
+${write}
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
   });
 
   const RETURNED = `export class Api {
@@ -1403,6 +1593,11 @@ export const isSmall = TLA.forall((step: 0 | 1) => step <= limits.max);
     [
       "holds another object",
       "const limits = Object.freeze({ max: 1, inner: { size: 0 } });",
+      false,
+    ],
+    [
+      "a later write to Object.freeze puts in doubt",
+      "const limits = Object.freeze({ max: 1 });\nObject.freeze = <Value>(value: Value) => value;",
       false,
     ],
     ["has a getter", "const limits = Object.freeze({ get max() { return 1; } });", false],

@@ -99,6 +99,18 @@ export const skipCasts = (node: ts.Expression): ts.Expression =>
     ? skipCasts(node.expression)
     : node;
 
+export const getUse = (node: ts.Node): ts.Node => {
+  const parent = node.parent;
+  return (ts.isParenthesizedExpression(parent) ||
+    ts.isAsExpression(parent) ||
+    ts.isNonNullExpression(parent) ||
+    ts.isSatisfiesExpression(parent) ||
+    ts.isTypeAssertionExpression(parent)) &&
+    parent.expression === node
+    ? getUse(parent)
+    : node;
+};
+
 export const isPlain = (node: FunctionNode | ts.MethodDeclaration) =>
   node.asteriskToken === undefined &&
   !(node.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
