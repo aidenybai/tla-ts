@@ -178,15 +178,6 @@ TLA.contract(run, ({ args, exit }) => exit.ok && (args[0] === NONE || exit.value
     await expectUnproved(`${FROZEN}\n${GET_NONE}\n${run}\n${claim}`);
   });
 
-  it("proves that an argument of another kind isn't a frozen constant", async () => {
-    const result = await prove(`interface Other { kind: "other" }
-const MARK: { kind: "mark" } = Object.freeze({ kind: "mark" });
-export const getMark = () => MARK;
-export const run = (key: Other) => ((key as unknown) === MARK ? 0 : 1);
-TLA.contract(run, ({ exit }) => exit.ok && exit.value === 1);`);
-    expect(result.status).toBe(0);
-  });
-
   it.each([
     [
       "runs on",
@@ -282,70 +273,188 @@ export const show = async () => token;`);
 
   const HIDDEN = "class Box { id = 1; #secret = 2; read() { return this.#secret; } }";
   const BASE = "class Base { id = 1; private secret = 2; read() { return this.secret; } }";
-  const LITERAL = "{ id: 1, secret: 2, read: () => 2 }";
+  const LITERAL = "const token = Object.freeze({ id: 1, secret: 2, read: () => 2 });";
+  const TOKEN = "interface Token { readonly kind: string }";
+  const NAMED = "interface Token extends Key { readonly kind: string }";
 
   it.each([
-    ["an object literal as a class instance", "class Box { id = 1; }", "{ id: 1 }", "Box"],
-    ["a class instance as an interface", "class Box { id = 1; }", "new Box()", "Key"],
+    [
+      "an object literal as a class instance",
+      "class Box { id = 1; }\nconst token: Key = Object.freeze({ id: 1 });",
+      "Box",
+    ],
+    [
+      "a class instance as an interface",
+      "class Box { id = 1; }\nconst token = Object.freeze(new Box());",
+      "Key",
+    ],
     [
       "an instance of another class",
-      "class Box { id = 1; }\nclass Other { id = 1; }",
-      "new Other()",
+      "class Box { id = 1; }\nclass Other { id = 1; }\nconst token = Object.freeze(new Other());",
       "Box",
     ],
-    ["an instance with a #field", HIDDEN, "new Box()", "Box"],
+    ["an instance with a #field", `${HIDDEN}\nconst token = Object.freeze(new Box());`, "Box"],
     [
       "an instance of a subclass with a #field",
-      `${HIDDEN}\nclass Sub extends Box { more = 1; }`,
-      "new Sub()",
+      `${HIDDEN}\nclass Sub extends Box { more = 1; }\nconst token = Object.freeze(new Sub());`,
       "Box",
     ],
     [
-      "an instance of a sibling class with the same private field",
-      `${BASE}\nclass Box extends Base {}\nclass Sibling extends Base { more = 1; }`,
-      "new Sibling()",
+      "an instance of a sibling class",
+      `${BASE}\nclass Box extends Base {}\nclass Sibling extends Base { more = 1; }\nconst token = Object.freeze(new Sibling());`,
       "Box",
     ],
-    ["an array as an object with a length", "", "[1]", "{ length: number }"],
-  ])("considers that a caller can pass %s", async (_name, setup, value, type) => {
-    const getSource = (claim: string) => `${setup}
-const NONE = Object.freeze(${value});
-export const getNone = () => NONE;
-export const run = (key: ${type}) => ((key as unknown) === NONE ? 0 : 1);
-TLA.contract(run, ({ exit }) => exit.ok && ${claim});
-`;
-    expect(await getBodyVerdict(getSource("(exit.value === 0 || exit.value === 1)"))).toBe(
-      "proved",
-    );
-    await expectUnproved(getSource("exit.value === 1"));
+    [
+      "an array as an object with a length",
+      "const token = Object.freeze([1]);",
+      "{ length: number }",
+    ],
+    ["a tuple", "const token: [number, number] = [1, 2];", "[number, number]"],
+    [
+      "an instance of a class that only declares its field",
+      "class Token { declare kind: string; }\nconst token = Object.freeze(new Token());",
+      "Token",
+    ],
+    [
+      "an instance of a class that an interface adds a field to",
+      "interface Token { kind: string }\nclass Token {}\nconst token = Object.freeze(new Token());",
+      "Token",
+    ],
+    [
+      "the result of an overload",
+      `${TOKEN}\nfunction make(): Token;\nfunction make(): object { return Object.freeze({}); }\nconst token = make();`,
+      "Token",
+    ],
+    [
+      "the result of an overload with another literal",
+      'interface Token { readonly kind: "a" }\nfunction make(): Token;\nfunction make(): object { return Object.freeze({ kind: "b" }); }\nconst token = make();',
+      "Token",
+    ],
+    [
+      "a spread that leaves out a getter",
+      `${TOKEN}\nclass Real { get kind(): string { return "a"; } }\nconst real: Token = new Real();\nconst token: Token = Object.freeze({ ...real });`,
+      "Token",
+    ],
+    [
+      "an element that an array of the base type stored",
+      `${NAMED}\nconst tokens: Token[] = [];\nconst bases: Key[] = tokens;\nbases.push(Object.freeze({ id: 1 }));\nconst token = tokens[0];`,
+      "Token",
+    ],
+    [
+      "an element of a class with a #field that an array of the base type stored",
+      "class Base { id = 1; }\nclass Box extends Base { #secret = 2; read() { return this.#secret; } }\nconst boxes: Box[] = [];\nconst bases: Base[] = boxes;\nbases.push(Object.freeze({ id: 1 }));\nconst token = boxes[0];",
+      "Box",
+    ],
+    [
+      "the result of a method with a narrower parameter",
+      `${NAMED}\ninterface Keeper { keep(base: Key): Token }\nconst keeper: Keeper = { keep(base: Token) { return base; } };\nconst token = keeper.keep(Object.freeze({ id: 1 }));`,
+      "Token",
+    ],
+    [
+      "an instance without the field that its class promises",
+      "class Token { kind!: string }\nconst token = Object.freeze(new Token());",
+      "Token",
+    ],
+    [
+      "an object whose class has a getter",
+      `${TOKEN}\nclass Real { get kind(): string { return "a"; } }\nconst token: Token = Object.freeze(new Real());`,
+      "Token",
+    ],
+    [
+      "an object that lost its field through an optional type",
+      `${TOKEN}\ninterface Loose { kind?: string }\nconst made: { kind: string } = { kind: "a" };\nconst loose: Loose = made;\ndelete loose.kind;\nconst token: Token = made;`,
+      "Token",
+    ],
+    [
+      "an object that lost its field through Reflect",
+      'const token: Key = { id: 1 };\nReflect.deleteProperty(token, "id");\nObject.freeze(token);',
+      "Key",
+    ],
+    ["a proxy", "const token: Key = new Proxy({ id: 1 }, {});", "Key"],
+    [
+      "a copy of an instance with a #field",
+      `${HIDDEN}\nconst token: Box = Object.assign({}, new Box());`,
+      "Box",
+    ],
+    [
+      "a copy of an instance with a private field",
+      `${BASE}\nconst token: Base = Object.freeze(Object.assign({}, new Base()));`,
+      "Base",
+    ],
+    [
+      "an instance of a class that is made twice",
+      "const makeClass = () => class Box { id = 1; #secret = 2; read() { return this.#secret; } };\nconst First = makeClass();\nconst Second = makeClass();\nconst token = Object.freeze(new Second());\nexport const make = () => new First();",
+      "InstanceType<typeof First>",
+    ],
+    [
+      "an object that a wider type changed",
+      "const token: { id: 1 } = { id: 1 };\nconst wide: Key = token;\nwide.id = 2;\nObject.freeze(token);",
+      "{ id: 1 }",
+    ],
+    [
+      "an object that changed after its type was narrowed",
+      'interface Left { kind: "a" }\ninterface Right { kind: "b" }\nconst made = { kind: "a" } as Left | Right;\nconst change = () => { Object.assign(made, { kind: "b" }); };\nif (made.kind === "a") change();\nconst token = Object.freeze(made);',
+      "Right",
+    ],
+    [
+      "an object without its prototype",
+      `${BASE}\nconst token = new Base();\nObject.setPrototypeOf(token, {});\nObject.freeze(token);`,
+      "Base",
+    ],
+    [
+      "an object of the wrong type after @ts-ignore",
+      `${TOKEN}\n// @ts-ignore\nconst token: Token = Object.freeze({ id: 1 });`,
+      "Token",
+    ],
+    ["another object as an instance with a #field", `${HIDDEN}\n${LITERAL}`, "Box"],
+    ["another object as an instance with a private field", `${BASE}\n${LITERAL}`, "Base"],
+    [
+      "another object as an instance with a protected field",
+      `class Box { id = 1; protected secret = 2; read() { return this.secret; } }\n${LITERAL}`,
+      "Box",
+    ],
+    [
+      "another object as an instance with a private constructor parameter",
+      `class Box { id = 1; constructor(private secret: number) {} read() { return this.secret; } }\nexport const make = () => new Box(2);\n${LITERAL}`,
+      "Box",
+    ],
+    [
+      "an object of another kind",
+      'interface Token { kind: "other" }\nconst token: { kind: "mark" } = Object.freeze({ kind: "mark" });',
+      "Token",
+    ],
+  ])("considers that a caller can pass %s", async (_name, setup, type) => {
+    const getBody = (claim: string) => `${setup}
+export const getToken = () => token;
+export const isToken = (given: ${type}) => ((given as unknown) === token ? 1 : 0);
+TLA.contract(isToken, ({ exit }) => exit.ok && ${claim});`;
+    expect(await getBodyVerdict(getBody("(exit.value === 0 || exit.value === 1)"))).toBe("proved");
+    await expectUnproved(getBody("exit.value === 0"));
   });
 
   it.each([
-    ["a #field", HIDDEN, LITERAL],
-    ["a private field", `${BASE}\nclass Box extends Base {}`, LITERAL],
     [
-      "a protected field",
-      "class Box { id = 1; protected secret = 2; read() { return this.secret; } }",
-      LITERAL,
+      "an argument",
+      "export const run = (given: Counted) => (given === made ? 1 : 0);",
+      "const made: Fn = Object.assign(() => {}, { count: 1 });",
     ],
     [
-      "a private constructor parameter",
-      "class Box { id = 1; constructor(private secret: number) {} read() { return this.secret; } }\nexport const make = () => new Box(2);",
-      LITERAL,
+      "an argument with a class",
+      "export const run = (given: Counted) => (given === Made ? 1 : 0);",
+      "class Made { static count = 1; }",
     ],
     [
-      "a #field that another class declares too",
-      `${HIDDEN}\nclass Other { id = 1; #secret = 2; read() { return this.#secret; } }`,
-      "new Other()",
+      "a call's result",
+      "export const run = (given: Fn) => (keep(given) === given ? 1 : 0);",
+      "export const keep = (given: Fn): Counted => given;\nTLA.contract(keep, ({ exit }) => exit.ok && TLA.modifies(() => []));",
     ],
-  ])("proves that a class with %s rules out another object", async (_name, setup, value) => {
-    expect(
-      await getBodyVerdict(`${setup}
-const NONE = Object.freeze(${value});
-export const getNone = () => NONE;
-export const run = (key: Box) => ((key as unknown) === NONE ? 0 : 1);
-TLA.contract(run, ({ exit }) => exit.ok && exit.value === 1);
-`),
-    ).toBe("proved");
+  ])("refuses to compare %s of an object type with a function", async (_name, run, setup) => {
+    const result = await prove(`interface Fn { (): void; count: number }
+interface Counted { count: number }
+${setup}
+${run}
+TLA.contract(run, ({ exit }) => exit.ok && exit.value === 0);`);
+    expect(result.output).toContain("a comparison by identity of a function");
+    expect(result.status).toBe(255);
   });
 });

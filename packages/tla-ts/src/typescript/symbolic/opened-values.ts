@@ -31,7 +31,6 @@ export interface OpenedValuesOptions {
   createParameter: (path: string, domain: string) => string;
   callOpened: (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => JsValue;
   addAssumption: (text: string) => void;
-  areTypesTrue: () => boolean;
   /** The module's objects that this run compares with the value at a path. */
   compared: (path: string) => ReadonlySet<JsObject>;
   /** Starts the proof again with one more such object. */
@@ -47,19 +46,6 @@ const UNKNOWN_FLAGS =
   ts.TypeFlags.Void |
   ts.TypeFlags.ESSymbolLike;
 
-const getHidingClass = (property: ts.Symbol) => {
-  const declaration = property.valueDeclaration;
-  if (declaration === undefined) return undefined;
-  const owner = ts.isParameter(declaration) ? declaration.parent.parent : declaration.parent;
-  const isHidden =
-    (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.NonPublicAccessibilityModifier) !==
-      0 ||
-    (ts.isClassElement(declaration) &&
-      declaration.name !== undefined &&
-      ts.isPrivateIdentifier(declaration.name));
-  return isHidden && ts.isClassLike(owner) ? owner : undefined;
-};
-
 export const createChoice = (pick: (choice: Choice) => JsValue) => {
   const choice: Choice = new Choice(() => ({ text: "", value: pick(choice) }));
   return choice;
@@ -74,58 +60,6 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   const isComparable = (left: ts.Type, right: ts.Type) =>
     checker.isTypeAssignableTo(left, right) || checker.isTypeAssignableTo(right, left);
-
-  const hasField = (object: JsObject | null, name: string): boolean =>
-    object !== null && (object.properties.has(name) || hasField(object.prototype, name));
-
-  const hasDeclaredFields = (object: JsObject, type: ts.Type) =>
-    (object.className === "Array" && checker.isArrayLikeType(type)) ||
-    type
-      .getProperties()
-      .every(
-        (property) =>
-          (property.flags & ts.SymbolFlags.Optional) !== 0 ||
-          property.name.startsWith("__") ||
-          getHidingClass(property) !== undefined ||
-          (object.className === "Array" && property.name === "length") ||
-          hasField(object, property.name),
-      );
-
-  const isInstance = (object: JsObject, prototype: JsObject): boolean =>
-    object.prototype !== null &&
-    (object.prototype === prototype || isInstance(object.prototype, prototype));
-
-  const hasPrivateMembers = (object: JsObject, type: ts.Type) =>
-    type.getProperties().every((property) => {
-      const hidingClass = getHidingClass(property);
-      if (hidingClass === undefined) return true;
-      const found = options.findClass(hidingClass);
-      const prototype = found?.created.properties.get("prototype");
-      return (
-        prototype?.kind !== "data" ||
-        !(prototype.value instanceof JsObject) ||
-        isInstance(object, prototype.value)
-      );
-    });
-
-  const hasOtherLiteral = (constant: JsObject, type: ts.Type) =>
-    heap.isLocked(constant) &&
-    type.getProperties().some((property) => {
-      const field = constant.properties.get(property.name);
-      if (field?.kind !== "data" || !["string", "number"].includes(typeof field.value))
-        return false;
-      const fieldType = checker.getTypeOfSymbol(property);
-      return (fieldType.isUnion() ? fieldType.types : [fieldType]).every(
-        (member) =>
-          (member.isStringLiteral() || member.isNumberLiteral()) && member.value !== field.value,
-      );
-    });
-
-  const isPossible = (object: JsObject, type: ts.Type) =>
-    (hasDeclaredFields(object, type) &&
-      hasPrivateMembers(object, type) &&
-      !hasOtherLiteral(object, type)) ||
-    !options.areTypesTrue();
 
   const isModuleObject = (object: JsObject) =>
     !heap.isBuiltin(object) &&
@@ -147,8 +81,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
           : [],
       ),
       ...[...others, ...options.compared(path)].filter(
-        (other) =>
-          other.opened === undefined && other.call === undefined && isPossible(other, type),
+        (other) => other.opened === undefined && other.call === undefined,
       ),
     ];
     const alias = [...new Set(candidates)].find((object) =>
@@ -204,7 +137,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     object.isToldApart = (held) =>
       others.includes(held) ||
       compared.has(held) ||
-      (isModuleObject(held) && (!isPossible(held, type) || options.compare(path, held)));
+      (isModuleObject(held) && options.compare(path, held));
     known.push({ object, type });
     return object;
   };
@@ -214,6 +147,20 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     if (alias !== undefined) return alias;
     const array = heap.createArray([]);
     array.base = createBase(getElementType(type), path);
+    return register(array, type, path, others);
+  };
+
+  const openTuple = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
+    const alias = findAlias(type, path, choice, others, "Array");
+    if (alias !== undefined) return alias;
+    const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
+    const array = heap.createArray(members.map(() => undefined));
+    for (const member of members) {
+      array.properties.set(
+        member.name,
+        createDataProperty(open(checker.getTypeOfSymbol(member), `${path}[${member.name}]`)),
+      );
+    }
     return register(array, type, path, others);
   };
 
@@ -354,21 +301,12 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       if (primitive !== undefined) return openPrimitive([primitive], path);
     }
     if (type.getCallSignatures().length > 0) return openFunction(type, path);
-    if (checker.isTupleType(type)) {
-      const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
-      const array = heap.createArray(members.map(() => undefined));
-      for (const member of members) {
-        array.properties.set(
-          member.name,
-          createDataProperty(open(checker.getTypeOfSymbol(member), `${path}[${member.name}]`)),
-        );
-      }
-      return array;
-    }
     const pick = (chosen: Choice) =>
-      checker.isArrayType(type)
-        ? openArray(type, path, chosen, others)
-        : openObject(type, path, chosen, others);
+      checker.isTupleType(type)
+        ? openTuple(type, path, chosen, others)
+        : checker.isArrayType(type)
+          ? openArray(type, path, chosen, others)
+          : openObject(type, path, chosen, others);
     return choice === undefined ? createChoice(pick) : pick(choice);
   };
 

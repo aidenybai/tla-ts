@@ -1182,6 +1182,13 @@ export const createHeap = (
     );
   };
 
+  const isMaybeFunction = (given: JsValue, held: JsValue) =>
+    given instanceof JsObject &&
+    held instanceof JsObject &&
+    given.opened !== undefined &&
+    given.call === undefined &&
+    held.call !== undefined;
+
   const equals = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return left === right;
     if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
@@ -1190,6 +1197,9 @@ export const createHeap = (
     if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
       const names = [getLabel(left), getLabel(right)].sort();
       return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
+    }
+    if (isMaybeFunction(left, right) || isMaybeFunction(right, left)) {
+      throw refuse("a comparison by identity of a function with a value of an object type");
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
     if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);

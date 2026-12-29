@@ -122,37 +122,14 @@ const isFieldRead = (node: ts.Identifier) => {
   );
 };
 
-const IDENTITY_OPERATORS = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-]);
-
-const LOOSE_OPERATORS = new Set([
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-]);
-
-const isObjectOrNullish = (type: ts.Type) =>
-  (type.isUnion() ? type.types : [type]).every(
-    (member) =>
-      (member.flags &
-        (ts.TypeFlags.Object |
-          ts.TypeFlags.NonPrimitive |
-          ts.TypeFlags.Null |
-          ts.TypeFlags.Undefined)) !==
-      0,
-  );
-
-export const isCompared = (checker: ts.TypeChecker, node: ts.Identifier) => {
+export const isCompared = (node: ts.Identifier) => {
   const parent = getNameUse(node).parent;
-  if (ts.isCaseClause(parent) || ts.isSwitchStatement(parent)) return true;
-  if (!ts.isBinaryExpression(parent)) return false;
   return (
-    IDENTITY_OPERATORS.has(parent.operatorToken.kind) ||
-    (LOOSE_OPERATORS.has(parent.operatorToken.kind) &&
-      [parent.left, parent.right].every((side) =>
-        isObjectOrNullish(checker.getTypeAtLocation(side)),
-      ))
+    ts.isCaseClause(parent) ||
+    ts.isSwitchStatement(parent) ||
+    (ts.isBinaryExpression(parent) &&
+      (parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+        parent.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken))
   );
 };
 
@@ -259,9 +236,8 @@ export const createConstants = (
     if (symbol === undefined) return;
     const uses =
       ts.isExportSpecifier(node.parent) || ts.isExportAssignment(node.parent) ? exported : escaped;
-    if (!isFieldRead(node) && !isCompared(checker, node) && !uses.has(symbol))
-      uses.set(symbol, node);
-    if (isCompared(checker, node) && !isComparedWithResult(node)) compared.add(symbol);
+    if (!isFieldRead(node) && !isCompared(node) && !uses.has(symbol)) uses.set(symbol, node);
+    if (isCompared(node) && !isComparedWithResult(node)) compared.add(symbol);
     if (!isClassRead(node)) passedClasses.add(symbol);
   };
 

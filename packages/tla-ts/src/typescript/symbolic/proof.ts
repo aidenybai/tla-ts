@@ -1,5 +1,4 @@
 import ts from "@typescript/typescript6";
-import { findMistypedValue } from "../proof-types";
 import type { CompileOptions } from "../../compile";
 import { TlaTypeScriptError, TlaUnsettledCheckError } from "../../errors";
 import { getPresent } from "../../get-present";
@@ -608,7 +607,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
   const compared = new Map<string, Map<string, Set<JsObject>>>();
-  let areTypesTrue: boolean | undefined;
   let names = createNames(PROOF_NAMES);
   let unknowns = new Map<string, Parameter>();
   let terms = new Map<string, Origin>();
@@ -692,12 +690,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     createParameter,
     callOpened: (callee, receiver, args) => contracts.callOpened(callee, receiver, args),
     addAssumption,
-    areTypesTrue: () =>
-      (areTypesTrue ??=
-        findMistypedValue(
-          checker,
-          program.sourceFiles.filter((file) => !file.isDeclarationFile),
-        ) === undefined),
     compared: (path) => compared.get(running)?.get(path) ?? new Set(),
     compare: (path, object) => {
       const paths = compared.get(running) ?? new Map<string, Set<JsObject>>();
