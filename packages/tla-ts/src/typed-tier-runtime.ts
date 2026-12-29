@@ -161,10 +161,20 @@ export interface WorkerEmitContext {
   bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
   parent: Plain[];
   successors: number;
+  /** The slots of a batch's states, as in `StateTable`. */
+  touched: number;
   growSent: (table: HashSetTable) => void;
   growRecords: (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => void;
   growBytes: (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => void;
 }
+
+/** Expands the state at an index, whose words start at a position, and may expand the ones after it too. */
+export type ExpandWords = (
+  states: Int32Array,
+  start: number,
+  index: number,
+  following: number,
+) => void;
 
 export interface CompiledSpec {
   init: ((emit: (state: Plain[]) => void) => void) | undefined;
@@ -188,6 +198,9 @@ export interface CompiledSpec {
     context: WorkerEmitContext,
   ) => (successor: Plain[], isUnchanged: boolean) => void;
   createWorkerNext?: (context: WorkerEmitContext) => ((state: Plain[]) => void) | undefined;
+  /** Expand states that are 32-bit words without decoding them. */
+  createWordNext?: (context: FastEmitContext) => ExpandWords | undefined;
+  createWordWorkerNext?: (context: WorkerEmitContext) => ExpandWords | undefined;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
   /** Hashes the key of a state without writing it. */
@@ -2213,6 +2226,8 @@ const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: num
 export interface WorkerSearch {
   compiled: CompiledSpec;
   fingerprint: ((state: Plain[]) => void) | undefined;
+  /** Fingerprints the state at a position, for states that are their words. */
+  fingerprintWords?: (states: Int32Array, start: number) => void;
 }
 
 export type ReplaceSearch = (
@@ -2333,6 +2348,7 @@ const createExpand = (
     bytes,
     parent: [],
     successors: 0,
+    touched: 0,
     growSent: growHashSetTable,
     growRecords: growSharedWords,
     growBytes: growSharedBytes,
@@ -2342,6 +2358,13 @@ const createExpand = (
     isEncoded && !hasModelConstraints && !hasActionProperties && createWorkerNext !== undefined
       ? createWorkerNext(workerCtx)
       : undefined;
+  const createWordWorkerNext = compiled.createWordWorkerNext;
+  const expandWords =
+    isEncoded && !hasModelConstraints && !hasActionProperties && createWordWorkerNext !== undefined
+      ? createWordWorkerNext(workerCtx)
+      : undefined;
+  const fingerprintWords = search?.fingerprintWords;
+  const stateWords = (compiled.stateBytes ?? 0) >>> 2;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
     fastWorkerNext === undefined &&
@@ -2541,6 +2564,33 @@ const createExpand = (
     let count = 0;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
+      if (expandWords !== undefined) {
+        const parents = new Int32Array(
+          chunk.bytes.buffer,
+          chunk.bytes.byteOffset,
+          chunk.bytes.byteLength >>> 2,
+        );
+        level.value = chunk.depth + 1;
+        for (; count < stateCount; count++) {
+          const start = count * stateWords;
+          if (chunk.isFingerprinted) {
+            if (fingerprintWords !== undefined) fingerprintWords(parents, start);
+            else {
+              cursor.position = start << 2;
+              fingerprint?.(compiled.decode(cursor));
+            }
+          }
+          if (records.size + headWords > records.data.length) growSharedWords(records);
+          const head = records.size;
+          records.data[head] = words[0];
+          records.data[head + 1] = words[1];
+          records.size = head + headWords;
+          expandWords(parents, start, count, stateCount - count);
+          if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;
+          records.data[head + 2] = workerCtx.successors;
+          records.data[head + 3] = (records.size - head - headWords) / stepWords;
+        }
+      }
       for (; count < stateCount; count++) {
         const state = compiled.decode(cursor);
         if (fingerprint && chunk.isFingerprinted)
