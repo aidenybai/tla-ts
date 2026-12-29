@@ -3,7 +3,7 @@ import { checkComponents, PASSING, type ComponentStep } from "./react-components
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const ENDLESS =
-    "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on";
+    "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a TLA.view of what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on";
 
   const PRESSES: ComponentStep[] = [
     { kind: "mount", name: "Counter", props: { step: 1 } },
@@ -56,6 +56,47 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it("names the handlers that no event it fires calls", () => {
+    const outcome = checkComponents("handlers.tsx", [
+      { kind: "mount", name: "Field" },
+      { kind: "fire", event: "click input 2" },
+      { kind: "fire", event: 'change input 2 "a"' },
+      { kind: "view" },
+    ]);
+    expect(outcome.node).toEqual([
+      "<form><input></input><span>idle</span><b>wheel</b><p></p></form>",
+    ]);
+    expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
+      "tla-ts calls no onFocus, onBlur, onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
+    ]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("names the handlers of an element in a file that needs none of React's types", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [
+        { kind: "mount", name: "Search" },
+        { kind: "fire", event: 'change input 2 "a"', holds: "neverSendsB" },
+      ],
+      [
+        [
+          'let sent = "";',
+          'let sent = "";\nconst Box = (props: any) => <p>{props.text}</p>;\nconst kit = { Box };',
+        ],
+        ["<form", "<form onKeyDown={(event) => event.preventDefault()}"],
+        ["sent = query;", "sent = query;\nJSON.stringify({ onLoad: query });"],
+        ["<p>{query}</p>", "<Box text={query} onOpen={() => 1} /><kit.Box onClose={() => 1} />"],
+      ],
+    );
+    expect(outcome.node).toEqual(['change input 2 "a": neverSendsB is true']);
+    expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
+      "tla-ts calls no onKeyDown handler that Search renders: it fires only clicks, submits and changes",
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
   it("shows no user event for a step of an exported function", () => {
     const outcome = checkComponents("ping.tsx", [
       { kind: "mount", name: "Page" },
@@ -87,7 +128,7 @@ describe("checks the React components a file exports as React renders them in No
       ...SAME_VALUE,
       [
         "export const fewPresses",
-        "/** @view */\nexport const shown = () => document.body.textContent;\n\nexport const fewPresses",
+        'import { TLA } from "tla";\nexport const shown = TLA.view(() => document.body.textContent);\n\nexport const fewPresses',
       ],
     ]);
     expect(outcome.stop).toBeUndefined();
@@ -118,6 +159,139 @@ describe("checks the React components a file exports as React renders them in No
       'change input 2 "b": neverSendsB is true',
       "submit form 1: neverSendsB is true",
     ]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    ["whose only submit button is disabled", "<button disabled>Send</button>"],
+    [
+      "whose only submit button is in a disabled fieldset",
+      "<fieldset disabled><legend>To</legend><p><button>Send</button></p></fieldset>",
+    ],
+    [
+      "that has a second field and no submit button",
+      '<input /><button type="button">Clear</button>',
+    ],
+  ])("submits no form %s, as no user can", (_form, content) => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 2), [
+      ["<p>{query}</p>", content],
+    ]);
+    expect(outcome.node).toEqual(['change input 2 "b": neverSendsB is true']);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    ["clicks no button in a disabled fieldset", "<fieldset disabled><legend>To</legend>", PASSING],
+    [
+      "clicks a button in the first legend of a disabled fieldset",
+      "<fieldset disabled><legend>",
+      "Error: Invariant neverSendsB is violated.",
+    ],
+    ["clicks a button in a fieldset", "<fieldset>", "Error: Invariant neverSendsB is violated."],
+  ])("%s", (_title, opened, verdict) => {
+    const closed = opened.endsWith("<legend>") ? "</legend></fieldset>" : "</fieldset>";
+    const outcome = checkComponents(
+      "search.tsx",
+      [{ kind: "mount", name: "Search" }],
+      [
+        [
+          "<p>{query}</p>",
+          `${opened}<button type="button" onClick={() => (sent = "b")}>Send</button>${closed}`,
+        ],
+        ["sent = query;", ""],
+      ],
+    );
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(verdict);
+  });
+
+  it("submits no form that has only a checkbox, as Enter does nothing there", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [
+        { kind: "mount", name: "Search" },
+        { kind: "fire", event: "click input 2", holds: "neverSendsB" },
+      ],
+      [
+        [
+          "<input value={query} onChange={(event) => setQuery(event.target.value)} />",
+          '<input type="checkbox" checked={query === "b"} onChange={() => setQuery(query === "b" ? "" : "b")} />',
+        ],
+      ],
+    );
+    expect(outcome.node).toEqual(["click input 2: neverSendsB is true"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    [
+      "with an enabled submit button behind a disabled one",
+      "<button disabled>Send</button><button>Save</button>",
+    ],
+    [
+      "whose submit button is enabled once a field has text",
+      "<button disabled={query === ''}>Send</button>",
+    ],
+    [
+      "whose submit button is in the legend of a disabled fieldset",
+      "<fieldset disabled><legend><button>Send</button></legend></fieldset>",
+    ],
+    ["with one field and no submit button", '<button type="button">Clear</button>'],
+    ["with one text field, a date field and no submit button", '<input type="date" disabled />'],
+    ["with two fields and a submit button", '<input /><input type="submit" />'],
+  ])("submits a form %s", (_form, content) => {
+    const outcome = checkComponents("search.tsx", SEARCH, [["<p>{query}</p>", content]]);
+    expect(outcome.events).toEqual(["mount Search", 'change input 2 "b"', "submit form 1"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("submits a form that prevents Enter in onKeyDown, a handler it never calls", () => {
+    const outcome = checkComponents("search.tsx", SEARCH, [
+      [
+        "<form",
+        '<form\n      onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}',
+      ],
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("submits a form whose submit button is outside it", () => {
+    const outcome = checkComponents("search.tsx", SEARCH, [
+      ["<form", '<><button form="search">Send</button><form id="search"'],
+      ["</form>", "</form></>"],
+      ["<p>{query}</p>", "<button disabled>Save</button>"],
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  const GROUPS: ComponentStep[] = [
+    { kind: "mount", name: "Controlled" },
+    { kind: "mount", name: "Uncontrolled", props: { isKept: false } },
+    { kind: "mount", name: "Uncontrolled", props: { isKept: true } },
+  ];
+
+  const RADIOS = GROUPS.flatMap((mount): ComponentStep[] => [
+    mount,
+    ...["click input 2", "click input 3", "click input 3", "click input 2"].flatMap(
+      (event): ComponentStep[] => [{ kind: "fire", event }, { kind: "view" }],
+    ),
+  ]);
+
+  it("picks the second radio button of a group", () => {
+    const outcome = checkComponents("radios.tsx", RADIOS);
+    expect(outcome.events).toEqual(["mount Controlled", "click input 3"]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe("Error: Invariant neverPicksLarge is violated.");
+  });
+
+  it("keeps one radio button of a group picked, and reports each pick once", () => {
+    const outcome = checkComponents("radios.tsx", RADIOS, [
+      ["export const neverPicksLarge", "const neverPicksLarge"],
+    ]);
+    expect(outcome.node.map((html) => /<p>(.*?)<\/p>/.exec(html)?.[1])).toEqual(
+      GROUPS.flatMap(() => ["small", "large", "large", "small"]),
+    );
+    expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
   });
 
@@ -156,6 +330,30 @@ describe("checks the React components a file exports as React renders them in No
     const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [NUMBER]);
     expect(outcome.verdict).toBe(PASSING);
   });
+
+  it.each([
+    ["", "none"],
+    ['<button type="button">Clear</button><button>Send</button>', "Send"],
+  ])(
+    "submits a form that holds %j with the submitter %s, as the Enter key does",
+    (buttons, name) => {
+      const outcome = checkComponents("search.tsx", SEARCH, [
+        [
+          "sent = query;",
+          `const { submitter } = event.nativeEvent as SubmitEvent;
+        if ((submitter?.textContent ?? "none") !== "${name}") throw new Error("another submitter");`,
+        ],
+        ["<p>{query}</p>", `<p>{query}</p>${buttons}`],
+      ]);
+      expect(outcome.node).toEqual([
+        'change input 2 "b": neverSendsB is true',
+        "submit form 1: neverSendsB is true",
+      ]);
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.thrown).toEqual([]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
 
   // React calls no onChange for a hidden or an image input: https://github.com/facebook/react/blob/v19.3.1/packages/react-dom-bindings/src/events/isTextInputElement.js
   const ON_INPUT: [string, string] = [
@@ -491,7 +689,7 @@ describe("checks the React components a file exports as React renders them in No
       ["items[0].toUpperCase()", "items.length"],
       [
         "export const empty",
-        "/** @view */\nexport const shown = () => document.body.textContent;\n\nexport const empty",
+        'import { TLA } from "tla";\nexport const shown = TLA.view(() => document.body.textContent);\n\nexport const empty',
       ],
     ]);
     expect(outcome.node).toEqual([]);

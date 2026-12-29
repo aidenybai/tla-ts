@@ -13,6 +13,7 @@ import {
   TlaStackOverflowError,
   TlaTooManyStatesError,
   UNEXPECTED_STACK_OVERFLOW,
+  toProgramError,
 } from "./errors";
 import {
   createTracingEnvironment,
@@ -456,10 +457,11 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         }
       );
     } catch (error) {
-      if (!(error instanceof TlaHeadedError)) throw error;
+      const failure = toProgramError(error, environment.runtimeModules);
+      if (!(failure instanceof TlaHeadedError)) throw failure;
       return {
-        code: getFailureMessage(error, true).code,
-        text: error.message.slice(0, error.message.indexOf("\n")),
+        code: getFailureMessage(failure, true).code,
+        text: failure.message.slice(0, failure.message.indexOf("\n")),
         isViolated: false,
       };
     }
@@ -500,8 +502,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
           runtime.getLevel = () => index + 1;
           search.fingerprintView(state);
         }
-        // TLC's MCState formats the state that StatePrinter prints again.
-        if (isInvariant) formatState(records[index], undefined, index + 1);
+        // TLC's MCState formats the state's values that StatePrinter prints again.
+        if (isInvariant) search.formatValues(state);
         output({ kind: "state", number: index + 1, text: stateText, isInvariant });
       }
     } catch (error) {
@@ -592,8 +594,10 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (isAllDone || (isLeaf && isNoLeaf)) setStatus(entry.fingerprint, DONE);
       return isNoLeaf;
     } catch (error) {
-      const failure = isStackOverflow(error) ? new TlaStackOverflowError() : error;
-      if (!(failure instanceof TlaEvaluationError)) throw error;
+      const failure = isStackOverflow(error)
+        ? new TlaStackOverflowError()
+        : toProgramError(error, environment.runtimeModules);
+      if (!(failure instanceof TlaEvaluationError)) throw failure;
       const isOverflow = failure instanceof TlaStackOverflowError;
       if (
         setErrorState(
@@ -754,12 +758,13 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     try {
       return { code: computeInitialStates(tracing), error: undefined };
     } catch (error) {
-      if (error instanceof TlaOutOfMemoryError) {
+      const programError = toProgramError(error, environment.runtimeModules);
+      if (programError instanceof TlaOutOfMemoryError) {
         message(MESSAGE_CODE.outOfMemoryTooManyInit, TOO_MANY_INIT_MESSAGE);
         return { code: MESSAGE_CODE.outOfMemoryTooManyInit, error: undefined };
       }
-      const failure = isStackOverflow(error) ? new TlaStackOverflowError() : error;
-      if (!(failure instanceof TlaEvaluationError)) throw error;
+      const failure = isStackOverflow(error) ? new TlaStackOverflowError() : programError;
+      if (!(failure instanceof TlaEvaluationError)) throw programError;
       return { code: NO_ERROR, error: failure };
     }
   };

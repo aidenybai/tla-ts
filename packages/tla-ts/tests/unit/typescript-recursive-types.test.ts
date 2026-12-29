@@ -4,11 +4,11 @@ import { describe, expect, it } from "vite-plus/test";
 import { createStepEngineHarness } from "./step-engine-harness";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
 
-const AS = "const as = <Type>(value: unknown): Type => value as Type;\n";
+const CAST = "const as = <Type>(value: unknown): Type => value as Type;\n";
 
 const check = (source: string, args: string[] = []) => {
   const directory = copyFixtures("passing");
-  writeFileSync(join(directory, "model.ts"), AS + source);
+  writeFileSync(join(directory, "model.ts"), CAST + source);
   return runCli(directory, [...args, "model.ts"]);
 };
 
@@ -21,7 +21,7 @@ const getReturned = (prints: string[]) =>
 const harness = createStepEngineHarness();
 
 const getComparedReturned = async (source: string) => {
-  const result = await harness.checkModel(AS + source, "differential");
+  const result = await harness.checkModel(CAST + source, "differential");
   expect([result.message, result.status]).toEqual([undefined, "success"]);
   return getReturned(result.prints);
 };
@@ -469,7 +469,7 @@ export const wrong = (): Link0 => as(${"{ next: { value: ".repeat(13)}{ left: "a
     writeFileSync(
       join(directory, "model.ts"),
       `import type { Step } from "./tags${fileName === "tags.ts" ? ".ts" : ""}";
-${AS}interface State<Tag extends keyof Step> { value: number; next: State<Step[Tag]> | null }
+${CAST}interface State<Tag extends keyof Step> { value: number; next: State<Step[Tag]> | null }
 export const wrong = (): State<"t0"> => as(${getNested(11, '"11"')});
 `,
     );

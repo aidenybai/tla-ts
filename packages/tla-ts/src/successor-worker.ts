@@ -18,7 +18,6 @@ import {
   WORKER_READY,
 } from "./successor-control";
 import {
-  getThreadTime,
   addTableObjects,
   createObjectTable,
   createSuccessorList,
@@ -184,7 +183,7 @@ const work = async (data: WorkerData) => {
         kind: "expanded",
         index,
         epoch: entry.table.epoch,
-        overhead: 0,
+        expansionTime: 0,
         successors: undefined,
         hashes: undefined,
         fingerprints: undefined,
@@ -192,11 +191,14 @@ const work = async (data: WorkerData) => {
         strings: [],
         marks: [],
         flags,
+        events: undefined,
       });
     }
+    const startedAt = performance.now();
     const rankedCount = getRankedCount();
     freezeStringOrder();
     isShown = false;
+    environment.runtime.reportedEvents.clear();
     environment.runtime.getLevel = (state) => (state === parent ? entry.level : entry.level + 1);
     environment.runtime.getCurrentState = () => parent;
     const actions: (string | undefined)[] = [];
@@ -222,7 +224,7 @@ const work = async (data: WorkerData) => {
         return true;
       }
     })();
-    const expandedAt = getThreadTime();
+    const expandedAt = performance.now();
     const strings = getRankedStrings(rankedCount);
     const isOrdered = getUnorderedString() === undefined;
     truncateStringOrder(rankedCount);
@@ -250,7 +252,7 @@ const work = async (data: WorkerData) => {
       kind: "expanded",
       index,
       epoch: entry.table.epoch,
-      overhead: getThreadTime() - expandedAt,
+      expansionTime: expandedAt - startedAt,
       successors: isEncoded ? encoded : undefined,
       hashes: isEncoded ? Int32Array.from(successors.hashes) : undefined,
       fingerprints: isEncoded ? Int32Array.from(successors.fingerprints) : undefined,
@@ -258,6 +260,10 @@ const work = async (data: WorkerData) => {
       strings,
       marks,
       flags,
+      events:
+        environment.runtime.reportedEvents.size === 0
+          ? undefined
+          : [...environment.runtime.reportedEvents],
     };
     send(result);
     if (isThrown) end();

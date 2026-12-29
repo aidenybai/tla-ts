@@ -2,7 +2,8 @@ import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
-import { createUnknownTest, getEquality } from "./arithmetic";
+import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
+import { createUnknownTest, getEquality, getRelation } from "./arithmetic";
 import {
   createDataProperty,
   getElements,
@@ -11,11 +12,13 @@ import {
   isPrimitive,
   isSame,
   getTypeName,
+  isOpaque,
   isUnknown,
   JsObject,
   PrivateName,
   Quotient,
   Symbolic,
+  type ArrayBase,
   type Binding,
   Choice,
   type Call,
@@ -33,6 +36,7 @@ export interface ObjectState {
   prototype: JsObject | null;
   isExtensible: boolean;
   properties: Map<MemberKey, Property>;
+  base: ArrayBase | undefined;
   entries: Map<JsValue, JsValue> | undefined;
   elements: TypedArray | undefined;
   time: number;
@@ -45,6 +49,9 @@ export interface Changes {
 }
 
 /** A value that a program throws. */
+/** Ends the part of a contract that comes before the outcome of its call. */
+export class Pending {}
+
 export class Thrown {
   readonly value: JsValue;
   readonly node: ts.Node;
@@ -74,6 +81,7 @@ const PROTOTYPES = [
   "WeakSet",
   "RegExp",
   "Date",
+  "URL",
   "String",
   "Number",
   "Boolean",
@@ -98,10 +106,75 @@ const copyState = (object: JsObject): ObjectState => ({
   prototype: object.prototype,
   isExtensible: object.isExtensible,
   properties: new Map(object.properties),
+  base: object.base,
   entries: object.entries === undefined ? undefined : new Map(object.entries),
   elements: object.typed?.elements.slice(),
   time: object.time,
 });
+
+const writeState = (object: JsObject, state: ObjectState) => {
+  object.prototype = state.prototype;
+  object.isExtensible = state.isExtensible;
+  object.properties = state.properties;
+  object.base = state.base;
+  object.entries = state.entries;
+  object.time = state.time;
+  if (state.elements !== undefined) object.typed?.elements.set(state.elements);
+};
+
+interface Epoch {
+  bindings: Map<Binding, Stored>;
+  objects: Map<JsObject, ObjectState>;
+}
+
+interface Hooks {
+  replaceCall: ReplaceCall | undefined;
+  pending: Symbolic | undefined;
+  runStateMethod: StateMethod | undefined;
+}
+
+interface Visit {
+  start: number;
+  hidden: Epoch;
+}
+
+export interface Difference {
+  bindings: readonly { binding: Binding; before: Stored; after: Stored }[];
+  objects: readonly { object: JsObject; before: ObjectState; after: ObjectState }[];
+}
+
+export type ReplaceCall = (
+  callee: JsObject,
+  receiver: JsValue,
+  args: readonly JsValue[],
+) => { value: JsValue } | undefined;
+
+export type StateMethod = (name: string, args: readonly JsValue[]) => JsValue;
+
+const createEpoch = (): Epoch => ({ bindings: new Map(), objects: new Map() });
+
+const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
+  "push",
+  "unshift",
+  "of",
+  "fill",
+  "set",
+  "add",
+  "get",
+  "has",
+  "delete",
+  "call",
+  "apply",
+  "bind",
+  "includes",
+  "indexOf",
+  "getBuiltinModule",
+]);
+
+const HOST_STACK = Symbol("stack");
+
+/** What a function captures whose call reads only its arguments, or refuses. */
+export const listNothing = () => [];
 
 const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
 
@@ -114,14 +187,145 @@ export const createHeap = (
   getUnknown: (fact: string, name: string) => Symbolic,
   listPlaces: (text: string) => void,
   listRecord: (term: string) => void,
+  addPinned?: (name: string, value: number | string) => void,
 ) => {
   let count = 0;
+  let builtinCount = 0;
   let boundary = 0;
+  const loaded: (JsObject | Binding)[] = [];
   let unknownCount = 0;
   let unknownBoundary = 0;
   let bindings = new Map<Binding, Stored>();
   let objects = new Map<JsObject, ObjectState>();
   const frozen = new Set<JsObject>();
+  let freezeCount = 0;
+
+  let epochs: Epoch[] = [];
+  let visits: Visit[] = [];
+  let labels = new Map<JsObject, string>();
+  let baseDefinitions = new Map<number, ArrayBase>();
+
+  const getLabel = (value: JsValue): string => {
+    if (!(value instanceof JsObject)) {
+      return value instanceof Symbolic ? value.value.text : `${typeof value} ${String(value)}`;
+    }
+    if (value.opened !== undefined) return value.opened;
+    if (isOld(value)) return `object ${value.id}`;
+    const label = labels.get(value) ?? `new object ${labels.size}`;
+    labels.set(value, label);
+    return label;
+  };
+
+  const recordObject = (object: JsObject) => {
+    const epoch = epochs.at(-1);
+    if (epoch !== undefined && !epoch.objects.has(object)) {
+      epoch.objects.set(object, copyState(object));
+    }
+  };
+
+  const recordBinding = (binding: Binding) => {
+    const epoch = epochs.at(-1);
+    if (epoch !== undefined && !epoch.bindings.has(binding)) {
+      epoch.bindings.set(binding, binding.value);
+    }
+  };
+
+  const mark = () => epochs.push(createEpoch()) - 1;
+
+  const findAt = <State>(position: number, find: (epoch: Epoch) => State | undefined) => {
+    let index = position;
+    for (const visit of [...visits, undefined]) {
+      const end = visit?.start ?? epochs.length;
+      if (index > end) continue;
+      for (; index < end; index++) {
+        const found = find(epochs[index]);
+        if (found !== undefined) return found;
+      }
+      const hidden = visit === undefined ? undefined : find(visit.hidden);
+      if (hidden !== undefined) return hidden;
+    }
+    return undefined;
+  };
+
+  const getStateAt = (position: number, object: JsObject): ObjectState =>
+    findAt(position, (epoch) => epoch.objects.get(object)) ?? copyState(object);
+
+  const getBindingAt = (position: number, binding: Binding): Stored => {
+    const found = findAt(position, (epoch) =>
+      epoch.bindings.has(binding) ? { value: epoch.bindings.get(binding) } : undefined,
+    );
+    return found === undefined ? binding.value : found.value;
+  };
+
+  const listWritten = (position: number) => {
+    const all = [
+      ...epochs.slice(position),
+      ...visits.flatMap((visit) => (position > visit.start ? [] : [visit.hidden])),
+    ];
+    return {
+      objects: new Set(all.flatMap((epoch) => [...epoch.objects.keys()])),
+      bindings: new Set(all.flatMap((epoch) => [...epoch.bindings.keys()])),
+    };
+  };
+
+  const runAt = <Result>(position: number, run: () => Result): Result => {
+    const changed = listWritten(position);
+    const hidden = createEpoch();
+    const earlier = [...changed.objects].map(
+      (object) => [object, getStateAt(position, object)] as const,
+    );
+    const values = [...changed.bindings].map(
+      (binding) => [binding, getBindingAt(position, binding)] as const,
+    );
+    const firstEpoch = epochs.length;
+    const firstNew = count;
+    for (const [object, state] of earlier) {
+      hidden.objects.set(object, copyState(object));
+      writeState(object, {
+        ...state,
+        properties: new Map(state.properties),
+        entries: state.entries === undefined ? undefined : new Map(state.entries),
+      });
+    }
+    for (const [binding, value] of values) {
+      hidden.bindings.set(binding, binding.value);
+      binding.value = value;
+    }
+    visits.push({ start: firstEpoch, hidden });
+    epochs.push(createEpoch());
+    try {
+      return run();
+    } finally {
+      for (const epoch of epochs.slice(firstEpoch).reverse()) {
+        for (const [object, state] of epoch.objects) {
+          if (object.id < firstNew || object.opened !== undefined) writeState(object, state);
+        }
+        for (const [binding, value] of epoch.bindings) {
+          if (binding.id < firstNew) binding.value = value;
+        }
+      }
+      epochs.length = firstEpoch;
+      visits.pop();
+      for (const [object, state] of hidden.objects) writeState(object, state);
+      for (const [binding, value] of hidden.bindings) binding.value = value;
+    }
+  };
+
+  const getDifference = (from: number, until: number): Difference => {
+    const changed = listWritten(from);
+    return {
+      objects: [...changed.objects].map((object) => ({
+        object,
+        before: getStateAt(from, object),
+        after: getStateAt(until, object),
+      })),
+      bindings: [...changed.bindings].map((binding) => ({
+        binding,
+        before: getBindingAt(from, binding),
+        after: getBindingAt(until, binding),
+      })),
+    };
+  };
 
   const requireKnown = (value: Stored) => {
     if (isUnknown(value)) throw refuse("a use of a time or a random value that the host picks");
@@ -138,8 +342,11 @@ export const createHeap = (
 
   const hosted = new Map<object, JsObject>();
 
-  const createObject = (className: ObjectClass, prototype: JsObject | null) =>
-    new JsObject(count++, className, prototype);
+  const createObject = (className: ObjectClass, prototype: JsObject | null) => {
+    const object = new JsObject(count++, className, prototype);
+    if (boundary === 0) loaded.push(object);
+    return object;
+  };
 
   const objectPrototype = createObject("Object", null);
   const functionPrototype = createObject("Function", objectPrototype);
@@ -157,7 +364,7 @@ export const createHeap = (
 
   const isOld = (object: { id: number }) => object.id < boundary;
 
-  const touch = (object: JsObject) => {
+  const touch = (object: JsObject, key?: MemberKey) => {
     if (object.term !== undefined) {
       listRecord(object.term);
       throw new TlaTypeScriptError(
@@ -165,15 +372,16 @@ export const createHeap = (
         heap.node,
       );
     }
-    if (object.host !== undefined && boundary > 0)
+    if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
       throw refuse("a write into one of JavaScript's own objects");
+    recordObject(object);
     if (!isOld(object)) return;
     written.add(object);
     if (!objects.has(object)) objects.set(object, copyState(object));
   };
 
   const setProperty = (object: JsObject, key: MemberKey, property: Property) => {
-    touch(object);
+    touch(object, key);
     object.properties.set(key, property);
   };
 
@@ -207,9 +415,15 @@ export const createHeap = (
     return array;
   };
 
-  const createFunction = (name: string, length: number, call: Call) => {
+  const createFunction = (
+    name: string,
+    length: number,
+    call: Call,
+    listCaptured?: () => readonly JsValue[],
+  ) => {
     const created = createObject("Function", functionPrototype);
     created.call = call;
+    created.listCaptured = listCaptured;
     for (const [key, value] of [
       ["length", length],
       ["name", name],
@@ -225,21 +439,77 @@ export const createHeap = (
     return created;
   };
 
-  const createError = (name: ErrorName, message: string) => {
+  const stackName = new PrivateName(count++, "stack");
+
+  const getStackHolder = (receiver: JsValue) => {
+    let holder = receiver instanceof JsObject ? receiver : null;
+    while (holder !== null && !holder.properties.has(stackName)) holder = holder.prototype;
+    return holder;
+  };
+
+  const stackAccessor: Property = {
+    kind: "accessor",
+    get: createFunction("stack", 0, (receiver) => {
+      const property = getStackHolder(receiver)?.properties.get(stackName);
+      const value = property?.kind === "data" ? resolve(property.value) : undefined;
+      if (value === HOST_STACK) throw refuse("a stack trace");
+      return value;
+    }),
+    set: createFunction("stack", 1, (receiver, args) => {
+      const holder = getStackHolder(receiver);
+      if (holder !== null) setProperty(holder, stackName, createDataProperty(args[0]));
+      return undefined;
+    }),
+    isEnumerable: false,
+    isConfigurable: true,
+  };
+
+  const addStack = (object: JsObject) => {
+    setProperty(object, "stack", stackAccessor);
+    setProperty(object, stackName, createDataProperty(HOST_STACK));
+  };
+
+  const createHostError = (name: ErrorName, message: string) => {
     const error = createObject("Error", getPrototype(name));
-    for (const key of ["stack", "message"]) {
-      error.properties.set(key, {
-        kind: "accessor",
-        get: createFunction(key, 0, () => {
-          throw refuse(`a read of the ${key} that JavaScript gives an error: ${message}`);
-        }),
-        set: undefined,
-        isEnumerable: false,
-        isConfigurable: true,
-      });
-    }
+    addStack(error);
+    defineHidden(error, "message", message);
     return new Thrown(error, heap.node);
   };
+
+  const createError = (name: ErrorName, message: string) => {
+    const error = createObject("Error", getPrototype(name));
+    addStack(error);
+    error.properties.set("message", {
+      kind: "accessor",
+      get: createFunction(
+        "message",
+        0,
+        () => {
+          throw refuse(`a read of the message that JavaScript gives an error: ${message}`);
+        },
+        listNothing,
+      ),
+      set: createFunction(
+        "message",
+        1,
+        (receiver, args) => {
+          if (receiver instanceof JsObject) {
+            setProperty(receiver, "message", {
+              ...createDataProperty(args[0]),
+              isEnumerable: receiver !== error,
+            });
+          }
+          return undefined;
+        },
+        listNothing,
+      ),
+      isEnumerable: false,
+      isConfigurable: true,
+    });
+    return new Thrown(error, heap.node);
+  };
+
+  const createOpaque = (name: string) => new Symbolic("opaque", simple(`?${name}`));
 
   const refuse = (what: string) => new TlaTypeScriptError(`tla-ts can't prove ${what}`, heap.node);
 
@@ -254,13 +524,31 @@ export const createHeap = (
   };
 
   const call = (callee: JsValue, receiver: JsValue, args: readonly JsValue[]): JsValue => {
+    requireDescribed(callee);
     if (!(callee instanceof JsObject) || callee.call === undefined) {
       throw createError("TypeError", "a value is not a function");
     }
+    if (callee.id < builtinCount && [receiver, ...args].some(isOpaque)) {
+      const name = callee.properties.get("name");
+      const text = name?.kind === "data" ? String(name.value) : "";
+      if (!OPAQUE_ARGUMENTS.has(text) || isOpaque(receiver)) {
+        throw refuse(`${text || "a call"} of a value whose type says nothing about it`);
+      }
+    }
+    const replaced = heap.replaceCall?.(callee, receiver, args);
+    if (replaced !== undefined) return replaced.value;
     return enter(callee.call, receiver, args, undefined);
   };
 
+  const requireDescribed = (value: JsValue) => {
+    if (isOpaque(value)) {
+      if (value === heap.pending) throw new Pending();
+      throw refuse(`a use of ${value.value.text.slice(1)}, whose type says nothing about it`);
+    }
+  };
+
   const construct = (callee: JsValue, args: readonly JsValue[], newTarget = callee): JsValue => {
+    requireDescribed(callee);
     if (
       !(callee instanceof JsObject && newTarget instanceof JsObject) ||
       callee.call === undefined ||
@@ -293,6 +581,7 @@ export const createHeap = (
 
   const toConcrete = (value: JsValue, what = "a value that depends on the state") => {
     if (value instanceof JsObject || isPrimitive(value)) return value;
+    requireDescribed(value);
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
     requireKnown(value);
     listPlaces(
@@ -379,6 +668,33 @@ export const createHeap = (
     hosted.set(host, object);
   };
 
+  const matchHost = () => {
+    const known = new Map<unknown, JsObject>();
+    const match = (value: Stored, host: unknown) => {
+      if (!(value instanceof JsObject) || typeof host !== "function") return undefined;
+      const found = known.get(host);
+      if (found !== undefined) return found;
+      known.set(host, value);
+      for (const key of ["length", "name"] as const) {
+        const property = value.properties.get(key);
+        if (property?.kind === "data") value.properties.set(key, { ...property, value: host[key] });
+      }
+      return value;
+    };
+    for (const [host, object] of hosted) {
+      for (const [key, property] of object.properties) {
+        if (key instanceof PrivateName) continue;
+        const own = Object.getOwnPropertyDescriptor(host, key);
+        if (property.kind === "data") {
+          property.value = match(property.value, own?.value) ?? property.value;
+        } else {
+          property.get = match(property.get, own?.get) ?? property.get;
+          property.set = match(property.set, own?.set) ?? property.set;
+        }
+      }
+    }
+  };
+
   const getHosted = (host: object, name: string): JsObject => {
     const known = hosted.get(host);
     if (known !== undefined) return known;
@@ -389,6 +705,7 @@ export const createHeap = (
       created.call = () => {
         throw refuse(`a call of the host's ${name}`);
       };
+      created.listCaptured = listNothing;
     }
     const prototype: unknown = Object.getPrototypeOf(host);
     if (typeof prototype === "function" || (typeof prototype === "object" && prototype !== null)) {
@@ -400,6 +717,15 @@ export const createHeap = (
   const readHost = (host: object, key: Key): Property | undefined => {
     const descriptor = Object.getOwnPropertyDescriptor(host, key);
     if (descriptor === undefined) return undefined;
+    if (descriptor.get !== undefined && host !== globalThis) {
+      return {
+        kind: "accessor",
+        get: getHosted(descriptor.get, String(key)),
+        set: descriptor.set === undefined ? undefined : getHosted(descriptor.set, String(key)),
+        isEnumerable: descriptor.enumerable === true,
+        isConfigurable: descriptor.configurable === true,
+      };
+    }
     const value: unknown = host === globalThis ? Reflect.get(host, key) : descriptor.value;
     const isObject = typeof value === "function" || (typeof value === "object" && value !== null);
     const isConstant =
@@ -430,10 +756,104 @@ export const createHeap = (
         : undefined;
       return element === undefined ? undefined : createDataProperty(element);
     }
+    if (object.base !== undefined && typeof key === "string") {
+      if (key === "length") {
+        return {
+          ...createDataProperty(getBaseLength(object.base)),
+          isEnumerable: false,
+          isConfigurable: false,
+        };
+      }
+      if (isNumericKey(key)) return readBase(object.base, Number(key));
+    }
     const mapped = object.mapped?.get(key);
     const own = object.properties.get(key);
     if (mapped !== undefined && own?.kind === "data") return { ...own, value: mapped.value };
     return own ?? (object.host && readHost(object.host, key));
+  };
+
+  const addOffset = (value: Value, offset: number) =>
+    new Symbolic(
+      "number",
+      offset === 0
+        ? value
+        : getBinary(offset > 0 ? PLUS : MINUS, value, getNumber(BigInt(Math.abs(offset)))),
+    );
+
+  const normalizeBase = (base: ArrayBase): ArrayBase => {
+    const equal = baseDefinitions.get(base.id);
+    if (equal === undefined) return base;
+    const kept = normalizeBase(equal);
+    const taken = Math.min(base.removed, kept.added.length);
+    return {
+      ...kept,
+      removed: kept.removed + base.removed - taken,
+      added: [...kept.added.slice(0, kept.added.length - taken), ...base.added],
+    };
+  };
+
+  const getBaseLength = (base: ArrayBase) =>
+    addOffset(base.length, base.added.length - base.removed);
+
+  const getDistance = (base: ArrayBase, index: Symbolic) => {
+    const text = index.value.text.replace(/[()]/g, "");
+    const rest = text.startsWith(base.length.text)
+      ? text.slice(base.length.text.length)
+      : undefined;
+    return rest === undefined || !/^(?: [+-] \d+)*$/.test(rest)
+      ? undefined
+      : [...rest.matchAll(/ ([+-]) (\d+)/g)].reduce(
+          (sum, match) => sum + Number(`${match[1]}${match[2]}`),
+          0,
+        );
+  };
+
+  const readBase = (given: ArrayBase, index: JsValue): Property | undefined => {
+    const base = normalizeBase(given);
+    const isAtLeast = (left: JsValue, right: JsValue) =>
+      test(getRelation(">=", left, right, heap.node));
+    const kept = addOffset(base.length, -base.removed);
+    const distance = index instanceof Symbolic ? getDistance(base, index) : undefined;
+    if (distance !== undefined && distance >= -base.removed) {
+      const position = distance + base.removed;
+      return position < base.added.length ? createDataProperty(base.added[position]) : undefined;
+    }
+    if (!(index instanceof Symbolic) && !Number.isInteger(index)) return undefined;
+    if (typeof index === "number" ? index < 0 : !isAtLeast(index, 0)) return undefined;
+    if (!isAtLeast(index, kept)) return createDataProperty(base.readElement(index));
+    for (const [position, value] of base.added.entries()) {
+      if (test(equals(index, addOffset(base.length, position - base.removed)))) {
+        return createDataProperty(value);
+      }
+    }
+    return undefined;
+  };
+
+  const readElement = (object: JsObject, index: JsValue): JsValue => {
+    const found =
+      object.base === undefined ? undefined : readBase(object.base, toPrimitive(index, "number"));
+    return found?.kind === "data" ? resolve(found.value) : undefined;
+  };
+
+  const pushElement = (array: JsObject, value: Stored) => {
+    touch(array);
+    const base = getPresent(array.base);
+    array.base = { ...base, added: [...base.added, value] };
+  };
+
+  const popElement = (array: JsObject): JsValue => {
+    const base = normalizeBase(getPresent(array.base));
+    const last = base.added.at(-1);
+    if (base.added.length > 0) {
+      touch(array);
+      array.base = { ...base, added: base.added.slice(0, -1) };
+      return last === undefined ? undefined : resolve(last);
+    }
+    const kept = addOffset(base.length, -base.removed);
+    if (!test(getRelation(">", kept, 0, heap.node))) return undefined;
+    touch(array);
+    array.base = { ...base, removed: base.removed + 1 };
+    return resolve(base.readElement(addOffset(base.length, -base.removed - 1)));
   };
 
   const setElement = (object: JsObject, index: number, value: JsValue) => {
@@ -453,6 +873,7 @@ export const createHeap = (
 
   const getObject = (value: JsValue): JsObject => {
     if (value instanceof JsObject) return value;
+    requireDescribed(value);
     if (value instanceof Symbolic || typeof value === "number" || value instanceof Quotient) {
       const type = value instanceof Symbolic ? value.type : "number";
       return getPrototype(type === "string" ? "String" : type === "boolean" ? "Boolean" : "Number");
@@ -476,6 +897,7 @@ export const createHeap = (
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }
     let object: JsObject | null = getObject(value);
+    const opened = object.opened === undefined ? undefined : object;
     while (object !== null) {
       const trap = getTrap(object, "get");
       if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
@@ -486,13 +908,27 @@ export const createHeap = (
       }
       object = getPrototypeOf(object);
     }
+    if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
+      const added = createOpaque(`${opened.opened}.${String(key)}`);
+      opened.properties.set(key, createDataProperty(added));
+      return added;
+    }
     return undefined;
+  };
+
+  const requireListed = (object: JsObject) => {
+    if (object.opened !== undefined || object.base !== undefined) {
+      throw refuse(
+        `the keys of ${object.opened ?? "an array of any length"}, which its type doesn't list`,
+      );
+    }
   };
 
   const has = (object: JsObject, key: Key): boolean => {
     const trap = getTrap(object, "has");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
     if (getOwn(object, key) !== undefined) return true;
+    if (object.opened !== undefined) requireListed(object);
     const prototype = getPrototypeOf(object);
     return prototype !== null && has(prototype, key);
   };
@@ -509,15 +945,23 @@ export const createHeap = (
     }
     if (object.proxy !== undefined) return getKeys(object.proxy.target);
     if (object.host !== undefined) throw refuse("the keys of one of JavaScript's own objects");
+    requireListed(object);
     return getOrderedKeys(object);
   };
 
-  const setLength = (array: JsObject, length: number) => {
+  const shorten = (array: JsObject, length: number) => {
+    let kept = length;
+    for (const [key, property] of array.properties) {
+      if (typeof key === "string" && /^\d+$/.test(key) && !property.isConfigurable) {
+        kept = Math.max(kept, Number(key) + 1);
+      }
+    }
     for (const key of array.properties.keys()) {
-      if (typeof key === "string" && /^\d+$/.test(key) && Number(key) >= length) {
+      if (typeof key === "string" && /^\d+$/.test(key) && Number(key) >= kept) {
         array.properties.delete(key);
       }
     }
+    return kept;
   };
 
   const define = (object: JsObject, key: Key, property: Property): boolean => {
@@ -531,6 +975,12 @@ export const createHeap = (
       if (property.kind === "accessor" || getOwn(object, key) === undefined) return false;
       setElement(object, Number(key), resolve(property.value));
       return true;
+    }
+    if (
+      object.base !== undefined &&
+      (key === "length" || (typeof key === "string" && isNumericKey(key)))
+    ) {
+      throw refuse("a write into an array of any length, other than a push or a pop");
     }
     const known = getOwn(object, key);
     if (known === undefined && !object.isExtensible) return false;
@@ -548,9 +998,9 @@ export const createHeap = (
           throw createError("RangeError", "Invalid array length");
         }
         touch(object);
-        setLength(object, Number(next));
-        object.properties.set(key, { ...property, value: Number(next) });
-        return true;
+        const kept = shorten(object, Number(next));
+        object.properties.set(key, { ...property, value: kept });
+        return kept === Number(next);
       } else if (
         /^\d+$/.test(key) &&
         length?.kind === "data" &&
@@ -654,12 +1104,14 @@ export const createHeap = (
     if (!(value instanceof JsObject) || isLocked(value)) return value;
     if (value.proxy !== undefined) throw refuse("Object.freeze of a proxy");
     if (isSharable(value)) {
+      freezeCount += 1;
       if (value.term === undefined) frozen.add(value);
       return value;
     }
     if (value.typed !== undefined && value.typed.elements.length > 0) {
       throw createError("TypeError", "Cannot freeze array buffer views with elements");
     }
+    touch(value);
     value.isExtensible = false;
     for (const [key, property] of value.properties) {
       if (key instanceof PrivateName) continue;
@@ -672,13 +1124,45 @@ export const createHeap = (
     return value;
   };
 
+  const seal = (value: JsValue) => {
+    if (!(value instanceof JsObject) || isLocked(value)) return value;
+    if (value.proxy !== undefined || isSharable(value)) {
+      throw refuse("Object.seal of a proxy or of an object of the state");
+    }
+    value.isExtensible = false;
+    for (const [key, property] of value.properties) {
+      if (key instanceof PrivateName) continue;
+      value.properties.set(key, { ...property, isConfigurable: false });
+    }
+    return value;
+  };
+
   const isNegativeZero = (value: JsValue) =>
     value instanceof Symbolic
       ? decide(getUnknown(`${value.value.text} is -0`, "isNegativeZero"))
       : Object.is(value, -0);
 
+  const areOpenedFunctions = (left: JsValue, right: JsValue) =>
+    left instanceof JsObject &&
+    right instanceof JsObject &&
+    left.call !== undefined &&
+    right.call !== undefined &&
+    (left.opened !== undefined || right.opened !== undefined);
+
+  const isNullish = (value: JsValue) =>
+    value === undefined ||
+    value === null ||
+    (isOpaque(value) && (test(equals(value, undefined)) || test(equals(value, null))));
+
   const equals = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return left === right;
+    if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
+      throw new Pending();
+    }
+    if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
+      const names = [getLabel(left), getLabel(right)].sort();
+      return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
+    }
     if (getTypeName(left) !== getTypeName(right)) return false;
     if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
     if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
@@ -702,6 +1186,9 @@ export const createHeap = (
     ) {
       for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
       throw refuse("a comparison by identity of an object that the state holds");
+    }
+    if (left instanceof JsObject && right instanceof JsObject) {
+      return (left.origin ?? left) === (right.origin ?? right);
     }
     return left === right;
   };
@@ -748,6 +1235,7 @@ export const createHeap = (
 
   const setBinding = (binding: Binding, value: Stored) => {
     if (isOld(binding) && !bindings.has(binding)) bindings.set(binding, binding.value);
+    if (binding.isInitialized) recordBinding(binding);
     binding.value = value;
   };
 
@@ -789,11 +1277,39 @@ export const createHeap = (
     setProperty(object, name, property);
   };
 
+  const hooks: Hooks = { replaceCall: undefined, pending: undefined, runStateMethod: undefined };
+
   const heap = {
     node: start,
+    ...hooks,
+    isWritten: (object: JsObject) => listWritten(0).objects.has(object),
+    mark,
+    runAt,
+    getStateAt,
+    getDifference,
+    getLabel,
+    getCount: () => count,
+    getFreezeCount: () => freezeCount,
+    createOpaque,
+    requireDescribed,
+    isNullish,
+    getUnknown,
+    readElement,
+    pushElement,
+    popElement,
+    getBaseLength,
+    normalizeBase,
+    defineBase: (base: ArrayBase, equal: ArrayBase) => baseDefinitions.set(base.id, equal),
     createObject,
     createPrivateName: (text: string) => new PrivateName(count++, text),
     createUnknown: (type: SymbolicType) => createUnknown(unknownCount++, type),
+    readHost: (name: string, pinned: number | string): JsValue => {
+      if (boundary > 0 || addPinned === undefined) {
+        return createUnknown(unknownCount++, typeof pinned === "string" ? "string" : "number");
+      }
+      addPinned(name, pinned);
+      return pinned;
+    },
     requireKnown,
     resolve,
     toConcrete,
@@ -801,18 +1317,30 @@ export const createHeap = (
     createArray,
     createFunction,
     createError,
+    createHostError,
     requireKnownLock,
     createDescriptor,
     createId: () => count++,
-    createBinding: (name: string, kind: Binding["kind"]): Binding => ({
-      id: count++,
-      name,
-      value: undefined,
-      isInitialized: false,
-      kind,
-    }),
+    createBinding: (name: string, kind: Binding["kind"]): Binding => {
+      const binding: Binding = {
+        id: count++,
+        name,
+        value: undefined,
+        isInitialized: false,
+        kind,
+      };
+      if (boundary === 0) loaded.push(binding);
+      return binding;
+    },
+    loaded,
+    addStack,
+    isBuiltin: (object: JsObject) => object.id < builtinCount,
+    settleBuiltins: () => {
+      builtinCount = count;
+    },
     bindHost,
     getHosted,
+    matchHost,
     readPrivate,
     writePrivate,
     addPrivate,
@@ -820,6 +1348,7 @@ export const createHeap = (
     getPrototypeOf,
     refuse,
     touch,
+    setProperty,
     call,
     construct,
     readDescriptor,
@@ -838,6 +1367,7 @@ export const createHeap = (
     isLocked,
     isFrozen,
     freeze,
+    seal,
     isNegativeZero,
     equals,
     test,
@@ -860,13 +1390,12 @@ export const createHeap = (
       unknownCount = unknownBoundary;
       for (const [binding, value] of bindings) binding.value = value;
       for (const [object, state] of objects) {
-        object.prototype = state.prototype;
-        object.isExtensible = state.isExtensible;
-        object.properties = state.properties;
-        object.entries = state.entries;
-        object.time = state.time;
-        if (state.elements !== undefined) object.typed?.elements.set(state.elements);
+        writeState(object, state);
       }
+      epochs = [];
+      visits = [];
+      labels = new Map();
+      baseDefinitions = new Map();
       bindings = new Map();
       objects = new Map();
     },

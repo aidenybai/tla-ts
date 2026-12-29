@@ -21,7 +21,7 @@ import {
   TlaEvaluationError,
   TlaModuleError,
   TlaNullPointerError,
-  TlaOutOfMemoryError,
+  TlaArrayLimitError,
 } from "./errors";
 import type { Builtin } from "./evaluate";
 import type { EvaluateReplaced } from "./json";
@@ -428,7 +428,7 @@ const isPrefix = (left: Value, right: Value) => {
 const getSubsequences = (value: Value) => {
   const elements = getOnlySequence(value, "AllSubSeqs");
   const count = 2 ** elements.length;
-  if (count > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+  if (count > MAXIMUM_ARRAY_LENGTH) throw new TlaArrayLimitError(count, MAXIMUM_ARRAY_LENGTH);
   const subsequences: Value[] = [];
   for (let mask = 0; mask < count; mask++) {
     subsequences.push(

@@ -56,38 +56,32 @@ import { CHECK_STACK_MB, getHeapLimitMb, getWorkerThreads, type WorkerThreads } 
 
 const WINDOW_PER_WORKER = 16;
 
-const LOCAL_TIME = 0;
-const LOCAL_STATES = 1;
-const OVERHEAD_TIME = 2;
-const OVERHEAD_STATES = 3;
+const PAUSE_PER_LOSS = 16;
 
-export const createExpansionCosts = () => new Float64Array(4);
-
-export const addLocalCost = (costs: Float64Array, time: number) => {
-  costs[LOCAL_TIME] += time;
-  costs[LOCAL_STATES]++;
-};
-
-export const addOverheadCost = (costs: Float64Array, time: number) => {
-  costs[OVERHEAD_TIME] += time;
-  costs[OVERHEAD_STATES]++;
-};
-
-export const getClaimLimit = (
-  costs: Float64Array,
-  index: number,
-  window: number,
-  waiting: number,
-  workers: number,
-) => {
-  if (waiting < workers) return index;
-  const overhead = costs[OVERHEAD_TIME] / costs[OVERHEAD_STATES];
-  return overhead < costs[LOCAL_TIME] / costs[LOCAL_STATES] ? index + window : index + 2;
-};
-
-export const getThreadTime = () => {
-  const usage = process.threadCpuUsage();
-  return usage.user + usage.system;
+export const createHandoffPace = (window: number, leastWaiting: number) => {
+  let isAnswered = false;
+  let measuredStates = 0;
+  let waitingTime = 0;
+  let expansionTime = 0;
+  let pausedUntil = 0;
+  return {
+    isDue: (now: number, waitingStates: number) =>
+      waitingStates >= leastWaiting && now >= pausedUntil,
+    add: (now: number, waited: number, expanded: number | undefined) => {
+      if (!isAnswered) {
+        isAnswered = expanded !== undefined;
+        return;
+      }
+      measuredStates++;
+      waitingTime += waited;
+      expansionTime += expanded ?? 0;
+      if (measuredStates < window) return;
+      if (waitingTime > expansionTime) pausedUntil = now + PAUSE_PER_LOSS * waitingTime;
+      measuredStates = 0;
+      waitingTime = 0;
+      expansionTime = 0;
+    },
+  };
 };
 
 interface WorkerSettings extends Pick<
@@ -97,6 +91,7 @@ interface WorkerSettings extends Pick<
   | "isLazyValueExpanded"
   | "isViewPrinted"
   | "maxSetSize"
+  | "maxHeapObjects"
   | "isTool"
   | "traceSpec"
   | "isSanyReported"
@@ -179,7 +174,7 @@ export interface WorkerResult {
   kind: "expanded";
   index: number;
   epoch: number;
-  overhead: number;
+  expansionTime: number;
   successors: (EncodedStates | undefined)[] | undefined;
   hashes: Int32Array | undefined;
   fingerprints: Int32Array | undefined;
@@ -187,6 +182,7 @@ export interface WorkerResult {
   strings: string[];
   marks: number[];
   flags: number;
+  events: string[] | undefined;
 }
 
 interface WorkerWithheld {
@@ -253,6 +249,8 @@ export interface SuccessorLaunch {
     states: readonly Value[][],
     levels: readonly number[],
     first: number,
+    leastWaiting: number,
+    reportedEvents: ReadonlySet<string>,
   ) => SuccessorWorkers;
   stop: () => void;
 }
@@ -304,7 +302,7 @@ const launchSuccessorWorkers = (
     void supervisor.terminate();
   };
   return {
-    start: (startup, seeds, states, levels, first) => {
+    start: (startup, seeds, states, levels, first, leastWaiting, reportedEvents) => {
       const message: WorkerStartup = {
         ...startup,
         strings: getRankedStrings(),
@@ -321,6 +319,8 @@ const launchSuccessorWorkers = (
         states,
         levels,
         first,
+        leastWaiting,
+        reportedEvents,
       );
     },
     stop,
@@ -336,12 +336,14 @@ interface LaunchedWorkers {
   stop: () => void;
 }
 
-const startSuccessorWorkers = (
+export const startSuccessorWorkers = (
   launched: LaunchedWorkers,
   seeds: Seeds,
   states: readonly Value[][],
   levels: readonly number[],
   first: number,
+  leastWaiting: number,
+  reportedEvents: ReadonlySet<string>,
 ): SuccessorWorkers => {
   const control = launched.control;
   const window = launched.window;
@@ -357,9 +359,7 @@ const startSuccessorWorkers = (
   let rankedCount = getRankedCount();
   let flags = getValueFlags();
   let isStopped = false;
-  const costs = createExpansionCosts();
-  let takenAt = 0;
-  let isTakenLocally = false;
+  const pace = createHandoffPace(window, leastWaiting);
   const publish = (index: number, limit: number) => {
     const from = Math.max(published, index);
     const end = Math.min(states.length, limit);
@@ -412,7 +412,7 @@ const startSuccessorWorkers = (
     }
     return -1;
   };
-  const getResult = (index: number, isWaited: boolean): WorkerResult | undefined => {
+  const getResult = (index: number): WorkerResult | undefined => {
     for (;;) {
       const resultCount = Atomics.load(control, RESULTS);
       drain();
@@ -424,7 +424,6 @@ const startSuccessorWorkers = (
       if (Atomics.compareExchange(control, CLAIM, index, index + 1) === index) return undefined;
       const owner = findOwner(index);
       if (owner === -1) continue;
-      if (!isWaited) return undefined;
       if (Atomics.load(control, getStatusWord(owner)) === WORKER_GONE) {
         drain();
         const sent = results.get(index);
@@ -437,21 +436,18 @@ const startSuccessorWorkers = (
   return {
     take: (index, isSeen) => {
       if (isStopped) return undefined;
-      if (isTakenLocally) addLocalCost(costs, getThreadTime() - takenAt);
-      const limit = getClaimLimit(costs, index, window, states.length - index, count);
+      const startedAt = performance.now();
+      const limit = pace.isDue(startedAt, states.length - index) ? index + window : index;
       if (limit > index) {
         publish(index, limit);
         Atomics.store(control, LIMIT, limit);
         notify(control, SIGNAL);
       }
-      const result = getResult(index, limit === index || limit === index + window);
-      if (result?.successors !== undefined) addOverheadCost(costs, result.overhead);
-      takenAt = getThreadTime();
-      isTakenLocally = result === undefined;
-      for (const entry of results) {
-        if (entry[0] >= index) continue;
-        if (entry[1].successors !== undefined) addOverheadCost(costs, entry[1].overhead);
-        results.delete(entry[0]);
+      const isHandedOver = index < published;
+      const result = getResult(index);
+      if (isHandedOver) {
+        const now = performance.now();
+        pace.add(now, now - startedAt, result?.expansionTime);
       }
       const base =
         result?.epoch === table.epoch
@@ -459,7 +455,12 @@ const startSuccessorWorkers = (
           : result?.epoch === previousTable?.epoch
             ? previousTable
             : undefined;
-      if (result?.successors === undefined || result.flags !== getValueFlags() || !base) {
+      if (
+        result?.successors === undefined ||
+        result.flags !== getValueFlags() ||
+        !base ||
+        result.events?.some((event) => !reportedEvents.has(event)) === true
+      ) {
         return undefined;
       }
       const successors = result.successors;

@@ -96,7 +96,7 @@ const hasLivenessInExpression = (
   }
 };
 
-const specHasLiveness = (parsed: Module, specName: string | undefined): boolean => {
+export const specHasLiveness = (parsed: Module, specName: string | undefined): boolean => {
   if (specName === undefined) return false;
   const operators = new Map<string, Expression>();
   for (const def of parsed.definitions) {
@@ -133,7 +133,7 @@ const prepareTlaRefinement = (
   const source = system.readFile(targetPath);
   if (source === undefined) {
     throw new TlaTypeScriptError(
-      `@refines can't read ${refinement.target} (resolved to ${targetPath})`,
+      `TLA.refines can't read ${refinement.target} (resolved to ${targetPath})`,
     );
   }
   const parsed = parseModule(source);
@@ -141,7 +141,7 @@ const prepareTlaRefinement = (
   const variables = parsed.variables.map((variable) => variable.name);
   if (variables.length === 0) {
     throw new TlaTypeScriptError(
-      `@refines target ${refinement.target} declares no VARIABLES to map to`,
+      `TLA.refines target ${refinement.target} declares no VARIABLES to map to`,
     );
   }
   const directory = getParentDirectory(targetPath);
@@ -162,17 +162,19 @@ const prepareTlaRefinement = (
   );
   if (spec !== undefined) {
     if (!definedNames.has(spec)) {
-      throw new TlaTypeScriptError(`@refines target ${refinement.target} doesn't define ${spec}`);
+      throw new TlaTypeScriptError(
+        `TLA.refines target ${refinement.target} doesn't define ${spec}`,
+      );
     }
   } else {
     if (!definedNames.has(initName)) {
       throw new TlaTypeScriptError(
-        `@refines target ${refinement.target} doesn't define ${initName}`,
+        `TLA.refines target ${refinement.target} doesn't define ${initName}`,
       );
     }
     if (!definedNames.has(nextName)) {
       throw new TlaTypeScriptError(
-        `@refines target ${refinement.target} doesn't define ${nextName}`,
+        `TLA.refines target ${refinement.target} doesn't define ${nextName}`,
       );
     }
   }
@@ -249,17 +251,17 @@ const prepareTsRefinement = (
   refiningStack: ReadonlySet<string>,
 ): PreparedRefinement => {
   if (refiningStack.has(targetPath)) {
-    throw new TlaTypeScriptError(`@refines forms a cycle involving ${refinement.target}`);
+    throw new TlaTypeScriptError(`TLA.refines forms a cycle involving ${refinement.target}`);
   }
   if (refinement.spec !== undefined && refinement.spec !== "Spec") {
     throw new TlaTypeScriptError(
-      `@refines target ${refinement.target} is a TypeScript model; omit the spec name or use Spec`,
+      `TLA.refines target ${refinement.target} is a TypeScript model; omit the spec name or use Spec`,
     );
   }
   const source = system.readFile(targetPath);
   if (source === undefined) {
     throw new TlaTypeScriptError(
-      `@refines can't read ${refinement.target} (resolved to ${targetPath})`,
+      `TLA.refines can't read ${refinement.target} (resolved to ${targetPath})`,
     );
   }
   const nextStack = new Set(refiningStack);
@@ -268,7 +270,7 @@ const prepareTsRefinement = (
   let variables: string[] = compiled.hasView ? [] : [...compiled.variables];
   if (!compiled.hasView && variables.length === 0) {
     throw new TlaTypeScriptError(
-      `@refines target ${refinement.target} has no state variables or @view to map to`,
+      `TLA.refines target ${refinement.target} has no state variables or TLA.view to map to`,
     );
   }
 
@@ -285,20 +287,20 @@ const prepareTsRefinement = (
       const viewVal = state.getView?.();
       if (viewVal === undefined) {
         throw new TlaTypeScriptError(
-          `@refines target ${refinement.target} produced a state without a @view value`,
+          `TLA.refines target ${refinement.target} produced a state without a TLA.view value`,
         );
       }
       record = valueToRecordFields(viewVal);
       if (record === undefined) {
         throw new TlaTypeScriptError(
-          `@refines target ${refinement.target}'s @view must return an object to refine against`,
+          `TLA.refines target ${refinement.target}'s TLA.view must return an object to refine against`,
         );
       }
       if (variables.length === 0) {
         variables = Object.keys(record).sort();
         if (variables.length === 0) {
           throw new TlaTypeScriptError(
-            `@refines target ${refinement.target}'s @view returned an empty object with no fields to map to`,
+            `TLA.refines target ${refinement.target}'s TLA.view returned an empty object with no fields to map to`,
           );
         }
       }
@@ -306,7 +308,7 @@ const prepareTsRefinement = (
       record = state.getAlias();
       if (record === undefined) {
         throw new TlaTypeScriptError(
-          `@refines target ${refinement.target} produced a state without an alias record`,
+          `TLA.refines target ${refinement.target} produced a state without an alias record`,
         );
       }
     }
@@ -345,12 +347,12 @@ const prepareTsRefinement = (
 
   if (result.status !== "success") {
     throw new TlaTypeScriptError(
-      `@refines target ${refinement.target} failed model checking: ${result.failure?.message ?? result.status}`,
+      `TLA.refines target ${refinement.target} failed model checking: ${result.failure?.message ?? result.status}`,
     );
   }
   if (variables.length === 0) {
     throw new TlaTypeScriptError(
-      `@refines target ${refinement.target} has no reachable states to map to`,
+      `TLA.refines target ${refinement.target} has no reachable states to map to`,
     );
   }
 
@@ -427,6 +429,6 @@ export const prepareRefinements = (
       );
     }
     throw new TlaTypeScriptError(
-      `@refines target ${refinement.target} must be a .tla or TypeScript/JavaScript file`,
+      `TLA.refines target ${refinement.target} must be a .tla or TypeScript/JavaScript file`,
     );
   });

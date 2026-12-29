@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   mkdirSync,
@@ -47,7 +48,12 @@ const worker = new Worker(
     import(workerData.source + "/typescript/spec/prepare.ts"),
     import(workerData.source + "/js-tla-canonical.ts"),
     import(workerData.source + "/typescript/spec/linearize.ts"),
-  ]).then(([parallel, values, model, prepare, canonical, linearize]) => ({
+    import(workerData.source + "/contracts/desugar.ts"),
+    import(workerData.source + "/contracts/language-system.ts"),
+    import(workerData.source + "/typescript/system.ts"),
+  ]).then(([parallel, values, model, prepare, canonical, linearize, language, languageSystem, system]) => ({
+    desugar: language.desugar,
+    getSystem: () => languageSystem.createLanguageSystem(system.getHostSystem(), "check"),
     check: parallel.check,
     createCallGraph: linearize.createCallGraph,
     canonicalCounts: canonical.canonicalCounts,
@@ -60,7 +66,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
+      const model = loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { system: loaded.getSystem(), isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
       // spec.mutation replaces text in ESCanonicalPlain where the model compares canonical forms,
       // and in the model's code otherwise.
       const isCompared = spec.mode === "compared";
@@ -69,6 +75,9 @@ const worker = new Worker(
       loaded.canonicalCounts.isDifferential = isCompared;
       const isOperators = spec.mode === "operators";
       let didMutate = spec.mutation === undefined;
+      let modelCode;
+      // A model that loads a library compiles again as it runs, which changes the spec again.
+      const getChanged = (compiled) => {
       const mutate = (text, isMutated) => {
         if (!isMutated || !text.includes(spec.mutation?.[0] ?? "")) return text;
         didMutate = true;
@@ -83,6 +92,7 @@ const worker = new Worker(
       );
       const native = compiled.loadModule("ESNative") ?? "";
       const nativeTla = mutate(native.replace("MODULE ESNative", "MODULE " + nativeName), !isCompared && !isOperators);
+      modelCode ??= code;
       // The operators mode compares ESNative's operators with their TLA+, as the module
       // ESNativePlain whose definitions take other names, on every argument of a pool.
       const nativeNames = [...native.matchAll(/^([A-Z]\\w*)(?:\\(.*\\))? ==/gm)].map((match) => match[1]);
@@ -104,14 +114,13 @@ const worker = new Worker(
           .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1"),
         isCompared,
       );
-      if (!didMutate) throw new Error("the model has no " + spec.mutation[0]);
-      const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
+      const stepEnd = /^StepEnd\\(s\\) == (OrderEnd\\(s, )?ClockStepEnd\\(CanonicalState\\((.*?)\\)\\)(\\)?)$/m;
       if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
-      const changed = code.replace(stepEnd, (line, state) =>
+      const changed = code.replace(stepEnd, (line, start = "", state, end) =>
         spec.mode === "raw"
-          ? "StepEnd(s) == ClockStepEnd(" + state + ")"
+          ? "StepEnd(s) == " + start + "ClockStepEnd(" + state + ")" + end
           : spec.mode === "compared"
-            ? "StepEnd(s) == LET c == (LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")) native == ClockStepEnd(c) IN IF native = PlainClockStepEnd(c) THEN native ELSE Assert(FALSE, \\"the native clock scan differs\\")"
+            ? "StepEnd(s) == " + start + "LET c == (LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")) native == ClockStepEnd(c) IN IF native = PlainClockStepEnd(c) THEN native ELSE Assert(FALSE, \\"the native clock scan differs\\")" + end
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
@@ -152,13 +161,8 @@ const worker = new Worker(
           (!isChanged || prepared.name !== "ProgramCode") &&
           (spec.mode !== "unprepared" || (prepared.name !== "ESCanonical" && prepared.name !== "ESNative")),
       );
-      loaded.canonicalCounts.reused = 0;
-      loaded.canonicalCounts.full = 0;
-      loaded.canonicalCounts.fallbacks.clear();
-      const callGraph = compiled.serviceVariables && loaded.createCallGraph(compiled.serviceVariables);
-      const checked = await loaded.check({
+      return {
         ...compiled,
-        stateGraph: callGraph?.stateGraph,
         // ESCanonicalPlain reads the program's types of its suspended calls' captures as ESCanonical does.
         config: isCompared
           ? compiled.config.replace("CONSTANT CodeArgs <- ProgramCodeArgs", "$&\\nCONSTANT PlainCodeArgs <- ProgramCodeArgs")
@@ -174,9 +178,20 @@ const worker = new Worker(
                 : name === "ESNativePlain"
                   ? nativePlain
                   : compiled.loadModule(name),
+        learnKeys: (keys) => getChanged(compiled.learnKeys(keys)),
+      };
+      };
+      loaded.canonicalCounts.reused = 0;
+      loaded.canonicalCounts.full = 0;
+      loaded.canonicalCounts.fallbacks.clear();
+      const callGraph = model.serviceVariables && loaded.createCallGraph(model.serviceVariables);
+      const checked = await loaded.check({
+        ...getChanged(model),
+        stateGraph: callGraph?.stateGraph,
         workers: 1,
         onPrint: () => {},
       });
+      if (!didMutate) throw new Error("the model has no " + spec.mutation[0]);
       const result = callGraph ? callGraph.getResult(checked) : checked;
       parentPort.postMessage({
         id: spec.id,
@@ -190,7 +205,7 @@ const worker = new Worker(
         trace: (result.violation ?? result.failure)?.trace.map((step) =>
           Object.fromEntries(Object.entries(step.state).map((entry) => [entry[0], loaded.formatValue(entry[1])])),
         ),
-        code,
+        code: modelCode,
       });
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message });
@@ -425,10 +440,13 @@ export const isRight = () => sold + stock === 2;
     const NODE = 'import { setTimeout as sleep } from "node:timers/promises";';
     const PROMISIFIED =
       'import { promisify } from "node:util";\nconst sleep = promisify(setTimeout);';
+    const CUSTOM =
+      'const sleep = Reflect.get(setTimeout, Symbol.for("nodejs.util.promisify.custom"));';
 
     it.each([
       ["timers/promises", NODE],
       ["util.promisify", PROMISIFIED],
+      ["util.promisify.custom", CUSTOM],
     ])("with %s", async (_title, sleep) => {
       const own = getCounts(await checkModel(getSource(OWN, "stock - 1")));
       expect(own[0]).toBe("success");
@@ -1032,6 +1050,77 @@ export const isRight = () => sold + stock === 2;
       const result = await checkModel(bindingSource, "spec.ts", "compared", [
         `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty, !.c.value = PlainRenameReference(@, number, r)]`,
         `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty]`,
+      ]);
+      expect(result.message).toContain("the native canonical form differs");
+    });
+
+    const getKeySource = (assign: string) => `
+      const box: any = {
+        async wait() {
+          ${assign.replace("KEY", 'makeKey("a") as unknown as string').replace("LATE", 'await new Promise<string>((resolve) => { release = () => resolve("kept"); })')};
+        },
+      };
+      let release: (() => void) | undefined;
+      const makeKey = (name: string) => ({ toString: () => name });
+      const isWritten = () => Reflect.ownKeys(box).length > 1;
+      export const startFirst = () => {
+        if (release !== undefined || isWritten()) return;
+        makeKey("unused");
+        void box.wait();
+      };
+      export const startLast = () => {
+        if (release !== undefined || isWritten()) return;
+        void box.wait();
+        makeKey("unused");
+      };
+      export const finish = () => {
+        makeKey("other");
+        release?.();
+        release = undefined;
+      };
+      export const isKeyKept = () =>
+        Reflect.ownKeys(box).every((key) =>
+          typeof key === "symbol" ? key.description === "a" : key === "a" || key === "wait");
+    `;
+
+    it.each([
+      "this[KEY] = LATE",
+      "this[KEY] += LATE",
+      "this[KEY] ??= LATE",
+      "super[KEY] = LATE",
+      'this[Symbol("a")] = LATE',
+    ])("keeps the key of a call that waits in %s", async (assign) => {
+      const source = getKeySource(assign);
+      const path = join(directory, "key.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["startFirst", "finish", "startLast"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isKeyKept: true })),
+      );
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 3, 6]);
+    });
+
+    it("finds that a call writes the name of an object key after it waits", async () => {
+      const source = getKeySource("this[KEY] = LATE").replace(
+        /export const isKeyKept[^]*/,
+        'export const isUnwritten = () => !("a" in box);',
+      );
+      expect((await checkModel(source, "spec.ts", "compared")).status).toBe("invariant-violation");
+    });
+
+    it("fails where the walk skips the object key of a waiting assignment", async () => {
+      const source = getKeySource("this[KEY] = LATE");
+      const result = await checkModel(source, "spec.ts", "compared", [
+        String.raw`\o PlainMaybeRef(ref.name, r)`,
+        "",
+      ]);
+      expect(result.message).toContain("which is not in the domain of the function");
+    });
+
+    it("fails where the rename skips the object key of a waiting assignment", async () => {
+      const source = getKeySource("this[KEY] = LATE");
+      const result = await checkModel(source, "spec.ts", "compared", [
+        "!.name = PlainRenameMaybe(@, number, r), ",
+        "",
       ]);
       expect(result.message).toContain("the native canonical form differs");
     });
@@ -2015,7 +2104,12 @@ console.log(JSON.stringify([value, seen]));`),
     );
 
     it.each([
-      ["index", getArm("index", "[a EXCEPT !.s = Empty]"), getArm("index", "a"), statements.spread],
+      [
+        "index",
+        getArm("index", "[a EXCEPT !.s = Empty]"),
+        getArm("index", "a"),
+        "{ const [next = [...seen, yield seen.length]] = []; seen = next; }",
+      ],
       [
         "list",
         "!.c.value = PlainRenameValues(@, number, r)]",
@@ -2043,11 +2137,11 @@ console.log(JSON.stringify([value, seen]));`),
   describe("keeps a generator paused in a loop after a declaration", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-loop-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const source = `
+    const getSource = (pause: string) => `
       function* count() {
         let n = 0;
         while (true) {
-          yield n;
+          ${pause}
           n += 1;
         }
       }
@@ -2070,6 +2164,7 @@ console.log(JSON.stringify([value, seen]));`),
     `;
 
     it("agrees with Node", async () => {
+      const source = getSource("yield n;");
       const path = join(directory, "count.ts");
       writeFileSync(path, source);
       expect(runStepsInNode(path, ["start", "bump", "next", "next"])).toEqual(
@@ -2079,6 +2174,7 @@ console.log(JSON.stringify([value, seen]));`),
     });
 
     it("merges the states that differ only in the state a paused statement list left behind", async () => {
+      const source = getSource("const [_sent = yield n] = [];");
       expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
     });
@@ -2619,13 +2715,13 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(result.trace).toEqual([
         { last: "0", seen: "<<>>", calls: "0" },
         {
-          last: '"a time from Date.now() of 101 or more"',
-          seen: "\"{ at: a time from Date.now() of 101 or more, name: 'run' }\"",
+          last: '"Date.now() read 1, 101 or more"',
+          seen: "\"{ at: Date.now() read 1, 101 or more, name: 'run' }\"",
           calls: "1",
         },
         {
-          last: '"a time from Date.now() of 202 or more"',
-          seen: "\"{ at: a time from Date.now() of 202 or more, name: 'run' }\"",
+          last: '"Date.now() read 1, 202 or more"',
+          seen: "\"{ at: Date.now() read 1, 202 or more, name: 'run' }\"",
           calls: "2",
         },
       ]);
@@ -2664,12 +2760,113 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(result.trace?.at(-1)).toEqual(shown);
     });
 
+    it.each([
+      [
+        "a later read that gave less",
+        "let created = 0;\nlet updated = 0;\nlet isBad = false;\nexport const run = () => {\n  created = Date.now();\n  updated = Date.now();\n  isBad = updated < created;\n};\nexport const isGood = () => !isBad;\n",
+        {
+          created: '"Date.now() read 1"',
+          updated: '"Date.now() read 2, below Date.now() read 1"',
+          isBad: "TRUE",
+        },
+      ],
+      [
+        "a read more than 100 ms after another",
+        "let last = 0;\nlet next = 0;\nlet isLate = false;\nexport const run = () => {\n  last = Date.now();\n  next = Date.now();\n  isLate = next - last > 100;\n};\nexport const isSoon = () => !isLate;\n",
+        {
+          last: '"Date.now() read 1"',
+          next: '"Date.now() read 2, Date.now() read 1 + 101 or more"',
+          isLate: "TRUE",
+        },
+      ],
+      [
+        "two reads that gave the same time",
+        "let first = 0;\nlet second = 0;\nlet isSame = false;\nexport const run = () => {\n  first = Date.now();\n  second = Date.now();\n  isSame = first === second;\n};\nexport const isMoved = () => !isSame;\n",
+        {
+          first: '"Date.now() read 1"',
+          second: '"Date.now() read 2, equal to Date.now() read 1"',
+          isSame: "TRUE",
+        },
+      ],
+      [
+        "three rising reads, each beside the one before it",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isRising = false;\nexport const run = () => {\n  first = Date.now();\n  second = Date.now();\n  third = Date.now();\n  isRising = first < second && second < third;\n};\nexport const isFlat = () => !isRising;\n",
+        {
+          first: '"Date.now() read 1"',
+          second: '"Date.now() read 2, above Date.now() read 1"',
+          third: '"Date.now() read 3, above Date.now() read 2"',
+          isRising: "TRUE",
+        },
+      ],
+      [
+        "reads of performance.now(), which never go back",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isRising = false;\nexport const run = () => {\n  first = performance.now();\n  second = performance.now();\n  third = performance.now();\n  isRising = second < third;\n};\nexport const isFlat = () => !isRising;\n",
+        {
+          first: '"performance.now() read 1"',
+          second: '"performance.now() read 2"',
+          third: '"performance.now() read 3, above performance.now() read 2"',
+          isRising: "TRUE",
+        },
+      ],
+      [
+        "a read of performance.now() more than 5 ms after another",
+        "let start = 0;\nlet end = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  end = performance.now();\n  isSlow = end - start > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+        {
+          start: '"performance.now() read 1"',
+          end: '"performance.now() read 2, above performance.now() read 1 + 5"',
+          isSlow: "TRUE",
+        },
+      ],
+      [
+        "reads of performance.now() after a limit of its own",
+        "let start = 0;\nlet end = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  end = performance.now();\n  isSlow = start > 100 && end > start;\n};\nexport const isQuick = () => !isSlow;\n",
+        {
+          start: '"performance.now() read 1, above 100"',
+          end: '"performance.now() read 2, above 100, above performance.now() read 1"',
+          isSlow: "TRUE",
+        },
+      ],
+      [
+        "three rising reads of performance.now()",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isDone = false;\nexport const run = () => {\n  first = performance.now();\n  second = performance.now();\n  third = performance.now();\n  isDone = second > first && third - second > 5;\n};\nexport const isOpen = () => !isDone;\n",
+        {
+          first: '"performance.now() read 1"',
+          second: '"performance.now() read 2, above performance.now() read 1"',
+          third: '"performance.now() read 3, above performance.now() read 2 + 5"',
+          isDone: "TRUE",
+        },
+      ],
+      [
+        "a read of performance.now() that only follows the read before it",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isDone = false;\nexport const run = () => {\n  first = performance.now();\n  second = performance.now();\n  third = performance.now();\n  isDone = second - first > 5;\n};\nexport const isOpen = () => !isDone;\n",
+        {
+          first: '"performance.now() read 1"',
+          second: '"performance.now() read 2, above performance.now() read 1 + 5"',
+          third: '"performance.now() read 3, above 5"',
+          isDone: "TRUE",
+        },
+      ],
+      [
+        "one read by one name, alone and in a sum",
+        "let entry = {};\nlet deadline = 0;\nlet isSet = false;\nexport const run = () => {\n  const now = Date.now();\n  if (now > 1000) {\n    entry = { at: now, until: now + 5000 };\n    deadline = now + 5000;\n    isSet = true;\n  }\n};\nexport const isUnset = () => !isSet;\n",
+        {
+          entry:
+            '"{ at: Date.now() read 1, 1001 or more, until: Date.now() read 1 + 5000, 6001 or more }"',
+          deadline: '"Date.now() read 1 + 5000, 6001 or more"',
+          isSet: "TRUE",
+        },
+      ],
+    ])("shows how the times it holds compare: %s", async (_title, source, shown) => {
+      const result = await checkModel(source);
+      expect(result.trace?.at(-1)).toEqual(shown);
+    });
+
     it("shows both limits of a time from the host's clock", async () => {
       const result = await checkModel(
         "let last = 0;\nlet isInside = false;\nexport const run = () => {\n  last = Date.now();\n  isInside = last > 100 && last < 200;\n};\nexport const isOutside = () => !isInside;\n",
       );
       expect(result.trace?.at(-1)).toEqual({
-        last: '"a time from Date.now() of 101 or more and 199 or less"',
+        last: '"Date.now() read 1, 101 or more and 199 or less"',
         isInside: "TRUE",
       });
     });
@@ -3831,6 +4028,30 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
     });
 
+    it.each([
+      ["a promise job", "Promise.resolve().then(() => { balance -= amount; });"],
+      ["a timer", "setTimeout(() => { balance -= amount; }, 0);"],
+    ])("runs %s that the action queued before it threw, as Node does", async (name, queued) => {
+      const source = getSource(
+        `${queued}\n        if (balance < amount) throw new Error("insufficient funds");`,
+      );
+      const path = join(directory, `${name.replaceAll(" ", "-")}.ts`);
+      writeFileSync(path, source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(pathToFileURL(path).href)});\ntry { m.withdraw(3); } catch {}\nawait new Promise((resolve) => setTimeout(resolve, 5));\nconsole.log(m.nonNegative());`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout).toBe("false\n");
+      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, false);
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
+    });
+
     it("makes no step where the action throws before it writes", async () => {
       const result = await checkModel(
         getSource(
@@ -4309,6 +4530,165 @@ export const isWhole = () => !isDone || gunzipSync(Buffer.concat(chunks)).toStri
     });
   });
 
+  describe("takes each order of zlib's work and the other tasks of a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-order-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (
+      queue: string,
+      length: number,
+      claim: string,
+      mutation?: [string, string],
+      mode?: "compared",
+    ) => {
+      const source = `import { gzip } from "node:zlib";
+let order = "";
+export const start = () => {
+  if (order !== "") return;
+  let seen = "";
+  const add = (letter: string) => {
+    seen += letter;
+    if (seen.length === ${length}) order = seen;
+  };
+  ${queue}
+};
+export const isRight = () => order === "" || (${claim});
+`;
+      const path = join(directory, `${createHash("sha1").update(source).digest("hex")}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode, mutation);
+    };
+    const MIXED = `setImmediate(add, "i");
+  gzip("a", () => add("w"));
+  setTimeout(add, 10, "t");
+  setImmediate(add, "j");`;
+    const isMixedOrder = `["wijt", "twij", "tijw", "ijtw", "ijwt"].includes(order)`;
+
+    it("finds the five orders of Node, whose event loop runs immediates between work and a timer", async () => {
+      expectCounts(await innerCheck(MIXED, 4, isMixedOrder)).toEqual(["deadlock", 6, 6]);
+    });
+
+    it("rejects a loop that takes every permutation", async () => {
+      const result = await innerCheck(MIXED, 4, isMixedOrder, [
+        `hasWork == \\E i \\in DOMAIN ready : ready[i].kind = "work"\n      lap == IF OrderTasks(s, {"immediate"}) = <<>> THEN OrderLap(s) ELSE last`,
+        "hasWork == TRUE\n      lap == OrderLap(s)",
+      ]);
+      const last = result.trace?.at(-1);
+      expect([result.status, last?.order, last?.["task order"]]).toEqual([
+        "invariant-violation",
+        '"wtij"',
+        '"gzip call 1 finishes, then the timer fires, then the 2 immediates run"',
+      ]);
+    });
+
+    it("ends each poll phase before the work that it starts", async () => {
+      const queue = `gzip("a", () => {
+    add("a");
+    process.nextTick(add, "n");
+    Promise.resolve("p").then(add);
+    gzip("b", () => add("b"));
+    setImmediate(add, "i");
+  });
+  gzip("c", () => add("c"));`;
+      expectCounts(
+        await innerCheck(queue, 6, `["canpib", "anpcib", "anpicb", "anpibc"].includes(order)`),
+      ).toEqual(["deadlock", 5, 5]);
+    });
+
+    it("combines each order with each way a comparison of times goes", async () => {
+      const queue = `const start = Date.now();
+  add(Date.now() - start > 5 ? "late" : "soon");
+  gzip("a", () => add("w"));
+  setImmediate(add, "i");`;
+      expectCounts(
+        await innerCheck(queue, 6, `["latewi", "lateiw", "soonwi", "sooniw"].includes(order)`),
+      ).toEqual(["deadlock", 5, 5]);
+    });
+
+    it("merges the orders that end alike", async () => {
+      const queue = `gzip("a", () => add("w"));\n  setImmediate(add, "w");`;
+      expectCounts(await innerCheck(queue, 2, `order === "ww"`, undefined, "compared")).toEqual([
+        "deadlock",
+        2,
+        3,
+      ]);
+    });
+
+    it("names the order in which a callback throws", async () => {
+      const queue = `gzip("a", () => {
+    if (seen === "i") throw new Error("the immediate ran first");
+    add("w");
+  });
+  setImmediate(add, "i");`;
+      expect((await innerCheck(queue, 2, "true")).message).toContain("the immediate ran first");
+    });
+
+    it("rejects a loop that takes only the first order", async () => {
+      expectCounts(
+        await innerCheck(MIXED, 4, isMixedOrder, [
+          "choices == OrderChoices(s, lap)",
+          "choices == SubSeq(OrderChoices(s, lap), 1, 1)",
+        ]),
+      ).not.toEqual(["deadlock", 6, 6]);
+    });
+  });
+
+  it("decompresses Brotli in an invariant, which leaves the state as it was", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-brotli-invariant-"));
+    const source = `import { brotliDecompressSync } from "node:zlib";
+let count = 0;
+export const add = () => {
+  if (count < 2) count += 1;
+};
+export const isHello = () =>
+  brotliDecompressSync(Buffer.from("iwWAaGVsbG8sIHdvcmxkAw==", "base64")).toString() ===
+  "hello, world";
+`;
+    const path = join(directory, "spec.ts");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path);
+    rmSync(directory, { recursive: true, force: true });
+    expectCounts(result).toEqual(["deadlock", 3, 3]);
+  });
+
+  describe("keeps the newest page in a cache of Brotli bytes", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-brotli-cache-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const checkCache = (guard: string) => {
+      const source = `import { brotliCompress, constants } from "node:zlib";
+const params = { [constants.BROTLI_PARAM_QUALITY]: 4 };
+let version = 0;
+let cached = "";
+const publish = (page: string) => {
+  const mine = ++version;
+  brotliCompress(page, { params }, (_error, packed) => {
+    ${guard}cached = packed.toString("base64");
+  });
+};
+export const edit = () => {
+  if (version > 0) return;
+  publish("draft");
+  publish("final");
+};
+export const isNewest = () => version === 0 || cached === "CwKAZmluYWwD";
+`;
+      const path = join(directory, `${createHash("sha1").update(source).digest("hex")}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path);
+    };
+
+    it("in either order of the two calls", async () => {
+      expectCounts(await checkCache("if (mine === version) ")).toEqual(["deadlock", 2, 3]);
+    });
+
+    it("and finds the order that keeps an old page", async () => {
+      const result = await checkCache("");
+      expect([result.status, result.trace?.at(-1)?.["task order"]]).toEqual([
+        "invariant-violation",
+        '"brotliCompress call 2 finishes, then brotliCompress call 1 finishes"',
+      ]);
+    });
+  });
+
   it("describes a reference the canonical walk dropped", async () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-dropped-"));
     const source = `let count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nexports.tick = tick;\n`;
@@ -4389,13 +4769,13 @@ export const isWhole = () => !isDone || gunzipSync(Buffer.concat(chunks)).toStri
       ).toEqual(["invariant-violation", 1, 1]);
     });
 
-    it("stops where a step reads the TextDecoder that it makes", async () => {
+    it("stops where a step reads the AbortController that it makes", async () => {
       const result = await checkModel(
-        getSource('new TextDecoder().encoding !== "wrong"'),
+        getSource('new AbortController().reason !== "wrong"'),
         "spec.mjs",
       );
       expect(result.status).not.toBe("invariant-violation");
-      expect(result.message).toContain("tla-ts can't run the host's TextDecoder");
+      expect(result.message).toContain("tla-ts can't run the host's AbortController");
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
@@ -4554,12 +4934,12 @@ export const isWhole = () => !isDone || gunzipSync(Buffer.concat(chunks)).toStri
   describe("reads the tags of a function that a module re-exports from another .ts file", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-imported-tags-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const counter = `let count = 0;
+    const counter = `import { TLA } from "tla";
+let count = 0;
 export const increment = () => {
   count += 1;
 };
-/** @constraint */
-export const small = () => count < 3;
+export const small = TLA.constraint(() => count < 3);
 `;
     writeFileSync(join(directory, "c.ts"), counter);
 
@@ -4567,7 +4947,7 @@ export const small = () => count < 3;
       ["star.ts", 'export * as m from "./c.ts";\n'],
       ["named.ts", 'export { increment, small } from "./c.ts";\n'],
     ])(
-      "takes %s's re-exported @constraint as a constraint, as the file itself does",
+      "takes %s's re-exported TLA.constraint as a constraint, as the file itself does",
       async (file, source) => {
         const direct = await checkModel(counter, join(directory, "c.ts"));
         expect(getCounts(direct)).toEqual(["success", 3, 4]);
@@ -4902,11 +5282,10 @@ export const small = () => count < 2;
     const source = `
       export class Counter {
         readonly count: 0 | 1;
+        readonly next: number;
         constructor(count: 0 | 1) {
           this.count = count;
-        }
-        get next() {
-          return this.count + 1;
+          this.next = count + 1;
         }
       }
       export const read = (counter: Counter) => counter.count;
@@ -4925,6 +5304,22 @@ export const small = () => count < 2;
       expect(new Set(domains).size).toBe(1);
       expect(code).toMatch(new RegExp(`^${domains[0]} == \\{constructed `, "m"));
       expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+    });
+
+    it("builds the counters once where tla-ts checks their class too", async () => {
+      const result = await checkModel(
+        source.replace("readonly next", "get twice() { return this.count * 2; } readonly next"),
+      );
+      expect(result.status).toBe("success");
+      const code = result.code ?? "";
+      const domains = [...code.matchAll(/^Calls\d+ == .* : (Constructs\d+)\(constructed\)/gm)].map(
+        (match) => match[1],
+      );
+      expect(domains).toHaveLength(2);
+      expect(new Set(domains).size).toBe(1);
+      expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+      expect(code.match(/^Construct\d+\(s, x\) ==/gm)).toHaveLength(1);
+      expect(code.match(/^Built\d+ == /gm)).toHaveLength(1);
     });
   });
 
@@ -5080,16 +5475,20 @@ export const small = () => count < 2;
     });
   });
 
-  it("asks to remove @always from a function without parameters, which an invariant checks", async () => {
-    const result = await checkModel(`
+  it("checks TLA.always of a function without parameters as an invariant", async () => {
+    const getSource = (most: number) => `
+      import { TLA } from "tla";
       let count = 0;
       export const step = () => {
         count = 1 - count;
       };
-      /** @always */
-      export const isBit = () => count <= 1;
-    `);
-    expect(result.message).toContain("Remove @always");
+      export const isAtMost = TLA.always(() => count <= ${most});
+    `;
+    expectCounts(await checkModel(getSource(1))).toEqual(["success", 2, 3]);
+    expect(await checkModel(getSource(0))).toMatchObject({
+      status: "invariant-violation",
+      name: "isAtMost",
+    });
   });
 
   describe("checks the initial state with a throw at the top of the module", () => {
@@ -5241,6 +5640,31 @@ export const small = () => count < 2;
       expect(result.message).toContain(
         "tla-ts can't read the stack of an error that a model's earlier step made",
       );
+    });
+
+    it("merges an error that the console showed with one that it didn't", async () => {
+      const getLoggingSource = (logged: string) => `
+        Error.stackTraceLimit = 1;
+        let kept: Error | undefined;
+        let isRead = false;
+        export const keep = (isLogged: boolean) => {
+          if (kept !== undefined) return;
+          const error = new Error("x");
+          if (isLogged) console.log(${logged});
+          kept = error;
+        };
+        export const log = () => {
+          if (kept !== undefined) console.log({ kept });
+        };
+        export const read = () => {
+          const text = new Error("read").stack;
+          if (kept !== undefined) isRead = typeof text === "string";
+        };
+        export const isKept = () => !isRead || kept !== undefined;
+      `;
+      for (const logged of ['"no error"', "error", "{ error }"]) {
+        expectCounts(await checkModel(getLoggingSource(logged))).toEqual(["success", 3, 5]);
+      }
     });
   });
 
@@ -6026,7 +6450,7 @@ export const small = () => count < 2;
     it("stops where with throws past the end, as Node throws", async () => {
       expect((await exploreInNode(outside, "spec.ts")).status).toBe("error");
       expect((await checkModel(outside, "spec.ts")).message).toContain(
-        "tla-ts can't read the message that Node writes for an error it throws",
+        "RangeError, with the message that Node writes",
       );
     });
 
@@ -9815,11 +10239,11 @@ export const small = () => count < 2;
     });
 
     it("reports an unmet liveness property beside a function that only reads", async () => {
-      const result = await checkModel(`${reading}
+      const result = await checkModel(`import { TLA } from "tla";
+${reading}
         let ticks = 0;
         export const tick = () => { ticks = 1 - ticks; };
-        /** @eventually */
-        export const isDone = () => count === 2;
+        export const isDone = TLA.eventually(() => count === 2);
       `);
       expectCounts(result).toEqual(["liveness-violation", 6, 11]);
     });
@@ -10314,20 +10738,20 @@ export const isOpen = () => !isDone;
   });
 
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
-    const fairness = (tag: string) => `
+    const fairness = (operator: "fair" | "strongFair") => `
+      import { TLA } from "tla";
       export const stop = () => process.exit();
       let x: 0 | 1 = 0;
       let y: 0 | 1 = 0;
-      ${tag}
       export const work = () => {
         if (x === 1) y = 1;
       };
-      /** @fair */
+      TLA.${operator}(work);
       export const spin = () => {
         x = x === 0 ? 1 : 0;
       };
-      /** @eventually */
-      export const isWorked = () => y === 1;
+      TLA.fair(spin);
+      export const isWorked = TLA.eventually(() => y === 1);
     `;
 
     it("deadlocks where the only call writes nothing, and steps where it writes what it holds", async () => {
@@ -10347,12 +10771,8 @@ export const isOpen = () => !isDone;
     });
 
     it("needs strong fairness for a call that writes in every other state", async () => {
-      expectCounts(await checkModel(fairness("/** @fair */"))).toEqual([
-        "liveness-violation",
-        4,
-        7,
-      ]);
-      expectCounts(await checkModel(fairness("/** @strongFair */"))).toEqual(["success", 4, 7]);
+      expectCounts(await checkModel(fairness("fair"))).toEqual(["liveness-violation", 4, 7]);
+      expectCounts(await checkModel(fairness("strongFair"))).toEqual(["success", 4, 7]);
     });
 
     it("tells a step that a call writing nothing takes", async () => {
@@ -10841,16 +11261,16 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
 
     it("checks every state of a model with a temporal property, which TLC can't reduce", async () => {
       const source = `
+        import { TLA } from "tla";
         type Name = "a" | "b";
         export const stop = () => process.exit();
         let first: Name | undefined = undefined;
-        /** @fair */
         export const pick = (name: Name) => {
           if (first !== undefined) return;
           first = name;
         };
-        /** @eventually */
-        export const isPicked = () => first !== undefined;
+        TLA.fair(pick);
+        export const isPicked = TLA.eventually(() => first !== undefined);
       `;
       const result = await checkModel(source);
       expect([result.status, result.distinct]).toEqual(["success", 3]);

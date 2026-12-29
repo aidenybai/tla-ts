@@ -4,6 +4,7 @@ import {
   getOrderedKeys,
   isPrimitive,
   JsObject,
+  listParts,
   PrivateName,
   type Binding,
   type Closure,
@@ -17,6 +18,8 @@ import {
 const MOST_NESTED = 100;
 
 type Copies = Map<JsObject | Binding, { index: number; copy: JsObject | Binding }>;
+
+export type Snapshots = ReturnType<typeof createSnapshots>;
 
 /** Copies values of the state whole, each with a text that no other value has. */
 export const createSnapshots = (heap: Heap) => {
@@ -201,28 +204,21 @@ export const createSnapshots = (heap: Heap) => {
     return { text: copyContents(value, target, depth, copies), value: target };
   };
 
-  const listObjects = (stored: Stored, found: (JsObject | Binding)[]) => {
+  const createLister = () => {
     const reached = new Set<JsObject | Binding>();
+    const named = new Set<JsObject>();
     const visit = (value: Stored) => {
       const resolved = heap.resolve(value);
-      if (!(resolved instanceof JsObject) || isNamed(resolved) || reached.has(resolved)) return;
+      if (!(resolved instanceof JsObject) || reached.has(resolved)) return;
+      if (isNamed(resolved)) {
+        named.add(resolved);
+        return;
+      }
       reached.add(resolved);
       visitContents(resolved);
     };
     const visitContents = (object: JsObject) => {
-      for (const property of object.properties.values()) {
-        if (property.kind === "data") {
-          visit(property.value);
-        } else {
-          visit(property.get);
-          visit(property.set);
-        }
-      }
-      for (const [key, entry] of object.entries ?? []) {
-        visit(key);
-        visit(entry);
-      }
-      if (object.prototype !== null) visit(object.prototype);
+      for (const part of listParts(object)) visit(part);
       if (isNamed(object) || object.getClosure === undefined) return;
       const closure = object.getClosure();
       visit(closure.receiver);
@@ -232,15 +228,28 @@ export const createSnapshots = (heap: Heap) => {
         visit(binding.value);
       }
     };
-    if (stored instanceof JsObject && isNamed(stored)) visitContents(stored);
-    else visit(stored);
-    found.push(...reached);
+    return { reached, named, visit, visitContents };
+  };
+
+  const list = (stored: Stored) => {
+    const lister = createLister();
+    lister.visit(stored);
+    return lister;
+  };
+
+  const listWithin = (object: JsObject) => {
+    const lister = createLister();
+    lister.visitContents(object);
+    return lister;
   };
 
   return {
     copyValue: (stored: Stored) => copy(stored, 0, new Map()),
     copyContents: (object: JsObject, target: JsObject) =>
       copyContents(object, target, 0, new Map()),
-    listObjects,
+    listObjects: (stored: Stored) => list(stored).reached,
+    listContents: (object: JsObject) => listWithin(object).reached,
+    listNamed: (stored: Stored) => list(stored).named,
+    listNamedContents: (object: JsObject) => listWithin(object).named,
   };
 };

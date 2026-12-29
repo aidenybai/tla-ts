@@ -8,7 +8,7 @@ import { parseCommonJs } from "../spec/cjs-lexer";
 import { createModuleResolver, getModuleFormat } from "../spec/resolve";
 import type { ProgramSystem } from "../system";
 import type { Realm } from "./builtins";
-import type { Heap } from "./heap";
+import { listNothing, type Heap } from "./heap";
 import type { createInterpreter, Scope } from "./interpreter";
 import { createDataProperty, JsObject, type Binding, type JsValue } from "./values";
 
@@ -84,6 +84,7 @@ const createRequireLiteral = (path: string, specifier: string) => {
 /** Runs a program's module and every module that it imports, and gives the entry's exports. */
 export const runModules = (
   entry: ts.SourceFile,
+  sourceFiles: readonly ts.SourceFile[],
   system: ProgramSystem,
   heap: Heap,
   realm: Realm,
@@ -121,7 +122,7 @@ export const runModules = (
     if (known !== undefined) return known;
     const text = readFile(path, literal);
     return !path.endsWith(".json") && getModuleFormat(path, text, system) === "module"
-      ? load(path, parseFile(path, text))
+      ? load(path, sourceFiles.find((file) => file.fileName === path) ?? parseFile(path, text))
       : addCommonJs(path);
   };
 
@@ -163,29 +164,42 @@ export const runModules = (
   };
 
   const createRequire = (path: string) => {
-    const require = heap.createFunction("require", 1, (_receiver, args) => {
-      if (typeof args[0] !== "string") throw heap.refuse("a require of a computed name");
-      const literal = createRequireLiteral(path, args[0]);
-      const node = heap.node;
-      const module = getModule(literal, true);
-      if (module === undefined) {
-        const missing = heap.createError("Error", `Cannot find module '${args[0]}'`);
-        heap.set(missing.value, "code", "MODULE_NOT_FOUND");
-        throw missing;
-      }
-      if (module.kind === "module") {
-        linkPending();
-        executeGraph(module, new Set());
-      } else if (module.kind === "commonjs") executeCommonJs(module);
-      heap.node = node;
-      return getRequired(module);
-    });
+    const require = heap.createFunction(
+      "require",
+      1,
+      (_receiver, args) => {
+        if (typeof args[0] !== "string") throw heap.refuse("a require of a computed name");
+        const literal = createRequireLiteral(path, args[0]);
+        const node = heap.node;
+        const module = getModule(literal, true);
+        if (module === undefined) {
+          const missing = heap.createError("Error", `Cannot find module '${args[0]}'`);
+          heap.set(missing.value, "code", "MODULE_NOT_FOUND");
+          throw missing;
+        }
+        if (module.kind === "module") {
+          linkPending();
+          executeGraph(module, new Set());
+        } else if (module.kind === "commonjs") executeCommonJs(module);
+        heap.node = node;
+        return getRequired(module);
+      },
+      () =>
+        [...modules.values()].flatMap((module) =>
+          module.kind === "commonjs" ? [module.object] : [],
+        ),
+    );
     for (const name of ["cache", "resolve", "extensions"]) {
       require.properties.set(name, {
         kind: "accessor",
-        get: heap.createFunction(name, 0, () => {
-          throw heap.refuse(`a read of require.${name}`);
-        }),
+        get: heap.createFunction(
+          name,
+          0,
+          () => {
+            throw heap.refuse(`a read of require.${name}`);
+          },
+          listNothing,
+        ),
         set: undefined,
         isEnumerable: true,
         isConfigurable: true,
@@ -383,11 +397,16 @@ export const runModules = (
       if (!added.has(exported) && resolveExport(module, exported) === undefined) continue;
       namespace.properties.set(exported, {
         kind: "accessor",
-        get: heap.createFunction(exported, 0, () => {
-          if (added.has(exported)) return added.get(exported);
-          const target = resolveExport(module, exported);
-          return target === undefined ? undefined : interpreter.readBinding(target);
-        }),
+        get: heap.createFunction(
+          exported,
+          0,
+          () => {
+            if (added.has(exported)) return added.get(exported);
+            const target = resolveExport(module, exported);
+            return target === undefined ? undefined : interpreter.readBinding(target);
+          },
+          () => extras.map((extra) => extra[1]),
+        ),
         set: undefined,
         isEnumerable: true,
         isConfigurable: false,
@@ -452,10 +471,17 @@ export const runModules = (
   const main = load(entry.fileName, entry);
   linkPending();
   executeGraph(main, new Set());
-  return new Map(
-    [...new Set(getExportNames(main))].flatMap((name): [string, Binding][] => {
-      const binding = resolveExport(main, name);
-      return binding === undefined ? [] : [[name, binding]];
-    }),
-  );
+  const listExports = (module: Module, holders: readonly Module[]): [string, Binding][] =>
+    [...new Set(getExportNames(module))].flatMap((name): [string, Binding][] => {
+      const binding = resolveExport(module, name);
+      if (binding === undefined) return [];
+      const namespace = [...namespaceBindings].find((known) => known[1] === binding)?.[0];
+      return namespace?.kind !== "module" || holders.includes(namespace)
+        ? [[name, binding]]
+        : listExports(namespace, [...holders, namespace]).map((held) => [
+            `${name}.${held[0]}`,
+            held[1],
+          ]);
+    });
+  return new Map(listExports(main, [main]));
 };
