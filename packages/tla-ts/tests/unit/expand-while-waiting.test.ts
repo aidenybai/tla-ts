@@ -17,7 +17,7 @@ import {
 } from "../../src/successor-workers";
 import { encodeWorkerModules } from "../../src/typescript/spec/worker-program";
 import { encodeWorkerValues } from "../../src/typescript/spec/worker-values";
-import { formatValue, getModelValueCount, getValueFlags } from "../../src/values";
+import { formatValue, getModelValueCount, getValueFlags, type Value } from "../../src/values";
 
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-ahead-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -296,12 +296,12 @@ export const box = (value: 1 | 2): Box => new Box(value);
   });
 
   it.each([
-    ["runs a long loop", "() => {\n    total = spin();\n  }"],
+    ["runs a long loop", "() => {\n    total = spin(chosen);\n  }"],
     [
       "runs a long loop inside a try whose catch and finally change the state",
       `() => {
     try {
-      total = spin();
+      total = spin(chosen);
     } catch {
       total = -1;
     } finally {
@@ -314,7 +314,7 @@ export const box = (value: 1 | 2): Box => new Box(value);
       `async () => {
     try {
       await null;
-      total = spin();
+      total = spin(chosen);
     } catch {
       total = -1;
     } finally {
@@ -329,9 +329,10 @@ export const box = (value: 1 | 2): Box => new Box(value);
       `let chosen = 0;
 let total = 0;
 let ends = 0;
-const spin = () => {
-  let sum = 0;
-  for (let round = 0; round < 1_100; round++) sum = (sum * 31 + round) % 1009;
+const spin = (seed: number) => {
+  const rounds = seed === 0 ? 10 : 100_000;
+  let sum = seed;
+  for (let round = 0; round < rounds; round++) sum = (sum * 31 + round) % 1009;
   return sum;
 };
 export const choose = (value: 1 | 2 | 3) => {
@@ -339,7 +340,7 @@ export const choose = (value: 1 | 2 | 3) => {
 };
 const run = ${act};
 export const act = () => {
-  if (chosen > 1 && total === 0) return run();
+  if (chosen !== 1 && total === 0) return run();
 };
 export const isFine = () => total === 0 || chosen !== 3;
 `,
@@ -364,10 +365,10 @@ export const choose = (value: 1 | 2 | 3) => {
 };
 export const write = () => {
   if (chosen === 1) text = "broken";
-  if (chosen !== 3) return;
-  const shown = (1234.5 + chosen).toLocaleString("de-DE");
+  if (text !== "" || chosen === 2) return;
+  const shown = (chosen === 0 ? 5 : 1234.5 + chosen).toLocaleString("de-DE");
   let sum = 0;
-  for (let round = 0; round < 1_100; round++) sum = (sum * 31 + round) % 1009;
+  for (let round = 0; round < (chosen === 0 ? 10 : 100_000); round++) sum = (sum * 31 + round) % 1009;
   text = shown + sum;
 };
 export const isFine = () => text !== "broken";
@@ -378,16 +379,17 @@ export const isFine = () => text !== "broken";
     const options = {
       ...compiled,
       natives,
-      learnKeys: (keys: Parameters<typeof compiled.learnKeys>[0]) => {
+      learnKeys: (keys: readonly (Value | undefined)[]) => {
         learnedCount++;
-        return compiled.learnKeys(keys);
+        return compiled.learnKeys?.(keys) ?? compiled;
       },
     };
     const expected = await run("none", options);
     expect(expected.outcome.status).toBe("invariant-violation");
+    const expectedCount = learnedCount;
     const left = await run("left", options);
-    expect(left.outcome).toEqual(expected.outcome);
-    expect([left.counts, learnedCount]).toEqual([{ kept: 1, dropped: 1 }, 0]);
+    expect(left).toEqual({ counts: { kept: 2, dropped: 1 }, outcome: expected.outcome });
+    expect([expectedCount, learnedCount]).toEqual([0, 0]);
   });
 
   it.each([
