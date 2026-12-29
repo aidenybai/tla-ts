@@ -1669,8 +1669,35 @@ const dispatch = (target, type) => {
   return runListeners(event, false);
 };
 
+const isInteractive = (node) =>
+  ["BUTTON", "DETAILS", "EMBED", "IFRAME", "SELECT", "TEXTAREA"].includes(node.tagName) ||
+  (node.tagName === "INPUT" && node.type !== "hidden") ||
+  (node.tagName === "A" && node.hasAttribute("href")) ||
+  (["AUDIO", "VIDEO"].includes(node.tagName) && node.hasAttribute("controls"));
+
+const getLabel = (node) =>
+  node.nodeType !== 1 || isInteractive(node) ? null : node.tagName === "LABEL" ? node : getLabel(node.parentNode);
+
+const isLabelable = (node) =>
+  ["BUTTON", "METER", "OUTPUT", "PROGRESS", "SELECT", "TEXTAREA"].includes(node.tagName) ||
+  (node.tagName === "INPUT" && node.type !== "hidden");
+
+const getControl = (label) => {
+  const id = label.getAttribute("for");
+  const control =
+    id === null
+      ? getElements(label).find(isLabelable)
+      : getElements(document).find((node) => node.getAttribute("id") === id);
+  return control !== undefined && isLabelable(control) && !isDisabled(control) ? control : null;
+};
+
 export const fire = (kind, label, value, run) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
+  const control = run(() => act(kind, element, value, run)) ?? null;
+  if (control !== null) run(() => act("click", control));
+};
+
+const act = (kind, element, value, run) => {
   if (kind === "change") {
     if (element.tagName === "TEXTAREA") Reflect.set(Element.prototype, "value", value, element);
     else element.value = value;
@@ -1690,7 +1717,10 @@ export const fire = (kind, label, value, run) => {
   } else if (kind === "click") {
     const link = getLink(element);
     const isActivated = link !== null && getActivated(element, link) === null;
-    if (!dispatch(element, kind).defaultPrevented && link !== null) followLink(link, isActivated);
+    const label = getLabel(element);
+    if (dispatch(element, kind).defaultPrevented) return null;
+    if (link !== null) followLink(link, isActivated);
+    return label === null ? null : getControl(label);
   } else dispatch(element, kind);
 };
 
@@ -1797,7 +1827,7 @@ const ${DRIVER.events} = () => $tlaTsDomEvents();
 const ${DRIVER.fire} = (kind, label, value) => {
   $tlaTsEvent = kind === "change" ? \`change \${label} \${JSON.stringify(value)}\` : \`\${kind} \${label}\`;
   try {
-    $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value, $tlaTsFlushSync));
+    $tlaTsDomFire(kind, label, value, $tlaTsFlushSync);
   } finally {
     ${DRIVER.rethrow}();
   }

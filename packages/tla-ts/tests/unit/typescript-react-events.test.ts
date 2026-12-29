@@ -254,6 +254,55 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(verdict);
   });
 
+  const TERMS: ComponentStep[] = [
+    { kind: "mount", name: "Terms" },
+    { kind: "fire", event: "click b 3" },
+    { kind: "view" },
+  ];
+  const LABEL = `<label>
+        <b>{log}</b>
+        <input type="checkbox" />
+      </label>`;
+
+  it.each([
+    ["the checkbox in a label", LABEL],
+    [
+      "the control that htmlFor names",
+      '<label htmlFor="terms"><b>{log}</b></label><button id="terms" />',
+    ],
+    [
+      "the first control in a label",
+      '<label><b>{log}</b><input type="hidden" /><button /><input disabled /></label>',
+    ],
+  ])("clicks %s after a click on its text", (_control, label) => {
+    const outcome = checkComponents("labels.tsx", TERMS, [[LABEL, label]]);
+    expect(outcome.node.map((html) => /<b>(.*?)<\/b>/.exec(html)?.[1])).toEqual(["text, control"]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    ["a disabled control", LABEL, LABEL.replace("<input", "<input disabled")],
+    [
+      "the control of a label whose click is prevented",
+      "<label>",
+      "<label onClick={(event) => event.preventDefault()}>",
+    ],
+    [
+      "a control where the text is in a button",
+      "<b>{log}</b>",
+      '<button type="button"><b>{log}</b></button>',
+    ],
+    ["a control that htmlFor doesn't name", "<label>", '<label htmlFor="other">'],
+  ])("doesn't click %s after a click on the label's text", (_control, given, label) => {
+    const steps = TERMS.map((step) =>
+      step.kind === "fire" && label.includes("<button") ? { ...step, event: "click b 4" } : step,
+    );
+    const outcome = checkComponents("labels.tsx", steps, [[given, label]]);
+    expect(outcome.node.map((html) => /<b>(.*?)<\/b>/.exec(html)?.[1])).toEqual(["text"]);
+    expect(outcome.verdict).toBe("Error: Invariant clicksControlToo is violated.");
+  });
+
   it("submits no form that has only a checkbox, as Enter does nothing there", () => {
     const outcome = checkComponents(
       "search.tsx",
