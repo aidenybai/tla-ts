@@ -337,15 +337,20 @@ const runConverter = (engine: EngineProgram, name: string, args: Value[]) => {
 };
 
 const runConstructor = (engine: EngineProgram, name: string, args: Value[]) =>
-  runNative(engine, args[0], (natives) => {
-    const fragment = getFragment(natives, `${name}@ProgramCode`);
-    if (fragment === null || fragment.rep !== "result" || fragment.isCrossing) {
-      addCount(counts.fallbacks, `native: ${name} that doesn't compile`);
-      return NOT_COMPILED;
-    }
-    addCount(counts.entries, "Construct");
-    return runFragment(fragment, [new Raw(args[1])]);
-  });
+  runNative(
+    engine,
+    args[0],
+    (natives) => {
+      const fragment = getFragment(natives, `${name}@ProgramCode`);
+      if (fragment === null || fragment.rep !== "result" || fragment.isCrossing) {
+        addCount(counts.fallbacks, `native: ${name} that doesn't compile`);
+        return NOT_COMPILED;
+      }
+      addCount(counts.entries, "Construct");
+      return runFragment(fragment, [new Raw(args[1])]);
+    },
+    finishResult,
+  );
 
 const convert = (
   stepEngine: StepEngine,
