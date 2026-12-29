@@ -267,6 +267,10 @@ describe("checks the React components a file exports as React renders them in No
   it.each([
     ["the checkbox in a label", LABEL],
     [
+      "the checkbox that gets the focus",
+      LABEL.replace("<input", "<input onFocus={() => undefined}"),
+    ],
+    [
       "the control that htmlFor names",
       '<label htmlFor="terms"><b>{log}</b></label><button id="terms" />',
     ],
