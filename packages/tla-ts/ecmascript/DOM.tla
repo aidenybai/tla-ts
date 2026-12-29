@@ -6882,6 +6882,36 @@ RECURSIVE ViewStand(_, _)
 RECURSIVE EllipsisShown(_)
 RECURSIVE EllipsisIsEdited(_, _)
 RECURSIVE EllipsisLine(_, _, _, _)
+RECURSIVE FilterIsUrl(_)
+RECURSIVE FilterUrls(_)
+RECURSIVE FilterElement(_, _, _)
+RECURSIVE FilterIsAway(_, _, _)
+RECURSIVE FilterSeen(_, _, _)
+RECURSIVE FilterList(_, _, _)
+RECURSIVE FilterChildren(_, _)
+RECURSIVE FilterNumbers(_, _, _, _)
+RECURSIVE FilterNumber(_, _, _, _)
+RECURSIVE FilterPair(_, _, _, _)
+RECURSIVE FilterWord(_, _, _, _, _)
+RECURSIVE FilterInk(_, _, _)
+RECURSIVE FilterMeet(_, _)
+RECURSIVE FilterLength(_, _, _, _)
+RECURSIVE FilterSpace(_, _, _)
+RECURSIVE FilterSide(_, _, _, _, _, _)
+RECURSIVE FilterRoom(_, _, _, _)
+RECURSIVE FilterRegion(_, _, _)
+RECURSIVE FilterInput(_, _, _, _)
+RECURSIVE FilterInputs(_, _, _, _)
+RECURSIVE FilterSubregion(_, _, _, _, _, _, _)
+RECURSIVE FilterIsTelling(_, _, _)
+RECURSIVE FilterReference(_, _, _)
+RECURSIVE FilterKind(_)
+RECURSIVE FilterMatrix(_, _)
+RECURSIVE FilterTransfer(_, _, _)
+RECURSIVE FilterWork(_, _, _, _, _, _)
+RECURSIVE FilterImageOf(_, _)
+RECURSIVE FilterImage(_, _, _, _)
+RECURSIVE FilterConvolve(_, _, _)
 RECURSIVE DecorMeets(_, _)
 RECURSIVE DecorIsBeside(_, _, _)
 RECURSIVE DecorHasItem(_, _, _, _, _)
@@ -6900,7 +6930,7 @@ RECURSIVE SketchOwnClips(_, _)
 RECURSIVE SketchNear(_, _, _)
 RECURSIVE SketchAxes(_, _)
 RECURSIVE SketchGroupName(_)
-RECURSIVE SketchGroup(_, _, _, _, _, _, _, _, _, _, _)
+RECURSIVE SketchGroup(_, _, _, _, _, _, _, _, _, _, _, _, _)
 RECURSIVE SketchHasMask(_)
 RECURSIVE SketchGroupAt(_, _, _)
 RECURSIVE SketchGroups(_, _)
@@ -7186,8 +7216,8 @@ RECURSIVE ShapedShadow(_, _, _, _, _, _, _, _, _, _)
 RECURSIVE ShapedOutline(_, _, _, _, _, _, _, _)
 RECURSIVE SketchList(_)
 RECURSIVE SketchNumbers(_)
+RECURSIVE SketchIsPast(_, _, _)
 RECURSIVE SketchPlace(_, _, _)
-RECURSIVE SketchFilterUrl(_, _)
 RECURSIVE SketchTurned(_, _, _)
 RECURSIVE SketchShaped(_, _)
 RECURSIVE SketchMask(_, _)
@@ -7203,6 +7233,7 @@ RECURSIVE SketchClip(_, _)
 RECURSIVE SketchTruth(_)
 RECURSIVE SketchFrag(_, _)
 RECURSIVE SketchPiece(_, _, _)
+RECURSIVE SketchAspect(_)
 RECURSIVE SketchFitted(_, _, _)
 RECURSIVE SketchDrawing(_, _, _, _)
 RECURSIVE SketchObject(_)
@@ -36071,7 +36102,7 @@ CssFunctionList ==
      <<"cross-fade()", [k |-> "function", name |-> N("cross-fade"), shown |-> N("cross-fade"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "cf-image", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]]>>,
      <<"element()", [k |-> "function", name |-> N("element"), shown |-> N("element"), item |-> [k |-> "type", name |-> "id-selector", least |-> Absent, most |-> Absent]]>>,
      <<"paint()", [k |-> "function", name |-> N("paint"), shown |-> N("paint"), item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "ident", least |-> Absent, most |-> Absent], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "type", name |-> "declaration-value", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
-     <<"filter()", [k |-> "function", name |-> N("filter"), shown |-> N("filter"), item |-> [k |-> "sequence", items |-> <<[k |-> "one", items |-> <<[k |-> "type", name |-> "image", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], [k |-> "char", v |-> 44], [k |-> "type", name |-> "filter-value-list", least |-> Absent, most |-> Absent]>>]]>>,
+     <<"filter()", [k |-> "function", name |-> N("filter"), shown |-> N("filter"), item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "image", least |-> Absent, most |-> Absent], [k |-> "char", v |-> 44], [k |-> "type", name |-> "filter-value-list", least |-> Absent, most |-> Absent]>>]]>>,
      <<"linear-gradient()", [k |-> "function", name |-> N("linear-gradient"), shown |-> N("linear-gradient"), item |-> [k |-> "type", name |-> "linear-gradient-syntax", least |-> Absent, most |-> Absent]]>>,
      <<"repeating-linear-gradient()", [k |-> "function", name |-> N("repeating-linear-gradient"), shown |-> N("repeating-linear-gradient"), item |-> [k |-> "type", name |-> "linear-gradient-syntax", least |-> Absent, most |-> Absent]]>>,
      <<"radial-gradient()", [k |-> "function", name |-> N("radial-gradient"), shown |-> N("radial-gradient"), item |-> [k |-> "type", name |-> "radial-gradient-syntax", least |-> Absent, most |-> Absent]]>>,
@@ -39355,6 +39386,23 @@ ViewDeepened(got, node, key, Point(_)) ==
             at == Len(ViewKey(got.s, got, ups[i]).context) + state.extra
         IN IF i \notin deep \/ i + 1 \in deep THEN state ELSE [key |-> SubSeq(state.key, 1, at) \o <<LayoutUnits(NumDiv(Row(3), Row(4)))>> \o SubSeq(state.key, at + 1, Len(state.key)), extra |-> state.extra + 1]
   IN IF deep = {} THEN key ELSE WebFold(Next, [key |-> key, extra |-> 0], [step \in 1..count |-> step] \o <<>>).key
+FilterPrimitives == {N("feBlend"), N("feColorMatrix"), N("feComponentTransfer"), N("feComposite"), N("feConvolveMatrix"), N("feDiffuseLighting"), N("feDisplacementMap"), N("feDropShadow"), N("feFlood"), N("feGaussianBlur"),
+                     N("feImage"), N("feMerge"), N("feMorphology"), N("feOffset"), N("feSpecularLighting"), N("feTile"), N("feTurbulence")}
+FilterStandard == (N("SourceGraphic") :> -1) @@ (N("SourceAlpha") :> -2)
+FilterLight(got, element, At(_, _, _)) ==
+  LET kids == SelectSeq(FilterChildren(got.s, element), LAMBDA kid : ShapeLocal(got.s, kid) \in {N("feDistantLight"), N("fePointLight"), N("feSpotLight")})
+      own == kids[1]
+      kind == ShapeLocal(got.s, own)
+      Number(name) == FilterNumber(got, own, name, PosZero)
+      Angle(name) == CssNumberText(NumDiv(NumMul(Number(name), MatrixPi), NumFromInt(180)))
+      Point(names) == SketchNumbers(At(Number(names[1]), Number(names[2]), Number(names[3])))
+      at == <<N("at"), Point(<<<<120>>, <<121>>, <<122>>>>)>>
+      exponent == FilterNumber(got, own, N("specularExponent"), OneNum)
+      hasCone == SvgParseNumbers(SmilSeenOr(got.s, own, N("limitingConeAngle"), <<>>)) \notin {Absent, <<>>}
+  IN IF kids = <<>> THEN N("null")
+     ELSE IF kind = N("feDistantLight") THEN SketchObject(<<FilterKind(N("distant")), <<N("azimuth"), Angle(N("azimuth"))>>, <<N("elevation"), Angle(N("elevation"))>>>>)
+     ELSE IF kind = N("fePointLight") THEN SketchObject(<<FilterKind(N("point")), at>>)
+     ELSE SketchObject(<<FilterKind(N("spot")), at, <<N("aim"), Point(<<N("pointsAtX"), N("pointsAtY"), N("pointsAtZ")>>)>>, <<N("exponent"), CssNumberText(exponent)>>, <<N("cone"), IF ~hasCone THEN N("null") ELSE CssNumberText(NumAbs(StrToNum(Angle(N("limitingConeAngle")))))>>>>)
 DecorNames == <<N("column-rule-"), N("row-rule-")>>
 DecorRects(decor, Value(_)) ==
   LET lists == [axis \in 1..2 |-> [style |-> DecorList(Value(DecorNames[axis] \o N("style"))), color |-> DecorList(Value(DecorNames[axis] \o N("color"))), wide |-> DecorList(Value(DecorNames[axis] \o N("width")))]]
@@ -80161,6 +80209,217 @@ EllipsisLine(got, ats, level, shown) ==
       last == items[Len(items)].ats[Len(items[Len(items)].ats)]
   IN IF v[N("overflow-x")] = N("visible") \/ EllipsisIsEdited(got.s, block) \/ ~(isCut[1] \/ isCut[2]) THEN shown
      ELSE [put EXCEPT ![last] = @ \o (IF isCut[1] THEN Mark(1) ELSE <<>>) \o (IF isCut[2] THEN Mark(2) ELSE <<>>)]
+FilterIsUrl(token) == IF token.t = "url" THEN TRUE ELSE token.t = "function" /\ WebLower(token.v) = N("url")
+FilterUrls(text) == LET tokens == SelectSeq(CssTokensOf(text), FilterIsUrl) IN [i \in DOMAIN tokens |-> ShapeUrl(CssRawText(<<tokens[i]>>))] \o <<>>
+FilterElement(got, node, url) == IF url = <<>> THEN Null ELSE LET found == ShapeReferent(got.s, LayoutElement(node), url) IN IF ShapeLocal(got.s, found) = N("filter") THEN found ELSE Null
+FilterIsAway(got, node, url) ==
+  LET doc == O(got.s, LayoutElement(node)).slots.doc
+      read == WebEncodingParse(got.s, doc, url)
+  IN IF url = <<>> THEN FALSE ELSE IF url[1] = 35 \/ ~read.ok THEN FALSE ELSE WebWriteUrlWithout(read.url) # WebWriteUrlWithout(WebDocumentUrl(got.s, doc))
+FilterSeen(got, node, name) ==
+  LET text == RimValue(got, node, name)
+      urls == FilterUrls(text)
+  IN IF \E i \in DOMAIN urls : ~FilterIsAway(got, node, urls[i]) /\ FilterElement(got, node, urls[i]) = Null THEN N("none") ELSE text
+FilterList(got, node, text) ==
+  LET urls == FilterUrls(text)
+      Of(url) == LET filter == FilterElement(got, node, url) IN IF filter = Null \/ RimFrags(got, node) = <<>> THEN N("null") ELSE FilterReference(got, node, filter)
+  IN SketchList([i \in DOMAIN urls |-> Of(urls[i])] \o <<>>)
+FilterChildren(s, node) == SelectSeq(WebChildren(s, node), LAMBDA kid : WebIs(s, kid, "SVGElement"))
+FilterNumbers(got, element, name, default) == LET list == SvgParseNumbers(SmilSeenOr(got.s, element, name, <<>>)) IN IF list = Absent THEN default ELSE IF list = <<>> THEN default ELSE list
+FilterNumber(got, element, name, default) == FilterNumbers(got, element, name, <<default>>)[1]
+FilterPair(got, element, name, default) == LET list == FilterNumbers(got, element, name, <<default>>) IN <<list[1], list[IF Len(list) = 1 THEN 1 ELSE 2]>>
+FilterWord(got, element, name, words, default) == LET text == SmilSeenOr(got.s, element, name, default) IN IF text \in words THEN text ELSE default
+FilterInk(got, element, kind) ==
+  LET text == ShapeValue(got, element, kind \o N("-color"))
+      ink == IF FetchFind(text, N("currentcolor"), 1) = 0 THEN text ELSE CssInkSettled(kind \o N("-color"), text, CssColorOfText(ShapeValue(got, element, N("color")), CssAbsolute))
+      opacity == IF kind = N("flood") THEN VectorNumber(got, element, N("flood-opacity")) ELSE OneNum
+  IN SketchObject(<<<<N("color"), QuoteJSONString(ink)>>, <<N("opacity"), CssNumberText(opacity)>>>>)
+FilterMeet(one, other) == <<MathMax2(one[1], other[1]), MathMax2(one[2], other[2]), MathMin2(one[3], other[3]), MathMin2(one[4], other[4])>>
+FilterLength(got, element, text, base) ==
+  LET length == SvgParseLength(text)
+      token == CssTokensOf(text)[1]
+      tree == CssWorkedOut(CssSimplified(CssMathOf(token, "percentage"), (<<37>> :> <<NumDiv(base, NumFromInt(100)), N("px")>>) @@ (N("em") :> <<ShapeFontSize(got, element), N("px")>>) @@ CssAbsolute))
+      isMath == IF text = <<>> THEN FALSE ELSE IF token.t # "function" THEN FALSE ELSE IF WebLower(token.v) \notin CssMathNames THEN FALSE ELSE CssMathOf(token, "percentage") # Absent
+  IN IF length # Absent THEN ShapeMeasured(got, element, length.n, length.unit, base) ELSE IF ~isMath THEN Absent ELSE IF tree.k = "num" THEN tree.n ELSE Absent
+FilterSpace(got, node, filter) ==
+  LET zoom == IF InkIsShape(got, node) THEN OneNum ELSE LayoutValues(got, node)[N("-zoom")]
+      full == InkView(got, node)
+      view == <<NumDiv(full[1], zoom), NumDiv(full[2], zoom)>>
+      matrix == MatrixTimes(InkWhole(got, node), MatrixScale(zoom, zoom, OneNum))
+      whole == matrix.m
+      box == IF InkIsShape(got, node) THEN InkBox(got, node, view) ELSE <<PosZero, PosZero>> \o view
+      isBoxed == SmilSeen(got.s, filter, N("primitiveUnits")) = N("objectBoundingBox")
+  IN [matrix |-> matrix, whole |-> whole, view |-> view, box |-> IF box = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE box, isBoxed |-> isBoxed,
+      isFlat |-> NumIsZero(whole[2]) /\ NumIsZero(whole[5]) /\ ~NumIsZero(whole[1]) /\ ~NumIsZero(whole[6])]
+FilterSide(got, element, space, isBoxed, i, default) ==
+  LET name == <<<<120>>, <<121>>, N("width"), N("height")>>[i]
+      axis == 2 - (i % 2)
+      size == NumSub(space.box[axis + 2], space.box[axis])
+      base == IF isBoxed THEN OneNum ELSE space.view[axis]
+      given == FilterLength(got, element, SmilSeenOr(got.s, element, name, default), base)
+      n == IF given = Absent THEN FilterLength(got, element, default, base) ELSE given
+      own == IF ~isBoxed THEN n ELSE IF i < 3 THEN NumAdd(space.box[axis], NumMul(n, size)) ELSE NumMul(n, size)
+      scale == space.whole[IF axis = 1 THEN 1 ELSE 6]
+  IN IF i < 3 THEN NumAdd(NumMul(own, scale), space.whole[12 + axis]) ELSE NumMul(own, scale)
+FilterRoom(left, top, width, height) ==
+  LET right == NumAdd(left, width)
+      bottom == NumAdd(top, height)
+  IN <<MathMin2(left, right), MathMin2(top, bottom), MathMax2(left, right), MathMax2(top, bottom)>>
+FilterRegion(got, filter, space) ==
+  LET isBoxed == SmilSeen(got.s, filter, N("filterUnits")) # N("userSpaceOnUse")
+      Side(i, default) == FilterSide(got, filter, space, isBoxed, i, default)
+  IN FilterRoom(Side(1, N("-10%")), Side(2, N("-10%")), Side(3, N("120%")), Side(4, N("120%")))
+FilterInput(got, element, done, name) ==
+  LET word == SmilSeenOr(got.s, element, name, <<>>)
+      at == {i \in DOMAIN done : done[i].name = word /\ word # <<>>}
+  IN IF word \in DOMAIN FilterStandard THEN FilterStandard[word] ELSE IF at # {} THEN (CHOOSE i \in at : \A other \in at : other <= i) - 1 ELSE IF done = <<>> THEN -1 ELSE Len(done) - 1
+FilterInputs(got, element, done, kind) ==
+  CASE kind \in {N("feFlood"), N("feTurbulence"), N("feImage")} -> <<>>
+    [] kind = N("feMerge") -> LET nodes == SelectSeq(FilterChildren(got.s, element), LAMBDA kid : ShapeLocal(got.s, kid) = N("feMergeNode")) IN [i \in DOMAIN nodes |-> FilterInput(got, nodes[i], done, N("in"))] \o <<>>
+    [] kind \in {N("feBlend"), N("feComposite"), N("feDisplacementMap")} -> <<FilterInput(got, element, done, N("in")), FilterInput(got, element, done, N("in2"))>>
+    [] OTHER -> <<FilterInput(got, element, done, N("in"))>>
+FilterSubregion(got, element, space, region, done, inputs, kind) ==
+  LET Union(acc, i) == PathUnion(acc, done[i + 1].region)
+      isWhole == inputs = <<>> \/ kind = N("feTile") \/ \E i \in DOMAIN inputs : inputs[i] < 0
+      base == IF isWhole THEN region ELSE WebFold(Union, Absent, inputs)
+      Has1(name) == FilterLength(got, element, SmilSeenOr(got.s, element, name, <<>>), OneNum) # Absent
+      Side(i, default) == IF Has1(<<<<120>>, <<121>>, N("width"), N("height")>>[i]) THEN FilterSide(got, element, space, space.isBoxed, i, <<48>>) ELSE default
+      Edge(axis) == NumLess(space.whole[IF axis = 1 THEN 1 ELSE 6], PosZero)
+      Near(axis) == base[IF Edge(axis) THEN axis + 2 ELSE axis]
+      Length(axis) == LET size == NumSub(base[axis + 2], base[axis]) IN IF Edge(axis) THEN NumNeg(size) ELSE size
+  IN FilterRoom(Side(1, Near(1)), Side(2, Near(2)), Side(3, Length(1)), Side(4, Length(2)))
+FilterIsTelling(got, element, kind) ==
+  LET Needs(name) == FetchFind(ShapeValue(got, element, name), N("currentcolor"), 1) # 0
+  IN CASE kind \in {N("feFlood"), N("feDropShadow")} -> Needs(N("flood-color")) [] kind \in {N("feDiffuseLighting"), N("feSpecularLighting")} -> Needs(N("lighting-color")) [] OTHER -> kind = N("feImage")
+FilterReference(got, node, filter) ==
+  LET space == FilterSpace(got, node, filter)
+      region == FilterRegion(got, filter, space)
+      kids == SelectSeq(FilterChildren(got.s, filter), LAMBDA kid : ShapeLocal(got.s, kid) \in FilterPrimitives)
+      Next(done, element) ==
+        LET local == ShapeLocal(got.s, element)
+            named == FilterInputs(got, element, done, local)
+            IsTainted(i) == IF i < 0 THEN TRUE ELSE done[i + 1].isTainted
+            isTainted == FilterIsTelling(got, element, local) \/ \E i \in DOMAIN named : IsTainted(named[i])
+            isHeld == IF local = N("feDisplacementMap") THEN IsTainted(named[2]) ELSE FALSE
+            kind == IF isHeld THEN <<>> ELSE local
+            inputs == IF isHeld THEN <<named[1]>> ELSE named
+            own == FilterSubregion(got, element, space, region, done, inputs, kind)
+            isLinear == ShapeValue(got, element, N("color-interpolation-filters")) # N("sRGB") /\ WebLower(ShapeValue(got, element, N("color-interpolation-filters"))) # N("srgb")
+            fields == <<<<N("inputs"), SketchNumbers([i \in DOMAIN inputs |-> NumFromInt(inputs[i])] \o <<>>)>>, <<N("region"), SketchNumbers(FilterMeet(region, own))>>, <<N("isLinear"), SketchTruth(isLinear)>>>>
+        IN Append(done, [name |-> SmilSeenOr(got.s, element, N("result"), <<>>), region |-> own, isTainted |-> isTainted, text |-> SketchObject(fields \o FilterWork(got, element, space, own, IF inputs = <<>> THEN region ELSE IF inputs[1] < 0 THEN region ELSE done[inputs[1] + 1].region, kind))])
+      list == WebFold(Next, <<>>, kids)
+  IN IF ~space.isFlat THEN N("null") ELSE SketchObject(<<<<N("region"), SketchNumbers(region)>>, <<N("primitives"), SketchList([i \in DOMAIN list |-> list[i].text] \o <<>>)>>>>)
+FilterKind(word) == <<N("kind"), QuoteJSONString(word)>>
+FilterMatrix(got, element) ==
+  LET type == FilterWord(got, element, N("type"), {N("matrix"), N("saturate"), N("hueRotate"), N("luminanceToAlpha")}, N("matrix"))
+      given == FilterNumbers(got, element, N("values"), <<>>)
+      plain == [row \in 1..4 |-> [i \in 1..5 |-> IF i = row THEN OneNum ELSE PosZero] \o <<>>] \o <<>>
+      P(n) == NumDiv(NumFromInt(n), NumFromInt(1000))
+      weights == <<P(213), P(715), P(72)>>
+      Weighed(row, share, turn) == [i \in 1..5 |-> IF i > 3 THEN PosZero ELSE NumAdd(NumAdd(weights[i], NumMul(share, NumSub(IF i = row THEN OneNum ELSE PosZero, weights[i]))), turn[i])] \o <<>>
+      still == <<PosZero, PosZero, PosZero>>
+      angle == NumDiv(NumMul(IF given = <<>> THEN PosZero ELSE given[1], MatrixPi), NumFromInt(180))
+      Turn(row) == LET sines == <<<<P(-213), P(-715), P(928)>>, <<P(143), P(140), P(-283)>>, <<P(-787), P(715), P(72)>>>>[row] IN [i \in 1..3 |-> NumMul(MathSin(angle), sines[i])] \o <<>>
+      share == IF given = <<>> THEN OneNum ELSE given[1]
+      clear == <<PosZero, PosZero, PosZero, PosZero, PosZero>>
+      light == <<P(2125), P(7154), P(721)>>
+      rows == CASE type = N("luminanceToAlpha") -> <<clear, clear, clear, [i \in 1..5 |-> IF i > 3 THEN PosZero ELSE NumDiv(light[i], NumFromInt(10))] \o <<>>>>
+                [] type = N("saturate") -> [row \in 1..4 |-> IF row = 4 THEN plain[4] ELSE Weighed(row, share, still)] \o <<>>
+                [] type = N("hueRotate") -> [row \in 1..4 |-> IF row = 4 THEN plain[4] ELSE Weighed(row, MathCos(angle), Turn(row))] \o <<>>
+                [] OTHER -> IF Len(given) # 20 THEN plain ELSE [row \in 1..4 |-> SubSeq(given, 5 * row - 4, 5 * row)] \o <<>>
+  IN SketchList([row \in 1..4 |-> SketchNumbers(rows[row])] \o <<>>)
+FilterTransfer(got, element, name) ==
+  LET all == SelectSeq(FilterChildren(got.s, element), LAMBDA kid : ShapeLocal(got.s, kid) = name)
+      own == all[Len(all)]
+      type == IF all = <<>> THEN N("identity") ELSE FilterWord(got, own, N("type"), {N("identity"), N("table"), N("discrete"), N("linear"), N("gamma")}, N("identity"))
+      Number(word, default) == <<word, CssNumberText(IF all = <<>> THEN default ELSE FilterNumber(got, own, word, default))>>
+  IN SketchObject(<<<<N("type"), QuoteJSONString(type)>>, <<N("table"), SketchNumbers(IF all = <<>> THEN <<>> ELSE FilterNumbers(got, own, N("tableValues"), <<>>))>>, Number(N("slope"), OneNum), Number(N("intercept"), PosZero),
+                    Number(N("amplitude"), OneNum), Number(N("exponent"), OneNum), Number(N("offset"), PosZero)>>)
+FilterWork(got, element, space, own, tile, kind) ==
+  LET Scale(axis) == NumMul(space.whole[IF axis = 1 THEN 1 ELSE 6], IF space.isBoxed THEN NumSub(space.box[axis + 2], space.box[axis]) ELSE OneNum)
+      Scaled(pair) == SketchNumbers(<<NumMul(pair[1], Scale(1)), NumMul(pair[2], Scale(2))>>)
+      Sized(pair) == SketchNumbers(<<NumMul(pair[1], NumAbs(Scale(1))), NumMul(pair[2], NumAbs(Scale(2)))>>)
+      Number(name, default) == <<name, CssNumberText(FilterNumber(got, element, name, default))>>
+      Of(name, default) == FilterNumber(got, element, name, default)
+      blur == <<N("deviations"), Sized(FilterPair(got, element, N("stdDeviation"), PosZero))>>
+      two == NumFromInt(2)
+      By(default) == <<N("by"), Scaled(<<Of(N("dx"), default), Of(N("dy"), default)>>)>>
+      At(x, y, z) == LET Place(n, axis) == NumAdd(NumMul(IF space.isBoxed THEN NumAdd(space.box[axis], NumMul(n, NumSub(space.box[axis + 2], space.box[axis]))) ELSE n, space.whole[IF axis = 1 THEN 1 ELSE 6]), space.whole[12 + axis]) IN <<Place(x, 1), Place(y, 2), NumMul(z, NumAbs(Scale(1)))>>
+      Lighting(isSpecular) ==
+        <<FilterKind(N("light")), <<N("ink"), FilterInk(got, element, N("lighting"))>>,
+          <<N("lighting"), SketchObject(<<<<N("isSpecular"), SketchTruth(isSpecular)>>, Number(N("surfaceScale"), OneNum), <<N("constant"), CssNumberText(MathMax2(PosZero, Of(IF isSpecular THEN N("specularConstant") ELSE N("diffuseConstant"), OneNum)))>>,
+                                          <<N("exponent"), CssNumberText(Of(N("specularExponent"), OneNum))>>, <<N("light"), FilterLight(got, element, At)>>>>)>>>>
+  IN CASE kind = <<>> -> <<FilterKind(N("source"))>>
+       [] kind = N("feFlood") -> <<FilterKind(N("flood")), <<N("ink"), FilterInk(got, element, N("flood"))>>>>
+       [] kind = N("feColorMatrix") -> <<FilterKind(N("matrix")), <<N("rows"), FilterMatrix(got, element)>>>>
+       [] kind = N("feComponentTransfer") -> <<FilterKind(N("transfer")), <<N("functions"), SketchList(ConcatMap(<<N("feFuncR"), N("feFuncG"), N("feFuncB"), N("feFuncA")>>, LAMBDA name : <<FilterTransfer(got, element, name)>>))>>>>
+       [] kind = N("feOffset") -> <<FilterKind(N("offset")), By(PosZero)>>
+       [] kind = N("feMerge") -> <<FilterKind(N("merge"))>>
+       [] kind = N("feBlend") -> <<FilterKind(N("blend")), <<N("mode"), QuoteJSONString(FilterWord(got, element, N("mode"), CanvasBlends, N("normal")))>>>>
+       [] kind = N("feComposite") -> <<FilterKind(N("composite")), <<N("operator"), QuoteJSONString(FilterWord(got, element, N("operator"), {N("over"), N("in"), N("out"), N("atop"), N("xor"), N("lighter"), N("arithmetic")}, N("over")))>>,
+                                       <<N("factors"), SketchNumbers(<<Of(N("k1"), PosZero), Of(N("k2"), PosZero), Of(N("k3"), PosZero), Of(N("k4"), PosZero)>>)>>>>
+       [] kind = N("feGaussianBlur") -> <<FilterKind(N("blur")), blur>>
+       [] kind = N("feDropShadow") -> <<FilterKind(N("shadow")), <<N("deviations"), Sized(FilterPair(got, element, N("stdDeviation"), two))>>, By(two), <<N("ink"), FilterInk(got, element, N("flood"))>>>>
+       [] kind = N("feMorphology") -> <<FilterKind(N("morphology")), <<N("isDilating"), SketchTruth(SmilSeen(got.s, element, N("operator")) = N("dilate"))>>, <<N("radii"), Sized(FilterPair(got, element, N("radius"), PosZero))>>>>
+       [] kind = N("feTile") -> <<FilterKind(N("tile")), <<N("tile"), SketchNumbers(tile)>>>>
+       [] kind = N("feDisplacementMap") ->
+            LET Channel(name) == LET at == {i \in 1..4 : <<<<82>>, <<71>>, <<66>>, <<65>>>>[i] = SmilSeenOr(got.s, element, name, <<65>>)} IN NumFromInt(IF at = {} THEN 3 ELSE (CHOOSE i \in at : TRUE) - 1)
+                scale == Of(N("scale"), PosZero)
+            IN <<FilterKind(N("displacement")), <<N("scales"), Scaled(<<scale, scale>>)>>, <<N("channels"), SketchNumbers(<<Channel(N("xChannelSelector")), Channel(N("yChannelSelector"))>>)>>>>
+       [] kind = N("feConvolveMatrix") -> FilterConvolve(got, element, space)
+       [] kind = N("feDiffuseLighting") -> Lighting(FALSE)
+       [] kind = N("feSpecularLighting") -> Lighting(TRUE)
+       [] kind = N("feTurbulence") ->
+            LET frequencies == FilterPair(got, element, N("baseFrequency"), PosZero)
+                whole == space.whole
+                User(n, axis) == NumDiv(NumSub(n, whole[12 + axis]), whole[IF axis = 1 THEN 1 ELSE 6])
+                left == User(own[1], 1)
+                top == User(own[2], 2)
+                tiled == IF SmilSeen(got.s, element, N("stitchTiles")) # N("stitch") THEN N("null") ELSE SketchNumbers(<<left, top, NumSub(User(own[3], 1), left), NumSub(User(own[4], 2), top)>>)
+                noise == SketchObject(<<<<N("frequencies"), SketchNumbers(<<MathMax2(PosZero, frequencies[1]), MathMax2(PosZero, frequencies[2])>>)>>, <<N("octaves"), CssNumberText(MathMin2(MathMax2(PosZero, Of(N("numOctaves"), OneNum)), NumFromInt(10)))>>, <<N("seed"), CssNumberText(Of(N("seed"), PosZero))>>,
+                                        <<N("isFractal"), SketchTruth(SmilSeen(got.s, element, N("type")) = N("fractalNoise"))>>, <<N("tile"), tiled>>>>)
+            IN <<FilterKind(N("noise")), <<N("noise"), noise>>, <<N("from"), SketchNumbers(<<whole[13], whole[14]>>)>>, <<N("scales"), SketchNumbers(<<whole[1], whole[6]>>)>>>>
+       [] kind = N("feImage") -> FilterImage(got, element, space, own)
+FilterImageOf(s, element) ==
+  LET at == SvgHref(s, element)
+      href == IF at = 0 THEN WebAttrOr(s, element, N("href"), <<>>) ELSE O(s, element).slots.attrs[at].value
+  IN IF href = <<>> THEN Null ELSE IF href[1] = 35 THEN ShapeReferent(s, element, href) ELSE Absent
+FilterImage(got, element, space, own) ==
+  LET of == FilterImageOf(got.s, element)
+      request == ImageOf(got.s, element).current
+      clear == <<FilterKind(N("merge"))>>
+      Side(name, axis) == LET n == FilterLength(got, element, SmilSeenOr(got.s, element, name, <<48>>), IF space.isBoxed THEN OneNum ELSE space.view[axis]) IN IF n = Absent THEN PosZero ELSE n
+      inner == MatrixTimes(IF space.isBoxed THEN MatrixTimes(space.matrix, VectorUnit(space.box)) ELSE space.matrix, MatrixMove(Side(<<120>>, 1), Side(<<121>>, 2), PosZero))
+      shape == ShapeOwn(got, of, space.view)
+      ops == IF shape.m = Absent THEN <<>> ELSE VectorOps(got, of, shape.view, MatrixTimes(inner, shape.m), {}, InkSheet)
+      aspect == SketchAspect(SvgAspectSeen(got.s, element))
+      size == RimSize(own)
+      hasSize == NumLess(PosZero, size[1]) /\ NumLess(PosZero, size[2])
+      drawing == SketchDrawing(got.s, element, request, SketchFitted(request, size, aspect[1]))
+      content == SketchObject(<<<<N("source"), QuoteJSONString(SketchUrl(request))>>, <<N("paint"), N("\"\"")>>, <<N("fit"), QuoteJSONString(aspect[1])>>, <<N("position"), QuoteJSONString(aspect[2])>>, <<N("drawing"), drawing>>>>)
+  IN IF of = Absent THEN IF request.data = Absent \/ ~hasSize THEN clear ELSE <<FilterKind(N("picture")), <<N("content"), content>>, <<N("area"), SketchNumbers(own)>>>>
+     ELSE IF ShapeLocal(got.s, of) \notin ShapeDrawn THEN clear
+     ELSE IF ~VectorIsKnown(got, of) THEN <<FilterKind(N("unknown")), <<N("what"), N("\"feImage of text or images\"")>>>>
+     ELSE <<FilterKind(N("drawing")), <<N("drawing"), InkDrawing(ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>
+FilterConvolve(got, element, space) ==
+  LET order == [i \in 1..2 |-> MathTrunc(FilterPair(got, element, N("order"), NumFromInt(3))[i])] \o <<>>
+      kernel == FilterNumbers(got, element, N("kernelMatrix"), <<>>)
+      sum == WebFold(LAMBDA acc, n : NumAdd(acc, n), PosZero, kernel)
+      divisor == FilterNumber(got, element, N("divisor"), PosZero)
+      Middle(n) == MathFloor(NumDiv(n, NumFromInt(2)))
+      target == <<FilterNumber(got, element, N("targetX"), Middle(order[1])), FilterNumber(got, element, N("targetY"), Middle(order[2]))>>
+      isGood == /\ \A i \in 1..2 : NumLess(PosZero, order[i]) /\ ~NumLess(target[i], PosZero) /\ NumLess(target[i], order[i])
+                /\ NumMul(order[1], order[2]) = NumFromInt(Len(kernel))
+      \* A mirrored element has a mirrored kernel.
+      IsMirrored(axis) == NumLess(space.whole[IF axis = 1 THEN 1 ELSE 6], PosZero)
+      Turned(n, axis) == IF IsMirrored(axis) THEN NumToInt(order[axis]) - 1 - n ELSE n
+      Cell(i) == kernel[Turned((i - 1) \div NumToInt(order[1]), 2) * NumToInt(order[1]) + Turned((i - 1) % NumToInt(order[1]), 1) + 1]
+      shown == IF IsMirrored(1) \/ IsMirrored(2) THEN [i \in DOMAIN kernel |-> Cell(i)] \o <<>> ELSE kernel
+      aim == [axis \in 1..2 |-> NumFromInt(Turned(NumToInt(target[axis]), axis))] \o <<>>
+  IN IF ~isGood THEN <<FilterKind(N("source"))>>
+     ELSE <<FilterKind(N("convolve")), <<N("order"), SketchNumbers(order)>>, <<N("kernel"), SketchNumbers(shown)>>, <<N("divisor"), CssNumberText(IF ~NumIsZero(divisor) THEN divisor ELSE IF NumIsZero(sum) THEN OneNum ELSE sum)>>,
+            <<N("bias"), CssNumberText(FilterNumber(got, element, N("bias"), PosZero))>>, <<N("target"), SketchNumbers(aim)>>, <<N("edge"), QuoteJSONString(FilterWord(got, element, N("edgeMode"), {N("duplicate"), N("wrap"), N("mirror"), N("none")}, N("duplicate")))>>,
+            <<N("isAlphaKept"), SketchTruth(SmilSeen(got.s, element, N("preserveAlpha")) = N("true"))>>>>
 DecorMeets(one, gap) == one.axis # gap.axis /\ one.from <= gap.high /\ one.to >= gap.low
 DecorIsBeside(item, gap, isLow) == IF isLow THEN item.lows[gap.axis] < gap.low /\ item.highs[gap.axis] >= gap.low ELSE item.highs[gap.axis] > gap.high /\ item.lows[gap.axis] <= gap.high
 DecorHasItem(items, gap, isLow, from, to) == \E i \in DOMAIN items : DecorIsBeside(items[i], gap, isLow) /\ items[i].lows[3 - gap.axis] < to /\ items[i].highs[3 - gap.axis] > from
@@ -80223,9 +80482,9 @@ DecorBreak(decor, axis, word) ==
   IF word # N("normal") THEN CASE word = N("none") -> "none" [] OTHER -> "intersection"
   ELSE CASE decor.kind = "flex" -> "none" [] decor.kind = "lanes" -> IF axis = decor.axis THEN "normal" ELSE "none" [] decor.kind = "columns" -> IF axis = 1 THEN "intersection" ELSE "none" [] OTHER -> "normal"
 SketchIsSpread(got, node) ==
-  LET filter == RimValue(got, node, N("filter")) IN
+  LET filter == FilterSeen(got, node, N("filter")) IN
   IF node = WebDocumentElement(got.s, got.doc) /\ SketchHasMask(LayoutValues(got, node)) THEN TRUE
-  ELSE IF FetchFind(filter, N("url("), 1) # 0 THEN FALSE ELSE FetchFind(filter, N("blur("), 1) # 0 \/ FetchFind(filter, N("drop-shadow("), 1) # 0 \/ RimValue(got, node, N("backdrop-filter")) # N("none")
+  ELSE FetchFind(filter, N("url("), 1) # 0 \/ FetchFind(filter, N("blur("), 1) # 0 \/ FetchFind(filter, N("drop-shadow("), 1) # 0 \/ RimValue(got, node, N("backdrop-filter")) # N("none")
 SketchInner(got, ups) == LET at == {i \in DOMAIN ups : SketchIsSpread(got, ups[i])} IN IF at = {} THEN ups ELSE SubSeq(ups, 1, (CHOOSE i \in at : \A other \in at : i <= other) - 1)
 SketchOwnClips(got, node) == LET own == RimFrags(got, node) IN IF own = <<>> THEN <<>> ELSE own[1].clip
 SketchNear(got, ups, clips) ==
@@ -80238,16 +80497,16 @@ SketchAxes(got, node) ==
       origin == At(PathOrigin)
   IN SketchNumbers(PathMinus(At(<<OneNum, PosZero>>), origin) \o PathMinus(At(<<PosZero, OneNum>>), origin))
 SketchGroupName(node) == WebWriteInteger(LayoutElement(node).id) \o (IF node.type = "pseudo" THEN node.name ELSE <<>>)
-SketchGroup(name, alpha, blend, filter, backdrop, isRoot, axes, clips, masks, veils, box) ==
-  SketchObject(<<<<N("id"), QuoteJSONString(name)>>, <<N("alpha"), CssNumberText(alpha)>>, <<N("blend"), QuoteJSONString(blend)>>, <<N("filter"), QuoteJSONString(filter)>>, <<N("backdrop"), QuoteJSONString(backdrop)>>,
+SketchGroup(name, alpha, blend, filter, references, backdrop, backdropReferences, isRoot, axes, clips, masks, veils, box) ==
+  SketchObject(<<<<N("id"), QuoteJSONString(name)>>, <<N("alpha"), CssNumberText(alpha)>>, <<N("blend"), QuoteJSONString(blend)>>, <<N("filter"), QuoteJSONString(filter)>>, <<N("references"), references>>, <<N("backdrop"), QuoteJSONString(backdrop)>>, <<N("backdropReferences"), backdropReferences>>,
                  <<N("isRoot"), SketchTruth(isRoot)>>, <<N("axes"), axes>>, <<N("clips"), clips>>, <<N("masks"), masks>>, <<N("veils"), veils>>, <<N("box"), box>>>>)
 SketchHasMask(v) == v[N("clip-path")] # N("none") \/ v[N("mask-image")] # N("none") \/ v[N("mask-border-source")] # N("none")
 SketchGroupAt(got, ups, i) ==
   LET node == ups[i]
       v == LayoutValues(got, node)
-      filter == RimValue(got, node, N("filter"))
+      filter == FilterSeen(got, node, N("filter"))
       \* A page has nothing behind its root element.
-      backdrop == IF node = WebDocumentElement(got.s, got.doc) THEN N("none") ELSE RimValue(got, node, N("backdrop-filter"))
+      backdrop == IF node = WebDocumentElement(got.s, got.doc) THEN N("none") ELSE FilterSeen(got, node, N("backdrop-filter"))
       alpha == MatrixFactor(CssTokensOf(v[N("opacity")])[1])
       isSpread == SketchIsSpread(got, node)
       own == RimFrags(got, node)
@@ -80260,14 +80519,14 @@ SketchGroupAt(got, ups, i) ==
       isApart == IF RimIsDrawn(got.s, node) THEN v[N("isolation")] = N("isolate") \/ SketchHasMask(v)
                  ELSE i = Len(ups) \/ LayoutIsStacked(v) \/ ShapeLocal(got.s, node) \in {N("svg"), N("foreignObject")} \/ (v[N("z-index")] # N("auto") /\ ViewIsItem(got.s, got, node))
   IN IF v[N("display")] = N("contents") \/ ~(isActing \/ (got.isMixed /\ isApart)) THEN <<>>
-     ELSE <<SketchGroup(SketchGroupName(node), alpha, v[N("mix-blend-mode")], IF FetchFind(filter, N("url("), 1) # 0 THEN N("none") ELSE filter, backdrop, isRoot, SketchAxes(got, node), SketchClips(got, clips),
+     ELSE <<SketchGroup(SketchGroupName(node), alpha, v[N("mix-blend-mode")], filter, FilterList(got, node, filter), backdrop, FilterList(got, node, backdrop), isRoot, SketchAxes(got, node), SketchClips(got, clips),
                         SketchList(IF isSpread THEN SketchMasksOf(got, near, clips) ELSE <<>>), SketchList(IF isSpread THEN ConcatMap(near, LAMBDA up : SketchVeil(got, up)) ELSE <<>>), box)>>
 SketchGroups(got, ups) == SketchList(ConcatMap([k \in DOMAIN ups |-> Len(ups) + 1 - k] \o <<>>, LAMBDA i : SketchGroupAt(got, ups, i)))
 SketchMasksOf(got, ups, clips) == ConcatMap(ups, LAMBDA up : SketchMask(got, up)) \o ConcatMap(clips, LAMBDA clip : IF ShapedIsClip(got, clip) THEN ShapedClip(got, clip) ELSE <<>>)
 SketchHazy(got, node, common, place, blur, masks) ==
   LET Of(field) == common[CHOOSE i \in DOMAIN common : common[i][1] = field][2]
       Joined(list, item) == IF list = N("[]") THEN SketchList(<<item>>) ELSE SubSeq(list, 1, Len(list) - 1) \o <<44>> \o item \o <<93>>
-      haze == SketchGroup(SketchNumbers([i \in DOMAIN place |-> NumFromInt(place[i])] \o <<>>) \o SketchGroupName(node), OneNum, N("normal"), N("blur(") \o CssNumberText(NumMul(LayoutNum(blur), PathHalf)) \o N("px)"), N("none"), FALSE, SketchTurnedAxes(got, node), Of(N("clips")), masks, Of(N("veils")), N("null"))
+      haze == SketchGroup(SketchNumbers([i \in DOMAIN place |-> NumFromInt(place[i])] \o <<>>) \o SketchGroupName(node), OneNum, N("normal"), N("blur(") \o CssNumberText(NumMul(LayoutNum(blur), PathHalf)) \o N("px)"), N("[]"), N("none"), N("[]"), FALSE, SketchTurnedAxes(got, node), Of(N("clips")), masks, Of(N("veils")), N("null"))
       Bare(field) == IF field[1] = N("groups") THEN <<field[1], Joined(field[2], haze)>> ELSE IF field[1] \in {N("clips"), N("masks"), N("veils")} THEN <<field[1], N("[]")>> ELSE field
   IN IF blur = 0 THEN common ELSE [i \in DOMAIN common |-> Bare(common[i])] \o <<>>
 SketchTurnedAxes(got, node) ==
@@ -80473,7 +80732,7 @@ InkWhole(got, node) ==
       own == IF ~InkIsShape(got, node) THEN moved
              ELSE MatrixTimes(moved, MatrixTimes(IF frag.turn # Absent THEN MatrixIdentity ELSE frag.lin, MatrixMove(NumNeg(frag.at[1]), NumNeg(frag.at[2]), PosZero)))
   IN IF turn = Absent THEN own ELSE MatrixTimes(turn, own)
-InkView(got, node) == IF InkIsShape(got, node) THEN ShapeSpace(got, node).view ELSE <<PosZero, PosZero>>
+InkView(got, node) == IF InkIsShape(got, node) THEN ShapeSpace(got, node).view ELSE LET box == InkBox(got, node, Absent) IN <<box[3], box[4]>>
 InkBox(got, node, view) ==
   IF InkIsShape(got, node) THEN ShapeBoxIn(got, node, view, MatrixIdentity, ShapeHow)
   ELSE LET edge == RimEdge(RimFrags(got, node)[1]) IN <<PosZero, PosZero, NumSub(edge[3], edge[1]), NumSub(edge[4], edge[2])>>
@@ -81863,10 +82122,15 @@ ShapedOutline(got, frag, common, masks, style, wide, offset, fields) ==
   IN IF style = N("double") THEN Ring(far, ShapedGrown(far, NumNeg(third))) \o Ring(ShapedGrown(near, third), near) ELSE Ring(far, near)
 SketchList(items) == <<91>> \o JoinUnits(items, <<44>>) \o <<93>>
 SketchNumbers(items) == SketchList([i \in DOMAIN items |-> CssNumberText(items[i])] \o <<>>)
+SketchIsPast(got, node, frag) ==
+  LET turn == LayoutTurnOf(got, got.frags, node, Null)
+      Depth(p) == NumAdd(NumAdd(NumMul(turn.m[4], p[1]), NumMul(turn.m[8], p[2])), turn.m[16])
+  IN IF turn = Absent THEN FALSE ELSE IF turn.is2D THEN FALSE ELSE LET corners == LayoutCorners(Absent, frag) IN \E i \in 1..4 : ~NumLess(PosZero, Depth(corners[i]))
 SketchPlace(got, node, frag) ==
-  LET turn == LayoutTurnOf(got, got.frags, node, Null) IN
+  LET turn == LayoutTurnOf(got, got.frags, node, Null)
+      view == got.cx.view
+  IN IF SketchIsPast(got, node, frag) THEN SketchNumbers(<<PosZero, PosZero, view[1], PosZero, view[1], view[2], PosZero, view[2]>>) ELSE
   SketchNumbers(ConcatMap(IF "spin" \in DOMAIN frag THEN [i \in 1..4 |-> SketchTurned(got, node, PathMapped(frag.spin, LayoutCorners(Absent, frag)[i]))] \o <<>> ELSE LayoutCorners(turn, frag), LAMBDA point : point))
-SketchFilterUrl(got, node) == LET text == RimValue(got, node, N("filter")) IN IF FetchFind(text, N("url("), 1) = 0 THEN <<>> ELSE N("filter:") \o text \o <<59>>
 SketchTurned(got, node, p) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN p ELSE LayoutPointAt(turn, p[1], p[2])
 SketchShaped(frag, p) == LET offset == PathMinus(p, frag.at) IN PathAdd(<<LayoutNum(frag.x), LayoutNum(frag.y)>>, IF frag.turn # Absent THEN offset ELSE PathMapped(frag.lin, offset))
 SketchMask(got, node) ==
@@ -81926,7 +82190,7 @@ SketchPiece(got, at, frag) ==
       ups == LayoutUps(s, node)
       \* Letters that are painted as shapes are.
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}
-      cover == ConcatMap(ups, LAMBDA up : SketchFilterUrl(got, up) \o SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
+      cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
       \* A fragment that a line break or the order of its text cut off has no border on that side.
       IsCut(i) == LET way == Value(N("writing-mode")) IN i \in {IF ~frag.ends[1] THEN IF way = N("horizontal-tb") THEN 4 ELSE IF way = N("sideways-lr") THEN 3 ELSE 1 ELSE 0, IF ~frag.ends[2] THEN IF way = N("horizontal-tb") THEN 2 ELSE IF way = N("sideways-lr") THEN 1 ELSE 3 ELSE 0}
       Rims == [i \in 1..4 |-> LET Of(part) == Value(N("border-") \o LayoutSides[i] \o part) IN IF Of(N("-style")) \in {N("none"), N("hidden")} \/ IsCut(i) THEN PosZero ELSE CssPixelsOf(Of(N("-width")))] \o <<>>
@@ -81945,17 +82209,17 @@ SketchPiece(got, at, frag) ==
       request == IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
       hasRequest == ~isPainted /\ (stands # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
       source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
-      aspect == IF name = N("image") THEN SvgAspectSeen(s, element) ELSE <<0, 0>>
-      fit == IF name = N("image") THEN IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain") ELSE Value(N("object-fit"))
-      spot == IF name # N("image") THEN Value(N("object-position")) ELSE IF aspect[1] < 2 THEN N("0% 0%") ELSE CssNumberText(NumFromInt(50 * ((aspect[1] - 2) % 3))) \o N("% ") \o CssNumberText(NumFromInt(50 * ((aspect[1] - 2) \div 3))) \o <<37>>
+      aspect == SketchAspect(SvgAspectSeen(s, element))
+      fit == IF name = N("image") THEN aspect[1] ELSE Value(N("object-fit"))
+      spot == IF name # N("image") THEN Value(N("object-position")) ELSE aspect[2]
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
       isPicture == ~isBare /\ (stands # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
-      drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain THEN <<>> ELSE name
+      drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
                  [] local \in SketchKinds /\ ~isPicture -> local \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       Room(i, one, other) == LayoutNum(LayoutMax((IF i = 1 THEN frag.w ELSE frag.h) - frag.border[one] - frag.border[other] - frag.padding[one] - frag.padding[other], 0))
       drawing == IF ~hasRequest \/ frag.k # "box" THEN N("null") ELSE LET box == <<Room(1, 2, 4), Room(2, 1, 3)>> IN IF request.data = Absent \/ NumIsZero(box[1]) \/ NumIsZero(box[2]) THEN N("null") ELSE SketchDrawing(s, element, request, SketchFitted(request, box, fit))
-      picture == IF isText \/ ~isPicture THEN N("null") ELSE IF (IF stands = Absent \/ isPainted THEN FALSE ELSE request.data = Absent) THEN N("null")
+      picture == IF isText \/ ~isPicture THEN N("null") ELSE IF (IF isPainted \/ (stands = Absent /\ ~isShape) THEN FALSE ELSE request.data = Absent) THEN N("null")
                  ELSE SketchObject(<<<<N("source"), QuoteJSONString(source)>>, <<N("paint"), QuoteJSONString(IF isPainted THEN stands.paint ELSE <<>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("drawing"), drawing>>>>)
       \* Containment on either element keeps the background of the body off the canvas (CSS Containment 2 §2).
       isShared == \A one \in {element, WebDocumentElement(s, got.doc)} : IF LayoutTarget(one) \in DOMAIN got.cx.known THEN LayoutValues(got, one)[N("contain")] = N("none") ELSE TRUE
@@ -81992,13 +82256,21 @@ SketchPiece(got, at, frag) ==
       lines == SketchLines(got, frag, common, Absent)
       row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(common \o told)>> \o SketchDots(got, frag, common \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
       shades == IF ~isText \/ isInk THEN <<>> ELSE SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, Value)
-  IN IF frag.k = "marker" \/ Value(N("visibility")) # N("visible") \/ ViewIsAway(got, frag.node) \/ (isShape /\ name \in SketchPlain) THEN <<>>
-     ELSE IF isShape /\ name \in SketchShapes THEN InkRows(got, node, bare, OneNum, Own)
-     ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN InkUse(got, node, bare, OneNum)
+      \* What a filter works on even where the element shows nothing itself. An element without a size isn't rendered.
+      isUnsized == IF ~isShape THEN FALSE ELSE IF name \in ShapeGeometry THEN ShapePieces(got, node, ShapeSpace(got, node).view) = <<>> ELSE name = N("image") /\ (frag.w = 0 \/ frag.h = 0)
+      isFiltered == frag.k = "box" /\ FetchFind(FilterSeen(got, node, N("filter")), N("url("), 1) # 0
+      base == IF ~isFiltered THEN <<>> ELSE <<SketchObject(bare \o <<<<N("alpha"), N("1")>>, <<N("kind"), N("\"shape\"")>>, <<N("outline"), InkOutline(FALSE, <<>>, <<>>)>>, <<N("paint"), N("{\"kind\":\"color\",\"color\":[0,0,0,0]}")>>>>)>>
+  IN IF frag.k = "marker" \/ ViewIsAway(got, frag.node) \/ (isFiltered /\ isUnsized) THEN <<>>
+     ELSE IF Value(N("visibility")) # N("visible") \/ (isShape /\ name \in SketchPlain) THEN base
+     ELSE IF isShape /\ name \in SketchShapes THEN base \o InkRows(got, node, bare, OneNum, Own)
+     ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN base \o InkUse(got, node, bare, OneNum)
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
      ELSE IF isText THEN shades \o (IF isAhem THEN lines[1] \o row \o lines[2] ELSE row \o lines[1] \o lines[2])
      ELSE IF isShaped THEN SketchShadows(got, frag, common, Value, FALSE) \o ShapedGround(got, frag, element, common, masks, Value) \o SketchShadows(got, frag, common, Value, TRUE) \o <<SketchObject(common \o told)>> \o SketchOutline(got, frag, at, common, Value)
      ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>)
+SketchAspect(aspect) ==
+  <<IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain"),
+    IF aspect[1] < 2 THEN N("0% 0%") ELSE CssNumberText(NumFromInt(50 * ((aspect[1] - 2) % 3))) \o N("% ") \o CssNumberText(NumFromInt(50 * ((aspect[1] - 2) \div 3))) \o <<37>>>>
 SketchFitted(request, box, fit) ==
   LET ratio == request.data.ratio
       natural == CanvasSize(request, box)
@@ -99864,7 +100136,7 @@ CanvasVector(s, element, request, size) ==
       at == FetchFind(text, N(":~:"), 1)
       ready == CssReady(s, element)
       own == IF WebIsConnected(s, element) THEN CssTokensOf(CssComputed(ready.s, ready.cx, LayoutTarget(element), N("link-parameters"))) ELSE <<>>
-  IN [k |-> "vector", width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> IF at = 0 THEN text ELSE SubSeq(text, 1, at - 1),
+  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> IF at = 0 THEN text ELSE SubSeq(text, 1, at - 1),
       params |-> VectorParams(own \o (IF at = 0 THEN <<>> ELSE CssTokensOf(WebFrom(text, at + 3))))]
 CanvasSize(request, room) ==
   LET data == request.data
@@ -99910,7 +100182,10 @@ VectorPicture(s, vector, size, width, height, space) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
       root == WebDocumentElement(read.s, read.v)
       aimed == SelectSeq(WebDescendants(read.s, read.v), LAMBDA one : vector.view # <<>> /\ WebIs(read.s, one, "Element") /\ WebAttrOr(read.s, one, N("id"), <<>>) = vector.view)
-      s1 == SetSlots(VectorViewed(VectorBoxed(read.s, root), root, vector.view), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
+      viewed == VectorViewed(VectorBoxed(read.s, root), root, vector.view)
+      \* An image element places the picture itself (SVG 2 §12.3).
+      placed == IF vector.isStretched THEN WebSetText(viewed, root, N("preserveAspectRatio"), N("none")).s ELSE viewed
+      s1 == SetSlots(placed, read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
       ready == CssReadyFor(s1, root, {})
       g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
       port == ShapeViewport(g.s, root, size)
@@ -100092,7 +100367,7 @@ Document_measureElement(s, this, a) ==
      ELSE MeasureText(ready.s, text, [name \in MeasureNames |-> CssComputed(ready.s, ready.cx, target, name)])
 ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent, wide |-> Absent])
 ImageIs(s, node) == WebIsHtml(s, node, {N("img")}) \/ ImageIsSvg(s, node)
-ImageIsSvg(s, node) == WebIs(s, node, "SVGImageElement")
+ImageIsSvg(s, node) == WebIs(s, node, "SVGImageElement") \/ (IF WebIs(s, node, "SVGFEImageElement") THEN FilterImageOf(s, node) = Absent ELSE FALSE)
 ImageSrc(s, element) == IF ImageIsSvg(s, element) THEN LET i == SvgHref(s, element) IN IF i = 0 THEN WebAttrOrAbsent(s, element, N("href")) ELSE O(s, element).slots.attrs[i].value ELSE WebAttrOrAbsent(s, element, N("src"))
 ImageSrcOr(s, element) == LET src == ImageSrc(s, element) IN IF src = Absent THEN <<>> ELSE src
 ImageInPicture(s, node) == WebIsHtml(s, O(s, node).slots.parent, {N("picture")})

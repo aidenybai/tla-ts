@@ -64,15 +64,6 @@ export const addLetterInk = (canvas: Canvas, shape: string, color: number) => {
 
 export const getInkColor = (canvas: Canvas, ink: number) => canvas.letters.get(ink)?.color ?? ink;
 
-/** Changes the color of an ink, and leaves alone what can't be painted. */
-export const mapInk = (canvas: Canvas, ink: number, getColor: (color: number) => number) => {
-  if (ink < 0) return ink;
-  const letter = canvas.letters.get(ink);
-  return letter === undefined
-    ? getColor(ink)
-    : addLetterInk(canvas, letter.shape, getColor(letter.color));
-};
-
 const mixChannel = (top: number, below: number, share: number, unit: number) =>
   Math.round(
     (Math.floor(top / unit) % 256) * share + (Math.floor(below / unit) % 256) * (1 - share),

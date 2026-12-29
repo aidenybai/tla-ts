@@ -11,8 +11,7 @@ import type { Page, PageResource } from "../src/typescript/spec/page";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, getOption } from "./corpora";
 import { ScriptUsageError } from "./errors";
 import { decodePng } from "./wpt-images";
-import type { Picture } from "./wpt-images";
-import type { ReadPicture } from "./wpt-painter";
+import type { Picture, ReadPicture } from "./wpt-images";
 
 export const getOrigin = (id: string) =>
   /\.https\.|\.any\.serviceworker/.test(id)

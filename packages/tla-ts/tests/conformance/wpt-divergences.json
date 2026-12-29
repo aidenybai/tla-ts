@@ -18098,5 +18098,15 @@
     "test": "css/css-backgrounds/box-shadow-invalid-001.html",
     "subtest": "looks like its reference",
     "reason": "The test calls none next to other shadows invalid. The draft lets each shadow of the list have none in place of its offsets (https://drafts.csswg.org/css-borders-4/#typedef-spread-shadow)."
+  },
+  {
+    "test": "css/filter-effects/feconvolve-region-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference adds the bias to clear pixels too. The draft multiplies it with the alpha of the pixel: https://drafts.csswg.org/filter-effects-1/#feConvolveMatrixElement"
+  },
+  {
+    "test": "css/filter-effects/feconvolve-region-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference adds the bias to clear pixels too. The draft multiplies it with the alpha of the pixel: https://drafts.csswg.org/filter-effects-1/#feConvolveMatrixElement"
   }
 ]

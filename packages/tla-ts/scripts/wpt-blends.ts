@@ -65,20 +65,22 @@ const JOINED = new Map<string, (below: Channels, top: Channels) => Channels>([
 
 export const isBlendMode = (mode: string) => SEPARABLE.has(mode) || JOINED.has(mode);
 
+/** The color of an opaque top over an opaque ground, in shares of a channel (Compositing 1 §10). */
+export const mixChannels = (mode: string, over: Channels, ground: Channels) => {
+  const joined = JOINED.get(mode);
+  const getMixed = SEPARABLE.get(mode);
+  return (
+    joined?.(ground, over) ??
+    ground.map((channel, index) => getMixed?.(channel, over[index]) ?? over[index])
+  );
+};
+
 const getChannels = (color: number) =>
   [65_536, 256, 1].map((unit) => (Math.floor(color / unit) % 256) / 255);
 
-/** The color of an opaque top over an opaque ground (Compositing 1 §10.1 and §10.2). */
-export const mixBlended = (mode: string, top: number, below: number) => {
-  const over = getChannels(top);
-  const ground = getChannels(below);
-  const joined = JOINED.get(mode);
-  const getMixed = SEPARABLE.get(mode);
-  const mixed =
-    joined?.(ground, over) ??
-    ground.map((channel, index) => getMixed?.(channel, over[index]) ?? over[index]);
-  return mixed.reduce(
+/** The same as mixChannels for packed colors. */
+export const mixBlended = (mode: string, top: number, below: number) =>
+  mixChannels(mode, getChannels(top), getChannels(below)).reduce(
     (sum, channel) => sum * 256 + Math.round(Math.min(1, Math.max(0, channel)) * 255),
     0,
   );
-};

@@ -1,13 +1,14 @@
 import { addLetterInk, addUnknownInk, blendInk, createLayer, putInk } from "./wpt-canvas";
 import type { Canvas, Sample } from "./wpt-canvas";
-import { filterLayer, getReach, getScale, readFilter } from "./wpt-filters";
+import { filterLayer, getReach, getRegions, readFilter } from "./wpt-filters";
+import type { Reference } from "./wpt-filters";
 import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
-import { getContent, getDrawn, getLayers } from "./wpt-images";
-import type { Backdrop, Layer, Picture } from "./wpt-images";
+import { getLayers, getPictureLayer } from "./wpt-images";
+import type { Backdrop, Content, Layer, ReadPicture } from "./wpt-images";
 import { getColorShade, readColor } from "./wpt-colors";
 import { getPaintShade } from "./wpt-paints";
-import type { Drawing, Paint } from "./wpt-paints";
+import type { Paint } from "./wpt-paints";
 import {
   EDGE,
   getBounds,
@@ -31,7 +32,10 @@ interface Group {
   alpha: number;
   blend: string;
   filter: string;
+  /** What each url() of the filter refers to, or nothing where that isn't known. */
+  references: (Reference | null)[];
   backdrop: string;
+  backdropReferences: (Reference | null)[];
   /** Whether what's in it can't filter what's behind it (Filter Effects 2 §3). */
   isRoot: boolean;
   /** Where the element's own axes go in the viewport. */
@@ -63,14 +67,6 @@ interface TextRow extends SketchRow {
   isTall: boolean;
 }
 
-interface Content {
-  source: string;
-  paint: string;
-  fit: string;
-  position: string;
-  drawing: Drawing | null;
-}
-
 interface BoxRow extends SketchRow {
   kind: "root" | "body" | "box";
   corner: readonly number[];
@@ -98,8 +94,6 @@ interface ShapeRow extends SketchRow {
   outline: Outline;
   paint: Paint;
 }
-
-export type ReadPicture = (url: string) => Picture | undefined;
 
 type Row = TextRow | BoxRow | ShapeRow;
 
@@ -325,12 +319,9 @@ const getOwnContent = (row: BoxRow, readPicture: ReadPicture): Layer | string | 
     };
     return getLayers(backdrop, readPicture)?.[0] ?? `a picture: ${row.content.paint}`;
   }
-  const picture = readPicture(row.content.source);
-  const content =
-    row.content.drawing === null
-      ? picture && getContent(picture, row.content.fit, row.content.position)
-      : getDrawn(row.content.drawing, row.content.position);
-  return content ?? `a picture: ${row.content.source.slice(0, 80)}`;
+  return (
+    getPictureLayer(row.content, readPicture) ?? `a picture: ${row.content.source.slice(0, 80)}`
+  );
 };
 
 const paintLayer = (
@@ -566,33 +557,44 @@ const isActing = (group: Group) =>
   group.filter !== "none" ||
   group.clips.length + group.masks.length + group.veils.length > 0;
 
-const getGroupReach = (group: Group) =>
-  getReach(readFilter(group.filter) ?? [], getScale(group.axes));
+const readOwnFilter = (group: Group) => readFilter(group.filter, group.axes, group.references);
 
-const applyFilter = (layer: Canvas, name: string, text: string, group: Group) => {
-  const steps = readFilter(text);
-  if (layer.alphas === null) return;
+const readGlass = (group: Group) =>
+  readFilter(group.backdrop, group.axes, group.backdropReferences);
+
+const getGroupReach = (group: Group) => getReach(readOwnFilter(group) ?? []);
+
+const applyFilter = (
+  layer: Canvas,
+  what: string,
+  steps: ReturnType<typeof readFilter>,
+  readPicture: ReadPicture,
+) => {
+  if (layer.alphas === null || steps?.length === 0) return;
   if (steps !== undefined) {
-    filterLayer(layer, layer.alphas, steps, group.axes);
+    filterLayer(layer, layer.alphas, steps, readPicture);
     return;
   }
   for (let spot = 0; spot < layer.pixels.length; spot += 1) {
     if (layer.alphas[spot] > 0) {
-      layer.pixels[spot] = addUnknownInk(layer, `${name}:${text}`, `${layer.pixels[spot]}`);
+      layer.pixels[spot] = addUnknownInk(layer, what, `${layer.pixels[spot]}`);
     }
   }
 };
+
+const MOST_MOVED = 800;
 
 const getMirrored = (place: number, start: number, size: number) => {
   const offset = (((place - start) % (2 * size)) + 2 * size) % (2 * size);
   return start + (offset < size ? offset : 2 * size - 1 - offset);
 };
 
-const createGlass = (canvas: Canvas, group: Group, box: Clip) => {
+const createGlass = (canvas: Canvas, group: Group, box: Clip, readPicture: ReadPicture) => {
   const glass = createLayer(canvas, canvas);
   const bounds = meetBounds(getBounds([box.quad], 0), canvas);
   if (bounds.width === 0 || bounds.height === 0) return glass;
-  const reach = getReach(readFilter(group.backdrop) ?? [], getScale(group.axes));
+  const steps = readGlass(group);
+  const reach = getReach(steps ?? []);
   const behind = createLayer(canvas, growBounds(bounds, reach));
   for (let spot = 0; spot < behind.pixels.length; spot += 1) {
     const column = getMirrored(behind.left + (spot % behind.width), bounds.left, bounds.width);
@@ -604,7 +606,7 @@ const createGlass = (canvas: Canvas, group: Group, box: Clip) => {
     const source = (row - canvas.top) * canvas.width + column - canvas.left;
     putInk(behind, spot, canvas.pixels[source], canvas.alphas?.[source] ?? 1);
   }
-  applyFilter(behind, "backdrop-filter", group.backdrop, group);
+  applyFilter(behind, `backdrop-filter:${group.backdrop}`, steps, readPicture);
   putLayer(glass, behind, (pointX, pointY) => (isInClip(box, pointX, pointY) ? 1 : 0), "normal");
   return glass;
 };
@@ -638,22 +640,35 @@ const paintGroup = (
     paintItems(canvas, items, depth + 1, readPicture);
     return;
   }
-  const reach = getGroupReach(group);
+  const steps = readOwnFilter(group);
+  const reach = getReach(steps ?? []);
+  const regions = getRegions(steps ?? []).map((region) => [
+    region[0],
+    region[1],
+    region[2],
+    region[1],
+    region[2],
+    region[3],
+    region[0],
+    region[3],
+  ]);
   const inner = Math.max(
     ...items.map((item) =>
       item.groups.slice(depth + 1).reduce((sum, one) => sum + getGroupReach(one), 0),
     ),
   );
-  const bounds = getBounds(
-    items.map((item) => item.quad),
-    inner + reach,
+  const bounds = getBounds([...items.map((item) => item.quad), ...regions], inner + reach);
+  const layer = createLayer(
+    canvas,
+    meetBounds(bounds, growBounds(canvas, reach + (regions.length > 0 ? MOST_MOVED : 0))),
   );
-  const layer = createLayer(canvas, meetBounds(bounds, growBounds(canvas, reach)));
   paintItems(layer, items, depth + 1, readPicture);
   const drawn =
-    group.backdrop === "none" || group.box === null ? layer : createGlass(canvas, group, group.box);
+    group.backdrop === "none" || group.box === null
+      ? layer
+      : createGlass(canvas, group, group.box, readPicture);
   if (drawn !== layer) putLayer(drawn, layer, getFullVeil, "normal");
-  applyFilter(drawn, "filter", group.filter, group);
+  applyFilter(drawn, `filter:${group.filter}`, steps, readPicture);
   const getOwn = createGetVeil(group.veils, readPicture) ?? getFullVeil;
   const getVeil: GetVeil = (pointX, pointY) =>
     group.clips.every((clip) => isInClip(clip, pointX, pointY)) &&

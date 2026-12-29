@@ -2,13 +2,16 @@ import { describe, expect, it } from "vite-plus/test";
 import { mixBlended } from "../../scripts/wpt-blends";
 import { readFilter } from "../../scripts/wpt-filters";
 import { paintSketch, WIDTH } from "../../scripts/wpt-painter";
+import { getSpread } from "../../scripts/wpt-regions";
 
 const GROUP = {
   id: "1",
   alpha: 1,
   blend: "normal",
   filter: "none",
+  references: [],
   backdrop: "none",
+  backdropReferences: [],
   isRoot: false,
   axes: [1, 0, 0, 1],
   clips: [],
@@ -106,9 +109,19 @@ describe("painted groups", () => {
   });
 
   it("refuses a filter that it doesn't know", () => {
-    expect(readFilter("invert(1) url(#a)")).toBeUndefined();
-    expect(readFilter("invert(1) blur(2px)")).toHaveLength(2);
-    expect(readFilter("melt(1)")).toBeUndefined();
-    expect(readFilter("none")).toEqual([]);
+    expect(readFilter("invert(1) url(#a)", [1, 0, 0, 1], [])).toBeUndefined();
+    expect(readFilter("invert(1) blur(2px)", [1, 0, 0, 1], [])).toHaveLength(2);
+    expect(readFilter("melt(1)", [1, 0, 0, 1], [])).toBeUndefined();
+    expect(readFilter("none", [1, 0, 0, 1], [])).toEqual([]);
+  });
+
+  it("finds places in a box in perspective", () => {
+    const box = { quad: [0, 0, 50, 0, 50, 50, 0, 100], size: [100, 100] };
+    const middle = getSpread(box, 100 / 3, 100 / 3);
+    expect([middle?.across, middle?.down].map((share) => share?.toFixed(6))).toEqual([
+      "0.500000",
+      "0.500000",
+    ]);
+    expect(getSpread(box, 40, 70)?.down).toBeGreaterThan(1);
   });
 });

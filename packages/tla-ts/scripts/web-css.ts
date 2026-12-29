@@ -315,7 +315,7 @@ const GIVEN_TYPES: readonly [string, string][] = [
       `${name}( [ <number [0,∞]> | <percentage [0,∞]> ]? )`,
     ],
   ),
-  ["filter()", "filter( [ <image> | <string> ] , <filter-value-list> )"],
+  ["filter()", "filter( <image> , <filter-value-list> )"],
   ["radial-size", "[ <radial-extent> | <length-percentage [0,∞]> ]{1,2}"],
   ["scale()", "scale( [ <number> | <percentage> ]#{1,2} )"],
   ["scaleX()", "scaleX( [ <number> | <percentage> ] )"],

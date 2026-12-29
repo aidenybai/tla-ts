@@ -3,9 +3,9 @@
 \* Whether a filter moves what it's given, so that what clips the element comes after it. What clips the root element clips the page's
 \* background with it (Compositing 1 §8.3).
 SketchIsSpread(got, node) ==
-  LET filter == RimValue(got, node, N("filter")) IN
+  LET filter == FilterSeen(got, node, N("filter")) IN
   IF node = WebDocumentElement(got.s, got.doc) /\ SketchHasMask(LayoutValues(got, node)) THEN TRUE
-  ELSE IF FetchFind(filter, N("url("), 1) # 0 THEN FALSE ELSE FetchFind(filter, N("blur("), 1) # 0 \/ FetchFind(filter, N("drop-shadow("), 1) # 0 \/ RimValue(got, node, N("backdrop-filter")) # N("none")
+  ELSE FetchFind(filter, N("url("), 1) # 0 \/ FetchFind(filter, N("blur("), 1) # 0 \/ FetchFind(filter, N("drop-shadow("), 1) # 0 \/ RimValue(got, node, N("backdrop-filter")) # N("none")
 \* The elements in the innermost of such filters, from the inside, without the one that has it.
 SketchInner(got, ups) == LET at == {i \in DOMAIN ups : SketchIsSpread(got, ups[i])} IN IF at = {} THEN ups ELSE SubSeq(ups, 1, (CHOOSE i \in at : \A other \in at : i <= other) - 1)
 SketchOwnClips(got, node) == LET own == RimFrags(got, node) IN IF own = <<>> THEN <<>> ELSE own[1].clip
@@ -22,16 +22,16 @@ SketchAxes(got, node) ==
   IN SketchNumbers(PathMinus(At(<<OneNum, PosZero>>), origin) \o PathMinus(At(<<PosZero, OneNum>>), origin))
 SketchGroupName(node) == WebWriteInteger(LayoutElement(node).id) \o (IF node.type = "pseudo" THEN node.name ELSE <<>>)
 \* A group as an object for the painter. Clips, masks and veils are lists as text.
-SketchGroup(name, alpha, blend, filter, backdrop, isRoot, axes, clips, masks, veils, box) ==
-  SketchObject(<<<<N("id"), QuoteJSONString(name)>>, <<N("alpha"), CssNumberText(alpha)>>, <<N("blend"), QuoteJSONString(blend)>>, <<N("filter"), QuoteJSONString(filter)>>, <<N("backdrop"), QuoteJSONString(backdrop)>>,
+SketchGroup(name, alpha, blend, filter, references, backdrop, backdropReferences, isRoot, axes, clips, masks, veils, box) ==
+  SketchObject(<<<<N("id"), QuoteJSONString(name)>>, <<N("alpha"), CssNumberText(alpha)>>, <<N("blend"), QuoteJSONString(blend)>>, <<N("filter"), QuoteJSONString(filter)>>, <<N("references"), references>>, <<N("backdrop"), QuoteJSONString(backdrop)>>, <<N("backdropReferences"), backdropReferences>>,
                  <<N("isRoot"), SketchTruth(isRoot)>>, <<N("axes"), axes>>, <<N("clips"), clips>>, <<N("masks"), masks>>, <<N("veils"), veils>>, <<N("box"), box>>>>)
 SketchHasMask(v) == v[N("clip-path")] # N("none") \/ v[N("mask-image")] # N("none") \/ v[N("mask-border-source")] # N("none")
 SketchGroupAt(got, ups, i) ==
   LET node == ups[i]
       v == LayoutValues(got, node)
-      filter == RimValue(got, node, N("filter"))
+      filter == FilterSeen(got, node, N("filter"))
       \* A page has nothing behind its root element.
-      backdrop == IF node = WebDocumentElement(got.s, got.doc) THEN N("none") ELSE RimValue(got, node, N("backdrop-filter"))
+      backdrop == IF node = WebDocumentElement(got.s, got.doc) THEN N("none") ELSE FilterSeen(got, node, N("backdrop-filter"))
       alpha == MatrixFactor(CssTokensOf(v[N("opacity")])[1])
       isSpread == SketchIsSpread(got, node)
       own == RimFrags(got, node)
@@ -44,7 +44,7 @@ SketchGroupAt(got, ups, i) ==
       isApart == IF RimIsDrawn(got.s, node) THEN v[N("isolation")] = N("isolate") \/ SketchHasMask(v)
                  ELSE i = Len(ups) \/ LayoutIsStacked(v) \/ ShapeLocal(got.s, node) \in {N("svg"), N("foreignObject")} \/ (v[N("z-index")] # N("auto") /\ ViewIsItem(got.s, got, node))
   IN IF v[N("display")] = N("contents") \/ ~(isActing \/ (got.isMixed /\ isApart)) THEN <<>>
-     ELSE <<SketchGroup(SketchGroupName(node), alpha, v[N("mix-blend-mode")], IF FetchFind(filter, N("url("), 1) # 0 THEN N("none") ELSE filter, backdrop, isRoot, SketchAxes(got, node), SketchClips(got, clips),
+     ELSE <<SketchGroup(SketchGroupName(node), alpha, v[N("mix-blend-mode")], filter, FilterList(got, node, filter), backdrop, FilterList(got, node, backdrop), isRoot, SketchAxes(got, node), SketchClips(got, clips),
                         SketchList(IF isSpread THEN SketchMasksOf(got, near, clips) ELSE <<>>), SketchList(IF isSpread THEN ConcatMap(near, LAMBDA up : SketchVeil(got, up)) ELSE <<>>), box)>>
 \* The groups that a node is in, from the outermost one, as a list for the painter.
 SketchGroups(got, ups) == SketchList(ConcatMap([k \in DOMAIN ups |-> Len(ups) + 1 - k] \o <<>>, LAMBDA i : SketchGroupAt(got, ups, i)))
@@ -54,7 +54,7 @@ SketchMasksOf(got, ups, clips) == ConcatMap(ups, LAMBDA up : SketchMask(got, up)
 SketchHazy(got, node, common, place, blur, masks) ==
   LET Of(field) == common[CHOOSE i \in DOMAIN common : common[i][1] = field][2]
       Joined(list, item) == IF list = N("[]") THEN SketchList(<<item>>) ELSE SubSeq(list, 1, Len(list) - 1) \o <<44>> \o item \o <<93>>
-      haze == SketchGroup(SketchNumbers([i \in DOMAIN place |-> NumFromInt(place[i])] \o <<>>) \o SketchGroupName(node), OneNum, N("normal"), N("blur(") \o CssNumberText(NumMul(LayoutNum(blur), PathHalf)) \o N("px)"), N("none"), FALSE, SketchTurnedAxes(got, node), Of(N("clips")), masks, Of(N("veils")), N("null"))
+      haze == SketchGroup(SketchNumbers([i \in DOMAIN place |-> NumFromInt(place[i])] \o <<>>) \o SketchGroupName(node), OneNum, N("normal"), N("blur(") \o CssNumberText(NumMul(LayoutNum(blur), PathHalf)) \o N("px)"), N("[]"), N("none"), N("[]"), FALSE, SketchTurnedAxes(got, node), Of(N("clips")), masks, Of(N("veils")), N("null"))
       Bare(field) == IF field[1] = N("groups") THEN <<field[1], Joined(field[2], haze)>> ELSE IF field[1] \in {N("clips"), N("masks"), N("veils")} THEN <<field[1], N("[]")>> ELSE field
   IN IF blur = 0 THEN common ELSE [i \in DOMAIN common |-> Bare(common[i])] \o <<>>
 \* The same as the axes of an element whose lengths are zoomed already.

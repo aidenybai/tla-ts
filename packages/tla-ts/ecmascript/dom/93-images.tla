@@ -5,7 +5,7 @@
 ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent, at |-> Absent]
 ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent, wide |-> Absent])
 ImageIs(s, node) == WebIsHtml(s, node, {N("img")}) \/ ImageIsSvg(s, node)
-ImageIsSvg(s, node) == WebIs(s, node, "SVGImageElement")
+ImageIsSvg(s, node) == WebIs(s, node, "SVGImageElement") \/ (IF WebIs(s, node, "SVGFEImageElement") THEN FilterImageOf(s, node) = Absent ELSE FALSE)
 \* The address of an image's own source, or Absent.
 ImageSrc(s, element) == IF ImageIsSvg(s, element) THEN LET i == SvgHref(s, element) IN IF i = 0 THEN WebAttrOrAbsent(s, element, N("href")) ELSE O(s, element).slots.attrs[i].value ELSE WebAttrOrAbsent(s, element, N("src"))
 ImageSrcOr(s, element) == LET src == ImageSrc(s, element) IN IF src = Absent THEN <<>> ELSE src

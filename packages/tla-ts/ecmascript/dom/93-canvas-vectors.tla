@@ -7,7 +7,7 @@ CanvasVector(s, element, request, size) ==
       at == FetchFind(text, N(":~:"), 1)
       ready == CssReady(s, element)
       own == IF WebIsConnected(s, element) THEN CssTokensOf(CssComputed(ready.s, ready.cx, LayoutTarget(element), N("link-parameters"))) ELSE <<>>
-  IN [k |-> "vector", width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> IF at = 0 THEN text ELSE SubSeq(text, 1, at - 1),
+  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> IF at = 0 THEN text ELSE SubSeq(text, 1, at - 1),
       params |-> VectorParams(own \o (IF at = 0 THEN <<>> ELSE CssTokensOf(WebFrom(text, at + 3))))]
 \* The concrete object size of an image (CSS Images 3 §4.3), where room is the default one, or Absent for none.
 CanvasSize(request, room) ==
@@ -59,7 +59,10 @@ VectorPicture(s, vector, size, width, height, space) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
       root == WebDocumentElement(read.s, read.v)
       aimed == SelectSeq(WebDescendants(read.s, read.v), LAMBDA one : vector.view # <<>> /\ WebIs(read.s, one, "Element") /\ WebAttrOr(read.s, one, N("id"), <<>>) = vector.view)
-      s1 == SetSlots(VectorViewed(VectorBoxed(read.s, root), root, vector.view), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
+      viewed == VectorViewed(VectorBoxed(read.s, root), root, vector.view)
+      \* An image element places the picture itself (SVG 2 §12.3).
+      placed == IF vector.isStretched THEN WebSetText(viewed, root, N("preserveAspectRatio"), N("none")).s ELSE viewed
+      s1 == SetSlots(placed, read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
       ready == CssReadyFor(s1, root, {})
       g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
       port == ShapeViewport(g.s, root, size)

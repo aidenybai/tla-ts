@@ -11,6 +11,16 @@ export interface Picture {
   octets: Uint8Array;
 }
 
+export type ReadPicture = (url: string) => Picture | undefined;
+
+export interface Content {
+  source: string;
+  paint: string;
+  fit: string;
+  position: string;
+  drawing: Drawing | null;
+}
+
 export interface Backdrop {
   images: string;
   /** How the model draws each image that is an SVG file, at the size of its tiles. */
@@ -268,7 +278,7 @@ export const getLayers = (
   return layers;
 };
 
-export const getDrawn = (drawing: Drawing, position: string): Layer | undefined => {
+const getDrawn = (drawing: Drawing, position: string): Layer | undefined => {
   const size = { width: drawing.size[0], height: drawing.size[1] };
   const positions = splitTop(position, " ");
   if (getOffsets(positions, size, size) === undefined) return undefined;
@@ -287,7 +297,7 @@ export const getDrawn = (drawing: Drawing, position: string): Layer | undefined 
   };
 };
 
-export const getContent = (picture: Picture, fit: string, position: string): Layer | undefined => {
+const getContent = (picture: Picture, fit: string, position: string): Layer | undefined => {
   const positions = splitTop(position, " ");
   if (getOffsets(positions, picture, picture) === undefined) return undefined;
   const getSize = (area: Area): Area => {
@@ -310,4 +320,10 @@ export const getContent = (picture: Picture, fit: string, position: string): Lay
         : getPictureShade(picture, size, inX, inY);
     },
   };
+};
+
+export const getPictureLayer = (content: Content, readPicture: ReadPicture) => {
+  if (content.drawing !== null) return getDrawn(content.drawing, content.position);
+  const picture = readPicture(content.source);
+  return picture && getContent(picture, content.fit, content.position);
 };

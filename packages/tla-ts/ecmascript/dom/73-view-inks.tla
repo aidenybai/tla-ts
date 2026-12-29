@@ -11,7 +11,8 @@ InkWhole(got, node) ==
       own == IF ~InkIsShape(got, node) THEN moved
              ELSE MatrixTimes(moved, MatrixTimes(IF frag.turn # Absent THEN MatrixIdentity ELSE frag.lin, MatrixMove(NumNeg(frag.at[1]), NumNeg(frag.at[2]), PosZero)))
   IN IF turn = Absent THEN own ELSE MatrixTimes(turn, own)
-InkView(got, node) == IF InkIsShape(got, node) THEN ShapeSpace(got, node).view ELSE <<PosZero, PosZero>>
+\* What percentages in user space are of. No draft tells it for a box of CSS, for which browsers take its own size.
+InkView(got, node) == IF InkIsShape(got, node) THEN ShapeSpace(got, node).view ELSE LET box == InkBox(got, node, Absent) IN <<box[3], box[4]>>
 \* The box that objectBoundingBox is about.
 InkBox(got, node, view) ==
   IF InkIsShape(got, node) THEN ShapeBoxIn(got, node, view, MatrixIdentity, ShapeHow)

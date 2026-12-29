@@ -66,18 +66,33 @@ interface Placement {
   down: number;
 }
 
+const LEAST_BENT = 1e-3;
+
+/** Where a point is in a box, in shares of its sides. A box in perspective has corners that make no parallelogram. */
 export const getSpread = (box: Placed, pointX: number, pointY: number) => {
   const quad = box.quad;
-  const determinant =
-    (quad[2] - quad[0]) * (quad[7] - quad[1]) - (quad[3] - quad[1]) * (quad[6] - quad[0]);
+  const bentX = quad[0] - quad[2] + quad[4] - quad[6];
+  const bentY = quad[1] - quad[3] + quad[5] - quad[7];
+  let sideDepth = 0;
+  let downDepth = 0;
+  if (Math.abs(bentX) + Math.abs(bentY) > LEAST_BENT) {
+    const [sideX, sideY] = [quad[2] - quad[4], quad[3] - quad[5]];
+    const [downX, downY] = [quad[6] - quad[4], quad[7] - quad[5]];
+    const area = sideX * downY - downX * sideY;
+    if (Math.abs(area) < EDGE) return undefined;
+    sideDepth = (bentX * downY - downX * bentY) / area;
+    downDepth = (sideX * bentY - bentX * sideY) / area;
+  }
+  const acrossX = quad[2] - quad[0] + sideDepth * (quad[2] - pointX);
+  const acrossY = quad[3] - quad[1] + sideDepth * (quad[3] - pointY);
+  const alongX = quad[6] - quad[0] + downDepth * (quad[6] - pointX);
+  const alongY = quad[7] - quad[1] + downDepth * (quad[7] - pointY);
+  const determinant = acrossX * alongY - acrossY * alongX;
   if (Math.abs(determinant) < EDGE) return undefined;
-  const across =
-    ((pointX - quad[0]) * (quad[7] - quad[1]) - (pointY - quad[1]) * (quad[6] - quad[0])) /
-    determinant;
-  const down =
-    ((pointY - quad[1]) * (quad[2] - quad[0]) - (pointX - quad[0]) * (quad[3] - quad[1])) /
-    determinant;
-  return { across, down };
+  const [offsetX, offsetY] = [pointX - quad[0], pointY - quad[1]];
+  const across = (offsetX * alongY - offsetY * alongX) / determinant;
+  const down = (offsetY * acrossX - offsetX * acrossY) / determinant;
+  return sideDepth * across + downDepth * down > -1 ? { across, down } : undefined;
 };
 
 const isShare = (share: number) => share >= -EDGE && share < 1 - EDGE;
