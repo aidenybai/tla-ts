@@ -220,10 +220,10 @@ export const getMissingConstantNote = async (message: string, path: string) => {
 };
 
 export const getReactBuildNote = (message: string, notes: readonly string[]) =>
-  isLimitStop(message) &&
+  message.includes("can't run the host's performance,") &&
   process.env.NODE_ENV !== "production" &&
   notes.some((note) => /^tla-ts renders .* as a React (?:component|hook)/.test(note))
-    ? `tla-ts ran React's development build, because NODE_ENV isn't "production". Most checks stop in that build. Set NODE_ENV=production to check with React's production build.`
+    ? `tla-ts ran React's development build, because NODE_ENV isn't "production". That build times each render with performance, and React's production build doesn't. Set NODE_ENV=production to check with the production build.`
     : undefined;
 
 export const isClassLimitStop = (message: string, limited: LimitedClasses) =>

@@ -224,7 +224,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
-  const BUILD_NOTE = `tla-ts ran React's development build, because NODE_ENV isn't "production". Most checks stop in that build. Set NODE_ENV=production to check with React's production build.`;
+  const BUILD_NOTE = `tla-ts ran React's development build, because NODE_ENV isn't "production". That build times each render with performance, and React's production build doesn't. Set NODE_ENV=production to check with the production build.`;
 
   it("stops at the performance API that React DOM's development build reads", () => {
     const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
@@ -243,19 +243,19 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.notes).not.toContain(BUILD_NOTE);
   });
 
-  it("names no other build where a component throws in React's development build", () => {
+  it("names no other build where React's development build stops at something else", () => {
     const outcome = checkComponents(
       "counter.tsx",
       COUNTER,
       [
         ["import {", 'import "./frozen-clock.ts";\nimport {'],
-        ["useState(() => ({ value: start }))", "useState<{ value: number }>()"],
+        ["count.value}<", 'String(document.querySelector("video > a"))}<'],
       ],
       "development",
     );
-    expect(outcome.thrown).toEqual([
-      "Counter throws: TypeError: Cannot read properties of undefined (reading 'value')",
-    ]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's ParentNode.querySelector, which its DOM model leaves out",
+    );
     expect(outcome.notes).not.toContain(BUILD_NOTE);
   });
 });
