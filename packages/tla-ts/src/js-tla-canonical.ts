@@ -1186,6 +1186,7 @@ const ASYNC_RESOURCE_BUILTINS = new Set(["Module asyncResource", "Module asyncRe
 
 const NAMED_BUILTINS = new Set([
   "Module hostStop",
+  "Module unreadMember",
   "Module hostMethodGet",
   "Module hostQuietConstructor",
   "Module consoleWrite",

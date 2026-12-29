@@ -4230,7 +4230,7 @@ export const PROXY_TRAPS = [
 
 const PLAIN_READS = new Set(["get", "getPrototypeOf", "has", "ownKeys"]);
 
-const getNamesReader = (id: string, host: object) => {
+const getNamesReader = (id: string, host: object, unread: readonly string[]) => {
   const entries = Object.entries(Object.getOwnPropertyDescriptors(host));
   const accessors = entries.filter((entry) => entry[1].get !== undefined);
   const locked = entries.filter(
@@ -4239,7 +4239,7 @@ const getNamesReader = (id: string, host: object) => {
   return `${locked.map((entry) => `Object.defineProperty(values, "${entry[0]}", { value: values.${entry[0]}, writable: ${entry[1].writable}, configurable: ${entry[1].configurable} });\n`).join("")}const accessors = { ${accessors.map((entry) => `${entry[0]}: { get: stub("${id}.${entry[0]}", function () {}), set: ${entry[1].set === undefined ? "undefined" : `stub("${id}.${entry[0]}", function () {})`}, enumerable: true, configurable: true }`).join(", ")} };
 const getDescriptor = (_target, key) => {
   if (Object.hasOwn(accessors, key)) return accessors[key];
-  const descriptor = Object.getOwnPropertyDescriptor(values, key);
+${unread.length === 0 ? "" : `  if (${JSON.stringify(unread)}.includes(key)) return { get: process.getBuiltinModule("tla-ts:unread", "${id}." + key), set: undefined, enumerable: true, configurable: true };\n`}  const descriptor = Object.getOwnPropertyDescriptor(values, key);
   return descriptor === undefined || "value" in descriptor
     ? descriptor
     : { value: values[key], writable: true, enumerable: true, configurable: true };
@@ -4479,6 +4479,7 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     };
   });
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
+  const unread = values.flatMap((value) => (value.text === undefined ? [value.key] : []));
   const isPlain =
     Object.getPrototypeOf(host) === Object.prototype &&
     Reflect.ownKeys(host).length === values.length;
@@ -4493,7 +4494,7 @@ ${values.some((value) => value.text?.includes("nodeGlobals.")) ? NODE_GLOBALS : 
 };
 ${loaded === undefined ? "" : `const loaded = require(${JSON.stringify(loaded.module)});\n`}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? getUnreadGetter(id, value.key)).join(", ")} };
-${isPlain ? getNamesReader(id, host) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
+${isPlain ? getNamesReader(id, host, unread) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
 `,
   };
 };
