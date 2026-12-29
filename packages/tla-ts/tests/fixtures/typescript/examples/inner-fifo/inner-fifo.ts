@@ -1,3 +1,5 @@
+import { TLA } from "tla";
+
 // A port of InnerFIFO.tla from Specifying Systems in tlaplus/Examples, with MCInnerFIFO's queue
 // bound. TypeScript reserves `in`, so the input channel is `input`.
 type Message = "m1" | "m2" | "m3";
@@ -38,5 +40,4 @@ export const rRcv = () => {
   output.ack = flip(output.ack);
 };
 
-/** @constraint */
-export const qConstraint = () => q.length <= 3;
+export const qConstraint = TLA.constraint(() => q.length <= 3);

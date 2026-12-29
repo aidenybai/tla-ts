@@ -161,3 +161,54 @@ it("finds the deadlocked state again by the search's own state, not by its symme
     ['<<"up", a>>', '<<"up", b>>'],
   ]);
 });
+
+const countTraceReads = async (steps: number) => {
+  let reads = 0;
+  let isWatched = false;
+  await check({
+    source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES a, x\nInit == a = {1, 2, 3} /\\ x = 0\nNext == a' = a /\\ x' \\in 1..${steps}\nInv == x < ${steps - 1}\n====`,
+    config: parseConfig("INIT Init\nNEXT Next\nINVARIANT Inv"),
+    isContinued: true,
+    onProgress: (progress) => {
+      if (isWatched || progress.kind !== "violation") return;
+      const value = progress.violation.trace[1].state.a;
+      if (typeof value !== "object" || value.kind !== "Set") return;
+      const elements = value.elements;
+      isWatched = true;
+      Object.defineProperty(value, "elements", {
+        get: () => {
+          reads++;
+          return elements;
+        },
+      });
+    },
+  });
+  return reads;
+};
+
+it("reads a value of the violating state as often whether 5 or 40 steps lead out of the state before it", async () => {
+  const reads = await countTraceReads(5);
+  expect(reads).toBeGreaterThan(0);
+  expect(await countTraceReads(40)).toBe(reads);
+});
+
+const FAILING_SET = "{s \\in SUBSET {1} : 1 \\div 0 = 1}";
+
+it.each([
+  ["<<7, {}>>", `<<7, ${FAILING_SET}>>`, ['"a"', '"b"']],
+  ["{}", `{${FAILING_SET}, {2}}`, ['"a"', '"b"']],
+  ["<<8, {}>>", `<<7, ${FAILING_SET}>>`, ['"a"', '"b"', '"c"']],
+  ["{}", `{${FAILING_SET}}`, ['"a"', '"b"', '"c"']],
+  ["0", `<<7, ${FAILING_SET}>>`, ['"a"', '"b"', '"c"']],
+])(
+  "compares %s with the violating state's %s only as far as TLC does before it evaluates the failing set",
+  async (other, value, printed) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nA == PrintT("a") /\\ x = 0 /\\ x' = 1 /\\ y' = ${other}\nB == PrintT("b") /\\ x = 0 /\\ x' = 2 /\\ y' = ${other}\nC == PrintT("c") /\\ x = 0 /\\ x' = 2 /\\ y' = ${value}\nNext == A \\/ B \\/ C\n====`,
+      config: parseConfig("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE"),
+      onPrint: () => {},
+    });
+    expect(result.failure?.traceFailure?.output).toEqual(printed);
+    expect(result.failure?.traceFailure?.message).toContain("The second argument of \\div is 0.");
+  },
+);

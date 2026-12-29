@@ -61,6 +61,25 @@ it("keeps the level of a state that repeats its predecessor once an invariant re
   ]);
 });
 
+// Deviation from TLC: it throws a NullPointerException in TLCExt#getTrace.
+it("reads Trace in the initial predicate as the state itself, unlike TLC", () => {
+  const prints: string[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x \\in {4, 5} /\\ PrintT(<<Len(Trace), Trace[1].x>>)\nNext == x' = x + 1\nInv == TRUE\n====",
+    config: SAFETY_CONFIG,
+    seed: 0n,
+    traceDepth: 2,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onPrint: (text) => prints.push(text),
+  });
+  expect(prints).toEqual(["<<1, 4>>", "<<1, 5>>"]);
+});
+
 it("sorts the records of the initial states, which TLC's simulator normalizes", () => {
   const body =
     "R == [b |-> 1, a |-> 2]\nInit == p = 0 /\\ q = [b |-> 0, a |-> 0]\nNext == p' = p + 1 /\\ q' = IF p = 0 THEN R ELSE [b |-> 5, a |-> 6]\nInv == p < 2";
@@ -1294,6 +1313,38 @@ it.each([
       },
     });
     expect(reports.at(-1)).toBe(expected);
+  },
+);
+
+it.each([
+  ["a violated invariant", "INVARIANT Inv", 1n, false, ["1:3", "1:3"]],
+  ["two violations under -continue", "INVARIANT Inv", 2n, true, ["1:6", "1:6", "1:6"]],
+  ["a violated liveness property", "PROPERTY Prop", 1n, false, ["1:6", "1:6"]],
+])(
+  "compares the states of a trace with their predecessors as often as TLC's SimulationWorker, for %s",
+  (_title, check, traceCount, isContinued, expected) => {
+    const counts: (string | undefined)[] = [];
+    simulate({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES y, z\nInit == y = <<3, 1, 2>> /\\ z = 0\nNext == y' = [i \\in 1..2 |-> i] /\\ z' = z\nSpec == Init /\\ [][Next]_<<y, z>>\nInv == TLCGet(\"level\") < 2\nProp == <>(z = 5)\n====",
+      config: `SPECIFICATION Spec\n${check}`,
+      seed: 4n,
+      traceDepth: 5,
+      traceCount,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      coverage: 1,
+      isContinued,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        const tuple = output.coverage.relations
+          .flatMap((relation) => relation.expressions)
+          .find((item) => item.location.startsWith("line 4, col 9 to"));
+        counts.push(tuple && `${tuple.count}:${tuple.cost}`);
+      },
+    });
+    expect(counts).toEqual(expected);
   },
 );
 

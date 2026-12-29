@@ -34,14 +34,21 @@ const ZLIB_PARTS: NodeParts = {
   primordials: [
     "ArrayBufferIsView",
     "DataViewPrototypeGetByteLength",
+    "Float32Array",
+    "Float64Array",
     "Int32Array",
+    "MathClz32",
+    "MathFloor",
+    "MathFround",
     "MathImul",
+    "MathLog2",
     "ObjectAssign",
     "ObjectDefineProperty",
     "ObjectGetPrototypeOf",
     "ReflectApply",
     "ReflectConstruct",
     "ReflectGet",
+    "StringPrototypeCharCodeAt",
     "TypedArrayPrototypeCopyWithin",
     "TypedArrayPrototypeFill",
     "TypedArrayPrototypeGetByteLength",
@@ -51,11 +58,41 @@ const ZLIB_PARTS: NodeParts = {
     "TypedArrayPrototypeSlice",
     "TypedArrayPrototypeSubarray",
     "Uint16Array",
+    "Uint32Array",
     "Uint8Array",
   ],
 };
 
 const GZIP_OS_CODES: Partial<Record<NodeJS.Platform, number>> = { darwin: 19, win32: 10 };
+
+// Node's Brotli streams share one array for their parameters, which a stream that another one's options create would change.
+const BROTLI_PATCHES: readonly (readonly [text: string, replacement: string])[] = [
+  [
+    "const brotliInitParamsArray = new Uint32Array(kMaxBrotliParam + 1);",
+    `let isReadingBrotliOptions = false;
+const createBrotliParams = () => {
+  if (isReadingBrotliOptions) unmodeled("Brotli stream that another one's options create");
+  return new Uint32Array(kMaxBrotliParam + 1).fill(-1);
+};`,
+  ],
+  [
+    "  brotliInitParamsArray.fill(-1);\n  if (opts?.params) {",
+    `  const brotliInitParamsArray = createBrotliParams();
+  let handle;
+  try {
+  isReadingBrotliOptions = true;
+  if (opts?.params) {`,
+  ],
+  ["brotliInitParamsArray.fill(-1);", "const brotliInitParamsArray = createBrotliParams();"],
+  ["  const handle = mode === BROTLI_DECODE ?", "  handle = mode === BROTLI_DECODE ?"],
+  [
+    "  ZlibBase.call(this, opts, mode, handle, brotliDefaultOpts);",
+    `  } finally {
+    isReadingBrotliOptions = false;
+  }
+  ZlibBase.call(this, opts, mode, handle, brotliDefaultOpts);`,
+  ],
+];
 
 // Node's own lib/zlib.js, over the binding that zlib-binding.ts ports.
 export const getZlibText = () => {
@@ -64,7 +101,7 @@ export const getZlibText = () => {
   const host = process.getBuiltinModule("node:zlib");
   const resetStop =
     Number(process.versions.node.split(".")[1]) < 14
-      ? `Zlib.prototype.reset = () => unmodeled("zlib reset");\n`
+      ? `CompressionStream.prototype.reset = () => unmodeled("zlib reset");\n`
       : "";
   return `${parts.prelude}const {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
@@ -74,7 +111,7 @@ const ErrorCaptureStackTrace = Error.captureStackTrace;
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
 const isType = (value, type) => process.getBuiltinModule("tla-ts:object", value, type);
 const getFrame = () => ReflectGet(process, "nextTick", "tla-ts:frame");
-const queueWork = (run, frame, input) => ReflectGet(process, "nextTick", "tla-ts:work")(run, frame, input);
+const queueWork = (run, frame, input, handle, mode) => ReflectGet(process, "nextTick", "tla-ts:work")(run, frame, input, handle, mode);
 const releaseInput = (input) => ReflectGet(process, "nextTick", "tla-ts:release")(input);
 const OS_CODE = ${GZIP_OS_CODES[process.platform] ?? 3};
 ${THROW_NODE_ERROR}${ZLIB_BINDING}${resetStop}const zlibConstants = { __proto__: null };
@@ -87,8 +124,8 @@ const bindings = {
   constants: { zlib: zlibConstants },
   zlib: {
     Zlib,
-    BrotliDecoder: getUnported("BrotliDecompress"),
-    BrotliEncoder: getUnported("BrotliCompress"),
+    BrotliDecoder: readBrotliDecoder(),
+    BrotliEncoder: readBrotliEncoder(),
     ZstdCompress: getUnported("ZstdCompress"),
     ZstdDecompress: getUnported("ZstdDecompress"),
     crc32,
@@ -135,7 +172,10 @@ const internal = {
 ${getNodeModules(
   ZLIB_PARTS.ids,
   parts.sources.map((source) =>
-    source.replace("syncScratchBuffer ?? ", "").replaceAll(/^ +syncScratchBuffer = \w+;\n/gm, ""),
+    BROTLI_PATCHES.reduce(
+      (text, patch) => text.replace(patch[0], patch[1]),
+      source.replace("syncScratchBuffer ?? ", "").replaceAll(/^ +syncScratchBuffer = \w+;\n/gm, ""),
+    ),
   ),
 )}module.exports = requireInternal("zlib");
 `;

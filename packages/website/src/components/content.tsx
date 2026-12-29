@@ -17,7 +17,9 @@ interface TextProps {
   text: string;
 }
 
-const Text = (props: TextProps) =>
+const UNIT_SPACE = /(?<=\d) (?=(?:s|ms|KB|MB|GB)\b)/g;
+
+export const Text = (props: TextProps) =>
   getInlineParts(props.text).map((part) => {
     if (part.href !== undefined)
       return (
@@ -26,7 +28,10 @@ const Text = (props: TextProps) =>
         </Link>
       );
     if (part.code) return <InlineCode key={part.offset}>{part.text}</InlineCode>;
-    return part.text.replaceAll("'", "’").replaceAll(/(?<!\S)-(?=\d)/g, "−");
+    return part.text
+      .replaceAll("'", "’")
+      .replaceAll(/(?<!\S)-(?=\d)/g, "−")
+      .replaceAll(UNIT_SPACE, "\u00a0");
   });
 
 const BugModel = (props: BugModelBlock) => {
