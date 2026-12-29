@@ -223,7 +223,7 @@ WebLoad(s) ==
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
       loaded == PerfLoaded(WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s)
       shown == IF WebPage(loaded).isShowing THEN loaded ELSE NavPageEvent(SetWebPage(loaded, [isShowing |-> TRUE]), N("pageshow"))
-      done == FitTake(RefreshLoaded(SetWebPage(shown, [isLoaded |-> TRUE])), FALSE)
+      done == SmilBegun(FitTake(RefreshLoaded(SetWebPage(shown, [isLoaded |-> TRUE])), FALSE), WebPage(shown).document)
       container == WebPage(done).container
   IN IF WebPage(loaded).isClosed THEN loaded ELSE IF container = Null THEN PortalLoaded(done) ELSE WebFrameLoaded(done, container)
 \* Parses a page from a source of its type, charset and text.

@@ -222,7 +222,8 @@ WebInvoke(s, event, path, i, isCapturing) ==
          listeners == WebListeners(s2, item.target)
          type == O(s2, event).slots.type
          isTrusted == O(s2, event).slots.isTrusted
-         r == WebInvokeEach(s2, event, listeners, 1, isCapturing, item, FALSE)
+         ran == WebInvokeEach(s2, event, listeners, 1, isCapturing, item, FALSE)
+         r == IF isCapturing \/ WebState(ran.s).smils = <<>> THEN ran ELSE [ran EXCEPT !.s = SmilHeard(ran.s, item.target, type)]
      IN IF r.isFound \/ ~isTrusted \/ type \notin DOMAIN WebLegacyTypes THEN r.s ELSE
         LET legacy == SetSlots(r.s, event, [type |-> WebLegacyTypes[type]])
         IN SetSlots(WebInvokeEach(legacy, event, listeners, 1, isCapturing, item, FALSE).s, event, [type |-> type])
@@ -273,14 +274,14 @@ WebHandlerTypes ==
   (N("webkitanimationend") :> N("webkitAnimationEnd")) @@ (N("webkitanimationiteration") :> N("webkitAnimationIteration")) @@
   (N("webkitanimationstart") :> N("webkitAnimationStart")) @@ (N("webkittransitionend") :> N("webkitTransitionEnd"))
 WebHandlerType(name) == IF name \in DOMAIN WebHandlerTypes THEN WebHandlerTypes[name] ELSE name
-\* The handlers that a body or frameset element shares with its Window.
+\* The handlers that a body or frameset element shares with its Window, and but for resize also an svg element (SVG 2, the svg element).
 WebWindowHandlers ==
   {N("blur"), N("error"), N("focus"), N("load"), N("resize"), N("scroll"), N("afterprint"), N("beforeprint"), N("beforeunload"),
    N("hashchange"), N("languagechange"), N("message"), N("messageerror"), N("offline"), N("online"), N("pagehide"),
    N("pagereveal"), N("pageshow"), N("pageswap"), N("popstate"), N("rejectionhandled"), N("storage"),
    N("unhandledrejection"), N("unload")}
 WebHandlerTarget(s, this, name) ==
-  IF name \notin WebWindowHandlers \/ ~WebIsHtml(s, this, {N("body"), N("frameset")}) THEN this
+  IF name \notin WebWindowHandlers THEN this ELSE IF ~WebIsHtml(s, this, {N("body"), N("frameset")}) /\ (name = N("resize") \/ ~WebIs(s, this, "SVGSVGElement")) THEN this
   ELSE IF WebPageOfNode(s, this) # 0 THEN WebWindowAt(s, WebPageOfNode(s, this)) ELSE Null
 WebHandlerValue(s, target, name) ==
   LET handlers == WebHandlers(s, target) IN
@@ -323,7 +324,7 @@ WebPutHandler(s, target, name, v) ==
        ELSE SetSlots(WebRemoveListener(s, target, handlers[name].id), target,
                      [handlers |-> [known \in DOMAIN handlers \ {name} |-> handlers[known]]])
      ELSE IF isKnown THEN SetSlots(s, target, [handlers |-> [handlers EXCEPT ![name].value = v]])
-     ELSE LET added == WebAddListener(s, target, WebListener(WebHandlerType(name), [type |-> "handler", name |-> name], Absent))
+     ELSE LET added == WebAddListener(s, target, WebListener(IF name \in SmilHandlers /\ SmilIs(s, target) THEN name \o N("Event") ELSE WebHandlerType(name), [type |-> "handler", name |-> name], Absent))
           IN SetSlots(added.s, target, [handlers |-> (name :> [value |-> v, id |-> added.v]) @@ handlers])
 \* What a beforeunload handler returns is the event's text, unless a listener gave it one.
 WebAskToStay(s, event, value) ==

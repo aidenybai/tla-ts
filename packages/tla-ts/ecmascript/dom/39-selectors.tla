@@ -371,7 +371,7 @@ CssMatchesSimple(s, x, node, scope) ==
        [] ~WebIs(s, node, "Element") -> x.k \in {"pseudo", "nest"} /\ (x.k = "nest" \/ (IF x.k = "nest" THEN TRUE ELSE x.name = "scope")) /\ node = scope
        [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null) /\ (x.ns = "named" => slots.ns = Str(x.url))
        [] x.k = "id" -> IF isQuirks THEN WebLower(id) = WebLower(x.name) ELSE id = x.name
-       [] x.k = "class" -> WebHasClasses(s, node, x.names)
+       [] x.k = "class" -> IF WebState(s).smiling = <<>> THEN WebHasClasses(s, node, x.names) ELSE WebHoldsClasses(s, node, SmilSeenOr(s, node, N("class"), <<>>), x.names)
        [] x.k = "attribute" -> \E i \in DOMAIN slots.attrs : CssMatchesAttribute(x, slots.attrs[i], isHtml)
        [] x.k = "element" -> FALSE
        [] x.k = "nest" -> CssMatchesPseudo(s, "scope", node, scope)

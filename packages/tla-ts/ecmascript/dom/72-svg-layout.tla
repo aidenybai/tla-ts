@@ -47,16 +47,25 @@ ShapeLength(g, node, name, view) ==
        [] OTHER -> Absent
 ShapeSide(g, node, name, view) == LET length == ShapeLength(g, node, name, view) IN IF length = Absent THEN PosZero ELSE length
 \* The size of an image or a viewport on an axis, where auto is all of its viewport or its own size.
+\* The width and height properties apply to no svg, use or symbol element in an image, whose attributes count (SVG 2 §7.8).
+ShapeGiven(g, node, name, view) ==
+  LET length == SvgParseLength(SmilSeenOr(g.s, node, name, <<>>)) IN IF length = Absent THEN Absent ELSE IF NumLess(length.n, PosZero) THEN Absent ELSE ShapeMeasured(g, node, length.n, length.unit, ShapeBase(name, view))
 ShapeExtent(g, node, name, view) ==
-  LET length == ShapeLength(g, node, name, view)
+  LET length == IF ShapeLocal(g.s, node) \in {N("svg"), N("symbol")} THEN ShapeGiven(g, node, name, view) ELSE ShapeLength(g, node, name, view)
       natural == ImageNatural(g.s, node)
       i == IF name = N("width") THEN 1 ELSE 2
-  IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) = N("foreignObject") THEN PosZero ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero ELSE IF i = 1 THEN natural.width ELSE natural.height
+      \* One side that's auto follows the other by the ratio of the image (CSS Images 3 §4.3).
+      other == ShapeLength(g, node, IF i = 1 THEN N("height") ELSE N("width"), view)
+      ratio == IF other = Absent THEN Absent ELSE ImageOf(g.s, node).current.data.ratio
+  IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) = N("foreignObject") THEN PosZero ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero
+     ELSE IF ratio # Absent THEN (IF i = 1 THEN NumMul(other, ratio) ELSE NumDiv(other, ratio)) ELSE IF i = 1 THEN natural.width ELSE natural.height
 \* The numbers of an attribute that lists lengths.
 ShapeList(g, node, local, view) ==
-  LET text == WebAttrOrAbsent(g.s, node, local)
+  LET base == ShapeBase(local, view)
+      shown == IF WebState(g.s).smiling = <<>> THEN Absent ELSE SmilAttrIn(g.s, node, local, <<48>>, LAMBDA n, unit : ShapeMeasured(g, node, n, unit, base), LAMBDA n, unit : [n |-> n, unit |-> <<>>])
+      text == IF shown = Absent THEN WebAttrOrAbsent(g.s, node, local) ELSE shown
       list == IF text = Absent THEN Absent ELSE SvgParseMany(text, SvgAllLengths)
-  IN IF list = Absent THEN <<>> ELSE [i \in DOMAIN list |-> ShapeMeasured(g, node, list[i].n, list[i].unit, ShapeBase(local, view))] \o <<>>
+  IN IF list = Absent THEN <<>> ELSE [i \in DOMAIN list |-> ShapeMeasured(g, node, list[i].n, list[i].unit, base)] \o <<>>
 ShapeAttr(g, node, local, view) == LET list == ShapeList(g, node, local, view) IN IF list = <<>> THEN PosZero ELSE list[1]
 
 \* The path of a shape in its own coordinates (§10).
@@ -82,14 +91,15 @@ ShapeSegments(g, node, view) ==
              ELSE <<One(77, <<NumAdd(x, rx), y>>), One(72, <<NumSub(right, rx)>>), Arc(rx, ry, right, NumAdd(y, ry)), One(86, <<NumSub(bottom, ry)>>), Arc(rx, ry, NumSub(right, rx), bottom),
                     One(72, <<NumAdd(x, rx)>>), Arc(rx, ry, x, NumSub(bottom, ry)), One(86, <<NumAdd(y, ry)>>), Arc(rx, ry, NumAdd(x, rx), y), One(90, <<>>)>>
       Round(cx, cy, a, b) ==
-        IF ~NumLess(PosZero, a) \/ ~NumLess(PosZero, b) THEN <<One(77, <<cx, cy>>)>>
+        IF ~NumLess(PosZero, a) \/ ~NumLess(PosZero, b) THEN <<>>
         ELSE <<One(77, <<NumAdd(cx, a), cy>>), Arc(a, b, cx, NumAdd(cy, b)), Arc(a, b, NumSub(cx, a), cy), Arc(a, b, cx, NumSub(cy, b)), Arc(a, b, NumAdd(cx, a), cy), One(90, <<>>)>>
       At(name) == ShapeAttr(g, node, name, view)
-      numbers == LET list == SvgParseNumbers(WebAttrOf(g.s, node, N("points"))) IN IF list = Absent THEN <<>> ELSE list
+      numbers == LET list == SvgParseNumbers(SmilSeenOr(g.s, node, N("points"), <<>>)) IN IF list = Absent THEN <<>> ELSE list
       points == [i \in 1..(Len(numbers) \div 2) |-> One(IF i = 1 THEN 77 ELSE 76, <<numbers[2 * i - 1], numbers[2 * i]>>)] \o <<>>
       data == CssTokensOf(ShapeValue(g, node, <<100>>))[1]
       strings == IF data.t = "function" THEN SelectSeq(data.args, LAMBDA one : one.t = "string") ELSE <<>>
-  IN CASE local = N("rect") -> IF NumLess(w, PosZero) \/ NumLess(h, PosZero) THEN <<One(77, <<x, y>>)>> ELSE box
+  \* A size of zero disables the rendering of a shape (§10.2 to §10.4).
+  IN CASE local = N("rect") -> IF ~NumLess(PosZero, w) \/ ~NumLess(PosZero, h) THEN <<>> ELSE box
        [] local = N("circle") -> LET r == Side(<<114>>) IN Round(Side(N("cx")), Side(N("cy")), r, r)
        [] local = N("ellipse") -> Round(Side(N("cx")), Side(N("cy")), both[1], both[2])
        [] local = N("line") -> <<One(77, <<At(N("x1")), At(N("y1"))>>), One(76, <<At(N("x2")), At(N("y2"))>>)>>
@@ -114,7 +124,7 @@ ShapeFit(box, size, aspect) ==
 ShapeViewport(s, node, size) ==
   LET box == SvgBoxOf(s, node) IN
   IF box = Absent THEN [m |-> MatrixIdentity, view |-> size]
-  ELSE [m |-> IF NumIsZero(box[3]) \/ NumIsZero(box[4]) THEN Absent ELSE ShapeFit(box, size, SvgAspect(s, node)), view |-> <<box[3], box[4]>>]
+  ELSE [m |-> IF NumIsZero(box[3]) \/ NumIsZero(box[4]) THEN Absent ELSE ShapeFit(box, size, SvgAspectSeen(s, node)), view |-> <<box[3], box[4]>>]
 \* The same for an outer svg element, whose zoom scales what it shows.
 ShapePort(g, node, size) ==
   LET zoom == IF g.cx = Absent THEN OneNum ELSE IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutValues(g, node)[N("-zoom")] ELSE OneNum
@@ -127,6 +137,8 @@ ShapeTurnBox(g, node, view) ==
       own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")}])
   IN IF kind = N("view-box") \/ own = Absent THEN <<PosZero, PosZero, view[1], view[2]>> ELSE own
 ShapeTurn(g, node, view) ==
+  LET moved == IF WebState(g.s).smiling = <<>> THEN Absent ELSE SmilMoved(g, node, view) IN IF moved = Absent THEN ShapeOwnTurn(g, node, view) ELSE LET own == ShapeOwnTurn(g, node, view) IN IF own = Absent THEN own ELSE MatrixTimes(moved, own)
+ShapeOwnTurn(g, node, view) ==
   LET v == [name \in ShapeTurnNames |-> ShapeValue(g, node, name)]
       kind == ShapeValue(g, node, N("transform-box"))
       box == ShapeTurnBox(g, node, view)
@@ -174,10 +186,9 @@ ShapeBoxIn(g, node, view, m, how) ==
       isEven == local \in {N("rect"), N("circle"), N("ellipse")} /\ ShapeIsPlain(m) /\ plain # Absent /\ ~isFixed
       edge == IF isEven THEN IF plain[1] = plain[3] /\ plain[2] = plain[4] THEN Absent ELSE ShapeMapped(m, <<NumSub(plain[1], half), NumSub(plain[2], half), NumAdd(plain[3], half), NumAdd(plain[4], half)>>)
               ELSE PathBoxOf([i \in DOMAIN outline |-> PathMapped(out, outline[i])] \o <<>>)
-      hasMarkers == how.markers /\ \E name \in {N("marker-start"), N("marker-mid"), N("marker-end")} : ShapeValue(g, node, name) # N("none")
       drawn == PathUnion(IF how.fill THEN PathBox(pieces) ELSE Absent, IF isStroked THEN edge ELSE Absent)
       whole == CASE local \in ShapeGroups -> union
-                 [] local \in ShapeGeometry -> IF hasMarkers THEN WebStopWhere("a bounding box with an SVG shape's markers") ELSE drawn
+                 [] local \in ShapeGeometry -> IF how.markers THEN PathUnion(drawn, MarkersBox(g, node, view, m, how)) ELSE drawn
                  [] local = N("use") -> ShapeUsedBox(g, node, view, m, how)
                  [] local \in {N("text"), N("tspan"), N("textPath")} -> ShapeTextBox(g, node, view, m, isStroked)
                  [] local \in {N("image"), N("foreignObject")} -> rect
@@ -205,7 +216,7 @@ ShapeClip(g, node, view, m) ==
   LET text == ShapeValue(g, node, N("clip-path"))
       clip == IF text = N("none") THEN Null ELSE ShapeReferent(g.s, node, ShapeUrl(text))
       own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
-      isBoxed == WebAttrOf(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
+      isBoxed == SmilSeen(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
       unit == MatrixTimes(MatrixMove(own[1], own[2], PosZero), MatrixScale(NumSub(own[3], own[1]), NumSub(own[4], own[2]), OneNum))
       inner == MatrixTimes(m, IF ~isBoxed THEN MatrixIdentity ELSE unit)
       Kid(kid) == ShapeBoxIn(g, kid, view, MatrixTimes(inner, ShapeTurn(g, kid, view)), ShapeHow)
@@ -215,13 +226,13 @@ ShapeClip(g, node, view, m) ==
 ShapeUse(g, node, view, users) ==
   LET of == OuterReferent(g.s, node)
       moved == MatrixMove(ShapeSide(g, node, <<120>>, view), ShapeSide(g, node, <<121>>, view), PosZero)
-      Size(name) == LET own == ShapeLength(g, node, name, view) IN IF own # Absent THEN own ELSE IF ShapeLocal(g.s, of) = N("symbol") THEN ShapeBase(name, view) ELSE ShapeExtent(g, of, name, view)
+      Size(name) == LET own == ShapeGiven(g, node, name, view) IN IF own # Absent THEN own ELSE ShapeExtent(g, of, name, view)
       port == ShapeViewport(g.s, of, <<Size(N("width")), Size(N("height"))>>)
       isPort == ShapeLocal(g.s, of) \in {N("svg"), N("symbol")}
   IN IF of = Null THEN Absent
      ELSE IF node \in users \/ WebIsIncludingAncestor(g.s, of, node) \/ ShapeLocal(g.s, of) \notin (ShapeDrawn \cup {N("symbol")}) THEN Absent
-     ELSE IF ~isPort THEN IF ShapeIsShown(g, of) THEN [of |-> of, m |-> MatrixTimes(moved, ShapeTurn(g, of, view)), view |-> view] ELSE Absent
-     ELSE IF port.m = Absent THEN Absent ELSE [of |-> of, m |-> MatrixTimes(MatrixTimes(moved, ShapeTurn(g, of, view)), port.m), view |-> port.view]
+     ELSE IF ~isPort THEN IF ShapeIsShown(g, of) THEN [of |-> of, m |-> MatrixTimes(moved, ShapeTurn(g, of, view)), view |-> view, port |-> Absent] ELSE Absent
+     ELSE IF port.m = Absent THEN Absent ELSE [of |-> of, m |-> MatrixTimes(MatrixTimes(moved, ShapeTurn(g, of, view)), port.m), view |-> port.view, port |-> [m |-> MatrixTimes(moved, ShapeTurn(g, of, view)), size |-> <<Size(N("width")), Size(N("height"))>>]]
 ShapeUsedBox(g, node, view, m, how) ==
   LET use == ShapeUse(g, node, view, how.users)
   IN IF use = Absent THEN Absent ELSE ShapeBoxIn(g, use.of, use.view, MatrixTimes(m, use.m), [how EXCEPT !.users = @ \cup {node}, !.host = MatrixTimes(@, use.m)])

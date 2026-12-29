@@ -57,7 +57,7 @@ LayoutKnown(s, cx, target) ==
   LET matches == CssMatchesFor(s, cx, target)
       moves == IF cx.moves = Absent THEN <<>> ELSE MotionMovesOn(cx.moves.from, target)
       matched == [cx EXCEPT !.known = (target :> [matches |-> matches, values |-> <<>>, moves |-> moves]) @@ @]
-      declared == (UNION {{matches[i].block[k].name : k \in DOMAIN matches[i].block} : i \in DOMAIN matches}) \cup MotionNamesOn(matched, target)
+      declared == (UNION {{matches[i].block[k].name : k \in DOMAIN matches[i].block} : i \in DOMAIN matches}) \cup MotionNamesOn(matched, target) \cup SmilNamesOn(s, target)
       groups == {WebStyles[name].group : name \in declared \cap CssLogicalNames}
       parent == CssParentOf(s, target)
       above == IF parent = Absent THEN Absent ELSE CssKnown(cx, parent)

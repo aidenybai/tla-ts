@@ -130,7 +130,7 @@ CssReadyFor(s, node, trees) ==
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
-     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
+     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, heirs |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
 \* The viewport of a document: a frame's is its element's box.
 CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
 CssOwnView(s, doc) ==
@@ -636,7 +636,8 @@ CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
 CssComputed(s, cx, target, given) ==
   LET name == CssPhysicalName(s, cx, target, given)
       candidates == CssCandidates(CssMatchesOf(s, cx, target), IF name \in {N("writing-mode"), N("direction")} THEN {name} ELSE CssSameNames(s, cx, target, name))
-      steady == CssValued(s, cx, target, name, CssSettled(s, cx, target, candidates))
+      plain == CssValued(s, cx, target, name, CssSettled(s, cx, target, candidates))
+      steady == IF WebState(s).smiling = <<>> THEN plain ELSE SmilComputed(s, cx, target, name, plain, candidates)
       known == CssKnown(cx, target).values
       moves == MotionOn(cx, target, name)
   IN IF cx.env # Absent THEN CssComputed(s, CssOutside(cx), target, given) ELSE IF name \in DOMAIN known THEN known[name]
@@ -651,6 +652,7 @@ CssValued(s, cx, target, name, won) ==
       isOfBody == name = N("color") /\ (IF name = N("color") /\ target.pseudo = <<>> THEN WebMode(s, cx.doc) = "quirks" /\ WebIsHtml(s, target.node, {N("table")}) /\ WebBody(s, cx.doc) # Null ELSE FALSE)
       Initial == IF isOfBody THEN CssComputed(s, cx, [node |-> WebBody(s, cx.doc), pseudo |-> <<>>], name) ELSE CssComputedText(s, cx, target, name, CssInitialOf(name), base)
       Inherited == IF parent = Absent THEN IF isPassed /\ name = N("color") THEN N("currentcolor") ELSE Initial
+                   ELSE IF (IF target \in DOMAIN cx.heirs THEN name \in DOMAIN cx.heirs[target] ELSE FALSE) THEN cx.heirs[target][name]
                    ELSE IF (IF parent \in DOMAIN cx.ties THEN name \in DOMAIN cx.ties[parent] ELSE FALSE) THEN cx.ties[parent][name] ELSE CssComputed(s, cx, parent, name)
       Unset == IF isPassed \/ WebStyles[name].isInherited THEN Inherited ELSE Initial
   IN CASE won = Absent -> Unset
@@ -911,7 +913,7 @@ CssColorProperties ==
   {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"), N("row-rule-color"),
    N("text-decoration-color"), N("text-emphasis-color"), N("-webkit-text-fill-color"), N("-webkit-text-stroke-color"), N("flood-color"), N("lighting-color"), N("stop-color")}
 \* Properties with colors among their parts.
-CssInked == {N("background-image"), N("border-image-source"), N("list-style-image"), N("mask-image"), N("box-shadow"), N("text-shadow"), N("filter"), N("backdrop-filter")}
+CssInked == {N("fill"), N("stroke"), N("background-image"), N("border-image-source"), N("list-style-image"), N("mask-image"), N("box-shadow"), N("text-shadow"), N("filter"), N("backdrop-filter")}
 CssLaidOut ==
   {N("width"), N("height"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left"), N("top"), N("right"), N("bottom"), N("left")}
 CssHasBox(s, cx, target) ==

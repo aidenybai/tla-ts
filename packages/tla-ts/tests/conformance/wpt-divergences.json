@@ -18613,5 +18613,40 @@
     "test": "css/css-overflow/scrollable-overflow-with-grid-item-margin-inline-end.html",
     "subtest": "Check scrollWidth with overflowX: visible, overflowY: clip",
     "reason": "The draft counts the margin areas of grid items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
+  },
+  {
+    "test": "svg/animations/animate-color-transparent.html",
+    "subtest": "Tests that 'transparent' is treated as a valid color.",
+    "reason": "Colors mix with premultiplied alpha, so transparent adds no black (https://drafts.csswg.org/css-color-4/#interpolation-alpha)"
+  },
+  {
+    "test": "svg/animations/animateMotion-calcMode-discrete-path-curves.html",
+    "subtest": "Test animateMotion with calcMode=\"discrete\" and complex paths",
+    "reason": "A move to inside the path adds no point to those that a discrete animation visits (https://w3c.github.io/svgwg/specs/animations/#AnimateMotionElementPathAttribute)"
+  },
+  {
+    "test": "svg/animations/svgboolean-animation-1.html",
+    "subtest": "Test 'to' animation of SVGBoolean.",
+    "reason": "A discrete animation gives each value the same time, so the second one shows from half on (https://www.w3.org/TR/2001/REC-smil-animation-20010904/#CalcModeAttribute)"
+  },
+  {
+    "test": "svg/types/scripted/SVGAnimatedEnumeration-SVGMarkerElement.html",
+    "subtest": "Test SVGOrient",
+    "reason": "Setting an angle's value makes it a number without a unit (https://w3c.github.io/svgwg/svg2-draft/types.html#__svg__SVGAngle__value)"
+  },
+  {
+    "test": "svg/types/scripted/SVGAnimatedEnumeration-SVGMarkerElement.html",
+    "subtest": "Test turn units",
+    "reason": "Setting an angle's value makes it a number without a unit (https://w3c.github.io/svgwg/svg2-draft/types.html#__svg__SVGAngle__value)"
+  },
+  {
+    "test": "svg/struct/reftests/use-symbol-display-none.svg",
+    "subtest": "looks like its reference",
+    "reason": "The instance of a symbol is rendered whenever its use element is (https://w3c.github.io/svgwg/svg2-draft/struct.html#SymbolElement)"
+  },
+  {
+    "test": "svg/painting/reftests/paint-context-003.svg",
+    "subtest": "looks like its reference",
+    "reason": "context-fill is the paint of the use element, whose currentcolor is red (https://w3c.github.io/svgwg/svg2-draft/painting.html#context-paint)"
   }
 ]

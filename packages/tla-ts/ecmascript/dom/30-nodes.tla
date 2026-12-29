@@ -62,7 +62,7 @@ WebInertDocument(s, doc) ==
   IN IF "inert" \in DOMAIN slots THEN [s |-> s, v |-> slots.inert]
      ELSE [s |-> SetSlots(SetSlots(made.s, made.v, [inert |-> made.v]), doc, [inert |-> made.v]), v |-> made.v]
 WebNewPlainElement(s, doc, ns, prefix, local) ==
-  WebNewNode(IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
+  WebNewNode(IF ns = WebSvgNamespace /\ local \in SmilElements THEN SetWebState(s, [hasSmil |-> TRUE]) ELSE IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
              ELSE IF local \in WebStateful THEN SetWebState(s, [hasForms |-> TRUE])
              ELSE IF local = N("details") THEN SetWebState(s, [hasForms |-> TRUE])
              ELSE IF local = N("selectedcontent") THEN SetWebState(s, [hasForms |-> TRUE, hasMirrors |-> TRUE])
@@ -158,7 +158,8 @@ WebRemoveQuietly(s, node) ==
       shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
       s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, parent) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
       s6 == IF WebState(s5).autos = {} THEN s5 ELSE ImagesLeft(s5)
-  IN IF WebState(s6).hasObservers THEN WebAddTransient(s6, node, parent) ELSE s6
+      s7 == IF WebState(s6).hasSmil THEN SmilLeft(s6, WebIncludingDescendants(s6, node)) ELSE s6
+  IN IF WebState(s7).hasObservers THEN WebAddTransient(s7, node, parent) ELSE s7
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
@@ -195,7 +196,7 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       met == IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered)
       s2 == WebFold(TrailMarked, WebConnectMarked(WebConnect(met, entered), entered), nodes)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
-     ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(s2, parent)
+     ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(IF WebState(s2).hasSmil THEN SmilEntered(s2, entered) ELSE s2, parent)
 \* The steps of a style element whose text or children changed (HTML §4.2.6).
 WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
 WebInsertEach(s, nodes, parent, child, doc) ==

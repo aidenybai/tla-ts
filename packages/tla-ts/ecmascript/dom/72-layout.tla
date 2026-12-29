@@ -798,7 +798,7 @@ LayoutNatural(g, kid) ==
       Zoomed(w, h, isScaled) == IF zoom = OneNum THEN Sized(w, h, isScaled) ELSE Sized(LayoutUnits(NumMul(LayoutNum(w), zoom)), LayoutUnits(NumMul(LayoutNum(h), zoom)), isScaled)
       Side(name, default) == LET n == WebParseInteger(WebAttrOr(g.s, node, name, <<>>)) IN 64 * (IF n = Absent THEN default ELSE IF n.k # "int" \/ n.i < 0 THEN default ELSE n.i)
       box == SvgBoxOf(g.s, node)
-      hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspect(g.s, node)[1] # 1
+      hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspectSeen(g.s, node)[1] # 1
       \* Only absolute lengths give an svg element a natural size (csswg issue 14117).
       Given(name) == LET ts == CssNoSpace(CssTokensOf(WebAttrOr(g.s, node, name, <<>>))) IN IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t = "number" \/ (IF ts[1].t = "dimension" THEN WebLower(ts[1].v) \in DOMAIN CssAbsolute ELSE FALSE) THEN ImageVectorSides(g.s, node)[IF name = N("width") THEN "width" ELSE "height"] ELSE Absent
       \* A side of nothing beside one of something comes from the ratio.

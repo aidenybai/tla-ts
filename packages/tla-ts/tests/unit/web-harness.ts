@@ -5,8 +5,8 @@ import { natives } from "../../src/js-tla-native";
 import { foldNames } from "../../src/typescript/spec/library";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../../ecmascript");
-const DEFINITION_RE = /^(?=[A-Z]\w*(?:\([^=\n]*\))? *==)/m;
-const HEAD_RE = /^([A-Z]\w*)(\((?:[^()]|\([^()]*\))*\))?/;
+const DEFINITION_RE = /^(?=(?:[A-Z]\w*(?:\([^=\n]*\))?|x \\o\w+ y) *==)/m;
+const HEAD_RE = /^(?:x )?(\\o\w+|[A-Z]\w*)(\((?:[^()]|\([^()]*\))*\))?/;
 const PARAMETER_RE = /\w+(\([^()]*\))?/g;
 
 const readModule = (name: string) => readFileSync(join(ECMASCRIPT_DIRECTORY, name), "utf8");
@@ -26,7 +26,7 @@ const getNames = (text: string) =>
   text
     .replaceAll(/"[^"]*"/g, "")
     .replaceAll(/\\\*.*$/gm, "")
-    .match(/\b[A-Z]\w*/g) ?? [];
+    .match(/\b[A-Z]\w*|\\o(?:plus|minus|times|slash)\b/g) ?? [];
 
 const getUsedDefinitions = (text: string, used = new Set<string>()): string[] =>
   getNames(text).flatMap((name) => {
@@ -39,7 +39,7 @@ const getUsedDefinitions = (text: string, used = new Set<string>()): string[] =>
 const getDeclaration = (text: string) => {
   const head = HEAD_RE.exec(text);
   const parameters = head?.[2];
-  return parameters?.includes("(_") === true
+  return parameters?.includes("(_") === true || text.startsWith("x ")
     ? ""
     : `RECURSIVE ${head?.[1]}${parameters?.replaceAll(PARAMETER_RE, "_") ?? ""}\n`;
 };

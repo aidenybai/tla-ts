@@ -22,7 +22,7 @@ WebForsake(s, id) ==
       state == WebState(s)
       Others(nodes) == {node \in nodes : O(s, node).slots.doc # doc}
   IN SetWebState([s EXCEPT !.realms[id] = [cell |-> @.intrinsics["WebAgent"]] @@ @],
-       [frames |-> SelectSeq(state.frames, LAMBDA frame : frame.page # id), past |-> [one \in DOMAIN state.past \ {doc} |-> state.past[one]] @@ <<>>, styled |-> state.styled \ {doc}, touched |-> Others(state.touched), uprooted |-> Others(state.uprooted)])
+       [frames |-> SelectSeq(state.frames, LAMBDA frame : frame.page # id), smils |-> SelectSeq(state.smils, LAMBDA one : O(s, one).slots.doc # doc), smiling |-> [node \in Others(DOMAIN state.smiling) |-> state.smiling[node]] @@ <<>>, past |-> [one \in DOMAIN state.past \ {doc} |-> state.past[one]] @@ <<>>, styled |-> state.styled \ {doc}, touched |-> Others(state.touched), uprooted |-> Others(state.uprooted)])
 WebNewRealm(s) == WebNewRealmOf(s, WebRealmState)
 WebNewRealmOf(s, base) ==
   LET offset == s.objs.size

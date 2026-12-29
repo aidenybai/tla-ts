@@ -85,16 +85,12 @@ VectorOps(g, node, view, m, users, image) ==
       isFixed == ShapeIsFixed(g, node)
       stroke == CanvasStrokeShape(PathMappedAll(m, pieces), ShapeStroke(g, node, view), IF isFixed THEN MatrixIdentity ELSE m)
       stroked == IF ~ShapeIsStroked(g, node) THEN <<>> ELSE VectorDraw(stroke, VectorPaint(g, node, view, m, N("stroke"), image), VectorNumber(g, node, N("stroke-opacity")))
-      isBehind == LET order == WebSplit(ShapeValue(g, node, N("paint-order")), 1, 1, <<>>) IN order[1] = N("stroke")
       isHidden == ShapeValue(g, node, N("visibility")) # N("visible")
-      use == ShapeUse(g, node, view, users)
-      within == users \cup {node}
       box == CanvasBoxShape(MatrixIdentity, PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height))
       frame == CanvasBoxShape(m, view[1], view[2], PosZero, PosZero)
-      ops == CASE local \in ShapeGeometry -> IF isHidden THEN <<>> ELSE IF isBehind THEN stroked \o filled ELSE filled \o stroked
+      ops == CASE local \in ShapeGeometry -> IF isHidden THEN <<>> ELSE ConcatMap(VectorOrder(g, node), LAMBDA part : IF part = N("fill") THEN filled ELSE IF part = N("stroke") THEN stroked ELSE VectorMarkers(g, node, view, m, users, image))
                [] local \in ShapeGroups -> VectorKids(g, node, view, m, users, image)
-               [] local = N("use") -> IF use = Absent THEN <<>> ELSE IF ShapeLocal(g.s, use.of) \in {N("svg"), N("symbol")} THEN VectorKids(g, use.of, use.view, MatrixTimes(m, use.m), within, image)
-                                      ELSE VectorOps(g, use.of, use.view, MatrixTimes(m, use.m), within, image)
+               [] local = N("use") -> VectorUse(g, node, view, m, users, image)
                [] local = N("text") /\ WebStripSpaces(Val(Node_get_textContent(g.s, node)).value) = <<>> -> <<>>
                [] local = N("foreignObject") /\ LayoutKids(g.s, node) = <<>> -> <<>>
                [] OTHER -> WebStopWhere("a canvas with an SVG image of text or other images")
@@ -104,12 +100,27 @@ VectorOps(g, node, view, m, users, image) ==
       layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
       isPlain == \A name \in {N("filter"), N("mask-image")} : ShapeValue(g, node, name) = N("none")
   IN IF ops = <<>> THEN <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+\* What a use element shows, which inherits from it (SVG 2 §5.6.2). A symbol and an svg element clip what is out of their viewport.
+VectorHeirs == {name \in CssSvgPresentation : IF name \in DOMAIN WebStyles THEN WebStyles[name].isInherited ELSE FALSE}
+VectorInstance(g, node, of) ==
+  LET inner == Range(WebInclusiveDescendants(g.s, of))
+      heirs == LayoutTarget(of) :> [name \in VectorHeirs |-> ShapeValue(g, node, name)]
+  IN [g EXCEPT !.cx.known = [target \in {one \in DOMAIN g.cx.known : one.node \notin inner} |-> g.cx.known[target]] @@ <<>>, !.cx.heirs = heirs @@ @]
+VectorUse(g, node, view, m, users, image) ==
+  LET use == ShapeUse(g, node, view, users)
+      inside == [context |-> [g |-> g, node |-> node, view |-> view, m |-> m]] @@ VectorInstance(g, node, use.of)
+      within == users \cup {node}
+      whole == MatrixTimes(m, use.m)
+      kids == VectorKids(inside, use.of, use.view, whole, within, image)
+      isOpen == ShapeValue(inside, use.of, N("overflow-x")) = N("visible")
+  IN IF use = Absent THEN <<>> ELSE IF use.port = Absent THEN VectorOps(inside, use.of, use.view, whole, within, image)
+     ELSE IF isOpen THEN kids ELSE VectorCut(kids, MatrixTimes(m, use.port.m), use.port.size)
 \* The shape that clips an element, or Absent.
 VectorClip(g, node, view, m) ==
   LET text == ShapeValue(g, node, N("clip-path"))
       clip == IF text = N("none") THEN Null ELSE ShapeReferent(g.s, node, ShapeUrl(text))
       own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
-      isBoxed == WebAttrOf(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
+      isBoxed == SmilSeen(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
       inner == IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m
       kids == ShapeKids(g, clip)
       pieces == ConcatMap(kids, LAMBDA kid : PathMappedAll(MatrixTimes(inner, ShapeTurn(g, kid, view)), ShapePieces(g, kid, view)))
@@ -127,7 +138,10 @@ VectorPaint(g, node, view, m, name, image) ==
       kind == ShapeLocal(g.s, server)
       \* A reference to nothing that paints leaves the color after it, or none (SVG 2 §13.2).
       rest == CssTrim(Tail(CssTokensOf(text)))
+      context == g.context
   IN CASE text = N("none") -> Absent
+       \* The paints of the element that refers to this one (§13.2).
+       [] text \in {N("context-fill"), N("context-stroke")} -> IF "context" \notin DOMAIN g THEN Absent ELSE VectorPaint(context.g, context.node, context.view, context.m, IF text = N("context-fill") THEN N("fill") ELSE N("stroke"), image)
        [] url = <<>> -> [k |-> "color", c |-> Colored(text)]
        [] kind \in VectorGradients -> VectorGradient(g, node, server, view, m, image)
        [] kind = N("pattern") -> VectorPattern(g, node, server, view, m, image)
@@ -135,7 +149,7 @@ VectorPaint(g, node, view, m, name, image) ==
        [] OTHER -> [k |-> "color", c |-> Colored(CssRawText(rest))]
 VectorGradients == {N("linearGradient"), N("radialGradient")}
 \* The value that the first of some paint servers gives to an attribute.
-VectorAsked(g, chain, name, default) == LET found == SelectSeq(chain, LAMBDA one : WebHasAttr(g.s, one, name)) IN IF found = <<>> THEN default ELSE WebAttrOf(g.s, found[1], name)
+VectorAsked(g, chain, name, default) == LET found == SelectSeq(chain, LAMBDA one : SmilSeen(g.s, one, name) # Absent) IN IF found = <<>> THEN default ELSE SmilSeen(g.s, found[1], name)
 VectorTurn(g, chain, view) == LET found == SelectSeq(chain, LAMBDA one : ShapeValue(g, one, N("transform")) # N("none")) IN IF found = <<>> THEN MatrixIdentity ELSE ShapeTurn(g, found[1], view)
 \* Patterns (§14.3), as images whose tiles have about as many pixels as they take in the picture. The tile's corner is where its content starts.
 VectorPattern(g, node, server, view, m, image) ==
@@ -159,12 +173,6 @@ VectorPattern(g, node, server, view, m, image) ==
   IN IF isNone THEN Absent ELSE IF port.m = Absent \/ CanvasIsFlat(whole) THEN Absent
      ELSE [k |-> "image", image |-> [tile EXCEPT !.ops = VectorKids(g, holders[1], port.view, MatrixTimes(scale, port.m), {}, tile)], inverse |-> MatrixTimes(scale, MatrixInverse(whole)),
            repeats |-> <<TRUE, TRUE>>, isCut |-> TRUE, frame |-> <<PosZero, PosZero, NumFromInt(Pixels(1)), NumFromInt(Pixels(2))>>]
-\* Whether everything that an element holds is a shape that VectorOps draws.
-VectorIsKnown(g, node) ==
-  \A one \in Range(WebDescendants(g.s, node)) :
-    \/ ShapeLocal(g.s, one) = <<>>
-    \/ /\ ShapeLocal(g.s, one) \notin {N("text"), N("image"), N("foreignObject")}
-       /\ ShapeLocal(g.s, one) \in ShapeDrawn => (ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none"))
 VectorGradient(g, node, server, view, m, image) ==
   LET chain == VectorServers(g, server, VectorGradients, <<>>)
       Asked(name, default) == VectorAsked(g, chain, name, default)
@@ -175,7 +183,7 @@ VectorGradient(g, node, server, view, m, image) ==
       whole == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, VectorTurn(g, chain, view))
       holders == SelectSeq(chain, LAMBDA one : VectorStops(g, one) # <<>>)
       Stop(acc, one) ==
-        LET words == WebStrip(WebAttrOr(g.s, one, N("offset"), N("0")))
+        LET words == WebStrip(SmilSeenOr(g.s, one, N("offset"), N("0")))
             isShare == IF words = <<>> THEN FALSE ELSE words[Len(words)] = 37
             n == WebParseFloat(words)
             at == MathMin2(OneNum, MathMax2(IF acc = <<>> THEN PosZero ELSE acc[Len(acc)].at, IF n = Absent THEN PosZero ELSE IF isShare THEN NumDiv(n, NumFromInt(100)) ELSE n))

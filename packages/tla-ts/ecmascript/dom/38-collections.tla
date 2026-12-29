@@ -1,9 +1,8 @@
 \* Collections (DOM §4.2.10), whose slots hold their root and filter, attribute maps and token lists.
-WebHasClasses(s, element, classes) ==
-  LET i == WebAttrAt(s, element, Null, N("class"))
-      units == O(s, element).slots.attrs[i].value
-      Fold(x) == IF WebMode(s, O(s, element).slots.doc) = "quirks" THEN WebLower(x) ELSE x
-  IN i # 0 /\ {Fold(classes[j]) : j \in DOMAIN classes} \subseteq Range(WebTokens(Fold(units)))
+WebHasClasses(s, element, classes) == LET i == WebAttrAt(s, element, Null, N("class")) IN i # 0 /\ WebHoldsClasses(s, element, O(s, element).slots.attrs[i].value, classes)
+WebHoldsClasses(s, element, units, classes) ==
+  LET Fold(x) == IF WebMode(s, O(s, element).slots.doc) = "quirks" THEN WebLower(x) ELSE x
+  IN {Fold(classes[j]) : j \in DOMAIN classes} \subseteq Range(WebTokens(Fold(units)))
 WebMatches(s, node, filter) ==
   LET slots == O(s, node).slots IN
   /\ WebIs(s, node, "Element")

@@ -19,7 +19,7 @@ WebAttr(ns, prefix, local, value) ==
    value |-> value, node |-> Null]
 \* The names of the events that only some elements have handlers for.
 WebOwnHandlers(s, element) ==
-  CASE WebIsHtml(s, element, {N("usermedia")}) -> {N("stream")} [] WebIsHtml(s, element, CaptureButtons) -> {N("track")} [] WebIsHtml(s, element, {N("portal")}) -> {N("message"), N("messageerror")} [] OTHER -> {}
+  CASE WebIsHtml(s, element, {N("usermedia")}) -> {N("stream")} [] WebIsHtml(s, element, CaptureButtons) -> {N("track")} [] WebIsHtml(s, element, {N("portal")}) -> {N("message"), N("messageerror")} [] SmilIs(s, element) -> SmilHandlers [] OTHER -> {}
 \* Handles an attribute's change, whose new value is Null where it was removed. An event handler
 \* content attribute sets the handler that its name gives (HTML §8.1.8.1).
 WebAttrChanged(given, element, attr, old, value) ==
@@ -34,7 +34,8 @@ WebAttrChanged(given, element, attr, old, value) ==
                ELSE IF attr.ns = Null /\ attr.local = N("open") /\ WebIsHtml(noted, element, {N("dialog")}) THEN DialogAttrChanged(noted, element, old, value) ELSE noted
       fresh == IF attr.ns = Null /\ attr.local = N("nonce") THEN DropSlot(shown, element, "nonce") ELSE shown
       timed == IF attr.ns = Null /\ attr.local = N("containertiming") THEN RegionChanged(fresh, element) ELSE IF attr.ns = Null /\ attr.local \in TrailAttrs THEN TrailMarked(fresh, element) ELSE fresh
-      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(timed, element, attr.local) ELSE timed IN
+      played == IF ~WebState(s).hasSmil THEN timed ELSE IF SmilIs(s, element) THEN SmilChanged(timed, element) ELSE IF attr.local = N("id") THEN SmilPlayed(timed, FALSE) ELSE timed
+      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(played, element, attr.local) ELSE played IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames \cup WebOwnHandlers(s, element) /\ O(s, element).slots.ns \in {WebHtmlNamespace, HtmlNamespaces.math, HtmlNamespaces.svg}
   THEN LET checked == IF value = Null THEN [s |-> s1, isBlocked |-> FALSE] ELSE CspInline(s1, "script attribute", element, value.value) IN
        IF checked.isBlocked THEN checked.s ELSE WebHandlerSet(checked.s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s

@@ -46,7 +46,7 @@ SvgChannelWords == <<N("R"), N("G"), N("B"), N("A")>>
 \* The keywords of each enumerated attribute, by number, and the number of its initial value.
 SvgKeywords ==
   (".lengthAdjust" :> <<<<N("spacing"), N("spacingAndGlyphs")>>, 1>>) @@ (".method" :> <<<<N("align"), N("stretch")>>, 1>>) @@ (".spacing" :> <<<<N("auto"), N("exact")>>, 2>>)
-  @@ (".side" :> <<<<N("left"), N("right")>>, 1>>) @@ (".markerUnits" :> <<<<N("userSpaceOnUse"), N("strokeWidth")>>, 2>>) @@ (".orientType" :> <<<<N("auto"), <<48>>>>, 2>>)
+  @@ (".side" :> <<<<N("left"), N("right")>>, 1>>) @@ (".markerUnits" :> <<<<N("userSpaceOnUse"), N("strokeWidth")>>, 2>>) @@ (".orientType" :> <<<<N("auto"), <<48>>, N("auto-start-reverse")>>, 2>>)
   @@ (".gradientUnits" :> <<SvgUnitWords, 2>>) @@ (".patternUnits" :> <<SvgUnitWords, 2>>) @@ (".patternContentUnits" :> <<SvgUnitWords, 1>>) @@ (".clipPathUnits" :> <<SvgUnitWords, 1>>)
   @@ (".maskUnits" :> <<SvgUnitWords, 2>>) @@ (".maskContentUnits" :> <<SvgUnitWords, 1>>) @@ (".filterUnits" :> <<SvgUnitWords, 2>>) @@ (".primitiveUnits" :> <<SvgUnitWords, 1>>)
   @@ (".spreadMethod" :> <<<<N("pad"), N("reflect"), N("repeat")>>, 1>>)
@@ -66,8 +66,12 @@ SvgAngleUnits == <<<<>>, N("deg"), N("rad"), N("grad")>>
 SvgOtherUnits == {N("ch"), N("rem"), N("cap"), N("ic"), N("lh"), N("rlh"), N("vw"), N("vh"), N("vmin"), N("vmax"), N("q")}
 SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
 SvgMeasure(token, known) ==
-  LET unit == IF token.t = "percentage" THEN <<37>> ELSE WebLower(token.v) IN
-  IF token.t \notin {"number", "dimension", "percentage"} THEN Absent
+  LET unit == IF token.t = "percentage" THEN <<37>> ELSE WebLower(token.v)
+      tree == CssMathOf(token, IF <<>> \in known THEN "length" ELSE "angle")
+      sum == IF tree = Absent THEN [k |-> "none"] ELSE CssSimplified(tree, <<>>)
+      isSum == IF sum.k = "num" THEN sum.unit \in known ELSE FALSE
+  IN IF token.t = "function" THEN IF unit \in CssMathNames THEN IF isSum THEN [n |-> SvgFloat(sum.n), unit |-> sum.unit] ELSE Absent ELSE Absent
+  ELSE IF token.t \notin {"number", "dimension", "percentage"} THEN Absent
   ELSE IF unit \in known THEN [n |-> SvgFloat(StrToNum(token.raw)), unit |-> unit] ELSE Absent
 SvgParseOne(units, known) == LET tokens == CssTrim(SvgTokens(units)) IN IF Len(tokens) # 1 THEN Absent ELSE SvgMeasure(tokens[1], known)
 SvgAllLengths == Range(SvgLengthUnits) \cup SvgOtherUnits
@@ -172,7 +176,7 @@ SvgFillList(s, list, values, i, acc) ==
 SvgRefresh(s, v) ==
   LET slots == O(s, v).slots
       source == slots.source
-      text == WebAttrOrAbsent(s, source.element, source.local)
+      text == IF slots.isFixed THEN SmilSeen(s, source.element, source.local) ELSE WebAttrOrAbsent(s, source.element, source.local)
       items == SvgItems(s, slots.iface, source, text)
       angle == IF text = Absent THEN Absent ELSE SvgParseAngle(text)
       box == IF text = Absent THEN Absent ELSE SvgParseNumbers(text)
@@ -222,7 +226,8 @@ SvgHref(s, element) ==
 SVGAnimatedString_get(s, this, name) ==
   LET slots == O(s, this).slots
       i == IF slots.name = "href" THEN SvgHref(s, slots.element) ELSE 0
-  IN Ok(s, Str(IF i = 0 THEN WebAttrOf(s, slots.element, slots.local) ELSE O(s, slots.element).slots.attrs[i].value))
+      shown == IF name = "animVal" THEN SmilAttr(s, slots.element, slots.local, <<>>) ELSE Absent
+  IN Ok(s, Str(IF shown # Absent THEN shown ELSE IF i = 0 THEN WebAttrOf(s, slots.element, slots.local) ELSE O(s, slots.element).slots.attrs[i].value))
 SVGAnimatedString_set(s, this, name, v) ==
   LET slots == O(s, this).slots IN
   IF slots.name = "href" /\ WebIs(s, slots.element, "SVGScriptElement") THEN TrustThen(s, WebHomeOf(s, this), "TrustedScriptURL", v, N("SVGScriptElement href"), LAMBDA t, text : SvgSetText(t, this, text.value))
@@ -233,23 +238,24 @@ SvgSetHref(s, element, local, text) ==
   LET i == SvgHref(s, element) IN Ok(IF i = 0 THEN WebPutAttr(s, element, Null, Null, local, text) ELSE WebChangeAttr(s, element, i, text), Undefined)
 WebSlots_SVGAnimatedString == {"baseVal", "animVal"}
 WebSlots_SVGAnimatedBoolean == {"baseVal", "animVal"}
-SVGAnimatedBoolean_get(s, this, name) == LET slots == O(s, this).slots IN Ok(s, Bool(WebAttrOf(s, slots.element, slots.local) = N("true")))
+SVGAnimatedBoolean_get(s, this, name) == LET slots == O(s, this).slots IN Ok(s, Bool(SvgSource(s, slots, name) = N("true")))
 SVGAnimatedBoolean_set(s, this, name, v) ==
   LET slots == O(s, this).slots IN WebSetText(s, slots.element, slots.local, IF v = True THEN N("true") ELSE N("false"))
 WebSlots_SVGAnimatedEnumeration == {"baseVal", "animVal"}
 SVGAnimatedEnumeration_get(s, this, name) ==
   LET slots == O(s, this).slots
-      text == WebAttrOrAbsent(s, slots.element, slots.local)
+      text == SvgSource(s, slots, name)
       words == SvgKeywordsOf(s, slots.element, slots.name)
       at == {i \in DOMAIN words[1] : words[1][i] = text}
-  IN Ok(s, IntV(CASE text = Absent -> words[2] [] slots.name = "orientType" /\ text = N("auto-start-reverse") -> 0 [] at = {} -> words[2] [] OTHER -> CHOOSE i \in at : TRUE))
+  IN Ok(s, IntV(CASE text = Absent -> words[2] [] at = {} -> words[2] [] OTHER -> CHOOSE i \in at : TRUE))
 SVGAnimatedEnumeration_set(s, this, name, v) ==
   LET slots == O(s, this).slots
       words == SvgKeywordsOf(s, slots.element, slots.name)[1]
   IN IF v.value.i \notin DOMAIN words THEN ThrowTypeError(s) ELSE WebSetText(s, slots.element, slots.local, words[v.value.i])
 \* A number or an integer, which may be a part of a pair, whose second one is the first unless it's given.
-SvgPart(s, slots, isWhole) ==
-  LET text == WebAttrOrAbsent(s, slots.element, slots.local)
+SvgSource(s, slots, name) == IF name = "animVal" THEN SmilSeen(s, slots.element, slots.local) ELSE WebAttrOrAbsent(s, slots.element, slots.local)
+SvgPart(s, slots, isWhole, name) ==
+  LET text == SvgSource(s, slots, name)
       parsed == IF text = Absent THEN Absent ELSE SvgParseNumbers(text)
       isPair == slots.name \in SvgFirsts \cup SvgSeconds
       share == IF text = Absent THEN Absent ELSE IF slots.name = "offset" THEN SvgParseOne(text, {<<>>, <<37>>}) ELSE Absent
@@ -257,21 +263,21 @@ SvgPart(s, slots, isWhole) ==
       initial == StrToNum(SvgInitial(s, slots.element, slots.name))
   IN CASE share # Absent -> <<IF share.unit = <<>> THEN share.n ELSE SvgFloat(NumDiv(share.n, NumFromInt(100)))>> [] isGood -> IF Len(parsed) = 1 /\ isPair THEN <<parsed[1], parsed[1]>> ELSE parsed
        [] OTHER -> <<initial, initial>>
-SvgPartGet(s, this, isWhole) == LET slots == O(s, this).slots IN Ok(s, Num(SvgPart(s, slots, isWhole)[IF slots.name \in SvgSeconds THEN 2 ELSE 1]))
+SvgPartGet(s, this, isWhole, name) == LET slots == O(s, this).slots IN Ok(s, Num(SvgPart(s, slots, isWhole, name)[IF slots.name \in SvgSeconds THEN 2 ELSE 1]))
 SvgPartSet(s, this, v, isWhole) ==
   LET slots == O(s, this).slots
-      part == SvgPart(s, slots, isWhole)
+      part == SvgPart(s, slots, isWhole, "baseVal")
       text == SvgNumberText(v.value)
       other == SvgNumberText(part[IF slots.name \in SvgSeconds THEN 1 ELSE 2])
   IN WebSetText(s, slots.element, slots.local, IF slots.name \in SvgFirsts THEN text \o <<32>> \o other ELSE IF slots.name \in SvgSeconds THEN other \o <<32>> \o text ELSE text)
 WebSlots_SVGAnimatedInteger == {"baseVal", "animVal"}
-SVGAnimatedInteger_get(s, this, name) == SvgPartGet(s, this, TRUE)
+SVGAnimatedInteger_get(s, this, name) == SvgPartGet(s, this, TRUE, name)
 SVGAnimatedInteger_set(s, this, name, v) == SvgPartSet(s, this, v, TRUE)
 \* Sets both deviations of a filter primitive (Filter Effects 1 §9.12).
 SVGFEGaussianBlurElement_setStdDeviation(s, this, a) == WebSetText(s, this, N("stdDeviation"), SvgNumberText(a[1].value) \o <<32>> \o SvgNumberText(a[2].value))
 SVGFEDropShadowElement_setStdDeviation(s, this, a) == SVGFEGaussianBlurElement_setStdDeviation(s, this, a)
 WebSlots_SVGAnimatedNumber == {"baseVal", "animVal"}
-SVGAnimatedNumber_get(s, this, name) == SvgPartGet(s, this, FALSE)
+SVGAnimatedNumber_get(s, this, name) == SvgPartGet(s, this, FALSE, name)
 SVGAnimatedNumber_set(s, this, name, v) == SvgPartSet(s, this, v, FALSE)
 SvgInner(s, this, name, iface) == LET slots == O(s, this).slots IN SvgLive(s, slots.element, "svg " \o slots.name \o " " \o name, iface, slots.name, slots.local, name = "animVal")
 WebSlots_SVGAnimatedLength == {"baseVal", "animVal"}
@@ -297,10 +303,10 @@ SVGNumber_set_value(s, this, v) == SvgWrite(s, this, [n |-> v.value], Undefined)
 SvgAxisOf(name) ==
   CASE name \in {"x", "width", "cx", "rx", "x1", "x2", "fx", "dx", "refX", "markerWidth"} -> "x" [] name \in {"y", "height", "cy", "ry", "y1", "y2", "fy", "dy", "refY", "markerHeight"} -> "y" [] OTHER -> "both"
 SvgViewportOf(s, element) ==
-  LET parent == O(s, element).slots.parent IN IF parent = Null THEN Null ELSE IF SvgIs(s, parent, {N("svg"), N("symbol")}) THEN parent ELSE SvgViewportOf(s, parent)
+  LET parent == O(s, element).slots.parent IN IF parent = Null THEN Null ELSE IF SvgIs(s, parent, {N("svg")}) THEN parent ELSE SvgViewportOf(s, parent)
 SvgIs(s, node, names) == WebIs(s, node, "SVGElement") /\ O(s, node).slots.local \in names
 SvgBoxOf(s, element) ==
-  LET box == SvgParseNumbers(WebAttrOf(s, element, N("viewBox"))) IN
+  LET box == SvgParseNumbers(SmilSeenOr(s, element, N("viewBox"), <<>>)) IN
   IF box = Absent THEN Absent ELSE IF Len(box) # 4 THEN Absent ELSE IF NumLess(box[3], PosZero) \/ NumLess(box[4], PosZero) THEN Absent ELSE box
 SvgSideOf(s, element, local, name) ==
   LET own == SvgLengthOf(s, [element |-> element, local |-> local, name |-> name], WebAttrOrAbsent(s, element, local)) IN SvgUserUnits(s, element, name, own.n, own.unit)
@@ -459,13 +465,16 @@ SVGTransformList_consolidate(s, this, a) ==
 SvgAligns ==
   <<N("none"), N("xMinYMin"), N("xMidYMin"), N("xMaxYMin"), N("xMinYMid"), N("xMidYMid"), N("xMaxYMid"), N("xMinYMax"), N("xMidYMax"), N("xMaxYMax")>>
 SvgFits == <<N("meet"), N("slice")>>
-SvgAspect(s, element) ==
-  LET words == WebSplit(WebAttrOf(s, element, N("preserveAspectRatio")), 1, 1, <<>>)
+SvgAspect(s, element) == SvgAspectOf(WebAttrOf(s, element, N("preserveAspectRatio")))
+SvgAspectSeen(s, element) == SvgAspectOf(SmilSeenOr(s, element, N("preserveAspectRatio"), <<>>))
+SvgAspectOf(text) ==
+  LET words == WebSplit(text, 1, 1, <<>>)
       align == IF words = <<>> THEN 0 ELSE SvgUnitNumber(SvgAligns, words[1])
       fit == IF Len(words) = 1 THEN 1 ELSE IF Len(words) = 2 THEN SvgUnitNumber(SvgFits, words[2]) ELSE 0
   IN IF align = 0 \/ fit = 0 THEN <<6, 1>> ELSE <<align, fit>>
-SVGPreserveAspectRatio_get_align(s, this) == Ok(s, IntV(SvgAspect(s, O(s, this).slots.element)[1]))
-SVGPreserveAspectRatio_get_meetOrSlice(s, this) == Ok(s, IntV(SvgAspect(s, O(s, this).slots.element)[2]))
+SvgAspectHeld(s, this) == IF SvgIsFixed(s, this) THEN SvgAspectSeen(s, O(s, this).slots.element) ELSE SvgAspect(s, O(s, this).slots.element)
+SVGPreserveAspectRatio_get_align(s, this) == Ok(s, IntV(SvgAspectHeld(s, this)[1]))
+SVGPreserveAspectRatio_get_meetOrSlice(s, this) == Ok(s, IntV(SvgAspectHeld(s, this)[2]))
 SvgSetAspect(s, this, v, words, align, fit) ==
   IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF v.value.i \notin DOMAIN words THEN ThrowTypeError(s)
   ELSE WebSetText(s, O(s, this).slots.element, N("preserveAspectRatio"), SvgAligns[align] \o <<32>> \o SvgFits[fit])

@@ -709,7 +709,7 @@ MotionAwaited(s) ==
   LET moving == WebState(s).moving
       isWaiting == WebState(s).motionEvents # <<>> \/ \E i \in DOMAIN moving : O(s, moving[i]).slots.pending # "none" /\ MotionNow(s, O(s, moving[i]).slots.timeline) # Absent
       Least(acc, time) == IF acc = Absent THEN time ELSE MathMin2(acc, time)
-      next == WebFold(Least, Absent, ConcatMap(moving, LAMBDA anim : MotionBounds(s, anim)))
+      next == WebFold(Least, Absent, ConcatMap(moving, LAMBDA anim : MotionBounds(s, anim)) \o SmilAwaited(s))
       ms == NumToInt(MathCeil(next))
       at == ms + ((16 - (ms % 16)) % 16)
       tasks == WebState(s).tasks

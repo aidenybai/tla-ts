@@ -1927,25 +1927,8 @@
   },
   "svg-animations": {
     "members": 19,
-    "implemented": 3,
-    "missing": [
-      "TimeEvent.view",
-      "TimeEvent.detail",
-      "TimeEvent.initTimeEvent",
-      "SVGAnimationElement.targetElement",
-      "SVGAnimationElement.getStartTime",
-      "SVGAnimationElement.getCurrentTime",
-      "SVGAnimationElement.getSimpleDuration",
-      "SVGAnimationElement.beginElement",
-      "SVGAnimationElement.beginElementAt",
-      "SVGAnimationElement.endElement",
-      "SVGAnimationElement.endElementAt",
-      "SVGSVGElement.pauseAnimations",
-      "SVGSVGElement.unpauseAnimations",
-      "SVGSVGElement.animationsPaused",
-      "SVGSVGElement.getCurrentTime",
-      "SVGSVGElement.setCurrentTime"
-    ],
+    "implemented": 19,
+    "missing": [],
     "unreachable": []
   },
   "svg-paths": {

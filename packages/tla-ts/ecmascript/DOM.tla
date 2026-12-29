@@ -2112,6 +2112,7 @@ RECURSIVE WebContentsPart(_, _, _, _, _, _)
 RECURSIVE Range_insertNode(_, _, _)
 RECURSIVE Range_surroundContents(_, _, _)
 RECURSIVE WebHasClasses(_, _, _)
+RECURSIVE WebHoldsClasses(_, _, _, _)
 RECURSIVE WebMatches(_, _, _)
 RECURSIVE WebDescendants(_, _)
 RECURSIVE WebNodes(_, _)
@@ -4635,8 +4636,9 @@ RECURSIVE SVGAnimatedBoolean_get(_, _, _)
 RECURSIVE SVGAnimatedBoolean_set(_, _, _, _)
 RECURSIVE SVGAnimatedEnumeration_get(_, _, _)
 RECURSIVE SVGAnimatedEnumeration_set(_, _, _, _)
-RECURSIVE SvgPart(_, _, _)
-RECURSIVE SvgPartGet(_, _, _)
+RECURSIVE SvgSource(_, _, _)
+RECURSIVE SvgPart(_, _, _, _)
+RECURSIVE SvgPartGet(_, _, _, _)
 RECURSIVE SvgPartSet(_, _, _, _)
 RECURSIVE SVGAnimatedInteger_get(_, _, _)
 RECURSIVE SVGAnimatedInteger_set(_, _, _, _)
@@ -4719,6 +4721,9 @@ RECURSIVE SVGTransform_setSkewY(_, _, _)
 RECURSIVE SVGTransformList_createSVGTransformFromMatrix(_, _, _)
 RECURSIVE SVGTransformList_consolidate(_, _, _)
 RECURSIVE SvgAspect(_, _)
+RECURSIVE SvgAspectSeen(_, _)
+RECURSIVE SvgAspectOf(_)
+RECURSIVE SvgAspectHeld(_, _)
 RECURSIVE SVGPreserveAspectRatio_get_align(_, _)
 RECURSIVE SVGPreserveAspectRatio_get_meetOrSlice(_, _)
 RECURSIVE SvgSetAspect(_, _, _, _, _, _)
@@ -5674,6 +5679,8 @@ RECURSIVE WebLegacyColor(_)
 RECURSIVE WebDimension(_)
 RECURSIVE WebSkipSpace(_, _)
 RECURSIVE CssHints(_, _)
+RECURSIVE SvgHintProperty(_, _)
+RECURSIVE SvgHintValue(_, _)
 RECURSIVE CssSvgHints(_, _)
 RECURSIVE SvgHintTransform(_)
 RECURSIVE CssEdges(_)
@@ -6455,6 +6462,7 @@ RECURSIVE ShapeDiagonal(_)
 RECURSIVE ShapeBase(_, _)
 RECURSIVE ShapeLength(_, _, _, _)
 RECURSIVE ShapeSide(_, _, _, _)
+RECURSIVE ShapeGiven(_, _, _, _)
 RECURSIVE ShapeExtent(_, _, _, _)
 RECURSIVE ShapeList(_, _, _, _)
 RECURSIVE ShapeAttr(_, _, _, _)
@@ -6465,6 +6473,7 @@ RECURSIVE ShapeViewport(_, _, _)
 RECURSIVE ShapePort(_, _, _)
 RECURSIVE ShapeTurnBox(_, _, _)
 RECURSIVE ShapeTurn(_, _, _)
+RECURSIVE ShapeOwnTurn(_, _, _)
 RECURSIVE ShapeOwn(_, _, _)
 RECURSIVE ShapeIsShown(_, _)
 RECURSIVE ShapeKids(_, _)
@@ -6905,6 +6914,8 @@ RECURSIVE InkColor(_)
 RECURSIVE InkPaint(_)
 RECURSIVE InkDrawing(_, _, _)
 RECURSIVE InkOf(_, _, _)
+RECURSIVE InkUse(_, _, _, _)
+RECURSIVE InkDrawn(_, _, _)
 RECURSIVE InkOutline(_, _, _)
 RECURSIVE InkClips(_, _, _, _, _, _)
 RECURSIVE InkClipOf(_, _)
@@ -7945,6 +7956,97 @@ RECURSIVE NetMetadata(_)
 RECURSIVE FetchStatusText(_)
 RECURSIVE FetchHasBadPort(_)
 RECURSIVE WebDataType(_)
+RECURSIVE SmilExact(_)
+RECURSIVE SmilSeconds(_)
+RECURSIVE SmilTicks(_)
+RECURSIVE SmilAreDigits(_)
+RECURSIVE SmilDecimal(_, _)
+RECURSIVE SmilClock(_)
+RECURSIVE SmilOffset(_)
+RECURSIVE SmilUnescaped(_)
+RECURSIVE SmilCondition(_)
+RECURSIVE SmilConditions(_)
+RECURSIVE SmilPlan(_, _)
+RECURSIVE SmilIs(_, _)
+RECURSIVE SmilRootOf(_, _)
+RECURSIVE SmilTarget(_, _)
+RECURSIVE SmilOpened(_, _)
+RECURSIVE SmilHasBegun(_, _)
+RECURSIVE SmilReel(_, _)
+RECURSIVE SmilZero(_, _)
+RECURSIVE SmilFrame(_)
+RECURSIVE SmilNow(_, _)
+RECURSIVE SmilNoteReel(_, _, _)
+RECURSIVE SmilRoots(_)
+RECURSIVE SmilStart(_, _)
+RECURSIVE SmilGathered(_, _)
+RECURSIVE SmilTimes(_, _, _, _)
+RECURSIVE SmilSoonest(_, _, _)
+RECURSIVE SmilEnd(_, _, _)
+RECURSIVE SmilIsOpen(_, _)
+RECURSIVE SmilResolved(_, _, _, _, _)
+RECURSIVE SmilRefreshed(_, _, _)
+RECURSIVE SmilSettled(_, _, _, _)
+RECURSIVE SmilTurnAt(_, _)
+RECURSIVE SmilDue(_, _, _, _, _)
+RECURSIVE SmilStep(_, _, _, _)
+RECURSIVE SmilRun(_, _, _, _)
+RECURSIVE SmilAdvance(_, _)
+RECURSIVE SmilRewound(_, _)
+RECURSIVE SmilSeek(_, _, _)
+RECURSIVE SmilTrimmed(_, _, _)
+RECURSIVE SmilKept(_, _, _, _, _, _)
+RECURSIVE SmilTurn(_)
+RECURSIVE SmilBegun(_, _)
+RECURSIVE SmilEntered(_, _)
+RECURSIVE SmilLeft(_, _)
+RECURSIVE SmilChanged(_, _)
+RECURSIVE SmilHeard(_, _, _)
+RECURSIVE SmilCue(_, _, _, _)
+RECURSIVE SmilAwaited(_)
+RECURSIVE SVGAnimationElement_get_targetElement(_, _)
+RECURSIVE SVGAnimationElement_getStartTime(_, _, _)
+RECURSIVE SVGAnimationElement_getCurrentTime(_, _, _)
+RECURSIVE SVGAnimationElement_getSimpleDuration(_, _, _)
+RECURSIVE SVGAnimationElement_beginElement(_, _, _)
+RECURSIVE SVGAnimationElement_beginElementAt(_, _, _)
+RECURSIVE SVGAnimationElement_endElement(_, _, _)
+RECURSIVE SVGAnimationElement_endElementAt(_, _, _)
+RECURSIVE SVGSVGElement_pauseAnimations(_, _, _)
+RECURSIVE SVGSVGElement_unpauseAnimations(_, _, _)
+RECURSIVE SVGSVGElement_animationsPaused(_, _, _)
+RECURSIVE SVGSVGElement_getCurrentTime(_, _, _)
+RECURSIVE SVGSVGElement_setCurrentTime(_, _, _)
+RECURSIVE TimeEvent_initTimeEvent(_, _, _)
+RECURSIVE TimeEvent_get_view(_, _)
+RECURSIVE TimeEvent_get_detail(_, _)
+RECURSIVE SmilPlace(_, _)
+RECURSIVE SmilNamed(_, _)
+RECURSIVE SmilShared(_)
+RECURSIVE SmilIsAllowed(_, _)
+RECURSIVE SmilIsFit(_, _)
+RECURSIVE SmilPlayed(_, _)
+RECURSIVE SmilSharesOf(_, _, _)
+RECURSIVE SmilListed(_)
+RECURSIVE SmilFractions(_)
+RECURSIVE SmilSplines(_)
+RECURSIVE SmilRead(_, _)
+RECURSIVE SmilBits(_)
+RECURSIVE SmilValue(_, _)
+RECURSIVE SmilText(_, _)
+RECURSIVE SmilAxisName(_)
+RECURSIVE SmilAttr(_, _, _, _)
+RECURSIVE SmilSeen(_, _, _)
+RECURSIVE SmilSeenOr(_, _, _, _)
+RECURSIVE SmilTurnValue(_, _)
+RECURSIVE SmilTurnOne(_, _, _)
+RECURSIVE SmilTurnText(_, _, _)
+RECURSIVE SmilNamesOf(_, _)
+RECURSIVE SmilNamesOn(_, _)
+RECURSIVE SmilComputed(_, _, _, _, _, _)
+RECURSIVE SmilMoved(_, _, _)
+RECURSIVE SmilMotionOf(_, _, _, _)
+RECURSIVE SmilPlaceOn(_, _, _, _)
 RECURSIVE DrawnIsInText(_)
 RECURSIVE DrawnIsGiven(_)
 RECURSIVE DrawnIsNamed(_)
@@ -10901,6 +11003,18 @@ RECURSIVE JpegPlanes(_)
 RECURSIVE JpegPicture(_)
 RECURSIVE JpegDecode(_)
 RECURSIVE JpegTurn(_, _)
+RECURSIVE MarkersOf(_, _)
+RECURSIVE MarkerSegments(_)
+RECURSIVE MarkerVertices(_)
+RECURSIVE MarkersPlaced(_, _, _, _)
+RECURSIVE MarkerScale(_)
+RECURSIVE MarkersBox(_, _, _, _, _)
+RECURSIVE VectorMarkers(_, _, _, _, _, _)
+RECURSIVE VectorCut(_, _, _)
+RECURSIVE VectorOrder(_, _)
+RECURSIVE VectorLinks(_, _)
+RECURSIVE VectorIsKnown(_, _)
+RECURSIVE VectorIsKnownIn(_, _, _)
 RECURSIVE CanvasWhole(_)
 RECURSIVE CanvasFloor(_)
 RECURSIVE CanvasCeil(_)
@@ -11027,13 +11141,14 @@ RECURSIVE VectorKids(_, _, _, _, _, _)
 RECURSIVE VectorNumber(_, _, _)
 RECURSIVE VectorDraw(_, _, _)
 RECURSIVE VectorOps(_, _, _, _, _, _)
+RECURSIVE VectorInstance(_, _, _)
+RECURSIVE VectorUse(_, _, _, _, _, _)
 RECURSIVE VectorClip(_, _, _, _)
 RECURSIVE VectorUnit(_)
 RECURSIVE VectorPaint(_, _, _, _, _, _)
 RECURSIVE VectorAsked(_, _, _, _)
 RECURSIVE VectorTurn(_, _, _)
 RECURSIVE VectorPattern(_, _, _, _, _, _)
-RECURSIVE VectorIsKnown(_, _)
 RECURSIVE VectorGradient(_, _, _, _, _, _)
 RECURSIVE VectorServers(_, _, _, _)
 RECURSIVE VectorStops(_, _)
@@ -35996,7 +36111,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [hasSmil |-> FALSE, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -37872,7 +37987,7 @@ SvgEdgeWords == <<N("duplicate"), N("wrap"), N("none")>>
 SvgChannelWords == <<N("R"), N("G"), N("B"), N("A")>>
 SvgKeywords ==
   (".lengthAdjust" :> <<<<N("spacing"), N("spacingAndGlyphs")>>, 1>>) @@ (".method" :> <<<<N("align"), N("stretch")>>, 1>>) @@ (".spacing" :> <<<<N("auto"), N("exact")>>, 2>>)
-  @@ (".side" :> <<<<N("left"), N("right")>>, 1>>) @@ (".markerUnits" :> <<<<N("userSpaceOnUse"), N("strokeWidth")>>, 2>>) @@ (".orientType" :> <<<<N("auto"), <<48>>>>, 2>>)
+  @@ (".side" :> <<<<N("left"), N("right")>>, 1>>) @@ (".markerUnits" :> <<<<N("userSpaceOnUse"), N("strokeWidth")>>, 2>>) @@ (".orientType" :> <<<<N("auto"), <<48>>, N("auto-start-reverse")>>, 2>>)
   @@ (".gradientUnits" :> <<SvgUnitWords, 2>>) @@ (".patternUnits" :> <<SvgUnitWords, 2>>) @@ (".patternContentUnits" :> <<SvgUnitWords, 1>>) @@ (".clipPathUnits" :> <<SvgUnitWords, 1>>)
   @@ (".maskUnits" :> <<SvgUnitWords, 2>>) @@ (".maskContentUnits" :> <<SvgUnitWords, 1>>) @@ (".filterUnits" :> <<SvgUnitWords, 2>>) @@ (".primitiveUnits" :> <<SvgUnitWords, 1>>)
   @@ (".spreadMethod" :> <<<<N("pad"), N("reflect"), N("repeat")>>, 1>>)
@@ -38010,7 +38125,7 @@ CssCorners == (N("round") :> OneNum) @@ (N("squircle") :> NumFromInt(2)) @@ (N("
 CssColorProperties ==
   {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"), N("row-rule-color"),
    N("text-decoration-color"), N("text-emphasis-color"), N("-webkit-text-fill-color"), N("-webkit-text-stroke-color"), N("flood-color"), N("lighting-color"), N("stop-color")}
-CssInked == {N("background-image"), N("border-image-source"), N("list-style-image"), N("mask-image"), N("box-shadow"), N("text-shadow"), N("filter"), N("backdrop-filter")}
+CssInked == {N("fill"), N("stroke"), N("background-image"), N("border-image-source"), N("list-style-image"), N("mask-image"), N("box-shadow"), N("text-shadow"), N("filter"), N("backdrop-filter")}
 CssLaidOut ==
   {N("width"), N("height"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left"), N("top"), N("right"), N("bottom"), N("left")}
 CssComputedNames == LET names == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ WebStyles[name].alias = <<>>} IN CssSortedNames(names)
@@ -38754,7 +38869,7 @@ CssSvgPresentation ==
    N("stroke-dasharray"), N("stroke-dashoffset"), N("stroke-linecap"), N("stroke-linejoin"), N("stroke-miterlimit"), N("stroke-opacity"), N("stroke-width"), N("text-anchor"),
    N("text-decoration"), N("text-overflow"), N("text-rendering"), N("transform-origin"), N("unicode-bidi"), N("vector-effect"), N("visibility"), N("white-space"), N("word-spacing"),
    N("writing-mode"), N("transform")}
-CssSvgSized == {N("svg"), N("rect"), N("image"), N("foreignObject"), N("symbol"), N("use")}
+CssSvgPlaced == {N("svg"), N("rect"), N("image"), N("foreignObject"), N("symbol"), N("use")}
 CssTableParts == {N("thead"), N("tbody"), N("tfoot"), N("tr"), N("td"), N("th")}
 CssEmbedded == {N("embed"), N("iframe"), N("img"), N("object")}
 AnchorInsets == {N("top"), N("right"), N("bottom"), N("left")}
@@ -39207,6 +39322,7 @@ ViewOrder(got, frag, at, Stand(_)) ==
   IN Stand(IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node) \o (IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
 CanvasPlain == [space |-> N("srgb"), isRounded |-> TRUE, isOpaque |-> FALSE]
 InkImage == CanvasImage(1, 1, CanvasPlain)
+InkSheet == [InkImage EXCEPT !.width = 16384, !.height = 16384]
 SketchPath(got, node, pieces, isEvenOdd, Own(_)) ==
   LET loops == PathSubpaths(pieces)
       Loop(loop) == SketchNumbers(ConcatMap(loop.points, LAMBDA p : SketchTurned(got, node, Own(p))))
@@ -39222,13 +39338,13 @@ InkRows(got, node, common, alpha, Own(_)) ==
                                  IF isFixed THEN OneNum ELSE MathMax2(MathHypot(<<m[1], m[2]>>), MathHypot(<<m[5], m[6]>>)))
       Loop(line) == SketchNumbers(ConcatMap(CanvasTurned(line), LAMBDA p : IF isFixed THEN p ELSE SketchTurned(got, node, Own(p))))
       stroked == InkOutline(FALSE, [i \in DOMAIN lines |-> Loop(lines[i])] \o <<>>, <<>>)
-      hasMarkers == ShapeLocal(got.s, node) \in {N("path"), N("line"), N("polyline"), N("polygon")} /\ \E name \in {N("marker-start"), N("marker-mid"), N("marker-end")} : ShapeValue(got, node, name) # N("none")
       Row(outline, paint, share) ==
         IF paint = Absent THEN <<>> ELSE <<SketchObject(common \o <<<<N("alpha"), CssNumberText(NumMul(alpha, VectorNumber(got, node, share)))>>, <<N("kind"), N("\"shape\"")>>, <<N("outline"), outline>>, <<N("paint"), InkPaint(paint)>>>>)>>
       fill == Row(filled, InkOf(got, node, N("fill")), N("fill-opacity"))
       stroke == IF ShapeIsStroked(got, node) THEN Row(stroked, InkOf(got, node, N("stroke")), N("stroke-opacity")) ELSE <<>>
-      isBehind == WebSplit(ShapeValue(got, node, N("paint-order")), 1, 1, <<>>)[1] = N("stroke")
-  IN IF hasMarkers THEN Row(filled, [k |-> "unknown", what |-> N("the markers of a shape")], N("fill-opacity")) ELSE IF isBehind THEN stroke \o fill ELSE fill \o stroke
+      areKnown == \A one \in Range(MarkersOf(got, node)) \ {Null} : VectorIsKnown(got, one)
+      markers == IF areKnown THEN InkDrawn(VectorMarkers(got, node, view, InkWhole(got, node), {}, InkSheet), common, alpha) ELSE Row(filled, [k |-> "unknown", what |-> N("the text or images in markers")], N("fill-opacity"))
+  IN ConcatMap(VectorOrder(got, node), LAMBDA part : IF part = N("fill") THEN fill ELSE IF part = N("stroke") THEN stroke ELSE markers)
 MoorNames == {N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left"),
               N("width"), N("height"), N("min-width"), N("max-width"), N("min-height"), N("max-height"), N("position"), N("transform")}
 RimRadiusNames == <<N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius")>>
@@ -39465,6 +39581,78 @@ NetShownTypes ==
    N("audio/ogg"), N("audio/webm"), N("audio/wav"), N("audio/wave"), N("audio/x-wav"), N("audio/flac"), N("video/mp4"), N("video/ogg"), N("video/webm"), N("application/ogg"), N("application/wasm"),
    N("font/ttf"), N("font/otf"), N("font/woff"), N("font/woff2"), N("font/truetype"), N("application/font-woff")}
 FetchBadPorts == {0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080}
+SmilUnits == <<<<N("ms"), 1>>, <<N("min"), 60000>>, <<<<104>>, 3600000>>, <<<<115>>, 1000>>, <<<<>>, 1000>>>>
+SmilElements == {N("animate"), N("set"), N("animateMotion"), N("animateTransform"), N("svg")}
+SmilHandlers == {N("begin"), N("end"), N("repeat")}
+SmilMotion == N(" motion")
+SmilAt(read, share, count, way, Gap(_)) ==
+  LET hasTimes == read.times # Absent /\ way # N("paced") /\ share.isTimed
+      times == read.times
+      isSorted == \A i \in 2..Len(times) : ~NumLess(times[i], times[i - 1])
+      isWrong == IF ~hasTimes THEN FALSE ELSE IF times = Empty THEN TRUE ELSE Len(times) # count \/ ~NumIsZero(times[1]) \/ ~isSorted \/ (way # N("discrete") /\ times[Len(times)] # OneNum)
+      isBent == way = N("spline") /\ share.isTimed
+      isCrooked == IF ~isBent THEN FALSE ELSE read.splines \in {Absent, Empty} \/ (IF read.splines \in {Absent, Empty} THEN TRUE ELSE Len(read.splines) # count - 1)
+      gaps == [i \in 1..(count - 1) |-> Gap(i)] \o <<>>
+      whole == WebFold(NumAdd, PosZero, gaps)
+      Share(i, n) == NumDiv(NumFromInt(i), NumFromInt(n))
+      knots == IF hasTimes THEN times ELSE IF way = N("discrete") THEN [i \in 1..count |-> Share(i - 1, count)] ELSE IF way = N("paced") /\ ~NumIsZero(whole) THEN [i \in 1..count |-> NumDiv(WebFold(NumAdd, PosZero, SubSeq(gaps, 1, i - 1)), whole)] ELSE [i \in 1..count |-> Share(i - 1, count - 1)]
+      last == IF way = N("discrete") THEN count ELSE count - 1
+      passed == {i \in 1..last : ~NumLess(share.p, knots[i])}
+      i == IF passed = {} THEN 1 ELSE CHOOSE i \in passed : \A j \in passed : j <= i
+      size == NumSub(knots[i + 1], knots[i])
+      q == IF NumIsZero(size) THEN OneNum ELSE MathMin2(OneNum, NumDiv(NumSub(share.p, knots[i]), size))
+      curve == read.splines[i]
+  IN IF isWrong \/ isCrooked THEN Absent ELSE IF count = 1 \/ way = N("discrete") THEN [i |-> IF count = 1 THEN 1 ELSE i, q |-> PosZero] ELSE [i |-> i, q |-> IF isBent THEN MotionBezier(curve[1], curve[2], curve[3], curve[4], q) ELSE q]
+SmilSummed(start, value, times, Add(_, _)) ==
+  LET bits == SmilBits(times)
+      Step(acc, bit) == IF \A i \in bit..30 : ~bits[i] THEN acc ELSE [sum |-> IF bits[bit] THEN Add(acc.sum, acc.power) ELSE acc.sum, power |-> Add(acc.power, acc.power)]
+  IN WebFold(Step, [sum |-> start, power |-> value], [bit \in 1..30 |-> bit]).sum
+SmilGiven(read, share, under, Of(_), Mix(_, _, _), Add(_, _), Fits(_, _), Gap(_, _)) ==
+  LET given == [i \in DOMAIN read.values |-> Of(read.values[i])] \o <<>>
+      isWell == given # <<>> /\ \A i \in DOMAIN given : given[i] # Absent
+      last == given[Len(given)]
+      isAdding == Fits(last, last)
+      list == CASE read.how = "from-by" -> IF Fits(given[1], given[2]) THEN <<given[1], Add(given[1], given[2])>> ELSE <<>>
+                [] read.how = "by" -> IF Fits(under, last) THEN <<under, Add(under, last)>> ELSE <<>>
+                [] read.how = "to" -> <<under, last>>
+                [] OTHER -> given
+      isJumping == read.how = "set" \/ read.way = N("discrete") \/ \E i \in 2..Len(list) : ~Fits(list[i - 1], list[i])
+      at == SmilAt(read, share, Len(list), IF isJumping THEN N("discrete") ELSE read.way, LAMBDA i : Gap(list[i], list[i + 1]))
+      value == IF NumIsZero(at.q) THEN list[at.i] ELSE Mix(list[at.i], list[at.i + 1], at.q)
+      isBuilt == read.isBuilt /\ read.how \notin {"to", "set"} /\ isAdding /\ NumLess(PosZero, share.turn)
+      built == IF isBuilt THEN SmilSummed(value, IF read.how = "by" THEN last ELSE list[Len(list)], share.turn, Add) ELSE value
+  IN IF ~isWell THEN under ELSE IF list = <<>> THEN under ELSE IF at = Absent THEN under ELSE IF read.isSum /\ read.how \notin {"to", "set", "by"} /\ isAdding THEN (IF Fits(under, built) THEN Add(under, built) ELSE built) ELSE built
+SmilLengths == {<<120>>, <<121>>, N("width"), N("height"), <<114>>, N("rx"), N("ry"), N("cx"), N("cy"), N("x1"), N("x2"), N("y1"), N("y2"), N("fx"), N("fy"), N("fr"), N("dx"), N("dy"), N("markerWidth"), N("markerHeight"), N("refX"), N("refY"), N("textLength"), N("startOffset")}
+SmilNumbers ==
+  {N("viewBox"), N("points"), N("stdDeviation"), N("kernelMatrix"), N("kernelUnitLength"), N("tableValues"), N("values"), N("rotate"), N("baseFrequency"), N("radius"), N("k1"), N("k2"), N("k3"), N("k4"), N("pathLength"), N("offset"), N("amplitude"),
+   N("exponent"), N("intercept"), N("slope"), N("azimuth"), N("elevation"), N("bias"), N("divisor"), N("diffuseConstant"), N("specularConstant"), N("specularExponent"), N("limitingConeAngle"), N("pointsAtX"), N("pointsAtY"), N("pointsAtZ"),
+   <<122>>, N("scale"), N("seed"), N("surfaceScale")}
+SmilWholes == {N("order"), N("targetX"), N("targetY"), N("numOctaves")}
+SmilPairs == {N("stdDeviation"), N("order"), N("radius"), N("baseFrequency"), N("kernelUnitLength")}
+SmilTurners == {N("transform"), N("gradientTransform"), N("patternTransform")}
+TweenHalf == NumDiv(OneNum, NumFromInt(2))
+SmilAttrIn(s, element, name, initial, To(_, _), From(_, _)) ==
+  LET shares == SmilSharesOf(s, element, name)
+      own == WebAttrOrAbsent(s, element, name)
+      ToUser(one) == IF name = N("orient") THEN SvgDegrees(one.n, one.unit) ELSE To(one.n, one.unit)
+      FromUser(n, unit) == IF name = N("orient") THEN [n |-> SvgFromDegrees(n, unit), unit |-> IF unit = N("turn") THEN <<>> ELSE unit] ELSE From(n, unit)
+      Pair(way, a, b, unit) == IF a.unit = b.unit THEN [n |-> TweenMix(way, a.n, b.n), unit |-> a.unit] ELSE FromUser(TweenMix(way, ToUser(a), ToUser(b)), unit)
+      Both(way, a, b) == [text |-> Absent, nums |-> [i \in DOMAIN a.nums |-> Pair(way, a.nums[i], b.nums[i], IF way.k = "between" /\ NumLess(TweenHalf, way.p) THEN b.nums[i].unit ELSE a.nums[i].unit)] \o <<>>]
+      \* A sum of lengths in more units than one is in user units.
+      Read(text) ==
+        LET stated == SmilValue(name, text)
+            tokens == IF stated = Absent /\ name \in SmilLengths THEN CssTrim(SvgTokens(text)) ELSE <<>>
+            tree == IF Len(tokens) # 1 THEN Absent ELSE IF tokens[1].t # "function" THEN Absent ELSE CssMathOf(tokens[1], "length")
+            sum == IF tree = Absent THEN [k |-> "none"] ELSE CssSimplified(tree, <<>>)
+            isSum == IF sum.k = "sum" THEN \A i \in DOMAIN sum.items : IF sum.items[i].k = "num" THEN sum.items[i].unit \in SvgAllLengths ELSE FALSE ELSE FALSE
+        IN IF isSum THEN [text |-> Absent, nums |-> <<[n |-> WebFold(LAMBDA acc, item : NumAdd(acc, To(item.n, item.unit)), PosZero, sum.items), unit |-> <<>>]>>] ELSE stated
+      Fits(a, b) == IF a = Absent \/ b = Absent THEN FALSE ELSE a.nums # <<>> /\ Len(a.nums) = Len(b.nums)
+      Gap(a, b) == IF ~Fits(a, b) THEN OneNum ELSE MathHypot([i \in DOMAIN a.nums |-> NumSub(ToUser(b.nums[i]), ToUser(a.nums[i]))] \o <<>>)
+      Step(under, share) == IF O(s, share.one).slots.local = N("animateTransform") THEN under ELSE SmilGiven(SmilRead(s, share.one), share, under, Read, LAMBDA a, b, q : Both(TweenBetween(q), a, b), LAMBDA a, b : Both(TweenWay(N("add")), a, b), Fits, Gap)
+      base == SmilValue(name, IF own = Absent THEN initial ELSE own)
+      got == WebFold(Step, IF base = Absent THEN SmilValue(name, initial) ELSE base, shares)
+  IN IF shares = <<>> THEN Absent ELSE IF name \in SmilTurners THEN SmilTurnText(s, shares, IF own = Absent THEN <<>> ELSE own) ELSE IF got = Absent THEN Absent ELSE SmilText(name, got)
+SmilTurnKinds == (N("translate") :> 2) @@ (N("scale") :> 2) @@ (N("rotate") :> 3) @@ (N("skewX") :> 1) @@ (N("skewY") :> 1)
 DrawnReferring == {N("fill"), N("stroke"), N("filter"), N("backdrop-filter"), N("clip-path"), N("marker-start"), N("marker-mid"), N("marker-end")}
 DrawnShared == {N("mask-image"), N("shape-outside")} \cup DrawnReferring
 DrawnNames == {N("background-image"), N("border-image-source"), N("list-style-image"), N("content"), N("cursor")} \cup DrawnShared
@@ -39487,7 +39675,6 @@ TimelineNames == {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-cros
 TimelineCentered == {N("fit"), N("cover"), N("contain")}
 TimelineStart == [origin |-> PosZero, shot |-> Absent, isFresh |-> TRUE, kind |-> "nearest", given |-> Null, from |-> [node |-> Null, pseudo |-> <<>>], inset |-> <<N("auto"), N("auto")>>, isOwn |-> FALSE]
 TimelineAxes == {N("block"), N("inline"), N("x"), N("y")}
-TweenHalf == NumDiv(OneNum, NumFromInt(2))
 TweenClear == CssColorOf(N("rgb"), <<PosZero, PosZero, PosZero>>, PosZero)
 TweenPictures == CssLinearGradients \cup CssRadialGradients \cup CssConicGradients \cup {N("image-set"), N("-webkit-image-set"), N("cross-fade"), N("-webkit-cross-fade"), N("image"), N("element"), N("paint"), N("symbols")}
 TweenRules == {N("column-rule-width"), N("row-rule-width"), N("column-rule-color"), N("row-rule-color")}
@@ -39857,6 +40044,9 @@ JpegZigzag ==
   <<0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31,
     39, 46, 53, 60, 61, 54, 47, 55, 62, 63>>
 JpegStart == [quants |-> <<>>, codes |-> <<>>, frame |-> Absent, every |-> 0, scan |-> Absent, at |-> 0]
+MarkerNames == <<N("marker-start"), N("marker-mid"), N("marker-end")>>
+MarkerShapes == {N("path"), N("line"), N("polyline"), N("polygon")}
+MarkerSpots == (N("left") :> N("0%")) @@ (N("top") :> N("0%")) @@ (N("center") :> N("50%")) @@ (N("right") :> N("100%")) @@ (N("bottom") :> N("100%"))
 CanvasLeast == 0 - 100000000
 CanvasLines == <<StrToNum(N("0.125")), StrToNum(N("0.375")), StrToNum(N("0.625")), StrToNum(N("0.875"))>>
 PngPasses == <<<<0, 0, 8, 8>>, <<4, 0, 8, 8>>, <<0, 4, 4, 8>>, <<2, 0, 4, 4>>, <<0, 2, 2, 4>>, <<1, 0, 2, 2>>, <<0, 1, 1, 2>>>>
@@ -39872,6 +40062,7 @@ IccBetween(count, most, x, Entry(_)) ==
       part == NumSub(place, NumFromInt(low))
       Value(i) == NumDiv(NumFromInt(Entry(i)), NumFromInt(most))
   IN IF low >= count - 1 THEN Value(count - 1) ELSE NumAdd(NumMul(Value(low), NumSub(OneNum, part)), NumMul(Value(low + 1), part))
+VectorHeirs == {name \in CssSvgPresentation : IF name \in DOMAIN WebStyles THEN WebStyles[name].isInherited ELSE FALSE}
 VectorGradients == {N("linearGradient"), N("radialGradient")}
 MeasureNames == {N("font-style"), N("font-weight"), N("font-size"), N("font-family"), N("font-width"), N("font-variant-caps"), N("letter-spacing"), N("word-spacing"), N("direction"), N("text-align")}
 ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent, at |-> Absent]
@@ -49937,7 +50128,7 @@ WebSVGAngleBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGAngle", m>>)
 WebSVGAnimationElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get targetElement" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE WebStop(<<"SVGAnimationElement", m>>)
+    [] m = "get targetElement" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE SVGAnimationElement_get_targetElement(s, this)
     [] m = "get onbegin" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("begin"))
     [] m = "set onbegin" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("begin"), Val(r))
     [] m = "get onend" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("end"))
@@ -49946,13 +50137,13 @@ WebSVGAnimationElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onrepeat" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("repeat"), Val(r))
     [] m = "get requiredExtensions" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "requiredExtensions", N("requiredExtensions"), "SVGStringList")
     [] m = "get systemLanguage" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "systemLanguage", N("systemLanguage"), "SVGStringList")
-    [] m = "getStartTime" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGAnimationElement", m>>)
-    [] m = "getCurrentTime" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGAnimationElement", m>>)
-    [] m = "getSimpleDuration" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGAnimationElement", m>>)
-    [] m = "beginElement" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGAnimationElement", m>>)
-    [] m = "beginElementAt" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGAnimationElement", m>>)
-    [] m = "endElement" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGAnimationElement", m>>)
-    [] m = "endElementAt" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGAnimationElement", m>>)
+    [] m = "getStartTime" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGAnimationElement_getStartTime(r.s, Val(r).this, Val(r).args)
+    [] m = "getCurrentTime" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGAnimationElement_getCurrentTime(r.s, Val(r).this, Val(r).args)
+    [] m = "getSimpleDuration" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGAnimationElement_getSimpleDuration(r.s, Val(r).this, Val(r).args)
+    [] m = "beginElement" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGAnimationElement_beginElement(r.s, Val(r).this, Val(r).args)
+    [] m = "beginElementAt" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGAnimationElement_beginElementAt(r.s, Val(r).this, Val(r).args)
+    [] m = "endElement" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGAnimationElement_endElement(r.s, Val(r).this, Val(r).args)
+    [] m = "endElementAt" -> LET r == WebOperation(s, "SVGAnimationElement", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGAnimationElement_endElementAt(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGAnimationElement", m>>)
 WebSVGAnimateElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -50587,11 +50778,11 @@ WebSVGSVGElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "unsuspendRedraw" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_unsuspendRedraw(r.s, Val(r).this, Val(r).args)
     [] m = "unsuspendRedrawAll" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_unsuspendRedrawAll(r.s, Val(r).this, Val(r).args)
     [] m = "forceRedraw" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_forceRedraw(r.s, Val(r).this, Val(r).args)
-    [] m = "pauseAnimations" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGSVGElement", m>>)
-    [] m = "unpauseAnimations" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGSVGElement", m>>)
-    [] m = "animationsPaused" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGSVGElement", m>>)
-    [] m = "getCurrentTime" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGSVGElement", m>>)
-    [] m = "setCurrentTime" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SVGSVGElement", m>>)
+    [] m = "pauseAnimations" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_pauseAnimations(r.s, Val(r).this, Val(r).args)
+    [] m = "unpauseAnimations" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_unpauseAnimations(r.s, Val(r).this, Val(r).args)
+    [] m = "animationsPaused" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_animationsPaused(r.s, Val(r).this, Val(r).args)
+    [] m = "getCurrentTime" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_getCurrentTime(r.s, Val(r).this, Val(r).args)
+    [] m = "setCurrentTime" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_setCurrentTime(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGSVGElement", m>>)
 WebSVGScriptElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -51350,9 +51541,9 @@ WebTextUpdateEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"TextUpdateEvent", m>>)
 WebTimeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get view" -> IF ~WebIs(s, this, "TimeEvent") THEN ThrowTypeError(s) ELSE WebStop(<<"TimeEvent", m>>)
-    [] m = "get detail" -> IF ~WebIs(s, this, "TimeEvent") THEN ThrowTypeError(s) ELSE WebStop(<<"TimeEvent", m>>)
-    [] m = "initTimeEvent" -> LET r == WebOperation(s, "TimeEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"TimeEvent", m>>)
+    [] m = "get view" -> IF ~WebIs(s, this, "TimeEvent") THEN ThrowTypeError(s) ELSE TimeEvent_get_view(s, this)
+    [] m = "get detail" -> IF ~WebIs(s, this, "TimeEvent") THEN ThrowTypeError(s) ELSE TimeEvent_get_detail(s, this)
+    [] m = "initTimeEvent" -> LET r == WebOperation(s, "TimeEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE TimeEvent_initTimeEvent(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TimeEvent", m>>)
 WebTimeRangesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -55063,7 +55254,8 @@ WebInvoke(s, event, path, i, isCapturing) ==
          listeners == WebListeners(s2, item.target)
          type == O(s2, event).slots.type
          isTrusted == O(s2, event).slots.isTrusted
-         r == WebInvokeEach(s2, event, listeners, 1, isCapturing, item, FALSE)
+         ran == WebInvokeEach(s2, event, listeners, 1, isCapturing, item, FALSE)
+         r == IF isCapturing \/ WebState(ran.s).smils = <<>> THEN ran ELSE [ran EXCEPT !.s = SmilHeard(ran.s, item.target, type)]
      IN IF r.isFound \/ ~isTrusted \/ type \notin DOMAIN WebLegacyTypes THEN r.s ELSE
         LET legacy == SetSlots(r.s, event, [type |-> WebLegacyTypes[type]])
         IN SetSlots(WebInvokeEach(legacy, event, listeners, 1, isCapturing, item, FALSE).s, event, [type |-> type])
@@ -55108,7 +55300,7 @@ WebCallListener(s, listener, event, target) ==
 Window_get_event(s, this) == Ok(s, WebPage(s).currentEvent)
 WebHandlerType(name) == IF name \in DOMAIN WebHandlerTypes THEN WebHandlerTypes[name] ELSE name
 WebHandlerTarget(s, this, name) ==
-  IF name \notin WebWindowHandlers \/ ~WebIsHtml(s, this, {N("body"), N("frameset")}) THEN this
+  IF name \notin WebWindowHandlers THEN this ELSE IF ~WebIsHtml(s, this, {N("body"), N("frameset")}) /\ (name = N("resize") \/ ~WebIs(s, this, "SVGSVGElement")) THEN this
   ELSE IF WebPageOfNode(s, this) # 0 THEN WebWindowAt(s, WebPageOfNode(s, this)) ELSE Null
 WebHandlerValue(s, target, name) ==
   LET handlers == WebHandlers(s, target) IN
@@ -55150,7 +55342,7 @@ WebPutHandler(s, target, name, v) ==
        ELSE SetSlots(WebRemoveListener(s, target, handlers[name].id), target,
                      [handlers |-> [known \in DOMAIN handlers \ {name} |-> handlers[known]]])
      ELSE IF isKnown THEN SetSlots(s, target, [handlers |-> [handlers EXCEPT ![name].value = v]])
-     ELSE LET added == WebAddListener(s, target, WebListener(WebHandlerType(name), [type |-> "handler", name |-> name], Absent))
+     ELSE LET added == WebAddListener(s, target, WebListener(IF name \in SmilHandlers /\ SmilIs(s, target) THEN name \o N("Event") ELSE WebHandlerType(name), [type |-> "handler", name |-> name], Absent))
           IN SetSlots(added.s, target, [handlers |-> (name :> [value |-> v, id |-> added.v]) @@ handlers])
 WebAskToStay(s, event, value) ==
   LET text == ToStr(s, value) IN
@@ -55563,7 +55755,7 @@ WebTaskRan(s1, at) ==
      LET tasks == WebState(s1).tasks
          timer == tasks[at]
          s2 == SetWebState(s1, [tasks |-> IF at = 1 THEN Tail(tasks) ELSE SubSeq(tasks, 1, at - 1) \o SubSeq(tasks, at + 1, Len(tasks)), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
-         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(LoafTaskEnded(WebCheckpoint(WebHold(WebRunTask(TrailFrame(EnterRealm(LoafTaskBegun(ProfTold(MotionClock(s2)), timer), timer.page), timer.trail), timer), <<>>)), timer), WebState(s2).time), s2.realmId)
+         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(LoafTaskEnded(WebCheckpoint(WebHold(WebRunTask(TrailFrame(EnterRealm(LoafTaskBegun(SmilTurn(ProfTold(MotionClock(s2))), timer), timer.page), timer.trail), timer), <<>>)), timer), WebState(s2).time), s2.realmId)
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).isTiming \/ WebState(ran).painters # <<>> \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
      IN WebContinue(SetWebState(next, [nesting |-> 0]), s2)
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
@@ -55879,7 +56071,7 @@ WebInertDocument(s, doc) ==
   IN IF "inert" \in DOMAIN slots THEN [s |-> s, v |-> slots.inert]
      ELSE [s |-> SetSlots(SetSlots(made.s, made.v, [inert |-> made.v]), doc, [inert |-> made.v]), v |-> made.v]
 WebNewPlainElement(s, doc, ns, prefix, local) ==
-  WebNewNode(IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
+  WebNewNode(IF ns = WebSvgNamespace /\ local \in SmilElements THEN SetWebState(s, [hasSmil |-> TRUE]) ELSE IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
              ELSE IF local \in WebStateful THEN SetWebState(s, [hasForms |-> TRUE])
              ELSE IF local = N("details") THEN SetWebState(s, [hasForms |-> TRUE])
              ELSE IF local = N("selectedcontent") THEN SetWebState(s, [hasForms |-> TRUE, hasMirrors |-> TRUE])
@@ -55965,7 +56157,8 @@ WebRemoveQuietly(s, node) ==
       shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
       s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, parent) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
       s6 == IF WebState(s5).autos = {} THEN s5 ELSE ImagesLeft(s5)
-  IN IF WebState(s6).hasObservers THEN WebAddTransient(s6, node, parent) ELSE s6
+      s7 == IF WebState(s6).hasSmil THEN SmilLeft(s6, WebIncludingDescendants(s6, node)) ELSE s6
+  IN IF WebState(s7).hasObservers THEN WebAddTransient(s7, node, parent) ELSE s7
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
@@ -56001,7 +56194,7 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       met == IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered)
       s2 == WebFold(TrailMarked, WebConnectMarked(WebConnect(met, entered), entered), nodes)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
-     ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(s2, parent)
+     ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(IF WebState(s2).hasSmil THEN SmilEntered(s2, entered) ELSE s2, parent)
 WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
@@ -56546,7 +56739,7 @@ WebAttr(ns, prefix, local, value) ==
   [ns |-> ns, prefix |-> prefix, local |-> local, name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local,
    value |-> value, node |-> Null]
 WebOwnHandlers(s, element) ==
-  CASE WebIsHtml(s, element, {N("usermedia")}) -> {N("stream")} [] WebIsHtml(s, element, CaptureButtons) -> {N("track")} [] WebIsHtml(s, element, {N("portal")}) -> {N("message"), N("messageerror")} [] OTHER -> {}
+  CASE WebIsHtml(s, element, {N("usermedia")}) -> {N("stream")} [] WebIsHtml(s, element, CaptureButtons) -> {N("track")} [] WebIsHtml(s, element, {N("portal")}) -> {N("message"), N("messageerror")} [] SmilIs(s, element) -> SmilHandlers [] OTHER -> {}
 WebAttrChanged(given, element, attr, old, value) ==
   LET changed == IF attr.ns = Null /\ attr.local = N("style") /\ value # Null THEN DrawnText(CspStyle(given, element, value.value), value.value) ELSE IF attr.ns = Null /\ value # Null THEN DrawnNoticed(given, DrawnIsHint(attr.local, value.value)) ELSE given
       s == WebQueueRecord(IF attr.ns = Null THEN SvgAttrChanged(changed, element, attr.local) ELSE changed, "attributes", element,
@@ -56559,7 +56752,8 @@ WebAttrChanged(given, element, attr, old, value) ==
                ELSE IF attr.ns = Null /\ attr.local = N("open") /\ WebIsHtml(noted, element, {N("dialog")}) THEN DialogAttrChanged(noted, element, old, value) ELSE noted
       fresh == IF attr.ns = Null /\ attr.local = N("nonce") THEN DropSlot(shown, element, "nonce") ELSE shown
       timed == IF attr.ns = Null /\ attr.local = N("containertiming") THEN RegionChanged(fresh, element) ELSE IF attr.ns = Null /\ attr.local \in TrailAttrs THEN TrailMarked(fresh, element) ELSE fresh
-      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(timed, element, attr.local) ELSE timed IN
+      played == IF ~WebState(s).hasSmil THEN timed ELSE IF SmilIs(s, element) THEN SmilChanged(timed, element) ELSE IF attr.local = N("id") THEN SmilPlayed(timed, FALSE) ELSE timed
+      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(played, element, attr.local) ELSE played IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames \cup WebOwnHandlers(s, element) /\ O(s, element).slots.ns \in {WebHtmlNamespace, HtmlNamespaces.math, HtmlNamespaces.svg}
   THEN LET checked == IF value = Null THEN [s |-> s1, isBlocked |-> FALSE] ELSE CspInline(s1, "script attribute", element, value.value) IN
        IF checked.isBlocked THEN checked.s ELSE WebHandlerSet(checked.s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
@@ -57420,11 +57614,10 @@ Range_surroundContents(s, this, a) ==
      ELSE LET inserted == Range_insertNode(IF WebLink(fragment.s, parent, "first") = Null THEN fragment.s ELSE WebReplaceAll(fragment.s, Null, parent), this, <<parent>>)
           IN IF IsAbrupt(inserted) THEN inserted
      ELSE LET r == WebPreInsert(inserted.s, Val(fragment), parent, Null) IN IF IsAbrupt(r) THEN r ELSE Range_selectNode(r.s, this, <<parent>>)
-WebHasClasses(s, element, classes) ==
-  LET i == WebAttrAt(s, element, Null, N("class"))
-      units == O(s, element).slots.attrs[i].value
-      Fold(x) == IF WebMode(s, O(s, element).slots.doc) = "quirks" THEN WebLower(x) ELSE x
-  IN i # 0 /\ {Fold(classes[j]) : j \in DOMAIN classes} \subseteq Range(WebTokens(Fold(units)))
+WebHasClasses(s, element, classes) == LET i == WebAttrAt(s, element, Null, N("class")) IN i # 0 /\ WebHoldsClasses(s, element, O(s, element).slots.attrs[i].value, classes)
+WebHoldsClasses(s, element, units, classes) ==
+  LET Fold(x) == IF WebMode(s, O(s, element).slots.doc) = "quirks" THEN WebLower(x) ELSE x
+  IN {Fold(classes[j]) : j \in DOMAIN classes} \subseteq Range(WebTokens(Fold(units)))
 WebMatches(s, node, filter) ==
   LET slots == O(s, node).slots IN
   /\ WebIs(s, node, "Element")
@@ -57914,7 +58107,7 @@ CssMatchesSimple(s, x, node, scope) ==
        [] ~WebIs(s, node, "Element") -> x.k \in {"pseudo", "nest"} /\ (x.k = "nest" \/ (IF x.k = "nest" THEN TRUE ELSE x.name = "scope")) /\ node = scope
        [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null) /\ (x.ns = "named" => slots.ns = Str(x.url))
        [] x.k = "id" -> IF isQuirks THEN WebLower(id) = WebLower(x.name) ELSE id = x.name
-       [] x.k = "class" -> WebHasClasses(s, node, x.names)
+       [] x.k = "class" -> IF WebState(s).smiling = <<>> THEN WebHasClasses(s, node, x.names) ELSE WebHoldsClasses(s, node, SmilSeenOr(s, node, N("class"), <<>>), x.names)
        [] x.k = "attribute" -> \E i \in DOMAIN slots.attrs : CssMatchesAttribute(x, slots.attrs[i], isHtml)
        [] x.k = "element" -> FALSE
        [] x.k = "nest" -> CssMatchesPseudo(s, "scope", node, scope)
@@ -63091,7 +63284,7 @@ WebLoad(s) ==
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
       loaded == PerfLoaded(WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s)
       shown == IF WebPage(loaded).isShowing THEN loaded ELSE NavPageEvent(SetWebPage(loaded, [isShowing |-> TRUE]), N("pageshow"))
-      done == FitTake(RefreshLoaded(SetWebPage(shown, [isLoaded |-> TRUE])), FALSE)
+      done == SmilBegun(FitTake(RefreshLoaded(SetWebPage(shown, [isLoaded |-> TRUE])), FALSE), WebPage(shown).document)
       container == WebPage(done).container
   IN IF WebPage(loaded).isClosed THEN loaded ELSE IF container = Null THEN PortalLoaded(done) ELSE WebFrameLoaded(done, container)
 WebParsePage(s, doc, source) ==
@@ -64837,7 +65030,7 @@ WebForsake(s, id) ==
       state == WebState(s)
       Others(nodes) == {node \in nodes : O(s, node).slots.doc # doc}
   IN SetWebState([s EXCEPT !.realms[id] = [cell |-> @.intrinsics["WebAgent"]] @@ @],
-       [frames |-> SelectSeq(state.frames, LAMBDA frame : frame.page # id), past |-> [one \in DOMAIN state.past \ {doc} |-> state.past[one]] @@ <<>>, styled |-> state.styled \ {doc}, touched |-> Others(state.touched), uprooted |-> Others(state.uprooted)])
+       [frames |-> SelectSeq(state.frames, LAMBDA frame : frame.page # id), smils |-> SelectSeq(state.smils, LAMBDA one : O(s, one).slots.doc # doc), smiling |-> [node \in Others(DOMAIN state.smiling) |-> state.smiling[node]] @@ <<>>, past |-> [one \in DOMAIN state.past \ {doc} |-> state.past[one]] @@ <<>>, styled |-> state.styled \ {doc}, touched |-> Others(state.touched), uprooted |-> Others(state.uprooted)])
 WebNewRealm(s) == WebNewRealmOf(s, WebRealmState)
 WebNewRealmOf(s, base) ==
   LET offset == s.objs.size
@@ -67653,8 +67846,12 @@ SvgKeywordsOf(s, element, name) ==
   LET key == O(s, element).slots.iface \o "." \o name IN IF key \in DOMAIN SvgKeywords THEN SvgKeywords[key] ELSE SvgKeywords["." \o name]
 SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
 SvgMeasure(token, known) ==
-  LET unit == IF token.t = "percentage" THEN <<37>> ELSE WebLower(token.v) IN
-  IF token.t \notin {"number", "dimension", "percentage"} THEN Absent
+  LET unit == IF token.t = "percentage" THEN <<37>> ELSE WebLower(token.v)
+      tree == CssMathOf(token, IF <<>> \in known THEN "length" ELSE "angle")
+      sum == IF tree = Absent THEN [k |-> "none"] ELSE CssSimplified(tree, <<>>)
+      isSum == IF sum.k = "num" THEN sum.unit \in known ELSE FALSE
+  IN IF token.t = "function" THEN IF unit \in CssMathNames THEN IF isSum THEN [n |-> SvgFloat(sum.n), unit |-> sum.unit] ELSE Absent ELSE Absent
+  ELSE IF token.t \notin {"number", "dimension", "percentage"} THEN Absent
   ELSE IF unit \in known THEN [n |-> SvgFloat(StrToNum(token.raw)), unit |-> unit] ELSE Absent
 SvgParseOne(units, known) == LET tokens == CssTrim(SvgTokens(units)) IN IF Len(tokens) # 1 THEN Absent ELSE SvgMeasure(tokens[1], known)
 SvgParseLength(units) == SvgParseOne(units, SvgAllLengths)
@@ -67750,7 +67947,7 @@ SvgFillList(s, list, values, i, acc) ==
 SvgRefresh(s, v) ==
   LET slots == O(s, v).slots
       source == slots.source
-      text == WebAttrOrAbsent(s, source.element, source.local)
+      text == IF slots.isFixed THEN SmilSeen(s, source.element, source.local) ELSE WebAttrOrAbsent(s, source.element, source.local)
       items == SvgItems(s, slots.iface, source, text)
       angle == IF text = Absent THEN Absent ELSE SvgParseAngle(text)
       box == IF text = Absent THEN Absent ELSE SvgParseNumbers(text)
@@ -67797,7 +67994,8 @@ SvgHref(s, element) ==
 SVGAnimatedString_get(s, this, name) ==
   LET slots == O(s, this).slots
       i == IF slots.name = "href" THEN SvgHref(s, slots.element) ELSE 0
-  IN Ok(s, Str(IF i = 0 THEN WebAttrOf(s, slots.element, slots.local) ELSE O(s, slots.element).slots.attrs[i].value))
+      shown == IF name = "animVal" THEN SmilAttr(s, slots.element, slots.local, <<>>) ELSE Absent
+  IN Ok(s, Str(IF shown # Absent THEN shown ELSE IF i = 0 THEN WebAttrOf(s, slots.element, slots.local) ELSE O(s, slots.element).slots.attrs[i].value))
 SVGAnimatedString_set(s, this, name, v) ==
   LET slots == O(s, this).slots IN
   IF slots.name = "href" /\ WebIs(s, slots.element, "SVGScriptElement") THEN TrustThen(s, WebHomeOf(s, this), "TrustedScriptURL", v, N("SVGScriptElement href"), LAMBDA t, text : SvgSetText(t, this, text.value))
@@ -67806,21 +68004,22 @@ SvgSetText(s, this, text) ==
   LET slots == O(s, this).slots IN IF slots.name = "href" THEN SvgSetHref(s, slots.element, slots.local, text) ELSE Ok(WebPutAttr(s, slots.element, Null, Null, slots.local, text), Undefined)
 SvgSetHref(s, element, local, text) ==
   LET i == SvgHref(s, element) IN Ok(IF i = 0 THEN WebPutAttr(s, element, Null, Null, local, text) ELSE WebChangeAttr(s, element, i, text), Undefined)
-SVGAnimatedBoolean_get(s, this, name) == LET slots == O(s, this).slots IN Ok(s, Bool(WebAttrOf(s, slots.element, slots.local) = N("true")))
+SVGAnimatedBoolean_get(s, this, name) == LET slots == O(s, this).slots IN Ok(s, Bool(SvgSource(s, slots, name) = N("true")))
 SVGAnimatedBoolean_set(s, this, name, v) ==
   LET slots == O(s, this).slots IN WebSetText(s, slots.element, slots.local, IF v = True THEN N("true") ELSE N("false"))
 SVGAnimatedEnumeration_get(s, this, name) ==
   LET slots == O(s, this).slots
-      text == WebAttrOrAbsent(s, slots.element, slots.local)
+      text == SvgSource(s, slots, name)
       words == SvgKeywordsOf(s, slots.element, slots.name)
       at == {i \in DOMAIN words[1] : words[1][i] = text}
-  IN Ok(s, IntV(CASE text = Absent -> words[2] [] slots.name = "orientType" /\ text = N("auto-start-reverse") -> 0 [] at = {} -> words[2] [] OTHER -> CHOOSE i \in at : TRUE))
+  IN Ok(s, IntV(CASE text = Absent -> words[2] [] at = {} -> words[2] [] OTHER -> CHOOSE i \in at : TRUE))
 SVGAnimatedEnumeration_set(s, this, name, v) ==
   LET slots == O(s, this).slots
       words == SvgKeywordsOf(s, slots.element, slots.name)[1]
   IN IF v.value.i \notin DOMAIN words THEN ThrowTypeError(s) ELSE WebSetText(s, slots.element, slots.local, words[v.value.i])
-SvgPart(s, slots, isWhole) ==
-  LET text == WebAttrOrAbsent(s, slots.element, slots.local)
+SvgSource(s, slots, name) == IF name = "animVal" THEN SmilSeen(s, slots.element, slots.local) ELSE WebAttrOrAbsent(s, slots.element, slots.local)
+SvgPart(s, slots, isWhole, name) ==
+  LET text == SvgSource(s, slots, name)
       parsed == IF text = Absent THEN Absent ELSE SvgParseNumbers(text)
       isPair == slots.name \in SvgFirsts \cup SvgSeconds
       share == IF text = Absent THEN Absent ELSE IF slots.name = "offset" THEN SvgParseOne(text, {<<>>, <<37>>}) ELSE Absent
@@ -67828,18 +68027,18 @@ SvgPart(s, slots, isWhole) ==
       initial == StrToNum(SvgInitial(s, slots.element, slots.name))
   IN CASE share # Absent -> <<IF share.unit = <<>> THEN share.n ELSE SvgFloat(NumDiv(share.n, NumFromInt(100)))>> [] isGood -> IF Len(parsed) = 1 /\ isPair THEN <<parsed[1], parsed[1]>> ELSE parsed
        [] OTHER -> <<initial, initial>>
-SvgPartGet(s, this, isWhole) == LET slots == O(s, this).slots IN Ok(s, Num(SvgPart(s, slots, isWhole)[IF slots.name \in SvgSeconds THEN 2 ELSE 1]))
+SvgPartGet(s, this, isWhole, name) == LET slots == O(s, this).slots IN Ok(s, Num(SvgPart(s, slots, isWhole, name)[IF slots.name \in SvgSeconds THEN 2 ELSE 1]))
 SvgPartSet(s, this, v, isWhole) ==
   LET slots == O(s, this).slots
-      part == SvgPart(s, slots, isWhole)
+      part == SvgPart(s, slots, isWhole, "baseVal")
       text == SvgNumberText(v.value)
       other == SvgNumberText(part[IF slots.name \in SvgSeconds THEN 1 ELSE 2])
   IN WebSetText(s, slots.element, slots.local, IF slots.name \in SvgFirsts THEN text \o <<32>> \o other ELSE IF slots.name \in SvgSeconds THEN other \o <<32>> \o text ELSE text)
-SVGAnimatedInteger_get(s, this, name) == SvgPartGet(s, this, TRUE)
+SVGAnimatedInteger_get(s, this, name) == SvgPartGet(s, this, TRUE, name)
 SVGAnimatedInteger_set(s, this, name, v) == SvgPartSet(s, this, v, TRUE)
 SVGFEGaussianBlurElement_setStdDeviation(s, this, a) == WebSetText(s, this, N("stdDeviation"), SvgNumberText(a[1].value) \o <<32>> \o SvgNumberText(a[2].value))
 SVGFEDropShadowElement_setStdDeviation(s, this, a) == SVGFEGaussianBlurElement_setStdDeviation(s, this, a)
-SVGAnimatedNumber_get(s, this, name) == SvgPartGet(s, this, FALSE)
+SVGAnimatedNumber_get(s, this, name) == SvgPartGet(s, this, FALSE, name)
 SVGAnimatedNumber_set(s, this, name, v) == SvgPartSet(s, this, v, FALSE)
 SvgInner(s, this, name, iface) == LET slots == O(s, this).slots IN SvgLive(s, slots.element, "svg " \o slots.name \o " " \o name, iface, slots.name, slots.local, name = "animVal")
 SVGAnimatedLength_get(s, this, name) == SvgInner(s, this, name, "SVGLength")
@@ -67855,10 +68054,10 @@ SVGNumber_set_value(s, this, v) == SvgWrite(s, this, [n |-> v.value], Undefined)
 SvgAxisOf(name) ==
   CASE name \in {"x", "width", "cx", "rx", "x1", "x2", "fx", "dx", "refX", "markerWidth"} -> "x" [] name \in {"y", "height", "cy", "ry", "y1", "y2", "fy", "dy", "refY", "markerHeight"} -> "y" [] OTHER -> "both"
 SvgViewportOf(s, element) ==
-  LET parent == O(s, element).slots.parent IN IF parent = Null THEN Null ELSE IF SvgIs(s, parent, {N("svg"), N("symbol")}) THEN parent ELSE SvgViewportOf(s, parent)
+  LET parent == O(s, element).slots.parent IN IF parent = Null THEN Null ELSE IF SvgIs(s, parent, {N("svg")}) THEN parent ELSE SvgViewportOf(s, parent)
 SvgIs(s, node, names) == WebIs(s, node, "SVGElement") /\ O(s, node).slots.local \in names
 SvgBoxOf(s, element) ==
-  LET box == SvgParseNumbers(WebAttrOf(s, element, N("viewBox"))) IN
+  LET box == SvgParseNumbers(SmilSeenOr(s, element, N("viewBox"), <<>>)) IN
   IF box = Absent THEN Absent ELSE IF Len(box) # 4 THEN Absent ELSE IF NumLess(box[3], PosZero) \/ NumLess(box[4], PosZero) THEN Absent ELSE box
 SvgSideOf(s, element, local, name) ==
   LET own == SvgLengthOf(s, [element |-> element, local |-> local, name |-> name], WebAttrOrAbsent(s, element, local)) IN SvgUserUnits(s, element, name, own.n, own.unit)
@@ -68002,13 +68201,16 @@ SVGTransformList_consolidate(s, this, a) ==
       product == WebFold(LAMBDA acc, item : MatrixTimes(acc, MatrixSlots(s, O(s, item).slots.matrix)), MatrixIdentity, items)
       made == SvgMakeItem(SvgDetachAll(s, items), this, SvgMatrixFields(product))
   IN IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF items = <<>> THEN Ok(s, Null) ELSE SvgListSet(made.s, this, <<made.v>>, made.v)
-SvgAspect(s, element) ==
-  LET words == WebSplit(WebAttrOf(s, element, N("preserveAspectRatio")), 1, 1, <<>>)
+SvgAspect(s, element) == SvgAspectOf(WebAttrOf(s, element, N("preserveAspectRatio")))
+SvgAspectSeen(s, element) == SvgAspectOf(SmilSeenOr(s, element, N("preserveAspectRatio"), <<>>))
+SvgAspectOf(text) ==
+  LET words == WebSplit(text, 1, 1, <<>>)
       align == IF words = <<>> THEN 0 ELSE SvgUnitNumber(SvgAligns, words[1])
       fit == IF Len(words) = 1 THEN 1 ELSE IF Len(words) = 2 THEN SvgUnitNumber(SvgFits, words[2]) ELSE 0
   IN IF align = 0 \/ fit = 0 THEN <<6, 1>> ELSE <<align, fit>>
-SVGPreserveAspectRatio_get_align(s, this) == Ok(s, IntV(SvgAspect(s, O(s, this).slots.element)[1]))
-SVGPreserveAspectRatio_get_meetOrSlice(s, this) == Ok(s, IntV(SvgAspect(s, O(s, this).slots.element)[2]))
+SvgAspectHeld(s, this) == IF SvgIsFixed(s, this) THEN SvgAspectSeen(s, O(s, this).slots.element) ELSE SvgAspect(s, O(s, this).slots.element)
+SVGPreserveAspectRatio_get_align(s, this) == Ok(s, IntV(SvgAspectHeld(s, this)[1]))
+SVGPreserveAspectRatio_get_meetOrSlice(s, this) == Ok(s, IntV(SvgAspectHeld(s, this)[2]))
 SvgSetAspect(s, this, v, words, align, fit) ==
   IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF v.value.i \notin DOMAIN words THEN ThrowTypeError(s)
   ELSE WebSetText(s, O(s, this).slots.element, N("preserveAspectRatio"), SvgAligns[align] \o <<32>> \o SvgFits[fit])
@@ -69402,7 +69604,7 @@ CssReadyFor(s, node, trees) ==
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
-     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
+     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, heirs |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
 CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
 CssOwnView(s, doc) ==
   LET size == CssViewSize(s, doc)
@@ -69844,7 +70046,8 @@ CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
 CssComputed(s, cx, target, given) ==
   LET name == CssPhysicalName(s, cx, target, given)
       candidates == CssCandidates(CssMatchesOf(s, cx, target), IF name \in {N("writing-mode"), N("direction")} THEN {name} ELSE CssSameNames(s, cx, target, name))
-      steady == CssValued(s, cx, target, name, CssSettled(s, cx, target, candidates))
+      plain == CssValued(s, cx, target, name, CssSettled(s, cx, target, candidates))
+      steady == IF WebState(s).smiling = <<>> THEN plain ELSE SmilComputed(s, cx, target, name, plain, candidates)
       known == CssKnown(cx, target).values
       moves == MotionOn(cx, target, name)
   IN IF cx.env # Absent THEN CssComputed(s, CssOutside(cx), target, given) ELSE IF name \in DOMAIN known THEN known[name]
@@ -69858,6 +70061,7 @@ CssValued(s, cx, target, name, won) ==
       isOfBody == name = N("color") /\ (IF name = N("color") /\ target.pseudo = <<>> THEN WebMode(s, cx.doc) = "quirks" /\ WebIsHtml(s, target.node, {N("table")}) /\ WebBody(s, cx.doc) # Null ELSE FALSE)
       Initial == IF isOfBody THEN CssComputed(s, cx, [node |-> WebBody(s, cx.doc), pseudo |-> <<>>], name) ELSE CssComputedText(s, cx, target, name, CssInitialOf(name), base)
       Inherited == IF parent = Absent THEN IF isPassed /\ name = N("color") THEN N("currentcolor") ELSE Initial
+                   ELSE IF (IF target \in DOMAIN cx.heirs THEN name \in DOMAIN cx.heirs[target] ELSE FALSE) THEN cx.heirs[target][name]
                    ELSE IF (IF parent \in DOMAIN cx.ties THEN name \in DOMAIN cx.ties[parent] ELSE FALSE) THEN cx.ties[parent][name] ELSE CssComputed(s, cx, parent, name)
       Unset == IF isPassed \/ WebStyles[name].isInherited THEN Inherited ELSE Initial
   IN CASE won = Absent -> Unset
@@ -71892,12 +72096,11 @@ WebSkipSpace(units, i) == IF i <= Len(units) /\ units[i] \in {9, 10, 12, 13, 32}
 CssHints(s, node) ==
   LET slots == O(s, node).slots IN
   IF slots.attrs = <<>> /\ slots.local \notin {N("body"), N("center"), N("td"), N("th")} THEN <<>> ELSE IF slots.ns = WebHtmlNamespace THEN CssHtmlHints(s, node) ELSE IF slots.ns = WebSvgNamespace THEN CssSvgHints(s, node) ELSE <<>>
-CssSvgHints(s, node) ==
-  LET slots == O(s, node).slots
-      local == slots.local
-      Property(name) ==
+SvgHintProperty(local, attribute) ==
+  LET Of(name) ==
         CASE name \in {N("cx"), N("cy")} -> IF local \in {N("circle"), N("ellipse")} THEN name ELSE <<>>
-          [] name \in {N("x"), N("y"), N("width"), N("height")} -> IF local \in CssSvgSized THEN name ELSE <<>>
+          [] name \in {N("x"), N("y")} -> IF local \in CssSvgPlaced THEN name ELSE <<>>
+          [] name \in {N("width"), N("height")} -> IF local \in CssSvgPlaced \ {N("symbol"), N("use")} THEN name ELSE <<>>
           [] name = <<114>> -> IF local = N("circle") THEN name ELSE <<>>
           [] name \in {N("rx"), N("ry")} -> IF local \in {N("ellipse"), N("rect")} THEN name ELSE <<>>
           [] name = <<100>> -> IF local = N("path") THEN name ELSE <<>>
@@ -71906,14 +72109,19 @@ CssSvgHints(s, node) ==
           [] name = N("gradientTransform") -> IF local \in {N("linearGradient"), N("radialGradient")} THEN N("transform") ELSE <<>>
           [] name = N("patternTransform") -> IF local = N("pattern") THEN N("transform") ELSE <<>>
           [] OTHER -> IF name \in CssSvgPresentation THEN name ELSE <<>>
-      Value(name, text) ==
-        LET ts == CssTokensOf(text)
-            direct == WebStyleValue(name, ts)
-            scaled == WebStyleValue(name, [i \in DOMAIN ts |-> IF ts[i].t = "number" THEN [t |-> "dimension", raw |-> ts[i].raw, v |-> N("px"), value |-> ts[i].value, isSigned |-> ts[i].isSigned] ELSE ts[i]])
-        IN IF name = <<100>> THEN <<[name |-> name, value |-> N("path(") \o CssStringText(text) \o <<41>>]>>
-           ELSE IF name = N("transform") THEN LET matrix == SvgHintTransform(text) IN IF matrix = Absent THEN <<>> ELSE <<[name |-> name, value |-> matrix]>>
-           ELSE IF direct # Absent THEN direct ELSE IF scaled # Absent THEN scaled ELSE <<>>
-      Hint(attr) == IF attr.ns # Null THEN <<>> ELSE LET name == WebStyleName(Property(attr.local)) IN IF name = <<>> \/ name \notin DOMAIN WebStyles THEN <<>> ELSE Value(name, attr.value)
+  IN LET name == WebStyleName(Of(attribute)) IN IF name \in DOMAIN WebStyles THEN name ELSE <<>>
+SvgHintValue(name, text) ==
+  LET ts == CssTokensOf(text)
+      direct == WebStyleValue(name, ts)
+      scaled == WebStyleValue(name, [i \in DOMAIN ts |-> IF ts[i].t = "number" THEN [t |-> "dimension", raw |-> ts[i].raw, v |-> N("px"), value |-> ts[i].value, isSigned |-> ts[i].isSigned] ELSE ts[i]])
+  IN IF name = <<100>> THEN <<[name |-> name, value |-> N("path(") \o CssStringText(text) \o <<41>>]>>
+     ELSE IF name = N("transform") THEN LET matrix == SvgHintTransform(text) IN IF matrix = Absent THEN <<>> ELSE <<[name |-> name, value |-> matrix]>>
+     ELSE IF direct # Absent THEN direct ELSE IF scaled # Absent THEN scaled ELSE <<>>
+CssSvgHints(s, node) ==
+  LET slots == O(s, node).slots
+      \* Only the outermost svg element has its size as presentation attributes (§7.8).
+      isInner == slots.local = N("svg") /\ ~ShapeIsOuter(s, node)
+      Hint(attr) == IF attr.ns # Null THEN <<>> ELSE LET name == SvgHintProperty(slots.local, attr.local) IN IF name = <<>> \/ (isInner /\ name \in {N("width"), N("height")}) THEN <<>> ELSE SvgHintValue(name, attr.value)
   IN WebStyleAddEach(<<>>, ConcatMap(slots.attrs, Hint), FALSE)
 SvgHintTransform(text) ==
   LET parts == CssTokensOf(text)
@@ -71923,8 +72131,9 @@ SvgHintTransform(text) ==
         LET name == WebLower(token.v)
             args == SelectSeq(token.args, LAMBDA one : one.t = "number")
             At(i) == args[i].raw \o Unit(name, i)
+            Back(i) == CssNumberText(NumNeg(StrToNum(args[i].raw))) \o Unit(name, i)
             texts == SvgJoin([i \in DOMAIN args |-> At(i)], N(", "))
-        IN IF name = N("rotate") /\ Len(args) = 3 THEN N("translate(") \o At(2) \o N(", ") \o At(3) \o N(") rotate(") \o At(1) \o N(") translate(-") \o At(2) \o N(", -") \o At(3) \o <<41>> ELSE token.v \o <<40>> \o texts \o <<41>>
+        IN IF name = N("rotate") /\ Len(args) = 3 THEN N("translate(") \o At(2) \o N(", ") \o At(3) \o N(") rotate(") \o At(1) \o N(") translate(") \o Back(2) \o N(", ") \o Back(3) \o <<41>> ELSE token.v \o <<40>> \o texts \o <<41>>
       value == WebStyleValue(N("transform"), CssTokensOf(SvgJoin([i \in DOMAIN functions |-> Each(functions[i])], <<32>>)))
   IN IF functions = <<>> \/ value = Absent THEN Absent ELSE value[1].value
 CssEdges(name) == <<N("border-top-") \o name, N("border-right-") \o name, N("border-bottom-") \o name, N("border-left-") \o name>>
@@ -75624,7 +75833,7 @@ LayoutKnown(s, cx, target) ==
   LET matches == CssMatchesFor(s, cx, target)
       moves == IF cx.moves = Absent THEN <<>> ELSE MotionMovesOn(cx.moves.from, target)
       matched == [cx EXCEPT !.known = (target :> [matches |-> matches, values |-> <<>>, moves |-> moves]) @@ @]
-      declared == (UNION {{matches[i].block[k].name : k \in DOMAIN matches[i].block} : i \in DOMAIN matches}) \cup MotionNamesOn(matched, target)
+      declared == (UNION {{matches[i].block[k].name : k \in DOMAIN matches[i].block} : i \in DOMAIN matches}) \cup MotionNamesOn(matched, target) \cup SmilNamesOn(s, target)
       groups == {WebStyles[name].group : name \in declared \cap CssLogicalNames}
       parent == CssParentOf(s, target)
       above == IF parent = Absent THEN Absent ELSE CssKnown(cx, parent)
@@ -77155,7 +77364,7 @@ LayoutNatural(g, kid) ==
       Zoomed(w, h, isScaled) == IF zoom = OneNum THEN Sized(w, h, isScaled) ELSE Sized(LayoutUnits(NumMul(LayoutNum(w), zoom)), LayoutUnits(NumMul(LayoutNum(h), zoom)), isScaled)
       Side(name, default) == LET n == WebParseInteger(WebAttrOr(g.s, node, name, <<>>)) IN 64 * (IF n = Absent THEN default ELSE IF n.k # "int" \/ n.i < 0 THEN default ELSE n.i)
       box == SvgBoxOf(g.s, node)
-      hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspect(g.s, node)[1] # 1
+      hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspectSeen(g.s, node)[1] # 1
       \* Only absolute lengths give an svg element a natural size (csswg issue 14117).
       Given(name) == LET ts == CssNoSpace(CssTokensOf(WebAttrOr(g.s, node, name, <<>>))) IN IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t = "number" \/ (IF ts[1].t = "dimension" THEN WebLower(ts[1].v) \in DOMAIN CssAbsolute ELSE FALSE) THEN ImageVectorSides(g.s, node)[IF name = N("width") THEN "width" ELSE "height"] ELSE Absent
       \* A side of nothing beside one of something comes from the ratio.
@@ -77861,15 +78070,23 @@ ShapeLength(g, node, name, view) ==
        [] ts[1].t = "function" -> IF parts = Absent THEN Absent ELSE IF parts[1].t # "math" THEN Absent ELSE IF tree.k # "num" THEN Absent ELSE tree.n
        [] OTHER -> Absent
 ShapeSide(g, node, name, view) == LET length == ShapeLength(g, node, name, view) IN IF length = Absent THEN PosZero ELSE length
+ShapeGiven(g, node, name, view) ==
+  LET length == SvgParseLength(SmilSeenOr(g.s, node, name, <<>>)) IN IF length = Absent THEN Absent ELSE IF NumLess(length.n, PosZero) THEN Absent ELSE ShapeMeasured(g, node, length.n, length.unit, ShapeBase(name, view))
 ShapeExtent(g, node, name, view) ==
-  LET length == ShapeLength(g, node, name, view)
+  LET length == IF ShapeLocal(g.s, node) \in {N("svg"), N("symbol")} THEN ShapeGiven(g, node, name, view) ELSE ShapeLength(g, node, name, view)
       natural == ImageNatural(g.s, node)
       i == IF name = N("width") THEN 1 ELSE 2
-  IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) = N("foreignObject") THEN PosZero ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero ELSE IF i = 1 THEN natural.width ELSE natural.height
+      \* One side that's auto follows the other by the ratio of the image (CSS Images 3 §4.3).
+      other == ShapeLength(g, node, IF i = 1 THEN N("height") ELSE N("width"), view)
+      ratio == IF other = Absent THEN Absent ELSE ImageOf(g.s, node).current.data.ratio
+  IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) = N("foreignObject") THEN PosZero ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero
+     ELSE IF ratio # Absent THEN (IF i = 1 THEN NumMul(other, ratio) ELSE NumDiv(other, ratio)) ELSE IF i = 1 THEN natural.width ELSE natural.height
 ShapeList(g, node, local, view) ==
-  LET text == WebAttrOrAbsent(g.s, node, local)
+  LET base == ShapeBase(local, view)
+      shown == IF WebState(g.s).smiling = <<>> THEN Absent ELSE SmilAttrIn(g.s, node, local, <<48>>, LAMBDA n, unit : ShapeMeasured(g, node, n, unit, base), LAMBDA n, unit : [n |-> n, unit |-> <<>>])
+      text == IF shown = Absent THEN WebAttrOrAbsent(g.s, node, local) ELSE shown
       list == IF text = Absent THEN Absent ELSE SvgParseMany(text, SvgAllLengths)
-  IN IF list = Absent THEN <<>> ELSE [i \in DOMAIN list |-> ShapeMeasured(g, node, list[i].n, list[i].unit, ShapeBase(local, view))] \o <<>>
+  IN IF list = Absent THEN <<>> ELSE [i \in DOMAIN list |-> ShapeMeasured(g, node, list[i].n, list[i].unit, base)] \o <<>>
 ShapeAttr(g, node, local, view) == LET list == ShapeList(g, node, local, view) IN IF list = <<>> THEN PosZero ELSE list[1]
 ShapeSegments(g, node, view) ==
   LET local == ShapeLocal(g.s, node)
@@ -77893,14 +78110,15 @@ ShapeSegments(g, node, view) ==
              ELSE <<One(77, <<NumAdd(x, rx), y>>), One(72, <<NumSub(right, rx)>>), Arc(rx, ry, right, NumAdd(y, ry)), One(86, <<NumSub(bottom, ry)>>), Arc(rx, ry, NumSub(right, rx), bottom),
                     One(72, <<NumAdd(x, rx)>>), Arc(rx, ry, x, NumSub(bottom, ry)), One(86, <<NumAdd(y, ry)>>), Arc(rx, ry, NumAdd(x, rx), y), One(90, <<>>)>>
       Round(cx, cy, a, b) ==
-        IF ~NumLess(PosZero, a) \/ ~NumLess(PosZero, b) THEN <<One(77, <<cx, cy>>)>>
+        IF ~NumLess(PosZero, a) \/ ~NumLess(PosZero, b) THEN <<>>
         ELSE <<One(77, <<NumAdd(cx, a), cy>>), Arc(a, b, cx, NumAdd(cy, b)), Arc(a, b, NumSub(cx, a), cy), Arc(a, b, cx, NumSub(cy, b)), Arc(a, b, NumAdd(cx, a), cy), One(90, <<>>)>>
       At(name) == ShapeAttr(g, node, name, view)
-      numbers == LET list == SvgParseNumbers(WebAttrOf(g.s, node, N("points"))) IN IF list = Absent THEN <<>> ELSE list
+      numbers == LET list == SvgParseNumbers(SmilSeenOr(g.s, node, N("points"), <<>>)) IN IF list = Absent THEN <<>> ELSE list
       points == [i \in 1..(Len(numbers) \div 2) |-> One(IF i = 1 THEN 77 ELSE 76, <<numbers[2 * i - 1], numbers[2 * i]>>)] \o <<>>
       data == CssTokensOf(ShapeValue(g, node, <<100>>))[1]
       strings == IF data.t = "function" THEN SelectSeq(data.args, LAMBDA one : one.t = "string") ELSE <<>>
-  IN CASE local = N("rect") -> IF NumLess(w, PosZero) \/ NumLess(h, PosZero) THEN <<One(77, <<x, y>>)>> ELSE box
+  \* A size of zero disables the rendering of a shape (§10.2 to §10.4).
+  IN CASE local = N("rect") -> IF ~NumLess(PosZero, w) \/ ~NumLess(PosZero, h) THEN <<>> ELSE box
        [] local = N("circle") -> LET r == Side(<<114>>) IN Round(Side(N("cx")), Side(N("cy")), r, r)
        [] local = N("ellipse") -> Round(Side(N("cx")), Side(N("cy")), both[1], both[2])
        [] local = N("line") -> <<One(77, <<At(N("x1")), At(N("y1"))>>), One(76, <<At(N("x2")), At(N("y2"))>>)>>
@@ -77922,7 +78140,7 @@ ShapeFit(box, size, aspect) ==
 ShapeViewport(s, node, size) ==
   LET box == SvgBoxOf(s, node) IN
   IF box = Absent THEN [m |-> MatrixIdentity, view |-> size]
-  ELSE [m |-> IF NumIsZero(box[3]) \/ NumIsZero(box[4]) THEN Absent ELSE ShapeFit(box, size, SvgAspect(s, node)), view |-> <<box[3], box[4]>>]
+  ELSE [m |-> IF NumIsZero(box[3]) \/ NumIsZero(box[4]) THEN Absent ELSE ShapeFit(box, size, SvgAspectSeen(s, node)), view |-> <<box[3], box[4]>>]
 ShapePort(g, node, size) ==
   LET zoom == IF g.cx = Absent THEN OneNum ELSE IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutValues(g, node)[N("-zoom")] ELSE OneNum
       port == ShapeViewport(g.s, node, <<NumDiv(size[1], zoom), NumDiv(size[2], zoom)>>)
@@ -77932,6 +78150,8 @@ ShapeTurnBox(g, node, view) ==
       own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")}])
   IN IF kind = N("view-box") \/ own = Absent THEN <<PosZero, PosZero, view[1], view[2]>> ELSE own
 ShapeTurn(g, node, view) ==
+  LET moved == IF WebState(g.s).smiling = <<>> THEN Absent ELSE SmilMoved(g, node, view) IN IF moved = Absent THEN ShapeOwnTurn(g, node, view) ELSE LET own == ShapeOwnTurn(g, node, view) IN IF own = Absent THEN own ELSE MatrixTimes(moved, own)
+ShapeOwnTurn(g, node, view) ==
   LET v == [name \in ShapeTurnNames |-> ShapeValue(g, node, name)]
       kind == ShapeValue(g, node, N("transform-box"))
       box == ShapeTurnBox(g, node, view)
@@ -77973,10 +78193,9 @@ ShapeBoxIn(g, node, view, m, how) ==
       isEven == local \in {N("rect"), N("circle"), N("ellipse")} /\ ShapeIsPlain(m) /\ plain # Absent /\ ~isFixed
       edge == IF isEven THEN IF plain[1] = plain[3] /\ plain[2] = plain[4] THEN Absent ELSE ShapeMapped(m, <<NumSub(plain[1], half), NumSub(plain[2], half), NumAdd(plain[3], half), NumAdd(plain[4], half)>>)
               ELSE PathBoxOf([i \in DOMAIN outline |-> PathMapped(out, outline[i])] \o <<>>)
-      hasMarkers == how.markers /\ \E name \in {N("marker-start"), N("marker-mid"), N("marker-end")} : ShapeValue(g, node, name) # N("none")
       drawn == PathUnion(IF how.fill THEN PathBox(pieces) ELSE Absent, IF isStroked THEN edge ELSE Absent)
       whole == CASE local \in ShapeGroups -> union
-                 [] local \in ShapeGeometry -> IF hasMarkers THEN WebStopWhere("a bounding box with an SVG shape's markers") ELSE drawn
+                 [] local \in ShapeGeometry -> IF how.markers THEN PathUnion(drawn, MarkersBox(g, node, view, m, how)) ELSE drawn
                  [] local = N("use") -> ShapeUsedBox(g, node, view, m, how)
                  [] local \in {N("text"), N("tspan"), N("textPath")} -> ShapeTextBox(g, node, view, m, isStroked)
                  [] local \in {N("image"), N("foreignObject")} -> rect
@@ -78002,7 +78221,7 @@ ShapeClip(g, node, view, m) ==
   LET text == ShapeValue(g, node, N("clip-path"))
       clip == IF text = N("none") THEN Null ELSE ShapeReferent(g.s, node, ShapeUrl(text))
       own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
-      isBoxed == WebAttrOf(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
+      isBoxed == SmilSeen(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
       unit == MatrixTimes(MatrixMove(own[1], own[2], PosZero), MatrixScale(NumSub(own[3], own[1]), NumSub(own[4], own[2]), OneNum))
       inner == MatrixTimes(m, IF ~isBoxed THEN MatrixIdentity ELSE unit)
       Kid(kid) == ShapeBoxIn(g, kid, view, MatrixTimes(inner, ShapeTurn(g, kid, view)), ShapeHow)
@@ -78011,13 +78230,13 @@ ShapeClip(g, node, view, m) ==
 ShapeUse(g, node, view, users) ==
   LET of == OuterReferent(g.s, node)
       moved == MatrixMove(ShapeSide(g, node, <<120>>, view), ShapeSide(g, node, <<121>>, view), PosZero)
-      Size(name) == LET own == ShapeLength(g, node, name, view) IN IF own # Absent THEN own ELSE IF ShapeLocal(g.s, of) = N("symbol") THEN ShapeBase(name, view) ELSE ShapeExtent(g, of, name, view)
+      Size(name) == LET own == ShapeGiven(g, node, name, view) IN IF own # Absent THEN own ELSE ShapeExtent(g, of, name, view)
       port == ShapeViewport(g.s, of, <<Size(N("width")), Size(N("height"))>>)
       isPort == ShapeLocal(g.s, of) \in {N("svg"), N("symbol")}
   IN IF of = Null THEN Absent
      ELSE IF node \in users \/ WebIsIncludingAncestor(g.s, of, node) \/ ShapeLocal(g.s, of) \notin (ShapeDrawn \cup {N("symbol")}) THEN Absent
-     ELSE IF ~isPort THEN IF ShapeIsShown(g, of) THEN [of |-> of, m |-> MatrixTimes(moved, ShapeTurn(g, of, view)), view |-> view] ELSE Absent
-     ELSE IF port.m = Absent THEN Absent ELSE [of |-> of, m |-> MatrixTimes(MatrixTimes(moved, ShapeTurn(g, of, view)), port.m), view |-> port.view]
+     ELSE IF ~isPort THEN IF ShapeIsShown(g, of) THEN [of |-> of, m |-> MatrixTimes(moved, ShapeTurn(g, of, view)), view |-> view, port |-> Absent] ELSE Absent
+     ELSE IF port.m = Absent THEN Absent ELSE [of |-> of, m |-> MatrixTimes(MatrixTimes(moved, ShapeTurn(g, of, view)), port.m), view |-> port.view, port |-> [m |-> MatrixTimes(moved, ShapeTurn(g, of, view)), size |-> <<Size(N("width")), Size(N("height"))>>]]
 ShapeUsedBox(g, node, view, m, how) ==
   LET use == ShapeUse(g, node, view, how.users)
   IN IF use = Absent THEN Absent ELSE ShapeBoxIn(g, use.of, use.view, MatrixTimes(m, use.m), [how EXCEPT !.users = @ \cup {node}, !.host = MatrixTimes(@, use.m)])
@@ -79735,17 +79954,28 @@ InkOf(got, node, name) ==
       isPattern == ShapeLocal(got.s, server) = N("pattern")
   IN IF isPattern /\ ~\A one \in Range(VectorServers(got, server, {N("pattern")}, <<>>)) : VectorIsKnown(got, one) THEN [k |-> "unknown", what |-> N("a pattern of text or images")]
      ELSE VectorPaint(got, node, ShapeSpace(got, node).view, InkWhole(got, node), name, InkImage)
+InkUse(got, node, common, alpha) == InkDrawn(VectorUse(got, node, ShapeSpace(got, node).view, InkWhole(got, node), {}, InkSheet), common, alpha)
+InkDrawn(ops, common, alpha) ==
+  LET size == <<NumFromInt(16384), NumFromInt(16384)>>
+      Corners(box) == SketchNumbers(ConcatMap(CanvasCorners(box[1], box[2], NumSub(box[3], box[1]), NumSub(box[4], box[2])), LAMBDA p : p))
+      boxes == [i \in DOMAIN ops |-> LET box == ops[i].shape.box IN <<NumFromInt(box[1]), NumFromInt(box[2]), NumFromInt(box[1] + box[3]), NumFromInt(box[2] + box[4])>>] \o <<>>
+      whole == WebFold(PathUnion, Absent, boxes)
+      place == <<<<N("quad"), Corners(whole)>>, <<N("size"), SketchNumbers(<<NumSub(whole[3], whole[1]), NumSub(whole[4], whole[2])>>)>>>>
+      kept == SelectSeq(common, LAMBDA field : field[1] \notin {N("quad"), N("size")})
+      paint == SketchObject(<<<<N("kind"), N("\"image\"")>>, <<N("inverse"), SketchNumbers(MatrixIdentity.m)>>, <<N("isRepeated"), N("false")>>, <<N("drawing"), InkDrawing(ops, size, size)>>>>)
+  IN IF ops = <<>> THEN <<>> ELSE <<SketchObject(kept \o place \o <<<<N("alpha"), CssNumberText(alpha)>>, <<N("kind"), N("\"shape\"")>>, <<N("outline"), InkOutline(FALSE, [i \in DOMAIN boxes |-> Corners(boxes[i])] \o <<>>, <<>>)>>, <<N("paint"), paint>>>>)>>
 InkOutline(isEvenOdd, loops, masks) == SketchObject(<<<<N("isEvenOdd"), SketchTruth(isEvenOdd)>>, <<N("loops"), SketchList(loops)>>, <<N("masks"), SketchList(masks)>>>>)
 InkClips(got, node, clip, view, m, within) ==
   LET own == InkBox(got, node, view)
-      isBoxed == WebAttrOf(got.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
+      isBoxed == SmilSeen(got.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
       inner == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, ShapeTurn(got, clip, view))
       Next(one) == ShapeReferent(got.s, one, ShapeUrl(ShapeValue(got, one, N("clip-path"))))
       Nested(one, matrix) == IF ShapeValue(got, one, N("clip-path")) = N("none") THEN <<>> ELSE IF ShapeLocal(got.s, Next(one)) # N("clipPath") \/ Next(one) \in within THEN <<>> ELSE InkClips(got, node, Next(one), view, matrix, within \cup {Next(one)})
       Drawn(kid) ==
         LET use == IF ShapeLocal(got.s, kid) = N("use") THEN ShapeUse(got, kid, view, {}) ELSE [of |-> kid, m |-> MatrixIdentity, view |-> view]
             matrix == MatrixTimes(inner, ShapeTurn(got, kid, view))
-            pieces == IF use = Absent THEN <<>> ELSE PathMappedAll(MatrixTimes(matrix, use.m), ShapePieces(got, use.of, use.view))
+            \* A use element in a clipping path refers to a shape itself (CSS Masking 1 §5.1).
+            pieces == IF use = Absent THEN <<>> ELSE IF ShapeLocal(got.s, use.of) \notin ShapeGeometry THEN <<>> ELSE PathMappedAll(MatrixTimes(matrix, use.m), ShapePieces(got, use.of, use.view))
             loops == PathSubpaths(pieces)
         IN IF use = Absent THEN <<>> ELSE IF ShapeValue(got, kid, N("visibility")) # N("visible") THEN <<>>
            ELSE <<InkOutline(ShapeValue(got, use.of, N("clip-rule")) = N("evenodd"), [i \in DOMAIN loops |-> SketchNumbers(ConcatMap(loops[i].points, LAMBDA p : p))] \o <<>>, Nested(kid, matrix))>>
@@ -79759,7 +79989,7 @@ InkIsClip(got, clip) ==
   ELSE \A kid \in Range(ShapeKids(got, clip)) \cup {clip} :
          LET use == IF ShapeLocal(got.s, kid) = N("use") THEN ShapeUse(got, kid, <<PosZero, PosZero>>, {}) ELSE Absent IN
          /\ kid = clip \/ ShapeLocal(got.s, kid) \in (ShapeGeometry \cup {N("use")})
-         /\ (IF use = Absent THEN TRUE ELSE ShapeLocal(got.s, use.of) \in ShapeGeometry)
+         /\ (IF use = Absent THEN TRUE ELSE ShapeLocal(got.s, use.of) # N("text"))
          /\ ShapeValue(got, kid, N("clip-path")) = N("none") \/ ShapeUrl(ShapeValue(got, kid, N("clip-path"))) # <<>>
 InkMaskOf(got, node) ==
   LET text == RimValue(got, node, N("mask-image"))
@@ -79769,13 +79999,13 @@ InkMask(got, node, mask) ==
   LET view == InkView(got, node)
       whole == InkWhole(got, node)
       own == InkBox(got, node, view)
-      Given(name, default) == WebAttrOr(got.s, mask, name, default)
+      Given(name, default) == SmilSeenOr(got.s, mask, name, default)
       isBoxed == Given(N("maskUnits"), <<>>) # N("userSpaceOnUse")
       room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
       At(name, default) == LET length == SvgParseLength(Given(name, default)) IN ShapeMeasured(got, mask, length.n, length.unit, ShapeBase(name, room))
       unit == MatrixTimes(whole, VectorUnit(own))
       region == CanvasBoxShape(IF isBoxed THEN unit ELSE whole, At(<<120>>, N("-10%")), At(<<121>>, N("-10%")), At(N("width"), N("120%")), At(N("height"), N("120%")))
-      ops == VectorKids(got, mask, view, IF Given(N("maskContentUnits"), <<>>) = N("objectBoundingBox") THEN unit ELSE whole, {}, [InkImage EXCEPT !.width = 16384, !.height = 16384])
+      ops == VectorKids(got, mask, view, IF Given(N("maskContentUnits"), <<>>) = N("objectBoundingBox") THEN unit ELSE whole, {}, InkSheet)
       mode == RimValue(got, node, N("mask-mode"))
       isLight == mode = N("luminance") \/ (mode = N("match-source") /\ ShapeValue(got, mask, N("mask-type")) # N("alpha"))
   IN SketchObject(<<<<N("kind"), N("\"drawing\"")>>, <<N("region"), SketchObject(InkShape(region))>>, <<N("isLuminous"), SketchTruth(isLight)>>, <<N("drawing"), InkDrawing(ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)
@@ -81063,7 +81293,7 @@ SketchPiece(got, at, frag) ==
       request == IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
       hasRequest == ~isPainted /\ (stands # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
       source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
-      aspect == IF name = N("image") THEN SvgAspect(s, element) ELSE <<0, 0>>
+      aspect == IF name = N("image") THEN SvgAspectSeen(s, element) ELSE <<0, 0>>
       fit == IF name = N("image") THEN IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain") ELSE Value(N("object-fit"))
       spot == IF name # N("image") THEN Value(N("object-position")) ELSE IF aspect[1] < 2 THEN N("0% 0%") ELSE CssNumberText(NumFromInt(50 * ((aspect[1] - 2) % 3))) \o N("% ") \o CssNumberText(NumFromInt(50 * ((aspect[1] - 2) \div 3))) \o <<37>>
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
@@ -81102,6 +81332,7 @@ SketchPiece(got, at, frag) ==
       row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(common \o told)>>
   IN IF frag.k = "marker" \/ Value(N("visibility")) # N("visible") \/ ViewIsAway(got, frag.node) \/ (isShape /\ name \in SketchPlain) THEN <<>>
      ELSE IF isShape /\ name \in SketchShapes THEN InkRows(got, node, bare, alpha, Own)
+     ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN InkUse(got, node, bare, alpha)
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
      ELSE IF isText THEN IF isAhem THEN lines[1] \o row \o lines[2] ELSE row \o lines[1] \o lines[2]
      ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>)
@@ -84087,7 +84318,7 @@ MotionAwaited(s) ==
   LET moving == WebState(s).moving
       isWaiting == WebState(s).motionEvents # <<>> \/ \E i \in DOMAIN moving : O(s, moving[i]).slots.pending # "none" /\ MotionNow(s, O(s, moving[i]).slots.timeline) # Absent
       Least(acc, time) == IF acc = Absent THEN time ELSE MathMin2(acc, time)
-      next == WebFold(Least, Absent, ConcatMap(moving, LAMBDA anim : MotionBounds(s, anim)))
+      next == WebFold(Least, Absent, ConcatMap(moving, LAMBDA anim : MotionBounds(s, anim)) \o SmilAwaited(s))
       ms == NumToInt(MathCeil(next))
       at == ms + ((16 - (ms % 16)) % 16)
       tasks == WebState(s).tasks
@@ -84842,6 +85073,451 @@ WebDataType(url) ==
       bare == IF coded = Absent THEN type ELSE coded
       mime == MimeParse(IF FetchStarts(bare, <<59>>) THEN N("text/plain") \o bare ELSE bare)
   IN IF mime = Absent THEN N("text/plain;charset=US-ASCII") ELSE MimeWrite(mime)
+SmilExact(time) == IF NumIsFinite(time) THEN LET fine == MathRound(NumMul(time, NumFromInt(1000))) IN IF NumIsFinite(fine) THEN NumDiv(fine, NumFromInt(1000)) ELSE time ELSE time
+SmilSeconds(time) == Num(SvgFloat(NumDiv(time, NumFromInt(1000))))
+SmilTicks(seconds) == SmilExact(NumMul(seconds, NumFromInt(1000)))
+SmilAreDigits(units) == units # <<>> /\ Range(units) \subseteq 48..57
+SmilDecimal(units, wholes) ==
+  LET at == WebFind(units, {46}, 1)
+      whole == SubSeq(units, 1, at - 1)
+      isWell == SmilAreDigits(whole) /\ (at > Len(units) \/ SmilAreDigits(WebFrom(units, at + 1))) /\ (wholes = 0 \/ Len(whole) = wholes)
+  IN IF isWell THEN StrToNum(units) ELSE Absent
+SmilClock(text) ==
+  LET units == WebStrip(text)
+      parts == WebSplitOn(units, 58)
+      Ends(unit) == Len(units) >= Len(unit) /\ WebFrom(units, Len(units) - Len(unit) + 1) = unit
+      fit == CHOOSE i \in DOMAIN SmilUnits : Ends(SmilUnits[i][1]) /\ \A j \in 1..(i - 1) : ~Ends(SmilUnits[j][1])
+      count == SmilDecimal(SubSeq(units, 1, Len(units) - Len(SmilUnits[fit][1])), 0)
+      hours == IF Len(parts) = 3 THEN SmilDecimal(parts[1], 0) ELSE PosZero
+      minutes == IF Len(parts[Len(parts) - 1]) = 2 THEN SmilDecimal(parts[Len(parts) - 1], 2) ELSE Absent
+      seconds == SmilDecimal(parts[Len(parts)], 2)
+      Below(n) == IF n = Absent THEN FALSE ELSE NumLess(n, NumFromInt(60))
+      isWell == Below(minutes) /\ Below(seconds) /\ hours # Absent /\ ~(Len(parts) = 3 /\ 46 \in Range(parts[1]))
+      Times(n, factor) == NumMul(n, NumFromInt(factor))
+  IN CASE Len(parts) = 1 -> IF count = Absent THEN Absent ELSE SmilExact(Times(count, SmilUnits[fit][2]))
+       [] Len(parts) \in {2, 3} -> IF isWell THEN SmilExact(NumAdd(Times(hours, 3600000), NumAdd(Times(minutes, 60000), Times(seconds, 1000)))) ELSE Absent
+       [] OTHER -> Absent
+SmilOffset(text) ==
+  LET units == WebStrip(text)
+      isSigned == units # <<>> /\ (IF units = <<>> THEN FALSE ELSE units[1] \in {43, 45})
+      time == SmilClock(IF isSigned THEN Tail(units) ELSE units)
+  IN IF time = Absent THEN Absent ELSE IF isSigned /\ (IF isSigned THEN units[1] = 45 ELSE FALSE) THEN NumNeg(time) ELSE time
+SmilUnescaped(units) == SelectSeq(units, LAMBDA unit : unit # 92)
+SmilCondition(text) ==
+  LET units == WebStrip(text)
+      cuts == {i \in 2..Len(units) : units[i] \in {43, 45} /\ units[i - 1] # 92 /\ SmilOffset(WebFrom(units, i)) # Absent}
+      cut == IF cuts = {} THEN Len(units) + 1 ELSE CHOOSE i \in cuts : \A j \in cuts : j <= i
+      base == WebStrip(SubSeq(units, 1, cut - 1))
+      dots == {i \in 1..Len(base) : base[i] = 46 /\ (IF i = 1 THEN TRUE ELSE base[i - 1] # 92)}
+      dot == IF dots = {} THEN 0 ELSE CHOOSE i \in dots : \A j \in dots : i <= j
+      what == WebFrom(base, dot + 1)
+      Made(kind, name, turn) == [k |-> kind, at |-> IF cuts = {} THEN PosZero ELSE SmilOffset(WebFrom(units, cut)), id |-> SmilUnescaped(SubSeq(base, 1, dot - 1)), name |-> name, turn |-> turn]
+      count == SubSeq(what, 8, Len(what) - 1)
+      isCalled == what # <<>> /\ (IF what = <<>> THEN FALSE ELSE what[Len(what)] = 41)
+  IN IF units = <<>> THEN Absent ELSE IF units[1] \in {43, 45} \cup 48..57 THEN LET at == SmilOffset(units) IN IF at = Absent THEN Absent ELSE [k |-> "offset", at |-> at]
+     ELSE IF WebLower(units) = N("indefinite") THEN [k |-> "offset", at |-> PosInf]
+     ELSE IF dot > 0 /\ what \in {N("begin"), N("end")} THEN Made("sync", what, 0)
+     ELSE IF isCalled /\ FetchStarts(what, N("repeat(")) THEN IF dot > 0 /\ SmilAreDigits(count) THEN Made("repeat", <<>>, StrToNum(count)) ELSE Absent
+     ELSE IF isCalled \/ what = <<>> THEN Absent ELSE Made("event", SmilUnescaped(what), 0)
+SmilConditions(text) == LET parts == WebSplitOn(text, 59) IN SelectSeq([i \in DOMAIN parts |-> SmilCondition(parts[i])] \o <<>>, LAMBDA one : one # Absent)
+SmilPlan(s, one) ==
+  LET Text(name) == WebAttrOrAbsent(s, one, name)
+      Time(text, default) == IF text = Absent THEN default ELSE IF WebStrip(text) = N("indefinite") THEN PosInf ELSE LET time == SmilClock(text) IN IF time = Absent THEN default ELSE IF NumIsZero(time) THEN default ELSE time
+      begin == Text(N("begin"))
+      end == Text(N("end"))
+      count == Text(N("repeatCount"))
+      number == IF count = Absent THEN Absent ELSE IF WebStrip(count) = N("indefinite") THEN PosInf ELSE LET numbers == SvgParseNumbers(count) IN IF numbers = Absent THEN Absent ELSE IF Len(numbers) # 1 THEN Absent ELSE StrToNum(WebStrip(count))
+      isCounted == IF number = Absent THEN FALSE ELSE NumLess(PosZero, number) /\ (WebStrip(count) = N("indefinite") \/ NumIsFinite(MathFround(number)))
+      simple == Time(Text(N("dur")), PosInf)
+      whole == Time(Text(N("repeatDur")), Absent)
+      counted == IF isCounted THEN SmilExact(NumMul(simple, number)) ELSE Absent
+      least == Time(Text(N("min")), PosZero)
+      most == Time(Text(N("max")), PosInf)
+      isFit == ~NumLess(most, least)
+  IN [begin |-> IF begin = Absent THEN <<[k |-> "offset", at |-> PosZero]>> ELSE SmilConditions(begin), end |-> IF end = Absent THEN <<>> ELSE SmilConditions(end), hasEnd |-> end # Absent,
+      simple |-> simple, spread |-> IF whole = Absent THEN IF counted = Absent THEN simple ELSE counted ELSE IF counted = Absent THEN whole ELSE MathMin2(whole, counted),
+      least |-> IF isFit THEN least ELSE PosZero, most |-> IF isFit THEN most ELSE PosInf,
+      restart |-> LET word == Text(N("restart")) IN IF word \in {N("never"), N("whenNotActive")} THEN word ELSE N("always"), isFrozen |-> Text(N("fill")) = N("freeze")]
+SmilIs(s, node) == WebIs(s, node, "SVGAnimationElement")
+SmilRootOf(s, node) == IF node = Null THEN Null ELSE IF ShapeIsOuter(s, node) THEN node ELSE SmilRootOf(s, O(s, node).slots.parent)
+SmilTarget(s, one) ==
+  LET text == OuterText(s, one)
+      parent == O(s, one).slots.parent
+  IN IF text # Absent THEN IF text = <<>> THEN Null ELSE ShapeReferent(s, one, text) ELSE IF parent = Null THEN Null ELSE IF WebIs(s, parent, "SVGElement") THEN parent ELSE Null
+SmilOpened(s, root) == WebSlotOr(s, O(s, root).slots.doc, "smilAt", Absent)
+SmilHasBegun(s, root) == SmilOpened(s, root) # Absent /\ WebPageOfNode(s, root) # 0
+SmilReel(s, root) == WebSlotOr(s, root, "reel", [zero |-> Absent, held |-> Absent, sought |-> Absent, now |-> PosZero])
+SmilZero(s, root) == LET reel == SmilReel(s, root) IN IF reel.zero # Absent THEN reel.zero ELSE IF reel.sought = Absent THEN SmilOpened(s, root) ELSE NumSub(SmilOpened(s, root), reel.sought)
+SmilFrame(s) == NumFromInt(WebState(s).frameAt)
+SmilNow(s, root) ==
+  LET held == SmilReel(s, root).held IN IF ~SmilHasBegun(s, root) THEN PosZero ELSE IF held # Absent THEN held ELSE SmilExact(MathMax2(PosZero, NumSub(SmilFrame(s), SmilZero(s, root))))
+SmilNoteReel(s, root, fields) == WebRemember(s, root, [reel |-> fields @@ SmilReel(s, root)])
+SmilRoots(s) == SetToSeqFrom({SmilRootOf(s, one) : one \in Range(WebState(s).smils)} \ {Null}, <<>>)
+SmilStart(s, one) == [plan |-> SmilPlan(s, one), spans |-> <<>>, phase |-> "none", marks |-> [begin |-> <<>>, end |-> <<>>], turn |-> PosZero]
+SmilGathered(s, root) ==
+  LET order == SelectSeq(WebState(s).smils, LAMBDA one : SmilRootOf(s, one) = root /\ SmilIsAllowed(s, one))
+      Linked(one, conditions) == [i \in DOMAIN conditions |-> conditions[i] @@ [base |-> IF conditions[i].k \in {"sync", "repeat"} THEN WebById(s, WebRoot(s, one), conditions[i].id) ELSE Null]] \o <<>>
+      State(one) == LET state == WebSlotOr(s, one, "smil", Absent) IN IF state = Absent THEN SmilStart(s, one) ELSE state
+  IN [order |-> order, all |-> [one \in Range(order) |-> LET state == State(one) IN [links |-> [begin |-> Linked(one, state.plan.begin), end |-> Linked(one, state.plan.end)]] @@ state]]
+SmilTimes(all, one, side, spans) ==
+  LET me == all[one]
+      Of(link) ==
+        LET list == IF link.base = one THEN spans ELSE IF link.base \in DOMAIN all THEN all[link.base].spans ELSE <<>>
+            times == [i \in DOMAIN list |-> NumAdd(IF link.name = N("end") THEN list[i].end ELSE list[i].begin, link.at)] \o <<>>
+        IN IF link.k = "offset" THEN IF side = "end" \/ NumIsFinite(link.at) THEN <<link.at>> ELSE <<>> ELSE IF link.k = "sync" THEN SelectSeq(times, LAMBDA time : NumIsFinite(time)) ELSE <<>>
+  IN ConcatMap(me.links[side], Of) \o me.marks[side]
+SmilSoonest(times, after, isStrict) ==
+  WebFold(LAMBDA acc, time : IF NumLess(time, after) \/ (isStrict /\ ~NumLess(after, time)) THEN acc ELSE IF acc = Absent THEN time ELSE MathMin2(acc, time), Absent, times)
+SmilEnd(plan, begin, end) ==
+  LET spent == IF NumIsFinite(end) THEN MathMin2(plan.spread, NumSub(end, begin)) ELSE plan.spread IN SmilExact(NumAdd(begin, MathMin2(plan.most, MathMax2(plan.least, spent))))
+SmilIsOpen(plan, ends) == ends = <<>> \/ \E i \in DOMAIN plan.end : plan.end[i].k \in {"event", "repeat"}
+SmilResolved(all, one, spans, after, isStrict) ==
+  LET plan == all[one].plan
+      begin == SmilSoonest(SmilTimes(all, one, "begin", spans), after, isStrict)
+      ends == SmilTimes(all, one, "end", spans)
+      isFirst == spans = <<>>
+      near == SmilSoonest(ends, begin, IF isFirst THEN FALSE ELSE spans[Len(spans)].end = begin)
+      limit == IF ~plan.hasEnd THEN PosInf ELSE IF near # Absent THEN near ELSE IF SmilIsOpen(plan, ends) THEN PosInf ELSE Absent
+      end == SmilEnd(plan, begin, limit)
+  IN IF begin = Absent THEN Absent ELSE IF limit = Absent THEN Absent
+     ELSE IF ~isFirst \/ NumLess(PosZero, end) \/ (NumIsZero(begin) /\ NumIsZero(end)) THEN [begin |-> begin, end |-> end] ELSE SmilResolved(all, one, spans, end, begin = end)
+SmilRefreshed(all, one, cursor) ==
+  LET me == all[one]
+      last == me.spans[Len(me.spans)]
+      prior == IF me.phase = "none" THEN me.spans ELSE SubSeq(me.spans, 1, Len(me.spans) - 1)
+      before == prior[Len(prior)]
+      got == IF prior = <<>> THEN SmilResolved(all, one, prior, NegInf, FALSE) ELSE IF me.plan.restart = N("never") THEN Absent ELSE SmilResolved(all, one, prior, before.end, before.begin = before.end)
+      near == IF me.plan.hasEnd THEN SmilSoonest(SmilTimes(all, one, "end", prior), last.begin, FALSE) ELSE Absent
+      cut == IF me.plan.restart = N("always") THEN SmilSoonest(SmilTimes(all, one, "begin", prior), last.begin, TRUE) ELSE Absent
+      end == LET own == SmilEnd(me.plan, last.begin, IF near = Absent THEN PosInf ELSE near) IN IF cut = Absent THEN own ELSE MathMin2(own, cut)
+      shown == IF NumLess(end, cursor) /\ ~NumLess(last.end, cursor) THEN cursor ELSE end
+  IN IF me.phase = "active" THEN [me EXCEPT !.spans = Append(prior, [last EXCEPT !.end = shown])] ELSE IF got = Absent THEN [me EXCEPT !.spans = prior, !.phase = "none"] ELSE [me EXCEPT !.spans = Append(prior, got), !.phase = "waiting"]
+SmilSettled(all, order, cursor, rounds) ==
+  LET next == WebFold(LAMBDA acc, one : [acc EXCEPT ![one] = SmilRefreshed(acc, one, cursor)], all, order) IN IF rounds = 0 \/ next = all THEN next ELSE SmilSettled(next, order, cursor, rounds - 1)
+SmilTurnAt(me, target) ==
+  LET last == me.spans[Len(me.spans)]
+      passed == MathFloor(NumDiv(NumSub(MathMin2(target, last.end), last.begin), me.plan.simple))
+  IN IF ~NumIsFinite(me.plan.simple) THEN PosZero ELSE IF NumLess(NumAdd(last.begin, NumMul(passed, me.plan.simple)), last.end) THEN passed ELSE NumSub(passed, OneNum)
+SmilDue(me, one, cursor, target, isSeek) ==
+  LET last == me.spans[Len(me.spans)]
+      turn == SmilTurnAt(me, target)
+      Event(at, rank, type, count) == [at |-> MathMax2(at, cursor), rank |-> rank, type |-> type, one |-> one, turn |-> count]
+  IN CASE me.phase = "none" -> <<>>
+       [] me.phase = "waiting" -> <<Event(last.begin, 1, "begin", PosZero)>>
+       [] OTHER -> (IF isSeek THEN <<>> ELSE IF NumLess(me.turn, turn) THEN <<Event(NumAdd(last.begin, NumMul(turn, me.plan.simple)), 0, "repeat", turn)>> ELSE <<>>)
+                     \o (IF NumIsFinite(last.end) THEN <<Event(last.end, 0, "end", PosZero)>> ELSE <<>>)
+SmilStep(run, due, target, isSeek) ==
+  LET me == run.all[due.one]
+      begin == me.spans[Len(me.spans)].begin
+      Since(times) == SelectSeq(times, LAMBDA time : ~NumLess(time, begin))
+      next == CASE due.type = "begin" -> [me EXCEPT !.phase = "active", !.turn = IF isSeek THEN PosZero ELSE SmilTurnAt(me, target), !.marks = [begin |-> Since(me.marks.begin), end |-> Since(me.marks.end)]]
+                [] due.type = "end" -> [me EXCEPT !.phase = "none"]
+                [] OTHER -> [me EXCEPT !.turn = due.turn]
+      Marked(other, state) ==
+        LET Added(side) == LET links == SelectSeq(state.links[side], LAMBDA link : link.k = "repeat" /\ link.base = due.one /\ link.turn = due.turn) IN [i \in DOMAIN links |-> NumAdd(due.at, links[i].at)] \o <<>>
+        IN IF due.type # "repeat" THEN state ELSE [state EXCEPT !.marks = [begin |-> state.marks.begin \o Added("begin"), end |-> state.marks.end \o Added("end")]]
+      all == [run.all EXCEPT ![due.one] = next]
+  IN [all |-> IF due.type = "repeat" THEN [other \in DOMAIN all |-> Marked(other, all[other])] ELSE all, cursor |-> due.at, told |-> IF isSeek THEN run.told ELSE Append(run.told, [one |-> due.one, type |-> due.type, turn |-> due.turn])]
+SmilRun(run, order, target, isSeek) ==
+  LET all == SmilSettled(run.all, order, run.cursor, Len(order) + 1)
+      dues == ConcatMap(order, LAMBDA one : SmilDue(all[one], one, run.cursor, target, isSeek))
+      IsSooner(a, b) == NumLess(a.at, b.at) \/ (a.at = b.at /\ a.rank < b.rank)
+      first == WebFold(LAMBDA acc, due : IF acc = Absent THEN due ELSE IF IsSooner(due, acc) THEN due ELSE acc, Absent, dues)
+      settled == [run EXCEPT !.all = all]
+  IN IF first = Absent THEN settled ELSE IF NumLess(target, first.at) THEN settled ELSE SmilRun(SmilStep(settled, first, target, isSeek), order, target, isSeek)
+SmilAdvance(s, root) ==
+  LET got == SmilGathered(s, root)
+      target == SmilNow(s, root)
+      run == SmilRun([all |-> got.all, cursor |-> SmilReel(s, root).now, told |-> <<>>], got.order, target, FALSE)
+  IN IF ~SmilHasBegun(s, root) THEN s ELSE SmilKept(s, root, got.order, run.all, target, run.told)
+SmilRewound(me, target) ==
+  LET spans == SelectSeq(me.spans, LAMBDA span : ~NumLess(target, span.begin))
+      last == spans[Len(spans)]
+      Until(times) == SelectSeq(times, LAMBDA time : ~NumLess(target, time))
+      turn == IF NumIsFinite(me.plan.simple) THEN MathMin2(me.turn, MathFloor(NumDiv(NumSub(target, last.begin), me.plan.simple))) ELSE PosZero
+  IN IF spans = <<>> THEN [me EXCEPT !.spans = <<>>, !.phase = "none", !.turn = PosZero, !.marks = [begin |-> <<>>, end |-> <<>>]]
+     ELSE [me EXCEPT !.spans = spans, !.phase = IF NumLess(target, last.end) THEN "active" ELSE "none", !.turn = IF NumLess(target, last.end) THEN turn ELSE PosZero, !.marks = [begin |-> Until(me.marks.begin), end |-> Until(me.marks.end)]]
+SmilSeek(s, root, target) ==
+  LET got == SmilGathered(s, root)
+      reel == SmilReel(s, root)
+      isBack == NumLess(target, reel.now)
+      start == IF isBack THEN [one \in DOMAIN got.all |-> SmilRewound(got.all[one], target)] ELSE got.all
+      run == SmilRun([all |-> start, cursor |-> IF isBack THEN PosZero ELSE reel.now, told |-> <<>>], got.order, target, TRUE)
+      Within(me) == IF me.phase = "active" THEN me.spans[Len(me.spans)].begin ELSE Absent
+      Told(one) ==
+        LET was == Within(got.all[one])
+            is == Within(run.all[one])
+            Event(type) == <<[one |-> one, type |-> type, turn |-> PosZero]>>
+        IN IF was = is THEN <<>> ELSE (IF was = Absent THEN <<>> ELSE Event("end")) \o (IF is = Absent THEN <<>> ELSE Event("begin"))
+      moved == SmilNoteReel(s, root, [zero |-> NumSub(SmilFrame(s), target), sought |-> Absent, held |-> IF reel.held = Absent THEN Absent ELSE target])
+  IN IF ~SmilHasBegun(s, root) THEN SmilNoteReel(s, root, [sought |-> target, held |-> IF reel.held = Absent THEN Absent ELSE target]) ELSE SmilKept(moved, root, got.order, run.all, target, ConcatMap(got.order, Told))
+SmilTrimmed(me, reach, now) == [me EXCEPT !.spans = LET spans == @ IN [i \in 1..Len(spans) |-> [span |-> spans[i], isKept |-> i > Len(spans) - 2 \/ ~NumLess(NumAdd(spans[i].end, reach), now)]] \o <<>>]
+SmilKept(s, root, order, all, now, told) ==
+  LET reach == WebFold(LAMBDA acc, one : WebFold(LAMBDA most, link : IF link.k = "sync" THEN MathMax2(most, link.at) ELSE most, acc, all[one].links.begin \o all[one].links.end), PosZero, order)
+      Save(t, one) ==
+        LET marked == SmilTrimmed(all[one], reach, now)
+            kept == SelectSeq(marked.spans, LAMBDA row : row.isKept)
+            state == [name \in DOMAIN marked \ {"links"} |-> IF name = "spans" THEN [i \in DOMAIN kept |-> kept[i].span] \o <<>> ELSE marked[name]]
+        IN IF WebSlotOr(t, one, "smil", Absent) = state THEN t ELSE WebRemember(t, one, [smil |-> state])
+      s1 == SmilNoteReel(WebFold(Save, s, order), root, [now |-> now])
+      Types == [begin |-> N("beginEvent"), end |-> N("endEvent"), repeat |-> N("repeatEvent")]
+      id == WebPageOfNode(s, root)
+      Send(t, event) == WebAddTimer(t, PosZero, [kind |-> "event", target |-> event.one, iface |-> "TimeEvent", type |-> Types[event.type], init |-> [view |-> WebWindowAt(t, id), detail |-> Num(event.turn)]]).s
+      sent == IF told = <<>> THEN s1 ELSE WebInPage(s1, id, LAMBDA t : [s |-> WebFold(Send, t, told)]).s
+  IN SmilPlayed(sent, FALSE)
+SmilTurn(s) ==
+  IF WebState(s).smils = <<>> THEN s ELSE WebFold(LAMBDA t, root : IF SmilNow(t, root) = SmilReel(t, root).now THEN t ELSE SmilAdvance(t, root), s, SmilRoots(s))
+SmilBegun(s, doc) ==
+  LET s1 == WebRemember(s, doc, [smilAt |-> SmilFrame(s)])
+      Begin(t, root) == LET sought == SmilReel(t, root).sought IN IF O(t, root).slots.doc # doc THEN t ELSE IF sought = Absent THEN SmilAdvance(t, root) ELSE SmilSeek(t, root, sought)
+  IN IF WebState(s).smils = <<>> THEN s1 ELSE WebFold(Begin, s1, SmilRoots(s1))
+SmilEntered(s, nodes) ==
+  LET mine == SelectSeq(nodes, LAMBDA node : SmilIs(s, node) /\ WebPageOfNode(s, node) # 0)
+      outer == SelectSeq(nodes, LAMBDA node : ShapeIsOuter(s, node) /\ (IF ShapeIsOuter(s, node) THEN SmilHasBegun(s, node) /\ SmilReel(s, node).zero = Absent ELSE FALSE))
+      Open(t, root) == LET sought == SmilReel(t, root).sought IN SmilNoteReel(t, root, [zero |-> IF sought = Absent THEN SmilFrame(t) ELSE NumSub(SmilFrame(t), sought), sought |-> Absent])
+      Enter(t, one) == IF SmilRootOf(t, one) = Null THEN t ELSE SetWebState(WebRemember(t, one, [smil |-> SmilStart(t, one)]), [smils |-> Append(WebState(t).smils, one)])
+      s1 == WebFold(Enter, WebFold(Open, s, outer), mine)
+      roots == SetToSeqFrom({SmilRootOf(s1, one) : one \in Range(mine)} \ {Null}, <<>>)
+  IN SmilPlayed(IF mine = <<>> THEN s1 ELSE WebFold(SmilAdvance, s1, roots), FALSE)
+SmilLeft(s, nodes) ==
+  LET gone == {node \in Range(nodes) : node \in Range(WebState(s).smils)} IN
+  IF gone = {} THEN SmilPlayed(s, FALSE) ELSE SmilPlayed(SetWebState(s, [smils |-> SelectSeq(WebState(s).smils, LAMBDA one : one \notin gone)]), FALSE)
+SmilChanged(s, element) ==
+  LET state == WebSlotOr(s, element, "smil", Absent)
+      s1 == WebRemember(s, element, [smil |-> [state EXCEPT !.plan = SmilPlan(s, element)]])
+  IN IF element \notin Range(WebState(s).smils) THEN SmilPlayed(s, TRUE) ELSE SmilPlayed(SmilAdvance(s1, SmilRootOf(s, element)), TRUE)
+SmilHeard(s, node, type) ==
+  LET Marks(one, side) ==
+        LET conditions == SelectSeq(O(s, one).slots.smil.plan[side], LAMBDA condition : condition.k = "event" /\ (IF condition.k = "event" THEN condition.name = type ELSE FALSE))
+            heard == SelectSeq(conditions, LAMBDA condition : node = (IF condition.id = <<>> THEN SmilTarget(s, one) ELSE WebById(s, WebRoot(s, one), condition.id)))
+        IN [i \in DOMAIN heard |-> SmilExact(NumAdd(SmilNow(s, SmilRootOf(s, one)), heard[i].at))] \o <<>>
+      Hears(one) == Marks(one, "begin") # <<>> \/ Marks(one, "end") # <<>>
+      list == SelectSeq(WebState(s).smils, Hears)
+      Mark(t, one) == LET state == O(t, one).slots.smil IN WebRemember(t, one, [smil |-> [state EXCEPT !.marks = [begin |-> state.marks.begin \o Marks(one, "begin"), end |-> state.marks.end \o Marks(one, "end")]]])
+  IN IF list = <<>> THEN s ELSE WebFold(SmilAdvance, WebFold(Mark, s, list), SetToSeqFrom({SmilRootOf(s, one) : one \in Range(list)}, <<>>))
+SmilCue(s, this, side, offset) ==
+  LET root == SmilRootOf(s, this)
+      state == O(s, this).slots.smil
+      at == SmilExact(NumAdd(SmilNow(s, root), SmilTicks(offset)))
+  IN IF this \notin Range(WebState(s).smils) THEN Ok(s, Undefined) ELSE Ok(SmilAdvance(WebRemember(s, this, [smil |-> [state EXCEPT !.marks[side] = Append(@, at)]]), root), Undefined)
+SmilAwaited(s) ==
+  LET Hears(one) == (\E i \in DOMAIN WebListeners(s, one) : WebListeners(s, one)[i].type = N("repeatEvent")) \/ \E other \in Range(WebState(s).smils) : LET plan == O(s, other).slots.smil.plan IN \E i \in DOMAIN (plan.begin \o plan.end) : (plan.begin \o plan.end)[i].k = "repeat"
+      Of(one) ==
+        LET root == SmilRootOf(s, one)
+            reel == SmilReel(s, root)
+            me == O(s, one).slots.smil
+            last == me.spans[Len(me.spans)]
+            isTurning == me.phase = "active" /\ NumIsFinite(me.plan.simple) /\ Hears(one)
+            times == IF me.phase = "waiting" THEN <<last.begin>> ELSE <<last.end>> \o (IF isTurning THEN LET next == NumAdd(last.begin, NumMul(NumAdd(me.turn, OneNum), me.plan.simple)) IN IF NumLess(next, last.end) THEN <<next>> ELSE <<>> ELSE <<>>)
+        IN IF ~SmilHasBegun(s, root) \/ me.phase = "none" \/ reel.held # Absent THEN <<>> ELSE LET ahead == SelectSeq(times, LAMBDA time : NumIsFinite(time)) IN [i \in DOMAIN ahead |-> MathMin2(NumFromInt(1000000000), MathMax2(NumAdd(SmilFrame(s), OneNum), NumAdd(ahead[i], SmilZero(s, root))))] \o <<>>
+  IN IF WebState(s).smils = <<>> THEN <<>> ELSE ConcatMap(WebState(s).smils, Of)
+SVGAnimationElement_get_targetElement(s, this) == Ok(s, SmilTarget(s, this))
+SVGAnimationElement_getStartTime(s, this, a) ==
+  LET state == WebSlotOr(s, this, "smil", Absent) IN
+  IF this \notin Range(WebState(s).smils) THEN WebThrow(s, "InvalidStateError") ELSE IF state.phase = "none" THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, SmilSeconds(state.spans[Len(state.spans)].begin))
+SVGAnimationElement_getCurrentTime(s, this, a) == LET root == SmilRootOf(s, this) IN Ok(s, IF root = Null THEN IntV(0) ELSE SmilSeconds(SmilNow(s, root)))
+SVGAnimationElement_getSimpleDuration(s, this, a) == LET simple == SmilPlan(s, this).simple IN IF NumIsFinite(simple) THEN Ok(s, SmilSeconds(simple)) ELSE WebThrow(s, "NotSupportedError")
+SVGAnimationElement_beginElement(s, this, a) == SmilCue(s, this, "begin", PosZero)
+SVGAnimationElement_beginElementAt(s, this, a) == SmilCue(s, this, "begin", a[1].value)
+SVGAnimationElement_endElement(s, this, a) == SmilCue(s, this, "end", PosZero)
+SVGAnimationElement_endElementAt(s, this, a) == SmilCue(s, this, "end", a[1].value)
+SVGSVGElement_pauseAnimations(s, this, a) == Ok(IF ~ShapeIsOuter(s, this) THEN s ELSE IF SmilReel(s, this).held # Absent THEN s ELSE SmilNoteReel(s, this, [held |-> IF SmilReel(s, this).sought = Absent THEN SmilNow(s, this) ELSE SmilReel(s, this).sought]), Undefined)
+SVGSVGElement_unpauseAnimations(s, this, a) ==
+  LET held == SmilReel(s, this).held
+      zero == IF SmilHasBegun(s, this) THEN NumSub(SmilFrame(s), held) ELSE Absent
+  IN Ok(IF ~ShapeIsOuter(s, this) \/ held = Absent THEN s ELSE SmilNoteReel(s, this, [held |-> Absent, zero |-> zero]), Undefined)
+SVGSVGElement_animationsPaused(s, this, a) == LET root == SmilRootOf(s, this) IN Ok(s, Bool(IF root = Null THEN FALSE ELSE SmilReel(s, root).held # Absent))
+SVGSVGElement_getCurrentTime(s, this, a) == SVGAnimationElement_getCurrentTime(s, this, a)
+SVGSVGElement_setCurrentTime(s, this, a) == Ok(IF ShapeIsOuter(s, this) THEN SmilSeek(s, this, MathMax2(PosZero, SmilTicks(a[1].value))) ELSE s, Undefined)
+TimeEvent_initTimeEvent(s, this, a) == Ok(IF O(s, this).slots.isDispatched THEN s ELSE WebInitEvent(s, this, a[1].value, False, False, [view |-> a[2], detail |-> a[3]]), Undefined)
+TimeEvent_get_view(s, this) == WebEventGet(s, this, "view", Null)
+TimeEvent_get_detail(s, this) == WebEventGet(s, this, "detail", IntV(0))
+SmilPlace(me, now) ==
+  LET spans == IF me.phase = "waiting" THEN SubSeq(me.spans, 1, Len(me.spans) - 1) ELSE me.spans
+      isOn == me.phase = "active"
+      last == spans[Len(spans)]
+      spent == NumSub(IF isOn THEN now ELSE last.end, last.begin)
+      isOver == ~isOn \/ ~NumLess(spent, me.plan.spread)
+      used == MathMin2(spent, me.plan.spread)
+      turns == MathFloor(NumDiv(used, me.plan.simple))
+      rest == NumRem(used, me.plan.simple)
+      isTimed == NumIsFinite(me.plan.simple)
+      isWhole == isTimed /\ isOver /\ NumIsZero(rest) /\ NumLess(PosZero, used)
+  IN IF spans = <<>> THEN Absent ELSE IF isOver /\ ~me.plan.isFrozen THEN Absent
+     ELSE [p |-> IF ~isTimed THEN PosZero ELSE IF isWhole THEN OneNum ELSE NumDiv(rest, me.plan.simple), turn |-> IF ~isTimed THEN PosZero ELSE IF isWhole THEN NumSub(turns, OneNum) ELSE turns, isTimed |-> isTimed, begin |-> last.begin]
+SmilNamed(s, one) ==
+  LET name == WebAttrOrAbsent(s, one, N("attributeName")) IN
+  IF O(s, one).slots.local = N("animateMotion") THEN SmilMotion ELSE IF name = Absent THEN <<>> ELSE LET units == WebStrip(name) IN IF units = N("xlink:href") THEN N("href") ELSE units
+SmilShared(s) ==
+  LET Share(one) ==
+        LET root == SmilRootOf(s, one)
+            place == SmilPlace(O(s, one).slots.smil, SmilReel(s, root).now)
+            target == SmilTarget(s, one)
+            name == SmilNamed(s, one)
+        IN IF ~SmilHasBegun(s, root) \/ place = Absent THEN <<>> ELSE IF target = Null \/ name = <<>> THEN <<>> ELSE <<[target |-> target, place |-> place, share |-> [one |-> one, name |-> name, p |-> place.p, turn |-> place.turn, isTimed |-> place.isTimed]]>>
+      list == ConcatMap(WebState(s).smils, Share)
+      IsBefore(a, b) == NumLess(a.place.begin, b.place.begin) \/ (a.place.begin = b.place.begin /\ LexLess(MotionTreePath(s, a.share.one), MotionTreePath(s, b.share.one)))
+      Insert(acc, row) == LET k == Cardinality({i \in DOMAIN acc : ~IsBefore(row, acc[i])}) IN SubSeq(acc, 1, k) \o <<row>> \o SubSeq(acc, k + 1, Len(acc))
+      sorted == WebFold(Insert, <<>>, list)
+      Of(target) == LET rows == SelectSeq(sorted, LAMBDA row : row.target = target) IN [i \in DOMAIN rows |-> rows[i].share] \o <<>>
+  IN [target \in {row.target : row \in Range(list)} |-> Of(target)]
+SmilIsAllowed(s, one) == \A up \in Range(LayoutUps(s, one)) : ~WebIs(s, up, "SVGElement") \/ SmilIsFit(s, up)
+SmilIsFit(s, one) ==
+  LET extensions == WebAttrOrAbsent(s, one, N("requiredExtensions"))
+      languages == WebAttrOrAbsent(s, one, N("systemLanguage"))
+      words == SvgCommaWords(languages)
+  IN extensions = Absent /\ (IF languages = Absent THEN TRUE ELSE \E i \in DOMAIN words : LET word == WebLower(words[i]) IN word = N("en") \/ FetchStarts(word, N("en-us")))
+SmilPlayed(s, isChanged) ==
+  LET was == WebState(s).smiling
+      is == IF WebState(s).smils = <<>> THEN <<>> ELSE SmilShared(s)
+      Fixed(t, element) == LET live == WebSlotOr(t, element, "live", <<>>) IN WebFold(LAMBDA acc, v : IF O(acc, v).slots.isFixed THEN SvgRefresh(acc, v) ELSE acc, t, live)
+  IN IF was = is /\ ~isChanged THEN s ELSE IF DOMAIN was \cup DOMAIN is = {} THEN s ELSE WebFold(Fixed, WebUnstyled(SetWebState(s, [smiling |-> is, former |-> <<>>])), SetToSeqFrom(DOMAIN was \cup DOMAIN is, <<>>))
+SmilSharesOf(s, element, name) == LET smiling == WebState(s).smiling IN IF element \in DOMAIN smiling THEN SelectSeq(smiling[element], LAMBDA share : share.name = name) ELSE <<>>
+SmilListed(text) ==
+  LET parts == WebSplitOn(text, 59)
+      list == [i \in DOMAIN parts |-> WebStrip(parts[i])] \o <<>>
+  IN IF list[Len(list)] = <<>> THEN SubSeq(list, 1, Len(list) - 1) ELSE list
+SmilFractions(text) ==
+  LET list == SmilListed(text)
+      Read(units) == LET numbers == SvgParseNumbers(units) IN IF numbers = Absent THEN Absent ELSE IF Len(numbers) # 1 THEN Absent ELSE IF NumLess(numbers[1], PosZero) \/ NumLess(OneNum, numbers[1]) THEN Absent ELSE StrToNum(units)
+      numbers == [i \in DOMAIN list |-> Read(list[i])] \o <<>>
+  IN IF text = Absent THEN Absent ELSE IF numbers = <<>> \/ \E i \in DOMAIN numbers : numbers[i] = Absent THEN Empty ELSE numbers
+SmilSplines(text) ==
+  LET list == SmilListed(text)
+      curves == [i \in DOMAIN list |-> SvgParseNumbers(list[i])] \o <<>>
+      IsCurve(curve) == IF curve = Absent THEN FALSE ELSE Len(curve) = 4 /\ \A k \in 1..4 : ~NumLess(curve[k], PosZero) /\ ~NumLess(OneNum, curve[k])
+  IN IF text = Absent THEN Absent ELSE IF curves = <<>> \/ \E i \in DOMAIN curves : ~IsCurve(curves[i]) THEN Empty ELSE curves
+SmilRead(s, one) ==
+  LET Text(name) == WebAttrOrAbsent(s, one, name)
+      local == O(s, one).slots.local
+      from == Text(N("from"))
+      to == Text(N("to"))
+      by == Text(N("by"))
+      values == Text(N("values"))
+      way == Text(N("calcMode"))
+      IsGiven(text) == text # Absent
+      Made(how, list) ==
+        [how |-> how, values |-> [i \in DOMAIN list |-> WebStrip(list[i])] \o <<>>, way |-> IF way \in {N("discrete"), N("linear"), N("paced"), N("spline")} THEN way ELSE IF local = N("animateMotion") THEN N("paced") ELSE N("linear"),
+         times |-> SmilFractions(Text(N("keyTimes"))), splines |-> SmilSplines(Text(N("keySplines"))), points |-> SmilFractions(Text(N("keyPoints"))),
+         isSum |-> Text(N("additive")) = N("sum"), isBuilt |-> Text(N("accumulate")) = N("sum")]
+  IN CASE local = N("set") -> Made("set", IF IsGiven(to) THEN <<to>> ELSE <<>>)
+       [] IsGiven(values) -> Made("values", SmilListed(values))
+       [] IsGiven(to) -> IF IsGiven(from) THEN Made("from-to", <<from, to>>) ELSE Made("to", <<to>>)
+       [] IsGiven(by) -> IF IsGiven(from) THEN Made("from-by", <<from, by>>) ELSE Made("by", <<by>>)
+       [] OTHER -> Made("none", <<>>)
+SmilBits(times) == LET count == NumToInt(MathMin2(times, NumFromInt(1073741823))) IN [bit \in 1..30 |-> (count \div 2^(bit - 1)) % 2 = 1]
+SmilValue(name, text) ==
+  LET angle == SvgParseAngle(text)
+      plain == SvgParseNumbers(text)
+      sizes == SvgParseMany(text, SvgAllLengths)
+      nums == CASE name \in SmilLengths -> sizes
+                [] name = N("orient") -> IF angle = Absent THEN Absent ELSE <<angle>>
+                [] name \in SmilNumbers \cup SmilWholes -> IF plain = Absent THEN Absent ELSE IF name = N("viewBox") /\ Len(plain) # 4 THEN Absent ELSE LET all == IF name \in SmilPairs /\ Len(plain) = 1 THEN plain \o plain ELSE plain IN [i \in DOMAIN all |-> [n |-> all[i], unit |-> <<>>]] \o <<>>
+                [] OTHER -> Absent
+  IN IF nums # Absent THEN [text |-> Absent, nums |-> nums] ELSE IF name \in SmilLengths \cup SmilNumbers \cup SmilWholes THEN Absent ELSE [text |-> text, nums |-> <<>>]
+SmilText(name, value) ==
+  LET Of(one) == SvgNumberText(IF name \in SmilWholes THEN MathRound(one.n) ELSE one.n) \o one.unit
+  IN IF value.text # Absent THEN value.text ELSE SvgJoin([i \in DOMAIN value.nums |-> Of(value.nums[i])] \o <<>>, <<32>>)
+SmilAxisName(name) ==
+  CASE name \in {<<120>>, N("width"), N("cx"), N("rx"), N("x1"), N("x2"), N("fx"), N("dx"), N("refX"), N("markerWidth")} -> "x"
+    [] name \in {<<121>>, N("height"), N("cy"), N("ry"), N("y1"), N("y2"), N("fy"), N("dy"), N("refY"), N("markerHeight")} -> "y" [] OTHER -> "r"
+SmilAttr(s, element, name, initial) ==
+  LET axis == SmilAxisName(name)
+      From(n, unit) == IF unit \in Range(SvgLengthUnits) THEN [n |-> SvgFromUser(s, element, axis, n, unit), unit |-> unit] ELSE [n |-> n, unit |-> <<>>]
+  IN SmilAttrIn(s, element, name, initial, LAMBDA n, unit : SvgUserUnits(s, element, axis, n, unit), From)
+SmilSeen(s, element, name) == IF element \notin DOMAIN WebState(s).smiling THEN WebAttrOrAbsent(s, element, name) ELSE LET shown == SmilAttr(s, element, name, <<48>>) IN IF shown = Absent THEN WebAttrOrAbsent(s, element, name) ELSE shown
+SmilSeenOr(s, element, name, default) == LET text == SmilSeen(s, element, name) IN IF text = Absent THEN default ELSE text
+SmilTurnValue(kind, text) ==
+  LET numbers == SvgParseNumbers(text)
+      counts == SvgFunctionCounts[SvgUnitNumber(SvgFunctionNames, kind)]
+  IN IF numbers = Absent THEN Absent ELSE IF Len(numbers) \notin counts THEN Absent ELSE [i \in 1..SmilTurnKinds[kind] |-> IF i <= Len(numbers) THEN numbers[i] ELSE IF kind = N("scale") THEN numbers[1] ELSE PosZero]
+SmilTurnOne(s, share, under) ==
+  LET given == WebAttrOrAbsent(s, share.one, N("type"))
+      kind == IF given = Absent THEN N("translate") ELSE given
+      read == SmilRead(s, share.one)
+      zero == [i \in 1..SmilTurnKinds[kind] |-> IF read.how = "to" /\ kind = N("scale") THEN OneNum ELSE PosZero]
+      Each(way, a, b) == [i \in DOMAIN a |-> TweenMix(way, a[i], b[i])]
+      Fits(a, b) == a # Absent /\ b # Absent
+      Gap(a, b) == IF kind = N("rotate") THEN NumAbs(NumSub(b[1], a[1])) ELSE MathHypot([i \in DOMAIN a |-> NumSub(b[i], a[i])])
+      value == SmilGiven([read EXCEPT !.isSum = FALSE], share, zero, LAMBDA text : SmilTurnValue(kind, text), LAMBDA a, b, q : Each(TweenBetween(q), a, b), LAMBDA a, b : Each(TweenWay(N("add")), a, b), Fits, Gap)
+      isWell == read.values # <<>> /\ \A i \in DOMAIN read.values : SmilTurnValue(kind, read.values[i]) # Absent
+      own == kind \o <<40>> \o SvgJoin([i \in DOMAIN value |-> SvgNumberText(value[i])] \o <<>>, <<32>>) \o <<41>>
+  IN IF kind \notin DOMAIN SmilTurnKinds \/ O(s, share.one).slots.local # N("animateTransform") THEN under ELSE IF ~isWell THEN under ELSE IF read.isSum \/ read.how = "by" THEN IF under \in {<<>>, N("none")} THEN own ELSE under \o <<32>> \o own ELSE own
+SmilTurnText(s, shares, own) == WebFold(LAMBDA under, share : SmilTurnOne(s, share, under), own, shares)
+SmilNamesOf(local, attribute) == LET own == SvgHintProperty(local, attribute) IN IF own = <<>> THEN {} ELSE {own} \cup Range(WebStyles[own].longhands)
+SmilNamesOn(s, target) ==
+  LET smiling == WebState(s).smiling
+      local == ShapeLocal(s, target.node)
+  IN IF smiling = <<>> \/ target.pseudo # <<>> THEN {} ELSE IF target.node \notin DOMAIN smiling THEN {} ELSE UNION {SmilNamesOf(local, share.name) : share \in Range(smiling[target.node])}
+SmilComputed(s, cx, target, name, steady, candidates) ==
+  LET local == ShapeLocal(s, target.node)
+      IsOf(share) == name \in SmilNamesOf(local, share.name)
+      shares == IF target.pseudo # <<>> \/ target.node \notin DOMAIN WebState(s).smiling THEN <<>> ELSE SelectSeq(WebState(s).smiling[target.node], IsOf)
+      isFirm == IF candidates = <<>> THEN FALSE ELSE Head(candidates).key[1] >= 4
+      Of(text) == TweenOf(s, cx, target, name, Absent, CssValued(s, cx, target, name, [name |-> name, value |-> text, base |-> Absent]))
+      Read(share, text) ==
+        LET found == SelectSeq(IF WebLower(text) \in WebStyleWide THEN <<[name |-> name, value |-> WebLower(text)]>> ELSE SvgHintValue(SvgHintProperty(local, share.name), text), LAMBDA one : one.name = name)
+        IN IF found = <<>> THEN Absent ELSE Of(found[Len(found)].value)
+      Fits(a, b) == IF a = Absent \/ b = Absent \/ name \in {N("visibility"), N("display"), N("content-visibility"), N("overlay")} THEN FALSE ELSE TweenMerged(name, Absent, TweenBetween(TweenHalf), a.parts, b.parts) # Absent
+      Reach(parts) == ConcatMap(parts, LAMBDA part : IF part.t = "number" THEN <<part.n>> ELSE IF part.t = "color" THEN [i \in 1..3 |-> IF part.color.c[i] = Absent THEN PosZero ELSE part.color.c[i]] ELSE <<>>)
+      Gap(a, b) == LET one == Reach(a.parts) two == Reach(b.parts) IN IF Len(one) # Len(two) THEN OneNum ELSE MathHypot([i \in DOMAIN one |-> NumSub(two[i], one[i])] \o <<>>)
+      \* Nothing can be added to an empty path.
+      IsVain(read) == name = <<100>> /\ (read.isSum \/ read.how \in {"from-by", "by"}) /\ (IF read.values = <<>> THEN TRUE ELSE read.values[Len(read.values)] = <<>>)
+      Step(under, share) ==
+        IF O(s, share.one).slots.local = N("animateTransform") \/ IsVain(SmilRead(s, share.one)) THEN under
+        ELSE SmilGiven(SmilRead(s, share.one), share, under, LAMBDA text : Read(share, text), LAMBDA a, b, q : TweenGo(name, Absent, TweenBetween(q), a, b), LAMBDA a, b : TweenGo(name, Absent, TweenWay(N("add")), a, b), Fits, Gap)
+      Turn(under, share) ==
+        LET own == SmilTurnOne(s, share, <<>>)
+            read == SmilRead(s, share.one)
+            css == IF own = <<>> THEN Absent ELSE SvgHintTransform(own)
+        IN IF css = Absent THEN under ELSE CssValued(s, cx, target, name, [name |-> name, value |-> IF (read.isSum \/ read.how = "by") /\ under # N("none") THEN under \o <<32>> \o css ELSE css, base |-> Absent])
+  IN IF shares = <<>> \/ isFirm THEN steady ELSE IF name = N("transform") THEN WebFold(Turn, steady, shares) ELSE TweenShown(s, cx, target, name, Absent, WebFold(Step, Of(steady), shares))
+SmilMoved(g, node, view) ==
+  LET shares == SmilSharesOf(g.s, node, SmilMotion)
+      Step(under, share) == LET own == SmilMotionOf(g, node, view, share) IN IF own = Absent THEN under ELSE IF own.isSum /\ under # Absent THEN MatrixTimes(under, own.m) ELSE own.m
+  IN IF shares = <<>> THEN Absent ELSE WebFold(Step, Absent, shares)
+SmilMotionOf(g, node, view, share) ==
+  LET one == share.one
+      read == SmilRead(g.s, one)
+      kids == SelectSeq(WebChildren(g.s, one), LAMBDA kid : SvgIs(g.s, kid, {N("mpath")}))
+      shape == IF kids = <<>> THEN Null ELSE LET href == OuterText(g.s, kids[1]) IN IF href = Absent THEN Null ELSE ShapeReferent(g.s, kids[1], href)
+      data == WebAttrOrAbsent(g.s, one, N("path"))
+      Point(text) == LET list == SvgParseMany(text, SvgAllLengths) IN IF list = Absent THEN Absent ELSE IF Len(list) # 2 THEN Absent ELSE <<ShapeMeasured(g, node, list[1].n, list[1].unit, view[1]), ShapeMeasured(g, node, list[2].n, list[2].unit, view[2])>>
+      given == [i \in DOMAIN read.values |-> Point(read.values[i])] \o <<>>
+      isWell == given # <<>> /\ \A i \in DOMAIN given : given[i] # Absent
+      points == CASE read.how = "from-by" -> <<given[1], PathAdd(given[1], given[2])>> [] read.how \in {"by", "to"} -> <<PathOrigin, given[1]>> [] OTHER -> given
+      drawn == [i \in DOMAIN points |-> [kind |-> IF i = 1 THEN "move" ELSE "line", from |-> IF i = 1 THEN PathOrigin ELSE points[i - 1], points |-> <<points[i]>>]] \o <<>>
+      pieces == IF kids # <<>> THEN IF shape = Null THEN <<>> ELSE IF ShapeLocal(g.s, shape) \in ShapeGeometry THEN ShapePieces(g, shape, view) ELSE <<>> ELSE IF data # Absent THEN PathPieces(PathParse(data)) ELSE IF isWell THEN drawn ELSE <<>>
+      lengths == [i \in DOMAIN pieces |-> IF pieces[i].kind = "move" THEN PosZero ELSE PathPieceLength(pieces[i])] \o <<>>
+      whole == WebFold(NumAdd, PosZero, lengths)
+      \* The points that key times go with are the ends of the segments, without the moves after the first.
+      stops == SelectSeq([i \in DOMAIN pieces |-> i] \o <<>>, LAMBDA i : i = 1 \/ pieces[i].kind # "move")
+      Until(i) == WebFold(NumAdd, PosZero, SubSeq(lengths, 1, i))
+      keyed == read.points # Absent
+      at == IF read.points = Empty THEN Absent ELSE SmilAt(read, share, IF keyed THEN Len(read.points) ELSE Len(stops), IF keyed /\ read.way = N("paced") THEN N("linear") ELSE read.way, LAMBDA i : NumSub(Until(stops[i + 1]), Until(stops[i])))
+      Far(i) == IF keyed THEN NumMul(read.points[i], whole) ELSE Until(stops[i])
+      isMatched == IF ~keyed THEN TRUE ELSE IF read.points = Empty THEN FALSE ELSE read.times \notin {Absent, Empty} /\ (IF read.times \in {Absent, Empty} THEN FALSE ELSE Len(read.times) = Len(read.points))
+      distance == IF NumIsZero(at.q) THEN Far(at.i) ELSE TweenMix(TweenBetween(at.q), Far(at.i), Far(at.i + 1))
+      piece == IF ~keyed /\ NumIsZero(at.q) THEN stops[at.i] ELSE 0
+      ends == pieces[Len(pieces)].points
+      found == SmilPlaceOn(pieces, lengths, distance, piece)
+      last == ends[Len(ends)]
+      isBuilt == read.isBuilt /\ NumLess(PosZero, share.turn) /\ read.how # "to"
+      place == IF isBuilt THEN PathAdd(found.point, PathTimes(last, share.turn)) ELSE found.point
+      turn == WebAttrOrAbsent(g.s, one, N("rotate"))
+      angle == IF turn = Absent THEN Absent ELSE SvgParseNumbers(turn)
+      heading == NumDiv(NumMul(MathAtan2(found.way[2], found.way[1]), NumFromInt(180)), FdlibmPi)
+      degrees == CASE turn = N("auto") -> heading [] turn = N("auto-reverse") -> NumAdd(heading, NumFromInt(180)) [] angle = Absent -> PosZero [] OTHER -> IF Len(angle) = 1 THEN angle[1] ELSE PosZero
+      move == MatrixMove(place[1], place[2], PosZero)
+  IN IF pieces = <<>> \/ ~isMatched THEN Absent ELSE IF at = Absent THEN Absent ELSE [m |-> IF NumIsZero(degrees) THEN move ELSE MatrixTimes(move, MatrixTurn(degrees)), isSum |-> read.isSum \/ (kids = <<>> /\ data = Absent /\ read.how = "by")]
+SmilPlaceOn(pieces, lengths, distance, piece) ==
+  LET drawn == {i \in DOMAIN pieces : NumLess(PosZero, lengths[i])}
+      Before(i) == WebFold(NumAdd, PosZero, SubSeq(lengths, 1, i - 1))
+      reached == {i \in drawn : ~NumLess(distance, Before(i))}
+      i == IF reached = {} THEN CHOOSE i \in drawn : \A j \in drawn : i <= j ELSE CHOOSE i \in reached : \A j \in reached : j <= i
+      found == RouteAlong(pieces, i, i, MathMin2(lengths[i], MathMax2(PosZero, NumSub(distance, Before(i)))))
+      end == LET points == pieces[piece].points IN points[Len(points)]
+  IN IF drawn = {} THEN [point |-> LET points == pieces[Len(pieces)].points IN points[Len(points)], way |-> <<OneNum, PosZero>>] ELSE IF piece = 0 THEN found ELSE [found EXCEPT !.point = end]
 DrawnIsInText(units) == \E part \in {N("url("), N("src("), N("image-set(")} : FetchFind(units, part, 1) # 0
 DrawnIsGiven(one) == one.name \in DrawnNames /\ \E i \in DOMAIN one.value : one.value[i] = 40
 DrawnIsNamed(block) == \E i \in DOMAIN block : DrawnIsGiven(block[i])
@@ -97478,6 +98154,123 @@ JpegTurn(bytes, at) ==
   LET marker == bytes[at + 1]
       isExif == marker = 225 /\ (IF at + 9 <= Len(bytes) THEN SubSeq(bytes, at + 4, at + 9) = <<69, 120, 105, 102, 0, 0>> ELSE FALSE)
   IN IF at + 9 > Len(bytes) THEN 1 ELSE IF marker \in 192..195 \cup {218} THEN 1 ELSE IF isExif THEN ImageTags(bytes, at + 10, ImageNoTags).turn ELSE JpegTurn(bytes, at + 2 + ImageBig(bytes, at + 2, 2))
+MarkersOf(g, node) ==
+  LET Of(name) ==
+        LET text == ShapeValue(g, node, name)
+            one == IF text = N("none") THEN Null ELSE IF ShapeUrl(text) = <<>> THEN Null ELSE ShapeReferent(g.s, node, ShapeUrl(text))
+        IN IF ShapeLocal(g.s, one) = N("marker") THEN one ELSE Null
+  IN IF ShapeLocal(g.s, node) \in MarkerShapes THEN <<Of(MarkerNames[1]), Of(MarkerNames[2]), Of(MarkerNames[3])>> ELSE <<Null, Null, Null>>
+MarkerSegments(pieces) ==
+  LET Way(from, points) == LET far == SelectSeq(points, LAMBDA p : p # from) IN IF far = <<>> THEN Absent ELSE PathMinus(far[1], from)
+      Back(piece) ==
+        LET all == PathCurve(piece)
+            size == Len(all)
+            way == Way(all[size], [i \in 1..(size - 1) |-> all[size - i]] \o <<>>)
+        IN IF way = Absent THEN Absent ELSE PathMinus(PathOrigin, way)
+      Step(list, piece) ==
+        LET size == Len(list)
+            last == list[size]
+            isMove == piece.kind = "move"
+            isSame == IF size = 0 THEN FALSE ELSE last.i = piece.i
+            sub == IF size = 0 THEN 1 ELSE IF isMove \/ last.isClose THEN last.sub + 1 ELSE last.sub
+            leave == IF isMove THEN Absent ELSE Way(piece.from, piece.points)
+            enter == IF isMove THEN Absent ELSE Back(piece)
+        IN IF isSame THEN [list EXCEPT ![size] = [@ EXCEPT !.to = piece.points[Len(piece.points)], !.leave = IF @ = Absent THEN leave ELSE @, !.enter = IF enter = Absent THEN @ ELSE enter]]
+           ELSE Append(list, [i |-> piece.i, isMove |-> isMove, isClose |-> piece.kind = "close", from |-> piece.from, to |-> piece.points[Len(piece.points)], leave |-> leave, enter |-> enter, sub |-> sub])
+  IN WebFold(Step, <<>>, pieces)
+MarkerVertices(pieces) ==
+  LET segments == MarkerSegments(pieces)
+      east == <<OneNum, PosZero>>
+      Drawn(sub) == SelectSeq(segments, LAMBDA one : one.sub = sub /\ ~one.isMove)
+      Far(sub) == SelectSeq(Drawn(sub), LAMBDA one : one.leave # Absent)
+      Before(one) == LET list == SelectSeq(Far(one.sub), LAMBDA other : other.i < one.i) IN IF list = <<>> THEN Absent ELSE list[Len(list)].enter
+      After(one) == LET list == SelectSeq(Far(one.sub), LAMBDA other : other.i > one.i) IN IF list = <<>> THEN Absent ELSE list[1].leave
+      First(a, b, c) == IF a # Absent THEN a ELSE IF b # Absent THEN b ELSE IF c # Absent THEN c ELSE east
+      Leave(one) == First(one.leave, Before(one), After(one))
+      Enter(one) == First(one.enter, After(one), Before(one))
+      Degrees(way) == NumDiv(NumMul(MathAtan2(way[2], way[1]), NumFromInt(180)), MatrixPi)
+      Middle(a, b) ==
+        LET into == Degrees(a)
+            out == Degrees(b)
+            gap == NumAbs(NumSub(into, out))
+            isFar == NumLess(NumFromInt(180), gap)
+        \* Half way of a turn back is on its left, where Chromium and Firefox have it.
+        IN IF gap = NumFromInt(180) THEN NumSub(into, NumFromInt(90)) ELSE NumDiv(NumAdd(IF isFar THEN NumAdd(into, NumFromInt(IF NumLess(into, out) THEN 360 ELSE 0 - 360)) ELSE into, out), NumFromInt(2))
+      Angle(k) ==
+        LET one == segments[k]
+            next == IF k < Len(segments) THEN segments[k + 1] ELSE one
+            drawn == Drawn(one.sub)
+            isLast == next.sub # one.sub \/ k = Len(segments)
+            isClosed == IF drawn = <<>> THEN FALSE ELSE drawn[Len(drawn)].isClose
+        IN CASE drawn = <<>> -> PosZero
+             [] one.isMove -> IF isClosed THEN Middle(Enter(drawn[Len(drawn)]), Leave(drawn[1])) ELSE Degrees(Leave(drawn[1]))
+             [] one.isClose -> Middle(Enter(one), Leave(drawn[1]))
+             [] isLast -> Degrees(Enter(one))
+             [] OTHER -> Middle(Enter(one), Leave(next))
+  IN [k \in DOMAIN segments |-> [at |-> segments[k].to, angle |-> Angle(k)]] \o <<>>
+MarkersPlaced(g, node, view, scale) ==
+  LET markers == MarkersOf(g, node)
+      vertices == IF \A i \in 1..3 : markers[i] = Null THEN <<>> ELSE MarkerVertices(ShapePieces(g, node, view))
+      stroke == ShapeSide(g, node, N("stroke-width"), view)
+      width == IF ShapeIsFixed(g, node) THEN NumDiv(stroke, scale) ELSE stroke
+      Of(k) == markers[IF k = 1 THEN 1 ELSE IF k = Len(vertices) THEN 3 ELSE 2]
+      Placed(k, i) ==
+        LET of == markers[i]
+            Told(name, default) == LET length == SvgParseLength(SmilSeenOr(g.s, of, name, default)) IN IF length = Absent THEN SvgParseLength(default) ELSE length
+            Measured(length, base) == ShapeMeasured(g, of, length.n, length.unit, base)
+            Side(name, base) == LET own == Told(name, <<51>>) IN Measured(IF NumLess(own.n, PosZero) THEN SvgParseLength(<<51>>) ELSE own, base)
+            size == <<Side(N("markerWidth"), view[1]), Side(N("markerHeight"), view[2])>>
+            port == ShapeViewport(g.s, of, size)
+            Spot(name, base) == LET text == WebLower(WebStripSpaces(SmilSeenOr(g.s, of, name, <<48>>))) IN Measured(IF text \in DOMAIN MarkerSpots THEN SvgParseLength(MarkerSpots[text]) ELSE Told(name, <<48>>), base)
+            way == WebStripSpaces(SmilSeenOr(g.s, of, N("orient"), <<48>>))
+            fixed == SvgParseAngle(way)
+            angle == CASE way = N("auto") -> vertices[k].angle
+                       [] way = N("auto-start-reverse") -> IF i = 1 THEN NumAdd(vertices[k].angle, NumFromInt(180)) ELSE vertices[k].angle
+                       [] OTHER -> IF fixed = Absent THEN PosZero ELSE SvgDegrees(fixed.n, fixed.unit)
+            grown == IF SmilSeen(g.s, of, N("markerUnits")) = N("userSpaceOnUse") THEN OneNum ELSE width
+            spot == PathMapped(port.m, <<Spot(N("refX"), port.view[1]), Spot(N("refY"), port.view[2])>>)
+            turned == MatrixTimes(MatrixTimes(MatrixMove(vertices[k].at[1], vertices[k].at[2], PosZero), MatrixTurn(angle)), MatrixScale(grown, grown, OneNum))
+            whole == MatrixTimes(turned, MatrixMove(NumNeg(spot[1]), NumNeg(spot[2]), PosZero))
+        IN IF of = Null THEN <<>> ELSE IF port.m = Absent \/ ~NumLess(PosZero, size[1]) \/ ~NumLess(PosZero, size[2]) \/ ~NumLess(PosZero, grown) THEN <<>>
+           ELSE <<[of |-> of, m |-> MatrixTimes(whole, port.m), view |-> port.view, port |-> whole, size |-> size]>>
+      middle == [k \in 1..(Len(vertices) - 2) |-> k + 1] \o <<>>
+  IN IF vertices = <<>> THEN <<>> ELSE Placed(1, 1) \o ConcatMap(middle, LAMBDA k : Placed(k, 2)) \o Placed(Len(vertices), 3)
+MarkerScale(m) == MathHypot(<<NumDiv(m.m[1], MathSqrt(NumFromInt(2))), NumDiv(m.m[2], MathSqrt(NumFromInt(2))), NumDiv(m.m[5], MathSqrt(NumFromInt(2))), NumDiv(m.m[6], MathSqrt(NumFromInt(2)))>>)
+MarkersBox(g, node, view, m, how) ==
+  LET Box(one) ==
+        LET whole == MatrixTimes(m, one.m)
+            Kid(kid) == LET own == ShapeOwn(g, kid, one.view) IN IF own.m = Absent THEN Absent ELSE ShapeBoxIn(g, kid, own.view, MatrixTimes(whole, own.m), [how EXCEPT !.users = @ \cup {one.of}, !.host = MatrixTimes(MatrixTimes(@, one.m), own.m)])
+            union == WebFold(LAMBDA acc, kid : PathUnion(acc, Kid(kid)), Absent, ShapeKids(g, one.of))
+        IN IF one.of \in how.users \/ union = Absent THEN Absent
+           ELSE IF ShapeValue(g, one.of, N("overflow-x")) = N("visible") THEN union ELSE ShapeCross(union, ShapeMapped(MatrixTimes(m, one.port), <<PosZero, PosZero, one.size[1], one.size[2]>>))
+  IN WebFold(LAMBDA acc, one : PathUnion(acc, Box(one)), Absent, MarkersPlaced(g, node, view, MarkerScale(how.host)))
+VectorMarkers(g, node, view, m, users, image) ==
+  LET inside == [context |-> [g |-> g, node |-> node, view |-> view, m |-> m]] @@ g
+      Drawn(one) ==
+        LET kids == VectorKids(inside, one.of, one.view, MatrixTimes(m, one.m), users \cup {one.of}, image)
+        IN IF one.of \in users THEN <<>> ELSE IF ShapeValue(g, one.of, N("overflow-x")) = N("visible") THEN kids ELSE VectorCut(kids, MatrixTimes(m, one.port), one.size)
+  IN ConcatMap(MarkersPlaced(g, node, view, MarkerScale(m)), Drawn)
+VectorCut(ops, m, size) ==
+  LET port == CanvasBoxShape(m, PosZero, PosZero, size[1], size[2]) IN [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = Append(@, port)]] \o <<>>
+VectorOrder(g, node) ==
+  LET normal == <<N("fill"), N("stroke"), N("markers")>>
+      told == SelectSeq(WebSplit(ShapeValue(g, node, N("paint-order")), 1, 1, <<>>), LAMBDA word : word \in Range(normal))
+  IN told \o SelectSeq(normal, LAMBDA word : word \notin Range(told))
+VectorLinks(g, node) ==
+  LET Paint(name) ==
+        LET url == ShapeUrl(ShapeValue(g, node, name))
+            server == IF url = <<>> THEN Null ELSE ShapeReferent(g.s, node, url)
+        IN IF ShapeLocal(g.s, server) = N("pattern") THEN Range(VectorServers(g, server, {N("pattern")}, <<>>)) ELSE {}
+      local == ShapeLocal(g.s, node)
+  IN (IF local = N("use") THEN {OuterReferent(g.s, node)} ELSE IF local \in ShapeGeometry THEN Paint(N("fill")) \cup Paint(N("stroke")) \cup Range(MarkersOf(g, node)) ELSE {}) \ {Null}
+VectorIsKnown(g, node) == VectorIsKnownIn(g, node, {})
+VectorIsKnownIn(g, node, seen) ==
+  LET parts == WebInclusiveDescendants(g.s, node)
+      IsKnown(one) ==
+        LET local == ShapeLocal(g.s, one) IN
+        IF local \in {N("text"), N("image"), N("foreignObject")} THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
+        ELSE ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none") /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
+  IN node \in seen \/ \A i \in DOMAIN parts : IsKnown(parts[i])
 CanvasWhole(n) ==
   LET most == NumFromInt(100000000) IN
   IF NumIsNaN(n) THEN 0 ELSE IF NumLess(most, n) THEN 100000000 ELSE IF NumLess(n, NumNeg(most)) THEN CanvasLeast ELSE NumToInt(n)
@@ -98462,16 +99255,12 @@ VectorOps(g, node, view, m, users, image) ==
       isFixed == ShapeIsFixed(g, node)
       stroke == CanvasStrokeShape(PathMappedAll(m, pieces), ShapeStroke(g, node, view), IF isFixed THEN MatrixIdentity ELSE m)
       stroked == IF ~ShapeIsStroked(g, node) THEN <<>> ELSE VectorDraw(stroke, VectorPaint(g, node, view, m, N("stroke"), image), VectorNumber(g, node, N("stroke-opacity")))
-      isBehind == LET order == WebSplit(ShapeValue(g, node, N("paint-order")), 1, 1, <<>>) IN order[1] = N("stroke")
       isHidden == ShapeValue(g, node, N("visibility")) # N("visible")
-      use == ShapeUse(g, node, view, users)
-      within == users \cup {node}
       box == CanvasBoxShape(MatrixIdentity, PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height))
       frame == CanvasBoxShape(m, view[1], view[2], PosZero, PosZero)
-      ops == CASE local \in ShapeGeometry -> IF isHidden THEN <<>> ELSE IF isBehind THEN stroked \o filled ELSE filled \o stroked
+      ops == CASE local \in ShapeGeometry -> IF isHidden THEN <<>> ELSE ConcatMap(VectorOrder(g, node), LAMBDA part : IF part = N("fill") THEN filled ELSE IF part = N("stroke") THEN stroked ELSE VectorMarkers(g, node, view, m, users, image))
                [] local \in ShapeGroups -> VectorKids(g, node, view, m, users, image)
-               [] local = N("use") -> IF use = Absent THEN <<>> ELSE IF ShapeLocal(g.s, use.of) \in {N("svg"), N("symbol")} THEN VectorKids(g, use.of, use.view, MatrixTimes(m, use.m), within, image)
-                                      ELSE VectorOps(g, use.of, use.view, MatrixTimes(m, use.m), within, image)
+               [] local = N("use") -> VectorUse(g, node, view, m, users, image)
                [] local = N("text") /\ WebStripSpaces(Val(Node_get_textContent(g.s, node)).value) = <<>> -> <<>>
                [] local = N("foreignObject") /\ LayoutKids(g.s, node) = <<>> -> <<>>
                [] OTHER -> WebStopWhere("a canvas with an SVG image of text or other images")
@@ -98481,11 +99270,24 @@ VectorOps(g, node, view, m, users, image) ==
       layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
       isPlain == \A name \in {N("filter"), N("mask-image")} : ShapeValue(g, node, name) = N("none")
   IN IF ops = <<>> THEN <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+VectorInstance(g, node, of) ==
+  LET inner == Range(WebInclusiveDescendants(g.s, of))
+      heirs == LayoutTarget(of) :> [name \in VectorHeirs |-> ShapeValue(g, node, name)]
+  IN [g EXCEPT !.cx.known = [target \in {one \in DOMAIN g.cx.known : one.node \notin inner} |-> g.cx.known[target]] @@ <<>>, !.cx.heirs = heirs @@ @]
+VectorUse(g, node, view, m, users, image) ==
+  LET use == ShapeUse(g, node, view, users)
+      inside == [context |-> [g |-> g, node |-> node, view |-> view, m |-> m]] @@ VectorInstance(g, node, use.of)
+      within == users \cup {node}
+      whole == MatrixTimes(m, use.m)
+      kids == VectorKids(inside, use.of, use.view, whole, within, image)
+      isOpen == ShapeValue(inside, use.of, N("overflow-x")) = N("visible")
+  IN IF use = Absent THEN <<>> ELSE IF use.port = Absent THEN VectorOps(inside, use.of, use.view, whole, within, image)
+     ELSE IF isOpen THEN kids ELSE VectorCut(kids, MatrixTimes(m, use.port.m), use.port.size)
 VectorClip(g, node, view, m) ==
   LET text == ShapeValue(g, node, N("clip-path"))
       clip == IF text = N("none") THEN Null ELSE ShapeReferent(g.s, node, ShapeUrl(text))
       own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
-      isBoxed == WebAttrOf(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
+      isBoxed == SmilSeen(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
       inner == IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m
       kids == ShapeKids(g, clip)
       pieces == ConcatMap(kids, LAMBDA kid : PathMappedAll(MatrixTimes(inner, ShapeTurn(g, kid, view)), ShapePieces(g, kid, view)))
@@ -98502,13 +99304,16 @@ VectorPaint(g, node, view, m, name, image) ==
       kind == ShapeLocal(g.s, server)
       \* A reference to nothing that paints leaves the color after it, or none (SVG 2 §13.2).
       rest == CssTrim(Tail(CssTokensOf(text)))
+      context == g.context
   IN CASE text = N("none") -> Absent
+       \* The paints of the element that refers to this one (§13.2).
+       [] text \in {N("context-fill"), N("context-stroke")} -> IF "context" \notin DOMAIN g THEN Absent ELSE VectorPaint(context.g, context.node, context.view, context.m, IF text = N("context-fill") THEN N("fill") ELSE N("stroke"), image)
        [] url = <<>> -> [k |-> "color", c |-> Colored(text)]
        [] kind \in VectorGradients -> VectorGradient(g, node, server, view, m, image)
        [] kind = N("pattern") -> VectorPattern(g, node, server, view, m, image)
        [] rest = <<>> \/ CssRawText(rest) = N("none") -> Absent
        [] OTHER -> [k |-> "color", c |-> Colored(CssRawText(rest))]
-VectorAsked(g, chain, name, default) == LET found == SelectSeq(chain, LAMBDA one : WebHasAttr(g.s, one, name)) IN IF found = <<>> THEN default ELSE WebAttrOf(g.s, found[1], name)
+VectorAsked(g, chain, name, default) == LET found == SelectSeq(chain, LAMBDA one : SmilSeen(g.s, one, name) # Absent) IN IF found = <<>> THEN default ELSE SmilSeen(g.s, found[1], name)
 VectorTurn(g, chain, view) == LET found == SelectSeq(chain, LAMBDA one : ShapeValue(g, one, N("transform")) # N("none")) IN IF found = <<>> THEN MatrixIdentity ELSE ShapeTurn(g, found[1], view)
 VectorPattern(g, node, server, view, m, image) ==
   LET chain == VectorServers(g, server, {N("pattern")}, <<>>)
@@ -98531,11 +99336,6 @@ VectorPattern(g, node, server, view, m, image) ==
   IN IF isNone THEN Absent ELSE IF port.m = Absent \/ CanvasIsFlat(whole) THEN Absent
      ELSE [k |-> "image", image |-> [tile EXCEPT !.ops = VectorKids(g, holders[1], port.view, MatrixTimes(scale, port.m), {}, tile)], inverse |-> MatrixTimes(scale, MatrixInverse(whole)),
            repeats |-> <<TRUE, TRUE>>, isCut |-> TRUE, frame |-> <<PosZero, PosZero, NumFromInt(Pixels(1)), NumFromInt(Pixels(2))>>]
-VectorIsKnown(g, node) ==
-  \A one \in Range(WebDescendants(g.s, node)) :
-    \/ ShapeLocal(g.s, one) = <<>>
-    \/ /\ ShapeLocal(g.s, one) \notin {N("text"), N("image"), N("foreignObject")}
-       /\ ShapeLocal(g.s, one) \in ShapeDrawn => (ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none"))
 VectorGradient(g, node, server, view, m, image) ==
   LET chain == VectorServers(g, server, VectorGradients, <<>>)
       Asked(name, default) == VectorAsked(g, chain, name, default)
@@ -98546,7 +99346,7 @@ VectorGradient(g, node, server, view, m, image) ==
       whole == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, VectorTurn(g, chain, view))
       holders == SelectSeq(chain, LAMBDA one : VectorStops(g, one) # <<>>)
       Stop(acc, one) ==
-        LET words == WebStrip(WebAttrOr(g.s, one, N("offset"), N("0")))
+        LET words == WebStrip(SmilSeenOr(g.s, one, N("offset"), N("0")))
             isShare == IF words = <<>> THEN FALSE ELSE words[Len(words)] = 37
             n == WebParseFloat(words)
             at == MathMin2(OneNum, MathMax2(IF acc = <<>> THEN PosZero ELSE acc[Len(acc)].at, IF n = Absent THEN PosZero ELSE IF isShare THEN NumDiv(n, NumFromInt(100)) ELSE n))
@@ -100857,7 +101657,7 @@ OuterReferent(s, element) ==
       outer == OuterOf(s, element).document
       root == WebDocumentElement(s, outer)
       found == SelectSeq(WebDescendants(s, outer), LAMBDA one : WebIs(s, one, "SVGElement") /\ WebAttrOf(s, one, N("id")) = WebPercentDecode(fragment))
-  IN IF url = Absent THEN Null ELSE IF OuterIsHere(s, element, url) THEN ShapeReferent(s, element, <<35>> \o fragment)
+  IN IF url = Absent THEN Null ELSE IF OuterIsHere(s, element, url) THEN (LET own == ShapeReferent(s, element, <<35>> \o fragment) IN IF own = Null THEN ShapeReferent(s, element, <<35>> \o WebPercentDecode(fragment)) ELSE own)
      ELSE IF outer = Null THEN Null ELSE IF fragment = <<>> THEN (IF root = Null THEN Null ELSE IF WebIs(s, root, "SVGElement") THEN root ELSE Null)
      ELSE IF found = <<>> THEN Null ELSE found[1]
 OuterChanged(s, element) ==

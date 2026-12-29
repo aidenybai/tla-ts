@@ -18,7 +18,7 @@ OuterReferent(s, element) ==
       outer == OuterOf(s, element).document
       root == WebDocumentElement(s, outer)
       found == SelectSeq(WebDescendants(s, outer), LAMBDA one : WebIs(s, one, "SVGElement") /\ WebAttrOf(s, one, N("id")) = WebPercentDecode(fragment))
-  IN IF url = Absent THEN Null ELSE IF OuterIsHere(s, element, url) THEN ShapeReferent(s, element, <<35>> \o fragment)
+  IN IF url = Absent THEN Null ELSE IF OuterIsHere(s, element, url) THEN (LET own == ShapeReferent(s, element, <<35>> \o fragment) IN IF own = Null THEN ShapeReferent(s, element, <<35>> \o WebPercentDecode(fragment)) ELSE own)
      ELSE IF outer = Null THEN Null ELSE IF fragment = <<>> THEN (IF root = Null THEN Null ELSE IF WebIs(s, root, "SVGElement") THEN root ELSE Null)
      ELSE IF found = <<>> THEN Null ELSE found[1]
 OuterChanged(s, element) ==

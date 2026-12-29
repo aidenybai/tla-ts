@@ -112,13 +112,13 @@ CssSvgPresentation ==
    N("stroke-dasharray"), N("stroke-dashoffset"), N("stroke-linecap"), N("stroke-linejoin"), N("stroke-miterlimit"), N("stroke-opacity"), N("stroke-width"), N("text-anchor"),
    N("text-decoration"), N("text-overflow"), N("text-rendering"), N("transform-origin"), N("unicode-bidi"), N("vector-effect"), N("visibility"), N("white-space"), N("word-spacing"),
    N("writing-mode"), N("transform")}
-CssSvgSized == {N("svg"), N("rect"), N("image"), N("foreignObject"), N("symbol"), N("use")}
-CssSvgHints(s, node) ==
-  LET slots == O(s, node).slots
-      local == slots.local
-      Property(name) ==
+CssSvgPlaced == {N("svg"), N("rect"), N("image"), N("foreignObject"), N("symbol"), N("use")}
+\* The property that an attribute of an SVG element sets, or nothing, and the declarations that its text makes.
+SvgHintProperty(local, attribute) ==
+  LET Of(name) ==
         CASE name \in {N("cx"), N("cy")} -> IF local \in {N("circle"), N("ellipse")} THEN name ELSE <<>>
-          [] name \in {N("x"), N("y"), N("width"), N("height")} -> IF local \in CssSvgSized THEN name ELSE <<>>
+          [] name \in {N("x"), N("y")} -> IF local \in CssSvgPlaced THEN name ELSE <<>>
+          [] name \in {N("width"), N("height")} -> IF local \in CssSvgPlaced \ {N("symbol"), N("use")} THEN name ELSE <<>>
           [] name = <<114>> -> IF local = N("circle") THEN name ELSE <<>>
           [] name \in {N("rx"), N("ry")} -> IF local \in {N("ellipse"), N("rect")} THEN name ELSE <<>>
           [] name = <<100>> -> IF local = N("path") THEN name ELSE <<>>
@@ -127,14 +127,19 @@ CssSvgHints(s, node) ==
           [] name = N("gradientTransform") -> IF local \in {N("linearGradient"), N("radialGradient")} THEN N("transform") ELSE <<>>
           [] name = N("patternTransform") -> IF local = N("pattern") THEN N("transform") ELSE <<>>
           [] OTHER -> IF name \in CssSvgPresentation THEN name ELSE <<>>
-      Value(name, text) ==
-        LET ts == CssTokensOf(text)
-            direct == WebStyleValue(name, ts)
-            scaled == WebStyleValue(name, [i \in DOMAIN ts |-> IF ts[i].t = "number" THEN [t |-> "dimension", raw |-> ts[i].raw, v |-> N("px"), value |-> ts[i].value, isSigned |-> ts[i].isSigned] ELSE ts[i]])
-        IN IF name = <<100>> THEN <<[name |-> name, value |-> N("path(") \o CssStringText(text) \o <<41>>]>>
-           ELSE IF name = N("transform") THEN LET matrix == SvgHintTransform(text) IN IF matrix = Absent THEN <<>> ELSE <<[name |-> name, value |-> matrix]>>
-           ELSE IF direct # Absent THEN direct ELSE IF scaled # Absent THEN scaled ELSE <<>>
-      Hint(attr) == IF attr.ns # Null THEN <<>> ELSE LET name == WebStyleName(Property(attr.local)) IN IF name = <<>> \/ name \notin DOMAIN WebStyles THEN <<>> ELSE Value(name, attr.value)
+  IN LET name == WebStyleName(Of(attribute)) IN IF name \in DOMAIN WebStyles THEN name ELSE <<>>
+SvgHintValue(name, text) ==
+  LET ts == CssTokensOf(text)
+      direct == WebStyleValue(name, ts)
+      scaled == WebStyleValue(name, [i \in DOMAIN ts |-> IF ts[i].t = "number" THEN [t |-> "dimension", raw |-> ts[i].raw, v |-> N("px"), value |-> ts[i].value, isSigned |-> ts[i].isSigned] ELSE ts[i]])
+  IN IF name = <<100>> THEN <<[name |-> name, value |-> N("path(") \o CssStringText(text) \o <<41>>]>>
+     ELSE IF name = N("transform") THEN LET matrix == SvgHintTransform(text) IN IF matrix = Absent THEN <<>> ELSE <<[name |-> name, value |-> matrix]>>
+     ELSE IF direct # Absent THEN direct ELSE IF scaled # Absent THEN scaled ELSE <<>>
+CssSvgHints(s, node) ==
+  LET slots == O(s, node).slots
+      \* Only the outermost svg element has its size as presentation attributes (§7.8).
+      isInner == slots.local = N("svg") /\ ~ShapeIsOuter(s, node)
+      Hint(attr) == IF attr.ns # Null THEN <<>> ELSE LET name == SvgHintProperty(slots.local, attr.local) IN IF name = <<>> \/ (isInner /\ name \in {N("width"), N("height")}) THEN <<>> ELSE SvgHintValue(name, attr.value)
   IN WebStyleAddEach(<<>>, ConcatMap(slots.attrs, Hint), FALSE)
 \* A transform attribute as the property's value, whose numbers are lengths and angles.
 SvgHintTransform(text) ==
@@ -145,8 +150,9 @@ SvgHintTransform(text) ==
         LET name == WebLower(token.v)
             args == SelectSeq(token.args, LAMBDA one : one.t = "number")
             At(i) == args[i].raw \o Unit(name, i)
+            Back(i) == CssNumberText(NumNeg(StrToNum(args[i].raw))) \o Unit(name, i)
             texts == SvgJoin([i \in DOMAIN args |-> At(i)], N(", "))
-        IN IF name = N("rotate") /\ Len(args) = 3 THEN N("translate(") \o At(2) \o N(", ") \o At(3) \o N(") rotate(") \o At(1) \o N(") translate(-") \o At(2) \o N(", -") \o At(3) \o <<41>> ELSE token.v \o <<40>> \o texts \o <<41>>
+        IN IF name = N("rotate") /\ Len(args) = 3 THEN N("translate(") \o At(2) \o N(", ") \o At(3) \o N(") rotate(") \o At(1) \o N(") translate(") \o Back(2) \o N(", ") \o Back(3) \o <<41>> ELSE token.v \o <<40>> \o texts \o <<41>>
       value == WebStyleValue(N("transform"), CssTokensOf(SvgJoin([i \in DOMAIN functions |-> Each(functions[i])], <<32>>)))
   IN IF functions = <<>> \/ value = Absent THEN Absent ELSE value[1].value
 CssEdges(name) == <<N("border-top-") \o name, N("border-right-") \o name, N("border-bottom-") \o name, N("border-left-") \o name>>
