@@ -15,6 +15,10 @@ declare module "virtual:docs" {
   export const chapters: Record<string, import("@/lib/site-data").Chapter>;
 }
 
+declare module "virtual:changelog" {
+  export const releases: import("@/lib/changelog").Release[];
+}
+
 declare module "virtual:bug-map" {
   export const previews: import("@/lib/site-data").BugPreview[];
   export const bugPoints: import("../scripts/bug-embeddings").BugPoint[];
@@ -32,6 +36,10 @@ declare module "virtual:initial-compilation" {
 
 declare module "virtual:compilations" {
   export const compilations: Record<string, () => Promise<import("@/lib/compilation").Precompiled>>;
+}
+
+declare module "virtual:example-runs" {
+  export const exampleRuns: Record<string, () => Promise<import("@/lib/run-check").RunResult>>;
 }
 
 declare module "virtual:outlines" {

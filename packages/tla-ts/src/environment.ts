@@ -92,6 +92,7 @@ import {
   type Substitution,
 } from "./instances";
 import { getModuleOverrides, type JavaOverride } from "./java-overrides";
+import type { LiteralCalls } from "./literals";
 import { extractModule } from "./parser";
 import {
   collectSemanticErrors,
@@ -128,7 +129,7 @@ import {
   type Symbols,
 } from "./resolve";
 import { getSanyName } from "./root-key";
-import { createRuntime, type ExportChecks } from "./runtime";
+import { createRuntime, type ExportChecks, type TaskListener, type ThrowListener } from "./runtime";
 import { ExportTables } from "./export-tables";
 import { getSanyStandardModuleText, hasSanyStandardModule } from "./sany/standard-loader";
 import {
@@ -217,7 +218,12 @@ interface EnvironmentOptions {
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
   exportChecks?: ExportChecks;
+  onTaskLeft?: TaskListener;
+  onThrow?: ThrowListener;
+  onLawMet?: (name: string) => void;
+  literalCalls?: LiteralCalls;
   maxHeapObjects?: number;
+  shouldLearnStop?: (message: string) => boolean;
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
@@ -1640,6 +1646,7 @@ export const createEnvironment = (
   runtime.files = options.files;
   runtime.readLine = options.readLine;
   runtime.maxHeapObjects = options.maxHeapObjects;
+  runtime.shouldLearnStop = options.shouldLearnStop;
   const exportChecks = options.exportChecks;
   if (exportChecks !== undefined) {
     const evaluateAtStartup = runtime.evaluateAtStartup;
@@ -1670,6 +1677,10 @@ export const createEnvironment = (
   runtime.printPrompt =
     options.printPrompt ??
     ((text, code) => options.print(formatPrompt(runtime.isTool, text, code)));
+  runtime.onTaskLeft = options.onTaskLeft;
+  runtime.onThrow = options.onThrow;
+  runtime.onLawMet = options.onLawMet;
+  runtime.literalCalls = options.literalCalls;
   runtime.properties = new Map(options.systemProperties);
   const linkedModules = new Map<string, LinkedModule>();
   const checkedModules = new Map<string, LinkedModule>();
@@ -4520,6 +4531,7 @@ export const createEnvironment = (
     preparedStartup: new Array<PreparedValues | undefined>(facts.ids.size).fill(undefined),
     deferredStartup: new DeferredStartupTable(facts.ids),
     startupErrors: [],
+    startStates: undefined,
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
     enabledSubstitutions,

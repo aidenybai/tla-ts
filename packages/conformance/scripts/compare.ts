@@ -1,17 +1,7 @@
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { getDiff } from "./diff";
 import { MissingSpecError } from "./errors";
 import { createWorkers, getHost, runPool, runTest, TLC_JAR, WORKERS } from "./hosts";
 import type { HostResult } from "./hosts";
@@ -76,20 +66,6 @@ const runTlc = async (test: SuiteTest, context: TestContext): Promise<HostResult
   const result = await runTest(tlc, test, context);
   if (result.exit >= 0) writeFileSync(cachePath, JSON.stringify(result));
   return result;
-};
-
-const getDiff = (expected: HostResult, actual: HostResult) => {
-  const directory = mkdtempSync(join(tmpdir(), "compare-"));
-  try {
-    for (const [name, result] of [
-      ["tlc", expected],
-      ["tla-ts", actual],
-    ] as const)
-      writeFileSync(join(directory, name), `exit ${result.exit}\n${result.transcript}\n`);
-    return spawnSync("diff", ["-U1", "tlc", "tla-ts"], { cwd: directory, encoding: "utf8" }).stdout;
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
 };
 
 mkdirSync(CACHE_DIRECTORY, { recursive: true });

@@ -286208,7 +286208,7 @@ index 8dadde838..b96991038 100644
     example:
       "The docs say `clearReplies` clears the replies for the request, and the memory storage clears all of them. On SQLite, the chunk stayed. Storage holds back a request with an unacknowledged chunk, so it never ran again. If the chunk was acknowledged, the request ran again, but saving its first chunk failed.",
     cause:
-      "The query deleted only the final reply, which has `kind = 0`. The patch deletes every reply to the request. It also deletes old chunk acknowledgements, which storage would otherwise deliver to the next run.",
+      "The query deleted only the final reply, which has `kind = 0`. The patch deletes every reply to the request. It also deletes old chunk acknowledgements, which storage would otherwise deliver to the next run.\n\n[Effect #12350](https://github.com/Effect-TS/effect/pull/12350) fixed this after 4.2.2. Saving two chunks and resetting twice now leaves no replies. The next run can save chunk zero again.",
     action: "resetStream()",
     observation: "afterReset",
     actual: "1 left, 0 delivered, Failure",
@@ -286978,7 +286978,7 @@ index c0c78a0af..10f518b71 100644
     example:
       "The docs say a race fails or completes only when both sides do so before emitting. One side was empty and the other failed with `offline`. The race failed with `offline`, which is in its error type. `Stream.catch` didn't run its handler, so the whole stream failed. When both sides failed, the handler ran.",
     cause:
-      "Effect signals the end of a stream with a special `Done` error. The race reported the `Done` of the empty side together with the real error. `Stream.catch` treats anything with a `Done` in it as a normal end. The patch removes the `Done` when there's also a real error.",
+      "Effect signals the end of a stream with a special `Done` error. The race reported the `Done` of the empty side together with the real error. `Stream.catch` treats anything with a `Done` in it as a normal end. The patch removes the `Done` when there's also a real error.\n\nAfter [this change to stream recovery](https://github.com/Effect-TS/effect/commit/c1943c09d808c3975dcaf71ff93750c345aa5a8a), `Stream.catch` handles the error whichever side finishes empty. The example still fails on 4.2.2.",
     action: "recoverRace()",
     observation: "result",
     actual: "failed",
@@ -333705,6 +333705,163 @@ index c3b67ba..09029ee 100644
 `,
   },
   {
+    name: "@nvidia-elements/cli",
+    version: "2.2.20",
+    slug: "nvidia-elements-vscode-settings",
+    file: "projects/internals/tools/src/project/setup-agent.ts",
+    line: 146,
+    project: "NVIDIA Elements",
+    finder: "FredAmartey",
+    title: "NVIDIA Elements setup erases VS Code settings when the file has a comment",
+    summary:
+      "A comment or trailing comma in `.vscode/settings.json` makes `nve project.setup` replace the workspace settings with its own HTML data paths.",
+    example:
+      "The workspace sets `editor.tabSize` to 3. Setup keeps it in plain JSON. Add a line comment above that setting and setup reports success but drops the setting. A trailing comma has the same effect.",
+    cause:
+      "VS Code accepts comments and trailing commas in its settings. `JSON.parse` rejects both. Setup treats the file as empty and writes only `html.customData`. The patch edits that property in place with a parser that accepts the same syntax as VS Code.",
+    action: 'setup("comment",1)',
+    observation: "tabSize",
+    actual: "missing",
+    expected: 3,
+    invariant: "preservesTabSize",
+    property:
+      "Setup runs twice on each file. The model checks the tab size after each run with plain JSON, a comment, a trailing comma and both together.",
+    trace: String.raw`State 1: <Initial predicate>
+tabSize = 3
+
+State 2: <setup("comment",1)>
+tabSize = "missing"`,
+    states: 1,
+    dependencies: [
+      "esbuild@0.28.2",
+      "jsonc-parser@3.3.1",
+      "zod@4.6.7",
+      "fflate@0.8.3",
+      "@pnpm/catalogs.config@0.1.2",
+      "@pnpm/exportable-manifest@7.0.7",
+      "@pnpm/read-project-manifest@6.0.10",
+      "@pnpm/workspace.read-manifest@2.2.2",
+      "adm-zip@0.6.1",
+    ],
+    model: `import { outputs } from "./outputs.ts"
+
+let tabSize: number | string = 3
+
+export const setup = (format: "plain" | "comment" | "trailingComma" | "both", run: 1 | 2) => {
+  tabSize = outputs[format][run - 1]
+}
+
+export const preservesTabSize = () => tabSize === 3
+`,
+    record: `import { buildSync } from "esbuild"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { parse } from "jsonc-parser"
+
+buildSync({
+  entryPoints: ["package/projects/internals/tools/src/project/setup-agent.ts"],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  packages: "external",
+  loader: { ".md": "text" },
+  outfile: "writer.mjs",
+})
+const { writeVSCodeSettings } = await import("./writer.mjs")
+const directory = mkdtempSync(join(tmpdir(), "settings-"))
+try {
+  const path = writeVSCodeSettings(directory)
+  const formats = {
+    plain: '{"editor.tabSize": 3}',
+    comment: '{\\n  // team\\n  "editor.tabSize": 3\\n}',
+    trailingComma: '{"editor.tabSize": 3,}',
+    both: '{\\n  // team\\n  "editor.tabSize": 3,\\n}',
+  }
+  const rows = {}
+  for (const [name, contents] of Object.entries(formats)) {
+    writeFileSync(path, contents)
+    const sizes = []
+    for (let run = 0; run < 2; run++) {
+      writeVSCodeSettings(directory)
+      const text = readFileSync(path, "utf8")
+      const errors = []
+      const settings = parse(text, errors, { allowTrailingComma: true })
+      if (errors.length || !settings["html.customData"]?.includes("./node_modules/@nvidia-elements/core/dist/data.html.json"))
+        throw new Error("setup did not add custom data to valid settings")
+      sizes.push(settings["editor.tabSize"] ?? "missing")
+    }
+    rows[name] = sizes
+  }
+  console.log(JSON.stringify(rows))
+} finally {
+  rmSync(directory, { recursive: true, force: true })
+}
+`,
+    patch: `diff --git a/projects/internals/tools/src/project/setup-agent.ts b/projects/internals/tools/src/project/setup-agent.ts
+--- a/projects/internals/tools/src/project/setup-agent.ts
++++ b/projects/internals/tools/src/project/setup-agent.ts
+@@ -4,4 +4,6 @@
+ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+ import { join, resolve } from 'node:path';
++
++import { applyEdits, modify, parseTree, type ParseError } from 'jsonc-parser';
+\x20
+ import { getNPMClient } from '../internal/node.js';
+@@ -141,21 +143,16 @@
+   const settingsPath = resolve(join(cwd, '.vscode', 'settings.json'));
+\x20
+-  let existing: Record<string, unknown> = {};
+-  try {
+-    if (existsSync(settingsPath)) {
+-      existing = JSON.parse(readFileSync(settingsPath, 'utf-8'));
+-    }
+-  } catch {
+-    // start fresh if file is invalid
+-  }
+-
+-  const updated = {
+-    ...existing,
+-    'html.customData': VSCODE_HTML_CUSTOM_DATA
+-  };
++  const text = existsSync(settingsPath) ? readFileSync(settingsPath, 'utf-8') : '{}';
++  const errors: ParseError[] = [];
++  const settings = parseTree(text, errors, { allowTrailingComma: true });
++  const input = errors.length === 0 && settings?.type === 'object' ? text : '{}';
++  const edits = modify(input, ['html.customData'], VSCODE_HTML_CUSTOM_DATA, {
++    formattingOptions: { insertSpaces: true, tabSize: 2, eol: input.includes('\\r\\n') ? '\\r\\n' : '\\n' }
++  });
++  const updated = applyEdits(input, edits);
+\x20
+   const dir = settingsPath.substring(0, settingsPath.lastIndexOf('/'));
+   mkdirSync(dir, { recursive: true });
+-  writeFileSync(settingsPath, JSON.stringify(updated, null, 2) + '\\n');
++  writeFileSync(settingsPath, updated.endsWith('\\n') ? updated : updated + '\\n');
+   return settingsPath;
+ }
+diff --git a/projects/internals/tools/package.json b/projects/internals/tools/package.json
+--- a/projects/internals/tools/package.json
++++ b/projects/internals/tools/package.json
+@@ -209,4 +209,5 @@
+     "fast-glob": "catalog:",
+     "ignore": "7.0.17",
++    "jsonc-parser": "3.3.1",
+     "minisearch": "7.2.0",
+     "publint": "catalog:",
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1160,4 +1160,7 @@
+         specifier: 7.0.17
+         version: 7.0.17
++      jsonc-parser:
++        specifier: 3.3.1
++        version: 3.3.1
+       minisearch:
+         specifier: 7.2.0
+`,
+  },
+  {
     name: "readdirp-alwaysstat-skips-the-recursive-symlink-check",
     version: "5.1.1",
     file: "index.ts",
@@ -334319,6 +334476,96 @@ index 1d43609d2..3be596f5e 100644
 `,
   },
   {
+    name: "ufo",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.6.4",
+    slug: "ufo-trailing-slash-query-fragment",
+    file: "src/utils.ts",
+    line: 15,
+    project: "ufo",
+    finder: "ayush-khatode",
+    title:
+      "hasTrailingSlash and withTrailingSlash matched slashes inside query strings and fragments",
+    summary:
+      '`hasTrailingSlash("/foo?k=/", true)` returned `true` and `withTrailingSlash("/foo?k=/", true)` returned `"/foo?k=/"` instead of `"/foo/?k=/"` because `TRAILING_SLASH_RE` matched slashes inside the query or fragment.',
+    example:
+      'The README and JSDoc state that when `respectQueryAndFragment` is `true`, `withTrailingSlash` only adds a trailing slash if it is not part of the query or fragment, and `test/trailing-slash.test.ts` already asserts `withoutTrailingSlash("foo?k=/", true) === "foo?k=/"`. Passing a URL whose query or fragment ends with `/` or contains `/?` or `/#` (such as `"/foo?k=/"`, `"/foo#h/"`, or `"/foo?a=/#h"`) causes `hasTrailingSlash` to return `true` and `withTrailingSlash` to skip adding a trailing slash to the pathname. Tracked upstream in unjs/ufo#379.',
+    cause:
+      "`TRAILING_SLASH_RE = /\\/$|\\/\\?|\\/#/` is unanchored and matches anywhere in the input string, including query and fragment values. The patch anchors it to the path portion before `?` or `#` (`/^[^?#]*\\/(?:$|[?#])/`).",
+    action: 'check("/foo", "?k=/")',
+    observation: "result",
+    actual: "/foo?k=/",
+    expected: "/foo/?k=/",
+    invariant: "trailingSlashRespectsQueryAndFragment",
+    property:
+      '`check` combines five paths (with and without trailing slashes) with six query/fragment suffixes (including working cases and ones with slashes in the query or fragment), then runs `hasTrailingSlash`, `withTrailingSlash`, and `withoutTrailingSlash` with `respectQueryAndFragment = true`. `trailingSlashRespectsQueryAndFragment` requires `hasTrailingSlash` to match `parseURL(url).pathname.endsWith("/")`, `withTrailingSlash` to end the pathname with `/` while preserving search and hash, and `withoutTrailingSlash` to strip any non-root trailing slash while preserving search and hash.',
+    trace: String.raw`State 1: <Initial predicate>
+/\ url = ""
+/\ detected = FALSE
+/\ result = ""
+/\ stripped = ""
+
+State 2: <check("/foo","?k=/")>
+/\ url = "/foo?k=/"
+/\ detected = TRUE
+/\ result = "/foo?k=/"
+/\ stripped = "/foo?k=/"`,
+    states: 31,
+    model: `import {
+  hasTrailingSlash,
+  parseURL,
+  withTrailingSlash,
+  withoutTrailingSlash,
+} from "./module.js";
+
+type Path = "/foo" | "/foo/" | "/" | "https://example.com" | "https://example.com/";
+type Suffix = "" | "?a=1" | "?k=/" | "#h" | "#h/" | "?a=/#h";
+
+let url = "";
+let detected = false;
+let result = "";
+let stripped = "";
+
+export function check(path: Path, suffix: Suffix): void {
+  url = path + suffix;
+  detected = hasTrailingSlash(url, true);
+  result = withTrailingSlash(url, true);
+  stripped = withoutTrailingSlash(url, true);
+}
+
+export function trailingSlashRespectsQueryAndFragment(): boolean {
+  if (url === "") return true;
+  const before = parseURL(url);
+  const afterWith = parseURL(result);
+  const afterWithout = parseURL(stripped);
+  const expectedHas = before.pathname.endsWith("/");
+  return (
+    detected === expectedHas &&
+    afterWith.pathname.endsWith("/") &&
+    afterWith.search === before.search &&
+    afterWith.hash === before.hash &&
+    (before.pathname === "/" || !afterWithout.pathname.endsWith("/")) &&
+    afterWithout.search === before.search &&
+    afterWithout.hash === before.hash
+  );
+}`,
+    patch: String.raw`diff --git a/src/utils.ts b/src/utils.ts
+index ea98aba..259cfc4 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -12,7 +12,7 @@ const PROTOCOL_STRICT_REGEX = /^[\s\w\0+.-]{2,}:([/\\]{1,2})/;
+ const PROTOCOL_REGEX = /^[\s\w\0+.-]{2,}:([/\\]{2})?/;
+ const PROTOCOL_RELATIVE_REGEX = /^([/\\]\s*){2,}[^/\\]/;
+ const PROTOCOL_SCRIPT_RE = /^[\s\0]*(blob|data|javascript|vbscript):$/i;
+-const TRAILING_SLASH_RE = /\/$|\/\?|\/#/;
++const TRAILING_SLASH_RE = /^[^?#]*\/(?:$|[?#])/;
+ const JOIN_LEADING_SLASH_RE = /^\.?\//;
+ 
+ /**
+`,
+  },
+  {
     name: "effect-release",
     version: "4.2.2",
     slug: "effect-transaction-lost-permit",
@@ -334554,93 +334801,110 @@ index ebb0749a6..ae26e3cb0 100644
 `,
   },
   {
-    name: "ufo",
-    bundle: "node",
-    entry: "src/index.ts",
-    version: "1.6.4",
-    slug: "ufo-trailing-slash-query-fragment",
-    file: "src/utils.ts",
-    line: 15,
-    project: "ufo",
-    finder: "ayush-khatode",
-    title:
-      "hasTrailingSlash and withTrailingSlash matched slashes inside query strings and fragments",
+    name: "fractional-indexing",
+    version: "4.0.0",
+    slug: "fractional-indexing-reversed-bounds",
+    file: "src/index.js",
+    line: 583,
+    project: "fractional-indexing",
+    finder: "dibas-np",
+    title: "fractional-indexing returned keys in descending order for reversed bounds",
     summary:
-      '`hasTrailingSlash("/foo?k=/", true)` returned `true` and `withTrailingSlash("/foo?k=/", true)` returned `"/foo?k=/"` instead of `"/foo/?k=/"` because `TRAILING_SLASH_RE` matched slashes inside the query or fragment.',
+      '`generateNKeysBetween("a2", "a1", 2)` returned `["a1l", "a1V"]`, which is descending. The function documents that it returns distinct keys in sorted order.',
     example:
-      'The README and JSDoc state that when `respectQueryAndFragment` is `true`, `withTrailingSlash` only adds a trailing slash if it is not part of the query or fragment, and `test/trailing-slash.test.ts` already asserts `withoutTrailingSlash("foo?k=/", true) === "foo?k=/"`. Passing a URL whose query or fragment ends with `/` or contains `/?` or `/#` (such as `"/foo?k=/"`, `"/foo#h/"`, or `"/foo?a=/#h"`) causes `hasTrailingSlash` to return `true` and `withTrailingSlash` to skip adding a trailing slash to the pathname. Tracked upstream in unjs/ufo#379.',
+      'An app moves two items between their neighbors and passes the upper neighbor first. `generateNKeysBetween("a2", "a1", 2)` returns `["a1l", "a1V"]`. The app assigns the keys in array order, so the two items swap places when it sorts by key. No error is thrown.',
     cause:
-      "`TRAILING_SLASH_RE = /\\/$|\\/\\?|\\/#/` is unanchored and matches anywhere in the input string, including query and fragment values. The patch anchors it to the path portion before `?` or `#` (`/^[^?#]*\\/(?:$|[?#])/`).",
-    action: 'check("/foo", "?k=/")',
-    observation: "result",
-    actual: "/foo?k=/",
-    expected: "/foo/?k=/",
-    invariant: "trailingSlashRespectsQueryAndFragment",
+      "Version 3.3.0 let callers pass the bounds in either order. `generateKeyBetween` swaps reversed bounds, but `generateNKeysBetween` passed them on in the original order. It put the keys between the upper bound and the middle key first. Version 3.2.0 threw `a2 >= a1` for the same call. The patch swaps reversed bounds before it generates the keys on each side of the middle key.",
+    action: `insert("a2", "a1", 2)`,
+    observation: "keys",
+    actual: ["a1l", "a1V"],
+    expected: ["a1G", "a1V"],
+    invariant: "keysAreSortedBetweenBounds",
     property:
-      '`check` combines five paths (with and without trailing slashes) with six query/fragment suffixes (including working cases and ones with slashes in the query or fragment), then runs `hasTrailingSlash`, `withTrailingSlash`, and `withoutTrailingSlash` with `respectQueryAndFragment = true`. `trailingSlashRespectsQueryAndFragment` requires `hasTrailingSlash` to match `parseURL(url).pathname.endsWith("/")`, `withTrailingSlash` to end the pathname with `/` while preserving search and hash, and `withoutTrailingSlash` to strip any non-root trailing slash while preserving search and hash.',
+      "`insert` asks for up to three keys between two bounds, in either order or with an open end. It skips equal bounds, which have no key between them. `keysAreSortedBetweenBounds` requires the requested number of keys, in ascending order, strictly between the lower and the upper bound.",
     trace: String.raw`State 1: <Initial predicate>
-/\ url = ""
-/\ detected = FALSE
-/\ result = ""
-/\ stripped = ""
+/\ start = Null
+/\ end = Null
+/\ count = 0
+/\ keys = <<>>
 
-State 2: <check("/foo","?k=/")>
-/\ url = "/foo?k=/"
-/\ detected = TRUE
-/\ result = "/foo?k=/"
-/\ stripped = "/foo?k=/"`,
-    states: 31,
-    model: `import {
-  hasTrailingSlash,
-  parseURL,
-  withTrailingSlash,
-  withoutTrailingSlash,
-} from "./module.js";
+State 2: <insert("a2","a1",2)>
+/\ start = "a2"
+/\ end = "a1"
+/\ count = 2
+/\ keys = <<"a1l", "a1V">>`,
+    states: 187,
+    model: `import { generateNKeysBetween } from "./package/src/index.js";
 
-type Path = "/foo" | "/foo/" | "/" | "https://example.com" | "https://example.com/";
-type Suffix = "" | "?a=1" | "?k=/" | "#h" | "#h/" | "?a=/#h";
+type Bound = "Zz" | "a0" | "a0V" | "a1" | "a2" | null;
 
-let url = "";
-let detected = false;
-let result = "";
-let stripped = "";
+let start: Bound = null;
+let end: Bound = null;
+let count = 0;
+let keys: string[] = [];
 
-export function check(path: Path, suffix: Suffix): void {
-  url = path + suffix;
-  detected = hasTrailingSlash(url, true);
-  result = withTrailingSlash(url, true);
-  stripped = withoutTrailingSlash(url, true);
-}
+export const insert = (first: Bound, second: Bound, total: 0 | 1 | 2 | 3) => {
+  if (first !== null && first === second) return;
+  keys = generateNKeysBetween(first, second, total);
+  start = first;
+  end = second;
+  count = total;
+};
 
-export function trailingSlashRespectsQueryAndFragment(): boolean {
-  if (url === "") return true;
-  const before = parseURL(url);
-  const afterWith = parseURL(result);
-  const afterWithout = parseURL(stripped);
-  const expectedHas = before.pathname.endsWith("/");
+export const keysAreSortedBetweenBounds = () => {
+  const isReversed = start !== null && end !== null && start > end;
+  const low = isReversed ? end : start;
+  const high = isReversed ? start : end;
   return (
-    detected === expectedHas &&
-    afterWith.pathname.endsWith("/") &&
-    afterWith.search === before.search &&
-    afterWith.hash === before.hash &&
-    (before.pathname === "/" || !afterWithout.pathname.endsWith("/")) &&
-    afterWithout.search === before.search &&
-    afterWithout.hash === before.hash
+    keys.length === count &&
+    keys.every(
+      (key, index) =>
+        (low === null || low < key) &&
+        (high === null || key < high) &&
+        (index === 0 || keys[index - 1] < key),
+    )
   );
-}`,
-    patch: String.raw`diff --git a/src/utils.ts b/src/utils.ts
-index ea98aba..259cfc4 100644
---- a/src/utils.ts
-+++ b/src/utils.ts
-@@ -12,7 +12,7 @@ const PROTOCOL_STRICT_REGEX = /^[\s\w\0+.-]{2,}:([/\\]{1,2})/;
- const PROTOCOL_REGEX = /^[\s\w\0+.-]{2,}:([/\\]{2})?/;
- const PROTOCOL_RELATIVE_REGEX = /^([/\\]\s*){2,}[^/\\]/;
- const PROTOCOL_SCRIPT_RE = /^[\s\0]*(blob|data|javascript|vbscript):$/i;
--const TRAILING_SLASH_RE = /\/$|\/\?|\/#/;
-+const TRAILING_SLASH_RE = /^[^?#]*\/(?:$|[?#])/;
- const JOIN_LEADING_SLASH_RE = /^\.?\//;
+};
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index ef2e8f4..20b1f28 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -579,6 +579,13 @@ export function generateNKeysBetween(
+   }
+   const mid = Math.floor(n / 2);
+   const c = generateKeyBetween(a, b, digits, intDigits);
++  // generateKeyBetween accepts its bounds in either order.  swap them here too,
++  // so that the keys on each side of \`c\` come out in ascending order.
++  if (a > b) {
++    const temp = a;
++    a = b;
++    b = temp;
++  }
+   return [
+     ...generateNKeysBetween(a, c, mid, digits, intDigits),
+     c,
+diff --git a/src/test.js b/src/test.js
+index 8dee36b..501f971 100644
+--- a/src/test.js
++++ b/src/test.js
+@@ -107,6 +107,16 @@ testN(
+   "501 502 503 5035 504 505 506 507 508 509 51 511 512 513 514 515 516 517 518 519"
+ );
  
++// The bounds may be passed in either order; the keys are still ascending.
++testN("52", "50", 2, "505 51");
++testN("52", "50", 3, "505 51 515");
++testN(
++  "52",
++  "50",
++  20,
++  "501 502 503 5035 504 505 506 507 508 509 51 511 512 513 514 515 516 517 518 519"
++);
++
  /**
+  * @param {string | null} a
+  * @param {string | null} b
 `,
   },
 ];

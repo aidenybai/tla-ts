@@ -4,24 +4,19 @@ import { natives } from "./js-tla-native";
 import type { PlainRecord } from "./plain-module";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
-  CLAIM,
-  LIMIT,
+  claimState,
   getClaimWord,
   getStatusWord,
   notify,
-  PUBLISHED,
   RESULTS,
-  SIGNAL,
   STARTED,
   STOPPED,
   WORKER_GONE,
   WORKER_READY,
 } from "./successor-control";
 import {
-  getThreadTime,
   addTableObjects,
   createObjectTable,
-  createSuccessorList,
   extendStringOrder,
   type ObjectTable,
   type WorkerResult,
@@ -30,22 +25,11 @@ import {
   type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
-import { forEachSuccessor } from "./successors";
+import { expandAhead } from "./state-expansion";
 import { readWorkerProgram } from "./typescript/spec/worker-program";
 import { installWorkerValues } from "./typescript/spec/worker-values";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
-import {
-  freezeStringOrder,
-  getModelValueCount,
-  getRankedCount,
-  getRankedStrings,
-  getUnorderedString,
-  getValueFlags,
-  raiseValueFlags,
-  rankString,
-  truncateStringOrder,
-  type Value,
-} from "./values";
+import { getRankedCount, getValueFlags, raiseValueFlags, rankString, type Value } from "./values";
 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
@@ -155,86 +139,42 @@ const work = async (data: WorkerData) => {
     Atomics.store(control, claimWord, -1);
     notify(control, RESULTS);
   };
-  const claim = () => {
-    for (;;) {
-      if (Atomics.load(control, STOPPED) === 1) return -1;
-      const signal = Atomics.load(control, SIGNAL);
-      const index = Atomics.load(control, CLAIM);
-      const bound = Math.min(Atomics.load(control, PUBLISHED), Atomics.load(control, LIMIT));
-      if (index < bound) {
-        Atomics.store(control, claimWord, index);
-        if (Atomics.compareExchange(control, CLAIM, index, index + 1) === index) return index;
-        Atomics.store(control, claimWord, -1);
-        continue;
-      }
-      Atomics.wait(control, SIGNAL, signal);
-    }
-  };
   const expand = (index: number) => {
     receive();
     for (const queuedIndex of queued.keys()) if (queuedIndex < index) queued.delete(queuedIndex);
     const entry = queued.get(index);
     queued.delete(index);
     if (entry === undefined) return end();
-    const flags = getValueFlags();
-    const modelValueCount = getModelValueCount();
     const parent = entry.state;
     if (parent === undefined) {
       return send({
         kind: "expanded",
         index,
         epoch: entry.table.epoch,
-        overhead: 0,
+        expansionTime: 0,
         successors: undefined,
         hashes: undefined,
         fingerprints: undefined,
         actions: [],
         strings: [],
         marks: [],
-        flags,
+        flags: getValueFlags(),
+        events: undefined,
       });
     }
-    const rankedCount = getRankedCount();
-    freezeStringOrder();
     isShown = false;
-    environment.runtime.getLevel = (state) => (state === parent ? entry.level : entry.level + 1);
-    environment.runtime.getCurrentState = () => parent;
-    const actions: (string | undefined)[] = [];
-    const marks: number[] = [];
-    const successors = createSuccessorList(seenSlots, startup.isRepeatSkipped);
-    const isThrown = (() => {
-      try {
-        forEachSuccessor(
-          next,
-          parent,
-          environment,
-          (successor) => {
-            actions.push(successor.action);
-            marks.push(getRankedCount() - rankedCount);
-            successors.add(successor.state);
-            return false;
-          },
-          search.spec.scope,
-        );
-        return false;
-      } catch (error) {
-        if (error instanceof TlaWithheldValueError) throw error;
-        return true;
-      }
-    })();
-    const expandedAt = getThreadTime();
-    const strings = getRankedStrings(rankedCount);
-    const isOrdered = getUnorderedString() === undefined;
-    truncateStringOrder(rankedCount);
-    const isKept =
-      !isThrown &&
-      !isShown &&
-      isOrdered &&
-      getValueFlags() === flags &&
-      getModelValueCount() === modelValueCount;
+    const expansion = expandAhead(
+      { next, scope: search.spec.scope, environment },
+      parent,
+      entry.level,
+      seenSlots,
+      startup.isRepeatSkipped,
+    );
+    const successors = expansion.successors;
     const encoded: (EncodedStates | undefined)[] = [];
     const isEncoded =
-      isKept &&
+      expansion.isKept &&
+      !isShown &&
       successors.states.every((state, position) => {
         if (state === undefined) {
           const earlier = successors.repeats[position];
@@ -250,19 +190,21 @@ const work = async (data: WorkerData) => {
       kind: "expanded",
       index,
       epoch: entry.table.epoch,
-      overhead: getThreadTime() - expandedAt,
+      expansionTime: expansion.expansionTime,
       successors: isEncoded ? encoded : undefined,
       hashes: isEncoded ? Int32Array.from(successors.hashes) : undefined,
       fingerprints: isEncoded ? Int32Array.from(successors.fingerprints) : undefined,
-      actions,
-      strings,
-      marks,
-      flags,
+      actions: expansion.actions,
+      strings: expansion.strings,
+      marks: expansion.marks,
+      flags: expansion.flags,
+      events: expansion.events,
     };
     send(result);
-    if (isThrown) end();
+    if (expansion.isThrown) end();
   };
   Atomics.store(control, getStatusWord(data.worker), WORKER_READY);
+  const claim = () => claimState(control, start.window, data.worker);
   for (let index = claim(); index !== -1; index = claim()) expand(index);
   end();
 };

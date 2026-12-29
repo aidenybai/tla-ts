@@ -178,7 +178,17 @@ History$this = [index |-> -1, entries |-> <<"a">>]
 
 Change the guard in `undo` to `this.index > 0` and the run passes with 11 distinct states.
 
-A method that returns a boolean isn't an invariant. TLA-ts only checks that it doesn't throw. To check a rule about the instance, hold it in a `let` and export a function, as in the `Account` model.
+TLA-ts also calls static methods, getters, inherited methods, overloaded methods, and fields that hold a function. The call of an overloaded method uses its overload with the most parameters. A getter counts as a method with no parameters. If a static method and another method share a name, TLA-ts prints the static one as `static Point.same`.
+
+TLA-ts doesn't call these members, and it prints a line about each public one:
+
+- Setters
+- Methods with a symbol as a name, such as `[Symbol.iterator]`
+- Methods from a built-in class such as `Map`, or from an installed package
+
+To check one, call it from a method or an exported function. TLA-ts never calls a private or protected member itself.
+
+A method or getter that returns a boolean isn't an invariant. TLA-ts only checks that it doesn't throw. To check a rule about the instance, hold it in a `let` and export a function, as in the `Account` model.
 
 ## Async functions
 

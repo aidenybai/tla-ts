@@ -28,7 +28,7 @@ ListedText(parts) == Head(parts) \o (IF Len(parts) = 1 THEN "" ELSE ", " \o List
 RECURSIVE InspectedText(_, _, _)
 InspectedText(s, v, path) ==
   CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
-    [] IsClock(v) -> ClockStop
+    [] IsClock(v) -> ClockShownText(s.time, v)
     [] v.type \in {"undefined", "null"} -> v.type
     [] v.type = "boolean" -> IF v.value THEN "true" ELSE "false"
     [] v.type = "number" -> IF v.value = NegZero THEN "-0" ELSE UnitsText(NumToString(v.value))

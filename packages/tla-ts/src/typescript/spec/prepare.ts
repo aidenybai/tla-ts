@@ -30,8 +30,7 @@ import {
   lazyValue,
   type EncodedGraph,
 } from "../../graph-codec";
-import { getPresent } from "../../get-present";
-import { createModuleView, getReadNames, getViewTables } from "../../module-view";
+import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
 import { getDeferredBodyCheck } from "../../lazy-body";
 import {
@@ -48,13 +47,16 @@ import {
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
+import { STATE_MARK_DEFINITIONS } from "./state-marks";
 import { UTIL_SLOT_DEFINITIONS } from "./util-slots";
 import { getClockDefinitions } from "./clock";
 import { getCounterDefinitions } from "./counter";
 import { getRandomDefinitions } from "./random";
 import {
+  getOwnGlobals,
   getRealmQuery,
   getRuntimeRealmKey,
+  type HostGlobal,
   type HostRealm,
   hasHostTemporalZonedDateTime,
   isRejectedZone,
@@ -64,7 +66,6 @@ import {
 } from "./realm";
 import {
   getHostDefinitions,
-  getHostRealmText,
   getLocalDefinitions,
   getMessageDefinitions,
   getRealmDefinitions,
@@ -77,22 +78,20 @@ import {
   AGENT_CONFIG,
   CONFIG,
   createJsTlaRuntime,
-  DecodedMap,
   getAgentSteps,
   getGlobalNames,
   getSchedulingReason,
   getScriptSteps,
   OOB_TEXT_PREFIX,
   PREPARED_FILE,
-  readBuiltRuntime,
   readPrepared,
   readPreparedHost,
   REALM_FILE,
   recordNodeRealm,
   ROOT,
   SCRIPT_STEPS,
+  startRuntime,
   STREAMS_FILE,
-  type BuiltRuntime,
   type Gate,
   type JsTlaRuntime,
   type LibraryParts,
@@ -170,6 +169,7 @@ const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const buffered = [
     ...clocked,
     ...getBufferMemoryDefinitions(library, clocked),
+    ...STATE_MARK_DEFINITIONS,
     ...UTIL_SLOT_DEFINITIONS,
   ];
   const overrides = [...buffered, ...getRandomDefinitions(library, buffered)];
@@ -187,14 +187,24 @@ const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [
     text: "InitialObjects == HeapOf(IntrinsicObjects(0, 1))",
   },
   {
-    name: "InitialState",
+    name: "FullRealmState",
     arity: 0,
     text: (library.definitions.get("InitialState")?.text ?? "")
+      .replace("InitialState ==", "FullRealmState ==")
+      .replace(
+        "AddRealmProperties(s0, RealmProperties)",
+        "AddRealmProperty(AddRealmPropertiesIn(s0, HostRealmProperties, 1, Len(HostRealmProperties)), TimerProperty)",
+      )
       .replace("HeapOf(IntrinsicObjects(0, 1))", "InitialObjects")
       .replace(
         "jobs |-> <<>>,",
         'jobs |-> <<>>, tasks |-> <<>>, required |-> <<>>, hostHandler |-> Empty, written |-> FALSE, writeMark |-> [objects |-> 0, environments |-> 0], hostImport |-> Empty, frame |-> <<>>, task |-> [kind |-> "main"], contextFrame |-> Undefined, time |-> [nodes |-> <<>>, bounds |-> [i \\in 0..0 |-> [j \\in 0..0 |-> [c |-> [neg |-> FALSE, mag |-> <<>>], ns |-> TRUE]]], last |-> 0, forced |-> Empty, taken |-> <<>>],',
       ),
+  },
+  {
+    name: "InitialState",
+    arity: 0,
+    text: `InitialState == OrderRealmKeys(DropRealmProperties(FullRealmState, HostRealm.missingProperties), 1)`,
   },
   {
     name: "DescribeResult",
@@ -287,80 +297,6 @@ const prepareModules = (
       viewTables,
     };
   });
-};
-
-const REALM_CONFIG = `INIT Init
-NEXT Next
-CONSTANTS None = None Empty = Empty Absent = Absent
-`;
-
-const REALM_READERS = new Set(["ContextPropertyList", "RealmProperties", "InitialState"]);
-
-const startRealm = (parts: RuntimeParts, realm: RuntimeRealm): RuntimeParts => {
-  const extended = parts.modules.slice(0, -1);
-  const built = parts.modules[parts.modules.length - 1];
-  const definitions = built.module.definitions;
-  const values = getPresent(built.values);
-  const tables = getPresent(built.viewTables);
-  const lines = built.text.split("\n");
-  const getUnit = (definition: Definition) => tables.lineUnits[definition.location.line - 1];
-  const getLines = (definition: Definition) => {
-    const unit = getUnit(definition);
-    return lines.slice(tables.unitStarts[unit], tables.unitStarts[unit + 1]);
-  };
-  const hostRealm = getPresent(definitions.find((definition) => definition.name === "HostRealm"));
-  const readers = definitions.filter((definition) => REALM_READERS.has(definition.name));
-  const isStoodIn = tables.isStoodIn.slice();
-  for (const definition of readers) isStoodIn[getUnit(definition)] = 0;
-  const cells = new Map(
-    definitions
-      .filter((definition) => values.has(definition) && !readers.includes(definition))
-      .map((definition) => [definition, { get: () => getPresent(values.get(definition)) }]),
-  );
-  const text = getHostRealmText(realm);
-  const program = prepare(
-    "ProgramCode",
-    `---- MODULE ProgramCode ----
-EXTENDS ESRuntime
-Program${text}
-VARIABLE programDone
-Init == programDone = TRUE
-Next == UNCHANGED programDone
-====
-`,
-  );
-  const started = createStartup(parseConfig(REALM_CONFIG), [
-    ...extended,
-    createModuleView({
-      ...built,
-      values: new DecodedMap(cells),
-      facts: undefined,
-      letOwners: undefined,
-      viewTables: { ...tables, isStoodIn },
-    })(getReadNames([text, ...readers.flatMap(getLines)].join("\n"))),
-    program,
-  ]);
-  const environment = started.environment;
-  const setCell = (definition: Definition, evaluated: Definition) => {
-    const value = getPresent(getStartupValue(evaluated, environment));
-    cells.set(definition, { get: () => value });
-  };
-  const programRealm = program.module.definitions[0];
-  cells.set(hostRealm, { get: () => getPresent(getStartupValue(programRealm, environment)) });
-  const programRealmFirst = started.startupModules.toReversed();
-  evaluateStartupDefinitions(programRealmFirst, environment);
-  setCell(hostRealm, programRealm);
-  for (const definition of readers) setCell(definition, definition);
-  const lineCount = getLines(hostRealm).length;
-  lines.splice(
-    hostRealm.location.line - 1,
-    lineCount,
-    text.replaceAll("\n", "") + "\n".repeat(lineCount - 1),
-  );
-  return {
-    ...parts,
-    modules: [...extended, { ...built, text: lines.join("\n"), values: new DecodedMap(cells) }],
-  };
 };
 
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {
@@ -457,11 +393,11 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
   };
 };
 
-const prepareDirectory = (directory: string) => {
+const prepareDirectory = (directory: string, globals: readonly HostGlobal[]) => {
   const innerFiles = readJsTlaFiles(directory);
   const library = createLibrary(innerFiles);
   const realmQuery = getRealmQuery(library);
-  const realm = recordNodeRealm(realmQuery);
+  const realm = recordNodeRealm(realmQuery, globals);
   return { files: innerFiles, realmQuery, realm, parts: prepareLibrary(library, realm) };
 };
 
@@ -471,16 +407,16 @@ const getPreparedHost = (
 ): PreparedHost => {
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
-  const moduleGlobalRecords: Record<string, string | null> = {};
-  for (const global of prepared.realm.moduleGlobals) {
-    if (global.name === "localStorage") continue;
-    moduleGlobalRecords[global.name] = global.record ?? null;
-  }
+  const records = new Map(
+    prepared.realm.moduleGlobals.map((global) => [global.name, global.record]),
+  );
   return {
     textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
     realmKey: getRuntimeRealmKey(prepared.realm),
     nodeVersion: globalThis.process?.versions.node,
-    moduleGlobalRecords,
+    moduleGlobalRecords: Object.fromEntries(
+      prepared.realm.moduleGlobalNames.map((name) => [name, records.get(name) ?? null]),
+    ),
     realmQuery: prepared.realmQuery,
     families: parts.families,
     gates: parts.gates,
@@ -497,19 +433,13 @@ export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
       `tla-ts can't record the host on Node ${globalThis.process?.versions.node ?? ""}; it needs Node ${REFERENCE_NODE}`,
     );
   }
-  const prepared = prepareDirectory(directory);
+  const prepared = prepareDirectory(directory, getOwnGlobals());
   return {
     files: prepared.files,
     realm: prepared.realm,
     prepared: getPreparedHost(directory, prepared),
   };
 };
-
-const startRuntime = (built: BuiltRuntime) =>
-  createJsTlaRuntime(
-    built.isRealmRecorded ? built.parts : startRealm(built.parts, built.realm),
-    built.realm,
-  );
 
 export const prepareHostRuntime = (host: JsTlaHost) => {
   const realm = {
@@ -520,11 +450,7 @@ export const prepareHostRuntime = (host: JsTlaHost) => {
   };
   return host.prepared === undefined
     ? createJsTlaRuntime(prepareLibrary(createLibrary(host.files), realm), realm)
-    : startRuntime({
-        parts: readPrepared(host.prepared),
-        realm,
-        isRealmRecorded: host.prepared.realmKey === getRuntimeRealmKey(realm),
-      });
+    : startRuntime(readPrepared(host.prepared), realm, host.prepared.realmKey);
 };
 
 const OOB_TEXT_MIN_LENGTH = 4096;
@@ -643,14 +569,16 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
   fileSystem.writeFileSync(path.join(directory, REALM_FILE), JSON.stringify(host.realm));
 };
 
-export const prepareRuntime = (directory: string, built = readBuiltRuntime(directory)) => {
-  if (built !== undefined) return startRuntime(built);
-  const live = prepareDirectory(directory);
+export const prepareRuntime = (
+  directory: string,
+  globals: readonly HostGlobal[] = getOwnGlobals(),
+) => {
+  const live = prepareDirectory(directory, globals);
   return createJsTlaRuntime(live.parts, live.realm);
 };
 
 export const prepareDifferentialRuntime = (directory: string) => {
-  const live = prepareDirectory(directory);
+  const live = prepareDirectory(directory, getOwnGlobals());
   const built = readPreparedHost(true)?.prepared;
   const difference = Object.entries(getPreparedHost(directory, live)).find(
     (entry) => JSON.stringify(entry[1]) !== JSON.stringify(built && Reflect.get(built, entry[0])),

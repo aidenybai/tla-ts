@@ -1,5 +1,11 @@
 import ts from "@typescript/typescript6";
-import { getAnyFunction, getReturned, skipCasts, type FunctionNode } from "../context";
+import {
+  getAnyFunction,
+  getPassedParameters,
+  getReturned,
+  skipCasts,
+  type FunctionNode,
+} from "../context";
 
 type GetSymbol = (node: ts.Node) => ts.Symbol | undefined;
 
@@ -142,7 +148,7 @@ export const createStateWrites = (
     }
     const call = ts.isParameter(declaration) ? findCall(declaration.parent, trail.call) : undefined;
     if (call !== undefined && ts.isParameter(declaration)) {
-      const argument = call.node.arguments[call.callee.parameters.indexOf(declaration)];
+      const argument = call.node.arguments[getPassedParameters(call.callee).indexOf(declaration)];
       return argument === undefined
         ? []
         : findOwners(argument, isInside, { ...trail, call: call.caller });
@@ -155,7 +161,7 @@ export const createStateWrites = (
         return [declaration];
       }
       const method = visit.expression.name.text;
-      const index = declaration.parent.parameters.indexOf(declaration);
+      const index = getPassedParameters(declaration.parent).indexOf(declaration);
       if (method === "reduce" && index === 0) {
         return visit.arguments.slice(1).flatMap((start) => findOwners(start, isInside, trail));
       }
@@ -202,7 +208,7 @@ export const createStateWrites = (
     return callee === undefined || parameters?.size === 0
       ? []
       : node.arguments.filter((_argument, index) => {
-          const parameter = callee.parameters[index];
+          const parameter = getPassedParameters(callee)[index];
           return parameter !== undefined && parameters?.has(parameter) === true;
         });
   };
