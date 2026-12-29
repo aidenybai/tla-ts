@@ -421,7 +421,6 @@ const REGEXP_FLAG_GETTERS = [
 const FUNCTION_HAS_INSTANCE = createTuple(["Function", "hasInstance"]);
 const MODULE_REQUIRE_ID = createTuple(["Module", "require"]);
 const MODULE_HOST_STOP_ID = createTuple(["Module", "hostStop"]);
-const UNREAD_MEMBER_ID = createTuple(["Module", "unreadMember"]);
 const FIELD_MATCHER = createField("matcher");
 const FIELD_TARGETS = createField("targets");
 const FIELD_FILENAME = createField("filename");
@@ -6118,7 +6117,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
     const descriptor = heap().getOwn(target.id, key);
     if (descriptor === undefined) return undefined;
-    if (isBuiltinGetter(descriptor, UNREAD_MEMBER_ID)) return NONE;
+    if (isBuiltinGetter(descriptor, MODULE_HOST_STOP_ID)) return NONE;
     const id = heap().allocObject(
       intrinsic("ObjectPrototype"),
       "ordinary",

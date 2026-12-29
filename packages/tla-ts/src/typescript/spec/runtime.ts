@@ -536,14 +536,6 @@ const DEFINITIONS = [
       stop == CreateBuiltinFunction(handler.s, <<"Module", "hostStop">>, 0, <<>>, name)
   IN ProxyCreate(AllowTraps(DefineTraps(stop.s, Val(handler), Val(stop), CommonJsTraps), Val(handler), allowed),
                  target, Val(handler))`,
-  `IsUnreadMember(s, d) == d # Absent /\\ d.get # Absent /\\ IsBuiltinOf(s, d.get, {<<"Module", "unreadMember">>})`,
-  `FromUnreadMember(s, d) ==
-  LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
-      shown == WithDataProps(PutProp(O(o.s, Val(o)), SV("value"), AccessorDesc(d.get, d.get, TRUE, TRUE)),
-                             <<<<SV("writable"), True>>, <<SV("enumerable"), d.enumerable>>, <<SV("configurable"), d.configurable>>>>)
-  IN Ok(SetO(o.s, Val(o), shown), Val(o))`,
-  `ReadMember(s, d) == IF IsUnreadMember(s, d) THEN UnreadMemberStop(O(s, d.get).slots.data) ELSE d`,
-  `UnreadMemberStop(name) == Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(name) \\o ", which it doesn't model yet")`,
   `DomMissing(s, kind) ==
   LET target == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       handler == OrdinaryObjectCreate(target.s, Null)
@@ -2056,21 +2048,6 @@ const HOST_PATCHES = [
     to: `ELSE LET o == OrdinaryObjectCreate(MarkNameLookup(s, a1, "prototype"), a1) IN`,
   },
   {
-    name: "FromPropertyDescriptor",
-    from: "IF d = Absent THEN Ok(s, Undefined)",
-    to: "IF d = Absent THEN Ok(s, Undefined) ELSE IF IsUnreadMember(s, d) THEN FromUnreadMember(s, d)",
-  },
-  {
-    name: "LookupAccessor",
-    from: "IF IsAccessorDescriptor(Val(d)) THEN",
-    to: "IF IsAccessorDescriptor(Val(d)) /\\ ~IsUnreadMember(d.s, Val(d)) THEN",
-  },
-  {
-    name: "OrdinaryDefineOwnProperty",
-    from: "OrdinaryGetOwnProperty(o, k))\n",
-    to: "ReadMember(s, OrdinaryGetOwnProperty(o, k)))\n",
-  },
-  {
     name: "OrdinaryDefineOwnProperty",
     from: "IN Ok(SetO(s, v, r.o), Bool(r.ok))",
     to: `IN Ok(IF o.class = "function" /\\ r.ok THEN FunctionDefined(SetO(s, v, r.o), v, k, d, OrdinaryGetOwnProperty(o, k)) ELSE SetO(s, v, r.o), Bool(r.ok))`,
@@ -2953,7 +2930,6 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 13, Len(Arg(Val(list), 1).value))) \\o ", which reads or changes the host")
          ELSE IF IsString(Arg(Val(list), 1)) /\\ Len(Arg(Val(list), 1).value) > 17 /\\ SubSeq(Arg(Val(list), 1).value, 1, 17) = N("tla-ts:unmodeled:")
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
-         ELSE IF Arg(Val(list), 1) = SV("tla-ts:unread") THEN CreateBuiltinFunction(list.s, <<"Module", "unreadMember">>, 0, <<>>, Arg(Val(list), 2).value)
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:listener")
          THEN Assert(FALSE, "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN
@@ -3095,7 +3071,6 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run a task of the host's console other than a function")
          ELSE Call(list.s, Arg(Val(list), 1), Undefined, <<>>)
     [] m \\in {"hostStop", "hostQuietConstructor"} -> HostStop(data)
-    [] m = "unreadMember" -> UnreadMemberStop(data)
     [] m = "hostConstruct" ->
          LET target == Arg(args, 1)
              list == CreateListFromArrayLike(s, Arg(args, 2), "all")
