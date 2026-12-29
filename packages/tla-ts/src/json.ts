@@ -29,6 +29,7 @@ import {
   dropFingerprint,
   formatValue,
   getPrintedPairs,
+  isModelValue,
   getSequenceElements,
   isSortedSequenceDomain,
   isTlcEnumerable,
@@ -82,30 +83,52 @@ const createUnsupportedError = (value: Value) =>
     `Cannot convert value: unsupported value type tlc2.value.impl.${getJavaClassName(value)}`,
   );
 
-const toJsonString = (text: string) =>
-  JSON.stringify(text).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+const toJsonString = (text: string) => {
+  const json = JSON.stringify(text);
+  return /[\u2028\u2029]/.test(json)
+    ? json.replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029")
+    : json;
+};
 
 const toArrayJson = (elements: Value[]) => `[${elements.map(toJson).join(",")}]`;
 
-const toObjectJson = (functionValue: FunctionValue) => {
-  const pairs = getPrintedPairs(functionValue);
-  const names = pairs.map((pair) => (typeof pair[0] === "string" ? pair[0] : formatValue(pair[0])));
-  // Deviation from TLC: Null and "Null" would overwrite each other as JSON object keys.
-  const shouldQuoteStrings =
-    pairs.some((pair) => typeof pair[0] !== "string") && new Set(names).size !== names.length;
-  return `{${pairs
-    .map((pair, index) => {
-      const name =
-        shouldQuoteStrings && typeof pair[0] === "string" ? formatValue(pair[0]) : names[index];
-      return `${toJsonString(name)}:${toJson(pair[1])}`;
-    })
+const getJsonName = (key: Value) => {
+  if (typeof key === "string") return key;
+  return isModelValue(key) ? key.name : formatValue(key);
+};
+
+const toObjectJson = (functionValue: FunctionValue) =>
+  `{${getPrintedPairs(functionValue)
+    .map((pair) => `${toJsonString(getJsonName(pair[0]))}:${toJson(pair[1])}`)
     .join(",")}}`;
+
+const toQuotedObjectJson = (functionValue: FunctionValue) =>
+  `{${getPrintedPairs(functionValue)
+    .map((pair) => `${toJsonString(formatValue(pair[0]))}:${toJson(pair[1])}`)
+    .join(",")}}`;
+
+const hasSharedJsonName = (keys: readonly Value[]) => {
+  let stringCount = 0;
+  for (let index = 0; index < keys.length; index++) {
+    if (typeof keys[index] === "string") stringCount++;
+  }
+  if (stringCount === 0 || stringCount === keys.length) return false;
+  const names = new Set<Value>();
+  for (let index = 0; index < keys.length; index++) {
+    if (typeof keys[index] !== "string") names.add(getJsonName(keys[index]));
+  }
+  for (let index = 0; index < keys.length; index++) {
+    if (typeof keys[index] === "string" && names.has(keys[index])) return true;
+  }
+  return false;
 };
 
 const toFunctionJson = (value: Value) => {
   const functionValue = toFiniteFunction(value);
-  return isSortedSequenceDomain(functionValue.domain)
-    ? toArrayJson(functionValue.range)
+  if (isSortedSequenceDomain(functionValue.domain)) return toArrayJson(functionValue.range);
+  // Deviation from TLC: Null and "Null" would overwrite each other as JSON object keys.
+  return hasSharedJsonName(functionValue.domain)
+    ? toQuotedObjectJson(functionValue)
     : toObjectJson(functionValue);
 };
 
