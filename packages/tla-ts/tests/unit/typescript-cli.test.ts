@@ -1905,6 +1905,60 @@ interface Chain<T> {
       expect(result.stdout.split(note)).toHaveLength(2);
     });
 
+    const GROWN_ARGUMENTS = [
+      "T[]",
+      "{ readonly x: T }",
+      "readonly [T, T]",
+      "{ readonly y: T }",
+      "{ readonly z: T }",
+      "{ readonly w: T }",
+    ];
+    const getGrownProperties = (name: string) =>
+      GROWN_ARGUMENTS.map((type, index) => `readonly next${index}?: ${name}<${type}>;`).join(" ");
+
+    it.each([
+      [
+        "an interface",
+        4,
+        `interface Wide<T> { readonly value: T; ${getGrownProperties("Wide")} }`,
+        "{ value: 1, next0: { value: [1], next0: { value: [[1]], next0: { value: wrong } } } }",
+        "an object whose next0.next0.next0.value is",
+      ],
+      [
+        "two interfaces that hold each other",
+        4,
+        `interface Wide<T> { readonly value: T; ${getGrownProperties("Other")} }
+interface Other<T> { readonly value: T; ${getGrownProperties("Wide")} }`,
+        "{ value: 1, next0: { value: wrong } }",
+        "an object whose next0.value is",
+      ],
+      [
+        "an alias",
+        3,
+        `type Wide<T> = { readonly value: T } | readonly [${GROWN_ARGUMENTS.map((type) => `Wide<${type}>?`).join(", ")}];`,
+        "[{ value: wrong }]",
+        "an array, outside its declared return type Wide<number>",
+      ],
+    ])(
+      "checks fewer levels of %s that grows in six places",
+      (_name, levels, types, value, violation) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "wide.ts"),
+          `${types}
+const wrong: any = "a";
+export const make = (): Wide<number> => (${value});
+`,
+        );
+        const result = runCli(directory, ["wide.ts"]);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          `tla-ts checks values of the type Wide only ${levels} levels deep: it accepts any value nested deeper\n`,
+        );
+        expect(result.stdout).toContain(`make returns ${violation}`);
+      },
+    );
+
     it("passes a primitive that its declared object type allows", () => {
       const directory = copyFixtures("passing");
       writeFileSync(

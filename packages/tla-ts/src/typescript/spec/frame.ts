@@ -196,6 +196,15 @@ interface TypeTermRules {
 
 type TypeOrigin = ts.TypeNode | ts.Symbol;
 
+interface TypeWalk {
+  rules: TypeTermRules;
+  mostLevels: number;
+  growingTypes: number;
+  builtTypes: ts.Type[];
+  cutTypes: Set<string>;
+  brands: Set<string>;
+}
+
 interface TypeTerm {
   text: string;
   types: readonly ts.Type[];
@@ -548,6 +557,8 @@ const MOST_PATH_LENGTH = 3;
 
 const MOST_NESTED_TYPES = 24;
 const MOST_NESTED_LEVELS = 8;
+const FEWEST_NESTED_LEVELS = 2;
+const MOST_GROWING_TYPES = 4096;
 
 export const UNKNOWN_VALUES = [
   { label: "undefined", value: "[s |-> s, v |-> Undefined]", lowered: "Undefined" },
@@ -922,6 +933,14 @@ const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
 const UNCHECKED_SETTLED_FLAGS =
   ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable | ts.TypeFlags.Void;
 export const ANY_TERM = '[kind |-> "any"]';
+
+const UNBUILT_TERM: TypeTerm = {
+  text: ANY_TERM,
+  types: [],
+  isOuterType: [],
+  origins: [],
+  originLevels: [],
+};
 
 const TYPE_KINDS = [
   { flag: ts.TypeFlags.Undefined | ts.TypeFlags.Void, kinds: ["undefined"] },
@@ -3761,7 +3780,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
       const predicate = checker.getTypePredicateOfSignature(callback);
       if (predicate?.kind === ts.TypePredicateKind.Identifier && predicate.parameterIndex === 0) {
-        const tested = getTypeTerm(getListed(predicate.type), []);
+        const tested = getTypeTerm(getListed(predicate.type));
         for (const inner of tested.types) testedTypes.add(inner);
         const guard = getInlineTypeTerm(tested.text);
         return mapRungs(mask, [keys], (index, group): Domain | Infinite => {
@@ -4212,7 +4231,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return isAccepted;
   };
   const brands = new Set<string>();
-  const cutTypes = new Set<string>();
+  const cutLevels = new Map<string, number>();
   const isPrimitive = (type: ts.Type) => TYPE_KINDS.some((entry) => type.flags & entry.flag);
   const openRules: TypeTermRules = { known: new Map(), getChosen: () => undefined };
   const chosenRules: TypeTermRules = {
@@ -4234,12 +4253,27 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     text.replace(/@(\d+)@/g, (_match, index: string) => getReplaced(Number(index)));
   const getInlineTypeTerm = (text: string): string =>
     replaceTypeTermReferences(text, (index) => getInlineTypeTerm(typeTermBodies[index]));
-  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[], rules = openRules): TypeTerm => {
+  const isOverfull = (walk: TypeWalk) =>
+    walk.growingTypes > MOST_GROWING_TYPES && walk.mostLevels > FEWEST_NESTED_LEVELS;
+  const buildTypeTerm = (
+    type: ts.Type,
+    outer: readonly ts.Type[],
+    walk: TypeWalk,
+    isInGrowingType: boolean,
+  ): TypeTerm => {
+    if (isOverfull(walk)) return UNBUILT_TERM;
+    const rules = walk.rules;
     for (const known of rules.known.get(type) ?? []) if (isSameOuter(known, outer)) return known;
+    const typeOrigin = getTypeOrigin(type);
+    const isGrowing =
+      !hasNoTypeArguments(type) &&
+      (isInGrowingType ||
+        (typeOrigin !== undefined && countLevels(outer, typeOrigin) >= FEWEST_NESTED_LEVELS));
+    if (isGrowing) walk.growingTypes++;
     const types = new Set([type]);
     const origins = new Set<TypeOrigin>();
     const getInner = (inner: ts.Type) => {
-      const innerTerm = getTypeTerm(inner, [...outer, type], rules);
+      const innerTerm = buildTypeTerm(inner, [...outer, type], walk, isGrowing);
       for (const query of innerTerm.types) if (query !== type) types.add(query);
       for (const query of innerTerm.origins) origins.add(query);
       return innerTerm.text;
@@ -4261,9 +4295,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     };
     const isTooDeep = (origin: TypeOrigin, node: ts.Node | undefined) => {
       origins.add(origin);
-      if (countLevels(outer, origin) < MOST_NESTED_LEVELS) return false;
+      if (countLevels(outer, origin) < walk.mostLevels) return false;
       const named = ts.findAncestor(node, isNamedTypeDeclaration);
-      cutTypes.add(named?.name?.getText() ?? checker.typeToString(type));
+      walk.cutTypes.add(named?.name?.getText() ?? checker.typeToString(type));
       return true;
     };
     const getText = () => {
@@ -4298,7 +4332,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         const isBrand = type.types.some(
           (part) => !isPrimitive(part) && checker.getPropertiesOfType(part).length > 0,
         );
-        if (isBrand) brands.add(checker.typeToString(type));
+        if (isBrand) walk.brands.add(checker.typeToString(type));
         for (const part of type.types) {
           if (part.flags & ts.TypeFlags.TypeParameter) types.add(part);
           const mapped = isMappedType(part) ? getMappedParameter(part) : undefined;
@@ -4427,7 +4461,31 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       originLevels: [...origins].map((query) => countLevels(outer, query)),
     };
     rules.known.set(type, [...(rules.known.get(type) ?? []), typeTerm]);
+    walk.builtTypes.push(type);
     return typeTerm;
+  };
+  const getTypeTerm = (type: ts.Type, rules = openRules): TypeTerm => {
+    for (let mostLevels = MOST_NESTED_LEVELS; ; mostLevels--) {
+      const walk: TypeWalk = {
+        rules,
+        mostLevels,
+        growingTypes: 0,
+        builtTypes: [],
+        cutTypes: new Set(),
+        brands: new Set(),
+      };
+      const firstBody = typeTermBodies.length;
+      const typeTerm = buildTypeTerm(type, [], walk, false);
+      if (!isOverfull(walk)) {
+        for (const brand of walk.brands) brands.add(brand);
+        for (const name of walk.cutTypes) {
+          cutLevels.set(name, Math.min(mostLevels, cutLevels.get(name) ?? mostLevels));
+        }
+        return typeTerm;
+      }
+      for (const builtType of walk.builtTypes) rules.known.get(builtType)?.pop();
+      for (const body of typeTermBodies.splice(firstBody)) typeTermIndexes.delete(body);
+    }
   };
   const getReturnTerm = (definition: Exported, rules: TypeTermRules) => {
     const returned = getReturnType(definition);
@@ -4437,7 +4495,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const checked = getTypeTerm(
       isAwaited(definition.node) ? (checker.getAwaitedType(returned) ?? returned) : returned,
-      [],
       rules,
     );
     const inner = checked.text;
@@ -4457,7 +4514,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const getWrittenText = (node: ts.TypeNode) => node.getText().replace(/\s+/g, " ");
   const getWrittenType = (type: ts.Type, node: ts.TypeNode, isOptional: boolean) => {
-    const term = getTypeTerm(type, []).text;
+    const term = getTypeTerm(type).text;
     return term === ANY_TERM
       ? undefined
       : {
@@ -4473,12 +4530,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const getSettledType = (type: ts.Type) => checker.getAwaitedType(type) ?? type;
   const isThenable = (type: ts.Type) => getSettledType(type) !== type;
   const isCheckedThenable = (type: ts.Type) =>
-    isThenable(type) && getTypeTerm(getSettledType(type), []).text !== ANY_TERM;
+    isThenable(type) && getTypeTerm(getSettledType(type)).text !== ANY_TERM;
   const isPromiseType = (type: ts.Type): boolean =>
     type.getSymbol()?.name === "Promise" ||
     ((isTypeReference(type) ? type.target : type).getBaseTypes() ?? []).some(isPromiseType);
   const getUnionTerm = (types: readonly ts.Type[]) => {
-    const terms = types.map((type) => getTypeTerm(type, []).text);
+    const terms = types.map((type) => getTypeTerm(type).text);
     if (terms.includes(ANY_TERM)) return ANY_TERM;
     return terms.length === 1
       ? terms[0]
@@ -4524,7 +4581,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             return getUnionMembers(checker.getTypeFromTypeNode(written)).some(
               (member) =>
                 (isCheckedThenable(member) && !isPromiseType(member)) ||
-                getTypeTerm(getSettledType(member), []).types.some(isCheckedThenable),
+                getTypeTerm(getSettledType(member)).types.some(isCheckedThenable),
             );
           },
         })
@@ -6024,9 +6081,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts checks the declared return type of these functions only with -checkTypes: ${uncompared.map(getShownName).join(", ")}`,
     );
   }
-  for (const name of cutTypes) {
+  for (const [name, levels] of cutLevels) {
     notes.push(
-      `tla-ts checks values of the type ${name} only ${MOST_NESTED_LEVELS} levels deep: it accepts any value nested deeper`,
+      `tla-ts checks values of the type ${name} only ${levels} levels deep: it accepts any value nested deeper`,
     );
   }
   const calledNodes = new Set<ts.Node>(callable.map((definition) => definition.node));
