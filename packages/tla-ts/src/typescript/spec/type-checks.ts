@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getPassedParameters } from "../context";
 
 export interface WrittenType {
   term: string;
@@ -134,29 +135,27 @@ export const collectTypeChecks = (options: TypeCheckOptions): TypeChecks => {
       ts.forEachChild(node, addReturns);
     };
     const addFunction = (node: ts.SignatureDeclaration, position: number, body: ts.Node) => {
-      const parameters = node.parameters
-        .filter((parameter) => parameter.name.getText(sourceFile) !== "this")
-        .flatMap((parameter, index) => {
-          const type = parameter.type ?? ts.getJSDocType(parameter);
-          if (type === undefined) return [];
-          const isRest = parameter.dotDotDotToken !== undefined;
-          const isOptional =
-            parameter.questionToken !== undefined || parameter.initializer !== undefined;
-          const written = isRest
-            ? options.getElementType(type)
-            : options.getWrittenType(type, isOptional);
-          return written === undefined
-            ? []
-            : [
-                {
-                  ...written,
-                  name: parameter.name.getText(sourceFile),
-                  line: getLine(parameter.getStart(sourceFile)),
-                  index: index + 1,
-                  isRest,
-                },
-              ];
-        });
+      const parameters = getPassedParameters(node).flatMap((parameter, index) => {
+        const type = parameter.type ?? ts.getJSDocType(parameter);
+        if (type === undefined) return [];
+        const isRest = parameter.dotDotDotToken !== undefined;
+        const isOptional =
+          parameter.questionToken !== undefined || parameter.initializer !== undefined;
+        const written = isRest
+          ? options.getElementType(type)
+          : options.getWrittenType(type, isOptional);
+        return written === undefined
+          ? []
+          : [
+              {
+                ...written,
+                name: parameter.name.getText(sourceFile),
+                line: getLine(parameter.getStart(sourceFile)),
+                index: index + 1,
+                isRest,
+              },
+            ];
+      });
       const checked = options.getReturn(node);
       const isReturnChecked = checked.returned !== undefined || checked.settled !== undefined;
       const line = getLine(node.getStart(sourceFile));
