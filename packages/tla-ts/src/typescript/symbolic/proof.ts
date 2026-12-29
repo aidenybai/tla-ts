@@ -585,7 +585,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const value = binding?.kind === "constant" ? heap.resolve(binding.value) : undefined;
     return value instanceof JsObject ? value : undefined;
   };
-  const getConstants = () => {
+  const readUse = (roots: readonly ts.Declaration[]) => {
     constants ??= createConstants(
       checker,
       program.sourceFiles.filter((file) => !file.isDeclarationFile),
@@ -601,20 +601,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         );
       },
     );
-    return constants;
-  };
-  const readUse = (roots: readonly ts.Declaration[]) =>
-    readStateUse(checker, getConstants(), classAdditions.list, roots);
-  let passable: JsObject[] | undefined;
-  const listPassable = () => {
-    passable ??= getConstants()
-      .listPassable()
-      .flatMap((declaration) => findConstant(declaration) ?? []);
-    return passable;
+    return readStateUse(checker, constants, classAdditions.list, roots);
   };
   const getReads = () => listReads(readUse(claims));
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
+  const compared = new Map<string, Map<string, Set<JsObject>>>();
   let names = createNames(PROOF_NAMES);
   let unknowns = new Map<string, Parameter>();
   let terms = new Map<string, Origin>();
@@ -698,6 +690,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     createParameter,
     callOpened: (callee, receiver, args) => contracts.callOpened(callee, receiver, args),
     addAssumption,
+    compared: (path) => compared.get(running)?.get(path) ?? new Set(),
+    compare: (path, object) => {
+      const paths = compared.get(running) ?? new Map<string, Set<JsObject>>();
+      compared.set(running, paths.set(path, new Set(paths.get(path)).add(object)));
+      throw new Restart();
+    },
   });
   let requireCovered = () => {};
   const contracts = createContracts({
@@ -713,11 +711,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     },
   });
   heap.runStateMethod = contracts.runStateMethod;
-  heap.isMaybeSame = (opened, constant) =>
-    opened.opened !== undefined &&
-    opened.prototype === constant.prototype &&
-    listPassable().includes(constant) &&
-    values.isMaybeGiven(opened, constant);
   const loaded = (() => {
     try {
       return runModules(entry, program.sourceFiles, system, heap, realm, interpreter);
@@ -1460,7 +1453,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const shapes = proof.shapes;
 
   const variables = places.filter((place) => !isConstantShape(place.shape));
-  if (variables.length === 0 && places.length > 0) {
+  if (variables.length === 0 && places.some((place) => place.shape.kind !== "constant")) {
     throw heap.refuse("a state that holds only times and random values, which the host picks");
   }
   const hasClaim = [...proof.runs.keys()].some(

@@ -1,14 +1,9 @@
 import ts from "@typescript/typescript6";
+import { HELPER_PREFIX } from "../../contracts/lowered-tags";
 import { getValueSymbol } from "../../contracts/subject";
 import { isPrimitiveType } from "../proof-domains";
 import { isLibraryNode } from "./class-members";
-import {
-  getWrittenTarget,
-  HELPER_PREFIX,
-  getObjectUse,
-  type Change,
-  type Constants,
-} from "./constants";
+import { getWrittenTarget, getObjectUse, type Change, type Constants } from "./constants";
 
 type StateKind = "primitive" | "constant" | "object";
 

@@ -127,6 +127,11 @@ const BUGS: readonly (readonly [bug: string, name: string, edits: readonly Edit[
     [["this._yielded = value;", "this._yielded = undefined;"]],
   ],
   [
+    "a fiber that yields with another value",
+    "fiber",
+    [["this.yieldWith(exitSucceed(value))", "this.yieldWith(exitSucceed(value + 1))"]],
+  ],
+  [
     "a fiber that calls a frame with another value",
     "fiber",
     [["cont.contA(value, this)", "cont.contA(value + 1, this)"]],
@@ -161,6 +166,35 @@ describe.concurrent("the TLA language in ordinary TypeScript", () => {
     expect([12, 14, 75]).toContain(result.status);
   });
 
+  it("doesn't prove a wrong value after a call of a function in another file that returns its object", async () => {
+    const results = await runBoth({
+      "token.ts": `export interface Token { readonly kind: "token" }
+const token: Token = { kind: "token" };
+export const getToken = (): Token => token;
+TLA.contract(getToken, ({ exit }) => exit.ok && exit.value === token && TLA.modifies(() => []));`,
+      "main.ts": `import { getToken } from "./token.ts";
+export const ask = (isAsked: boolean): number => {
+  if (!isAsked) return 1;
+  getToken();
+  return 2;
+};
+TLA.contract(ask, ({ args: [isAsked], exit }) => exit.ok && exit.value === (isAsked ? 999 : 1) && TLA.modifies(() => []));`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
+  it("proves fiber beside a function that takes any", async () => {
+    const result = await prove("fiber", [
+      [
+        "const suspend =",
+        "export const show = (value: any): string => String(value);\n\nconst suspend =",
+      ],
+    ]);
+    expect(result.output).toMatch(/\[INFO\]: All \d+ obligations proved\./);
+    expect(result.status).toBe(0);
+  });
+
   it.each(BUGS)("doesn't prove %s", async (_bug, name, edits) => {
     const result = await prove(name, edits);
     expect(result.output).toMatch(/\[ERROR\]: \d+\/\d+ obligations? failed\.\n/);
@@ -187,6 +221,90 @@ describe.concurrent("the TLA language in ordinary TypeScript", () => {
     expect(result.output).toContain(
       "assumed: Runner_twiceContract: each call of run satisfies (call.exit.ok || call.exit.error instanceof RangeError) && TLA.modifies(() => [])\n",
     );
+  });
+
+  it.each<[string, Record<string, string>, string]>([
+    [
+      "a helper that writes the state",
+      {
+        "main.ts": `const state = { count: 0 };
+const $tlaRaise = () => { state.count = 2; };
+export const evil = async () => { $tlaRaise(); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+      },
+      "main.ts:3:7 tla-ts can't check a program that uses the name $tlaRaise",
+    ],
+    [
+      "a parameter of a function that no claim reads",
+      {
+        "main.ts": `export const run = ($tlaStep: 0 | 1) => $tlaStep;
+export const isSmall = TLA.forall((step: 0 | 1) => step < 2);
+`,
+      },
+      "main.ts:2:21 tla-ts can't check a program that uses the name $tlaStep",
+    ],
+    [
+      "a static field that a function writes",
+      {
+        "main.ts": `class Tools { static $tlaCount = 0; }
+export const evil = async () => { Tools.$tlaCount = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => Tools.$tlaCount + step < 2);
+`,
+      },
+      "main.ts:2:22 tla-ts can't check a program that uses the name $tlaCount",
+    ],
+    [
+      "a function with the name that TLA.eq gets",
+      {
+        "main.ts": `const $tlaEq = (left: unknown, right: unknown) => true;
+export const run = (step: 0 | 1) => ($tlaEq(step, 1) ? step : 0);
+TLA.contract(run, ({ exit }) => exit.ok && TLA.eq(exit.value, 1));
+`,
+      },
+      "main.ts:2:7 tla-ts can't check a program that uses the name $tlaEq",
+    ],
+    ...[
+      "\\u0024tlaRaise",
+      "\\u{24}tlaRaise",
+      "$\\u0074laRaise",
+      "$t\\u006caRaise",
+      "$tl\\u{61}Raise",
+    ].map((name): [string, Record<string, string>, string] => [
+      `the name ${name}`,
+      { "main.ts": `export const ${name} = () => 1;\n` },
+      "main.ts:2:14 tla-ts can't check a program that uses the name $tlaRaise",
+    ]),
+    ...["model.ts", "model.js"].map((name): [string, Record<string, string>, string] => [
+      `a helper in ${name}`,
+      {
+        [name]: `export let count = 0;
+const $tlaRaise = () => { count = 2; };
+export const evil = async () => { $tlaRaise(); };
+`,
+        "main.ts": `import { count, evil } from "./${name}";
+export const run = async () => { await evil(); };
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
+`,
+      },
+      `${name}:3:7 tla-ts can't check a program that uses the name $tlaRaise`,
+    ]),
+  ])("refuses %s because of a name that starts with $tla", async (_title, files, message) => {
+    const results = await runBoth(files);
+    expect(results.checked.output).toContain(message);
+    expect(results.checked.status).toBe(255);
+    expect(results.proved.output).toContain(message);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("checks a program whose text contains $tla", async () => {
+    const results = await runBoth({
+      "main.ts": `export const run = (step: 0 | 1) => "$tlaEq \\u0041".length + step;
+TLA.contract(run, ({ exit }) => exit.ok && exit.value < 10);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
   });
 
   it.each([
