@@ -1,11 +1,5 @@
 import ts from "@typescript/typescript6";
-import {
-  getPassedParameters,
-  getReturned,
-  isGlobalType,
-  isObjectType,
-  skipCasts,
-} from "../context";
+import { getPassedParameters, getReturned, isGlobalType, skipCasts } from "../context";
 import { isWritten } from "./lowered-instance";
 
 interface TakenParameter {
@@ -39,11 +33,19 @@ interface FoundSharedArguments {
   receivers: number[];
 }
 
-const mayBeObject = (type: ts.Type): boolean =>
-  type.isUnionOrIntersection()
-    ? type.types.some(mayBeObject)
-    : isObjectType(type) ||
-      (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Instantiable)) !== 0;
+const isObject = (type: ts.Type): boolean =>
+  type.isIntersection()
+    ? type.types.every(isObject)
+    : (type.flags & (ts.TypeFlags.Object | ts.TypeFlags.NonPrimitive)) !== 0;
+
+const mayBeObject = (type: ts.Type): boolean => {
+  if (type.isUnion()) return type.types.some(mayBeObject);
+  if (type.isIntersection()) return type.types.every(mayBeObject);
+  return (
+    isObject(type) ||
+    (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Instantiable)) !== 0
+  );
+};
 
 const getCastValue = (node: ts.Node): ts.Node =>
   ts.isNonNullExpression(node.parent) ||
@@ -73,10 +75,10 @@ const haveCommonValue = (left: ts.Type, right: ts.Type, checker: ts.TypeChecker)
 const canOneObjectFit = (left: ts.Type, right: ts.Type, checker: ts.TypeChecker) =>
   getMembers(left).some(
     (leftMember) =>
-      isObjectType(leftMember) &&
+      isObject(leftMember) &&
       getMembers(right).some(
         (rightMember) =>
-          isObjectType(rightMember) &&
+          isObject(rightMember) &&
           checker.getPropertiesOfType(leftMember).every((property) => {
             const other = checker.getPropertyOfType(rightMember, property.name);
             return (
@@ -120,7 +122,7 @@ export const findSharedArguments = (called: SharingFunction): FoundSharedArgumen
   };
   const taken = called.parameters.flatMap((parameter, index) => {
     const listed = checker.getBaseConstraintOfType(parameter.type) ?? parameter.type;
-    if (parameter.node.dotDotDotToken !== undefined || !getMembers(listed).some(isObjectType)) {
+    if (parameter.node.dotDotDotToken !== undefined || !getMembers(listed).some(isObject)) {
       return [];
     }
     const type = checker.getNonNullableType(listed);

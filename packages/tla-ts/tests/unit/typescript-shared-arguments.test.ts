@@ -309,6 +309,32 @@ export const isRight = TLA.forall(
 );`,
     ],
     [
+      "a law that takes an intersection of two interfaces",
+      "isRight",
+      '<<[id |-> 0, name |-> "a"], [id |-> 0, name |-> "a"]>>',
+      `interface Key { id: 0 | 1 }
+interface Named { name: "a" | "b" }
+export const isRight = TLA.forall((left: Key & Named, right: Key & Named) => left !== right);`,
+    ],
+    [
+      "a law that takes an intersection with object",
+      "isRight",
+      "<<[id |-> 0], [id |-> 0]>>",
+      `interface Key { id: 0 | 1 }
+export const isRight = TLA.forall((left: object & Key, right: object & Key) => left !== right);`,
+    ],
+    [
+      "a private contract of a function that takes an intersection",
+      "isOtherContract",
+      '<<[id |-> 0, name |-> "a"], [id |-> 0, name |-> "a"]>>',
+      `interface Key { id: 0 | 1 }
+interface Named { name: "a" }
+type Full = Key & Named;
+const isOther = (left: Full, right: Full) => left !== right;
+export const start = () => isOther({ id: 0, name: "a" }, { id: 0, name: "a" });
+TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`,
+    ],
+    [
       "a private contract of a function that looks its argument up first",
       "isOtherContract",
       "<<[id |-> 0], [id |-> 0]>>",
@@ -337,6 +363,60 @@ export const start = () => isOther({ id: 0 }, { id: 0 });
 TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`);
     expect(result.output).toContain("Error: Invariant isOtherContract is violated");
     expect(result.status).toBe(12);
+  });
+
+  const GENERIC_PARAMETERS = [
+    ["Partial<Item>", "<Item extends Key>(left: Partial<Item>, right: Partial<Item>)"],
+    ["an intersection with Item", "<Item>(left: Item & Key, right: Item & Key)"],
+    ["an optional Partial<Item>", "<Item extends Key>(left: Partial<Item>, right?: Partial<Item>)"],
+  ];
+
+  it.each(GENERIC_PARAMETERS)(
+    "keeps a right contract of a generic function that takes %s",
+    (_title, parameters) => {
+      const result = checkProgram(`interface Key { id: 0 | 1 }
+export const isSame = ${parameters} => left === right;
+TLA.contract(isSame, ({ exit }) => exit.ok);`);
+      expect(result.output).toContain("No error has been found");
+      expect(result.output).not.toContain("one object");
+      expect(result.status).toBe(0);
+    },
+  );
+
+  it.each(GENERIC_PARAMETERS)(
+    "breaks the contract of a generic function that takes %s",
+    (_title, parameters) => {
+      const result = checkProgram(`interface Key { id: 0 | 1 }
+export const isSame = ${parameters} => left === right;
+TLA.contract(isSame, ({ exit }) => exit.ok && !exit.value);`);
+      expect(result.output).toContain("Error: Invariant isSameContract is violated");
+      expect(result.output).toContain('oneObject |-> "left and right"');
+      expect(result.status).toBe(12);
+    },
+  );
+
+  it("breaks the contract of a generic function that looks its argument up first", () => {
+    const result = checkProgram(`interface Key { id: 0 | 1 }
+const keys = new Set<object>();
+export const clear = () => { keys.clear(); };
+export const isSame = <Item extends Key>(left: Partial<Item>, right: Partial<Item>) => {
+  if (!keys.has(left)) return left === right;
+  return false;
+};
+TLA.contract(isSame, ({ exit }) => exit.ok && !exit.value);`);
+    expect(result.output).toContain("Error: Invariant isSameContract is violated");
+    expect(result.status).toBe(12);
+  });
+
+  it("gets a line when a rest parameter of a generic function has values that it can't list", () => {
+    const result = checkProgram(`interface Key { id: 0 | 1 }
+export const isSame = <Item extends Key>(left: Key, right: Key, ...rest: Partial<Item>[]) =>
+  left === right && rest.length < 9;
+TLA.contract(isSame, ({ exit }) => exit.ok);`);
+    expect(result.output).toContain(
+      "tla-ts doesn't call isSameContract with one object as both left and right: it can't choose every value of rest\n",
+    );
+    expect(result.status).toBe(0);
   });
 
   it("breaks the contract of a function that waits in a service", () => {
@@ -407,6 +487,18 @@ export const isRight = TLA.forall((left: Key, right: Key) => left === right || c
   ])("keeps a right law %s", (_title, source, states) => {
     const result = checkProgram(`interface Key { id: 0 | 1 }\n${source}`);
     expect(result.output).toContain(states);
+    expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+
+  it("tries no more calls for strings with a brand", () => {
+    const result = checkProgram(`type Id = ("a" | "b") & { readonly brand: "id" };
+interface Key { id: Id }
+let last = 0;
+export const compare = (left: Id, right: Id) => { last = left === right ? 2 : 1; };
+export const compareIds = (left: Key, right: Key) => { last = left.id === right.id ? 2 : 1; };
+export const isRight = TLA.forall((left: Id, right: Id) => left === right || last < 3);`);
+    expect(result.output).toContain("25 states generated, 3 distinct states found");
     expect(result.output).not.toContain("one object");
     expect(result.status).toBe(0);
   });
