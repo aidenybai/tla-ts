@@ -344,3 +344,92 @@ export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);`);
     expect(result.status).toBe(255);
   });
 });
+
+describe("a static field whose name isn't a plain identifier", () => {
+  const QUOTED = 'class Tool { static "count" = 0; }';
+  const IS_SMALL = 'export const isSmall = TLA.forall((step: 0 | 1) => Tool["count"] + step < 2);';
+
+  it.each([
+    ["an assignment", 'Tool["count"] = 5;'],
+    ["an increment", 'Tool["count"]++;'],
+    ["a compound assignment", 'Tool["count"] += 5;'],
+    ["a delete", 'delete (Tool as any)["count"];'],
+    ["an array pattern", '[Tool["count"]] = [5];'],
+    ["an object pattern", '({ size: Tool["count"] } = { size: 5 });'],
+    ["a for…of loop", 'for (Tool["count"] of [5]) continue;'],
+    ["an unknown key", '(Tool as any)[String("count")] = 5;'],
+    ["Object.assign", "Object.assign(Tool, { count: 5 });"],
+    ["Reflect.set", 'Reflect.set(Tool, "count", 5);'],
+    ["Object.defineProperty", 'Object.defineProperty(Tool, "count", { value: 5 });'],
+  ])("is state that %s in code that tla-ts can't run may change", async (_title, write) => {
+    const result = await prove(`${QUOTED}
+export const evil = async () => { ${write} };
+${IS_SMALL}`);
+    expect(result.output).toContain(`can't prove that evil leaves "count" alone`);
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "a private name",
+      "#count",
+      `class Tool {
+  static #count = 0;
+  static raise() { Tool.#count = 5; }
+  static read() { return Tool.#count; }
+}
+export const evil = async () => { Tool.raise(); };
+export const isSmall = TLA.forall((step: 0 | 1) => Tool.read() + step < 2);`,
+    ],
+    [
+      "a computed name",
+      '["count"]',
+      `class Tool { static ["count"] = 0; }
+export const evil = async () => { Tool["count"] = 5; };
+${IS_SMALL}`,
+    ],
+    [
+      "a number",
+      "0",
+      `class Tool { static 0 = 0; }
+export const evil = async () => { Tool[0] = 5; };
+export const isSmall = TLA.forall((step: 0 | 1) => Tool[0] + step < 2);`,
+    ],
+    [
+      "a name in a class expression",
+      '"count"',
+      `const Tool = class { static "count" = 0; };
+export const evil = async () => { Tool["count"] = 5; };
+${IS_SMALL}`,
+    ],
+    [
+      "a name that a subclass writes",
+      '"count"',
+      `${QUOTED}
+class Sub extends Tool {}
+export const evil = async () => { Object.getPrototypeOf(Sub)["count"] = 5; };
+${IS_SMALL}`,
+    ],
+  ])("is state when the field has %s", async (_title, name, code) => {
+    const result = await prove(code);
+    expect(result.output).toContain(`can't prove that evil leaves ${name} alone`);
+    expect(result.status).toBe(255);
+  });
+
+  it("is state that a contract reads", async () => {
+    const result = await prove(`${QUOTED}
+export const evil = async () => { Tool["count"] = 5; };
+export const run = () => Tool["count"];
+TLA.contract(run, ({ exit }) => exit.ok && exit.value === 0);`);
+    expect(result.output).toContain(`can't prove that evil leaves "count" alone`);
+    expect(result.status).toBe(255);
+  });
+
+  it("proves beside code that doesn't name the class", async () => {
+    const result = await prove(`${QUOTED}
+export const wait = async (step: number) => step + 1;
+${IS_SMALL}`);
+    expect(result.output).toMatch(/All \d+ obligations? proved/);
+    expect(result.status).toBe(0);
+  });
+});

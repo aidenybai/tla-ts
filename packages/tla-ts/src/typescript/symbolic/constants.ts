@@ -1,9 +1,8 @@
 import ts from "@typescript/typescript6";
+import { HELPER_PREFIX } from "../../contracts/lowered-tags";
 import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
 import { getUse, hasModifier, skipCasts } from "../context";
 import { isLibraryNode } from "./class-members";
-
-export const HELPER_PREFIX = "$tla";
 
 export const getWrittenTarget = (node: ts.Node) => {
   if (ts.isDeleteExpression(node)) return node.expression;
@@ -299,7 +298,7 @@ export const createConstants = (
           node,
           text:
             symbol !== undefined && compared.has(symbol)
-              ? `this may let code write ${name}, or pass it back as an argument`
+              ? `this may let code write ${name}, or pass it back as an argument. If nothing writes ${name}, declare it with Object.freeze. The claim must then also hold when the argument is ${name}`
               : `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
         },
       };
@@ -317,24 +316,6 @@ export const createConstants = (
         !escaped.has(symbol)
       );
     },
-    listPassable: () =>
-      files
-        .flatMap((file) => [...file.statements])
-        .flatMap((node) =>
-          ts.isVariableStatement(node) ? [...node.declarationList.declarations] : [],
-        )
-        .filter((declaration) => {
-          const symbol = checker.getSymbolAtLocation(declaration.name);
-          return (
-            isConst(declaration) &&
-            declaration.initializer !== undefined &&
-            (getPlainObject(checker, declaration.initializer) ??
-              getFrozenObject(checker, declaration.initializer)) !== undefined &&
-            (evalCall !== undefined ||
-              (symbol !== undefined && escaped.has(symbol)) ||
-              findExport(declaration) !== undefined)
-          );
-        }),
     isClassPassed: (declaration: ts.ClassLikeDeclaration) => {
       const symbol = getClassSymbol(checker, declaration);
       return symbol !== undefined && passedClasses.has(symbol);
