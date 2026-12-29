@@ -162,7 +162,7 @@ BidiCells(item) ==
         IF item.k = "space" /\ ~item.isKept THEN BidiControl("WS") ELSE IF unit \in 56320..57343 /\ at > item.from THEN BidiControl("BN")
         ELSE BidiCell(IF unit \in 55296..56319 /\ at + 1 < item.to THEN WebCodePoints(SubSeq(item.told, at, at + 1))[1] ELSE unit)
       isStrong == IF item.k # "atom" THEN FALSE ELSE IF item.box.node = Null \/ BidiWordOf(item.box.v) \notin {N("embed"), N("bidi-override")} THEN FALSE ELSE item.box.display = N("embedded")
-  IN CASE item.k = "open" -> BidiOpening(item.box.v) [] item.k = "close" -> BidiClosing(item.box.v) [] item.k = "atom" -> <<BidiControl(IF isStrong THEN IF BidiIsRight(item.box.v) THEN "R" ELSE "L" ELSE "ON")>>
+  IN CASE item.k = "open" -> BidiOpening(item.box.v) [] item.k = "close" -> BidiClosing(item.box.v) [] item.k = "atom" -> <<BidiControl(IF CombineIs(item.box) THEN "L" ELSE IF isStrong THEN IF BidiIsRight(item.box.v) THEN "R" ELSE "L" ELSE "ON")>>
        [] item.k = "break" -> <<BidiControl("B")>> [] item.k = "loose" -> <<>> [] OTHER -> [i \in 1..(item.to - item.from) |-> Of(item.from + i - 1)] \o <<>>
 \* The parts of a text of one level each.
 BidiPieces(g, item, levels, told) ==
