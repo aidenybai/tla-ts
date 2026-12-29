@@ -1,0 +1,109 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vite-plus/test";
+import { copyFixtures, runCli } from "./typescript-cli-harness";
+
+const LINE =
+  "tla-ts doesn't call read with the object in root as key: it tries only an object that an export returns as it is\n";
+
+const checkProgram = (source: string) => {
+  const directory = copyFixtures("passing");
+  writeFileSync(
+    join(directory, "model.ts"),
+    `import { TLA } from "tla";
+interface Key {
+  id: number;
+}
+let last = 0;
+TLA.invariant(() => last !== 2);
+${source}`,
+  );
+  const result = runCli(directory, ["model.ts"]);
+  return { status: result.status, output: result.stdout + result.stderr };
+};
+
+describe("a function that compares its parameter with an object of the module", () => {
+  it.each([
+    [
+      "an export returns",
+      `let root: Key = { id: 1 };
+export const getRoot = () => root;
+export const read = (key: Key) => { last = key === root ? 2 : 1; };`,
+    ],
+    [
+      "the file exports",
+      `export const EMPTY: Key = { id: 0 };
+export const read = (key: Key) => { if (key !== EMPTY) return; last = 2; };`,
+    ],
+    [
+      "an export returns from a field",
+      `const state: { root: Key | null } = { root: { id: 3 } };
+export const getRoot = () => { return state.root; };
+export const read = (key: Key, other: 0 | 1) => { if (state.root == key && other === 1) last = 2; };`,
+    ],
+    [
+      "a returned object holds",
+      `const state = { root: { id: 3 } };
+export const getState = () => state;
+export const read = (key: Key) => { if (key === state.root) last = 2; };`,
+    ],
+    [
+      "has one of two types",
+      `interface Leaf { id: number; isLeaf: true }
+let root: Key | Leaf = { id: 3, isLeaf: true };
+export const close = () => { root = { id: 4 }; };
+export const getRoot = () => root;
+export const read = (key: Key | Leaf) => { if (key === root) last = 2; };`,
+    ],
+    [
+      "another export sets",
+      `let root: Key | null = null;
+export const open = () => { root = { id: 7 }; };
+export const getRoot = () => root;
+export const read = (key: Key) => { last = root === key ? 2 : 1; };`,
+    ],
+    [
+      "is a function that a caller passed before",
+      `let current: (() => void) | null = null;
+export const subscribe = (listener: () => void) => { current = listener; };
+export const getListener = () => current;
+export const drop = (listener: () => void) => { if (current === listener) last = 2; };`,
+    ],
+  ])("gets the object that %s", (_title, source) => {
+    const result = checkProgram(source);
+    expect(result.output).toContain("Error: Invariant invariantAt6 is violated.");
+    expect(result.status).toBe(12);
+  });
+
+  it.each([
+    ["in another object", "() => ({ root })"],
+    ["in a list", "() => [root]"],
+    ["for some arguments", "(isOpen: boolean) => (isOpen ? root : null)"],
+    ["after a check", "(isOpen: boolean) => { if (isOpen) return root; return null; }"],
+  ])("gets a line when an export returns the object %s", (_title, getRoot) => {
+    const result = checkProgram(`const root: Key = { id: 1 };
+export const getRoot = ${getRoot};
+export const read = (key: Key) => { if (key === root) last = 2; };`);
+    expect(result.output).toContain(LINE);
+    expect(result.status).toBe(0);
+  });
+
+  it("gets no call with null when the object is never set", () => {
+    const result = checkProgram(`const state: { root: Key | null } = { root: null };
+export const getRoot = () => state.root;
+export const read = (key: Key) => { if (key === state.root) last = 2; };`);
+    expect(result.output).toContain("No error has been found");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["no export returns the object", "() => root.id"],
+    ["an export only compares the object", "(key: Key) => root === key"],
+  ])("gets no such call and no line when %s", (_title, getRoot) => {
+    const result = checkProgram(`const root: Key = { id: 1 };
+export const getRoot = ${getRoot};
+export const read = (key: Key) => { if (key === root) last = 2; };`);
+    expect(result.output).not.toContain("doesn't call read");
+    expect(result.status).toBe(0);
+  });
+});

@@ -97,7 +97,12 @@ export const encodeWorkerValues = (
       if (deferral !== undefined) values.deferred.push([moduleIndex, index, deferral]);
     }
   }
-  return { values, seeds: encoder.getSeeds() };
+  const sent = new Set(kept);
+  return {
+    values,
+    seeds: encoder.getSeeds(),
+    unsent: startup.filter((_value, index) => !sent.has(index)),
+  };
 };
 
 export const installWorkerValues = (
