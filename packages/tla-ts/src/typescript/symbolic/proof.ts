@@ -585,7 +585,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const value = binding?.kind === "constant" ? heap.resolve(binding.value) : undefined;
     return value instanceof JsObject ? value : undefined;
   };
-  const readUse = (roots: readonly ts.Declaration[]) => {
+  const getConstants = () => {
     constants ??= createConstants(
       checker,
       program.sourceFiles.filter((file) => !file.isDeclarationFile),
@@ -601,7 +601,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         );
       },
     );
-    return readStateUse(checker, constants, classAdditions.list, roots);
+    return constants;
+  };
+  const readUse = (roots: readonly ts.Declaration[]) =>
+    readStateUse(checker, getConstants(), classAdditions.list, roots);
+  let passable: JsObject[] | undefined;
+  const listPassable = () => {
+    passable ??= getConstants()
+      .listPassable()
+      .flatMap((declaration) => findConstant(declaration) ?? []);
+    return passable;
   };
   const getReads = () => listReads(readUse(claims));
   const explorer = createExplorer(entry);
@@ -704,6 +713,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     },
   });
   heap.runStateMethod = contracts.runStateMethod;
+  heap.isMaybeSame = (opened, constant) =>
+    opened.opened !== undefined &&
+    opened.prototype === constant.prototype &&
+    listPassable().includes(constant) &&
+    values.isMaybeGiven(opened, constant);
   const loaded = (() => {
     try {
       return runModules(entry, program.sourceFiles, system, heap, realm, interpreter);

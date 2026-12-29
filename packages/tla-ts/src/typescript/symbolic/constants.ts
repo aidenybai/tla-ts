@@ -122,6 +122,25 @@ const isFieldRead = (node: ts.Identifier) => {
   );
 };
 
+const isCompared = (node: ts.Identifier) => {
+  const parent = getNameUse(node).parent;
+  return (
+    ts.isCaseClause(parent) ||
+    ts.isSwitchStatement(parent) ||
+    (ts.isBinaryExpression(parent) &&
+      (parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+        parent.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken))
+  );
+};
+
+const isComparedWithResult = (node: ts.Identifier) => {
+  const parent = getNameUse(node).parent;
+  return (
+    ts.isBinaryExpression(parent) &&
+    [parent.left, parent.right].some((side) => side.getText() === "exit.value")
+  );
+};
+
 const isDeclared = (node: ts.Identifier) =>
   ("name" in node.parent &&
     node.parent.name === node &&
@@ -207,6 +226,7 @@ export const createConstants = (
   const escaped = new Map<ts.Symbol, ts.Node>();
   const exported = new Map<ts.Symbol, ts.Node>();
   const passedClasses = new Set<ts.Symbol>();
+  const compared = new Set<ts.Symbol>();
   let evalCall: ts.Node | undefined;
   let freezeWrite: ts.Node | undefined;
 
@@ -216,7 +236,8 @@ export const createConstants = (
     if (symbol === undefined) return;
     const uses =
       ts.isExportSpecifier(node.parent) || ts.isExportAssignment(node.parent) ? exported : escaped;
-    if (!isFieldRead(node) && !uses.has(symbol)) uses.set(symbol, node);
+    if (!isFieldRead(node) && !isCompared(node) && !uses.has(symbol)) uses.set(symbol, node);
+    if (isCompared(node) && !isComparedWithResult(node)) compared.add(symbol);
     if (!isClassRead(node)) passedClasses.add(symbol);
   };
 
@@ -276,7 +297,10 @@ export const createConstants = (
         isFixed: node === undefined,
         change: node && {
           node,
-          text: `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
+          text:
+            symbol !== undefined && compared.has(symbol)
+              ? `this may let code write ${name}, or pass it back as an argument`
+              : `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
         },
       };
     },
@@ -293,6 +317,24 @@ export const createConstants = (
         !escaped.has(symbol)
       );
     },
+    listPassable: () =>
+      files
+        .flatMap((file) => [...file.statements])
+        .flatMap((node) =>
+          ts.isVariableStatement(node) ? [...node.declarationList.declarations] : [],
+        )
+        .filter((declaration) => {
+          const symbol = checker.getSymbolAtLocation(declaration.name);
+          return (
+            isConst(declaration) &&
+            declaration.initializer !== undefined &&
+            (getPlainObject(checker, declaration.initializer) ??
+              getFrozenObject(checker, declaration.initializer)) !== undefined &&
+            (evalCall !== undefined ||
+              (symbol !== undefined && escaped.has(symbol)) ||
+              findExport(declaration) !== undefined)
+          );
+        }),
     isClassPassed: (declaration: ts.ClassLikeDeclaration) => {
       const symbol = getClassSymbol(checker, declaration);
       return symbol !== undefined && passedClasses.has(symbol);
