@@ -136,7 +136,7 @@ export const shown = TLA.view(() => waiting);
       "export const read = (choice: 1 | 2): number => {\n  if (choice === 2) throw schedule(3, () => {}).id;\n  return choice;\n};\n",
       ["-strictThrows"],
     );
-    expect(result.status).toBe(14);
+    expect(result.status).toBe(10);
     expect(result.output).toContain("the number that React's scheduler gives a task");
     expect(result.output).not.toContain("tla-ts can't");
   });
