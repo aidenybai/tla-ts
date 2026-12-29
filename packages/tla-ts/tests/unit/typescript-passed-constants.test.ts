@@ -218,6 +218,41 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
     expect(result.status).toBe(0);
   });
 
+  it.each([
+    [
+      "a getter after comparing the constant",
+      "id: number",
+      "get id() { state.count = 5; return 1; }",
+      "if (given !== NONE) given.id;",
+    ],
+    [
+      "a method after reading the constant's field",
+      "run(): void",
+      "run() { state.count = 5; }",
+      "if (NONE.id === 1) given.run();",
+    ],
+    [
+      "an iterator after comparing the constant",
+      "[Symbol.iterator](): Iterator<number>",
+      "*[Symbol.iterator]() { state.count = 5; }",
+      "if ((given as unknown) !== NONE) [...given];",
+    ],
+  ])(
+    "prints that it assumes that no code changes the state through %s",
+    async (_name, type, member, code) => {
+      const result = await prove(`const state = { count: 0 };
+interface Given { ${type} }
+${FROZEN}
+const evil: Given = { ${member} };
+export const getEvil = () => evil;
+export const use = async (given: Given) => { ${code} };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
+      expect(result.output).toContain(
+        "assumed: use changes nothing that the laws and the contracts read",
+      );
+    },
+  );
+
   it("proves only the right claim when a caller can pass a frozen constant", async () => {
     const body = `${FROZEN}\n${GET_NONE}\n${RUN}\n`;
     expect(await getBodyVerdict(body + IS_ZERO_OR_ID)).toBe("proved");

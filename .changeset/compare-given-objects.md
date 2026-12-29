@@ -9,4 +9,4 @@ Some valid programs are now refused:
 - A constant object that exported code compares with an argument has to be frozen, as in `const none = Object.freeze({ id: 1 })`. The error says so.
 - A value of an object type can't be compared with a function, because a function can have such a type too.
 
-One kind of false claim that 0.0.35 refuses now proves. An async function compares its argument with a frozen constant and then reads a getter or calls a method of the argument, which changes the state. Without the comparison, 0.0.35 proves such a claim too. `tla tlapm` prints the assumption "use changes nothing that the laws and the contracts read", where `use` is the function's name.
+One kind of false claim that 0.0.35 refuses now proves. Code that tla-ts can't run, such as an async function, mentions a frozen constant and also uses an object that a caller passes in. If using that object runs code that changes the state, such as a method, a getter or an iterator, the claim is false. Without the constant, 0.0.35 proves such a claim too. `tla tlapm` prints the assumption "use changes nothing that the laws and the contracts read", where `use` is the function's name.
