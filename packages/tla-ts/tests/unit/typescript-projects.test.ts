@@ -15,10 +15,11 @@ import {
   shareParsedFiles,
 } from "../../src/typescript/program";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
+import { frameModel } from "../../src/typescript/spec/frame";
 import { compileModelToJsTla } from "../../src/typescript/spec/model";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { createMemorySystem, getHostSystem } from "../../src/typescript/system";
-import { copyFixtures, runCli, runNode } from "./typescript-cli-harness";
+import { copyFixtures, runCli, runNode, writeCallers } from "./typescript-cli-harness";
 
 describe("a check of a program in a tsconfig.json project", () => {
   let runtime: ReturnType<typeof prepareRuntime>;
@@ -106,6 +107,55 @@ describe("a check of a program in a tsconfig.json project", () => {
       );
       const result = runCli(directory, [name]);
       expect(result.stdout).toContain("Error: Invariant isShort is violated.");
+      expect(result.status).toBe(12);
+    },
+  );
+
+  it.each([
+    ["a member", "() => Error.stackTraceLimit", "ReturnType<typeof read>", "limit"],
+    ["a key", '() => Error["stackTraceLimit"]', "ReturnType<typeof read>", "limit"],
+    [
+      "a pattern",
+      "() => { const { stackTraceLimit } = Error; return stackTraceLimit; }",
+      "ReturnType<typeof read>",
+      "limit",
+    ],
+    [
+      "a parameter's pattern",
+      "({ stackTraceLimit } = Error) => stackTraceLimit",
+      "ReturnType<typeof read>",
+      "limit",
+    ],
+    ["a field", "() => Error.stackTraceLimit", "{ size: ReturnType<typeof read> }", "limit.size"],
+  ])(
+    "lists the values of a built-in's member that a package in types adds, read as %s",
+    (_name, read, type, value) => {
+      const directory = copyFixtures("passing");
+      const write = (file: string, text: string) =>
+        fileSystem.writeFileSync(join(directory, file), text);
+      write("package.json", '{"type":"module"}');
+      write(
+        "tsconfig.json",
+        '{"compilerOptions":{"strict":true,"module":"nodenext","target":"esnext","allowImportingTsExtensions":true,"noEmit":true,"types":["node"]}}',
+      );
+      const types = join(directory, "node_modules/@types/node");
+      fileSystem.mkdirSync(types, { recursive: true });
+      fileSystem.writeFileSync(
+        join(types, "package.json"),
+        '{"name":"@types/node","version":"1.0.0","types":"index.d.ts"}',
+      );
+      fileSystem.writeFileSync(
+        join(types, "index.d.ts"),
+        "interface ErrorConstructor { stackTraceLimit: 0 | 10 }\n",
+      );
+      write("read.ts", `export const read = ${read};\n`);
+      write(
+        "entry.ts",
+        `import type { read } from "./read.ts";\nlet last = 0;\nexport const set = (limit: ${type}) => { last = ${value}; };\nexport const isZero = () => last === 0;\n`,
+      );
+      const result = runCli(directory, ["entry.ts"]);
+      expect(result.stdout).toContain("Error: Invariant isZero is violated.");
+      expect(result.stdout).toContain("last = 10");
       expect(result.status).toBe(12);
     },
   );
@@ -216,6 +266,229 @@ describe("a check of a program in a tsconfig.json project", () => {
 
     it("names a function that TypeScript lacks", () => {
       expect(() => getTypeScriptFunction("getMissing")).toThrow(TlaTypeScriptError);
+    });
+
+    it("reads only the files that call an export whose values it can't list", () => {
+      const directory = copyFixtures("passing");
+      const write = (name: string, text: string) => {
+        const path = join(directory, name);
+        fileSystem.writeFileSync(path, text);
+        return { path, text };
+      };
+      write("package.json", '{"type":"module"}');
+      const entry = write(
+        "lib.ts",
+        "export const pick = (value: any) => typeof value;\nexport const add = (left: number) => left + 1;\n",
+      );
+      const pick = write("pick.ts", 'import { pick } from "./lib.ts";\npick("a");\n');
+      const add = write("add.ts", 'import { add } from "./lib.ts";\nadd(1);\n');
+      writeCallers(directory, 'import { add } from "../lib.ts";\nadd(1);\n');
+      const system = getHostSystem();
+      const framed = frameModel(entry.text, entry.path, { system });
+      expect(framed.kind === "framed" && framed.notes[0]).toContain("is any: pick.ts:2");
+      expect([pick, add].map((file) => system.parsedFiles.has(file.path))).toEqual([true, false]);
+    });
+
+    describe("finds a call in a package that only another export's caller loads", () => {
+      const NAMED = 'import { pick } from "../app/lib.ts";\npick("a");\n';
+      const getSites = (files: Record<string, string>) => {
+        const workspace = copyFixtures("passing");
+        for (const name of ["app", "first", "second"]) {
+          fileSystem.mkdirSync(join(workspace, name, "node_modules"), { recursive: true });
+          fileSystem.writeFileSync(
+            join(workspace, name, "package.json"),
+            JSON.stringify({ name, type: "module", main: "./index.ts" }),
+          );
+        }
+        fileSystem.symlinkSync("../../first", join(workspace, "app/node_modules/first"));
+        fileSystem.symlinkSync("../../second", join(workspace, "first/node_modules/second"));
+        const source =
+          "export const pick = (value: any) => typeof value;\nexport const add = (left: number) => left + 1;\n";
+        for (const [name, text] of Object.entries({ "app/lib.ts": source, ...files })) {
+          fileSystem.writeFileSync(join(workspace, name), text);
+        }
+        writeCallers(join(workspace, "app"), 'import { add } from "../lib.ts";\nadd(1);\n');
+        const framed = frameModel(source, join(workspace, "app/lib.ts"), {
+          system: getHostSystem(),
+        });
+        const root = `${fileSystem.realpathSync(workspace)}/`;
+        return framed.kind === "framed"
+          ? /its parameter value is any: (.*)$/.exec(framed.notes[0])?.[1].replaceAll(root, "")
+          : framed.kind;
+      };
+      const getStart = (statement: string) =>
+        `import { add } from "./lib.ts";\n${statement}\nadd(1);\n`;
+
+      it.each([
+        ["an import", 'import "first";'],
+        ["an import after a comment", 'import /* loads */ "first";'],
+        ["an export", 'export * from "first";'],
+        ["a dynamic import", 'await import("first");'],
+        ["an import type", 'export type First = typeof import("first");'],
+        ["a relative path", 'import "../first/index.ts";'],
+        ["a reference", '/// <reference path="../first/index.ts" />'],
+      ])("through %s", (_value, statement) => {
+        const start = statement.startsWith("///")
+          ? `${statement}\n${getStart("")}`
+          : getStart(statement);
+        expect(getSites({ "app/start.ts": start, "first/index.ts": NAMED })).toBe(
+          "first/index.ts:2",
+        );
+      });
+
+      it("through a required module", () => {
+        expect(
+          getSites({
+            "app/start.cjs":
+              'const { add } = require("./lib.ts");\nrequire("../first/index.ts");\nadd(1);\n',
+            "first/index.ts": NAMED,
+          }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it("through a second package", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import "first";'),
+            "first/index.ts": 'import "second";\n',
+            "second/index.ts": NAMED,
+          }),
+        ).toBe("second/index.ts:2");
+      });
+
+      it("through a file that calls nothing", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import "./setup.ts";'),
+            "app/setup.ts": 'import "first";\n',
+            "first/index.ts": NAMED,
+          }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it.each([
+        [
+          "an import that renames it",
+          'import { pick as read } from "../app/lib.ts";\nread("a");\n',
+        ],
+        ["a namespace", 'import * as app from "../app/lib.ts";\napp.pick("a");\n'],
+      ])("by %s", (_value, text) => {
+        expect(
+          getSites({ "app/start.ts": getStart('import "first";'), "first/index.ts": text }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it("by a name that a package in between gives it", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import "first";'),
+            "first/index.ts": 'import { choose } from "second";\nchoose("a");\n',
+            "second/index.ts": 'export { pick as choose } from "../app/lib.ts";\n',
+          }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it("by a name that a declaration file gives it", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import { choose } from "./names";\nchoose("a");'),
+            "app/names.d.ts": 'export { pick as choose } from "./lib.ts";\n',
+          }),
+        ).toBe("start.ts:3");
+      });
+
+      it("through an object", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import { helpers } from "first";\nhelpers.pick("a");'),
+            "first/index.ts":
+              'import { pick } from "../app/lib.ts";\nexport const helpers = { pick };\n',
+          }),
+        ).toBe("start.ts:3");
+      });
+
+      it.each([
+        [
+          "a declaration file",
+          "names.d.ts",
+          'export * from "./lib.ts";\nexport as namespace App;\n',
+          "App.pick",
+        ],
+        [
+          "declare global",
+          "names.ts",
+          'import * as lib from "./lib.ts";\ndeclare global {\n  namespace App {\n    export import pick = lib.pick;\n  }\n}\n',
+          "App.pick",
+        ],
+        [
+          "an assignment to globalThis",
+          "names.js",
+          'import { pick } from "./lib.ts";\nglobalThis.pick = pick;\n',
+          "globalThis.pick",
+        ],
+        [
+          "an assignment to a window object",
+          "names.js",
+          'import { pick } from "./lib.ts";\nwindow["App"] = {};\nwindow["App"].pick = pick;\n',
+          "window.App.pick",
+        ],
+      ])("by a global name from %s", (_value, name, text, callee) => {
+        expect(
+          getSites({
+            "app/start.ts": getStart(`import "./${name}";`),
+            [`app/${name}`]: text,
+            "app/call.js": `// lib.ts\n${callee}("a");\nexport {};\n`,
+          }),
+        ).toBe("call.js:2");
+      });
+
+      it("by a name that another file adds to a module", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import "./names.ts";'),
+            "app/tools.ts": "export const own = 1;\n",
+            "app/names.ts":
+              'import * as lib from "./lib.ts";\ndeclare module "./tools.ts" {\n  export import pick = lib.pick;\n}\n',
+            "app/call.ts": '// lib.ts\nimport { pick } from "./tools.ts";\npick("a");\n',
+          }),
+        ).toBe("call.ts:3");
+      });
+
+      const getConfig = (paths: Record<string, string[]>, references: string[]) =>
+        JSON.stringify({
+          compilerOptions: {
+            module: "esnext",
+            moduleResolution: "bundler",
+            allowImportingTsExtensions: true,
+            noEmit: true,
+            composite: references.length === 0,
+            types: [],
+            paths,
+          },
+          references: references.map((path) => ({ path })),
+        });
+
+      it("through a path of tsconfig.json", () => {
+        expect(
+          getSites({
+            "app/tsconfig.json": getConfig({ "@first": ["../first/index.ts"] }, []),
+            "app/start.ts": getStart('import "@first";'),
+            "first/index.ts": NAMED,
+          }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it("through a path of a referenced project", () => {
+        expect(
+          getSites({
+            "app/tsconfig.json": getConfig({}, ["../first"]),
+            "first/tsconfig.json": getConfig({ "@second": ["../second/index.ts"] }, []),
+            "app/start.ts": getStart('import "first";'),
+            "first/index.ts": 'import "@second";\n',
+            "second/index.ts": NAMED,
+          }),
+        ).toBe("second/index.ts:2");
+      });
     });
 
     it("parses a file again whose text on disk isn't the text that was searched", () => {

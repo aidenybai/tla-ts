@@ -33,6 +33,7 @@ import {
   type CoverageKind,
 } from "./coverage";
 import {
+  getDefinitionLevel,
   getReadVariables,
   isExpressionImpure,
   isImpureDefinition,
@@ -57,6 +58,7 @@ import {
   TlaWarningAsError,
   UNEXPECTED_EXCEPTION,
   formatRange,
+  toProgramError,
 } from "./errors";
 import {
   evaluate,
@@ -102,6 +104,7 @@ import {
 } from "./liveness";
 import { getLiveExpressions } from "./liveness-checker";
 import { prettyPrint, prettyPrintT } from "./pretty-print";
+import type { LiteralCalls } from "./literals";
 import { parenthesizedRanges } from "./parser";
 import {
   getActionPredicate,
@@ -115,6 +118,8 @@ import {
   PERIODIC_STATE,
   type CheckerRuntime,
   type ExportChecks,
+  type TaskListener,
+  type ThrowListener,
 } from "./runtime";
 import {
   createIncompleteSuccessorError,
@@ -213,9 +218,21 @@ export interface CliSettings {
   natives?: Natives;
   /** The host's answers that this run asked for, which the next run starts with. */
   hostKeys?: Value[];
+  shouldLearnStop?: (message: string) => boolean;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
+  /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
+  onTaskLeft?: TaskListener;
+  /** Receives each error that a call throws in a state and that is no violation. */
+  onThrow?: ThrowListener;
+  /** Receives each law and contract whose assumptions a call met, once. */
+  onLawMet?: (name: string) => void;
+  literalCalls?: LiteralCalls;
+  /** Whether a call that has no step can't start, as in a service, rather than changes nothing. */
+  isService?: boolean;
+  /** Whether a check against a trace kept an edited program, which doesn't show the variables of the files it imports. */
+  isImportHidden?: boolean;
 }
 
 interface EnvironmentSettings
@@ -308,7 +325,7 @@ interface Properties {
 
 const START: SourceLocation = { line: 0, column: 0 };
 
-const createIdentifier = (name: string): Expression => ({
+export const createIdentifier = (name: string): Expression => ({
   kind: "Identifier",
   name,
   location: START,
@@ -375,7 +392,7 @@ const formatConfigValue = (value: Value) => {
   }
 };
 
-const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
+export const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
   const key = environment.rootKeys.get(name);
   if (key === undefined) throw createUndefinedNameError(kind, name);
   if (environment.constants.has(key) || getBuiltin(key, environment)) {
@@ -428,6 +445,35 @@ export interface StartupCacheSession {
   readonly canSaveInitialStates: boolean;
   readonly save: (initialStates?: readonly Value[][]) => void;
 }
+
+// SANY levels the source definitions, not what a configuration replaces them with.
+const mayReachAction = (definition: Definition, environment: Environment) => {
+  if (
+    environment.configuredDefinitions.size > 0 ||
+    getDefinitionLevel(definition, environment) >= ACTION_LEVEL
+  ) {
+    return true;
+  }
+  for (const name of environment.constants.keys()) {
+    if (environment.definitions.has(name)) return true;
+  }
+  // SANY gives every operator of a recursive section the highest level among them.
+  for (const member of environment.facts.definitions) {
+    if (
+      environment.recursiveSections.has(member) &&
+      getDefinitionLevel(member, environment) >= ACTION_LEVEL
+    ) {
+      return true;
+    }
+  }
+  for (const name of environment.substitutions.keys()) {
+    const replaced = environment.definitions.get(name) ?? environment.replacedDefinitions.get(name);
+    if (replaced !== undefined && getDefinitionLevel(replaced, environment) >= ACTION_LEVEL) {
+      return true;
+    }
+  }
+  return false;
+};
 
 export const reportStartup = (
   specification: StartupSpecification,
@@ -565,7 +611,8 @@ export const reportStartup = (
     environment.runtime.registers.size === 0 &&
     environment.runtime.namedRegisters.size === 0 &&
     environment.runtime.properties.size === 0 &&
-    environment.runtime.possibleCounts.size === 0;
+    environment.runtime.possibleCounts.size === 0 &&
+    environment.runtime.metLaws.size === 0;
 
   let saved = false;
   const saveSnapshot = (initialStates?: readonly Value[][]) => {
@@ -673,7 +720,7 @@ export const reportStartup = (
       onProgress?.({ kind: "constant-level-invariant", name });
       continue;
     }
-    if (loadedFromCache) continue;
+    if (loadedFromCache || !mayReachAction(definition, environment)) continue;
     const levels = environment.sanyLevels.analyzeDefinition(definition, new Map());
     if (levels.level >= ACTION_LEVEL) {
       const note =
@@ -1227,6 +1274,8 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
   return false;
 };
 
+export type InitialViolation = Pick<InitialStateViolation, "status" | "name">;
+
 export interface Search {
   properties: Properties;
   toRecord: (state: State) => Record<string, Value>;
@@ -1242,6 +1291,7 @@ export interface Search {
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
   toFingerprintState: (viewState: Value[]) => Value[];
   fingerprintView: (state: Value[]) => void;
+  formatValues: (state: (Value | undefined)[]) => void;
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
@@ -1281,8 +1331,8 @@ export interface Search {
   checkReplayedInitialState: (
     state: Value[],
     tracing: Environment,
-    addFingerprint: () => void,
-    onViolated: (violation: Pick<InitialStateViolation, "status" | "name">) => void,
+    addFingerprint: () => boolean,
+    isGoingOnAfter: (violation: InitialViolation) => boolean,
   ) => void;
   isInReplayedModel: (state: Value[], next: State, tracing: Environment) => boolean;
   checkReplayedSuccessor: (
@@ -1290,7 +1340,7 @@ export interface Search {
     next: Value[],
     tracing: Environment,
     addFingerprint: () => boolean,
-    isGoingOnAfter: (violation: Pick<InitialStateViolation, "status" | "name">) => boolean,
+    isGoingOnAfter: (violation: InitialViolation) => boolean,
   ) => boolean;
   satisfiesConstraints: (state: State, parent?: Value[]) => boolean;
   findFailedInitialPredicate: (state: Value[], isCounted?: boolean) => NamedExpression | undefined;
@@ -1386,8 +1436,9 @@ const getConstantFailure = (check: (context: Context) => boolean, environment: E
       ? undefined
       : { message: undefined };
   } catch (error) {
-    if (error instanceof TlaEvaluationError) return { message: error.message };
-    throw error;
+    const failure = toProgramError(error, environment.runtimeModules);
+    if (failure instanceof TlaEvaluationError) return { message: failure.message };
+    throw failure;
   }
 };
 
@@ -1475,7 +1526,12 @@ export const createCheckEnvironment = (
     readLine: options.readLine,
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
+    onTaskLeft: options.onTaskLeft,
+    onThrow: options.onThrow,
+    onLawMet: options.onLawMet,
+    literalCalls: options.literalCalls,
     maxHeapObjects: options.maxHeapObjects,
+    shouldLearnStop: options.shouldLearnStop,
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
@@ -1867,7 +1923,7 @@ export const createSearch = (
     context: Context,
   ) => {
     const isHeld = holdsCheck(covered, expression, context);
-    if (coverage && covered) (isHeld ? coverage.secondary : coverage.primary)[covered.node]++;
+    if (coverage && covered) (isHeld ? coverage.costs.secondary : coverage.primary)[covered.node]++;
     return isHeld;
   };
   const isInReplayedModel = (state: Value[], next: State, tracing: Environment) => {
@@ -2141,9 +2197,10 @@ export const createSearch = (
       return record === undefined ? undefined : setAliasName(record, alias);
     } catch (error) {
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
+      const failure = toProgramError(error, environment.runtimeModules);
       return {
         ...toRecord(state),
-        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
+        [ALIAS_EVAL_ERROR]: formatNestedMessage(failure.message, runtime.isTool),
       };
     }
   };
@@ -2257,7 +2314,7 @@ export const createSearch = (
         properties.actionProperties.some(
           (property) => getScopeExpressions(property.scope) === undefined,
         ) ||
-        (properties.liveness.length > 0 && (liveness === undefined || view !== undefined));
+        (properties.liveness.length > 0 && liveness === undefined);
       if (isInterpreted || spec.init === undefined || spec.next === undefined) return undefined;
       const invariantExpressions = invariants.map((invariant) => invariant.expression);
       const constraintExpressions = constraints.map((constraint) => constraint.expression);
@@ -2330,6 +2387,12 @@ export const createSearch = (
     },
     getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    formatValues: (state) => {
+      for (const index of getTlcOrder()) {
+        const value = state[index];
+        if (value !== undefined) formatValue(value);
+      }
+    },
     fingerprintView: (state) => {
       for (const item of getViewState(state)) markFingerprinted(item);
     },
@@ -2345,7 +2408,7 @@ export const createSearch = (
         if (isViolated(index, state, undefined)) onViolated(invariants[index]);
       }
     },
-    checkReplayedInitialState: (state, tracing, addFingerprint, onViolated) => {
+    checkReplayedInitialState: (state, tracing, addFingerprint, isGoingOnAfter) => {
       const holdsIn = (
         covered: CoveredCheck | undefined,
         expression: Expression,
@@ -2360,17 +2423,17 @@ export const createSearch = (
       );
       if (isInModel) {
         trackPossible(statePossible, runtime, getContext(tracing, state, undefined));
-        addFingerprint();
+        if (!addFingerprint()) return;
       }
       for (let index = 0; index < invariants.length; index++) {
         const invariant = invariants[index];
         if (holdsIn(coveredInvariants[index], invariant.expression, invariant.scope)) continue;
-        onViolated({ status: "invariant-violation", name: invariant.name });
+        if (!isGoingOnAfter({ status: "invariant-violation", name: invariant.name })) return;
       }
       const predicate = properties.initialPredicates.find(
         (check, index) => !holdsIn(coveredInitialPredicates[index], check.expression, check.scope),
       );
-      if (predicate) onViolated({ status: "liveness-violation", name: predicate.name });
+      if (predicate) isGoingOnAfter({ status: "liveness-violation", name: predicate.name });
     },
     isInReplayedModel,
     checkReplayedSuccessor: (state, next, tracing, addFingerprint, isGoingOnAfter) => {

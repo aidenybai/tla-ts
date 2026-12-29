@@ -1,7 +1,7 @@
 import type { Compilation, Precompiled } from "./compilation";
 import { getErrorResult, UNFINISHED_TITLE } from "./run-error";
 import type { RunProgress, RunRequest, RunResult } from "./run-check";
-import type { Source } from "./site-data";
+import type { Token } from "./site-data";
 import { createPartsContext } from "./utils";
 
 export interface CompileRequest {
@@ -12,7 +12,7 @@ export interface CompileRequest {
 export interface CompiledResponse extends CompileRequest {
   kind: "compiled";
   compilation: Compilation;
-  tla: Source;
+  tlaTokens: Record<number, Token[]>;
 }
 
 interface FailedCompile extends CompileRequest {
@@ -82,6 +82,7 @@ export const createJsTlaWorker = () => {
   let currentCheck: CurrentCheck | undefined;
   let recordedLoad: AbortController | undefined;
   let lastCompile: CompileRequest | undefined;
+  let sentCompile: CompileRequest | undefined;
 
   const fail = (kind: FailedCompile["kind"], message: string) => {
     if (lastCompile !== undefined) {
@@ -98,6 +99,7 @@ export const createJsTlaWorker = () => {
 
   const getWorker = () => {
     if (worker !== undefined) return worker;
+    sentCompile = undefined;
     const started = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
     const loaded = Promise.withResolvers<void>();
     loading = loaded.promise;
@@ -113,6 +115,7 @@ export const createJsTlaWorker = () => {
       }
       if ("failed" in event.data) {
         fail("failed", event.data.failed);
+        sendReplacement();
         return;
       }
       if ("isLoaded" in event.data) {
@@ -122,6 +125,7 @@ export const createJsTlaWorker = () => {
       if ("compiled" in event.data) {
         const compiled = event.data.compiled;
         for (const listener of compileListeners) listener(compiled);
+        sendReplacement();
         return;
       }
       if ("progress" in event.data) {
@@ -131,6 +135,7 @@ export const createJsTlaWorker = () => {
       const finished = currentCheck;
       currentCheck = undefined;
       if (finished === undefined) return;
+      if (finished.recorded !== undefined && event.data.title === UNFINISHED_TITLE) return;
       const isConfirmed = JSON.stringify(finished.recorded) === JSON.stringify(event.data);
       finished.onResult(
         (isConfirmed && finished.recorded) || event.data,
@@ -141,6 +146,19 @@ export const createJsTlaWorker = () => {
       unload(event.message ? `The checker failed: ${event.message}` : UNLOADED_MESSAGE);
     worker = started;
     return started;
+  };
+
+  const sendCompile = () => {
+    const current = getWorker();
+    if (lastCompile === undefined || sentCompile !== undefined) return;
+    sentCompile = lastCompile;
+    current.postMessage({ compile: lastCompile } satisfies JsTlaRequest);
+  };
+
+  const sendReplacement = () => {
+    const isReplaced = sentCompile !== undefined && sentCompile !== lastCompile;
+    sentCompile = undefined;
+    if (isReplaced) sendCompile();
   };
 
   return {
@@ -159,7 +177,7 @@ export const createJsTlaWorker = () => {
         fileName: request.fileName,
         characters: request.source.length,
       });
-      getWorker().postMessage({ compile: request } satisfies JsTlaRequest);
+      sendCompile();
     },
     listenToProgress: (listener: (progress: RunProgress) => void) => {
       progressListeners.add(listener);
@@ -169,6 +187,7 @@ export const createJsTlaWorker = () => {
     },
     run: (request: RunRequest, onResult: ResultListener, loadRun: Precompiled["loadRun"]) => {
       const check = (recorded?: RunResult) => {
+        sendReplacement();
         currentCheck = { onResult, recorded };
         leaveCrashNote("run", {
           fileName: request.typescript.fileName,

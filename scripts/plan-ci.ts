@@ -103,9 +103,12 @@ const TEST_GROUPS: TestGroup[] = [
     files: [
       "tests/unit/typescript-react.test.ts",
       "tests/unit/typescript-react-components.test.ts",
+      "tests/unit/typescript-react-cookies.test.ts",
       "tests/unit/typescript-react-dom.test.ts",
+      "tests/unit/typescript-react-focus.test.ts",
       "tests/unit/typescript-react-hooks.test.ts",
       "tests/unit/typescript-react-props.test.ts",
+      "tests/unit/typescript-react-select.test.ts",
       "tests/unit/typescript-react-trees.test.ts",
     ],
   },
@@ -286,11 +289,15 @@ const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] =>
     return [
       ...[1, 2].map((shard) => ({
         task: `test ${shard}/2`,
-        command: `${getVitestCommand("", [
+        command: getVitestCommand("", [
           `--shard=${shard}/2`,
-          ...GROUPED_TESTS.map((file) => `--exclude ${file}`),
-        ])}${shard === 1 ? ` && ${CONFORMANCE_TEST_COMMAND}` : ""}`,
+          ...[...GROUPED_TESTS, NPM_CONFORMANCE_TEST].map((file) => `--exclude ${file}`),
+        ]),
       })),
+      {
+        task: "test conformance",
+        command: `${getVitestCommand("", [NPM_CONFORMANCE_TEST])} && ${CONFORMANCE_TEST_COMMAND}`,
+      },
       ...groups.map((group) => ({
         task: group.task,
         command: getVitestCommand(group.environment, group.files),

@@ -1,5 +1,6 @@
 import {
   getChildren,
+  getReferencedName,
   type Bound,
   type Definition,
   type ExceptPathStep,
@@ -10,7 +11,11 @@ import {
 } from "../ast";
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
-import { TlaStepEngineFallback, TlaStepEngineSuspensionError } from "../errors";
+import {
+  TlaLeftExpansionError,
+  TlaStepEngineFallback,
+  TlaStepEngineSuspensionError,
+} from "../errors";
 import { EndlessPushWatch } from "./endless-push";
 import {
   CODE_KINDS,
@@ -20,6 +25,7 @@ import {
   type LazyStoredCode,
   type StoredCodeView,
 } from "../lazy-body";
+import { SUSPENDING_STEPS } from "../js-tla-frames";
 import { DEFINITION_RESOLUTION, LOCAL_RESOLUTION } from "../resolve";
 import {
   applyFunction,
@@ -300,6 +306,12 @@ export interface NativePorts {
   bodyKeys: (string | null)[];
   declarations: Map<number, Fragment | null>;
   declarationKeys: Map<number, string | null>;
+  suspending: Map<string, boolean>;
+  getAsyncCode?: (key: string) => Fragment | null;
+  getSuspendingLoop?: (key: string) => Fragment | null;
+  getAwaitResumption?: (
+    func: NativeValue,
+  ) => ((method: string, args: NativeValue[]) => undefined) | undefined;
   instantiations: (Fragment | null)[];
   instantiationKeys: (string | null)[];
   iterations: (Fragment | null)[];
@@ -453,6 +465,45 @@ const lookupCachedDispatch = (
   return map !== undefined && map.has(id) ? map.get(id) : undefined;
 };
 
+const SUSPENDING_KEYS = new Set(
+  [...SUSPENDING_STEPS, "YieldStarResumeThen"].map((step) => `${step}@ESRuntime`),
+);
+
+export const getLoopKey = (expression: Expression) => {
+  if (expression.kind !== "Record" || !expression.fields.some((field) => field.name === "labels"))
+    return undefined;
+  const id = expression.fields.find((field) => field.name === "id")?.value;
+  if (id?.kind === "Number") return `Loop${id.value}@ProgramCode`;
+  return id?.kind === "Identifier" ? id.name.replace(/^LoopId/, "Loop") : undefined;
+};
+
+export const isSuspendingKey = (natives: NativePorts, key: string): boolean => {
+  if (SUSPENDING_KEYS.has(key)) return true;
+  if (!key.endsWith("@ProgramCode")) return false;
+  const suspending = natives.suspending;
+  const known = suspending.get(key);
+  if (known !== undefined) return known;
+  const reached = new Set([key]);
+  const pending: Expression[] = [];
+  for (const reachedKey of reached) {
+    const definition = getTlaDefinition(natives.program, reachedKey);
+    if (definition?.kind === "Operator") pending.push(getFastDefinitionBody(natives, definition));
+    for (let expression = pending.pop(); expression !== undefined; expression = pending.pop()) {
+      const name = getReferencedName(expression) ?? getLoopKey(expression);
+      if (name !== undefined) {
+        if (SUSPENDING_KEYS.has(name) || suspending.get(name) === true) {
+          suspending.set(key, true);
+          return true;
+        }
+        if (name.endsWith("@ProgramCode") && !suspending.has(name)) reached.add(name);
+      }
+      for (const child of getChildren(expression)) pending.push(child);
+    }
+  }
+  for (const reachedKey of reached) suspending.set(reachedKey, false);
+  return false;
+};
+
 const getDispatched = (
   natives: NativePorts,
   table: (Fragment | null)[],
@@ -470,7 +521,16 @@ const getDispatched = (
     ensureDenseTable(keys, id);
     keys[id] = key;
   }
-  const fragment = key === null ? null : getFragment(natives, key, isLoop);
+  const canSuspend =
+    key !== null && !isLoop && isSuspendingKey(natives, key.replace(/^Code/, "AsyncBody"));
+  const fragment =
+    key === null
+      ? null
+      : canSuspend
+        ? (natives.getAsyncCode?.(key) ?? null)
+        : isLoop && isSuspendingKey(natives, key)
+          ? (natives.getSuspendingLoop?.(key) ?? null)
+          : getFragment(natives, key, isLoop);
   ensureDenseTable(table, id);
   table[id] = fragment;
   return fragment;
@@ -557,7 +617,7 @@ const createRegExp = (slots: Value[]) => {
   return heap.getRef(id);
 };
 
-const tryFinallyThen = (completion: NCompletion, result: Slot) => {
+export const tryFinallyThen = (completion: NCompletion, result: Slot) => {
   if (result === ABRUPT) {
     const thrown = registers.nativeHeap.completion;
     return thrown.value === EMPTY ? abrupt(updateEmpty(thrown, undefined)) : ABRUPT;
@@ -587,7 +647,7 @@ const getCompletion = (result: Slot) =>
     ? registers.nativeHeap.completion
     : new NCompletion("normal", toNative(result), registers.constants.empty);
 
-const completionToTla = (completion: NCompletion) =>
+export const completionToTla = (completion: NCompletion) =>
   registers.constants.makeCompletion([completion.type, toTla(completion.value), completion.target]);
 
 const toResultRecord = (state: Value, completion: NCompletion) =>
@@ -599,7 +659,7 @@ const toResultRecord = (state: Value, completion: NCompletion) =>
       ])
     : registers.constants.makeResult([state, completionToTla(completion)]);
 
-const completionFromTla = (record: Value) => {
+export const completionFromTla = (record: Value) => {
   const type = getString(getFieldOf(record, FIELDS.type));
   if (type === "suspend") throw new TlaStepEngineFallback("a suspension");
   return new NCompletion(
@@ -1301,7 +1361,7 @@ const compileLocal = (
   return { rep: local.rep, js: getLocalSlotJs(slot) };
 };
 
-const compileCompletion = (
+export const compileCompletion = (
   unit: Unit,
   scope: Map<string, Local>,
   expression: Expression,
@@ -1391,6 +1451,9 @@ export const compileTruth = (
     const name = getShortName(expression.operator) || expression.operator;
     const args = expression.args;
     if (name === "~" && args.length === 1) return `!${compileTruth(unit, scope, args[0])}`;
+    if (name === "/\\" && args.length === 2) {
+      return `(${compileTruth(unit, scope, args[0])} && ${compileTruth(unit, scope, args[1])})`;
+    }
     if (name === "IsAbrupt" && args.length === 1) {
       if (isLocal(args[0])) {
         const local = scope.get(getLocalName(args[0]));
@@ -3654,6 +3717,7 @@ const MODEL_PORTS = new Set([
   "ModelCall@ProgramCode",
   "PathCall@ProgramCode",
   "Completed@ProgramCode",
+  "NewRecord@ProgramCode",
 ]);
 
 interface LazyFragmentSlot {
@@ -4885,6 +4949,7 @@ const SC_OP_GT = 47;
 const SC_OP_GE = 48;
 const SC_OP_MERGE = 49;
 const SC_OP_SUBSEQ = 50;
+const SC_OP_AND = 51;
 const SC_OP_PORT = 100;
 const SC_OP_PROG = 101;
 const SC_OP_SEQ = 102;
@@ -4911,6 +4976,7 @@ const SC_EXTRA_OPS = new Map<string, number>([
   [">=", SC_OP_GE],
   ["@@", SC_OP_MERGE],
   ["SubSeq", SC_OP_SUBSEQ],
+  ["/\\", SC_OP_AND],
 ]);
 
 interface StoredCompilerState {
@@ -6030,6 +6096,9 @@ const compileStoredTruth = (sc: StoredCompilerState, unit: Unit, node: number): 
     const count = code.counts[node];
     if (op === SC_OP_NOT && count === 1)
       return `!${compileStoredTruth(sc, unit, code.operands[first])}`;
+    if (op === SC_OP_AND && count === 2) {
+      return `(${compileStoredTruth(sc, unit, code.operands[first])} && ${compileStoredTruth(sc, unit, code.operands[first + 1])})`;
+    }
     if (op === SC_OP_IS_ABRUPT && count === 1) {
       const arg = code.operands[first];
       if (isStoredLocal(sc, arg)) {
@@ -11038,6 +11107,45 @@ const hydrateMemFragment = (
   };
 };
 
+const createPlaceholder = (key: string, rep: Fragment["rep"]): Fragment => ({
+  rep,
+  slotCount: 0,
+  arity: 0,
+  isCrossing: false,
+  refs: [],
+  run: () => {
+    throw new TlaStepEngineFallback(`${key}, which has no finished native code`);
+  },
+});
+
+const isFragmentHeld = (natives: NativePorts, fragment: Fragment) => {
+  for (const holder of natives.fragments.values()) {
+    if (holder?.refs.includes(fragment)) return true;
+  }
+  return false;
+};
+
+const finishFragment = (
+  natives: NativePorts,
+  key: string,
+  placeholder: Fragment,
+  made: Fragment | null,
+) => {
+  if (made === null || (made.rep !== placeholder.rep && isFragmentHeld(natives, placeholder))) {
+    natives.fragments.set(key, null);
+    return null;
+  }
+  placeholder.rep = made.rep;
+  placeholder.slotCount = made.slotCount;
+  placeholder.arity = made.arity;
+  placeholder.isCrossing = made.isCrossing;
+  placeholder.isLoop = made.isLoop;
+  placeholder.refs = made.refs;
+  placeholder.run = made.run;
+  natives.fragments.set(key, placeholder);
+  return placeholder;
+};
+
 export const getFragment = (natives: NativePorts, key: string, isLoop = false): Fragment | null => {
   const found = natives.fragments.get(key);
   if (found !== undefined) return found;
@@ -11121,14 +11229,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       lazyTree = lazy.tree;
     }
   }
-  const placeholder: Fragment = {
-    rep,
-    slotCount: 0,
-    arity: 0,
-    isCrossing: false,
-    refs: [],
-    run: () => ABRUPT,
-  };
+  const placeholder = createPlaceholder(key, rep);
   fragmentKeyByObj.set(placeholder, key);
   natives.fragments.set(key, placeholder);
   let compiled: Fragment | null = null;
@@ -11164,15 +11265,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     if (cachedMem !== undefined) {
       const hydrated = hydrateMemFragment(cachedMem, natives);
       if (hydrated !== undefined) {
-        placeholder.rep = hydrated.rep;
-        placeholder.slotCount = hydrated.slotCount;
-        placeholder.arity = hydrated.arity;
-        placeholder.isCrossing = hydrated.isCrossing;
-        placeholder.isLoop = hydrated.isLoop;
-        placeholder.refs = hydrated.refs;
-        placeholder.run = hydrated.run;
-        natives.fragments.set(key, placeholder);
-        return placeholder;
+        return finishFragment(natives, key, placeholder, hydrated);
       }
     }
   }
@@ -11323,15 +11416,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
                     storedContentFragCache.delete(contentCacheKey);
                     storedContentFragCache.set(contentCacheKey, cachedHead);
                   }
-                  placeholder.rep = hydrated.rep;
-                  placeholder.slotCount = hydrated.slotCount;
-                  placeholder.arity = hydrated.arity;
-                  placeholder.isCrossing = hydrated.isCrossing;
-                  placeholder.isLoop = hydrated.isLoop;
-                  placeholder.refs = hydrated.refs;
-                  placeholder.run = hydrated.run;
-                  natives.fragments.set(key, placeholder);
-                  if (memPrefixMap !== undefined) {
+                  const finished = finishFragment(natives, key, placeholder, hydrated);
+                  if (finished !== null && memPrefixMap !== undefined) {
                     if (
                       cachedContent.hasPosRefs &&
                       posCalleeTextIds !== undefined &&
@@ -11371,7 +11457,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
                       memPrefixMap.set(key, cachedContent);
                     }
                   }
-                  return placeholder;
+                  return finished;
                 }
               }
             }
@@ -11425,15 +11511,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       if (cachedAst !== undefined) {
         const hydrated = hydrateMemFragment(cachedAst, natives);
         if (hydrated !== undefined) {
-          placeholder.rep = hydrated.rep;
-          placeholder.slotCount = hydrated.slotCount;
-          placeholder.arity = hydrated.arity;
-          placeholder.isCrossing = hydrated.isCrossing;
-          placeholder.isLoop = hydrated.isLoop;
-          placeholder.refs = hydrated.refs;
-          placeholder.run = hydrated.run;
-          natives.fragments.set(key, placeholder);
-          return placeholder;
+          return finishFragment(natives, key, placeholder, hydrated);
         }
       }
     }
@@ -11474,21 +11552,13 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       }
     }
   }
-  if (compiled === null) {
-    natives.fragments.set(key, null);
+  const finished = finishFragment(natives, key, placeholder, compiled);
+  if (finished === null) {
     if (memPrefixMap !== undefined) memPrefixMap.set(key, null);
     return null;
   }
-  placeholder.rep = compiled.rep;
-  placeholder.slotCount = compiled.slotCount;
-  placeholder.arity = compiled.arity;
-  placeholder.isCrossing = compiled.isCrossing;
-  placeholder.isLoop = compiled.isLoop;
-  placeholder.refs = compiled.refs;
-  placeholder.run = compiled.run;
-  natives.fragments.set(key, placeholder);
   if (memPrefixMap !== undefined || contentCacheKey !== undefined) {
-    const encoded = encodeMemRefs(compiled.refs, natives, compiledRefOverrides);
+    const encoded = encodeMemRefs(finished.refs, natives, compiledRefOverrides);
     if (encoded !== undefined) {
       let resolvedInlinedDeps:
         | {
@@ -11570,12 +11640,12 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         }
       }
       const literalEntry: MemCachedFragment = {
-        rep: compiled.rep,
-        slotCount: compiled.slotCount,
-        arity: compiled.arity,
-        isCrossing: compiled.isCrossing,
-        isLoop: compiled.isLoop,
-        run: compiled.run,
+        rep: finished.rep,
+        slotCount: finished.slotCount,
+        arity: finished.arity,
+        isCrossing: finished.isCrossing,
+        isLoop: finished.isLoop,
+        run: finished.run,
         refs: encoded,
         inlinedDeps: resolvedInlinedDeps,
       };
@@ -11631,12 +11701,12 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
           }
           if (contentEntry !== undefined && hasPosRefs && posRefs !== undefined) {
             contentEntry = {
-              rep: compiled.rep,
-              slotCount: compiled.slotCount,
-              arity: compiled.arity,
-              isCrossing: compiled.isCrossing,
-              isLoop: compiled.isLoop,
-              run: compiled.run,
+              rep: finished.rep,
+              slotCount: finished.slotCount,
+              arity: finished.arity,
+              isCrossing: finished.isCrossing,
+              isLoop: finished.isLoop,
+              run: finished.run,
               refs: posRefs,
               hasPosRefs: true,
               inlinedDeps: resolvedInlinedDeps,
@@ -11667,9 +11737,9 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     }
   }
   if (activeRecorder !== undefined && compiledSource !== undefined) {
-    recordCompiledFragment(activeRecorder, key, placeholder, compiledSource, natives);
+    recordCompiledFragment(activeRecorder, key, finished, compiledSource, natives);
   }
-  return placeholder;
+  return finished;
 };
 
 const MAX_SHARED_DIRECT_RUNS = 16384;
@@ -11899,6 +11969,22 @@ const watchPushes = (
   return watch;
 };
 
+export const isSuspendingLoop = (natives: NativePorts, loop: Value) => {
+  const id = getField(loop, FIELDS.id);
+  if (id === undefined) return true;
+  const key =
+    natives.iterationKeys[getNumber(id)] ??
+    resolveDispatch(natives, "ProgramLoopIteration@ProgramCode", [0, 0, loop, 0]);
+  return key === null || isSuspendingKey(natives, key);
+};
+
+const createLoopState = (natives: NativePorts, context: NativeValue, value: NativeValue) => {
+  if (natives.program.context.environment.runtime.shouldLeaveExpansion?.() === true) {
+    throw new TlaLeftExpansionError();
+  }
+  return createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+};
+
 export const runLoop = (
   natives: NativePorts,
   initialContext: NativeValue,
@@ -11954,7 +12040,7 @@ export const runLoop = (
       if (completion.type !== "iterate") return ABRUPT;
       context = completion.ctx;
       value = completion.value;
-      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      const after = createLoopState(natives, context, value);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -11981,11 +12067,20 @@ export const runLoop = (
         : toResult(fragRun(HELPERS, fragRefs, STATE, context, loopValue, value));
       if (result !== ABRUPT) return result;
       const completion = registers.nativeHeap.completion;
+      if (completion.type === "suspend") {
+        registers.nativeHeap.suspendedFrames.push(
+          createRecord([
+            ["step", "LoopFromThen"],
+            ["args", createTuple([loop, 0])],
+          ]),
+        );
+        return ABRUPT;
+      }
       if (completion.type !== "iterate") return ABRUPT;
       context = completion.ctx;
       value = completion.value;
       if (--remaining !== 0) continue;
-      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      const after = createLoopState(natives, context, value);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -12025,7 +12120,7 @@ export const runLoop = (
     context = completion.ctx;
     value = completion.value;
     if (--remaining !== 0) continue;
-    const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+    const after = createLoopState(natives, context, value);
     if (before !== undefined && valuesEqual(before, after)) {
       return crossResult(
         natives.program,

@@ -7,7 +7,6 @@ const TRY_MS = 115;
 
 interface MazeReplay {
   view: MazeView;
-  status: string | undefined;
   isBugShown: boolean;
 }
 
@@ -44,36 +43,33 @@ export const useMazeReplay = (
   const count = controls.isBugHeld
     ? states.filter((state) => !state.isFailing).length
     : states.length;
-  const isDone = isReduced || attempt >= count;
+  const lastPath = replay.paths.at(count - 1);
+  const walkCount =
+    lastPath !== undefined && states.at(count - 1)?.isFailing ? lastPath.length - 1 : 0;
+  const isDone = isReduced || attempt >= count + walkCount;
   useEffect(() => {
     if (isDone || controls.isPaused) return;
     const moves = setInterval(() => setAttempt((current) => current + 1), TRY_MS);
     return () => clearInterval(moves);
   }, [isDone, controls.isPaused]);
-  const triedCount = isDone ? count : attempt + 1;
+  const triedCount = isReduced ? count : Math.min(count, attempt + 1);
   const tried = states.at(triedCount - 1);
   if (tried === undefined) return undefined;
+  const path = replay.paths[triedCount - 1];
+  const walked = tried.isFailing ? (isDone ? walkCount : Math.max(0, attempt + 1 - count)) : 0;
+  const player = path[walked];
+  const cameFrom = path[Math.max(0, walked - 1)];
   const isBugShown = isDone && tried.isFailing;
-  const trail = replay.paths[triedCount - 1];
-  const player = isBugShown ? getStateSquare(tried) : trail[0];
-  const cameFrom = isBugShown
-    ? getStateSquare(replay.statesById.get(tried.parentId ?? "") ?? tried)
-    : player;
   return {
     view: {
       player,
       cameFrom,
       yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
-      trail: tried.isFailing ? [] : trail,
-      echoes: replay.paths.slice(0, triedCount - 1).map((path) => path.slice(-2)),
-      reached: states
-        .slice(0, triedCount)
-        .map((state) => ({ ...getStateSquare(state), isFailing: state.isFailing })),
-      route: tried.isFailing ? trail : undefined,
-      isHeartTaken: tried.isFailing,
+      trail: tried.isFailing ? path.slice(0, walked + 1) : path,
+      reached: states.slice(0, triedCount).map(getStateSquare),
+      isHeartTaken: isBugShown,
       isStill: isReduced,
     },
-    status: isDone ? undefined : `Trying move ${triedCount} of ${states.length}.`,
     isBugShown,
   };
 };

@@ -62,6 +62,102 @@ describe("stops at a counter that nothing reads", () => {
     expect(check(COPIED, 4)).toEqual(single);
   });
 
+  it("finds a late violation beside a counter whose text a call returns", () => {
+    const source = `${OFF_THE_FAST_PATH}type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+let counter = 0;
+export const add = (first: Digit, second: Digit, third: Digit, fourth: Digit) => {
+  counter++;
+};
+export const createUniqueId = () => \`cl-\${counter++}\`;
+let depth = 0;
+export const nest = () => {
+  depth++;
+};
+export const isShallow = () => depth < 2;
+`;
+    const result = check(source, 1);
+    expect(result.status).toBe(12);
+    expect(result.stdout).toContain("Invariant isShallow is violated.");
+    expect(result.stdout.match(/^.*depth = .+/gm)).toEqual(
+      [0, 1, 2].map((depth) => expect.stringContaining(`depth = ${depth}`)),
+    );
+  });
+
+  it("finds the fault of a call that reads it only in a late state, with 4 workers", () => {
+    const result = check(
+      `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+const store = { count: 0 };
+export const add = (first: Digit, second: Digit, third: Digit, fourth: Digit) => {
+  store.count++;
+};
+let mode = 0;
+export const turn = () => {
+  mode = Math.min(mode + 1, 3);
+};
+export const read = () => {
+  if (mode === 3 && store.count === 0) throw new Error("reached");
+};
+`,
+      4,
+    );
+    expect(result.status).toBe(14);
+    expect(result.stdout).toContain('"read throws: reached');
+  });
+
+  it("counts no contract as met that only the unknown number in a failed proof could meet, with 4 workers", () => {
+    const result = check(
+      `import { TLA } from "tla";
+let stage: "a" | "b" | "c" = "a";
+export const pick = (next: "a" | "b" | "c") => {
+  stage = next;
+};
+${TEN_THOUSAND_CALLS.replace("store.count++", 'if (stage === "a" && store.count < 1) store.count++')}class Box {
+  get(text: string) {
+    return text;
+  }
+}
+TLA.contract(Box.prototype.get, ({ args, exit }) => {
+  TLA.assume(args[0] === "b" && store.count === 7);
+  return exit.ok;
+});
+const box = new Box();
+export const show = () => {
+  box.get(stage);
+};
+`,
+      4,
+    );
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain("No call that tla-ts makes meets what Box_getContract assumes");
+  });
+
+  it("counts a contract as met that the first unknown state meets", () => {
+    const result = check(
+      `import { TLA } from "tla";
+let mode = "none";
+export const turn = () => {
+  mode = mode === "none" ? "one" : "two";
+};
+${TEN_THOUSAND_CALLS}class Box {
+  get(text: string) {
+    return text;
+  }
+}
+TLA.contract(Box.prototype.get, ({ args, exit }) => {
+  TLA.assume(args[0] === "one");
+  return exit.ok && exit.value === "one";
+});
+const box = new Box();
+export const pick = () => {
+  box.get(mode);
+};
+`,
+      1,
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("store.count counts up for ever");
+  });
+
   it.each([
     [
       "a call that waits for 1000",

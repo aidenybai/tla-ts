@@ -25,6 +25,13 @@ const TYPES = [
   "WeakSet",
 ];
 
+export const IS_INDEX = `const isIndex = (key) => {
+  if (typeof key === "symbol") return false;
+  const index = key >>> 0;
+  return index !== 4294967295 && String(index) === key;
+};
+`;
+
 // Node's internalBinding('types') and internalBinding('util') at v26.15.1: src/node_types.cc, src/node_util.cc.
 export const UTIL_BINDINGS = `const isType = (value, type) => process.getBuiltinModule("tla-ts:object", value, type);
 const makeTypeCheck = (check) => ObjectDefineProperty({ check() { return check(arguments[0]); } }.check, "name", { __proto__: null, value: "" });
@@ -33,12 +40,7 @@ ${TYPES.map((type) => `  is${type}: makeTypeCheck((value) => isType(value, "${ty
   isBoxedPrimitive: makeTypeCheck((value) => isType(value, "NumberObject") || isType(value, "StringObject") || isType(value, "BooleanObject") || isType(value, "BigIntObject") || isType(value, "SymbolObject")),
 };
 const getSlots = (value) => process.getBuiltinModule("tla-ts:object", value, "slots");
-const isIndex = (key) => {
-  if (typeof key === "symbol") return false;
-  const index = key >>> 0;
-  return index !== 4294967295 && String(index) === key;
-};
-const utilBinding = {
+${IS_INDEX}const utilBinding = {
   constants: { kPending: 0, kFulfilled: 1, kRejected: 2, ALL_PROPERTIES: 0, ONLY_ENUMERABLE: 2 },
   privateSymbols: {
     arrow_message_private_symbol: Symbol("node:arrowMessage"),

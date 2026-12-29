@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getPassedParameters } from "../context";
 
 export interface WrittenType {
   term: string;
@@ -12,12 +13,21 @@ interface CheckedParameter extends WrittenType {
   isRest: boolean;
 }
 
-interface CheckedFunction {
+interface SettledType extends WrittenType {
+  unpromised: string;
+}
+
+interface CheckedReturn {
+  returned: WrittenType | undefined;
+  settled: SettledType | undefined;
+}
+
+interface CheckedFunction extends CheckedReturn {
   name: string;
   file: string;
+  line: number;
   returnLine: number;
   parameters: CheckedParameter[];
-  returned: WrittenType | undefined;
 }
 
 interface CheckedCast extends WrittenType {
@@ -44,6 +54,19 @@ export interface ProgramTypeChecks {
   prelude: string[];
 }
 
+export const TYPE_CHECK_STEPS = String.raw`\* The record after of an object, with the ids that its record before kept in place of its own.
+Unmarked(before, after) ==
+  IF "typeChecks" \notin DOMAIN after.slots THEN after
+  ELSE IF "typeChecks" \in DOMAIN before.slots THEN [after EXCEPT !.slots.typeChecks = before.slots.typeChecks]
+  ELSE [after EXCEPT !.slots = [k \in DOMAIN after.slots \ {"typeChecks"} |-> after.slots[k]]]
+\* IsChanged of a check's call r, which may leave ids in promises that existed as it started.
+CheckedIsChanged(s, r) ==
+  /\ r.s.written
+  /\ ~(/\ CheckKept(s, [r.s EXCEPT !.objs = s.objs])
+       /\ HeapKept(s.objs, r.s.objs, s.writeMark.objects, LAMBDA o, after : o = after \/ WeakKept(o, Unmarked(o, after), s.writeMark.objects)))
+\* ChangedOf, whose step also keeps the ids that r left in promises that existed.
+CheckedChangedOf(s, r) == IF r.s.written /\ ~CheckKept(s, r.s) THEN {StepEnd(r.s)} ELSE {}`;
+
 export const TYPE_CHECK_REPLACEMENTS = ["FulfillPromise", "RejectPromise"];
 
 interface TypeCheckOptions {
@@ -51,7 +74,7 @@ interface TypeCheckOptions {
   getPath: (fileName: string) => string;
   getWrittenType: (node: ts.TypeNode, isOptional: boolean) => WrittenType | undefined;
   getElementType: (node: ts.TypeNode) => WrittenType | undefined;
-  getReturned: (node: ts.SignatureDeclaration) => WrittenType | undefined;
+  getReturn: (node: ts.SignatureDeclaration) => CheckedReturn;
   isUnsettled: (node: ts.SignatureDeclaration) => boolean;
 }
 
@@ -112,36 +135,34 @@ export const collectTypeChecks = (options: TypeCheckOptions): TypeChecks => {
       ts.forEachChild(node, addReturns);
     };
     const addFunction = (node: ts.SignatureDeclaration, position: number, body: ts.Node) => {
-      const parameters = node.parameters
-        .filter((parameter) => parameter.name.getText(sourceFile) !== "this")
-        .flatMap((parameter, index) => {
-          const type = parameter.type ?? ts.getJSDocType(parameter);
-          if (type === undefined) return [];
-          const isRest = parameter.dotDotDotToken !== undefined;
-          const isOptional =
-            parameter.questionToken !== undefined || parameter.initializer !== undefined;
-          const written = isRest
-            ? options.getElementType(type)
-            : options.getWrittenType(type, isOptional);
-          return written === undefined
-            ? []
-            : [
-                {
-                  ...written,
-                  name: parameter.name.getText(sourceFile),
-                  line: getLine(parameter.getStart(sourceFile)),
-                  index: index + 1,
-                  isRest,
-                },
-              ];
-        });
-      const returned = options.getReturned(node);
+      const parameters = getPassedParameters(node).flatMap((parameter, index) => {
+        const type = parameter.type ?? ts.getJSDocType(parameter);
+        if (type === undefined) return [];
+        const isRest = parameter.dotDotDotToken !== undefined;
+        const isOptional =
+          parameter.questionToken !== undefined || parameter.initializer !== undefined;
+        const written = isRest
+          ? options.getElementType(type)
+          : options.getWrittenType(type, isOptional);
+        return written === undefined
+          ? []
+          : [
+              {
+                ...written,
+                name: parameter.name.getText(sourceFile),
+                line: getLine(parameter.getStart(sourceFile)),
+                index: index + 1,
+                isRest,
+              },
+            ];
+      });
+      const checked = options.getReturn(node);
+      const isReturnChecked = checked.returned !== undefined || checked.settled !== undefined;
+      const line = getLine(node.getStart(sourceFile));
       if (options.isUnsettled(node)) {
-        checks.unsettled.push(
-          `${getOwnName(node)} (${fileName}:${getLine(node.getStart(sourceFile))})`,
-        );
+        checks.unsettled.push(`${getOwnName(node)} (${fileName}:${line})`);
       }
-      if (parameters.length === 0 && returned === undefined) return;
+      if (parameters.length === 0 && !isReturnChecked) return;
       const isAsync =
         ts.canHaveModifiers(node) &&
         ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) ===
@@ -149,19 +170,16 @@ export const collectTypeChecks = (options: TypeCheckOptions): TypeChecks => {
       checks.functions.push({
         name: getOwnName(node),
         file: fileName,
-        returnLine: getLine(
-          isAsync
-            ? node.getStart(sourceFile)
-            : ts.isBlock(body)
-              ? body.end - 1
-              : body.getStart(sourceFile),
-        ),
+        line,
+        returnLine: isAsync
+          ? line
+          : getLine(ts.isBlock(body) ? body.end - 1 : body.getStart(sourceFile)),
         parameters,
-        returned,
+        ...checked,
       });
       file.functions.set(position, checks.functions.length);
       const isGenerator = "asteriskToken" in node && node.asteriskToken !== undefined;
-      if (returned !== undefined && !isAsync && !isGenerator) addReturns(body);
+      if (isReturnChecked && !isAsync && !isGenerator) addReturns(body);
     };
     const visit = (node: ts.Node): void => {
       const position = getFunctionPosition(node, sourceFile);
@@ -223,14 +241,14 @@ export const getTypeCheckSteps = (checks: TypeChecks) => [
   `FunctionTypes == <<${checks.functions
     .map(
       (checked) =>
-        `[name |-> ${JSON.stringify(checked.name)}, file |-> ${JSON.stringify(checked.file)}, returnLine |-> ${checked.returnLine}, parameters |-> <<${checked.parameters
+        `[name |-> ${JSON.stringify(checked.name)}, file |-> ${JSON.stringify(checked.file)}, line |-> ${checked.line}, returnLine |-> ${checked.returnLine}, parameters |-> <<${checked.parameters
           .map(
             (parameter) =>
               `[name |-> ${JSON.stringify(parameter.name)}, line |-> ${parameter.line}, index |-> ${parameter.index}, isRest |-> ${parameter.isRest ? "TRUE" : "FALSE"}, ${getTypeRecord(parameter)}]`,
           )
           .join(
             ", ",
-          )}>>, returned |-> <<${checked.returned === undefined ? "" : `[${getTypeRecord(checked.returned)}]`}>>]`,
+          )}>>, returned |-> <<${checked.returned === undefined ? "" : `[${getTypeRecord(checked.returned)}]`}>>, settled |-> <<${checked.settled === undefined ? "" : `[${getTypeRecord(checked.settled)}, unpromised |-> ${checked.settled.unpromised}]`}>>]`,
     )
     .join(",\n  ")}>>`,
   `CastTypes == <<${checks.casts
@@ -265,35 +283,44 @@ ArgumentsChecked(s, args, id) ==
          p == checked.parameters[lie[1]]
      IN Assert(FALSE, <<checked.name \o " is called with " \o PrintedText(s, Arg(args, lie[2]), p.type) \o (IF p.isRest THEN ", outside the type of an element of " \o p.written \o ", its parameter " ELSE ", outside the type " \o p.written \o " of its parameter ") \o p.name,
           [function |-> checked.name, arguments |-> PrintedArguments(s, args), at |-> CalledLine(s, checked, p)]>>)
-\* What a failure says of v, a value outside the return type of the function checked.
-ReturnText(s, v, checked, verb) ==
-  checked.name \o verb \o PrintedText(s, v, checked.returned[1].type) \o ", outside its return type " \o checked.returned[1].written
+\* What a failure says of v, a value outside the type that the function checked returns or settles to.
+ReturnText(s, v, checked, type, verb) ==
+  checked.name \o verb \o PrintedText(s, v, type.type) \o ", outside its return type " \o type.written
+\* The value that a call r returns.
+ReturnedValue(r) == IF r.c.type = "return" THEN r.c.value ELSE Undefined
+\* What a call r of the function checked with args returns, where v holds type.
+ReturnHeld(r, args, checked, v, type) ==
+  IF IsOfType(r.s, v, type.type) THEN r ELSE
+  LET line == IF r.c.type = "return" /\ r.c.target # Empty THEN r.c.target[1] ELSE checked.returnLine
+  IN Assert(FALSE, <<ReturnText(r.s, v, checked, type, " returns "),
+       [function |-> checked.name, arguments |-> PrintedArguments(r.s, args), at |-> checked.file \o ":" \o ToString(line)]>>)
+\* The result r of a call of function id with args, whose promise holds the type that the function writes for it, or keeps id until it settles.
+SettledChecked(r, args, id) ==
+  LET checked == FunctionTypes[id]
+      v == ReturnedValue(r)
+  IN IF checked.settled = <<>> \/ r.c.type = "throw" \/ IsExiting(r.s) THEN r
+     ELSE IF ~IsPromise(r.s, v) \/ IsOfType(r.s, v, checked.settled[1].unpromised) THEN r ELSE
+     LET slots == Slots(r.s, v)
+         ids == IF "typeChecks" \in DOMAIN slots THEN slots.typeChecks ELSE {}
+     IN CASE slots.state = "fulfilled" -> ReturnHeld(r, args, checked, slots.result, checked.settled[1])
+          [] slots.state = "pending" -> [r EXCEPT !.s = SetSlots(r.s, v, [typeChecks |-> ids \cup {id}])]
+          [] OTHER -> r
 \* What a call of function id with args returns, r, where it holds the function's return type.
 ReturnChecked(r, args, id) ==
   LET checked == FunctionTypes[id]
-      v == IF r.c.type = "return" THEN r.c.value ELSE Undefined
-      line == IF r.c.type = "return" /\ r.c.target # Empty THEN r.c.target[1] ELSE checked.returnLine
-  IN IF checked.returned = <<>> \/ r.c.type = "throw" \/ IsExiting(r.s) \/ IsOfType(r.s, v, checked.returned[1].type) THEN r ELSE
-     Assert(FALSE, <<ReturnText(r.s, v, checked, " returns "),
-       [function |-> checked.name, arguments |-> PrintedArguments(r.s, args), at |-> checked.file \o ":" \o ToString(line)]>>)
-\* The result r of a call of the async function id with args, whose promise holds the function's return type, or keeps id until it settles.
-SettledChecked(r, args, id) ==
-  IF FunctionTypes[id].returned = <<>> \/ r.c.type = "throw" \/ IsExiting(r.s) THEN r ELSE
-  LET slots == Slots(r.s, r.c.value) IN
-  CASE slots.state = "fulfilled" ->
-         [r EXCEPT !.s = ReturnChecked(Abrupt(r.s, Completion("return", slots.result, Empty)), args, id).s]
-    [] slots.state = "pending" -> [r EXCEPT !.s = SetSlots(r.s, r.c.value, [typeCheck |-> id])]
-    [] OTHER -> r
-\* SettlePromise for a promise that may keep the id of the async function that returned it.
+  IN IF checked.returned = <<>> \/ r.c.type = "throw" \/ IsExiting(r.s) THEN SettledChecked(r, args, id)
+     ELSE SettledChecked(ReturnHeld(r, args, checked, ReturnedValue(r), checked.returned[1]), args, id)
+\* SettlePromise for a promise that may keep the ids of the functions that returned it.
 CheckedSettle(s, promise, state, value) ==
   LET slots == Slots(s, promise) IN
-  IF "typeCheck" \notin DOMAIN slots THEN SettlePromise(s, promise, state, value) ELSE
-  LET checked == FunctionTypes[slots.typeCheck]
-      kept == [k \in DOMAIN slots \ {"typeCheck"} |-> slots[k]]
-  IN IF state = "rejected" \/ IsOfType(s, value, checked.returned[1].type)
+  IF "typeChecks" \notin DOMAIN slots THEN SettlePromise(s, promise, state, value) ELSE
+  LET kept == [k \in DOMAIN slots \ {"typeChecks"} |-> slots[k]]
+      wrong == IF state = "rejected" THEN {} ELSE {id \in slots.typeChecks : ~IsOfType(s, value, FunctionTypes[id].settled[1].type)}
+  IN IF wrong = {}
      THEN SettlePromise(SetO(s, promise, [O(s, promise) EXCEPT !.slots = kept]), promise, state, value)
-     ELSE Assert(FALSE, <<ReturnText(s, value, checked, " returned a promise that later settled to "),
-            [function |-> checked.name, at |-> checked.file \o ":" \o ToString(checked.returnLine)]>>)
+     ELSE LET checked == FunctionTypes[CHOOSE id \in wrong : \A other \in wrong : id <= other] IN
+          Assert(FALSE, <<ReturnText(s, value, checked, checked.settled[1], " returned a promise that later settled to "),
+            [function |-> checked.name, at |-> checked.file \o ":" \o ToString(checked.line)]>>)
 CheckedFulfillPromise(s, promise, value) == CheckedSettle(s, promise, "fulfilled", value)
 CheckedRejectPromise(s, promise, reason) == CheckedSettle(s, promise, "rejected", reason)
 \* The value r of the expression that cast id casts, where it holds the type that the cast writes.
