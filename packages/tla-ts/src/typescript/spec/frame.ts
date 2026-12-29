@@ -50,6 +50,7 @@ import { CALL_NAME, listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/low
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
+import { getFocusUse } from "./dom-focus";
 import { findMemberNames, isOwnFile } from "./dom-names";
 import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
@@ -5158,6 +5159,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }),
   );
+  const focusUse =
+    components.size === 0 ? undefined : getFocusUse(program.sourceFiles.filter(isOwnFile));
   const importsReact = (file: ts.SourceFile) =>
     file.statements.some(
       (statement) =>
@@ -5388,7 +5391,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     else if (isComponent)
       notes.push(
-        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of ${NUMBERS.map((value) => JSON.stringify(value)).join(", ")} and of another text field to one of ${TEXTS.map((value) => JSON.stringify(value)).join(", ")}, except after a click on a link that leaves the page, which tla-ts doesn't follow`,
+        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of ${NUMBERS.map((value) => JSON.stringify(value)).join(", ")} and of another text field to one of ${TEXTS.map((value) => JSON.stringify(value)).join(", ")}${focusUse === undefined ? "" : ", moves the focus as those clicks and the Tab key do"}, except after a click on a link that leaves the page, which tla-ts doesn't follow`,
       );
     else if (isHook)
       notes.push(
@@ -6162,12 +6165,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ),
     ...called.flatMap((definition) => {
       const unfired = components.has(definition)
-        ? getUnfiredHandlers(checker, definition.node)
+        ? getUnfiredHandlers(checker, definition.node, focusUse !== undefined)
         : [];
       return unfired.length === 0
         ? []
         : [
-            `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired)} handler that ${getShownName(definition)} renders: it fires only clicks, submits and changes`,
+            `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired)} handler that ${getShownName(definition)} renders: it fires only clicks, submits${focusUse === undefined ? " and changes" : ", changes and moves of the focus"}`,
           ];
     }),
   );
@@ -6339,6 +6342,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       components.size === 0
         ? []
         : findMemberNames(program.sourceFiles.filter(isOwnFile), COORDINATES),
+    focusUse,
     hooks: new Set(
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),

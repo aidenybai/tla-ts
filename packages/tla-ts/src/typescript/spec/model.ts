@@ -66,11 +66,11 @@ import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
+import { addFocus, getDriverCode } from "./dom-focus";
 import { defineViewValue } from "./view";
 import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
-  DRIVER_CODE,
   DRIVER_IMPORT,
   type DomTables,
   getDomModel,
@@ -1562,7 +1562,7 @@ const planModel = (
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
-    ...(isDriven ? [DRIVER_CODE] : []),
+    ...(isDriven ? [getDriverCode(today.focusUse)] : []),
     ...(options.isService === true
       ? [
           getIoDriverCode({
@@ -3806,7 +3806,12 @@ const planModel = (
       (operatorName) =>
         `${operatorName}(target) == {x[3] : x \\in {y \\in ApplyTo(${events}, ${variable}) : y[1] = "change" /\\ y[2] = target}}`,
     );
-    const fired = ["click", "change", "submit"].map((kind) => {
+    const fired = [
+      "click",
+      "change",
+      "submit",
+      ...(today.focusUse === undefined ? [] : ["focus", "blur"]),
+    ].map((kind) => {
       const name = getFreeName(kind);
       steps.push(
         `${name}(target${kind === "change" ? ", value" : ""}) == ${variable}' \\in ApplyTo(${fire}, <<${variable}, ${JSON.stringify(kind)}, target, ${kind === "change" ? "value" : '""'}>>)`,
@@ -4375,7 +4380,8 @@ const planModel = (
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     domModel: isDriven
-      ? (packageCoordinates) => getDomModel([...today.readCoordinates, ...packageCoordinates])
+      ? (packageCoordinates) =>
+          addFocus(getDomModel([...today.readCoordinates, ...packageCoordinates]), today.focusUse)
       : undefined,
     domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     refinementKey:
