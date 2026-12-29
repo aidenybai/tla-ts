@@ -5883,12 +5883,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         (pair) => `${parameters[pair.left].name} and ${parameters[pair.right].name}`,
       ),
     ];
-    if (unsharedNames.length > 0) {
-      unsharedArguments.push(`${getShownName(checked)} (${unsharedNames.join(", ")})`);
+    const claim =
+      getTag(checked) === undefined
+        ? monitored.find((contract) => contract.method === action.declaration)?.name
+        : getShownName(checked);
+    if (claim !== undefined && unsharedNames.length > 0) {
+      unsharedArguments.push(`${claim} (${unsharedNames.join(", ")})`);
     }
-    if (getTag(checked) !== undefined && found.shared.length > 1) {
+    if (claim !== undefined && found.shared.length > 1) {
       notes.push(
-        `tla-ts checks ${getShownName(checked)} with one object as two arguments, but not as three, and not with two such pairs`,
+        `tla-ts checks ${claim} with one object as two arguments, but not as three, and not with two such pairs`,
       );
     }
     for (const shared of found.shared) {
@@ -6118,7 +6122,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isCallExpression(call) &&
       call.expression.getText() === MONITOR_NAME &&
       ts.isStringLiteral(call.arguments[0])
-      ? [call.arguments[0].text]
+      ? [{ name: call.arguments[0].text, method: getSymbol(call.arguments[1])?.valueDeclaration }]
       : [];
   });
   for (const statement of sourceFile.statements) {
@@ -6134,7 +6138,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   }
   if (monitored.length > 0) {
     notes.push(
-      `tla-ts checks these contracts of methods on every call that the model makes: ${monitored.join(", ")}`,
+      `tla-ts checks these contracts of methods on every call that the model makes: ${monitored.map((contract) => contract.name).join(", ")}`,
     );
   }
   const importedDefinitions = exported.filter(

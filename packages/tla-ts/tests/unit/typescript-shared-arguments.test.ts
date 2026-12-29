@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
@@ -235,13 +235,6 @@ export const compare = (left: Key, right: Key) => {
 TLA.invariant(() => last !== 2);`,
       "tla-ts doesn't call compare with one object as both left and right: the function chooses left from the state\n",
     ],
-    [
-      "one object would need the fields of two types",
-      `interface Named { name: "a" }
-export const compare = (key: Key, named: Named) => { last = (key as object) === named ? 2 : 1; };
-TLA.invariant(() => last !== 2);`,
-      "tla-ts doesn't try one object as both of the values named here: compare (key and named)\n",
-    ],
   ])("gets a line when %s", (_title, source, line) => {
     const result = checkProgram(`interface Key { id: 0 | 1 }
 let last = 0;
@@ -343,6 +336,25 @@ const isOther = <Value extends Key>(left: Value, right: Value) => left !== right
 export const start = () => isOther({ id: 0 }, { id: 0 });
 TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`);
     expect(result.output).toContain("Error: Invariant isOtherContract is violated");
+    expect(result.status).toBe(12);
+  });
+
+  it("breaks the contract of a function that waits in a service", () => {
+    const directory = copyFixtures("service");
+    mkdirSync(join(directory, "keys"));
+    writeFileSync(
+      join(directory, "keys", "api.ts"),
+      `import { TLA } from "tla";
+import { setTimeout } from "node:timers/promises";
+interface Key { id: 0 | 1 }
+export const isOther = async (left: Key, right: Key) => {
+  await setTimeout(1);
+  return left !== right;
+};
+TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`,
+    );
+    const result = runCli(directory, ["keys"]);
+    expect(result.stdout).toContain("Error: Invariant api.isOtherContract is violated");
     expect(result.status).toBe(12);
   });
 
@@ -453,6 +465,10 @@ export const isRight = TLA.forall((left: Key, right: Other) => (left as object) 
       "one is a function",
       `export const isRight = TLA.forall((left: 0[], right: () => 0) => (left as object) !== right);`,
     ],
+    [
+      "no law or contract takes them",
+      `export const isSame = (key: { id: 0 }, name: { text: 0 }) => (key as object) === name;`,
+    ],
   ])("gets no line when %s", (_title, source) => {
     const result = checkProgram(source);
     expect(result.output).not.toContain("one object");
@@ -473,71 +489,54 @@ export const isRight = TLA.forall(${values}, (left, right) => left !== right);`)
   );
 });
 
-describe("a method that can take its own object", () => {
-  it.each([
-    [
-      "compares it",
-      `let last = 0;
-export class Key {
+describe("a contract of a method that can take its own object", () => {
+  it("gets a line when the method compares the two", () => {
+    const result = checkProgram(`export class Key {
   id: 0 | 1 = 0;
-  compare(other: Key) { last = this === other ? 2 : 1; }
+  isOther(other: Key) { return this === other ? 0 : 1; }
 }
-TLA.invariant(() => last !== 2);`,
-      "Key.compare (this and other)",
-    ],
-    [
-      "copies its elements, which never ends for one object",
-      `export class Stack {
-  items: 1[] = [1];
-  addAll(other: Stack) {
-    if (this.items.length < 3) for (const item of other.items) this.items.push(item);
-  }
-}`,
-      "Stack.addAll (this and other)",
-    ],
-  ])("gets a line when it %s", (_title, source, named) => {
-    const result = checkProgram(source);
+TLA.contract(Key.prototype.isOther, ({ exit }) => exit.ok && exit.value === 1);`);
     expect(result.output).toContain(
-      `tla-ts doesn't try one object as both of the values named here: ${named}\n`,
+      "tla-ts doesn't try one object as both of the values named here: Key_isOtherContract (this and other)\n",
     );
     expect(result.status).toBe(0);
   });
 
   it.each([
     [
-      "only reads numbers",
-      `let isLarger = false;
-export class Key {
+      "the method only reads numbers",
+      `export class Key {
   id: 0 | 1 = 0;
-  compare(other: Key) { isLarger = this.id > other.id; }
+  add(other: Key) { return this.id + other.id; }
 }
-TLA.invariant(() => !isLarger || isLarger);`,
+TLA.contract(Key.prototype.add, ({ exit }) => exit.ok && exit.value < 3);`,
     ],
     [
-      "takes another type",
+      "the method takes another type",
       `interface Name { text: "a" }
-let last = 0;
 export class Key {
   id: 0 | 1 = 0;
-  compare(other: Name) { last = (this as object) === other ? 2 : 1; }
+  isOther(other: Name) { return (this as object) === other ? 0 : 1; }
 }
-TLA.invariant(() => last !== 2);`,
+TLA.contract(Key.prototype.isOther, ({ exit }) => exit.ok && exit.value === 1);`,
     ],
-  ])("gets no line when it %s", (_title, source) => {
+  ])("gets no line when %s", (_title, source) => {
     const result = checkProgram(source);
+    expect(result.output).toContain("tla-ts checks these contracts of methods");
     expect(result.output).not.toContain("one object");
     expect(result.status).toBe(0);
   });
 });
 
-it("names three functions in the line, and counts the others", () => {
-  const parameters = "(key: { id: 0 }, name: { text: 0 }): boolean => (key as object) === name";
+it("names three laws in the line, and counts the others", () => {
+  const law = "TLA.forall((key: { id: 0 }, name: { text: 0 }) => (key as object) !== name)";
   const result = checkProgram(
     ["first", "second", "third", "fourth", "fifth"]
-      .map((name) => `export const ${name} = ${parameters};`)
+      .map((name) => `export const ${name} = ${law};`)
       .join("\n"),
   );
   expect(result.output).toContain(
     "tla-ts doesn't try one object as both of the values named here: first (key and name), second (key and name), third (key and name), and 2 more\n",
   );
+  expect(result.status).toBe(0);
 });
