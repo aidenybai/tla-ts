@@ -7,12 +7,16 @@ import { createRecord, createTuple, updateFunction, type Value } from "./values"
 
 const UNITS_PER_MS = 512n;
 const DELAY_SHIFT = 23n;
-const LATE_TIMES = new Map<Value | undefined, bigint>([
+export const LATE_TIMES = new Map<Value | undefined, bigint>([
   ["date", 2n ** 51n * UNITS_PER_MS],
   ["perf", 2n ** 43n * UNITS_PER_MS],
 ]);
+export const LOWEST_LIMITS = new Map<Value | undefined, bigint>([
+  ["date", -UNITS_PER_MS * 2n + 1n],
+  ["perf", 0n],
+]);
 
-const readLimit = (bound: Value) => {
+export const readLimit = (bound: Value) => {
   if (getField(bound, "inf") === true) return undefined;
   const integer = getField(bound, "c");
   const magnitude = joinLimbs(getLimbs(integer)) * 2n;
@@ -36,7 +40,7 @@ const createLimit = (limit: bigint) => {
 const addLimits = (left: bigint, right: bigint) =>
   (((left >> 1n) + (right >> 1n)) << 1n) | (left & right & 1n);
 
-const closeLimits = (limits: (bigint | undefined)[][]) => {
+export const closeLimits = (limits: (bigint | undefined)[][]) => {
   for (let middle = 0; middle < limits.length; middle++) {
     for (const row of limits) {
       for (let column = 0; column < row.length; column++) {

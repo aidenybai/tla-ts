@@ -1,6 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
-import { createClockCover, hasNewTime, hideClockBounds } from "./clock-cover";
+import { createClockCover, hasNewTime, hasStoredTime, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -103,12 +103,14 @@ import type { JavaOverride } from "./java-overrides";
 import {
   createLivenessChecker,
   createReplayedSuccessorSet,
+  getFairActions,
   isSkippedComparison,
   type Lasso,
   type LivenessChecker,
   type LiveSuccessor,
   type PeriodicGraph,
 } from "./liveness-checker";
+import { createRunEnvironment, findStoredTimeError } from "./stored-times";
 import {
   addActionCoverage,
   createCheckEnvironment,
@@ -3240,6 +3242,26 @@ const searchStates = (
       }
     });
   };
+  const provedStates: Value[][] = [];
+  const reportStoredTime = (): CheckResult | undefined => {
+    if (options.natives === undefined) return undefined;
+    const fairActions =
+      options.livenessCheck === "off" || liveness === undefined
+        ? []
+        : getFairActions(spec.temporals, nextActions, environment);
+    if (!config.checkDeadlock && fairActions.length === 0) return undefined;
+    const timedStates = [...states, ...provedStates].filter(hasStoredTime);
+    if (timedStates.length === 0) return undefined;
+    const runEnvironment = createRunEnvironment(environment);
+    for (const state of timedStates) {
+      const error =
+        (config.checkDeadlock
+          ? findStoredTimeError(state, nextActions, false, runEnvironment)
+          : undefined) ?? findStoredTimeError(state, fairActions, true, runEnvironment);
+      if (error) return createFailureResult(error, { trace: [] });
+    }
+    return undefined;
+  };
   const canGoOn = (counter: Counter, state: Value[]) =>
     runAside(() =>
       isEndlessAnytime(counter, state, (start, visit) => {
@@ -3345,6 +3367,7 @@ const searchStates = (
         first,
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
+          provedStates.push(unknownStates[position]);
           if (isParallel && proving === environment) {
             proofWorkers ??= startWorkers(position, unknownStates, levels, LEAST_WAITING_IN_PROOF);
           }
@@ -3371,8 +3394,11 @@ const searchStates = (
   const proveEndlessCounter = (counter: Counter, first: number): CounterProof => {
     const proof = proveIn(environment, counter, first);
     if (proof.kind === "proved") return proof;
+    provedStates.length = 0;
     const fullForm = createFullFormEnvironment(environment);
-    return fullForm === undefined ? proof : proveIn(fullForm, counter, first);
+    const fullProof = fullForm === undefined ? proof : proveIn(fullForm, counter, first);
+    if (fullProof.kind === "unproved") provedStates.length = 0;
+    return fullProof;
   };
   const expandQueued = (index: number) => {
     checkStored(kept.count, states.length);
@@ -3508,7 +3534,7 @@ const searchStates = (
               name: getCounterName(getHeap(found.before), getHeap(found.after)),
               isCountingUp: counter.step > 0,
             });
-            return createResult("success");
+            return reportStoredTime() ?? createResult("success");
           }
           tries.failed.push(counter);
           if (tries.failed.length === MOST_TRIED_COUNTERS) {
@@ -3578,6 +3604,8 @@ const searchStates = (
   if (finalLiveness) options.onProgress?.({ kind: "liveness-finished" });
   return (
     checkFinalPostconditions(outDegrees) ??
-    (continuedStatus ? withOutDegrees(createResult(continuedStatus)) : createSuccess())
+    (continuedStatus
+      ? withOutDegrees(createResult(continuedStatus))
+      : (reportStoredTime() ?? createSuccess()))
   );
 };

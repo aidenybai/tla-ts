@@ -778,6 +778,121 @@ describe("still reaches every value that Node reaches on random timelines", () =
   });
 });
 
+const ELAPSED = `let first = 0;
+let second = 0;
+let runs = 0;
+export const store = () => {
+  if (first !== 0) return;
+  first = Date.now();
+  second = Date.now();
+};
+export const go = () => {
+  if (second - first >= 100) runs = 1 - runs;
+};
+`;
+const NEAR_ELAPSED = `let first = 0;
+let second = 0;
+let isStored = false;
+let runs = 0;
+export const store = () => {
+  if (isStored) return;
+  const start = Date.now();
+  const end = Date.now();
+  if (end - start >= 100) return;
+  first = start;
+  second = end;
+  isStored = true;
+};
+export const go = () => {
+  if (second - first >= 100) runs = 1 - runs;
+};
+`;
+
+describe("rules out a deadlock only where one step takes every stored time", () => {
+  const settings = { config: "CHECK_DEADLOCK TRUE" };
+  const HIDDEN = "tla-ts can't rule out a deadlock, because it can't tell whether";
+
+  it("and stops where a step needs two stored times to be apart", async () => {
+    const result = await checkModel(ELAPSED, settings);
+    expect([result.status, result.distinct]).toEqual(["error", 5]);
+    expect(result.message).toContain(HIDDEN);
+  });
+
+  it("but still reports the deadlock of times that are never apart", async () => {
+    expect((await checkModel(NEAR_ELAPSED, settings)).status).toBe("deadlock");
+  });
+
+  it("but still reports a violation", async () => {
+    const result = await checkModel(ELAPSED + getInvariant("runs === 0"), settings);
+    expect(result.status).toBe("invariant-violation");
+  });
+
+  it("and passes without the check for deadlocks", async () => {
+    expect((await checkModel(ELAPSED)).status).toBe("success");
+  });
+
+  it("and passes a model whose steps only compare a time", async () => {
+    expect((await checkModel(COMPARED_TIME, settings)).status).toBe("success");
+  });
+
+  it("and stops where only the proof about a counter steps from a stored time", async () => {
+    const source = `let phase = 0;
+let first = 0;
+let second = 0;
+let count = 0;
+export const wait = () => {
+  if (phase < 5) phase++;
+};
+export const store = () => {
+  if (phase !== 5) return;
+  first = Date.now();
+  second = Date.now();
+  phase = 6;
+};
+export const go = () => {
+  if (phase < 6 || second - first >= 100) count++;
+};
+`;
+    const result = await early.checkModel(source, "default", undefined, undefined, settings);
+    expect(result.status).toBe("error");
+    expect(result.message).toContain(HIDDEN);
+  });
+
+  it.each([[["-dump", "states"]], [["-dfid", "3"]]])(
+    "and passes a TLA+ spec whose own variable has the same fields with %j",
+    (args) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "Bounds.tla"),
+        `---- MODULE Bounds ----
+VARIABLE heap
+Init == heap = [time |-> [nodes |-> <<1>>, bounds |-> <<<<1>>>>]]
+Next == UNCHANGED heap
+====`,
+      );
+      writeFileSync(join(directory, "Bounds.cfg"), "INIT Init\nNEXT Next\n");
+      const result = runCli(directory, [...args, "Bounds.tla"]);
+      expect(result.stdout).toContain("No error has been found");
+      expect(result.status).toBe(0);
+    },
+  );
+
+  it.each([[[]], [["-dfid", "8"]]])("from the command line with %j", (args) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "elapsed.ts"), ELAPSED);
+    const stopped = runCli(directory, [
+      "-noGenerateSpecTE",
+      "-checkDeadlock",
+      ...args,
+      "elapsed.ts",
+    ]);
+    expect(stopped.status).toBe(75);
+    expect(stopped.stdout + stopped.stderr).toContain(HIDDEN);
+    expect(stopped.stdout).not.toContain("No error has been found");
+    expect(runCli(directory, ["-noGenerateSpecTE", ...args, "elapsed.ts"]).status).toBe(0);
+  });
+});
+
 describe("warns once about what keeps every state, when a step stores a time", () => {
   const getNotes = (source: string, args: string[]) => {
     const directory = copyFixtures("passing");

@@ -401,8 +401,7 @@ const getPrivateName = (heap: Value, path: readonly Value[]) => {
   return description === undefined ? undefined : getKeyText(description);
 };
 
-export const getCounterName = (before: Value, after: Value): string => {
-  const path = findCounter([before], [after])?.path ?? [];
+export const getPathName = (before: Value, path: readonly Value[]): string => {
   const texts = path.flatMap((key) => getKeyText(key) ?? []);
   const name = getPrivateName(before, path) ?? texts[texts.length - 1] ?? "a number";
   const page = path[2];
@@ -413,3 +412,6 @@ export const getCounterName = (before: Value, after: Value): string => {
   const holder = findHolder(environments, (page - 1) * HEAP_PAGE_SIZE + slot);
   return holder === undefined ? name : `${holder}.${name}`;
 };
+
+export const getCounterName = (before: Value, after: Value) =>
+  getPathName(before, findCounter([before], [after])?.path ?? []);

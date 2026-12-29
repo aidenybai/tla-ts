@@ -36,6 +36,7 @@ import {
 import { findCallActions, type SpecAction } from "./spec-description";
 import { isEnabledUnlikeSteps, isMembershipStep } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
+import type { TimedAction } from "./stored-times";
 import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
 import { hasLazyPart, isEqualLikeTlc, isSameValue, setTrace, type Value } from "./values";
@@ -419,6 +420,22 @@ const SCC_MARKER = -42;
 const UNVISITED = -1;
 
 const MAXIMUM_LINK = 0x7fffffff;
+
+export const getFairActions = (
+  temporals: readonly ScopedExpression[],
+  actions: SpecAction[],
+  environment: Environment,
+): TimedAction[] => {
+  const atoms = new Set<LiveAtom>();
+  for (const item of temporals) {
+    collectAtoms(toLiveExpression(item.expression, item.scope, environment), atoms);
+  }
+  return [...atoms].flatMap((atom) => {
+    if (atom.kind !== "Action" || atom.enabled === undefined) return [];
+    const called = findCallActions(atom.expression, atom.scope, actions, environment);
+    return { expression: atom.expression, scope: atom.scope, name: called[0]?.name };
+  });
+};
 
 const getLiveFormula = (
   properties: TemporalProperty[],
