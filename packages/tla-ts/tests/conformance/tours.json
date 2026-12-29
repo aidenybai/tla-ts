@@ -17,6 +17,17 @@
     ]
   },
   {
+    "kind": "violated",
+    "file": "late-banner-unanchored.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open", "timer 300 ms"]
+  },
+  {
+    "kind": "held",
+    "file": "late-banner.html",
+    "states": 2
+  },
+  {
     "kind": "held",
     "file": "layout-shift-fixed.html",
     "states": 4

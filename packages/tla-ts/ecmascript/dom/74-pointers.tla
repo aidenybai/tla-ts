@@ -481,7 +481,7 @@ UserLifted(s, doc, target) ==
       noted == SnapNoted(got.s, got, c, at, <<<<>>, <<>>>>, at = now)
       told == [isEnd |-> at = now, isMoved |-> FALSE, isChanging |-> noted.isChanging, isChanged |-> noted.isChanged]
       shown == ViewTell(noted.s, doc, target, told)
-      ended == IF ~isLaid THEN got.s ELSE IF at = now THEN shown ELSE ViewGlides(shown, doc, target, at).s
+      ended == IF ~isLaid THEN got.s ELSE IF at = now THEN shown ELSE ViewGlides(shown, doc, target, at, Absent).s
   IN SetUser(ended, [panned |-> SelectSeq(UserOf(ended).panned, LAMBDA one : one # <<doc, target>>)])
 \* Ends the scrolls that a finger made, each <<doc, target>>.
 UserPanned(s) ==

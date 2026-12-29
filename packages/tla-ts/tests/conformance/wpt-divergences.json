@@ -18478,5 +18478,15 @@
     "test": "html/semantics/embedded-content/media-elements/autoplay-allowed-by-permissions-policy.https.sub.html",
     "subtest": "Permissions-Policy header: autoplay * allows cross-origin iframes.",
     "reason": "The test expects a page's own policy to allow a frame of another origin what only an allow attribute can (https://w3c.github.io/webappsec-permissions-policy/#algo-define-inherited-policy-in-container)"
+  },
+  {
+    "test": "css/css-text/word-break/word-break-normal-ar-000.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects its three words to fit in 390px, which depends on the font. This host's letters are half an em wide, so the words take 414px"
+  },
+  {
+    "test": "css/css-scroll-anchoring/contenteditable-near-cursor.tentative.html",
+    "subtest": "Ensure scroll is adjusted to keep element next to the cursor stable",
+    "reason": "focus() scrolls the element to the center (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus), but the test expects the page to stay at its start"
   }
 ]

@@ -11,10 +11,13 @@ ViewHalt(s, target) ==
   LET glide == WebSlotOr(s, target, "glide", Absent)
       made == ViewResult(DropSlot(s, target, "glide"), TRUE)
   IN IF glide = Absent THEN s ELSE StreamResolve(made.s, glide.promise, made.v)
-\* Starts a smooth scroll, and completes with its promise.
-ViewGlides(s, doc, target, next) ==
-  LET promise == StreamNewPromise(s) IN
-  Ok(WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target, promise |-> promise.v]).s, promise.v)
+\* Starts a smooth scroll, and completes with its promise. One to where the former one already went keeps its pace.
+ViewGlides(s, doc, target, next, former) ==
+  LET promise == StreamNewPromise(s)
+      isSame == IF former = Absent THEN FALSE ELSE former.to = next
+      key == IF isSame THEN former.key ELSE promise.v
+      begun == SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, key |-> key, isHalf |-> isSame /\ former.isHalf]])
+  IN Ok(IF isSame THEN begun ELSE WebAddTimer(begun, NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target, key |-> key]).s, promise.v)
 \* Waits for some smooth scrolls, and completes with the promise of whether any was interrupted.
 ViewAwait(s, waits) ==
   LET promise == StreamNewPromise(s)
@@ -45,19 +48,23 @@ ViewMove(s, got, target, x, y, behavior, kind, area) ==
       told == [isEnd |-> ~isPanned /\ ~isStill, isMoved |-> ~isStill, isChanging |-> noted.isChanging, isChanged |-> noted.isChanged]
       hinted == IF noted.isChanging THEN ViewTell(noted.s, got.doc, target, [told EXCEPT !.isEnd = FALSE, !.isMoved = FALSE]) ELSE noted.s
       put == IF WebSlotOr(noted.s, target, "scroll", Absent) = next THEN noted.s ELSE SetSlots(noted.s, target, [scroll |-> next])
-  IN IF isGliding THEN ViewGlides(SnapWatch(hinted, got.doc), got.doc, target, next) ELSE ViewScrolled(IF isStill /\ ~noted.isChanging /\ ~noted.isChanged THEN put ELSE ViewTell(SnapWatch(put, got.doc), got.doc, target, told))
+  IN IF isGliding THEN ViewGlides(SnapWatch(hinted, got.doc), got.doc, target, next, WebSlotOr(s, target, "glide", Absent)) ELSE ViewScrolled(IF isStill /\ ~noted.isChanging /\ ~noted.isChanged THEN put ELSE ViewTell(SnapWatch(IF isStill THEN put ELSE MoorAt(put, got, target, next), got.doc), got.doc, target, told))
 ViewHasBox(got, node) == \E i \in DOMAIN got.frags : got.frags[i].node = node /\ got.frags[i].k = "box"
 ViewFrameOf(got, node) == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")[1]
-\* The events of a scroll fire at the page's next chance to render (§13.1). Each target that waits is [node, isEnd, isMoved, isChanging, isChanged].
+\* The events of a scroll fire at the page's next chance to render (§13.1). Each target that waits is [node, from, isEnd, isMoved, isChanging, isChanged],
+\* where from is the position that adjustments alone moved it from, which tell nothing once they're undone, or Absent.
 ViewTell(s, doc, target, told) ==
   LET waiting == WebSlotOr(s, doc, "scrolled", <<>>)
+      from == WebFieldOr(told, "from", Absent)
       at == {i \in DOMAIN waiting : waiting[i].node = target}
-      Join(was) == [was EXCEPT !.isEnd = @ \/ told.isEnd, !.isMoved = @ \/ told.isMoved, !.isChanging = @ \/ told.isChanging, !.isChanged = @ \/ told.isChanged]
-      next == IF at = {} THEN Append(waiting, [node |-> target] @@ told) ELSE [i \in DOMAIN waiting |-> IF i \in at THEN Join(waiting[i]) ELSE waiting[i]] \o <<>>
+      Join(was) == [was EXCEPT !.from = IF from = Absent THEN Absent ELSE @, !.isEnd = @ \/ told.isEnd, !.isMoved = @ \/ told.isMoved, !.isChanging = @ \/ told.isChanging, !.isChanged = @ \/ told.isChanged]
+      next == IF at = {} THEN Append(waiting, [node |-> target, from |-> from] @@ told) ELSE [i \in DOMAIN waiting |-> IF i \in at THEN Join(waiting[i]) ELSE waiting[i]] \o <<>>
       set == SetSlots(s, doc, [scrolled |-> next])
   IN IF waiting # <<>> THEN set ELSE WebAddTimer(set, PosZero, [kind |-> "scroll", doc |-> doc, glide |-> Absent]).s
-ViewRunTask(s, task) ==
-  LET targets == WebSlotOr(s, task.doc, "scrolled", <<>>)
+ViewRunTask(given, task) ==
+  LET isMoored == \E i \in DOMAIN WebSlotOr(given, task.doc, "scrolled", <<>>) : WebSlotOr(given, task.doc, "scrolled", <<>>)[i].from # Absent
+      s == IF isMoored THEN LayoutFor(given, task.doc).s ELSE given
+      targets == SelectSeq(WebSlotOr(s, task.doc, "scrolled", <<>>), LAMBDA one : one.from = Absent \/ one.from # WebSlotOr(s, one.node, "scroll", <<0, 0>>))
       Tell(acc, target, type) == WebFireWith(acc, target, "Event", type, [bubbles |-> Bool(WebIs(acc, target, "Document"))]).s
       Snap(acc, target, type, slot) == WebFireWith(acc, target, "SnapEvent", type, SnapEventFields(acc, task.doc, target, slot)).s
       begun == SetSlots(s, task.doc, [scrolled |-> <<>>])
@@ -73,12 +80,13 @@ ViewGlide(s, task) ==
       glide == WebSlotOr(s, target, "glide", Absent)
       now == WebSlotOr(s, target, "scroll", <<0, 0>>)
       half == <<(now[1] + glide.to[1]) \div 2, (now[2] + glide.to[2]) \div 2>>
-      later == WebAddTimer(SetSlots(s, target, [scroll |-> half, glide |-> [glide EXCEPT !.isHalf = TRUE]]), NumFromInt(16), task).s
+      Slid(to) == MoorSlid(s, ViewOf(s, doc), target, <<to[1] - now[1], to[2] - now[2]>>)
+      later == WebAddTimer(SetSlots(Slid(half), target, [scroll |-> half, glide |-> [glide EXCEPT !.isHalf = TRUE]]), NumFromInt(16), task).s
       told == [isEnd |-> FALSE, isMoved |-> TRUE, isChanging |-> FALSE, isChanged |-> FALSE]
       targets == WebSlotOr(s, target, "snapping", <<Null, Null>>)
       isChanged == targets # WebSlotOr(s, target, "snapped", <<Null, Null>>)
-      made == ViewResult(DropSlot(SetSlots(s, target, [scroll |-> glide.to] @@ (IF isChanged THEN [snapped |-> targets] ELSE <<>>)), target, "glide"), FALSE)
-  IN IF glide = Absent THEN s ELSE IF glide.promise # task.promise THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
+      made == ViewResult(DropSlot(SetSlots(Slid(glide.to), target, [scroll |-> glide.to] @@ (IF isChanged THEN [snapped |-> targets] ELSE <<>>)), target, "glide"), FALSE)
+  IN IF glide = Absent THEN s ELSE IF glide.key # task.key THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
 
 \* What a scroll of an element or a document moves, or Absent.
 ViewTargetOf(got, this) ==

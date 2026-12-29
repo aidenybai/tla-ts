@@ -263,7 +263,7 @@ SnapSettle(laid, doc) ==
             told == [isEnd |-> FALSE, isMoved |-> FALSE, isChanging |-> noted.isChanging, isChanged |-> noted.isChanged]
             isSmooth == ~again.isSame /\ start = Absent /\ c.v[N("scroll-behavior")] = N("smooth") /\ again.at # c.now
             going == SnapNoted(s, got, c, again.at, held, FALSE)
-            glided == ViewGlides(IF going.isChanging THEN ViewTell(going.s, doc, target, [told EXCEPT !.isChanged = FALSE]) ELSE going.s, doc, target, again.at).s
+            glided == ViewGlides(IF going.isChanging THEN ViewTell(going.s, doc, target, [told EXCEPT !.isChanged = FALSE]) ELSE going.s, doc, target, again.at, Absent).s
             put == SetSlots(noted.s, target, [scroll |-> again.at] @@ (IF start = Absent THEN <<>> ELSE [isInitial |-> TRUE]))
             isWaiting == isLoading /\ c.isOn = <<FALSE, FALSE>> /\ start = Absent
             \* A finger holds the container, which snaps elsewhere now when it leaves.

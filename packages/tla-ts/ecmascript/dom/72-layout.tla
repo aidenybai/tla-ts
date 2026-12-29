@@ -1371,9 +1371,12 @@ LayoutKept(s, doc) ==
 \* Styles in a container can depend on its size, which doesn't depend on them. So a page with containers is laid out once for each depth
 \* that they're nested, with the ones whose size isn't known yet empty.
 LayoutOf(s, doc) ==
-  LET laid == LayoutRound(MotionStyled(s, doc), doc, <<>>, Absent)
+  LET first == LayoutRound(MotionStyled(s, doc), doc, <<>>, Absent)
+      moored == MoorSettle(first, doc)
+      laid == IF moored.isMoved THEN LayoutRound(MotionStyled(moored.s, doc), doc, <<>>, Absent) ELSE [first EXCEPT !.s = moored.s]
       settled == SnapSettle(laid, doc)
-      done == IF settled.isMoved THEN LayoutRound(MotionStyled(settled.s, doc), doc, <<>>, Absent) ELSE [laid EXCEPT !.s = settled.s]
+      still == IF settled.isMoved THEN LayoutRound(MotionStyled(settled.s, doc), doc, <<>>, Absent) ELSE [laid EXCEPT !.s = settled.s]
+      done == [still EXCEPT !.s = MoorNote(still, doc)]
       stood == IF StandIsNew(done.s, doc) THEN StandNote(done, doc) ELSE done.s
       kept == [done EXCEPT !.s = stood]
   IN IF doc \in WebState(done.s).styled /\ doc \notin WebState(stood).styled THEN LayoutRound(MotionStyled(stood, doc), doc, <<>>, Absent)

@@ -1,0 +1,29 @@
+<!doctype html>
+<title>A banner that moves what is read</title>
+<style>
+  body {
+    margin: 0;
+  }
+  #feed {
+    height: 200px;
+    overflow-y: scroll;
+    overflow-anchor: none;
+  }
+  article {
+    height: 150px;
+  }
+</style>
+<div id="feed">
+  <div id="banner"></div>
+  <article>First</article>
+  <article id="second">Second</article>
+  <article>Third</article>
+</div>
+<script type="module">
+  feed.scrollTop = 150;
+  setTimeout(() => {
+    banner.style.height = "90px";
+  }, 300);
+
+  export const isReadingPlaceKept = () => second.getBoundingClientRect().top === 0;
+</script>
