@@ -67,14 +67,14 @@ import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
 import { defineAbstractValues, defineRefinedSwap, defineRefinedValue } from "./refined-value";
-import { addFocus, getDriverCode } from "./dom-focus";
+import { getUsedDomModel, type PackageUse } from "./dom-mouse";
 import { defineViewValue } from "./view";
 import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
+  DRIVER_CODE,
   DRIVER_IMPORT,
   type DomTables,
-  getDomModel,
   getDomTablesFromText,
   getReactProject,
 } from "./react";
@@ -1191,7 +1191,7 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
-  domModel: ((packageCoordinates: readonly string[]) => string) | undefined;
+  domModel: ((named: PackageUse) => string) | undefined;
   domTables: DomTables | undefined;
   refinementKey: string | undefined;
   getSteps: () => string;
@@ -1594,7 +1594,7 @@ const planModel = (
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
-    ...(isDriven ? [getDriverCode(today.focusUse)] : []),
+    ...(isDriven ? [DRIVER_CODE] : []),
     ...(options.isService === true
       ? [
           getIoDriverCode({
@@ -3907,7 +3907,7 @@ const planModel = (
       "click",
       "change",
       "submit",
-      ...(today.focusUse === undefined ? [] : ["focus", "blur"]),
+      ...(today.domUse.focusUse === undefined ? [] : ["focus", "blur"]),
     ].map((kind) => {
       const name = getFreeName(kind);
       steps.push(
@@ -4479,10 +4479,7 @@ const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
-    domModel: isDriven
-      ? (packageCoordinates) =>
-          addFocus(getDomModel([...today.readCoordinates, ...packageCoordinates]), today.focusUse)
-      : undefined,
+    domModel: isDriven ? (named) => getUsedDomModel(today.domUse, named) : undefined,
     domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     refinementKey:
       preparedRefinements.length === 0

@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { TlaError } from "../../errors";
 import { resolveImport } from "../common-js";
 import { getReturned, isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
@@ -1496,11 +1497,11 @@ const getElements = (node) =>
 
 const containers = [];
 
-export const createContainer = () => {
+export const createContainer = (createRoot) => {
   const container = document.createElement("div");
   document.body.appendChild(container);
   containers.push(container);
-  return container;
+  return createRoot(container);
 };
 
 const getRendered = () => getElements(document.body).filter((element) => !containers.includes(element));
@@ -1690,7 +1691,7 @@ for (const name of ${JSON.stringify(COORDINATES)})
 const getSubmitter = (form) =>
   getFormElements(form).find((element) => isSubmitButton(element) && !isDisabled(element)) ?? null;
 
-const dispatch = (target, type) => {
+const dispatch = (target, type, fields) => {
   const event = Object.create(target.tagName === "SELECT" && type === "input" ? eventMissing : INTERFACES[type]);
   setOwn(event, {
     type,
@@ -1710,7 +1711,7 @@ const dispatch = (target, type) => {
     preventDefault() {
       if (!this.isInPassive) this.defaultPrevented = true;
     },
-    ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
+    ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : fields),
   });
   return runListeners(event, false);
 };
@@ -1796,6 +1797,16 @@ export const getRenderedHtml = () =>
     .join("");
 `;
 
+export const editDomModel = (text: string, edits: [string, string][]) =>
+  edits.reduce((edited, edit) => {
+    if (!edited.includes(edit[0])) {
+      throw new TlaError(
+        `The DOM model no longer has the text that an edit of it replaces: ${edit[0]}`,
+      );
+    }
+    return edited.replace(edit[0], () => edit[1]);
+  }, text);
+
 export const getDomModel = (readCoordinates: readonly string[]) =>
   DOM_MODEL.replace(
     JSON.stringify(COORDINATES),
@@ -1870,8 +1881,7 @@ const $tlaTsShow = (value) => {
 };
 const ${DRIVER.mount} = (component, props) => {
   $tlaTsEvent = \`mount \${component.name}\${props === undefined ? "" : \` \${$tlaTsShow(props)}\`}\`;
-  const container = $tlaTsDomContainer();
-  const root = $tlaTsCreateRoot(container);
+  const root = $tlaTsDomContainer($tlaTsCreateRoot);
   try {
     $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));
   } finally {

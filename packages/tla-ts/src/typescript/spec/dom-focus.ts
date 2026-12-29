@@ -1,7 +1,5 @@
 import type ts from "@typescript/typescript6";
-import { TlaError } from "../../errors";
 import { findMemberNames } from "./dom-names";
-import { DRIVER_CODE } from "./react";
 
 export interface FocusUse {
   isSelectionRead: boolean;
@@ -27,6 +25,16 @@ export const getFocusUse = (files: readonly ts.SourceFile[]): FocusUse | undefin
   findMemberNames(files, FOCUS_NAMES).length === 0
     ? undefined
     : { isSelectionRead: findMemberNames(files, SELECTION_NAMES).length > 0 };
+
+export const FOCUS_PRESS = `const isPressable = (element) => document.contains(element) && !isDisabled(element);
+
+const press = (element) => {
+  if (!dispatch(element, "mousedown", { ...CLICK, buttons: 1 }).defaultPrevented)
+    moveFocus(getPath(element).find(isFocusable) ?? null);
+  renderFocus();
+  if (isPressable(element)) dispatch(element, "mouseup", CLICK);
+};
+`;
 
 const FOCUS_MOVES = `const SELECTED_TYPES = ["password", "search", "tel", "text", "textarea", "url"];
 
@@ -101,15 +109,7 @@ const renderFocus = () => {
   if (focused !== null && !isFocusable(focused)) moveFocus(null);
 };
 
-const isPressable = (element) => document.contains(element) && !isDisabled(element);
-
-const press = (element) => {
-  if (!dispatch(element, "mousedown", { ...CLICK, buttons: 1 }).defaultPrevented)
-    moveFocus(getPath(element).find(isFocusable) ?? null);
-  renderFocus();
-  if (isPressable(element)) dispatch(element, "mouseup", CLICK);
-};
-
+${FOCUS_PRESS}
 const pressSubmitter = (form) => {
   const submitter = getPressedSubmitter(form);
   if (submitter === null) return true;
@@ -146,7 +146,7 @@ const SELECTION = ["selectionStart", "selectionEnd"]
   )
   .join("");
 
-const getFocusEdits = (use: FocusUse): [string, string][] => [
+export const getFocusEdits = (use: FocusUse): [string, string][] => [
   [
     "class Node {",
     `let focused = null;
@@ -184,18 +184,6 @@ class Node {`,
   closest(selector) {`,
   ],
   ["return this.body;", "return focused ?? this.body;"],
-  [
-    "export const createContainer = () => {",
-    `const roots = [];
-
-export const createContainer = (createRoot) => {`,
-  ],
-  [
-    "  return container;",
-    `  const root = createRoot(container);
-  roots.push(root);
-  return root;`,
-  ],
   ["export const getEvents = () =>", "const getPresses = () =>"],
   [
     "const runListeners = ",
@@ -263,11 +251,10 @@ const runListeners = `,
   focusin: getInterface("FocusEvent"),
   focusout: getInterface("FocusEvent"),`,
   ],
-  ["const dispatch = (target, type) =>", "const dispatch = (target, type, fields) =>"],
   [
     `      if (!this.isInPassive) this.defaultPrevented = true;
     },
-    ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
+    ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : fields),
   });
   return runListeners(event, false);
 };
@@ -299,24 +286,3 @@ ${FOCUS_MOVES}
 const getText = `,
   ],
 ];
-
-const applyEdits = (text: string, edits: [string, string][]) =>
-  edits.reduce((edited, edit) => {
-    if (!edited.includes(edit[0])) {
-      throw new TlaError(`The DOM model no longer reads as the focus model edits it: ${edit[0]}`);
-    }
-    return edited.replace(edit[0], () => edit[1]);
-  }, text);
-
-export const addFocus = (model: string, use: FocusUse | undefined) =>
-  use === undefined ? model : applyEdits(model, getFocusEdits(use));
-
-export const getDriverCode = (use: FocusUse | undefined) =>
-  use === undefined
-    ? DRIVER_CODE
-    : applyEdits(DRIVER_CODE, [
-        [
-          "const container = $tlaTsDomContainer();\n  const root = $tlaTsCreateRoot(container);",
-          "const root = $tlaTsDomContainer($tlaTsCreateRoot);",
-        ],
-      ]);

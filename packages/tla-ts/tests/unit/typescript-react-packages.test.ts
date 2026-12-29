@@ -34,7 +34,7 @@ const checkMenu = (packageCode: string, menu = MENU, others: Record<string, stri
     }
     writeFileSync(
       join(installed, "click-position", "index.d.ts"),
-      "export declare const getState: (event: { clientX: number }) => string;\n",
+      "export declare const getState: (event: { clientX: number }) => string;\nexport declare const usePress: (open: () => void) => void;\n",
     );
     copyFileSync(join(COMPONENTS, "tsconfig.json"), join(directory, "tsconfig.json"));
     writeFileSync(join(directory, "menu.tsx"), menu);
@@ -53,6 +53,34 @@ const checkMenu = (packageCode: string, menu = MENU, others: Record<string, stri
     rmSync(directory, { recursive: true });
   }
 };
+
+describe("a package that handles a mouse event", () => {
+  const PRESSED = MENU.replace('closed");\n', 'closed");\n  usePress(() => setText("open"));\n')
+    .replace("getState }", "getState, usePress }")
+    .replace(/<button.*<\/button>/, "<button>{text}</button>");
+
+  const PACKAGE = `import { useLayoutEffect } from "react";
+export const getState = () => "open";
+export const usePress = (open) =>
+  useLayoutEffect(() => {
+    document.addEventListener("pointerdown", open);
+    return () => document.removeEventListener("pointerdown", open);
+  });
+`;
+
+  it("hears it before a click", () => {
+    expect(checkMenu(PACKAGE, PRESSED)).toEqual({ isPassing: false, stop: undefined, notes: [] });
+  });
+
+  it("hears none where the program doesn't use that code", () => {
+    expect(
+      checkMenu(
+        PACKAGE.replace("= (open) =>", "= () => undefined;\nexport const useUnused = (open) =>"),
+        PRESSED,
+      ).isPassing,
+    ).toBe(true);
+  });
+});
 
 describe("a package that reads where a click happened", () => {
   it.each([
