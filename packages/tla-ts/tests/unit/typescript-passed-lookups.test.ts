@@ -1,8 +1,10 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import ts from "@typescript/typescript6";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { frameModel } from "../../src/typescript/spec/frame";
+import { getClassInstances, getInstanceText } from "../../src/typescript/spec/instances";
 
 const PROGRAM = `import { isOther } from "./lib.ts";
 interface Item { id: string }
@@ -23,7 +25,12 @@ const getLines = (source: string) => {
   const fileName = join(directory, "model.ts");
   const program = `${PROGRAM}${source}`;
   writeFileSync(fileName, program);
-  const frame = frameModel(program, fileName);
+  const instances = getClassInstances(
+    ts.createSourceFile(fileName, program, ts.ScriptTarget.Latest, true),
+  );
+  const frame = frameModel(`${program}${getInstanceText(instances, true)}`, fileName, {
+    instances,
+  });
   if (frame.kind !== "framed") throw new Error("The test can't frame its program");
   return frame.notes.filter((line) => line.includes("may miss"));
 };
@@ -115,6 +122,15 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
     ],
   ])("gets a line for %s", (_title, source, collections) => {
     expect(getLines(source)).toEqual([getLine(`read (${collections})`)]);
+  });
+
+  it("gets a line for a collection of a class instance", () => {
+    expect(
+      getLines(`export class Items {
+  private ids = new Set(["zebra-7"]);
+  read(item: Item) { mark(this.ids.has(item.id)); }
+}`),
+    ).toEqual([getLine("Items.read (this.ids)")]);
   });
 
   it.each([

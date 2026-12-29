@@ -6326,7 +6326,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     (symbol.flags & ts.SymbolFlags.Alias) === 0 ? symbol : checker.getAliasedSymbol(symbol),
   );
   const readsLocal = (node: ts.Node): boolean =>
-    node.kind === ts.SyntaxKind.ThisKeyword ||
     (isIdentifier(node) &&
       (getSymbol(node)?.declarations ?? []).some(
         (declaration) => ts.findAncestor(declaration.parent, isFunctionLike) !== undefined,
