@@ -33,6 +33,8 @@ const createRandom = (seed: number) => {
   };
 };
 
+const getLastBytes = (arena: Arena) => arena.data.slice(arena.start, arena.size);
+
 const getList = (value: Plain) => {
   if (!Array.isArray(value)) throw new TypeError("Expected a list");
   return value;
@@ -153,6 +155,8 @@ describe("state codec", () => {
       const known = new Int32Array(2);
       const fresh = new Int32Array(2);
       const arena = createArena();
+      const written = createArena();
+      const expectedBytes = createArena();
       let state = createState();
       for (let page = 0; page < 20; page++) {
         arena.size = 0;
@@ -169,14 +173,34 @@ describe("state codec", () => {
           expect(read).toEqual(expected);
           const successor = mix(createState(), read, 4);
           for (const value of [read, getList(successor)]) {
+            const copy = structuredClone(value);
             codec.hash(value, arena, known);
-            createStateCodec(variables, isInPlace).hash(structuredClone(value), arena, fresh);
+            createStateCodec(variables, isInPlace).hash(copy, arena, fresh);
             expect(known).toEqual(fresh);
+            codec.encode(value, written);
+            createStateCodec(variables, isInPlace).encode(copy, expectedBytes);
+            expect(getLastBytes(written)).toEqual(getLastBytes(expectedBytes));
           }
         }
       }
     },
   );
+
+  it("writes a state after it hashed another one", () => {
+    const codec = createStateCodec(VARIABLES, true);
+    const arena = createArena();
+    const fresh = createArena();
+    const hash = new Int32Array(2);
+    for (const state of STATES) {
+      for (const other of STATES) {
+        codec.hash(state, arena, hash);
+        codec.hash(other, arena, hash);
+        codec.encode(state, arena);
+        createStateCodec(VARIABLES, true).encode(state, fresh);
+        expect(getLastBytes(arena)).toEqual(getLastBytes(fresh));
+      }
+    }
+  });
 
   it("writes and reads with a plan from another thread that contains itself", () => {
     const tree = createPlan(PlanKind.Tagged, [], { isRecursive: true });
