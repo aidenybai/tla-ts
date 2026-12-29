@@ -5,7 +5,13 @@ import { parseConfig } from "../../config";
 import { TlaTypeScriptError } from "../../errors";
 import { parseModule } from "../../parser";
 import type { GraphState, StateGraph } from "../../state-graph";
-import { formatValue, isFunctionValue, toFiniteFunction, type Value } from "../../values";
+import {
+  ALIAS_EVAL_ERROR,
+  formatValue,
+  isFunctionValue,
+  toFiniteFunction,
+  type Value,
+} from "../../values";
 import { getParentDirectory, getPathRoot, joinPath } from "../../paths";
 import type { ProgramSystem } from "../system";
 import type { JsTlaSpec } from "./compile";
@@ -318,6 +324,9 @@ const prepareTsRefinement = (
         throw new TlaTypeScriptError(
           `TLA.refines target ${refinement.target} produced a state without an alias record`,
         );
+      }
+      if (ALIAS_EVAL_ERROR in record) {
+        throw new TlaTypeScriptError(String(record[ALIAS_EVAL_ERROR]));
       }
     }
     const formatted = formatRecordValue(record, variables);
