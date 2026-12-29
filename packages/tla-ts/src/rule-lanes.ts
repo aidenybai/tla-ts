@@ -1,0 +1,656 @@
+import { type Operation, OP_STRIDE } from "./rule-operations";
+import { countBits, MASK_BITS } from "./typed-tier-runtime";
+
+const LANE_SHIFT = 6;
+export const LANES = 1 << LANE_SHIFT;
+const MAXIMUM_REGISTERS = 512;
+const MINIMUM_ACTIVE_LANES = 6;
+const JUDGED_OPERATIONS = 4096;
+const NOWHERE = 0x7fffffff;
+
+/** A rule's code, and what it starts from. */
+export interface LaneProgram {
+  code: Int32Array;
+  registers: Int32Array;
+  tables: Int32Array[];
+  emits: Int32Array;
+  stateWidth: number;
+  level: { value: number } | undefined;
+  levelRegister: number;
+}
+
+const LaneKind = { Compute: 1, Jump: 2, Load: 3, Store: 4, Emit: 5, Return: 6 } as const;
+
+const KINDS = new Uint8Array(129);
+for (let operation = 0; operation <= 12; operation++) KINDS[operation] = LaneKind.Jump;
+for (const operation of [15, 16, 71, 73]) KINDS[operation] = LaneKind.Jump;
+for (let operation = 21; operation <= 35; operation++) KINDS[operation] = LaneKind.Compute;
+for (const operation of [38, 84, 85, 86, 87, 94, 95]) KINDS[operation] = LaneKind.Compute;
+KINDS[36 satisfies typeof Operation.Load] = LaneKind.Load;
+KINDS[37 satisfies typeof Operation.LoadOrCall] = LaneKind.Load;
+KINDS[45 satisfies typeof Operation.LoadChecked] = LaneKind.Load;
+KINDS[57 satisfies typeof Operation.Store] = LaneKind.Store;
+KINDS[59 satisfies typeof Operation.Emit] = LaneKind.Emit;
+KINDS[61 satisfies typeof Operation.Return] = LaneKind.Return;
+
+// An operation that does the work of several leaves the ones after it in place.
+const FIRST_OPERATIONS = new Uint8Array(129);
+for (let operation = 0; operation < FIRST_OPERATIONS.length; operation++) {
+  FIRST_OPERATIONS[operation] = operation;
+}
+FIRST_OPERATIONS[108 satisfies typeof Operation.AddBit] = 28 satisfies typeof Operation.ShiftLeft;
+FIRST_OPERATIONS[109 satisfies typeof Operation.FlipBit] = 28 satisfies typeof Operation.ShiftLeft;
+FIRST_OPERATIONS[110 satisfies typeof Operation.FlipBitAndJump] =
+  28 satisfies typeof Operation.ShiftLeft;
+FIRST_OPERATIONS[112 satisfies typeof Operation.JumpOutside] =
+  3 satisfies typeof Operation.JumpLess;
+FIRST_OPERATIONS[113 satisfies typeof Operation.JumpFieldOutside] =
+  32 satisfies typeof Operation.Field;
+
+/** Copies code with each operation on its own. */
+export const separateOperations = (code: Int32Array): Int32Array => {
+  const separate = code.slice();
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    separate[offset] = FIRST_OPERATIONS[code[offset]];
+  }
+  return separate;
+};
+
+const computeLanes = (
+  operation: number,
+  columns: Int32Array,
+  active: Int32Array,
+  count: number,
+  target: number,
+  first: number,
+  second: number,
+  operand: number,
+  extra: number,
+): boolean => {
+  switch (operation) {
+    case 21 satisfies typeof Operation.Move:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = columns[first + lane] | 0;
+      }
+      return true;
+    case 22 satisfies typeof Operation.BitAnd:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = columns[first + lane] & columns[second + lane];
+      }
+      return true;
+    case 23 satisfies typeof Operation.BitOr:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = columns[first + lane] | columns[second + lane];
+      }
+      return true;
+    case 24 satisfies typeof Operation.BitXor:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = columns[first + lane] ^ columns[second + lane];
+      }
+      return true;
+    case 25 satisfies typeof Operation.Add: {
+      let overflow = 0;
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const left = columns[first + lane] | 0;
+        const right = columns[second + lane] | 0;
+        const value = (left + right) | 0;
+        overflow |= (left ^ value) & (right ^ value);
+        columns[target + lane] = value;
+      }
+      return overflow >= 0;
+    }
+    case 26 satisfies typeof Operation.Subtract: {
+      let overflow = 0;
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const left = columns[first + lane] | 0;
+        const right = columns[second + lane] | 0;
+        const value = (left - right) | 0;
+        overflow |= (left ^ right) & (left ^ value);
+        columns[target + lane] = value;
+      }
+      return overflow >= 0;
+    }
+    case 27 satisfies typeof Operation.Multiply:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const left = columns[first + lane] | 0;
+        const right = columns[second + lane] | 0;
+        const value = Math.imul(left, right);
+        if (left * right !== value) return false;
+        columns[target + lane] = value;
+      }
+      return true;
+    case 28 satisfies typeof Operation.ShiftLeft:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = columns[first + lane] << columns[second + lane];
+      }
+      return true;
+    case 29 satisfies typeof Operation.ShiftRight:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = columns[first + lane] >> columns[second + lane];
+      }
+      return true;
+    case 30 satisfies typeof Operation.ShiftRightUnsigned:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = columns[first + lane] >>> columns[second + lane];
+      }
+      return true;
+    case 31 satisfies typeof Operation.BitNot:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = ~columns[first + lane];
+      }
+      return true;
+    case 32 satisfies typeof Operation.Field: {
+      const shift = second >> LANE_SHIFT;
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = (columns[first + lane] >>> shift) & operand;
+      }
+      return true;
+    }
+    case 33 satisfies typeof Operation.FieldAt:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = (columns[first + lane] >>> columns[second + lane]) & operand;
+      }
+      return true;
+    case 34 satisfies typeof Operation.MultiplyAddField: {
+      const added = operand << LANE_SHIFT;
+      const shift = extra & 31;
+      const mask = (1 << (extra >>> 5)) - 1;
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const item = (columns[added + lane] >>> shift) & mask;
+        const value = (columns[first + lane] | 0) * (columns[second + lane] | 0) + item;
+        if (value !== (value | 0)) return false;
+        columns[target + lane] = value;
+      }
+      return true;
+    }
+    case 35 satisfies typeof Operation.Replace:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = (columns[first + lane] & columns[second + lane]) | operand;
+      }
+      return true;
+    case 38 satisfies typeof Operation.CountLeadingZeros:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = Math.clz32(columns[first + lane]);
+      }
+      return true;
+    case 84 satisfies typeof Operation.Modulo:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const right = columns[second + lane] | 0;
+        if (right <= 0) return false;
+        const rest = ((columns[first + lane] | 0) % right) | 0;
+        columns[target + lane] = rest < 0 ? (rest + right) | 0 : rest;
+      }
+      return true;
+    case 85 satisfies typeof Operation.Divide:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const left = columns[first + lane] | 0;
+        const right = columns[second + lane] | 0;
+        if (right === 0 || (right === -1 && left === -2147483648)) return false;
+        const quotient = (left / right) | 0;
+        const isRounded = quotient * right !== left && left < 0 !== right < 0;
+        columns[target + lane] = isRounded ? quotient - 1 : quotient;
+      }
+      return true;
+    case 86 satisfies typeof Operation.HasBit:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const bit = columns[second + lane] | 0;
+        columns[target + lane] =
+          bit >= 0 && bit < MASK_BITS ? (columns[first + lane] >>> bit) & 1 : 0;
+      }
+      return true;
+    case 87 satisfies typeof Operation.CountBits:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        columns[target + lane] = countBits(columns[first + lane] | 0);
+      }
+      return true;
+    case 94 satisfies typeof Operation.PackSetBool: {
+      const value = operand << LANE_SHIFT;
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const place = columns[second + lane] | 0;
+        if (place < 0 || place >= extra) return false;
+        const bit = 1 << place;
+        const packed = columns[first + lane] | 0;
+        columns[target + lane] = columns[value + lane] === 0 ? packed & ~bit : packed | bit;
+      }
+      return true;
+    }
+    case 95 satisfies typeof Operation.PackSet: {
+      const from = operand << LANE_SHIFT;
+      const length = extra & 255;
+      const bits = extra >>> 8;
+      const mask = (1 << bits) - 1;
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const place = columns[second + lane] | 0;
+        const value = columns[from + lane] | 0;
+        if (place < 0 || place >= length || value < 0 || value > mask) return false;
+        const shift = Math.imul(place, bits);
+        columns[target + lane] = (columns[first + lane] & ~(mask << shift)) | (value << shift);
+      }
+      return true;
+    }
+    default:
+      return false;
+  }
+};
+
+const testLanes = (
+  operation: number,
+  columns: Int32Array,
+  active: Int32Array,
+  count: number,
+  target: number,
+  first: number,
+  second: number,
+  operand: number,
+  tests: Int32Array,
+): boolean => {
+  const shift = first >> LANE_SHIFT;
+  const mask = second >> LANE_SHIFT;
+  switch (operation) {
+    case 0 satisfies typeof Operation.Jump:
+      for (let index = 0; index < count; index++) tests[index] = 1;
+      return true;
+    case 1 satisfies typeof Operation.JumpEqual:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        tests[index] = (columns[target + lane] | 0) === (columns[first + lane] | 0) ? 1 : 0;
+      }
+      return true;
+    case 2 satisfies typeof Operation.JumpNotEqual:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        tests[index] = (columns[target + lane] | 0) !== (columns[first + lane] | 0) ? 1 : 0;
+      }
+      return true;
+    case 3 satisfies typeof Operation.JumpLess:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        tests[index] = (columns[target + lane] | 0) < (columns[first + lane] | 0) ? 1 : 0;
+      }
+      return true;
+    case 4 satisfies typeof Operation.JumpAtLeast:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        tests[index] = (columns[target + lane] | 0) >= (columns[first + lane] | 0) ? 1 : 0;
+      }
+      return true;
+    case 5 satisfies typeof Operation.JumpBelow:
+    case 6 satisfies typeof Operation.JumpNotBelow: {
+      const below = operation === (5 satisfies typeof Operation.JumpBelow) ? 1 : 0;
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const isBelow =
+          (columns[target + lane] ^ -2147483648) < (columns[first + lane] ^ -2147483648);
+        tests[index] = isBelow ? below : below ^ 1;
+      }
+      return true;
+    }
+    case 7 satisfies typeof Operation.JumpFieldEqual:
+    case 8 satisfies typeof Operation.JumpFieldNotEqual: {
+      const equal = operation === (7 satisfies typeof Operation.JumpFieldEqual) ? 1 : 0;
+      for (let index = 0; index < count; index++) {
+        const field = (columns[target + active[index]] >>> shift) & mask;
+        tests[index] = field === operand ? equal : equal ^ 1;
+      }
+      return true;
+    }
+    case 9 satisfies typeof Operation.JumpNoBits:
+    case 10 satisfies typeof Operation.JumpAnyBits: {
+      const none = operation === (9 satisfies typeof Operation.JumpNoBits) ? 1 : 0;
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        tests[index] = (columns[target + lane] & columns[first + lane]) === 0 ? none : none ^ 1;
+      }
+      return true;
+    }
+    case 11 satisfies typeof Operation.JumpMaskEqual:
+    case 12 satisfies typeof Operation.JumpMaskNotEqual: {
+      const equal = operation === (11 satisfies typeof Operation.JumpMaskEqual) ? 1 : 0;
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const isEqual =
+          (columns[target + lane] & columns[first + lane]) === (columns[second + lane] | 0);
+        tests[index] = isEqual ? equal : equal ^ 1;
+      }
+      return true;
+    }
+    case 15 satisfies typeof Operation.JumpFieldInMask:
+    case 16 satisfies typeof Operation.JumpFieldNotInMask: {
+      const inside = operation === (15 satisfies typeof Operation.JumpFieldInMask) ? 1 : 0;
+      for (let index = 0; index < count; index++) {
+        const field = (columns[target + active[index]] >>> shift) & mask;
+        tests[index] = ((operand >>> field) & 1) === inside ? 1 : 0;
+      }
+      return true;
+    }
+    case 71 satisfies typeof Operation.NextBit:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const bits = columns[first + lane] | 0;
+        tests[index] = bits === 0 ? 1 : 0;
+        if (bits === 0) continue;
+        columns[target + lane] = 31 - Math.clz32(bits & -bits);
+        columns[first + lane] = bits & (bits - 1);
+      }
+      return true;
+    case 73 satisfies typeof Operation.NextWord:
+      for (let index = 0; index < count; index++) {
+        const lane = active[index] | 0;
+        const next = (columns[target + lane] | 0) + (columns[second + lane] | 0);
+        if (next !== (next | 0)) return false;
+        columns[target + lane] = next;
+        tests[index] = next < (columns[first + lane] | 0) ? 1 : 0;
+      }
+      return true;
+    default:
+      return false;
+  }
+};
+
+/** Makes the lanes that jump wait at a place, and returns how many go on. */
+const splitLanes = (
+  active: Int32Array,
+  count: number,
+  tests: Int32Array,
+  waits: Int32Array,
+  place: number,
+): number => {
+  let kept = 0;
+  for (let index = 0; index < count; index++) {
+    const lane = active[index] | 0;
+    if (tests[index] === 0) active[kept++] = lane;
+    else waits[lane] = place;
+  }
+  return kept;
+};
+
+const parkLanes = (active: Int32Array, count: number, waits: Int32Array, place: number) => {
+  for (let index = 0; index < count; index++) waits[active[index]] = place;
+};
+
+const wakeLanes = (
+  active: Int32Array,
+  count: number,
+  waits: Int32Array,
+  lanes: number,
+  place: number,
+): number => {
+  let next = count;
+  for (let lane = 0; lane < lanes; lane++) {
+    if ((waits[lane] | 0) !== place) continue;
+    waits[lane] = NOWHERE;
+    active[next++] = lane;
+  }
+  return next;
+};
+
+const getNextPlace = (waits: Int32Array, lanes: number): number => {
+  let place = NOWHERE;
+  for (let lane = 0; lane < lanes; lane++) {
+    if ((waits[lane] | 0) < place) place = waits[lane] | 0;
+  }
+  return place;
+};
+
+const loadLanes = (
+  table: Int32Array,
+  columns: Int32Array,
+  active: Int32Array,
+  count: number,
+  target: number,
+  second: number,
+  isChecked: boolean,
+  missing: number,
+): boolean => {
+  const length = table.length;
+  for (let index = 0; index < count; index++) {
+    const lane = active[index] | 0;
+    const place = columns[second + lane] | 0;
+    const isInside = place >= 0 && place < length;
+    if (isChecked && !isInside) return false;
+    const value = isInside ? table[place] | 0 : 0;
+    if (value === missing) return false;
+    columns[target + lane] = value;
+  }
+  return true;
+};
+
+const emitLanes = (
+  columns: Int32Array,
+  active: Int32Array,
+  count: number,
+  emits: Int32Array,
+  start: number,
+  width: number,
+  emitted: Int32Array,
+  size: number,
+  owners: Int32Array,
+) => {
+  const first = (size / width) | 0;
+  for (let index = 0; index < count; index++) owners[first + index] = active[index] | 0;
+  for (let word = 0; word < width; word++) {
+    const column = emits[start + word] << LANE_SHIFT;
+    let place = (size + word) | 0;
+    for (let index = 0; index < count; index++) {
+      emitted[place] = columns[column + active[index]] | 0;
+      place = (place + width) | 0;
+    }
+  }
+};
+
+const returnLanes = (
+  columns: Int32Array,
+  active: Int32Array,
+  count: number,
+  target: number,
+  results: Int32Array,
+) => {
+  for (let index = 0; index < count; index++) {
+    const lane = active[index] | 0;
+    results[lane] = columns[target + lane] | 0;
+  }
+};
+
+/** Whether every operation can run for several states at once. */
+export const isLaneProgram = (program: LaneProgram): boolean => {
+  const { code, registers } = program;
+  if (registers.length > MAXIMUM_REGISTERS) return false;
+  const isWritten = new Uint8Array(registers.length);
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    const operation = code[offset];
+    const kind = KINDS[operation];
+    if (kind === LaneKind.Compute || kind === LaneKind.Load) isWritten[code[offset + 1]] = 1;
+    if (operation === 71 || operation === 73) {
+      isWritten[code[offset + 1]] = 1;
+      if (operation === 71) isWritten[code[offset + 2]] = 1;
+    }
+  }
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    const kind = KINDS[code[offset]];
+    if (kind === 0) return false;
+    if (kind !== LaneKind.Store) continue;
+    if (isWritten[code[offset + 2]] === 1 || isWritten[code[offset + 3]] === 1) return false;
+  }
+  return true;
+};
+
+/** Runs a rule for several states together, one operation at a time, which spares the engine from choosing the operation for each state. */
+export class LaneRunner {
+  readonly program: LaneProgram;
+  /** Each register of each state, with the values of a register together. */
+  readonly columns: Int32Array;
+  /** What the rule returned for each state. */
+  readonly results: Int32Array;
+  /** The states that the rule emitted, in the order of the code and not of the states that they come from. */
+  emitted: Int32Array;
+  /** The state that each of them comes from. */
+  owners: Int32Array;
+  emittedSize: number;
+  private readonly active: Int32Array;
+  private readonly waits: Int32Array;
+  private readonly tests: Int32Array;
+  private operations: number;
+  private laneOperations: number;
+
+  constructor(program: LaneProgram) {
+    const registers = program.registers;
+    this.program = program;
+    this.columns = new Int32Array(registers.length << LANE_SHIFT);
+    for (let register = 0; register < registers.length; register++) {
+      const start = register << LANE_SHIFT;
+      this.columns.fill(registers[register], start, start + LANES);
+    }
+    this.results = new Int32Array(LANES);
+    this.emitted = new Int32Array(LANES * 8 * program.stateWidth);
+    this.owners = new Int32Array(LANES * 8);
+    this.emittedSize = 0;
+    this.active = new Int32Array(LANES);
+    this.waits = new Int32Array(LANES);
+    this.tests = new Int32Array(LANES);
+    this.operations = 0;
+    this.laneOperations = 0;
+  }
+
+  /** Whether enough states take the same path for this to be worthwhile. */
+  isWorthwhile() {
+    return (
+      this.operations < JUDGED_OPERATIONS ||
+      this.laneOperations >= this.operations * MINIMUM_ACTIVE_LANES
+    );
+  }
+
+  private setLevel(level: number) {
+    const start = this.program.levelRegister << LANE_SHIFT;
+    if (this.columns[start] !== level) this.columns.fill(level, start, start + LANES);
+  }
+
+  private grow() {
+    const emitted = new Int32Array(this.emitted.length * 2);
+    emitted.set(this.emitted);
+    this.emitted = emitted;
+    const owners = new Int32Array(this.owners.length * 2);
+    owners.set(this.owners);
+    this.owners = owners;
+  }
+
+  /** Runs the rule for the first states, or returns false if one of them needs the engine that runs a state at a time. */
+  run(lanes: number): boolean {
+    const { code, tables, emits, stateWidth } = this.program;
+    const { columns, active, waits, tests } = this;
+    const level = this.program.level;
+    if (level !== undefined) this.setLevel(level.value);
+    for (let lane = 0; lane < lanes; lane++) {
+      active[lane] = lane;
+      waits[lane] = NOWHERE;
+    }
+    this.emittedSize = 0;
+    let count = lanes;
+    let offset = 0;
+    let waiting = NOWHERE;
+    let operations = 0;
+    let laneOperations = 0;
+    for (;;) {
+      if (offset < 0 || offset + 5 >= code.length) return false;
+      const operation = code[offset] | 0;
+      const target = code[offset + 1] << LANE_SHIFT;
+      const first = code[offset + 2] << LANE_SHIFT;
+      const second = code[offset + 3] << LANE_SHIFT;
+      const operand = code[offset + 4] | 0;
+      const place = code[offset + 5] | 0;
+      operations++;
+      laneOperations += count;
+      switch (KINDS[operation]) {
+        case LaneKind.Compute:
+          if (
+            !computeLanes(operation, columns, active, count, target, first, second, operand, place)
+          ) {
+            return false;
+          }
+          break;
+        case LaneKind.Jump: {
+          if (
+            !testLanes(operation, columns, active, count, target, first, second, operand, tests)
+          ) {
+            return false;
+          }
+          const kept = splitLanes(active, count, tests, waits, place);
+          if (kept !== count && place < waiting) waiting = place;
+          count = kept;
+          break;
+        }
+        case LaneKind.Load:
+          if (
+            !loadLanes(
+              tables[code[offset + 2]],
+              columns,
+              active,
+              count,
+              target,
+              second,
+              operation === (45 satisfies typeof Operation.LoadChecked),
+              operation === (37 satisfies typeof Operation.LoadOrCall) ? place : NaN,
+            )
+          ) {
+            return false;
+          }
+          break;
+        case LaneKind.Store:
+          tables[code[offset + 1]][columns[first]] = columns[second];
+          break;
+        case LaneKind.Emit: {
+          const size = this.emittedSize;
+          const end = size + count * stateWidth;
+          while (end > this.emitted.length) this.grow();
+          const start = code[offset + 1] + 2;
+          const { emitted, owners } = this;
+          emitLanes(columns, active, count, emits, start, stateWidth, emitted, size, owners);
+          this.emittedSize = end;
+          break;
+        }
+        case LaneKind.Return:
+          returnLanes(columns, active, count, target, this.results);
+          count = 0;
+          break;
+        default:
+          return false;
+      }
+      offset = (offset + OP_STRIDE) | 0;
+      if (count === 0) {
+        if (waiting === NOWHERE) break;
+        offset = waiting;
+      } else if (waiting < offset) {
+        parkLanes(active, count, waits, offset);
+        count = 0;
+        offset = waiting;
+      }
+      if (offset !== waiting) continue;
+      count = wakeLanes(active, count, waits, lanes, offset);
+      waiting = getNextPlace(waits, lanes);
+    }
+    this.operations += operations;
+    this.laneOperations += laneOperations;
+    return true;
+  }
+}
