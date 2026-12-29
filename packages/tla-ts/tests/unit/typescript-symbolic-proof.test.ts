@@ -1061,6 +1061,27 @@ const checkModule = (module: string) =>
     config: "INIT Init\nNEXT Next\nINVARIANT Inv\n",
   });
 
+const KEY_HOLDERS: [string, string, string][] = [
+  ["another entry", "notes.set(root, key);", "notes.get(notes.get(root))"],
+  ["a closure", "notes.set(root, () => notes.get(key));", "notes.get(root)()"],
+  [
+    "a getter",
+    "notes.set(root, { get size() { return notes.get(key); } });",
+    "notes.get(root).size",
+  ],
+  [
+    "a prototype",
+    "notes.set(root, Object.create(key));",
+    "notes.get(Object.getPrototypeOf(notes.get(root)))",
+  ],
+  ["a Map", "notes.set(root, new Map([[1, [key]]]));", "notes.get(notes.get(root).get(1)[0])"],
+  [
+    "an entry of a WeakMap in the state",
+    "notes.set(root, [new WeakMap([[key, next]]), key]);",
+    "notes.get(root)[0].get(notes.get(root)[1])",
+  ],
+];
+
 const HELD: [string, string][] = [
   [
     "a function's this",
@@ -1111,6 +1132,250 @@ export const isUnread = () => read() === 0;
       expect(result.violation?.name).toBe("isUnread");
     },
   );
+
+  it.each(KEY_HOLDERS)("keeps a WeakMap's entry whose key %s holds", async (_name, hold, read) => {
+    const module = compileProgram(`const notes = new WeakMap<object, any>();
+const root = {};
+const save = (next: number) => {
+  const key = {};
+  notes.set(key, next);
+  ${hold}
+};
+export const step = (next: 0 | 1 | 2) => {
+  if (!notes.has(root)) save(next);
+};
+export const isSmall = () => !notes.has(root) || ${read} !== 2;
+`);
+    const result = await check({
+      source: `${module.slice(0, module.indexOf("THEOREM Invariance")).replace(", TLAPS", "")}====\n`,
+      config: "INIT Init\nNEXT Next\nINVARIANT isSmall\nCHECK_DEADLOCK FALSE\n",
+    });
+    expect(result.failure).toBeUndefined();
+    expect(result.violation?.name).toBe("isSmall");
+  });
+
+  it.each(KEY_HOLDERS)(
+    "refuses a program that keeps replacing a WeakMap's key that an earlier step made and %s holds",
+    (_name, hold, read) => {
+      expect(() =>
+        compileProgram(`const notes = new WeakMap<object, any>();
+const root = {};
+const save = (next: number) => {
+  const key = {};
+  notes.set(key, next);
+  ${hold}
+};
+const isFilled = (() => {
+  save(0);
+  return true;
+})();
+export const step = (next: 0 | 1 | 2) => {
+  save(next);
+};
+export const isSmall = () => isFilled && ${read} !== 2;
+`),
+      ).toThrow("tla-ts can't prove a place of the state that takes more than 200 values");
+    },
+  );
+
+  it("drops a WeakMap's entry whose key a step made and nothing holds", async () => {
+    const result = await checkModule(
+      compileProgram(`const notes = new WeakMap<object, number>();
+let count = 0;
+export const setCount = (next: 0 | 1 | 2) => {
+  const key = {};
+  notes.set(key, next);
+  count = notes.get(key) ?? 9;
+};
+export const isCountInRange = () => count <= 2;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it.each([
+    [
+      "returns",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return key; };",
+    ],
+    [
+      "returns in an array",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return [{ key }]; };",
+    ],
+    [
+      "returns in a closure",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return () => key; };",
+    ],
+    [
+      "returns as a prototype",
+      "export const make = (): object => { const key = { id: 1 }; notes.set(key, 2); return Object.create(key); };",
+    ],
+    [
+      "returns through a getter",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return { get key() { return key; } }; };",
+    ],
+    [
+      "returns in a private field",
+      `class Box {
+  #key: Key;
+  constructor(key: Key) { this.#key = key; }
+  open() { return this.#key; }
+}
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); return new Box(key); };`,
+    ],
+    ["takes as an argument", "export const make = (key: Key) => { notes.set(key, 2); };"],
+    [
+      "takes as an argument of a mixed type",
+      'export const make = (key: { id: 1 | "a" }) => { notes.set(key, 2); };',
+    ],
+    [
+      "passes to a callback",
+      "export const make = (use: (key: Key) => void) => { const key = { id: 1 }; notes.set(key, 2); use(key); };",
+    ],
+    [
+      "resolves a promise with",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return Promise.resolve(key); };",
+    ],
+    [
+      "keeps for a waiting await",
+      `let release = () => {};
+const run = async () => {
+  const key = { id: 1 };
+  notes.set(key, 2);
+  await new Promise<void>((resolve) => { release = resolve; });
+  if (notes.get(key) === 2) isFine = false;
+};
+export const make = () => { void run(); };
+export const finish = () => { release(); };`,
+    ],
+    [
+      "keeps for a timer",
+      `export const make = () => {
+  const key = { id: 1 };
+  notes.set(key, 2);
+  setTimeout(() => { if (notes.get(key) === 2) isFine = false; }, 1);
+};`,
+    ],
+    [
+      "keeps in a WeakRef",
+      `let held: WeakRef<Key> | undefined;
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); held = new WeakRef(key); return key; };
+export const readHeld = () => { const key = held?.deref(); if (key && notes.get(key) === 2) isFine = false; };`,
+    ],
+    [
+      "returned before",
+      `let held: Key = { id: 0 };
+export const make = () => { held = { id: 1 }; return held; };
+export const save = () => { notes.set(held, 2); held = { id: 0 }; };`,
+    ],
+  ])("refuses to drop a WeakMap's entry whose key a step %s", (_name, make) => {
+    for (const isSet of [false, true]) {
+      const program = `interface Key { id: number }
+const notes = new WeakMap<Key, any>();
+let isFine = true;
+let count = 0;
+export const flip = () => { count = 1 - count; };
+${make}
+export const read = (key: Key) => { if (notes.get(key) === 2) isFine = false; };
+export const isAlwaysFine = () => isFine;
+`;
+      const source = isSet
+        ? program
+            .replace("WeakMap<Key, any>", "WeakSet<Key>")
+            .replace(/notes\.set\((\w+), 2\)/g, "notes.add($1)")
+            .replace(/notes\.get\((\w+)\) === 2/g, "notes.has($1)")
+        : program;
+      expect(() => compileProgram(source)).toThrow("tla-ts can't prove");
+    }
+  });
+
+  it.each([
+    [
+      "the receiver",
+      "export class Box { id = 1; save() { notes.set(this, 2); } read() { last = notes.get(this) ?? 0; } }",
+    ],
+    [
+      "a part of the receiver",
+      "export class Box { part = { id: 1 }; save() { notes.set(this.part, 2); } read() { last = notes.get(this.part) ?? 0; } }",
+    ],
+    [
+      "a part that the constructor makes",
+      "export class Box { part; constructor() { this.part = { id: 1 }; notes.set(this.part, 2); } read() { last = notes.get(this.part) ?? 0; } }",
+    ],
+    [
+      "a part that a method replaces",
+      "export class Box { part = { id: 1 }; renew() { const made = { id: 1 }; notes.set(made, 2); this.part = made; } read() { last = notes.get(this.part) ?? 0; } }",
+    ],
+  ])("refuses a class whose method keeps %s as a WeakMap's key", async (_name, box) => {
+    await expect(
+      getProgramProof({
+        source: `import { TLA } from "tla";
+const notes = new WeakMap<object, number>();
+let last = 0;
+${box}
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => last !== 2);
+`,
+        fileName: "spec.ts",
+      }),
+    ).rejects.toThrow("the class Box, whose instances may share an object with a module");
+  });
+
+  it("keeps a WeakMap's entry whose key is the class of a static method", async () => {
+    const proof = await getProgramProof({
+      source: `import { TLA } from "tla";
+const notes = new WeakMap<object, number>();
+let last = 0;
+export class Box {
+  static save() { notes.set(this, 2); }
+  static read() { last = notes.get(this) ?? 0; }
+}
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => last !== 2);
+`,
+      fileName: "spec.ts",
+    });
+    const result = await checkModule(proof.source);
+    expect(result.failure).toBeUndefined();
+    expect(result.violation?.name).toBe("Inv");
+  });
+
+  it.each([
+    ["throws", "throw key;"],
+    ["throws as an error's cause", 'throw new Error("no", { cause: key });'],
+  ])("refuses to drop a WeakMap's entry whose key a step %s", async (_name, exit) => {
+    await expect(
+      getProgramProof({
+        source: `import { TLA } from "tla";
+interface Key { id: number }
+const notes = new WeakMap<Key, number>();
+let isFine = true;
+let count = 0;
+export const flip = () => { count = 1 - count; };
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); ${exit} };
+export const read = (key: Key) => { if (notes.get(key) === 2) isFine = false; };
+TLA.invariant(() => isFine);
+`,
+        fileName: "spec.ts",
+      }),
+    ).rejects.toThrow("tla-ts can't prove a place of the state that takes more than 200 values");
+  });
+
+  it("proves an invariant that reads an object the state holds twice", async () => {
+    const result = await checkModule(
+      compileProgram(`const notes = new Map<string, { next: number }[]>([["root", []]]);
+export const step = (next: 0 | 1) => {
+  const note = { next };
+  notes.set("root", [note, note]);
+};
+export const isSmall = () => notes.get("root")?.[1]?.next !== 2;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(3);
+  });
 
   it("lists a counter with the table it counts, where the proof already joins two places", () => {
     const module = compileProgram(`const cache = new Map<string, number>();
@@ -1203,6 +1468,13 @@ export const holds = (): boolean =>
   segment("").length === 0 &&
   words.map((part) => part.segment + part.index).join() === "Hi0, 2,you3" &&
   words.filter((part) => part.isWordLike).length === 2;`,
+    ],
+    [
+      "the keys of JavaScript's own prototypes",
+      `export const holds = (): boolean =>
+  Reflect.ownKeys(Object.prototype).includes("hasOwnProperty") &&
+  Object.getOwnPropertySymbols(Array.prototype).length === 2 &&
+  Object.keys(Object.prototype).length === 0;`,
     ],
     [
       "the message of JSON.parse's error",
