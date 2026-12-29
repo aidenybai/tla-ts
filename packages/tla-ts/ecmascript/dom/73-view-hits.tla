@@ -42,7 +42,7 @@ ViewKey(s, got, node) ==
      ELSE IF LayoutIsStacked(v) \/ (isItem /\ (v[N("z-index")] # N("auto") \/ LayoutWillChange(v, {N("z-index")}))) THEN LET inner == above.context \o <<z, 1>> \o order IN [context |-> inner, own |-> inner]
      ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1>> \o order]
      ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2>> \o order] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1>> \o order] ELSE above
-ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN IF RimIsDrawn(got.s, node) THEN FALSE ELSE LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ ViewIsItem(got.s, got, node)
+ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN IF RimIsDrawn(got.s, node) THEN FALSE ELSE node = WebDocumentElement(got.s, got.doc) \/ LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ ViewIsItem(got.s, got, node)
 \* The element that takes a hit on a fragment.
 ViewTaker(s, frag) == IF frag.node.type = "pseudo" THEN frag.node.of ELSE IF frag.k = "text" THEN LET up == WebFlatParent(s, frag.node) IN IF WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up ELSE frag.node
 \* The last element before a node in its parent, with the last one in it, whose box paints before the node's text.

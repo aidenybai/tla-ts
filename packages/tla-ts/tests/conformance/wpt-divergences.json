@@ -18093,5 +18093,10 @@
     "test": "css/css-contain/contain-layout-button-001.tentative.html",
     "subtest": "looks like its reference",
     "reason": "An inline-level box without a baseline gets one from its margin edges, not from its content edges (https://drafts.csswg.org/css-align-3/#synthesize-baseline)."
+  },
+  {
+    "test": "css/css-backgrounds/box-shadow-invalid-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The test calls none next to other shadows invalid. The draft lets each shadow of the list have none in place of its offsets (https://drafts.csswg.org/css-borders-4/#typedef-spread-shadow)."
   }
 ]

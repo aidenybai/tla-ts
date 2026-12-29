@@ -12,6 +12,7 @@ const getBox = (kind: string, left: number, mooring: number[] | null, ground: nu
   key: [0],
   quad: [left, 0, left + 100, 0, left + 100, 50, left, 50],
   size: [100, 50],
+  groups: [],
   clips: [],
   masks: [],
   veils: [],

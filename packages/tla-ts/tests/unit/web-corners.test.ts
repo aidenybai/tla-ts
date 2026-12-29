@@ -20,6 +20,7 @@ const getRow = (kind: string, contours: number[][] | null, hole: number[][] | nu
   key: [0],
   quad: [0, 0, 40, 0, 40, 40, 0, 40],
   size: [40, 40],
+  groups: [],
   clips: [],
   masks: [],
   veils: [],

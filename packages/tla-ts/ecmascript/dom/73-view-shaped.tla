@@ -66,14 +66,15 @@ ShapedGround(got, frag, element, common, masks, Value(_)) ==
                        \o ShapedRow(got, frag, common, masks, room, ShapedBetween(got, node, ShapedGrown(edges.inner, NumNeg(third)), edges.inner), color)
                 ELSE ShapedRow(got, frag, common, masks, room, ring, color @@ (N("rest") :> Told(IF isUnknown THEN N("border-style:") \o style ELSE <<>>)))
   IN ShapedRow(got, frag, common, masks, room, area, (N("fill") :> Told(Value(N("background-color")))) @@ (N("backdrop") :> backdrop) @@ (N("rest") :> Told(IF word = N("text") THEN N("background-clip:text") ELSE <<>>))) \o border
-ShapedShadow(got, frag, common, masks, isInner, by, spread, blur, fields) ==
+ShapedShadow(got, frag, common, masks, isInner, by, spread, blur, place, fields) ==
   LET edges == ShapedEdges(got, frag)
       edge == IF isInner THEN edges.inner ELSE edges.outer
       cast == ShapedGrown(edge, IF isInner THEN NumNeg(spread) ELSE spread)
       own == ShapedMasks(got, frag.node, edge, ~isInner, PathOrigin)
-      isBlurred == ~NumIsZero(blur)
-      room == IF isInner THEN ShapedRoom(frag, edge, PathOrigin) ELSE ShapedRoom(frag, IF isBlurred THEN ShapedGrown(cast, blur) ELSE cast, by)
-  IN ShapedRow(got, frag, common, masks, room, own \o (IF isBlurred THEN <<>> ELSE ShapedMasks(got, frag.node, cast, isInner, by)), fields)
+      room == IF ~isInner THEN ShapedRoom(frag, cast, by) ELSE IF blur = 0 THEN ShapedRoom(frag, edge, PathOrigin) ELSE ShapedRoom(frag, ShapedGrown(edge, LayoutNum(2 * blur)), PathOrigin)
+      area == ShapedMasks(got, frag.node, cast, isInner, by)
+  IN IF blur = 0 THEN ShapedRow(got, frag, common, masks, room, own \o area, fields)
+     ELSE ShapedRow(got, frag, SketchHazy(got, frag.node, common, place, blur, SketchList(masks \o own)), <<>>, room, area, (N("clips") :> N("[]")) @@ fields)
 \* An outline along a shape has no light side, so all of its styles without gaps are solid ones (mine).
 ShapedOutline(got, frag, common, masks, style, wide, offset, fields) ==
   LET near == ShapedGrown(ShapedEdges(got, frag).outer, offset)

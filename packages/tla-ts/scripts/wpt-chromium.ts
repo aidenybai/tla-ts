@@ -21,7 +21,8 @@ import {
   type Observation,
   type ObservedReport,
 } from "./web-observer";
-import { HEIGHT, paintSketch, WIDTH, type Canvas } from "./wpt-painter";
+import type { Canvas } from "./wpt-canvas";
+import { HEIGHT, paintSketch, WIDTH } from "./wpt-painter";
 import { decodePng } from "./wpt-images";
 import { isReftest } from "./wpt-reftests";
 import { isRunnerWorker, runWorker, serveTests } from "./wpt-runner";

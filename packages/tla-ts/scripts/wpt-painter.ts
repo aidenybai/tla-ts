@@ -1,3 +1,6 @@
+import { addLetterInk, addUnknownInk, blendInk, createLayer, putInk } from "./wpt-canvas";
+import type { Canvas, Sample } from "./wpt-canvas";
+import { filterLayer, getReach, getScale, readFilter } from "./wpt-filters";
 import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
 import { getContent, getDrawn, getLayers } from "./wpt-images";
@@ -5,31 +8,43 @@ import type { Backdrop, Layer, Picture } from "./wpt-images";
 import { getColorShade, readColor } from "./wpt-colors";
 import { getPaintShade } from "./wpt-paints";
 import type { Drawing, Paint } from "./wpt-paints";
+import {
+  EDGE,
+  getBounds,
+  getGaps,
+  getPlacement,
+  getSpread,
+  getWinding,
+  growBounds,
+  isInClip,
+  isInCorners,
+  isInMask,
+  isInOutline,
+  meetBounds,
+} from "./wpt-regions";
+import type { Clip, Mask, Outline, Placed } from "./wpt-regions";
 import { createVeil, getDrawingAlpha } from "./wpt-veils";
-import type { ImagesVeil, Veil } from "./wpt-veils";
+import type { Veil } from "./wpt-veils";
 
-interface Clip {
-  quad: number[];
-  size: number[];
-  radii: number[];
-  /** The clip's edge from its corner, where a corner isn't round. */
-  contour: number[] | null;
-}
-
-interface Outline {
-  isEvenOdd: boolean;
-  /** Whether the points outside of the loops are the ones that it holds. */
-  isOutside: boolean;
-  loops: number[][];
+interface Group {
+  id: string;
+  alpha: number;
+  blend: string;
+  filter: string;
+  backdrop: string;
+  /** Whether what's in it can't filter what's behind it (Filter Effects 2 §3). */
+  isRoot: boolean;
+  /** Where the element's own axes go in the viewport. */
+  axes: number[];
+  clips: Clip[];
   masks: Mask[];
+  veils: Veil[];
+  box: Clip | null;
 }
 
-type Mask = Outline[];
-
-interface SketchRow {
+interface SketchRow extends Placed {
   key: number[];
-  quad: number[];
-  size: number[];
+  groups: Group[];
   clips: Clip[];
   masks: Mask[];
   veils: Veil[];
@@ -95,37 +110,15 @@ export type Comparison =
   | { kind: "different"; pixels: number; difference: number; pointX: number; pointY: number }
   | { kind: "unknown"; what: string };
 
-interface Sample {
-  across: number;
-  down: number;
-}
-
-export interface Canvas {
-  pixels: Float64Array;
-  unknown: Map<number, string>;
-  /** Where in each pixel its color is taken, across and down. */
-  sample: Sample;
-}
-
 export const WIDTH = 800;
 export const HEIGHT = 600;
 const WHITE = 0xffffff;
-const FIRST_LETTER_INK = 2 ** 24;
-const EDGE = 1e-6;
 
 const MIDDLE: Sample = { across: 0.499, down: 0.499 };
 
 const SAMPLES_ACROSS = 4;
 
 const ROW_SHIFT = 0.003;
-
-const getHash = (text: string) => {
-  let hash = 2_166_136_261;
-  for (let index = 0; index < text.length; index += 1) {
-    hash = Math.imul(hash ^ text.charCodeAt(index), 16_777_619) >>> 0;
-  }
-  return hash;
-};
 
 const parseColor = (text: string, current = ""): Color => {
   if (text === "currentcolor") return parseColor(current);
@@ -136,110 +129,13 @@ const parseColor = (text: string, current = ""): Color => {
     : { kind: "plain", ...getColorShade(color) };
 };
 
-const mixChannel = (top: number, below: number, alpha: number, unit: number) =>
-  Math.round(
-    (Math.floor(top / unit) % 256) * alpha + (Math.floor(below / unit) % 256) * (1 - alpha),
-  ) * unit;
-
-const putInk = (canvas: Canvas, spot: number, ink: number, alpha: number) => {
-  const below = canvas.pixels[spot];
-  if (alpha === 1) {
-    canvas.pixels[spot] = ink;
-    return;
-  }
-  if (alpha === 0) return;
-  if (ink >= 0 && ink < FIRST_LETTER_INK && below >= 0 && below < FIRST_LETTER_INK) {
-    canvas.pixels[spot] =
-      mixChannel(ink, below, alpha, 65_536) +
-      mixChannel(ink, below, alpha, 256) +
-      mixChannel(ink, below, alpha, 1);
-    return;
-  }
-  const mixed = getHash(`${ink} ${below} ${alpha}`);
-  if (ink >= 0 && below >= 0) {
-    canvas.pixels[spot] = FIRST_LETTER_INK + mixed;
-    return;
-  }
-  const what = canvas.unknown.get(ink) ?? canvas.unknown.get(below) ?? "a mix of colors";
-  canvas.pixels[spot] = -1 - mixed;
-  canvas.unknown.set(-1 - mixed, what);
-};
-
-const getUnknownInk = (canvas: Canvas, what: string, row: Row) => {
-  const ink = -1 - getHash(`${what} ${row.quad.join(" ")}`);
-  canvas.unknown.set(ink, what);
-  return ink;
-};
-
-const getWinding = (loop: readonly number[], pointX: number, pointY: number) => {
-  let winding = 0;
-  for (let index = 0; index < loop.length; index += 2) {
-    const next = (index + 2) % loop.length;
-    const fromY = loop[index + 1];
-    const toY = loop[next + 1];
-    if (fromY <= pointY === toY <= pointY) continue;
-    const cross = loop[index] + ((pointY - fromY) / (toY - fromY)) * (loop[next] - loop[index]);
-    if (cross > pointX) winding += toY > fromY ? 1 : -1;
-  }
-  return winding;
-};
-
-const isInOutline = (outline: Outline, pointX: number, pointY: number) => {
-  const winding = outline.loops.reduce((sum, loop) => sum + getWinding(loop, pointX, pointY), 0);
-  return (outline.isEvenOdd ? winding % 2 !== 0 : winding !== 0) !== outline.isOutside;
-};
-
-const isInMask = (mask: Mask, pointX: number, pointY: number): boolean =>
-  mask.some(
-    (outline) =>
-      isInOutline(outline, pointX, pointY) &&
-      outline.masks.every((inner) => isInMask(inner, pointX, pointY)),
-  );
-
-const isInCorners = (gaps: readonly number[], radii: readonly number[]) => {
-  for (let corner = 0; corner < 4; corner += 1) {
-    const width = radii[corner * 2];
-    const height = radii[corner * 2 + 1];
-    if (width <= 0 || height <= 0) continue;
-    const across = 1 - gaps[corner === 0 || corner === 3 ? 3 : 1] / width;
-    const down = 1 - gaps[corner < 2 ? 0 : 2] / height;
-    if (across > 0 && down > 0 && across * across + down * down > 1) return false;
-  }
-  return true;
-};
-
-interface Placement {
-  across: number;
-  down: number;
-}
-
-const getSpread = (box: Clip | Row | ImagesVeil, pointX: number, pointY: number) => {
-  const quad = box.quad;
-  const determinant =
-    (quad[2] - quad[0]) * (quad[7] - quad[1]) - (quad[3] - quad[1]) * (quad[6] - quad[0]);
-  if (Math.abs(determinant) < EDGE) return undefined;
-  const across =
-    ((pointX - quad[0]) * (quad[7] - quad[1]) - (pointY - quad[1]) * (quad[6] - quad[0])) /
-    determinant;
-  const down =
-    ((pointY - quad[1]) * (quad[2] - quad[0]) - (pointX - quad[0]) * (quad[3] - quad[1])) /
-    determinant;
-  return { across, down };
-};
-
-const isShare = (share: number) => share >= -EDGE && share < 1 - EDGE;
-
-const getPlacement = (box: Clip | Row, pointX: number, pointY: number): Placement | undefined => {
-  const spread = getSpread(box, pointX, pointY);
-  return spread !== undefined && isShare(spread.across) && isShare(spread.down)
-    ? { across: spread.across * box.size[0], down: spread.down * box.size[1] }
-    : undefined;
-};
+const getUnknownInk = (canvas: Canvas, what: string, row: Placed) =>
+  addUnknownInk(canvas, what, row.quad.join(" "));
 
 type GetVeil = (pointX: number, pointY: number) => number;
 
-const createRowVeil = (row: Row, readPicture: ReadPicture): GetVeil | undefined => {
-  const veils = row.veils.map((veil): GetVeil | undefined => {
+const createGetVeil = (given: readonly Veil[], readPicture: ReadPicture): GetVeil | undefined => {
+  const veils = given.map((veil): GetVeil | undefined => {
     if (veil.kind === "drawing") {
       return (pointX, pointY) => getDrawingAlpha(veil, pointX, pointY);
     }
@@ -257,21 +153,6 @@ const createRowVeil = (row: Row, readPicture: ReadPicture): GetVeil | undefined 
   return (pointX, pointY) => known.reduce((product, getOwn) => product * getOwn(pointX, pointY), 1);
 };
 
-const getGaps = (box: Clip | Row, place: Placement) => [
-  place.down,
-  box.size[0] - place.across,
-  box.size[1] - place.down,
-  place.across,
-];
-
-const isInClip = (clip: Clip, pointX: number, pointY: number) => {
-  const place = getPlacement(clip, pointX, pointY);
-  if (place === undefined) return false;
-  return clip.contour === null
-    ? isInCorners(getGaps(clip, place), clip.radii)
-    : getWinding(clip.contour, place.across, place.down) > 0;
-};
-
 const visitPixels = (
   canvas: Canvas,
   row: Row,
@@ -280,10 +161,10 @@ const visitPixels = (
 ) => {
   const cornersAcross = row.quad.filter((_value, index) => index % 2 === 0);
   const cornersDown = row.quad.filter((_value, index) => index % 2 === 1);
-  const firstX = Math.max(0, Math.floor(Math.min(...cornersAcross)));
-  const lastX = Math.min(WIDTH - 1, Math.ceil(Math.max(...cornersAcross)));
-  const firstY = Math.max(0, Math.floor(Math.min(...cornersDown)));
-  const lastY = Math.min(HEIGHT - 1, Math.ceil(Math.max(...cornersDown)));
+  const firstX = Math.max(canvas.left, Math.floor(Math.min(...cornersAcross)));
+  const lastX = Math.min(canvas.left + canvas.width - 1, Math.ceil(Math.max(...cornersAcross)));
+  const firstY = Math.max(canvas.top, Math.floor(Math.min(...cornersDown)));
+  const lastY = Math.min(canvas.top + canvas.height - 1, Math.ceil(Math.max(...cornersDown)));
   for (let pixelY = firstY; pixelY <= lastY; pixelY += 1) {
     for (let pixelX = firstX; pixelX <= lastX; pixelX += 1) {
       const pointX = pixelX + canvas.sample.across;
@@ -293,12 +174,18 @@ const visitPixels = (
       if (!row.clips.every((clip) => isInClip(clip, pointX, pointY))) continue;
       if (!row.masks.every((mask) => isInMask(mask, pointX, pointY))) continue;
       if (row.kind === "shape" && !isInOutline(row.outline, pointX, pointY)) continue;
-      onPixel(pixelY * WIDTH + pixelX, place.across, place.down, getVeil(pointX, pointY));
+      const spot = (pixelY - canvas.top) * canvas.width + pixelX - canvas.left;
+      onPixel(spot, place.across, place.down, getVeil(pointX, pointY));
     }
   }
 };
 
 const getFullVeil = () => 1;
+
+const getPoint = (canvas: Canvas, spot: number) => [
+  canvas.left + (spot % canvas.width) + canvas.sample.across,
+  canvas.top + Math.floor(spot / canvas.width) + canvas.sample.down,
+];
 
 const getInk = (canvas: Canvas, color: Color, row: Row) =>
   color.kind === "plain" ? color.value : getUnknownInk(canvas, color.what, row);
@@ -313,10 +200,28 @@ const GLYPHS_RE = /[^\p{Mn}\p{Me}][\p{Mn}\p{Me}]*|[\p{Mn}\p{Me}]+/gsu;
 
 const BULLET_RE = /[\u2022\u25e6\u25aa\u25b8\u25be]/;
 
+const LEAST_LENGTH = 1 / 32;
+
+const getLengthened = (row: TextRow, added: number): TextRow => {
+  if (added < LEAST_LENGTH) return row;
+  const [width, height] = row.size;
+  const grown = row.isTall ? [width, height + added] : [width + added, height];
+  const share = added / (row.isTall ? height : width);
+  const moved = row.isTall ? [4, 6] : [2, 4];
+  const quad = row.quad.map((place, index) => {
+    const corner = index - (index % 2);
+    if (!moved.includes(corner)) return place;
+    const near = row.quad[(row.isTall ? 6 - corner : corner === 2 ? 0 : 6) + (index % 2)];
+    return place + (place - near) * share;
+  });
+  return { ...row, quad, size: grown };
+};
+
 const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
   const isShown = (letter: string) => !HIDDEN_RE.test(letter);
   const glyphs = row.letters.match(GLYPHS_RE) ?? [];
   const letters = glyphs.filter(isShown);
+  if (letters.length === 0) return;
   const color = parseColor(row.color);
   const alpha = getAlpha(color, row);
   const length = row.isTall ? row.size[1] : row.size[0];
@@ -352,20 +257,23 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil
     );
     return;
   }
-  const isBlank = (spot: number) => color.kind === "plain" && canvas.pixels[spot] === color.value;
-  const inks = letters.map((letter, index) =>
-    row.isAhem || hasBoxLetters
-      ? getInk(canvas, color, row)
-      : FIRST_LETTER_INK +
-        getHash(
-          `${letter.normalize("NFC")} ${row.font} ${row.color} ${getCorner(starts[index], 0)} ${getCorner(starts[index], 1)}`,
-        ),
-  );
-  visitPixels(canvas, row, getVeil, (spot, across, down, veil) => {
+  const getShape = (letter: string, index: number) =>
+    `${letter.normalize("NFC")} ${row.font} ${getCorner(starts[index], 0)} ${getCorner(starts[index], 1)}`;
+  const inks = letters.map((letter, index) => {
+    if (row.isAhem || hasBoxLetters) return getInk(canvas, color, row);
+    const shape = getShape(letter, index);
+    return color.kind === "plain"
+      ? addLetterInk(canvas, shape, color.value)
+      : addLetterInk(canvas, `${shape} ${row.color}`, 0);
+  });
+  const past = row.isAhem ? Math.max(0, starts[letters.length - 1] + emSize - length) : 0;
+  visitPixels(canvas, getLengthened(row, past), getVeil, (spot, across, down, veil) => {
     const along = row.isTall ? down : across;
     const from = row.isTall ? row.size[0] - across : down;
     let index = 0;
     while (index < letters.length - 1 && along + EDGE >= starts[index + 1]) index += 1;
+    const isReaching = () => row.isAhem && index > 0 && along - starts[index - 1] < emSize;
+    while (NO_INK_RE.test(letters[index]) && isReaching()) index -= 1;
     const letter = letters[index];
     if (NO_INK_RE.test(letter)) return;
     const isInEmBox = from >= emSize * 0.1 && from < emSize * 1.1;
@@ -375,7 +283,7 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil
       if (letter === "p" && from < emSize * 0.8) return;
       if (letter === "\u00c9" && from >= emSize * 0.8) return;
     }
-    if (!isBlank(spot)) putInk(canvas, spot, inks[index], alpha * veil);
+    putInk(canvas, spot, inks[index], alpha * veil);
   });
 };
 
@@ -623,8 +531,7 @@ const paintShape = (canvas: Canvas, row: ShapeRow, getVeil: GetVeil) => {
     return;
   }
   visitPixels(canvas, row, getVeil, (spot, _across, _down, veil) => {
-    const pointX = (spot % WIDTH) + canvas.sample.across;
-    const pointY = Math.floor(spot / WIDTH) + canvas.sample.down;
+    const [pointX, pointY] = getPoint(canvas, spot);
     const shade = getPaintShade(paint, pointX, pointY);
     if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha * veil);
   });
@@ -646,6 +553,158 @@ const isClear = (row: BoxRow) => {
   return isPlain(row) && fill.kind === "plain" && fill.alpha === 0;
 };
 
+interface Item {
+  quad: number[];
+  groups: Group[];
+  paint: (canvas: Canvas) => void;
+}
+
+const isActing = (group: Group) =>
+  group.blend !== "normal" ||
+  group.backdrop !== "none" ||
+  group.alpha !== 1 ||
+  group.filter !== "none" ||
+  group.clips.length + group.masks.length + group.veils.length > 0;
+
+const getGroupReach = (group: Group) =>
+  getReach(readFilter(group.filter) ?? [], getScale(group.axes));
+
+const applyFilter = (layer: Canvas, name: string, text: string, group: Group) => {
+  const steps = readFilter(text);
+  if (layer.alphas === null) return;
+  if (steps !== undefined) {
+    filterLayer(layer, layer.alphas, steps, group.axes);
+    return;
+  }
+  for (let spot = 0; spot < layer.pixels.length; spot += 1) {
+    if (layer.alphas[spot] > 0) {
+      layer.pixels[spot] = addUnknownInk(layer, `${name}:${text}`, `${layer.pixels[spot]}`);
+    }
+  }
+};
+
+const getMirrored = (place: number, start: number, size: number) => {
+  const offset = (((place - start) % (2 * size)) + 2 * size) % (2 * size);
+  return start + (offset < size ? offset : 2 * size - 1 - offset);
+};
+
+const createGlass = (canvas: Canvas, group: Group, box: Clip) => {
+  const glass = createLayer(canvas, canvas);
+  const bounds = meetBounds(getBounds([box.quad], 0), canvas);
+  if (bounds.width === 0 || bounds.height === 0) return glass;
+  const reach = getReach(readFilter(group.backdrop) ?? [], getScale(group.axes));
+  const behind = createLayer(canvas, growBounds(bounds, reach));
+  for (let spot = 0; spot < behind.pixels.length; spot += 1) {
+    const column = getMirrored(behind.left + (spot % behind.width), bounds.left, bounds.width);
+    const row = getMirrored(
+      behind.top + Math.floor(spot / behind.width),
+      bounds.top,
+      bounds.height,
+    );
+    const source = (row - canvas.top) * canvas.width + column - canvas.left;
+    putInk(behind, spot, canvas.pixels[source], canvas.alphas?.[source] ?? 1);
+  }
+  applyFilter(behind, "backdrop-filter", group.backdrop, group);
+  putLayer(glass, behind, (pointX, pointY) => (isInClip(box, pointX, pointY) ? 1 : 0), "normal");
+  return glass;
+};
+
+const putLayer = (canvas: Canvas, layer: Canvas, getVeil: GetVeil, blend: string) => {
+  for (let spot = 0; spot < layer.pixels.length; spot += 1) {
+    const alpha = layer.alphas?.[spot] ?? 1;
+    if (alpha === 0) continue;
+    const column = layer.left + (spot % layer.width) - canvas.left;
+    const row = layer.top + Math.floor(spot / layer.width) - canvas.top;
+    if (column < 0 || row < 0 || column >= canvas.width || row >= canvas.height) continue;
+    const [pointX, pointY] = getPoint(layer, spot);
+    const veil = getVeil(pointX, pointY);
+    blendInk(canvas, row * canvas.width + column, layer.pixels[spot], alpha * veil, blend);
+  }
+};
+
+const paintGroup = (
+  canvas: Canvas,
+  group: Group,
+  items: readonly Item[],
+  depth: number,
+  readPicture: ReadPicture,
+) => {
+  const isApart = items.some((item) =>
+    item.groups
+      .slice(depth + 1)
+      .some((inner) => inner.blend !== "normal" || (group.isRoot && inner.backdrop !== "none")),
+  );
+  if (!isActing(group) && !isApart) {
+    paintItems(canvas, items, depth + 1, readPicture);
+    return;
+  }
+  const reach = getGroupReach(group);
+  const inner = Math.max(
+    ...items.map((item) =>
+      item.groups.slice(depth + 1).reduce((sum, one) => sum + getGroupReach(one), 0),
+    ),
+  );
+  const bounds = getBounds(
+    items.map((item) => item.quad),
+    inner + reach,
+  );
+  const layer = createLayer(canvas, meetBounds(bounds, growBounds(canvas, reach)));
+  paintItems(layer, items, depth + 1, readPicture);
+  const drawn =
+    group.backdrop === "none" || group.box === null ? layer : createGlass(canvas, group, group.box);
+  if (drawn !== layer) putLayer(drawn, layer, getFullVeil, "normal");
+  applyFilter(drawn, "filter", group.filter, group);
+  const getOwn = createGetVeil(group.veils, readPicture) ?? getFullVeil;
+  const getVeil: GetVeil = (pointX, pointY) =>
+    group.clips.every((clip) => isInClip(clip, pointX, pointY)) &&
+    group.masks.every((mask) => isInMask(mask, pointX, pointY))
+      ? group.alpha * getOwn(pointX, pointY)
+      : 0;
+  putLayer(canvas, drawn, getVeil, group.blend);
+};
+
+const paintItems = (
+  canvas: Canvas,
+  items: readonly Item[],
+  depth: number,
+  readPicture: ReadPicture,
+) => {
+  let index = 0;
+  while (index < items.length) {
+    const group = items[index].groups.at(depth);
+    if (group === undefined) {
+      items[index].paint(canvas);
+      index += 1;
+      continue;
+    }
+    const start = index;
+    while (index < items.length && items[index].groups.at(depth)?.id === group.id) index += 1;
+    paintGroup(canvas, group, items.slice(start, index), depth, readPicture);
+  }
+};
+
+const paintGround = (
+  canvas: Canvas,
+  holder: BoxRow,
+  root: BoxRow | undefined,
+  readPicture: ReadPicture,
+) => {
+  const fill = parseColor(holder.fill, holder.color);
+  const ink = getInk(canvas, fill, holder);
+  const images = getImages(holder, readPicture);
+  for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
+    putInk(canvas, spot, ink, getAlpha(fill, holder));
+  }
+  for (const layer of typeof images === "string" ? [] : images) {
+    const ground = layer.mooring === null ? (root ?? holder) : holder;
+    for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
+      const [pointX, pointY] = getPoint(canvas, spot);
+      const [left, top] = ground.corner;
+      paintLayer(canvas, ground, layer, spot, pointX - left, pointY - top, 1);
+    }
+  }
+};
+
 export const paintSketch = (
   sketch: string,
   readPicture: ReadPicture,
@@ -653,49 +712,62 @@ export const paintSketch = (
   sample = MIDDLE,
 ): Canvas => {
   const rows: Row[] = JSON.parse(sketch);
-  const canvas: Canvas = {
+  const page: Canvas = {
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: HEIGHT,
     pixels: new Float64Array(WIDTH * HEIGHT).fill(WHITE),
+    alphas: null,
     unknown: new Map(),
+    letters: new Map(),
     sample,
   };
   const boxes = rows.filter((row) => row.kind !== "text" && row.kind !== "shape");
   const root = boxes.find((row) => row.kind === "root");
   const holder =
     root === undefined || !isClear(root) ? root : boxes.find((row) => row.kind === "body");
-  if (holder !== undefined) {
-    const fill = parseColor(holder.fill, holder.color);
-    const ink = getInk(canvas, fill, holder);
-    for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
-      putInk(canvas, spot, ink, getAlpha(fill, holder));
-    }
-    const images = getImages(holder, readPicture);
-    for (const layer of typeof images === "string" ? [] : images) {
-      const ground = layer.mooring === null ? (root ?? holder) : holder;
-      for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
-        const across = (spot % WIDTH) + canvas.sample.across - ground.corner[0];
-        const down = Math.floor(spot / WIDTH) + canvas.sample.down - ground.corner[1];
-        paintLayer(canvas, ground, layer, spot, across, down, 1);
-      }
-    }
-  }
-  for (const row of rows.toSorted(compareKeys)) {
-    const getVeil = createRowVeil(row, readPicture);
+  const paintRow = (canvas: Canvas, row: Row) => {
+    const getVeil = createGetVeil(row.veils, readPicture);
     if (row.cover !== "" || getVeil === undefined) {
       const ink = getUnknownInk(canvas, row.cover || "a mask", row);
       visitPixels(canvas, row, getFullVeil, (spot) => putInk(canvas, spot, ink, 1));
     } else if (row.kind === "text") paintText(canvas, row, hasBoxLetters, getVeil);
     else if (row.kind === "shape") paintShape(canvas, row, getVeil);
     else paintBox(canvas, row, row !== holder, readPicture, getVeil);
-  }
-  return canvas;
+  };
+  const grounds: Item[] =
+    holder === undefined
+      ? []
+      : [
+          {
+            quad: [-WIDTH, -HEIGHT, 2 * WIDTH, -HEIGHT, 2 * WIDTH, 2 * HEIGHT, -WIDTH, 2 * HEIGHT],
+            groups: root?.groups ?? [],
+            paint: (canvas) => paintGround(canvas, holder, root, readPicture),
+          },
+        ];
+  const items = rows.toSorted(compareKeys).map((row) => ({
+    quad: row.quad,
+    groups: row.groups,
+    paint: (canvas: Canvas) => paintRow(canvas, row),
+  }));
+  const isMixed = rows.some((row) => row.groups.some((group) => group.blend !== "normal"));
+  const canvas = isMixed ? createLayer(page, page) : page;
+  paintItems(canvas, [...grounds, ...items], 0, readPicture);
+  if (isMixed) putLayer(page, canvas, getFullVeil, "normal");
+  return page;
 };
 
-const getDifferences = (ink: number, other: number) =>
-  ink >= FIRST_LETTER_INK || other >= FIRST_LETTER_INK
-    ? [255, 255, 255]
-    : [65_536, 256, 1].map(
-        (unit) => (Math.floor(ink / unit) % 256) - (Math.floor(other / unit) % 256),
-      );
+const getDifferences = (painted: Canvas, wanted: Canvas, spot: number) => {
+  const inks = [painted, wanted].map((canvas) => {
+    const ink = canvas.pixels[spot];
+    return canvas.letters.get(ink) ?? { shape: "", color: ink };
+  });
+  if (inks[0].shape !== inks[1].shape) return [255, 255, 255];
+  return [65_536, 256, 1].map(
+    (unit) => (Math.floor(inks[0].color / unit) % 256) - (Math.floor(inks[1].color / unit) % 256),
+  );
+};
 
 const compareSamples = (
   test: string,
@@ -718,7 +790,9 @@ const compareSamples = (
       const sum = sums.get(spot) ?? [0, 0, 0];
       sums.set(
         spot,
-        getDifferences(ink, other).map((difference, channel) => sum[channel] + difference),
+        getDifferences(painted, wanted, spot).map(
+          (difference, channel) => sum[channel] + difference,
+        ),
       );
     }
   }
