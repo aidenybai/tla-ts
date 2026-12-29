@@ -32,6 +32,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
+import { isFixedCall } from "./fixed-calls";
 import { hasIdentifier, readMemberTests, readStepGuards, type StepGuard } from "./guards";
 import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
@@ -5952,7 +5953,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               new Set([definition.declaration]),
               hasStaticMember ? holdsState : isImportedHolder,
             ))));
-    if (!isRendered && !isInvariant) repeated.add(name);
+    if (
+      !isRendered &&
+      !isInvariant &&
+      !isFixedCall(
+        definition.declaration,
+        getParameters(definition).map((parameter) => parameter.type),
+        checker,
+        getSymbol,
+      )
+    ) {
+      repeated.add(name);
+    }
     list(isInvariant ? "INVARIANTS" : "ASSUME", name);
   };
   const previousStates = called.flatMap((definition) =>
