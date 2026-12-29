@@ -6,6 +6,7 @@ import {
   EITHER_FORMAT,
   getPackageLines,
   isLongList,
+  joinNames,
   SKIPPED_EXPORT,
 } from "./export-lines";
 import type { ReachTest } from "./reached-exports";
@@ -325,7 +326,7 @@ export const getSkippedMemberNotes = (
     return isLongList(owners)
       ? [
           printAll(
-            owners.map((entry) => `${entry.owner} (${entry.labels.join(", ")})`).join(", "),
+            joinNames(owners.map((entry) => `${entry.owner} (${entry.labels.join(", ")})`)),
             owners.length,
           ),
         ]

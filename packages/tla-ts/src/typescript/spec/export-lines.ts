@@ -25,14 +25,14 @@ export const SKIPPED_EXPORT = "tla-ts calls no ";
 
 export const isLongList = (list: readonly unknown[]) => list.length > MAX_LISTED;
 
+export const joinNames = (names: readonly string[]) =>
+  names.length > MAX_NAMED ? formatFirst(names, MAX_LISTED) : names.join(", ");
+
 export const listNames = (
   names: readonly string[],
   printOne: (name: string) => string,
   printAll: (names: string) => string,
-) =>
-  isLongList(names)
-    ? [printAll(names.length > MAX_NAMED ? formatFirst(names, MAX_LISTED) : names.join(", "))]
-    : names.map(printOne);
+) => (isLongList(names) ? [printAll(joinNames(names))] : names.map(printOne));
 
 export const getPackageLines = (names: readonly string[]) =>
   listNames(
