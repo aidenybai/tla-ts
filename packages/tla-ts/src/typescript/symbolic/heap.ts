@@ -1165,6 +1165,14 @@ export const createHeap = (
     value === null ||
     (isOpaque(value) && (test(equals(value, undefined)) || test(equals(value, null))));
 
+  const isMaybeSame = (given: JsObject, held: JsObject) => {
+    const stored = held.origin ?? held;
+    return (
+      (given.term !== undefined || (given.opened !== undefined && stored.opened === undefined)) &&
+      (stored.isCopy || isSharable(stored))
+    );
+  };
+
   const equals = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return left === right;
     if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
@@ -1192,8 +1200,7 @@ export const createHeap = (
       left !== right &&
       left instanceof JsObject &&
       right instanceof JsObject &&
-      ((left.term !== undefined && (right.isCopy || isSharable(right))) ||
-        (right.term !== undefined && (left.isCopy || isSharable(left))))
+      (isMaybeSame(left, right) || isMaybeSame(right, left))
     ) {
       for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
       throw refuse("a comparison by identity of an object that the state holds");

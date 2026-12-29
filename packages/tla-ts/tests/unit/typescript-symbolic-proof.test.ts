@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { check } from "../../src";
+import { check, prove } from "../../src";
 import { getProgramProof } from "../../src/typescript/program-proof";
 import { compileProofSpec } from "../../src/typescript/proof";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
@@ -1190,6 +1190,92 @@ export const isUnfound = () => !isFound;
     );
     expect(result.failure).toBeUndefined();
     expect(result.status).toBe("success");
+  });
+
+  it.each([
+    ["===", "", "key === root"],
+    ["==", "", "key == root"],
+    ["Object.is", "", "Object.is(key, root)"],
+    [
+      "switch",
+      "const isRoot = (key: Key) => { switch (key) { case root: return true; default: return false; } };",
+      "isRoot(key)",
+    ],
+    ["includes", "const list = [root];", "list.includes(key)"],
+    ["indexOf", "const list = [root];", "list.indexOf(key) === 0"],
+    ["lastIndexOf", "const list = [root];", "list.lastIndexOf(key) === 0"],
+    ["some", "const list = [root];", "list.some((item) => item === key)"],
+    ["Map.get", "const table = new Map([[root, 2]]);", "table.get(key) === 2"],
+    ["Map.has", "const table = new Map([[root, 2]]);", "table.has(key)"],
+    ["Set.has", "const list = new Set([root]);", "list.has(key)"],
+    ["Set.delete", "const build = () => new Set([root]);", "build().delete(key)"],
+    ["Set.size", "", "new Set([root, key]).size === 1"],
+    ["WeakMap.get", "const table = new WeakMap([[root, 2]]);", "table.get(key) === 2"],
+    ["WeakSet.has", "const list = new WeakSet([root]);", "list.has(key)"],
+  ])(
+    "refuses to tell an argument from a module's object with %s in a law, a contract and a static method",
+    async (_name, setup, test) => {
+      const claims = [
+        `export const isOther = TLA.forall((key: Key) => !(${test}));`,
+        `export const describeKey = (key: Key) => (${test} ? "root" : "other");
+export const DescribeKey = TLA.contract(describeKey, ({ exit }) => exit.ok && exit.value === "other");`,
+        `let last = 0;
+export class Api { static read(key: Key) { last = ${test} ? 2 : 1; } }
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => last !== 2);`,
+      ];
+      for (const claim of claims) {
+        await expect(
+          getProgramProof({
+            source: `import { TLA } from "tla";
+interface Key { id: number }
+const root: Key = { id: 1 };
+export const getRoot = () => root;
+${setup}
+${claim}
+`,
+            fileName: "spec.ts",
+          }),
+        ).rejects.toThrow("a comparison by identity of an object that the state holds");
+      }
+    },
+  );
+
+  it("refuses to tell a static method's argument from a key that an earlier step made", async () => {
+    await expect(
+      getProgramProof({
+        source: `import { TLA } from "tla";
+interface Key { id: number }
+const table = new Map<object, number>();
+let last = 0;
+export const make = (): Key => {
+  const key = { id: 1 };
+  table.clear();
+  table.set(key, 2);
+  return key;
+};
+export class Api { static read(key: Key) { last = table.get(key) ?? 0; } }
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => last !== 2);
+`,
+        fileName: "spec.ts",
+      }),
+    ).rejects.toThrow("a comparison by identity of an object that the state holds");
+  });
+
+  it("proves a law that tells its argument from an object that it makes", async () => {
+    const proof = await getProgramProof({
+      source: `import { TLA } from "tla";
+interface Key { id: number }
+export const isOther = TLA.forall((key: Key) => {
+  const made: Key = { id: key.id };
+  return made !== key && ![made].includes(key);
+});
+`,
+      fileName: "spec.ts",
+    });
+    const result = await prove({ source: proof.source, cache: false });
+    expect(result.obligations.map((obligation) => obligation.status)).toEqual(["proved"]);
   });
 
   it.each(KEY_HOLDERS)("keeps a WeakMap's entry whose key %s holds", async (_name, hold, read) => {
