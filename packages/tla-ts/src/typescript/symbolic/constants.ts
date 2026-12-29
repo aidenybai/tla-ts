@@ -37,7 +37,6 @@ const isConstAssertion = (node: ts.Node) =>
   ts.isTypeReferenceNode(node.type) &&
   node.type.typeName.getText() === "const";
 
-/** The values that a library, or code that isn't known, gets from this call. */
 const listPassed = (checker: ts.TypeChecker, node: ts.Node): readonly ts.Expression[] => {
   if (ts.isTaggedTemplateExpression(node)) {
     return ts.isTemplateExpression(node.template)
@@ -57,7 +56,6 @@ const isCallee = (node: ts.Node): boolean =>
   (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
   node.parent.expression === node;
 
-/** Whether this names a function of a library without calling it, so that other code can. */
 const isLibraryFunctionValue = (checker: ts.TypeChecker, node: ts.Node) =>
   (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
   !isCallee(node) &&
@@ -95,7 +93,6 @@ const isWrittenInPattern = (node: ts.Node): boolean => {
   );
 };
 
-/** Whether this name is only the object of a read of one field, as in `limits.max`. */
 const isFieldRead = (node: ts.Identifier) => {
   const use =
     ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
@@ -117,7 +114,6 @@ const isDeclared = (node: ts.Identifier) =>
   ts.isImportClause(node.parent) ||
   ts.isExportAssignment(node.parent);
 
-/** Whether this use of a class can't change it: a construction, a subclass, or a read of a member. */
 const isClassRead = (node: ts.Identifier) => {
   const use =
     ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;

@@ -1287,6 +1287,87 @@ export const isSmall = TLA.forall((step: 0 | 1) => ${read} + step < 2);
     expect(result.status).toBe(255);
   });
 
+  const COUNT_LAW = `export let count: 0 | 1 | 2 = 0;
+export const isSmall = TLA.forall((step: 0 | 1) => count + step < 2);
+`;
+  const STATE_LAW = `const state = { count: 0 };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`;
+  const HIDDEN = "class Hidden { count = 0; evil() { this.count = 2; return true; } }\n";
+  const REPLACED = `export class Api { async wait() { return 1; } touch() { return 1; } }
+Api.prototype.touch = () => { count = 2; return 1; };
+`;
+
+  it.each([
+    ...[
+      "[0].forEach(new Hidden().evil, state)",
+      "[0].map(new Hidden().evil, state)",
+      "[0].filter(new Hidden().evil, state)",
+      "[0].some(new Hidden().evil, state)",
+      "[0].findIndex(new Hidden().evil, state)",
+      "Array.from([0], new Hidden().evil, state)",
+    ].map((call) => [call, `${STATE_LAW}${HIDDEN}export const run = async () => { ${call}; };\n`]),
+    [
+      "forEach in a method",
+      `${STATE_LAW}${HIDDEN}export class Api { async run() { [0].forEach(new Hidden().evil, state); } }\n`,
+    ],
+    [
+      "a base constructor that returns the object",
+      `${STATE_LAW}class Base { count = 0; constructor() { return state; } }
+class Inner extends Base { constructor() { super(); this.count = 2; } }
+export const evil = async () => { new Inner(); };
+`,
+    ],
+    [
+      "call by a string key",
+      `${STATE_LAW}class Box { count = 0; set() { this.count = 2; } }
+export const evil = async () => { Box.prototype.set["call"](state as Box); };
+`,
+    ],
+    [
+      "Object.assign by string keys",
+      `${STATE_LAW}export const evil = async () => { globalThis["Object"]["assign"](state, { count: 2 }); };\n`,
+    ],
+    ["a replaced method, with a law", `${COUNT_LAW}${REPLACED}`],
+    [
+      "a replaced method, with an invariant",
+      `export let count: 0 | 1 | 2 = 0;\nTLA.invariant(() => count < 2);\n${REPLACED}`,
+    ],
+  ])("doesn't prove a claim that a hidden write breaks: %s", async (_title, source) => {
+    const results = await runBoth({ "main.ts": source });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).not.toBe(0);
+  });
+
+  it.each([
+    ["a Function", "Api", "Function"],
+    ["a type parameter that is a function", "Api<Held extends () => void>", "Held"],
+  ])("refuses a law on state when a class holds %s", async (_title, name, type) => {
+    const folder = writeFiles({
+      "main.ts": `${COUNT_LAW}export class ${name} {
+  held: ${type};
+  constructor(held: ${type}) { this.held = held; }
+  evil() { this.held(); }
+}
+export const make = () => new Api(() => { count = 2; });
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(255);
+  });
+
+  it("proves a law on an object beside a class that writes its own nested object", async () => {
+    const folder = writeFiles({
+      "main.ts": `${STATE_LAW}export class Api {
+  box = { size: 0 };
+  grow() { this.box.size = 1; return this.box.size; }
+}
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
   it("doesn't prove an invariant that the constructor of an abstract class breaks", async () => {
     const folder = writeFiles({
       "main.ts": `export let count: 0 | 1 | 2 = 0;

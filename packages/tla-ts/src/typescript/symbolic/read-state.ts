@@ -16,7 +16,6 @@ interface NamedState {
 export interface StateUse {
   states: NamedState[];
   isWriting: boolean;
-  /** Whether it calls a function that its types don't describe. */
   isCallingUnknown: boolean;
 }
 
