@@ -58,8 +58,11 @@ import {
   type CounterProof,
   createFullFormEnvironment,
   type CounterSearch,
+  type CounterTries,
   findCounter,
   getCounterName,
+  isSameNumber,
+  MOST_TRIED_COUNTERS,
   proveCounter,
 } from "./endless-counter";
 import { isEndlessAnytime } from "./endless-clock";
@@ -3156,7 +3159,7 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
-  let counterTries =
+  const provableTries =
     environment.runtimeModules.size > 0 &&
     !isNextSplit &&
     !coverage &&
@@ -3172,7 +3175,11 @@ const searchStates = (
     config.periodic === undefined
       ? COUNTER_TRIES
       : 0;
-  let clockCounterTries = clockCover === undefined ? 0 : counterTries;
+  const counterTries: CounterTries = { left: provableTries, failed: [] };
+  const clockCounterTries: CounterTries = {
+    left: clockCover === undefined ? 0 : provableTries,
+    failed: [],
+  };
   const runAside = <Result>(run: () => Result) => {
     const rankedCount = getRankedCount();
     const askedCount = options.hostKeys?.length ?? 0;
@@ -3191,19 +3198,20 @@ const searchStates = (
         forEachSuccessor(next, start, environment, visit, spec.scope);
       }),
     ).result;
-  const findFirstCounter = (parent: Value[], first: number) => {
-    for (let index = first; index < states.length; index++) {
-      const counter = findCounter(parent, states[index]);
-      if (counter !== undefined) return { counter, before: parent, after: states[index] };
-      if (clockCover === undefined) continue;
-      const before = hideClockBounds(parent);
-      const after = hideClockBounds(states[index]);
-      const timed = findCounter(before, after);
-      if (timed !== undefined && canGoOn(timed, states[index])) {
-        return { counter: timed, before, after };
-      }
+  const findUntriedCounter = (parent: Value[], state: Value[], failed: readonly Counter[]) => {
+    const hasFailed = (counter: Counter) =>
+      failed.some((failedCounter) => isSameNumber(failedCounter, counter));
+    const counter = findCounter(parent, state);
+    if (counter !== undefined) {
+      return hasFailed(counter) ? undefined : { counter, before: parent, after: state };
     }
-    return undefined;
+    if (clockCover === undefined) return undefined;
+    const before = hideClockBounds(parent);
+    const after = hideClockBounds(state);
+    const timed = findCounter(before, after);
+    return timed !== undefined && !hasFailed(timed) && canGoOn(timed, state)
+      ? { counter: timed, before, after }
+      : undefined;
   };
   const getHeap = (state: Value[]) =>
     environment.runtimeModules.has("ESNative")
@@ -3432,16 +3440,15 @@ const searchStates = (
         runtime.generatedStates >= COUNTED_STATES;
       const isEarly =
         !isCounted &&
-        clockCounterTries > 0 &&
+        clockCounterTries.left > 0 &&
         runtime.generatedStates >= COUNTED_CLOCK_STATES &&
         clockCover?.hasStates() === true;
-      if (newStateCount > 0 && (isEarly || (isCounted && counterTries > 0))) {
-        if (isEarly) clockCounterTries--;
-        else counterTries--;
-        const found = findFirstCounter(states[index], states.length - newStateCount);
-        if (found !== undefined) {
-          if (isEarly) clockCounterTries = 0;
-          else counterTries = 0;
+      if (newStateCount > 0 && (isEarly || (isCounted && counterTries.left > 0))) {
+        const tries = isEarly ? clockCounterTries : counterTries;
+        tries.left--;
+        for (let position = states.length - newStateCount; position < states.length; position++) {
+          const found = findUntriedCounter(states[index], states[position], tries.failed);
+          if (found === undefined) continue;
           const counter = found.counter;
           const proof = proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
@@ -3454,6 +3461,11 @@ const searchStates = (
               isCountingUp: counter.step > 0,
             });
             return createResult("success");
+          }
+          tries.failed.push(counter);
+          if (tries.failed.length === MOST_TRIED_COUNTERS) {
+            tries.left = 0;
+            break;
           }
         }
       }

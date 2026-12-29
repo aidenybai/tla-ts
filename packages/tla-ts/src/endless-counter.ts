@@ -14,6 +14,7 @@ import { numberFromRecord } from "./step-engine/native-values";
 import type { Successor } from "./successors";
 import {
   createRecord,
+  createTuple,
   findKeyPosition,
   type FunctionValue,
   getFingerprintError,
@@ -28,6 +29,7 @@ export const COUNTED_STATES = 500_000;
 export const COUNTED_CLOCK_STATES = 100_000;
 const MOST_COUNTED = Number.MAX_SAFE_INTEGER - COUNTED_STATES;
 const MOST_UNKNOWN_STATES = 8;
+export const MOST_TRIED_COUNTERS = MOST_UNKNOWN_STATES;
 const MOST_DISTINCT_STATES = 10_000;
 const HEAP_PAGE_SIZE = 256;
 
@@ -35,6 +37,11 @@ export interface Counter {
   variable: number;
   path: Value[];
   step: number;
+}
+
+export interface CounterTries {
+  left: number;
+  failed: Counter[];
 }
 
 interface PathNode {
@@ -153,6 +160,9 @@ export const findCounter = (before: Value[], after: Value[]): Counter | undefine
     right = right.range[position];
   }
 };
+
+export const isSameNumber = (left: Counter, right: Counter) =>
+  left.variable === right.variable && isSameValue(createTuple(left.path), createTuple(right.path));
 
 const forEachPart = (value: Value, visit: (part: Value, key: Value | undefined) => void) => {
   if (typeof value !== "object" || value.kind === "ModelValue" || value instanceof TextUnits)
