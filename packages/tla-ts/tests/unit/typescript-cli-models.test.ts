@@ -1754,6 +1754,19 @@ export const check = (): number => {
       expect(calls?.[1]).toBe("6");
     });
 
+    it("doesn't call a check again in the start state for an argument that it only throws for", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `let count = 0;\nexport const grow = () => {\n  if (count < 3) count += 1;\n};\nexport const show = (flag: boolean) => {\n  if (flag) throw new Error("no");\n  return String(flag);\n};\n`,
+      );
+      const result = runCli(directory, ["-coverage", "1", "model.ts"]);
+      expect(result.stdout).toContain("4 distinct states found");
+      expect(result.status).toBe(0);
+      const calls = /^<show [^]*?^ {2}\|line [^:\n]*: (\d+)\n(?:<|End)/m.exec(result.stdout);
+      expect(calls?.[1]).toBe("6");
+    });
+
     it("passes a check that reads a constant table", () => {
       const directory = writeModel(`const TABLE = [1];\n${HOLDERS[0].write}`, "TABLE[0]", 2);
       expect(callInNode(directory).stdout).toBe("1\n");

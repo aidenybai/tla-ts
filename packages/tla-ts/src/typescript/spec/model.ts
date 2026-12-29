@@ -3232,7 +3232,7 @@ const planModel = (
     const skipProved =
       startCalls === undefined
         ? ""
-        : `IF TLCGet("level") = 1 /\\ ${variable} = ${started} /\\ ${startCalls}[${names.length === 1 ? names[0] : `<<${names.join(", ")}>>`}].thrown = <<>> THEN FALSE ELSE `;
+        : `IF TLCGet("level") = 1 /\\ ${variable} = ${started} /\\ ~${startCalls}[${names.length === 1 ? names[0] : `<<${names.join(", ")}>>`}].changed THEN FALSE ELSE `;
     const step = defineCheck(name, kind, bounds);
     steps.push(
       `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${skipProved}${variable}' \\in ${step(variable, names)}`,
