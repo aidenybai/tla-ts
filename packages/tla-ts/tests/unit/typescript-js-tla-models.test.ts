@@ -5641,6 +5641,31 @@ export const small = () => count < 2;
         "tla-ts can't read the stack of an error that a model's earlier step made",
       );
     });
+
+    it("merges an error that the console showed with one that it didn't", async () => {
+      const getLoggingSource = (logged: string) => `
+        Error.stackTraceLimit = 1;
+        let kept: Error | undefined;
+        let isRead = false;
+        export const keep = (isLogged: boolean) => {
+          if (kept !== undefined) return;
+          const error = new Error("x");
+          if (isLogged) console.log(${logged});
+          kept = error;
+        };
+        export const log = () => {
+          if (kept !== undefined) console.log({ kept });
+        };
+        export const read = () => {
+          const text = new Error("read").stack;
+          if (kept !== undefined) isRead = typeof text === "string";
+        };
+        export const isKept = () => !isRead || kept !== undefined;
+      `;
+      for (const logged of ['"no error"', "error", "{ error }"]) {
+        expectCounts(await checkModel(getLoggingSource(logged))).toEqual(["success", 3, 5]);
+      }
+    });
   });
 
   describe("keeps an error's stack in the state as text that it can't tell", () => {
