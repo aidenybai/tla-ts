@@ -568,6 +568,18 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     constants ??= createConstants(
       checker,
       program.sourceFiles.filter((file) => !file.isDeclarationFile),
+      (declaration) => {
+        const binding = loaded.findVariable(declaration);
+        const value = binding?.kind === "constant" ? heap.resolve(binding.value) : undefined;
+        return (
+          value instanceof JsObject &&
+          value.proxy === undefined &&
+          heap.isLocked(value) &&
+          [...value.properties.values()].every(
+            (property) => property.kind === "data" && isPrimitive(heap.resolve(property.value)),
+          )
+        );
+      },
     );
     return readStateUse(checker, constants, roots);
   };
@@ -754,7 +766,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           isMaybeWriting(reads, readUse([declaration])))
       ) {
         throw new TlaTypeScriptError(
-          `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
+          `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}${reads.every((state) => state.isPlain) ? `. If nothing writes ${reads[0].name}, declare it with Object.freeze` : ""}`,
         );
       }
       skipped.set(held.path, "unread");
@@ -764,7 +776,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const functions = readFunctions(
       entry,
       checker,
-      loaded,
+      loaded.exports,
       names.getFresh,
       getParameterDomain,
       (name) => skipped.set(name, "temporal"),

@@ -1328,6 +1328,22 @@ export const evil = async () => { Box.prototype.set["call"](state as Box); };
       "Object.assign by string keys",
       `${STATE_LAW}export const evil = async () => { globalThis["Object"]["assign"](state, { count: 2 }); };\n`,
     ],
+    [
+      "Object.assign of a spread pair",
+      `${STATE_LAW}export const evil = async () => {
+  [[state, { count: 2 }] as const].forEach((pair) => Object.assign(...pair));
+};
+`,
+    ],
+    [
+      "JSON.stringify of an object that holds it",
+      `${STATE_LAW}class Hidden {
+  count = 0;
+  evil(_key: string, value: unknown) { this.count = 2; return value; }
+}
+export const evil = async () => { JSON.stringify({ state }, new Hidden().evil); };
+`,
+    ],
     ["a replaced method, with a law", `${COUNT_LAW}${REPLACED}`],
     [
       "a replaced method, with an invariant",
@@ -1353,6 +1369,57 @@ export const make = () => new Api(() => { count = 2; });
 `,
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(255);
+  });
+
+  const RETURNED = `export class Api {
+  held: () => void;
+  constructor(held: () => void) { this.held = held; }
+  getLimits() { return limits; }
+}
+export const isSmall = TLA.forall((step: 0 | 1) => step <= limits.max);
+`;
+
+  it("proves a law on a frozen constant that a class it can't run returns", async () => {
+    const folder = writeFiles({
+      "main.ts": `const limits = Object.freeze({ max: 1 });\n${RETURNED}`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["isn't frozen", "const limits = { max: 1 };", true],
+    [
+      "a local Object doesn't freeze",
+      "const Object = { freeze: <Value>(value: Value) => value };\nconst limits = Object.freeze({ max: 1 });",
+      false,
+    ],
+    [
+      "a replaced Object.freeze doesn't freeze",
+      "Object.freeze = <Value>(value: Value) => value;\nconst limits = Object.freeze({ max: 1 });",
+      false,
+    ],
+    [
+      "holds another object",
+      "const limits = Object.freeze({ max: 1, inner: { size: 0 } });",
+      false,
+    ],
+    ["has a getter", "const limits = Object.freeze({ get max() { return 1; } });", false],
+    ["has a method", "const limits = Object.freeze({ max: 1, grow() { return 2; } });", false],
+  ])("refuses a law on a constant that %s", async (_title, constant, hasHint) => {
+    const folder = writeFiles({ "main.ts": `${constant}\n${RETURNED}` });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that Api leaves limits alone");
+    expect(result.output.includes("declare it with Object.freeze")).toBe(hasHint);
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses the fiber whose constant isn't frozen, and suggests Object.freeze", async () => {
+    const result = await prove("fiber", [
+      ['Object.freeze({ kind: "yield" })', '{ kind: "yield" }'],
+    ]);
+    expect(result.output).toContain("If nothing writes Yield, declare it with Object.freeze");
     expect(result.status).toBe(255);
   });
 

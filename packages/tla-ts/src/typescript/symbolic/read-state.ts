@@ -10,6 +10,7 @@ interface NamedState {
   name: string;
   kind: StateKind;
   isAssigned: boolean;
+  isPlain: boolean;
 }
 
 /** What a piece of code does with state, through every function that it names. */
@@ -75,12 +76,17 @@ export const readStateUse = (
   const visitDeclaration = (declaration: ts.Declaration, name: string, isAssigned: boolean) => {
     if (isLibraryNode(declaration)) return;
     if (ts.isClassLike(declaration) && !constants.isKnownClass(declaration)) {
-      use.states.push({ name, kind: "object", isAssigned });
+      use.states.push({ name, kind: "object", isAssigned, isPlain: false });
     }
     if (declaration.getSourceFile().isDeclarationFile) {
-      use.states.push({ name, kind: "object", isAssigned });
+      use.states.push({ name, kind: "object", isAssigned, isPlain: false });
     } else if (ts.isPropertyDeclaration(declaration) && isStatic(declaration)) {
-      use.states.push({ name, kind: getKind(declaration), isAssigned });
+      use.states.push({
+        name,
+        kind: getKind(declaration),
+        isAssigned,
+        isPlain: constants.isPlain(declaration),
+      });
     } else if (
       ts.isFunctionLike(declaration) ||
       ts.isClassLike(declaration) ||
@@ -98,7 +104,12 @@ export const readStateUse = (
       !ts.isEnumMember(declaration) &&
       !isInFunction(declaration)
     ) {
-      use.states.push({ name, kind: getKind(declaration), isAssigned });
+      use.states.push({
+        name,
+        kind: getKind(declaration),
+        isAssigned,
+        isPlain: constants.isPlain(declaration),
+      });
     }
   };
 
@@ -107,13 +118,13 @@ export const readStateUse = (
     const symbol = getValueSymbol(checker, node);
     if (symbol === undefined && isPropertyName(node) && node.text !== "constructor") return;
     if (symbol === undefined || ["constructor", "eval", "globalThis"].includes(node.text)) {
-      use.states.push({ name: node.text, kind: "object", isAssigned: false });
+      use.states.push({ name: node.text, kind: "object", isAssigned: false, isPlain: false });
       return;
     }
     for (const declaration of symbol.declarations ?? []) {
       if (ts.isSourceFile(declaration)) {
         if (!ts.isPropertyAccessExpression(node.parent) || node.parent.expression !== node) {
-          use.states.push({ name: node.text, kind: "object", isAssigned: false });
+          use.states.push({ name: node.text, kind: "object", isAssigned: false, isPlain: false });
         }
         continue;
       }
@@ -149,7 +160,12 @@ export const readStateUse = (
     if (isObjectWrite(node) || isLibraryCall(node)) use.isWriting = true;
     if (isUnknownCall(node) || isFunctionCast(node)) use.isCallingUnknown = true;
     if (node.kind === ts.SyntaxKind.ImportKeyword) {
-      use.states.push({ name: "an imported module", kind: "object", isAssigned: false });
+      use.states.push({
+        name: "an imported module",
+        kind: "object",
+        isAssigned: false,
+        isPlain: false,
+      });
     }
     if (ts.isIdentifier(node)) visitName(node);
     else ts.forEachChild(node, visit);
