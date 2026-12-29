@@ -283,7 +283,36 @@ export const grow = () => {
 };
 `;
 
+const GROW_ELEMENT = `const slots = [0, 1];
+export const grow = () => {
+  if (slots[0] < 2) slots[0] += 1;
+};
+`;
+
 const REACHED_PROGRAMS = [
+  [
+    "an array that holds the array",
+    `${GROW_ELEMENT}const held = [slots];
+export const check = (size: 0 | 1) => (held[0][0] === 2 ? ${FAULT} : size);
+`,
+  ],
+  [
+    "a setter for an element past the end of the array",
+    `const slots = [0];
+const held = [{ count: 0 }];
+Object.defineProperty(Array.prototype, "1", {
+  set(count: number) {
+    held[0].count = count;
+  },
+});
+export const grow = () => {
+  if (slots[0] === 2) return;
+  slots[0] += 1;
+  slots[1] = slots[0];
+};
+export const check = (size: 0 | 1) => (held[0].count === 2 ? ${FAULT} : size);
+`,
+  ],
   [
     "an array that holds the object",
     `${GROW_FIELD}const held = [state];
@@ -398,6 +427,27 @@ describe("calls a check in the start state alone where no step can reach what it
     ["a cast field", GROW_FIELD.replace("state.count +=", "(state as any).count +="), ["check"]],
     ["a field that the object doesn't start with", GROW_FIELD.replace("count: 0", "size: 0"), []],
     ["an object with a prototype", GROW_FIELD.replace("{ count", "{ __proto__: null, count"), []],
+    ["an element of an array", GROW_ELEMENT, ["check"]],
+    ["a cast array", GROW_ELEMENT.replaceAll("slots[0]", "(slots as any)[0]"), ["check"]],
+    ["an element past the end of an array", GROW_ELEMENT.replaceAll("slots[0]", "slots[2]"), []],
+    [
+      "an element that a variable picks",
+      GROW_ELEMENT.replaceAll("slots[0]", "slots[+slots[1]]"),
+      [],
+    ],
+    ["an array with a hole", GROW_ELEMENT.replace("[0, 1]", "[, 1]"), []],
+    ["an array with a spread", GROW_ELEMENT.replace("[0, 1]", "[0, ...[1]]"), []],
+    ["an array with an object", GROW_ELEMENT.replace("[0, 1]", "[0, {}]"), []],
+    ["the length of an array", GROW_ELEMENT.replace("slots[0] += 1", "slots.length = 0"), []],
+    ["a deleted element", GROW_ELEMENT.replace("slots[0] += 1", "delete slots[0]"), []],
+    [
+      "a pattern that writes an element",
+      GROW_ELEMENT.replace("slots[0] += 1", "[slots[0]] = [2]"),
+      [],
+    ],
+    ["a method of an array", GROW_ELEMENT.replace("slots[0] += 1", "slots.push(1)"), []],
+    ["an optional element", GROW_ELEMENT.replace("slots[0] <", "slots?.[0] <"), []],
+    ["an exported array", GROW_ELEMENT.replace("const slots", "export const slots"), []],
     ["an exported object", GROW_FIELD.replace("const state", "export const state"), []],
     ["an optional field", GROW_FIELD.replace("(state.count", "(state?.count"), []],
     ["a type of the object", `${GROW_FIELD}type State = typeof state;\n`, []],
@@ -479,6 +529,7 @@ export const grow = () => {
       "let count = 0;\nexport function grow() {\n  if (count < 2) count += 1;\n}\n",
     ],
     ["the field of an object", GROW_FIELD],
+    ["an element of an array", GROW_ELEMENT],
     ["a file that imports a constant", `import { LIMIT } from "./limit.ts";\nvoid LIMIT;\n${GROW}`],
   ])("doesn't repeat a check beside steps in %s", (_name, steps) => {
     const directory = copyFixtures("passing");

@@ -67,6 +67,17 @@ interface OwnState {
   readonly fields: ReadonlyMap<ts.Symbol, ReadonlySet<string>>;
 }
 
+const getFieldName = (target: ts.Expression) => {
+  if (ts.isPropertyAccessExpression(target) && target.questionDotToken === undefined) {
+    return { owner: target.expression, name: target.name.text };
+  }
+  return ts.isElementAccessExpression(target) &&
+    target.questionDotToken === undefined &&
+    ts.isNumericLiteral(target.argumentExpression)
+    ? { owner: target.expression, name: target.argumentExpression.text }
+    : undefined;
+};
+
 const NO_STATE: OwnState = { variables: new Set(), fields: new Map() };
 
 const createFixedReader = (checker: ts.TypeChecker, getSymbol: SymbolReader, state: OwnState) => {
@@ -125,12 +136,11 @@ const createFixedReader = (checker: ts.TypeChecker, getSymbol: SymbolReader, sta
       return true;
     };
     const isOwnField = (target: ts.Expression): boolean => {
-      if (!ts.isPropertyAccessExpression(target) || target.questionDotToken !== undefined) {
-        return false;
-      }
-      const owner = skipCasts(target.expression);
+      const field = getFieldName(target);
+      if (field === undefined) return false;
+      const owner = skipCasts(field.owner);
       const symbol = ts.isIdentifier(owner) ? getSymbol(owner) : undefined;
-      return symbol !== undefined && state.fields.get(symbol)?.has(target.name.text) === true;
+      return symbol !== undefined && state.fields.get(symbol)?.has(field.name) === true;
     };
     const isPrimitiveLocal = (target: ts.Expression): boolean => {
       if (isOwnField(target)) return true;
@@ -203,7 +213,7 @@ const createFixedReader = (checker: ts.TypeChecker, getSymbol: SymbolReader, sta
           ? undefined
           : getFieldValue(record, expression.name.text);
       }
-      return isPrimitiveExpression(expression) ? "primitive" : undefined;
+      return isOwnField(expression) || isPrimitiveExpression(expression) ? "primitive" : undefined;
     };
     const isFixedStatement = (statement: ts.Statement): boolean => {
       if (ts.isBlock(statement)) return statement.statements.every(isFixedStatement);
@@ -289,7 +299,13 @@ const isPlainStart = (initializer: ts.Expression | undefined): boolean =>
 
 const getOwnFields = (initializer: ts.Expression | undefined) => {
   const literal = initializer === undefined ? undefined : skipCasts(initializer);
-  if (literal === undefined || !ts.isObjectLiteralExpression(literal)) return undefined;
+  if (literal === undefined) return undefined;
+  if (ts.isArrayLiteralExpression(literal)) {
+    return literal.elements.every(isPlainStart)
+      ? new Set(literal.elements.map((_element, index) => String(index)))
+      : undefined;
+  }
+  if (!ts.isObjectLiteralExpression(literal)) return undefined;
   const fields = new Set<string>();
   for (const property of literal.properties) {
     if (
