@@ -4925,6 +4925,11 @@
     "commit": "41ae3ce37fa43400c9ec758dfaaaa07ee7708e82"
   },
   {
+    "name": "ufo",
+    "repository": "https://github.com/unjs/ufo.git",
+    "commit": "f06c800d0c59f2a4a1b9ba65eb6cb61a84419be6"
+  },
+  {
     "name": "marked-release",
     "repository": "https://github.com/markedjs/marked.git",
     "commit": "245f1bd3aed0286d8bcc881c2dce0e8a422790f8"
