@@ -1215,24 +1215,32 @@ export const isSmall = TLA.forall((step: 0 | 1) => read() + step < 2);
   });
 
   it.each([
-    ["in a field", "box = state; evil() { this.box.count = 2; }"],
-    ["in a field that an async method writes", "box = state; async evil() { this.box.count = 2; }"],
+    ["in a field", "box = state; evil() { this.box.count = 2; }", ""],
+    [
+      "in a field that an async method writes",
+      "box = state; async evil() { this.box.count = 2; }",
+      "",
+    ],
     [
       "in a field that it reads first",
       "box = state; evil() { const box = this.box; box.count = 2; }",
+      "",
     ],
     [
       "that its constructor stores",
       "box: { count: number }; constructor() { this.box = state; } evil() { this.box.count = 2; }",
+      "",
     ],
     [
       "that its constructor takes",
       "box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; }",
+      "state",
     ],
-  ])("refuses a law on an object that a class holds %s", async (_title, members) => {
+  ])("refuses a law on an object that a class holds %s", async (_title, members, argument) => {
     const folder = writeFiles({
       "main.ts": `const state = { count: 0 };
 export class Api { ${members} }
+export const make = () => new Api(${argument});
 export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
 `,
     });

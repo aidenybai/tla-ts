@@ -1,11 +1,12 @@
 import ts from "@typescript/typescript6";
 import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
 import { isPrimitiveType } from "../proof-domains";
-import { isLibraryNode } from "./class-members";
 
 export const HELPER_PREFIX = "$tla";
 
-const OPAQUE_NAMES = new Set(["Function", "Object", "Reflect", "apply", "bind", "call", "eval"]);
+const CODE_NAMES = new Set(["Function", "eval"]);
+
+const PROTOTYPE_NAMES = new Set(["__proto__", "constructor", "getPrototypeOf", "setPrototypeOf"]);
 
 export const getWrittenTarget = (node: ts.Node) => {
   if (ts.isDeleteExpression(node)) return node.expression;
@@ -31,30 +32,39 @@ const isReturningConstructor = (node: ts.Node) =>
   node.expression !== undefined &&
   ts.findAncestor(node, ts.isFunctionLike)?.kind === ts.SyntaxKind.Constructor;
 
-/** Whether a library call picks the `this` of the function that it takes. */
-const isSettingThis = (checker: ts.TypeChecker, node: ts.Node) => {
-  if (!ts.isCallExpression(node)) return false;
-  const isSpread = node.arguments.some(ts.isSpreadElement);
-  if (node.arguments.length < 2 && !isSpread) return false;
+const isConstAssertion = (node: ts.Node) =>
+  ts.isAssertionExpression(node) &&
+  ts.isTypeReferenceNode(node.type) &&
+  node.type.typeName.getText() === "const";
+
+/** The values that a library, or code that isn't known, gets from this call. */
+const listPassed = (checker: ts.TypeChecker, node: ts.Node): readonly ts.Expression[] => {
+  if (ts.isTaggedTemplateExpression(node)) {
+    return ts.isTemplateExpression(node.template)
+      ? node.template.templateSpans.map((span) => span.expression)
+      : [];
+  }
+  if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return [];
   const declaration = checker.getResolvedSignature(node)?.getDeclaration();
-  if (declaration === undefined) return true;
-  return (
-    isLibraryNode(declaration) &&
-    (isSpread ||
-      declaration.parameters.slice(0, node.arguments.length).some(
-        (parameter) =>
-          parameter.name.getText() === "thisArg" ||
-          checker
-            .getNonNullableType(checker.getTypeAtLocation(parameter))
-            .getCallSignatures()
-            .some((signature) =>
-              signature
-                .getDeclaration()
-                .parameters.some((inner) => inner.name.getText() === "this"),
-            ),
-      ))
-  );
+  return declaration === undefined || declaration.getSourceFile().isDeclarationFile
+    ? (node.arguments ?? []).map((argument) =>
+        ts.isSpreadElement(argument) ? argument.expression : argument,
+      )
+    : [];
 };
+
+const isCallee = (node: ts.Node): boolean =>
+  (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
+  node.parent.expression === node;
+
+/** Whether this names a function of a library without calling it, so that other code can. */
+const isLibraryFunctionValue = (checker: ts.TypeChecker, node: ts.Node) =>
+  (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+  !isCallee(node) &&
+  checker
+    .getTypeAtLocation(node)
+    .getCallSignatures()
+    .some((signature) => signature.getDeclaration()?.getSourceFile().isDeclarationFile === true);
 
 const isPlainObject = (checker: ts.TypeChecker, node: ts.Expression) =>
   ts.isObjectLiteralExpression(node) &&
@@ -99,27 +109,56 @@ const isFieldRead = (node: ts.Identifier) => {
 };
 
 const isDeclared = (node: ts.Identifier) =>
-  (ts.isVariableDeclaration(node.parent) && node.parent.name === node) ||
+  ("name" in node.parent &&
+    node.parent.name === node &&
+    !ts.isPropertyAccessExpression(node.parent)) ||
   ts.isImportSpecifier(node.parent) ||
-  ts.isExportSpecifier(node.parent);
+  ts.isExportSpecifier(node.parent) ||
+  ts.isImportClause(node.parent) ||
+  ts.isExportAssignment(node.parent);
 
-/** Tells which const objects of plain values no code of the program can change. */
+/** Whether this use of a class can't change it: a construction, a subclass, or a read of a member. */
+const isClassRead = (node: ts.Identifier) => {
+  const use =
+    ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
+  const parent = use.parent;
+  if (ts.isNewExpression(parent)) return parent.expression === use;
+  if (ts.isExpressionWithTypeArguments(parent)) return true;
+  if (ts.isBinaryExpression(parent)) {
+    return parent.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && parent.right === use;
+  }
+  if (!ts.isPropertyAccessExpression(parent) || parent.expression !== use) return false;
+  if (parent.name.text !== "prototype") return !isWrittenInPattern(parent);
+  const member = parent.parent;
+  return (
+    ts.isPropertyAccessExpression(member) &&
+    member.expression === parent &&
+    !isWrittenInPattern(member)
+  );
+};
+
+const getMemberName = (member: ts.ClassElement) => member.name?.getText();
+
+/** Tells which objects and classes no code of the program can change. */
 export const createConstants = (checker: ts.TypeChecker, files: readonly ts.SourceFile[]) => {
   const escaped = new Set<ts.Symbol>();
-  const written = new Set<string>();
+  const changed = new Set<ts.Symbol>();
+  const writtenNames = new Set<string>();
+  const exposed = new Set<ts.Type>();
   let isReachedByName = false;
   let isOpaque = false;
+  let isPrototypeRead = false;
 
   const visitName = (node: ts.Identifier) => {
-    if (OPAQUE_NAMES.has(node.text)) isOpaque = true;
+    if (CODE_NAMES.has(node.text)) isOpaque = true;
     if (isDeclared(node)) return;
     const symbol = getValueSymbol(checker, node);
     if (symbol === undefined) return;
     if (!isFieldRead(node)) escaped.add(symbol);
+    if (!isClassRead(node)) changed.add(symbol);
     if (
       symbol.declarations?.some(ts.isSourceFile) === true &&
-      !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node) &&
-      !ts.isNamespaceImport(node.parent)
+      !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node)
     ) {
       isReachedByName = true;
     }
@@ -128,18 +167,40 @@ export const createConstants = (checker: ts.TypeChecker, files: readonly ts.Sour
   const visit = (node: ts.Node) => {
     if ((ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) || isHelper(node)) return;
     if (node.kind === ts.SyntaxKind.ImportKeyword) isReachedByName = true;
-    if (isPackageImport(node) || isReturningConstructor(node) || isSettingThis(checker, node)) {
+    if (
+      isPackageImport(node) ||
+      isReturningConstructor(node) ||
+      isLibraryFunctionValue(checker, node) ||
+      (ts.isAssertionExpression(node) && !isConstAssertion(node))
+    ) {
       isOpaque = true;
     }
-    if (ts.isPropertyDeclaration(node)) written.add(node.name.getText());
-    if (ts.isPropertyAccessExpression(node) && isWrittenInPattern(node)) {
-      written.add(node.name.text);
+    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && PROTOTYPE_NAMES.has(node.text)) {
+      isPrototypeRead = true;
     }
-    if (ts.isElementAccessExpression(node) && isWrittenInPattern(node)) isOpaque = true;
+    for (const passed of listPassed(checker, node)) exposed.add(checker.getTypeAtLocation(passed));
+    if (
+      (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+      isWrittenInPattern(node)
+    ) {
+      exposed.add(checker.getTypeAtLocation(node.expression));
+      if (ts.isPropertyAccessExpression(node)) writtenNames.add(node.name.text);
+      else isPrototypeRead = true;
+    }
     if (ts.isIdentifier(node)) visitName(node);
     ts.forEachChild(node, visit);
   };
   for (const file of files) visit(file);
+
+  const isMaybe = (type: ts.Type, target: ts.Type): boolean => {
+    if (type.isUnion()) return type.types.some((part) => isMaybe(part, target));
+    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return true;
+    if (type.flags & ts.TypeFlags.TypeParameter) {
+      const constraint = checker.getBaseConstraintOfType(type);
+      return constraint === undefined || isMaybe(constraint, target);
+    }
+    return checker.isTypeAssignableTo(target, type) || checker.isTypeAssignableTo(type, target);
+  };
 
   return {
     isFixed: (declaration: ts.Declaration) => {
@@ -153,13 +214,23 @@ export const createConstants = (checker: ts.TypeChecker, files: readonly ts.Sour
       }
       const symbol = checker.getSymbolAtLocation(declaration.name);
       if (symbol === undefined) return false;
+      const type = checker.getTypeAtLocation(declaration);
       return (
         (!isReachedByName && !escaped.has(symbol)) ||
-        (!isOpaque &&
-          checker
-            .getTypeAtLocation(declaration)
-            .getProperties()
-            .every((property) => !written.has(property.name)))
+        (!isOpaque && ![...exposed].some((innerType) => isMaybe(innerType, type)))
+      );
+    },
+    isKnownClass: (declaration: ts.ClassLikeDeclaration) => {
+      const symbol =
+        declaration.name === undefined ? undefined : checker.getSymbolAtLocation(declaration.name);
+      return (
+        !isPrototypeRead &&
+        !isReachedByName &&
+        (symbol === undefined || !changed.has(symbol)) &&
+        !declaration.members.some(
+          (member) =>
+            !ts.isPropertyDeclaration(member) && writtenNames.has(getMemberName(member) ?? ""),
+        )
       );
     },
   };

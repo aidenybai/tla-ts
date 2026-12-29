@@ -47,6 +47,8 @@ const isActing = (node: ts.Node): boolean =>
   isAssignment(node) ||
   ts.forEachChild(node, isActing) === true;
 
+const FUNCTION_TYPES = new Set(["CallableFunction", "Function", "NewableFunction"]);
+
 const holdsFunction = (
   checker: ts.TypeChecker,
   type: ts.Type,
@@ -58,11 +60,19 @@ const holdsFunction = (
   if (type.isUnionOrIntersection()) {
     return type.types.some((part) => holdsFunction(checker, part, node, seen));
   }
-  if ((type.flags & (ts.TypeFlags.Object | ts.TypeFlags.NonPrimitive)) === 0) {
+  if (type.flags & ts.TypeFlags.NonPrimitive) return true;
+  if (type.flags & ts.TypeFlags.TypeParameter) {
+    const constraint = checker.getBaseConstraintOfType(type);
+    return constraint !== undefined && holdsFunction(checker, constraint, node, seen);
+  }
+  if ((type.flags & ts.TypeFlags.Object) === 0) {
     return (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
   }
   if (type.getCallSignatures().length + type.getConstructSignatures().length > 0) return true;
   const owner = type.getSymbol()?.declarations?.[0];
+  if (owner !== undefined && isLibraryNode(owner) && FUNCTION_TYPES.has(type.symbol.name)) {
+    return true;
+  }
   if (checker.isArrayLikeType(type) || (owner !== undefined && isLibraryNode(owner))) {
     return (
       isTypeReference(type) &&

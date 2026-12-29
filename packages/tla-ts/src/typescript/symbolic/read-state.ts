@@ -4,7 +4,6 @@ import { isPrimitiveType } from "../proof-domains";
 import { isLibraryNode } from "./class-members";
 import { getWrittenTarget, HELPER_PREFIX, type Constants } from "./constants";
 
-/** A constant is an object of plain values that no code of the program can change. */
 type StateKind = "primitive" | "constant" | "object";
 
 interface NamedState {
@@ -17,6 +16,8 @@ interface NamedState {
 export interface StateUse {
   states: NamedState[];
   isWriting: boolean;
+  /** Whether it calls a function that its types don't describe. */
+  isCallingUnknown: boolean;
 }
 
 const isFunctionValue = (node: ts.Expression | undefined) =>
@@ -60,7 +61,7 @@ export const readStateUse = (
   roots: readonly ts.Declaration[],
 ): StateUse => {
   const seen = new Set<ts.Node>();
-  const use: StateUse = { states: [], isWriting: false };
+  const use: StateUse = { states: [], isWriting: false, isCallingUnknown: false };
 
   const getKind = (declaration: ts.Declaration): StateKind => {
     if (isPrimitiveType(checker.getTypeAtLocation(declaration))) return "primitive";
@@ -74,6 +75,9 @@ export const readStateUse = (
 
   const visitDeclaration = (declaration: ts.Declaration, name: string, isAssigned: boolean) => {
     if (isLibraryNode(declaration)) return;
+    if (ts.isClassLike(declaration) && !constants.isKnownClass(declaration)) {
+      use.states.push({ name, kind: "object", isAssigned });
+    }
     if (declaration.getSourceFile().isDeclarationFile) {
       use.states.push({ name, kind: "object", isAssigned });
     } else if (ts.isPropertyDeclaration(declaration) && isStatic(declaration)) {
@@ -127,10 +131,24 @@ export const readStateUse = (
       )
       ?.declarations?.every((declaration) => !isLibraryNode(declaration)) !== true;
 
+  const isUnknownCall = (node: ts.Node) =>
+    (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
+    node.expression.kind !== ts.SyntaxKind.SuperKeyword &&
+    node.expression.kind !== ts.SyntaxKind.ImportKeyword &&
+    checker.getTypeAtLocation(node.expression).getCallSignatures().length +
+      checker.getTypeAtLocation(node.expression).getConstructSignatures().length ===
+      0;
+
+  const isFunctionCast = (node: ts.Node) =>
+    ts.isAssertionExpression(node) &&
+    checker.getTypeAtLocation(node).getCallSignatures().length > 0 &&
+    checker.getTypeAtLocation(node.expression).getCallSignatures().length === 0;
+
   const visit = (node: ts.Node) => {
     if (seen.has(node) || (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node))) return;
     seen.add(node);
     if (isObjectWrite(node) || isLibraryCall(node)) use.isWriting = true;
+    if (isUnknownCall(node) || isFunctionCast(node)) use.isCallingUnknown = true;
     if (node.kind === ts.SyntaxKind.ImportKeyword) {
       use.states.push({ name: "an imported module", kind: "object", isAssigned: false });
     }
@@ -153,7 +171,9 @@ const isWritingShared = (reads: readonly NamedState[], code: StateUse) =>
 
 /** Whether this code may change the state that the claims read. */
 export const isMaybeWriting = (reads: readonly NamedState[], code: StateUse) =>
-  code.states.some((state) => state.kind !== "constant") || isWritingShared(reads, code);
+  code.isCallingUnknown ||
+  code.states.some((state) => state.kind !== "constant") ||
+  isWritingShared(reads, code);
 
 /** Whether an instance of a class may hold, or be, an object that a module holds too. */
 export const isMaybeShared = (reads: readonly NamedState[], code: StateUse) =>
