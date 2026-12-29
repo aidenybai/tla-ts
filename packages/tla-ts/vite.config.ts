@@ -97,6 +97,7 @@ const SLOW_TESTS = [
   "typescript-prove-parameters",
   "typescript-prove-sets",
   "typescript-prove-tags",
+  "typescript-random-draws",
   "typescript-react",
   "typescript-react-components",
   "typescript-react-cookies",
