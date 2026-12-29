@@ -239,13 +239,12 @@ export const wrongRing = (): Item => {
   );
 
   it("in a tree whose nodes differ only in a tag", async () => {
-    const source = `type Tree = Tagged<"leaf"> | Tagged<"branch"> | Tagged<Size.Small>;
-declare enum Size { Small, Large }
-interface Tagged<Tag> { tag: Tag; value: number; inner: Tree[] }
+    const source = `declare enum Size { Small, Large }
+interface Tagged<Tag> { tag: Tag; value: number; inner: (Tagged<"leaf"> | Tagged<"branch"> | Tagged<Size.Small>)[] }
 const leaf = { tag: "leaf", value: 1, inner: [] };
 export const wrong = (): Tagged<"branch"> => as({ tag: "branch", value: 1, inner: [leaf, { tag: "leaf", value: "2", inner: [] }] });
 export const wrongSmall = (): Tagged<"leaf"> => as({ tag: "leaf", value: 1, inner: [{ tag: 0, value: 1, inner: [{ tag: "branch", value: "2", inner: [] }] }] });
-export const correct = (): Tree => as({ tag: "branch", value: 1, inner: [leaf, { tag: 0, value: 2, inner: [leaf] }] });
+export const correct = (): Tagged<"branch"> => as({ tag: "branch", value: 1, inner: [leaf, { tag: 0, value: 2, inner: [leaf] }] });
 `;
     expect(await getComparedReturned(source)).toEqual([
       "wrong: an object whose inner[1] is an object",
