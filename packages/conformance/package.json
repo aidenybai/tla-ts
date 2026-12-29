@@ -2,6 +2,9 @@
   "name": "@tla-ts/conformance",
   "private": true,
   "type": "module",
+  "imports": {
+    "#fixed-host": "./tests/npm-packages/fixed-host.ts"
+  },
   "scripts": {
     "conformance": "bun scripts/run.ts conformance",
     "compare": "bun scripts/run.ts compare",
@@ -26,6 +29,8 @@
     "@types/luxon": "3.7.6",
     "@types/node": "^22",
     "@types/qs": "6.15.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "@types/semver": "7.8.0",
     "@typescript/typescript6": "6.0.2",
     "ajv": "8.20.0",
@@ -40,10 +45,14 @@
     "luxon": "3.7.2",
     "path-to-regexp": "9.0.1",
     "qs": "6.17.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "semver": "7.8.6",
     "superjson": "2.2.7",
     "typescript": "^7.1.2",
+    "use-sync-external-store": "1.7.0",
     "uuid": "14.0.3",
+    "valibot": "1.6.0",
     "zod": "4.6.7",
     "zustand": "5.1.1"
   }

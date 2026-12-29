@@ -8,12 +8,18 @@ import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import {
   createHeldOutput,
   createPipedOutput,
+  dropHeldOutput,
   flushHeldOutput,
+  getHeldExitCode,
+  getHeldFile,
   getHeldOutput,
+  hasNextFile,
   type HeldOutput,
   holdWrite,
   releaseOutOfHeap,
+  reportFileChecked,
   reportOutOfHeap,
+  type SharedHeldOutput,
   writeAll,
 } from "./cli/held-output";
 import { getChildGroup } from "./cli/shared-groups";
@@ -47,7 +53,9 @@ const startWorker = (argv: string[], workerData: object) => {
   const threads = process.getBuiltinModule("node:worker_threads");
   return new threads.Worker(new URL(import.meta.url), {
     argv,
+    env: threads.SHARE_ENV,
     workerData: {
+      isOwnThread: true,
       mainGlobals: Object.getOwnPropertyNames(globalThis),
       mainProcessKeys: listProcessKeys(),
       ...workerData,
@@ -59,9 +67,9 @@ const startWorker = (argv: string[], workerData: object) => {
   });
 };
 
-const runOnWorker = (heldExports: readonly number[]) => {
+const runOnWorker = (held: SharedHeldOutput, heldExports: readonly number[]) => {
   const heapMb = Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20);
-  const held = createHeldOutput();
+  const firstFile = getHeldFile(held);
   let isOutOfHeap = false;
   const flushOnSignal = (signal: NodeJS.Signals) => {
     flushHeldOutput(held);
@@ -76,16 +84,23 @@ const runOnWorker = (heldExports: readonly number[]) => {
         reportCrash(error);
       }
       isOutOfHeap = true;
-      const retried = releaseOutOfHeap(held, heldExports);
+      process.removeListener("SIGINT", flushOnSignal);
+      process.removeListener("SIGTERM", flushOnSignal);
+      const file = getHeldFile(held);
+      const retried =
+        file !== firstFile && dropHeldOutput(held) ? [] : releaseOutOfHeap(held, heldExports);
       if (retried) {
-        process.removeListener("SIGINT", flushOnSignal);
-        process.removeListener("SIGTERM", flushOnSignal);
-        runOnWorker(retried);
-        return;
+        const exitCode = getHeldExitCode(held);
+        return runOnWorker(createHeldOutput({ file, exitCode, isHeaded: true }), retried);
       }
       const stop = new TlaHeapLimitError(heapMb);
       console.error(`${stop.name}: ${stop.message}`);
-      process.exitCode = getErrorExitCode(stop);
+      reportFileChecked(held, getErrorExitCode(stop));
+      if (hasNextFile(held)) {
+        const exitCode = getHeldExitCode(held);
+        return runOnWorker(createHeldOutput({ file: file + 1, exitCode, isHeaded: false }), []);
+      }
+      process.exitCode = getHeldExitCode(held);
     })
     .on("exit", (code) => {
       flushHeldOutput(held);
@@ -106,7 +121,7 @@ const getWrite =
 void import("./cli/shared").then(async (shared) => {
   const args = process.argv.slice(2);
   const isProgram =
-    args.some(shared.isProgramArgument) ||
+    shared.isProgramRun(args) ||
     (args.some(shared.isService) && (await import("./cli/java-launch")).isServiceChecked(args));
   const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
   if (isMain) process.on("uncaughtException", reportCrash);
@@ -114,7 +129,7 @@ void import("./cli/shared").then(async (shared) => {
     // V8's HeapController grows the old generation after a full GC by a factor from GC speed over mutator speed, which startup timing can drop to 1.4 and force a second full GC.
     setFlagsFromString("--initial-old-space-size=160");
     const group = getChildGroup();
-    if (group === undefined) return runOnWorker([]);
+    if (group === undefined) return runOnWorker(createHeldOutput(), []);
     return void startWorker(process.argv.slice(3), {
       heldOutput: createPipedOutput(),
       heldExports: group.heldExports,

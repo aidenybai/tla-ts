@@ -1,3 +1,4 @@
+import type ts from "@typescript/typescript6";
 import { getNumber, simple, type Value } from "../proof-values";
 
 /** The name of a private member, which each evaluation of its class makes anew. */
@@ -14,7 +15,10 @@ export type Key = string | symbol;
 
 export type MemberKey = Key | PrivateName;
 
-export type SymbolicType = "number" | "boolean" | "string";
+export type FormulaType = "number" | "boolean" | "string";
+
+/** What TLA+ writes a value as. A program can carry and compare an opaque value, whose type says nothing. */
+export type SymbolicType = FormulaType | "opaque";
 
 /** A number, boolean or string that depends on the state or a parameter. A number is an integer. */
 export class Symbolic {
@@ -44,6 +48,18 @@ export type Primitive = undefined | null | boolean | number | string | symbol | 
 
 export type JsValue = Primitive | Symbolic | Quotient | JsObject;
 
+/** The elements of an array of any length, below those that a run adds. */
+export interface ArrayBase {
+  id: number;
+  length: Value;
+  /** How many of the unknown elements a run took off the end. */
+  removed: number;
+  added: readonly Stored[];
+  /** The unknown elements that a run has read, by the text of their index. */
+  elements: ReadonlyMap<string, Stored>;
+  readElement: (index: JsValue) => Stored;
+}
+
 /** One value of a place whose values the proof lists, with a text that no other value of it has. */
 export interface Member {
   text: string;
@@ -54,6 +70,7 @@ export interface Member {
 export class Choice {
   readonly pick: () => Member;
   member: Member | undefined;
+  isEarlier = false;
   constructor(pick: () => Member) {
     this.pick = pick;
     this.member = undefined;
@@ -134,6 +151,19 @@ export interface Binding {
   kind: "variable" | "constant" | "name";
 }
 
+/** A function that a program makes, by the parts of its scope that its code reads. */
+export interface Closure {
+  node: ts.Node;
+  bindings: readonly Binding[];
+  receiver: JsValue;
+  create: (bindings: readonly Binding[]) => CreatedClosure;
+}
+
+export interface CreatedClosure {
+  value: JsObject;
+  setReceiver: (receiver: JsValue) => void;
+}
+
 export class JsObject {
   readonly id: number;
   readonly className: ObjectClass;
@@ -144,6 +174,10 @@ export class JsObject {
   call: Call | undefined = undefined;
   isConstructor = false;
   source: (() => string) | undefined = undefined;
+  getClosure: (() => Closure) | undefined = undefined;
+  code: ts.Node | undefined = undefined;
+  origin: JsObject | undefined = undefined;
+  listCaptured: (() => readonly JsValue[]) | undefined = undefined;
   proxy: ProxyParts | undefined = undefined;
   isRevoked = false;
   pattern: RegExp | undefined = undefined;
@@ -152,12 +186,31 @@ export class JsObject {
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
   term: string | undefined = undefined;
+  opened: string | undefined = undefined;
+  isKnownClass = false;
+  base: ArrayBase | undefined = undefined;
+  findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
+  isCopy = false;
   constructor(id: number, className: ObjectClass, prototype: JsObject | null) {
     this.id = id;
     this.className = className;
     this.prototype = prototype;
   }
 }
+
+/** The values that an object refers to, apart from those that its function captures. */
+export const listParts = (
+  object: Pick<JsObject, "properties" | "entries" | "prototype" | "proxy" | "typed">,
+): Stored[] => [
+  ...[...object.properties.values()].flatMap((property) =>
+    property.kind === "data" ? [property.value] : [property.get, property.set],
+  ),
+  ...[...(object.entries ?? [])].flat(),
+  object.prototype,
+  object.proxy?.target,
+  object.proxy?.handler,
+  object.typed?.owner,
+];
 
 export const isPrimitive = (value: Stored): value is Primitive =>
   !(
@@ -182,6 +235,9 @@ export const createUnknown = (id: number | string, type: SymbolicType) =>
   type === "number"
     ? new Quotient(simple(`${UNKNOWN}${id}`), 1n)
     : new Symbolic(type, simple(`${UNKNOWN}${id}`));
+
+export const isOpaque = (value: Stored): value is Symbolic =>
+  value instanceof Symbolic && value.type === "opaque";
 
 /** What typeof gives a value. */
 export const getTypeName = (value: JsValue) =>

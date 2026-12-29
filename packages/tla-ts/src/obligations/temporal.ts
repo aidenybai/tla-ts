@@ -131,7 +131,10 @@ export const isConstantDefinition = (body: Expr, getScope: () => Scope | undefin
 const isConstantHypAt = (scope: Scope | undefined, hyp: Hyp, boundDepth: number): boolean => {
   switch (hyp.kind) {
     case "Fresh":
-      return hyp.level === "Constant";
+      return (
+        hyp.level === "Constant" &&
+        (hyp.domain === undefined || isConstantAt(scope, hyp.domain, boundDepth))
+      );
     case "Defn":
       return (
         hyp.definition.kind === "Operator" && isConstantAt(scope, hyp.definition.body, boundDepth)
@@ -307,7 +310,11 @@ const isClosed = (scope: Scope | undefined, expression: Expr, isBox: boolean): b
   if (expression.kind === "List")
     return expression.items.every((item) => isClosed(scope, item, isBox));
   if (expression.kind === "Sequent") {
-    return isClosed(adjoinAll(scope, expression.sequent.context), expression.sequent.active, isBox);
+    const context = expression.sequent.context;
+    // Deviation from tlapm: b91fb6c looks only at what a sequent proves, so PTL turns a fact that holds under an assumption about one state into an invariant. tlapm fixed it in d7d7247.
+    if (context.some((hyp) => hyp.kind === "Fact" || (hyp.kind === "Fresh" && hyp.domain)))
+      return false;
+    return isClosed(adjoinAll(scope, context), expression.sequent.active, isBox);
   }
   if (expression.kind !== "Apply") return false;
   const args = expression.args;
@@ -326,10 +333,8 @@ const isClosed = (scope: Scope | undefined, expression: Expr, isBox: boolean): b
         isClosed(scope, args[0], isBox !== isFlipped) &&
         isClosed(scope, args[1], isBox === isFlipped),
     );
-  return (
-    isClosed(scope, expression.operator, isBox) &&
-    args.every((argument) => isClosed(scope, argument, isBox))
-  );
+  // Deviation from tlapm: b91fb6c takes any operator of closed arguments as closed, also one that negates them. tlapm fixed it in d7d7247.
+  return false;
 };
 
 export const getTime = (scope: Scope | undefined, expression: Expr): Time => {
@@ -343,7 +348,17 @@ export const getTime = (scope: Scope | undefined, expression: Expr): Time => {
     : "Now";
 };
 
-export const getScopeTime = (context: Hyp[], time: Time): Time =>
-  time === "Always" && context.some((hyp) => hyp.kind === "Fact" && hyp.time === "Now")
-    ? "Now"
-    : time;
+/** When what the hypotheses of context prove holds, given that it follows from outer at time. */
+export const getScopeTime = (outer: Hyp[], context: Hyp[], time: Time): Time => {
+  if (time === "Now") return time;
+  let scope: Scope | undefined;
+  for (let index = 0; index < context.length; index++) {
+    const hyp = context[index];
+    if (hyp.kind === "Fact" && hyp.time === "Now") return "Now";
+    if (hyp.kind !== "Fresh" || !hyp.domain) continue;
+    scope ??= adjoinAll(undefined, outer);
+    // Deviation from tlapm: b91fb6c ignores the bound of NEW, so PTL takes f \in {x} as true in every state. tlapm fixed it in f8e0a45, which also rejects constant bounds.
+    if (!isConstant(adjoinAll(scope, context.slice(0, index)), hyp.domain)) return "Now";
+  }
+  return time;
+};

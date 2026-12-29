@@ -79,7 +79,7 @@ interface LinkedSpecification {
 
 interface AppliedConfig {
   constants: Map<string, Value>;
-  bodyValues: WeakMap<Expression, Value>;
+  bodyValues: Map<Expression, Value>;
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
   configuredDefinitions: Map<string, Definition>;
@@ -484,7 +484,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     if (definition) linked.definitions.set(getCopyKey(key), definition);
   }
   const constants = new Map<string, Value>();
-  const bodyValues = new WeakMap(linked.javaValues);
+  const bodyValues = new Map(linked.javaValues);
   const configuredDefinitions = new Map<string, Definition>();
   const setOperator = (key: string, operator: Builtin) => {
     const definition = linked.definitions.get(key);

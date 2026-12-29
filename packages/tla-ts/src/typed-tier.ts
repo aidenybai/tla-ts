@@ -25,6 +25,7 @@ import {
   DEOPT,
   fillRankByteTable,
   FN_WIDE,
+  getMaximumListedValues,
   hashPlain,
   hashState,
   HELPERS,
@@ -153,6 +154,8 @@ import {
   type Value,
   isCartesianProduct,
   type IntervalValue,
+  isNormalizedSet,
+  setNormalized,
 } from "./values";
 
 configureTypedTierRuntime({
@@ -213,7 +216,7 @@ interface RecType {
   kind: "Rec";
   shapes: string[][];
   fields: Map<string, Type>;
-  target: RecType | undefined;
+  target: RecType | FnType | undefined;
 }
 
 interface FnType {
@@ -272,6 +275,7 @@ interface Compiled {
   emit: () => string;
   isInfallible?: () => boolean;
   emitEqualTo?: (other: string) => string | undefined;
+  isUnheldAtom?: () => boolean;
   recordParts?: () => { prefix: number[]; items: string[]; itemTypes: Type["kind"][] } | undefined;
 }
 
@@ -331,13 +335,14 @@ interface TypedCheck {
   liveness: Solution[] | undefined;
   actions: SpecAction[] | undefined;
   livenessCheck: "default" | "final" | "off";
+  isHandedOver: boolean;
   workers: number;
   reportInitialStates: (
     initialStates: TypedResult["initialStates"],
     graph: PeriodicGraph | undefined,
   ) => void;
   reportProgress:
-    | ((generated: number, distinct: number, queued: number, depth: number) => void)
+    | ((generated: number, distinct: number, queued: number, depth: number) => Lasso | undefined)
     | undefined;
 }
 
@@ -348,6 +353,7 @@ export interface TypedResult {
   depth: number;
   initialStates: { generated: number; distinct: number };
   outDegrees: number[];
+  graphStates: number;
   deadlock: TypedPath | undefined;
   violation: TypedViolation | undefined;
   lasso: TypedLasso | undefined;
@@ -498,6 +504,13 @@ const getShapeIndex = (record: RecType, names: string[]) =>
     (shape) =>
       shape === names ||
       (shape.length === names.length && shape.every((name, index) => name === names[index])),
+  );
+
+const isRecordOnDomain = (record: RecType, domain: Value[]) =>
+  record.shapes.every(
+    (shape) =>
+      shape.length === domain.length &&
+      domain.every((key) => typeof key === "string" && shape.includes(key)),
   );
 
 const isStructure = (type: Type) => ["Seq", "Tup", "Empty", "Fn", "Map", "Set"].includes(type.kind);
@@ -657,6 +670,17 @@ const unify = (left: Type, right: Type): void => {
     rightType.target = leftType;
     unify(leftType.keys.element, rightType.key);
     return unify(leftType.values.element, rightType.range);
+  }
+  if (leftType.kind === "Rec" && rightType.kind === "Fn") return unify(rightType, leftType);
+  // TLC compares, orders, fingerprints and prints a record as the function on its field names.
+  if (
+    leftType.kind === "Fn" &&
+    rightType.kind === "Rec" &&
+    isRecordOnDomain(rightType, leftType.domain)
+  ) {
+    rightType.target = leftType;
+    for (const field of rightType.fields.values()) unify(leftType.range, field);
+    return;
   }
   const kinds = [leftType.kind, rightType.kind];
   if (leftType.kind === "Map" && rightType.kind === "Seq") return unify(rightType, leftType);
@@ -1304,7 +1328,7 @@ const getMaskHasExpr = (
 };
 
 const getElements = (value: Value) => {
-  if (isEnumerable(value) && getSize(value) <= getMaximumSetSize()) {
+  if (isEnumerable(value) && getSize(value) <= getMaximumListedValues()) {
     return toFiniteSet(value).elements;
   }
   throw UNSUPPORTED;
@@ -1324,13 +1348,13 @@ const getSize = (value: Value): number => {
     case "ProductSet":
       return value.factors.reduce((size: number, set) => size * getSize(set), 1);
     case "Union":
-      if (getSize(value.base) > getMaximumSetSize()) throw UNSUPPORTED;
+      if (getSize(value.base) > getMaximumListedValues()) throw UNSUPPORTED;
       break;
     case "SetOperation":
       if (
         value.operator === "\\cup"
-          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
-          : isEnumerable(value.left) && getSize(value.left) > getMaximumSetSize()
+          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumListedValues()
+          : isEnumerable(value.left) && getSize(value.left) > getMaximumListedValues()
       ) {
         throw UNSUPPORTED;
       }
@@ -2568,18 +2592,23 @@ const getConstantType = (program: Program, value: Value) => {
   return type;
 };
 
+const canHoldModelValue = (type: Type) => {
+  const resolved = resolveType(type);
+  return !isStructure(resolved) || (resolved.kind === "Tup" && resolved.isNullable);
+};
+
 const compileConstant = (program: Program, value: Value): Compiled => {
   if (isSetValue(value) && getSize(value) > MAXIMUM_CONSTANT_SET) throw UNSUPPORTED;
   const type = getConstantType(program, value);
   if (type.kind === "Str" && type.isStandIn) {
     return {
       type,
-      emit: once(() => {
-        const resolved = resolveType(type);
-        return isStructure(resolved) && !(resolved.kind === "Tup" && resolved.isNullable)
-          ? "H.deopt()"
-          : getPlainCode(program, toPlain(value, type, program.plains));
-      }),
+      emit: once(() =>
+        canHoldModelValue(type)
+          ? getPlainCode(program, toPlain(value, type, program.plains))
+          : "H.deopt()",
+      ),
+      isUnheldAtom: () => type.modelValueTypes.size === 0 && !canHoldModelValue(type),
     };
   }
   if (type.kind === "Set" && hasStreamedDuplicates(value)) throw UNSUPPORTED;
@@ -2634,14 +2663,11 @@ interface Slot {
   position: number;
 }
 
+const KEY_CLASH_CODE = "if (H.isKeyClash(l[0], r[0])) H.deopt(); ";
+
 const getSameCode = (program: Program, type: Type, left: string, right: string) => {
   const resolved = closeType(type);
   if (isScalarType(resolved, program.plains)) return `(${left}) === (${right})`;
-  if (isMixedKeyed(resolved)) {
-    rejectMixedKeys(resolved.values);
-    return `H.sameMixedKeyed(${left}, ${right})`;
-  }
-  rejectMixedKeys(resolved);
   const element =
     resolved.kind === "Fn"
       ? resolved.range
@@ -2673,11 +2699,12 @@ const getEqualityCode = (program: Program, type: Type): string => {
       return `return ${getChain(type.elements.map((innerType, position) => ({ type: innerType, position })))};`;
     }
     if (type.kind === "Map") {
-      return `return ${getChain([
+      return `${isMixedKeyed(type) ? KEY_CLASH_CODE : ""}return ${getChain([
         { type: type.keys, position: 0 },
         { type: type.values, position: 1 },
       ])};`;
     }
+    rejectMixedKeys(type);
     if (type.kind !== "Rec") return "return H.same(l, r);";
     const offset = type.shapes.length === 1 ? 0 : 1;
     const chains = type.shapes.map((shape) =>
@@ -2801,12 +2828,10 @@ const getComparerCode = (program: Program, type: Type): string => {
     }
     // TLC orders functions by their domains, which it orders as sets, and then by their values.
     if (resolved.kind === "Map") {
-      return `${isMixedKeyed(resolved) ? "if (H.isKeyClash(l[0], r[0])) H.deopt(); " : ""}${getChain(
-        [
-          { type: resolved.keys, position: 0 },
-          { type: resolved.values, position: 1 },
-        ],
-      )}`;
+      return `${isMixedKeyed(resolved) ? KEY_CLASH_CODE : ""}${getChain([
+        { type: resolved.keys, position: 0 },
+        { type: resolved.values, position: 1 },
+      ])}`;
     }
     if (resolved.kind !== "Rec") return `return ${getCompareCode(program, resolved, "l", "r")};`;
     const offset = resolved.shapes.length === 1 ? 0 : 1;
@@ -4039,7 +4064,7 @@ const compileInitialBound = (
     );
   }
   if (isFiltered) throw UNSUPPORTED;
-  if (getStreamedSize(value) > getMaximumSetSize()) throw DEOPT;
+  if (getStreamedSize(value) > getMaximumListedValues()) throw DEOPT;
   return getConstantBound(program, getStreamedElements(value), false);
 };
 
@@ -4135,6 +4160,26 @@ const getSequenceLoop = (program: Program, name: string, elements: string, limit
   return `for (let ${items} = ${elements}, ${positions} = H.odometer(${items}, ${limits}), ${name}; ${positions} !== undefined && ((${name} = H.pick(${items}, ${positions})), true); ${positions} = H.advance(${positions}, ${items}.length))`;
 };
 
+const getRecordCode = (program: Program, type: Type, names: string[], items: string[]) => {
+  const record = resolveType(type);
+  if (record.kind === "Rec") {
+    const tag = record.shapes.length > 1 ? [getShapeIndex(record, names)] : [];
+    return `[${[...tag, ...items].join(", ")}]`;
+  }
+  if (record.kind !== "Fn") throw UNSUPPORTED;
+  const fields = new Map<Value, string>(names.map((name, index) => [name, items[index]]));
+  const values = record.domain.flatMap((key) => fields.get(key) ?? []);
+  const pack = getFnPack(record, program.plains);
+  if (pack === undefined) return `[${values.join(", ")}]`;
+  return values.reduce(
+    (packed, value, index) =>
+      pack.isBool
+        ? `H.packSetBool(${packed}, ${index}, ${value}, ${pack.len})`
+        : `H.packSet(${packed}, ${index}, ${value}, ${pack.len}, ${pack.bits}, ${pack.mask})`,
+    "0",
+  );
+};
+
 const getRecordHeader = (
   program: Program,
   element: Type,
@@ -4142,15 +4187,16 @@ const getRecordHeader = (
   loops: NamedSetLoop[],
   name: string,
 ) => {
-  const resolved = resolveType(element);
-  if (resolved.kind !== "Rec") throw UNSUPPORTED;
-  const shape = getShapeIndex(resolved, fieldNames);
-  const values = resolved.shapes[shape].map((field) => loops[fieldNames.indexOf(field)].name);
-  const record = resolved.shapes.length === 1 ? values : [shape, ...values];
+  const record = getRecordCode(
+    program,
+    element,
+    fieldNames,
+    loops.map((loop) => loop.name),
+  );
   const nested = fieldNames
     .toSorted((left, right) => compareValues(left, right))
     .map((field) => loops[fieldNames.indexOf(field)]);
-  return getNestedHeader(program, nested, name, `[${record.join(", ")}]`);
+  return getNestedHeader(program, nested, name, record);
 };
 
 const getNestedHeader = (
@@ -5457,7 +5503,7 @@ const compileMembership = (
     const record = getName(program, "r");
     const getShape = () => {
       const resolved = resolveType(element.type);
-      if (resolved.kind === "Rec") return resolved;
+      if (resolved.kind === "Rec" || resolved.kind === "Fn") return resolved;
       throw UNSUPPORTED;
     };
     return compileHoisting(hoisted, (values) => {
@@ -5468,6 +5514,10 @@ const compileMembership = (
             type: types[index],
             emit: () => {
               const resolved = getShape();
+              if (resolved.kind === "Fn") {
+                const bound = { type: resolved, emit: () => record };
+                return compileFieldApplication(program, bound, field.name).emit();
+              }
               const offset = resolved.shapes.length === 1 ? 0 : 1;
               return `${record}[${resolved.shapes[getShapeIndex(resolved, names)].indexOf(field.name) + offset}]`;
             },
@@ -5482,7 +5532,7 @@ const compileMembership = (
         emit: () => {
           const resolved = getShape();
           const isShape =
-            resolved.shapes.length === 1
+            resolved.kind === "Fn" || resolved.shapes.length === 1
               ? []
               : [`${record}[0] === ${getShapeIndex(resolved, names)}`];
           const checks = [...isShape, ...tests.map((test) => test.emit())];
@@ -6026,13 +6076,20 @@ const getFindCode = (program: Program, map: MapType, keys: string, key: string) 
   return `${getComparerHelperCode(program, map.keys.element, helper)}(${keys}, ${key})`;
 };
 
+const compileFieldApplication = (program: Program, record: Compiled, field: string) =>
+  compileApplication(program, record, compileConstant(program, field));
+
 const compileField = (program: Program, record: Compiled, field: string): Compiled => {
+  if (resolveType(record.type).kind === "Fn") {
+    return compileFieldApplication(program, record, field);
+  }
   const type = expectRecord(record.type);
   return {
     type: getFieldType(type, field),
     emit: () => {
-      const code = record.emit();
       const resolved = resolveType(record.type);
+      if (resolved.kind === "Fn") return compileFieldApplication(program, record, field).emit();
+      const code = record.emit();
       if (resolved.kind === "Rec" && resolved.shapes.length === 1) {
         const position = resolved.shapes[0].indexOf(field);
         return position === -1 ? "H.deopt()" : `(${code})[${position}]`;
@@ -6093,6 +6150,9 @@ const compileRecordApplication = (
   return {
     type: range,
     emit: () => {
+      if (resolveType(recordCode.type).kind === "Fn") {
+        return compileApplication(program, recordCode, argument).emit();
+      }
       const record = getBinding(program, "r", recordCode.emit());
       const key = getBinding(program, "k", argument.emit());
       const bound = { type: recordCode.type, emit: () => record.name };
@@ -6326,6 +6386,12 @@ interface Step {
   pack: FnPack | undefined;
 }
 
+const getFunctionStep = (program: Program, type: FnType, key: Compiled): Step => ({
+  index: getIndexCode(program, type, key.emit()),
+  isSparse: false,
+  pack: getFnPack(type, program.plains),
+});
+
 const usesExceptAt = (expression: Expression): boolean => {
   if (expression.kind === "ExceptAt") return true;
   if (expression.kind === "Except") return usesExceptAt(expression.function);
@@ -6348,13 +6414,20 @@ const compileExcept = (
       const resolved = resolveType(type);
       const field = step.kind === "Field" ? step.name : getFieldName(type, step.args);
       if (field !== undefined) {
-        const record = expectRecord(type);
-        steps.push((container) => ({
-          index: getFieldIndexCode(program, type, field, container),
-          isSparse: false,
-          pack: undefined,
-        }));
-        return getFieldType(record, field);
+        if (resolved.kind === "Fn") unify(resolved.key, createText());
+        const range =
+          resolved.kind === "Fn" ? resolved.range : getFieldType(expectRecord(type), field);
+        steps.push((container) => {
+          const current = resolveType(type);
+          return current.kind === "Fn"
+            ? getFunctionStep(program, current, compileConstant(program, field))
+            : {
+                index: getFieldIndexCode(program, type, field, container),
+                isSparse: false,
+                pack: undefined,
+              };
+        });
+        return range;
       }
       if (step.kind === "Field") throw UNSUPPORTED;
       if (resolved.kind === "Var") guessFunction(program, type);
@@ -6362,6 +6435,8 @@ const compileExcept = (
       if (resolved.kind === "Rec") {
         const range = compileRecordKey(type, argument.type);
         steps.push((container) => {
+          const current = resolveType(type);
+          if (current.kind === "Fn") return getFunctionStep(program, current, argument);
           const key = getBinding(program, "k", argument.emit());
           const code = getRecordKeyCode(
             program,
@@ -6386,12 +6461,7 @@ const compileExcept = (
               pack: undefined,
             };
           }
-          if (known.kind === "Fn")
-            return {
-              index: getIndexCode(program, known, argument.emit()),
-              isSparse: false,
-              pack: getFnPack(known, program.plains),
-            };
+          if (known.kind === "Fn") return getFunctionStep(program, known, argument);
           throw UNSUPPORTED;
         });
         return known.kind === "Fn" ? known.range : known.values.element;
@@ -6592,7 +6662,6 @@ const compileExcept = (
         getFnPack(resolved, program.plains) !== undefined
       )
         return undefined;
-      rejectMixedKeys(resolved);
       const update = updates[0];
       const element = resolved.kind === "Fn" ? resolved.range : resolved.element;
       const left = getName(program, "t");
@@ -6771,11 +6840,8 @@ const compileBuiltin = (
           ) {
             throw UNSUPPORTED;
           }
-          const record = resolveType(type);
-          const tag =
-            record.kind === "Rec" && record.shapes.length > 1 ? [getShapeIndex(record, names)] : [];
           const items = sources.map((source) => `${sides[source.side]}[${source.position}]`);
-          return `((${sides.join(", ")}) => [${[...tag, ...items].join(", ")}])(${left.emit()}, ${right.emit()})`;
+          return `((${sides.join(", ")}) => ${getRecordCode(program, type, names, items)})(${left.emit()}, ${right.emit()})`;
         },
       };
     }
@@ -7069,6 +7135,9 @@ const compileBuiltin = (
       return {
         type: createBool(),
         emit: () => {
+          // TLC finds an untyped model value unequal to any function or set.
+          const other = left.isUnheldAtom?.() ? right : right.isUnheldAtom?.() ? left : undefined;
+          if (other) return `(${other.emit()}, ${!isEqual})`;
           const leftCode = left.emit();
           const same =
             right.emitEqualTo?.(leftCode) ??
@@ -7547,7 +7616,8 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () => {
           const items = values.map((value) => value.emit());
           const record = resolveType(type);
-          const isTagged = record.kind === "Rec" && record.shapes.length > 1;
+          if (record.kind !== "Rec") return getRecordCode(program, record, names, items);
+          const isTagged = record.shapes.length > 1;
           const prefix = isTagged ? [getShapeIndex(record, names)] : [];
           let constant: Plain[] | undefined = prefix.slice();
           for (let index = 0; index < items.length; index++) {
@@ -7567,9 +7637,9 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         isInfallible: () => values.every(isInfallible),
         recordParts: () => {
           const record = resolveType(type);
-          const isTagged = record.kind === "Rec" && record.shapes.length > 1;
+          if (record.kind !== "Rec") return undefined;
           return {
-            prefix: isTagged ? [getShapeIndex(record, names)] : [],
+            prefix: record.shapes.length > 1 ? [getShapeIndex(record, names)] : [],
             items: values.map((value) => value.emit()),
             itemTypes: values.map((value) => resolveType(value.type).kind),
           };
@@ -8917,14 +8987,6 @@ const writeValue = (bytes: Bytes, value: Value, plains: Plains): void => {
   }
   if (value.kind === "LazyFunction") return writeValue(bytes, toFiniteFunction(value), plains);
   const items = value.kind === "Function" ? value.range : getElements(value);
-  if (value.kind === "Function" && value.functionClass === "record") {
-    const names = getFieldNames(value);
-    writeScalar(bytes, names.length + SIZE_BASE);
-    for (const name of names) writeScalar(bytes, getAtom(plains, name));
-    for (let index = 0; index < names.length; index++)
-      writeValue(bytes, getField(value, names[index]), plains);
-    return;
-  }
   writeScalar(bytes, items.length + SIZE_BASE);
   if (value.kind === "Function") for (const inner of value.domain) writeValue(bytes, inner, plains);
   for (const inner of items) writeValue(bytes, inner, plains);
@@ -8965,6 +9027,25 @@ const readSize = (cursor: Cursor) => readScalar(cursor) - SIZE_BASE;
 
 const readScalars = (cursor: Cursor, length: number, read: PlainReader) => {
   for (let index = 0; index < length; index++) read(cursor);
+};
+
+interface FieldLayout {
+  position: number;
+  read: PlainReader;
+}
+
+interface RecordLayout {
+  blank: Plain[];
+  fields: Map<Value, FieldLayout>;
+}
+
+const getRecordLayout = (layouts: RecordLayout[], names: Value[]) => {
+  const layout = layouts.find(
+    (candidate) =>
+      candidate.fields.size === names.length && names.every((name) => candidate.fields.has(name)),
+  );
+  if (layout === undefined) throw UNSUPPORTED;
+  return layout;
 };
 
 const getPlainReader = (
@@ -9014,27 +9095,42 @@ const getPlainReader = (
       };
     }
     case "Rec": {
-      const fieldReaders = new Map<string, PlainReader>();
+      const layouts: RecordLayout[] = [];
       const read: PlainReader = (cursor) => {
         const first = readScalar(cursor);
         if (first === 1) return toPlain(plains.values[readScalar(cursor)], resolved, plains);
         const length = first - SIZE_BASE;
         // eslint-disable-next-line unicorn/no-new-array
-        const names = new Array<string>(length);
-        for (let index = 0; index < length; index++)
-          names[index] = String(plains.values[readScalar(cursor)]);
-        const fields: Plain[] =
-          resolved.shapes.length === 1 ? [] : [getShapeIndex(resolved, names)];
-        for (const name of names) {
-          const readField = fieldReaders.get(name);
-          if (readField === undefined) throw UNSUPPORTED;
-          fields.push(readField(cursor));
+        const names = new Array<Value>(length);
+        for (let index = 0; index < length; index++) {
+          readScalar(cursor);
+          names[index] = plains.values[readScalar(cursor)];
         }
-        return fields;
+        const layout = layouts.length === 1 ? layouts[0] : getRecordLayout(layouts, names);
+        const items = layout.blank.slice();
+        for (let index = 0; index < length; index++) {
+          const field = layout.fields.get(names[index]);
+          if (field === undefined) throw UNSUPPORTED;
+          items[field.position] = field.read(cursor);
+        }
+        return items;
       };
       readers.set(resolved, read);
-      for (const [name, field] of resolved.fields) {
-        fieldReaders.set(name, getPlainReader(field, plains, readers));
+      for (let index = 0; index < resolved.shapes.length; index++) {
+        const shape = resolved.shapes[index];
+        const tag = resolved.shapes.length === 1 ? [] : [index];
+        layouts.push({
+          blank: [...tag, ...shape.map(() => 0)],
+          fields: new Map(
+            shape.map((name, position) => [
+              name,
+              {
+                position: tag.length + position,
+                read: getPlainReader(getFieldType(resolved, name), plains, readers),
+              },
+            ]),
+          ),
+        });
       }
       return read;
     }
@@ -11261,6 +11357,11 @@ const getRankOrder = (ranks: Int32Array) => {
   return order;
 };
 
+const getUnsortedSets = (value: Value): SetValue[] =>
+  typeof value === "object" && value.kind === "Set" && !isNormalizedSet(value)
+    ? [value, ...value.elements.flatMap(getUnsortedSets)]
+    : [];
+
 const runPasses = <Result>(
   environment: Environment,
   pass: (plains: Plains) => Result,
@@ -11268,10 +11369,22 @@ const runPasses = <Result>(
   const runtime = environment.runtime;
   const warn = runtime.warn;
   runtime.warn = HELPERS.deopt;
+  // TLC keeps the set a configuration gives a definition as written until something enumerates it.
+  const unsortedSets = [
+    ...environment.constants.values(),
+    ...environment.bodyValues.values(),
+  ].flatMap(getUnsortedSets);
+  const runUnsorted = (plains: Plains) => {
+    try {
+      return pass(plains);
+    } finally {
+      for (const set of unsortedSets) setNormalized(set, false);
+    }
+  };
   const run = (plains: Plains): Result => {
     for (const text of plains.joined) getAtom(plains, rankString(text));
     try {
-      return pass(plains);
+      return runUnsorted(plains);
     } catch (error) {
       const retry = (flags: Partial<Plains>) =>
         run({
@@ -11633,6 +11746,19 @@ const search = (
     fingerprintState(state);
     liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
   };
+  const pendingIndexes = new Map<bigint, number>();
+  const pendingFingerprints: number[] = [];
+  const getKeyHash = () => (BigInt(keyHash[1]) << 32n) | BigInt(keyHash[0] >>> 0);
+  const getPendingIndex = (state: Plain[]) => {
+    const hash = getKeyHash();
+    const known = pendingIndexes.get(hash);
+    if (known !== undefined) return known;
+    const pending = -2 - pendingFingerprints.length;
+    pendingIndexes.set(hash, pending);
+    fingerprintState(state);
+    pendingFingerprints.push(stateFingerprinter.words[0]);
+    return pending;
+  };
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
     statistics.generated++;
     if (!isInModel(compiled, state, parent)) return -1;
@@ -11641,6 +11767,10 @@ const search = (
     const found = findState(true);
     if (found !== -1) return found;
     if (check.liveness) addLiveFingerprint(state);
+    if (pendingIndexes.size > 0) {
+      const pending = pendingIndexes.get(getKeyHash());
+      if (pending !== undefined) live?.storeState(pending, statistics.distinct - 1);
+    }
     compiled.encode(state, keys);
     return statistics.distinct - 1;
   };
@@ -11730,11 +11860,14 @@ const search = (
         holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
         isShared: true,
         isLevelRead: false,
-        isSame: isImaged ? isSame : () => true,
+        isSame: isEncoded ? () => true : isSame,
         setSource: () => {},
       },
       {
-        getFingerprint: (successor) => liveFingerprints.data[successor.index],
+        getFingerprint: (successor) =>
+          successor.index < 0
+            ? pendingFingerprints[-2 - successor.index]
+            : liveFingerprints.data[successor.index],
         getLevel: (index) => getDepth(index),
         forEachActionSuccessors: (source, onSuccessors) => {
           const state = source.state;
@@ -11743,8 +11876,8 @@ const search = (
           compiled.next(state, (successor) => {
             if (!isInModel(compiled, successor, state)) return;
             hashState(compiled, isEncoded, successor, keys, keyHash);
-            const innerIndex = findState(false);
-            if (innerIndex === -1) throw DEOPT;
+            const found = findState(false);
+            const innerIndex = found === -1 ? getPendingIndex(successor) : found;
             successors.push({ index: innerIndex, state: successor.slice() });
           });
           onSuccessors(successors);
@@ -11785,8 +11918,9 @@ const search = (
       branches: live.branches,
       getStateCounts: live.getStateCounts,
       findViolation: () => {
-        if (live.findViolation()) throw DEOPT;
-        return undefined;
+        const lasso = live.findViolation();
+        if (lasso && !check.isHandedOver) throw DEOPT;
+        return lasso;
       },
     },
   );
@@ -11921,6 +12055,7 @@ const search = (
     depth: statistics.depth,
     initialStates,
     outDegrees,
+    graphStates: live?.getStateCounts().reduce((sum, count) => sum + count, 0) ?? 0,
     ...paths,
     forEachFingerprintRun: (innerVisit) => {
       for (let page = reader.page; page < keys.pages.length; page++) {
@@ -12185,6 +12320,50 @@ const search = (
     pool = undefined;
     return searchInWorkers(index + 1, active) - 1;
   };
+  const getLassoResult = (lasso: Lasso, queued: number) => {
+    if (isImaged) throw DEOPT;
+    const parents = new Int32Array(statistics.distinct);
+    let expanded = 0;
+    let child = initialStates.distinct;
+    for (let bit = 0; bit < finds.size; bit++) {
+      if (((finds.data[bit >> 5] >>> (bit & 31)) & 1) === 0) expanded++;
+      else parents[child++] = expanded;
+    }
+    const found = new Map<number, { index: number; parent: number; state: Plain[] }>();
+    for (const target of [...lasso.prefix, ...lasso.cycle]) {
+      if (found.has(target)) continue;
+      const indexes = [target];
+      let last = target;
+      while (last >= initialStates.distinct && !found.has(last)) {
+        last = parents[last];
+        indexes.push(last);
+      }
+      indexes.reverse();
+      const known = found.get(indexes[0]);
+      for (const [position, state] of getPath(indexes, known?.state).entries()) {
+        if (position === 0 && known) continue;
+        found.set(indexes[position], {
+          index: indexes[position],
+          parent: indexes[position - 1] ?? -1,
+          state,
+        });
+      }
+    }
+    return getResult(queued, {
+      deadlock: undefined,
+      violation: undefined,
+      lasso: {
+        ...lasso,
+        states: [...found.values()]
+          .toSorted((left, right) => left.index - right.index)
+          .map((entry) => ({
+            index: entry.index,
+            parent: entry.parent,
+            isState: (values: Value[]) => isPlainState(entry.state, values),
+          })),
+      },
+    });
+  };
   if (useFastSuccessor) {
     const isDeadlockChecked = check.isDeadlockChecked;
     const decodeState = compiled.decode;
@@ -12286,7 +12465,7 @@ const search = (
       } catch (error) {
         if (error !== STOP) throw error;
       }
-      const isPeriodic = check.livenessCheck === "default";
+      const isPeriodic = check.livenessCheck === "default" && !check.isHandedOver;
       if (violations.length > 0) {
         if (
           live &&
@@ -12324,13 +12503,14 @@ const search = (
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
       if ((index & 63) === 63) {
-        check.reportProgress?.(
+        const lasso = check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
           // TLC reports progress while its worker expands the next state, which has left the queue.
           Math.max(statistics.distinct - index - 2, 0),
           statistics.depth,
         );
+        if (lasso) return getLassoResult(lasso, statistics.distinct - index - 1);
         if (pool) index = expandInWorkers(index, pool);
       }
     }
@@ -12339,46 +12519,5 @@ const search = (
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
   }
-  if (isImaged) throw DEOPT;
-  const parents = new Int32Array(statistics.distinct);
-  let expanded = 0;
-  let child = initialStates.distinct;
-  for (let bit = 0; bit < finds.size; bit++) {
-    if (((finds.data[bit >> 5] >>> (bit & 31)) & 1) === 0) expanded++;
-    else parents[child++] = expanded;
-  }
-  const found = new Map<number, { index: number; parent: number; state: Plain[] }>();
-  for (const target of [...lasso.prefix, ...lasso.cycle]) {
-    if (found.has(target)) continue;
-    const indexes = [target];
-    let last = target;
-    while (last >= initialStates.distinct && !found.has(last)) {
-      last = parents[last];
-      indexes.push(last);
-    }
-    indexes.reverse();
-    const known = found.get(indexes[0]);
-    for (const [position, state] of getPath(indexes, known?.state).entries()) {
-      if (position === 0 && known) continue;
-      found.set(indexes[position], {
-        index: indexes[position],
-        parent: indexes[position - 1] ?? -1,
-        state,
-      });
-    }
-  }
-  return getResult(0, {
-    deadlock: undefined,
-    violation: undefined,
-    lasso: {
-      ...lasso,
-      states: [...found.values()]
-        .toSorted((left, right) => left.index - right.index)
-        .map((entry) => ({
-          index: entry.index,
-          parent: entry.parent,
-          isState: (values: Value[]) => isPlainState(entry.state, values),
-        })),
-    },
-  });
+  return getLassoResult(lasso, 0);
 };

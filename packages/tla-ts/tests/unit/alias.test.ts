@@ -463,6 +463,61 @@ describe("ALIAS matches TLC", () => {
     },
   );
 
+  it("gives an incomplete successor its level and action in the ALIAS of a simulation, as TLC does", () => {
+    const traces: TraceStep[][] = [];
+    simulate({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nStep == x < 2 /\\ x\' = x + 1 /\\ y\' = y\nLast == x = 2 /\\ x\' = x + 1\nNext == Step \\/ Last\nAlias == [x |-> x, levels |-> <<TLCGet("level"), TLCGet("level")\'>>, action |-> TLCGet("action").name]\n====',
+      config: "INIT Init\nNEXT Next\nALIAS Alias",
+      seed: 0n,
+      traceDepth: 6,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onSimulation: (output) => {
+        if (output.kind === "behavior") traces.push(output.trace);
+      },
+    });
+    expect(traces.map(formatTrace)).toEqual([
+      [
+        ["x = 0", "levels = <<1, 2>>", 'action = "Init"'],
+        ["x = 1", "levels = <<2, 3>>", 'action = "Step"'],
+        ["x = 2", "levels = <<3, 4>>", 'action = "Step"'],
+        ["x = 3", "levels = <<4, 4>>", 'action = "Last"'],
+      ],
+    ]);
+  });
+
+  it.each([
+    ["an invariant", "x' = x + 1", "Prop == x < 2", "INVARIANT Prop", ["1, 2", "2, 3", "3, 3"]],
+    [
+      "a stuttering step",
+      "x < 1 /\\ x' = x + 1",
+      "Prop == <>(x = 9)",
+      "PROPERTY Prop",
+      ["1, 2", "2, 2"],
+    ],
+    [
+      "a cycle",
+      "x' = (IF x = 2 THEN 1 ELSE x + 1)",
+      "Prop == <>(x = 9)",
+      "PROPERTY Prop",
+      ["1, 2", "2, 3", "3, 2"],
+    ],
+  ])(
+    'reads TLCGet("level") primed in an ALIAS as the level of the next state of a trace to %s, as TLC does',
+    async (_trace, next, property, config, levels) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\n${property}\nAlias == [levels |-> <<TLCGet("level"), TLCGet("level")'>>]\n====`,
+        config: `SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\nALIAS Alias\n${config}`,
+      });
+      expect(result.violation?.trace.map((step) => formatValue(step.state.levels))).toEqual(
+        levels.map((pair) => `<<${pair}>>`),
+      );
+    },
+  );
+
   it("prints the error state of a simulation without a depth bound without the alias, as TLC's Simulator does", () => {
     const states: TraceStep["state"][] = [];
     simulate({

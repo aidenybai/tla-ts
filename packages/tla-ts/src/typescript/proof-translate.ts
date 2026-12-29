@@ -3,6 +3,7 @@ import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
 import { hasModifier, isTypeReference } from "./context";
 import { createNames, type Names } from "./names";
+import { getTags } from "./spec/tags";
 import {
   formatProofString,
   getDomain,
@@ -264,7 +265,7 @@ const formatKeys = (keys: readonly PathKey[]) =>
 const getShape = (name: string, keys: readonly PathKey[]) =>
   `${name}${keys.map((key) => (key.kind === "field" ? `.${key.name}` : "[]")).join("")}`;
 
-const getReturnedExpressions = (node: FunctionNode): (ts.Expression | undefined)[] => {
+export const getReturnedExpressions = (node: FunctionNode): (ts.Expression | undefined)[] => {
   const body = node.body;
   if (body === undefined) return [undefined];
   if (!ts.isBlock(body)) return [body];
@@ -282,7 +283,7 @@ const isWithin = (node: ts.Node, container: ts.Node) =>
   node.pos >= container.pos &&
   node.end <= container.end;
 
-const skipOuter = (node: ts.Expression): ts.Expression =>
+export const skipOuter = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) ||
   ts.isAsExpression(node) ||
   ts.isNonNullExpression(node) ||
@@ -351,6 +352,41 @@ export const getValueSymbol = (checker: ts.TypeChecker, symbol: ts.Symbol | unde
   symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias
     ? checker.getAliasedSymbol(symbol)
     : symbol;
+
+export interface ListedExport {
+  /** The name of the export, after the names of the namespaces that hold it. */
+  path: string;
+  symbol: ts.Symbol;
+}
+
+const getNamespace = (checker: ts.TypeChecker, symbol: ts.Symbol) => {
+  const file = getValueSymbol(checker, symbol)?.valueDeclaration;
+  return file !== undefined && ts.isSourceFile(file) ? file : undefined;
+};
+
+export const listExports = (
+  file: ts.SourceFile,
+  checker: ts.TypeChecker,
+  holders: readonly ts.SourceFile[] = [file],
+): ListedExport[] => {
+  const module = checker.getSymbolAtLocation(file);
+  return (module === undefined ? [] : checker.getExportsOfModule(module)).flatMap((symbol) => {
+    const namespace = getNamespace(checker, symbol);
+    if (namespace === undefined) return [{ path: symbol.name, symbol }];
+    if (namespace.isDeclarationFile || holders.includes(namespace)) return [];
+    return listExports(namespace, checker, [...holders, namespace]).map((held) => ({
+      path: `${symbol.name}.${held.path}`,
+      symbol: held.symbol,
+    }));
+  });
+};
+
+export const listMarkedExports = (file: ts.SourceFile, checker: ts.TypeChecker) =>
+  listExports(file, checker).flatMap((listed) => {
+    const node = getValueSymbol(checker, listed.symbol)?.declarations?.[0];
+    const tags = node === undefined ? new Map<string, string>() : getTags(node);
+    return node === undefined || tags.size === 0 ? [] : [{ name: listed.path, node, tags }];
+  });
 
 export const createTranslator = (module: ProofModule) => {
   const checker = module.checker;
@@ -1285,7 +1321,11 @@ export const createTranslator = (module: ProofModule) => {
       ? translateArrayCall(node, receiverNode, receiver, method, scope)
       : undefined;
     if (array !== undefined) return array;
-    if (isSetType(getType(receiverNode)) && method === "has" && node.arguments.length === 1) {
+    if (
+      isSetType(checker, getType(receiverNode)) &&
+      method === "has" &&
+      node.arguments.length === 1
+    ) {
       requirePrimitiveMember(node.arguments[0], "has");
       return getBinary(MEMBER, translateExpression(node.arguments[0], scope), receiver);
     }
@@ -1425,7 +1465,7 @@ export const createTranslator = (module: ProofModule) => {
       const value = getLength(translateExpression(object, scope));
       return length === undefined ? value : { ...value, constant: BigInt(length) };
     }
-    if (field === "size" && isSetType(objectType)) {
+    if (field === "size" && isSetType(checker, objectType)) {
       return atom(`Cardinality(${translateExpression(object, scope).text})`);
     }
     if (isRecordMap(object)) {
@@ -1907,7 +1947,7 @@ export const createTranslator = (module: ProofModule) => {
     const receiver = callee.expression;
     const target = getTarget(receiver, scope);
     const args = translateArguments(node.arguments, scope);
-    const isSet = isSetType(getType(receiver));
+    const isSet = isSetType(checker, getType(receiver));
     if (isSet && (method === "add" || method === "delete")) {
       requirePrimitiveMember(node.arguments[0], method);
     }
@@ -2981,7 +3021,7 @@ export const createTranslator = (module: ProofModule) => {
         labels,
       );
     }
-    if (isSetType(getType(expression))) {
+    if (isSetType(checker, getType(expression))) {
       const name = scope.names.getFresh(symbol.name);
       return summarizeLoop(
         {
@@ -3093,7 +3133,7 @@ export const createTranslator = (module: ProofModule) => {
     scope: Scope,
   ): Tree => {
     const receiverNode = callee.expression;
-    const isSet = isSetType(getType(receiverNode));
+    const isSet = isSetType(checker, getType(receiverNode));
     if ((!isArray(receiverNode) && !isSet) || node.arguments.length !== 1) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove the method forEach of ${describe(receiverNode)}`,

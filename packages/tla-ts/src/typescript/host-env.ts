@@ -1,4 +1,5 @@
 import { listProcessKeys } from "../worker";
+import { HOST_BUILTINS, isOwnThread } from "./spec/host-builtins";
 import { foldNames } from "./spec/library";
 import { getUnitsOf } from "./spec/units";
 
@@ -43,8 +44,15 @@ const getProcessKeys = () => {
     Object(process.getBuiltinModule("node:worker_threads").workerData),
     "mainProcessKeys",
   );
-  return Array.isArray(mainKeys) ? mainKeys : listProcessKeys();
+  return Array.isArray(mainKeys) ? mainKeys.map(String) : listProcessKeys();
 };
+
+export const getProcessExports = (isCommonJsEntry: boolean) =>
+  getProcessKeys().filter((key) =>
+    key === "mainModule"
+      ? isCommonJsEntry
+      : !(key in process) || Object.prototype.propertyIsEnumerable.call(process, key),
+  );
 
 export const getLiveHostProcess = (): HostProcess => ({
   execPath: process.execPath,
@@ -68,11 +76,38 @@ export const getLiveHostProcess = (): HostProcess => ({
   keys: getProcessKeys(),
 });
 
-export const getLiveHostNavigator = (): HostNavigator => ({
-  userAgent: navigator.userAgent,
-  platform: navigator.platform,
-  language: navigator.language,
-});
+const NAVIGATOR_SYSTEMS = new Map([
+  ["linux", { name: "Linux", ia32: "i686", x64: "x86_64" }],
+  ["freebsd", { name: "FreeBSD", ia32: "i386", x64: "amd64" }],
+  ["openbsd", { name: "OpenBSD", ia32: "i386", x64: "amd64" }],
+  ["sunos", { name: "SunOS", ia32: "i86pc", x64: "x64" }],
+]);
+
+const getNavigatorPlatform = (arch: string, platform: string) => {
+  if (platform === "darwin") return "MacIntel";
+  if (platform === "win32") return "Win32";
+  if (platform === "aix") return "AIX";
+  const system = NAVIGATOR_SYSTEMS.get(platform);
+  if (system === undefined) return `${platform[0].toUpperCase()}${platform.slice(1)} ${arch}`;
+  return `${system.name} ${arch === "ia32" || arch === "x64" ? system[arch] : arch}`;
+};
+
+const HOST_LANGUAGE =
+  (isOwnThread() ? globalThis.navigator?.language : undefined) ??
+  new HOST_BUILTINS.Intl.Collator().resolvedOptions().locale;
+
+export const getLiveHostNavigator = (): HostNavigator =>
+  isOwnThread()
+    ? {
+        userAgent: navigator.userAgent,
+        platform: navigator.platform,
+        language: HOST_LANGUAGE,
+      }
+    : {
+        userAgent: `Node.js/${process.versions.node.split(".")[0]}`,
+        platform: getNavigatorPlatform(process.arch, process.platform),
+        language: HOST_LANGUAGE,
+      };
 
 export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: string): string => {
   if (host === undefined) return "none";
@@ -91,10 +126,18 @@ export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: 
   });
 };
 
+export interface HostEnvironment {
+  names: readonly string[];
+  isListed: boolean;
+}
+
+const NO_ENVIRONMENT: HostEnvironment = { names: [], isListed: false };
+
 export const formatHostProcessDef = (
   host: HostProcess | undefined,
   entry: string,
   name = "HostProcess",
+  environment: HostEnvironment = NO_ENVIRONMENT,
 ): string => {
   if (host === undefined) return `${name}(key) == IF key = "known" THEN FALSE ELSE Empty`;
   const getPairs = (pairs: readonly [string, string][]) =>
@@ -110,7 +153,15 @@ export const formatHostProcessDef = (
     [] key = "version" -> ${getUnitsOf(host.version)}
     [] key = "cwd" -> ${getUnitsOf(host.cwd)}
     [] key = "versions" -> ${getPairs(host.versions)}
-    [] key = "env" -> ${getPairs(host.env)}
+    [] key = "env" -> <<${environment.names
+      .map((envName) => {
+        const pair = host.env.find((item) => item[0] === envName);
+        return pair === undefined
+          ? `[name |-> ${getUnitsOf(envName)}, isSet |-> FALSE]`
+          : `[name |-> ${getUnitsOf(envName)}, isSet |-> TRUE, value |-> ${getUnitsOf(pair[1])}]`;
+      })
+      .join(", ")}>>
+    [] key = "envNames" -> ${environment.isListed ? `<<${host.env.map((pair) => getUnitsOf(pair[0])).join(", ")}>>` : "Empty"}
     [] key = "stdin" -> ${getStream(host.stdin)}
     [] key = "stdout" -> ${getStream(host.stdout)}
     [] key = "stderr" -> ${getStream(host.stderr)}

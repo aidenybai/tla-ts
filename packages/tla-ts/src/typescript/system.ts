@@ -66,9 +66,26 @@ interface ParsedProject {
   fileNames: ReadonlySet<string>;
 }
 
+export type LearnedLibrary =
+  | "util"
+  | "assert"
+  | "assertErrors"
+  | "comparisons"
+  | "stream"
+  | "timers"
+  | "http"
+  | "url"
+  | "urlParse"
+  | "encoding"
+  | "crypto"
+  | "zlib"
+  | "brotliDecoder"
+  | "brotliEncoder";
+
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
+  readLibraries?: ReadonlyMap<LearnedLibrary, string>;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
   directoryExists: (path: string) => boolean;
@@ -91,6 +108,7 @@ export interface ProgramSystem {
   // The navigator that Node gives a program it runs here, or undefined where no Node runs it.
   getNavigator: () => HostNavigator | undefined;
   projects: Map<string, ParsedProject>;
+  parsedFiles: Map<string, ts.SourceFile>;
 }
 
 // Node loads a module by fs.realpathSync, which keeps the case and the short names of a Windows path that TypeScript's realpath replaces.
@@ -118,6 +136,7 @@ export const getHostSystem = (): ProgramSystem => {
     getProcess: getLiveHostProcess,
     getNavigator: getLiveHostNavigator,
     projects: new Map(),
+    parsedFiles: new Map(),
   };
 };
 
@@ -224,6 +243,7 @@ export const createMemorySystem = (
     getProcess: () => undefined,
     getNavigator: () => undefined,
     projects: new Map(),
+    parsedFiles: new Map(),
   };
 };
 

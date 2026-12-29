@@ -1,4 +1,5 @@
 export const DOCS_ROUTE = "/docs";
+export const CHANGELOG_SLUG = "changelog";
 
 interface DocsGroup {
   title: string;
@@ -22,7 +23,7 @@ export const DOCS_GROUPS: DocsGroup[] = [
   { title: "TLA+", slugs: ["checking-tla", "proving", "tlc-compatibility"] },
   { title: "Guides", slugs: ["coding-agents", "finding-a-race", "continuous-integration"] },
   { title: "Reference", slugs: ["cli", "api", "errors", "glossary"] },
-  { title: "Project", slugs: ["how-it-works", "benchmarks", "contributing"] },
+  { title: "Project", slugs: ["how-it-works", "benchmarks", "contributing", CHANGELOG_SLUG] },
 ];
 
 export const DOCS_SLUGS = DOCS_GROUPS.flatMap((group) => group.slugs);

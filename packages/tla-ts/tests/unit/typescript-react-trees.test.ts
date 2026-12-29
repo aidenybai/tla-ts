@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { CLOCK, checkComponents, PASSING, type ComponentStep } from "./react-components";
+import {
+  checkComponents,
+  CLOCK,
+  PASSING,
+  SCHEDULER_CLOCK,
+  type ComponentStep,
+} from "./react-components";
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const ROTATING: ComponentStep[] = [
@@ -78,7 +84,29 @@ describe("checks the React components a file exports as React renders them in No
     { kind: "view" },
   ];
 
-  it("stops at the clock that React's scheduler reads to retry a lazy component", () => {
+  const CLOSING: ComponentStep[] = [
+    { kind: "mount", name: "Disclosure", props: { title: "About" } },
+    { kind: "fire", event: "click button 1", holds: "neverAsks" },
+    { kind: "fire", event: "click button 1", holds: "neverAsks" },
+  ];
+  const ALWAYS: [string, string] = ['!document.body.textContent?.includes("Ask")', "true"];
+
+  it("names React's scheduler where a click removes an element", () => {
+    const outcome = checkComponents("toggle.tsx", CLOSING, [ALWAYS]);
+    expect(outcome.node).toEqual(Array(2).fill("click button 1: neverAsks is true"));
+    expect(outcome.stop).toBe(SCHEDULER_CLOCK);
+  });
+
+  it("doesn't name React's scheduler where the component compares the clock's times", () => {
+    const outcome = checkComponents("toggle.tsx", CLOSING, [
+      ALWAYS,
+      ["setIsOpen(!isOpen)", "setIsOpen(performance.now() > 5)"],
+    ]);
+    expect(outcome.node).toEqual(Array(2).fill("click button 1: neverAsks is true"));
+    expect(outcome.stop).toBe(CLOCK);
+  });
+
+  it("stops at the clock that react-dom reads to retry a lazy component", () => {
     const outcome = checkComponents("lazy.tsx", PAGE);
     expect(outcome.node).toEqual(["<p>loading</p>", "<p>loaded</p>"]);
     expect(outcome.stop).toBe(CLOCK);

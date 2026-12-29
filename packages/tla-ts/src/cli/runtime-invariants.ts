@@ -1,3 +1,4 @@
+import type { Module } from "../ast";
 import { TlaEvaluationError, TlaSyntaxError } from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import { parseModule } from "../parser";
@@ -27,6 +28,23 @@ const createParsingFailure = (detail: string) =>
     EXIT_STATUS.specParseError,
   );
 
+const parseDebuggerModule = (source: string, expression: string) => {
+  try {
+    return parseModule(source);
+  } catch (error) {
+    if (!(error instanceof TlaSyntaxError)) throw error;
+    return createParsingFailure(`Syntax error while parsing breakpoint expression "${expression}"`);
+  }
+};
+
+const isDefinitionName = (module: Module, name: string) =>
+  module.definitions.some(
+    (definition) =>
+      definition.kind === "Operator" &&
+      definition.name === name &&
+      definition.body.kind === "Identifier",
+  );
+
 const getDebuggerExpressionFailure = (
   source: string,
   moduleName: string,
@@ -39,12 +57,6 @@ const getDebuggerExpressionFailure = (
     createParsingFailure(
       `Unknown location\n\n${message} while parsing breakpoint expression "${expression}"`,
     );
-  try {
-    parseModule(source);
-  } catch (error) {
-    if (!(error instanceof TlaSyntaxError)) throw error;
-    return createParsingFailure(`Syntax error while parsing breakpoint expression "${expression}"`);
-  }
   let isSemanticCorrect = false;
   let isLevelCorrect = false;
   const specification = (() => {
@@ -80,26 +92,35 @@ const getDebuggerExpressionFailure = (
 
 export const getRuntimeInvariants = (
   source: string,
-  root: ModuleNode,
+  rootName: string,
+  root: ModuleNode | undefined,
   invariants: RuntimeInvariantTemplate[],
   loadModule: (name: string) => string | undefined,
   version: TlcVersion,
 ) => {
-  const loadDependency = (name: string) => (name === root.name ? source : loadModule(name));
+  const loadDependency = (name: string) => (name === rootName ? source : loadModule(name));
   // Deviation from TLC: TLC reads the clock for each name, which no fixed output can match; one reading plus an index keeps the names apart.
   const stamp = Date.now();
   return invariants.map((invariant, index) => {
-    if (findDefinition(root, invariant.expression)) {
-      return {
-        name: invariant.expression,
-        module: undefined,
-        source: undefined,
-        failure: undefined,
-      };
-    }
+    const named = {
+      name: invariant.expression,
+      module: undefined,
+      source: undefined,
+      failure: undefined,
+    };
+    if (root !== undefined && findDefinition(root, invariant.expression)) return named;
     const module = `__DebuggerModule__${stamp + index}`;
     const name = `__DebuggerExpr__${stamp + index}`;
-    const text = `---- MODULE ${module} ----\nEXTENDS ${root.name}\n\n${name} == ${invariant.expression}\n====`;
+    const text = `---- MODULE ${module} ----\nEXTENDS ${rootName}\n\n${name} == ${invariant.expression}\n====`;
+    const parsed = parseDebuggerModule(text, invariant.expression);
+    if (parsed instanceof TlaEvaluationError) {
+      return { name, module: undefined, source: undefined, failure: parsed };
+    }
+    if (root === undefined) {
+      return isDefinitionName(parsed, name)
+        ? named
+        : { name, module, source: text, failure: undefined };
+    }
     const failure = getDebuggerExpressionFailure(
       text,
       module,

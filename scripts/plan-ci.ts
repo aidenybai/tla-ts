@@ -54,6 +54,9 @@ const NPM_STUDY_PATHS = new Set([
   "packages/conformance/npm-extra-repositories.json",
 ]);
 const WEBSITE_TEST = "tests/unit/website-properties.test.ts";
+const RECORDED_RUNS_TEST = "tests/unit/website-recorded-runs.test.ts";
+const RECORDED_RUNS_INPUT =
+  /^packages\/website\/(package\.json|scripts\/(programs|record-run)\.ts|src\/(lib|examples)\/[^/]+\.tsx?)$/;
 const STUDY_TESTS = [WEBSITE_TEST, "tests/unit/npm-measurements.test.ts"];
 const NPM_CONFORMANCE_TEST = "tests/unit/npm-conformance.test.ts";
 const CONFORMANCE_TEST_COMMAND = "pnpm --filter @tla-ts/conformance test";
@@ -70,7 +73,7 @@ const CORPUS_GROUPS = [
   [CORPUS, "tests/unit/js-tla-native-bindings.test.ts", "tests/unit/js-tla-native-errors.test.ts"],
 ];
 const CORPUS_TESTS = [...new Set(CORPUS_GROUPS.flat())];
-const SOURCE_ONLY_TESTS = [...STUDY_TESTS, ...CORPUS_TESTS];
+const SOURCE_ONLY_TESTS = [...STUDY_TESTS, RECORDED_RUNS_TEST, ...CORPUS_TESTS];
 const TEST_GROUPS: TestGroup[] = [
   {
     task: "test cli 1/2",
@@ -100,9 +103,12 @@ const TEST_GROUPS: TestGroup[] = [
     files: [
       "tests/unit/typescript-react.test.ts",
       "tests/unit/typescript-react-components.test.ts",
+      "tests/unit/typescript-react-cookies.test.ts",
       "tests/unit/typescript-react-dom.test.ts",
+      "tests/unit/typescript-react-focus.test.ts",
       "tests/unit/typescript-react-hooks.test.ts",
       "tests/unit/typescript-react-props.test.ts",
+      "tests/unit/typescript-react-select.test.ts",
       "tests/unit/typescript-react-trees.test.ts",
     ],
   },
@@ -179,7 +185,10 @@ const isStudyInput = (path: string) =>
 const getStudyTests = (path: string) => {
   if (path === CHECK_MEASUREMENTS) return [...STUDY_TESTS, NPM_CONFORMANCE_TEST];
   if (isNpmTool(path)) return [WEBSITE_TEST, NPM_CONFORMANCE_TEST];
+  if (path === "packages/conformance/measurements/model.ts")
+    return [...STUDY_TESTS, "tests/unit/npm-measurements-slow-z3.test.ts"];
   if (path.startsWith("packages/conformance/measurements/")) return STUDY_TESTS;
+  if (RECORDED_RUNS_INPUT.test(path)) return [RECORDED_RUNS_TEST];
   return NPM_STUDY_PATHS.has(path) ? [WEBSITE_TEST] : undefined;
 };
 
@@ -188,7 +197,7 @@ const getEffects = (path: string): Effects => {
     path.startsWith(SUITE_DIRECTORY) ||
     path.endsWith(".md") ||
     IGNORED_PATHS.has(path) ||
-    IGNORED_PREFIXES.some((prefix) => path.startsWith(prefix))
+    (IGNORED_PREFIXES.some((prefix) => path.startsWith(prefix)) && !RECORDED_RUNS_INPUT.test(path))
   )
     return { isTesting: false, isConforming: false, isRecording: false };
   if (path === ".github/workflows/conformance-oracles.yml")
@@ -280,11 +289,15 @@ const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] =>
     return [
       ...[1, 2].map((shard) => ({
         task: `test ${shard}/2`,
-        command: `${getVitestCommand("", [
+        command: getVitestCommand("", [
           `--shard=${shard}/2`,
-          ...GROUPED_TESTS.map((file) => `--exclude ${file}`),
-        ])}${shard === 1 ? ` && ${CONFORMANCE_TEST_COMMAND}` : ""}`,
+          ...[...GROUPED_TESTS, NPM_CONFORMANCE_TEST].map((file) => `--exclude ${file}`),
+        ]),
       })),
+      {
+        task: "test conformance",
+        command: `${getVitestCommand("", [NPM_CONFORMANCE_TEST])} && ${CONFORMANCE_TEST_COMMAND}`,
+      },
       ...groups.map((group) => ({
         task: group.task,
         command: getVitestCommand(group.environment, group.files),

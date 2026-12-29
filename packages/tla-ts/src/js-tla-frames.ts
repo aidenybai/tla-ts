@@ -18,9 +18,28 @@ export const FRAME_ARG_KINDS = [
   "index",
   "list",
   "callee",
+  "key",
+  "keys",
+  "opaque",
 ] as const;
 
 export type FrameArg = (typeof FRAME_ARG_KINDS)[number];
+
+export const STATE_CAPTURES = [
+  "result",
+  "binding",
+  "index",
+  "list",
+  "callee",
+] as const satisfies readonly FrameArg[];
+
+export const SUSPENDING_STEPS = [
+  "YieldThen",
+  "YieldStarThen",
+  "AwaitThen",
+  "ReturnThen",
+  "DisposeThen",
+] as const;
 
 export const FRAME_ARGS = new Map<string, readonly FrameArg[]>([
   ["ArgumentSpreadThen", ["context", "node", "values"]],
@@ -53,7 +72,7 @@ export const FRAME_ARGS = new Map<string, readonly FrameArg[]>([
   ["CompoundThen", ["reference", "value", "plain"]],
   ["ConditionalThen", ["context", "node"]],
   ["CopyDataThen", ["value"]],
-  ["CreateDataThen", ["value", "plain"]],
+  ["CreateDataThen", ["value", "key"]],
   ["DefineElementThen", ["value"]],
   ["DefineMethodThen", ["context", "node", "value", "value"]],
   ["DeleteThen", []],
@@ -93,7 +112,7 @@ export const FRAME_ARGS = new Map<string, readonly FrameArg[]>([
   ["IteratorPatternThen", ["context", "node", "environment", "iterator"]],
   ["IteratorRestTargetThen", ["context", "node", "iterator"]],
   ["IteratorTargetThen", ["context", "node", "iterator"]],
-  ["KeyedTargetThen", ["context", "node", "value", "plain"]],
+  ["KeyedTargetThen", ["context", "node", "value", "key"]],
   ["LabelThen", ["plain"]],
   ["LogicalThen", ["context", "plain", "node"]],
   ["LoopFromThen", ["loop", "plain"]],
@@ -108,17 +127,17 @@ export const FRAME_ARGS = new Map<string, readonly FrameArg[]>([
   ["OptionalBaseThen", ["context", "node"]],
   ["PatternInitializerThen", ["context", "node", "environment"]],
   ["PrivateInThen", ["context", "node"]],
-  ["PropertyBindingKeyThen", ["context", "node", "value", "environment", "plain"]],
-  ["PropertyBindingNextThen", ["context", "node", "value", "environment", "plain"]],
-  ["PropertyDestructuringKeyThen", ["context", "node", "value", "plain"]],
-  ["PropertyDestructuringNextThen", ["context", "node", "value", "plain"]],
+  ["PropertyBindingKeyThen", ["context", "node", "value", "environment", "keys"]],
+  ["PropertyBindingNextThen", ["context", "node", "value", "environment", "keys"]],
+  ["PropertyDestructuringKeyThen", ["context", "node", "value", "keys"]],
+  ["PropertyDestructuringNextThen", ["context", "node", "value", "keys"]],
   ["PropertyKeyThen", ["context", "value", "node"]],
   ["PropertyListThen", ["context", "value", "node"]],
   ["ProtoSetterThen", ["value"]],
   ["PutValueThen", ["reference"]],
   ["RelationalLeftThen", ["context", "node"]],
   ["RelationalRightThen", ["value", "plain"]],
-  ["RestDestructuringThen", ["value", "plain"]],
+  ["RestDestructuringThen", ["value", "keys"]],
   ["ResultThen", ["value"]],
   ["ReturnThen", ["context"]],
   ["ReturnValueThen", []],

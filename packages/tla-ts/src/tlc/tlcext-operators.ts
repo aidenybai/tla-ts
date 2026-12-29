@@ -23,6 +23,7 @@ import {
   getUnassignedVariables,
   type Builtin,
   type Environment,
+  type State,
   isComplete,
 } from "../evaluate";
 import { getRootKey } from "../root-key";
@@ -212,6 +213,14 @@ const getMentionedLevel = (
 };
 
 export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
+  const toTrace = (states: State[]) =>
+    createTuple(
+      states.map((state) => {
+        const fields = Object.entries(runtime.toRecord(state));
+        const action = runtime.getSimulationValue?.("action", state);
+        return createTlcRecord(action === undefined ? fields : [["_action", action], ...fields]);
+      }),
+    );
   const globalCaches = new Map<Expression, Map<string, Value>>();
   const stateCaches = new WeakMap<(Value | undefined)[], Map<Expression, Map<string, Value>>>();
   const getStateCaches = (state: (Value | undefined)[]) => {
@@ -257,6 +266,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         getValue(args, 1, "TLCGetOrDefault"),
     ),
     defineStateOperator("Trace", 0, (_args, context) => {
+      if (runtime.getAliasBehavior) return toTrace(runtime.getAliasBehavior());
       const variables = context?.environment.variables ?? [];
       const state = context?.state ?? variables.map(() => undefined);
       if (!context || state.length < variables.length || !isComplete(state)) {
@@ -266,13 +276,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         );
       }
       if (!context.state) return createTuple([createRecord([])]);
-      return createTuple(
-        runtime.getBehavior(state).map((step) => {
-          const fields = Object.entries(runtime.toRecord(step));
-          const action = runtime.getSimulationValue?.("action", step);
-          return createTlcRecord(action === undefined ? fields : [["_action", action], ...fields]);
-        }),
-      );
+      return toTrace(runtime.getBehavior(state));
     }),
     defineStateOperator(
       "CounterExample",
@@ -342,11 +346,13 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         }
         const state = context.state;
         const action = runtime.getSuccessorAction(state, next);
+        // Deviation from TLC: TLCExt#pickSuccessor asks about a pair that is no step, such as the last state of a trace and itself in an ALIAS, and dereferences its null Action.
+        if (action === undefined) return true;
         const printOverride = (text: string) =>
           runtime.printPrompt(text, MESSAGE_CODE.moduleOverrideStdout);
         while (true) {
           printOverride(
-            `Extend behavior of length ${runtime.getLevel(state)} with a "${action?.name}" step [<Action ${action?.location.range && formatRange(action.location.range)}>]? (Yes/no/explored/states/diff):`,
+            `Extend behavior of length ${runtime.getLevel(state)} with a "${action.name}" step [<Action ${action.location.range && formatRange(action.location.range)}>]? (Yes/no/explored/states/diff):`,
           );
           const answer = runtime.readLine?.();
           // Deviation from TLC: at the end of standard input, TLC's Scanner leaks a NoSuchElementException.
@@ -413,6 +419,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
     },
     defineOperator("TLCFP", 1, (args) => {
       const value = getValue(args, 0, "TLCFP");
+      normalizeDeeply(value);
       checkFingerprint(value);
       return Number(BigInt.asIntN(32, getTlcFingerprint([value])));
     }),

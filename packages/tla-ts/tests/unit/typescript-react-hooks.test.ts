@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 import {
-  CLOCK,
   checkComponents,
   COMPONENTS,
   PASSING,
+  SCHEDULER_CLOCK,
   type ComponentStep,
 } from "./react-components";
 
@@ -171,6 +171,16 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("notes a time that a layout effect throws", () => {
+    const outcome = checkComponents("layout.tsx", LOGGED, [
+      ["log.push(`layout ${count}`);", "throw Date.now();"],
+    ]);
+    expect(outcome.thrown).toEqual([
+      "Logged throws (not a violation): a time from the host's clock",
+    ]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   const RERENDERED =
     "Minified React error #301; visit https://react.dev/errors/301 for the full message or use the non-minified dev environment for full errors and additional helpful warnings.";
 
@@ -200,7 +210,7 @@ describe("checks the React components a file exports as React renders them in No
   it("stops at the clock that React's scheduler reads to schedule a passive effect", () => {
     const outcome = checkComponents("effects.tsx", BOTH);
     expect(outcome.node).toEqual(["click button 1: notYetBoth is false"]);
-    expect(outcome.stop).toBe(CLOCK);
+    expect(outcome.stop).toBe(SCHEDULER_CLOCK);
   });
 
   it("runs the effect within the commit where it's a layout effect", () => {

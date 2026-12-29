@@ -4,6 +4,7 @@ import type { Clock, OutputLine } from "../../src/check";
 import { printSimulation } from "../../src/cli/tlc-output";
 import { simulate, type SimulationStatistics } from "../../src/simulate";
 import { formatMessage, MESSAGE_LEVEL } from "../../src/tlc/messages";
+import { loadOverriddenModule } from "./override-harness";
 
 const SAFETY_CONFIG = "INIT Init\nNEXT Next\nINVARIANT Inv";
 
@@ -31,6 +32,53 @@ const getPrintedRecords = (body: string, config: string) => {
   });
   return printed;
 };
+
+it("keeps the level of a state that repeats its predecessor once an invariant reads Trace, as TLC does", () => {
+  const prints: string[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x = 0\nNext == x' \\in x..x + 2 /\\ PrintT(<<TLCGet(\"level\"), x, x'>>)\nInv == Len(Trace) > 0\n====",
+    config: SAFETY_CONFIG,
+    seed: 0n,
+    traceDepth: 3,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onPrint: (text) => prints.push(text),
+  });
+  expect(prints).toEqual([
+    "<<1, 0, 0>>",
+    "<<1, 0, 1>>",
+    "<<1, 0, 2>>",
+    "<<2, 0, 0>>",
+    "<<2, 0, 1>>",
+    "<<2, 0, 2>>",
+    "<<3, 0, 0>>",
+    "<<3, 0, 1>>",
+    "<<3, 0, 2>>",
+  ]);
+});
+
+// Deviation from TLC: it throws a NullPointerException in TLCExt#getTrace.
+it("reads Trace in the initial predicate as the state itself, unlike TLC", () => {
+  const prints: string[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x \\in {4, 5} /\\ PrintT(<<Len(Trace), Trace[1].x>>)\nNext == x' = x + 1\nInv == TRUE\n====",
+    config: SAFETY_CONFIG,
+    seed: 0n,
+    traceDepth: 2,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onPrint: (text) => prints.push(text),
+  });
+  expect(prints).toEqual(["<<1, 4>>", "<<1, 5>>"]);
+});
 
 it("sorts the records of the initial states, which TLC's simulator normalizes", () => {
   const body =
@@ -250,6 +298,28 @@ it("reports an implied initial predicate that an initial state violates, which T
     13,
     [[2108, "Property Prop is violated by the initial state:\nx = 0\n"]],
   ]);
+});
+
+it("counts an incomplete initial state before a later one fails, as TLC's simulator does", () => {
+  const counts: number[][] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 1 \\/ (x = 2 /\\ y = [i \\in {1, 2} |-> i][0])\nNext == UNCHANGED <<x, y>>\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 4n,
+    traceDepth: 5,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    coverage: 1,
+    onSimulation: (output) => {
+      if (output.kind !== "coverage") return;
+      const init = output.coverage.relations[0];
+      counts.push([init.distinct, init.generated]);
+    },
+  });
+  expect(counts).toEqual([[1, 1]]);
 });
 
 it("counts no coverage for an implied initial predicate, which TLC's simulator never checks", () => {
@@ -863,6 +933,59 @@ it.each([
   },
 );
 
+it.each([
+  [
+    "a tuple",
+    "x' \\in ({1, 2} \\X {1}) /\\ x' # [e \\in {3} |-> e]",
+    ["5", "|5:10", "||5", "||5", "5", "|5", "|5:5", "||5", "||5:10"],
+  ],
+  [
+    "a record",
+    "x' \\in [a : {1, 2}, b : {1}] /\\ [e \\in {\"c\"} |-> e] # x'",
+    ["5", "|5:10", "||5", "||5", "5", "|5:5", "||5", "||5:10", "|5"],
+  ],
+  [
+    "a bound tuple",
+    "x = x /\\ \\E e \\in {1, 2} \\X {1} : e # [f \\in {3} |-> f] /\\ x' = e",
+    ["10", "|5", "|5", "10", "|5", "|5:5", "||5", "||5:10", "5", "5:10", "|5", "|5"],
+  ],
+  [
+    "a random tuple",
+    "x' \\in RandomSubset(1, {1, 2} \\X {1}) /\\ x' # [e \\in {3} |-> e]",
+    ["5", "|5", "||5:15", "|||5", "|||5", "5", "|5", "|5:5", "||5", "||5:10"],
+  ],
+])(
+  "charges the set %s was drawn from in -generate when TLC's toFcnRcd converts it",
+  (_title, next, costs) => {
+    const reports: string[][] = [];
+    simulate({
+      source: `---- MODULE M ----\nEXTENDS Integers, Randomization\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      seed: 4n,
+      traceDepth: 5,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: true,
+      scheduler: "random",
+      coverage: 1,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        reports.push(
+          output.coverage.relations
+            .filter((relation) => relation.label.startsWith("Next "))
+            .flatMap((relation) =>
+              relation.expressions.map(
+                (expression) =>
+                  `${"|".repeat(expression.depth)}${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
+              ),
+            ),
+        );
+      },
+    });
+    expect(reports.at(-1)).toEqual(costs);
+  },
+);
+
 describe.each([undefined, 1])("with coverage %s", (coverage) => {
   it.each([
     ["Printed", ["{}", "{1}"]],
@@ -990,6 +1113,89 @@ it.each(
   },
 );
 
+const generateSubsets = (next: string, isCovered: boolean) => {
+  const traces: string[][] = [];
+  const status = simulate({
+    source: `---- MODULE M ----\nEXTENDS Integers, TLC, FiniteSetsExt\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nNext == ${next}\nInv == n < 2\n====`,
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    loadModule: loadOverriddenModule,
+    overriddenModules: new Set(["FiniteSetsExt"]),
+    seed: 4n,
+    traceDepth: 3,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: true,
+    scheduler: "random",
+    coverage: isCovered ? 1 : undefined,
+    onSimulation: (output) => {
+      if (output.kind === "behavior") {
+        traces.push(output.trace.map((step) => formatValue(step.state.x)));
+      }
+    },
+  });
+  return [status, ...traces];
+};
+
+const RANDOM_SUBSET_PICKS: [next: string, picks: string[]][] = [
+  ["x' \\in kSubset(2, 1..6) /\\ n' = n + 1", ["{5, 6}", "{3, 6}"]],
+  ["n >= 0 /\\ \\E e \\in kSubset(2, 1..6) : x' = e /\\ n' = n + 1", ["{5, 6}", "{4, 5}"]],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(2, 1..4), i \\in 1..3 : x' = <<e, i>> /\\ n' = n + 1",
+    ["<<{2, 3}, 2>>", "<<{2, 4}, 2>>"],
+  ],
+  [
+    "n >= 0 /\\ \\E i \\in 1..3, e \\in kSubset(2, 1..4) : x' = <<i, e>> /\\ n' = n + 1",
+    ["<<2, {2, 3}>>", "<<1, {3, 4}>>"],
+  ],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(1, 1..9) : x' = <<e, RandomElement(1..99)>> /\\ n' = n + 1",
+    ["<<{5}, 70>>", "<<{5}, 23>>"],
+  ],
+  ["x' \\in kSubset(3, 1..9) /\\ 9 \\in x' /\\ n' = n + 1", ["{5, 6, 9}", "{2, 3, 9}"]],
+  [
+    "x' \\in kSubset(3, 3..5) /\\ RandomElement(1..9) = 1 /\\ n' = n + 1",
+    ["{3, 4, 5}", "{3, 4, 5}"],
+  ],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(1, 1..2), i \\in 1..2 : RandomElement(1..20) = 1 /\\ x' = <<e, i>> /\\ n' = n + 1",
+    ["<<{2}, 1>>", "<<{2}, 1>>"],
+  ],
+  [
+    "x' \\in kSubset(20, 1..40) /\\ n' = n + 1",
+    [
+      "{5, 6, 9, 12, 16, 17, 19, 20, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 39, 40}",
+      "{2, 6, 7, 12, 13, 16, 17, 19, 20, 22, 24, 25, 26, 29, 30, 34, 35, 36, 37, 38}",
+    ],
+  ],
+];
+
+it.each(
+  RANDOM_SUBSET_PICKS.flatMap((pick) => [
+    [...pick, false],
+    [...pick, true],
+  ]),
+)(
+  "draws the subsets of a kSubset in -generate as TLC's RandomSubsetGenerator does (%s gives %j, covered: %s)",
+  (next, picks, isCovered) => {
+    expect(generateSubsets(next, isCovered)).toEqual([12, ["0", ...picks]]);
+  },
+);
+
+it.each([
+  "x' \\in kSubset(2, 1..3) /\\ 9 \\in x' /\\ n' = n + 1",
+  "x' \\in kSubset(1, 1..2) /\\ RandomElement(1..3) = 7 /\\ n' = n + 1",
+  "n >= 0 /\\ \\E e \\in kSubset(1, 1..2), f \\in kSubset(1, 1..3) : x' = e \\cup f /\\ 9 \\in x' /\\ n' = n + 1",
+])("ends -generate over a kSubset whose subsets give no state (%s)", (next) => {
+  expect(generateSubsets(next, false)).toEqual([11, ["0"]]);
+});
+
+it("draws the empty set from kSubset(0, Nat) in -generate", () => {
+  expect(generateSubsets("x' \\in kSubset(0, Nat) /\\ n' = n + 1", false)).toEqual([
+    12,
+    ["0", "{}", "{}"],
+  ]);
+});
+
 it.each([
   ["", false, "line 4, col 22 to line 4, col 34 of module M: 1:8"],
   ["", true, "line 4, col 22 to line 4, col 34 of module M: 1:8"],
@@ -1107,6 +1313,38 @@ it.each([
       },
     });
     expect(reports.at(-1)).toBe(expected);
+  },
+);
+
+it.each([
+  ["a violated invariant", "INVARIANT Inv", 1n, false, ["1:3", "1:3"]],
+  ["two violations under -continue", "INVARIANT Inv", 2n, true, ["1:6", "1:6", "1:6"]],
+  ["a violated liveness property", "PROPERTY Prop", 1n, false, ["1:6", "1:6"]],
+])(
+  "compares the states of a trace with their predecessors as often as TLC's SimulationWorker, for %s",
+  (_title, check, traceCount, isContinued, expected) => {
+    const counts: (string | undefined)[] = [];
+    simulate({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES y, z\nInit == y = <<3, 1, 2>> /\\ z = 0\nNext == y' = [i \\in 1..2 |-> i] /\\ z' = z\nSpec == Init /\\ [][Next]_<<y, z>>\nInv == TLCGet(\"level\") < 2\nProp == <>(z = 5)\n====",
+      config: `SPECIFICATION Spec\n${check}`,
+      seed: 4n,
+      traceDepth: 5,
+      traceCount,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      coverage: 1,
+      isContinued,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        const tuple = output.coverage.relations
+          .flatMap((relation) => relation.expressions)
+          .find((item) => item.location.startsWith("line 4, col 9 to"));
+        counts.push(tuple && `${tuple.count}:${tuple.cost}`);
+      },
+    });
+    expect(counts).toEqual(expected);
   },
 );
 
@@ -1463,6 +1701,29 @@ it.each([false, true])(
     ]);
   },
 );
+
+it("counts the successor that exceeds -maxSetSize, as TLC's SimulationWorker does before it adds the state", () => {
+  const counts: number[][] = [];
+  const status = simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 1..5 /\\ y' = 0\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 5n,
+    traceDepth: 3,
+    traceCount: 2n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    maxSetSize: 3,
+    coverage: 1,
+    onSimulation: (output) => {
+      if (output.kind !== "coverage") return;
+      const next = output.coverage.relations[1];
+      counts.push([next.distinct, next.generated]);
+    },
+  });
+  expect([status, counts]).toEqual([255, [[4, 4]]]);
+});
 
 it("keeps the incomplete step of a successor error under -difftrace, where TLC's TLCStateMut#fingerPrint crashes", () => {
   const definitions =

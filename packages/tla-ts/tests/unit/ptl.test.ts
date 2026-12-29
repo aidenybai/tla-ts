@@ -157,3 +157,58 @@ describe("PTL backend matches tlapm with LS4", () => {
     ).toThrow(TlaProverError);
   });
 });
+
+describe("PTL takes a step as true in every state only if it is, where tlapm b91fb6c proves false theorems", () => {
+  it.each([
+    [
+      "the variable bound of NEW in a theorem",
+      [
+        "THEOREM ASSUME NEW f \\in {x} PROVE [](f = x)",
+        "<1>1. f = x",
+        "  OBVIOUS",
+        "<1>. QED  BY <1>1, PTL",
+      ],
+    ],
+    [
+      "the variable bound of NEW in a step",
+      [
+        "THEOREM \\A f \\in {x} : [](f = x)",
+        "<1>1. ASSUME NEW f \\in {x} PROVE [](f = x)",
+        "  <2>1. f = x",
+        "    OBVIOUS",
+        "  <2>. QED  BY <2>1, PTL",
+        "<1>. QED  BY <1>1",
+      ],
+    ],
+    [
+      "an assumption about one state",
+      [
+        "THEOREM (x = 0 => [](vars = <<0>>)) => [](x = 0 => [](vars = <<0>>))",
+        "<1>. SUFFICES ASSUME ASSUME x = 0 PROVE [](vars = <<0>>)",
+        "              PROVE [](x = 0 => [](vars = <<0>>))",
+        "  OBVIOUS",
+        "<1>. QED  BY PTL",
+      ],
+    ],
+    [
+      "an operator that negates its argument",
+      [
+        "Not(a) == ~a",
+        "THEOREM ASSUME Not([](x = 0)) PROVE [](Not([](x = 0)))",
+        "  BY PTL DEF Not",
+      ],
+    ],
+  ])("fails a theorem that depends on %s", async (_reason, theorem) => {
+    expect(await getVerdict(theorem)).toBe("sat");
+  });
+
+  it("still proves a theorem from a step under a constant bound", async () => {
+    const verdict = await getVerdict([
+      "THEOREM ASSUME NEW f \\in Nat PROVE [](f = f)",
+      "<1>1. f = f",
+      "  OBVIOUS",
+      "<1>. QED  BY <1>1, PTL",
+    ]);
+    expect(verdict).toBe("unsat");
+  });
+});
