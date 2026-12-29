@@ -455,9 +455,7 @@ describe("a state whose actions are split over the workers", () => {
 
   it("orders strings as the first range that compares them does", async () => {
     const step = `at < 3 /\\ at' = at + n /\\ seen' = {"n" \\o ToString(40 - n), "n" \\o ToString(41 - n)}`;
-    const split = await expectSameSplit(
-      toSpec(step, "at # 16 \\/ (PrintT(seen) /\\ FALSE)"),
-    );
+    const split = await expectSameSplit(toSpec(step, "at # 16 \\/ (PrintT(seen) /\\ FALSE)"));
     expect(split.shown).toEqual(['{"n25", "n24"}']);
     expect(split.counts[1].dropped).toBeGreaterThan(0);
   });
