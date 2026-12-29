@@ -115,6 +115,7 @@ const DEFINITIONS = [
   `StrUnits(v) == IF "host" \\in DOMAIN v THEN RandomReadStop(<<v>>) ELSE v.value`,
   `IsRandomValue(v) == "host" \\in DOMAIN v /\\ v.host = "random"`,
   `RandomFetched(r) == IF ~IsAbrupt(r) /\\ IsRandomValue(Val(r)) THEN RandomReadStop(<<Val(r)>>) ELSE r`,
+  `IteratorValue(s, r) == GetV(s, r, SV("value"), r)`,
   `RandomBuiltins ==
   {<<"Number", "toString">>, <<"String", "slice">>, <<"String", "toString">>, <<"String", "valueOf">>,
    <<"Error", "setStack">>, <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>,
@@ -122,7 +123,8 @@ const DEFINITIONS = [
    <<"Promise", "resolve">>, <<"Promise", "reject">>, <<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>,
    <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>, <<"Promise", "allSettledReject">>, <<"Promise", "anyReject">>,
    <<"Promise", "thenFinally">>, <<"Promise", "catchFinally">>, <<"Await", "fulfilled">>, <<"Await", "rejected">>,
-   <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>}`,
+   <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>,
+   <<"AsyncFromSync", "unwrap">>, <<"AsyncFromSync", "close">>}`,
   `RandomBuiltinAllowed(id, this, args) ==
   id \\in RandomBuiltins \\/ ~(IsRandomValue(this) \\/ \\E i \\in DOMAIN args : IsRandomValue(args[i]))`,
 ];
@@ -266,6 +268,32 @@ const PATCHES: DefinitionPatch[] = [
     name: "Get",
     from: `Get(s, v, k) == GetV(s, v, k, v)`,
     to: `Get(s, v, k) == RandomFetched(GetV(s, v, k, v))`,
+  },
+  {
+    name: "ArrayIteratorResume",
+    from: `Get(moved, slots.iterated, Index(slots.next))`,
+    to: `GetV(moved, slots.iterated, Index(slots.next), slots.iterated)`,
+  },
+  {
+    name: "CopyDataKeys",
+    from: `Get(d.s, from, k)`,
+    to: `GetV(d.s, from, k, from)`,
+  },
+  ...[
+    ["IteratorStepValue", "d.s, Val(r)"],
+    ["AsyncFromSyncContinuation", "done.s, result"],
+    ["YieldStarInnerThen", "done.s, Val(r)"],
+    ["YieldStarReturnThen", "done.s, Val(r)"],
+    ["YieldStarYield", "s, innerResult"],
+  ].map((reader) => ({
+    name: reader[0],
+    from: `Get(${reader[1]}, SV("value"))`,
+    to: `IteratorValue(${reader[1]})`,
+  })),
+  {
+    name: "StringListFrom",
+    from: `Append(acc, Val(next).value.value)`,
+    to: `Append(acc, StrUnits(Val(next).value))`,
   },
   {
     name: "ToPrimitive",
