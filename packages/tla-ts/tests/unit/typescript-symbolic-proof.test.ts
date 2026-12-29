@@ -1061,6 +1061,27 @@ const checkModule = (module: string) =>
     config: "INIT Init\nNEXT Next\nINVARIANT Inv\n",
   });
 
+const KEY_HOLDERS: [string, string, string][] = [
+  ["another entry", "notes.set(root, key);", "notes.get(notes.get(root))"],
+  ["a closure", "notes.set(root, () => notes.get(key));", "notes.get(root)()"],
+  [
+    "a getter",
+    "notes.set(root, { get size() { return notes.get(key); } });",
+    "notes.get(root).size",
+  ],
+  [
+    "a prototype",
+    "notes.set(root, Object.create(key));",
+    "notes.get(Object.getPrototypeOf(notes.get(root)))",
+  ],
+  ["a Map", "notes.set(root, new Map([[1, [key]]]));", "notes.get(notes.get(root).get(1)[0])"],
+  [
+    "an entry of a WeakMap in the state",
+    "notes.set(root, [new WeakMap([[key, next]]), key]);",
+    "notes.get(root)[0].get(notes.get(root)[1])",
+  ],
+];
+
 const HELD: [string, string][] = [
   [
     "a function's this",
@@ -1112,26 +1133,7 @@ export const isUnread = () => read() === 0;
     },
   );
 
-  it.each([
-    ["another entry", "notes.set(root, key);", "notes.get(notes.get(root))"],
-    ["a closure", "notes.set(root, () => notes.get(key));", "notes.get(root)()"],
-    [
-      "a getter",
-      "notes.set(root, { get size() { return notes.get(key); } });",
-      "notes.get(root).size",
-    ],
-    [
-      "a prototype",
-      "notes.set(root, Object.create(key));",
-      "notes.get(Object.getPrototypeOf(notes.get(root)))",
-    ],
-    ["a Map", "notes.set(root, new Map([[1, [key]]]));", "notes.get(notes.get(root).get(1)[0])"],
-    [
-      "an entry of a WeakMap in the state",
-      "notes.set(root, [new WeakMap([[key, next]]), key]);",
-      "notes.get(root)[0].get(notes.get(root)[1])",
-    ],
-  ])("keeps a WeakMap's entry whose key %s holds", async (_name, hold, read) => {
+  it.each(KEY_HOLDERS)("keeps a WeakMap's entry whose key %s holds", async (_name, hold, read) => {
     const module = compileProgram(`const notes = new WeakMap<object, any>();
 const root = {};
 const save = (next: number) => {
@@ -1151,6 +1153,30 @@ export const isSmall = () => !notes.has(root) || ${read} !== 2;
     expect(result.failure).toBeUndefined();
     expect(result.violation?.name).toBe("isSmall");
   });
+
+  it.each(KEY_HOLDERS)(
+    "refuses a program that keeps replacing a WeakMap's key that an earlier step made and %s holds",
+    (_name, hold, read) => {
+      expect(() =>
+        compileProgram(`const notes = new WeakMap<object, any>();
+const root = {};
+const save = (next: number) => {
+  const key = {};
+  notes.set(key, next);
+  ${hold}
+};
+const isFilled = (() => {
+  save(0);
+  return true;
+})();
+export const step = (next: 0 | 1 | 2) => {
+  save(next);
+};
+export const isSmall = () => isFilled && ${read} !== 2;
+`),
+      ).toThrow("tla-ts can't prove a place of the state that takes more than 200 values");
+    },
+  );
 
   it("drops a WeakMap's entry whose key a step made and nothing holds", async () => {
     const result = await checkModule(
@@ -1180,6 +1206,23 @@ export const isCountInRange = () => count <= 2;
     [
       "returns in a closure",
       "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return () => key; };",
+    ],
+    [
+      "returns as a prototype",
+      "export const make = (): object => { const key = { id: 1 }; notes.set(key, 2); return Object.create(key); };",
+    ],
+    [
+      "returns through a getter",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return { get key() { return key; } }; };",
+    ],
+    [
+      "returns in a private field",
+      `class Box {
+  #key: Key;
+  constructor(key: Key) { this.#key = key; }
+  open() { return this.#key; }
+}
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); return new Box(key); };`,
     ],
     ["takes as an argument", "export const make = (key: Key) => { notes.set(key, 2); };"],
     [
@@ -1247,7 +1290,10 @@ export const isAlwaysFine = () => isFine;
     }
   });
 
-  it("refuses to drop a WeakMap's entry whose key a step throws", async () => {
+  it.each([
+    ["throws", "throw key;"],
+    ["throws as an error's cause", 'throw new Error("no", { cause: key });'],
+  ])("refuses to drop a WeakMap's entry whose key a step %s", async (_name, exit) => {
     await expect(
       getProgramProof({
         source: `import { TLA } from "tla";
@@ -1256,7 +1302,7 @@ const notes = new WeakMap<Key, number>();
 let isFine = true;
 let count = 0;
 export const flip = () => { count = 1 - count; };
-export const make = () => { const key = { id: 1 }; notes.set(key, 2); throw key; };
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); ${exit} };
 export const read = (key: Key) => { if (notes.get(key) === 2) isFine = false; };
 TLA.invariant(() => isFine);
 `,
