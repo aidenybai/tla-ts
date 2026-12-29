@@ -1061,6 +1061,11 @@ const checkModule = (module: string) =>
     config: "INIT Init\nNEXT Next\nINVARIANT Inv\n",
   });
 
+const KEY_READS = [
+  "export const read = (key: Key) => { if (notes.get(key) === 2) isFine = false; };",
+  "export const read = () => { if (notes.get(root) === 2) isFine = false; };",
+];
+
 const KEY_HOLDERS: [string, string, string][] = [
   ["another entry", "notes.set(root, key);", "notes.get(notes.get(root))"],
   ["a closure", "notes.set(root, () => notes.get(key));", "notes.get(root)()"],
@@ -1132,6 +1137,60 @@ export const isUnread = () => read() === 0;
       expect(result.violation?.name).toBe("isUnread");
     },
   );
+
+  it.each([
+    [
+      "a Map's key",
+      "const table = new Map<Key, number>();",
+      "table.clear(); table.set(key, 2);",
+      "table.get(key) === 2",
+    ],
+    [
+      "a Set's member",
+      "const table = new Set<Key>();",
+      "table.clear(); table.add(key);",
+      "table.has(key)",
+    ],
+    ["an array's element", "let held: Key[] = [];", "held = [key];", "held.includes(key)"],
+    ["an element read by its index", "let held: Key[] = [];", "held = [key];", "held[0] === key"],
+  ])(
+    "refuses to tell a parameter from %s that an earlier step made",
+    (_name, state, save, test) => {
+      for (const type of ["number", '1 | "a"']) {
+        expect(() =>
+          compileProgram(`interface Key { id: ${type} }
+${state}
+let isFound = false;
+export const make = (): Key => {
+  const key: Key = { id: 1 };
+  ${save}
+  return key;
+};
+export const find = (key: Key) => {
+  if (${test}) isFound = true;
+};
+export const isUnfound = () => !isFound;
+`),
+        ).toThrow("a comparison by identity of an object that the state holds");
+      }
+    },
+  );
+
+  it("tells an object that a step makes from one that an earlier step made", async () => {
+    const result = await checkModule(
+      compileProgram(`let held = [{ id: 0 }];
+let isFound = false;
+export const renew = () => {
+  const made = { id: 0 };
+  isFound = held.includes(made) || held[0] === made;
+  held = [made];
+};
+export const isUnfound = () => !isFound;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
 
   it.each(KEY_HOLDERS)("keeps a WeakMap's entry whose key %s holds", async (_name, hold, read) => {
     const module = compileProgram(`const notes = new WeakMap<object, any>();
@@ -1270,23 +1329,23 @@ export const make = () => { held = { id: 1 }; return held; };
 export const save = () => { notes.set(held, 2); held = { id: 0 }; };`,
     ],
   ])("refuses to drop a WeakMap's entry whose key a step %s", (_name, make) => {
-    for (const isSet of [false, true]) {
+    for (const read of KEY_READS) {
       const program = `interface Key { id: number }
 const notes = new WeakMap<Key, any>();
+const root: Key = { id: 0 };
 let isFine = true;
 let count = 0;
 export const flip = () => { count = 1 - count; };
 ${make}
-export const read = (key: Key) => { if (notes.get(key) === 2) isFine = false; };
+${read}
 export const isAlwaysFine = () => isFine;
 `;
-      const source = isSet
-        ? program
-            .replace("WeakMap<Key, any>", "WeakSet<Key>")
-            .replace(/notes\.set\((\w+), 2\)/g, "notes.add($1)")
-            .replace(/notes\.get\((\w+)\) === 2/g, "notes.has($1)")
-        : program;
-      expect(() => compileProgram(source)).toThrow("tla-ts can't prove");
+      const setProgram = program
+        .replace("WeakMap<Key, any>", "WeakSet<Key>")
+        .replace(/notes\.set\((\w+), 2\)/g, "notes.add($1)")
+        .replace(/notes\.get\((\w+)\) === 2/g, "notes.has($1)");
+      expect(() => compileProgram(program)).toThrow("tla-ts can't prove");
+      expect(() => compileProgram(setProgram)).toThrow("tla-ts can't prove");
     }
   });
 
@@ -1345,21 +1404,27 @@ TLA.invariant(() => last !== 2);
     ["throws", "throw key;"],
     ["throws as an error's cause", 'throw new Error("no", { cause: key });'],
   ])("refuses to drop a WeakMap's entry whose key a step %s", async (_name, exit) => {
-    await expect(
+    const compile = (read: string) =>
       getProgramProof({
         source: `import { TLA } from "tla";
 interface Key { id: number }
 const notes = new WeakMap<Key, number>();
+const root: Key = { id: 0 };
 let isFine = true;
 let count = 0;
 export const flip = () => { count = 1 - count; };
 export const make = () => { const key = { id: 1 }; notes.set(key, 2); ${exit} };
-export const read = (key: Key) => { if (notes.get(key) === 2) isFine = false; };
+${read}
 TLA.invariant(() => isFine);
 `,
         fileName: "spec.ts",
-      }),
-    ).rejects.toThrow("tla-ts can't prove a place of the state that takes more than 200 values");
+      });
+    await expect(compile(KEY_READS[0])).rejects.toThrow(
+      "tla-ts can't prove a comparison by identity",
+    );
+    await expect(compile(KEY_READS[1])).rejects.toThrow(
+      "tla-ts can't prove a place of the state that takes more than 200 values",
+    );
   });
 
   it("proves an invariant that reads an object the state holds twice", async () => {
