@@ -42,6 +42,22 @@ const getOnlyReturned = (body: ts.ConciseBody) => {
     : undefined;
 };
 
+const getReferenceText = (node: ts.Expression): string | undefined => {
+  const reference = skipCasts(node);
+  if (ts.isIdentifier(reference)) return reference.text;
+  if (!ts.isPropertyAccessExpression(reference)) return undefined;
+  const holder = getReferenceText(reference.expression);
+  return holder === undefined || !ts.isIdentifier(reference.name)
+    ? undefined
+    : `${holder}.${reference.name.text}`;
+};
+
+export const findReturnedReference = (body: ts.ConciseBody) => {
+  const node = getOnlyReturned(body);
+  const text = node === undefined ? undefined : getReferenceText(node);
+  return node === undefined || text === undefined ? undefined : { node, text };
+};
+
 export const findHandedObject = (
   object: ts.Expression,
   bodies: readonly ts.ConciseBody[],

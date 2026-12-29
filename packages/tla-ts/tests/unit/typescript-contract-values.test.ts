@@ -43,6 +43,15 @@ export const getNone = () => none;
 export const read = (key: Key) => (key === none ? 0 : key.id);
 TLA.contract(read, ({ args, exit }) => exit.ok && exit.value === args[0].id);`,
     ],
+    [
+      "a key of a WeakMap that an export returns",
+      `interface Key { id: number }
+const root: Key = { id: 1 };
+const notes = new WeakMap([[root, 7]]);
+export const getRoot = () => root;
+export const read = (key: Key) => notes.get(key) ?? 0;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 0);`,
+    ],
   ])("fails for %s", (_title, source) => {
     const result = checkProgram(source);
     expect(result.output).toContain("Error: Invariant readContract is violated");
