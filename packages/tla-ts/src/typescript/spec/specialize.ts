@@ -6641,12 +6641,7 @@ export const specialize = (
               (rest) =>
                 checked(
                   "value",
-                  apply("GetV", [
-                    "done.s",
-                    applyStatic1(TEXT_VAL, "r"),
-                    apply("SV", [string("value")]),
-                    applyStatic1(TEXT_VAL, "r"),
-                  ]),
+                  apply("IteratorValue", ["done.s", applyStatic1(TEXT_VAL, "r")]),
                   rest,
                 ),
               bindThen,

@@ -115,6 +115,7 @@ const DEFINITIONS = [
   `StrUnits(v) == IF "host" \\in DOMAIN v THEN RandomReadStop(<<v>>) ELSE v.value`,
   `IsRandomValue(v) == "host" \\in DOMAIN v /\\ v.host = "random"`,
   `RandomFetched(r) == IF ~IsAbrupt(r) /\\ IsRandomValue(Val(r)) THEN RandomReadStop(<<Val(r)>>) ELSE r`,
+  `IteratorValue(s, r) == GetV(s, r, SV("value"), r)`,
   `RandomBuiltins ==
   {<<"Number", "toString">>, <<"String", "slice">>, <<"String", "toString">>, <<"String", "valueOf">>,
    <<"Error", "setStack">>, <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>,
@@ -133,22 +134,6 @@ const getKeyArm = (call: string) => ({
   to: `CASE o.class \\in {"string", "typedArray", "namespace"} /\\ IsRandomString(k) -> RandomKeyStop
     [] o.class = "proxy" -> ${call}`,
 });
-
-const PASSED_READS = [
-  {
-    name: "ArrayIteratorResume",
-    state: "moved",
-    object: "slots.iterated",
-    key: "Index(slots.next)",
-  },
-  { name: "IteratorStepValue", state: "d.s", object: "Val(r)", key: `SV("value")` },
-  { name: "ForInOfNextThen", state: "done.s", object: "Val(r)", key: `SV("value")` },
-  { name: "AsyncFromSyncContinuation", state: "done.s", object: "result", key: `SV("value")` },
-  { name: "YieldStarInnerThen", state: "done.s", object: "Val(r)", key: `SV("value")` },
-  { name: "YieldStarReturnThen", state: "done.s", object: "Val(r)", key: `SV("value")` },
-  { name: "YieldStarYield", state: "s", object: "innerResult", key: `SV("value")` },
-  { name: "CopyDataKeys", state: "d.s", object: "from", key: "k" },
-];
 
 const PATCHES: DefinitionPatch[] = [
   {
@@ -284,10 +269,26 @@ const PATCHES: DefinitionPatch[] = [
     from: `Get(s, v, k) == GetV(s, v, k, v)`,
     to: `Get(s, v, k) == RandomFetched(GetV(s, v, k, v))`,
   },
-  ...PASSED_READS.map((read) => ({
-    name: read.name,
-    from: `Get(${read.state}, ${read.object}, ${read.key})`,
-    to: `GetV(${read.state}, ${read.object}, ${read.key}, ${read.object})`,
+  {
+    name: "ArrayIteratorResume",
+    from: `Get(moved, slots.iterated, Index(slots.next))`,
+    to: `GetV(moved, slots.iterated, Index(slots.next), slots.iterated)`,
+  },
+  {
+    name: "CopyDataKeys",
+    from: `Get(d.s, from, k)`,
+    to: `GetV(d.s, from, k, from)`,
+  },
+  ...[
+    ["IteratorStepValue", "d.s, Val(r)"],
+    ["AsyncFromSyncContinuation", "done.s, result"],
+    ["YieldStarInnerThen", "done.s, Val(r)"],
+    ["YieldStarReturnThen", "done.s, Val(r)"],
+    ["YieldStarYield", "s, innerResult"],
+  ].map((reader) => ({
+    name: reader[0],
+    from: `Get(${reader[1]}, SV("value"))`,
+    to: `IteratorValue(${reader[1]})`,
   })),
   {
     name: "StringListFrom",

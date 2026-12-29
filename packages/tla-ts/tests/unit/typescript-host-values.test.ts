@@ -252,6 +252,10 @@ it.each([
 const TEXT = "Math.random().toString(36)";
 
 it.each([
+  [
+    "compares what a loop over an array gives",
+    "for (const inner of [Math.random()]) if (inner > 0.5) break;",
+  ],
   ["adds what an iterator passes on", "for (const inner of [Math.random()]) inner + 1;"],
   ["takes the largest of a spread", "Math.max(...[Math.random()]);"],
   ["stores an iterator's values as numbers", "new Float64Array([Math.random()] as any);"],
