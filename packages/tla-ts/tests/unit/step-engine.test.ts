@@ -173,6 +173,101 @@ export const load = store.load;
   });
 });
 
+describe("constructs the class instances that a parameter can hold natively", () => {
+  const THROWS = {
+    declarations: `export class Half {
+  value: number;
+  constructor(twice: 0 | 1 | 2 | 4) {
+    if (twice % 2 === 1) throw new RangeError("odd " + twice);
+    this.value = twice / 2;
+  }
+}
+let total = 0;
+`,
+    getSource: (most: number) => `export const add = (half: Half) => {
+  total = (total + half.value) % 3;
+  if (total > ${most}) throw new Error("too far: " + total);
+};
+`,
+    calls: ["add(new Half(0))", "add(new Half(2))", "add(new Half(4))"],
+    read: "total",
+  };
+  const READS_CLOCK = {
+    declarations: `export class Ticket {
+  count: number;
+  openedAt: number;
+  constructor(count: 1 | 2) {
+    this.count = count;
+    this.openedAt = Date.now();
+  }
+}
+let total = 0;
+`,
+    getSource: (most: number) => `export const add = (ticket: Ticket) => {
+  if (ticket.openedAt >= 0) total = (total + ticket.count) % 4;
+  if (total > ${most}) throw new Error("too far: " + total);
+};
+`,
+    calls: ["add(new Ticket(1))", "add(new Ticket(2))"],
+    read: "total",
+  };
+
+  it.each([
+    ["throws", THROWS, 2],
+    ["reads the clock", READS_CLOCK, 3],
+  ])("agrees with Node and JS.tla where a constructor %s", async (_title, model, most) => {
+    const source = model.declarations + model.getSource(most);
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Construct")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(native.distinct).toBe(countStatesInNode(source, model.calls, model.read));
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it.each([
+    ["throws", THROWS, 1],
+    ["reads the clock", READS_CLOCK, 2],
+  ])("stops where a call throws after a constructor %s", async (_title, model, most) => {
+    const source = model.declarations + model.getSource(most);
+    const native = await checkModel(source, "differential");
+    expect(getEntries(native, "Construct")).toBeGreaterThan(0);
+    expect(native.message).toContain(`too far: ${most + 1}`);
+    expect(() => countStatesInNode(source, model.calls, model.read)).toThrow(
+      `too far: ${most + 1}`,
+    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("agrees with Node and JS.tla where a constructor draws a random number", async () => {
+    const getSource = (type: string) => `export class Draw {
+  count: number;
+  value: number;
+  constructor(count: 1 | 2) {
+    this.count = count;
+    this.value = Math.random();
+  }
+}
+export const read = (draw: Draw) => {
+  if (typeof draw.value !== "${type}") throw new Error("drew a " + typeof draw.value);
+  return draw.count;
+};
+`;
+    const calls = ["read(new Draw(1))", "read(new Draw(2))"];
+    const native = await checkModel(getSource("number"), "differential");
+    expect(native.message).toBeUndefined();
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Construct")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(countStatesInNode(getSource("number"), calls, "0")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("number"), "off")));
+    const wrong = await checkModel(getSource("string"), "differential");
+    expect(wrong.message).toContain("drew a number");
+    expect(() => countStatesInNode(getSource("string"), calls, "0")).toThrow("drew a number");
+    expect(getCounts(wrong)).toEqual(getCounts(await checkModel(getSource("string"), "off")));
+  });
+});
+
 describe("runs a TypeScript check's program code natively by default", () => {
   const source = `let count = 0;
 export const tick = (n: 0 | 1) => {
@@ -5591,12 +5686,25 @@ export const add = (first: Box, second: Box) => first.value + second.value;
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(""), "off")));
   });
 
-  it("leaves JS.tla the state it started from where a conversion falls back partway", async () => {
+  it("constructs an exported class's instances without falling back", async () => {
     const native = await checkModel(getSource("export "), "default");
     const tla = await checkModel(getSource("export "), "off");
     expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(tla));
+    expect(native.rankedCount).toBe(tla.rankedCount);
+  });
+
+  it("leaves JS.tla the state it started from where a conversion falls back partway", async () => {
+    const source = getSource("export ").replace(
+      "this.value = value;",
+      'this.value = Number("0".replace(/0/, () => Object(String(value))));',
+    );
+    const native = await checkModel(source, "default");
+    const tla = await checkModel(source, "off");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
     expect(native.fallbacks.map((entry) => entry[0])).toContain(
-      "native: a path call of a constructor or of no function",
+      "native: regexp functional replace non-primitive return",
     );
     expect(getCounts(native)).toEqual(getCounts(tla));
     expect(native.rankedCount).toBe(tla.rankedCount);
