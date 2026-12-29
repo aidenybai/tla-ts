@@ -759,7 +759,10 @@ export const createGlobals = (
     heap.getObject(receiver);
     if (receiver instanceof JsObject) return receiver;
     if (READING_METHODS.has(name)) {
-      if (typeof receiver === "string") return heap.createArray(receiver.split(""));
+      if (typeof receiver === "string")
+        return heap.createArray(
+          Array.from({ length: receiver.length }, (_value, index) => receiver[index]),
+        );
       if (isPrimitive(receiver) && heap.get(receiver, "length") === undefined) {
         return heap.createArray([]);
       }

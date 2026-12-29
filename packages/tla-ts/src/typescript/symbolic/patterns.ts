@@ -14,7 +14,7 @@ const FLAGS = [
   "sticky",
 ] as const;
 
-const READ_BY_METHODS = ["flags", "constructor"];
+const READ_BY_METHODS = [...FLAGS, "flags", "constructor"];
 
 interface Match {
   text: string;
@@ -58,6 +58,12 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       throw heap.refuse(`RegExp.prototype.${name} of an object that is not a RegExp`);
     }
     return getPattern(value);
+  };
+
+  const requireOwnParts = (value: JsValue) => {
+    if (value instanceof JsObject && READ_BY_METHODS.some((key) => value.properties.has(key))) {
+      throw heap.refuse("a RegExp with flags or a constructor of its own");
+    }
   };
 
   const runPattern = <Result>(value: JsValue, run: (pattern: RegExp) => Result): Result => {
@@ -106,7 +112,8 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       }
       const known = given instanceof JsObject ? given.pattern : undefined;
       const source = known?.source ?? (isPattern ? heap.get(given, "source") : given);
-      const flags = args[1] ?? known?.flags ?? (isPattern ? heap.get(given, "flags") : undefined);
+      const givenFlags = known?.flags ?? (isPattern ? heap.get(given, "flags") : undefined);
+      const flags = args[1] === undefined ? givenFlags : args[1];
       return createPattern(
         source === undefined ? "" : heap.toText(source),
         flags === undefined ? "" : heap.toText(flags),
@@ -116,7 +123,11 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
   );
   const prototype = constructor.prototype;
   tools.addAccessor(prototype, "source", (receiver) => requirePattern(receiver, "source").source);
-  tools.addAccessor(prototype, "flags", (receiver) => requirePattern(receiver, "flags").flags);
+  tools.addAccessor(prototype, "flags", (receiver) => {
+    const pattern = requirePattern(receiver, "flags");
+    requireOwnParts(receiver);
+    return pattern.flags;
+  });
   for (const flag of FLAGS) {
     tools.addAccessor(prototype, flag, (receiver) => requirePattern(receiver, flag)[flag]);
   }
@@ -145,11 +156,11 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     if (
       value.pattern === undefined ||
       !(method instanceof JsObject) ||
-      method.host !== RegExp.prototype[Symbol[symbol]] ||
-      READ_BY_METHODS.some((key) => value.properties.has(key))
+      method.host !== RegExp.prototype[Symbol[symbol]]
     ) {
       throw heap.refuse("an object that takes the place of a RegExp");
     }
+    requireOwnParts(value);
     return value;
   };
 

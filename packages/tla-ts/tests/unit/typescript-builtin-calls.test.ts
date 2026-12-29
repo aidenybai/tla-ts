@@ -101,6 +101,7 @@ const FOREIGN_RECEIVERS = [
   "{ length: 2, 0: 5, 1: 4 }",
   "{}",
   "[2, 1]",
+  '"\\u{1F600}a"',
 ];
 
 const READ_ONLY = 'Object.defineProperty({}, "a", { value: 1 })';
@@ -115,6 +116,15 @@ const SPECIAL_ARGUMENTS = new Map([
   ["URL.canParse", [['"https://a.b/c"'], ['"c"', '"https://a.b"']]],
   ["URL.prototype.protocol", [['"http"']]],
   ["TextEncoder.prototype.encodeInto", [['"ab"', "new Uint8Array(2)"]]],
+  [
+    "RegExp",
+    [
+      ["/a/g", "null"],
+      ['Object.defineProperty(/a/, "global", { value: true })'],
+      ['Object.defineProperty(/a/, "flags", { value: "g" })', "undefined"],
+    ],
+  ],
+  ["String.prototype.replace", [['Object.defineProperty(/a/, "global", { value: true })', '"b"']]],
   ["Buffer.concat", [['[Buffer.from("a")]']]],
   ["Buffer.byteLength", [['"abcd"', '"hex"']]],
   ["Buffer.compare", [['Buffer.from("a")', 'Buffer.from("b")']]],
