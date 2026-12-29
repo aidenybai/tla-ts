@@ -8,6 +8,11 @@ export const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
 
 export const BOTH_FORMAT = new Intl.ListFormat("en");
 
+export const formatFirst = (names: readonly string[], count: number) =>
+  BOTH_FORMAT.format(
+    names.length > count ? [...names.slice(0, count), `${names.length - count} more`] : names,
+  );
+
 export interface ExportedValue {
   name: string;
   symbol: ts.Symbol;

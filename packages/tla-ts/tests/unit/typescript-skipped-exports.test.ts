@@ -16,18 +16,45 @@ export declare const fn: <A>(run: (count: 1 | 2) => A) => (count: 1 | 2) => Effe
 export declare const debounce: <Args extends unknown[]>(run: (...args: Args) => void) => (...args: Args) => void;
 export declare const same: <Run>(run: Run) => Run;
 export declare const store: { limit: number };
-export interface Tagged extends Effect<number> { readonly _tag: "Success" | "SoldOut" }
-export interface Failed extends Effect<never>, Error {}
-export interface ServiceKey extends Effect<number> { readonly "~effect/Context/Service": unknown }
-export declare const succeed: () => Tagged;
-export declare const fail: () => Failed;
-export declare const service: () => ServiceKey;
 export declare const runSync: <A>(effect: Effect<A>) => A;
 export declare const gen: <A>(run: () => Generator<unknown, A>) => Effect<A>;
 export declare const layer: (effect: Effect<unknown>) => { readonly "~effect/Layer": unknown };
 `;
 
-const IMPORTS = `import { debounce, fail, fn, gen, layer, runSync, same, service, store, succeed, sync, syncOld } from "./library";
+const EFFECT_3 = `declare const EffectTypeId: unique symbol;
+declare const TagTypeId: unique symbol;
+declare const OptionTypeId: unique symbol;
+interface VarianceStruct<A> { readonly _A: (_: never) => A }
+export interface Effect<out A> { readonly [EffectTypeId]: VarianceStruct<A> }
+export interface None<A> extends Effect<A> { readonly _tag: "None"; readonly [OptionTypeId]: unknown }
+export interface Some<A> extends Effect<A> { readonly _tag: "Some"; readonly value: A; readonly [OptionTypeId]: unknown }
+export type Wrapped<A> = None<A> | Some<A>;
+export interface Success<A> extends Effect<A> { readonly _tag: "Success"; readonly value: A }
+export interface Failure<A> extends Effect<A> { readonly _tag: "Failure"; readonly cause: unknown }
+export interface YieldableError extends Error { readonly [EffectTypeId]: VarianceStruct<never> }
+export interface Key<A> extends Effect<A> { readonly [TagTypeId]: unknown; readonly Service: A }
+`;
+
+const EFFECT_4 = `interface Variance<A> { _A: (_: never) => A }
+export interface Effect<out A> { readonly "~effect/Effect": Variance<A> }
+export interface Success<A> extends Effect<A> { readonly "~effect/Exit": unknown; readonly _tag: "Success"; readonly value: A }
+export interface Failure<A> extends Effect<A> { readonly "~effect/Exit": unknown; readonly _tag: "Failure"; readonly cause: unknown }
+export type Wrapped<A> = Success<A> | Failure<A>;
+export interface YieldableError extends Error { readonly "~effect/Effect": Variance<never> }
+export interface Key<A> extends Effect<A> { readonly "~effect/Context/Service": unknown; readonly Service: A }
+`;
+
+const EFFECT_VALUES = `
+export type Exit<A> = Success<A> | Failure<A>;
+export interface SoldOut extends YieldableError { readonly _tag: "SoldOut" }
+export declare const sync: <A>(run: () => A) => Effect<A>;
+export declare const wrap: <A>(value: A) => Wrapped<A>;
+export declare const exit: <A>(value: A) => Exit<A>;
+export declare const refuse: () => SoldOut;
+export declare const service: <A>(name: string) => Key<A>;
+`;
+
+const IMPORTS = `import { debounce, fn, gen, layer, runSync, same, store, sync, syncOld } from "./library";
 export const size = () => 1;
 `;
 
@@ -35,6 +62,8 @@ const getLines = (source: string) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-skipped-"));
   const path = join(directory, "entry.ts");
   writeFileSync(join(directory, "library.d.ts"), LIBRARY);
+  writeFileSync(join(directory, "effect-3.d.ts"), EFFECT_3 + EFFECT_VALUES);
+  writeFileSync(join(directory, "effect-4.d.ts"), EFFECT_4 + EFFECT_VALUES);
   writeFileSync(path, IMPORTS + source);
   try {
     const instances = getClassInstances(
@@ -136,14 +165,6 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
     ).toEqual(["tla-ts calls reserve by its type's signature (): 1", undefined]);
   });
 
-  it("says nothing about results, errors and services, which Effect's types call Effects", () => {
-    expect(
-      getLines(
-        "export const reserve = () => succeed();\nexport const refuse = () => fail();\nexport const result = succeed();\nexport const desk = service();",
-      ),
-    ).toEqual([undefined]);
-  });
-
   it.each([
     [
       "a function called only from another export",
@@ -237,5 +258,66 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
     ],
   ])("names more than ten %s on one line", (_title, initializer, line, summary) => {
     expect(getLines(exportAll(initializer))).toEqual([line, summary]);
+  });
+
+  it.each([
+    [
+      "Effects",
+      "sync(() => 1)",
+      (names: string) => `tla-ts runs none of these 31 exports, which are Effects: ${names}`,
+    ],
+    [
+      "functions without code",
+      "debounce(() => {})",
+      (names: string) => `tla-ts calls none of these 31 exports: ${names}. For each, ${NO_CODE}`,
+    ],
+  ])("names the first ten of more than thirty %s", (_title, initializer, print) => {
+    const names = Array.from({ length: 31 }, (_value, index) => `reserve${index}`);
+    expect(
+      getLines(names.map((name) => `export const ${name} = ${initializer};`).join("\n"))[0],
+    ).toBe(print(`${names.slice(0, 10).join(", ")}, and 21 more`));
+  });
+});
+
+describe.each(["effect-3", "effect-4"])("recognize the types of %s", (library) => {
+  const getEffectLines = (source: string) =>
+    getLines(
+      `import type { Effect, Exit, Wrapped } from "./${library}";\nimport { exit, refuse, service, sync as run, wrap } from "./${library}";\n${source}`,
+    ).slice(0, -1);
+
+  it.each([
+    [
+      "an Effect",
+      "export const reserve = run(() => 1);",
+      "tla-ts runs no reserve: it is an Effect",
+    ],
+    [
+      "a function that returns an Effect",
+      "export const reserve = () => run(() => 1);",
+      "tla-ts calls reserve, but doesn't run the Effect it returns",
+    ],
+    [
+      "a function that returns an Effect or a result",
+      "export const reserve = (id: 1 | 2): Effect<number> | Wrapped<number> | Exit<number> => id === 1 ? run(() => 1) : wrap(1);",
+      "tla-ts calls reserve, but doesn't run the Effect it returns",
+    ],
+    [
+      "a value of the program's own type that extends Effect",
+      'interface Job extends Effect<number> { readonly _tag: "Job"; readonly message: string }\nexport const reserve: Job = Object.assign(run(() => 1), { _tag: "Job" as const, message: "" });',
+      "tla-ts runs no reserve: it is an Effect",
+    ],
+  ])("names %s", (_title, source, line) => {
+    expect(getEffectLines(source)).toEqual([line]);
+  });
+
+  it.each([
+    ["a function that returns an Option or an Exit", "export const reserve = () => wrap(1);"],
+    ["an Exit", "export const reserve = exit(1);"],
+    ["a function that returns an Exit", "export const reserve = () => exit(1);"],
+    ["a tagged error", "export const reserve = refuse();"],
+    ["a function that returns a tagged error", "export const reserve = () => refuse();"],
+    ["a service key", 'export const reserve = service<number>("Desk");'],
+  ])("names nothing for %s", (_title, source) => {
+    expect(getEffectLines(source)).toEqual([]);
   });
 });

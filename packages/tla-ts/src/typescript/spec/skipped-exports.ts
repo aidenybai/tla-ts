@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { SKIPPED_EXPORT } from "./export-lines";
 import { getReachedDeclarations, type ReachRoot } from "./reached-exports";
-import { MAX_LISTED, type ExportedValue } from "./skipped-members";
+import { formatFirst, MAX_LISTED, type ExportedValue } from "./skipped-members";
 
 interface CalledFunction {
   name: string;
@@ -32,7 +32,11 @@ const EFFECT_PROPERTY = /^(~effect\/Effect|__@EffectTypeId@\d+)$/;
 
 const LAYER_PROPERTY = /^(~effect\/Layer|__@LayerTypeId@\d+)$/;
 
-const DATA_PROPERTY = /^(_tag|message|~effect\/Context\/Service|__@TagTypeId@\d+)$/;
+const DATA_PROPERTY = /^(stack|~effect\/Context\/Service|__@TagTypeId@\d+)$/;
+
+const RESULT_TAG = /^(None|Some|Left|Right|Success|Failure)$/;
+
+const MAX_NAMED = 30;
 
 const getSignatures = (type: ts.Type) =>
   (type.isUnion() ? type.types : [type]).flatMap((member) => member.getCallSignatures());
@@ -62,10 +66,15 @@ export const getSkippedExports = (
     type.isUnion()
       ? type.types.some((member) => hasProperty(member, name))
       : checker.getPropertiesOfType(type).some((property) => name.test(property.name));
+  const isResult = (type: ts.Type) => {
+    const tag = checker.getPropertyOfType(type, "_tag");
+    const tagType = tag && checker.getTypeOfSymbol(tag);
+    return tagType?.isStringLiteral() === true && RESULT_TAG.test(tagType.value);
+  };
   const isEffect = (type: ts.Type): boolean =>
     type.isUnion()
       ? type.types.some(isEffect)
-      : hasProperty(type, EFFECT_PROPERTY) && !hasProperty(type, DATA_PROPERTY);
+      : hasProperty(type, EFFECT_PROPERTY) && !hasProperty(type, DATA_PROPERTY) && !isResult(type);
   const buildsEffect = (type: ts.Type) =>
     isEffect(type) ||
     hasProperty(type, LAYER_PROPERTY) ||
@@ -153,7 +162,10 @@ export const getSkippedExports = (
     names: readonly string[],
     printOne: (name: string) => string,
     printAll: (names: string) => string,
-  ) => (names.length > MAX_LISTED ? [printAll(names.join(", "))] : names.map(printOne));
+  ) =>
+    names.length > MAX_LISTED
+      ? [printAll(names.length > MAX_NAMED ? formatFirst(names, MAX_LISTED) : names.join(", "))]
+      : names.map(printOne);
   return {
     notes: [
       ...list(
