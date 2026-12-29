@@ -213,11 +213,19 @@ XmlBuildWith(s, parents, events, isPage) ==
       Step(acc, event) ==
         LET top == acc.stack[Len(acc.stack)]
             given == SelectSeq(event.attributes, LAMBDA attr : attr.name = N("is"))
-            element == WebCreateElement(acc.s, O(acc.s, top).slots.doc, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, IF given = <<>> THEN Absent ELSE given[1].value, FALSE, Absent)
+            home == O(acc.s, top).slots.doc
+            is == IF given = <<>> THEN Absent ELSE given[1].value
+            isKept == event.element.ns = WebHtmlNamespace.value /\ \E attr \in Range(event.attributes) : attr.name = N("customelementregistry")
+            registry == IF isKept THEN Null ELSE WebDocumentRegistry(acc.s, home)
+            isCustom == isPage /\ event.element.ns = WebHtmlNamespace.value /\ WebDefinitionAt(acc.s, registry, event.element.local, is) # 0
+            begun == IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(acc.s)), home, 1) ELSE acc.s
+            created == WebCreateElement(begun, home, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, is, isCustom, registry)
+            element == IF isKept THEN [created EXCEPT !.s = SetSlots(@, created.v, [isKept |-> TRUE])] ELSE created
             OwnScript(state, node) == isPage /\ WebIsScript(state, node)
             marked == IF OwnScript(element.s, element.v) THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE])
                       ELSE IF isPage /\ WebIsHtml(element.s, element.v, {N("link"), N("style")}) THEN SetSlots(element.s, element.v, [madeBy |-> doc]) ELSE element.s
             named == WebFold(LAMBDA state, attr : WebAppendAttr(state, element.v, WebAttr(XmlOrNull(attr.ns), XmlOrNull(attr.prefix), attr.local, attr.value)), marked, event.attributes)
+            reacted == IF isCustom THEN HtmlGuard(WebReact(Ok(named, Undefined)).s, home, -1) ELSE named
             node == CASE event.k = "text" -> WebNewText(acc.s, doc, event.text)
                       [] event.k = "comment" -> WebNewNode(acc.s, "Comment", doc, [data |-> event.text])
                       [] event.k = "section" -> WebNewNode(acc.s, "CDATASection", doc, [data |-> event.text])
@@ -228,7 +236,7 @@ XmlBuildWith(s, parents, events, isPage) ==
             ended == TrustParsed(IF isAwaited THEN WebParsedEach(acc.s, <<top>>) ELSE acc.s, top)
             scripted == Scripted(WebCheckpoint(ended), top, left)
         IN IF acc.isBlocked THEN acc ELSE CASE event.k = "close" -> [acc EXCEPT !.at = @ + 1, !.stack = left, !.s = IF OwnScript(acc.s, top) THEN scripted.s ELSE ended, !.isBlocked = OwnScript(acc.s, top) /\ scripted.isBlocked]
-             [] event.k = "open" -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(IF WebIsHtml(named, element.v, {N("video"), N("audio")}) THEN MediaPut(named, element.v, [isBlocked |-> TRUE]) ELSE IF EmbedIsObject(named, element.v) THEN SetSlots(named, element.v, [isParsing |-> TRUE]) ELSE named, element.v, top, Null), !.stack = Append(@, Home(named, element.v))]
+             [] event.k = "open" -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(IF WebIsHtml(reacted, element.v, {N("video"), N("audio")}) THEN MediaPut(reacted, element.v, [isBlocked |-> TRUE]) ELSE IF EmbedIsObject(reacted, element.v) THEN SetSlots(reacted, element.v, [isParsing |-> TRUE]) ELSE reacted, element.v, top, Null), !.stack = Append(@, Home(reacted, element.v))]
              [] OTHER -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(node.s, node.v, top, Null)]
   IN WebFold(Step, [s |-> s, stack |-> parents, at |-> 0, isBlocked |-> FALSE], events)
 \* A document from some XML, or one that holds the error for text that isn't well formed.

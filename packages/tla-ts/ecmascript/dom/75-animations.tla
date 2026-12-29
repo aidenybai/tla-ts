@@ -228,9 +228,12 @@ MotionSetStart(s, anim, start) ==
       s2 == SetSlots(MotionRated(s1, anim), anim, [start |-> start, isAuto |-> FALSE])
       s3 == IF start = Absent THEN SetSlots(s2, anim, [hold |-> before]) ELSE IF NumIsZero(O(s2, anim).slots.rate) THEN s2 ELSE SetSlots(s2, anim, [hold |-> Absent])
   IN MotionUpdated(MotionUnpend(s3, anim), anim, TRUE, FALSE)
+\* An animation without its element takes its place among the others when it first plays again (https://drafts.csswg.org/css-animations-2/#animation-composite-order).
+MotionRanked(s, anim) ==
+  LET order == WebNextId(s) IN IF WebFlag(s, anim, "isUnlisted") THEN SetSlots(order.s, anim, [order |-> order.v, isUnlisted |-> FALSE]) ELSE s
 \* Asks for a pending task, which the next frame runs, and keeps the ready promise of one that it replaces.
 MotionPend(given, anim, kind) ==
-  LET s == IF TimelineIsFinite(given, O(given, anim).slots.timeline) THEN WebFrameLater(given) ELSE given
+  LET s == MotionRanked(IF TimelineIsFinite(given, O(given, anim).slots.timeline) THEN WebFrameLater(given) ELSE given, anim)
       made == MotionPromise(s, anim)
   IN IF O(s, anim).slots.pending # "none" THEN SetSlots(s, anim, [pending |-> kind, due |-> Absent]) ELSE SetSlots(made.s, anim, [pending |-> kind, due |-> Absent, ready |-> made.v])
 MotionPlay(s, anim, isRewinding) ==
@@ -383,8 +386,10 @@ Animation_get_startTime(s, this) ==
   LET t == MotionFlushed(s, this)
       made == TimelineNumber(t, O(t, this).slots.timeline, O(t, this).slots.start)
   IN Ok(made.s, made.v)
+\* Setting a transition's time is no style change event (https://www.w3.org/TR/web-animations-1/#model-liveness).
+MotionCaught(s, anim) == IF O(s, anim).slots.class = "transition" THEN s ELSE MotionFlushed(s, anim)
 Animation_set_startTime(s, this, v) ==
-  LET t == MotionFlushed(s, this)
+  LET t == MotionCaught(s, this)
       start == TimelineGiven(t, O(t, this).slots.timeline, v)
   IN IF start = Empty THEN ThrowTypeError(t) ELSE Ok(MotionHalted(t, MotionSetStart(t, this, start), this), Undefined)
 Animation_get_currentTime(s, this) == 
@@ -392,11 +397,11 @@ Animation_get_currentTime(s, this) ==
       made == TimelineNumber(t, O(t, this).slots.timeline, MotionTime(t, this))
   IN Ok(made.s, made.v)
 Animation_set_currentTime(s, this, v) ==
-  LET t == MotionFlushed(s, this)
+  LET t == MotionCaught(s, this)
       time == TimelineGiven(t, O(t, this).slots.timeline, v)
   IN IF v = Null THEN IF MotionTime(t, this) = Absent THEN Ok(t, Undefined) ELSE ThrowTypeError(t) ELSE IF time = Empty THEN ThrowTypeError(t) ELSE Ok(MotionSetTime(t, this, time), Undefined)
 Animation_get_playbackRate(s, this) == Ok(s, Num(O(s, this).slots.rate))
-Animation_set_playbackRate(s, this, v) == Ok(MotionSetRate(MotionFlushed(s, this), this, v.value), Undefined)
+Animation_set_playbackRate(s, this, v) == Ok(MotionSetRate(MotionCaught(s, this), this, v.value), Undefined)
 Animation_get_playState(s, this) ==
   LET t == MotionFlushed(s, this)
       state == MotionState(t, this)
@@ -412,8 +417,9 @@ Animation_get_overallProgress(s, this) ==
               ELSE Num(MathMin2(MathMax2(NumDiv(time, end), PosZero), OneNum)))
 Animation_cancel(s, this, a) == Ok(MotionCancel(MotionFlushed(s, this), this), Undefined)
 Animation_finish(s, this, a) == MotionFinish(MotionFlushed(s, this), this)
-Animation_play(s, this, a) == MotionPlay(MotionFixed(MotionFlushed(s, this), this, {"play"}), this, TRUE)
-Animation_pause(s, this, a) == MotionPause(MotionFixed(MotionFlushed(s, this), this, {"play"}), this)
+MotionPlayed(r, anim) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = MotionFixed(@, anim, {"play"})]
+Animation_play(s, this, a) == MotionPlayed(MotionPlay(MotionFlushed(s, this), this, TRUE), this)
+Animation_pause(s, this, a) == MotionPlayed(MotionPause(MotionFlushed(s, this), this), this)
 Animation_updatePlaybackRate(s, this, a) == MotionNextRate(MotionFlushed(s, this), this, a[1].value)
 Animation_reverse(s, this, a) ==
   LET t == MotionFlushed(s, this)
@@ -429,11 +435,15 @@ AnimationPlaybackEvent_get_timelineTime(s, this) == WebEventGet(s, this, "timeli
 MotionTimingList(t) ==
   <<<<SV("delay"), Num(t.delay)>>, <<SV("direction"), Str(t.direction)>>, <<SV("duration"), IF t.duration = Absent THEN SV("auto") ELSE Num(t.duration)>>, <<SV("easing"), Str(MotionEasingShown(t.easing))>>,
     <<SV("endDelay"), Num(t.endDelay)>>, <<SV("fill"), Str(t.fill)>>, <<SV("iterationStart"), Num(t.iterationStart)>>, <<SV("iterations"), Num(t.iterations)>>, <<SV("playbackRate"), Num(t.playbackRate)>>>>
-AnimationEffect_getTiming(s, this, a) == LET made == WebRecord(s, MotionTimingList(O(s, this).slots.timing)) IN Ok(made.s, made.v)
+MotionEffectFlushed(s, effect) == LET anim == O(s, effect).slots.animation IN IF anim = Null THEN s ELSE MotionFlushed(s, anim)
+AnimationEffect_getTiming(s, this, a) ==
+  LET t == MotionEffectFlushed(s, this)
+      made == WebRecord(t, MotionTimingList(O(t, this).slots.timing))
+  IN Ok(made.s, made.v)
 AnimationEffect_getComputedTiming(s, this, a) ==
   LET slots == O(s, this).slots
       anim == slots.animation
-      s1 == IF anim = Null THEN s ELSE MotionFlushed(s, anim)
+      s1 == MotionEffectFlushed(s, this)
       given == O(s1, this).slots.timing
       t == IF anim = Null THEN given ELSE MotionTimingOf(s1, anim)
       line == IF anim = Null THEN Null ELSE O(s1, anim).slots.timeline
@@ -447,7 +457,7 @@ AnimationEffect_getComputedTiming(s, this, a) ==
                 <<<<SV("activeDuration"), times.v[2]>>, <<SV("currentIteration"), MotionNumber(place.index)>>, <<SV("endTime"), times.v[3]>>,
                   <<SV("localTime"), times.v[4]>>, <<SV("progress"), MotionNumber(place.progress)>>, <<SV("startTime"), times.v[5]>>>>)
   IN Ok(made.s, made.v)
-AnimationEffect_updateTiming(s, this, a) == LET r == MotionRetimed(s, this, a[1]) IN IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = MotionFixed(@, O(s, this).slots.animation, DOMAIN a[1])]
+AnimationEffect_updateTiming(s, this, a) == LET r == MotionRetimed(MotionEffectFlushed(s, this), this, a[1]) IN IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = MotionFixed(@, O(s, this).slots.animation, DOMAIN a[1])]
 \* Takes the members of an EffectTiming that are given (§6.5.4).
 MotionRetimed(s, effect, input) ==
   LET IsGiven(name) == name \in DOMAIN input

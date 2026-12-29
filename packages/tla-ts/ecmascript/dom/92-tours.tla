@@ -45,7 +45,7 @@ TourSet(s) ==
       Used(t, id) == IF WebPageAt(t, id).usedAt \in {Absent, -1} THEN t ELSE NoteWebPageAt(t, id, [usedAt |-> TourClock])
       nodes == WebInclusiveDescendants(s, WebPage(s).document)
       isHovering == state.tour.hasHover \/ TourHears(s, Intrinsic(s, "GlobalObject"), TourMoves) \/ \E node \in Range(nodes) : TourHears(s, node, TourMoves)
-      user == IF isHovering THEN state.user ELSE [state.user EXCEPT !.pointers = <<>>, !.mouse = Null, !.mouseLine = <<>>, !.isMouseAgain = FALSE]
+      user == IF isHovering THEN state.user ELSE [state.user EXCEPT !.pointers = <<>>, !.over = Null, !.mouse = Null, !.mouseLine = <<>>, !.isMouseAgain = FALSE]
       even == SetWebState(s, [tasks |-> [i \in DOMAIN state.tasks |-> Kept(state.tasks[i])] \o <<>>, time |-> TourClock, tenths |-> 0, frameAt |-> LayoutMin(TourClock, state.frameAt), nesting |-> 0, user |-> [user EXCEPT !.clicked = Absent, !.pointers = [i \in DOMAIN @ |-> IF isHeld THEN @[i] ELSE [@[i] EXCEPT !.press = 0]] \o <<>>]])
   IN IF isStill THEN WebFold(Used, even, [id \in DOMAIN s.realms |-> id] \o <<>>) ELSE s
 TourRun(s, at) == TourRest(WebTaskRan(s, at))

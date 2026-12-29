@@ -38,7 +38,7 @@ CssLaid(st, rule, ctx) ==
       \* An import's layer, which has no name where it's empty.
       under == IF rule.layer = Absent THEN ctx.layer ELSE ctx.layer \o (IF rule.layer = <<>> THEN <<<<-1, st.order>>>> ELSE rule.layer)
       next == [st EXCEPT !.order = order]
-      Under(scope, base) == [base EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN CssLed(scope.from) ELSE CssNested(scope.from, outer, FALSE), to |-> CssLed(scope.to), home |-> ctx.home]), !.isScoped = TRUE, !.outer = Absent]
+      Under(scope, base) == [base EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN CssLed(scope.from) ELSE CssNested(scope.from, outer, TRUE), to |-> CssScoped(scope.to), home |-> ctx.home]), !.isScoped = TRUE, !.outer = Absent]
       Fact == [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base])]
   IN CASE rule.k = "style" -> CssLaidEach(added, rule.rules, [own EXCEPT !.outer = list])
        [] rule.k = "private" -> IF outer = Absent THEN next ELSE CssLaidEach(CssLaid(st, CssRuleOf("nested", [block |-> rule.block]), ctx), rule.rules, ctx)
@@ -815,6 +815,7 @@ CssAdjusted(s, cx, target, name, parts) ==
       deeper == NumSub(Depth(target), Depth(parent))
       Scaled == NumMul(parentSize, NumExp(StrToNum(N("0.71")), deeper))
   IN CASE name = N("position-area") -> AnchorPlain(parts)
+       [] name = N("content") /\ target.pseudo \in {N("::before"), N("::after")} /\ parts = <<CssWord(N("normal"))>> -> <<CssWord(N("none"))>>
        [] parts = <<>> -> parts
        [] name = N("math-depth") -> IF isWord THEN <<CssNumberOf(IF parent # Absent /\ CssComputed(s, cx, parent, N("math-style")) = N("compact") THEN NumAdd(Depth(parent), OneNum) ELSE Depth(parent), <<>>)>>
             ELSE IF first.t = "function" THEN IF first.args[1].t = "number" THEN <<CssNumberOf(NumAdd(Depth(parent), first.args[1].n), <<>>)>> ELSE parts ELSE parts

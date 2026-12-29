@@ -141,7 +141,7 @@ CssFunctionComputed(part, units) ==
       args == CssEachPlace(part.args, CssLeadWords(name), LAMBDA parts : IF name = N("shape") /\ Len(parts) = 1 THEN CssPlaced(parts) ELSE CssPlaceComputed(parts))
       Node(one) == IF one.t = "math" THEN one.tree ELSE CssNum(one.n, one.unit)
       Remaining(list) ==
-        LET tree == CssSimplified([k |-> "sum", items |-> <<CssNum(NumFromInt(100), <<37>>)>> \o [i \in DOMAIN list |-> CssNegated(Node(list[i]))]], CssAbsolute)
+        LET tree == CssUnmixed(CssSimplified([k |-> "sum", items |-> <<CssNum(NumFromInt(100), <<37>>)>> \o [i \in DOMAIN list |-> CssNegated(Node(list[i]))]], CssAbsolute))
         IN IF tree.k = "num" THEN CssNumberOf(tree.n, tree.unit) ELSE [t |-> "math", tree |-> tree, base |-> "length", isWhole |-> FALSE, least |-> Absent, most |-> Absent]
       zero == CssNumberOf(PosZero, <<37>>)
       isAuto(i) == args[i].t = "word"

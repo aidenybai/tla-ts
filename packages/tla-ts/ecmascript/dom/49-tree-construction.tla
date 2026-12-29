@@ -243,12 +243,11 @@ HtmlCreate(h, given, ns, at) ==
       registry == IF isKept \/ ~isKeeping THEN Null ELSE above
       isCustom == ns = "html" /\ ~isFragment /\ WebDefinitionAt(s, registry, t.name, is) # 0
       element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
-      free == IF isCustom THEN HtmlGuard(element.s, doc, -1) ELSE element.s
-      s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(free, element.v, [registry |-> above]) ELSE free
+      s0 == IF isKept THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(element.s, element.v, [registry |-> above]) ELSE element.s
       s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc, unread |-> Len(h.in) - h.pos])
             ELSE IF ns # "html" THEN s0 ELSE IF t.tag \in {"select", "object"} THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag \in {"video", "audio"} THEN MediaPut(s0, element.v, [isBlocked |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
-  IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
+  IN [s |-> IF isCustom THEN HtmlGuard(WebReact(Ok(s2, Undefined)).s, doc, -1) ELSE s2, v |-> element.v]
 \* Inserts a node unless scripts have made that impossible.
 HtmlPut(s, node, at) ==
   IF \/ WebLink(s, node, "parent") # Null
@@ -677,7 +676,7 @@ HtmlAdoptInner(r, open, i, count) ==
       s1 == CASE r.last = Null \/ action = "replace" -> made.s [] action = "keep" -> WebInsert(made.s, r.last, made.v, Null) [] OTHER -> HtmlRemoveIn(made.s, r.last)
       next == [h EXCEPT !.s = s1, !.active[active].el = made.v, !.stack[i].el = made.v]
   IN IF active = 0 \/ count > 3
-     THEN HtmlAdoptInner([r EXCEPT !.h = [h EXCEPT !.stack = HtmlWithout(@, i), !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active)],
+     THEN HtmlAdoptInner([r EXCEPT !.h = [h EXCEPT !.s = IF active = 0 THEN WebParsedEach(@, <<h.stack[i].el>>) ELSE @, !.stack = HtmlWithout(@, i), !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active)],
                                    !.bookmark = IF active # 0 /\ active < @ THEN @ - 1 ELSE @], open, i - 1, count + 1)
      ELSE HtmlAdoptInner([h |-> IF action = "replace" THEN next ELSE HtmlRedirect(next, r.waiting, [parent |-> made.v, child |-> Null]),
                           last |-> CASE action = "keep" -> made.v [] action = "remove" -> Null [] OTHER -> r.last,

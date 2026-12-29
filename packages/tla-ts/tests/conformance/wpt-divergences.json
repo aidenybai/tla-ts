@@ -18448,5 +18448,35 @@
     "test": "css/css-shadow/scope-pseudo-in-shadow.html",
     "subtest": ":scope does not match in shadow root",
     "reason": "Without a scoping root, :scope is :host in a shadow tree (https://drafts.csswg.org/selectors-4/#the-scope-pseudo)."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-summary-element/anchor-without-link.html",
+    "subtest": "clicking on anchor without link should open details and not navigate.",
+    "reason": "The test expects a click on an a element without href to open the details element, but the a element has an activation behavior, which then returns, so that of the summary doesn't run (https://html.spec.whatwg.org/multipage/links.html#links-created-by-a-and-area-elements)"
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-summary-element/anchor-without-link.html",
+    "subtest": "clicking on anchor without link, with embedded inline element should open details and not navigate.",
+    "reason": "The test expects a click on an a element without href to open the details element, but the a element has an activation behavior, which then returns, so that of the summary doesn't run (https://html.spec.whatwg.org/multipage/links.html#links-created-by-a-and-area-elements)"
+  },
+  {
+    "test": "custom-elements/registries/Element-innerHTML.html",
+    "subtest": "insertAdjacentHTML should use the element's registry even when the registry is null",
+    "reason": "The test expects a null registry, but the elements take the registry of the context, which is a new body element beside a shadow root and else the start node (https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-element-insertadjacenthtml)"
+  },
+  {
+    "test": "custom-elements/registries/Element-innerHTML.html",
+    "subtest": "createContextualFragment on a range inside a template should use null registry even when the template has a scoped registry",
+    "reason": "The test expects a null registry, but the elements take the registry of the context, which is a new body element beside a shadow root and else the start node (https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-element-insertadjacenthtml)"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/src-empty-string.html",
+    "subtest": "Setting HTMLTrackElement.src to the empty string fires 'error' and sets readyState to ERROR",
+    "reason": "The test expects a default track that a script adds to be chosen, but the choice was already made when the parser finished the media element (https://html.spec.whatwg.org/multipage/media.html#honor-user-preferences-for-automatic-text-track-selection)"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/autoplay-allowed-by-permissions-policy.https.sub.html",
+    "subtest": "Permissions-Policy header: autoplay * allows cross-origin iframes.",
+    "reason": "The test expects a page's own policy to allow a frame of another origin what only an allow attribute can (https://w3c.github.io/webappsec-permissions-policy/#algo-define-inherited-policy-in-container)"
   }
 ]

@@ -6,7 +6,7 @@ CssPieces(in, from, to) == CssTokens(SubSeq(in, from, to), 1, 0, <<>>).v
 \* The position after the block at i, and the last one in it.
 CssBlockAt(in, i, end) == LET after == CssToken(in, i).i IN [i |-> after, to |-> IF after - 1 > i /\ in[after - 1] = 125 THEN after - 2 ELSE after - 1]
 CssRuleOf(k, fields) == fields @@ [k |-> k, rules |-> <<>>, block |-> <<>>]
-CssContext == [names |-> <<>>, isTop |-> TRUE, isBody |-> FALSE, isNested |-> FALSE, isMain |-> FALSE, isMixin |-> FALSE, isQuirky |-> FALSE, at |-> <<>>, known |-> <<>>]
+CssContext == [names |-> <<>>, isTop |-> TRUE, isBody |-> FALSE, isNested |-> FALSE, isMain |-> FALSE, isMixin |-> FALSE, isQuirky |-> FALSE, isStyled |-> FALSE, at |-> <<>>, known |-> <<>>]
 CssFlushed(st) == IF st.run = <<>> THEN st ELSE [st EXCEPT !.rules = Append(@, CssRuleOf(st.k, [block |-> st.run])), !.run = <<>>]
 CssAdded(st, rule) == IF rule = Absent THEN st ELSE LET flushed == CssFlushed(st) IN [flushed EXCEPT !.rules = Append(@, rule)]
 CssContent(in, start, end, ctx, st) ==
@@ -48,7 +48,7 @@ CssSelectorContext(ctx) == [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> 
 CssStyleRuleOf(in, prelude, from, to, ctx) ==
   LET parsed == CssList(prelude, CssSelectorContext(ctx))
       list == IF parsed = Absent THEN Absent ELSE CssPrefixed(parsed, ctx)
-      content == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = TRUE, !.at = N("style")], CssEmptyState)
+      content == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = TRUE, !.isStyled = TRUE, !.at = N("style")], CssEmptyState)
       frame == CssFrameKeys(prelude)
       inner == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE], CssEmptyState)
   IN IF ctx.at = N("keyframes") THEN IF frame = Absent THEN Absent ELSE CssRuleOf("keyframe", [keys |-> frame, block |-> SelectSeq(inner.main, LAMBDA d : ~d.important /\ CssIsFramed(d.name))])
@@ -59,7 +59,8 @@ CssPrefixed(list, ctx) ==
   LET isNamed == <<>> \in DOMAIN ctx.names
       Implied == [k |-> "type", ns |-> "named", name |-> Absent, lower |-> Absent, url |-> ctx.names[<<>>], prefix |-> <<>>]
       IsFree(simple) == simple = <<>> \/ simple[1].k \in {"type", "nest"} \/ \E i \in DOMAIN simple : simple[i].k = "pseudo" /\ simple[i].name \in {"host", "host()", "host-context()"}
-      Typed(parts) == IF ~isNamed THEN parts ELSE [i \in DOMAIN parts |-> IF IsFree(parts[i].simple) THEN parts[i] ELSE [parts[i] EXCEPT !.simple = <<Implied>> \o @]]
+      InHost(simple) == [i \in DOMAIN simple |-> IF simple[i].k # "pseudo" THEN simple[i] ELSE IF simple[i].name \notin {"host()", "host-context()"} \/ IsFree(WebFieldOr(simple[i], "host", <<>>)) THEN simple[i] ELSE [simple[i] EXCEPT !.host = <<Implied>> \o @]]
+      Typed(parts) == IF ~isNamed THEN parts ELSE [i \in DOMAIN parts |-> IF IsFree(parts[i].simple) THEN [parts[i] EXCEPT !.simple = InHost(@)] ELSE [parts[i] EXCEPT !.simple = <<Implied>> \o @]]
       Each(given) == LET parts == Typed(given) IN IF ctx.at = N("style") /\ ctx.isNested /\ (parts[1].comb # 32 \/ ~CssHasNest(<<parts>>)) THEN <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o parts ELSE parts IN [i \in DOMAIN list |-> Each(list[i])]
 CssFrameKeys(prelude) ==
   LET parts == CssCommas(prelude)
@@ -111,8 +112,10 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
       mixin == CssMixinHead(ts)
       apply == CssApplyHead(ts, text)
       \* The rules of a block that counts as declarations nested in a style rule.
-      Nested(more) == Inner([more EXCEPT !.isTop = FALSE, !.isBody = TRUE, !.isNested = TRUE, !.isMain = FALSE]).rules
+      Nested(more) == Inner([more EXCEPT !.isTop = FALSE, !.isStyled = TRUE, !.isBody = TRUE, !.isNested = TRUE, !.isMain = FALSE]).rules
       own == Inner([ctx EXCEPT !.isMain = TRUE, !.at = name])
+      \* A style rule holds only the rules that its elements are styled with (CSS Nesting §3.2).
+      isClosed == ctx.isNested /\ (ctx.isStyled \/ ctx.at # N("scope"))
       property == IF isBlock THEN CssPropertyBlock(prelude, CssPropertyRead(in, body[1], body[2], <<>>)) ELSE CssPropertyStatement(prelude)
   IN CASE ctx.at = N("function") /\ name \notin {N("media"), N("supports"), N("container")} -> Absent
        [] ctx.at = N("private") /\ name = N("property") -> property
@@ -125,12 +128,12 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
        [] name = N("container") -> IF ~isBlock \/ container = Absent THEN Absent ELSE CssRuleOf("container", container @@ [text |-> CssContainerText(container.conditions), rules |-> grouped.rules])
        [] name = N("layer") ->
             IF \E i \in DOMAIN layers : layers[i] = Absent /\ ~(isBlock /\ prelude = <<>>) THEN Absent
-            ELSE IF ~isBlock THEN IF ctx.isNested THEN Absent ELSE CssRuleOf("layers", [names |-> layers])
+            ELSE IF ~isBlock THEN IF isClosed THEN Absent ELSE CssRuleOf("layers", [names |-> layers])
             ELSE IF Len(layers) > 1 THEN Absent ELSE CssRuleOf("layer", [name |-> IF prelude = <<>> THEN <<>> ELSE layers[1], rules |-> grouped.rules])
        [] name = N("scope") -> IF ~isBlock \/ scope = Absent THEN Absent
             ELSE CssRuleOf("scope", scope @@ [rules |-> Inner([ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = FALSE, !.at = name]).rules])
        [] name = N("starting-style") -> IF ~isBlock \/ prelude # <<>> THEN Absent ELSE CssRuleOf("starting", [rules |-> grouped.rules])
-       [] ctx.isNested \/ (~ctx.isTop /\ name \in {N("import"), N("namespace")}) -> Absent
+       [] isClosed \/ (~ctx.isTop /\ name \in {N("import"), N("namespace")}) -> Absent
        [] name = N("import") -> IF isBlock \/ ts = <<>> THEN Absent ELSE IF url = Absent THEN Absent ELSE CssImport(url, CssModifiersOf(ts[1]), CssTrim(Tail(prelude)), ctx)
        [] name = N("namespace") ->
             IF isBlock \/ Len(ts) \notin {1, 2} \/ (Len(ts) = 2 /\ ts[1].t # "ident") THEN Absent
@@ -959,11 +962,12 @@ CSSPageRule_set_selectorText(s, this, v) == LET text == CssPageSelectors(CssTrim
 CSSMarginRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 CSSGroupingRule_get_cssRules(s, this) == WebSame(s, this, "cssRules", "CSSRuleList", [of |-> this])
 CssIsInStyle(s, rule) == O(s, rule).slots.k \in CssNestingKinds \/ CssOuterStyle(s, rule)
+CssIsStyled(s, rule) == LET slots == O(s, rule).slots IN slots.k \in CssNestingKinds \ {"scope"} \/ (IF slots.parentRule = Null THEN FALSE ELSE CssIsStyled(s, slots.parentRule))
 CSSGroupingRule_insertRule(s, this, a) ==
   LET sheet == O(s, this).slots.sheet
       names == IF sheet = Null THEN <<>> ELSE CssNamesOf(s, sheet)
       isNested == CssIsInStyle(s, this)
-  IN CssInsert(s, this, sheet, this, a[1].value, a[2], [CssContext EXCEPT !.names = names, !.isTop = FALSE, !.isNested = isNested, !.isBody = isNested, !.isMixin = CssIsInMixin(s, this), !.at = CASE O(s, this).slots.k \in CssNestingKinds -> CssAtFor(O(s, this).slots.k) [] isNested -> CssAtOf(s, this) [] OTHER -> N("rule")])
+  IN CssInsert(s, this, sheet, this, a[1].value, a[2], [CssContext EXCEPT !.names = names, !.isTop = FALSE, !.isNested = isNested, !.isBody = isNested, !.isStyled = CssIsStyled(s, this), !.isMixin = CssIsInMixin(s, this), !.at = CASE O(s, this).slots.k \in CssNestingKinds -> CssAtFor(O(s, this).slots.k) [] isNested -> CssAtOf(s, this) [] OTHER -> N("rule")])
 CSSGroupingRule_deleteRule(s, this, a) == CssDelete(s, this, a[1])
 CSSStyleRule_get_cssRules(s, this) == CSSGroupingRule_get_cssRules(s, this)
 CSSStyleRule_insertRule(s, this, a) == CSSGroupingRule_insertRule(s, this, a)

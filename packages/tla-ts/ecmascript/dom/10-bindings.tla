@@ -92,7 +92,7 @@ WebConvert(s, v, t) ==
     \* TLC can't compare Null with a sequence, so a missing one is Absent.
     [] t.k = "nullable" ->
          IF t.t.k = "callback" /\ t.t.isObjectAllowed THEN Ok(s, IF IsObject(v) THEN v ELSE Null)
-         ELSE IF IsNullish(v) /\ ~(v = Undefined /\ t.t.k = "union" /\ WebUnionHas(t.t, {"undefined"})) THEN Ok(s, IF t.t.k = "sequence" THEN Absent ELSE Null)
+         ELSE IF IsNullish(v) /\ ~(v = Undefined /\ t.t.k = "union" /\ WebUnionHas(t.t, {"undefined"})) THEN Ok(s, IF t.t.k \in {"sequence", "FrozenArray"} THEN Absent ELSE Null)
          ELSE WebConvert(s, v, t.t)
     [] t.k = "callback" -> IF IsCallable(s, v) \/ (t.isObjectAllowed /\ IsObject(v)) THEN Ok(s, v) ELSE ThrowTypeError(s)
     [] t.k \in {"callbackInterface", "object"} -> IF IsObject(v) THEN Ok(s, v) ELSE ThrowTypeError(s)

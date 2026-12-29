@@ -627,7 +627,8 @@ WebStyleTextFrom(block, i, done, acc) ==
   IF i > Len(block) THEN acc ELSE
   LET one == block[i]
       shorthands == CssFacts(one.name).shorthands
-      fitting == SelectSeq(shorthands, LAMBDA name : Range(CssFacts(name).longhands) \cap done = {} /\ ~WebStyleIsMixed(block, name) /\ WebStyleShort(block, name) # <<>>)
+      \* The preferred order leaves these out (https://drafts.csswg.org/css-sizing-4/#propdef-size).
+      fitting == SelectSeq(shorthands, LAMBDA name : name \notin {N("size"), N("min-size"), N("max-size")} /\ Range(CssFacts(name).longhands) \cap done = {} /\ ~WebStyleIsMixed(block, name) /\ WebStyleShort(block, name) # <<>>)
       isShort == fitting # <<>>
       name == IF isShort THEN fitting[1] ELSE one.name
       value == IF isShort THEN WebStyleShort(block, name) ELSE one.value

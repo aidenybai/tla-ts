@@ -4,14 +4,14 @@ WebIsAssociated(s, node) ==
   LET slots == O(s, node).slots
       i == IF "definition" \in DOMAIN slots THEN slots.definition ELSE 0
   IN i # 0 /\ (IF i = 0 THEN FALSE ELSE WebState(s).definitions[i].isAssociated)
-WebIsListed(s, node) == WebIsHtml(s, node, WebListed) \/ (WebState(s).hasAssociated /\ WebIs(s, node, "HTMLElement") /\ (IF WebIs(s, node, "HTMLElement") THEN WebIsAssociated(s, node) ELSE FALSE))
+WebIsListed(s, node) == WebIsHtml(s, node, WebListed) \/ (WebState(s).hasAssociated /\ WebIs(s, node, "HTMLElement") /\ (IF WebIs(s, node, "HTMLElement") THEN WebIsAssociated(s, node) /\ WebCustomState(s, node) = "custom" ELSE FALSE))
 WebNoteAssociated(s, node) ==
   LET form == WebFormOwner(s, node)
       isDisabled == WebIsDisabled(s, node)
       s1 == IF form = WebSlotOr(s, node, "lastForm", Null) THEN s ELSE WebEnqueueCallback(SetSlots(s, node, [lastForm |-> form]), node, "formAssociatedCallback", <<form>>)
   IN IF isDisabled = WebSlotOr(s, node, "lastDisabled", FALSE) THEN s1 ELSE WebEnqueueCallback(SetSlots(s1, node, [lastDisabled |-> isDisabled]), node, "formDisabledCallback", <<Bool(isDisabled)>>)
 WebNoteEach(s, nodes) ==
-  WebFold(LAMBDA acc, node : IF WebIs(acc, node, "HTMLElement") /\ (IF WebIs(acc, node, "HTMLElement") THEN WebIsAssociated(acc, node) ELSE FALSE) THEN WebNoteAssociated(acc, node) ELSE acc, s, nodes)
+  WebFold(LAMBDA acc, node : IF ~WebIsHtml(acc, node, WebListed) /\ WebIsListed(acc, node) THEN WebNoteAssociated(acc, node) ELSE acc, s, nodes)
 WebAssociatedChanged(s, element, local) ==
   IF local \notin {N("id"), N("form"), N("disabled")} THEN s ELSE WebNoteEach(s, WebInclusiveDescendants(s, IF local = N("disabled") THEN element ELSE WebRoot(s, element)))
 
@@ -39,10 +39,10 @@ ElementInternals_setValidity(s, this, a) ==
   LET target == WebTargetOf(s, this)
       flaws == {name \in WebFlawNames : a[1][name] = True}
       message == IF a[2] = Absent THEN <<>> ELSE BlobNewlines(a[2].value, 1, <<>>)
-      isInside == a[3] = Absent \/ (IF a[3] = Absent THEN TRUE ELSE a[3] # target /\ WebIsIncludingAncestor(s, target, a[3]))
+      isInside == a[3] = Absent \/ (IF a[3] = Absent THEN TRUE ELSE WebIsIncludingAncestor(s, target, a[3]))
+      made == SetSlots(s, target, [flaws |-> flaws, flawText |-> IF flaws = {} THEN <<>> ELSE message])
   IN WebOnAssociated(s, this,
-       IF flaws # {} /\ message = <<>> THEN ThrowTypeError(s) ELSE IF ~isInside THEN WebThrow(s, "NotFoundError")
-       ELSE Ok(SetSlots(s, target, [flaws |-> flaws, flawText |-> IF flaws = {} THEN <<>> ELSE message]), Undefined))
+       IF flaws # {} /\ message = <<>> THEN ThrowTypeError(s) ELSE IF ~isInside THEN WebThrow(made, "NotFoundError") ELSE Ok(made, Undefined))
 ElementInternals_get_willValidate(s, this) == WebOnAssociated(s, this, WebWillValidate(s, WebTargetOf(s, this)))
 ElementInternals_get_validity(s, this) == WebOnAssociated(s, this, WebValidity(s, WebTargetOf(s, this)))
 ElementInternals_get_validationMessage(s, this) == WebOnAssociated(s, this, Ok(s, Str(WebSlotOr(s, WebTargetOf(s, this), "flawText", <<>>))))
@@ -75,6 +75,7 @@ WebInternalsSet(s, this, r, v) ==
   LET slots == O(s, this).slots
       Without(held) == [name \in DOMAIN held \ {r.name} |-> held[name]]
       isText == r.t.t.k = "DOMString"
+      isNull == v = (IF r.t.t.k = "FrozenArray" THEN Absent ELSE Null)
       list == IF r.t.t.k = "interface" THEN <<v>> ELSE v
-  IN IF isText THEN Ok(SetSlots(s, this, [strings |-> IF v = Null THEN Without(slots.strings) ELSE (r.name :> v) @@ slots.strings]), Undefined)
-     ELSE Ok(SetSlots(s, this, [elements |-> IF v = Null THEN Without(slots.elements) ELSE (r.name :> list) @@ slots.elements]), Undefined)
+  IN IF isText THEN Ok(SetSlots(s, this, [strings |-> IF isNull THEN Without(slots.strings) ELSE (r.name :> v) @@ slots.strings]), Undefined)
+     ELSE Ok(SetSlots(s, this, [elements |-> IF isNull THEN Without(slots.elements) ELSE (r.name :> list) @@ slots.elements]), Undefined)

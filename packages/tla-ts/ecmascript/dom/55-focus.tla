@@ -31,6 +31,7 @@ WebIsFocusable(s, element) ==
       isNative == CASE WebIsLink(s, element) -> WebLinkHref(s, element) # Absent
                     [] WebIsHtml(s, element, {N("input")}) -> WebLower(WebAttrOr(s, element, N("type"), N("text"))) # N("hidden")
                     [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe"), N("dialog")} \cup GateNames) \/ CaptureIsButton(s, element) -> TRUE
+                    [] WebIsHtml(s, element, {N("object"), N("embed")}) -> WebFrameOf(s, element) # 0
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
   IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebHasRendering(s, element, TRUE)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))

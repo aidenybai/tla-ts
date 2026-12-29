@@ -5006,6 +5006,7 @@ RECURSIVE CSSPageRule_set_selectorText(_, _, _)
 RECURSIVE CSSMarginRule_get_name(_, _)
 RECURSIVE CSSGroupingRule_get_cssRules(_, _)
 RECURSIVE CssIsInStyle(_, _)
+RECURSIVE CssIsStyled(_, _)
 RECURSIVE CSSGroupingRule_insertRule(_, _, _)
 RECURSIVE CSSGroupingRule_deleteRule(_, _, _)
 RECURSIVE CSSStyleRule_get_cssRules(_, _)
@@ -7589,6 +7590,10 @@ RECURSIVE UserScroll(_, _, _, _)
 RECURSIVE UserLifted(_, _, _)
 RECURSIVE UserPanned(_)
 RECURSIVE UserScrollBy(_, _, _, _, _)
+RECURSIVE SliderIs(_, _)
+RECURSIVE SliderBegin(_, _, _)
+RECURSIVE SliderMove(_, _)
+RECURSIVE SliderEnd(_)
 RECURSIVE EditIsText(_, _)
 RECURSIVE EditTextOf(_, _)
 RECURSIVE EditRange(_, _)
@@ -7650,6 +7655,7 @@ RECURSIVE MotionUnpend(_, _)
 RECURSIVE MotionQuietTime(_, _, _)
 RECURSIVE MotionSetTime(_, _, _)
 RECURSIVE MotionSetStart(_, _, _)
+RECURSIVE MotionRanked(_, _)
 RECURSIVE MotionPend(_, _, _)
 RECURSIVE MotionPlay(_, _, _)
 RECURSIVE MotionUnpendKept(_, _)
@@ -7675,6 +7681,7 @@ RECURSIVE Animation_set_effect(_, _, _)
 RECURSIVE Animation_get_timeline(_, _)
 RECURSIVE Animation_set_timeline(_, _, _)
 RECURSIVE Animation_get_startTime(_, _)
+RECURSIVE MotionCaught(_, _)
 RECURSIVE Animation_set_startTime(_, _, _)
 RECURSIVE Animation_get_currentTime(_, _)
 RECURSIVE Animation_set_currentTime(_, _, _)
@@ -7688,6 +7695,7 @@ RECURSIVE Animation_get_finished(_, _)
 RECURSIVE Animation_get_overallProgress(_, _)
 RECURSIVE Animation_cancel(_, _, _)
 RECURSIVE Animation_finish(_, _, _)
+RECURSIVE MotionPlayed(_, _)
 RECURSIVE Animation_play(_, _, _)
 RECURSIVE Animation_pause(_, _, _)
 RECURSIVE Animation_updatePlaybackRate(_, _, _)
@@ -7697,6 +7705,7 @@ RECURSIVE Animation_persist(_, _, _)
 RECURSIVE AnimationPlaybackEvent_get_currentTime(_, _)
 RECURSIVE AnimationPlaybackEvent_get_timelineTime(_, _)
 RECURSIVE MotionTimingList(_)
+RECURSIVE MotionEffectFlushed(_, _)
 RECURSIVE AnimationEffect_getTiming(_, _, _)
 RECURSIVE AnimationEffect_getComputedTiming(_, _, _)
 RECURSIVE AnimationEffect_updateTiming(_, _, _)
@@ -8090,6 +8099,9 @@ RECURSIVE TweenScale(_, _, _)
 RECURSIVE TweenTranslate(_, _, _)
 RECURSIVE TweenBox(_)
 RECURSIVE TweenWhole(_, _)
+RECURSIVE TweenTracks(_, _, _)
+RECURSIVE TweenCorner(_, _, _)
+RECURSIVE TweenIsCorner(_)
 RECURSIVE TweenRatio(_, _, _)
 RECURSIVE TweenCombined(_, _, _, _)
 RECURSIVE TweenLoose(_)
@@ -35914,7 +35926,7 @@ WebNumericKinds == {"integer", "float"}
 TroveStart == [entries |-> <<>>, lookups |-> <<>>, writes |-> <<>>]
 ClipStart == [items |-> <<>>, count |-> 0]
 IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty |-> FALSE]
-UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
+UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
   [hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
@@ -37825,7 +37837,7 @@ PathQuadrature ==
   <<Node(N("0"), N("0.5688888888888889"), 1), Node(N("0.5384693101056831"), N("0.47862867049936647"), 1), Node(N("0.5384693101056831"), N("0.47862867049936647"), -1),
     Node(N("0.906179845938664"), N("0.23692688505618908"), 1), Node(N("0.906179845938664"), N("0.23692688505618908"), -1)>>
 PathSlack == StrToNum(N("0.001"))
-CssContext == [names |-> <<>>, isTop |-> TRUE, isBody |-> FALSE, isNested |-> FALSE, isMain |-> FALSE, isMixin |-> FALSE, isQuirky |-> FALSE, at |-> <<>>, known |-> <<>>]
+CssContext == [names |-> <<>>, isTop |-> TRUE, isBody |-> FALSE, isNested |-> FALSE, isMain |-> FALSE, isMixin |-> FALSE, isQuirky |-> FALSE, isStyled |-> FALSE, at |-> <<>>, known |-> <<>>]
 CssEmptyState == [main |-> <<>>, run |-> <<>>, rules |-> <<>>, k |-> "nested"]
 CssConditional == {N("media"), N("supports"), N("container"), N("layer"), N("scope"), N("starting-style")}
 CssPagedKinds == {N("background"), N("border"), N("counter"), N("color"), N("direction"), N("font"), N("height"), N("letter"), N("line"), N("margin"), N("max"), N("min"), N("outline"), N("overflow"), N("padding"), N("quotes"), N("text"), N("unicode"), N("vertical"), N("visibility"), N("white"), N("width"), N("word"), N("writing"), N("page"), N("size"), N("marks"), N("bleed")}
@@ -39300,6 +39312,7 @@ WebAutofillContact == {N("tel"), N("tel-country-code"), N("tel-national"), N("te
 UserPlain == [button |-> 0, detail |-> 0, related |-> Null, bubbles |-> TRUE, cancelable |-> TRUE, data |-> Null]
 UserPanSlop == 15
 UserHoldTime == 500
+SliderThumb == NumFromInt(16)
 MotionTimingStart ==
   [delay |-> PosZero, endDelay |-> PosZero, fill |-> N("auto"), iterationStart |-> PosZero, iterations |-> OneNum, duration |-> Absent, direction |-> N("normal"),
    easing |-> N("linear"), playbackRate |-> OneNum]
@@ -53566,7 +53579,7 @@ WebConvert(s, v, t) ==
     \* TLC can't compare Null with a sequence, so a missing one is Absent.
     [] t.k = "nullable" ->
          IF t.t.k = "callback" /\ t.t.isObjectAllowed THEN Ok(s, IF IsObject(v) THEN v ELSE Null)
-         ELSE IF IsNullish(v) /\ ~(v = Undefined /\ t.t.k = "union" /\ WebUnionHas(t.t, {"undefined"})) THEN Ok(s, IF t.t.k = "sequence" THEN Absent ELSE Null)
+         ELSE IF IsNullish(v) /\ ~(v = Undefined /\ t.t.k = "union" /\ WebUnionHas(t.t, {"undefined"})) THEN Ok(s, IF t.t.k \in {"sequence", "FrozenArray"} THEN Absent ELSE Null)
          ELSE WebConvert(s, v, t.t)
     [] t.k = "callback" -> IF IsCallable(s, v) \/ (t.isObjectAllowed /\ IsObject(v)) THEN Ok(s, v) ELSE ThrowTypeError(s)
     [] t.k \in {"callbackInterface", "object"} -> IF IsObject(v) THEN Ok(s, v) ELSE ThrowTypeError(s)
@@ -55542,7 +55555,7 @@ WebEnqueueCallback(s, element, name, args) ==
      ELSE IF name = "attributeChangedCallback" /\ args[1].value \notin definition.observed THEN s
      ELSE WebEnqueueReaction(s, element, [kind |-> "callback", callback |-> definition.callbacks[name], args |-> args])
 WebCallbackEach(s, nodes, name, args) ==
-  IF nodes = <<>> THEN s ELSE WebCallbackEach(WebEnqueueCallback(s, Head(nodes), name, args), Tail(nodes), name, args)
+  IF nodes = <<>> THEN s ELSE WebCallbackEach(IF WebCustomState(s, Head(nodes)) = "custom" THEN WebEnqueueCallback(s, Head(nodes), name, args) ELSE s, Tail(nodes), name, args)
 WebTryUpgrade(s, element) ==
   LET i == WebDefinitionFor(s, element) IN IF i = 0 THEN s ELSE WebEnqueueReaction(s, element, [kind |-> "upgrade", definition |-> i])
 WebTryEach(s, nodes) ==
@@ -55699,7 +55712,7 @@ CustomElementRegistry_whenDefined(s, this, a) ==
        [] waiting # <<>> -> Ok(s, waiting[1].promise)
        [] OTHER -> Ok(SetSlots(cap.s, this, [promises |-> Append(promises, [name |-> name, promise |-> Val(cap).promise, resolve |-> Val(cap).resolve])]),
                       Val(cap).promise)
-CustomElementRegistry_upgrade(s, this, a) == Ok(WebTryEach(s, WebIncludingDescendants(s, a[1])), Undefined)
+CustomElementRegistry_upgrade(s, this, a) == Ok(WebTryEach(s, SelectSeq(WebIncludingDescendants(s, a[1]), LAMBDA node : WebRegistryOf(s, node) = this)), Undefined)
 WebLower(units) == [i \in DOMAIN units |-> IF units[i] >= 65 /\ units[i] <= 90 THEN units[i] + 32 ELSE units[i]]
 WebUpper(units) == [i \in DOMAIN units |-> IF units[i] >= 97 /\ units[i] <= 122 THEN units[i] - 32 ELSE units[i]]
 WebIsAlpha(c) == (c >= 65 /\ c <= 90) \/ (c >= 97 /\ c <= 122)
@@ -56424,7 +56437,7 @@ WebAttrChanged(given, element, attr, old, value) ==
       s == WebQueueRecord(IF attr.ns = Null THEN SvgAttrChanged(changed, element, attr.local) ELSE changed, "attributes", element,
                           [WebMutation EXCEPT !.name = Str(attr.local), !.ns = attr.ns, !.old = IF old = Absent THEN Null ELSE Str(old)])
       controlled == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s
-      reacted == IF WebState(s).definitions = <<>> THEN controlled
+      reacted == IF WebCustomState(s, element) # "custom" THEN controlled
                  ELSE WebEnqueueCallback(controlled, element, "attributeChangedCallback", <<Str(attr.local), IF old = Absent THEN Null ELSE Str(old), value, attr.ns>>)
       noted == IF WebState(s).hasAssociated /\ attr.ns = Null THEN WebAssociatedChanged(reacted, element, attr.local) ELSE reacted
       shown == IF WebState(s).hasOverlays /\ attr.ns = Null /\ attr.local = N("popover") THEN WebPopoverChanged(noted, element, old)
@@ -56623,10 +56636,10 @@ WebReflectAttrSet(s, this, r, v) ==
       number == IF isInRange THEN v ELSE IF r.default # Absent THEN r.default ELSE IntV(IF isPositive THEN 1 ELSE 0)
   IN CASE r.t.k = "boolean" -> IF v = True THEN WebSetText(s, this, r.name, <<>>) ELSE WebDropAttr(s, this, r.name)
        [] r.t.k \in {"DOMString", "USVString"} -> WebSetText(s, this, r.name, v.value)
+       [] r.t.k = "nullable" /\ r.t.t.k = "FrozenArray" -> IF v = Absent THEN WebDropAttr(s, this, r.name) ELSE WebSetLinked(s, this, r.name, v)
        [] r.t.k = "nullable" /\ v = Null -> WebDropAttr(s, this, r.name)
        [] r.t.k = "nullable" /\ r.t.t.k = "DOMString" -> WebSetText(s, this, r.name, v.value)
        [] r.t.k = "nullable" /\ r.t.t.k = "interface" -> WebSetLinked(s, this, r.name, <<v>>)
-       [] r.t.k = "nullable" /\ r.t.t.k = "FrozenArray" -> WebSetLinked(s, this, r.name, v)
        [] r.t.k = "integer" /\ r.t.signed ->
             IF r.mode = "ReflectNonNegative" /\ NumLess(v.value, PosZero) THEN WebThrow(s, "IndexSizeError")
             ELSE WebSetText(s, this, r.name, NumToString(v.value))
@@ -57924,7 +57937,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "focus" -> WebMatchesFocus(s, node)
        [] name = "focus-visible" -> FocusIsShown(s, node)
        [] name = "focus-within" -> WebHoldsFocus(s, node)
-       [] name = "hover" -> UserOf(s).mouse # Null /\ UserHovers(s, node)
+       [] name = "hover" -> UserOf(s).over # Null /\ UserHovers(s, node)
        [] name = "active" -> UserOf(s).active # Null /\ UserPresses(s, node)
        [] name = "visited" -> FALSE
        [] name \in {"host", "host()", "host-context()", "autofill"} -> FALSE
@@ -58300,12 +58313,17 @@ WebControlChanged(s, node, local, old, value) ==
     [] WebIsHtml(s, node, {N("details")}) -> IF local = N("open") THEN WebDetailsChanged(s, node, old, value) ELSE IF local = N("name") THEN WebDetailsYield(s, node) ELSE s
     [] WebIsHtml(s, node, WebListed) /\ local = N("form") -> DropSlot(s, node, "parserForm")
     [] OTHER -> s
-WebControlsInserted(s, nodes) == WebControlsPlaced(s, nodes, Range(nodes))
+WebControlsInserted(s, nodes) ==
+  LET placed == WebControlsPlaced(s, nodes, Range(nodes))
+      \* An element with an ID can give those with a form attribute another form owner (HTML §4.10.17.3).
+      isNamed == \E i \in DOMAIN nodes : WebIs(s, nodes[i], "Element") /\ WebAttrAt(s, nodes[i], Null, N("id")) # 0
+      all == WebInclusiveDescendants(placed, WebRoot(placed, nodes[1]))
+  IN IF WebState(s).hasAssociated /\ isNamed THEN WebNoteEach(placed, SelectSeq(all, LAMBDA node : WebIs(placed, node, "Element") /\ WebAttrAt(placed, node, Null, N("form")) # 0)) ELSE placed
 WebControlsPlaced(s, nodes, placed) ==
   IF nodes = <<>> THEN s ELSE
   LET node == Head(nodes)
       s1 == CASE ~WebIsHtml(s, node, WebStateful) ->
-                   LET noted == IF WebState(s).hasAssociated THEN WebNoteEach(s, <<node>>) ELSE s IN
+                   LET noted == IF WebState(s).hasAssociated THEN WebNoteEach(s, IF WebIsHtml(s, node, {N("legend")}) THEN WebInclusiveDescendants(s, WebLink(s, node, "parent")) ELSE <<node>>) ELSE s IN
                    IF WebIsHtml(s, node, {N("details")}) THEN WebDetailsYield(noted, node) ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("selectedcontent")}) THEN WebMirrorPlaced(noted, node) ELSE noted
               [] WebIsHtml(s, node, {N("option")}) -> WebOptionPlaced(s, node, placed, ~WebIsConnected(s, node))
               [] OTHER -> WebSettleRadio(s, node)
@@ -59269,14 +59287,14 @@ WebIsAssociated(s, node) ==
   LET slots == O(s, node).slots
       i == IF "definition" \in DOMAIN slots THEN slots.definition ELSE 0
   IN i # 0 /\ (IF i = 0 THEN FALSE ELSE WebState(s).definitions[i].isAssociated)
-WebIsListed(s, node) == WebIsHtml(s, node, WebListed) \/ (WebState(s).hasAssociated /\ WebIs(s, node, "HTMLElement") /\ (IF WebIs(s, node, "HTMLElement") THEN WebIsAssociated(s, node) ELSE FALSE))
+WebIsListed(s, node) == WebIsHtml(s, node, WebListed) \/ (WebState(s).hasAssociated /\ WebIs(s, node, "HTMLElement") /\ (IF WebIs(s, node, "HTMLElement") THEN WebIsAssociated(s, node) /\ WebCustomState(s, node) = "custom" ELSE FALSE))
 WebNoteAssociated(s, node) ==
   LET form == WebFormOwner(s, node)
       isDisabled == WebIsDisabled(s, node)
       s1 == IF form = WebSlotOr(s, node, "lastForm", Null) THEN s ELSE WebEnqueueCallback(SetSlots(s, node, [lastForm |-> form]), node, "formAssociatedCallback", <<form>>)
   IN IF isDisabled = WebSlotOr(s, node, "lastDisabled", FALSE) THEN s1 ELSE WebEnqueueCallback(SetSlots(s1, node, [lastDisabled |-> isDisabled]), node, "formDisabledCallback", <<Bool(isDisabled)>>)
 WebNoteEach(s, nodes) ==
-  WebFold(LAMBDA acc, node : IF WebIs(acc, node, "HTMLElement") /\ (IF WebIs(acc, node, "HTMLElement") THEN WebIsAssociated(acc, node) ELSE FALSE) THEN WebNoteAssociated(acc, node) ELSE acc, s, nodes)
+  WebFold(LAMBDA acc, node : IF ~WebIsHtml(acc, node, WebListed) /\ WebIsListed(acc, node) THEN WebNoteAssociated(acc, node) ELSE acc, s, nodes)
 WebAssociatedChanged(s, element, local) ==
   IF local \notin {N("id"), N("form"), N("disabled")} THEN s ELSE WebNoteEach(s, WebInclusiveDescendants(s, IF local = N("disabled") THEN element ELSE WebRoot(s, element)))
 HTMLElement_attachInternals(s, this, a) ==
@@ -59301,10 +59319,10 @@ ElementInternals_setValidity(s, this, a) ==
   LET target == WebTargetOf(s, this)
       flaws == {name \in WebFlawNames : a[1][name] = True}
       message == IF a[2] = Absent THEN <<>> ELSE BlobNewlines(a[2].value, 1, <<>>)
-      isInside == a[3] = Absent \/ (IF a[3] = Absent THEN TRUE ELSE a[3] # target /\ WebIsIncludingAncestor(s, target, a[3]))
+      isInside == a[3] = Absent \/ (IF a[3] = Absent THEN TRUE ELSE WebIsIncludingAncestor(s, target, a[3]))
+      made == SetSlots(s, target, [flaws |-> flaws, flawText |-> IF flaws = {} THEN <<>> ELSE message])
   IN WebOnAssociated(s, this,
-       IF flaws # {} /\ message = <<>> THEN ThrowTypeError(s) ELSE IF ~isInside THEN WebThrow(s, "NotFoundError")
-       ELSE Ok(SetSlots(s, target, [flaws |-> flaws, flawText |-> IF flaws = {} THEN <<>> ELSE message]), Undefined))
+       IF flaws # {} /\ message = <<>> THEN ThrowTypeError(s) ELSE IF ~isInside THEN WebThrow(made, "NotFoundError") ELSE Ok(made, Undefined))
 ElementInternals_get_willValidate(s, this) == WebOnAssociated(s, this, WebWillValidate(s, WebTargetOf(s, this)))
 ElementInternals_get_validity(s, this) == WebOnAssociated(s, this, WebValidity(s, WebTargetOf(s, this)))
 ElementInternals_get_validationMessage(s, this) == WebOnAssociated(s, this, Ok(s, Str(WebSlotOr(s, WebTargetOf(s, this), "flawText", <<>>))))
@@ -59334,9 +59352,10 @@ WebInternalsSet(s, this, r, v) ==
   LET slots == O(s, this).slots
       Without(held) == [name \in DOMAIN held \ {r.name} |-> held[name]]
       isText == r.t.t.k = "DOMString"
+      isNull == v = (IF r.t.t.k = "FrozenArray" THEN Absent ELSE Null)
       list == IF r.t.t.k = "interface" THEN <<v>> ELSE v
-  IN IF isText THEN Ok(SetSlots(s, this, [strings |-> IF v = Null THEN Without(slots.strings) ELSE (r.name :> v) @@ slots.strings]), Undefined)
-     ELSE Ok(SetSlots(s, this, [elements |-> IF v = Null THEN Without(slots.elements) ELSE (r.name :> list) @@ slots.elements]), Undefined)
+  IN IF isText THEN Ok(SetSlots(s, this, [strings |-> IF isNull THEN Without(slots.strings) ELSE (r.name :> v) @@ slots.strings]), Undefined)
+     ELSE Ok(SetSlots(s, this, [elements |-> IF isNull THEN Without(slots.elements) ELSE (r.name :> list) @@ slots.elements]), Undefined)
 WebTopLayer(s, doc) == WebSlotOr(s, doc, "topLayer", <<>>)
 WebLeaveTop(s, element) ==
   LET doc == O(s, element).slots.doc IN SetSlots(s, doc, [topLayer |-> SelectSeq(WebTopLayer(s, doc), LAMBDA one : one # element)])
@@ -61004,12 +61023,11 @@ HtmlCreate(h, given, ns, at) ==
       registry == IF isKept \/ ~isKeeping THEN Null ELSE above
       isCustom == ns = "html" /\ ~isFragment /\ WebDefinitionAt(s, registry, t.name, is) # 0
       element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
-      free == IF isCustom THEN HtmlGuard(element.s, doc, -1) ELSE element.s
-      s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(free, element.v, [registry |-> above]) ELSE free
+      s0 == IF isKept THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(element.s, element.v, [registry |-> above]) ELSE element.s
       s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc, unread |-> Len(h.in) - h.pos])
             ELSE IF ns # "html" THEN s0 ELSE IF t.tag \in {"select", "object"} THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag \in {"video", "audio"} THEN MediaPut(s0, element.v, [isBlocked |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
-  IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
+  IN [s |-> IF isCustom THEN HtmlGuard(WebReact(Ok(s2, Undefined)).s, doc, -1) ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==
   IF \/ WebLink(s, node, "parent") # Null
      \/ HtmlIsAway(s, at)
@@ -61413,7 +61431,7 @@ HtmlAdoptInner(r, open, i, count) ==
       s1 == CASE r.last = Null \/ action = "replace" -> made.s [] action = "keep" -> WebInsert(made.s, r.last, made.v, Null) [] OTHER -> HtmlRemoveIn(made.s, r.last)
       next == [h EXCEPT !.s = s1, !.active[active].el = made.v, !.stack[i].el = made.v]
   IN IF active = 0 \/ count > 3
-     THEN HtmlAdoptInner([r EXCEPT !.h = [h EXCEPT !.stack = HtmlWithout(@, i), !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active)],
+     THEN HtmlAdoptInner([r EXCEPT !.h = [h EXCEPT !.s = IF active = 0 THEN WebParsedEach(@, <<h.stack[i].el>>) ELSE @, !.stack = HtmlWithout(@, i), !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active)],
                                    !.bookmark = IF active # 0 /\ active < @ THEN @ - 1 ELSE @], open, i - 1, count + 1)
      ELSE HtmlAdoptInner([h |-> IF action = "replace" THEN next ELSE HtmlRedirect(next, r.waiting, [parent |-> made.v, child |-> Null]),
                           last |-> CASE action = "keep" -> made.v [] action = "remove" -> Null [] OTHER -> r.last,
@@ -63376,7 +63394,7 @@ CssFunctionComputed(part, units) ==
       args == CssEachPlace(part.args, CssLeadWords(name), LAMBDA parts : IF name = N("shape") /\ Len(parts) = 1 THEN CssPlaced(parts) ELSE CssPlaceComputed(parts))
       Node(one) == IF one.t = "math" THEN one.tree ELSE CssNum(one.n, one.unit)
       Remaining(list) ==
-        LET tree == CssSimplified([k |-> "sum", items |-> <<CssNum(NumFromInt(100), <<37>>)>> \o [i \in DOMAIN list |-> CssNegated(Node(list[i]))]], CssAbsolute)
+        LET tree == CssUnmixed(CssSimplified([k |-> "sum", items |-> <<CssNum(NumFromInt(100), <<37>>)>> \o [i \in DOMAIN list |-> CssNegated(Node(list[i]))]], CssAbsolute))
         IN IF tree.k = "num" THEN CssNumberOf(tree.n, tree.unit) ELSE [t |-> "math", tree |-> tree, base |-> "length", isWhole |-> FALSE, least |-> Absent, most |-> Absent]
       zero == CssNumberOf(PosZero, <<37>>)
       isAuto(i) == args[i].t = "word"
@@ -64286,7 +64304,8 @@ WebStyleTextFrom(block, i, done, acc) ==
   IF i > Len(block) THEN acc ELSE
   LET one == block[i]
       shorthands == CssFacts(one.name).shorthands
-      fitting == SelectSeq(shorthands, LAMBDA name : Range(CssFacts(name).longhands) \cap done = {} /\ ~WebStyleIsMixed(block, name) /\ WebStyleShort(block, name) # <<>>)
+      \* The preferred order leaves these out (https://drafts.csswg.org/css-sizing-4/#propdef-size).
+      fitting == SelectSeq(shorthands, LAMBDA name : name \notin {N("size"), N("min-size"), N("max-size")} /\ Range(CssFacts(name).longhands) \cap done = {} /\ ~WebStyleIsMixed(block, name) /\ WebStyleShort(block, name) # <<>>)
       isShort == fitting # <<>>
       name == IF isShort THEN fitting[1] ELSE one.name
       value == IF isShort THEN WebStyleShort(block, name) ELSE one.value
@@ -64489,6 +64508,7 @@ WebIsFocusable(s, element) ==
       isNative == CASE WebIsLink(s, element) -> WebLinkHref(s, element) # Absent
                     [] WebIsHtml(s, element, {N("input")}) -> WebLower(WebAttrOr(s, element, N("type"), N("text"))) # N("hidden")
                     [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe"), N("dialog")} \cup GateNames) \/ CaptureIsButton(s, element) -> TRUE
+                    [] WebIsHtml(s, element, {N("object"), N("embed")}) -> WebFrameOf(s, element) # 0
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
   IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebHasRendering(s, element, TRUE)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
@@ -68247,7 +68267,7 @@ CssSelectorContext(ctx) == [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> 
 CssStyleRuleOf(in, prelude, from, to, ctx) ==
   LET parsed == CssList(prelude, CssSelectorContext(ctx))
       list == IF parsed = Absent THEN Absent ELSE CssPrefixed(parsed, ctx)
-      content == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = TRUE, !.at = N("style")], CssEmptyState)
+      content == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = TRUE, !.isStyled = TRUE, !.at = N("style")], CssEmptyState)
       frame == CssFrameKeys(prelude)
       inner == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE], CssEmptyState)
   IN IF ctx.at = N("keyframes") THEN IF frame = Absent THEN Absent ELSE CssRuleOf("keyframe", [keys |-> frame, block |-> SelectSeq(inner.main, LAMBDA d : ~d.important /\ CssIsFramed(d.name))])
@@ -68257,7 +68277,8 @@ CssPrefixed(list, ctx) ==
   LET isNamed == <<>> \in DOMAIN ctx.names
       Implied == [k |-> "type", ns |-> "named", name |-> Absent, lower |-> Absent, url |-> ctx.names[<<>>], prefix |-> <<>>]
       IsFree(simple) == simple = <<>> \/ simple[1].k \in {"type", "nest"} \/ \E i \in DOMAIN simple : simple[i].k = "pseudo" /\ simple[i].name \in {"host", "host()", "host-context()"}
-      Typed(parts) == IF ~isNamed THEN parts ELSE [i \in DOMAIN parts |-> IF IsFree(parts[i].simple) THEN parts[i] ELSE [parts[i] EXCEPT !.simple = <<Implied>> \o @]]
+      InHost(simple) == [i \in DOMAIN simple |-> IF simple[i].k # "pseudo" THEN simple[i] ELSE IF simple[i].name \notin {"host()", "host-context()"} \/ IsFree(WebFieldOr(simple[i], "host", <<>>)) THEN simple[i] ELSE [simple[i] EXCEPT !.host = <<Implied>> \o @]]
+      Typed(parts) == IF ~isNamed THEN parts ELSE [i \in DOMAIN parts |-> IF IsFree(parts[i].simple) THEN [parts[i] EXCEPT !.simple = InHost(@)] ELSE [parts[i] EXCEPT !.simple = <<Implied>> \o @]]
       Each(given) == LET parts == Typed(given) IN IF ctx.at = N("style") /\ ctx.isNested /\ (parts[1].comb # 32 \/ ~CssHasNest(<<parts>>)) THEN <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o parts ELSE parts IN [i \in DOMAIN list |-> Each(list[i])]
 CssFrameKeys(prelude) ==
   LET parts == CssCommas(prelude)
@@ -68306,8 +68327,10 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
       mixin == CssMixinHead(ts)
       apply == CssApplyHead(ts, text)
       \* The rules of a block that counts as declarations nested in a style rule.
-      Nested(more) == Inner([more EXCEPT !.isTop = FALSE, !.isBody = TRUE, !.isNested = TRUE, !.isMain = FALSE]).rules
+      Nested(more) == Inner([more EXCEPT !.isTop = FALSE, !.isStyled = TRUE, !.isBody = TRUE, !.isNested = TRUE, !.isMain = FALSE]).rules
       own == Inner([ctx EXCEPT !.isMain = TRUE, !.at = name])
+      \* A style rule holds only the rules that its elements are styled with (CSS Nesting §3.2).
+      isClosed == ctx.isNested /\ (ctx.isStyled \/ ctx.at # N("scope"))
       property == IF isBlock THEN CssPropertyBlock(prelude, CssPropertyRead(in, body[1], body[2], <<>>)) ELSE CssPropertyStatement(prelude)
   IN CASE ctx.at = N("function") /\ name \notin {N("media"), N("supports"), N("container")} -> Absent
        [] ctx.at = N("private") /\ name = N("property") -> property
@@ -68320,12 +68343,12 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
        [] name = N("container") -> IF ~isBlock \/ container = Absent THEN Absent ELSE CssRuleOf("container", container @@ [text |-> CssContainerText(container.conditions), rules |-> grouped.rules])
        [] name = N("layer") ->
             IF \E i \in DOMAIN layers : layers[i] = Absent /\ ~(isBlock /\ prelude = <<>>) THEN Absent
-            ELSE IF ~isBlock THEN IF ctx.isNested THEN Absent ELSE CssRuleOf("layers", [names |-> layers])
+            ELSE IF ~isBlock THEN IF isClosed THEN Absent ELSE CssRuleOf("layers", [names |-> layers])
             ELSE IF Len(layers) > 1 THEN Absent ELSE CssRuleOf("layer", [name |-> IF prelude = <<>> THEN <<>> ELSE layers[1], rules |-> grouped.rules])
        [] name = N("scope") -> IF ~isBlock \/ scope = Absent THEN Absent
             ELSE CssRuleOf("scope", scope @@ [rules |-> Inner([ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = FALSE, !.at = name]).rules])
        [] name = N("starting-style") -> IF ~isBlock \/ prelude # <<>> THEN Absent ELSE CssRuleOf("starting", [rules |-> grouped.rules])
-       [] ctx.isNested \/ (~ctx.isTop /\ name \in {N("import"), N("namespace")}) -> Absent
+       [] isClosed \/ (~ctx.isTop /\ name \in {N("import"), N("namespace")}) -> Absent
        [] name = N("import") -> IF isBlock \/ ts = <<>> THEN Absent ELSE IF url = Absent THEN Absent ELSE CssImport(url, CssModifiersOf(ts[1]), CssTrim(Tail(prelude)), ctx)
        [] name = N("namespace") ->
             IF isBlock \/ Len(ts) \notin {1, 2} \/ (Len(ts) = 2 /\ ts[1].t # "ident") THEN Absent
@@ -69030,11 +69053,12 @@ CSSPageRule_set_selectorText(s, this, v) == LET text == CssPageSelectors(CssTrim
 CSSMarginRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 CSSGroupingRule_get_cssRules(s, this) == WebSame(s, this, "cssRules", "CSSRuleList", [of |-> this])
 CssIsInStyle(s, rule) == O(s, rule).slots.k \in CssNestingKinds \/ CssOuterStyle(s, rule)
+CssIsStyled(s, rule) == LET slots == O(s, rule).slots IN slots.k \in CssNestingKinds \ {"scope"} \/ (IF slots.parentRule = Null THEN FALSE ELSE CssIsStyled(s, slots.parentRule))
 CSSGroupingRule_insertRule(s, this, a) ==
   LET sheet == O(s, this).slots.sheet
       names == IF sheet = Null THEN <<>> ELSE CssNamesOf(s, sheet)
       isNested == CssIsInStyle(s, this)
-  IN CssInsert(s, this, sheet, this, a[1].value, a[2], [CssContext EXCEPT !.names = names, !.isTop = FALSE, !.isNested = isNested, !.isBody = isNested, !.isMixin = CssIsInMixin(s, this), !.at = CASE O(s, this).slots.k \in CssNestingKinds -> CssAtFor(O(s, this).slots.k) [] isNested -> CssAtOf(s, this) [] OTHER -> N("rule")])
+  IN CssInsert(s, this, sheet, this, a[1].value, a[2], [CssContext EXCEPT !.names = names, !.isTop = FALSE, !.isNested = isNested, !.isBody = isNested, !.isStyled = CssIsStyled(s, this), !.isMixin = CssIsInMixin(s, this), !.at = CASE O(s, this).slots.k \in CssNestingKinds -> CssAtFor(O(s, this).slots.k) [] isNested -> CssAtOf(s, this) [] OTHER -> N("rule")])
 CSSGroupingRule_deleteRule(s, this, a) == CssDelete(s, this, a[1])
 CSSStyleRule_get_cssRules(s, this) == CSSGroupingRule_get_cssRules(s, this)
 CSSStyleRule_insertRule(s, this, a) == CSSGroupingRule_insertRule(s, this, a)
@@ -69184,7 +69208,7 @@ CssLaid(st, rule, ctx) ==
       \* An import's layer, which has no name where it's empty.
       under == IF rule.layer = Absent THEN ctx.layer ELSE ctx.layer \o (IF rule.layer = <<>> THEN <<<<-1, st.order>>>> ELSE rule.layer)
       next == [st EXCEPT !.order = order]
-      Under(scope, base) == [base EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN CssLed(scope.from) ELSE CssNested(scope.from, outer, FALSE), to |-> CssLed(scope.to), home |-> ctx.home]), !.isScoped = TRUE, !.outer = Absent]
+      Under(scope, base) == [base EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN CssLed(scope.from) ELSE CssNested(scope.from, outer, TRUE), to |-> CssScoped(scope.to), home |-> ctx.home]), !.isScoped = TRUE, !.outer = Absent]
       Fact == [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base])]
   IN CASE rule.k = "style" -> CssLaidEach(added, rule.rules, [own EXCEPT !.outer = list])
        [] rule.k = "private" -> IF outer = Absent THEN next ELSE CssLaidEach(CssLaid(st, CssRuleOf("nested", [block |-> rule.block]), ctx), rule.rules, ctx)
@@ -69860,6 +69884,7 @@ CssAdjusted(s, cx, target, name, parts) ==
       deeper == NumSub(Depth(target), Depth(parent))
       Scaled == NumMul(parentSize, NumExp(StrToNum(N("0.71")), deeper))
   IN CASE name = N("position-area") -> AnchorPlain(parts)
+       [] name = N("content") /\ target.pseudo \in {N("::before"), N("::after")} /\ parts = <<CssWord(N("normal"))>> -> <<CssWord(N("none"))>>
        [] parts = <<>> -> parts
        [] name = N("math-depth") -> IF isWord THEN <<CssNumberOf(IF parent # Absent /\ CssComputed(s, cx, parent, N("math-style")) = N("compact") THEN NumAdd(Depth(parent), OneNum) ELSE Depth(parent), <<>>)>>
             ELSE IF first.t = "function" THEN IF first.args[1].t = "number" THEN <<CssNumberOf(NumAdd(Depth(parent), first.args[1].n), <<>>)>> ELSE parts ELSE parts
@@ -82347,7 +82372,7 @@ SetUser(s, fields) ==
   LET was == UserOf(s)
       user == fields @@ was
       next == SetWebState(s, [user |-> user])
-  IN IF user.mouse = was.mouse /\ user.active = was.active /\ user.panned = was.panned /\ WebState(s).timelines = <<>> THEN next ELSE WebUnstyled(next)
+  IN IF user.over = was.over /\ user.active = was.active /\ user.panned = was.panned /\ WebState(s).timelines = <<>> THEN next ELSE WebUnstyled(next)
 SetPointer(s, i, fields) == SetUser(s, [pointers |-> [UserOf(s).pointers EXCEPT ![i] = fields @@ UserOf(s).pointers[i]]])
 UserLine(s, node) ==
   IF node = Null THEN <<>> ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o UserLine(s, WebFlatParent(s, node))
@@ -82359,7 +82384,7 @@ UserHolder(s, node) == LET id == WebPageOfNode(s, node) IN IF id = 0 THEN Null E
 UserHeads(s, node) == IF node = Null THEN <<>> ELSE <<node>> \o UserHeads(s, UserHolder(s, node))
 UserDeep(s, node) == ConcatMap(UserHeads(s, node), LAMBDA head : UserLine(s, head))
 UserHovers(s, node) ==
-  LET line == ConcatMap(UserHeads(s, UserOf(s).mouse), LAMBDA head : UserChain(s, head)) IN \E one \in Range(line) : one = node \/ (WebIsHtml(s, one, {N("label")}) /\ WebLabeled(s, one) = node)
+  LET line == ConcatMap(UserHeads(s, UserOf(s).over), LAMBDA head : UserChain(s, head)) IN \E one \in Range(line) : one = node \/ (WebIsHtml(s, one, {N("label")}) /\ WebLabeled(s, one) = node)
 UserPresses(s, node) == node \in Range(UserChain(s, UserOf(s).active)) \/ (\E one \in Range(UserChain(s, UserOf(s).active)) : WebIsHtml(s, one, {N("label")}) /\ WebLabeled(s, one) = node)
 UserFrameAt(s, container) ==
   LET outer == ViewOf(s, container)
@@ -82434,7 +82459,8 @@ UserCross(s, pointer, prefix, from, to, isAgain, line) ==
   IN IF from = to /\ ~isAgain THEN s ELSE WebFold(Over, WebFold(Out, s, gone), come)
 UserPointerTo(s, i, target) ==
   LET pointer == UserOf(s).pointers[i]
-      placed == SetPointer(s, i, [target |-> target, isAgain |-> FALSE, line |-> UserDeep(s, target)])
+      hovered == IF pointer.isPrimary /\ pointer.kind # N("touch") THEN SetUser(s, [over |-> target]) ELSE s
+      placed == SetPointer(hovered, i, [target |-> target, isAgain |-> FALSE, line |-> UserDeep(s, target)])
   IN IF pointer.target = target /\ ~pointer.isAgain THEN s ELSE UserCross(placed, pointer, N("pointer"), pointer.target, target, pointer.isAgain, pointer.line)
 UserCaptured(s, i) ==
   LET was == UserOf(s).pointers[i]
@@ -82480,7 +82506,7 @@ UserLeft(s, node) ==
       lock == WebState(s).pointerLock
       freed == IF lock = Absent THEN s ELSE IF Holds(lock.node) THEN LockLeave(s) ELSE s
   IN IF user.pointers = <<>> THEN freed
-     ELSE SetUser(freed, [pointers |-> [i \in DOMAIN user.pointers |-> Moved(user.pointers[i])] \o <<>>, mouse |-> IF Holds(user.mouse) THEN Stays(user.mouseLine) ELSE user.mouse, isMouseAgain |-> user.isMouseAgain \/ Holds(user.mouse), mouseLine |-> Kept(user.mouseLine), active |-> IF Holds(user.active) THEN above ELSE user.active])
+     ELSE SetUser(freed, [pointers |-> [i \in DOMAIN user.pointers |-> Moved(user.pointers[i])] \o <<>>, over |-> IF Holds(user.over) THEN Stays(user.mouseLine) ELSE user.over, mouse |-> IF Holds(user.mouse) THEN Stays(user.mouseLine) ELSE user.mouse, isMouseAgain |-> user.isMouseAgain \/ Holds(user.mouse), mouseLine |-> Kept(user.mouseLine), active |-> IF Holds(user.active) THEN above ELSE user.active])
 UserPointer(s, act, top) ==
   LET pointers == UserOf(s).pointers
       found == {i \in DOMAIN pointers : pointers[i].source = act.source}
@@ -82517,7 +82543,7 @@ UserRaws(s, i, act, button) ==
   IN IF isRaw /\ UserHears(s, target, N("pointerrawupdate")) THEN UserArrive(UserSend(s, pointer, target, N("pointerrawupdate"), [UserPlain EXCEPT !.button = button, !.cancelable = FALSE]).s, i, act) ELSE s
 UserMouseArrive(s, i) ==
   LET pointer == UserOf(s).pointers[i] IN
-  IF ~pointer.isPrimary \/ pointer.kind = N("touch") THEN s ELSE IF WebState(s).pointerLock # Absent /\ pointer.kind = N("mouse") THEN SetUser(s, [mouse |-> pointer.target, isMouseAgain |-> FALSE, mouseLine |-> pointer.line]) ELSE UserMouseTo(s, pointer, pointer.target)
+  IF ~pointer.isPrimary \/ pointer.kind = N("touch") THEN s ELSE IF WebState(s).pointerLock # Absent /\ pointer.kind = N("mouse") THEN SetUser(s, [over |-> pointer.target, mouse |-> pointer.target, isMouseAgain |-> FALSE, mouseLine |-> pointer.line]) ELSE UserMouseTo(s, pointer, pointer.target)
 UserSettled(s) ==
   LET pointers == UserOf(s).pointers
       Settled(acc, i) ==
@@ -82527,7 +82553,7 @@ UserSettled(s) ==
            ELSE IF hit.node = one.target /\ ~one.isAgain THEN hit.s ELSE UserMouseArrive(UserPointerTo(hit.s, i, hit.node), i)
   IN WebFold(Settled, s, [i \in DOMAIN pointers |-> i] \o <<>>)
 UserMouseTo(s, pointer, target) ==
-  LET user == UserOf(s) IN IF user.mouse = target /\ ~user.isMouseAgain THEN s ELSE UserCross(SetUser(s, [mouse |-> target, isMouseAgain |-> FALSE, mouseLine |-> UserDeep(s, target)]), pointer, N("mouse"), user.mouse, target, user.isMouseAgain, user.mouseLine)
+  LET user == UserOf(s) IN IF user.mouse = target /\ ~user.isMouseAgain THEN s ELSE UserCross(SetUser(s, [over |-> target, mouse |-> target, isMouseAgain |-> FALSE, mouseLine |-> UserDeep(s, target)]), pointer, N("mouse"), user.mouse, target, user.isMouseAgain, user.mouseLine)
 UserMouseAgain(s, i) ==
   LET pointer == UserOf(s).pointers[i]
       hit == UserFind(s, pointer)
@@ -82546,18 +82572,18 @@ UserMove(s, i, act) ==
       touched == IF pointer.kind = N("touch") THEN UserTouches(told, i, N("touchmove")) ELSE Ok(told, True)
       moved == IF isMouse THEN CaptureMouse(UserSend(told, pointer, UserOf(told).mouse, N("mousemove"), UserPlain).s, pointer.x, pointer.y) ELSE touched.s
   IN IF was.pan = "pan" THEN UserPans(SetPointer(s, i, moving), i) ELSE IF was.kind = N("touch") /\ ~was.isThere THEN SetPointer(s, i, moving)
-     ELSE IF pointer.kind = N("touch") THEN UserMayPan(moved, i, Val(touched) = False) ELSE DragMay(IF UserOf(moved).isSelecting THEN UserCaret(moved, pointer, TRUE) ELSE moved, i)
+     ELSE IF pointer.kind = N("touch") THEN UserMayPan(moved, i, Val(touched) = False) ELSE DragMay(IF UserOf(moved).slider # Absent THEN SliderMove(moved, pointer) ELSE IF UserOf(moved).isSelecting THEN UserCaret(moved, pointer, TRUE) ELSE moved, i)
 UserMouseDown(s, pointer, target, button) ==
   LET user == UserOf(s)
       count == IF user.clicked = Absent THEN 1
                ELSE IF user.clicked.button = button /\ user.clicked.at = <<pointer.x, pointer.y>> /\ WebState(s).time - user.clicked.time < 500 THEN user.clicked.count + 1 ELSE 1
-      s1 == SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), active |-> IF button = 0 THEN target ELSE user.active,
+      s1 == SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), active |-> IF user.active = Null THEN target ELSE user.active,
                         clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]])
       told == UserSend(s1, pointer, target, N("mousedown"), [UserPlain EXCEPT !.button = button, !.detail = count])
       focused == UserFocusAt(told.s, target)
       placed == IF button = 0 THEN UserCaret(RowPressed(focused, target), pointer, UserModifiers(s).shiftKey = True) ELSE focused
       dragged == IF button = 0 THEN DragSource(told.s, target) ELSE Null
-      s2 == IF Val(told) = False THEN told.s ELSE IF dragged = Null THEN placed ELSE SetUser(placed, [dragged |-> dragged, isSelecting |-> FALSE])
+      s2 == IF Val(told) = False THEN told.s ELSE IF dragged = Null THEN IF button = 0 THEN SliderBegin(placed, pointer, target) ELSE placed ELSE SetUser(placed, [dragged |-> dragged, isSelecting |-> FALSE])
   IN IF target = Null \/ pointer.isMuted THEN SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]]) ELSE s2
 UserFocusAt(s, target) ==
   LET line == SelectSeq(UserLine(s, target), LAMBDA one : (IF WebIsHtml(s, one, {N("dialog")}) THEN WebHasAttr(s, one, N("tabindex")) ELSE TRUE) /\ (WebFocusArea(s, one) # Null \/ (WebDelegates(s, one) /\ WebFocusedOf(s, one) # Null)))
@@ -82577,7 +82603,8 @@ UserPress(s, i, act) ==
       at == UserMouseArrive(IF isFirst THEN came ELSE UserRaws(came, i, act, button), i)
       target == UserAim(at, i)
       id == IF target = Null THEN 0 ELSE WebPageOfNode(at, target)
-      acted == IF id = 0 \/ was.kind # N("mouse") THEN at ELSE UserActivated(at, id)
+      pressed == IF was.isPrimary /\ ~isTouch THEN SetUser(at, [active |-> target]) ELSE at
+      acted == IF id = 0 \/ was.kind # N("mouse") THEN pressed ELSE UserActivated(pressed, id)
       held == SetPointer(acted, i, [home |-> IF isFirst THEN id ELSE was.home, pending |-> IF isTouch THEN target ELSE UserOf(acted).pointers[i].pending, pans |-> IF isTouch THEN UserPanWords(at, target) ELSE {}])
       dismissed == IF id = 0 \/ ~isFirst THEN held ELSE DismissByUser(held, target, UserIsInside(held, target, UserOf(held).pointers[i]), TRUE)
       pointer == UserOf(dismissed).pointers[i]
@@ -82603,14 +82630,15 @@ UserRelease(s, i, act) ==
       at == UserMouseArrive(IF isLast THEN came ELSE UserRaws(came, i, act, button), i)
       target == UserAim(at, i)
       id == IF target = Null THEN 0 ELSE WebPageOfNode(at, target)
-      acted == IF id = 0 \/ was.kind = N("mouse") THEN at ELSE UserActivated(at, id)
+      risen == IF isLast /\ was.isPrimary THEN SetUser(at, [active |-> Null]) ELSE at
+      acted == IF id = 0 \/ was.kind = N("mouse") THEN risen ELSE UserActivated(risen, id)
       dismissed == IF id = 0 \/ ~isLast THEN acted ELSE DismissByUser(acted, target, UserIsInside(acted, target, UserOf(acted).pointers[i]), FALSE)
       pointer == UserOf(dismissed).pointers[i]
       told == UserMouseAgain(UserSend(dismissed, pointer, target, IF isLast THEN N("pointerup") ELSE N("pointermove"), [UserPlain EXCEPT !.button = button]).s, i)
       count == IF UserOf(told).clicked = Absent THEN 1 ELSE UserOf(told).clicked.count
       below == UserOf(told).mouse
       up == IF isTouch \/ pointer.isMuted \/ ~pointer.isPrimary THEN told ELSE UserSend(told, pointer, below, N("mouseup"), [UserPlain EXCEPT !.button = button, !.detail = count]).s
-      freed == SetUser(SetPointer(IF button = 0 THEN RowReleased(up) ELSE up, i, [isMuted |-> IF isLast THEN FALSE ELSE pointer.isMuted]), [isSelecting |-> FALSE, dragged |-> Null] @@ (IF button = 0 THEN [active |-> Null] ELSE <<>>))
+      freed == SetUser(SetPointer(IF button = 0 THEN SliderEnd(RowReleased(up)) ELSE up, i, [isMuted |-> IF isLast THEN FALSE ELSE pointer.isMuted]), [isSelecting |-> FALSE, dragged |-> Null])
       wasCaptured == pointer.capture # Null
       loosed == IF ~isLast THEN freed ELSE UserCaptured(SetPointer(freed, i, [pending |-> Null]), i)
       ended == UserTouches(UserGone(loosed, i), i, N("touchend"))
@@ -82683,7 +82711,7 @@ UserTapped(s, pointer, target) ==
       moved == At(UserSend(over, pointer, Now(over), N("mousemove"), UserPlain).s)
       down == UserMouseDown(moved, [pointer EXCEPT !.buttons = {0}], Now(moved), 0)
       above == At(down)
-      up == SetUser(RowReleased(UserSend(above, pointer, Now(above), N("mouseup"), [UserPlain EXCEPT !.detail = UserOf(above).clicked.count]).s), [active |-> Null, isSelecting |-> FALSE])
+      up == SetUser(SliderEnd(RowReleased(UserSend(above, pointer, Now(above), N("mouseup"), [UserPlain EXCEPT !.detail = UserOf(above).clicked.count]).s)), [active |-> Null, isSelecting |-> FALSE])
   IN IF ~pointer.isPrimary \/ target = Null THEN s ELSE UserClicked(IF pointer.isMuted THEN UserMouseDown(s, pointer, target, 0) ELSE up, pointer, target, target, 0)
 UserIsOnSummary(s, pointer, node) ==
   LET got == ViewOf(s, node)
@@ -82795,6 +82823,32 @@ UserScrollBy(s, node, dx, dy, how) ==
       isGliding == IF target = Absent \/ how # N("keys") THEN FALSE ELSE IF ~isView /\ target = got.doc THEN FALSE ELSE WebSlotOr(got.s, target, "glide", Absent) # Absent
   IN IF node = Null THEN s ELSE IF isStuck /\ isGliding THEN ViewTell(ViewHalt(got.s, target), got.doc, target, [isEnd |-> TRUE, isMoved |-> FALSE, isChanging |-> FALSE, isChanged |-> FALSE]) ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
      ELSE IF isKept THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)
+SliderIs(s, node) == IF node = Null THEN FALSE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) = N("range") /\ ~WebIsDisabled(s, node) ELSE FALSE
+SliderBegin(s, pointer, node) == IF ~SliderIs(s, node) THEN s ELSE SliderMove(SetUser(s, [slider |-> [node |-> node, was |-> WebTextOf(s, node)]]), pointer)
+SliderMove(s, pointer) ==
+  LET slider == UserOf(s).slider
+      node == IF slider = Absent THEN Null ELSE slider.node
+      got == ViewOf(s, node)
+      box == ViewAround(got, got.own[1])
+      at == UserPlace(got.s, WebPageOfNode(s, node), pointer.x, pointer.y)
+      ready == CssReady(got.s, node)
+      Style(name) == CssComputed(ready.s, ready.cx, LayoutTarget(node), name)
+      isAcross == Style(N("writing-mode")) = N("horizontal-tb")
+      low == IF isAcross THEN box[1] ELSE box[2]
+      room == NumSub(NumSub(IF isAcross THEN box[3] ELSE box[4], low), SliderThumb)
+      along == NumSub(NumSub(IF isAcross THEN at.x ELSE at.y, low), NumDiv(SliderThumb, NumFromInt(2)))
+      part == IF NumLess(PosZero, room) THEN CssClamp(NumDiv(along, room), 0, 1) ELSE PosZero
+      least == WebBound(s, node, N("min"))
+      most == WebBound(s, node, N("max"))
+      value == NumAdd(least, NumMul(IF Style(N("direction")) = N("rtl") THEN NumSub(OneNum, part) ELSE part, NumSub(most, least)))
+      text == WebSanitizeRange(s, node, NumToString(value))
+      put == SetSlots(TrailMarked(ready.s, node), node, [value |-> text, isDirty |-> TRUE, isEdited |-> TRUE])
+  IN IF ~SliderIs(s, node) \/ ~WebIsConnected(s, node) THEN s ELSE IF got.own = <<>> \/ NumLess(most, least) \/ text = WebTextOf(s, node) THEN got.s ELSE EditTell(put, node, FALSE)
+SliderEnd(s) ==
+  LET slider == UserOf(s).slider
+      freed == SetUser(s, [slider |-> Absent])
+  IN IF slider = Absent THEN s ELSE IF ~SliderIs(s, slider.node) \/ WebTextOf(s, slider.node) = slider.was THEN freed
+     ELSE WebFireWith(SetSlots(freed, slider.node, [isJudged |-> TRUE]), slider.node, "Event", N("change"), [bubbles |-> True]).s
 EditIsText(s, node) ==
   IF WebIsHtml(s, node, {N("textarea")}) THEN TRUE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password"), N("number")} ELSE FALSE
 EditTextOf(s, node) ==
@@ -83137,8 +83191,10 @@ MotionSetStart(s, anim, start) ==
       s2 == SetSlots(MotionRated(s1, anim), anim, [start |-> start, isAuto |-> FALSE])
       s3 == IF start = Absent THEN SetSlots(s2, anim, [hold |-> before]) ELSE IF NumIsZero(O(s2, anim).slots.rate) THEN s2 ELSE SetSlots(s2, anim, [hold |-> Absent])
   IN MotionUpdated(MotionUnpend(s3, anim), anim, TRUE, FALSE)
+MotionRanked(s, anim) ==
+  LET order == WebNextId(s) IN IF WebFlag(s, anim, "isUnlisted") THEN SetSlots(order.s, anim, [order |-> order.v, isUnlisted |-> FALSE]) ELSE s
 MotionPend(given, anim, kind) ==
-  LET s == IF TimelineIsFinite(given, O(given, anim).slots.timeline) THEN WebFrameLater(given) ELSE given
+  LET s == MotionRanked(IF TimelineIsFinite(given, O(given, anim).slots.timeline) THEN WebFrameLater(given) ELSE given, anim)
       made == MotionPromise(s, anim)
   IN IF O(s, anim).slots.pending # "none" THEN SetSlots(s, anim, [pending |-> kind, due |-> Absent]) ELSE SetSlots(made.s, anim, [pending |-> kind, due |-> Absent, ready |-> made.v])
 MotionPlay(s, anim, isRewinding) ==
@@ -83281,8 +83337,9 @@ Animation_get_startTime(s, this) ==
   LET t == MotionFlushed(s, this)
       made == TimelineNumber(t, O(t, this).slots.timeline, O(t, this).slots.start)
   IN Ok(made.s, made.v)
+MotionCaught(s, anim) == IF O(s, anim).slots.class = "transition" THEN s ELSE MotionFlushed(s, anim)
 Animation_set_startTime(s, this, v) ==
-  LET t == MotionFlushed(s, this)
+  LET t == MotionCaught(s, this)
       start == TimelineGiven(t, O(t, this).slots.timeline, v)
   IN IF start = Empty THEN ThrowTypeError(t) ELSE Ok(MotionHalted(t, MotionSetStart(t, this, start), this), Undefined)
 Animation_get_currentTime(s, this) == 
@@ -83290,11 +83347,11 @@ Animation_get_currentTime(s, this) ==
       made == TimelineNumber(t, O(t, this).slots.timeline, MotionTime(t, this))
   IN Ok(made.s, made.v)
 Animation_set_currentTime(s, this, v) ==
-  LET t == MotionFlushed(s, this)
+  LET t == MotionCaught(s, this)
       time == TimelineGiven(t, O(t, this).slots.timeline, v)
   IN IF v = Null THEN IF MotionTime(t, this) = Absent THEN Ok(t, Undefined) ELSE ThrowTypeError(t) ELSE IF time = Empty THEN ThrowTypeError(t) ELSE Ok(MotionSetTime(t, this, time), Undefined)
 Animation_get_playbackRate(s, this) == Ok(s, Num(O(s, this).slots.rate))
-Animation_set_playbackRate(s, this, v) == Ok(MotionSetRate(MotionFlushed(s, this), this, v.value), Undefined)
+Animation_set_playbackRate(s, this, v) == Ok(MotionSetRate(MotionCaught(s, this), this, v.value), Undefined)
 Animation_get_playState(s, this) ==
   LET t == MotionFlushed(s, this)
       state == MotionState(t, this)
@@ -83310,8 +83367,9 @@ Animation_get_overallProgress(s, this) ==
               ELSE Num(MathMin2(MathMax2(NumDiv(time, end), PosZero), OneNum)))
 Animation_cancel(s, this, a) == Ok(MotionCancel(MotionFlushed(s, this), this), Undefined)
 Animation_finish(s, this, a) == MotionFinish(MotionFlushed(s, this), this)
-Animation_play(s, this, a) == MotionPlay(MotionFixed(MotionFlushed(s, this), this, {"play"}), this, TRUE)
-Animation_pause(s, this, a) == MotionPause(MotionFixed(MotionFlushed(s, this), this, {"play"}), this)
+MotionPlayed(r, anim) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = MotionFixed(@, anim, {"play"})]
+Animation_play(s, this, a) == MotionPlayed(MotionPlay(MotionFlushed(s, this), this, TRUE), this)
+Animation_pause(s, this, a) == MotionPlayed(MotionPause(MotionFlushed(s, this), this), this)
 Animation_updatePlaybackRate(s, this, a) == MotionNextRate(MotionFlushed(s, this), this, a[1].value)
 Animation_reverse(s, this, a) ==
   LET t == MotionFlushed(s, this)
@@ -83324,11 +83382,15 @@ AnimationPlaybackEvent_get_timelineTime(s, this) == WebEventGet(s, this, "timeli
 MotionTimingList(t) ==
   <<<<SV("delay"), Num(t.delay)>>, <<SV("direction"), Str(t.direction)>>, <<SV("duration"), IF t.duration = Absent THEN SV("auto") ELSE Num(t.duration)>>, <<SV("easing"), Str(MotionEasingShown(t.easing))>>,
     <<SV("endDelay"), Num(t.endDelay)>>, <<SV("fill"), Str(t.fill)>>, <<SV("iterationStart"), Num(t.iterationStart)>>, <<SV("iterations"), Num(t.iterations)>>, <<SV("playbackRate"), Num(t.playbackRate)>>>>
-AnimationEffect_getTiming(s, this, a) == LET made == WebRecord(s, MotionTimingList(O(s, this).slots.timing)) IN Ok(made.s, made.v)
+MotionEffectFlushed(s, effect) == LET anim == O(s, effect).slots.animation IN IF anim = Null THEN s ELSE MotionFlushed(s, anim)
+AnimationEffect_getTiming(s, this, a) ==
+  LET t == MotionEffectFlushed(s, this)
+      made == WebRecord(t, MotionTimingList(O(t, this).slots.timing))
+  IN Ok(made.s, made.v)
 AnimationEffect_getComputedTiming(s, this, a) ==
   LET slots == O(s, this).slots
       anim == slots.animation
-      s1 == IF anim = Null THEN s ELSE MotionFlushed(s, anim)
+      s1 == MotionEffectFlushed(s, this)
       given == O(s1, this).slots.timing
       t == IF anim = Null THEN given ELSE MotionTimingOf(s1, anim)
       line == IF anim = Null THEN Null ELSE O(s1, anim).slots.timeline
@@ -83342,7 +83404,7 @@ AnimationEffect_getComputedTiming(s, this, a) ==
                 <<<<SV("activeDuration"), times.v[2]>>, <<SV("currentIteration"), MotionNumber(place.index)>>, <<SV("endTime"), times.v[3]>>,
                   <<SV("localTime"), times.v[4]>>, <<SV("progress"), MotionNumber(place.progress)>>, <<SV("startTime"), times.v[5]>>>>)
   IN Ok(made.s, made.v)
-AnimationEffect_updateTiming(s, this, a) == LET r == MotionRetimed(s, this, a[1]) IN IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = MotionFixed(@, O(s, this).slots.animation, DOMAIN a[1])]
+AnimationEffect_updateTiming(s, this, a) == LET r == MotionRetimed(MotionEffectFlushed(s, this), this, a[1]) IN IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = MotionFixed(@, O(s, this).slots.animation, DOMAIN a[1])]
 MotionRetimed(s, effect, input) ==
   LET IsGiven(name) == name \in DOMAIN input
       IsBadNumber(name) == IsGiven(name) /\ (IF IsGiven(name) THEN NumIsNaN(input[name].value) \/ NumLess(input[name].value, PosZero) ELSE FALSE)
@@ -83737,7 +83799,8 @@ MotionOn(cx, target, name) ==
   LET group == IF WebIsCustomStyle(name) THEN <<>> ELSE WebStyles[name].group
       May(other) == other = name \/ (group # <<>> /\ (IF other \in CssLogicalNames THEN WebStyles[other].group = group ELSE FALSE))
   IN IF PseudoIsBarred(target, name) THEN <<>> ELSE SelectSeq(MotionAllOn(cx, target), LAMBDA move : \E other \in move.names : May(other))
-MotionWinning(moves, candidates) == IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF Head(candidates).key[1] < 4 THEN moves ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
+MotionWinning(moves, candidates) ==
+  LET rank == Head(candidates).key[1] IN IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF rank < 4 THEN moves ELSE IF rank = 6 THEN <<>> ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
 MotionRival(d) == [d |-> d, base |-> Absent, tree |-> IF "tree" \in DOMAIN d THEN d.tree ELSE Absent, names |-> <<>>, order |-> 0, key |-> <<9>>, origin |-> 2, layer |-> <<9, 0, 0, <<>>>>]
 MotionPicked(move, names) ==
   LET Holds(value) == \E one \in Range(value.list) : one.name \in names
@@ -84617,7 +84680,7 @@ MotionForgotten(t, anim) ==
   LET node == O(t, anim).slots.owner.node
       Others(list) == SelectSeq(list, LAMBDA one : one # anim)
   IN WebRemember(SetWebState(SetSlots(t, anim, [owner |-> Absent]), [owned |-> Others(WebState(t).owned)]), node, [owns |-> Others(O(t, node).slots.owns)])
-MotionDropped(t, anim) == LET order == WebNextId(MotionForgotten(MotionCancel(t, anim), anim)) IN SetSlots(order.s, anim, [order |-> order.v])
+MotionDropped(t, anim) == LET order == WebNextId(MotionForgotten(MotionCancel(t, anim), anim)) IN SetSlots(order.s, anim, [order |-> order.v, isUnlisted |-> TRUE])
 MotionTrees(s, node) == LET root == WebRoot(s, node) IN <<root>> \o (IF WebIsShadowRoot(s, root) THEN MotionTrees(s, O(s, root).slots.host) ELSE <<>>)
 MotionRuleOf(s, cx, target, name) ==
   LET won == CssCandidates(CssMatchesOf(s, cx, target), {N("animation-name")}) IN MotionRuleIn(cx, MotionTrees(s, IF won = <<>> THEN target.node ELSE won[1].tree), "keyframes", name)
@@ -84698,7 +84761,7 @@ MotionRestyled(t, anim, given, fields) ==
       s1 == IF ~isOwn \/ (now.frames = frames /\ now.composite = given.composite) THEN t ELSE SetSlots(t, effect, [frames |-> frames, composite |-> given.composite])
       s2 == MotionKept(s1, anim, fields)
       s3 == IF ~isOwn \/ now.timing = timing THEN s2 ELSE MotionUpdated(SetSlots(s2, effect, [timing |-> timing]), anim, FALSE, FALSE)
-  IN IF fields.mode = slots.mode \/ "play" \in slots.fixed THEN s3 ELSE IF fields.mode = N("paused") THEN MotionPause(s3, anim).s ELSE MotionPlay(s3, anim, FALSE).s
+  IN IF fields.mode = slots.mode \/ "play" \in slots.fixed \/ MotionState(s3, anim) = "idle" THEN s3 ELSE IF fields.mode = N("paused") THEN MotionPause(s3, anim).s ELSE MotionPlay(s3, anim, FALSE).s
 MotionFixed(s, anim, names) == IF anim = Null THEN s ELSE LET slots == O(s, anim).slots IN IF slots.class # "animation" \/ names \subseteq slots.fixed THEN s ELSE SetSlots(s, anim, [fixed |-> slots.fixed \cup names])
 MotionFilledFrames(s, effect) ==
   LET slots == O(s, effect).slots
@@ -85286,11 +85349,14 @@ TweenColor(way, a, b) ==
 TweenInked(parts, units) ==
   [i \in DOMAIN parts |-> IF parts[i].t = "tint" \/ parts[i] = CssWord(N("currentcolor")) THEN CssTintComputed(parts[i], units) ELSE IF parts[i].t \in {"function", "block"} THEN [parts[i] EXCEPT !.args = TweenInked(@, units)] ELSE parts[i]] \o <<>>
 TweenPart(way, a, b) ==
-  LET args == TweenParts(way, a.args, b.args) IN
+  LET args == TweenParts(way, a.args, b.args)
+      \* Radii that are keywords don't combine (CSS Shapes 1 §3.4).
+      IsHeld(part) == WebLower(part.v) \in {N("circle"), N("ellipse")} /\ \E i \in DOMAIN part.args : part.args[i].t = "word" /\ (IF part.args[i].t = "word" THEN part.args[i].v \in {N("closest-side"), N("farthest-side"), N("closest-corner"), N("farthest-corner")} ELSE FALSE)
+  IN
   CASE TweenIsSize(a) /\ TweenIsSize(b) -> TweenSize(way, a, b)
     [] TweenIsColor(a) /\ TweenIsColor(b) -> TweenColor(way, a, b)
     [] a.t = "function" /\ b.t = "function" ->
-         IF WebLower(a.v) # WebLower(b.v) \/ WebLower(a.v) \in TweenPictures THEN IF a = b THEN a ELSE Absent
+         IF WebLower(a.v) # WebLower(b.v) \/ WebLower(a.v) \in TweenPictures \/ IsHeld(a) \/ IsHeld(b) THEN IF a = b THEN a ELSE Absent
          ELSE IF WebLower(a.v) = N("path") THEN TweenPath(way, a, b) ELSE IF args = Absent THEN Absent ELSE [a EXCEPT !.args = args]
     [] a.t = "block" /\ b.t = "block" -> IF a.v # b.v \/ args = Absent THEN Absent ELSE [a EXCEPT !.args = args]
     [] a.t = b.t -> IF a = b THEN a ELSE Absent
@@ -85592,11 +85658,41 @@ TweenWhole(name, parts) ==
        [] name = N("offset-rotate") /\ parts = <<CssWord(N("auto"))>> -> Append(parts, CssNumberOf(PosZero, N("deg")))
        [] name = N("transform-origin") /\ Len(parts) = 2 -> Append(parts, CssNumberOf(PosZero, N("px")))
        [] OTHER -> [i \in DOMAIN parts |-> IF parts[i].t = "function" THEN IF WebLower(parts[i].v) = N("inset") THEN [parts[i] EXCEPT !.args = TweenBox(@)] ELSE parts[i] ELSE parts[i]] \o <<>>
-TweenRatio(way, a, b) ==
-  LET Of(parts) == IF Len(parts) \notin {1, 3} \/ (\E i \in DOMAIN parts : parts[i].t = "word") THEN Absent ELSE MathLogarithm("log", IF Len(parts) = 1 THEN parts[1].n ELSE NumDiv(parts[1].n, parts[3].n))
+TweenTracks(way, a, b) ==
+  LET IsTrack(part) == part.t # "block"
+      one == SelectSeq(a, IsTrack)
+      two == SelectSeq(b, IsTrack)
+      IsFlexible(part) == IF part.t = "number" THEN WebLower(part.unit) = N("fr") ELSE FALSE
+      Jump(x, y) == TweenJump(way, x, y)
+      Args(x, y) == [i \in DOMAIN x.args |-> IF TweenIsSize(x.args[i]) /\ IsFlexible(x.args[i]) = IsFlexible(y.args[i]) THEN LET part == TweenPart(way, x.args[i], y.args[i]) IN IF part = Absent THEN Jump(x.args[i], y.args[i]) ELSE part ELSE Jump(x.args[i], y.args[i])] \o <<>>
+      Repeated(x, y) == LET rest == TweenTracks(way, SubSeq(x.args, 3, Len(x.args)), SubSeq(y.args, 3, Len(y.args))) IN IF x.args[1].t # "number" \/ x.args[1] # y.args[1] \/ rest = Absent THEN Absent ELSE [x EXCEPT !.args = SubSeq(@, 1, 2) \o rest]
+      Pair(x, y) ==
+        LET isAlike == x.t = "function" /\ y.t = "function" /\ (IF x.t = "function" /\ y.t = "function" THEN WebLower(x.v) = WebLower(y.v) ELSE FALSE)
+            IsRepeat(part) == IF part.t = "function" THEN WebLower(part.v) = N("repeat") ELSE FALSE
+            part == IF TweenIsSize(x) /\ TweenIsSize(y) /\ IsFlexible(x) = IsFlexible(y) THEN TweenPart(way, x, y) ELSE Absent
+        IN IF IsRepeat(x) \/ IsRepeat(y) THEN IF isAlike THEN Repeated(x, y) ELSE Absent ELSE IF isAlike THEN IF Len(x.args) = Len(y.args) THEN [x EXCEPT !.args = Args(x, y)] ELSE Jump(x, y) ELSE IF part = Absent THEN Jump(x, y) ELSE part
+      list == [i \in DOMAIN one |-> Pair(one[i], two[i])] \o <<>>
+      near == Jump(a, b)
+      Place(i) == Len(SelectSeq(SubSeq(near, 1, i), IsTrack))
+  IN IF Len(one) # Len(two) THEN Absent ELSE IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE [i \in DOMAIN near |-> IF IsTrack(near[i]) THEN list[Place(i)] ELSE near[i]] \o <<>>
+TweenCorner(way, a, b) ==
+  LET Raised(n) == NumExp(TweenHalf, NumDiv(OneNum, NumExp(NumFromInt(2), n)))
+      Middle(part) == LET arg == part.args[1] IN IF arg.t = "word" THEN IF arg.v[1] = 45 THEN PosZero ELSE OneNum ELSE IF NumLess(arg.n, PosZero) THEN NumSub(OneNum, Raised(NumNeg(arg.n))) ELSE Raised(arg.n)
+      middle == CssClamp(TweenMix(way, Middle(a[1]), Middle(b[1])), 0, 1)
+      isIn == NumLess(middle, TweenHalf)
+      size == NumDiv(MathLogarithm("log", NumDiv(MathLogarithm("log", TweenHalf), MathLogarithm("log", IF isIn THEN NumSub(OneNum, middle) ELSE middle))), MathLogarithm("log", NumFromInt(2)))
+      arg == CASE NumIsZero(middle) -> CssWord(N("-infinity")) [] middle = OneNum -> CssWord(N("infinity")) [] middle = TweenHalf -> CssNumberOf(PosZero, <<>>) [] OTHER -> CssNumberOf(IF isIn THEN NumNeg(size) ELSE size, <<>>)
+  IN IF way.k # "between" \/ a[1].t # "function" \/ b[1].t # "function" THEN TweenParts(way, a, b) ELSE <<[a[1] EXCEPT !.args = <<arg>>]>>
+TweenIsCorner(name) == name \in {N("corner-top-left-shape"), N("corner-top-right-shape"), N("corner-bottom-left-shape"), N("corner-bottom-right-shape")}
+TweenRatio(way, given, other) ==
+  LET auto == CssWord(N("auto"))
+      isAuto == given[1] = auto
+      a == IF isAuto THEN Tail(given) ELSE given
+      b == IF isAuto THEN Tail(other) ELSE other
+      Of(parts) == IF Len(parts) \notin {1, 3} \/ (\E i \in DOMAIN parts : parts[i].t = "word") THEN Absent ELSE MathLogarithm("log", IF Len(parts) = 1 THEN parts[1].n ELSE NumDiv(parts[1].n, parts[3].n))
       one == Of(a)
       two == Of(b)
-  IN IF one = Absent \/ two = Absent \/ way.k # "between" THEN Absent ELSE IF ~NumIsFinite(one) \/ ~NumIsFinite(two) THEN Absent ELSE <<CssNumberOf(MathExp(TweenMix(way, one, two)), <<>>), CssChar(47), CssNumberOf(OneNum, <<>>)>>
+  IN IF one = Absent \/ two = Absent \/ way.k # "between" THEN Absent ELSE IF ~NumIsFinite(one) \/ ~NumIsFinite(two) \/ isAuto # (other[1] = auto) THEN Absent ELSE (IF isAuto THEN <<auto>> ELSE <<>>) \o <<CssNumberOf(MathExp(TweenMix(way, one, two)), <<>>), CssChar(47), CssNumberOf(OneNum, <<>>)>>
 TweenCombined(name, way, a, b) ==
   LET one == TweenWhole(name, a)
       two == TweenWhole(name, b)
@@ -85611,6 +85707,8 @@ TweenCombined(name, way, a, b) ==
        [] name \in {N("box-shadow"), N("text-shadow")} -> TweenShadows(way, a, b)
        [] name \in {N("filter"), N("backdrop-filter")} -> TweenFilters(way, a, b)
        [] name = N("aspect-ratio") -> TweenRatio(way, a, b)
+       [] name \in {N("grid-template-columns"), N("grid-template-rows")} -> TweenTracks(way, a, b)
+       [] TweenIsCorner(name) -> TweenCorner(way, a, b)
        [] name = N("stroke-dasharray") /\ way.k # "between" -> Absent
        [] name \in TweenRules -> TweenRuled(way, a, b)
        [] name # <<>> /\ (IF name = <<>> THEN FALSE ELSE WebStyles[name].motion = "list") -> TweenLayers(way, one, two)
@@ -85660,10 +85758,17 @@ TweenIsTurning(name, given, other) ==
   LET a == IF given = Absent \/ other = Absent THEN given ELSE TweenInset(name, given, other)
       b == other
       Count(parts) == LET items == TweenItems(parts) IN IF items = <<>> THEN 0 ELSE Len(CssPartLayers(items))
+      spaces == {part.color.space : part \in {part \in Range(a) \cup Range(b) : part.t = "color"}}
+      isMixed == spaces # {} /\ spaces # {N("rgb")}
+      one == CssPartLayers(a)
+      two == CssPartLayers(b)
+      shared == TweenShared(Len(one), Len(two))
   IN
-  IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(a, b)) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN Count(a) # Count(b)
+  IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(TweenWhole(name, a), TweenWhole(name, b))) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN isMixed \/ Count(a) # Count(b)
   ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN Len(TweenItems(a)) # Len(TweenItems(b)) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)
-  ELSE LET spaces == {part.color.space : part \in {part \in Range(a) \cup Range(b) : part.t = "color"}} IN spaces # {} /\ spaces # {N("rgb")}
+  ELSE IF name = N("aspect-ratio") THEN TweenRatio(TweenBetween(PosZero), a, b) # Absent ELSE IF name = N("scale") THEN (a = TweenNone) # (b = TweenNone)
+  ELSE IF (IF name \in DOMAIN WebStyles THEN WebStyles[name].motion = "list" ELSE FALSE) THEN shared # Len(one) \/ \E i \in 1..shared : TweenIsMixing(one[((i - 1) % Len(one)) + 1], two[((i - 1) % Len(two)) + 1])
+  ELSE isMixed
 TweenGo(name, node, way, a, b) ==
   LET parts == TweenMerged(name, node, way, a.parts, b.parts) IN
   CASE way.k = "between" /\ ((NumIsZero(way.p) /\ ~TweenIsTurning(name, a.parts, b.parts)) \/ (a.text # Absent /\ a.text = b.text)) -> a
@@ -87167,11 +87272,19 @@ XmlBuildWith(s, parents, events, isPage) ==
       Step(acc, event) ==
         LET top == acc.stack[Len(acc.stack)]
             given == SelectSeq(event.attributes, LAMBDA attr : attr.name = N("is"))
-            element == WebCreateElement(acc.s, O(acc.s, top).slots.doc, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, IF given = <<>> THEN Absent ELSE given[1].value, FALSE, Absent)
+            home == O(acc.s, top).slots.doc
+            is == IF given = <<>> THEN Absent ELSE given[1].value
+            isKept == event.element.ns = WebHtmlNamespace.value /\ \E attr \in Range(event.attributes) : attr.name = N("customelementregistry")
+            registry == IF isKept THEN Null ELSE WebDocumentRegistry(acc.s, home)
+            isCustom == isPage /\ event.element.ns = WebHtmlNamespace.value /\ WebDefinitionAt(acc.s, registry, event.element.local, is) # 0
+            begun == IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(acc.s)), home, 1) ELSE acc.s
+            created == WebCreateElement(begun, home, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, is, isCustom, registry)
+            element == IF isKept THEN [created EXCEPT !.s = SetSlots(@, created.v, [isKept |-> TRUE])] ELSE created
             OwnScript(state, node) == isPage /\ WebIsScript(state, node)
             marked == IF OwnScript(element.s, element.v) THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE])
                       ELSE IF isPage /\ WebIsHtml(element.s, element.v, {N("link"), N("style")}) THEN SetSlots(element.s, element.v, [madeBy |-> doc]) ELSE element.s
             named == WebFold(LAMBDA state, attr : WebAppendAttr(state, element.v, WebAttr(XmlOrNull(attr.ns), XmlOrNull(attr.prefix), attr.local, attr.value)), marked, event.attributes)
+            reacted == IF isCustom THEN HtmlGuard(WebReact(Ok(named, Undefined)).s, home, -1) ELSE named
             node == CASE event.k = "text" -> WebNewText(acc.s, doc, event.text)
                       [] event.k = "comment" -> WebNewNode(acc.s, "Comment", doc, [data |-> event.text])
                       [] event.k = "section" -> WebNewNode(acc.s, "CDATASection", doc, [data |-> event.text])
@@ -87182,7 +87295,7 @@ XmlBuildWith(s, parents, events, isPage) ==
             ended == TrustParsed(IF isAwaited THEN WebParsedEach(acc.s, <<top>>) ELSE acc.s, top)
             scripted == Scripted(WebCheckpoint(ended), top, left)
         IN IF acc.isBlocked THEN acc ELSE CASE event.k = "close" -> [acc EXCEPT !.at = @ + 1, !.stack = left, !.s = IF OwnScript(acc.s, top) THEN scripted.s ELSE ended, !.isBlocked = OwnScript(acc.s, top) /\ scripted.isBlocked]
-             [] event.k = "open" -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(IF WebIsHtml(named, element.v, {N("video"), N("audio")}) THEN MediaPut(named, element.v, [isBlocked |-> TRUE]) ELSE IF EmbedIsObject(named, element.v) THEN SetSlots(named, element.v, [isParsing |-> TRUE]) ELSE named, element.v, top, Null), !.stack = Append(@, Home(named, element.v))]
+             [] event.k = "open" -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(IF WebIsHtml(reacted, element.v, {N("video"), N("audio")}) THEN MediaPut(reacted, element.v, [isBlocked |-> TRUE]) ELSE IF EmbedIsObject(reacted, element.v) THEN SetSlots(reacted, element.v, [isParsing |-> TRUE]) ELSE reacted, element.v, top, Null), !.stack = Append(@, Home(reacted, element.v))]
              [] OTHER -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(node.s, node.v, top, Null)]
   IN WebFold(Step, [s |-> s, stack |-> parents, at |-> 0, isBlocked |-> FALSE], events)
 XmlParseDocument(s, text, type, url) ==
@@ -95845,7 +95958,7 @@ TourSet(s) ==
       Used(t, id) == IF WebPageAt(t, id).usedAt \in {Absent, -1} THEN t ELSE NoteWebPageAt(t, id, [usedAt |-> TourClock])
       nodes == WebInclusiveDescendants(s, WebPage(s).document)
       isHovering == state.tour.hasHover \/ TourHears(s, Intrinsic(s, "GlobalObject"), TourMoves) \/ \E node \in Range(nodes) : TourHears(s, node, TourMoves)
-      user == IF isHovering THEN state.user ELSE [state.user EXCEPT !.pointers = <<>>, !.mouse = Null, !.mouseLine = <<>>, !.isMouseAgain = FALSE]
+      user == IF isHovering THEN state.user ELSE [state.user EXCEPT !.pointers = <<>>, !.over = Null, !.mouse = Null, !.mouseLine = <<>>, !.isMouseAgain = FALSE]
       even == SetWebState(s, [tasks |-> [i \in DOMAIN state.tasks |-> Kept(state.tasks[i])] \o <<>>, time |-> TourClock, tenths |-> 0, frameAt |-> LayoutMin(TourClock, state.frameAt), nesting |-> 0, user |-> [user EXCEPT !.clicked = Absent, !.pointers = [i \in DOMAIN @ |-> IF isHeld THEN @[i] ELSE [@[i] EXCEPT !.press = 0]] \o <<>>]])
   IN IF isStill THEN WebFold(Used, even, [id \in DOMAIN s.realms |-> id] \o <<>>) ELSE s
 TourRun(s, at) == TourRest(WebTaskRan(s, at))

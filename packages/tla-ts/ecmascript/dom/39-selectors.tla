@@ -526,7 +526,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "focus" -> WebMatchesFocus(s, node)
        [] name = "focus-visible" -> FocusIsShown(s, node)
        [] name = "focus-within" -> WebHoldsFocus(s, node)
-       [] name = "hover" -> UserOf(s).mouse # Null /\ UserHovers(s, node)
+       [] name = "hover" -> UserOf(s).over # Null /\ UserHovers(s, node)
        [] name = "active" -> UserOf(s).active # Null /\ UserPresses(s, node)
        [] name = "visited" -> FALSE
        [] name \in {"host", "host()", "host-context()", "autofill"} -> FALSE

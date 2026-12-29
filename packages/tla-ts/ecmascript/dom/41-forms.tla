@@ -310,12 +310,17 @@ WebControlChanged(s, node, local, old, value) ==
     [] WebIsHtml(s, node, WebListed) /\ local = N("form") -> DropSlot(s, node, "parserForm")
     [] OTHER -> s
 \* The insertion steps of nodes, and the removing steps of nodes that parent held.
-WebControlsInserted(s, nodes) == WebControlsPlaced(s, nodes, Range(nodes))
+WebControlsInserted(s, nodes) ==
+  LET placed == WebControlsPlaced(s, nodes, Range(nodes))
+      \* An element with an ID can give those with a form attribute another form owner (HTML §4.10.17.3).
+      isNamed == \E i \in DOMAIN nodes : WebIs(s, nodes[i], "Element") /\ WebAttrAt(s, nodes[i], Null, N("id")) # 0
+      all == WebInclusiveDescendants(placed, WebRoot(placed, nodes[1]))
+  IN IF WebState(s).hasAssociated /\ isNamed THEN WebNoteEach(placed, SelectSeq(all, LAMBDA node : WebIs(placed, node, "Element") /\ WebAttrAt(placed, node, Null, N("form")) # 0)) ELSE placed
 WebControlsPlaced(s, nodes, placed) ==
   IF nodes = <<>> THEN s ELSE
   LET node == Head(nodes)
       s1 == CASE ~WebIsHtml(s, node, WebStateful) ->
-                   LET noted == IF WebState(s).hasAssociated THEN WebNoteEach(s, <<node>>) ELSE s IN
+                   LET noted == IF WebState(s).hasAssociated THEN WebNoteEach(s, IF WebIsHtml(s, node, {N("legend")}) THEN WebInclusiveDescendants(s, WebLink(s, node, "parent")) ELSE <<node>>) ELSE s IN
                    IF WebIsHtml(s, node, {N("details")}) THEN WebDetailsYield(noted, node) ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("selectedcontent")}) THEN WebMirrorPlaced(noted, node) ELSE noted
               [] WebIsHtml(s, node, {N("option")}) -> WebOptionPlaced(s, node, placed, ~WebIsConnected(s, node))
               [] OTHER -> WebSettleRadio(s, node)

@@ -45,11 +45,14 @@ TweenInked(parts, units) ==
 \* Values of the same shape.
 TweenPictures == CssLinearGradients \cup CssRadialGradients \cup CssConicGradients \cup {N("image-set"), N("-webkit-image-set"), N("cross-fade"), N("-webkit-cross-fade"), N("image"), N("element"), N("paint"), N("symbols")}
 TweenPart(way, a, b) ==
-  LET args == TweenParts(way, a.args, b.args) IN
+  LET args == TweenParts(way, a.args, b.args)
+      \* Radii that are keywords don't combine (CSS Shapes 1 §3.4).
+      IsHeld(part) == WebLower(part.v) \in {N("circle"), N("ellipse")} /\ \E i \in DOMAIN part.args : part.args[i].t = "word" /\ (IF part.args[i].t = "word" THEN part.args[i].v \in {N("closest-side"), N("farthest-side"), N("closest-corner"), N("farthest-corner")} ELSE FALSE)
+  IN
   CASE TweenIsSize(a) /\ TweenIsSize(b) -> TweenSize(way, a, b)
     [] TweenIsColor(a) /\ TweenIsColor(b) -> TweenColor(way, a, b)
     [] a.t = "function" /\ b.t = "function" ->
-         IF WebLower(a.v) # WebLower(b.v) \/ WebLower(a.v) \in TweenPictures THEN IF a = b THEN a ELSE Absent
+         IF WebLower(a.v) # WebLower(b.v) \/ WebLower(a.v) \in TweenPictures \/ IsHeld(a) \/ IsHeld(b) THEN IF a = b THEN a ELSE Absent
          ELSE IF WebLower(a.v) = N("path") THEN TweenPath(way, a, b) ELSE IF args = Absent THEN Absent ELSE [a EXCEPT !.args = args]
     [] a.t = "block" /\ b.t = "block" -> IF a.v # b.v \/ args = Absent THEN Absent ELSE [a EXCEPT !.args = args]
     [] a.t = b.t -> IF a = b THEN a ELSE Absent
@@ -389,12 +392,44 @@ TweenWhole(name, parts) ==
        [] name = N("offset-rotate") /\ parts = <<CssWord(N("auto"))>> -> Append(parts, CssNumberOf(PosZero, N("deg")))
        [] name = N("transform-origin") /\ Len(parts) = 2 -> Append(parts, CssNumberOf(PosZero, N("px")))
        [] OTHER -> [i \in DOMAIN parts |-> IF parts[i].t = "function" THEN IF WebLower(parts[i].v) = N("inset") THEN [parts[i] EXCEPT !.args = TweenBox(@)] ELSE parts[i] ELSE parts[i]] \o <<>>
+\* Tracks combine one by one, and keep the line names of the value that is nearer (CSS Grid 2 §7.2).
+TweenTracks(way, a, b) ==
+  LET IsTrack(part) == part.t # "block"
+      one == SelectSeq(a, IsTrack)
+      two == SelectSeq(b, IsTrack)
+      IsFlexible(part) == IF part.t = "number" THEN WebLower(part.unit) = N("fr") ELSE FALSE
+      Jump(x, y) == TweenJump(way, x, y)
+      Args(x, y) == [i \in DOMAIN x.args |-> IF TweenIsSize(x.args[i]) /\ IsFlexible(x.args[i]) = IsFlexible(y.args[i]) THEN LET part == TweenPart(way, x.args[i], y.args[i]) IN IF part = Absent THEN Jump(x.args[i], y.args[i]) ELSE part ELSE Jump(x.args[i], y.args[i])] \o <<>>
+      Repeated(x, y) == LET rest == TweenTracks(way, SubSeq(x.args, 3, Len(x.args)), SubSeq(y.args, 3, Len(y.args))) IN IF x.args[1].t # "number" \/ x.args[1] # y.args[1] \/ rest = Absent THEN Absent ELSE [x EXCEPT !.args = SubSeq(@, 1, 2) \o rest]
+      Pair(x, y) ==
+        LET isAlike == x.t = "function" /\ y.t = "function" /\ (IF x.t = "function" /\ y.t = "function" THEN WebLower(x.v) = WebLower(y.v) ELSE FALSE)
+            IsRepeat(part) == IF part.t = "function" THEN WebLower(part.v) = N("repeat") ELSE FALSE
+            part == IF TweenIsSize(x) /\ TweenIsSize(y) /\ IsFlexible(x) = IsFlexible(y) THEN TweenPart(way, x, y) ELSE Absent
+        IN IF IsRepeat(x) \/ IsRepeat(y) THEN IF isAlike THEN Repeated(x, y) ELSE Absent ELSE IF isAlike THEN IF Len(x.args) = Len(y.args) THEN [x EXCEPT !.args = Args(x, y)] ELSE Jump(x, y) ELSE IF part = Absent THEN Jump(x, y) ELSE part
+      list == [i \in DOMAIN one |-> Pair(one[i], two[i])] \o <<>>
+      near == Jump(a, b)
+      Place(i) == Len(SelectSeq(SubSeq(near, 1, i), IsTrack))
+  IN IF Len(one) # Len(two) THEN Absent ELSE IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE [i \in DOMAIN near |-> IF IsTrack(near[i]) THEN list[Place(i)] ELSE near[i]] \o <<>>
+\* The shape of a corner, whose parameter goes by where the middle of its curve is (CSS Borders 4 §3.4).
+TweenCorner(way, a, b) ==
+  LET Raised(n) == NumExp(TweenHalf, NumDiv(OneNum, NumExp(NumFromInt(2), n)))
+      Middle(part) == LET arg == part.args[1] IN IF arg.t = "word" THEN IF arg.v[1] = 45 THEN PosZero ELSE OneNum ELSE IF NumLess(arg.n, PosZero) THEN NumSub(OneNum, Raised(NumNeg(arg.n))) ELSE Raised(arg.n)
+      middle == CssClamp(TweenMix(way, Middle(a[1]), Middle(b[1])), 0, 1)
+      isIn == NumLess(middle, TweenHalf)
+      size == NumDiv(MathLogarithm("log", NumDiv(MathLogarithm("log", TweenHalf), MathLogarithm("log", IF isIn THEN NumSub(OneNum, middle) ELSE middle))), MathLogarithm("log", NumFromInt(2)))
+      arg == CASE NumIsZero(middle) -> CssWord(N("-infinity")) [] middle = OneNum -> CssWord(N("infinity")) [] middle = TweenHalf -> CssNumberOf(PosZero, <<>>) [] OTHER -> CssNumberOf(IF isIn THEN NumNeg(size) ELSE size, <<>>)
+  IN IF way.k # "between" \/ a[1].t # "function" \/ b[1].t # "function" THEN TweenParts(way, a, b) ELSE <<[a[1] EXCEPT !.args = <<arg>>]>>
+TweenIsCorner(name) == name \in {N("corner-top-left-shape"), N("corner-top-right-shape"), N("corner-bottom-left-shape"), N("corner-bottom-right-shape")}
 \* A ratio of width and height goes by its logarithm (CSS Sizing 4 §4.1).
-TweenRatio(way, a, b) ==
-  LET Of(parts) == IF Len(parts) \notin {1, 3} \/ (\E i \in DOMAIN parts : parts[i].t = "word") THEN Absent ELSE MathLogarithm("log", IF Len(parts) = 1 THEN parts[1].n ELSE NumDiv(parts[1].n, parts[3].n))
+TweenRatio(way, given, other) ==
+  LET auto == CssWord(N("auto"))
+      isAuto == given[1] = auto
+      a == IF isAuto THEN Tail(given) ELSE given
+      b == IF isAuto THEN Tail(other) ELSE other
+      Of(parts) == IF Len(parts) \notin {1, 3} \/ (\E i \in DOMAIN parts : parts[i].t = "word") THEN Absent ELSE MathLogarithm("log", IF Len(parts) = 1 THEN parts[1].n ELSE NumDiv(parts[1].n, parts[3].n))
       one == Of(a)
       two == Of(b)
-  IN IF one = Absent \/ two = Absent \/ way.k # "between" THEN Absent ELSE IF ~NumIsFinite(one) \/ ~NumIsFinite(two) THEN Absent ELSE <<CssNumberOf(MathExp(TweenMix(way, one, two)), <<>>), CssChar(47), CssNumberOf(OneNum, <<>>)>>
+  IN IF one = Absent \/ two = Absent \/ way.k # "between" THEN Absent ELSE IF ~NumIsFinite(one) \/ ~NumIsFinite(two) \/ isAuto # (other[1] = auto) THEN Absent ELSE (IF isAuto THEN <<auto>> ELSE <<>>) \o <<CssNumberOf(MathExp(TweenMix(way, one, two)), <<>>), CssChar(47), CssNumberOf(OneNum, <<>>)>>
 \* One of two words shows for as long as the values are between them.
 TweenHeld(way, a, b, isHeld(_)) ==
   IF way.k # "between" THEN Absent ELSE IF ~isHeld(a) /\ ~isHeld(b) THEN Absent ELSE IF ~NumLess(PosZero, way.p) THEN a ELSE IF ~NumLess(way.p, OneNum) THEN b ELSE IF isHeld(a) THEN a ELSE b
@@ -413,6 +448,8 @@ TweenCombined(name, way, a, b) ==
        [] name \in {N("box-shadow"), N("text-shadow")} -> TweenShadows(way, a, b)
        [] name \in {N("filter"), N("backdrop-filter")} -> TweenFilters(way, a, b)
        [] name = N("aspect-ratio") -> TweenRatio(way, a, b)
+       [] name \in {N("grid-template-columns"), N("grid-template-rows")} -> TweenTracks(way, a, b)
+       [] TweenIsCorner(name) -> TweenCorner(way, a, b)
        [] name = N("stroke-dasharray") /\ way.k # "between" -> Absent
        [] name \in TweenRules -> TweenRuled(way, a, b)
        [] name # <<>> /\ (IF name = <<>> THEN FALSE ELSE WebStyles[name].motion = "list") -> TweenLayers(way, one, two)
@@ -473,10 +510,17 @@ TweenIsTurning(name, given, other) ==
   LET a == IF given = Absent \/ other = Absent THEN given ELSE TweenInset(name, given, other)
       b == other
       Count(parts) == LET items == TweenItems(parts) IN IF items = <<>> THEN 0 ELSE Len(CssPartLayers(items))
+      spaces == {part.color.space : part \in {part \in Range(a) \cup Range(b) : part.t = "color"}}
+      isMixed == spaces # {} /\ spaces # {N("rgb")}
+      one == CssPartLayers(a)
+      two == CssPartLayers(b)
+      shared == TweenShared(Len(one), Len(two))
   IN
-  IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(a, b)) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN Count(a) # Count(b)
+  IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(TweenWhole(name, a), TweenWhole(name, b))) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN isMixed \/ Count(a) # Count(b)
   ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN Len(TweenItems(a)) # Len(TweenItems(b)) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)
-  ELSE LET spaces == {part.color.space : part \in {part \in Range(a) \cup Range(b) : part.t = "color"}} IN spaces # {} /\ spaces # {N("rgb")}
+  ELSE IF name = N("aspect-ratio") THEN TweenRatio(TweenBetween(PosZero), a, b) # Absent ELSE IF name = N("scale") THEN (a = TweenNone) # (b = TweenNone)
+  ELSE IF (IF name \in DOMAIN WebStyles THEN WebStyles[name].motion = "list" ELSE FALSE) THEN shared # Len(one) \/ \E i \in 1..shared : TweenIsMixing(one[((i - 1) % Len(one)) + 1], two[((i - 1) % Len(two)) + 1])
+  ELSE isMixed
 TweenGo(name, node, way, a, b) ==
   LET parts == TweenMerged(name, node, way, a.parts, b.parts) IN
   CASE way.k = "between" /\ ((NumIsZero(way.p) /\ ~TweenIsTurning(name, a.parts, b.parts)) \/ (a.text # Absent /\ a.text = b.text)) -> a

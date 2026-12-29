@@ -31,10 +31,10 @@ WebReflectAttrSet(s, this, r, v) ==
       number == IF isInRange THEN v ELSE IF r.default # Absent THEN r.default ELSE IntV(IF isPositive THEN 1 ELSE 0)
   IN CASE r.t.k = "boolean" -> IF v = True THEN WebSetText(s, this, r.name, <<>>) ELSE WebDropAttr(s, this, r.name)
        [] r.t.k \in {"DOMString", "USVString"} -> WebSetText(s, this, r.name, v.value)
+       [] r.t.k = "nullable" /\ r.t.t.k = "FrozenArray" -> IF v = Absent THEN WebDropAttr(s, this, r.name) ELSE WebSetLinked(s, this, r.name, v)
        [] r.t.k = "nullable" /\ v = Null -> WebDropAttr(s, this, r.name)
        [] r.t.k = "nullable" /\ r.t.t.k = "DOMString" -> WebSetText(s, this, r.name, v.value)
        [] r.t.k = "nullable" /\ r.t.t.k = "interface" -> WebSetLinked(s, this, r.name, <<v>>)
-       [] r.t.k = "nullable" /\ r.t.t.k = "FrozenArray" -> WebSetLinked(s, this, r.name, v)
        [] r.t.k = "integer" /\ r.t.signed ->
             IF r.mode = "ReflectNonNegative" /\ NumLess(v.value, PosZero) THEN WebThrow(s, "IndexSizeError")
             ELSE WebSetText(s, this, r.name, NumToString(v.value))

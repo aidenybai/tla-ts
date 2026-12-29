@@ -241,7 +241,7 @@ MotionForgotten(t, anim) ==
   LET node == O(t, anim).slots.owner.node
       Others(list) == SelectSeq(list, LAMBDA one : one # anim)
   IN WebRemember(SetWebState(SetSlots(t, anim, [owner |-> Absent]), [owned |-> Others(WebState(t).owned)]), node, [owns |-> Others(O(t, node).slots.owns)])
-MotionDropped(t, anim) == LET order == WebNextId(MotionForgotten(MotionCancel(t, anim), anim)) IN SetSlots(order.s, anim, [order |-> order.v])
+MotionDropped(t, anim) == LET order == WebNextId(MotionForgotten(MotionCancel(t, anim), anim)) IN SetSlots(order.s, anim, [order |-> order.v, isUnlisted |-> TRUE])
 
 \* CSS animations. The rule of a name is the last one in the nearest tree that has one, from the tree of the rule that names it (CSS Shadow 1 §3.3).
 MotionTrees(s, node) == LET root == WebRoot(s, node) IN <<root>> \o (IF WebIsShadowRoot(s, root) THEN MotionTrees(s, O(s, root).slots.host) ELSE <<>>)
@@ -327,7 +327,7 @@ MotionRestyled(t, anim, given, fields) ==
       s1 == IF ~isOwn \/ (now.frames = frames /\ now.composite = given.composite) THEN t ELSE SetSlots(t, effect, [frames |-> frames, composite |-> given.composite])
       s2 == MotionKept(s1, anim, fields)
       s3 == IF ~isOwn \/ now.timing = timing THEN s2 ELSE MotionUpdated(SetSlots(s2, effect, [timing |-> timing]), anim, FALSE, FALSE)
-  IN IF fields.mode = slots.mode \/ "play" \in slots.fixed THEN s3 ELSE IF fields.mode = N("paused") THEN MotionPause(s3, anim).s ELSE MotionPlay(s3, anim, FALSE).s
+  IN IF fields.mode = slots.mode \/ "play" \in slots.fixed \/ MotionState(s3, anim) = "idle" THEN s3 ELSE IF fields.mode = N("paused") THEN MotionPause(s3, anim).s ELSE MotionPlay(s3, anim, FALSE).s
 \* Notes what script has set, so that the style doesn't set it again.
 MotionFixed(s, anim, names) == IF anim = Null THEN s ELSE LET slots == O(s, anim).slots IN IF slots.class # "animation" \/ names \subseteq slots.fixed THEN s ELSE SetSlots(s, anim, [fixed |-> slots.fixed \cup names])
 \* The keyframes of a CSS animation with those at either end for the properties that its rule leaves out there.

@@ -36,8 +36,9 @@ MotionOn(cx, target, name) ==
   LET group == IF WebIsCustomStyle(name) THEN <<>> ELSE WebStyles[name].group
       May(other) == other = name \/ (group # <<>> /\ (IF other \in CssLogicalNames THEN WebStyles[other].group = group ELSE FALSE))
   IN IF PseudoIsBarred(target, name) THEN <<>> ELSE SelectSeq(MotionAllOn(cx, target), LAMBDA move : \E other \in move.names : May(other))
-\* An important declaration beats every animation but a transition.
-MotionWinning(moves, candidates) == IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF Head(candidates).key[1] < 4 THEN moves ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
+\* An important declaration beats every animation but a transition, which only one of the user agent beats (https://github.com/w3c/csswg-drafts/issues/14697).
+MotionWinning(moves, candidates) ==
+  LET rank == Head(candidates).key[1] IN IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF rank < 4 THEN moves ELSE IF rank = 6 THEN <<>> ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
 \* A keyframe's declaration as a candidate above the ones of the cascade, for the keywords that roll back.
 MotionRival(d) == [d |-> d, base |-> Absent, tree |-> IF "tree" \in DOMAIN d THEN d.tree ELSE Absent, names |-> <<>>, order |-> 0, key |-> <<9>>, origin |-> 2, layer |-> <<9, 0, 0, <<>>>>]
 \* The keys of a move for a property that any of the names set. Within a keyframe a longhand counts before

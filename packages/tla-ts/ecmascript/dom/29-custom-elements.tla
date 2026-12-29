@@ -108,7 +108,7 @@ WebEnqueueCallback(s, element, name, args) ==
      ELSE IF name = "attributeChangedCallback" /\ args[1].value \notin definition.observed THEN s
      ELSE WebEnqueueReaction(s, element, [kind |-> "callback", callback |-> definition.callbacks[name], args |-> args])
 WebCallbackEach(s, nodes, name, args) ==
-  IF nodes = <<>> THEN s ELSE WebCallbackEach(WebEnqueueCallback(s, Head(nodes), name, args), Tail(nodes), name, args)
+  IF nodes = <<>> THEN s ELSE WebCallbackEach(IF WebCustomState(s, Head(nodes)) = "custom" THEN WebEnqueueCallback(s, Head(nodes), name, args) ELSE s, Tail(nodes), name, args)
 WebTryUpgrade(s, element) ==
   LET i == WebDefinitionFor(s, element) IN IF i = 0 THEN s ELSE WebEnqueueReaction(s, element, [kind |-> "upgrade", definition |-> i])
 WebTryEach(s, nodes) ==
@@ -281,4 +281,4 @@ CustomElementRegistry_whenDefined(s, this, a) ==
        [] waiting # <<>> -> Ok(s, waiting[1].promise)
        [] OTHER -> Ok(SetSlots(cap.s, this, [promises |-> Append(promises, [name |-> name, promise |-> Val(cap).promise, resolve |-> Val(cap).resolve])]),
                       Val(cap).promise)
-CustomElementRegistry_upgrade(s, this, a) == Ok(WebTryEach(s, WebIncludingDescendants(s, a[1])), Undefined)
+CustomElementRegistry_upgrade(s, this, a) == Ok(WebTryEach(s, SelectSeq(WebIncludingDescendants(s, a[1]), LAMBDA node : WebRegistryOf(s, node) = this)), Undefined)
