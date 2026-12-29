@@ -358,7 +358,7 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil
       ? getInk(canvas, color, row)
       : FIRST_LETTER_INK +
         getHash(
-          `${letter} ${row.font} ${row.color} ${getCorner(starts[index], 0)} ${getCorner(starts[index], 1)}`,
+          `${letter.normalize("NFC")} ${row.font} ${row.color} ${getCorner(starts[index], 0)} ${getCorner(starts[index], 1)}`,
         ),
   );
   visitPixels(canvas, row, getVeil, (spot, across, down, veil) => {

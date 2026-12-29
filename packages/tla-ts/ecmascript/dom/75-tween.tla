@@ -64,7 +64,7 @@ TweenParts(way, a, b) ==
 TweenSegments(way, a, b) ==
   LET one == PathAbsolute(PathParse(a))
       two == PathAbsolute(PathParse(b))
-      Value(type, k, x, y) == LET n == TweenMix(way, x, y) IN IF type = 65 /\ k \in {4, 5} THEN IF NumIsZero(n) THEN PosZero ELSE OneNum ELSE n
+      Value(type, k, x, y) == LET n == TweenMix(way, x, y) IN IF type = 65 /\ k \in {4, 5} THEN IF NumLess(PosZero, n) THEN OneNum ELSE PosZero ELSE n
       isSame == Len(one) = Len(two) /\ (IF Len(one) = Len(two) THEN \A i \in DOMAIN one : one[i].type = two[i].type ELSE FALSE)
   IN IF ~isSame THEN Absent ELSE PathText([i \in DOMAIN one |-> [one[i] EXCEPT !.values = [k \in DOMAIN @ |-> Value(one[i].type, k, @[k], two[i].values[k])]]] \o <<>>)
 TweenPath(way, a, b) ==

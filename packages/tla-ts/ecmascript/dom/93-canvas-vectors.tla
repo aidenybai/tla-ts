@@ -138,13 +138,14 @@ VectorPaint(g, node, view, m, name, image) ==
       kind == ShapeLocal(g.s, server)
       \* A reference to nothing that paints leaves the color after it, or none (SVG 2 §13.2).
       rest == CssTrim(Tail(CssTokensOf(text)))
+      IsFlat(kinds) == CanvasIsFlat(VectorTurn(g, VectorServers(g, server, kinds, <<>>), view))
       context == g.context
   IN CASE text = N("none") -> Absent
        \* The paints of the element that refers to this one (§13.2).
        [] text \in {N("context-fill"), N("context-stroke")} -> IF "context" \notin DOMAIN g THEN Absent ELSE VectorPaint(context.g, context.node, context.view, context.m, IF text = N("context-fill") THEN N("fill") ELSE N("stroke"), image)
        [] url = <<>> -> [k |-> "color", c |-> Colored(text)]
-       [] kind \in VectorGradients -> VectorGradient(g, node, server, view, m, image)
-       [] kind = N("pattern") -> VectorPattern(g, node, server, view, m, image)
+       [] kind \in VectorGradients /\ ~IsFlat(VectorGradients) -> VectorGradient(g, node, server, view, m, image)
+       [] kind = N("pattern") /\ ~IsFlat({kind}) -> VectorPattern(g, node, server, view, m, image)
        [] rest = <<>> \/ CssRawText(rest) = N("none") -> Absent
        [] OTHER -> [k |-> "color", c |-> Colored(CssRawText(rest))]
 VectorGradients == {N("linearGradient"), N("radialGradient")}

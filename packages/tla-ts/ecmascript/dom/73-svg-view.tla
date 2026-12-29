@@ -112,7 +112,7 @@ SVGSVGElement_checkEnclosure(s, this, a) == ShapeChecked(s, this, a, TRUE)
 
 \* Text (§11.10.1).
 ShapeRead(s, this) ==
-  LET got == ShapeGot(s, this) IN [s |-> got.s, got |-> got, letters |-> IF got.cx = Absent THEN <<>> ELSE IF LayoutTarget(this) \notin DOMAIN got.cx.known THEN <<>> ELSE ShapeOpenLetters(got, this, ShapeSpace(got, this).view)]
+  LET got == ShapeGot(s, this) IN [s |-> got.s, got |-> got, letters |-> IF got.cx = Absent THEN <<>> ELSE IF LayoutTarget(this) \notin DOMAIN got.cx.known THEN <<>> ELSE IF \E up \in Range(LayoutUps(got.s, this)) : WebIs(got.s, up, "SVGElement") /\ (IF WebIs(got.s, up, "SVGElement") THEN ~ShapeIsShown(got, up) ELSE FALSE) THEN <<>> ELSE ShapeOpenLetters(got, this, ShapeSpace(got, this).view)]
 SVGTextContentElement_getNumberOfChars(s, this, a) == LET read == ShapeRead(s, this) IN Ok(read.s, IntV(Len(read.letters)))
 ShapeAdvances(letters) == SvgFloat(WebFold(LAMBDA sum, one : NumAdd(sum, one.w), PosZero, letters))
 SVGTextContentElement_getComputedTextLength(s, this, a) == LET read == ShapeRead(s, this) IN Ok(read.s, Num(ShapeAdvances(read.letters)))
@@ -124,15 +124,17 @@ SVGTextContentElement_getSubStringLength(s, this, a) ==
       at == ShapeIndex(a[1], n)
       count == ShapeIndex(a[2], n)
   IN IF at >= n THEN WebThrow(read.s, "IndexSizeError") ELSE Ok(read.s, Num(ShapeAdvances(SubSeq(read.letters, at + 1, LayoutMin(n, at + count)))))
-\* A letter whose tail stands for it, or the letter itself.
-ShapeCluster(letters, at) == IF letters[at].isTail /\ at > 1 THEN letters[at - 1] ELSE letters[at]
+\* The letter that a tail goes with, or the letter itself.
+ShapeCluster(letters, at) == IF letters[at].isTail /\ at > 1 THEN ShapeCluster(letters, at - 1) ELSE letters[at]
+\* Where the baseline of a letter starts or ends.
+ShapeEdge(one, isEnd) ==
+  IF isEnd = one.isBack THEN <<one.x, one.y>> ELSE PathAdd(<<one.x, one.y>>, PathMapped(IF NumIsZero(one.way) THEN MatrixIdentity ELSE MatrixTurn(one.way), <<one.w, PosZero>>))
 ShapeLetterAt(s, this, v, Give(_, _)) ==
   LET read == ShapeRead(s, this)
       at == ShapeIndex(v, Len(read.letters))
   IN IF at >= Len(read.letters) THEN WebThrow(read.s, "IndexSizeError") ELSE Give(read.s, ShapeCluster(read.letters, at + 1))
-SVGTextContentElement_getStartPositionOfChar(s, this, a) == ShapeLetterAt(s, this, a[1], LAMBDA t, one : ShapePoint(t, <<one.x, one.y>>))
-SVGTextContentElement_getEndPositionOfChar(s, this, a) ==
-  ShapeLetterAt(s, this, a[1], LAMBDA t, one : ShapePoint(t, PathAdd(<<one.x, one.y>>, PathMapped(IF NumIsZero(one.turn) THEN MatrixIdentity ELSE MatrixTurn(one.turn), <<one.w, PosZero>>))))
+SVGTextContentElement_getStartPositionOfChar(s, this, a) == ShapeLetterAt(s, this, a[1], LAMBDA t, one : ShapePoint(t, ShapeEdge(one, FALSE)))
+SVGTextContentElement_getEndPositionOfChar(s, this, a) == ShapeLetterAt(s, this, a[1], LAMBDA t, one : ShapePoint(t, ShapeEdge(one, TRUE)))
 SVGTextContentElement_getExtentOfChar(s, this, a) == ShapeLetterAt(s, this, a[1], LAMBDA t, one : ShapeRect(t, "DOMRect", PathBoxOf(ShapeCell(one))))
 SVGTextContentElement_getRotationOfChar(s, this, a) == ShapeLetterAt(s, this, a[1], LAMBDA t, one : Ok(t, Num(SvgFloat(one.turn))))
 ShapeIsInCell(one, p) ==

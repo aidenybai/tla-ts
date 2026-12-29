@@ -1468,10 +1468,13 @@ LayoutOf(s, doc) ==
   IN IF doc \in WebState(done.s).styled /\ doc \notin WebState(stood).styled THEN LayoutRound(MotionStyled(stood, doc), doc, <<>>, Absent)
      ELSE IF (doc \notin WebState(stood).snaps /\ ~WebState(stood).hasSnaps) \/ doc \in WebState(stood).settled THEN kept ELSE [kept EXCEPT !.s = SetWebState(@, [settled |-> WebState(@).settled \cup {doc}])]
 \* Lays a page out until its containers have the sizes that its styles read, and its anchored boxes the options that they were found with.
-LayoutRound(s, doc, sizes, found) ==
+LayoutRound(s, doc, sizes, found) == LayoutRounds(s, doc, sizes, found, 2)
+\* What fills a container can move it, to another column for one, and so give it another size. The last argument tells how often that counts.
+LayoutRounds(s, doc, sizes, found, left) ==
   LET laid == LayoutSized(s, doc, sizes, found)
       open == IF laid.cx = Absent THEN {} ELSE laid.cx.open
-      frags == SelectSeq(laid.frags, LAMBDA one : one.node \in open /\ one.k = "box")
+      asked == IF open = {} /\ sizes # <<>> /\ left > 0 THEN {node \in DOMAIN sizes : LayoutTarget(node) \in DOMAIN laid.cx.known} ELSE open
+      frags == IF asked = {} THEN <<>> ELSE SelectSeq(laid.frags, LAMBDA one : one.node \in asked /\ one.k = "box")
       Content(one) ==
         LET v == laid.cx.known[LayoutTarget(one.node)].used
             words == Range(WebSplit(v[N("container-type")], 1, 1, <<>>))
@@ -1481,11 +1484,12 @@ LayoutRound(s, doc, sizes, found) ==
             h == Of(one.h - LayoutInset(one, 1) - LayoutInset(one, 3))
             isWhole == N("size") \in words
         IN IF ~LayoutCanContain(laid.s, one.node, v[N("display")]) THEN <<Absent, Absent>> ELSE <<IF isWhole \/ ~isTall THEN w ELSE Absent, IF isWhole \/ isTall THEN h ELSE Absent>>
-      known == WebFold(LAMBDA acc, one : (one.node :> Content(one)) @@ acc, [node \in open |-> <<Absent, Absent>>], frags)
+      known == WebFold(LAMBDA acc, one : (one.node :> Content(one)) @@ acc, IF open = {} THEN sizes ELSE [node \in open |-> <<Absent, Absent>>], frags)
       now == FallFound(laid.frags)
       isDone == IF laid.cx = Absent \/ (now.tries = <<>> /\ now.ties = <<>>) THEN TRUE ELSE found # Absent \/ ~FallIsNews(laid.s, laid.cx, now)
-  IN IF open # {} THEN LayoutRound(laid.s, doc, IF sizes = <<>> THEN known ELSE known @@ sizes, found)
-     ELSE IF ~isDone THEN LayoutRound(laid.s, doc, <<>>, now)
+  IN IF open # {} THEN LayoutRounds(laid.s, doc, IF sizes = <<>> THEN known ELSE known @@ sizes, found, left)
+     ELSE IF known # sizes THEN LayoutRounds(laid.s, doc, known, found, left - 1)
+     ELSE IF ~isDone THEN LayoutRounds(laid.s, doc, <<>>, now, left)
      ELSE IF laid.cx = Absent THEN laid @@ [sizes |-> sizes] ELSE Shrouded([laid EXCEPT !.cx.ties = now.ties, !.cx.tries = IF found = Absent THEN now.tries ELSE @]) @@ [sizes |-> sizes]
 LayoutSized(s, doc, sizes, found) ==
   LET root == WebDocumentElement(s, doc)

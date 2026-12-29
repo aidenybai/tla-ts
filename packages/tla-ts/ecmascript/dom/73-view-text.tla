@@ -103,7 +103,7 @@ TextWalk(s, cx, acc, node) ==
        [] WebIsHtml(s, node, {N("br")}) -> TextBreak(acc, <<10>>)
        [] WebIs(s, node, "SVGForeignObjectElement") -> TextLines(Inside(TextLines(acc, 1)), 1)
        [] WebIs(s, node, "SVGElement") ->
-            IF O(s, node).slots.local = N("text") THEN IF isBarred THEN acc ELSE TextCollapse(acc, TextOfSvg(s, node), 1, FALSE)
+            IF acc.range # Absent /\ ShapeTextRoot(s, node) # Null THEN Inside(acc) ELSE IF O(s, node).slots.local = N("text") THEN IF isBarred THEN acc ELSE TextCollapse(acc, TextOfSvg(s, node), 1, FALSE)
             ELSE IF O(s, node).slots.local \in TextUndrawn THEN acc
             ELSE WebFold(LAMBDA inner, kid : TextWalk(s, cx, inner, kid), acc, WebElementChildren(s, node))
        [] TextIsReplaced(s, node) -> IF TextIsBlock(display) THEN TextLines(TextLines(acc, 1), 1) ELSE [TextFlush(acc) EXCEPT !.isStart = FALSE]

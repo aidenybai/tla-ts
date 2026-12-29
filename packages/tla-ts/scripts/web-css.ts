@@ -215,6 +215,8 @@ const LENGTH_PATTERN =
   /^(?!.*<number)(?=.*<(?:length|border-radius|line-width|inset-value|'(?:margin|padding)))/;
 
 const GIVEN_STYLES = new Map([
+  ["alignment-baseline", "baseline | <baseline-metric> | text-before-edge | text-after-edge"],
+  ["dominant-baseline", "auto | <baseline-metric> | text-before-edge | text-after-edge"],
   [
     "text-align",
     "start | end | left | right | center | <string> | justify | match-parent | justify-all | -webkit-left | -webkit-center | -webkit-right",

@@ -36,9 +36,10 @@ SmilShared(s) ==
 SmilIsAllowed(s, one) == \A up \in Range(LayoutUps(s, one)) : ~WebIs(s, up, "SVGElement") \/ SmilIsFit(s, up)
 SmilIsFit(s, one) ==
   LET extensions == WebAttrOrAbsent(s, one, N("requiredExtensions"))
+      asked == IF extensions = Absent THEN <<>> ELSE WebTokens(extensions)
       languages == WebAttrOrAbsent(s, one, N("systemLanguage"))
       words == SvgCommaWords(languages)
-  IN extensions = Absent /\ (IF languages = Absent THEN TRUE ELSE \E i \in DOMAIN words : LET word == WebLower(words[i]) IN word = N("en") \/ FetchStarts(word, N("en-us")))
+  IN (extensions = Absent \/ (asked # <<>> /\ Range(asked) \subseteq {HtmlNamespaces.html.value, HtmlNamespaces.math.value})) /\ (IF languages = Absent THEN TRUE ELSE \E i \in DOMAIN words : LET word == WebLower(words[i]) IN word = N("en") \/ FetchStarts(word, N("en-us")))
 \* Shows what the animation elements give now, where a script changed what they're made of or their shares differ.
 SmilPlayed(s, isChanged) ==
   LET was == WebState(s).smiling

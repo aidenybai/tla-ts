@@ -122,6 +122,7 @@ SvgHintProperty(local, attribute) ==
           [] name = <<114>> -> IF local = N("circle") THEN name ELSE <<>>
           [] name \in {N("rx"), N("ry")} -> IF local \in {N("ellipse"), N("rect")} THEN name ELSE <<>>
           [] name = <<100>> -> IF local = N("path") THEN name ELSE <<>>
+          [] name = N("pathLength") -> IF local \in ShapeGeometry THEN N("path-length") ELSE <<>>
           [] name = N("fill") /\ local \in {N("animate"), N("animateColor"), N("animateMotion"), N("animateTransform"), N("set")} -> <<>>
           [] name = N("transform") /\ local \in {N("linearGradient"), N("radialGradient"), N("pattern")} -> <<>>
           [] name = N("gradientTransform") -> IF local \in {N("linearGradient"), N("radialGradient")} THEN N("transform") ELSE <<>>

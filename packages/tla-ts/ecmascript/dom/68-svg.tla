@@ -136,7 +136,7 @@ SvgItems(s, iface, source, text) ==
                 [] iface = "SVGTransformList" -> SvgParseTransforms(text)
                 [] OTHER -> LET words == IF source.local = N("systemLanguage") THEN SvgCommaWords(text) ELSE WebSplit(text, 1, 1, <<>>) IN [i \in DOMAIN words |-> Str(words[i])]
   IN IF list = Absent THEN <<>> ELSE list
-SvgCommaWords(text) == LET parts == WebSplitOn(text, 44) IN IF WebStrip(text) = <<>> THEN <<>> ELSE [i \in DOMAIN parts |-> WebStrip(parts[i])]
+SvgCommaWords(text) == LET parts == WebSplitOn(text, 44) IN [i \in DOMAIN parts |-> WebStrip(parts[i])]
 SvgItemInterfaces == [SVGNumberList |-> "SVGNumber", SVGLengthList |-> "SVGLength", SVGPointList |-> "DOMPoint", SVGTransformList |-> "SVGTransform"]
 SvgJoin(list, separator) == ConcatMap([i \in DOMAIN list |-> i], LAMBDA i : IF i = 1 THEN list[1] ELSE separator \o list[i])
 SvgText(s, v) ==
@@ -491,7 +491,8 @@ SVGSVGElement_get_currentScale(s, this) == Ok(s, WebSlotOr(s, this, "scale", Int
 SVGSVGElement_set_currentScale(s, this, v) == Ok(IF ShapeIsOuter(s, this) THEN SetSlots(s, this, [scale |-> v]) ELSE s, Undefined)
 SvgPointAt(x, y) == [x |-> x, y |-> y, z |-> IntV(0), w |-> IntV(1)]
 SVGSVGElement_get_currentTranslate(s, this) == WebSame(s, this, "svg currentTranslate", "DOMPoint", SvgPointAt(IntV(0), IntV(0)))
-SVGSVGElement_deselectAll(s, this, a) == Selection_removeAllRanges(s, Val(Document_getSelection(s, O(s, this).slots.doc, <<>>)), <<>>)
+SVGSVGElement_deselectAll(s, this, a) ==
+  LET selection == Document_getSelection(s, O(s, this).slots.doc, <<>>) IN IF Val(selection) = Null THEN Ok(selection.s, Undefined) ELSE Selection_removeAllRanges(selection.s, Val(selection), <<>>)
 SvgDetached == [source |-> Null, isFixed |-> FALSE]
 SVGSVGElement_createSVGNumber(s, this, a) == GeometryMake(s, "SVGNumber", [n |-> PosZero] @@ SvgDetached)
 SVGSVGElement_createSVGLength(s, this, a) == GeometryMake(s, "SVGLength", SvgZero @@ SvgDetached)

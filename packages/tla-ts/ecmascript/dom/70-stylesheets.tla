@@ -28,7 +28,7 @@ CssContent(in, start, end, ctx, st) ==
       rule == CssBlockAt(in, brace, end)
       atRule == CssAtRule(in, WebLower(token.v.v), CssTrim(CssPieces(in, token.i, stop - 1)), SubSeq(in, token.i, stop - 1), IF isBlock THEN <<stop + 1, body.to>> ELSE Absent, ctx)
       isLikeCustom == token.v.t = "ident" /\ CssIsChar(tokens, CssPast(tokens, 2), 58) /\ (IF token.v.t = "ident" THEN WebIsCustomStyle(token.v.v) ELSE FALSE)
-      isNamespace == IF atRule = Absent THEN FALSE ELSE atRule.k = "namespace"
+      isNamespace == IF atRule = Absent THEN FALSE ELSE atRule.k = "namespace" /\ \A i \in DOMAIN st.rules : st.rules[i].k \in {"import", "layers", "namespace"}
       next == IF isNamespace THEN [ctx EXCEPT !.names = (atRule.prefix :> atRule.url) @@ @] ELSE ctx
   IN CASE start > end -> CssFlushed(st)
        [] in[start] \in {9, 10, 32} \/ (in[start] = 59 /\ ctx.isBody) \/ token.v = Absent -> CssContent(in, token.i, end, ctx, st)
@@ -340,7 +340,7 @@ CssSupportsAt(ts, ctx) ==
          [] name = N("font-tech") -> word \in {N("features-opentype"), N("features-aat"), N("variations"), N("color-colrv0"), N("color-colrv1"), N("color-sbix"), N("palettes")}
          [] name = N("font-format") -> word \in {N("opentype"), N("truetype"), N("woff"), N("woff2"), N("collection")}
          [] name = N("at-rule") -> args[1].t = "at" /\ word \in CssAtRuleNames
-         [] name = N("named-feature") -> word = N("single-axis-scroll-container") /\ args[1].t = "ident"
+         [] name = N("named-feature") -> word \in {N("anchor-position-follows-transforms"), N("single-axis-scroll-container")} /\ args[1].t = "ident"
          [] OTHER -> FALSE)
 CssAtRuleNames ==
   CssConditional \cup CssFeatureKinds \cup CssMargins \cup

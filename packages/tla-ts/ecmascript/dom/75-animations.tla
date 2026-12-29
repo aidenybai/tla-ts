@@ -94,7 +94,9 @@ MotionBezier(x1, y1, x2, y2, x) ==
         LET left == NumSub(OneNum, at) IN
         NumAdd(NumAdd(NumMul(NumMul(NumMul(three, p1), at), NumMul(left, left)), NumMul(NumMul(NumMul(three, p2), left), NumMul(at, at))), NumMul(at, NumMul(at, at)))
       Halve(range, step) ==
-        LET middle == NumDiv(NumAdd(range[1], range[2]), NumFromInt(2)) IN IF NumLess(At(x1, x2, middle), x) THEN <<middle, range[2]>> ELSE <<range[1], middle>>
+        LET middle == NumDiv(NumAdd(range[1], range[2]), NumFromInt(2))
+            along == At(x1, x2, middle)
+        IN IF along = x THEN <<middle, middle>> ELSE IF NumLess(along, x) THEN <<middle, range[2]>> ELSE <<range[1], middle>>
       found == WebFold(Halve, <<PosZero, OneNum>>, [i \in 1..50 |-> i])
       Along(rise, run) == NumMul(x, NumDiv(rise, run))
       Back(rise, run) == NumAdd(OneNum, NumMul(NumSub(x, OneNum), NumDiv(rise, run)))

@@ -157,6 +157,8 @@ CssShorthand(name, ts) ==
       got == CssGathered(items, ts)
       slashes == CssSlashes(ts)
   IN CASE style.syntax = Absent -> Absent
+       \* The shorthand takes none of the older names of its longhand (CSS Inline 3 §4.2.2.1).
+       [] name = N("vertical-align") /\ (\E i \in DOMAIN ts : CssIsWord(ts, i, N("text-before-edge")) \/ CssIsWord(ts, i, N("text-after-edge"))) -> Absent
        [] name \in {N("border-block"), N("border-inline")} -> LET one == WebStyleValue(subs[1], ts) IN IF one = Absent THEN Absent ELSE one \o WebStyleValue(subs[2], ts)
        [] name \in DOMAIN CssPairs ->
             LET ends == SelectSeq(CssPropertyMatches(subs[1], ts, 1), LAMBDA r : IF r.i > Len(ts) THEN TRUE ELSE CssOnlyProperty(subs[2], SubSeq(ts, r.i, Len(ts))) # Absent)
@@ -337,7 +339,10 @@ CssLayers(name, layers) ==
       list == [i \in DOMAIN layers |-> CssLayer(name, layers[i], i = Len(layers))]
       One(sub) == [i \in DOMAIN list |-> IF sub \in DOMAIN list[i] THEN list[i][sub] ELSE CssInitialOf(sub)]
       Value(sub) == IF sub = N("background-color") THEN One(sub)[Len(list)] ELSE SvgJoin(One(sub), N(", "))
-      Each(sub) == IF WebHasLonghands(sub) THEN WebStyleValue(sub, CssTokensOf(SvgJoin([i \in DOMAIN list |-> IF sub \in DOMAIN list[i] THEN list[i][sub] ELSE N("0% 0%")], N(", ")))) ELSE <<[name |-> sub, value |-> Value(sub)]>>
+      isTimed == name \in {N("animation"), N("transition")}
+      curves == IF isTimed THEN [i \in DOMAIN layers |-> SelectSeq(layers[i], LAMBDA token : token.t = "function" /\ (IF token.t = "function" THEN WebLower(token.v) \in {N("cubic-bezier"), N("linear"), N("steps")} ELSE FALSE))] ELSE <<>>
+      Typed(sub) == SvgJoin([i \in DOMAIN list |-> IF Len(curves[i]) = 1 THEN CssRawText(curves[i]) ELSE One(sub)[i]], N(", "))
+      Each(sub) == IF WebHasLonghands(sub) THEN WebStyleValue(sub, CssTokensOf(SvgJoin([i \in DOMAIN list |-> IF sub \in DOMAIN list[i] THEN list[i][sub] ELSE N("0% 0%")], N(", ")))) ELSE <<[name |-> sub, value |-> Value(sub)] @@ (IF isTimed /\ sub = name \o N("-timing-function") THEN [typed |-> Typed(sub)] ELSE <<>>)>>
   IN IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE ConcatMap(subs, Each)
 \* A grid template (CSS Grid §7.4 and §7.8).
 CssGrid(name, ts, slashes) ==
