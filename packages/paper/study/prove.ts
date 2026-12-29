@@ -1,7 +1,7 @@
-import { execFile } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runTool } from "#run-tool";
 const root = join(import.meta.dirname, "../..");
 const [shard, shards] = process.argv.slice(2).map(Number);
 const test = readFileSync(join(root, "conformance/tests/npm-packages.test.ts"), "utf8");
@@ -14,32 +14,20 @@ const files = [...block.matchAll(/\["([\w-]+\.ts)", (\d+)\]/g)].map((match) => [
 const names = [...new Map(files)];
 for (const [file, expected] of names.filter((_value, index) => index % shards === shard)) {
   const cache = mkdtempSync(join(tmpdir(), "proof-"));
-  const began = performance.now();
-  await new Promise((resolve) =>
-    execFile(
-      process.execPath,
-      [join(root, "tla-ts/dist/cli.js"), "tlapm", "--cache-dir", cache, file],
-      {
-        cwd: join(root, "conformance/tests/npm-packages"),
-        timeout: 110000,
-        killSignal: "SIGKILL",
-        maxBuffer: 1 << 28,
-      },
-      (error, stdout, stderr) => {
-        const text = stdout + stderr;
-        appendFileSync(
-          "proofs.jsonl",
-          `${JSON.stringify({
-            file,
-            expected,
-            exit: error ? (error.code ?? "timeout") : 0,
-            ms: performance.now() - began,
-            summary: text.match(/\[(INFO|ERROR)\]: .*(proved|failed)\./g),
-          })}\n`,
-        );
-        resolve();
-      },
-    ),
+  const result = await runTool(
+    [join(root, "tla-ts/dist/cli.js"), "tlapm", "--cache-dir", cache, file],
+    join(root, "conformance/tests/npm-packages"),
+    110000,
+  );
+  appendFileSync(
+    "proofs.jsonl",
+    `${JSON.stringify({
+      file,
+      expected,
+      exit: result.exit,
+      ms: result.ms,
+      summary: result.text.match(/\[(INFO|ERROR)\]: .*(proved|failed)\./g),
+    })}\n`,
   );
   rmSync(cache, { recursive: true });
 }

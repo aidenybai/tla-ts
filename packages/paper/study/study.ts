@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import {
   appendFileSync,
   mkdtempSync,
@@ -10,28 +9,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyMutant, HARNESSES, listMutants, prepareDirectory } from "#lib";
+import { runTool } from "#run-tool";
 
 const CLI = join(HARNESSES, "../../../tla-ts/dist/cli.js");
 const [file, target, limit] = process.argv.slice(2);
 const directory = realpathSync(mkdtempSync(join(tmpdir(), "mutants-")));
 prepareDirectory(directory, file, target);
-const run = (args, cwd, timeout) =>
-  new Promise((resolve) => {
-    const began = performance.now();
-    execFile(
-      process.execPath,
-      args,
-      { cwd, timeout, killSignal: "SIGKILL", maxBuffer: 1 << 28 },
-      (error, stdout, stderr) =>
-        resolve({
-          exit: error ? (error.code ?? "timeout") : 0,
-          stdout,
-          stderr,
-          ms: performance.now() - began,
-        }),
-    );
-  });
-const covered = await run(["coverage.ts", directory, file, target], import.meta.dirname, 60000);
+const covered = await runTool(["coverage.ts", directory, file, target], import.meta.dirname, 60000);
 const candidates = JSON.parse(covered.stdout).flatMap((script) => {
   const text = readFileSync(script.path, "utf8");
   return listMutants(script.path, text)
@@ -53,12 +37,12 @@ const chosen = [];
 while (chosen.length < Number(limit) && candidates.length > 0)
   chosen.push(...candidates.splice(draw(candidates.length), 1));
 const check = async () => {
-  const result = await run(
+  const result = await runTool(
     [CLI, "-noTE", "-workers", "1", "-fp", "0", "-seed", "0", file],
     directory,
     60000,
   );
-  const text = result.stdout + result.stderr;
+  const text = result.text;
   const counts = text.match(/([\d,]+) states generated, ([\d,]+) distinct/);
   return {
     exit: result.exit,
@@ -90,7 +74,7 @@ for (const [index, item] of [null, ...chosen].entries()) {
   const calls = tla.thrower ? [...tla.steps, `${tla.thrower[0]}(${tla.thrower[1]})`] : tla.steps;
   const hasTrace = tla.exit !== 0 && calls.length > 0;
   if (hasTrace) writeFileSync(tracePath, JSON.stringify(calls));
-  const node = await run(
+  const node = await runTool(
     ["node-one.ts", directory, file, ...(hasTrace ? [tracePath] : [])],
     import.meta.dirname,
     60000,
