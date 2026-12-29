@@ -258,7 +258,10 @@ export const createHeap = (
   };
 
   const listWritten = (position: number) => {
-    const all = [...epochs.slice(position), ...visits.map((visit) => visit.hidden)];
+    const all = [
+      ...epochs.slice(position),
+      ...visits.flatMap((visit) => (position > visit.start ? [] : [visit.hidden])),
+    ];
     return {
       objects: new Set(all.flatMap((epoch) => [...epoch.objects.keys()])),
       bindings: new Set(all.flatMap((epoch) => [...epoch.bindings.keys()])),
@@ -464,6 +467,13 @@ export const createHeap = (
   const addStack = (object: JsObject) => {
     setProperty(object, "stack", stackAccessor);
     setProperty(object, stackName, createDataProperty(HOST_STACK));
+  };
+
+  const createHostError = (name: ErrorName, message: string) => {
+    const error = createObject("Error", getPrototype(name));
+    addStack(error);
+    defineHidden(error, "message", message);
+    return new Thrown(error, heap.node);
   };
 
   const createError = (name: ErrorName, message: string) => {
@@ -1307,6 +1317,7 @@ export const createHeap = (
     createArray,
     createFunction,
     createError,
+    createHostError,
     requireKnownLock,
     createDescriptor,
     createId: () => count++,

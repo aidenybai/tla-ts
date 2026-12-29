@@ -8,25 +8,32 @@ import {
 } from "./library";
 
 const UNKNOWN_FRAMES = "as it can't tell the frames that Node writes in it";
-const getStop = (stack: string, random: string) =>
-  `Assert(FALSE, IF StackIn(values) THEN "tla-ts can't ${stack}, ${UNKNOWN_FRAMES}" ELSE "tla-ts can't ${random}")`;
+const getStop = (now: string, stack: string, random: string) =>
+  `Assert(FALSE, IF NowIn(values) THEN "tla-ts can't ${now}, which each run reads anew" ELSE IF StackIn(values) THEN "tla-ts can't ${stack}, ${UNKNOWN_FRAMES}" ELSE "tla-ts can't ${random}")`;
 const KEY_STOP = `Assert(FALSE, "tla-ts can't tell which property a key made from Math.random names, as the host picks its value at random")`;
 const KEYS_STOP = `Assert(FALSE, "tla-ts can't list the keys of an object with a key made from Math.random, as the host picks its value at random")`;
 
 const DEFINITIONS = [
   `IsStackText(v) ==
-  IsRandomString(v) /\\ \\E i \\in DOMAIN v.parts : "marker" \\in DOMAIN v.parts[i] /\\ "stack" \\in DOMAIN v.parts[i].marker`,
+  IsRandomString(v) /\\ \\E i \\in DOMAIN v.parts : "marker" \\in DOMAIN v.parts[i] /\\ {"stack", "now"} \\cap DOMAIN v.parts[i].marker # {}`,
+  `NowIn(values) ==
+  \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ IsRandomString(values[i]) /\\
+    \\E j \\in DOMAIN values[i].parts : "marker" \\in DOMAIN values[i].parts[j] /\\ "now" \\in DOMAIN values[i].parts[j].marker`,
+  `NowText == RandomString(<<[units |-> <<>>], [marker |-> [now |-> TRUE]]>>)`,
   `StackIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ IsStackText(values[i])`,
   `UnknownStack(units) == RandomString(<<[units |-> units], [marker |-> [stack |-> TRUE]]>>)`,
   `RandomReadStop(values) == ${getStop(
+    "read a text of the time now",
     "read an error's stack",
     "read a value made from Math.random, which the host picks at random",
   )}`,
   `RandomEqualStop(values) == ${getStop(
+    "tell whether a text of the time now equals another string",
     "tell whether an error's stack equals another string",
     "tell whether a value made from Math.random equals another, as the host picks its value at random",
   )}`,
   `RandomShowStop(values) == ${getStop(
+    "show a text of the time now",
     "show an error's stack",
     "show a value made from Math.random, which the host picks at random",
   )}`,
@@ -127,6 +134,12 @@ const getKeyArm = (call: string) => ({
 });
 
 const PATCHES: DefinitionPatch[] = [
+  {
+    name: "DateTimeFormatMethod",
+    from: `    [] m \\in {"DateTimeFormat.boundFormat", "DateTimeFormat.formatToParts"} ->`,
+    to: `    [] m = "DateTimeFormat.boundFormat" /\\ Arg(args, 1) = Undefined -> Ok(s, NowText)
+    [] m \\in {"DateTimeFormat.boundFormat", "DateTimeFormat.formatToParts"} ->`,
+  },
   {
     name: "ToBooleanValue",
     from: `IF HostValueIn(<<v>>) THEN`,
