@@ -264,6 +264,10 @@ it.each([
     "looks for an iterator's values in a set",
     "(new Set([5]) as any).isSupersetOf({ size: 1, has: () => true, keys: () => [Math.random()].values() });",
   ],
+  [
+    "adds an iterator's values to an empty set",
+    "(new Set() as any).union({ size: 1, has: () => true, keys: () => [Math.random()].values() });",
+  ],
   ["names a property with an iterated value", "Object.fromEntries([[Math.random(), 1]]);"],
   ["lists an iterator's texts", `new Intl.ListFormat("en").format([${TEXT}]);`],
   ["joins a spread", "[...[Math.random()]].join();"],
