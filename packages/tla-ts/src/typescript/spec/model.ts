@@ -3135,6 +3135,7 @@ const planModel = (
   const defined = new Set<string>();
   const assumedNames = new Map<string, string>();
   const isRepeated = (name: string) => isStateless || today.repeated.has(name);
+  const canSkipStart = !isStateless && !isMounting && today.typeChecks === undefined;
   const defineAssumed = (name: string, body: string) => {
     if (!isRepeated(name)) {
       steps.push(`${name} == ${body}`);
@@ -3215,6 +3216,8 @@ const planModel = (
     (isGuarded ? guardedDomains : argumentDomains).set(key, domain);
     return domain;
   };
+  const allStartChanges: string[] = [];
+  const laterSteps: string[] = [];
   const defineCheckStep = (
     name: string,
     kind:
@@ -3226,15 +3229,16 @@ const planModel = (
       | "SettledFaultStepOf",
     bounds: Bound[],
     isSkippable: boolean,
-    startCalls?: string,
+    startChanges?: string,
   ): Expression => {
     const names = boundNames(bounds);
+    const isUnreached = startChanges !== undefined && today.unreached.has(name);
     const skipProved =
-      startCalls === undefined
+      startChanges === undefined || (isUnreached && names.length > 0)
         ? ""
-        : `IF TLCGet("level") = 1 /\\ ${variable} = ${started} /\\ ~${startCalls}[${names.length === 1 ? names[0] : `<<${names.join(", ")}>>`}].changed THEN FALSE ELSE `;
+        : `IF ${isUnreached ? "IsNeverChanged" : `TLCGet("level") = 1 /\\ ${startChanges} = {} /\\ ${variable} = ${started}`} THEN FALSE ELSE `;
     const step = defineCheck(name, kind, bounds);
-    steps.push(
+    (isUnreached ? laterSteps : steps).push(
       `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${skipProved}${variable}' \\in ${step(variable, names)}`,
     );
     const location = module.location;
@@ -3251,10 +3255,13 @@ const planModel = (
       ? applied
       : {
           kind: "Exists",
-          bounds: bounds.map((bound) => ({
-            ...bound,
-            set: { kind: "Identifier", name: getArgumentDomain(bound.set, isSkippable), location },
-          })),
+          bounds: bounds.map((bound) => {
+            const domain = getArgumentDomain(bound.set, isSkippable);
+            const reached = isUnreached ? `Reached${domain}` : domain;
+            const definition = `${reached} == IF IsNeverChanged THEN {} ELSE ${domain}`;
+            if (isUnreached && !laterSteps.includes(definition)) laterSteps.push(definition);
+            return { ...bound, set: { kind: "Identifier", name: reached, location } };
+          }),
           body: applied,
           location,
         };
@@ -3524,8 +3531,9 @@ const planModel = (
         defineAssumed(name, skipUnbuilt(name, bounds, holds));
         if (isRepeated(name)) {
           const later = quantify(bounds, check(variable, names));
-          steps.push(
-            `${name} == ${skipped === undefined ? later : `${skipped} # "" \\/ ${later}`}`,
+          const isUnreached = canSkipStart && today.unreached.has(name);
+          (isUnreached ? laterSteps : steps).push(
+            `${name} == ${isUnreached ? "IsNeverChanged \\/ " : ""}${skipped === undefined ? later : `${skipped} # "" \\/ ${later}`}`,
           );
           laterInvariants.push(name);
         }
@@ -3573,7 +3581,19 @@ const planModel = (
         (operatorName) =>
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m${conditions.length === 0 ? "" : `, CASE ${conditions.join(" [] ")} [] OTHER -> ""`}>>\n     ELSE IF t # {} THEN LET m == NoteText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
-      const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
+      const startChanges =
+        !canSkipStart || !isRepeated(name)
+          ? undefined
+          : define(
+              "StartChanges",
+              (operatorName) =>
+                `${operatorName} == ${skipped === undefined ? "" : `IF ${skipped} # "" THEN {} ELSE `}{v \\in DOMAIN ${calls} : ${calls}[v].changed}`,
+            );
+      if (startChanges !== undefined) allStartChanges.push(startChanges);
+      const changed =
+        startChanges === undefined
+          ? `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`
+          : `(\\E v \\in ${startChanges} : ${calls}[v].thrown = <<>>)`;
       const location = getLocation(name);
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
       if (isStateless) changes.push(changed);
@@ -3595,7 +3615,7 @@ const planModel = (
                 : "FaultStepOf",
             bounds,
             isSkippable,
-            isStateless || today.typeChecks !== undefined ? undefined : calls,
+            startChanges,
           ),
         );
       }
@@ -3959,6 +3979,12 @@ const planModel = (
               `Init == ${variable} \\in ${mounts.join(" \\cup ")}`,
             ]
           : resolvedInitialSteps),
+    ...(laterSteps.length === 0
+      ? []
+      : [
+          `IsNeverChanged == ${[`InitialSet = {${started}}`, ...allStartChanges.map((changes) => `${changes} = {}`)].join(" /\\ ")}`,
+          ...laterSteps,
+        ]),
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     steps.push(

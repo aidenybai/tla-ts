@@ -5849,6 +5849,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const repeated = new Set<string>();
+  const unreached = new Set<string>();
   const getHeldText = (collection: TestedCollection) =>
     collection.kind === "object"
       ? `the object in ${collection.expression.getText()}`
@@ -6675,6 +6676,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     shownInstances,
     unsettled,
     repeated,
+    unreached,
     awaited: new Set(
       called.flatMap((definition) =>
         isAwaited(definition.node)
