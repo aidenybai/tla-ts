@@ -154,6 +154,8 @@ class KeyHasher {
   readonly sources: Int32Array;
   readonly atoms: Int32Array;
   readonly atomCount: number;
+  readonly firstTerms: Int32Array;
+  readonly secondTerms: Int32Array;
   readonly hash: Int32Array;
   readonly writer: StateWriter;
   arena: Arena;
@@ -169,6 +171,8 @@ class KeyHasher {
     for (let atom = 0; atom < atomCount; atom++) this.atoms[atom] = atom;
     for (const [image, table] of atoms.entries()) this.atoms.set(table, atomCount * (image + 1));
     this.atomCount = atomCount;
+    this.firstTerms = this.atoms.map((atom) => mixHash(mixFirst(FIRST_SEED, atom)));
+    this.secondTerms = this.atoms.map((atom) => mixHash(mixSecond(SECOND_SEED, atom)));
     this.hash = new Int32Array(2);
     this.writer = new StateWriter(arena);
     this.arena = arena;
@@ -201,7 +205,18 @@ class KeyHasher {
     const length = elements.length;
     let low = 0;
     let high = 0;
-    for (let index = 0; index < length; index++) {
+    const isAtoms = others === undefined && this.nodes[elementNode] === KeyKind.Atom;
+    if (isAtoms) {
+      const start = Math.imul(this.image, this.atomCount);
+      const firstTerms = this.firstTerms;
+      const secondTerms = this.secondTerms;
+      for (let index = 0; index < length; index++) {
+        const place = (start + toWord(elements[index])) | 0;
+        low = (low + firstTerms[place]) | 0;
+        high = (high + secondTerms[place]) | 0;
+      }
+    }
+    for (let index = isAtoms ? length : 0; index < length; index++) {
       this.first = FIRST_SEED;
       this.second = SECOND_SEED;
       this.add(elementNode, elements[index]);
@@ -323,7 +338,9 @@ class KeyHasher {
       }
       this.first = first;
       this.second = second;
-      this.add(child, item);
+      if (kind === KeyKind.Fixed) this.addFixed(child, getItems(item));
+      else if (kind === KeyKind.List) this.addList(nodes[child + 1] | 0, getItems(item));
+      else this.add(child, item);
       first = this.first | 0;
       second = this.second | 0;
     }
@@ -480,6 +497,88 @@ export const createViewHasher = (plan: StateKeyPlan) => {
   };
 };
 
+class ParentKeys {
+  state: Plain[] | undefined;
+  readonly signatures: Int32Array;
+  readonly nodes: Int32Array;
+  readonly atomCount: number;
+  readonly sums: Int32Array;
+  isSummed: boolean;
+  readonly width: number;
+  readonly hashes: Int32Array;
+  readonly known: Int32Array;
+
+  constructor(
+    signatures: Int32Array,
+    nodes: Int32Array,
+    atomCount: number,
+    imageCount: number,
+    variableCount: number,
+  ) {
+    this.state = undefined;
+    this.signatures = signatures;
+    this.nodes = nodes;
+    this.atomCount = atomCount;
+    this.sums = new Int32Array((signatures.length + 1) * atomCount);
+    this.isSummed = false;
+    this.width = variableCount * 2;
+    this.hashes = new Int32Array(imageCount * this.width);
+    this.known = new Int32Array(imageCount);
+  }
+
+  start(state: Plain[] | undefined) {
+    this.state = state;
+    this.isSummed = false;
+    this.known.fill(0);
+  }
+
+  sumParent(parent: Plain[], added: Int32Array) {
+    const signatures = this.signatures;
+    const atomCount = this.atomCount | 0;
+    const sums = this.sums;
+    const total = signatures.length * atomCount;
+    sums.fill(0);
+    for (let index = 0; index < signatures.length; index++) {
+      const signature = signatures[index];
+      if (signature === -1) continue;
+      added.fill(0);
+      addSignature(this.nodes, signature, parent[index], 1, added);
+      const start = index * atomCount;
+      for (let atom = 0; atom < atomCount; atom++) {
+        const sum = added[atom] | 0;
+        sums[start + atom] = sum;
+        sums[total + atom] += sum;
+      }
+    }
+    this.isSummed = true;
+  }
+
+  addSums(state: Plain[], added: Int32Array) {
+    const parent = this.state;
+    const signatures = this.signatures;
+    if (parent === undefined) {
+      added.fill(0);
+      for (let index = 0; index < signatures.length; index++) {
+        const signature = signatures[index];
+        if (signature !== -1) addSignature(this.nodes, signature, state[index], 1, added);
+      }
+      return;
+    }
+    if (!this.isSummed) this.sumParent(parent, added);
+    const atomCount = this.atomCount | 0;
+    const sums = this.sums;
+    const total = signatures.length * atomCount;
+    for (let atom = 0; atom < atomCount; atom++) added[atom] = sums[total + atom];
+    for (let index = 0; index < signatures.length; index++) {
+      const signature = signatures[index];
+      if (signature === -1 || state[index] === parent[index]) continue;
+      const start = index * atomCount;
+      for (let atom = 0; atom < atomCount; atom++) added[atom] -= sums[start + atom];
+      addSignature(this.nodes, signature, state[index], 1, added);
+    }
+  }
+}
+
 /** Hashes the image that `SYMMETRY` gives a state, which is the one whose hashes are the smallest. */
 export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
   const variables = plan.variables;
@@ -489,21 +588,29 @@ export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
   const signatures = Int32Array.from(plan.signatures, (signature) =>
     signature === undefined ? -1 : addSignatureNode(signatureList, signature),
   );
-  const signatureNodes = new Int32Array(signatureList);
   const count = variables.length;
   const preimages = inputs.preimages;
-  const sums = new Int32Array(inputs.texts.length);
+  const atomCount = inputs.texts.length;
+  const sums = new Int32Array(atomCount);
   const tied = new Int32Array(preimages.length);
   const orbits: Orbits | undefined = getFullOrbits(preimages);
   const smallest = new Int32Array(2 * count);
+  const imageCount = preimages.length;
+  const movedCount = preimages[0]?.length ?? 0;
+  const places = new Int32Array(imageCount * movedCount);
+  for (const [image, preimage] of preimages.entries()) places.set(preimage, image * movedCount);
+  const ordered = new Int32Array(movedCount);
+  const parentKeys = new ParentKeys(
+    signatures,
+    new Int32Array(signatureList),
+    atomCount,
+    imageCount,
+    count,
+  );
   let hasher: KeyHasher | undefined;
   let first = 0;
   const findImages = (state: Plain[]) => {
-    sums.fill(0);
-    for (let index = 0; index < signatures.length; index++) {
-      const signature = signatures[index];
-      if (signature !== -1) addSignature(signatureNodes, signature, state[index], 1, sums);
-    }
+    parentKeys.addSums(state, sums);
     if (orbits !== undefined) {
       const ties = HELPERS.findSmallestImages(sums, orbits, tied);
       first = orbits.first;
@@ -511,45 +618,78 @@ export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
     }
     let ties = 0;
     first = 0;
-    for (let image = 1; image < preimages.length; image++) {
-      const difference = HELPERS.compareSignatures(sums, preimages[image], preimages[first]);
+    for (let atom = 0; atom < movedCount; atom++) ordered[atom] = sums[places[atom]];
+    for (let image = 1; image < imageCount; image++) {
+      const start = Math.imul(image, movedCount);
+      let place = 0;
+      let difference = 0;
+      while (place < movedCount && difference === 0) {
+        difference = sums[places[(start + place) | 0]] - ordered[place];
+        place++;
+      }
+      if (difference > 0) continue;
       if (difference < 0) {
         first = image;
         ties = 0;
+        for (let atom = 0; atom < movedCount; atom++) {
+          ordered[atom] = sums[places[(start + atom) | 0]];
+        }
       }
-      if (difference <= 0) tied[ties++] = image - 1;
+      tied[ties++] = image - 1;
     }
     return ties;
   };
-  return (state: Plain[], arena: Arena, hash: Int32Array) => {
+  const hashKey = (state: Plain[], arena: Arena, hash: Int32Array) => {
     hasher ??= new KeyHasher(arena, keyNodes, inputs.atoms, inputs.texts.length);
     const output = hasher;
     const ties = findImages(state);
+    const parent = parentKeys.state;
+    let shared = 0;
+    if (parent !== undefined) {
+      while (shared < count && state[variables[shared]] === parent[variables[shared]]) shared++;
+    }
+    const hashes = parentKeys.hashes;
+    const known = parentKeys.known;
     output.arena = arena;
     let isFound = false;
     for (let tie = first === 0 ? -1 : 0; tie < ties; tie++) {
       let isSmaller = !isFound;
       isFound = true;
-      output.image = tie === -1 ? 0 : tied[tie] + 1;
-      output.first = FIRST_SEED;
-      output.second = SECOND_SEED;
+      const image = tie === -1 ? 0 : tied[tie] + 1;
+      const start = image * parentKeys.width;
+      output.image = image;
+      let low = FIRST_SEED | 0;
+      let high = SECOND_SEED | 0;
       for (let index = 0; index < count; index++) {
-        output.add(roots[index], state[variables[index]]);
         const position = index << 1;
+        if (index < shared && index < known[image]) {
+          low = hashes[start + position] | 0;
+          high = hashes[start + position + 1] | 0;
+        } else {
+          output.first = low;
+          output.second = high;
+          output.add(roots[index], state[variables[index]]);
+          low = output.first | 0;
+          high = output.second | 0;
+          if (index < shared) {
+            hashes[start + position] = low;
+            hashes[start + position + 1] = high;
+            known[image] = index + 1;
+          }
+        }
         if (!isSmaller) {
           const difference =
-            output.first === smallest[position]
-              ? output.second - smallest[position + 1]
-              : output.first - smallest[position];
+            low === smallest[position] ? high - smallest[position + 1] : low - smallest[position];
           if (difference > 0) break;
           if (difference === 0) continue;
           isSmaller = true;
         }
-        smallest[position] = output.first;
-        smallest[position + 1] = output.second;
+        smallest[position] = low;
+        smallest[position + 1] = high;
       }
     }
     hash[0] = mixHash(smallest[2 * count - 2]);
     hash[1] = mixHash(smallest[2 * count - 1]);
   };
+  return { hashKey, startParent: (state: Plain[] | undefined) => parentKeys.start(state) };
 };
