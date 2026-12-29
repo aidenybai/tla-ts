@@ -1569,6 +1569,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (_state: unknown, target: NativeValue, key: NativeValue) => get(target, key),
   );
+  define("IteratorValue", ["state", "n"], "result", (_state: unknown, result: NativeValue) =>
+    result instanceof NObj
+      ? getV(result, "value", result)
+      : crossing("IteratorValue", ["state", "n"], [STATE, result]),
+  );
   define(
     "GetValueProperty",
     ["state", "n", "n"],
