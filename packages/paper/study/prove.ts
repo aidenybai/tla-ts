@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const root = join(process.env.HOME, "Developer/tla-ts-cav-paper/packages");
+const root = join(import.meta.dirname, "../..");
 const [shard, shards] = process.argv.slice(2).map(Number);
 const test = readFileSync(join(root, "conformance/tests/npm-packages.test.ts"), "utf8");
 const end = test.indexOf("proves every obligation of %s");

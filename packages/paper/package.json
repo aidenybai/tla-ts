@@ -1,0 +1,22 @@
+{
+  "name": "@tla-ts/paper",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#lib": "./study/lib.ts"
+  },
+  "scripts": {
+    "build": "tectonic -X compile paper.tex",
+    "tables": "node study/tables.ts",
+    "study": "node study/study.ts",
+    "modes": "node study/modes.ts",
+    "prove": "node study/prove.ts",
+    "solid": "node study/solid/run.ts",
+    "replay": "node study/overview/replay.ts"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "fast-check": "5.0.1",
+    "typescript": "5.9.3"
+  }
+}

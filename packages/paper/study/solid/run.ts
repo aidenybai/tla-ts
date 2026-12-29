@@ -5,7 +5,7 @@ import { build } from "esbuild";
 
 const checkout = process.argv[2];
 const patch = join(import.meta.dirname, "fix.patch");
-const cli = join(import.meta.dirname, "../../../packages/tla-ts/dist/cli.js");
+const cli = join(import.meta.dirname, "../../../tla-ts/dist/cli.js");
 const harness = readFileSync(join(import.meta.dirname, "harness.ts"), "utf8");
 const drain = () => new Promise((resolve) => setImmediate(resolve));
 

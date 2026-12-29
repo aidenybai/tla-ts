@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-export const HARNESSES = join(import.meta.dirname, "../../packages/conformance/tests/npm-packages");
+export const HARNESSES = join(import.meta.dirname, "../../conformance/tests/npm-packages");
 
 const RENDER = `
 const __render = (value, seen = new Map()) => {
