@@ -15,6 +15,8 @@ import {
   getBoundNames,
   getClassMembers,
   getExportedClasses,
+  getPassedParameters,
+  getThisParameter,
   type ClassMember,
   hasExports,
   hasModifier,
@@ -44,10 +46,11 @@ import {
 import { getUnitsOf } from "./units";
 import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
-import { listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
+import { CALL_NAME, listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
+import { getFocusUse } from "./dom-focus";
 import { findMemberNames, isOwnFile } from "./dom-names";
 import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
@@ -1297,7 +1300,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     visited.add(declaration);
     return isStateReference(getRoot(skipCasts(declaration.initializer)), visited);
   };
-  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
+  const getWrittenState = (node: ts.Node): ts.Identifier | undefined => {
     const written = getWritten(node);
     const root =
       written === undefined
@@ -1307,11 +1310,38 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               isIdentifier(candidate) && isStateReference(candidate, new Set()),
           );
     if (root !== undefined) return root;
-    const owner = findWrites(node)
+    return findWrites(node)
       .map((found) => found.name)
       .filter(isIdentifier)
       .find((name) => isStateReference(name, new Set()));
-    if (owner !== undefined) return owner;
+  };
+  const isContractRule = (node: ts.Node) =>
+    isArrowFunction(node) && node.parameters[1]?.name.getText() === CALL_NAME;
+  const rejectAssignment = (node: ts.Node): void => {
+    const target = isCallExpression(node)
+      ? undefined
+      : ts.isDeleteExpression(node)
+        ? node.expression
+        : getWritten(node);
+    if (
+      target !== undefined &&
+      (getWrittenState(node) !== undefined ||
+        findWrites(node).some((owner) => isContractRule(owner.parent)))
+    ) {
+      throw new TlaTypeScriptError(
+        `A rule may only read the state, and this one changes ${target.getText()}: write === to compare, or call a function that makes the change`,
+        node,
+      );
+    }
+    ts.forEachChild(node, rejectAssignment);
+  };
+  const rejectContractAssignments = (node: ts.Node): void =>
+    isContractRule(node)
+      ? rejectAssignment(node)
+      : ts.forEachChild(node, rejectContractAssignments);
+  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
+    const written = getWrittenState(node);
+    if (written !== undefined) return written;
     if (isCallExpression(node)) {
       const callee = node.expression;
       const calleeName = isIdentifier(callee)
@@ -4054,23 +4084,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const keptCounts = new Map<Exported, number>();
   const keptProps = new Map<Exported, ReadonlySet<string>>();
   const getParameters = (definition: Exported): Parameter[] =>
-    definition.node.parameters.slice(0, keptCounts.get(definition)).map((node, index) => {
-      const symbol = definition.signature?.value.getParameters()[index];
-      const type =
-        symbol === undefined
-          ? getType(node)
-          : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration);
-      return {
-        node,
-        name: node.name.getText(),
-        symbol: isIdentifier(node.name) ? getSymbol(node.name) : undefined,
-        type:
-          node.initializer === undefined
-            ? type
-            : checker.getNullableType(type, ts.TypeFlags.Undefined),
-        props: index === 0 ? keptProps.get(definition) : undefined,
-      };
-    });
+    getPassedParameters(definition.node)
+      .slice(0, keptCounts.get(definition))
+      .map((node, index) => {
+        const symbol = definition.signature?.value.getParameters()[index];
+        const type =
+          symbol === undefined
+            ? getType(node)
+            : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration);
+        return {
+          node,
+          name: node.name.getText(),
+          symbol: isIdentifier(node.name) ? getSymbol(node.name) : undefined,
+          type:
+            node.initializer === undefined
+              ? type
+              : checker.getNullableType(type, ts.TypeFlags.Undefined),
+          props: index === 0 ? keptProps.get(definition) : undefined,
+        };
+      });
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
@@ -4713,7 +4745,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const picksParameter = (definition: Exported) =>
     readStepGuards(
       definition.body,
-      definition.node.parameters.map((parameter) => parameter.name.getText()),
+      getPassedParameters(definition.node).map((parameter) => parameter.name.getText()),
     ).length > 0 && readStateGuards(definition, getParameters(definition)).size > 0;
   const readsFunction = (node: ts.Node, scope: ts.Node): boolean =>
     node.kind === ts.SyntaxKind.ThisKeyword ||
@@ -4725,7 +4757,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const readTests = (definition: Exported) => {
     const found = readMemberTests(
       definition.body,
-      definition.node.parameters.map((parameter) => parameter.name.getText()),
+      getPassedParameters(definition.node).map((parameter) => parameter.name.getText()),
     );
     if (found.length === 0) return [];
     const parameters = getParameters(definition);
@@ -4798,7 +4830,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (
       written !== undefined &&
       definition.method === undefined &&
-      definition.node.parameters.length === 0 &&
+      getPassedParameters(definition.node).length === 0 &&
       returnType !== undefined &&
       (returnType.flags & ts.TypeFlags.BooleanLike) !== 0 &&
       getTag(definition) === undefined
@@ -4899,9 +4931,24 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isInfinite(getListedText(parameter.type, facts.domains[index]))
     );
   };
+  const getDeclaredThis = (definition: Exported) => {
+    const declared = getThisParameter(definition.node);
+    return definition.method !== undefined || declared === undefined
+      ? undefined
+      : getType(declared);
+  };
+  const isUndefinedThis = (type: ts.Type) =>
+    (type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0;
   const getUncalledReason = (definition: Exported, facts: ExportFacts) => {
     if (getTag(definition) !== undefined) return undefined;
     const node = definition.node;
+    const declaredThis = getDeclaredThis(definition);
+    if (
+      declaredThis !== undefined &&
+      !checker.isTypeAssignableTo(checker.getUndefinedType(), declaredThis)
+    ) {
+      return `it declares this as ${printType(declaredThis)}, and tla-ts passes no this`;
+    }
     const omitted = node.parameters.find(
       (parameter) => parameter.questionToken !== undefined || parameter.initializer !== undefined,
     );
@@ -4919,7 +4966,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return `its parameters make ${count.toLocaleString("en-US")} argument lists, more than the ${setBound.toLocaleString("en-US")} it lists`;
     }
     if (found !== undefined) return getUnlistedReason(found.parameter, facts.domains[found.index]);
-    return definition.node.parameters.length === 0 &&
+    return getPassedParameters(definition.node).length === 0 &&
       !isSyncStarted(definition) &&
       (isFunctionDeclaration(definition.node) ||
         isArrowFunction(definition.node) ||
@@ -5086,7 +5133,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const body = definition.body;
     return (
       isExiting &&
-      definition.node.parameters.length === 0 &&
+      getPassedParameters(definition.node).length === 0 &&
       (isBlock(body)
         ? body.statements.length === 1 && isProcessExit(body.statements[0])
         : isProcessExit(body))
@@ -5101,7 +5148,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         readComponent !== undefined &&
         definition.method === undefined &&
         returned !== undefined &&
-        definition.node.parameters.every((parameter) => parameter.dotDotDotToken === undefined) &&
+        getPassedParameters(definition.node).every(
+          (parameter) => parameter.dotDotDotToken === undefined,
+        ) &&
         readComponent(
           getParameters(definition).map((parameter) => parameter.type),
           returned,
@@ -5110,6 +5159,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }),
   );
+  const focusUse =
+    components.size === 0 ? undefined : getFocusUse(program.sourceFiles.filter(isOwnFile));
   const importsReact = (file: ts.SourceFile) =>
     file.statements.some(
       (statement) =>
@@ -5340,14 +5391,24 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     else if (isComponent)
       notes.push(
-        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of ${NUMBERS.map((value) => JSON.stringify(value)).join(", ")} and of another text field to one of ${TEXTS.map((value) => JSON.stringify(value)).join(", ")}, except after a click on a link that leaves the page, which tla-ts doesn't follow`,
+        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of ${NUMBERS.map((value) => JSON.stringify(value)).join(", ")} and of another text field to one of ${TEXTS.map((value) => JSON.stringify(value)).join(", ")}${focusUse === undefined ? "" : ", moves the focus as those clicks and the Tab key do"}, except after a click on a link that leaves the page, which tla-ts doesn't follow`,
       );
     else if (isHook)
       notes.push(
-        `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
+        `tla-ts renders ${shownName} as a React hook, in a component that calls it${getPassedParameters(definition.node).length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
       );
     else if (signatureText !== "" || taking !== "")
       notes.push(`tla-ts calls ${shownName}${signatureText}${taking}`);
+    const declaredThis = getDeclaredThis(definition);
+    if (
+      reason === undefined &&
+      declaredThis !== undefined &&
+      !(declaredThis.isUnion() ? declaredThis.types : [declaredThis]).every(isUndefinedThis)
+    ) {
+      notes.push(
+        `tla-ts calls ${shownName} only with this undefined, though it declares this as ${printType(declaredThis)}`,
+      );
+    }
     if (reason === undefined && facts.isPartial) partlyCalled.add(definition);
     if (reason === undefined && leftOut.length > 0) {
       keptCounts.set(definition, kept);
@@ -5655,8 +5716,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const previousStates = called.flatMap((definition) =>
-    PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "") && definition.node.parameters.length === 1
-      ? [{ definition, parameter: definition.node.parameters[0] }]
+    PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "") &&
+    getPassedParameters(definition.node).length === 1
+      ? [{ definition, parameter: getPassedParameters(definition.node)[0] }]
       : [],
   );
   const getImportNames = (file: ts.SourceFile) =>
@@ -5753,6 +5815,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const importedFiles = new Set(
     importedDefinitions.map((definition) => definition.node.getSourceFile()),
   );
+  for (const file of [sourceFile, ...importedFiles]) rejectContractAssignments(file);
   const assuming = listMet([
     sourceFile.text,
     ...importedDefinitions.map((definition) => definition.node.getText()),
@@ -5868,6 +5931,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     rung = facts.rung;
     const tag = getTag(definition);
     if (tag !== undefined) {
+      const rule =
+        (isIdentifier(definition.body)
+          ? getAnyFunction(getSymbol(definition.body)?.valueDeclaration)
+          : undefined) ?? definition.body;
+      rejectAssignment(rule);
+      const changedState = tag === "invariant" ? findWrittenState(rule, new Set()) : undefined;
+      if (changedState !== undefined) {
+        notes.push(
+          `${getShownName(definition)} calls code that changes ${changedState.text}: what it reads after that call can differ from the program's state, and tla-ts drops the change`,
+        );
+      }
       translateProperty(definition, tag, facts);
       continue;
     }
@@ -5893,7 +5967,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (
       definition.method === undefined &&
       !components.has(definition) &&
-      definition.node.parameters.length === 0 &&
+      getPassedParameters(definition.node).length === 0 &&
       settledType !== undefined &&
       (isAsync || (settledType.flags & ts.TypeFlags.BooleanLike) === 0) &&
       ((settledType.flags &
@@ -5911,14 +5985,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isCallExpression(skipCasts(declaration.initializer));
     if (
       definition.method !== undefined ||
-      definition.node.parameters.length > 0 ||
+      getPassedParameters(definition.node).length > 0 ||
       returnType === undefined ||
       (returnType.flags & ts.TypeFlags.BooleanLike) === 0 ||
       isBuilt
     ) {
       if (
         variables.length > 0 &&
-        definition.node.parameters.length > 0 &&
+        getPassedParameters(definition.node).length > 0 &&
         returnType !== undefined &&
         (returnType.flags & ts.TypeFlags.BooleanLike) !== 0
       ) {
@@ -6091,15 +6165,27 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ),
     ...called.flatMap((definition) => {
       const unfired = components.has(definition)
-        ? getUnfiredHandlers(checker, definition.node)
+        ? getUnfiredHandlers(checker, definition.node, focusUse !== undefined)
         : [];
       return unfired.length === 0
         ? []
         : [
-            `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired)} handler that ${getShownName(definition)} renders: it fires only clicks, submits and changes`,
+            `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired)} handler that ${getShownName(definition)} renders: it fires only clicks, submits${focusUse === undefined ? " and changes" : ", changes and moves of the focus"}`,
           ];
     }),
   );
+  const calledTags = called.map(getTag);
+  const uncheckedRules = calledTags.includes(undefined)
+    ? []
+    : called.filter((_definition, index) => {
+        const tag = calledTags[index] ?? "";
+        return tag === "invariant" || tag === "always" || TEMPORAL_TAGS.has(tag);
+      });
+  if (uncheckedRules.length > 0) {
+    notes.push(
+      `tla-ts checks ${uncheckedRules.map(getShownName).join(", ")} only as the program starts: the file exports no function that tla-ts can call`,
+    );
+  }
   const typeTermNames = typeTermBodies.map(() => names.getFresh("TypeTerm"));
   const getNamedTypeTerm = (text: string) =>
     replaceTypeTermReferences(text, (index) => typeTermNames[index]);
@@ -6256,6 +6342,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       components.size === 0
         ? []
         : findMemberNames(program.sourceFiles.filter(isOwnFile), COORDINATES),
+    focusUse,
     hooks: new Set(
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),
