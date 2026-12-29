@@ -1,10 +1,46 @@
 import type { CheckOptions } from "./check";
-import { carryConfigEdits, getAcceptedCompiledSpec, isProgramReplaced } from "./compile";
+import {
+  carryConfigEdits,
+  type CompiledSpec,
+  getAcceptedCompiledSpec,
+  isProgramReplaced,
+} from "./compile";
 import { TlaEvalSourceError, TlaUnsupportedError } from "./errors";
 import { type CliSettings, getModelConfig } from "./search";
 import type { Value } from "./values";
 
 type RunOptions = CheckOptions & CliSettings;
+
+const replaceProgram = (
+  options: RunOptions,
+  generatedConfig: string,
+  recompiled: CompiledSpec,
+): RunOptions | undefined => {
+  const version = options.version;
+  const config =
+    options.config === generatedConfig
+      ? recompiled.config
+      : carryConfigEdits(
+          getModelConfig(options),
+          getModelConfig({ config: generatedConfig, version }),
+          getModelConfig({ config: recompiled.config, version }),
+        );
+  return config === undefined ? undefined : { ...options, ...recompiled, config };
+};
+
+/** The options of a check against a trace, whose program compile() compiled for a check without one. */
+export const compileTraced = (options: RunOptions): RunOptions => {
+  if (options.preparedModules === undefined) return options;
+  const accepted = getAcceptedCompiledSpec(options.preparedModules);
+  if (accepted !== undefined && accepted.compileTraced === undefined) return options;
+  const traced =
+    accepted?.compileTraced === undefined ||
+    accepted.source !== options.source ||
+    accepted.loadModule !== options.loadModule
+      ? undefined
+      : replaceProgram(options, accepted.config, accepted.compileTraced());
+  return traced ?? { ...options, isImportHidden: true };
+};
 
 export const createLearner = async (givenOptions: RunOptions, learnedGoals: Set<string>) => {
   const isReplaced =
@@ -83,16 +119,9 @@ export const createLearner = async (givenOptions: RunOptions, learnedGoals: Set<
       recompileForStop: (message: string): RunOptions | undefined => {
         const recompiled =
           isSourceEdited || isReplaced ? undefined : accepted?.recompile?.(message);
-        if (accepted === undefined || recompiled === undefined) return undefined;
-        const version = options.version;
-        const config = isConfigEdited
-          ? carryConfigEdits(
-              getModelConfig(options),
-              getModelConfig({ config: accepted.config, version }),
-              getModelConfig({ config: recompiled.config, version }),
-            )
-          : recompiled.config;
-        return config === undefined ? undefined : { ...options, ...recompiled, config };
+        return accepted === undefined || recompiled === undefined
+          ? undefined
+          : replaceProgram(options, accepted.config, recompiled);
       },
     },
   };

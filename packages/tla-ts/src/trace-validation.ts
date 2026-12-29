@@ -75,7 +75,7 @@ const readStep = (
   step: unknown,
   index: number,
   variables: ReadonlySet<string>,
-  isProgram: boolean,
+  isImportHidden: boolean,
 ): ReadStep => {
   if (!isPlainObject(step)) {
     throw new TlaTraceError(
@@ -84,7 +84,7 @@ const readStep = (
   }
   const createVariableError = (name: string) =>
     new TlaTraceError(
-      `Step ${index} of the trace holds ${JSON.stringify(name)}, which isn't a variable of the spec. Its variables are ${[...variables].join(", ")}.${isProgram ? " A TypeScript model has the variables that its own file declares, not those of a file it imports." : ""} A step is an object of variables, or { state, action }.`,
+      `Step ${index} of the trace holds ${JSON.stringify(name)}, which isn't a variable of the spec. Its variables are ${[...variables].join(", ")}.${isImportHidden ? " tla-ts can't compare the variables of imported files here, because the compiled source, its modules or its config changed after compile(). Make those changes in the program's files instead, then compile again." : ""} A step is an object of variables, or { state, action }.`,
     );
   const unknown = Object.keys(step).filter((key) => !variables.has(key));
   const isWrapped = unknown.length > 0 && Object.keys(step).every(isWrapperKey);
@@ -218,7 +218,7 @@ export const validateTrace = (
   const readSteps = (record: Record<string, Value>) => {
     const variables = new Set(Object.keys(record));
     const read = trace.map((step, index) =>
-      readStep(step, index, variables, programAlias !== undefined),
+      readStep(step, index, variables, options.isImportHidden === true),
     );
     if (read[0].action !== undefined) {
       throw new TlaTraceError(
@@ -311,6 +311,7 @@ export const validateTrace = (
       if (
         isCallIdle &&
         programAlias !== undefined &&
+        options.isService !== true &&
         taken !== undefined &&
         violated === undefined
       ) {

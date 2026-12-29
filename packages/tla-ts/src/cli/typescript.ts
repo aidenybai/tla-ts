@@ -686,6 +686,7 @@ interface EntryOptions {
   isBounded?: boolean;
   isEnvironmentLearned?: boolean;
   isClassKept?: boolean;
+  isTraced?: boolean;
 }
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
@@ -694,6 +695,7 @@ const isEntryCacheAllowed = (options: EntryOptions) =>
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
   options.limitedInstances === undefined &&
+  options.isTraced !== true &&
   (options.heldExports === undefined || options.heldExports.size === 0);
 
 const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>
