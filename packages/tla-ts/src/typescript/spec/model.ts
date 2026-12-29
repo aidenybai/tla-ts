@@ -3618,7 +3618,7 @@ const planModel = (
     if (refinement !== undefined) {
       entries.add(name);
       defined.add(name);
-      const refined = defineRefinedValue(define, refinement.isExact);
+      const refined = defineRefinedValue(define, refinement.graph !== undefined);
       const swap = defineRefinedSwap(define);
       const getPlace = (field: string) =>
         `${field} in ${getShownName(name)}, which TLA.refines takes`;
@@ -3631,7 +3631,7 @@ const planModel = (
       const mapOp = define(
         "RefinementMap",
         (operatorName) =>
-          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == ${getResult("m")}\n      mapped == Shown(r.s, Val(r), 0)\n      kinds == ${getFields((field) => `${refined.kinds}(r.s, ${getValue(field)}, ${JSON.stringify(getPlace(field))})`)}\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE IF {kinds.${field}} = {} THEN <<>> ELSE `).join("")}[mapped |-> mapped, kinds |-> kinds, shown |-> ${refinement.isExact ? getFields((field) => `${refined.node}(r.s, ${getValue(field)}).shown`) : "mapped"}])`,
+          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == ${getResult("m")}\n      mapped == Shown(r.s, Val(r), 0)\n      kinds == ${getFields((field) => `${refined.kinds}(r.s, ${getValue(field)}, ${JSON.stringify(getPlace(field))})`)}\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE IF {kinds.${field}} = {} THEN <<>> ELSE `).join("")}[mapped |-> mapped, kinds |-> kinds, shown |-> ${refinement.graph === undefined ? "mapped" : getFields((field) => `${refined.node}(r.s, ${getValue(field)}).shown`)}])`,
       );
       const keptOp = define(
         "RefinementKept",
@@ -3640,9 +3640,14 @@ const planModel = (
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
-      const substitutions = refinement.variables.map((v) => `${v} <- ${stateOp}.${v}`).join(", ");
+      const graphOp = getFreeName(`RefinementGraph${refinement.index + 1}`);
+      const substitutions = [
+        ...refinement.variables.map((field) => `${field} <- ${stateOp}.${field}`),
+        ...(refinement.graph === undefined ? [] : [`AbstractGraph <- ${graphOp}`]),
+      ].join(", ");
       const abstractVars = `<<${refinement.variables.map((v) => `${stateOp}.${v}`).join(", ")}>>`;
       steps.push(
+        ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph}`]),
         `${stateOp} == ApplyTo(${mapOp}, ${variable}).shown`,
         `${instanceOp} == INSTANCE ${refinement.moduleName} WITH ${substitutions}`,
         `${name} == ${refinement.spec === undefined ? `${instanceOp}!${refinement.initName} /\\ [][${instanceOp}!${refinement.nextName}]_${abstractVars}` : `${instanceOp}!${refinement.spec}`} /\\ [][ApplyTo(${keptOp}, <<${variable}, ${variable}'>>)]_vars`,
