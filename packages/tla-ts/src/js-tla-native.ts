@@ -7,6 +7,7 @@ import {
 } from "./errors";
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { MODULE_LOAD, reportLeftTask, type LeftTask } from "./runtime";
@@ -3333,7 +3334,9 @@ export interface Natives {
 
 export const natives: Natives = {
   getOverrides: (name, callReplaced, definitionNames, maxHeapObjects, learner) => {
-    if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
+    if (name === "ESCanonical") {
+      return [...JS_TLA_CANONICAL_OPERATORS, ...JS_TLA_REFINED_OPERATORS];
+    }
     if (name === "ESNative") {
       return [...createPlainOperators(callReplaced), ...createJsTlaNativeOperators(callReplaced)];
     }
