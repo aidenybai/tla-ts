@@ -26,6 +26,22 @@
 \newcommand{\numEqualBoth}{22}
 \newcommand{\numMedianSlowdown}{2.0}
 \newcommand{\numLongestSlowdown}{3.9}
+\newcommand{\numProofHarnesses}{19}
+\newcommand{\numProofFaults}{369}
+\newcommand{\numProofWrong}{154}
+\newcommand{\numProofUnsound}{0}
+\newcommand{\numProofFailed}{114}
+\newcommand{\numProofRefused}{35}
+\newcommand{\numProofTimeouts}{5}
+\newcommand{\numProofRight}{204}
+\newcommand{\numProofAccepted}{192}
+\newcommand{\numProofStricter}{12}
+\newcommand{\numProofUndecided}{11}
+\newcommand{\numProofUndecidedAccepted}{0}
+\newcommand{\numContractFaults}{63}
+\newcommand{\numContractWrong}{56}
+\newcommand{\numContractRuns}{55}
+\newcommand{\numWrongTotal}{210}
 \newcommand{\agreementRows}{%
 \code{date-fns-months} & 2 & 2 & 10 & 10 & 6 & 15 & 5 & 0 \\
 \code{decimal-tenths} & 2 & 1 & 11 & 11 & 6 & 12 & 5 & 3 \\
@@ -50,4 +66,12 @@
 \code{zustand-store} & 5 & 3 & 68 & 60 & 9 & 2 & 8 & 0 \\
 \code{zustand-stores} & 4 & 3 & 15 & 10 & 6 & 12 & 8 & 0 \\
 \code{zustand-volume} & 5 & 1 & 23 & 22 & 4 & 6 & 3 & 0 \\
+}
+\newcommand{\contractRows}{%
+\code{counter} & Invariant & 7 & 1 & 6 & 0 & 0 & 0 \\
+\code{ledger} & Ghost total, modular calls & 28 & 0 & 28 & 0 & 0 & 0 \\
+\code{lock} & Unknown callback & 6 & 2 & 4 & 0 & 0 & 0 \\
+\code{job} & Status changes and liveness & 9 & 0 & 9 & 0 & 0 & 0 \\
+\code{largest} & Loop, inferred invariant & 7 & 1 & 4 & 1 & 1 & 0 \\
+\code{triangle} & Loop, stated invariant & 6 & 0 & 5 & 0 & 1 & 0 \\
 }

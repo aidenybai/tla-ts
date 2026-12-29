@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#lib": "./study/lib.ts"
+    "#lib": "./study/lib.ts",
+    "#run-tool": "./study/run-tool.ts"
   },
   "scripts": {
     "build": "tectonic -X compile paper.tex",
@@ -12,7 +13,9 @@
     "modes": "node study/modes.ts",
     "prove": "node study/prove.ts",
     "solid": "node study/solid/run.ts",
-    "replay": "node study/overview/replay.ts"
+    "replay": "node study/overview/replay.ts",
+    "prove-faults": "node study/prove-faults.ts",
+    "contracts": "node study/contracts/study.ts"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

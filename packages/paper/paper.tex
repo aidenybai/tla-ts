@@ -34,74 +34,81 @@
 \lstdefinestyle{output}{language={}, keywordstyle={}, stringstyle={}, commentstyle={}}
 
 \hypersetup{
-  pdftitle={TLA-ts: Model Checking TypeScript Modules as TLA+ Specifications},
+  pdftitle={TLA-ts: Checking and Proving TypeScript Modules with TLA+},
   pdfauthor={Aiden Bai}
 }
 \hyphenation{ECMAScript TypeScript}
 
 \begin{document}
 
-\title{TLA-ts: Model Checking TypeScript Modules as TLA+ Specifications}
-\titlerunning{TLA-ts: Model Checking TypeScript Modules}
+\title{TLA-ts: Checking and Proving\\TypeScript Modules with TLA+}
+\titlerunning{TLA-ts: Checking and Proving TypeScript Modules}
 \author{Aiden Bai}
 \authorrunning{A. Bai}
 \institute{Million Software, Inc.\\\email{aiden@million.dev}}
 \maketitle
 
 \begin{abstract}
-Some bugs appear only after a particular sequence of calls, or when two requests finish in an unexpected order.
-A model checker can search those orders, but in TLA+ it searches a specification that someone must write and keep in step with the code.
-TLA-ts checks the TypeScript code itself.
-It reads a module as a TLA+ specification.
-Top-level variables are the state, exported functions that change them are the actions, and exported predicates are the invariants.
-It runs the code under \code{JS.tla}, a semantics of ECMAScript written in TLA+.
-A counterexample is a sequence of calls to the program's own functions.
-For asynchronous code, it explores the orders in which requests can finish and reports results that no sequential order of the calls explains.
-We compared TLA-ts with an independent explorer that runs the same code in Node.js.
-On \numHarnesses{} harnesses around \numPackages{} npm packages, the two agree on the unmodified packages and on all \numDecided{} injected faults that both can decide.
-Every counterexample has the same length in both, and every one that contains a call fails at the same call in Node.js.
-TLA-ts also reproduces the output of the TLC model checker on 72,958 of 72,962 recorded cases.
-For some modules, it can prove the invariants for all integers.
+Certain bugs only manifest themselves after some particular sequence of calls, or when two requests complete in some unexpected order.
+TLA+ can be used to detect such bugs, but one has to write (and maintain) a TLA+ specification of the program.
+TLA-ts, on the other hand, takes TypeScript code and treats it as a TLA+ specification, where the top level variables represent state and exported functions represent actions.
+Developers can state contracts, invariants and laws in TypeScript, and these can then be used in two ways.
+A model checker can try them on all possible (bounded) sequences of calls and print out a failing sequence.
+Or a proof manager can prove, using, for example, the Z3 solver, that a statement holds for all integers, one function at a time.
+The model checker runs the code under a semantics of ECMAScript written in TLA+.
+In the case of asynchronous code, it also explores the different orders in which requests may complete, and reports results that no sequential order explains.
+We compared TLA-ts to independent evaluators written in Node.js.
+On \numHarnesses{} harnesses written around \numPackages{} npm packages, as well as on all \numDecided{} injected faults that both can decide, the checker agrees with Node.js.
+None of the \numWrongTotal{} faulty programs for which Node.js finds a violation are accepted by the proof manager.
 
-\keywords{Model checking \and TLA+ \and TypeScript \and ECMAScript semantics \and Linearizability}
+\keywords{Model checking \and Contracts \and Deductive verification \and TLA+ \and TypeScript}
 \end{abstract}
 
 \section{Introduction}
 \label{sec:introduction}
 
-A text editor marks a document as saved when the server confirms a save.
-If the user types while that request is in flight, the editor marks text as saved that the server never received.
-Each function in the editor is correct on its own.
-The bug needs three events in one order: start a save, edit, finish the save.
+When the server responds that it has saved a document, a text editor will consider it saved.
+If, while that save is being processed, the user types some more, then that extra text will also be considered saved, even though the server never got it.
+All the functions of the editor are fine by themselves, but this bug requires that three things happen, in this order: begin a save, edit, complete the save.
 
-Model checkers are good at finding such orders.
-Given a finite instance of a system in TLA+~\cite{lamport2002}, TLC~\cite{yu1999} visits every reachable state and prints a shortest trace to a violation.
-Engineers at Amazon Web Services used it to find a bug in DynamoDB whose shortest trace had 35 steps~\cite{newcombe2015}.
+Model checkers excel at uncovering these kinds of problems.
+For example, given a finite version of some system described in TLA+~\cite{lamport2002}, the TLC model checker~\cite{yu1999} can examine all reachable states and report a shortest trace leading to a violation.
+Amazon Web Services engineers used it to discover a bug in DynamoDB whose shortest trace was 35 steps long~\cite{newcombe2015}.
 
-The cost is the specification.
-It's a second description of the system, in a second language, and nothing forces it to follow the code.
-Davis et al.\ tried to check recorded traces of the MongoDB server against its TLA+ specification.
-They found the approach impractical and gave it up~\cite{davis2020}.
-Recent systems ask language models to write the specification~\cite{cheng2025sysmobench,cheng2026specular}, which lowers the cost of writing it but keeps the second description.
+The cost here is that we're describing the system twice, once in the code and once in the specification.
+Nothing requires the second description to match the first.
+Davis et al.\ attempted to compare traces from the MongoDB server with its TLA+ specification, found this approach impractical, and gave it up~\cite{davis2020}.
+More recently, some systems have asked a language model to produce the specification for us~\cite{cheng2025sysmobench,cheng2026specular}.
+This reduces the cost of producing the second description, but it is still a second description.
 
-TLA-ts removes the second description for programs in TypeScript.
-A developer runs \code{npx tla editor.ts}, and the tool checks that file.
-Two problems have to be solved for this to work.
-First, a module isn't a transition system.
-The tool needs rules that say which parts are state, which are steps, and which values a caller can pass.
-Second, a step runs JavaScript, so the checker needs the meaning of closures, prototypes, promises and the rest of ECMAScript~\cite{ecma262}.
-We solve the first with a reading of ordinary module syntax, and the second with a semantics of ECMAScript that is itself written in TLA+.
+With TLA-ts, the second description (for programs written in TypeScript) is simply omitted.
+So a developer would run \code{npx tla editor.ts} and have that file checked.
+This checks all possible sequences of calls (within bounds).
+If that's not enough, then \code{npx tla tlapm editor.ts} can be used to try to prove the same properties for all integers.
 
-This paper makes four contributions.
+There are three difficulties to overcome here.
+A module is not a transition system, so we need some way to designate what constitutes the state and what constitutes the steps, and what values may be passed by a caller.
+Since a step involves running some JavaScript, we need to know what closures, prototypes, promises and the rest of ECMAScript~\cite{ecma262} mean.
+And in order to prove something about a whole module, we need to know what each function in it promises.
+
+This paper makes five contributions.
 \begin{itemize}
-\item A reading of a TypeScript module as a TLA+ specification. It covers sequences of calls, temporal properties, and overlapping asynchronous calls, whose results TLA-ts checks for linearizability (Section~\ref{sec:reading}).
-\item An execution of that specification under \code{JS.tla}, a semantics of ECMAScript in 21,926 lines of TLA+. Heaps have a canonical form, so the checker can recognize a state that it has seen (Section~\ref{sec:execution}).
-\item Ports of the TLC model checker and of the TLA+ proof manager to TypeScript, which run from one npm package. The same module can be checked within bounds and, for a subset of the language, proved for all integers (Section~\ref{sec:toolchain}).
-\item An evaluation of whether the results can be trusted. It compares TLA-ts with Node.js on sequences of calls, with the ECMAScript test suite, and with the original TLA+ tools (Section~\ref{sec:evaluation}).
+\item A way to read a TypeScript module as a TLA+ specification.
+It describes sequences of calls, temporal properties, and even overlapping asynchronous calls (the results of which TLA-ts then checks for linearizability, Section~\ref{sec:reading}).
+\item An execution of this specification under \code{JS.tla}, which describes the semantics of ECMAScript in 21,926 lines of TLA+.
+Since heaps have a canonical form, the checker is able to tell if it has seen a particular state before (Section~\ref{sec:execution}).
+\item A contract language in TypeScript.
+Contracts can be checked within bounds and it is even possible to prove them for all integers.
+The proofs are modular and can deal with loops, callbacks and even liveness.
+When the checker finds a problem, it will produce a failing sequence of calls (Section~\ref{sec:contracts}).
+\item Ports to TypeScript of TLC, the model checker, and of the TLA+ proof manager, which run from a single npm package (Section~\ref{sec:toolchain}).
+\item An evaluation.
+To see if we can trust the results, we compare our checks and proofs with Node.js for both correct and faulty programs, and we run the ECMAScript test suite.
+We also compare our ports with the original TLA+ tools (Section~\ref{sec:evaluation}).
 \end{itemize}
 
-TLA-ts is open source under the MIT license~\cite{bai2026}.
-This paper describes version 0.0.36 at revision \code{13806bb}.
+TLA-ts is released as open source, under the MIT license~\cite{bai2026}.
+This paper describes version 0.0.36, at revision \code{13806bb}.
 
 \section{Overview: saving a draft}
 \label{sec:overview}
@@ -146,15 +153,14 @@ export const getSaved = () => saved;
 \label{fig:editor}
 \end{figure}
 
-Figure~\ref{fig:editor} shows the editor from the introduction.
-\code{draft} holds the text, abbreviated to a number, and \code{isDirty} says whether it has unsaved changes.
-The developer states one property in TypeScript: if the editor is clean, the server holds the draft.
-The server is replaced by a stand-in.
-Its \code{request} function takes a label and the effect that the server has when the request finishes.
+The editor described in the introduction is depicted in Figure~\ref{fig:editor}.
+The \code{draft} variable (holding a number, for brevity) is the text in the editor and \code{isDirty} indicates whether it has unsaved changes.
+The developer has expressed in TypeScript that when the editor is not dirty, then the server has the draft.
+We replace the server with a stand-in that has a \code{request} function, which takes a label and describes what the server would do when that request is completed.
 
 \paragraph{A lost change.}
-Running \code{npx tla src} explores 20 distinct states and stops with a trace of four.
-We show the calls and the variables that change:
+When we run \code{npx tla src} it explores 20 different states and halts, with a trace of length four.
+Here is what was called and what variables changed:
 \begin{lstlisting}[style=output]
 Error: Invariant editor.isCleanSaved is violated.
 State 1: <Initial predicate>  draft = 0  saved = 0  isDirty = FALSE
@@ -162,9 +168,8 @@ State 2: <editor_save>        openRequests = <<"put">>
 State 3: <editor_edit(1)>     draft = 1  isDirty = TRUE
 State 4: <CompleteRequest>    openRequests = <<>>  isDirty = FALSE
 \end{lstlisting}
-Each step is a call that a user can make or a request that finishes.
-The left side of Figure~\ref{fig:orders} draws the same order.
-The cause is that \code{save} clears the flag without asking whether the draft changed while it waited.
+Each step is a user's action or some request that has completed, as on the left side of Figure~\ref{fig:orders}.
+The problem is that \code{save} unsets the flag without checking if the draft was modified while it was waiting.
 
 \begin{figure}[t]
 \centering
@@ -200,8 +205,8 @@ The obvious repair compares the two values once the request finishes:
 \begin{lstlisting}
   isDirty = getSaved() !== draft;
 \end{lstlisting}
-The invariant now holds in all 270 reachable states, but the run still fails.
-TLA-ts prints the order on the right of Figure~\ref{fig:orders}, followed by this explanation:
+The invariant does hold in all 270 reachable states, but the run is still not successful.
+TLA-ts outputs the order shown on the right in Figure~\ref{fig:orders} and then says:
 \begin{lstlisting}[style=output]
 No order of the calls after state 1, run one at a time,
 gives these results and ends in state 6:
@@ -210,15 +215,15 @@ editor.save() returns undefined
 editor.save() returns undefined
 \end{lstlisting}
 The user edits once and saves twice.
-The older request finishes last, so the server ends with the older text.
-If the calls ran one at a time, a save that starts after \code{edit(1)} returns would leave 1 on the server.
-The developer didn't write a property for this.
-TLA-ts compares the overlapping calls with sequential ones on its own (Section~\ref{sec:services}).
+Since the older request is the one that finishes last, the server will, at the end, have the older text.
+If the calls were made one at a time, and we saved after \code{edit(1)} returned, then we would have 1 saved on the server.
+But there's no property written by the developer for this.
+TLA-ts does the comparison of the overlapping calls with the sequential ones by itself (Section~\ref{sec:services}).
 
 \paragraph{A fix that holds.}
-If each save waits for the one before it, the run passes with 136 distinct states.
-The pass covers every order of the edits, saves and requests in which at most two calls of each function overlap.
-We replayed both failing orders in Node.js with a server whose requests we finished by hand, and all three versions behaved as TLA-ts reports.
+If we instead make each save wait for the previous one, then there are 136 distinct states, and the run passes.
+This covers all orders of the edits, saves and requests where at most two calls of each function overlap.
+We have tried both failing orders in Node.js, along with a server whose requests we finished by hand, and all three versions of the code behave as TLA-ts reports.
 
 \section{Reading a module as a specification}
 \label{sec:reading}
@@ -228,17 +233,17 @@ We replayed both failing orders in Node.js with a server whose requests we finis
 \caption{How TLA-ts reads the parts of a module. The last column shows the part of the running example that it applies to.}
 \label{tab:reading}
 \small
-\begin{tabular}{@{}P{42mm}P{52mm}l@{}}
+\begin{tabular}{@{}lll@{}}
 \toprule
 In the module & In the specification & Example \\
 \midrule
-Top-level \code{let}, or an object that the module holds & State variable & \code{draft} \\
+Top-level \code{let}, or an object & State variable & \code{draft} \\
 Initializer & Initial value & \code{0} \\
-\code{let} without an initializer & One initial state for each value of its type & \\
-Exported function that changes state & Action, called with every argument list & \code{edit} \\
-Early \code{return} & Condition under which the action has no step & \\
-Exported function without parameters that returns a boolean & Invariant & \code{isCleanSaved} \\
-Other exported function & Check that no engine error is raised & \code{getSaved} \\
+\code{let} without an initializer & One initial state per value of its type & \\
+Exported function that writes & Action, with every argument list & \code{edit} \\
+Early \code{return} & Case in which the action has no step & \\
+Exported boolean, no parameters & Invariant & \code{isCleanSaved} \\
+Other exported function & Check for errors that the engine raises & \code{getSaved} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -246,82 +251,77 @@ Other exported function & Check that no engine error is raised & \code{getSaved}
 \subsection{State, actions and invariants}
 \label{sec:elements}
 
-A TLA+ specification of the form $\mathit{Init} \land \Box[\mathit{Next}]_{\mathit{vars}}$ describes a set of behaviors.
-$\mathit{Init}$ constrains the first state, and $\mathit{Next}$ relates each state to its possible successors.
-TLA-ts derives both from the module, with the rules in Table~\ref{tab:reading}.
+The TLA+ specification $\mathit{Init} \land \Box[\mathit{Next}]_{\mathit{vars}}$ defines a set of behaviors, where $\mathit{Init}$ is a constraint on the initial state and $\mathit{Next}$ is a constraint on the relation between a state and its possible next states.
+Both are derived by TLA-ts from the module, according to the rules given in Table~\ref{tab:reading}.
 
-Let a module have actions $f_1, \ldots, f_n$, and let $D(\tau)$ be the finite set of values that TLA-ts tries for a type $\tau$.
-A state $s$ is the module's variables together with all heap objects that are reachable from them.
-There's a step from $s$ to $s'$ if $s \neq s'$ and some call $f_i(v)$, with each argument $v_j$ in $D(\tau_{ij})$, takes the program from $s$ to $s'$.
-The call runs to its end, including the promise jobs that it queues.
-An invariant must return \code{true} in every state that such steps reach.
+Suppose the module has actions $f_1, \ldots, f_n$.
+Let $D(\tau)$ denote the finite set of values that TLA-ts will try for some type $\tau$.
+A state $s$ consists of the values of the module's variables, as well as all heap objects that are reachable from those variables.
+We say there is a step from $s$ to $s'$ (where $s \neq s'$) if some call $f_i(v)$, where each argument $v_j$ is in $D(\tau_{ij})$, can take the program from $s$ to $s'$.
+The call runs to its end, and this includes any promise jobs that it queues.
+An invariant must be such that it returns \code{true} for all states that can be reached in this way.
 
-A program can be checked in two ways.
-TLA-ts can check a source file directly if the file holds its own state.
-Otherwise, the developer writes a \emph{harness}.
-This is a TypeScript module that imports the code under test, holds the state, and exports the calls to try.
-A harness is a second file, but it calls the code instead of describing it.
+There are two possibilities for checking a program with TLA-ts.
+If the program's source file holds its own state, then that file can be checked directly.
+Otherwise, we write a \emph{harness}, a TypeScript module that imports our code, contains the state, and exports the calls we want to try.
+The harness is a second file, but instead of describing the code, it calls it.
 
 \paragraph{Bounded arguments.}
-The type of a parameter determines $D(\tau)$.
-A union of literals such as \code{1 | 2} gives its members.
-A type without a bound gets a small set: the integers from $-3$ to 3 for \code{number}, the strings \code{""}, \code{"a"} and \code{"b"} for \code{string}, and arrays of up to three elements for \code{T[]}.
-Objects and tuples get every combination of their fields.
-TLA-ts prints a line for each function that it skips because it can't list a parameter's values.
+What $D(\tau)$ is depends on what $\tau$ is.
+If $\tau$ is a union of literals, like \code{1 | 2}, then $D(\tau)$ is the set of those literals.
+If $\tau$ has no bound, then $D(\tau)$ is a small set.
+For example, for \code{number} it is the set of integers from $-3$ to 3, for \code{string} it is \code{""}, \code{"a"} and \code{"b"}, and for \code{T[]} it is all arrays of up to three elements.
+If $\tau$ is an object or a tuple, then $D(\tau)$ consists of all combinations of its fields.
+TLA-ts will print out a message for each function it skips due to not being able to enumerate the possible values for some parameter.
 
 \paragraph{Exceptions.}
-JavaScript keeps the writes that a function makes before it throws, and so does TLA-ts.
-A \code{TypeError}, \code{RangeError} or \code{ReferenceError} that the engine raises stops the check, because it's nearly always a defect.
-An error that the program constructs is part of its interface, so the call counts as a step.
-The option \code{-strictThrows} stops at those errors too.
+JavaScript (and thus TLA-ts) keeps the writes done by a function prior to it throwing.
+A \code{TypeError}, \code{RangeError} or \code{ReferenceError} thrown by the engine stops the check (as it's almost certainly a bug), but an error constructed by the program is considered part of its interface, so the call is counted as a step.
+With the \code{-strictThrows} option, it also stops at those errors.
 
 \subsection{Properties beyond invariants}
 \label{sec:temporal}
 
-The package exports an object \code{TLA} for properties that module syntax can't express.
-For example, these lines state that a job finishes, under the assumption that \code{finish} isn't postponed forever:
+Some things that the module syntax cannot express are available via the \code{TLA} object, which the package exports.
+For instance, the following lines say that the job will finish (assuming that \code{finish} isn't postponed forever):
 \begin{lstlisting}
 TLA.fair(finish);
 export const finishes = TLA.eventually(() => status === "done");
 \end{lstlisting}
-The calls do nothing when the program runs normally.
-They cover step properties, the liveness forms $\Diamond P$, $\Box\Diamond P$, $\Diamond\Box P$ and $P \leadsto Q$, and weak and strong fairness.
-They also cover refinement of an abstract module, and the constraints, views and symmetry sets that TLC users know from its configuration files.
-\code{TLA.contract} attaches a precondition and a postcondition to a function, and \code{TLA.forall} states a law over all values of its parameters.
+When the program is run, these calls are no-ops.
+They correspond to step properties, liveness properties of the form $\Diamond P$, $\Box\Diamond P$, $\Diamond\Box P$ and $P \leadsto Q$, weak and strong fairness, refinement of an abstract module, and the constraints, views and symmetry sets that TLC users are familiar with from their configuration files.
 
 \subsection{Overlapping asynchronous calls}
 \label{sec:services}
 
-With the rules above, a call to an \code{async} function is one step.
-That hides the bugs of Section~\ref{sec:overview}, which happen while a call waits.
-When TLA-ts gets a directory instead of a file, it treats the exported functions as the interface of a service.
-It splits each call at the requests that the call makes.
+Given those rules, calling an \code{async} function is one step.
+This hides the bugs described in Section~\ref{sec:overview}, which occur while a call is waiting.
+If TLA-ts receives a directory in place of a file, then it looks at the functions exported from it as defining the interface to some service, and breaks each call down into the requests that it makes.
 
-A state then also holds the running calls, the open requests, and the results of calls that have returned.
-There are two kinds of steps.
-A step can start a call, if fewer than $k$ calls of that function are running.
-A step can also finish any open request, which applies its effect and resumes the call that waits for it.
-The default for $k$ is 2, and \code{-calls} raises it.
-The developer has to mark the requests by writing a stand-in for each external system, as \code{server.ts} does.
+The state also includes the calls that are currently running, the requests that are open, and the results of calls that have already returned.
+There are two types of steps.
+One can start a call, provided that fewer than $k$ calls to that function are currently running.
+The other type of step can complete any of the open requests, perform its effect, and resume the call that was waiting for it.
+The default value for $k$ is 2, and \code{-calls} increases it.
+The developer must mark the requests by providing a stand-in for each external system, as \code{server.ts} does.
 
 \paragraph{Linearizability.}
-A set of overlapping calls is linearizable if some sequential order of the same calls gives the same results~\cite{herlihy1990}.
-That order has to keep calls that don't overlap in the order in which they ran.
-TLA-ts checks this after a search that finds no other violation.
-It needs no sequential specification, because the state graph already contains the sequential runs, as in Line-Up~\cite{burckhardt2010}.
+Linearizability of a set of overlapping calls means that there is some ordering of those same calls (that respects the ordering of non-overlapping calls) that produces the same results~\cite{herlihy1990}.
+TLA-ts verifies this, once it has determined that no other violation occurs.
+No sequential specification is needed, since the state graph constructed already includes the sequential runs (as in Line-Up~\cite{burckhardt2010}).
 
-Call a state \emph{idle} if no call is running.
-For each idle state and each call, the graph shows what happens when the call runs alone.
-It gives the results that the call can return and the program states that it can leave behind.
-TLA-ts then walks the graph breadth first.
-Along each path, it keeps every way to place the calls so far in a sequential order.
-Each entry holds the program state after the calls already placed and the set of calls still to place.
-When a call returns a result, TLA-ts drops the entries that can't explain it.
-A path is a violation if no entry is left, or if it reaches an idle state whose program state matches none of the entries.
-The first violation that the walk finds is a shortest one.
+An \emph{idle} state is one in which no call is currently running.
+The graph describes, for each idle state and each call, what can happen if that call is made alone.
+It gives the possible results of the call and the possible states the program can be left in.
+TLA-ts then performs a breadth first search of this graph.
+As it goes along each path in the graph, it keeps track of all the ways that the calls so far could be placed in sequence.
+Each way is represented by the state the program is in after the calls placed so far, and the set of calls that still need to be placed.
+If a call returns a result, then the ways that could not have produced that result are discarded.
+The path is a violation if no ways are left, or if an idle state is reached whose program state does not match any of the ways.
+The first violation found this way is a shortest one.
 
-This check is stricter than some services intend.
-A save that returns early because another one is running can be a sensible design, and TLA-ts reports it if a sequential run would differ.
+This check is more strict than might be intended by some services.
+It's not unreasonable for a save to return early because some other save is running, and TLA-ts will report it if a sequential run of the saves would differ.
 
 \section{Executing JavaScript in a model checker}
 \label{sec:execution}
@@ -352,34 +352,32 @@ A save that returns early because another one is running can be a sensible desig
 \subsection{A semantics as the runtime}
 \label{sec:jstla}
 
-One way to check a program with an existing model checker is to translate each construct of the program into the checker's language.
-Bandera~\cite{corbett2000} and the first Java PathFinder~\cite{havelund2000} do this for Java.
-Such a translator has to be right about every combination of constructs, and the only way to test it is to translate programs.
+One approach, when you have some model checker that you'd like to use, is to see if you can translate your program's constructs into that checker's language.
+For example, Bandera~\cite{corbett2000} and the first Java PathFinder~\cite{havelund2000} translate Java constructs.
+This kind of translator needs to be correct for all combinations of constructs, and you can only test it by actually translating some programs.
 
-TLA-ts instead treats the program as data.
-\code{JS.tla} is an interpreter for ECMAScript, written as TLA+ operators over an explicit heap of objects and environments.
-The front end parses the module with the TypeScript compiler, removes the types, and writes the code into a second TLA+ module, \code{ProgramCode}.
-An action of the specification then says that the next state is the result of interpreting one call.
-Because \code{JS.tla} doesn't depend on the program, we can test it with test262, the conformance suite for JavaScript engines (Section~\ref{sec:rq2}).
-It covers ECMAScript's classes, proxies, generators, regular expressions, typed arrays, modules, promises and dates.
+The TLA-ts approach is to regard the program as data.
+We write an interpreter, in TLA+, for ECMAScript.
+The interpreter, \code{JS.tla}, operates on an explicit heap of objects and environments.
+The front end uses the TypeScript compiler to parse our module, strips the types, and writes the result into a second TLA+ module, \code{ProgramCode}.
+An action in our specification then describes the result of interpreting one call, and thus the next state of our system.
+Since \code{JS.tla} does not depend on what the program is, we are able to test it using test262, the conformance suite for JavaScript engines (Section~\ref{sec:rq2}).
 
 \subsection{Comparing states}
 \label{sec:canonical}
 
-A model checker stops exploring when it recognizes a state.
-Two heaps with the same content can differ in the order in which their objects were allocated.
-A heap can also contain objects that the program no longer reaches.
-If TLA-ts compared heaps as they are, a loop that allocates one temporary object would never revisit a state.
+The model checker will cease exploring once it has seen a particular state.
+Two heaps may have the same objects in them, but they might have been allocated in a different order.
+And a heap might contain some objects that the program can no longer reach.
+If TLA-ts compared heaps as they are, then a loop that allocates some temporary object would not be able to revisit a state.
 
-After each step, the generated specification therefore puts the heap into a canonical form.
-This is also written in TLA+.
-It walks the heap in a fixed order, starting at the module's variables and at built-in objects that the program changed.
-It numbers objects and environments in the order of the walk and drops everything that the walk doesn't reach.
-Two states are equal if their canonical forms are equal, which preserves sharing and cycles between objects.
+So, after each of these steps, our generated specification puts the heap into a canonical form.
+This is also described in TLA+.
+The idea is to walk the heap (starting from the module's variables, and from built-in objects that the program has changed) in some fixed order, number the objects and environments encountered, and forget everything else.
+Then, two states are considered equal if their canonical forms are equal, which preserves sharing and cycles among objects.
 
-This comparison includes state that the program can't print, such as a cache inside a library, a private field, or a variable that a closure captured.
-Such state can matter for a later call.
-Section~\ref{sec:rq1} compares the counts with those of a tool that sees only the module's variables.
+This comparison includes state that the program cannot print, such as a cache inside a library, or a private field, or a variable captured by a closure.
+That state might affect a later call.
 
 \subsection{Two ways to run faster}
 \label{sec:fast}
@@ -387,65 +385,177 @@ Section~\ref{sec:rq1} compares the counts with those of a tool that sees only th
 Interpreting an interpreter is slow, and TLA-ts avoids it in two ways.
 
 \paragraph{Direct translation.}
-If plain TLA+ values can hold a module's whole state, the front end translates its functions to TLA+ operators without a heap.
-Shared mutable objects, class instances and exported \code{async} functions rule this out.
-If a call reaches a case that the translation doesn't cover, the checker runs the call under \code{JS.tla}.
+If it's possible to represent the entire state of the module with plain TLA+ values, then the front end will translate the functions to TLA+ operators (with no heap).
+This is not possible if there are shared mutable objects, or class instances, or exported \code{async} functions.
+If a call reaches a case not covered by the translation, then the checker will run it under \code{JS.tla}.
 
 \paragraph{Step engine.}
-For the remaining modules, the checker replaces operators of \code{JS.tla} with native implementations, as TLC does for its standard modules.
-These implementations have to agree with the TLA+ definitions that they replace.
-A setting turns them off, and another runs both and compares every result.
-Section~\ref{sec:rq2} reports what those settings show.
+In the other modules, the checker substitutes the \code{JS.tla} operators with native counterparts (just as TLC does with the operators of its standard modules).
+The native implementations must, of course, agree with the TLA+ definitions they are replacing.
+One setting disables them, and another runs both and compares all the results.
+Section~\ref{sec:rq2} tells what these settings reveal.
 
-\section{Checker and proofs}
+\section{Contracts and proofs}
+\label{sec:contracts}
+
+The check only covers the values in $D(\tau)$, but the bug might require something outside those values.
+The invariant doesn't even tell us which function is wrong.
+Contracts address both problems.
+They can state what one call is supposed to do, and TLA-ts can prove them for inputs that it cannot explicitly list.
+
+\subsection{Stating what a call does}
+\label{sec:language}
+
+A contract is a TypeScript function which checks if the call did what it was supposed to do:
+\begin{lstlisting}
+let balance = 2;
+export const withdraw = TLA.contract(
+  (amount: 1 | 2 | 3) => {
+    if (amount > balance) throw new Error("The balance is too low");
+    balance -= amount;
+    return balance;
+  },
+  ({ args: [amount], pre, exit }) =>
+    TLA.modifies(() => [balance]) &&
+    (exit.ok ? exit.value === pre(() => balance) - amount
+             : TLA.unchanged(() => balance)));
+TLA.invariant(() => balance >= 0);
+\end{lstlisting}
+\code{pre} evaluates an expression in the state prior to the call.
+\code{exit} is the value returned, or the error thrown, so this covers both ways a call can terminate.
+\code{TLA.modifies} gives all that the call may modify.
+\code{TLA.forall} quantifies over all values for its parameters, and can be used, for example, to state a law relating two functions from a library.
+
+The TypeScript compiler will check that the types of these rules are correct, and the rules can even call functions from the program.
+A function that is wrapped in \code{TLA.contract} will, in production, behave exactly as it did before.
+It's all in the same file.
+You can then run \code{npx tla} to check the rules against the states and values that it can list, and \code{npx tla tlapm} to prove them.
+
+\begin{figure}[t]
+\begin{minipage}[t]{0.42\textwidth}
+\begin{lstlisting}
+// ledger.ts
+export const transfer = (
+  from: Account, to: Account,
+  amount: number,
+) => {
+  if (from === to ||
+      !withdraw(from, amount))
+    return false;
+  deposit(to, amount);
+  transfers += 1;
+  return true;
+};
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.57\textwidth}
+\begin{lstlisting}
+// ledger.tla.ts
+export const Withdraw = TLA.contract(
+  ledger.withdraw,
+  ([id, amount], pre, post, exit) =>
+    amount > 0 && pre.balances[id] >= amount
+      ? exit.ok && exit.value &&
+        TLA.eq(post, { ...pre,
+          balances: credit(pre, id, -amount),
+          held: pre.held - amount })
+      : exit.ok && !exit.value &&
+        TLA.eq(post, pre));
+\end{lstlisting}
+\end{minipage}
+\caption{Part of a module and of its contract file, without type annotations on the states. \code{held} is a ghost variable, which exists only in the contracts. TLA-ts proves \code{transfer} from the contracts of \code{withdraw} and \code{deposit}, not from their code.}
+\label{fig:ledger}
+\end{figure}
+
+\paragraph{Contract files.}
+Alternatively, the contracts may live in their own file, leaving the module itself unmodified.
+Figure~\ref{fig:ledger} shows a snippet from such a file.
+Here \code{pre} and \code{post} describe entire states, and states may contain \emph{ghost} variables that nothing in the code actually holds.
+In this example, \code{held} is the total that the bank holds across all accounts, and an invariant states that the balances always sum to that.
+Running \code{npx tla ledger.tla.ts} will both prove the contracts and run the module.
+
+\subsection{From a contract to obligations}
+\label{sec:obligations}
+
+TLA-ts symbolically executes the body of a function and follows each path to its conclusion.
+The executor is distinct from \code{JS.tla} and does not cover as much of the language.
+Each path concludes with a return or with a throw, and the contract must hold at that point.
+This leaves us with a number of TLA+ formulas, which the proof manager hands off to a prover.
+If the contract is already determined to be true at the end of each path, then no formulas remain and TLA-ts reports this.
+
+\paragraph{Calls.}
+As in Dafny~\cite{leino2010}, the proofs here are modular.
+So when \code{transfer} calls \code{withdraw}, we use the contract of \code{withdraw} in the proof, rather than its body.
+If \code{withdraw} were to break its contract, then TLA-ts would report \code{transfer} as \emph{blocked}, rather than wrong.
+And a parameter can indeed be some function about which the proof knows nothing.
+We can then state in the contract what calls the function received, and assume some rule about how it behaves.
+
+\paragraph{Loops.}
+A loop must have some invariant, and some way to terminate.
+TLA-ts will try to come up with some candidate invariants based on the loop's condition, and its counter, and the contract.
+Then it will discard those it cannot prove, and try again with the remaining ones, like Houdini~\cite{flanagan2001}.
+This works fine to compute the maximum element of an array.
+To compute something like $1 + 2 + \cdots + n$ the developer needs to supply the missing fact using \code{TLA.loopInvariant}.
+The proof will also show that the distance between the two sides of the loop's condition is decreasing.
+
+\paragraph{Invariants and liveness.}
+An invariant is something that is true initially and remains true after every action.
+TLA-ts proves the conjunction of all such invariants (either from the contracts or, if there are none, from the code).
+In the contract files it can also prove $\Diamond P$ and $P \leadsto Q$ from the contracts and from fairness assumptions on the actions.
+
+\subsection{Reading the answer}
+\label{sec:answers}
+
+When a proof fails, you're often left with a formula.
+Here, TLA-ts also runs the module under \code{JS.tla} and looks for calls that violate the contract.
+For example, what if \code{withdraw} didn't include a check that the amount is no greater than the balance?
+\begin{lstlisting}[style=output]
+failed withdraw
+  ledger.tla.ts:31 withdraw can break TLA.eq(post, pre) when it returns
+  ledger.ts:12 A run of the module breaks Withdraw:
+    withdraw("alice", 1) returns TRUE
+blocked transfer: it relies on withdraw
+\end{lstlisting}
+The first message names the clause and the second is a call that anyone can repeat.
+If no such call is found by the search, the contract might still be true.
+The proof might just lack a loop invariant, or an invariant of the module.
+
+\paragraph{Assumptions.}
+Each time it runs, it prints what it assumes.
+In the context of a proof, \code{number} is an integer, and no result is greater than $2^{53}$.
+So we're not dealing with fractions, and TLA-ts won't accept a proof concerning \code{/} unless the code rounds the result.
+Only the functions exported by the module can change its state.
+If no call could satisfy some rule, then the proof would be empty, so TLA-ts won't accept a contract whose assumptions cannot all be true.
+
+\paragraph{Proofs of existing code.}
+The contract files only deal with a subset of TypeScript.
+In the case of a harness for an npm package, TLA-ts will symbolically execute the package's code, along with a heap, as far as the inputs are known.
+If all the arguments to the harness come from some finite union, then this will result in a finite number of states.
+The proof then merely restates what the check has already shown.
+These two cases are distinguished in Section~\ref{sec:rq4}.
+
+\section{Toolchain}
 \label{sec:toolchain}
 
 \subsection{A port of TLC}
 \label{sec:checker}
 
-The checker is a port of TLC and of SANY, the parser of the TLA+ tools.
-It follows the upstream source function by function and reproduces TLC's options, exit codes, messages and state counts.
-It can therefore check existing specifications without a Java virtual machine, in a terminal, in continuous integration, or in a browser.
+The checker is a port of TLC (the model checker) and of SANY (the parser) from the TLA+ tools.
+It follows the upstream source function by function, and reproduces TLC's options, exit codes, messages and state counts.
+This enables one to check existing TLA+ specifications without needing a Java virtual machine, and even from a terminal, a continuous integration system or a web browser.
+The package also exports the checker and the proof manager as functions, and a trace can be turned by some tool into a regression test.
 
-The source marks 205 places where it deviates from TLC on purpose and 62 where it deviates from SANY.
-Each one is a case where the original gives a wrong answer, crashes, or doesn't end, in our judgment.
-The project's rules require a test for each deviation.
-We didn't ask the TLC developers to confirm them.
+We've marked 205 places where our source differs intentionally from TLC, and 62 where it differs from SANY.
+In each case the original is believed by us to be wrong, or to crash, or not to terminate.
+We did not ask the TLC developers to verify these deviations.
 
-\subsection{Proofs from the same module}
+\subsection{A port of the proof manager}
 \label{sec:proofs}
 
-A check covers the values in $D(\tau)$, and a bug can need a value outside them.
-For a subset of TypeScript, \code{npx tla tlapm file.ts} proves the invariants instead.
-The front end executes each action symbolically and writes a TLA+ module without a heap.
-That module states that the conjunction of the invariants is inductive.
-A port of \code{tlapm}, the TLA+ proof manager~\cite{cousineau2012}, splits the proof into obligations and passes them to installed provers such as Z3~\cite{demoura2008}.
-TLA-ts contains no solver of its own.
-
-Here \code{number} means any integer, so a proof says nothing about fractions.
-A failed proof doesn't give a trace, and it can fail for an invariant that's true but not inductive.
-The developer then exports the missing fact as another invariant.
-Temporal properties aren't proved.
-
-A successful proof can also be weaker than it looks.
-If every argument of a module comes from a finite union, symbolic execution ends in a finite table of states.
-The proof then restates what the check already showed.
-Section~\ref{sec:rq4} separates the two cases.
-
-\subsection{Use from other tools}
-\label{sec:reuse}
-
-The package exports the stages in Figure~\ref{fig:architecture} as functions:
-\begin{lstlisting}
-import { check, compile, prove } from "tla";
-const spec = await compile({ source, fileName: "editor.ts" });
-const result = await check(spec);
-\end{lstlisting}
-\code{compile} returns the generated TLA+ module and its configuration as text.
-\code{check} also accepts any other TLA+ module.
-It returns a status, the numbers of generated and distinct states, and the trace as a list of actions and variable values.
-A tool can turn that trace into a regression test, because each action names a function and its arguments.
-In the other direction, \code{-{}-trace} checks whether a specification allows a sequence of states that a running program recorded.
+The proof manager, which is a port of \code{tlapm}~\cite{cousineau2012}, divides up the proofs in a TLA+ module and translates each piece to be proved by some installed prover (e.g., Z3~\cite{demoura2008}, Zenon, Isabelle or LS4).
+None of the solving is done by TLA-ts itself.
+It can prove modules written by people, as well as those it generates from TypeScript.
+The original \code{tlapm} can also take the generated modules as input, providing an opportunity for a second opinion on a proof.
 
 \subsection{What a result depends on}
 \label{sec:trust}
@@ -455,27 +565,28 @@ In the other direction, \code{-{}-trace} checks whether a specification allows a
 \caption{What has to be right for a verdict on a TypeScript module to be right, and the evidence that we have. No part of TLA-ts is itself verified.}
 \label{tab:trust}
 \small
-\begin{tabular}{@{}P{31mm}P{42mm}P{42mm}@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
 \toprule
 Part & An error in it can & Evidence \\
 \midrule
-Reading of the module & Skip calls or try calls that no caller makes & Comparison with Node.js on \numHarnesses{} harnesses (Section~\ref{sec:rq1}) \\
-\code{JS.tla} & Run a call differently from a JavaScript engine & The same comparison, and test262 (Section~\ref{sec:rq2}) \\
-Step engine & Differ from the \code{JS.tla} operators it replaces & Runs with and without it (Section~\ref{sec:rq2}) \\
-Checker & Miss states or evaluate TLA+ wrongly & 72,962 recorded cases of TLC (Section~\ref{sec:rq3}) \\
-State fingerprints & Merge two different states & None. As in TLC, the output estimates the probability \\
-Translation for proofs & Prove a different program & Unit tests only \\
+Reading of the module & Skip or invent calls & Comparison with Node.js (Section~\ref{sec:rq1}) \\
+\code{JS.tla} & Run a call wrongly & The same, and test262 (Section~\ref{sec:rq2}) \\
+Step engine & Differ from \code{JS.tla} & Runs with and without it (Section~\ref{sec:rq2}) \\
+Checker & Miss states & 72,962 recorded cases of TLC (Section~\ref{sec:rq3}) \\
+State fingerprints & Merge two different states & None. The output gives the odds \\
+Translation for proofs & Prove a different program & Proofs of faulty programs (Section~\ref{sec:rq4}) \\
 Provers & Accept a false obligation & Trusted \\
-Types, stand-ins and properties & Describe the wrong callers, server or intent & Trusted. The developer writes them \\
+Types and properties & Describe the wrong thing & Trusted, written by the developer \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:trust} lists the parts that a verdict rests on.
-A counterexample is easier to trust than a pass, because the developer can replay the calls in Node.js.
-A pass depends on the first five rows.
-It's also limited to the values and the number of overlapping calls that were tried.
-TypeScript's type system is unsound~\cite{bierman2014}, so a caller can pass a value that the declared type rules out, and TLA-ts doesn't try such values.
+Table~\ref{tab:trust} shows what a verdict is based on.
+A counterexample is easier to believe than a pass, since the developer can re-play the calls in Node.js.
+A pass is based on the first five rows, and a proof is based on the first, the translation and the provers.
+Also, a pass is limited to the values and number of overlapping calls that were attempted.
+Since TypeScript's type system is not sound~\cite{bierman2014}, it's possible for a caller to pass a value that the type system rules out, and TLA-ts does not attempt such values.
 
 \section{Evaluation}
 \label{sec:evaluation}
@@ -485,38 +596,36 @@ We ask four questions.
 \item[RQ1] Does TLA-ts reach the same verdict as Node.js on sequences of calls?
 \item[RQ2] Does \code{JS.tla} run JavaScript as the standard requires, with and without the step engine?
 \item[RQ3] Does the checker behave as TLC does, and how fast is it?
-\item[RQ4] What do proofs of TypeScript modules add to a check?
+\item[RQ4] Do proofs reject wrong programs, and what do they add to a check?
 \end{description}
-Section~\ref{sec:solid} then describes a bug in the SolidJS library that needs two calls.
-Unless we say otherwise, runs used one worker and Node.js 26.15.1 on an Apple M5 Max with 18 cores and 64~GB of memory.
-Other jobs ran on the machine at the same time, so our own times are upper estimates.
+Section~\ref{sec:solid} describes a bug in SolidJS that requires two calls to reproduce.
+Unless stated otherwise, the runs used one worker and Node.js 26.15.1 on an Apple M5 Max with 18 cores and 64~GB of RAM.
+Other jobs were running on the machine at the same time, so our own times are upper estimates.
 
 \subsection{RQ1: Agreement with Node.js}
 \label{sec:rq1}
 
 \paragraph{An independent explorer.}
-We wrote a second explorer that shares no code with TLA-ts apart from the TypeScript parser.
-It bundles a harness with esbuild and runs it in Node.js.
-From each state, it calls every action with the same arguments that TLA-ts uses.
-A JavaScript engine can't copy its heap.
-To reach a state, the explorer therefore replays the calls that lead to it in a fresh instance of the module.
-It searches breadth first and identifies a state by the printed values of the harness's variables.
-It gives up after 3,000 states.
+We wrote a second explorer that doesn't share any code with TLA-ts other than the TypeScript parser.
+It uses esbuild to bundle a harness and then runs that in Node.js.
+Like TLA-ts, it calls all the actions from each state with the same arguments.
+But a JavaScript engine cannot copy its heap, so instead of copying the state, it replays the calls to reach that state in a new instance of the module.
+It explores breadth first and considers two states to be the same if the printed values of the harness's variables are the same.
+It stops after exploring 3,000 states.
 
 \paragraph{Harnesses.}
-The TLA-ts repository contains harnesses around real npm packages.
-They were written before this study, to test TLA-ts.
-We fixed the selection rule before running the comparison.
-A harness qualifies if it passes in TLA-ts, its state graph has a depth of at least 3, and the check takes at most 4~s.
-This gave \numHarnesses{} harnesses around \numPackages{} packages, listed in Table~\ref{tab:agreement}.
+The TLA-ts repository includes some harnesses for real npm packages.
+These harnesses were written prior to this study to test TLA-ts.
+We fixed the selection rule and then ran the comparison.
+A harness is selected if it passes in TLA-ts, the depth of its state graph is at least 3, and the check takes no more than 4~s.
+This results in \numHarnesses{} harnesses for \numPackages{} packages, as listed in Table~\ref{tab:agreement}.
 
 \paragraph{Faults.}
-Harnesses that pass exercise only one verdict.
-We therefore injected faults into the packages, as in mutation testing~\cite{demillo1978}.
-A fault replaces one operator, negates one condition, changes one literal, or deletes one statement.
-We considered only places that the harness executes according to V8's coverage data.
-For each harness, a generator with a fixed seed drew up to 20 of them, which gave \numFaults{} faults.
-Each fault was checked by TLA-ts and by the explorer, with a limit of 60~s for each.
+Harnesses that pass only exercise one verdict.
+So we introduced faults into the packages, similar to mutation testing~\cite{demillo1978}, where a fault is made by replacing one operator, negating one condition, changing one literal, or deleting one statement.
+We only considered locations that are exercised by the harness, according to V8's coverage information.
+For each harness, we used a generator (with a fixed seed) to come up with up to 20 such faults, resulting in a total of \numFaults{} faults.
+We then checked each fault with TLA-ts and with the explorer (up to 60~s per check).
 
 \begin{table}[t]
 \centering
@@ -536,73 +645,68 @@ Harness & Calls & Invariants & TLA-ts & Node.js & Depth & Pass & Fail & None \\
 \end{table}
 
 \paragraph{Results.}
-On the unmodified packages, both tools pass all \numHarnesses{} harnesses.
-Of the \numFaults{} faults, both tools reach a verdict on \numDecided{}, and the verdicts agree on all of them.
-Both tools report a failure for \numFailing{} faults and a pass for \numPassing{}.
+For the unmodified packages, all \numHarnesses{} harnesses are passed by both tools.
+Out of the \numFaults{} faults, both tools make a decision on \numDecided{}, and they agree on all of those decisions.
+Both tools fail \numFailing{} of the faults and pass \numPassing{}.
 
-For each of the \numFailing{} failing faults, TLA-ts and the explorer report counterexamples of the same length.
-In \numInitialFailures{} of them, the package already fails in the initial state.
-The other \numTraced{} counterexamples contain at least one call.
-We replayed each of those in Node.js, and every one fails at the call that TLA-ts names.
+For all \numFailing{} faults that fail, TLA-ts and the explorer produce counterexamples of equal length.
+For \numInitialFailures{} of these faults, the package is already failing in the initial state.
+The remaining \numTraced{} counterexamples involve at least one call, and we have re-played them all in Node.js.
+Each one fails on the call identified by TLA-ts.
 
-The remaining \numUndecided{} faults have no verdict from at least one tool.
-Neither tool decides \numNeither{} of them.
-In one, TLA-ts exceeds its stack limit and says so, while the explorer finds a violation.
-In the last, the fault creates an endless loop.
-TLA-ts reports that the loop never ends, and the explorer runs until its limit.
+For the other \numUndecided{} faults, we have no verdict from at least one of the tools.
+In \numNeither{} of them, neither tool comes to a verdict.
+In one, TLA-ts goes beyond its stack limit and reports that, while the explorer discovers a violation.
+The last fault causes an infinite loop.
+TLA-ts reports that it never terminates and the explorer runs until it hits its limit.
 
 \paragraph{State counts.}
-TLA-ts finds at least as many states as the explorer on every unmodified harness, and more on \numMoreStates{} of them.
-We expect a difference, because the explorer sees only the harness's variables, while TLA-ts compares the reachable heap (Section~\ref{sec:canonical}).
-For \code{lru-cache-visits}, TLA-ts distinguishes 245 states and the explorer 101.
-We didn't trace each difference to its cause.
-For \numZeroStates{} faults, no call changes the state, and TLA-ts checks the invariant once and prints a count of zero.
+On every unmodified harness, TLA-ts finds at least as many states as the explorer, and on \numMoreStates{} harnesses it finds strictly more.
+Since the explorer only sees the variables of the harness, and TLA-ts the reachable heap (Section~\ref{sec:canonical}), we do expect a difference.
+In the case of \code{lru-cache-visits}, for example, TLA-ts distinguishes 245 states, the explorer only 101.
+We did not go through each difference to determine what caused it.
 
 \paragraph{What this doesn't show.}
-The study measures agreement, not the ability to find bugs.
-The injected faults are shallow: the longest counterexample has \numLongestTrace{} states.
-Random testing finds them as well.
-We ran fast-check~\cite{dubien2026} on the same actions and invariants with 20 seeds for each fault.
-With 100 random sequences, every seed found \numRandomHundred{} of the \numFailing{} failing faults, and 18 of 20 seeds found the other \numRandomSome{}.
+We are not measuring how well they can find bugs, but how much they agree with each other.
+The bugs we injected are very shallow (the longest counterexample has only \numLongestTrace{} states).
+Random testing would find them too.
+To check this, we ran fast-check~\cite{dubien2026} on the same actions and invariants, with 20 different seeds for each fault.
+With 100 random sequences, each seed found \numRandomHundred{} of the \numFailing{} faults that fail, and 18 of the 20 seeds found the other \numRandomSome{}.
 
-The explorer is also faster on these harnesses.
-Its median time was 5~ms, against \numMedianCheck{}~s for TLA-ts, whose longest check took \numLongestCheck{}~s.
-For small synchronous harnesses with visible state, replaying calls in Node.js is a good alternative.
-TLA-ts adds the parts that replay doesn't offer: comparison of hidden state, orders of asynchronous requests, temporal properties, and proofs.
+The explorer is even quicker with these harnesses, with a median of 5~ms compared to \numMedianCheck{}~s for TLA-ts (with a longest check of \numLongestCheck{}~s).
+For small synchronous harnesses that expose their state, replaying the calls in Node.js is a viable alternative.
+But TLA-ts can do more.
+It can compare hidden state, explore the orders of asynchronous requests, verify temporal properties, and provide proofs.
 
 \subsection{RQ2: Conformance of the JavaScript semantics}
 \label{sec:rq2}
 
 \paragraph{test262.}
-We run test262~\cite{test262}, the conformance suite for ECMAScript, through the same translator and runtime that checks use.
-In the last run that the repository records, on December~7, 2026, TLA-ts passed 51,538 of 53,755 test files (95.9\%).
-The script that records a run refuses to do so if any test produces a wrong result.
-The other 2,217 files were therefore skipped, not translated, or stopped by a resource limit.
-We run each file in one mode, strict where the file allows it, while the suite asks for both modes.
-The recorded run is three weeks older than the revision that we use elsewhere in this paper.
+The suite of ECMAScript conformance tests known as test262~\cite{test262} is also run through our translator and runtime.
+The latest run recorded in the repository, from December 7, 2026, shows TLA-ts passing 51,538 out of 53,755 test files (that's 95.9\%).
+Any test that gets the wrong result causes the script that records the run to refuse to record it, so the other 2,217 files were either skipped, not translated, or stopped due to some resource limit.
+Each file is run in one mode (strict, if the file allows it) although the suite asks for both modes.
+This recorded run is three weeks older than the revision we use elsewhere in this paper.
 
 \paragraph{Native operators.}
-By default, a test262 run uses the step engine, so it tests \code{JS.tla} and the native operators together.
-The repository's record doesn't store that setting.
-To separate the two, we ran the \numHarnesses{} harnesses of RQ1 without the step engine.
-All \numEqualOff{} runs gave the same numbers of generated and distinct states.
-We then ran them in the mode that evaluates native and TLA+ definitions side by side.
-It found no difference on \numEqualBoth{} harnesses and exceeded our limit of 100~s on \code{qs-options}.
-Turning the step engine off made a check slower by a median factor of \numMedianSlowdown{} and at most \numLongestSlowdown{}.
+The default mode for test262 is to use the step engine, which means that \code{JS.tla} and the native operators are tested together.
+The repository's record doesn't store this setting.
+When we ran the \numHarnesses{} harnesses from RQ1 without the step engine, all \numEqualOff{} runs produced the same numbers of generated and distinct states.
+Then we ran them in the mode that evaluates the native and TLA+ definitions side by side.
+For \numEqualBoth{} of the harnesses there was no difference, and \code{qs-options} took more than our limit of 100~s.
+Switching off the step engine made the check slower by a median factor of \numMedianSlowdown{}, and at most \numLongestSlowdown{}.
 
 \subsection{RQ3: Agreement with TLC}
 \label{sec:rq3}
 
 \paragraph{Conformance.}
-The repository contains a suite of 74,310 cases with recorded output of the original tools.
-Of these, 72,962 are for TLC (revision \code{40a7882}) and 1,348 for \code{tlapm} (revision \code{b91fb6c}).
-A case passes if TLA-ts gives the same exit code and the same text, after normalizing values such as times and paths.
-Where a case exercises a marked deviation, the suite records the corrected output or leaves the case out.
+There are 74,310 cases in the repository, with the output of the original tools recorded. 72,962 of them are for TLC (at revision \code{40a7882}) and the remaining 1,348 are for \code{tlapm} (revision \code{b91fb6c}).
+A case is considered to pass if TLA-ts produces the same exit code and (after normalizing, e.g., times and paths) the same text.
+If a case exercises one of our marked deviations, then the corrected output is recorded (or the case is omitted).
 
-In the continuous integration run for our revision, 72,958 TLC cases and 1,346 \code{tlapm} cases pass.
-The four failing TLC cases concern the text of coverage reports, and the two failing \code{tlapm} cases are \code{new\_bound\_time\_stest} and \code{new\_bound\_state\_now}.
-The suite doesn't estimate agreement on unseen specifications.
-Generators written for this project produced 54,095 of the cases, and continuous integration rejects a change that adds a mismatch.
+In the continuous integration run for our revision, 72,958 of the TLC cases, and 1,346 of the \code{tlapm} cases, pass.
+The four TLC cases that fail are related to the text produced by coverage reports, and the two failing \code{tlapm} cases are \code{new\_bound\_time\_stest} and \code{new\_bound\_state\_now}.
+The suite does not attempt to predict agreement on specifications not yet seen. 54,095 of the cases were generated by generators written as part of this project.
 
 \begin{table}[t]
 \centering
@@ -629,170 +733,214 @@ PaxosCommit & 1,321,761 & 10.232 & $>$90 & 10.534 & 12.387 & 2.202 & \textbf{0.8
 \end{table}
 
 \paragraph{Speed.}
-Table~\ref{tab:benchmarks} compares TLA-ts with TLC and with four other checkers for TLA+: EveryState, Manyan, tlx and warpspec.\footnote{\url{https://github.com/mattzcarey/everystate}, \url{https://github.com/soasme/manyan}, \url{https://github.com/tlaplus-x/tlx}, \url{https://github.com/praveenperera/warpspec}}
-The project measured these times on December~27, 2026 with version 0.0.33.
-On the nine models that TLC finishes, TLA-ts takes between 3.3 and 29.8 times less time.
-It's the fastest of the six tools on one model.
-These are ten models that the project chose, so they don't rank the tools in general.
+Table~\ref{tab:benchmarks} shows the results of comparing TLA-ts' performance with TLC's and also with four other TLA+ checkers (EveryState, Manyan, tlx and warpspec).\footnote{\url{https://github.com/mattzcarey/everystate}, \url{https://github.com/soasme/manyan}, \url{https://github.com/tlaplus-x/tlx}, \url{https://github.com/praveenperera/warpspec}} The times, measured by the project on December 27, 2026, are for version 0.0.33.
+For the nine models where TLC completes, TLA-ts takes between 3.3 and 29.8 times less time.
+It is the fastest of the six tools for one of the models.
+These are just ten models that the project has chosen, so this does not rank the tools in general.
 
-\subsection{RQ4: Proofs of TypeScript modules}
+\subsection{RQ4: Contracts and proofs}
 \label{sec:rq4}
 
 \begin{table}[t]
 \centering
-\caption{Harnesses whose proof covers every integer argument. \emph{Check} is the number of distinct states of the bounded check, or \emph{no end} if it was still running after 50~s. \emph{Time} is the median of three runs of the proof. The last column is the result of the original \code{tlapm} on the same generated module.}
+\caption{Faults in modules under contract. \emph{Stricter} counts faults that only the proof rejects, \emph{Open} those that neither tool decides, and \emph{Unsound} those that only the proof accepts.}
+\label{tab:contracts}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Module & Covers & Faults & Accept & Reject & Stricter & Open & Unsound \\
+\midrule
+\contractRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Faults in modules under contract.}
+There are six modules in the repository with contract files, which together cover arrays, ghost state, exceptions, callbacks, loops and liveness.
+TLA-ts verifies all six.
+We subjected them to every fault that our generator is capable of, for a total of \numContractFaults{}.
+Our oracle was another evaluator (not sharing any code with TLA-ts) that runs the module in Node.js and tries all sequences of up to three calls (with small arguments).
+After each call, it evaluates the contract as normal TypeScript.
+Table~\ref{tab:contracts} shows the results.
+Node.js finds a violation for \numContractWrong{} of the faults, and TLA-ts rejects all of those.
+For \numContractRuns{} of them, TLA-ts also prints out the calls that break the contract.
+
+The only fault on which the two tools disagree makes \code{largest} read one past the end of the array.
+In JavaScript this still gives the right answer, but the proof rejects this read.
+Two other faults cause endless loops, and neither tool can decide these within its limit.
+
+Both accept four of the faults.
+Two of these faults do not affect what the function computes.
+The other two prevent \code{withLock} from acquiring the lock.
+The contract for \code{withLock} specifies that the lock will be free afterwards, but does not specify that it must be held while the callback is running.
+And a proof is only as good as the contract it's based on.
+
+\paragraph{Faults in npm packages.}
+For \numProofHarnesses{} of the harnesses from RQ1 we also have a proof.
+We ran the proof on each of their \numProofFaults{} faults and compared the outcome with the result from the explorer in Node.js.
+The explorer reports a violation for \numProofWrong{} of the faults, while TLA-ts does not prove any of them.
+For \numProofFailed{} faults an obligation remains unproved.
+In \numProofRefused{} cases TLA-ts refuses the program, as the faulty code either throws an exception at the start, or leaves the part of the language that we can translate.
+The remaining \numProofTimeouts{} runs reach our 60~s time limit.
+
+The explorer passes \numProofRight{} faults, and TLA-ts is able to prove \numProofAccepted{} of the corresponding programs.
+For the other \numProofStricter{}, although no sequence of calls breaks their invariants, TLA-ts does not prove them.
+So, a rejected proof is not necessarily evidence of a bug.
+The remaining \numProofUndecided{} faults do not have a verdict in Node.js and none of them are proved by TLA-ts.
+
+\paragraph{What the proofs cover.}
+\begin{table}[t]
+\centering
+\caption{Harnesses whose proof covers every integer argument. \emph{Check} is the number of distinct states of the bounded check, or \emph{no end} if it was still running after 50~s. \emph{Time} is the median of three runs of the proof. \emph{Obl.} counts proof obligations. The last column is the result of the original \code{tlapm} on the same generated module.}
 \label{tab:proofs}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lP{44mm}rrrl@{}}
+\begin{tabular}{@{}llrrrl@{}}
 \toprule
-Harness & Property & Check & Obligations & Time & \code{tlapm} \\
+Harness & Property & Check & Obl. & Time & \code{tlapm} \\
 \midrule
 \code{ajv-reading} & A validated reading stays in range & 24 & 30 & 1.0~s & 27 of 30 \\
 \code{date-fns-units} & Months and quarters convert back & no end & 49 & 0.6~s & All \\
 \code{immer-stock} & Available and reserved stock add up & 23 & 58 & 1.5~s & All \\
 \code{lodash-clamp} & A clamped level stays in range & 11 & 39 & 0.8~s & All \\
 \code{zod-order} & Order totals match validated orders & no end & 30 & 1.0~s & All \\
-\code{zustand-ledger} & Deposits minus withdrawals give the balance & no end & 58 & 0.6~s & All \\
+\code{zustand-ledger} & Deposits less withdrawals give the balance & no end & 58 & 0.6~s & All \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-TLA-ts proves all invariants of 48 harnesses in the repository's npm suite.
-That number overstates what the proofs add.
-We inspected the actions in the 48 generated modules, and 42 of the modules take only arguments from finite sets.
-For those, the proof ranges over listed inputs, and an exhaustive check gives the same guarantee.
+TLA-ts proves all invariants for 48 of the harnesses in the repository's npm suite.
+Some of these harnesses invoke all of the functions in a package's main entry, such as all 246 functions in date-fns.
+But the number 48 overstates what the proofs add.
+Looking at what the 48 generated modules do, we find that 42 of them only take arguments from finite sets, so the proof only ranges over the listed inputs, and an exhaustive check would give the same guarantee.
 
-The other six accept any integer, and no invariant was simplified away during translation.
-Table~\ref{tab:proofs} lists them.
-Three of the six keep a total that grows without limit, so their state space is infinite and the bounded check doesn't end.
-The proof covers every state of all six and takes at most 1.5~s.
+The other six accept any integer, and none of the invariants were simplified away in the translation.
+They are listed in Table~\ref{tab:proofs}.
+Three of the six keep a total that grows without limit, so their state space is infinite and the bounded check does not terminate.
+Each proof covers all states and takes at most 1.5~s.
 
-As a second opinion, we gave the six generated modules to the original \code{tlapm} (revision \code{b02ff33}) with the same version of Z3.
-It proves five of them completely.
-On \code{ajv-reading}, it leaves three of 30 obligations open, also with six times the default time limit.
-Those obligations contain a remainder of an integer by 1.
-The original TLC confirms the inductive step of this module for integers from $-40$ to 40, but we have no second proof.
+The suite also verifies two laws for lodash and one for zod, for all integers.
+For instance, that clamping a number twice is the same as clamping it once.
+
+As a second opinion, we ran the six generated modules through the original \code{tlapm} (revision \code{b02ff33}), along with the same version of Z3.
+Five of the modules are completely proved.
+For \code{ajv-reading}, three of the 30 obligations are left open (also with six times the default time limit).
+These obligations all contain a remainder of an integer by 1.
+The original TLC does confirm the inductive step for this module, for integers from $-40$ to 40, but we do not have a second proof of it.
 
 \subsection{Case study: a stale error in SolidJS}
 \label{sec:solid}
 
-The bugs of RQ1 were injected.
-This one was in SolidJS~\cite{solid}, a library for user interfaces, at revision \code{1d3594c}.
-
-\paragraph{The code.}
-\code{createResource} wraps an asynchronous fetch in a reactive value.
-If a fetch fails, reading the resource throws the error, until the next fetch starts.
-A derived value, called a memo, runs again when a signal that it read changes.
-Inside \code{createResource}, the last error is a signal, but the fetch in flight is an ordinary variable, \code{pr}:
+The bugs from RQ1 were injected.
+This particular bug was in SolidJS~\cite{solid}, a user interface library, at revision \code{1d3594c}.
+The \code{createResource} function takes an asynchronous fetch and turns it into something that can be read reactively.
+If the fetch fails, then reading the resource will throw that error, until such time as another fetch is initiated.
+A memo (a derived value) is re-run whenever a signal that it has read changes.
+Inside \code{createResource}, the last error is a signal, but the fetch currently in flight is just a normal variable, \code{pr}:
 \begin{lstlisting}
 if (err !== undefined && !pr) throw err;
 \end{lstlisting}
 
-\paragraph{The harness.}
-The harness runs Solid's real source, which we bundled into one file.
-Its fetcher returns a promise that stays open until the action \code{settle} resolves or rejects it.
-Two more actions change the source of the resource and refetch it, at most four times in total.
-The invariant says that a memo over the resource shows what a direct read returns.
+The harness uses Solid's actual source, all bundled up into one file.
+The fetcher returns a promise which remains open until the action \code{settle} resolves or rejects it.
+Two more actions change the source of the resource and refetch it, for a total of at most four times.
+The invariant is that a memo over the resource will show what a direct read returns.
 
-\paragraph{The bug.}
-TLA-ts reports a violation after exploring 34 distinct states.
-The first fetch fails, and the memo shows the error.
-The source then changes, which starts a new fetch and sets \code{pr}.
-A direct read no longer throws.
-No signal changed, though, so the memo doesn't run again and keeps the old error while the new fetch runs.
-Neither call shows the bug alone.
-The same two calls give the same result in Node.js.
+TLA-ts finds the violation after 34 distinct states.
+The first fetch fails and the memo shows that error.
+Then the source changes, causing a new fetch to be made and \code{pr} to be set.
+Now a direct read doesn't throw.
+But since no signal has changed, the memo is not run again, and so it still holds the old error while the new fetch is running.
+Neither call by itself shows the bug.
+The same two calls in Node.js give the same result.
 
-\paragraph{The fix.}
-The fix makes both places that contain the condition read a signal that Solid already triggers when a fetch starts.
-With it, TLA-ts explores all 5,434 states to a depth of 8 and finds no violation.
-We found no report of this bug in Solid's issue tracker, and we haven't submitted the fix.
-Its maintainers therefore haven't confirmed that they consider the behavior a bug.
+Our fix makes both locations that check the condition read a signal that Solid already triggers when a fetch is initiated.
+TLA-ts then explores all 5,434 states (to a depth of 8) without discovering a violation.
+We could not find this bug reported in Solid's issue tracker, and we have not submitted our fix, so it is not known whether the maintainers of Solid would agree that this is a bug.
 
 \section{Limitations and threats to validity}
 \label{sec:threats}
 
 \paragraph{Bounds.}
-A pass says nothing about argument values that TLA-ts didn't try, or about more than two overlapping calls of one function unless the developer raises the limit.
-The state space must be finite, so a counter without an upper limit needs a guard, a constraint, or a proof.
+A pass does not say anything about what arguments TLA-ts did not try, or about more than two overlapping calls to one function (unless the developer decides to raise that limit).
+Since the state space must be finite, a counter that is not bounded above needs a guard, a constraint or a proof.
 
 \paragraph{Atomic steps.}
-Without the service mode, a call to an \code{async} function is one step, and TLA-ts can't find a race inside it.
-With it, TLA-ts interleaves calls only at the requests that a stand-in declares.
-A stand-in that behaves differently from the real server leads to wrong conclusions about the program.
+In the absence of service mode, calling an \code{async} function is just one step, and there's no way for TLA-ts to discover a race within it.
+In service mode, TLA-ts only interleaves calls at the requests that the stand-in declares.
+If the stand-in doesn't behave the same way as the real server, then we'll draw the wrong conclusions about our program.
 
 \paragraph{Selection.}
-All harnesses in RQ1 and RQ4 come from the TLA-ts repository, and RQ1 selects those that TLA-ts already passes quickly.
-Agreement on them doesn't predict how many other packages TLA-ts can run.
-In RQ1, the oracle also had to be corrected.
-Early runs disagreed with TLA-ts.
-In each case that we looked at, the explorer was wrong, for example because it dropped the writes of a call that throws.
-We then repeated all runs with the corrected explorer.
-A fault that both tools misjudge in the same way would go unnoticed.
+The harnesses and contracts for RQ1 and RQ4 are all taken from the TLA-ts repository, and for RQ1 we further restrict them to those that TLA-ts already passes (quickly).
+The modules that are under contract are quite small (5 to 23 lines each), and were written by the project specifically to test out the contract language.
+How many other packages TLA-ts can run is not predicted by whether or not it agrees on these.
+For RQ1, we also had to correct the oracle, since our early runs did not agree with TLA-ts.
+In each case we examined, it was the explorer that was wrong (e.g., dropping the writes of a call that throws).
+We re-ran all the cases with the corrected explorer.
+If both tools had made the same mistake, we would not have noticed.
 
-\paragraph{No user study.}
-We haven't measured how long it takes to write a harness, or whether developers write useful properties.
+We have not studied how long it takes to write a harness, nor whether the developers are writing useful properties.
 
 \section{Related work}
 \label{sec:related}
 
 \paragraph{Model checking of programs.}
-Java PathFinder~\cite{visser2003} and CHESS~\cite{musuvathi2008} also run the program itself.
-They control the schedule of threads, in a custom virtual machine and in a scheduler below the program.
-JavaScript has one thread, so TLA-ts explores calls and requests instead.
-R4~\cite{jensen2015} explores the event orders of web applications without storing states.
-TLA-ts stores canonical heaps, which lets it stop at a repeated state and check liveness.
-Line-Up~\cite{burckhardt2010} checks a component against its own sequential runs, on small test programs.
-TLA-ts takes all sequences of calls within its bounds instead of a set of test programs.
+Like Java PathFinder~\cite{visser2003} and CHESS~\cite{musuvathi2008}, TLA-ts runs the program in question.
+Java PathFinder and CHESS control the scheduling of threads, in a custom virtual machine and in a scheduler beneath the program, respectively.
+Since JavaScript has only one thread, TLA-ts explores calls and requests rather than thread schedules.
+R4~\cite{jensen2015} also explores possible event orders in web applications, but it does not store states.
+TLA-ts stores canonical heaps, and this enables it to halt when it reaches a repeated state and check liveness properties.
+Line-Up~\cite{burckhardt2010} checks a component by comparing it to its own sequential executions on small test programs.
 
 \paragraph{From code to TLA+.}
-C2TLA+~\cite{methni2015} translates concurrent C to TLA+ construct by construct.
-Specular~\cite{cheng2026specular} uses language models to write abstract TLA+ models and properties of system code, and it replays violations on that code.
-SysMoBench~\cite{cheng2025sysmobench} measures how well models do this.
-An abstract model can cover systems that are far too large for TLA-ts.
-TLA-ts needs no abstraction step, but it executes every detail of the code, which limits the size of what it can check.
-Trace validation~\cite{cirstea2024,howard2025} keeps a specification written by hand and tests recorded executions against it.
+C2TLA+~\cite{methni2015} is a tool that translates concurrent programs written in C into TLA+ one construct at a time.
+Specular~\cite{cheng2026specular} employs language models to generate abstract TLA+ models and properties from system code, and then to replay violations of those properties on the code.
+SysMoBench~\cite{cheng2025sysmobench} is used to evaluate how good language models are at this.
+Such abstract models can describe systems much larger than TLA-ts can handle.
+TLA-ts requires no such abstraction, but by executing every detail of the code, it is limited in the size of system it can analyze.
+With trace validation~\cite{cirstea2024,howard2025} you write the specification by hand and then validate recorded traces of executions against it.
 
-\paragraph{TLA+ tools.}
-Apalache~\cite{konnov2019} checks TLA+ symbolically with an SMT solver.
-Quint~\cite{quint} gives TLA+'s logic a syntax that is closer to programming languages.
+Apalache~\cite{konnov2019} uses an SMT solver to symbolically check TLA+.
+Quint~\cite{quint} defines a syntax for TLA+'s logic that is more similar to programming languages.
 Models can also be written as algorithms in PlusCal~\cite{lamport2009} and as state machines in P~\cite{desai2013}.
-In all of these, the input is a model.
+All of these take a model as input.
 
 \paragraph{Verification for TypeScript and JavaScript.}
-Safe TypeScript~\cite{rastogi2015} adds a sound type system, and refinement types~\cite{vekris2016} extend types with logical predicates.
-JaVerT~\cite{fragoso2018} verifies separation logic specifications of JavaScript functions.
-TScert~\cite{calcagno2026} is the closest concurrent work.
-It verifies strict TypeScript against contracts for all conforming inputs, and its calculus has a soundness proof in Lean~4.
-Its guarantee is stronger than a bounded check, and it's mechanized, which nothing in TLA-ts is.
-TScert asks for code within its subset and checks each unit against its contracts.
-TLA-ts runs unmodified packages, explores sequences of calls and orders of requests, and answers a failure with a trace.
+Safe TypeScript~\cite{rastogi2015} provides a sound type system.
+Refinement types~\cite{vekris2016} are types equipped with a logical predicate.
+JaVerT~\cite{fragoso2018} is used to verify separation logic based specifications of JavaScript functions.
+The concurrent work most similar to ours is TScert~\cite{calcagno2026}, which verifies strict TypeScript against contracts for all conforming inputs.
+Its guarantee is stronger than a bounded check, and, unlike anything in TLA-ts, it has a mechanized soundness proof (in Lean 4).
+Contracts are stated in annotations (e.g., \code{@requires}, \code{@ensures}), whereas in TLA-ts they are TypeScript functions.
+TScert only considers code written in its subset and checks each unit against its contracts.
+TLA-ts also runs unmodified packages, considers sequences of calls and orders of requests, proves liveness, and, when a proof fails, looks for a call that would fail.
+Dafny~\cite{leino2010} is a language designed for verification that supports contracts, ghost state and modular proofs.
+TLA-ts brings these features to existing TypeScript code.
 
-\paragraph{Semantics of JavaScript.}
-$\lambda_{\mathrm{JS}}$~\cite{guha2010}, JSCert~\cite{bodin2014}, KJS~\cite{park2015} and JISET~\cite{park2020} define or extract semantics of ECMAScript, and the last three are tested with test262.
-\code{JS.tla} is written for a different use, which is to be executed by a model checker on every step of a search.
+The semantics of ECMAScript are defined or extracted by $\lambda_{\mathrm{JS}}$~\cite{guha2010}, JSCert~\cite{bodin2014}, KJS~\cite{park2015} and JISET~\cite{park2020} (and the last three are tested using test262).
+\code{JS.tla} is instead written to be run by a model checker at each step of a search.
 
 \paragraph{Random testing.}
-QuickCheck~\cite{claessen2000} and fast-check~\cite{dubien2026} sample inputs and call sequences.
-Deterministic simulation, as used for FoundationDB~\cite{zhou2021}, samples schedules of a whole system.
-Sampling scales to larger programs and found almost all of our injected faults.
-It can't conclude that no violation exists within a bound.
+QuickCheck~\cite{claessen2000} and fast-check~\cite{dubien2026} work by sampling inputs and sequences of calls.
+FoundationDB~\cite{zhou2021} uses deterministic simulation to sample the schedules of an entire system.
+Sampling scales better to larger programs and has found almost all of the faults we have injected.
+However, it cannot conclude that no violation exists within some bound.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-TLA-ts checks a TypeScript module as if it were a TLA+ specification, and the module stays the only description of the program.
-On \numHarnesses{} harnesses and \numDecided{} faults, its verdicts match an independent exploration in Node.js.
-Three gaps matter most to us.
-The translation for proofs needs a differential test as strict as the one in RQ1.
-The service mode needs an evaluation on real services instead of one example.
-Finally, most of our proofs cover no more than a check does, and we want them to range over all inputs.
+With TLA-ts, a TypeScript module is regarded as a TLA+ specification, and nothing else describes the program.
+One can begin with a check, and then add and prove contracts where bounds are insufficient.
+In our experiments the verdicts of the checker agree with Node.js, and none of the proofs accept a program that Node.js shows to be wrong.
+Most proofs about npm packages, however, cover no more than a check would, and we'd like them to range over all possible inputs.
+We'd also like to study larger modules, not just the six in the contract study, and to try the service mode on some real services.
 
 \section*{Data Availability}
 
 The source of TLA-ts, the harnesses, the conformance suite and the test262 runner are at \url{https://github.com/aidenybai/tla-ts}.
-The directory \code{packages/paper/study} contains the explorer, the fault generator, the recorded results, the script that computes the numbers in Section~\ref{sec:rq1}, and the harness and patch for SolidJS.
+The directory \code{packages/paper/study} contains the explorer, the contract evaluator, the fault generator, the recorded results, and the script that computes the numbers in Sections~\ref{sec:rq1} and~\ref{sec:rq4}.
+It also contains the harness and patch for SolidJS.
 \pending{Before submission: archive the artifact on Zenodo and add its DOI.}
 
 \section*{AI Declaration}
@@ -800,7 +948,7 @@ The directory \code{packages/paper/study} contains the explorer, the fault gener
 \pending{The author must review and complete this section before submission.}
 The author used generative AI in this work.
 Claude Opus 5.6 (Anthropic), run through Claude Code, wrote the first full draft of this manuscript.
-It also wrote the explorer and the scripts of the study in Section~\ref{sec:rq1}, ran the experiments, and searched for related work.
+It also wrote the explorer, the contract evaluator and the scripts of the studies in Sections~\ref{sec:rq1} and~\ref{sec:rq4}, ran the experiments, and searched for related work.
 TLA-ts itself and the harnesses were developed with coding agents, among them Claude models, which the repository's commit history names as co-authors.
 \pending{Add the other tools and versions, and the text humanizer if one is used.}
 \pending{Author to confirm: The author reviewed and edited all output, checked the claims, the data and the references, and takes full responsibility for the content.}

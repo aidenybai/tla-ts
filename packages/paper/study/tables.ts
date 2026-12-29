@@ -89,13 +89,75 @@ const names = plain.map((row) => {
     own.length - same.length,
   ].join(" & ")} \\\\`;
 });
+const proofFaults = [
+  ...new Map(read("proof-faults.jsonl").map((row) => [`${row.file} ${row.index}`, row])).values(),
+]
+  .filter((row) => row.index > 0)
+  .map((row) => ({
+    ...row,
+    isAccepted: row.exit === 0,
+    explored: getExplored(
+      faults.find((fault) => fault.file === row.file && fault.index === row.index),
+    ),
+  }));
+const contractFaults = read("contracts.jsonl").filter((row) => row.mutant !== null);
+const CONTRACT_MODULES = {
+  counter: "Invariant",
+  ledger: "Ghost total, modular calls",
+  lock: "Unknown callback",
+  job: "Status changes and liveness",
+  largest: "Loop, inferred invariant",
+  triangle: "Loop, stated invariant",
+};
+const isAccepted = (row) => row.proof.exit === 0;
+const contractRows = Object.entries(CONTRACT_MODULES).map((entry) => {
+  const own = contractFaults.filter((row) => row.name === entry[0]);
+  const countBy = (isProved, verdict) =>
+    count(own, (row) => isAccepted(row) === isProved && row.node.verdict === verdict);
+  return `${[
+    `\\code{${entry[0]}}`,
+    entry[1],
+    own.length,
+    countBy(true, "pass"),
+    countBy(false, "fail"),
+    countBy(false, "pass"),
+    count(own, (row) => row.node.verdict === "none"),
+    countBy(true, "fail"),
+  ].join(" & ")} \\\\`;
+});
+Object.assign(macros, {
+  ProofHarnesses: new Set(proofFaults.map((row) => row.file)).size,
+  ProofFaults: proofFaults.length,
+  ProofWrong: count(proofFaults, (row) => row.explored === "fail"),
+  ProofUnsound: count(proofFaults, (row) => row.explored === "fail" && row.isAccepted),
+  ProofFailed: count(proofFaults, (row) => row.explored === "fail" && row.exit === 3),
+  ProofRefused: count(
+    proofFaults,
+    (row) => row.explored === "fail" && (row.exit === 75 || row.exit === 255),
+  ),
+  ProofTimeouts: count(
+    proofFaults,
+    (row) => row.explored === "fail" && !row.isAccepted && ![3, 75, 255].includes(row.exit),
+  ),
+  ProofRight: count(proofFaults, (row) => row.explored === "pass"),
+  ProofAccepted: count(proofFaults, (row) => row.explored === "pass" && row.isAccepted),
+  ProofStricter: count(proofFaults, (row) => row.explored === "pass" && !row.isAccepted),
+  ProofUndecided: count(proofFaults, (row) => row.explored === "none"),
+  ProofUndecidedAccepted: count(proofFaults, (row) => row.explored === "none" && row.isAccepted),
+  ContractFaults: contractFaults.length,
+  ContractWrong: count(contractFaults, (row) => row.node.verdict === "fail"),
+  ContractRuns: count(contractFaults, (row) => row.node.verdict === "fail" && row.proof.hasRun),
+  WrongTotal:
+    count(proofFaults, (row) => row.explored === "fail") +
+    count(contractFaults, (row) => row.node.verdict === "fail"),
+});
 const lines = Object.entries(macros).map(
   (entry) =>
     `\\newcommand{\\num${entry[0]}}{${typeof entry[1] === "number" ? format(entry[1]) : entry[1]}}`,
 );
 writeFileSync(
   join(import.meta.dirname, "../generated.tex"),
-  `${lines.join("\n")}\n\\newcommand{\\agreementRows}{%\n${names.join("\n")}\n}\n`,
+  `${lines.join("\n")}\n\\newcommand{\\agreementRows}{%\n${names.join("\n")}\n}\n\\newcommand{\\contractRows}{%\n${contractRows.join("\n")}\n}\n`,
 );
 console.log(lines.join("\n"));
 for (const row of faults.filter((fault) => !agreed.includes(fault)))
