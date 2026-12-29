@@ -28,6 +28,18 @@ const KEY_PLACES: Place[] = [
     load: "new NAME()",
   },
   {
+    name: "a field's key in a class with a constructor",
+    declare: "let NAME: any;",
+    store: (value) => `NAME = class { [${value}] = 1; constructor() {} };`,
+    load: "new NAME()",
+  },
+  {
+    name: "the key of a field that holds a function",
+    declare: "let NAME: any;",
+    store: (value) => `NAME = class { [${value}] = () => 1; constructor() {} };`,
+    load: "new NAME()",
+  },
+  {
     name: "the key of a property that waits for its value",
     declare: "let NAME: any;",
     store: (value) => `NAME = (async () => ({ [${value}]: await gate }))();`,
@@ -92,7 +104,7 @@ describe.each([
     title: place.name,
     drawn: `"k" + ${DRAWN_TEXT}`,
     compare: "later in kept",
-    stop: UNKNOWN_EQUALITY,
+    stop: place.name.endsWith("holds a function") ? UNREADABLE : UNKNOWN_EQUALITY,
   })),
 ])("numbers a draw in $title", (place) => {
   it("by its position in the state", async () => {
@@ -149,6 +161,14 @@ describe("ends where a call draws a number that the state doesn't keep", () => {
     expect(result.message).toBeUndefined();
     expect(result.distinct).toBe(3);
   });
+
+  it("a program without data", async () => {
+    const result = await checkModel("export const run = () => {\n  Math.random();\n};\n", {
+      config: "",
+    });
+    expect(result.message).toBeUndefined();
+    expect(result.distinct).toBe(1);
+  });
 });
 
 describe("counts each state once", () => {
@@ -176,6 +196,11 @@ describe("counts each state once", () => {
     [
       "where one text joins two draws",
       `let id = "";\nexport const draw = () => {\n  const later = ${DRAWN_TEXT};\n  id = ${DRAWN_TEXT} + "-" + later;\n};\n`,
+      2,
+    ],
+    [
+      "where a step swaps two draws of the load",
+      "let left = Math.random();\nlet right = Math.random();\nexport const swap = () => {\n  const last = left;\n  left = right;\n  right = last;\n};\n",
       2,
     ],
     [
