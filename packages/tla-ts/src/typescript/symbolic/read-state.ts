@@ -4,7 +4,6 @@ import { isLibraryNode } from "./class-members";
 
 const HELPER_PREFIX = "$tla";
 
-/** A constant is a const object of plain values, which holds no other object. */
 type StateKind = "primitive" | "constant" | "object";
 
 interface NamedState {
