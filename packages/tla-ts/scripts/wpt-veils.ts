@@ -2,9 +2,12 @@ import { splitTop } from "./wpt-gradients";
 import type { Shade } from "./wpt-gradients";
 import { getLayers } from "./wpt-images";
 import type { Backdrop, Layer, Picture } from "./wpt-images";
+import { getDrawingShade, isInEdges } from "./wpt-paints";
+import type { Drawing, Edges } from "./wpt-paints";
 
 /** The images that mask an element and all that's in it (CSS Masking 1 §7). */
-export interface Veil {
+export interface ImagesVeil {
+  kind: "images";
   quad: number[];
   size: number[];
   borders: number[];
@@ -15,6 +18,15 @@ export interface Veil {
   composites: string;
   backdrop: Backdrop;
 }
+
+interface DrawingVeil {
+  kind: "drawing";
+  region: Edges;
+  isLuminous: boolean;
+  drawing: Drawing;
+}
+
+export type Veil = ImagesVeil | DrawingVeil;
 
 interface VeilLayer {
   layer: Layer | undefined;
@@ -42,7 +54,7 @@ const combine = (composite: string, top: number, below: number) => {
 };
 
 const getVeilLayers = (
-  veil: Veil,
+  veil: ImagesVeil,
   readPicture: (url: string) => Picture | undefined,
 ): VeilLayer[] | undefined => {
   const pick = (text: string, index: number) => {
@@ -78,14 +90,14 @@ const getVeilLayers = (
   return found;
 };
 
-const getInsets = (veil: Veil, area: string) =>
+const getInsets = (veil: ImagesVeil, area: string) =>
   veil.borders.map((border, side) => {
     if (area === "border-box" || area === "no-clip") return 0;
     return area === "content-box" ? border + veil.paddings[side] : border;
   });
 
 export const createVeil = (
-  veil: Veil,
+  veil: ImagesVeil,
   readPicture: (url: string) => Picture | undefined,
 ): ((across: number, down: number) => number) | undefined => {
   const layers = getVeilLayers(veil, readPicture);
@@ -113,4 +125,10 @@ export const createVeil = (
     }
     return alpha;
   };
+};
+
+export const getDrawingAlpha = (veil: DrawingVeil, pointX: number, pointY: number) => {
+  if (!isInEdges(veil.region, pointX, pointY)) return 0;
+  const shade = getDrawingShade(veil.drawing, pointX, pointY);
+  return veil.isLuminous ? getLight(shade) : shade.alpha;
 };

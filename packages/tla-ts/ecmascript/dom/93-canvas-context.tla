@@ -191,7 +191,7 @@ CanvasFillStrokeStyles_get_fillStyle(s, this) == CanvasShowStyle(s, CanvasPen(s,
 CanvasFillStrokeStyles_set_fillStyle(s, this, v) == CanvasSetStyle(s, this, "fill", v)
 CanvasFillStrokeStyles_get_strokeStyle(s, this) == CanvasShowStyle(s, CanvasPen(s, this).stroke)
 CanvasFillStrokeStyles_set_strokeStyle(s, this, v) == CanvasSetStyle(s, this, "stroke", v)
-CanvasNewGradient(s, k, from, to, start, end) == LET made == WebAlloc(s, "CanvasGradient", [k |-> k, from |-> from, to |-> to, start |-> start, end |-> end, stops |-> <<>>]) IN Ok(made.s, made.v)
+CanvasNewGradient(s, k, from, to, start, end) == LET made == WebAlloc(s, "CanvasGradient", [k |-> k, from |-> from, to |-> to, start |-> start, end |-> end, stops |-> <<>>, spread |-> N("pad")]) IN Ok(made.s, made.v)
 CanvasFillStrokeStyles_createLinearGradient(s, this, a) == CanvasNewGradient(s, "linear", <<a[1].value, a[2].value>>, <<a[3].value, a[4].value>>, PosZero, PosZero)
 CanvasFillStrokeStyles_createRadialGradient(s, this, a) ==
   IF NumLess(a[3].value, PosZero) \/ NumLess(a[6].value, PosZero) THEN WebThrow(s, "IndexSizeError") ELSE CanvasNewGradient(s, "radial", <<a[1].value, a[2].value>>, <<a[4].value, a[5].value>>, a[3].value, a[6].value)

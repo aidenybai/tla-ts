@@ -1,0 +1,103 @@
+import { expect, it } from "vite-plus/test";
+import { getDrawingShade, getPaintShade } from "../../scripts/wpt-paints";
+import type { Drawing, Paint } from "../../scripts/wpt-paints";
+import { print } from "./web-harness";
+
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const RED = 0xff0000;
+const LIME = 0x00ff00;
+const PURPLE = 0x800080;
+
+const getBox = (left: number, right: number, paint: Paint) => ({
+  isEvenOdd: false,
+  edges: [
+    [0, 10, left, 0, 1],
+    [0, 10, right, 0, -1],
+  ],
+  paint,
+  alpha: 1,
+  clips: [],
+});
+
+const getGradient = (spread: string, stops: number[][]): Paint => ({
+  kind: "linear",
+  inverse: IDENTITY,
+  from: [0, 0],
+  to: [10, 0],
+  start: 0,
+  end: 0,
+  spread,
+  stops,
+});
+
+const HARD_STOPS = [
+  [0, 255, 0, 0, 1],
+  [0.5, 255, 0, 0, 1],
+  [0.5, 0, 255, 0, 1],
+  [1, 0, 255, 0, 1],
+];
+
+// https://svgwg.org/svg2-draft/pservers.html#LinearGradientElementSpreadMethodAttribute
+it.each([
+  ["pad", [RED, LIME, LIME, LIME]],
+  ["repeat", [RED, LIME, RED, LIME]],
+  ["reflect", [RED, LIME, LIME, RED]],
+])("spreads a gradient by %s", (spread, expected) => {
+  const gradient = getGradient(spread, HARD_STOPS);
+  expect([2, 8, 12, 18].map((across) => getPaintShade(gradient, across, 5)?.value)).toEqual(
+    expected,
+  );
+});
+
+it("mixes the colors between two stops of a gradient", () => {
+  const stops = [
+    [0, 255, 0, 0, 1],
+    [1, 0, 0, 255, 1],
+  ];
+  expect(getPaintShade(getGradient("pad", stops), 5, 5)).toEqual({ value: PURPLE, alpha: 1 });
+});
+
+it("repeats the tile of a pattern in every direction", () => {
+  const drawing: Drawing = {
+    size: [10, 10],
+    pixels: [10, 10],
+    shapes: [
+      getBox(0, 5, { kind: "color", color: [255, 0, 0, 255] }),
+      getBox(5, 10, { kind: "color", color: [0, 255, 0, 255] }),
+    ],
+  };
+  const pattern: Paint = { kind: "image", inverse: IDENTITY, isRepeated: true, drawing };
+  expect([-3, 2, 13, 18].map((across) => getPaintShade(pattern, across, -4)?.value)).toEqual([
+    LIME,
+    RED,
+    RED,
+    LIME,
+  ]);
+});
+
+it("leaves a drawing clear outside of the clips of its shapes", () => {
+  const shape = getBox(0, 10, { kind: "color", color: [255, 0, 0, 255] });
+  const clip = getBox(0, 5, { kind: "color", color: [0, 0, 0, 255] });
+  const drawing = { size: [10, 10], pixels: [10, 10], shapes: [{ ...shape, clips: [clip] }] };
+  expect([2, 8].map((across) => getDrawingShade(drawing, across, 5).alpha)).toEqual([1, 0]);
+});
+
+it("spreads the gradients of canvases like those of pages", async () => {
+  const places = ['StrToNum(N("1.25"))', 'StrToNum(N("2.25"))', 'StrToNum(N("-0.25"))'];
+  const printed = await print(
+    ["pad", "repeat", "reflect"].map(
+      (spread) =>
+        `<<${places.map((place) => `CssNumberText(CanvasSpreadAt(N("${spread}"), ${place}))`).join(", ")}>>`,
+    ),
+    false,
+  );
+  const getText = (text: string) =>
+    `<<${Array.from(text, (letter) => letter.charCodeAt(0)).join(", ")}>>`;
+  expect(printed).toEqual(
+    [
+      ["1.25", "2.25", "-0.25"],
+      ["0.25", "0.25", "0.75"],
+      ["0.75", "0.25", "0.25"],
+    ].map((row) => `<<${row.map(getText).join(", ")}>>`),
+  );
+});

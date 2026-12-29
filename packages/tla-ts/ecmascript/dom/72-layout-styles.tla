@@ -3,10 +3,10 @@
 LayoutNames ==
   {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("dominant-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
-   N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"),
+   N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("margin-trim"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
    N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
-   N("isolation"), N("mix-blend-mode"), N("clip-path"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("text-transform"),
+   N("isolation"), N("mix-blend-mode"), N("clip-path"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("backface-visibility"), N("text-transform"),
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self"), N("fit-tolerance"),
@@ -258,6 +258,9 @@ LayoutTurners(s, cx) == {target \in DOMAIN cx.known : LET v == cx.known[target].
 LayoutInkers(cx) == {target.node : target \in {one \in DOMAIN cx.known : LET v == cx.known[one].used IN one.pseudo = <<>> /\ v[N("contain")] # N("none") /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("layout"), N("strict"), N("content")} # {} /\ ~LayoutScrolls(v)}}
 \* The matrix of the fragments of a node, from the transforms of it and what it's in, up to the node stop. It's Absent for none.
 LayoutTurnOf(g, frags, node, stop) ==
+  IF g.turners = {} \/ node = Null THEN Absent ELSE LET whole == LayoutTurnDeep(g, frags, node, stop) IN IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
+\* The same with the depth that the node has in what holds it.
+LayoutTurnDeep(g, frags, node, stop) ==
   LET ups == LayoutUps(g.s, node)
       until == {i \in DOMAIN ups : ups[i] = stop}
       within == IF until = {} THEN ups ELSE SubSeq(ups, 1, (CHOOSE i \in until : TRUE) - 1)
@@ -268,12 +271,13 @@ LayoutTurnOf(g, frags, node, stop) ==
             v == LayoutValues(g, at)
             seen == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
             deep == IF seen.is2D THEN seen ELSE IF LayoutIsDeep(v) THEN seen ELSE LayoutFlat(seen)
-        IN IF own = <<>> THEN acc
-           ELSE IF "turn" \in DOMAIN box THEN IF box.turn = Absent \/ (i > 1 /\ ShapeLocal(g.s, at) # N("foreignObject")) THEN acc
+            \* Only the parent of an element gives it depth.
+            past == IF i = 1 \/ acc.is2D THEN acc ELSE IF (IF LayoutTarget(at) \in DOMAIN g.cx.known THEN LayoutIsDeep(v) ELSE FALSE) THEN acc ELSE LayoutFlat(acc)
+        IN IF own = <<>> THEN past
+           ELSE IF "turn" \in DOMAIN box THEN IF box.turn = Absent \/ (i > 1 /\ ShapeLocal(g.s, at) # N("foreignObject")) THEN past
              ELSE MatrixTimes(MatrixTimes(MatrixTimes(MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero), box.turn), MatrixMove(LayoutNum(0 - box.x), LayoutNum(0 - box.y), PosZero)), acc)
-           ELSE IF LayoutTarget(at) \notin g.turners THEN acc ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h, LAMBDA origin : RouteOf(g, frags, at, box, origin)), deep) ELSE deep
-      whole == WebFold(Step, MatrixIdentity, [i \in DOMAIN within |-> i] \o <<>>)
-  IN IF g.turners = {} \/ node = Null THEN Absent ELSE IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
+           ELSE IF LayoutTarget(at) \notin g.turners THEN past ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h, LAMBDA origin : RouteOf(g, frags, at, box, origin)), deep) ELSE deep
+  IN WebFold(Step, MatrixIdentity, [i \in DOMAIN within |-> i] \o <<>>)
 LayoutPointAt(turn, x, y) ==
   LET m == turn.m
       Row(k) == NumAdd(NumAdd(NumMul(m[k], x), NumMul(m[4 + k], y)), m[12 + k])

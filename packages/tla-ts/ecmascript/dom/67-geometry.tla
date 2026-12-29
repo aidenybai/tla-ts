@@ -259,6 +259,8 @@ DOMMatrixReadOnly_toFloat32Array(s, this, a) == MatrixToArray(s, this, "Float32A
 DOMMatrixReadOnly_toFloat64Array(s, this, a) == MatrixToArray(s, this, "Float64Array")
 \* A matrix as one of the plane, where it leaves the third axis alone.
 MatrixFlattened(matrix) == [matrix EXCEPT !.is2D = @ \/ \A i \in 1..16 : i \in Range(MatrixPlane) \/ NumIsZero(NumSub(matrix.m[i], MatrixUnit[i]))]
+\* The text of a computed matrix, whose numbers have up to six decimals (CSSOM, "serialize a CSS component value").
+MatrixShown(matrix) == MatrixText(MatrixFlattened([matrix EXCEPT !.m = [i \in DOMAIN @ |-> CssSixPlaces(@[i])] \o <<>>]))
 MatrixText(matrix) ==
   LET list == IF matrix.is2D THEN [i \in 1..6 |-> matrix.m[MatrixPlane[i]]] ELSE matrix.m
       text == [i \in DOMAIN list |-> (IF i = 1 THEN <<>> ELSE N(", ")) \o NumToString(list[i])]

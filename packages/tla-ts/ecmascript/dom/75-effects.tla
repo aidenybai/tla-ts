@@ -6,7 +6,7 @@ MotionMoveOf(s, anim, isInclusive) ==
       place == MotionPlaceOf(s, anim, isInclusive)
       frames == MotionReachedFrames(s, anim, effect.frames)
       names == UNION {UNION {{one.name : one \in Range(frames[i].values[k].list)} : k \in DOMAIN frames[i].values} : i \in DOMAIN frames}
-  IN [anim |-> anim, isOwn |-> slots.owner # Absent, isKeyed |-> slots.class = "animation", easing |-> IF slots.class = "animation" /\ slots.effect = slots.made THEN slots.easing ELSE N("linear"), frames |-> frames, names |-> names, progress |-> place.progress, index |-> place.index, composite |-> effect.composite, isBuilt |-> effect.iterationComposite = N("accumulate"), isFirm |-> slots.class = "transition" /\ slots.owner # Absent]
+  IN [anim |-> anim, isOwn |-> slots.owner # Absent, isKeyed |-> slots.class = "animation", easing |-> IF slots.class = "animation" /\ slots.effect = slots.made THEN slots.easing ELSE N("linear"), frames |-> frames, names |-> names, progress |-> place.progress, index |-> place.index, composite |-> effect.composite, isBuilt |-> effect.iterationComposite = N("accumulate"), isFirm |-> slots.class = "transition" /\ slots.owner # Absent, moved |-> IF slots.class = "transition" THEN slots.name ELSE <<>>]
 MotionIsIn(s, doc, anim) ==
   LET slots == O(s, anim).slots IN
   IF slots.effect = Null \/ slots.replace = "removed" THEN FALSE ELSE LET target == O(s, slots.effect).slots.target IN IF target = Null THEN FALSE ELSE O(s, target).slots.doc = doc /\ MotionIsInEffect(s, anim)
@@ -37,8 +37,9 @@ MotionOn(cx, target, name) ==
       May(other) == other = name \/ (group # <<>> /\ (IF other \in CssLogicalNames THEN WebStyles[other].group = group ELSE FALSE))
   IN IF PseudoIsBarred(target, name) THEN <<>> ELSE SelectSeq(MotionAllOn(cx, target), LAMBDA move : \E other \in move.names : May(other))
 \* An important declaration beats every animation but a transition, which only one of the user agent beats (https://github.com/w3c/csswg-drafts/issues/14697).
-MotionWinning(moves, candidates) ==
-  LET rank == Head(candidates).key[1] IN IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF rank < 4 THEN moves ELSE IF rank = 6 THEN <<>> ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
+\* Only the user agent sets an overlay, whose own transitions are meant to beat it (https://drafts.csswg.org/css-position-4/#overlay).
+MotionWinning(name, moves, candidates) ==
+  LET rank == Head(candidates).key[1] IN IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF rank < 4 THEN moves ELSE IF rank = 6 THEN SelectSeq(moves, LAMBDA move : move.isFirm /\ name = N("overlay") /\ move.moved = name) ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
 \* A keyframe's declaration as a candidate above the ones of the cascade, for the keywords that roll back.
 MotionRival(d) == [d |-> d, base |-> Absent, tree |-> IF "tree" \in DOMAIN d THEN d.tree ELSE Absent, names |-> <<>>, order |-> 0, key |-> <<9>>, origin |-> 2, layer |-> <<9, 0, 0, <<>>>>]
 \* The keys of a move for a property that any of the names set. Within a keyframe a longhand counts before
@@ -57,7 +58,7 @@ MotionComputed(s, cx, target, name, candidates, moves, steady) ==
       Of(text) == TweenOf(s, cx, target, name, Absent, text)
       Value(d) == Of(CssValued(s, cx, target, name, CssSettled(s, cx, target, <<MotionRival(d)>> \o candidates)))
       Step(under, move) == LET keys == MotionPicked(move, Names(move)) IN MotionBlend(name, Absent, move, [i \in DOMAIN keys |-> keys[i] @@ [value |-> Value(keys[i].d)]] \o <<>>, under)
-  IN TweenShown(s, cx, target, name, Absent, WebFold(Step, Of(steady), MotionWinning(moves, candidates)))
+  IN TweenShown(s, cx, target, name, Absent, WebFold(Step, Of(steady), MotionWinning(name, moves, candidates)))
 \* The value that a move gives a property over the one under it, from its keys, each with a value.
 MotionIsOpen(keys) == IF keys = <<>> THEN TRUE ELSE NumLess(PosZero, keys[1].offset) \/ NumLess(keys[Len(keys)].offset, OneNum) \/ \E i \in DOMAIN keys : keys[i].composite # N("replace")
 MotionBlend(name, node, move, given, under) ==

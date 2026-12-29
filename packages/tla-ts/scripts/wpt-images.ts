@@ -1,25 +1,13 @@
 import { inflateSync } from "node:zlib";
 import { createGradient, getLength, splitTop } from "./wpt-gradients";
 import type { Area, Shade } from "./wpt-gradients";
+import { getDrawingShade } from "./wpt-paints";
+import type { Drawing } from "./wpt-paints";
 
 export interface Picture {
   width: number;
   height: number;
   octets: Uint8Array;
-}
-
-interface Shape {
-  isEvenOdd: boolean;
-  /** Each edge is [top, bottom, x at its top, run, 1 or -1]. */
-  edges: number[][];
-  color: number[];
-  alpha: number;
-}
-
-export interface Drawing {
-  size: number[];
-  pixels: number[];
-  shapes: Shape[];
 }
 
 export interface Backdrop {
@@ -133,33 +121,6 @@ const getPictureShade = (picture: Picture, area: Area, across: number, down: num
   return {
     value: octets[spot] * 65_536 + octets[spot + 1] * 256 + octets[spot + 2],
     alpha: octets[spot + 3] / 255,
-  };
-};
-
-const isInShape = (shape: Shape, pointX: number, pointY: number) => {
-  let winding = 0;
-  for (const [top, bottom, start, run, way] of shape.edges) {
-    if (pointY >= top && pointY < bottom && start + run * (pointY - top) <= pointX) winding += way;
-  }
-  return shape.isEvenOdd ? winding % 2 !== 0 : winding !== 0;
-};
-
-const getDrawingShade = (drawing: Drawing, across: number, down: number): Shade => {
-  const pointX = (across * drawing.pixels[0]) / drawing.size[0];
-  const pointY = (down * drawing.pixels[1]) / drawing.size[1];
-  let mixed = [0, 0, 0];
-  let alpha = 0;
-  for (const shape of drawing.shapes) {
-    if (!isInShape(shape, pointX, pointY)) continue;
-    const top = (shape.color[3] / 255) * shape.alpha;
-    const below = alpha * (1 - top);
-    alpha = top + below;
-    if (alpha === 0) continue;
-    mixed = mixed.map((channel, index) => (shape.color[index] * top + channel * below) / alpha);
-  }
-  return {
-    value: mixed.reduce((sum, channel) => sum * 256 + Math.round(channel), 0),
-    alpha,
   };
 };
 

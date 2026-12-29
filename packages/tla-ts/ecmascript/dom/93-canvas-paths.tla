@@ -124,27 +124,31 @@ CanvasOutlines(edges, isClosed, style, step) ==
       joins == ConcatMap([i \in 1..(IF isClosed THEN n ELSE n - 1) |-> i] \o <<>>, LAMBDA i : Join(edges[i], edges[(i % n) + 1]))
       caps == IF isClosed \/ style.cap # "round" THEN <<>> ELSE <<Cap(edges[1].a, PathTimes(edges[1].u, NumNeg(OneNum))), Cap(edges[n].b, edges[n].u)>>
   IN [i \in 1..n |-> Box(i)] \o joins \o caps
-\* What a stroke of a path covers, whose outlines all turn the same way so that their union is what's inside. The matrix takes the pen to the bitmap.
-CanvasStrokeShape(pieces, style, matrix) ==
-  LET inverse == MatrixInverse(matrix)
-      m == matrix.m
-      scale == MathMax2(MathHypot(<<m[1], m[2]>>), MathHypot(<<m[5], m[6]>>))
-      step == MathSqrt(NumDiv(StrToNum(N("0.4")), MathMax2(OneNum, NumMul(NumMul(style.width, PathHalf), scale))))
-      subpaths == PathSubpaths(pieces)
+\* The outlines of what a stroke covers, in the coordinates of the pen, of which one is scale pixels large.
+CanvasStrokeLines(subpaths, style, scale) ==
+  LET step == MathSqrt(NumDiv(StrToNum(N("0.4")), MathMax2(OneNum, NumMul(NumMul(style.width, PathHalf), scale))))
       total == WebFold(NumAdd, PosZero, style.dashes)
       offset == NumSub(style.offset, NumMul(total, MathFloor(NumDiv(style.offset, total))))
       first == PathDashStart(style.dashes, 1, offset)
       Outlined(subpath) ==
-        LET edges == CanvasRuns([subpath EXCEPT !.points = [i \in DOMAIN @ |-> PathMapped(inverse, @[i])] \o <<>>])
+        LET edges == CanvasRuns(subpath)
             dashed == CanvasDashed(edges, style.dashes, first.k, first.left, <<>>, <<>>)
         IN CASE edges = <<>> -> <<>> [] NumIsZero(total) -> CanvasOutlines(edges, subpath.isClosed, style, step)
              [] OTHER -> ConcatMap(dashed, LAMBDA run : CanvasOutlines(run, FALSE, style, step))
-      Turned(outline) ==
-        LET points == [i \in DOMAIN outline |-> PathMapped(matrix, outline[i])] \o <<>>
-            area == WebFold(NumAdd, PosZero, [i \in DOMAIN points |-> PathCross(PathMinus(points[i], points[1]), PathMinus(points[(i % Len(points)) + 1], points[1]))])
-        IN IF NumLess(area, PosZero) THEN Reverse(points) ELSE points
-      outlines == ConcatMap(subpaths, Outlined)
-  IN IF CanvasIsFlat(matrix) THEN CanvasShape(<<>>, FALSE) ELSE CanvasShape([i \in DOMAIN outlines |-> Turned(outlines[i])] \o <<>>, FALSE)
+  IN ConcatMap(subpaths, Outlined)
+\* Outlines that all turn the same way have what's inside of any as their union.
+CanvasTurned(points) ==
+  LET area == WebFold(NumAdd, PosZero, [i \in DOMAIN points |-> PathCross(PathMinus(points[i], points[1]), PathMinus(points[(i % Len(points)) + 1], points[1]))])
+  IN IF NumLess(area, PosZero) THEN Reverse(points) ELSE points
+\* What a stroke of a path covers. The matrix takes the pen to the bitmap.
+CanvasStrokeShape(pieces, style, matrix) ==
+  LET inverse == MatrixInverse(matrix)
+      m == matrix.m
+      subpaths == PathSubpaths(pieces)
+      Penned(subpath) == [subpath EXCEPT !.points = [i \in DOMAIN @ |-> PathMapped(inverse, @[i])] \o <<>>]
+      lines == CanvasStrokeLines([i \in DOMAIN subpaths |-> Penned(subpaths[i])] \o <<>>, style, MathMax2(MathHypot(<<m[1], m[2]>>), MathHypot(<<m[5], m[6]>>)))
+      Turned(line) == CanvasTurned([i \in DOMAIN line |-> PathMapped(matrix, line[i])] \o <<>>)
+  IN IF CanvasIsFlat(matrix) THEN CanvasShape(<<>>, FALSE) ELSE CanvasShape([i \in DOMAIN lines |-> Turned(lines[i])] \o <<>>, FALSE)
 \* Whether a matrix has no inverse, which draws nothing.
 CanvasIsFlat(matrix) == LET m == matrix.m area == NumSub(NumMul(m[1], m[6]), NumMul(m[2], m[5])) IN NumIsZero(area) \/ ~NumIsFinite(area)
 \* Whether a point is inside a shape or on an edge of it.

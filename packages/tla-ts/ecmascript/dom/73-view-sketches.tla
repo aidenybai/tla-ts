@@ -3,6 +3,8 @@
 \* boxes that clip them, and their order. What only a renderer can draw is given by name, so that two pages can be compared.
 SketchKinds == {N("img"), N("canvas"), N("video"), N("audio"), N("iframe"), N("object"), N("embed"), N("input"), N("select"), N("textarea"), N("meter"), N("progress")}
 SketchShapes == {N("rect"), N("circle"), N("ellipse"), N("line"), N("polyline"), N("polygon"), N("path")}
+\* The elements that only hold what's painted.
+SketchPlain == {N("svg"), <<103>>, <<97>>, N("switch"), N("text"), N("tspan"), N("textPath")}
 SketchCovers == <<<<N("filter"), N("none")>>, <<N("mix-blend-mode"), N("normal")>>, <<N("backdrop-filter"), N("none")>>>>
 SketchList(items) == <<91>> \o JoinUnits(items, <<44>>) \o <<93>>
 SketchNumbers(items) == SketchList([i \in DOMAIN items |-> CssNumberText(items[i])] \o <<>>)
@@ -15,24 +17,21 @@ SketchTurned(got, node, p) == LET turn == LayoutTurnOf(got, got.frags, node, Nul
 SketchPath(got, node, pieces, isEvenOdd, Own(_)) ==
   LET loops == PathSubpaths(pieces)
       Loop(loop) == SketchNumbers(ConcatMap(loop.points, LAMBDA p : SketchTurned(got, node, Own(p))))
-  IN N("{\"isEvenOdd\":") \o SketchTruth(isEvenOdd) \o N(",\"loops\":") \o SketchList([i \in DOMAIN loops |-> Loop(loops[i])] \o <<>>) \o <<125>>
+  IN InkOutline(isEvenOdd, [i \in DOMAIN loops |-> Loop(loops[i])] \o <<>>, <<>>)
 SketchShaped(frag, p) == LET offset == PathMinus(p, frag.at) IN PathAdd(<<LayoutNum(frag.x), LayoutNum(frag.y)>>, IF frag.turn # Absent THEN offset ELSE PathMapped(frag.lin, offset))
 \* What clip-path leaves of an element, as a list that is empty without one.
 SketchMask(got, node) ==
   LET isDrawn == RimIsDrawn(got.s, node)
       text == IF isDrawn THEN ShapeValue(got, node, N("clip-path")) ELSE LayoutValues(got, node)[N("clip-path")]
       own == RimFrags(got, node)
-      tokens == CssNoSpace(CssTokensOf(text))
-      shapes == SelectSeq(tokens, LAMBDA one : one.t = "function")
-      words == SelectSeq(tokens, LAMBDA one : one.t = "ident")
-      box == RimBox(got, node, IF isDrawn THEN ShapeSpace(got, node).view ELSE <<PosZero, PosZero>>, IF words = <<>> THEN N("border-box") ELSE WebLower(words[1].v))
-      edge == RimBox(got, node, <<PosZero, PosZero>>, N("border-box"))
-      outs == <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>
-      shape == IF shapes # <<>> THEN RimShape(shapes[1], box, IF isDrawn THEN OneNum ELSE LayoutValues(got, node)[N("-zoom")])
-               ELSE [pieces |-> PathPieces(RimCorners(<<PosZero, PosZero>> \o RimSize(box), IF isDrawn THEN RimSquare ELSE RimGrown(RimRadii(got, node, RimSize(edge)), RimSize(edge), outs))), isEvenOdd |-> FALSE]
-      Own(p) == LET at == IF shapes # <<>> THEN p ELSE PathAdd(p, <<box[1], box[2]>>) IN IF isDrawn THEN SketchShaped(own[1], at) ELSE at
-  IN IF text = N("none") \/ ShapeUrl(text) # <<>> \/ own = <<>> THEN <<>> ELSE <<SketchPath(got, node, shape.pieces, shape.isEvenOdd, Own)>>
-SketchClipUrl(got, node) == LET text == LayoutValues(got, node)[N("clip-path")] IN IF ShapeUrl(text) = <<>> THEN <<>> ELSE N("clip-path:") \o text \o <<59>>
+      shape == RimClipped(got, node, InkView(got, node), text, IF isDrawn THEN OneNum ELSE LayoutValues(got, node)[N("-zoom")])
+      Own(p) == IF isDrawn THEN SketchShaped(own[1], p) ELSE p
+      clip == InkClipOf(got, node)
+  IN IF text = N("none") \/ own = <<>> THEN <<>> ELSE IF ShapeUrl(text) = <<>> THEN <<SketchList(<<SketchPath(got, node, shape.pieces, shape.isEvenOdd, Own)>>)>>
+     ELSE IF InkIsClip(got, clip) THEN InkClips(got, node, clip, InkView(got, node), InkWhole(got, node), {clip}) ELSE <<>>
+\* A clipping path that isn't drawn. One that isn't there clips nothing (CSS Masking 1 §5.1).
+SketchClipUrl(got, node) ==
+  LET clip == InkClipOf(got, node) IN IF ShapeLocal(got.s, clip) # N("clipPath") \/ InkIsClip(got, clip) THEN <<>> ELSE N("clip-path:") \o LayoutValues(got, node)[N("clip-path")] \o <<59>>
 \* The radii of the corners of a node's box whose edges lie outside its border edges by some amounts.
 SketchRadii(got, node, edge, outs) == LET pairs == IF WebState(got.s).hasRims THEN RimRadii(got, node, RimSize(edge)) ELSE RimSquare IN SketchNumbers(ConcatMap(IF pairs = RimSquare THEN pairs ELSE RimGrown(pairs, RimSize(edge), outs), LAMBDA pair : pair))
 SketchCurves(got, node) == IF ~WebState(got.s).hasRims THEN <<>> ELSE (IF RimIsRound(RimSquare, RimCurves(got, node)) /\ \A i \in 1..4 : RimCurves(got, node)[i] = OneNum THEN <<>> ELSE N("corner-shape;")) \o (IF RimBorder(got, node) = <<>> THEN <<>> ELSE N("border-shape;"))
@@ -60,36 +59,43 @@ SketchPiece(got, at, frag) ==
   LET s == got.s
       node == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
       element == LayoutElement(node)
-      isShape == "lin" \in DOMAIN frag
+      name == ShapeLocal(s, element)
+      isShape == "lin" \in DOMAIN frag /\ name # N("foreignObject")
       isText == frag.k = "text"
       worn == IF "worn" \in DOMAIN frag THEN frag.worn ELSE Absent
-      Value(name) == IF (IF worn = Absent THEN FALSE ELSE name \in DOMAIN worn) THEN worn[name] ELSE IF isShape \/ (isText /\ ShapeLocal(s, element) # <<>>) THEN ShapeValue(got, node, name) ELSE RimValue(got, node, name)
+      Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE RimValue(got, node, prop)
       ups == LayoutUps(s, node)
+      \* Letters that are painted as shapes are.
+      isInk == isText /\ name \notin {<<>>, N("foreignObject")}
       alpha == WebFold(LAMBDA product, up : NumMul(product, MatrixFactor(CssTokensOf(LayoutValues(got, up)[N("opacity")])[1])), OneNum, ups)
-      cover == ConcatMap(ups, LAMBDA up : SketchUnusual(got, up, SketchCovers) \o SketchClipUrl(got, up) \o SketchMaskUrl(got, up))
+      cover == ConcatMap(ups, LAMBDA up : SketchUnusual(got, up, SketchCovers) \o SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
       \* A fragment that a line break or the order of its text cut off has no border on that side.
       IsCut(i) == LET way == Value(N("writing-mode")) IN i \in {IF ~frag.ends[1] THEN IF way = N("horizontal-tb") THEN 4 ELSE IF way = N("sideways-lr") THEN 3 ELSE 1 ELSE 0, IF ~frag.ends[2] THEN IF way = N("horizontal-tb") THEN 2 ELSE IF way = N("sideways-lr") THEN 1 ELSE 3 ELSE 0}
       Rims == [i \in 1..4 |-> LET Of(part) == Value(N("border-") \o LayoutSides[i] \o part) IN IF Of(N("-style")) \in {N("none"), N("hidden")} \/ IsCut(i) THEN PosZero ELSE CssPixelsOf(Of(N("-width")))] \o <<>>
       Insets == [i \in 1..4 |-> LET one == N("padding-") \o LayoutSides[i] IN CssPixelsOf(ViewUsed(got, frag.node, one, Value(one)))] \o <<>>
       Sides(kind, end) == SketchList([i \in 1..4 |-> QuoteJSONString(Value(kind \o LayoutSides[i] \o end))] \o <<>>)
-      name == O(s, element).slots.local
+      local == IF name = <<>> THEN O(s, element).slots.local ELSE name
       stands == IF "stands" \in DOMAIN frag THEN frag.stands ELSE Absent
       isPainted == IF stands = Absent THEN FALSE ELSE stands.k = "paint"
-      request == IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, element).current
-      hasRequest == ~isPainted /\ (stands # Absent \/ name = N("img"))
-      source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF name = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
+      shown == IF node.type # "pseudo" /\ WebIsHtml(s, element, WebLoaders) THEN EmbedPicture(s, element) ELSE Null
+      request == IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
+      hasRequest == ~isPainted /\ (stands # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
+      source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
+      aspect == IF name = N("image") THEN SvgAspect(s, element) ELSE <<0, 0>>
+      fit == IF name = N("image") THEN IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain") ELSE Value(N("object-fit"))
+      spot == IF name # N("image") THEN Value(N("object-position")) ELSE IF aspect[1] < 2 THEN N("0% 0%") ELSE CssNumberText(NumFromInt(50 * ((aspect[1] - 2) % 3))) \o N("% ") \o CssNumberText(NumFromInt(50 * ((aspect[1] - 2) \div 3))) \o <<37>>
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
-      isPicture == ~isBare /\ (stands # Absent \/ (name \in {N("img"), N("canvas")} /\ node.type # "pseudo"))
-      drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchShapes \cup {N("svg"), <<103>>} /\ (Value(N("stroke")) = N("none") \/ name \notin SketchShapes) THEN <<>> ELSE name \o <<58>> \o Value(N("fill")) \o Value(N("stroke"))
-                 [] name \in SketchKinds /\ ~isPicture -> name \o <<58>> \o source [] OTHER -> <<>>
+      isPicture == ~isBare /\ (stands # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
+      drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain THEN <<>> ELSE name
+                 [] local \in SketchKinds /\ ~isPicture -> local \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       Room(i, one, other) == LayoutNum(LayoutMax((IF i = 1 THEN frag.w ELSE frag.h) - frag.border[one] - frag.border[other] - frag.padding[one] - frag.padding[other], 0))
-      drawing == IF ~hasRequest \/ frag.k # "box" THEN N("null") ELSE LET box == <<Room(1, 2, 4), Room(2, 1, 3)>> IN IF request.data = Absent \/ NumIsZero(box[1]) \/ NumIsZero(box[2]) THEN N("null") ELSE SketchDrawing(s, element, request, SketchFitted(request, box, Value(N("object-fit"))))
-      picture == IF isShape \/ isText \/ ~isPicture THEN N("null") ELSE IF (IF stands = Absent \/ isPainted THEN FALSE ELSE request.data = Absent) THEN N("null")
-                 ELSE SketchObject(<<<<N("source"), QuoteJSONString(source)>>, <<N("paint"), QuoteJSONString(IF isPainted THEN stands.paint ELSE <<>>)>>, <<N("fit"), QuoteJSONString(Value(N("object-fit")))>>, <<N("position"), QuoteJSONString(Value(N("object-position")))>>, <<N("drawing"), drawing>>>>)
+      drawing == IF ~hasRequest \/ frag.k # "box" THEN N("null") ELSE LET box == <<Room(1, 2, 4), Room(2, 1, 3)>> IN IF request.data = Absent \/ NumIsZero(box[1]) \/ NumIsZero(box[2]) THEN N("null") ELSE SketchDrawing(s, element, request, SketchFitted(request, box, fit))
+      picture == IF isText \/ ~isPicture THEN N("null") ELSE IF (IF stands = Absent \/ isPainted THEN FALSE ELSE request.data = Absent) THEN N("null")
+                 ELSE SketchObject(<<<<N("source"), QuoteJSONString(source)>>, <<N("paint"), QuoteJSONString(IF isPainted THEN stands.paint ELSE <<>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("drawing"), drawing>>>>)
       backdrop == IF isShape \/ isText THEN N("null") ELSE IF Value(N("background-image")) = N("none") THEN N("null") ELSE SketchBackdrop(got, frag, element, N("background-"), Value)
       isCollapsed == Value(N("border-collapse")) = N("collapse") /\ Value(N("display")) \in {N("table"), N("inline-table"), N("table-cell")}
-      fill == IF isShape THEN IF name \in SketchShapes THEN Value(N("fill")) ELSE N("transparent") ELSE Value(N("background-color"))
+      fill == IF isShape THEN N("transparent") ELSE Value(N("background-color"))
       place == IF frag.k = "box" /\ ~isShape THEN <<SketchNumbers([i \in 1..4 |-> LayoutNum(frag.border[i])] \o <<>>), SketchNumbers([i \in 1..4 |-> LayoutNum(frag.padding[i])] \o <<>>)>> ELSE IF frag.k = "inline" THEN <<SketchNumbers(Rims), SketchNumbers(Insets)>> ELSE <<N("[0,0,0,0]"), N("[0,0,0,0]")>>
       given == SubSeq(frag.told, frag.from, frag.to - 1)
       cased == CasingOf(frag.told, frag.case, CasingLanguage(s, frag.node), FALSE, ~frag.isShut)
@@ -98,21 +104,22 @@ SketchPiece(got, at, frag) ==
       letters == IF frag.isBack THEN mark \o BidiShown(cast) ELSE cast \o mark
       isAhem == FetchFind(WebLower(Value(N("font-family"))), N("ahem"), 1) # 0
       Own(p) == SketchShaped(frag, p)
-      outline == IF isShape /\ name \in SketchShapes THEN SketchPath(got, node, ShapePieces(got, node, ShapeSpace(got, node).view), ShapeValue(got, node, N("fill-rule")) = N("evenodd"), Own) ELSE N("null")
       radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, node, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
       side == IF element = WebDocumentElement(s, got.doc) THEN N("root") ELSE IF element = WebBody(s, got.doc) THEN N("body") ELSE N("box")
-      order == ViewOrder(got, frag, at)
-      common == <<<<N("key"), SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchNumbers(<<LayoutNum(frag.w), LayoutNum(frag.h)>>)>>,
-                  <<N("clips"), SketchList([i \in DOMAIN frag.clip |-> SketchClip(got, frag.clip[i])] \o <<>>)>>, <<N("alpha"), CssNumberText(alpha)>>, <<N("masks"), SketchList(ConcatMap(ups, LAMBDA up : SketchMask(got, up)))>>, <<N("veils"), SketchList(ConcatMap(ups, LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(Value(N("color")))>>>>
+      order == ViewOrder(got, frag, at, LAMBDA one : ViewStand(got, one))
+      bare == <<<<N("key"), SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchNumbers(<<LayoutNum(frag.w), LayoutNum(frag.h)>>)>>,
+                  <<N("clips"), SketchList([i \in DOMAIN frag.clip |-> SketchClip(got, frag.clip[i])] \o <<>>)>>, <<N("masks"), SketchList(ConcatMap(ups, LAMBDA up : SketchMask(got, up)))>>, <<N("veils"), SketchList(ConcatMap(ups, LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(IF ~isInk THEN Value(N("color")) ELSE IF Value(N("fill")) = N("none") THEN N("transparent") ELSE IF Value(N("fill")) = N("currentcolor") THEN Value(N("color")) ELSE Value(N("fill")))>>>>
+      common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN NumMul(alpha, VectorNumber(got, node, N("fill-opacity"))) ELSE alpha)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, frag, element, common, Value)
       told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(letters)>>, <<N("advances"), IF frag.font.faces = <<>> THEN N("[]") ELSE LET wide == BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>>, <<N("font"), QuoteJSONString(Value(N("font-size")) \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode))>>>>
-              ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE Value(N("background-clip")))>>, <<N("radii"), radii>>, <<N("outline"), outline>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
+              ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE Value(N("background-clip")))>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE IF isCollapsed \/ framed # <<>> THEN SketchFour(N("\"solid\"")) ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE IF isCollapsed \/ framed # <<>> THEN SketchFour(N("\"transparent\"")) ELSE Sides(N("border-"), N("-color"))>>,
                 <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), picture>>,
                 <<N("rest"), QuoteJSONString((IF isShape THEN <<>> ELSE SketchCurves(got, node)) \o drawn)>>>>
       lines == SketchLines(got, frag, common)
       row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(common \o told)>>
-  IN IF frag.k = "marker" \/ Value(N("visibility")) # N("visible") THEN <<>>
+  IN IF frag.k = "marker" \/ Value(N("visibility")) # N("visible") \/ ViewIsAway(got, frag.node) \/ (isShape /\ name \in SketchPlain) THEN <<>>
+     ELSE IF isShape /\ name \in SketchShapes THEN InkRows(got, node, bare, alpha, Own)
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
      ELSE IF isText THEN IF isAhem THEN lines[1] \o row \o lines[2] ELSE row \o lines[1] \o lines[2]
      ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>)
@@ -123,17 +130,14 @@ SketchFitted(request, box, fit) ==
       Whole(isCover) == IF ratio = Absent THEN box ELSE IF NumLess(NumDiv(box[1], box[2]), ratio) # isCover THEN <<box[1], NumDiv(box[1], ratio)>> ELSE <<NumMul(box[2], ratio), box[2]>>
   IN CASE fit = N("contain") -> Whole(FALSE) [] fit = N("cover") -> Whole(TRUE) [] fit = N("none") -> natural
        [] fit = N("scale-down") -> IF NumLess(Whole(FALSE)[1], natural[1]) THEN Whole(FALSE) ELSE natural [] OTHER -> box
-\* What an SVG image draws, as shapes of edges like those of a canvas, or null where it needs more than plain colors.
+\* What an SVG image draws, as shapes of edges like those of a canvas, or null where it needs more than those.
 SketchDrawing(s, element, request, size) ==
   LET sides == <<IntegerMax(1, CanvasCeil(size[1])), IntegerMax(1, CanvasCeil(size[2]))>>
       text == WebUtf8Decode(request.data.bytes)
-      isKnown == \A word \in {N("<text"), N("<image"), N("<pattern"), N("filter"), N("mask"), N("clip-path"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
+      isKnown == \A word \in {N("<text"), N("<image"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
       ops == VectorPicture(s, CanvasVector(s, element, request, size), size, sides[1], sides[2], N("srgb")).ops
-      Shape(shape) == <<<<N("isEvenOdd"), SketchTruth(shape.isEvenOdd)>>, <<N("edges"), SketchList([i \in DOMAIN shape.edges |-> LET edge == shape.edges[i] IN SketchNumbers(<<edge.top, edge.bottom, edge.x, edge.run, NumFromInt(edge.way)>>)] \o <<>>)>>>>
-      Drawn(op) == LET octets == CanvasOctets(op.paint.c) IN SketchObject(Shape(op.shape) \o <<<<N("color"), SketchNumbers([i \in 1..4 |-> NumFromInt(octets[i])] \o <<>>)>>, <<N("alpha"), CssNumberText(op.alpha)>>>>)
       isShown == IF request.data = Absent \/ request.state = "broken" THEN FALSE ELSE request.data.isVector /\ NumLess(PosZero, size[1]) /\ NumLess(PosZero, size[2]) /\ isKnown
-  IN IF ~isShown THEN N("null") ELSE IF \E i \in DOMAIN ops : ops[i].paint.k # "color" THEN N("null")
-     ELSE SketchObject(<<<<N("size"), SketchNumbers(size)>>, <<N("pixels"), SketchNumbers(<<NumFromInt(sides[1]), NumFromInt(sides[2])>>)>>, <<N("shapes"), SketchList([i \in DOMAIN ops |-> Drawn(ops[i])] \o <<>>)>>>>)
+  IN IF ~isShown THEN N("null") ELSE InkDrawing(ops, size, <<NumFromInt(sides[1]), NumFromInt(sides[2])>>)
 SketchObject(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o fields[i][2]] \o <<>>, <<44>>) \o <<125>>
 \* Gap decorations, each as the left or the top border of a box.
 SketchDecor(got, frag, common, Value(_)) ==

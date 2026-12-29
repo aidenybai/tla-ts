@@ -18488,5 +18488,130 @@
     "test": "css/css-scroll-anchoring/contenteditable-near-cursor.tentative.html",
     "subtest": "Ensure scroll is adjusted to keep element next to the cursor stable",
     "reason": "focus() scrolls the element to the center (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus), but the test expects the page to stay at its start"
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming through a auto wrapper",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming through a border wrapper",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming through a padding wrapper",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming through a fixed wrapper",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming through a minimum wrapper",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming through a small-minimum wrapper",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming through a maximum wrapper",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming through a large-maximum wrapper",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming through a bfc wrapper",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/block-container-block-end-propagation-boundaries.html",
+    "subtest": "Block-end trimming updates after sibling and boundary changes",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/computed-margin-values/block-container-style-change-triggers-layout-block.html",
+    "subtest": "Adding margin-trim: block trims the adjoining margins",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-box/margin-trim/computed-margin-values/block-container-style-change-triggers-layout-block.html",
+    "subtest": "Narrowing margin-trim to block-end restores the block-start margin",
+    "reason": "The resolved value of a margin doesn't tell that margin-trim trims it, as the working group resolved (https://github.com/w3c/csswg-drafts/issues/11506)."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-interpolation.html",
+    "subtest": "CSS Transitions: property <rotate> from [45deg] to [-1 1 0 60deg] at (2) should be [-0.637897 0.637897 -0.431479 124.975deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-interpolation.html",
+    "subtest": "CSS Transitions with transition: all: property <rotate> from [45deg] to [-1 1 0 60deg] at (2) should be [-0.637897 0.637897 -0.431479 124.975deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-interpolation.html",
+    "subtest": "CSS Animations: property <rotate> from [45deg] to [-1 1 0 60deg] at (2) should be [-0.637897 0.637897 -0.431479 124.975deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-interpolation.html",
+    "subtest": "Web Animations: property <rotate> from [45deg] to [-1 1 0 60deg] at (2) should be [-0.637897 0.637897 -0.431479 124.975deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-interpolation.html",
+    "subtest": "CSS Transitions: property <rotate> from [1 1 0 90deg] to [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-interpolation.html",
+    "subtest": "CSS Transitions with transition: all: property <rotate> from [1 1 0 90deg] to [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-interpolation.html",
+    "subtest": "CSS Animations: property <rotate> from [1 1 0 90deg] to [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-interpolation.html",
+    "subtest": "Web Animations: property <rotate> from [1 1 0 90deg] to [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-composition.html",
+    "subtest": "Compositing CSS Animations: property <rotate> underlying [1 0 0 0deg] from add [1 1 0 90deg] to replace [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-transforms/animation/rotate-composition.html",
+    "subtest": "Compositing Web Animations: property <rotate> underlying [1 0 0 0deg] from add [1 1 0 90deg] to replace [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]",
+    "reason": "A computed number has up to six decimals (https://drafts.csswg.org/cssom/#serialize-a-css-component-value). The angle is 124.975304 degrees, which the test rounds to 124.98 and its own 124.975 to 124.97."
+  },
+  {
+    "test": "css/css-overflow/scrollable-overflow-with-grid-item-margin-inline-end.html",
+    "subtest": "Check scrollWidth with overflow: clip",
+    "reason": "The draft counts the margin areas of grid items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
+  },
+  {
+    "test": "css/css-overflow/scrollable-overflow-with-grid-item-margin-inline-end.html",
+    "subtest": "Check scrollWidth with overflow: visible",
+    "reason": "The draft counts the margin areas of grid items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
+  },
+  {
+    "test": "css/css-overflow/scrollable-overflow-with-grid-item-margin-inline-end.html",
+    "subtest": "Check scrollWidth with overflowX: visible, overflowY: clip",
+    "reason": "The draft counts the margin areas of grid items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
   }
 ]

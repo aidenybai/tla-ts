@@ -56,7 +56,8 @@ AspectPlace(g, box, x, y, w, floats, room) ==
       isFloored == box.v[N("min-height")] = N("auto") /\ ~LayoutScrollsOn(box.v, 2)
       tall == LayoutClampTall(box.v, sent, sent, Absent, extra[2])
       natural == IF isFloored /\ FlexIsWrapping(box) THEN FlexLeast(g, box, w) ELSE IF isFloored THEN LayoutPlace(g, [base |-> tall] @@ AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
-  IN LayoutPlace(g, box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, natural), sent, Absent, extra[2]), floats, room)
+  \* Percentages are of the height that the ratio gives, without what the content adds to it.
+  IN LayoutPlace(g, [base |-> tall] @@ box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, natural), sent, Absent, extra[2]), floats, room)
 AspectWith(box, name, size, extra) ==
   [box EXCEPT !.v = (name :> CssNumberText(LayoutNum(IF box.v[N("box-sizing")] = N("border-box") THEN size + extra ELSE size)) \o N("px")) @@ LayoutUncalced(box.v, {name}) @@ @]
 \* An item that its line stretches to a known height has that height from the start (CSS Flexbox 1 §9.8).

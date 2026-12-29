@@ -605,7 +605,9 @@ LayoutGrid(strips, box, x, y, w, given, floats) ==
             areaLeft == IF isRight THEN w - areas[1][1] - areas[1][2] ELSE areas[1][1]
             left == x + areaLeft + LayoutOr(edges.margin[4], 0) + offsets[1]
             top == y + rows[1] + LayoutOr(edges.margin[1], 0) + offsets[2] + shift.by
-            placed == LayoutPlace(IF shifts = <<>> THEN g ELSE strips, [item EXCEPT !.flow = "item"], left, top, size[1], size[2] + shift.grow, <<>>, hold[1])
+            \* Percentages of a height that comes from the content are automatic.
+            isLoose == IF item.node = Null \/ isTall THEN FALSE ELSE item.v[N("height")] \in {N("auto"), N("min-content"), N("max-content"), N("fit-content")} /\ AspectOf(item) = Absent
+            placed == LayoutPlace(IF shifts = <<>> THEN g ELSE strips, (IF isLoose THEN [isLoose |-> TRUE] ELSE <<>>) @@ [item EXCEPT !.flow = "item"], left, top, size[1], size[2] + shift.grow, <<>>, hold[1])
             moved == LayoutMoved(item, placed, hold[1], hold[2])
             sidesAcross == Margins(1)
             sidesDown == Margins(2)

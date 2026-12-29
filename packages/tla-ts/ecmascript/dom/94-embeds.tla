@@ -117,13 +117,20 @@ EmbedWatched(s) ==
         ELSE IF EmbedOf(t, element).shows = "waiting" \/ EmbedIsRendered(t, element) = EmbedOf(t, element).isShown THEN t ELSE EmbedQueue(t, element)
   IN IF WebState(s).embeds = {} THEN s ELSE WebFold(Look, s, SetToSeqFrom(WebState(s).embeds, <<>>))
 \* An image that an object shows, or the document of an SVG image (CSS Images §5.1), as [width, height] or Absent.
+\* The element whose image an object or embed element shows, which is itself or the one in its page, or Null.
+EmbedPicture(s, element) ==
+  LET page == IF EmbedOf(s, element).shows # "page" THEN 0 ELSE WebFrameOf(s, element)
+      doc == WebPageAt(s, page).document
+      images == SelectSeq(WebDescendants(s, doc), LAMBDA one : WebIsHtml(s, one, {N("img")}))
+      isImage == FetchStarts(O(s, doc).slots.contentType, N("image/")) /\ O(s, doc).slots.contentType # N("image/svg+xml")
+  IN IF EmbedOf(s, element).shows = "image" THEN element ELSE IF page = 0 THEN Null ELSE IF isImage /\ images # <<>> THEN images[1] ELSE Null
 EmbedNatural(s, element) ==
   LET shows == EmbedOf(s, element).shows
       doc == WebPageAt(s, WebFrameOf(s, element)).document
       root == WebDocumentElement(s, doc)
       isVector == IF shows # "page" \/ WebFrameOf(s, element) = 0 THEN FALSE ELSE O(s, doc).slots.contentType = N("image/svg+xml") /\ root # Null
       sides == ImageVectorSides(s, root)
-  IN IF shows = "image" THEN ImageNatural(s, element) ELSE IF ~isVector THEN Absent ELSE IF sides = Absent THEN Absent ELSE ImageSizeOf(sides, OneNum)
+  IN IF EmbedPicture(s, element) # Null THEN ImageNatural(s, EmbedPicture(s, element)) ELSE IF ~isVector THEN Absent ELSE IF sides = Absent THEN Absent ELSE ImageSizeOf(sides, OneNum)
 EmbedVector(s, this) ==
   LET doc == Val(WebFrameDocument(s, this)) IN Ok(s, IF doc = Null THEN Null ELSE IF O(s, doc).slots.contentType = N("image/svg+xml") THEN doc ELSE Null)
 HTMLObjectElement_get_contentDocument(s, this) == WebFrameDocument(s, this)

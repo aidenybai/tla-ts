@@ -122,11 +122,14 @@ ShapePort(g, node, size) ==
   IN IF zoom = OneNum \/ port.m = Absent THEN port ELSE [port EXCEPT !.m = MatrixTimes(MatrixScale(zoom, zoom, OneNum), @)]
 ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")} \cup RouteNames
 \* An element's own transforms (CSS Transforms 1 §4).
+ShapeTurnBox(g, node, view) ==
+  LET kind == ShapeValue(g, node, N("transform-box"))
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")}])
+  IN IF kind = N("view-box") \/ own = Absent THEN <<PosZero, PosZero, view[1], view[2]>> ELSE own
 ShapeTurn(g, node, view) ==
   LET v == [name \in ShapeTurnNames |-> ShapeValue(g, node, name)]
       kind == ShapeValue(g, node, N("transform-box"))
-      own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")}])
-      box == IF kind = N("view-box") \/ own = Absent THEN <<PosZero, PosZero, view[1], view[2]>> ELSE own
+      box == ShapeTurnBox(g, node, view)
       Wide(i) == LayoutUnits(NumSub(box[i + 2], box[i]))
       Along(origin) == IF v[N("offset-path")] = N("none") THEN Absent ELSE RouteTurn(g, node, v, box, <<PosZero, PosZero, view[1], view[2]>>, origin, RimSquare, OneNum)
       isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("offset-path")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0"), N("50% 50%")} /\ kind = N("view-box")

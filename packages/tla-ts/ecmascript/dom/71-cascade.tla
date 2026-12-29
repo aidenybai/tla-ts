@@ -564,7 +564,7 @@ CssCustomOf(s, cx, target, name, seen) ==
         LET keys == MotionPicked(move, {name})
             given == [i \in DOMAIN keys |-> keys[i] @@ [value |-> Of(KeyOf(keys[i]))]] \o <<>>
         IN MotionBlend(name, node, move, given, under)
-      moves == MotionWinning(MotionOn(cx, target, name), candidates)
+      moves == MotionWinning(name, MotionOn(cx, target, name), candidates)
       \* An animation whose frames say it all hides the value beneath it, with its marks. A transition ends in that value.
       isMarked == WebFold(LAMBDA acc, move : LET keys == MotionPicked(move, {name}) IN (acc /\ (move.isFirm \/ MotionIsOpen(keys))) \/ \E k \in DOMAIN keys : CssAreTainted(KeyOf(keys[k]).ts), CssAreTainted(steady.ts), moves)
       moved == TweenShown(s, cx, target, name, node, WebFold(Step, Of(steady), moves))
@@ -938,7 +938,10 @@ CssResolved(s, cx, target, given, got) ==
       isPlain == (isFixed /\ (~isSize \/ isKept)) \/ (isInset /\ position = N("static")) \/ (isSize /\ display = N("inline") /\ ~isReplaced /\ ~isFramed)
       isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ ((isItem /\ position \notin {N("absolute"), N("fixed")}) \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))
       box == IF name = N("transform") /\ text # N("none") /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> THEN got.own ELSE <<>>
-  IN CASE name = N("transform") /\ text # N("none") -> IF box = <<>> THEN MatrixText(MatrixFlattened(LayoutMatrix(text, 0, 0))) ELSE MatrixText(MatrixFlattened(LayoutMatrix(text, box[1].w, box[1].h)))
+      isInner == target.pseudo = <<>> /\ (IF target.pseudo # <<>> THEN FALSE ELSE IF ShapeLocal(s, target.node) = <<>> THEN FALSE ELSE ShapeOuter(s, target.node) # target.node)
+      Around(i) == LET around == ShapeTurnBox(got, target.node, ShapeSpace(got, target.node).view) IN LayoutUnits(NumSub(around[i + 2], around[i]))
+      Side(i) == IF isInner THEN Around(i) ELSE IF i = 1 THEN got.own[1].w ELSE got.own[1].h
+  IN CASE name = N("transform") /\ text # N("none") -> MatrixShown(IF box = <<>> THEN LayoutMatrix(text, 0, 0) ELSE LayoutMatrix(text, Side(1), Side(2)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
        [] name \in CssColorProperties \cup CssInked /\ FetchFind(text, N("currentcolor"), 1) # 0 ->
             LET color == PseudoInk(s, cx, IF name = N("color") THEN CssParentOf(s, target) ELSE target) IN
@@ -948,7 +951,7 @@ CssResolved(s, cx, target, given, got) ==
        [] name = N("letter-spacing") /\ text = N("0px") -> N("normal")
        [] name \in {N("perspective-origin"), N("transform-origin")} /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> /\ got.own # <<>> ->
             LET parts == CssGivenParts(name, CssNoSpace(CssTokensOf(text)))
-                Size(i) == LayoutNum(IF i = 1 THEN got.own[1].w ELSE got.own[1].h)
+                Size(i) == LayoutNum(Side(i))
                 Sized(i) == CssEachComputed(<<parts[i]>>, (<<37>> :> <<NumDiv(Size(i), NumFromInt(100)), N("px")>>) @@ CssAbsolute, Empty, FALSE)[1]
             IN CssText([i \in DOMAIN parts |-> IF i = 3 THEN parts[i] ELSE IF parts[i].t = "number" /\ parts[i].unit = <<37>> THEN CssNumberOf(NumDiv(NumMul(parts[i].n, Size(i)), NumFromInt(100)), N("px")) ELSE Sized(i)])
        [] name \in CssBorderSides -> IF CssComputed(s, cx, target, SubSeq(name, 1, Len(name) - 5) \o N("style")) \in {N("none"), N("hidden")} THEN N("0px") ELSE text

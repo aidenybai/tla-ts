@@ -41,3 +41,12 @@ it("keeps keyframes in a scope but not in a style rule", async () => {
   );
   expect(printed).toEqual(["<<1, 1, 0>>"]);
 });
+
+// https://drafts.csswg.org/css-transforms-2/#interpolation-of-3d-matrices
+it("turns around one axis between two rotations around it", async () => {
+  const rows = [
+    ["rotate", "10deg", "50deg", "30deg"],
+    ["rotate", "none", "x 90deg", "1 0 0 45deg"],
+  ] as const;
+  expect(await printHalves(rows)).toEqual(['"right"', '"right"']);
+});

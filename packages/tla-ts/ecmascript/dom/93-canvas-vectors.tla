@@ -113,7 +113,8 @@ VectorClip(g, node, view, m) ==
       inner == IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m
       kids == ShapeKids(g, clip)
       pieces == ConcatMap(kids, LAMBDA kid : PathMappedAll(MatrixTimes(inner, ShapeTurn(g, kid, view)), ShapePieces(g, kid, view)))
-  IN IF text = N("none") THEN Absent ELSE IF ShapeUrl(text) = <<>> THEN WebStopWhere("a canvas with an SVG image that basic shapes clip") ELSE IF ShapeLocal(g.s, clip) # N("clipPath") THEN Absent
+      basic == RimClipped(g, node, view, text, OneNum)
+  IN IF text = N("none") THEN Absent ELSE IF ShapeUrl(text) = <<>> THEN CanvasFillShape(PathMappedAll(m, basic.pieces), basic.isEvenOdd) ELSE IF ShapeLocal(g.s, clip) # N("clipPath") THEN Absent
      ELSE CanvasFillShape(pieces, IF kids = <<>> THEN FALSE ELSE ShapeValue(g, kids[1], N("clip-rule")) = N("evenodd"))
 VectorUnit(box) == MatrixTimes(MatrixMove(box[1], box[2], PosZero), MatrixScale(NumSub(box[3], box[1]), NumSub(box[4], box[2]), OneNum))
 \* Paints (§13.2). Absent paints nothing.
@@ -123,20 +124,55 @@ VectorPaint(g, node, view, m, name, image) ==
       Colored(words) == CanvasPixelOf(CssColorOfText(words, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute), image)
       url == ShapeUrl(text)
       server == ShapeReferent(g.s, node, url)
+      kind == ShapeLocal(g.s, server)
+      \* A reference to nothing that paints leaves the color after it, or none (SVG 2 §13.2).
+      rest == CssTrim(Tail(CssTokensOf(text)))
   IN CASE text = N("none") -> Absent
        [] url = <<>> -> [k |-> "color", c |-> Colored(text)]
-       [] ShapeLocal(g.s, server) \in {N("linearGradient"), N("radialGradient")} -> VectorGradient(g, node, server, view, m, image)
-       [] OTHER -> WebStopWhere("a canvas with an SVG image that a pattern paints")
+       [] kind \in VectorGradients -> VectorGradient(g, node, server, view, m, image)
+       [] kind = N("pattern") -> VectorPattern(g, node, server, view, m, image)
+       [] rest = <<>> \/ CssRawText(rest) = N("none") -> Absent
+       [] OTHER -> [k |-> "color", c |-> Colored(CssRawText(rest))]
+VectorGradients == {N("linearGradient"), N("radialGradient")}
+\* The value that the first of some paint servers gives to an attribute.
+VectorAsked(g, chain, name, default) == LET found == SelectSeq(chain, LAMBDA one : WebHasAttr(g.s, one, name)) IN IF found = <<>> THEN default ELSE WebAttrOf(g.s, found[1], name)
+VectorTurn(g, chain, view) == LET found == SelectSeq(chain, LAMBDA one : ShapeValue(g, one, N("transform")) # N("none")) IN IF found = <<>> THEN MatrixIdentity ELSE ShapeTurn(g, found[1], view)
+\* Patterns (§14.3), as images whose tiles have about as many pixels as they take in the picture. The tile's corner is where its content starts.
+VectorPattern(g, node, server, view, m, image) ==
+  LET chain == VectorServers(g, server, {N("pattern")}, <<>>)
+      Asked(name, default) == VectorAsked(g, chain, name, default)
+      isBoxed == Asked(N("patternUnits"), <<>>) # N("userSpaceOnUse")
+      isShared == Asked(N("patternContentUnits"), <<>>) = N("objectBoundingBox")
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      At(name) == LET length == SvgParseLength(Asked(name, N("0"))) IN ShapeMeasured(g, server, length.n, length.unit, ShapeBase(name, IF isBoxed THEN <<OneNum, OneNum>> ELSE view))
+      unit == VectorUnit(own)
+      corner == IF isBoxed THEN PathMapped(unit, <<At(<<120>>), At(<<121>>)>>) ELSE <<At(<<120>>), At(<<121>>)>>
+      size == IF isBoxed THEN <<NumMul(At(N("width")), NumSub(own[3], own[1])), NumMul(At(N("height")), NumSub(own[4], own[2]))>> ELSE <<At(N("width")), At(N("height"))>>
+      whole == MatrixTimes(MatrixTimes(m, VectorTurn(g, chain, view)), MatrixMove(corner[1], corner[2], PosZero))
+      Pixels(i) == IntegerMax(1, IntegerMin(4096, CanvasCeil(NumSub(NumMul(size[i], MathHypot(<<whole.m[4 * i - 3], whole.m[4 * i - 2]>>)), PathSlack))))
+      scale == MatrixScale(NumDiv(NumFromInt(Pixels(1)), size[1]), NumDiv(NumFromInt(Pixels(2)), size[2]), OneNum)
+      boxes == SelectSeq(chain, LAMBDA one : SvgBoxOf(g.s, one) # Absent)
+      holders == SelectSeq(chain, LAMBDA one : ShapeKids(g, one) # <<>>)
+      port == IF boxes = <<>> THEN [m |-> IF isShared THEN MatrixScale(NumSub(own[3], own[1]), NumSub(own[4], own[2]), OneNum) ELSE MatrixIdentity, view |-> view] ELSE ShapeViewport(g.s, boxes[1], size)
+      tile == [image EXCEPT !.width = Pixels(1), !.height = Pixels(2)]
+      isNone == ((isBoxed \/ (isShared /\ boxes = <<>>)) /\ ShapeIsEmpty(own)) \/ holders = <<>> \/ ~(NumLess(PosZero, size[1]) /\ NumLess(PosZero, size[2]))
+  IN IF isNone THEN Absent ELSE IF port.m = Absent \/ CanvasIsFlat(whole) THEN Absent
+     ELSE [k |-> "image", image |-> [tile EXCEPT !.ops = VectorKids(g, holders[1], port.view, MatrixTimes(scale, port.m), {}, tile)], inverse |-> MatrixTimes(scale, MatrixInverse(whole)),
+           repeats |-> <<TRUE, TRUE>>, isCut |-> TRUE, frame |-> <<PosZero, PosZero, NumFromInt(Pixels(1)), NumFromInt(Pixels(2))>>]
+\* Whether everything that an element holds is a shape that VectorOps draws.
+VectorIsKnown(g, node) ==
+  \A one \in Range(WebDescendants(g.s, node)) :
+    \/ ShapeLocal(g.s, one) = <<>>
+    \/ /\ ShapeLocal(g.s, one) \notin {N("text"), N("image"), N("foreignObject")}
+       /\ ShapeLocal(g.s, one) \in ShapeDrawn => (ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none"))
 VectorGradient(g, node, server, view, m, image) ==
-  LET chain == VectorServers(g, server, <<>>)
-      Asked(name, default) == LET found == SelectSeq(chain, LAMBDA one : WebHasAttr(g.s, one, name)) IN IF found = <<>> THEN default ELSE WebAttrOf(g.s, found[1], name)
+  LET chain == VectorServers(g, server, VectorGradients, <<>>)
+      Asked(name, default) == VectorAsked(g, chain, name, default)
       isBoxed == Asked(N("gradientUnits"), N("objectBoundingBox")) # N("userSpaceOnUse")
       own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
       room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
       At(name, default) == LET length == SvgParseLength(Asked(name, default)) IN ShapeMeasured(g, server, length.n, length.unit, ShapeBase(name, room))
-      turns == SvgParseTransforms(Asked(N("gradientTransform"), <<>>))
-      turn == IF turns = Absent THEN MatrixIdentity ELSE WebFold(LAMBDA acc, one : MatrixTimes(acc, one.matrix), MatrixIdentity, turns)
-      whole == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, turn)
+      whole == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, VectorTurn(g, chain, view))
       holders == SelectSeq(chain, LAMBDA one : VectorStops(g, one) # <<>>)
       Stop(acc, one) ==
         LET words == WebStrip(WebAttrOr(g.s, one, N("offset"), N("0")))
@@ -154,13 +190,14 @@ VectorGradient(g, node, server, view, m, image) ==
       to == IF isLinear THEN <<At(N("x2"), N("100%")), At(N("y2"), N("0%"))>> ELSE <<At(N("cx"), half), At(N("cy"), half)>>
       isFlat == isBoxed /\ ShapeIsEmpty(own)
       last == stops[Len(stops)]
-  IN IF Asked(N("spreadMethod"), N("pad")) # N("pad") THEN WebStopWhere("a canvas with an SVG image whose gradient repeats") ELSE IF stops = <<>> \/ isFlat THEN Absent
+      spread == Asked(N("spreadMethod"), N("pad"))
+  IN IF stops = <<>> \/ isFlat THEN Absent
      ELSE IF isLinear /\ from = to THEN [k |-> "color", c |-> CanvasMultiplied(last.c, last.alpha)]
-     ELSE [k |-> IF isLinear THEN "linear" ELSE "radial", from |-> from, to |-> to, start |-> IF isLinear THEN PosZero ELSE At(N("fr"), N("0%")), end |-> IF isLinear THEN PosZero ELSE At(<<114>>, half), stops |-> stops, inverse |-> MatrixInverse(whole)]
-\* A gradient with the ones that it takes attributes and stops from.
-VectorServers(g, server, acc) ==
+     ELSE [k |-> IF isLinear THEN "linear" ELSE "radial", from |-> from, to |-> to, start |-> IF isLinear THEN PosZero ELSE At(N("fr"), N("0%")), end |-> IF isLinear THEN PosZero ELSE At(<<114>>, half), stops |-> stops, spread |-> IF spread \in {N("reflect"), N("repeat")} THEN spread ELSE N("pad"), inverse |-> MatrixInverse(whole)]
+\* A paint server with the ones that it takes attributes and content from.
+VectorServers(g, server, kinds, acc) ==
   LET at == SvgHref(g.s, server)
       href == IF at = 0 THEN WebAttrOrAbsent(g.s, server, N("href")) ELSE O(g.s, server).slots.attrs[at].value
       next == IF href = Absent THEN Null ELSE ShapeReferent(g.s, server, href)
-  IN IF server \in Range(acc) THEN acc ELSE IF ShapeLocal(g.s, next) \notin {N("linearGradient"), N("radialGradient")} THEN Append(acc, server) ELSE VectorServers(g, next, Append(acc, server))
+  IN IF server \in Range(acc) THEN acc ELSE IF ShapeLocal(g.s, next) \notin kinds THEN Append(acc, server) ELSE VectorServers(g, next, kinds, Append(acc, server))
 VectorStops(g, server) == SelectSeq(WebChildren(g.s, server), LAMBDA one : SvgIs(g.s, one, {N("stop")}))

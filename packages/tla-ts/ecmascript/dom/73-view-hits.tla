@@ -47,7 +47,7 @@ ViewElementBefore(s, node) ==
       Deepest(one) == LET inner == SelectSeq(WebDescendants(s, one), LAMBDA x : WebIs(s, x, "Element")) IN IF inner = <<>> THEN one ELSE inner[Len(inner)]
   IN IF elements = <<>> THEN Null ELSE Deepest(elements[Len(elements)])
 \* Where the fragment at an index paints, as a sequence of numbers that sorts.
-ViewOrder(got, frag, at) ==
+ViewOrder(got, frag, at, Stand(_)) ==
   LET s == got.s
       TextPlace ==
         LET before == IF frag.node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, frag.node)
@@ -57,11 +57,11 @@ ViewOrder(got, frag, at) ==
         IN IF (IF frag.node.type = "pseudo" THEN frag.node.name = <<>> ELSE FALSE) THEN <<LayoutLimit>> ELSE IF isAfter THEN ViewPlace(s, got, before) ELSE own
       \* The box of a first line is under all of the text in it.
       isLine == IF frag.node.type = "pseudo" THEN PseudoLast(frag.node.name) = N("first-line") ELSE FALSE
-  IN ViewKey(s, got, IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node).own \o (IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
+  IN Stand(IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node) \o (IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
 \* The fragments at a point of a viewport, the topmost first.
 ViewHitFrags(got, x, y) ==
   LET s == got.s
-      At(node) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y)
+      At(node) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN <<x, y>> ELSE LET point == LayoutPointAt(MatrixInverse(turn), x, y) IN <<CssSixPlaces(point[1]), CssSixPlaces(point[2])>>
       IsLetter(frag) == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ShapeLocal(s, WebFlatParent(s, frag.node)) # <<>> ELSE FALSE
       \* An SVG shape takes its points a little around it.
       IsIn(frag, point) == IF "lin" \in DOMAIN frag THEN RimIsInside(RimOut(RimEdge(frag), <<LayoutNum(1), LayoutNum(1), LayoutNum(1), LayoutNum(1)>>), point) ELSE IF frag.k = "text" THEN RimIsInside(RimEdge(frag), point) ELSE RimHolds(got, frag, point)
@@ -69,8 +69,8 @@ ViewHitFrags(got, x, y) ==
                      ELSE LET own == RimFrags(got, up)[1] IN IF ~RimIsDrawn(s, up) THEN RimIsClipped(got, up, At(up), RimSize(RimEdge(own)), {}) ELSE RimIsClipped(got, up, ShapePointAt(own, At(up)), ShapeSpace(got, up).view, {})
       Holds(frag) == ~IsLetter(frag) /\ IsIn(frag, At(frag.node)) /\ (\A i \in DOMAIN frag.clip : RimKeeps(got, frag.clip[i], At(frag.clip[i][1]))) /\ LET ups == LayoutUps(s, frag.node) IN \A i \in DOMAIN ups : IsShown(ups[i])
       Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible") /\ v[N("display")] \notin {N("table-column"), N("table-column-group")}
-      hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : SkipAt(got, one.frag.node) = "none" /\ Holds(one.frag) /\ Takes(one.frag) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
-      keyed == [i \in DOMAIN hit |-> [frag |-> hit[i].frag, key |-> ViewOrder(got, hit[i].frag, hit[i].at)]] \o <<>>
+      hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : SkipAt(got, one.frag.node) = "none" /\ Holds(one.frag) /\ Takes(one.frag) /\ ~ViewIsAway(got, one.frag.node) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
+      keyed == [i \in DOMAIN hit |-> [frag |-> hit[i].frag, key |-> ViewOrder(got, hit[i].frag, hit[i].at, LAMBDA node : ViewDeepened(got, node, ViewKey(s, got, node).own, At))]] \o <<>>
       Insert(acc, one) == LET k == Cardinality({i \in DOMAIN acc : LexLess(one.key, acc[i].key)}) IN SubSeq(acc, 1, k) \o <<one>> \o SubSeq(acc, k + 1, Len(acc))
       sorted == WebFold(Insert, <<>>, keyed)
   IN [i \in DOMAIN sorted |-> sorted[i].frag] \o <<>>

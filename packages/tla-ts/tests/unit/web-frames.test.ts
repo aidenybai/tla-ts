@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { getFrameLayer } from "../../scripts/wpt-frames";
 import { createVeil } from "../../scripts/wpt-veils";
+import type { ImagesVeil } from "../../scripts/wpt-veils";
 
 const AREA = { width: 100, height: 60 };
 
@@ -51,7 +52,8 @@ describe("the painter's border images", () => {
   });
 });
 
-const VEIL = {
+const VEIL: ImagesVeil = {
+  kind: "images",
   quad: [0, 0, 100, 0, 100, 60, 0, 60],
   size: [100, 60],
   borders: [10, 10, 10, 10],

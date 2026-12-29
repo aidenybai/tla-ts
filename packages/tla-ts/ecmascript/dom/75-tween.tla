@@ -155,7 +155,7 @@ TweenQuaternion(turn) ==
   LET half == MatrixRadians(NumDiv(turn.angle, NumFromInt(2)))
       sine == MathSin(half)
   IN <<NumMul(turn.axis[1], sine), NumMul(turn.axis[2], sine), NumMul(turn.axis[3], sine), MathCos(half)>>
-TweenTurnOf(q) == [axis |-> TweenAxisOf(q[1], q[2], q[3]), angle |-> NumDiv(NumMul(NumMul(NumFromInt(2), MathAtan2(MathHypot(<<q[1], q[2], q[3]>>), q[4])), NumFromInt(180)), MatrixPi)]
+TweenTurnOf(q) == IF NumLess(MathHypot(<<q[1], q[2], q[3]>>), StrToNum(N("0.000001"))) THEN [axis |-> <<PosZero, PosZero, OneNum>>, angle |-> PosZero] ELSE [axis |-> TweenAxisOf(q[1], q[2], q[3]), angle |-> NumDiv(NumMul(NumMul(NumFromInt(2), MathAtan2(MathHypot(<<q[1], q[2], q[3]>>), q[4])), NumFromInt(180)), MatrixPi)]
 TweenHamilton(a, b) ==
   LET Sum(x, y, z, w) == NumAdd(NumAdd(x, y), NumAdd(z, w)) IN
   <<Sum(NumMul(a[4], b[1]), NumMul(a[1], b[4]), NumMul(a[2], b[3]), NumNeg(NumMul(a[3], b[2]))),
@@ -169,10 +169,14 @@ TweenSlerp(way, a, b) ==
       rest == NumSub(MathCos(NumMul(way.p, theta)), NumMul(product, w))
   IN IF way.k # "between" THEN TweenHamilton(a, b) ELSE IF NumAbs(product) = OneNum THEN a ELSE [i \in 1..4 |-> NumAdd(NumMul(a[i], rest), NumMul(b[i], w))] \o <<>>
 TweenTurn(way, a, b) ==
+  LET axis == IF NumIsZero(a.angle) THEN b.axis ELSE a.axis
+      \* The one that a matrix of the turn is taken apart to (CSS Transforms 2, "decomposing a 3D matrix").
+      Upright(turn) == LET four == TweenQuaternion(turn) IN IF NumLess(four[4], PosZero) THEN [i \in 1..4 |-> NumNeg(four[i])] \o <<>> ELSE four
+  IN IF TweenIsAcross(a, b) THEN TweenTurnOf(TweenSlerp(way, Upright(a), Upright(b))) ELSE [axis |-> axis, angle |-> TweenMix(way, a.angle, b.angle)]
+\* Whether two turns go around different axes.
+TweenIsAcross(a, b) ==
   LET IsNear(x, y) == NumLess(NumAbs(NumSub(x, y)), StrToNum(N("0.000001")))
-      isSame == \A i \in 1..3 : IsNear(a.axis[i], b.axis[i])
-      axis == IF NumIsZero(a.angle) THEN b.axis ELSE a.axis
-  IN IF isSame \/ NumIsZero(a.angle) \/ NumIsZero(b.angle) THEN [axis |-> axis, angle |-> TweenMix(way, a.angle, b.angle)] ELSE TweenTurnOf(TweenSlerp(way, TweenQuaternion(a), TweenQuaternion(b)))
+  IN ~NumIsZero(a.angle) /\ ~NumIsZero(b.angle) /\ \E i \in 1..3 : ~IsNear(a.axis[i], b.axis[i])
 TweenTurnParts(turn) == [i \in 1..3 |-> CssNumberOf(turn.axis[i], <<>>)] \o <<CssNumberOf(turn.angle, N("deg"))>>
 
 \* A plane matrix taken apart, and put together again (CSS Transforms 1 §12.1).
@@ -347,13 +351,13 @@ TweenTransforms(way, a, b) ==
   IN IF way.k = "add" THEN IF one \o two = <<>> THEN TweenNone ELSE one \o two ELSE IF count = 0 THEN TweenNone ELSE IF \E i \in DOMAIN all : all[i] = Absent THEN Absent ELSE all
 
 \* The properties for one transform each.
+TweenTurned(parts) ==
+  LET n == Len(parts)
+      Axis(word) == CASE word = <<120>> -> <<OneNum, PosZero, PosZero>> [] word = <<121>> -> <<PosZero, OneNum, PosZero>> [] OTHER -> <<PosZero, PosZero, OneNum>>
+      axis == CASE n = 4 -> TweenAxisOf(parts[1].n, parts[2].n, parts[3].n) [] n = 2 -> Axis(WebLower(parts[1].v)) [] OTHER -> Axis(<<122>>)
+  IN IF parts = TweenNone THEN [axis |-> Axis(<<122>>), angle |-> PosZero] ELSE [axis |-> axis, angle |-> parts[n].n]
 TweenRotate(way, a, b) ==
-  LET Of(parts) ==
-        LET n == Len(parts)
-            Axis(word) == CASE word = <<120>> -> <<OneNum, PosZero, PosZero>> [] word = <<121>> -> <<PosZero, OneNum, PosZero>> [] OTHER -> <<PosZero, PosZero, OneNum>>
-            axis == CASE n = 4 -> TweenAxisOf(parts[1].n, parts[2].n, parts[3].n) [] n = 2 -> Axis(WebLower(parts[1].v)) [] OTHER -> Axis(<<122>>)
-        IN IF parts = TweenNone THEN [axis |-> Axis(<<122>>), angle |-> PosZero] ELSE [axis |-> axis, angle |-> parts[n].n]
-      turn == TweenTurn(way, Of(a), Of(b))
+  LET turn == TweenTurn(way, TweenTurned(a), TweenTurned(b))
       isLevel == NumIsZero(turn.axis[1]) /\ NumIsZero(turn.axis[2])
   IN IF a = TweenNone /\ b = TweenNone THEN a ELSE IF isLevel THEN <<CssNumberOf(IF NumLess(turn.axis[3], PosZero) THEN NumNeg(turn.angle) ELSE turn.angle, N("deg"))>> ELSE TweenTurnParts(turn)
 TweenScale(way, a, b) ==
@@ -429,7 +433,7 @@ TweenRatio(way, given, other) ==
       Of(parts) == IF Len(parts) \notin {1, 3} \/ (\E i \in DOMAIN parts : parts[i].t = "word") THEN Absent ELSE MathLogarithm("log", IF Len(parts) = 1 THEN parts[1].n ELSE NumDiv(parts[1].n, parts[3].n))
       one == Of(a)
       two == Of(b)
-  IN IF one = Absent \/ two = Absent \/ way.k # "between" THEN Absent ELSE IF ~NumIsFinite(one) \/ ~NumIsFinite(two) \/ isAuto # (other[1] = auto) THEN Absent ELSE (IF isAuto THEN <<auto>> ELSE <<>>) \o <<CssNumberOf(MathExp(TweenMix(way, one, two)), <<>>), CssChar(47), CssNumberOf(OneNum, <<>>)>>
+  IN IF one = Absent \/ two = Absent THEN Absent ELSE IF ~NumIsFinite(one) \/ ~NumIsFinite(two) \/ isAuto # (other[1] = auto) THEN Absent ELSE (IF isAuto THEN <<auto>> ELSE <<>>) \o <<CssNumberOf(MathExp(TweenMix(way, one, two)), <<>>), CssChar(47), CssNumberOf(OneNum, <<>>)>>
 \* One of two words shows for as long as the values are between them.
 TweenHeld(way, a, b, isHeld(_)) ==
   IF way.k # "between" THEN Absent ELSE IF ~isHeld(a) /\ ~isHeld(b) THEN Absent ELSE IF ~NumLess(PosZero, way.p) THEN a ELSE IF ~NumLess(way.p, OneNum) THEN b ELSE IF isHeld(a) THEN a ELSE b
@@ -518,7 +522,7 @@ TweenIsTurning(name, given, other) ==
   IN
   IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(TweenWhole(name, a), TweenWhole(name, b))) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN isMixed \/ Count(a) # Count(b)
   ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN Len(TweenItems(a)) # Len(TweenItems(b)) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)
-  ELSE IF name = N("aspect-ratio") THEN TweenRatio(TweenBetween(PosZero), a, b) # Absent ELSE IF name = N("scale") THEN (a = TweenNone) # (b = TweenNone)
+  ELSE IF name = N("aspect-ratio") THEN TweenRatio(TweenBetween(PosZero), a, b) # Absent ELSE IF name = N("scale") THEN (a = TweenNone) # (b = TweenNone) ELSE IF name = N("rotate") THEN TRUE
   ELSE IF (IF name \in DOMAIN WebStyles THEN WebStyles[name].motion = "list" ELSE FALSE) THEN shared # Len(one) \/ \E i \in 1..shared : TweenIsMixing(one[((i - 1) % Len(one)) + 1], two[((i - 1) % Len(two)) + 1])
   ELSE isMixed
 TweenGo(name, node, way, a, b) ==

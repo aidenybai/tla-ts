@@ -1,9 +1,11 @@
 import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
 import { getContent, getDrawn, getLayers } from "./wpt-images";
-import type { Backdrop, Drawing, Layer, Picture } from "./wpt-images";
-import { createVeil } from "./wpt-veils";
-import type { Veil } from "./wpt-veils";
+import type { Backdrop, Layer, Picture } from "./wpt-images";
+import { getPaintShade } from "./wpt-paints";
+import type { Drawing, Paint } from "./wpt-paints";
+import { createVeil, getDrawingAlpha } from "./wpt-veils";
+import type { ImagesVeil, Veil } from "./wpt-veils";
 
 interface Clip {
   quad: number[];
@@ -14,14 +16,17 @@ interface Clip {
 interface Outline {
   isEvenOdd: boolean;
   loops: number[][];
+  masks: Mask[];
 }
+
+type Mask = Outline[];
 
 interface SketchRow {
   key: number[];
   quad: number[];
   size: number[];
   clips: Clip[];
-  masks: Outline[];
+  masks: Mask[];
   veils: Veil[];
   alpha: number;
   cover: string;
@@ -51,7 +56,6 @@ interface BoxRow extends SketchRow {
   fill: string;
   area: string;
   radii: number[];
-  outline: Outline | null;
   borders: number[];
   paddings: number[];
   styles: string[];
@@ -62,9 +66,15 @@ interface BoxRow extends SketchRow {
   rest: string;
 }
 
+interface ShapeRow extends SketchRow {
+  kind: "shape";
+  outline: Outline;
+  paint: Paint;
+}
+
 export type ReadPicture = (url: string) => Picture | undefined;
 
-type Row = TextRow | BoxRow;
+type Row = TextRow | BoxRow | ShapeRow;
 
 type Color = { kind: "plain"; value: number; alpha: number } | { kind: "unknown"; what: string };
 
@@ -157,6 +167,13 @@ const isInOutline = (outline: Outline, pointX: number, pointY: number) => {
   return outline.isEvenOdd ? winding % 2 !== 0 : winding !== 0;
 };
 
+const isInMask = (mask: Mask, pointX: number, pointY: number): boolean =>
+  mask.some(
+    (outline) =>
+      isInOutline(outline, pointX, pointY) &&
+      outline.masks.every((inner) => isInMask(inner, pointX, pointY)),
+  );
+
 const isInCorners = (gaps: readonly number[], radii: readonly number[]) => {
   for (let corner = 0; corner < 4; corner += 1) {
     const width = radii[corner * 2];
@@ -174,7 +191,7 @@ interface Placement {
   down: number;
 }
 
-const getSpread = (box: Clip | Row | Veil, pointX: number, pointY: number) => {
+const getSpread = (box: Clip | Row | ImagesVeil, pointX: number, pointY: number) => {
   const quad = box.quad;
   const determinant =
     (quad[2] - quad[0]) * (quad[7] - quad[1]) - (quad[3] - quad[1]) * (quad[6] - quad[0]);
@@ -200,10 +217,13 @@ const getPlacement = (box: Clip | Row, pointX: number, pointY: number): Placemen
 type GetVeil = (pointX: number, pointY: number) => number;
 
 const createRowVeil = (row: Row, readPicture: ReadPicture): GetVeil | undefined => {
-  const veils = row.veils.map((veil) => {
+  const veils = row.veils.map((veil): GetVeil | undefined => {
+    if (veil.kind === "drawing") {
+      return (pointX, pointY) => getDrawingAlpha(veil, pointX, pointY);
+    }
     const getOwn = createVeil(veil, readPicture);
     if (getOwn === undefined) return undefined;
-    return (pointX: number, pointY: number) => {
+    return (pointX, pointY) => {
       const spread = getSpread(veil, pointX, pointY);
       return spread === undefined
         ? 0
@@ -245,9 +265,8 @@ const visitPixels = (
       const place = getPlacement(row, pointX, pointY);
       if (place === undefined) continue;
       if (!row.clips.every((clip) => isInClip(clip, pointX, pointY))) continue;
-      if (!row.masks.every((mask) => isInOutline(mask, pointX, pointY))) continue;
-      if (row.kind !== "text" && row.outline !== null && !isInOutline(row.outline, pointX, pointY))
-        continue;
+      if (!row.masks.every((mask) => isInMask(mask, pointX, pointY))) continue;
+      if (row.kind === "shape" && !isInOutline(row.outline, pointX, pointY)) continue;
       onPixel(pixelY * WIDTH + pixelX, place.across, place.down, getVeil(pointX, pointY));
     }
   }
@@ -539,6 +558,21 @@ const paintBox = (
   });
 };
 
+const paintShape = (canvas: Canvas, row: ShapeRow, getVeil: GetVeil) => {
+  const paint = row.paint;
+  if (paint.kind === "unknown") {
+    const ink = getUnknownInk(canvas, paint.what, row);
+    visitPixels(row, getVeil, (spot) => putInk(canvas, spot, ink, 1));
+    return;
+  }
+  visitPixels(row, getVeil, (spot, _across, _down, veil) => {
+    const pointX = (spot % WIDTH) + JUST_BELOW_MIDDLE;
+    const pointY = Math.floor(spot / WIDTH) + JUST_BELOW_MIDDLE;
+    const shade = getPaintShade(paint, pointX, pointY);
+    if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha * veil);
+  });
+};
+
 const compareKeys = (left: Row, right: Row) => {
   const size = Math.min(left.key.length, right.key.length);
   for (let index = 0; index < size; index += 1) {
@@ -565,7 +599,7 @@ export const paintSketch = (
     pixels: new Float64Array(WIDTH * HEIGHT).fill(WHITE),
     unknown: new Map(),
   };
-  const boxes = rows.filter((row) => row.kind !== "text");
+  const boxes = rows.filter((row) => row.kind !== "text" && row.kind !== "shape");
   const root = boxes.find((row) => row.kind === "root");
   const holder =
     root === undefined || !isClear(root) ? root : boxes.find((row) => row.kind === "body");
@@ -582,6 +616,7 @@ export const paintSketch = (
       const ink = getUnknownInk(canvas, row.cover || "a mask", row);
       visitPixels(row, getFullVeil, (spot) => putInk(canvas, spot, ink, 1));
     } else if (row.kind === "text") paintText(canvas, row, hasBoxLetters, getVeil);
+    else if (row.kind === "shape") paintShape(canvas, row, getVeil);
     else paintBox(canvas, row, row !== holder, readPicture, getVeil);
   }
   return canvas;

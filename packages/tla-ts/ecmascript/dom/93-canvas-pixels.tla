@@ -85,6 +85,14 @@ CanvasGradientAt(paint, p) ==
        [] NumLess(disc, PosZero) -> Absent
        [] OTHER -> LET high == MathMax2(one, other) low == MathMin2(one, other) IN IF Fits(high) THEN high ELSE IF Fits(low) THEN low ELSE Absent
 
+\* The place in a gradient that a place outside of it shows (SVG 2 §14.2.2, "spreadMethod").
+CanvasSpreadAt(spread, at) ==
+  LET low == MathFloor(at)
+      rest == NumSub(at, low)
+      half == NumMul(low, PathHalf)
+      isEven == NumEqual(MathFloor(half), half)
+  IN IF at = Absent \/ spread = N("pad") THEN at ELSE IF spread = N("repeat") \/ isEven THEN rest ELSE NumSub(OneNum, rest)
+
 \* Sampling. The whole and the fraction of a place, which is whole where it's near enough to be.
 CanvasPlace(n) ==
   LET near == MathRound(n)
@@ -148,7 +156,7 @@ CanvasBare(op, box, space) ==
       Paint(i) ==
         IF paint.k = "color" THEN paint.c ELSE
         LET p == PathMapped(paint.inverse, Center(i))
-            at == CanvasGradientAt(paint, p)
+            at == CanvasSpreadAt(paint.spread, CanvasGradientAt(paint, p))
         IN IF paint.k = "image" THEN CanvasSampled(paint, texels, seen, p, op.isSmooth) ELSE IF at = Absent THEN CanvasNone ELSE CanvasStopAt(paint.stops, at)
       Share(i) == IF cover[i] = 256 THEN op.alpha ELSE NumMul(op.alpha, NumDiv(NumFromInt(cover[i]), NumFromInt(256)))
   IN [i \in DOMAIN cover |-> IF cover[i] = 0 THEN CanvasNone ELSE CanvasScaled(Paint(i), Share(i))] \o <<>>

@@ -157,7 +157,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       isControl == isEmbedded /\ stands = Absent /\ ~isImage /\ (IF isElement THEN WebIsHtml(g.s, node, {N("input"), N("textarea"), N("select"), N("meter"), N("progress")} \cup GateNames \cup CaptureButtons) ELSE FALSE)
       mode == IF isEmbedded /\ ~isControl THEN N("horizontal-tb") ELSE given[N("writing-mode")]
       way == ModeWay(mode, space)
-      v == LET turned == ModeValues(ModeWay(N("horizontal-tb"), mode), given) IN IF mode = given[N("writing-mode")] THEN turned ELSE [turned EXCEPT ![N("writing-mode")] = mode]
+      v == LET turned == ModeValues(ModeWay(N("horizontal-tb"), mode), given) IN IF mode = given[N("writing-mode")] THEN turned ELSE [turned EXCEPT ![N("writing-mode")] = mode] @@ (N("-tall") :> TRUE)
       held == IF display = N("contents") THEN raw ELSE RubyAdopted(LayoutLed(g, node, raw), display, v)
       kids == IF isTable \/ display \in TableParts \ {N("table-cell"), N("table-caption")} \/ display = N("contents") THEN held ELSE TableAdopted(held, v, display \in {N("inline"), N("ruby")} \cup RubyInner)
       \* A cell is one of its table, with what is in it turned.
@@ -206,7 +206,8 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, embedded, Made(_), Part(_)) =
 \* The size on an axis that a box has without its content, or Absent where that is what gives it one (CSS Containment 2 §3.1).
 LayoutHeldSize(box, axis) ==
   LET words == Range(WebSplit(box.v[N("contain")] \o <<32>> \o box.v[N("container-type")], 1, 1, <<>>))
-      isHeld == words \cap {N("size"), N("strict")} # {} \/ (axis = 1 /\ N("inline-size") \in words)
+      across == IF N("-tall") \in DOMAIN box.v THEN 2 ELSE 1
+      isHeld == words \cap {N("size"), N("strict")} # {} \/ (axis = across /\ N("inline-size") \in words)
       given == WebSplit(box.v[IF axis = 1 THEN N("contain-intrinsic-width") ELSE N("contain-intrinsic-height")], 1, 1, <<>>)
   IN IF "held" \in DOMAIN box THEN box.held[axis] ELSE IF box.k \notin {"block", "atom"} \/ LayoutIsTable(box) THEN Absent ELSE IF box.node = Null THEN Absent ELSE IF ~isHeld THEN Absent ELSE LayoutOr(LayoutLength(N("left"), given[Len(given)], Absent), 0)
 \* Whether containment gives a box a formatting context of its own.
@@ -277,12 +278,12 @@ LayoutLead(g, box, base) ==
         IF acc.isDone \/ LayoutIsLoose(kid) THEN acc ELSE IF ~LayoutIsBlock(kid) THEN [acc EXCEPT !.isDone = LayoutIsSolid(kid, base)]
         ELSE IF kid.v[N("clear")] # N("none") /\ kid.node # Null THEN [acc EXCEPT !.isDone = TRUE]
         ELSE IF LayoutIsHollowIn(g, box, kid, base) THEN [acc EXCEPT !.margin = LayoutJoin(@, LayoutThrough(g, kid, base))] ELSE [margin |-> LayoutJoin(acc.margin, LayoutLead(g, kid, base)), isDone |-> TRUE]
-  IN IF LayoutIsOpenTop(g, box, edges) THEN WebFold(Under, [margin |-> own, isDone |-> FALSE], box.kids).margin ELSE own
+  IN IF LayoutIsOpenTop(g, box, edges) THEN WebFold(Under, [margin |-> own, isDone |-> FALSE], MarginTrimKids(g, box, base)).margin ELSE own
 LayoutIsOpenTop(g, box, edges) == LayoutIsOpenBox(g, box) /\ box.node # g.root /\ (box.node = Null \/ LayoutInset(edges, 1) = 0)
 LayoutThrough(g, box, base) ==
   LET edges == LayoutEdges(box.v, base) IN
   WebFold(LAMBDA acc, kid : IF LayoutIsBlock(kid) THEN LayoutJoin(acc, LayoutThrough(g, kid, base)) ELSE acc,
-          IF box.node = Null THEN LayoutNoMargin ELSE LayoutJoin(LayoutMargin(LayoutOr(edges.margin[1], 0)), LayoutMargin(LayoutOr(edges.margin[3], 0))), box.kids)
+          IF box.node = Null THEN LayoutNoMargin ELSE LayoutJoin(LayoutMargin(LayoutOr(edges.margin[1], 0)), LayoutMargin(LayoutOr(edges.margin[3], 0))), MarginTrimKids(g, box, base))
 
 \* Fragments are [node, k, x, y, w, h, clip], whose k is box, inline, text or marker, relative to the block formatting context that they're in.
 \* A text's line is the box of the line that it is in, as [x, y, w, h] from its own corner.
@@ -544,7 +545,8 @@ LayoutTitled(box, titled, legend, x, y, w) ==
       by == CASE autos[1] /\ autos[2] -> spare \div 2 [] autos[1] -> spare [] autos[2] -> 0 [] word = N("center") -> spare \div 2 [] word = N("right") -> spare [] word = N("left") -> 0 [] word \in {N("end"), N("flow-end"), N("self-end")} -> IF isRight THEN 0 ELSE spare [] OTHER -> IF isRight THEN spare ELSE 0
   IN [frags |-> LayoutShift(titled.frags, x + by, y), pending |-> LayoutShiftWaiting(titled.pending, x + by, y)]
 LayoutDone(frags, pending, floats, bottom, trail, first, last) == [frags |-> frags, pending |-> pending, floats |-> floats, bottom |-> bottom, trail |-> trail, first |-> first, last |-> last]
-LayoutFill(g, box, x, y, w, h, floats, isOpen) ==
+LayoutFill(g, box, x, y, w, h, floats, isOpen) == LayoutFilled(g, IF MarginTrimSides(box) = {} THEN box ELSE [box EXCEPT !.kids = MarginTrimKids(g, box, w)], x, y, w, h, floats, isOpen)
+LayoutFilled(g, box, x, y, w, h, floats, isOpen) ==
   IF box.display = N("embedded") THEN LayoutDone(IF WebIsHtml(g.s, box.node, {N("frameset")}) THEN FramesetBoxes(g, box.node, x, y, w, LayoutOr(h, 0)) ELSE ShapesOf(StripFree(g), box, x, y, w, LayoutOr(h, 0)), <<>>, floats, y, LayoutNoMargin, Absent, Absent)
   ELSE IF LayoutIsFlex(box) THEN LayoutFlex(g, box, x, y, w, h, floats)
   ELSE IF LayoutIsGrid(box) THEN LayoutGrid(g, box, x, y, w, h, floats)
@@ -743,7 +745,7 @@ LayoutBlockHeight(g, kid, edges, w, base) ==
       whole == IF kid.v[N("box-sizing")] = N("border-box") THEN w + LayoutInset(edges, 2) + LayoutInset(edges, 4) ELSE w
       \* A width that follows from a calculated height isn't what that height is calculated from.
       isLed == kid.v[N("width")] = N("auto") /\ N("height") \in DOMAIN kid.v[N("-calcs")]
-      told == IF isLed THEN kid ELSE [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(whole)) \o N("px")) @@ (N("min-width") :> N("0px")) @@ (N("max-width") :> N("none")) @@ LayoutUncalced(kid.v, {N("width"), N("min-width"), N("max-width")}) @@ @]
+      told == IF isLed THEN kid ELSE [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(whole)) \o N("px")) @@ (N("min-width") :> N("0px")) @@ (N("max-width") :> N("none")) @@ (IF kid.v[N("width")] = N("auto") THEN N("-natural") :> TRUE ELSE <<>>) @@ LayoutUncalced(kid.v, {N("width"), N("min-width"), N("max-width")}) @@ @]
   IN IF kid.display = N("embedded") THEN LayoutEmbeddedSize(g, told, edges, w, base).h
      ELSE IF asked = Absent THEN Absent ELSE LayoutClampTall(kid.v, asked, natural, base, extra)
 \* The content size of an image, a frame or a control (CSS 2 §10.3.2 and §10.6.2).
@@ -754,7 +756,8 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       tall == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       w == LayoutSize(v, N("width"), room, wide)
       own == LayoutNatural(g, kid)
-      natural == IF LayoutHeldSize(kid, 1) = Absent THEN own ELSE [w |-> LayoutHeldSize(kid, 1) + (IF TypedEnds(v[N("contain-intrinsic-width")], N("none")) THEN PickArrow(g, kid.node) ELSE 0), h |-> IF LayoutHeldSize(kid, 2) = Absent \/ (kid.v[N("contain-intrinsic-height")] = N("none") /\ WebIsHtml(g.s, kid.node, {N("select")})) THEN own.h ELSE LayoutHeldSize(kid, 2), isScaled |-> FALSE]
+      isHeld == LayoutHeldSize(kid, 1) # Absent \/ LayoutHeldSize(kid, 2) # Absent
+      natural == IF ~isHeld THEN own ELSE [w |-> IF LayoutHeldSize(kid, 1) = Absent THEN own.w ELSE LayoutHeldSize(kid, 1) + (IF TypedEnds(v[N("contain-intrinsic-width")], N("none")) THEN PickArrow(g, kid.node) ELSE 0), h |-> IF LayoutHeldSize(kid, 2) = Absent \/ (kid.v[N("contain-intrinsic-height")] = N("none") /\ WebIsHtml(g.s, kid.node, {N("select")})) THEN own.h ELSE LayoutHeldSize(kid, 2), isScaled |-> FALSE]
       shares == WebFieldOr(natural, "shares", <<natural.w, natural.h>>)
       hasOwn == natural.isScaled /\ shares[1] > 0 /\ shares[2] > 0
       told == AspectOf(kid)
@@ -767,11 +770,11 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       Down(size) == IF ratio = Absent THEN Scaled(size, shares[2], shares[1]) ELSE AspectDown(v, ratio, size, wide, tall)
       margins == LayoutOr(edges.margin[2], 0) + LayoutOr(edges.margin[4], 0)
       \* An image with a ratio but no size of its own is as wide as its container.
-      isFilling == isScaled /\ room # Absent /\ w = Absent /\ h = Absent /\ (ShapeLocal(g.s, kid.node) = N("svg") \/ WebFieldOr(natural, "isFilling", FALSE))
+      isFilling == isScaled /\ room # Absent /\ w = Absent /\ h = Absent /\ WebFieldOr(natural, "isFilling", FALSE)
       Wide(size) == LayoutCalced(v, N("width"), size, room, wide)
       Bounded(size) == LayoutClampTo(v, size, N("width"), IF asked # Absent /\ isScaled THEN Across(LayoutClampTall(v, asked, natural.h, base, tall)) ELSE natural.w, room, wide)
       usedWide == Bounded(IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClampTall(v, h, natural.h, base, tall)) ELSE natural.w))
-      high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled /\ ~(w = Absent /\ ratio = Absent /\ ~isFilling /\ usedWide = natural.w) THEN Down(usedWide) ELSE IF FieldIsFree(g, kid.node) THEN FieldTall(g, kid, usedWide) ELSE natural.h, base, tall)
+      high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled /\ ~((w = Absent \/ N("-natural") \in DOMAIN v) /\ ratio = Absent /\ ~isFilling /\ usedWide = natural.w) THEN Down(usedWide) ELSE IF FieldIsFree(g, kid.node) THEN FieldTall(g, kid, usedWide) ELSE natural.h, base, tall)
       usedTall == LayoutClampTall(v, high, IF isScaled /\ w # Absent THEN Down(usedWide) ELSE natural.h, base, tall)
       \* A limit on the height of an image without a width scales its width too (CSS 2 §10.4).
       isPulled == isScaled /\ w = Absent /\ h = Absent /\ usedTall # high
@@ -779,7 +782,7 @@ LayoutPlainSize(g, kid, edges, room, base) ==
 \* Whether an image has a ratio but nothing that gives it a size, so that its container does (CSS Sizing 3 §5.1).
 LayoutIsUnsized(g, box) ==
   IF box.display # N("embedded") THEN FALSE ELSE IF box.v[N("width")] # N("auto") \/ box.v[N("height")] # N("auto") THEN FALSE
-  ELSE LET natural == LayoutNatural(g, box) IN (ShapeLocal(g.s, box.node) = N("svg") \/ WebFieldOr(natural, "isFilling", FALSE)) /\ (natural.isScaled \/ AspectOf(box) # Absent)
+  ELSE LET natural == LayoutNatural(g, box) IN WebFieldOr(natural, "isFilling", FALSE) /\ (natural.isScaled \/ AspectOf(box) # Absent)
 \* The width of a number of characters, from the average and the widest one of a font, in whole pixels (HTML §15.5.6).
 LayoutCharacters(font, count) == LET Whole(units) == ((units + 32) \div 64) * 64 IN (count - 1) * Whole(font.advance) + LayoutMax(Whole(font.advance), Whole(font.size))
 LayoutSizedTypes == {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password")}
@@ -796,13 +799,21 @@ LayoutNatural(g, kid) ==
       Side(name, default) == LET n == WebParseInteger(WebAttrOr(g.s, node, name, <<>>)) IN 64 * (IF n = Absent THEN default ELSE IF n.k # "int" \/ n.i < 0 THEN default ELSE n.i)
       box == SvgBoxOf(g.s, node)
       hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspect(g.s, node)[1] # 1
+      \* Only absolute lengths give an svg element a natural size (csswg issue 14117).
+      Given(name) == LET ts == CssNoSpace(CssTokensOf(WebAttrOr(g.s, node, name, <<>>))) IN IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t = "number" \/ (IF ts[1].t = "dimension" THEN WebLower(ts[1].v) \in DOMAIN CssAbsolute ELSE FALSE) THEN ImageVectorSides(g.s, node)[IF name = N("width") THEN "width" ELSE "height"] ELSE Absent
+      \* A side of nothing beside one of something comes from the ratio.
+      Beside(side, other) == IF side = Absent \/ other = Absent \/ ~hasRatio THEN side ELSE IF NumIsZero(side) /\ NumLess(PosZero, other) THEN Absent ELSE side
+      sides == LET wide == Beside(Given(N("width")), Given(N("height"))) high == Beside(Given(N("height")), Given(N("width"))) IN [width |-> wide, height |-> high, ratio |-> IF wide # Absent /\ high # Absent THEN NumDiv(wide, high) ELSE IF hasRatio THEN NumDiv(box[3], box[4]) ELSE Absent]
       Pictured(own) ==
         IF own = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~own.isScaled THEN <<>> ELSE IF NumIsZero(own.width) \/ NumIsZero(own.height) THEN [shares |-> <<LayoutUnits(NumMul(own.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> own.isFilling] @@ Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), own.isScaled)
   IN CASE "stands" \in DOMAIN kid -> Pictured(StandSize(g, kid.stands))
        [] FieldIsFree(g, node) -> Sized(LayoutMax(LayoutSpan(g, FieldBox(g, kid))[2], 64), font.line, FALSE)
        [] ShapeLocal(g.s, node) = N("svg") ->
             IF node = g.root THEN Sized(g.view[1], g.view[2], FALSE)
-            ELSE IF hasRatio THEN Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE Zoomed(64 * 300, 64 * 150, FALSE)
+            ELSE IF sides.width = Absent /\ sides.height = Absent THEN IF hasRatio THEN [isFilling |-> TRUE] @@ Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE [isFilling |-> TRUE] @@ Zoomed(64 * 300, 64 * 150, FALSE)
+            ELSE LET isShared == IF sides.ratio = Absent THEN FALSE ELSE NumIsFinite(sides.ratio) /\ NumLess(PosZero, sides.ratio) IN
+                 Zoomed(LayoutUnits(CASE sides.width # Absent -> sides.width [] isShared -> NumMul(sides.height, sides.ratio) [] OTHER -> NumFromInt(300)),
+                        LayoutUnits(CASE sides.height # Absent -> sides.height [] isShared -> NumDiv(sides.width, sides.ratio) [] OTHER -> NumFromInt(150)), isShared)
        [] WebIsHtml(g.s, node, {N("frame")}) -> Sized(0, 0, FALSE)
        [] WebIsHtml(g.s, node, {N("frameset")}) -> Sized(g.view[1], g.view[2], FALSE)
        [] WebIsHtml(g.s, node, {N("img")}) -> Pictured(image)
@@ -835,7 +846,7 @@ LayoutInward(g, box) ==
 LayoutSpanOf(g, box) ==
   IF ModeIsTurned(box) /\ box.display # N("embedded") THEN ModeSpan(g, box)
   ELSE IF LayoutIsUnsized(g, box) THEN <<0, 0>> ELSE IF box.display = N("embedded") THEN LET edges == LayoutEdges(box.v, 0) IN LET size == LayoutEmbeddedSize(g, box, edges, Absent, Absent).w IN <<size, size>>
-  ELSE IF LayoutHeldSize(box, 1) # Absent /\ ColumnsIsHolder(box) /\ box.v[N("contain-intrinsic-width")] = N("none") THEN ColumnsSpan(g, [box EXCEPT !.kids = <<>>])
+  ELSE IF LayoutHeldSize(box, 1) # Absent /\ ColumnsIsHolder(box) /\ TypedEnds(box.v[N("contain-intrinsic-width")], N("none")) THEN ColumnsSpan(g, [box EXCEPT !.kids = <<>>])
   ELSE IF LayoutHeldSize(box, 1) # Absent THEN <<LayoutHeldSize(box, 1), LayoutHeldSize(box, 1)>>
   ELSE IF LayoutIsTable(box) THEN TableSpan(g, box, FALSE)
   ELSE IF RubyIsGroup(box) THEN LET w == LayoutSum(RubyWidths(g, box)) IN <<w, w>>
@@ -888,7 +899,7 @@ LayoutAloneIn(g, given, w, h) ==
       size == LayoutShrunk(g, box, edges, w, w)
       left == LayoutOr(edges.margin[4], 0)
       top == LayoutOr(edges.margin[1], 0)
-      placed == LayoutPlace(IF box.display = N("inline-block") THEN [g EXCEPT !.isUntabled = TRUE] ELSE g, box, left, top, size, LayoutBlockHeight(g, box, edges, size, h), <<>>, w)
+      placed == LayoutPlace(IF box.display = N("inline-block") /\ box.v[N("baseline-source")] = N("auto") THEN [g EXCEPT !.isUntabled = TRUE] ELSE g, box, left, top, size, LayoutBlockHeight(g, box, edges, size, h), <<>>, w)
       moved == LayoutMoved(box, placed, w, h)
       source == box.v[N("baseline-source")]
       isFirst == source = N("first") \/ (source = N("auto") /\ (LayoutIsTable(box) \/ LayoutIsFlex(box) \/ LayoutIsGrid(box)))

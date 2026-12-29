@@ -4,7 +4,6 @@
     "unread": [
       "-webkit-user-select",
       "animation-trigger",
-      "backface-visibility",
       "bookmark-label",
       "bookmark-level",
       "bookmark-state",

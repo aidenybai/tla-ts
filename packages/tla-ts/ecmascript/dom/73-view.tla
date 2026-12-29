@@ -8,7 +8,7 @@ ViewOf(s, node) ==
      ELSE [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, inks |-> {}, spread |-> {}, isReordered |-> FALSE, own |-> <<>>, doc |-> doc]
 \* The rectangle of a fragment in its viewport after the transforms, as the Numbers <<x, y, right, bottom>>.
 ViewAround(got, frag) == LayoutBounds(LayoutTurnOf(got, got.frags, frag.node, Null), LayoutCorners(Absent, frag))
-ViewRect(s, box) == WebAlloc(s, "DOMRect", [x |-> Num(box[1]), y |-> Num(box[2]), width |-> Num(NumSub(box[3], box[1])), height |-> Num(NumSub(box[4], box[2]))])
+ViewRect(s, box) == LET Side(n) == Num(SvgFloat(n)) IN WebAlloc(s, "DOMRect", [x |-> Side(box[1]), y |-> Side(box[2]), width |-> Side(NumSub(box[3], box[1])), height |-> Side(NumSub(box[4], box[2]))])
 ViewRects(s, boxes) ==
   LET made == WebFold(LAMBDA acc, box : LET rect == ViewRect(acc.s, box) IN [s |-> rect.s, list |-> Append(acc.list, rect.v)], [s |-> s, list |-> <<>>], boxes) IN GeometryMake(made.s, "DOMRectList", [rects |-> made.list])
 ViewBoxes(got, frags) == [i \in DOMAIN frags |-> ViewAround(got, frags[i])] \o <<>>
@@ -193,7 +193,7 @@ ViewUsed(got, node, name, text) ==
       \* Percentages of margins and padding are of the line length around the box, which its fragment knows where it has one.
       along == LayoutValues(got, IF isView THEN WebDocumentElement(got.s, got.doc) ELSE holder)[N("writing-mode")]
       edges == LayoutEdges(v, IF ModeIsTall(along) THEN port[4] - port[2] ELSE base)
-      isShare == box.k = "box" /\ (IF name \in DOMAIN v THEN FetchFind(v[name], <<37>>, 1) # 0 ELSE FALSE)
+      isShare == box.k = "box" /\ (IF box.k = "box" THEN N("-trimmed") \notin DOMAIN box.v ELSE FALSE) /\ (IF name \in DOMAIN v THEN FetchFind(v[name], <<37>>, 1) # 0 ELSE FALSE)
       Inset(i) == LayoutOfSide(v, <<>>, LayoutSides[i], <<>>, IF i \in {1, 3} THEN port[4] - port[2] ELSE base)
       across == [i \in 1..4 |-> <<3, 4, 1, 2>>[i]]
       Moved(i) == IF Inset(i) # Absent THEN Inset(i) ELSE IF Inset(across[i]) # Absent THEN 0 - Inset(across[i]) ELSE 0

@@ -1,0 +1,112 @@
+
+\* What the shapes of a page paint (SVG 2 §13), with their strokes, gradients and patterns, and the clipping paths and masks that hide parts of
+\* elements (CSS Masking 1 §5 and §6), for the test runner that paints a page.
+\* Whether an element is one of an SVG image, whose user space its references are about.
+InkIsShape(got, node) == RimIsDrawn(got.s, node) \/ (IF node.type = "pseudo" THEN FALSE ELSE ShapeLocal(got.s, node) = N("foreignObject"))
+\* The matrix from the coordinates of an element to those of the viewport.
+InkWhole(got, node) ==
+  LET turn == LayoutTurnOf(got, got.frags, node, Null)
+      frag == RimFrags(got, node)[1]
+      moved == MatrixMove(LayoutNum(frag.x), LayoutNum(frag.y), PosZero)
+      own == IF ~InkIsShape(got, node) THEN moved
+             ELSE MatrixTimes(moved, MatrixTimes(IF frag.turn # Absent THEN MatrixIdentity ELSE frag.lin, MatrixMove(NumNeg(frag.at[1]), NumNeg(frag.at[2]), PosZero)))
+  IN IF turn = Absent THEN own ELSE MatrixTimes(turn, own)
+InkView(got, node) == IF InkIsShape(got, node) THEN ShapeSpace(got, node).view ELSE <<PosZero, PosZero>>
+\* The box that objectBoundingBox is about.
+InkBox(got, node, view) ==
+  IF InkIsShape(got, node) THEN ShapeBoxIn(got, node, view, MatrixIdentity, ShapeHow)
+  ELSE LET edge == RimEdge(RimFrags(got, node)[1]) IN <<PosZero, PosZero, NumSub(edge[3], edge[1]), NumSub(edge[4], edge[2])>>
+InkImage == CanvasImage(1, 1, CanvasPlain)
+
+\* Shapes of edges, paints and drawings as the runner reads them.
+InkShape(shape) == <<<<N("isEvenOdd"), SketchTruth(shape.isEvenOdd)>>, <<N("edges"), SketchList([i \in DOMAIN shape.edges |-> LET edge == shape.edges[i] IN SketchNumbers(<<edge.top, edge.bottom, edge.x, edge.run, NumFromInt(edge.way)>>)] \o <<>>)>>>>
+InkColor(p) == LET octets == CanvasOctets(p) IN SketchNumbers([i \in 1..4 |-> NumFromInt(octets[i])] \o <<>>)
+InkPaint(paint) ==
+  LET Kind(word) == <<N("kind"), QuoteJSONString(word)>>
+      inverse == <<N("inverse"), SketchNumbers(paint.inverse.m)>>
+      Stop(stop) == SketchNumbers(<<stop.at>> \o [i \in 1..3 |-> NumMul(stop.c[i], CanvasByte)] \o <<stop.alpha>>)
+      size == <<NumFromInt(paint.image.width), NumFromInt(paint.image.height)>>
+  IN CASE paint.k = "color" -> SketchObject(<<Kind(N("color")), <<N("color"), InkColor(paint.c)>>>>)
+       [] paint.k = "unknown" -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(paint.what)>>>>)
+       [] paint.k = "image" -> SketchObject(<<Kind(N("image")), inverse, <<N("isRepeated"), SketchTruth(paint.repeats[1])>>, <<N("drawing"), InkDrawing(paint.image.ops, size, size)>>>>)
+       [] OTHER -> SketchObject(<<Kind(IF paint.k = "linear" THEN N("linear") ELSE N("radial")), inverse, <<N("from"), SketchNumbers(paint.from)>>, <<N("to"), SketchNumbers(paint.to)>>, <<N("start"), CssNumberText(paint.start)>>, <<N("end"), CssNumberText(paint.end)>>,
+                                <<N("spread"), QuoteJSONString(paint.spread)>>, <<N("stops"), SketchList([i \in DOMAIN paint.stops |-> Stop(paint.stops[i])] \o <<>>)>>>>)
+InkDrawing(ops, size, pixels) ==
+  LET Drawn(op) == SketchObject(InkShape(op.shape) \o <<<<N("paint"), InkPaint(op.paint)>>, <<N("alpha"), CssNumberText(op.alpha)>>, <<N("clips"), SketchList([i \in DOMAIN op.clips |-> SketchObject(InkShape(op.clips[i]))] \o <<>>)>>>>)
+  IN SketchObject(<<<<N("size"), SketchNumbers(size)>>, <<N("pixels"), SketchNumbers(pixels)>>, <<N("shapes"), SketchList([i \in DOMAIN ops |-> Drawn(ops[i])] \o <<>>)>>>>)
+
+\* What fills or strokes a shape, or a paint that isn't known where text or other images are in it.
+InkOf(got, node, name) ==
+  LET text == ShapeValue(got, node, name)
+      server == IF ShapeUrl(text) = <<>> THEN Null ELSE ShapeReferent(got.s, node, ShapeUrl(text))
+      isPattern == ShapeLocal(got.s, server) = N("pattern")
+  IN IF isPattern /\ ~\A one \in Range(VectorServers(got, server, {N("pattern")}, <<>>)) : VectorIsKnown(got, one) THEN [k |-> "unknown", what |-> N("a pattern of text or images")]
+     ELSE VectorPaint(got, node, ShapeSpace(got, node).view, InkWhole(got, node), name, InkImage)
+InkRows(got, node, common, alpha, Own(_)) ==
+  LET view == ShapeSpace(got, node).view
+      pieces == ShapePieces(got, node, view)
+      m == InkWhole(got, node).m
+      isFixed == ShapeIsFixed(got, node)
+      filled == SketchPath(got, node, pieces, ShapeValue(got, node, N("fill-rule")) = N("evenodd"), Own)
+      seen == [subpath \in Range(PathSubpaths(pieces)) |-> [subpath EXCEPT !.points = [i \in DOMAIN @ |-> SketchTurned(got, node, Own(@[i]))] \o <<>>]]
+      lines == CanvasStrokeLines(IF isFixed THEN LET own == PathSubpaths(pieces) IN [i \in DOMAIN own |-> seen[own[i]]] \o <<>> ELSE PathSubpaths(pieces), ShapeStroke(got, node, view),
+                                 IF isFixed THEN OneNum ELSE MathMax2(MathHypot(<<m[1], m[2]>>), MathHypot(<<m[5], m[6]>>)))
+      Loop(line) == SketchNumbers(ConcatMap(CanvasTurned(line), LAMBDA p : IF isFixed THEN p ELSE SketchTurned(got, node, Own(p))))
+      stroked == InkOutline(FALSE, [i \in DOMAIN lines |-> Loop(lines[i])] \o <<>>, <<>>)
+      hasMarkers == ShapeLocal(got.s, node) \in {N("path"), N("line"), N("polyline"), N("polygon")} /\ \E name \in {N("marker-start"), N("marker-mid"), N("marker-end")} : ShapeValue(got, node, name) # N("none")
+      Row(outline, paint, share) ==
+        IF paint = Absent THEN <<>> ELSE <<SketchObject(common \o <<<<N("alpha"), CssNumberText(NumMul(alpha, VectorNumber(got, node, share)))>>, <<N("kind"), N("\"shape\"")>>, <<N("outline"), outline>>, <<N("paint"), InkPaint(paint)>>>>)>>
+      fill == Row(filled, InkOf(got, node, N("fill")), N("fill-opacity"))
+      stroke == IF ShapeIsStroked(got, node) THEN Row(stroked, InkOf(got, node, N("stroke")), N("stroke-opacity")) ELSE <<>>
+      isBehind == WebSplit(ShapeValue(got, node, N("paint-order")), 1, 1, <<>>)[1] = N("stroke")
+  IN IF hasMarkers THEN Row(filled, [k |-> "unknown", what |-> N("the markers of a shape")], N("fill-opacity")) ELSE IF isBehind THEN stroke \o fill ELSE fill \o stroke
+
+\* Outlines are loops of points in the viewport, with the masks that cut them.
+InkOutline(isEvenOdd, loops, masks) == SketchObject(<<<<N("isEvenOdd"), SketchTruth(isEvenOdd)>>, <<N("loops"), SketchList(loops)>>, <<N("masks"), SketchList(masks)>>>>)
+\* What the clipPath element of an element leaves of it, as masks. Each is a list of outlines, of which one must hold a point. Within has the
+\* elements that the reference is in.
+InkClips(got, node, clip, view, m, within) ==
+  LET own == InkBox(got, node, view)
+      isBoxed == WebAttrOf(got.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
+      inner == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, ShapeTurn(got, clip, view))
+      Next(one) == ShapeReferent(got.s, one, ShapeUrl(ShapeValue(got, one, N("clip-path"))))
+      Nested(one, matrix) == IF ShapeValue(got, one, N("clip-path")) = N("none") THEN <<>> ELSE IF ShapeLocal(got.s, Next(one)) # N("clipPath") \/ Next(one) \in within THEN <<>> ELSE InkClips(got, node, Next(one), view, matrix, within \cup {Next(one)})
+      Drawn(kid) ==
+        LET use == IF ShapeLocal(got.s, kid) = N("use") THEN ShapeUse(got, kid, view, {}) ELSE [of |-> kid, m |-> MatrixIdentity, view |-> view]
+            matrix == MatrixTimes(inner, ShapeTurn(got, kid, view))
+            pieces == IF use = Absent THEN <<>> ELSE PathMappedAll(MatrixTimes(matrix, use.m), ShapePieces(got, use.of, use.view))
+            loops == PathSubpaths(pieces)
+        IN IF use = Absent THEN <<>> ELSE IF ShapeValue(got, kid, N("visibility")) # N("visible") THEN <<>>
+           ELSE <<InkOutline(ShapeValue(got, use.of, N("clip-rule")) = N("evenodd"), [i \in DOMAIN loops |-> SketchNumbers(ConcatMap(loops[i].points, LAMBDA p : p))] \o <<>>, Nested(kid, matrix))>>
+      kids == IF isBoxed /\ (IF own = Absent THEN TRUE ELSE ShapeIsEmpty(own)) THEN <<>> ELSE ShapeKids(got, clip)
+  IN <<SketchList(ConcatMap(kids, Drawn))>> \o Nested(clip, m)
+InkClipOf(got, node) ==
+  LET text == IF RimIsDrawn(got.s, node) THEN ShapeValue(got, node, N("clip-path")) ELSE LayoutValues(got, node)[N("clip-path")]
+  IN IF node.type = "pseudo" THEN Null ELSE IF ShapeUrl(text) = <<>> THEN Null ELSE ShapeReferent(got.s, node, ShapeUrl(text))
+\* Whether the shapes of a clipPath element, and of the ones that clip those, are known.
+InkIsClip(got, clip) ==
+  IF ShapeLocal(got.s, clip) # N("clipPath") THEN FALSE
+  ELSE \A kid \in Range(ShapeKids(got, clip)) \cup {clip} :
+         LET use == IF ShapeLocal(got.s, kid) = N("use") THEN ShapeUse(got, kid, <<PosZero, PosZero>>, {}) ELSE Absent IN
+         /\ kid = clip \/ ShapeLocal(got.s, kid) \in (ShapeGeometry \cup {N("use")})
+         /\ (IF use = Absent THEN TRUE ELSE ShapeLocal(got.s, use.of) \in ShapeGeometry)
+         /\ ShapeValue(got, kid, N("clip-path")) = N("none") \/ ShapeUrl(ShapeValue(got, kid, N("clip-path"))) # <<>>
+\* The mask element of an element, or Null where it has no such mask that is known.
+InkMaskOf(got, node) ==
+  LET text == RimValue(got, node, N("mask-image"))
+      mask == IF node.type = "pseudo" \/ text = N("none") THEN Null ELSE IF ShapeUrl(text) = <<>> THEN Null ELSE ShapeReferent(got.s, node, ShapeUrl(text))
+  IN IF ShapeLocal(got.s, mask) # N("mask") \/ RimFrags(got, node) = <<>> THEN Null ELSE IF VectorIsKnown(got, mask) THEN mask ELSE Null
+InkMask(got, node, mask) ==
+  LET view == InkView(got, node)
+      whole == InkWhole(got, node)
+      own == InkBox(got, node, view)
+      Given(name, default) == WebAttrOr(got.s, mask, name, default)
+      isBoxed == Given(N("maskUnits"), <<>>) # N("userSpaceOnUse")
+      room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
+      At(name, default) == LET length == SvgParseLength(Given(name, default)) IN ShapeMeasured(got, mask, length.n, length.unit, ShapeBase(name, room))
+      unit == MatrixTimes(whole, VectorUnit(own))
+      region == CanvasBoxShape(IF isBoxed THEN unit ELSE whole, At(<<120>>, N("-10%")), At(<<121>>, N("-10%")), At(N("width"), N("120%")), At(N("height"), N("120%")))
+      ops == VectorKids(got, mask, view, IF Given(N("maskContentUnits"), <<>>) = N("objectBoundingBox") THEN unit ELSE whole, {}, [InkImage EXCEPT !.width = 16384, !.height = 16384])
+      mode == RimValue(got, node, N("mask-mode"))
+      isLight == mode = N("luminance") \/ (mode = N("match-source") /\ ShapeValue(got, mask, N("mask-type")) # N("alpha"))
+  IN SketchObject(<<<<N("kind"), N("\"drawing\"")>>, <<N("region"), SketchObject(InkShape(region))>>, <<N("isLuminous"), SketchTruth(isLight)>>, <<N("drawing"), InkDrawing(ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)

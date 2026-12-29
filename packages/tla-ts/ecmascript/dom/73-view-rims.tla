@@ -294,6 +294,17 @@ RimCommands(groups, start, size) ==
         IN IF word = N("close") THEN [acc EXCEPT !.at = acc.start, !.list = Append(@, RimClose)] ELSE [at |-> end, start |-> IF word = N("move") THEN end ELSE acc.start, list |-> Append(acc.list, segment)]
   IN WebFold(Step, [at |-> start, start |-> start, list |-> <<RimMove(start)>>], groups).list
 \* What a shape's function covers in a box, as [pieces, isEvenOdd]. A path() has no units, so a zoom scales it.
+\* What a basic shape or a box leaves of an element, in the element's own coordinates, as [pieces, isEvenOdd].
+RimClipped(got, node, view, text, zoom) ==
+  LET isDrawn == RimIsDrawn(got.s, node)
+      tokens == CssNoSpace(CssTokensOf(text))
+      shapes == SelectSeq(tokens, LAMBDA one : one.t = "function")
+      words == SelectSeq(tokens, LAMBDA one : one.t = "ident")
+      box == RimBox(got, node, view, IF words = <<>> THEN N("border-box") ELSE WebLower(words[1].v))
+      edge == RimBox(got, node, <<PosZero, PosZero>>, N("border-box"))
+      outs == <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>
+      corners == RimCorners(<<PosZero, PosZero>> \o RimSize(box), IF isDrawn THEN RimSquare ELSE RimGrown(RimRadii(got, node, RimSize(edge)), RimSize(edge), outs))
+  IN IF shapes # <<>> THEN RimShape(shapes[1], box, zoom) ELSE [pieces |-> PathMappedAll(MatrixMove(box[1], box[2], PosZero), PathPieces(corners)), isEvenOdd |-> FALSE]
 RimShape(token, box, zoom) ==
   LET name == WebLower(token.v)
       size == RimSize(box)

@@ -5,7 +5,7 @@ SketchBare(got, node, common, own, fields) ==
       Placed(field) ==
         CASE field[1] \in DOMAIN fields -> <<field[1], fields[field[1]]>> [] field[1] = N("quad") -> <<field[1], SketchPlace(got, node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(size)>>
           [] field[1] = N("clips") -> <<field[1], SketchList([i \in DOMAIN own.clip |-> SketchClip(got, own.clip[i])] \o <<>>)>> [] OTHER -> field
-      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("outline"), N("null")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
+      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
                  <<N("styles"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("colors"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("backdrop"), N("null")>>, <<N("frame"), N("null")>>, <<N("content"), N("null")>>, <<N("rest"), N("\"\"")>>>>
       all == common \o clear
   IN SketchObject([i \in DOMAIN all |-> Placed(all[i])] \o <<>>)
@@ -22,7 +22,7 @@ SketchOutline(got, frag, at, common, Value(_)) ==
       Out(size) == LayoutMax(offset + wide, 0 - ((size - 2 * wide) \div 2))
       outs == <<Out(frag.h), Out(frag.w), Out(frag.h), Out(frag.w)>>
       s == got.s
-      key == ViewKey(s, got, node).own \o <<0, -1, LayoutLimit>> \o ViewPlace(s, got, node) \o <<at>>
+      key == ViewStand(got, node) \o <<0, -1, LayoutLimit>> \o ViewPlace(s, got, node) \o <<at>>
       fields == (N("key") :> SketchNumbers([i \in DOMAIN key |-> NumFromInt(key[i])] \o <<>>)) @@ (N("borders") :> SketchFour(CssNumberText(LayoutNum(wide)))) @@ (N("radii") :> SketchRadii(got, node, RimEdge(frag), [i \in 1..4 |-> LayoutNum(outs[i])] \o <<>>))
                 @@ (N("styles") :> SketchFour(QuoteJSONString(IF style = N("auto") THEN N("solid") ELSE style))) @@ (N("colors") :> SketchFour(QuoteJSONString(IF color = N("auto") THEN N("currentcolor") ELSE color)))
   IN IF style = N("none") \/ wide = 0 THEN <<>> ELSE <<SketchBare(got, node, common, SketchSpread(frag, outs), fields)>>
@@ -102,13 +102,13 @@ SketchVeil(got, node) ==
       Told(name) == RimValue(got, node, name)
       Sides(edges) == SketchNumbers([i \in 1..4 |-> LayoutNum(edges[i])] \o <<>>)
       Text(name) == QuoteJSONString(Told(N("mask-") \o name))
-  IN IF Told(N("mask-image")) = N("none") THEN <<>> ELSE IF SketchMaskUrl(got, node) # <<>> THEN <<>>
-     ELSE <<SketchObject(<<<<N("quad"), SketchPlace(got, node, frag)>>, <<N("size"), SketchNumbers(<<LayoutNum(frag.w), LayoutNum(frag.h)>>)>>, <<N("borders"), Sides(frag.border)>>, <<N("paddings"), Sides(frag.padding)>>, <<N("position"), Text(N("position"))>>,
+  IN IF Told(N("mask-image")) = N("none") THEN <<>> ELSE IF InkMaskOf(got, node) # Null THEN <<InkMask(got, node, InkMaskOf(got, node))>> ELSE IF SketchMaskUrl(got, node) # <<>> THEN <<>>
+     ELSE <<SketchObject(<<<<N("kind"), N("\"images\"")>>, <<N("quad"), SketchPlace(got, node, frag)>>, <<N("size"), SketchNumbers(<<LayoutNum(frag.w), LayoutNum(frag.h)>>)>>, <<N("borders"), Sides(frag.border)>>, <<N("paddings"), Sides(frag.padding)>>, <<N("position"), Text(N("position"))>>,
             <<N("clips"), Text(N("clip"))>>, <<N("modes"), Text(N("mode"))>>, <<N("composites"), Text(N("composite"))>>, <<N("backdrop"), SketchBackdrop(got, frag, LayoutElement(node), N("mask-"), Told)>>>>)>>
 SketchMaskUrl(got, node) ==
   LET text == RimValue(got, node, N("mask-image"))
       own == RimFrags(got, node)
-  IN IF text = N("none") THEN <<>> ELSE IF WebHasNone(text, {35}) /\ ~RimIsDrawn(got.s, node) /\ Len(own) = 1 THEN <<>> ELSE N("mask-image:") \o text \o <<59>>
+  IN IF text = N("none") \/ InkMaskOf(got, node) # Null THEN <<>> ELSE IF WebHasNone(text, {35}) /\ ~RimIsDrawn(got.s, node) /\ Len(own) = 1 THEN <<>> ELSE N("mask-image:") \o text \o <<59>>
 \* Where the painter finds an image: at its address where that's a file of the server's, or else in the address itself.
 SketchUrl(request) ==
   LET url == request.url
@@ -177,13 +177,13 @@ SketchRims(got, frag, at, common) ==
       base == ModeRect(way, from[1], from[2], from[3], from[4])
       IsWithin(i) == LET node == got.frags[i].node IN IF node = Null THEN TRUE ELSE frag.node \in Range(LayoutUps(got.s, node))
       Reach[i \in at..Len(got.frags)] == IF i = Len(got.frags) THEN i ELSE IF IsWithin(i + 1) THEN Reach[i + 1] ELSE i
-      stand == ViewKey(got.s, got, frag.node).own
+      stand == ViewStand(got, frag.node)
       \* Cells that aren't painted with the rest of the table draw their halves of the borders themselves (§4.3.2).
       IsCell(i) == LET one == got.frags[i] IN IF one.k # "box" \/ one.node = Null THEN FALSE ELSE LayoutValues(got, one.node)[N("display")] = N("table-cell")
       TableOf(node) == LET ups == SelectSeq(LayoutUps(got.s, node), LAMBDA up : LayoutValues(got, up)[N("display")] \in {N("table"), N("inline-table")}) IN IF ups = <<>> THEN Null ELSE ups[1]
       Apart(i) ==
         LET one == got.frags[i]
-            held == ViewKey(got.s, got, one.node).own
+            held == ViewStand(got, one.node)
         IN IF TableOf(one.node) # frag.node \/ held = stand THEN <<>> ELSE <<[key |-> held \o <<0, -3, i, 1>>, clip |-> Append(one.clip, <<Null, one.x, one.y, one.x + one.w, one.y + one.h>>)]>>
       \* The borders of a table are over those of the tables in it.
       layers == <<[key |-> stand \o <<0, -3, Reach[at], 1, 0 - at>>, clip |-> frag.clip]>> \o ConcatMap([i \in 1..(Reach[at] - at) |-> at + i] \o <<>>, LAMBDA i : IF IsCell(i) THEN Apart(i) ELSE <<>>)

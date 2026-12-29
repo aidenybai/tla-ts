@@ -531,11 +531,12 @@ CssModulo(a, b, isFloored) ==
        [] isFloored /\ ~NumIsZero(rest) /\ isAcross -> NumAdd(rest, b)
        [] OTHER -> rest
 
-\* Serializes parts (CSSOM §6.7.2).
-CssNumberText(n) ==
+\* Serializes parts (CSSOM, "serialize a CSS component value").
+CssNumberText(n) == NumToString(CssSixPlaces(n))
+CssSixPlaces(n) ==
   LET million == NumFromInt(1000000)
       rounded == NumDiv(MathRound(NumMul(n, million)), million)
-  IN IF ~NumIsFinite(n) \/ NumLess(NumFromInt(1000000000), NumAbs(n)) THEN NumToString(n) ELSE IF NumIsZero(rounded) THEN <<48>> ELSE NumToString(rounded)
+  IN IF ~NumIsFinite(n) \/ NumLess(NumFromInt(1000000000), NumAbs(n)) THEN n ELSE IF NumIsZero(rounded) THEN PosZero ELSE rounded
 CssIdentText(units) == ConcatMap([i \in DOMAIN units |-> i], LAMBDA i : CssIdentUnit(units, i))
 CssIdentUnit(units, i) ==
   LET c == units[i]
