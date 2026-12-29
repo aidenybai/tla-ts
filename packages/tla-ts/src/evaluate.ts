@@ -469,6 +469,7 @@ export interface Environment {
   preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: DeferredStartupTable;
+  isExpandingAhead?: boolean;
   startupErrors: (TlaAssertionError | undefined)[];
   startStates: StartStates | undefined;
   tlcEvalValues: WeakMap<Expression, Value>;
@@ -1745,7 +1746,9 @@ export const getStartupValue = (definition: Definition, environment: Environment
   }
   const deferralCode = environment.deferredStartup.states[definitionId];
   if (deferralCode === DEFERRED_NONE) return value;
-  if (deferralCode === DEFERRED_WITHHELD) throw new TlaWithheldValueError(definition.name);
+  if (deferralCode === DEFERRED_WITHHELD || environment.isExpandingAhead === true) {
+    throw new TlaWithheldValueError(definition.name);
+  }
   environment.deferredStartup.states[definitionId] = DEFERRED_NONE;
   environment.deferredStartup.count--;
   try {
@@ -4774,7 +4777,7 @@ const compileApply = (
         }),
         undefined,
       );
-      tlcEvalValues.set(expression, value);
+      if (environment.isExpandingAhead !== true) tlcEvalValues.set(expression, value);
       return value;
     };
   }

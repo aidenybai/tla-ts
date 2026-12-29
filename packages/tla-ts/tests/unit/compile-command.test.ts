@@ -72,6 +72,14 @@ describe.skipIf(process.platform === "win32")("tla compile", () => {
     }
   });
 
+  it("leaves NODE_ENV for the executable to read when it runs", () => {
+    const directory = createProject("compile-node-env", "1.5.0");
+    expect(compile(directory, "Counter.tla", "-deadlock").status).toBe(0);
+    expect(readFileSync(join(directory, "arguments"), "utf8").split("\n")).toContain(
+      "--define=process.env.NODE_ENV=process.env.NODE_ENV",
+    );
+  });
+
   it("names the executable after the specification", () => {
     const directory = createProject("compile-name", "1.6.0");
     const result = compile(directory, "Counter.tla", "-deadlock", "-workers", "2");

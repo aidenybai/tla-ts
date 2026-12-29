@@ -156,6 +156,7 @@ export const buildNative = (options: NativeBuildOptions): number => {
         "--no-compile-autoload-dotenv",
         "--no-compile-autoload-bunfig",
         `--define=__TLA_TS_BUILD_ID__=${JSON.stringify(options.buildId)}`,
+        "--define=process.env.NODE_ENV=process.env.NODE_ENV",
         ...assets.map((asset) => `--asset=${asset}`),
         `--outfile=${resolve(options.outfile)}`,
         ...ENTRIES.map((entry) => `./${entry}.ts`),
