@@ -1291,6 +1291,57 @@ export const isAlwaysFine = () => isFine;
   });
 
   it.each([
+    [
+      "the receiver",
+      "export class Box { id = 1; save() { notes.set(this, 2); } read() { last = notes.get(this) ?? 0; } }",
+    ],
+    [
+      "a part of the receiver",
+      "export class Box { part = { id: 1 }; save() { notes.set(this.part, 2); } read() { last = notes.get(this.part) ?? 0; } }",
+    ],
+    [
+      "a part that the constructor makes",
+      "export class Box { part; constructor() { this.part = { id: 1 }; notes.set(this.part, 2); } read() { last = notes.get(this.part) ?? 0; } }",
+    ],
+    [
+      "a part that a method replaces",
+      "export class Box { part = { id: 1 }; renew() { const made = { id: 1 }; notes.set(made, 2); this.part = made; } read() { last = notes.get(this.part) ?? 0; } }",
+    ],
+  ])("refuses a class whose method keeps %s as a WeakMap's key", async (_name, box) => {
+    await expect(
+      getProgramProof({
+        source: `import { TLA } from "tla";
+const notes = new WeakMap<object, number>();
+let last = 0;
+${box}
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => last !== 2);
+`,
+        fileName: "spec.ts",
+      }),
+    ).rejects.toThrow("the class Box, whose instances may share an object with a module");
+  });
+
+  it("keeps a WeakMap's entry whose key is the class of a static method", async () => {
+    const proof = await getProgramProof({
+      source: `import { TLA } from "tla";
+const notes = new WeakMap<object, number>();
+let last = 0;
+export class Box {
+  static save() { notes.set(this, 2); }
+  static read() { last = notes.get(this) ?? 0; }
+}
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => last !== 2);
+`,
+      fileName: "spec.ts",
+    });
+    const result = await checkModule(proof.source);
+    expect(result.failure).toBeUndefined();
+    expect(result.violation?.name).toBe("Inv");
+  });
+
+  it.each([
     ["throws", "throw key;"],
     ["throws as an error's cause", 'throw new Error("no", { cause: key });'],
   ])("refuses to drop a WeakMap's entry whose key a step %s", async (_name, exit) => {
