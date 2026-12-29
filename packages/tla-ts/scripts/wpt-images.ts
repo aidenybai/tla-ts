@@ -1,6 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { createGradient, getLength, splitTop } from "./wpt-gradients";
-import type { Area, Shade } from "./wpt-gradients";
+import type { Shade } from "./wpt-colors";
+import type { Area } from "./wpt-gradients";
 import { getDrawingShade } from "./wpt-paints";
 import type { Drawing } from "./wpt-paints";
 
@@ -14,6 +15,8 @@ export interface Backdrop {
   images: string;
   /** How the model draws each image that is an SVG file, at the size of its tiles. */
   drawings: (Drawing | null)[];
+  /** The area of each image that is fixed to the viewport or to scrolled contents, as left, top, width and height. */
+  moorings: (number[] | null)[];
   across: string;
   down: string;
   sizes: string;
@@ -23,6 +26,7 @@ export interface Backdrop {
 
 export interface Layer {
   origin: string;
+  mooring: number[] | null;
   getShade: (area: Area, across: number, down: number) => Shade | undefined;
 }
 
@@ -245,6 +249,7 @@ export const getLayers = (
     if (getOffsets(positions, sample, sample) === undefined) return undefined;
     layers.unshift({
       origin: origins[index % origins.length],
+      mooring: backdrop.moorings[index] ?? null,
       getShade: (area, across, down) => {
         const own =
           drawing === null
@@ -269,6 +274,7 @@ export const getDrawn = (drawing: Drawing, position: string): Layer | undefined 
   if (getOffsets(positions, size, size) === undefined) return undefined;
   return {
     origin: "content-box",
+    mooring: null,
     getShade: (area, across, down) => {
       const offsets = getOffsets(positions, area, size);
       if (offsets === undefined) return undefined;
@@ -292,6 +298,7 @@ export const getContent = (picture: Picture, fit: string, position: string): Lay
   };
   return {
     origin: "content-box",
+    mooring: null,
     getShade: (area, across, down) => {
       const size = getSize(area);
       const offsets = getOffsets(positions, area, size);

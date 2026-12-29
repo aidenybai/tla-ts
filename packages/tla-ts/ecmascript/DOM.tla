@@ -5213,6 +5213,8 @@ RECURSIVE CssBoxDisplay(_, _, _)
 RECURSIVE CssIsInlinified(_, _, _)
 RECURSIVE CssLineOf(_)
 RECURSIVE CssBlockOf(_)
+RECURSIVE CssNeedsInk(_, _)
+RECURSIVE CssInkSettled(_, _, _)
 RECURSIVE CssHasBox(_, _, _)
 RECURSIVE CssIsShown(_, _, _)
 RECURSIVE CssResolved(_, _, _, _, _)
@@ -7076,6 +7078,9 @@ RECURSIVE SketchFour(_)
 RECURSIVE SketchSpread(_, _)
 RECURSIVE SketchSource(_, _)
 RECURSIVE SketchVector(_, _, _, _)
+RECURSIVE SketchIsLocal(_, _, _)
+RECURSIVE SketchMooring(_, _, _, _, _)
+RECURSIVE SketchScrolled(_, _)
 RECURSIVE SketchVeil(_, _)
 RECURSIVE SketchMaskUrl(_, _)
 RECURSIVE SketchUrl(_)
@@ -35721,7 +35726,7 @@ CssTypeList ==
      <<"url", [k |-> "one", items |-> <<[k |-> "type", name |-> "url()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "src()", least |-> Absent, most |-> Absent]>>]>>,
      <<"mask-layer", [k |-> "some", items |-> <<[k |-> "type", name |-> "mask-reference", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "bg-size", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "type", name |-> "repeat-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "coord-box", least |-> Absent, most |-> Absent], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("no-clip")}], [k |-> "type", name |-> "coord-box", least |-> Absent, most |-> Absent]>>], [k |-> "type", name |-> "compositing-operator", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "masking-mode", least |-> Absent, most |-> Absent]>>]>>,
      <<"mask-reference", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "mask-source", least |-> Absent, most |-> Absent]>>]>>,
-     <<"image", [k |-> "one", items |-> <<[k |-> "type", name |-> "url", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-set()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "cross-fade()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "element()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "paint()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "filter()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "gradient", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "light-dark-image", least |-> Absent, most |-> Absent]>>]>>,
+     <<"image", [k |-> "one", items |-> <<[k |-> "type", name |-> "url", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-set()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "cross-fade()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "element()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "paint()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "filter()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "gradient", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "legacy-gradient", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "light-dark-image", least |-> Absent, most |-> Absent]>>]>>,
      <<"image-tags", [k |-> "words", words |-> {N("ltr"), N("rtl")}]>>,
      <<"image-src", [k |-> "one", items |-> <<[k |-> "type", name |-> "url", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>]>>,
      <<"image-set-option", [k |-> "sequence", items |-> <<[k |-> "one", items |-> <<[k |-> "type", name |-> "image", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], [k |-> "repeat", item |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "resolution", least |-> Absent, most |-> Absent], [k |-> "function", name |-> N("type"), shown |-> N("type"), item |-> [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>,
@@ -35754,6 +35759,7 @@ CssTypeList ==
      <<"coordinate-pair", [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 2, most |-> 2, isComma |-> FALSE]>>,
      <<"mesh-relative-control-point", [k |-> "sequence", items |-> <<[k |-> "type", name |-> "coordinate-pair", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("from")}], [k |-> "words", words |-> {N("origin")}]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>,
      <<"freeform-color-stop", [k |-> "sequence", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>,
+     <<"legacy-gradient", [k |-> "one", items |-> <<[k |-> "type", name |-> "-webkit-linear-gradient()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "-webkit-repeating-linear-gradient()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "-webkit-radial-gradient()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "-webkit-repeating-radial-gradient()", least |-> Absent, most |-> Absent]>>]>>,
      <<"light-dark-image", [k |-> "function", name |-> N("light-dark"), shown |-> N("light-dark"), item |-> [k |-> "sequence", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent]>>], [k |-> "char", v |-> 44], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent]>>]>>]]>>,
      <<"mask-source", [k |-> "type", name |-> "url", least |-> Absent, most |-> Absent]>>,
      <<"repeat-style", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("repeat-x"), N("repeat-y"), N("repeat-block"), N("repeat-inline")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "repetition", least |-> Absent, most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE]>>]>>,
@@ -36025,6 +36031,10 @@ CssFunctionList ==
      <<"repeating-conic-gradient()", [k |-> "function", name |-> N("repeating-conic-gradient"), shown |-> N("repeating-conic-gradient"), item |-> [k |-> "type", name |-> "conic-gradient-syntax", least |-> Absent, most |-> Absent]]>>,
      <<"mesh-gradient()", [k |-> "function", name |-> N("mesh-gradient"), shown |-> N("mesh-gradient"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "color-interpolation-method", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "type", name |-> "mesh-point", least |-> Absent, most |-> Absent], least |-> 2, most |-> 1000, isComma |-> TRUE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 59], [k |-> "repeat", item |-> [k |-> "type", name |-> "mesh-point", least |-> Absent, most |-> Absent], least |-> 2, most |-> 1000, isComma |-> TRUE]>>], least |-> 1, most |-> 1000, isComma |-> FALSE]>>]]>>,
      <<"freeform-gradient()", [k |-> "function", name |-> N("freeform-gradient"), shown |-> N("freeform-gradient"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "color-interpolation-method", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "type", name |-> "freeform-color-stop", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>]]>>,
+     <<"-webkit-linear-gradient()", [k |-> "function", name |-> N("-webkit-linear-gradient"), shown |-> N("-webkit-linear-gradient"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "zero", least |-> Absent, most |-> Absent], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("left"), N("right")}], [k |-> "words", words |-> {N("top"), N("bottom")}]>>]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 2, most |-> 1000, isComma |-> TRUE]>>]]>>,
+     <<"-webkit-repeating-linear-gradient()", [k |-> "function", name |-> N("-webkit-repeating-linear-gradient"), shown |-> N("-webkit-repeating-linear-gradient"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "zero", least |-> Absent, most |-> Absent], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("left"), N("right")}], [k |-> "words", words |-> {N("top"), N("bottom")}]>>]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 2, most |-> 1000, isComma |-> TRUE]>>]]>>,
+     <<"-webkit-radial-gradient()", [k |-> "function", name |-> N("-webkit-radial-gradient"), shown |-> N("-webkit-radial-gradient"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "some", items |-> <<[k |-> "words", words |-> {N("circle"), N("ellipse")}], [k |-> "words", words |-> {N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner"), N("contain"), N("cover")}]>>], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], least |-> 2, most |-> 2, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 2, most |-> 1000, isComma |-> TRUE]>>]]>>,
+     <<"-webkit-repeating-radial-gradient()", [k |-> "function", name |-> N("-webkit-repeating-radial-gradient"), shown |-> N("-webkit-repeating-radial-gradient"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "some", items |-> <<[k |-> "words", words |-> {N("circle"), N("ellipse")}], [k |-> "words", words |-> {N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner"), N("contain"), N("cover")}]>>], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], least |-> 2, most |-> 2, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 2, most |-> 1000, isComma |-> TRUE]>>]]>>,
      <<"scale3d()", [k |-> "function", name |-> N("scale3d"), shown |-> N("scale3d"), item |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "percentage", least |-> Absent, most |-> Absent]>>], least |-> 3, most |-> 3, isComma |-> TRUE]]>>,
      <<"scale()", [k |-> "function", name |-> N("scale"), shown |-> N("scale"), item |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "percentage", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> TRUE]]>>,
      <<"scaleX()", [k |-> "function", name |-> N("scalex"), shown |-> N("scaleX"), item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "percentage", least |-> Absent, most |-> Absent]>>]]>>,
@@ -39453,15 +39463,16 @@ SketchFrame(got, frag, element, common, Value(_)) ==
 SketchBackdrop(got, frag, element, kind, Value(_)) ==
   LET layers == CssCommas(CssTokensOf(Value(kind \o N("image"))))
       Nth(name, i) == LET list == CssListItems(Value(name)) IN list[((i - 1) % Len(list)) + 1]
+      moorings == [i \in DOMAIN layers |-> IF kind = N("mask-") THEN Absent ELSE SketchMooring(got, frag, element, Nth(N("background-attachment"), i), Nth(N("background-origin"), i))] \o <<>>
       Room(i) ==
         LET word == Nth(kind \o N("origin"), i)
             Side(k) == IF word = N("border-box") THEN 0 ELSE frag.border[k] + (IF word = N("content-box") THEN frag.padding[k] ELSE 0)
-        IN <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
+        IN IF moorings[i] # Absent THEN <<LayoutNum(moorings[i][3]), LayoutNum(moorings[i][4])>> ELSE <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
       sources == [i \in DOMAIN layers |-> SketchSource(got, layers[i])] \o <<>>
       Drawing(i) ==
         IF sources[i].request = Absent \/ FetchFind(Nth(kind \o N("repeat"), i), N("round"), 1) # 0 THEN N("null")
         ELSE SketchVector(got, element, sources[i], SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i)))
-  IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> sources[i].text] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
+  IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> sources[i].text] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
        <<N("sizes"), QuoteJSONString(Value(kind \o N("size")))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
 SketchDots(got, frag, row, letters, tint, Value(_)) ==
   LET Of(place) ==
@@ -70364,6 +70375,9 @@ CssLineOf(display) ==
 CssBlockOf(display) ==
   CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
     [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("-webkit-inline-box") -> N("-webkit-box") [] display = N("inline-grid") -> N("grid") [] display = N("inline-grid-lanes") -> N("grid-lanes") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
+CssNeedsInk(name, text) == name \in CssColorProperties \cup CssInked /\ FetchFind(text, N("currentcolor"), 1) # 0
+CssInkSettled(name, text, color) ==
+  CssText(CssEachComputed(CssGivenParts(name, CssNoSpace(CssTokensOf(text))), (CssChannelKey(N("currentcolor")) :> color) @@ CssAbsolute, Empty, FALSE))
 CssHasBox(s, cx, target) ==
   LET display == CssComputed(s, cx, target, N("display"))
       parent == CssParentOf(s, target)
@@ -70393,9 +70407,7 @@ CssResolved(s, cx, target, given, got) ==
       Side(i) == IF isInner THEN Around(i) ELSE IF i = 1 THEN got.own[1].w ELSE got.own[1].h
   IN CASE name = N("transform") /\ text # N("none") -> MatrixShown(IF box = <<>> THEN LayoutMatrix(text, 0, 0) ELSE LayoutMatrix(text, Side(1), Side(2)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
-       [] name \in CssColorProperties \cup CssInked /\ FetchFind(text, N("currentcolor"), 1) # 0 ->
-            LET color == PseudoInk(s, cx, IF name = N("color") THEN CssParentOf(s, target) ELSE target) IN
-            CssText(CssEachComputed(CssGivenParts(name, CssNoSpace(CssTokensOf(text))), (CssChannelKey(N("currentcolor")) :> color) @@ CssAbsolute, Empty, FALSE))
+       [] CssNeedsInk(name, text) -> CssInkSettled(name, text, PseudoInk(s, cx, IF name = N("color") THEN CssParentOf(s, target) ELSE target))
        [] name = N("animation-duration") /\ CssComputed(s, cx, target, N("animation-timeline")) = N("auto") -> LET list == CssListItems(text) IN SvgJoin([i \in DOMAIN list |-> IF list[i] = N("auto") THEN N("0s") ELSE list[i]], N(", "))
        [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))
        [] name = N("letter-spacing") /\ text = N("0px") -> N("normal")
@@ -76692,9 +76704,11 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             known == IF asked = Absent THEN cell.box ELSE [cell.box EXCEPT !.kids = TableKnown(@, asked)]
             filled == LayoutFill([StripFree(g) EXCEPT !.tall = Absent, !.isUntabled = FALSE], IF ~isTall /\ asked = Absent THEN known ELSE [known EXCEPT !.kids = TableLoose(@)], 0, 0, wide, Absent, <<>>, FALSE)
             tall == Tall(filled)
-        IN [cell EXCEPT !.box = known] @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(IF LayoutIsBaseless(cell.box) THEN Absent ELSE filled.first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
+            first == IF LayoutIsBaseless(cell.box) THEN Absent ELSE filled.first
+        IN [cell EXCEPT !.box = known] @@ [edges |-> sides, w |-> wide, content |-> tall, isHollow |-> tall = 0 /\ first = Absent, base |-> LayoutInset(sides, 1) + LayoutOr(first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
       cells == [i \in DOMAIN grid.cells |-> Measured(grid.cells[i])] \o <<>>
-      IsBased(cell) == cell.box.node = Null \/ TableWord(cell.box.v) \notin {N("top"), N("middle"), N("bottom")}
+      \* A cell without contents has its baseline at its own end (CSS 2 §17.5.3), which leaves the others where they are.
+      IsBased(cell) == ~cell.isHollow /\ (cell.box.node = Null \/ TableWord(cell.box.v) \notin {N("top"), N("middle"), N("bottom")})
       In(row) == SelectSeq(cells, LAMBDA cell : cell.row = row)
       RowBase(row) == WebFold(LAMBDA acc, cell : IF IsBased(cell) THEN LayoutMax(acc, cell.base) ELSE acc, 0, In(row))
       RowAsked(row) == IF grid.rows[row].node = Null THEN Absent ELSE LayoutSize(grid.rows[row].v, N("height"), Absent, 0)
@@ -80616,7 +80630,9 @@ ViewObserved(s) ==
 RimNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasRims THEN s ELSE SetWebState(s, [hasRims |-> TRUE])
 RimIsInText(units) == FetchFind(units, N("-radius"), 1) # 0 \/ FetchFind(units, N("border-shape"), 1) # 0
 RimValue(g, node, name) ==
-  LET text == CssComputed(g.s, g.cx, LayoutTarget(node), name)
+  LET target == LayoutTarget(node)
+      raw == CssComputed(g.s, g.cx, target, name)
+      text == IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, PseudoInk(g.s, g.cx, IF name = N("color") THEN CssParentOf(g.s, target) ELSE target)) ELSE raw
       zoom == LayoutValues(g, node)[N("-zoom")]
   IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
 RimLength(token, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<token>>), LayoutUnits(base)), 0))
@@ -81031,7 +81047,7 @@ SketchBare(got, node, common, own, fields) ==
       Placed(field) ==
         CASE field[1] \in DOMAIN fields -> <<field[1], fields[field[1]]>> [] field[1] = N("quad") -> <<field[1], SketchPlace(got, node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(size)>>
           [] field[1] = N("clips") -> <<field[1], SketchList([i \in DOMAIN own.clip |-> SketchClip(got, own.clip[i])] \o <<>>)>> [] OTHER -> field
-      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
+      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("ground"), N("null")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
                  <<N("styles"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("colors"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("backdrop"), N("null")>>, <<N("frame"), N("null")>>, <<N("content"), N("null")>>, <<N("rest"), N("\"\"")>>>>
       all == common \o clear
   IN SketchObject([i \in DOMAIN all |-> Placed(all[i])] \o <<>>)
@@ -81044,6 +81060,18 @@ SketchSource(got, tokens) ==
   IN IF image = Absent THEN [text |-> CssRawText(tokens), request |-> Absent] ELSE IF image.k # "image" THEN [text |-> image.paint, request |-> Absent]
      ELSE IF request.data = Absent THEN [text |-> N("none"), request |-> Absent] ELSE [text |-> N("url(\"") \o SketchUrl(request) \o N("\")"), request |-> request]
 SketchVector(got, element, source, size) == IF ~source.request.data.isVector THEN N("null") ELSE SketchDrawing(got.s, element, source.request, size)
+SketchIsLocal(got, frag, word) == word = N("local") /\ frag.k = "box" /\ ViewIsScroller(got, frag.node)
+SketchMooring(got, frag, element, word, origin) ==
+  LET root == WebDocumentElement(got.s, got.doc)
+      \* What announces a transform is painted as if it had one (CSS Will Change 1 §2).
+      IsTurned(up) == LayoutTarget(up) \in got.turners \/ (LayoutTarget(up) \in DOMAIN got.cx.known /\ LayoutWillChange(LayoutValues(got, up), {N("transform")}))
+      isTurned == element # root /\ \E up \in Range(LayoutUps(got.s, frag.node)) : IsTurned(up)
+  IN IF word = N("fixed") /\ ~isTurned THEN <<0 - frag.x, 0 - frag.y, got.view[1], got.view[2]>> ELSE IF ~SketchIsLocal(got, frag, word) THEN Absent ELSE SketchScrolled(frag, origin)
+SketchScrolled(frag, origin) ==
+  LET Inset(k) == CASE origin = N("content-box") -> frag.padding[k] [] origin = N("border-box") -> 0 - frag.border[k] [] OTHER -> 0 IN
+  <<frag.border[4] + frag.range[1] - frag.scroll[1] + Inset(4), frag.border[1] + frag.range[2] - frag.scroll[2] + Inset(1),
+    LayoutMax(frag.w - frag.border[2] - frag.border[4] + frag.range[3] - frag.range[1] - Inset(2) - Inset(4), 0),
+    LayoutMax(frag.h - frag.border[1] - frag.border[3] + frag.range[4] - frag.range[2] - Inset(1) - Inset(3), 0)>>
 SketchVeil(got, node) ==
   LET own == RimFrags(got, node)
       frag == IF own[1].k = "box" THEN own[1] ELSE LayoutOwnEdges(LayoutValues(got, node), 0) @@ own[1]
@@ -81502,6 +81530,12 @@ SketchPiece(got, at, frag) ==
       IsCut(i) == LET way == Value(N("writing-mode")) IN i \in {IF ~frag.ends[1] THEN IF way = N("horizontal-tb") THEN 4 ELSE IF way = N("sideways-lr") THEN 3 ELSE 1 ELSE 0, IF ~frag.ends[2] THEN IF way = N("horizontal-tb") THEN 2 ELSE IF way = N("sideways-lr") THEN 1 ELSE 3 ELSE 0}
       Rims == [i \in 1..4 |-> LET Of(part) == Value(N("border-") \o LayoutSides[i] \o part) IN IF Of(N("-style")) \in {N("none"), N("hidden")} \/ IsCut(i) THEN PosZero ELSE CssPixelsOf(Of(N("-width")))] \o <<>>
       Insets == [i \in 1..4 |-> LET one == N("padding-") \o LayoutSides[i] IN CssPixelsOf(ViewUsed(got, frag.node, one, Value(one)))] \o <<>>
+      \* A piece of an inline box with the edges that no line break cut off.
+      edged ==
+        IF "border" \in DOMAIN frag THEN frag
+        ELSE LET edges == LayoutOwnEdges(LayoutValues(got, node), 0)
+                 Kept(sides) == [i \in 1..4 |-> IF IsCut(i) THEN 0 ELSE sides[i]] \o <<>>
+             IN [border |-> Kept(edges.border), padding |-> Kept(edges.padding)] @@ frag
       Sides(kind, end) == SketchList([i \in 1..4 |-> QuoteJSONString(Value(kind \o LayoutSides[i] \o end))] \o <<>>)
       local == IF name = <<>> THEN O(s, element).slots.local ELSE name
       stands == IF "stands" \in DOMAIN frag THEN frag.stands ELSE Absent
@@ -81522,8 +81556,9 @@ SketchPiece(got, at, frag) ==
       drawing == IF ~hasRequest \/ frag.k # "box" THEN N("null") ELSE LET box == <<Room(1, 2, 4), Room(2, 1, 3)>> IN IF request.data = Absent \/ NumIsZero(box[1]) \/ NumIsZero(box[2]) THEN N("null") ELSE SketchDrawing(s, element, request, SketchFitted(request, box, fit))
       picture == IF isText \/ ~isPicture THEN N("null") ELSE IF (IF stands = Absent \/ isPainted THEN FALSE ELSE request.data = Absent) THEN N("null")
                  ELSE SketchObject(<<<<N("source"), QuoteJSONString(source)>>, <<N("paint"), QuoteJSONString(IF isPainted THEN stands.paint ELSE <<>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("drawing"), drawing>>>>)
-      backdrop == IF isShape \/ isText THEN N("null") ELSE IF Value(N("background-image")) = N("none") THEN N("null") ELSE SketchBackdrop(got, frag, element, N("background-"), Value)
+      backdrop == IF isShape \/ isText THEN N("null") ELSE IF Value(N("background-image")) = N("none") THEN N("null") ELSE SketchBackdrop(got, edged, element, N("background-"), Value)
       isCollapsed == Value(N("border-collapse")) = N("collapse") /\ Value(N("display")) \in {N("table"), N("inline-table"), N("table-cell")}
+      isLocal == ~isShape /\ ~isText /\ Value(N("background-clip")) \in {N("border-box"), N("padding-box"), N("content-box")} /\ (LET words == CssListItems(Value(N("background-attachment"))) IN SketchIsLocal(got, frag, words[Len(words)]))
       fill == IF isShape THEN N("transparent") ELSE Value(N("background-color"))
       place == IF frag.k = "box" /\ ~isShape THEN <<SketchNumbers([i \in 1..4 |-> LayoutNum(frag.border[i])] \o <<>>), SketchNumbers([i \in 1..4 |-> LayoutNum(frag.padding[i])] \o <<>>)>> ELSE IF frag.k = "inline" THEN <<SketchNumbers(Rims), SketchNumbers(Insets)>> ELSE <<N("[0,0,0,0]"), N("[0,0,0,0]")>>
       given == SubSeq(frag.told, frag.from, frag.to - 1)
@@ -81541,9 +81576,9 @@ SketchPiece(got, at, frag) ==
       bare == <<<<N("key"), SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchNumbers(<<LayoutNum(frag.w), LayoutNum(frag.h)>>)>>,
                   <<N("clips"), SketchList([i \in DOMAIN frag.clip |-> SketchClip(got, frag.clip[i])] \o <<>>)>>, <<N("masks"), SketchList(ConcatMap(ups, LAMBDA up : SketchMask(got, up)))>>, <<N("veils"), SketchList(ConcatMap(ups, LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(IF ~isInk THEN Value(N("color")) ELSE IF Value(N("fill")) = N("none") THEN N("transparent") ELSE IF Value(N("fill")) = N("currentcolor") THEN Value(N("color")) ELSE Value(N("fill")))>>>>
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN NumMul(alpha, VectorNumber(got, node, N("fill-opacity"))) ELSE alpha)>>>>
-      framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, frag, element, common, Value)
+      framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
       told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>>, <<N("font"), QuoteJSONString(Value(N("font-size")) \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode))>>>>
-              ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE Value(N("background-clip")))>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
+              ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE IF isCollapsed \/ framed # <<>> THEN SketchFour(N("\"solid\"")) ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE IF isCollapsed \/ framed # <<>> THEN SketchFour(N("\"transparent\"")) ELSE Sides(N("border-"), N("-color"))>>,
                 <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), picture>>,
                 <<N("rest"), QuoteJSONString((IF isShape THEN <<>> ELSE SketchCurves(got, node)) \o drawn)>>>>
@@ -81555,7 +81590,7 @@ SketchPiece(got, at, frag) ==
      ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN InkUse(got, node, bare, alpha)
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
      ELSE IF isText THEN shades \o (IF isAhem THEN lines[1] \o row \o lines[2] ELSE row \o lines[1] \o lines[2])
-     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>)
+     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>)
 SketchFitted(request, box, fit) ==
   LET ratio == request.data.ratio
       natural == CanvasSize(request, box)

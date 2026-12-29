@@ -378,9 +378,11 @@ const getNamedPaths = (text: string, url: string) =>
   [
     ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
     ...text.matchAll(
-      /["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|js|json|mjs|png|svg|txt|wasm|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g,
+      /["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|js|json|mjs|png|svg|txt|wasm|webp|xht|xhtml|xml))\b[^"'`\s<>]*["'`]/g,
     ),
-    ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
+    ...text.matchAll(
+      /url\(\s*["'`]?([^"'`\s<>)]+\.(?:avif|css|gif|jpg|otf|png|svg|ttf|webp|woff2?))\b/g,
+    ),
   ]
     .flatMap((match) => getAddresses(match[1], url))
     .filter((href) => isPageUrl(href, url))

@@ -1,7 +1,5 @@
-export interface Shade {
-  value: number;
-  alpha: number;
-}
+import { createRamp, getColorShade, readBlend, readColor } from "./wpt-colors";
+import type { Blend, Shade, SpacedColor } from "./wpt-colors";
 
 export interface Area {
   width: number;
@@ -10,7 +8,13 @@ export interface Area {
 
 interface Stop {
   place: number;
-  channels: number[];
+  /** Nothing for a hint, which moves the middle between its neighbors. */
+  color: SpacedColor | undefined;
+}
+
+interface Segment {
+  end: number;
+  getShade: (place: number) => Shade;
 }
 
 interface Course {
@@ -43,29 +47,28 @@ export const getLength = (text: string, whole: number) => {
     return (Number(sum[1]) / 100) * whole + (sum[2] === "-" ? -1 : 1) * Number(sum[3]);
   }
   if (text === "0") return 0;
+  const turned = /^calc\((-?[\d.]+)% ([+-]) ([\d.]+)deg\)$/.exec(text);
+  if (turned !== null) {
+    return (Number(turned[1]) / 100) * whole + (turned[2] === "-" ? -1 : 1) * Number(turned[3]);
+  }
   const number = /^(-?[\d.]+(?:e-?\d+)?)(px|%|deg)$/.exec(text);
   if (number === null) return undefined;
   return number[2] === "%" ? (Number(number[1]) / 100) * whole : Number(number[1]);
 };
 
-const getChannels = (text: string) => {
-  if (text === "transparent") return [0, 0, 0, 0];
-  const color = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(text);
-  return color === null
-    ? undefined
-    : [Number(color[1]), Number(color[2]), Number(color[3]), Number(color[4] ?? 1)];
-};
-
 const getStops = (parts: readonly string[], length: number): Stop[] | undefined => {
-  const stops: { place: number | undefined; channels: number[] }[] = [];
+  const stops: { place: number | undefined; color: SpacedColor | undefined }[] = [];
   for (const part of parts) {
     const words = splitTop(part, " ");
-    const channels = getChannels(words[0]);
-    const places = words.slice(1).map((word) => getLength(word, length));
-    if (channels === undefined || places.includes(undefined)) return undefined;
-    for (const place of places.length === 0 ? [undefined] : places) stops.push({ place, channels });
+    const color = readColor(words[0]);
+    const places = (color === undefined ? words : words.slice(1)).map((word) =>
+      getLength(word, length),
+    );
+    if (places.includes(undefined)) return undefined;
+    for (const place of places.length === 0 ? [undefined] : places) stops.push({ place, color });
   }
-  if (stops.length < 2) return undefined;
+  if (stops.length === 0 || stops[0].color === undefined) return undefined;
+  if (stops.length === 1) return [{ place: stops[0].place ?? 0, color: stops[0].color }];
   stops[0].place ??= 0;
   stops[stops.length - 1].place ??= length;
   const placed: Stop[] = [];
@@ -74,28 +77,53 @@ const getStops = (parts: readonly string[], length: number): Stop[] | undefined 
     const next = stops.findIndex((other, place) => place >= index && other.place !== undefined);
     const ahead = stops[next]?.place ?? length;
     const place = stop.place ?? before + (ahead - before) / (next - index + 1);
-    placed.push({ place: Math.max(before, place), channels: stop.channels });
+    placed.push({ place: Math.max(before, place), color: stop.color });
   }
   return placed;
 };
 
-const mixStops = (stops: readonly Stop[], place: number): Shade => {
-  const next = stops.findIndex((stop) => stop.place > place);
-  const right = next === -1 ? stops[stops.length - 1] : stops[next];
-  const left = next === -1 ? right : stops[Math.max(0, next - 1)];
-  const share =
-    right.place === left.place ? 0 : Math.max(0, (place - left.place) / (right.place - left.place));
-  const alpha = left.channels[3] * (1 - share) + right.channels[3] * share;
-  const value = [0, 1, 2].reduce((sum, index) => {
-    const mixed =
-      left.channels[index] * left.channels[3] * (1 - share) +
-      right.channels[index] * right.channels[3] * share;
-    return sum * 256 + (alpha === 0 ? 0 : Math.round(mixed / alpha));
-  }, 0);
-  return { value, alpha };
+const getSegments = (stops: readonly Stop[], blend: Blend): Segment[] => {
+  const segments: Segment[] = [];
+  let left: Stop | undefined;
+  let hint: Stop | undefined;
+  for (const stop of stops) {
+    if (stop.color === undefined) {
+      hint = stop;
+      continue;
+    }
+    const shade = getColorShade(stop.color);
+    if (left?.color === undefined) segments.push({ end: stop.place, getShade: () => shade });
+    else {
+      const start = left.place;
+      const span = stop.place - start;
+      const ramp = createRamp(blend, left.color, stop.color);
+      const middle = hint === undefined ? 0.5 : (hint.place - start) / span;
+      const bend = Math.log(0.5) / Math.log(middle);
+      const getShare = (share: number) => {
+        if (middle === 0.5) return share;
+        return middle <= 0 || middle >= 1 ? Number(middle <= 0) : share ** bend;
+      };
+      segments.push({
+        end: stop.place,
+        getShade: (place) => ramp(getShare((place - start) / span)),
+      });
+    }
+    left = stop;
+    hint = undefined;
+  }
+  const last = left?.color;
+  if (last === undefined) return segments;
+  const shade = getColorShade(last);
+  return [...segments, { end: Number.POSITIVE_INFINITY, getShade: () => shade }];
 };
 
 const getDirection = (text: string, area: Area) => {
+  if (text.startsWith("from ")) {
+    const wide = text.includes("left") ? area.width : -area.width;
+    const tall = text.includes("top") ? area.height : -area.height;
+    const reach = Math.hypot(wide, tall);
+    return [wide / reach, tall / reach];
+  }
   if (!text.startsWith("to ")) {
     const angle = /^(-?[\d.]+)deg$/.exec(text)?.[1];
     const turn = (Number(angle ?? 180) * Math.PI) / 180;
@@ -109,7 +137,7 @@ const getDirection = (text: string, area: Area) => {
 };
 
 const createLine = (text: string): GradientLine => ({
-  isGiven: /^to |deg$/.test(text),
+  isGiven: /^to |^from |deg$/.test(text),
   getCourse: (area) => {
     const [wide, tall] = getDirection(text, area);
     const length = Math.abs(area.width * wide) + Math.abs(area.height * tall);
@@ -183,35 +211,84 @@ const createGradientLine = (kind: string, text: string) => {
   return kind === "radial" ? createCircle(text) : createCone(text);
 };
 
+const OPPOSITES = new Map([
+  ["left", "right"],
+  ["right", "left"],
+  ["top", "bottom"],
+  ["bottom", "top"],
+]);
+
+const getPlaced = (words: readonly string[]) => {
+  const isDown =
+    words[0] === "top" || words[0] === "bottom" || words[1] === "left" || words[1] === "right";
+  const places = [words[0], words[1] ?? "center"].map((word) =>
+    word === "center"
+      ? "50%"
+      : word === "left" || word === "top"
+        ? "0%"
+        : OPPOSITES.has(word)
+          ? "100%"
+          : word,
+  );
+  return (isDown ? places.toReversed() : places).join(" ");
+};
+
+const getModernParts = (kind: string, parts: readonly string[]) => {
+  const count = parts.findIndex((part) => readColor(splitTop(part, " ")[0]) !== undefined);
+  const lead = parts.slice(0, Math.max(0, count));
+  const stops = parts.slice(lead.length);
+  if (lead.length === 0) return parts;
+  const words = splitTop(lead[0], " ");
+  if (kind === "linear") {
+    const angle = getLength(lead[0], 0);
+    if (angle !== undefined) return [`${90 - angle}deg`, ...stops];
+    return [words.length === 2 ? `from ${lead[0]}` : `to ${OPPOSITES.get(words[0])}`, ...stops];
+  }
+  const isShaped = /circle|ellipse|side|corner|contain|cover/.test(lead[0]);
+  const shape = (isShaped ? lead[0] : (lead[1] ?? ""))
+    .replace("contain", "closest-side")
+    .replace("cover", "farthest-corner");
+  return [`${shape} at ${isShaped ? "50% 50%" : getPlaced(words)}`.trim(), ...stops];
+};
+
+const BLEND_RE = /(?:^| )in ([a-z\d-]+)(?: (shorter|longer|increasing|decreasing) hue)?/;
+
 export const createGradient = (text: string) => {
   const flat = /^image\((.*)\)$/.exec(text);
   if (flat !== null) {
-    const channels = getChannels(flat[1]);
-    if (channels === undefined) return undefined;
-    const shade = mixStops([{ place: 0, channels }], 0);
+    const color = readColor(flat[1]);
+    if (color === undefined) return undefined;
+    const shade = getColorShade(color);
     return () => shade;
   }
-  const gradient = /^(repeating-)?(linear|radial|conic)-gradient\((.*)\)$/.exec(text);
+  const gradient = /^(-webkit-)?(repeating-)?(linear|radial|conic)-gradient\((.*)\)$/.exec(text);
   if (gradient === null) return undefined;
-  const parts = splitTop(gradient[3], ",");
-  const line = createGradientLine(gradient[2], parts[0]);
-  const given = line.isGiven ? parts.slice(1) : parts;
-  if (getStops(given, 1) === undefined) return undefined;
+  const listed = splitTop(gradient[4], ",");
+  const parts = gradient[1] === undefined ? listed : getModernParts(gradient[3], listed);
+  const way = BLEND_RE.exec(parts[0]);
+  const line = createGradientLine(gradient[3], parts[0].replace(BLEND_RE, "").trim());
+  const given = line.isGiven || way !== null ? parts.slice(1) : parts;
+  const colors = getStops(given, 1)?.flatMap((stop) => stop.color ?? []);
+  const blend = colors && readBlend(way?.[1], way?.[2] ?? "shorter", colors);
+  if (blend === undefined) return undefined;
   let sized: Stop[] | undefined;
+  let segments: Segment[] = [];
   let course: Course | undefined;
   let last: Area = { width: -1, height: -1 };
   return (area: Area, across: number, down: number) => {
     if (course === undefined || area.width !== last.width || area.height !== last.height) {
       course = line.getCourse(area);
       sized = getStops(given, course.length);
+      segments = getSegments(sized ?? [], blend);
       last = area;
     }
     if (sized === undefined) return undefined;
     const place = course.getPlace(across, down);
     const start = sized[0].place;
     const period = sized[sized.length - 1].place - start;
-    const isRepeated = gradient[1] !== undefined && period > 0;
+    const isRepeated = gradient[2] !== undefined && period > 0;
     const turned = (((place - start) % period) + period) % period;
-    return mixStops(sized, isRepeated ? start + turned : place);
+    const shown = isRepeated ? start + turned : place;
+    return segments.find((segment) => shown < segment.end)?.getShade(shown);
   };
 };

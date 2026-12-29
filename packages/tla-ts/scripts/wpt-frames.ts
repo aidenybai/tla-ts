@@ -102,6 +102,7 @@ export const getFrameLayer = (
   const image = { width: frame.size[0], height: frame.size[1] };
   return {
     origin: "border-box",
+    mooring: null,
     getShade: (area, pointX, pointY) => {
       const widths = getWidths(frame, area, slices);
       const flat: Axis = {

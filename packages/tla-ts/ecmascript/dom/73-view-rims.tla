@@ -8,7 +8,9 @@ RimNames == Range(RimRadiusNames) \cup {N("border-start-start-radius"), N("borde
 RimNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasRims THEN s ELSE SetWebState(s, [hasRims |-> TRUE])
 RimIsInText(units) == FetchFind(units, N("-radius"), 1) # 0 \/ FetchFind(units, N("border-shape"), 1) # 0
 RimValue(g, node, name) ==
-  LET text == CssComputed(g.s, g.cx, LayoutTarget(node), name)
+  LET target == LayoutTarget(node)
+      raw == CssComputed(g.s, g.cx, target, name)
+      text == IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, PseudoInk(g.s, g.cx, IF name = N("color") THEN CssParentOf(g.s, target) ELSE target)) ELSE raw
       zoom == LayoutValues(g, node)[N("-zoom")]
   IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
 RimLength(token, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<token>>), LayoutUnits(base)), 0))

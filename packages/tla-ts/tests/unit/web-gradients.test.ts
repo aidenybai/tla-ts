@@ -49,7 +49,62 @@ describe("the painter's gradients", () => {
     expect(getColor(text, 10, 25)).toEqual(["0000ff", 1]);
   });
 
-  it("leaves other color spaces to a renderer", () => {
-    expect(createGradient("linear-gradient(in hsl, rgb(0, 0, 0), rgb(1, 1, 1))")).toBeUndefined();
+  it.each([
+    ["in oklab, rgb(255, 0, 0), rgb(0, 0, 255)", [198, 73, 109]],
+    ["in hsl longer hue, rgb(255, 0, 0), rgb(0, 0, 255)", [255, 255, 0]],
+    ["in hsl, rgb(255, 0, 0), rgb(0, 0, 255)", [255, 0, 128]],
+    ["in lch, rgb(255, 0, 0), rgb(0, 0, 255)", [255, 0, 72]],
+    ["in oklch increasing hue, rgb(255, 0, 0), rgb(0, 0, 255)", [188, 99, 0]],
+    ["in hwb decreasing hue, rgb(255, 0, 0), rgb(0, 0, 255)", [255, 0, 128]],
+    ["in lab, rgb(255, 0, 0), rgb(0, 0, 255)", [227, 0, 79]],
+    ["in display-p3, rgb(255, 0, 0), rgb(0, 0, 255)", [191, 8, 87]],
+    ["in srgb-linear, rgb(255, 0, 0), rgb(0, 0, 255)", [225, 0, 137]],
+    ["in xyz, rgb(255, 0, 0), rgb(0, 0, 255)", [225, 0, 137]],
+    ["in prophoto-rgb, rgb(255, 0, 0), rgb(0, 0, 255)", [224, 2, 99]],
+    ["in xyz-d50, rgb(255, 0, 0), rgb(0, 0, 255)", [225, 0, 137]],
+    ["in oklch, rgb(255, 255, 255), rgb(0, 0, 255)", [184, 210, 255]],
+    ["in hsl, hsl(120 none 50%), rgb(255, 0, 0)", [128, 255, 0]],
+    ["in lab, lab(60 -50 50), lab(60 50 -50)", [110, 156, 99]],
+  ])("mixes a quarter of the way as Chromium does: %s", (given, expected) => {
+    const value = createGradient(`linear-gradient(to right ${given})`)?.(AREA, 25, 10)?.value ?? 0;
+    const channels = [65_536, 256, 1].map((unit) => Math.floor(value / unit) % 256);
+    for (const [index, channel] of channels.entries()) {
+      expect(Math.abs(channel - expected[index])).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("takes the curves of a98-rgb and rec2020 from CSS Color 4", () => {
+    const stops = "rgb(255, 0, 0), rgb(0, 0, 255)";
+    expect(getColor(`linear-gradient(to right in a98-rgb, ${stops})`, 25, 10)).toEqual([
+      "c1003e",
+      1,
+    ]);
+    expect(getColor(`linear-gradient(to right in rec2020, ${stops})`, 25, 10)).toEqual([
+      "d10f56",
+      1,
+    ]);
+  });
+
+  it("paints one stop as a plain color", () => {
+    expect(getColor("linear-gradient(rgb(0, 128, 0))", 30, 30)).toEqual(["008000", 1]);
+    const turning =
+      "linear-gradient(0deg in hsl longer hue, rgb(255, 0, 0) 0px, rgb(255, 0, 0) 0px)";
+    expect(getColor(turning, 30, 30)).toEqual(["ff0000", 1]);
+  });
+
+  it("moves the middle of two colors to a hint", () => {
+    const text = "linear-gradient(to right, rgb(0, 0, 0), 25%, rgb(200, 100, 0))";
+    expect(getColor(text, 25, 10)).toEqual(["643200", 1]);
+  });
+
+  it("starts gradients with a prefix from the side they name", () => {
+    const stops = "rgb(1, 2, 3) 50%, rgb(4, 5, 6) 50%";
+    expect(getColor(`-webkit-linear-gradient(top, ${stops})`, 10, 10)).toEqual(["010203", 1]);
+    expect(getColor(`-webkit-linear-gradient(90deg, ${stops})`, 10, 10)).toEqual(["040506", 1]);
+    expect(getColor(`-webkit-linear-gradient(right top, ${stops})`, 90, 10)).toEqual(["010203", 1]);
+    expect(getColor(`-webkit-radial-gradient(left, circle contain, ${stops})`, 5, 25)).toEqual([
+      "040506",
+      1,
+    ]);
   });
 });

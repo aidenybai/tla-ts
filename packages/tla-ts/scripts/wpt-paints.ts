@@ -1,4 +1,4 @@
-import type { Shade } from "./wpt-gradients";
+import type { Shade } from "./wpt-colors";
 
 export interface Edges {
   isEvenOdd: boolean;

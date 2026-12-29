@@ -2,6 +2,7 @@ import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
 import { getContent, getDrawn, getLayers } from "./wpt-images";
 import type { Backdrop, Layer, Picture } from "./wpt-images";
+import { getColorShade, readColor } from "./wpt-colors";
 import { getPaintShade } from "./wpt-paints";
 import type { Drawing, Paint } from "./wpt-paints";
 import { createVeil, getDrawingAlpha } from "./wpt-veils";
@@ -55,6 +56,8 @@ interface BoxRow extends SketchRow {
   kind: "root" | "body" | "box";
   fill: string;
   area: string;
+  /** Where a background shows that moves with scrolled contents, as left, top, width and height. */
+  ground: number[] | null;
   radii: number[];
   borders: number[];
   paddings: number[];
@@ -106,15 +109,11 @@ const getHash = (text: string) => {
 
 const parseColor = (text: string, current = ""): Color => {
   if (text === "currentcolor") return parseColor(current);
-  if (text === "transparent" || text === "") return { kind: "plain", value: 0, alpha: 0 };
-  const channels = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(text);
-  return channels === null
+  if (text === "") return { kind: "plain", value: 0, alpha: 0 };
+  const color = readColor(text);
+  return color === undefined
     ? { kind: "unknown", what: text }
-    : {
-        kind: "plain",
-        value: Number(channels[1]) * 65_536 + Number(channels[2]) * 256 + Number(channels[3]),
-        alpha: Number(channels[4] ?? 1),
-      };
+    : { kind: "plain", ...getColorShade(color) };
 };
 
 const mixChannel = (top: number, below: number, alpha: number, unit: number) =>
@@ -363,7 +362,13 @@ const getImages = (row: BoxRow, readPicture: ReadPicture): Layer[] | string => {
     const layer = getFrameLayer(row.frame, readPicture);
     return layer === undefined ? `border-image-source:${row.frame.image}` : [layer];
   }
-  const layers = row.backdrop === null ? [] : getLayers(row.backdrop, readPicture);
+  const layers =
+    row.backdrop === null
+      ? []
+      : getLayers(
+          { ...row.backdrop, images: row.backdrop.images.replaceAll("currentcolor", row.color) },
+          readPicture,
+        );
   if (layers === undefined) return `background-image:${row.backdrop?.images}`;
   return layers;
 };
@@ -374,6 +379,7 @@ const getOwnContent = (row: BoxRow, readPicture: ReadPicture): Layer | string | 
     const backdrop = {
       images: row.content.paint,
       drawings: [],
+      moorings: [],
       across: "0%",
       down: "0%",
       sizes: "auto",
@@ -400,13 +406,22 @@ const paintLayer = (
   veil: number,
 ) => {
   const insets = getInsets(row, layer.origin);
-  const area = {
-    width: row.size[0] - insets[1] - insets[3],
-    height: row.size[1] - insets[0] - insets[2],
-  };
-  const shade = layer.getShade(area, across - insets[3], down - insets[0]);
+  const [left, top, width, height] = layer.mooring ?? [
+    insets[3],
+    insets[0],
+    row.size[0] - insets[1] - insets[3],
+    row.size[1] - insets[0] - insets[2],
+  ];
+  const shade = layer.getShade({ width, height }, across - left, down - top);
   if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha * veil);
 };
+
+const isOnGround = (ground: BoxRow["ground"], across: number, down: number) =>
+  ground === null ||
+  (across >= ground[0] &&
+    across < ground[0] + ground[2] &&
+    down >= ground[1] &&
+    down < ground[1] + ground[3]);
 
 const getInnerRadii = (radii: readonly number[], insets: readonly number[]) =>
   radii.map((radius, index) => {
@@ -528,7 +543,7 @@ const paintBox = (
     }
     const gaps = getGaps(row, { across, down });
     if (!isInCorners(gaps, row.radii)) return;
-    if (isWithinInsets(gaps, insets, areaRadii)) {
+    if (isWithinInsets(gaps, insets, areaRadii) && isOnGround(row.ground, across, down)) {
       putInk(canvas, spot, fillInk, fillAlpha * veil);
       for (const layer of layers) paintLayer(canvas, row, layer, spot, across, down, veil);
     }
@@ -610,8 +625,8 @@ export const paintSketch = (
       putInk(canvas, spot, ink, getAlpha(fill, holder));
     }
     const images = getImages(holder, readPicture);
-    const ground = root ?? holder;
     for (const layer of typeof images === "string" ? [] : images) {
+      const ground = layer.mooring === null ? (root ?? holder) : holder;
       for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
         const across = (spot % WIDTH) + JUST_BELOW_MIDDLE - ground.quad[0];
         const down = Math.floor(spot / WIDTH) + JUST_BELOW_MIDDLE - ground.quad[1];

@@ -914,6 +914,9 @@ CssColorProperties ==
    N("text-decoration-color"), N("text-emphasis-color"), N("-webkit-text-fill-color"), N("-webkit-text-stroke-color"), N("flood-color"), N("lighting-color"), N("stop-color")}
 \* Properties with colors among their parts.
 CssInked == {N("fill"), N("stroke"), N("background-image"), N("border-image-source"), N("list-style-image"), N("mask-image"), N("box-shadow"), N("text-shadow"), N("filter"), N("backdrop-filter")}
+CssNeedsInk(name, text) == name \in CssColorProperties \cup CssInked /\ FetchFind(text, N("currentcolor"), 1) # 0
+CssInkSettled(name, text, color) ==
+  CssText(CssEachComputed(CssGivenParts(name, CssNoSpace(CssTokensOf(text))), (CssChannelKey(N("currentcolor")) :> color) @@ CssAbsolute, Empty, FALSE))
 CssLaidOut ==
   {N("width"), N("height"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left"), N("top"), N("right"), N("bottom"), N("left")}
 CssHasBox(s, cx, target) ==
@@ -945,9 +948,7 @@ CssResolved(s, cx, target, given, got) ==
       Side(i) == IF isInner THEN Around(i) ELSE IF i = 1 THEN got.own[1].w ELSE got.own[1].h
   IN CASE name = N("transform") /\ text # N("none") -> MatrixShown(IF box = <<>> THEN LayoutMatrix(text, 0, 0) ELSE LayoutMatrix(text, Side(1), Side(2)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
-       [] name \in CssColorProperties \cup CssInked /\ FetchFind(text, N("currentcolor"), 1) # 0 ->
-            LET color == PseudoInk(s, cx, IF name = N("color") THEN CssParentOf(s, target) ELSE target) IN
-            CssText(CssEachComputed(CssGivenParts(name, CssNoSpace(CssTokensOf(text))), (CssChannelKey(N("currentcolor")) :> color) @@ CssAbsolute, Empty, FALSE))
+       [] CssNeedsInk(name, text) -> CssInkSettled(name, text, PseudoInk(s, cx, IF name = N("color") THEN CssParentOf(s, target) ELSE target))
        [] name = N("animation-duration") /\ CssComputed(s, cx, target, N("animation-timeline")) = N("auto") -> LET list == CssListItems(text) IN SvgJoin([i \in DOMAIN list |-> IF list[i] = N("auto") THEN N("0s") ELSE list[i]], N(", "))
        [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))
        [] name = N("letter-spacing") /\ text = N("0px") -> N("normal")

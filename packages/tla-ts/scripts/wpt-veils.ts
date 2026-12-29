@@ -1,5 +1,5 @@
 import { splitTop } from "./wpt-gradients";
-import type { Shade } from "./wpt-gradients";
+import type { Shade } from "./wpt-colors";
 import { getLayers } from "./wpt-images";
 import type { Backdrop, Layer, Picture } from "./wpt-images";
 import { getDrawingShade, isInEdges } from "./wpt-paints";
@@ -70,6 +70,7 @@ const getVeilLayers = (
       {
         images,
         drawings: [veil.backdrop.drawings[index] ?? null],
+        moorings: [],
         across: words.slice(0, half).join(" "),
         down: words.slice(half).join(" "),
         sizes: pick(veil.backdrop.sizes, index),

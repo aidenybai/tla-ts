@@ -5,7 +5,7 @@ SketchBare(got, node, common, own, fields) ==
       Placed(field) ==
         CASE field[1] \in DOMAIN fields -> <<field[1], fields[field[1]]>> [] field[1] = N("quad") -> <<field[1], SketchPlace(got, node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(size)>>
           [] field[1] = N("clips") -> <<field[1], SketchList([i \in DOMAIN own.clip |-> SketchClip(got, own.clip[i])] \o <<>>)>> [] OTHER -> field
-      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
+      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("ground"), N("null")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
                  <<N("styles"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("colors"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("backdrop"), N("null")>>, <<N("frame"), N("null")>>, <<N("content"), N("null")>>, <<N("rest"), N("\"\"")>>>>
       all == common \o clear
   IN SketchObject([i \in DOMAIN all |-> Placed(all[i])] \o <<>>)
@@ -81,19 +81,35 @@ SketchFrame(got, frag, element, common, Value(_)) ==
       told == SketchObject(<<<<N("image"), QuoteJSONString(source.text)>>, <<N("drawing"), IF request = Absent THEN N("null") ELSE SketchVector(got, element, source, size)>>, <<N("size"), SketchNumbers(size)>>, <<N("isNatural"), SketchTruth(isNatural)>>,
                 <<N("borders"), SketchNumbers([side \in 1..4 |-> LayoutNum(frag.border[side])] \o <<>>)>>, <<N("widths"), QuoteJSONString(Value(N("border-image-width")))>>, <<N("slices"), QuoteJSONString(Value(N("border-image-slice")))>>, <<N("repeats"), QuoteJSONString(Value(N("border-image-repeat")))>>>>)
   IN IF Value(N("border-image-source")) = N("none") THEN <<>> ELSE IF source.text = N("none") \/ own.w <= 0 \/ own.h <= 0 THEN <<>> ELSE <<SketchBare(got, frag.node, common, own, N("frame") :> told)>>
+SketchIsLocal(got, frag, word) == word = N("local") /\ frag.k = "box" /\ ViewIsScroller(got, frag.node)
+\* The area that places a background image fixed to the viewport or to what a box scrolls (CSS Backgrounds 3 §2.5), from the corner of the
+\* border box, or Absent. A transform fixes it to the box (CSS Transforms 1 §2).
+SketchMooring(got, frag, element, word, origin) ==
+  LET root == WebDocumentElement(got.s, got.doc)
+      \* What announces a transform is painted as if it had one (CSS Will Change 1 §2).
+      IsTurned(up) == LayoutTarget(up) \in got.turners \/ (LayoutTarget(up) \in DOMAIN got.cx.known /\ LayoutWillChange(LayoutValues(got, up), {N("transform")}))
+      isTurned == element # root /\ \E up \in Range(LayoutUps(got.s, frag.node)) : IsTurned(up)
+  IN IF word = N("fixed") /\ ~isTurned THEN <<0 - frag.x, 0 - frag.y, got.view[1], got.view[2]>> ELSE IF ~SketchIsLocal(got, frag, word) THEN Absent ELSE SketchScrolled(frag, origin)
+\* The area that a box scrolls, or that area without its padding or with its border, from the corner of the border box.
+SketchScrolled(frag, origin) ==
+  LET Inset(k) == CASE origin = N("content-box") -> frag.padding[k] [] origin = N("border-box") -> 0 - frag.border[k] [] OTHER -> 0 IN
+  <<frag.border[4] + frag.range[1] - frag.scroll[1] + Inset(4), frag.border[1] + frag.range[2] - frag.scroll[2] + Inset(1),
+    LayoutMax(frag.w - frag.border[2] - frag.border[4] + frag.range[3] - frag.range[1] - Inset(2) - Inset(4), 0),
+    LayoutMax(frag.h - frag.border[1] - frag.border[3] + frag.range[4] - frag.range[2] - Inset(1) - Inset(3), 0)>>
 \* The background's images as the sketch has them. An image that's an SVG file is drawn here, at the size that its tiles have (CSS Backgrounds 3 §2.9).
 SketchBackdrop(got, frag, element, kind, Value(_)) ==
   LET layers == CssCommas(CssTokensOf(Value(kind \o N("image"))))
       Nth(name, i) == LET list == CssListItems(Value(name)) IN list[((i - 1) % Len(list)) + 1]
+      moorings == [i \in DOMAIN layers |-> IF kind = N("mask-") THEN Absent ELSE SketchMooring(got, frag, element, Nth(N("background-attachment"), i), Nth(N("background-origin"), i))] \o <<>>
       Room(i) ==
         LET word == Nth(kind \o N("origin"), i)
             Side(k) == IF word = N("border-box") THEN 0 ELSE frag.border[k] + (IF word = N("content-box") THEN frag.padding[k] ELSE 0)
-        IN <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
+        IN IF moorings[i] # Absent THEN <<LayoutNum(moorings[i][3]), LayoutNum(moorings[i][4])>> ELSE <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
       sources == [i \in DOMAIN layers |-> SketchSource(got, layers[i])] \o <<>>
       Drawing(i) ==
         IF sources[i].request = Absent \/ FetchFind(Nth(kind \o N("repeat"), i), N("round"), 1) # 0 THEN N("null")
         ELSE SketchVector(got, element, sources[i], SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i)))
-  IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> sources[i].text] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
+  IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> sources[i].text] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
        <<N("sizes"), QuoteJSONString(Value(kind \o N("size")))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
 \* What masks an element with images, or nothing where a mask needs an SVG element, which SketchMaskUrl tells.
 SketchVeil(got, node) ==

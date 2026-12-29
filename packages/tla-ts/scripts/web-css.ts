@@ -275,8 +275,22 @@ const GIVEN_TYPES: readonly [string, string][] = [
   ["url-set", "image-set( [ [ <url> | <string> ] [ <resolution> || type(<string>) ]? ]# )"],
   [
     "image",
-    "<url> | <image()> | <image-set()> | <cross-fade()> | <element()> | <paint()> | <filter()> | <gradient> | <light-dark-image>",
+    "<url> | <image()> | <image-set()> | <cross-fade()> | <element()> | <paint()> | <filter()> | <gradient> | <legacy-gradient> | <light-dark-image>",
   ],
+  [
+    "legacy-gradient",
+    "<-webkit-linear-gradient()> | <-webkit-repeating-linear-gradient()> | <-webkit-radial-gradient()> | <-webkit-repeating-radial-gradient()>",
+  ],
+  ...["", "repeating-"].flatMap((name): [string, string][] => [
+    [
+      `-webkit-${name}linear-gradient()`,
+      `-webkit-${name}linear-gradient( [ <angle> | <zero> | [ [ left | right ] || [ top | bottom ] ] ]? , [ <color> <length-percentage>? ]#{2,} )`,
+    ],
+    [
+      `-webkit-${name}radial-gradient()`,
+      `-webkit-${name}radial-gradient( <position>? , [ [ [ circle | ellipse ] || [ closest-side | closest-corner | farthest-side | farthest-corner | contain | cover ] ] | <length-percentage [0,∞]>{2} ]? , [ <color> <length-percentage>? ]#{2,} )`,
+    ],
+  ]),
   [
     "grid-line",
     "auto | <grid-ident> | [ <integer> && <grid-ident>? ] | [ span && [ <integer [1,∞]> || <grid-ident> ] ]",
