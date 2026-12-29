@@ -1181,8 +1181,8 @@ export const createHeap = (
       left !== right &&
       left instanceof JsObject &&
       right instanceof JsObject &&
-      ((left.term !== undefined && isSharable(right)) ||
-        (right.term !== undefined && isSharable(left)))
+      ((left.term !== undefined && (right.isCopy || isSharable(right))) ||
+        (right.term !== undefined && (left.isCopy || isSharable(left))))
     ) {
       for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
       throw refuse("a comparison by identity of an object that the state holds");

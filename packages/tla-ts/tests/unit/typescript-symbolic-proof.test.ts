@@ -1112,6 +1112,60 @@ export const isUnread = () => read() === 0;
     },
   );
 
+  it.each([
+    [
+      "a Map's key",
+      "const table = new Map<Key, number>();",
+      "table.clear(); table.set(key, 2);",
+      "table.get(key) === 2",
+    ],
+    [
+      "a Set's member",
+      "const table = new Set<Key>();",
+      "table.clear(); table.add(key);",
+      "table.has(key)",
+    ],
+    ["an array's element", "let held: Key[] = [];", "held = [key];", "held.includes(key)"],
+    ["an element read by its index", "let held: Key[] = [];", "held = [key];", "held[0] === key"],
+  ])(
+    "refuses to tell a parameter from %s that an earlier step made",
+    (_name, state, save, test) => {
+      for (const type of ["number", '1 | "a"']) {
+        expect(() =>
+          compileProgram(`interface Key { id: ${type} }
+${state}
+let isFound = false;
+export const make = (): Key => {
+  const key: Key = { id: 1 };
+  ${save}
+  return key;
+};
+export const find = (key: Key) => {
+  if (${test}) isFound = true;
+};
+export const isUnfound = () => !isFound;
+`),
+        ).toThrow("a comparison by identity of an object that the state holds");
+      }
+    },
+  );
+
+  it("tells an object that a step makes from one that an earlier step made", async () => {
+    const result = await checkModule(
+      compileProgram(`let held = [{ id: 0 }];
+let isFound = false;
+export const renew = () => {
+  const made = { id: 0 };
+  isFound = held.includes(made) || held[0] === made;
+  held = [made];
+};
+export const isUnfound = () => !isFound;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
   it("lists a counter with the table it counts, where the proof already joins two places", () => {
     const module = compileProgram(`const cache = new Map<string, number>();
 const order: string[] = [];
