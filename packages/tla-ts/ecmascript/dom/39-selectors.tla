@@ -439,12 +439,19 @@ CssMatchesNth(s, x, node, scope) ==
 CssSide(s, node, side, acc) ==
   IF node = Null THEN acc ELSE CssSide(s, O(s, node).slots[side], side, IF WebIs(s, node, "Element") THEN Append(acc, node) ELSE acc)
 
+\* The language that a page's pragma or else its header gives nodes without one, which is the document's slot tongue (HTML §4.2.5.3).
+TongueMeta(s, element) ==
+  LET content == WebAttrOr(s, element, N("content"), <<>>)
+      words == WebSplit(content, 1, 1, <<>>)
+  IN IF WebLower(WebAttrOr(s, element, N("http-equiv"), <<>>)) # N("content-language") \/ 44 \in Range(content) \/ words = <<>> THEN s
+     ELSE IF ~WebIs(s, WebRoot(s, element), "Document") THEN s ELSE SetSlots(s, O(s, element).slots.doc, [tongue |-> words[1]])
+TongueSent(s, doc, list) == LET given == FetchGet(list, N("content-language")) IN IF given = Absent THEN s ELSE IF 44 \in Range(given) THEN s ELSE SetSlots(s, doc, [tongue |-> WebStrip(given)])
 \* An element's language (HTML §3.2.6.1), and extended filtering (RFC 4647 §3.3.2).
 WebXmlLang(s, node) == WebAttrAt(s, node, SV("http://www.w3.org/XML/1998/namespace"), N("lang"))
 WebLanguage(s, node) ==
-  IF node = Null \/ ~WebIs(s, node, "Element")
-  THEN IF node # Null /\ \E x \in Range(WebDescendants(s, node)) : WebIsHtml(s, x, {N("meta")}) /\ WebLower(WebAttrOf(s, x, N("http-equiv"))) = N("content-language")
-       THEN WebStopWhere("a page with a content language") ELSE <<>>
+  IF node = Null THEN <<>>
+  ELSE IF WebIs(s, node, "ShadowRoot") THEN WebLanguage(s, O(s, node).slots.host)
+  ELSE IF ~WebIs(s, node, "Element") THEN WebSlotOr(s, node, "tongue", <<>>)
   ELSE LET xml == WebXmlLang(s, node)
            local == IF O(s, node).slots.ns = WebHtmlNamespace THEN WebAttrAt(s, node, Null, N("lang")) ELSE 0
        IN IF xml # 0 THEN O(s, node).slots.attrs[xml].value ELSE IF local # 0 THEN O(s, node).slots.attrs[local].value

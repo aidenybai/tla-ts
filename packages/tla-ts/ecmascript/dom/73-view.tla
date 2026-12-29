@@ -30,13 +30,15 @@ Element_getBoundingClientRect(s, this, a) == LET got == ViewOf(s, this) IN LET m
 HTMLImageElement_get_x(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).x + got.scroll[1]))
 HTMLImageElement_get_y(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).y + got.scroll[2]))
 
+\* Whether a fragment is the automatic space between two characters.
+ViewIsGap(one) == IF one.k = "text" THEN one.from = one.to /\ one.w # 0 /\ one.h # 0 ELSE FALSE
 \* The rectangles of the text of a node between two offsets, whose fragments on one line join.
 ViewTextBoxes(got, s, node, from, to) ==
   LET units == O(s, node).slots.data
       IsSplit(at) == at \in 1..(Len(units) - 1) /\ (IF at \in 1..(Len(units) - 1) THEN units[at] \in 55296..56319 /\ units[at + 1] \in 56320..57343 ELSE FALSE)
       start == IF IsSplit(from) THEN from - 1 ELSE from
       end == IF IsSplit(to) THEN IF from = to THEN start ELSE to + 1 ELSE to
-      own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.from - 1 <= end /\ start <= one.to - 1)
+      own == SelectSeq(got.frags, LAMBDA one : IF one.node # node THEN FALSE ELSE IF ViewIsGap(one) THEN start < one.from - 1 /\ one.from - 1 < end ELSE one.from - 1 <= end /\ start <= one.to - 1)
       Cut(one) ==
         LET first == LayoutMax(start + 1, one.from)
             last == LayoutMin(end + 1, one.to)
@@ -45,7 +47,7 @@ ViewTextBoxes(got, s, node, from, to) ==
             size == Offset(last) - Offset(first)
             part == IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF one.mode = N("sideways-lr") THEN @ + one.h - Offset(last) ELSE @ + Offset(first), !.h = size] ELSE [one EXCEPT !.x = @ + Offset(first), !.w = size]
         IN [part EXCEPT !.from = first, !.to = last]
-      cuts == SelectSeq([i \in DOMAIN own |-> Cut(own[i])] \o <<>>, LAMBDA one : one.from < one.to \/ start = end)
+      cuts == SelectSeq([i \in DOMAIN own |-> IF ViewIsGap(own[i]) THEN own[i] ELSE Cut(own[i])] \o <<>>, LAMBDA one : one.from < one.to \/ start = end \/ ViewIsGap(one))
       Join(acc, one) ==
         LET last == acc[Len(acc)] IN
         IF acc = <<>> \/ start = end THEN <<one>> ELSE IF ~ModeIsTall(one.mode) /\ last.y = one.y /\ last.x + last.w = one.x THEN [acc EXCEPT ![Len(acc)].w = @ + one.w]

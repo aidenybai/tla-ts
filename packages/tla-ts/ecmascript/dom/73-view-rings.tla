@@ -134,7 +134,7 @@ SketchDecorating(got, node) ==
       IsApart(up) ==
         LET v == LayoutValues(got, up)
             display == v[N("display")]
-        IN v[N("float")] # N("none") \/ v[N("position")] \in {N("absolute"), N("fixed")} \/ (Len(display) > 7 /\ (IF Len(display) > 7 THEN SubSeq(display, 1, 7) = N("inline-") ELSE FALSE))
+        IN display # N("contents") /\ (v[N("float")] # N("none") \/ v[N("position")] \in {N("absolute"), N("fixed")} \/ (Len(display) > 7 /\ (IF Len(display) > 7 THEN SubSeq(display, 1, 7) = N("inline-") ELSE FALSE)))
       Step(acc, up) ==
         IF acc.isShut THEN acc ELSE
         LET line == RimValue(got, up, N("text-decoration-line")) IN
@@ -169,8 +169,19 @@ SketchLines(got, frag, common, tint) ==
         IN IF ~isKnown THEN <<SketchBare(got, frag.node, common, frag, N("rest") :> QuoteJSONString(N("text-decoration-line:") \o line \o <<32>> \o style))>> ELSE [i \in DOMAIN bars |-> Bar(bars[i])] \o <<>>
       Each(line) == ConcatMap([i \in DOMAIN list |-> list[Len(list) + 1 - i]] \o <<>>, LAMBDA one : IF line \in one.lines THEN Of(one, line) ELSE <<>>)
   IN IF list = <<>> \/ frag.w <= 0 THEN <<<<>>, <<>>>> ELSE <<Each(N("underline")) \o Each(N("overline")) \o Each(N("spelling-error")) \o Each(N("grammar-error")), Each(N("line-through"))>>
+\* The emphasis marks of a text, whose row they take over.
+SketchDots(got, frag, row, letters, tint, Value(_)) ==
+  LET Of(place) ==
+        LET own == [frag EXCEPT !.x = place[1], !.y = place[2], !.w = place[3], !.h = place[4]]
+            wide == BidiAdvances(frag.dot.font, frag.dot.units)
+            Dotted(field) ==
+              CASE field[1] = N("quad") -> <<field[1], SketchPlace(got, frag.node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(<<LayoutNum(own.w), LayoutNum(own.h)>>)>>
+                [] field[1] = N("color") -> <<field[1], tint>> [] field[1] = N("letters") -> <<field[1], QuoteJSONString(frag.dot.units)>>
+                [] field[1] = N("advances") -> <<field[1], SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>> [] field[1] = N("font") -> <<field[1], QuoteJSONString(frag.dot.size \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>> [] OTHER -> field
+        IN SketchObject([i \in DOMAIN row |-> Dotted(row[i])] \o <<>>)
+  IN IF "dot" \notin DOMAIN frag THEN <<>> ELSE IF frag.dot = Absent THEN <<>> ELSE LET places == EmphasisPlaces(frag, letters) IN [i \in DOMAIN places |-> Of(places[i])] \o <<>>
 \* The shadows of a text and its lines, the last one first (CSS Text Decoration 3 §4). A blurred one covers what it can reach.
-SketchTextShadows(got, frag, common, told, Value(_)) ==
+SketchTextShadows(got, frag, common, told, letters, Value(_)) ==
   LET list == CssCommas(CssTokensOf(Value(N("text-shadow"))))
       Of(i) ==
         LET parts == CssNoSpace(list[Len(list) + 1 - i])
@@ -186,7 +197,7 @@ SketchTextShadows(got, frag, common, told, Value(_)) ==
                 [] field[1] = N("size") -> <<field[1], SketchNumbers(<<LayoutNum(shown.w), LayoutNum(shown.h)>>)>> [] field[1] = N("cover") /\ blur # 0 -> <<field[1], QuoteJSONString(N("text-shadow:") \o CssRawText(parts))>> [] OTHER -> field
             fields == [k \in DOMAIN common |-> Cast(common[k])] \o <<>>
             lines == SketchLines(got, cast, fields, tint)
-        IN lines[1] \o (IF told = <<>> THEN <<>> ELSE <<SketchObject(fields \o told)>>) \o lines[2]
+        IN lines[1] \o (IF told = <<>> THEN <<>> ELSE <<SketchObject(fields \o told)>> \o SketchDots(got, cast, fields \o told, letters, tint, Value)) \o lines[2]
   IN IF Value(N("text-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 
 \* The collapsed borders of a table, which are over the backgrounds of all blocks in it and under its other content (CSS Tables 3 §4.3).

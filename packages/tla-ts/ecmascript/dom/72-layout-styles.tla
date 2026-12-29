@@ -1,8 +1,8 @@
 \* The styles that a layout reads. Each target's are [matches, values, used, order]: its computed values, the same with its zoom applied
 \* to their lengths, and its place in the page's flat tree.
 LayoutNames ==
-  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
-   N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("dominant-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
+  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("text-autospace"), N("text-autospace-size"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
+   N("text-indent"), N("letter-spacing"), N("word-spacing"), N("text-emphasis-style"), N("text-emphasis-position"), N("alignment-baseline"), N("dominant-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("margin-trim"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
    N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
@@ -12,7 +12,7 @@ LayoutNames ==
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self"), N("fit-tolerance"),
    N("text-overflow"), N("text-box-trim"), N("text-box-edge"), N("continue"), N("max-lines"), N("block-ellipsis"), N("-webkit-box-orient"), N("-webkit-box-align"), N("-webkit-box-pack"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group")}
 \* What the text of a first letter or a first line is painted with, which its element's style doesn't tell.
-LayoutInks == {N("color"), N("font-weight"), N("font-style")}
+LayoutInks == {N("color"), N("text-emphasis-color"), N("font-weight"), N("font-style")}
 \* Names whose computed value may differ from its initial or inherited one without a declaration.
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
@@ -21,8 +21,8 @@ LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("ov
 LayoutLegendsOf(s, cx, up) ==
   LET Of(kid) ==
         IF ~WebIs(s, kid, "Element") THEN <<>>
-        ELSE IF WebIsHtml(s, kid, {N("legend")}) THEN <<kid>>
-        ELSE IF LayoutTarget(kid) \notin DOMAIN cx.known THEN <<>> ELSE IF cx.known[LayoutTarget(kid)].used[N("display")] = N("contents") THEN LayoutLegendsOf(s, cx, kid) ELSE <<>>
+        ELSE IF (IF LayoutTarget(kid) \in DOMAIN cx.known THEN cx.known[LayoutTarget(kid)].used[N("display")] = N("contents") ELSE FALSE) THEN LayoutLegendsOf(s, cx, kid)
+        ELSE IF WebIsHtml(s, kid, {N("legend")}) THEN <<kid>> ELSE <<>>
   IN ConcatMap(LayoutKids(s, up), Of)
 LayoutIsTitle(v) == v[N("float")] = N("none") /\ v[N("position")] \notin {N("absolute"), N("fixed")} /\ v[N("display")] \notin {N("none"), N("contents")}
 LayoutHolderOf(s, cx, node) ==
@@ -182,7 +182,10 @@ LayoutReady(s, root, sizes, found) ==
       ready == IF hasRules /\ kept = Absent THEN [styled EXCEPT !.s = WebFrameLater(WebInPage(@, WebPageOf(@, doc), LAMBDA t : FontSetFor(t, doc)).s)] ELSE styled
       hasFonts == kept # Absent /\ (IF kept = Absent THEN FALSE ELSE LET faces == FontFacesIn(styled.s, kept) IN \E i \in DOMAIN faces : O(styled.s, faces[i]).slots.status = "loaded")
       laid == ready.cx.laid
-      pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
+      Pseudos(entry) ==
+        IF entry.element = Absent THEN {entry.pseudo} ELSE IF entry.element.name # N("slotted") THEN {entry.pseudo}
+        ELSE {entry.pseudo, WebFrom(entry.pseudo, Len(CssSimpleText(entry.element)) + 1)}
+      pseudos == UNION {UNION {Pseudos(laid[tree].entries[i]) : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
       names == SetToSeqFrom((LayoutNames \cap DOMAIN WebStyles) \cup (IF pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN {} ELSE LayoutInks), <<>>) \o <<>>
       top == [node |-> root, pseudo |-> <<>>]
       base == WebBaseUrl(ready.s, ready.cx.doc)

@@ -328,7 +328,7 @@ NavShow(state, task, url, source) ==
       gated == SealGated(s2)
       s3 == CASE how.at # 0 -> NavReturn(gated, how.at, doc.v) [] how.isReload -> NavReturn(gated, WebEntryAt(s), doc.v) [] OTHER -> NavPutAs(gated, settled, named.v, isReplacing)
   IN IF WebPage(left).isClosed /\ ~page.isInitial /\ page.container # Null /\ WebPageAt(left, s.realmId).container = Null /\ ~WebIsConnected(left, page.container) THEN left
-     ELSE WebParsePage(PrimeSent(RefreshSent(PassageShown(NavLook(IF isReused THEN NaviRenew(s3) ELSE s3), how, WebFieldOr(source, "type", <<>>), page.passage.isActed, PolicyIsSet(WebFieldOr(task.r, "list", <<>>), N("force-load-at-top"))), doc.v, WebFieldOr(task.r, "list", <<>>)), WebFieldOr(task.r, "list", <<>>)), doc.v, source)
+     ELSE WebParsePage(PrimeSent(TongueSent(RefreshSent(PassageShown(NavLook(IF isReused THEN NaviRenew(s3) ELSE s3), how, WebFieldOr(source, "type", <<>>), page.passage.isActed, PolicyIsSet(WebFieldOr(task.r, "list", <<>>), N("force-load-at-top"))), doc.v, WebFieldOr(task.r, "list", <<>>)), doc.v, WebFieldOr(task.r, "list", <<>>)), WebFieldOr(task.r, "list", <<>>)), doc.v, source)
 \* Whether the agent cluster of an origin in a browsing context group has the origin as its key (§8.1.2), which the group's first page of the origin decides.
 NavAsksKeyed(list) == LET given == FetchGet(list, N("origin-agent-cluster")) IN IF given = Absent THEN FALSE ELSE LET words == WebSplitOn(WebStrip(given), 59) IN WebStrip(words[1]) = N("?1")
 NavKeyed(s, group, origin, isAsked) ==

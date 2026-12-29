@@ -151,11 +151,11 @@ RubyAlone(g, group, h) ==
       Over(line) == IF isFlipped THEN line.h - line.first ELSE line.first
       room == WebFold(LAMBDA acc, line : IF line = Absent THEN acc ELSE RubyJoined(acc, <<Over(line), line.h - Over(line)>>), <<half, root.line - half>>, bases)
       \* The annotations take room in the line only where its height is too small for them (§3.6).
-      spare == LayoutMax(stack.reach[1] + stack.reach[2] - root.line, 0)
-      above == LayoutMin(LayoutMax(stack.reach[1] - room[1], 0), spare)
-      below == LayoutMin(LayoutMax(stack.reach[2] - room[2], 0), spare - above)
-      over == room[1] + above
-      under == room[2] + below
+      Dotted(acc, frag) == IF "dot" \notin DOMAIN frag THEN acc ELSE RubyJoined(acc, EmphasisSides(frag.dot))
+      dots == WebFold(LAMBDA acc, line : IF line = Absent THEN acc ELSE WebFold(Dotted, acc, line.frags), <<0, 0>>, bases)
+      more == RubySpare(<<stack.reach[1] + dots[1], stack.reach[2] + dots[2]>>, room, root.line)
+      over == room[1] + more[1]
+      under == room[2] + more[2]
       base == IF isFlipped THEN under ELSE over
       At(up) == IF isFlipped THEN base + up ELSE base - up
       Put(line, x, up) == [frags |-> LayoutShift(line.frags, x, At(up) - line.first), pending |-> LayoutShiftWaiting(line.pending, x, At(up) - line.first)]
@@ -168,5 +168,5 @@ RubyAlone(g, group, h) ==
             notes == ConcatMap([i \in DOMAIN widths |-> i] \o <<>>, LAMBDA i : LET note == group.columns[i].notes[k] IN IF note = Absent THEN <<>> ELSE <<Put(Line(note, widths[i], note.v[N("ruby-align")]), starts[i], place.at)>>)
         IN own \o notes \o (IF level.span = Absent THEN <<>> ELSE <<Put(Line(level.span, whole, IF level.isMerged THEN level.v[N("ruby-align")] ELSE level.span.v[N("ruby-align")]), 0, place.at)>>)
       holder == IF group.holder = Absent THEN <<>> ELSE <<[frags |-> <<LayoutBorderBox(group.holder.node, 0, IF isFlipped THEN base - stack.base[2] ELSE base - stack.base[1], whole, stack.base[1] + stack.base[2])>>, pending |-> <<>>]>>
-      all == holder \o ConcatMap([i \in DOMAIN bases |-> i] \o <<>>, LAMBDA i : IF bases[i] = Absent THEN <<>> ELSE <<Put(bases[i], starts[i], 0)>>) \o ConcatMap([k \in DOMAIN group.levels |-> k] \o <<>>, Level)
+      all == holder \o ConcatMap([i \in DOMAIN bases |-> i] \o <<>>, LAMBDA i : IF bases[i] = Absent THEN <<>> ELSE <<Put([bases[i] EXCEPT !.frags = EmphasisLifted(@, stack.reach[1] - stack.base[1], stack.reach[2] - stack.base[2])], starts[i], 0)>>) \o ConcatMap([k \in DOMAIN group.levels |-> k] \o <<>>, Level)
   IN [frags |-> ConcatMap(all, LAMBDA one : one.frags), pending |-> ConcatMap(all, LAMBDA one : one.pending), w |-> whole, h |-> over + under, base |-> base]

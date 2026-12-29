@@ -146,7 +146,8 @@ FontWide(faces, size, codes) ==
            ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(size), face.scale), NumFromInt(FontWidth(face.font, FontGlyph(face.font, code)))), NumFromInt(face.font.units)))
   IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
 FontRunWidth(font, units, first, end) ==
-  LET Rises(i) == ~(units[i] \in 56320..57343 \/ units[i] \in FontHidden \/ units[i] = 173) /\ (font.up = "all" \/ LayoutIsWide(units[i]))
+  LET Point(i) == IF units[i] \in 55296..56319 /\ i + 1 < end THEN (units[i] - 55296) * 1024 + units[i + 1] + 9216 ELSE units[i]
+      Rises(i) == ~(units[i] \in 56320..57343 \/ units[i] \in FontHidden \/ units[i] = 173) /\ (font.up = "all" \/ (units[i] > 166 /\ WebClassOf(UprightClasses, Point(i), "R") = "U"))
       isPlain == IF font.up = "none" THEN TRUE ELSE \A i \in first..(end - 1) : ~Rises(i)
       lying == SelectSeq([i \in 1..(end - first) |-> first + i - 1] \o <<>>, LAMBDA i : ~Rises(i))
       rest == [i \in DOMAIN lying |-> units[lying[i]]] \o <<>>

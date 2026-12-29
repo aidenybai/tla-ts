@@ -279,7 +279,7 @@ const getInk = (canvas: Canvas, color: Color, row: Row) =>
 
 const getAlpha = (color: Color, row: Row) => (color.kind === "plain" ? color.alpha : 1) * row.alpha;
 
-const NO_INK = new Set([" ", "\u00a0", "\u3000", "\u200b", "\u00ad", "\n", "\t", "\r"]);
+const NO_INK_RE = /[\p{Zs}\u200b\u00ad\n\t\r]/u;
 
 const HIDDEN_RE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
 
@@ -339,7 +339,7 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil
     let index = 0;
     while (index < letters.length - 1 && along + EDGE >= starts[index + 1]) index += 1;
     const letter = letters[index];
-    if (NO_INK.has(letter)) return;
+    if (NO_INK_RE.test(letter)) return;
     const isInEmBox = from >= emSize * 0.1 && from < emSize * 1.1;
     if (!row.isAhem && !hasBoxLetters && !isInEmBox) return;
     if (row.isAhem) {
@@ -487,13 +487,13 @@ const getShaded = (color: number) => {
 const paintBox = (
   canvas: Canvas,
   row: BoxRow,
-  hasFill: boolean,
+  hasGround: boolean,
   readPicture: ReadPicture,
   getVeil: GetVeil,
 ) => {
   const fill = parseColor(row.fill, row.color);
   const fillInk = getInk(canvas, fill, row);
-  const fillAlpha = hasFill ? getAlpha(fill, row) : 0;
+  const fillAlpha = hasGround ? getAlpha(fill, row) : 0;
   const insets = getInsets(row, row.area);
   const inner = getInsets(row, "content-box");
   const images = getImages(row, readPicture);
@@ -510,7 +510,7 @@ const paintBox = (
   const hasBorder = row.borders.some((border) => border > 0);
   const rest = [row.rest, images, content].find((one) => typeof one === "string" && one !== "");
   const restInk = typeof rest === "string" ? getUnknownInk(canvas, rest, row) : undefined;
-  const layers = typeof images === "string" ? [] : images;
+  const layers = typeof images === "string" || !hasGround ? [] : images;
   if (
     fillAlpha === 0 &&
     !hasBorder &&
@@ -608,6 +608,15 @@ export const paintSketch = (
     const ink = getInk(canvas, fill, holder);
     for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
       putInk(canvas, spot, ink, getAlpha(fill, holder));
+    }
+    const images = getImages(holder, readPicture);
+    const ground = root ?? holder;
+    for (const layer of typeof images === "string" ? [] : images) {
+      for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
+        const across = (spot % WIDTH) + JUST_BELOW_MIDDLE - ground.quad[0];
+        const down = Math.floor(spot / WIDTH) + JUST_BELOW_MIDDLE - ground.quad[1];
+        paintLayer(canvas, ground, layer, spot, across, down, 1);
+      }
     }
   }
   for (const row of rows.toSorted(compareKeys)) {

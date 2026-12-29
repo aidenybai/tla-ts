@@ -149,7 +149,7 @@ BreakCuts(g, items, v) ==
             isHangul == cells[k].c \in BreakSyllables /\ cells[k + 1].c \in BreakSyllables
         IN CASE cells[k].c \in BreakHard \/ cells[k + 1].c \in BreakHard -> FALSE
              [] IsAtom(k) \/ IsAtom(k + 1) -> IF IsAtom(k) THEN IF IsAtom(k + 1) THEN TRUE ELSE ~IsGlue(k + 1) /\ ~IsSpaced(k + 1) ELSE ~IsGlue(k)
-             [] IsSpaced(k) /\ Worn(k)[N("white-space-collapse")] = N("break-spaces") -> TRUE
+             [] (IsSpaced(k) \/ cells[k].cp \in BreakSeparators) /\ Worn(k)[N("white-space-collapse")] = N("break-spaces") -> TRUE
              [] first.line = N("anywhere") -> ~IsSpaced(k + 1) \/ Worn(k + 1)[N("white-space-collapse")] = N("break-spaces")
              [] cells[k].cp = 173 /\ Worn(k)[N("hyphens")] = N("none") -> FALSE
              [] isLetters /\ first.word = N("keep-all") -> FALSE
@@ -163,6 +163,8 @@ BreakCuts(g, items, v) ==
         ELSE IF ~IsWrapped(k) THEN acc ELSE IF ~Allows(k) THEN acc
         ELSE LET ended == [acc EXCEPT ![cells[k].owner] = @ \cup {cells[k].at}] IN IF IsAtom(k + 1) THEN [ended EXCEPT ![cells[k + 1].owner] = @ \cup {0}] ELSE ended
   IN WebFold(Mark, [i \in DOMAIN items |-> {}] \o <<>>, [k \in DOMAIN cells |-> k] \o <<>>)
+\* Whether a line can end before an item where nothing else has room: a text, or a space that takes room like one (§4.1).
+BreakIsBody(item) == item.k = "text" \/ (IF item.k = "space" THEN item.v[N("white-space-collapse")] = N("break-spaces") ELSE FALSE)
 \* The items of a block with those of its texts, which are cut where lines can end.
 BreakRuns(g, items, v) ==
   LET isPlain == \A i \in DOMAIN items : IF items[i].k # "run" THEN TRUE ELSE BreakIsTame(items[i].box.v) /\ BreakIsPlain(items[i].seen, items[i].box.start)
@@ -170,8 +172,8 @@ BreakRuns(g, items, v) ==
       isStiff == BreakGives(v) = "none" /\ \A i \in DOMAIN items : IF items[i].k \in {"run", "open"} THEN BreakGives(items[i].box.v) = "none" ELSE TRUE
       joints == IF isStiff THEN <<>> ELSE BreakJoints(items, v)
       \* Texts that are apart only for justification part where a character ends.
-      IsApart(list, k) == list[k].k = "text" /\ list[k - 1].k = "text" /\ list[k].from \in Range(BreakClusters(list[k].told, list[k - 1].from, LayoutMin(list[k].from + 2, list[k].to)))
-      Seamed(list, i) == IF isStiff THEN list ELSE [k \in DOMAIN list |-> IF k = 1 THEN IF list[1].k = "text" THEN [list[1] EXCEPT !.seam = BreakGives(joints[i])] ELSE list[1]
+      IsApart(list, k) == BreakIsBody(list[k]) /\ list[k - 1].k = "text" /\ list[k].from \in Range(BreakClusters(list[k].told, list[k - 1].from, LayoutMin(list[k].from + 2, list[k].to)))
+      Seamed(list, i) == IF isStiff THEN list ELSE [k \in DOMAIN list |-> IF k = 1 THEN IF BreakIsBody(list[1]) THEN [list[1] EXCEPT !.seam = BreakGives(joints[i])] ELSE list[1]
                                                      ELSE IF IsApart(list, k) THEN [list[k] EXCEPT !.seam = BreakGives(list[k].v)] ELSE list[k]] \o <<>>
       Of(i) ==
         LET item == items[i]
@@ -201,7 +203,7 @@ BreakIsPliant(item, kinds) == IF item.k # "text" THEN FALSE ELSE BreakGives(item
 BreakIsSeam(items, i, kinds) ==
   LET solid == {k \in 1..(i - 1) : ~LayoutIsMark(items[k])}
       last == CHOOSE k \in solid : \A other \in solid : other <= k
-  IN IF items[i].k # "text" \/ solid = {} THEN FALSE ELSE items[i].seam \in kinds /\ items[last].k = "text"
+  IN IF ~BreakIsBody(items[i]) \/ solid = {} THEN FALSE ELSE items[i].seam \in kinds /\ items[last].k = "text"
 \* What a line shows where it ends within a word (§6.2).
 BreakHyphen(text) == IF text = N("auto") THEN <<8208>> ELSE CssUnquoted(text)
 BreakPiece(g, item, from, to) == [item EXCEPT !.from = from, !.to = to, !.w = LayoutRunWidth(item.v, item.told, CasingShown(g.s, item.node, item.told, item.v), from, to)]
@@ -213,7 +215,7 @@ BreakNarrow(g, items) ==
             Piece(k) == LET piece == BreakPiece(g, item, IF k = 1 THEN item.from ELSE ends[k - 1], ends[k]) IN IF k = Len(ends) THEN piece ELSE [piece EXCEPT !.isEnd = TRUE, !.hyphen = 0]
         IN IF ~BreakIsPliant(item, {"any"}) \/ item.to - item.from < 2 THEN <<item>> ELSE [k \in DOMAIN ends |-> Piece(k)] \o <<>>
       Joined(acc, i) == (IF BreakIsSeam(items, i, {"any"}) THEN LayoutSolidEnds(acc) ELSE acc) \o Of(i)
-  IN IF \A i \in DOMAIN items : ~BreakIsPliant(items[i], {"any"}) /\ (IF items[i].k = "text" THEN items[i].seam # "any" ELSE TRUE) THEN items ELSE WebFold(Joined, <<>>, [i \in DOMAIN items |-> i] \o <<>>)
+  IN IF \A i \in DOMAIN items : ~BreakIsPliant(items[i], {"any"}) /\ (IF BreakIsBody(items[i]) THEN items[i].seam # "any" ELSE TRUE) THEN items ELSE WebFold(Joined, <<>>, [i \in DOMAIN items |-> i] \o <<>>)
 \* Where to break a chunk that's wider than its line, which has some width already: the index of an item, and before which of its units, or
 \* Absent. It's the last place that fits, or else the first one.
 BreakPlace(g, items, first, last, used, room) ==
