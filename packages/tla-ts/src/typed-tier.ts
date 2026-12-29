@@ -485,6 +485,10 @@ const createMix = (): MixType => ({
 });
 
 const holdString = (type: MixType) => {
+  if (!typing.isMixed) {
+    typing.isMixWanted = true;
+    throw UNSUPPORTED;
+  }
   if (type.isSettled && !type.hasString) throw UNSUPPORTED;
   type.hasString = true;
 };
@@ -520,7 +524,7 @@ const createVar = (): VarType => ({ kind: "Var", target: undefined });
 
 const createBool = (): BoolType => ({ kind: "Bool", target: undefined });
 
-const typing = { isSparse: false, isVaried: false };
+const typing = { isSparse: false, isVaried: false, isMixed: false, isMixWanted: false };
 
 const resolveType = (type: Type): Type => {
   if (
@@ -1077,6 +1081,9 @@ interface Plains {
   isSparse: boolean;
   isTupled: boolean;
   isVaried: boolean;
+  /** Whether a value can be a string in one state and an integer in another. */
+  isMixed: boolean;
+  isMixWanted: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
 }
@@ -13508,6 +13515,8 @@ const createProgram = (
 ): Program => {
   typing.isSparse = plains.isSparse;
   typing.isVaried = plains.isVaried;
+  typing.isMixed = plains.isMixed;
+  typing.isMixWanted = false;
   return {
     environment,
     plains,
@@ -13617,8 +13626,13 @@ const runPasses = <Result>(
       const isStringWide = error === STR_WIDE || error === WIDE;
       if (isStringWide && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
-      if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
-      if (error === UNSUPPORTED && !plains.isVaried) return retry({ isVaried: true });
+      if (error === UNSUPPORTED) {
+        const isMixWanted = plains.isMixWanted || typing.isMixWanted;
+        if (!plains.isTupled && !plains.isMixed) return retry({ isTupled: true, isMixWanted });
+        if (plains.isTupled && !plains.isVaried) return retry({ isVaried: true, isMixWanted });
+        if (!plains.isMixed && isMixWanted) return retry({ isVaried: false, isMixed: true });
+        if (plains.isTupled && plains.isMixed) return retry({ isTupled: false, isVaried: false });
+      }
       if (error === UNKNOWN && !plains.isGuessed) return retry({ isGuessed: true });
       throw error;
     }
@@ -13640,6 +13654,8 @@ const runPasses = <Result>(
       isSparse: false,
       isTupled: false,
       isVaried: false,
+      isMixed: false,
+      isMixWanted: false,
       isGuessed: false,
       isInitCompiled: true,
     });
