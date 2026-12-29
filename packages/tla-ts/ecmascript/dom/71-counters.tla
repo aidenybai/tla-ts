@@ -158,7 +158,7 @@ TallyEnter(g, acc, target, place, isIdle) ==
       raises == TallyGiven(g, target, N("counter-increment"), 1)
       listed == TallyAt(reset, N("list-item"))
       implied == IF v[N("display")] \notin LayoutListForms \/ \E i \in DOMAIN raises : raises[i].name = N("list-item") THEN <<>>
-                 ELSE <<[name |-> N("list-item"), n |-> IF listed = 0 THEN 1 ELSE IF reset[listed].isReversed THEN -1 ELSE 1]>>
+                 ELSE <<[name |-> N("list-item"), n |-> IF listed = 0 THEN 1 ELSE IF reset[listed].isReversed /\ reset[listed].wall = place.wall THEN -1 ELSE 1]>>
       Change(st, item, isSet) ==
         LET found == TallyAt(st.set, item.name)
             isHere == IF found = 0 THEN FALSE ELSE st.set[found].wall = place.wall

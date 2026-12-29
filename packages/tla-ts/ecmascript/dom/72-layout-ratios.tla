@@ -29,13 +29,16 @@ AspectIsLed(box, base) == IF ~AspectIsLoose(box, N("width")) /\ ~(base = Absent 
 \* The limits of a width, with those that the ratio brings from the other axis (§4.4) and the automatic minimum (§4.3).
 AspectClamp(g, box, size, base, extra, least, given) ==
   LET Sent(name) == AspectWide(box, name, base, extra)
+      \* A minimum that asks for the size of the content takes what the ratio makes of a definite height.
+      content == IF box.v[N("min-width")] \in LayoutContentWords THEN Sent(N("height")) ELSE Absent
+      own == IF content = Absent THEN least ELSE content
       sentLow == Sent(N("min-height"))
       most == IF box.v[N("max-width")] \in LayoutContentWords THEN IF given = Absent THEN Absent ELSE LayoutMax(given, LayoutOr(sentLow, 0)) ELSE given
       low == IF sentLow = Absent THEN 0 ELSE IF most = Absent THEN sentLow ELSE LayoutMin(sentLow, most)
       sentHigh == Sent(N("max-height"))
-      high == IF sentHigh = Absent THEN Absent ELSE LayoutMax(LayoutMax(sentHigh, LayoutOr(least, 0)), low)
+      high == IF sentHigh = Absent THEN Absent ELSE LayoutMax(LayoutMax(sentHigh, LayoutOr(own, 0)), low)
       isFloored == least = Absent /\ box.v[N("min-width")] = N("auto") /\ ~LayoutScrollsOn(box.v, 1) /\ AspectIsLed(box, base)
-      floor == IF ~isFloored THEN LayoutOr(least, 0) ELSE LET span == LayoutSpan(g, box) IN IF most = Absent THEN span[1] ELSE LayoutMin(span[1], most)
+      floor == IF ~isFloored THEN LayoutOr(own, 0) ELSE LET span == LayoutSpan(g, box) IN IF most = Absent THEN span[1] ELSE LayoutMin(span[1], most)
       bound == IF high = Absent THEN size ELSE LayoutMin(size, high)
       held == IF most = Absent THEN bound ELSE LayoutMin(bound, most)
   IN LayoutMax(LayoutMax(held, low), floor)
@@ -51,7 +54,8 @@ AspectPlace(g, box, x, y, w, floats, room) ==
   LET extra == FlexExtra(LayoutEdges(box.v, room))
       sent == AspectDown(box.v, AspectOf(box), w, extra[1], extra[2])
       isFloored == box.v[N("min-height")] = N("auto") /\ ~LayoutScrollsOn(box.v, 2)
-      natural == IF isFloored /\ FlexIsWrapping(box) THEN FlexLeast(g, box, w) ELSE IF isFloored THEN LayoutPlace(g, AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
+      tall == LayoutClampTall(box.v, sent, sent, Absent, extra[2])
+      natural == IF isFloored /\ FlexIsWrapping(box) THEN FlexLeast(g, box, w) ELSE IF isFloored THEN LayoutPlace(g, [base |-> tall] @@ AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
   IN LayoutPlace(g, box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, natural), sent, Absent, extra[2]), floats, room)
 AspectWith(box, name, size, extra) ==
   [box EXCEPT !.v = (name :> CssNumberText(LayoutNum(IF box.v[N("box-sizing")] = N("border-box") THEN size + extra ELSE size)) \o N("px")) @@ LayoutUncalced(box.v, {name}) @@ @]

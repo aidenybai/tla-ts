@@ -27,7 +27,7 @@ FlexCalced(item, edges, axis, room, size) == IF item.node = Null THEN size ELSE 
 \* The same with limits of a height that can be the height of the content.
 FlexHasWords(item) == IF item.node = Null THEN FALSE ELSE item.v[N("min-height")] \in LayoutContentWords \/ item.v[N("max-height")] \in LayoutContentWords
 FlexHeld(g, item, edges, axis, room, size, natural) ==
-  IF axis = 2 /\ FlexHasWords(item) THEN LayoutClampTall(item.v, size, natural, room[2], FlexExtra(edges)[2]) ELSE FlexClamp(g, item, edges, axis, room, size)
+  IF axis = 2 /\ FlexHasWords(item) THEN LayoutClampTall(item.v, size, natural, room[2], FlexExtra(edges)[2]) ELSE IF axis = 1 /\ item.node # Null THEN LayoutBoundWide(g, item, size, room[1], FlexExtra(edges)[1], FlexFree(edges, room)) ELSE FlexClamp(g, item, edges, axis, room, size)
 \* The height of an item's content at a width.
 FlexTall(g, item, edges, w, room) ==
   IF item.display = N("embedded") THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).h
@@ -67,7 +67,7 @@ FlexWide(g, box, item, edges, room) ==
   IN FlexClamp(g, item, edges, 1, room, size)
 \* The width of an item of a column whose height is known, which its ratio can give it.
 FlexAcross(g, box, item, main, room) ==
-  LET isScaled == IF item.box.node = Null THEN FALSE ELSE (item.box.display = N("embedded") \/ AspectOf(item.box) # Absent) /\ AspectIsLoose(item.box, N("width"))
+  LET isScaled == IF item.box.node = Null THEN FALSE ELSE (item.box.display = N("embedded") \/ AspectOf(item.box) # Absent \/ room[2] # Absent) /\ AspectIsLoose(item.box, N("width"))
   IN FlexWide(g, box, IF isScaled THEN AspectWith(item.box, N("height"), main, FlexExtra(item.edges)[2]) ELSE item.box, item.edges, room)
 \* An item with the height that it stretches to, where that's known before its width (§9.8).
 FlexTold(box, item, edges, room) ==
@@ -183,7 +183,7 @@ FlexNth(word, free, count, i) ==
   IN IF parts < 1 THEN 0 ELSE (shared * i) \div parts - (shared * (i - 1)) \div parts
 \* Lays a flex container's content out in its content box.
 LayoutFlex(strips, box, x, y, w, h, floats) ==
-  LET g == StripFree(strips)
+  LET g == LayoutTabled(StripFree(strips))
       isPaged == strips.strip # Absent
       v == box.v
       isRow == v[N("flex-direction")] \in {N("row"), N("row-reverse")}
@@ -280,7 +280,7 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
                   isAuto == IF item.box.node = Null THEN TRUE ELSE item.box.display # N("embedded") /\ (FlexAsked(g, item.box, item.edges, 2, room) = Absent \/ item.box.v[N("height")] = N("auto"))
                   spot == [box |-> item.box, x |-> left, y |-> top, w |-> IF isRow THEN item.main ELSE deep, h |-> IF isRow THEN deep ELSE item.main, extra |-> own[2], isAuto |-> isAuto, room |-> w, isWhole |-> isRow /\ isWhole, above |-> LayoutOr(IF isRow THEN ends[1] ELSE before, 0), spread |-> beyond]
                   \* An item's height isn't definite where neither the container nor the item has one (§9.8).
-                  isBare == IF item.box.node = Null THEN TRUE ELSE FlexAsked(g, item.box, item.edges, 2, room) = Absent /\ AspectOf(item.box) = Absent
+                  isBare == IF item.box.node = Null THEN TRUE ELSE item.box.display # N("embedded") /\ FlexAsked(g, item.box, item.edges, 2, room) = Absent /\ AspectOf(item.box) = Absent
                   isLoose == IF isRow THEN ~isWhole /\ isBare ELSE h = Absent /\ (IF item.box.node = Null THEN TRUE ELSE IF item.box.v[N("flex-basis")] = N("auto") THEN isBare ELSE LayoutLength(N("flex-basis"), item.box.v[N("flex-basis")], Absent) = Absent)
                   placed == LayoutPlace(IF shifts = <<>> THEN g ELSE strips, (IF isLoose THEN [isLoose |-> TRUE] ELSE <<>>) @@ [item.box EXCEPT !.flow = "item"], left, top, IF isRow THEN item.main ELSE deep, (IF isRow THEN deep ELSE item.main) + shift.grow, <<>>, w)
                   placedAt == LayoutMoved(item.box, placed, w, room[2])
@@ -346,7 +346,9 @@ FlexSpan(g, box) ==
       isWrapped == box.v[N("flex-wrap")] # N("nowrap")
       gap == LayoutGap(box.v, N("column-gap"), 0)
       items == FlexKids(box).items
-      spans == [i \in DOMAIN items |-> LayoutOuterSpan(g, LayoutSettled(items[i], Absent, g.inward))] \o <<>>
+      \* Items that stretch to a known height have it before their width (§9.8).
+      Told(item) == LET held == AspectHeld(box, item, <<Absent, g.inward>>, 2) IN FlexTold(box, held, LayoutEdges(held.v, 0), <<Absent, g.inward>>)
+      spans == [i \in DOMAIN items |-> LET item == LayoutSettled(items[i], Absent, g.inward) IN LayoutOuterSpan(g, IF ~isRow \/ isWrapped \/ item.node = Null THEN item ELSE Told(item))] \o <<>>
       gaps == gap * LayoutMax(Len(items) - 1, 0)
       Most(k) == WebFold(LAMBDA acc, span : LayoutMax(acc, span[k]), 0, spans)
       Whole(k) == LayoutSum([i \in DOMAIN spans |-> spans[i][k]] \o <<>>) + gaps

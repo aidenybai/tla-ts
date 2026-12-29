@@ -1,0 +1,48 @@
+import { expect, it } from "vite-plus/test";
+import { print } from "./web-harness";
+
+const getItem = (kind: string, width: number, rest = "stay") =>
+  `[k |-> "${kind}", w |-> ${width}, rest |-> "${rest}"]`;
+
+const WIDTHS: readonly (readonly [readonly string[], string])[] = [
+  [[getItem("text", 30), getItem("space", 5, "drop")], "30"],
+  [[getItem("text", 30), getItem("space", 5, "drop"), getItem("close", 8)], "38"],
+  [[getItem("text", 30), getItem("space", 5, "hang"), getItem("close", 8)], "43"],
+  [
+    [getItem("text", 30), getItem("space", 5, "drop"), getItem("close", 8), getItem("text", 20)],
+    "63",
+  ],
+];
+
+// https://drafts.csswg.org/css-text-4/#white-space-phase-2
+it("drops the space at the end of a line that an inline box closes after", async () => {
+  const printed = await print(
+    WIDTHS.map((row) => `LayoutTight(<<${row[0].join(", ")}>>, FALSE)`),
+    false,
+  );
+  expect(printed).toEqual(WIDTHS.map((row) => row[1]));
+});
+
+const getStyle = (own: string, container: string) =>
+  [
+    ["position", "relative"],
+    ["left", "10px"],
+    ["right", "20px"],
+    ["top", "auto"],
+    ["bottom", "5px"],
+    ["direction", own],
+    ["-ahead", container],
+  ]
+    .map((entry) => `(N("${entry[0]}") :> N("${entry[1]}"))`)
+    .join(" @@ ");
+
+// https://drafts.csswg.org/css2/#relative-positioning
+it("offsets a relatively positioned box by the direction of its container", async () => {
+  const printed = await print(
+    [getStyle("rtl", "ltr"), getStyle("ltr", "rtl")].map(
+      (style) => `LayoutNudge(${style}, 6400, 6400)`,
+    ),
+    false,
+  );
+  expect(printed).toEqual(["<<640, -320>>", "<<-1280, -320>>"]);
+});

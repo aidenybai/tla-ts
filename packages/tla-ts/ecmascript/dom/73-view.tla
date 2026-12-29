@@ -5,7 +5,7 @@ ViewOf(s, node) ==
       isLaid == WebIsActive(s, doc) /\ (doc = node \/ WebIsConnected(s, LayoutElement(node)))
       laid == LayoutFor(s, doc)
   IN IF isLaid THEN laid @@ [own |-> SelectSeq(laid.frags, LAMBDA one : one.node = node /\ one.k # "marker" /\ (one.k # "text" \/ ~LayoutIsPseudo(node))), doc |-> doc]
-     ELSE [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}, isReordered |-> FALSE, own |-> <<>>, doc |-> doc]
+     ELSE [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, inks |-> {}, spread |-> {}, isReordered |-> FALSE, own |-> <<>>, doc |-> doc]
 \* The rectangle of a fragment in its viewport after the transforms, as the Numbers <<x, y, right, bottom>>.
 ViewAround(got, frag) == LayoutBounds(LayoutTurnOf(got, got.frags, frag.node, Null), LayoutCorners(Absent, frag))
 ViewRect(s, box) == WebAlloc(s, "DOMRect", [x |-> Num(box[1]), y |-> Num(box[2]), width |-> Num(NumSub(box[3], box[1])), height |-> Num(NumSub(box[4], box[2]))])

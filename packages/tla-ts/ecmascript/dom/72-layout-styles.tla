@@ -83,7 +83,7 @@ LayoutKnown(s, cx, target) ==
       used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
-      place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE <<>>
+      place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> above.used[N("direction")] ELSE <<>>
   IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
          !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
          !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
@@ -191,7 +191,7 @@ LayoutIsTurned(v) == v[N("transform")] # N("none") \/ v[N("translate")] # N("non
 \* Whether a box is the containing block of the fixed boxes in it too.
 LayoutHoldsAll(v) ==
   \/ LayoutIsTurned(v) \/ v[N("transform-style")] = N("preserve-3d") \/ v[N("perspective")] # N("none") \/ v[N("filter")] # N("none") \/ v[N("backdrop-filter")] # N("none")
-  \/ LayoutWillChange(v, {N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("perspective"), N("filter"), N("backdrop-filter")})
+  \/ LayoutWillChange(v, {N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("perspective"), N("filter"), N("backdrop-filter"), N("contain")})
   \/ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("layout"), N("strict"), N("content")} # {}
 LayoutHolds(v) == v[N("position")] # N("static") \/ LayoutHoldsAll(v)
 LayoutIsStacked(v) ==
@@ -254,6 +254,8 @@ LayoutIsDeep(v) ==
   /\ v[N("mix-blend-mode")] = N("normal") /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} = {}
 \* The nodes whose boxes move or deepen what is in them.
 LayoutTurners(s, cx) == {target \in DOMAIN cx.known : LET v == cx.known[target].used IN ShapeLocal(s, target.node) = N("foreignObject") \/ LayoutIsTurned(v) \/ v[N("perspective")] # N("none")}
+\* The nodes whose overflow only counts as ink, since they contain their layout (CSS Containment 2 §3.2).
+LayoutInkers(cx) == {target.node : target \in {one \in DOMAIN cx.known : LET v == cx.known[one].used IN one.pseudo = <<>> /\ v[N("contain")] # N("none") /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("layout"), N("strict"), N("content")} # {} /\ ~LayoutScrolls(v)}}
 \* The matrix of the fragments of a node, from the transforms of it and what it's in, up to the node stop. It's Absent for none.
 LayoutTurnOf(g, frags, node, stop) ==
   LET ups == LayoutUps(g.s, node)

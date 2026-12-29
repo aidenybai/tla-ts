@@ -321,6 +321,8 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil
     while (index < letters.length - 1 && along + EDGE >= starts[index + 1]) index += 1;
     const letter = letters[index];
     if (NO_INK.has(letter)) return;
+    const isInEmBox = from >= emSize * 0.1 && from < emSize * 1.1;
+    if (!row.isAhem && !hasBoxLetters && !isInEmBox) return;
     if (row.isAhem) {
       if (along - starts[index] >= emSize) return;
       if (letter === "p" && from < emSize * 0.8) return;

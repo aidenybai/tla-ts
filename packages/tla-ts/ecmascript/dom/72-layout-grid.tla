@@ -546,7 +546,7 @@ GridLaid(g, box, given, w, h, own, tried) ==
   IN [plan |-> plan, widths |-> widths, lefts |-> lefts, measured |-> measured, shims |-> <<Shims(1), Shims(2)>>, reaches |-> reaches, down |-> down, items |-> items, heights |-> heights, whole |-> LayoutSum(heights) + GridGaps(plan.tracks[2], 1, Len(heights), plan.gaps[2])]
 \* Lays a grid's content out in its content box. A height that depends on its rows settles the percentages in them afterwards (§7.2.1).
 LayoutGrid(strips, box, x, y, w, given, floats) ==
-  LET g == StripFree(strips)
+  LET g == LayoutTabled(StripFree(strips))
       kids == FlexKids(box)
       items == kids.items
       sides == FlexExtra(LayoutEdges(box.v, 0))[2]

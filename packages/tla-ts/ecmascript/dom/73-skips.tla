@@ -18,7 +18,7 @@ SkipRecalls(values, axis) == FetchStarts(values[SkipSizes[axis]], N("auto"))
 \* The used values that skipping changes.
 SkipUsed(s, target, values, above) ==
   LET way == SkipWay(s, target, values[N("content-visibility")], values[N("display")])
-      outer == IF above = Absent THEN "none" ELSE SkipWithin(SkipOf(above.used, N("-skips")), SkipOf(above.used, N("-skipped")))
+      outer == IF above = Absent THEN "none" ELSE IF target.pseudo = N("::backdrop") THEN SkipOf(above.used, N("-skipped")) ELSE SkipWithin(SkipOf(above.used, N("-skips")), SkipOf(above.used, N("-skipped")))
       last == WebSlotOr(s, target.node, "remembered", Absent)
       Recalled(i) == IF way \notin {"hidden", "auto"} \/ last = Absent THEN <<>> ELSE IF last[SkipFlow(values, i)] = Absent \/ ~SkipRecalls(values, i) THEN <<>> ELSE SkipSizes[i] :> CssNumberText(LayoutNum(last[SkipFlow(values, i)])) \o N("px")
       contained == (IF values[N("contain")] = N("none") THEN <<>> ELSE values[N("contain")] \o <<32>>) \o N("layout style paint") \o (IF way = "kept" THEN <<>> ELSE N(" size"))
