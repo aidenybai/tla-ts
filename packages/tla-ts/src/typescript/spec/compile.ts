@@ -4819,6 +4819,9 @@ const UTIL_SOURCES = [
   "internal/util/types",
   "internal/util",
   "internal/util/inspect",
+  "internal/streams/utils",
+  "internal/tty",
+  "internal/util/colors",
   "util",
 ] as const;
 
@@ -4828,15 +4831,26 @@ const UTIL_STUBS = [
     names: ["transferableAbortSignal", "transferableAbortController", "aborted"],
   },
   { id: "internal/util/comparisons", names: ["isDeepStrictEqual", "isPartialStrictEqual"] },
-  { id: "internal/util/debuglog", names: ["debuglog"] },
   { id: "internal/util/diff", names: ["diff"] },
   { id: "internal/util/parse_args/parse_args", names: ["parseArgs"] },
   { id: "internal/util/trace_sigint", names: ["setTraceSigInt"] },
   { id: "internal/mime", names: ["MIMEType", "MIMEParams"] },
-  { id: "internal/streams/utils", names: ["isReadableStream", "isWritableStream", "isNodeStream"] },
+];
+
+const DEBUG_MODULE = "internal/util/debuglog";
+
+const DEBUG_DECLARATIONS = [
+  "debugImpls",
+  "testEnabled",
+  "initializeDebugEnv",
+  "emitWarningIfNeeded",
+  "noop",
+  "debuglogImpl",
+  "debuglog",
 ];
 
 const UTIL_REQUIRES = new Set<string>([
+  DEBUG_MODULE,
   "internal/assert",
   "internal/bootstrap/realm",
   "internal/buffer",
@@ -4848,11 +4862,11 @@ const UTIL_REQUIRES = new Set<string>([
   "internal/process/warning",
   "internal/source_map/source_map_cache",
   "internal/url",
-  "internal/util/colors",
   "internal/util/debounce",
   "internal/util/throttle",
   "internal/validators",
   "buffer",
+  "os",
   "path",
   "vm",
   ...UTIL_SOURCES,
@@ -4868,6 +4882,14 @@ const UTIL_ERRORS = [
   "ERR_UNKNOWN_SIGNAL",
   "ERR_WEBASSEMBLY_NOT_SUPPORTED",
 ];
+
+const getStreamedSource = (source: string) =>
+  source
+    .replace("module.exports.refresh();\n", "")
+    .replace("let internalTTy;\n", "let internalTTy = require('internal/tty');\n")
+    .replace("let utilColors;\n", "let utilColors = require('internal/util/colors');\n")
+    .replace("function isNodeStream(obj) {\n", "$&  obj = getStream(obj);\n")
+    .replace("shouldColorize(stream) {\n", "$&    stream = getStream(stream);\n");
 
 const UTIL_STUB = `const stub = (name, target) => {
   const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
@@ -4925,8 +4947,10 @@ const getUtilInternals = (
     kValidateObjectAllowArray: 2,
     validateOneOf: leave,
   }),
-  buffer: { Buffer: { prototype: { hexSlice } } },
+  buffer: { Buffer: { from: (text) => fromHex(text), prototype: { hexSlice } } },
 ${UTIL_STUBS.map((entry) => `  "${entry.id}": { ${entry.names.map((name) => `${name}: stub("${name}", function () {})`).join(", ")} },\n`).join("")}`;
+
+const SAFE_ARRAY_ITERATOR = `const SafeArrayIterator = createSafeIterator(uncurryThis(Array.prototype[Symbol.iterator]), uncurryThis(ObjectGetPrototypeOf([][Symbol.iterator]()).next));`;
 
 // Node's own lib/util.js and the internal modules under it, on the bindings that util-binding.ts ports.
 const getUtilFacade = (system: ProgramSystem) => {
@@ -4934,10 +4958,21 @@ const getUtilFacade = (system: ProgramSystem) => {
     const source = readNodeSource(id, system);
     return source === undefined ? [] : [{ id, source }];
   });
+  const debugSource = readNodeSource(DEBUG_MODULE, system) ?? "";
+  const debugParts = DEBUG_DECLARATIONS.map((name) => getDeclaration(debugSource, name));
+  const debugCode = debugParts.join("\n");
+  const debugWords = new Set(debugCode.match(/\w+/g));
+  const debugPrimordials = [
+    "ObjectGetPrototypeOf",
+    ...getDestructured(debugSource, "primordials").filter(
+      (name) => debugWords.has(name) && !FACADE_PRIMORDIALS.includes(name),
+    ),
+  ];
   const safe = getSafeClasses(
     [
       ...new Set([
         ...sources.flatMap((entry) => getDestructured(entry.source, "primordials")),
+        ...debugPrimordials,
         ...UTIL_BINDING_PRIMORDIALS,
         "ObjectAssign",
       ]),
@@ -4946,6 +4981,7 @@ const getUtilFacade = (system: ProgramSystem) => {
   );
   if (
     sources.length !== UTIL_SOURCES.length ||
+    debugParts.includes(undefined) ||
     safe === undefined ||
     sources.some((entry) =>
       [...entry.source.matchAll(/require\('([^']+)'\)/g)].some(
@@ -4966,7 +5002,7 @@ function stop() { process.getBuiltinModule("tla-ts:stop"); }
 function leave() { process.getBuiltinModule("tla-ts:leave"); }
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
 ${UTIL_STUB}${NODE_GLOBALS}const primordials = { ${safe.primordials.join(", ")} };
-const { ${[...new Set([...safe.used, ...UTIL_BINDING_PRIMORDIALS, "ObjectAssign"])].filter((name) => !Reflect.has(globalThis, name)).join(", ")} } = primordials;
+const { ${[...new Set([...safe.used, ...debugPrimordials, ...UTIL_BINDING_PRIMORDIALS, "ObjectAssign"])].filter((name) => !Reflect.has(globalThis, name)).join(", ")} } = primordials;
 ${safe.code}primordials.SafeStringIterator = leave;
 primordials.uncurryThis = uncurryThis;
 primordials.globalThis = { ${String(globals)
@@ -5002,14 +5038,33 @@ const utilProcess = {
   emitWarning: () => process.getBuiltinModule("tla-ts:host:process.emitWarning"),
   get nextTick() { return process.nextTick; },
   cwd: () => process.cwd(),
+  get env() { return process.env; },
+  get stdout() { return process.stdout; },
+  get pid() { return process.pid; },
 };
+const getStream = (stream) =>
+  stream === process.stdout || stream === process.stderr || stream === process.stdin
+    ? {
+        isTTY: stream.isTTY,
+        on() {},
+        write() {},
+        getColorDepth: stream === process.stdin ? undefined : () => internal["internal/tty"].getColorDepth(),
+      }
+    : stream;
+const fromHex = Uint8Array.fromHex.bind(Uint8Array);
 const internal = {
 ${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS, getUrlFacade(system) === undefined ? UTIL_URL : UTIL_LOADED_URL, getEncodingFacade(system) === undefined ? "TextDecoder: nodeGlobals.TextDecoder" : 'get TextDecoder() { return require("node:internal/encoding").TextDecoder; }')}};
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
+internal["${DEBUG_MODULE}"] = ((process) => {
+${SAFE_ARRAY_ITERATOR}
+${debugCode.replace("  return logger;\n", '  if (typeof set === "string" && typeof cb !== "function") logger.enabled;\n  return logger;\n')}
+initializeDebugEnv(${JSON.stringify(process.env.NODE_DEBUG)});
+return { debuglog };
+})(utilProcess);
 ${sources
   .map(
     (entry) => `internal["${entry.id}"] = ((module, internalBinding, process) => {
-${entry.source.replace(/\brequire\(/g, "requireInternal(")}
+${getStreamedSource(entry.source).replace(/\brequire\(/g, "requireInternal(")}
 return module.exports;
 })({ exports: {} }, internalBinding, utilProcess);
 `,
@@ -5254,7 +5309,7 @@ const getStreamFacade = (system: ProgramSystem) => {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
   ERR_OUT_OF_RANGE: { HideStackFramesError: ERR_OUT_OF_RANGE },
 } = codes;
-const SafeArrayIterator = createSafeIterator(uncurryThis(Array.prototype[Symbol.iterator]), uncurryThis(ObjectGetPrototypeOf([][Symbol.iterator]()).next));
+${SAFE_ARRAY_ITERATOR}
 const ErrorCaptureStackTrace = Error.captureStackTrace;
 ObjectAssign(primordials, { SafeArrayIterator, ErrorCaptureStackTrace });
 function leave() { process.getBuiltinModule("tla-ts:leave"); }
