@@ -1532,6 +1532,33 @@ const planModel = (
       node: imported.node,
     });
   }
+  const sharedCallCode: string[] = [];
+  for (const [name, shared] of today.sharedCalls) {
+    const action = exported.get(bindings.get(shared.action) ?? shared.action);
+    const checked = exported.get(bindings.get(shared.called) ?? shared.called);
+    if (action === undefined || checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.action}`);
+    }
+    const restIndex =
+      action.node.parameters.at(-1)?.dotDotDotToken === undefined
+        ? -1
+        : action.parameters.length - 1;
+    const passed = action.parameters
+      .slice(0, today.keptCounts.get(shared.action))
+      .map((_name, index) => `${index === restIndex ? "..." : ""}taken${index}`);
+    const isTaken = (_value: unknown, index: number) =>
+      index < passed.length && index !== shared.dropped;
+    const wrapper = getBoundText(name);
+    exported.set(wrapper, {
+      ...checked,
+      node: action.node,
+      parameters: action.parameters.filter(isTaken),
+      types: action.types.filter(isTaken),
+    });
+    sharedCallCode.push(
+      `const ${wrapper} = (${passed.filter(isTaken).join(", ")}) => ${getBoundText(shared.called)}(${passed.with(shared.dropped, passed[shared.kept]).join(", ")});`,
+    );
+  }
   for (const [name, binding] of bindings) {
     if (today.variables.some((stateVariable) => stateVariable.name === name)) continue;
     if (today.properties.has(name)) continue;
@@ -1589,6 +1616,7 @@ const planModel = (
         ? [getMethodCode(entry[0], entry[1])]
         : [],
     ),
+    ...sharedCallCode,
   ];
   const entries = new Set([
     ...(isDriven ? Object.values(DRIVER) : []),
@@ -3269,16 +3297,19 @@ const planModel = (
     );
     return arms.length === 0 ? undefined : `(CASE ${arms.join(" [] ")} [] OTHER -> "")`;
   };
+  const printSkipped = (name: string, skipped: string) =>
+    today.sharedCalls.has(name) ? "TRUE" : `PrintT(${skipped})`;
   const skipUnbuilt = (name: string, bounds: Bound[], holds: string) => {
     const skipped = getSkipped(name, bounds);
     return skipped === undefined
       ? holds
-      : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE ${holds}`;
+      : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE ${holds}`;
   };
   const skippedInvariants: string[] = [];
   const noteSkippedInvariant = (name: string, bounds: Bound[]) => {
     const skipped = getSkipped(name, bounds);
-    if (!isStateless && skipped !== undefined) skippedInvariants.push(skipped);
+    if (!isStateless && skipped !== undefined && !today.sharedCalls.has(name))
+      skippedInvariants.push(skipped);
   };
   const isFree = (name: string) =>
     [...(exported.get(name)?.tags.keys() ?? [])].some((tag) => FREE_TAGS.has(tag));
@@ -3537,7 +3568,7 @@ const planModel = (
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
       const location = getLocation(name);
-      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
+      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
         addCheckStep(

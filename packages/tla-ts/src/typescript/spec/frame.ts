@@ -57,8 +57,9 @@ import { findMemberNames, isOwnFile } from "./dom-names";
 import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
+import { findSharedArguments, type SharedArgument } from "./shared-arguments";
 import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
-import { getUnfiredHandlers } from "./unfired-handlers";
+import { getUnfiredEvents } from "./unfired-handlers";
 import {
   type CalledMember,
   type ClassInstance,
@@ -339,6 +340,11 @@ export type TestedCollection = ListedCollection | WeakCollection;
 export interface TestedStep {
   action: string;
   collections: ReadonlyMap<string, TestedCollection[]>;
+}
+
+export interface SharedCall extends SharedArgument {
+  action: string;
+  called: string;
 }
 
 interface ExportFacts {
@@ -5242,12 +5248,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         isStringLiteral(statement.moduleSpecifier) &&
         statement.moduleSpecifier.text === "react",
     );
-  const getShownName = (definition: Exported) =>
-    definition.imported?.path ??
-    methods.get(bindings.get(definition.name) ?? "")?.path ??
-    exportNames.get(definition.name) ??
-    bindings.get(definition.name) ??
-    definition.name;
+  const getShownName = (definition: Exported) => {
+    const binding = bindings.get(definition.name) ?? definition.name;
+    return (
+      definition.imported?.path ??
+      methods.get(binding)?.path ??
+      exportNames.get(definition.name) ??
+      (binding === "*default*" ? "default" : binding)
+    );
+  };
   const hooks = new Set(
     exported.filter(
       (definition) =>
@@ -5641,8 +5650,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const quantify = (quantifier: string, bounds: string[], body: string) =>
     bounds.length === 0 ? body : `${quantifier} ${bounds.join(", ")} : ${body}`;
   const declareParameters = (definition: Exported) =>
-    getParameters(definition).map((parameter) => ({
+    getParameters(definition).map((parameter, index) => ({
       ...parameter,
+      index,
       tla: names.getFresh(parameter.name),
     }));
   const unlistedNotes: string[] = [];
@@ -5651,8 +5661,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     facts: ExportFacts,
     name = definition.name,
     tested: ReadonlyMap<string, TestedCollection[]> = new Map(),
+    dropped?: number,
   ) => {
-    const parameters = declareParameters(definition);
+    const parameters = declareParameters(definition).filter(
+      (parameter) => parameter.index !== dropped,
+    );
     const chosen = readStateGuards(definition, parameters);
     for (const parameter of parameters) {
       const collections = tested.get(parameter.name);
@@ -5677,8 +5690,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (kind !== undefined) fairness.push(`${kind}(${head})`);
       return;
     }
-    const domains = parameters.map((parameter, index) =>
-      chosen.has(parameter) ? GUARDED : getDomain(facts, parameter, index),
+    const domains = parameters.map((parameter) =>
+      chosen.has(parameter) ? GUARDED : getDomain(facts, parameter, parameter.index),
     );
     const independent = parameters.flatMap((parameter, index) =>
       chosen.get(parameter)?.isDependent === true
@@ -5768,6 +5781,46 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       translate(name, picked);
     }
   };
+  const sharedCalls = new Map<string, SharedCall>();
+  const sharedCallTranslations: (() => void)[] = [];
+  const addSharedCalls = (
+    checked: Exported,
+    action: Exported,
+    translate: (name: string, dropped: number) => void,
+  ) => {
+    const parameters = getParameters(action);
+    for (const shared of findSharedArguments(parameters, action.body, checker, getSymbol)) {
+      const guarded = [...readStateGuards(action, parameters)].find(
+        (entry) =>
+          entry[1].isDependent ||
+          entry[0] === parameters[shared.kept] ||
+          entry[0] === parameters[shared.dropped],
+      );
+      const untried = isStarted(action)
+        ? "it doesn't try that for a function that waits in a service"
+        : guarded !== undefined
+          ? `the function chooses ${guarded[0].name} from the state`
+          : (bindings.get(checked.name) ?? checked.name) === "*default*"
+            ? "the export has no name in the file"
+            : undefined;
+      if (untried !== undefined) {
+        notes.push(
+          `tla-ts doesn't call ${getShownName(action)} with one object as both ${parameters[shared.kept].name} and ${parameters[shared.dropped].name}: ${untried}`,
+        );
+        continue;
+      }
+      const name = names.getFresh(`${checked.name}WithSame`);
+      exportNames.set(name, getShownName(checked));
+      bindings.set(name, `$tlaTsShared${sharedCalls.size}`);
+      sharedCalls.set(name, { ...shared, action: action.name, called: checked.name });
+      const sharedRung = rung;
+      sharedCallTranslations.push(() => {
+        boundIndexes.length = 0;
+        rung = sharedRung;
+        translate(name, shared.dropped);
+      });
+    }
+  };
   const translateTestedContract = (definition: Exported) => {
     const contracted =
       isCallExpression(definition.body) && isIdentifier(definition.body.arguments[0])
@@ -5787,26 +5840,49 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           `tla-ts doesn't check the contract of ${contracted.name} with ${getHeldText(test.collection)} as ${test.parameter}: it tries them only for a function that the file itself exports`,
         );
       }
+      if (node?.body === undefined) return;
+      const parameters = getParameters({ ...definition, node, signature: undefined });
+      for (const shared of findSharedArguments(parameters, node.body, checker, getSymbol)) {
+        notes.push(
+          `tla-ts doesn't check the contract of ${contracted.name} with one object as both ${parameters[shared.kept].name} and ${parameters[shared.dropped].name}: it tries that only for a function that the file itself exports`,
+        );
+      }
       return;
     }
     rung = facts.rung;
-    addTestedSteps(definition, action, readTests(action, true), (name, picked) => {
-      const bounds = declareParameters(action).map(
-        (parameter, index) =>
-          `${parameter.tla} \\in ${picked.has(parameter.name) ? GUARDED : getDomain(facts, parameter, index)}`,
+    const listCheck = (
+      name: string,
+      picked?: ReadonlyMap<string, TestedCollection[]>,
+      dropped?: number,
+    ) => {
+      const bounds = declareParameters(action).flatMap((parameter) =>
+        parameter.index === dropped
+          ? []
+          : [
+              `${parameter.tla} \\in ${picked?.has(parameter.name) === true ? GUARDED : getDomain(facts, parameter, parameter.index)}`,
+            ],
       );
       predicates.push(`${name} == ${quantify("\\A", bounds, "TRUE")}`);
       list("INVARIANTS", name);
-    });
+    };
+    addTestedSteps(definition, action, readTests(action, true), listCheck);
+    addSharedCalls(definition, action, (name, dropped) => listCheck(name, undefined, dropped));
   };
-  const translateCall = (definition: Exported, facts: ExportFacts) => {
+  const translateCall = (
+    definition: Exported,
+    facts: ExportFacts,
+    name = definition.name,
+    dropped?: number,
+  ) => {
     const sites = callSites.get(definition.name);
     predicates.push(
-      `${definition.name} == ${quantify(
+      `${name} == ${quantify(
         "\\A",
         sites === undefined
-          ? declareParameters(definition).map(
-              (parameter, index) => `${parameter.tla} \\in ${getDomain(facts, parameter, index)}`,
+          ? declareParameters(definition).flatMap((parameter) =>
+              parameter.index === dropped
+                ? []
+                : [`${parameter.tla} \\in ${getDomain(facts, parameter, parameter.index)}`],
             )
           : [`${names.getFresh("call")} \\in 1..${sites.length}`],
         "LET result == TRUE IN result = result",
@@ -5826,7 +5902,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               ))))
         ? "INVARIANTS"
         : "ASSUME",
-      definition.name,
+      name,
     );
   };
   const previousStates = called.flatMap((definition) =>
@@ -6075,6 +6151,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       addTestedSteps(definition, definition, readTests(definition), (name, picked) =>
         translateStep(definition, facts, name, picked),
       );
+      addSharedCalls(definition, definition, (name, dropped) =>
+        translateStep(definition, facts, name, undefined, dropped),
+      );
       continue;
     }
     if (hooks.has(definition)) {
@@ -6122,11 +6201,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         );
       }
       translateCall(definition, facts);
+      if (!components.has(definition) && !callSites.has(definition.name)) {
+        addSharedCalls(definition, definition, (name, dropped) =>
+          translateCall(definition, facts, name, dropped),
+        );
+      }
       continue;
     }
     predicates.push(`${definition.name} == TRUE`);
     list("INVARIANTS", definition.name);
   }
+  for (const translate of sharedCallTranslations) translate();
   rung = RUNGS[0];
   const endless = findEndlessCount(sourceFile, checker, steps, called, (target) => {
     const symbol = isIdentifier(target) ? getSymbol(target) : undefined;
@@ -6285,14 +6370,27 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       },
     ),
     ...called.flatMap((definition) => {
-      const unfired = components.has(definition)
-        ? getUnfiredHandlers(checker, definition.node, focusUse !== undefined)
-        : [];
-      return unfired.length === 0
-        ? []
-        : [
-            `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired)} handler that ${getShownName(definition)} renders: it fires only clicks, submits${focusUse === undefined ? " and changes" : ", changes and moves of the focus"}`,
-          ];
+      if (!components.has(definition)) return [];
+      const unfired = getUnfiredEvents(checker, definition.node, focusUse !== undefined);
+      const shownName = getShownName(definition);
+      const events = `it fires only click, submit, input, change of a select${focusUse === undefined ? "" : ", mousedown, mouseup, and focus and blur of an element"}`;
+      return [
+        ...(unfired.handlers.length === 0
+          ? []
+          : [
+              `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired.handlers)} handler that ${shownName} renders: it fires only clicks, submits${focusUse === undefined ? " and changes" : ", changes and moves of the focus"}`,
+            ]),
+        ...(unfired.listeners.length === 0
+          ? []
+          : [
+              `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired.listeners)} listener that ${shownName} adds: ${events}`,
+            ]),
+        ...(unfired.unnamedListeners.length === 0
+          ? []
+          : [
+              `tla-ts may never call the listener that ${shownName} adds for the event ${EITHER_FORMAT.format(unfired.unnamedListeners)}: ${events}`,
+            ]),
+      ];
     }),
   );
   const calledTags = called.map(getTag);
@@ -6438,7 +6536,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         isAwaited(definition.node)
           ? [
               definition.name,
-              ...[...testedSteps].flatMap((entry) =>
+              ...[...testedSteps, ...sharedCalls].flatMap((entry) =>
                 entry[1].action === definition.name ? [entry[0]] : [],
               ),
             ]
@@ -6446,6 +6544,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ),
     ),
     testedSteps,
+    sharedCalls,
     returns: new Map(
       returned.map((entry) => [entry[0], { ...entry[1], term: getNamedTypeTerm(entry[1].term) }]),
     ),
