@@ -14534,7 +14534,7 @@ const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
-const SECOND_THREAD_PENDING_CHUNKS = 2;
+const SECOND_THREAD_PENDING_CHUNKS = Number(process.env.XP ?? 2);
 const SECOND_THREAD_HANDOFF_MS = 20;
 const LONG_SEARCH_MS = 30;
 const LONG_SEARCH_HANDOFF = 256;
@@ -14544,10 +14544,12 @@ const GROWTH_STEPS = 2;
 const MINIMUM_PREPARED_WORKERS = 3;
 const MINIMUM_CHUNK_STATES = 8;
 const MINIMUM_CHUNK_MS = 0.1;
+const WAITING_CHUNK_MS = Number(process.env.XW ?? 1);
+const WAITING_EXPANDER_MS = 10;
 const MINIMUM_OWN_SHARE = 0.05;
-const MAXIMUM_OWN_SHARE = 8;
+const MAXIMUM_OWN_SHARE = Number(process.env.XO ?? 8);
 const FINGERPRINT_LEAD = 8;
-const MAXIMUM_UNMERGED_CHUNKS = 64;
+const MAXIMUM_UNMERGED_CHUNKS = Number(process.env.XU ?? 64);
 
 const search = (
   environment: Environment,
@@ -15419,6 +15421,7 @@ const search = (
     first: number,
     active: TypedWorkers,
     mainExpander: ReturnType<typeof createChunkExpander> | undefined,
+    createMainExpander: () => ReturnType<typeof createChunkExpander>,
   ) => {
     const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
     const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
@@ -15441,6 +15444,8 @@ const search = (
     let ownFirst = -1;
     let ownStartedAt = 0;
     let waits = 0;
+    let waitedMs = 0;
+    let waitExpander: ReturnType<typeof createChunkExpander> | undefined;
     const addStart = () => {
       pushWord(starts, keys.start);
       pushWord(pageIndexes, keys.pages.length - 1);
@@ -15783,12 +15788,20 @@ const search = (
         active.send(worker, chunk);
       }
     };
-    const countWait = () => {
-      waits++;
-      return false;
-    };
     const mergeAhead = (from: number) => {
       let merged = from;
+      const helpWhileWaiting = () => {
+        waits++;
+        dispatchAhead(merged);
+        if (waitExpander === undefined) return false;
+        const chunk = takeChunk(
+          Math.max(MINIMUM_CHUNK_STATES, getStatesIn(WAITING_CHUNK_MS)),
+          true,
+        );
+        if (chunk === undefined) return false;
+        active.keep(waitExpander.expand(chunk));
+        return true;
+      };
       readStarts();
       if (merged > ownFirst && ownFirst !== -1) {
         stateMs = (stateMs + (performance.now() - ownStartedAt) / (merged - ownFirst)) / 2;
@@ -15796,7 +15809,8 @@ const search = (
       while (merged < statistics.distinct) {
         if (getRecordCount() !== recordCount) {
           recordCount = getRecordCount();
-          sendRecords(active);
+          const recPools = sendRecords(active);
+          waitExpander?.loadRecords(recPools);
         }
         dispatched = Math.max(dispatched, merged);
         moveReader(merged);
@@ -15809,7 +15823,12 @@ const search = (
           return merged;
         }
         waits = 0;
-        const chunkEnd = mergeChunk(merged, countWait);
+        const waitedFrom = performance.now();
+        const chunkEnd = mergeChunk(merged, helpWhileWaiting);
+        if (waits > 0 && waitExpander === undefined) {
+          waitedMs += performance.now() - waitedFrom;
+          if (waitedMs > WAITING_EXPANDER_MS) waitExpander = createMainExpander();
+        }
         if (chunks.has(merged)) break;
         merged = chunkEnd;
         if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
@@ -15851,19 +15870,21 @@ const search = (
     }
     if (!active.isReady()) return index;
     if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
-    const recPools = sendRecords(active);
-    const mainExpander =
-      isMainExpanding && live
-        ? createChunkExpander(workerProgram, check.engine?.replaceSearch)
-        : undefined;
-    mainExpander?.loadRecords(recPools);
+    sendRecords(active);
+    const loadedProgram = workerProgram;
+    const createMainExpander = () => {
+      const expander = createChunkExpander(loadedProgram, check.engine?.replaceSearch);
+      expander.loadRecords(program.plains.recPoolList.map((recPool) => recPool.getWorkerData()));
+      return expander;
+    };
+    const mainExpander = isMainExpanding && live ? createMainExpander() : undefined;
     pool = undefined;
     if (livePlan !== undefined) {
       liveWords = readLiveWords(livePlan);
       isPageKept = check.liveness?.some((solution) => solution.tableau !== undefined) === true;
     }
     isHandoffRetried = false;
-    ahead = createAhead(index + 1, active, mainExpander);
+    ahead = createAhead(index + 1, active, mainExpander, createMainExpander);
     return isMainExpanding && !live ? skipMerged(index) : finishAhead(ahead.mergeAll());
   };
   const getLassoResult = (lasso: Lasso, queued: number) => {

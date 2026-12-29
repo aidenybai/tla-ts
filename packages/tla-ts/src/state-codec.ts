@@ -192,6 +192,36 @@ export class StateWriter {
     }
   }
 
+  /** Writes a list whose items are often those of an earlier list, whose bytes it copies. */
+  writeList(
+    item: PlanNode,
+    items: Plain[],
+    earlier: Plain[],
+    source: Uint8Array,
+    start: number,
+    itemStarts: Int32Array,
+    end: number,
+  ) {
+    const length = items.length;
+    const known = earlier.length;
+    const shift = known > 1 && length > 0 && items[0] === earlier[1] ? 1 : 0;
+    this.writeNumber(length);
+    let index = 0;
+    while (index < length) {
+      const first = index + shift;
+      let next = first;
+      while (next < known && next - shift < length && items[next - shift] === earlier[next]) next++;
+      if (next === first) {
+        this.reserve(0);
+        this.write(item, items[index]);
+        index++;
+        continue;
+      }
+      this.copy(source, start + itemStarts[first], next < known ? start + itemStarts[next] : end);
+      index = next - shift;
+    }
+  }
+
   writeMixed(value: number) {
     if (value >= 0 && value < 64) {
       this.data[this.offset++] = value;
@@ -770,6 +800,30 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   };
   const isCurrent = (index: number, value: Plain) =>
     stateCount !== 0 && Array.isArray(value) && value === current[index];
+  const writeVariable = (index: number, value: Plain, output: StateWriter) => {
+    const readPart = readParts[index];
+    const earlier = current[index];
+    if (
+      stateCount !== 0 &&
+      readPart !== undefined &&
+      readPart.itemCount > 0 &&
+      Array.isArray(value) &&
+      Array.isArray(earlier) &&
+      readPart.itemCount === earlier.length
+    ) {
+      output.writeList(
+        plans[index].items[0],
+        value,
+        earlier,
+        source,
+        starts[index],
+        readPart.itemStarts,
+        starts[index + 1],
+      );
+    } else {
+      output.write(plans[index], value);
+    }
+  };
   const hashVariable = (index: number, value: Plain, output: StateWriter | undefined) => {
     const plan = plans[index];
     const first = firstSeeds[index];
@@ -813,7 +867,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         }
         if (output === undefined) throw DEOPT;
         const start = output.offset - output.arena.start;
-        output.write(plan, value);
+        writeVariable(index, value, output);
         written[index] = value;
         writtenStarts[index] = start;
         writtenEnds[index] = output.offset - output.arena.start;
@@ -829,7 +883,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         if (isCurrent(index, value)) output.copy(source, starts[index], starts[index + 1]);
         else if (hashWriter !== undefined && value === written[index])
           output.copy(hashWriter.data, writtenStarts[index], writtenEnds[index]);
-        else output.write(plans[index], value);
+        else writeVariable(index, value, output);
       }
       output.finish();
     },
