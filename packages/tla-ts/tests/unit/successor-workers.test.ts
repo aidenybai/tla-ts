@@ -1828,30 +1828,38 @@ export const isIntact = () => !isBroken;
         control[getStatusWord(0)] = WORKER_GONE;
       },
     ],
-  ])("make the search leave a state it expands early once the worker it waits for %s", (_title, answer) => {
-    const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
-    const channel = new MessageChannel();
-    const left: boolean[] = [];
-    const expandedHere: Value[] = [];
-    const states = [[0], [1], [2], [3]];
-    const workers = startOneWorker(control, channel.port1, states, (state, _level, shouldLeave) => {
-      expandedHere.push(state[0]);
-      left.push(shouldLeave());
-      answer(control, channel.port2);
-      left.push(shouldLeave());
-      return { ...expandToOne(state), isThrown: true, isKept: false };
-    });
-    control[CLAIM] = 1;
-    control[getClaimWord(0)] = 0;
-    workers.take(0);
-    const isTaken = workers.take(3) !== undefined;
-    channel.port1.close();
-    expect({ left, expandedHere, isTaken }).toEqual({
-      left: [false, true],
-      expandedHere: [3],
-      isTaken: false,
-    });
-  });
+  ])(
+    "make the search leave a state it expands early once the worker it waits for %s",
+    (_title, answer) => {
+      const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
+      const channel = new MessageChannel();
+      const left: boolean[] = [];
+      const expandedHere: Value[] = [];
+      const states = [[0], [1], [2], [3]];
+      const workers = startOneWorker(
+        control,
+        channel.port1,
+        states,
+        (state, _level, shouldLeave) => {
+          expandedHere.push(state[0]);
+          left.push(shouldLeave());
+          answer(control, channel.port2);
+          left.push(shouldLeave());
+          return { ...expandToOne(state), isThrown: true, isKept: false };
+        },
+      );
+      control[CLAIM] = 1;
+      control[getClaimWord(0)] = 0;
+      workers.take(0);
+      const isTaken = workers.take(3) !== undefined;
+      channel.port1.close();
+      expect({ left, expandedHere, isTaken }).toEqual({
+        left: [false, true],
+        expandedHere: [3],
+        isTaken: false,
+      });
+    },
+  );
 
   it("wait for a result without expanding states once one holds a set that can't be sent", async () => {
     const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
