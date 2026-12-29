@@ -131,6 +131,13 @@ Object.assign(macros, {
   ProofWrong: count(proofFaults, (row) => row.explored === "fail"),
   ProofUnsound: count(proofFaults, (row) => row.explored === "fail" && row.isAccepted),
   ProofFailed: count(proofFaults, (row) => row.explored === "fail" && row.exit === 3),
+  ProofThrows: count(
+    proofFaults,
+    (row) =>
+      row.explored === "fail" &&
+      row.message.startsWith("Error: The first argument of Assert") &&
+      !row.message.includes("tla-ts can't"),
+  ),
   ProofRefused: count(
     proofFaults,
     (row) => row.explored === "fail" && (row.exit === 75 || row.exit === 255),
@@ -146,7 +153,15 @@ Object.assign(macros, {
   ProofUndecidedAccepted: count(proofFaults, (row) => row.explored === "none" && row.isAccepted),
   ContractFaults: contractFaults.length,
   ContractWrong: count(contractFaults, (row) => row.node.verdict === "fail"),
-  ContractRuns: count(contractFaults, (row) => row.node.verdict === "fail" && row.proof.hasRun),
+  ContractCalls: count(
+    contractFaults,
+    (row) =>
+      row.node.verdict === "fail" && row.proof.hasRun && !row.proof.text.includes("breaks Init"),
+  ),
+  ContractStarts: count(
+    contractFaults,
+    (row) => row.node.verdict === "fail" && row.proof.text.includes("breaks Init"),
+  ),
   WrongTotal:
     count(proofFaults, (row) => row.explored === "fail") +
     count(contractFaults, (row) => row.node.verdict === "fail"),
