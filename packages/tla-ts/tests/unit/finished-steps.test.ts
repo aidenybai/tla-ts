@@ -88,17 +88,23 @@ describe("a replay that lists the finished steps", () => {
   );
 });
 
-const printUntil = async (stop: string) => {
+const checkUntil = async (stop: string) => {
   const runtime = "---- MODULE Runtime ----\n====";
-  const printed: string[] = [];
   const result = await check({
     source: `---- MODULE M ----
 EXTENDS Naturals, TLC, Runtime
 VARIABLE x
+Known == [a |-> 0]
 Init == x = 0
 Next == \\E i \\in 1..3 :
-  \\/ PrintT(<<i, "first">>) /\\ x' = i
-  \\/ PrintT(<<i, "second">>) /\\ (i = 2 => PrintT("stop") /\\ ${stop}) /\\ x' = i + 3
+  /\\ [Known EXCEPT
+      !.first = i].a = 0
+  /\\ \\/ x' = i
+     \\/ /\\ [Known EXCEPT
+            !.second = i].a = 0
+        /\\ i = 2 => [Known EXCEPT
+            !.third = i].a = 0 /\\ ${stop}
+        /\\ x' = i + 3
 ====`,
     config: "INIT Init\nNEXT Next",
     preparedModules: [
@@ -110,16 +116,18 @@ Next == \\E i \\in 1..3 :
         levels: undefined,
       },
     ],
-    onPrint: (text) => printed.push(text),
   });
   return {
     failure: result.failure?.message,
-    printed,
-    replayed: result.failure?.trailingOutput,
+    warnedLines: result.failure?.trailingOutput?.map((line) =>
+      typeof line !== "string" && line.kind === "warning"
+        ? /line (\d+)/.exec(line.text)?.[1]
+        : line,
+    ),
   };
 };
 
-describe("prints the output of a step that stops after a successor once in the search and once in the replay", () => {
+describe("warns once for each evaluation of a step that stops after a successor", () => {
   it.each([
     ['Assert(FALSE, "put throws: Error: full")', "put throws: Error: full"],
     [
@@ -128,16 +136,8 @@ describe("prints the output of a step that stops after a successor once in the s
     ],
     ["x[1] = 0", "A non-function (an integer) was applied as a function."],
   ])("%s", async (stop, message) => {
-    const outcome = await printUntil(stop);
+    const outcome = await checkUntil(stop);
     expect(outcome.failure).toContain(message);
-    const lines = [
-      '<<1, "first">>',
-      '<<1, "second">>',
-      '<<2, "first">>',
-      '<<2, "second">>',
-      '"stop"',
-    ];
-    expect(outcome.printed).toEqual(lines);
-    expect(outcome.replayed).toEqual(lines);
+    expect(outcome.warnedLines).toEqual(["7", "10", "7", "10", "12"]);
   });
 });
