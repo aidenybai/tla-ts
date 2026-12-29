@@ -1,9 +1,6 @@
 /** Starts the tags that desugar writes for the frame, the model and the prover to read. */
 export const LOWERED_TAG_PREFIX = "tla$";
 
-/** Starts the names of the helpers that desugar adds to a program. */
-export const HELPER_PREFIX = "$tla";
-
 /** The helper that replaces a method with one that checks its contract on each call. */
 export const MONITOR_NAME = "$tlaMonitor";
 
