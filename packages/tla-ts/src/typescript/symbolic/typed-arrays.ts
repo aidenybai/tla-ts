@@ -89,11 +89,6 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     return found;
   };
 
-  const mapElements = (args: readonly JsValue[], elements: readonly JsValue[]) =>
-    args[1] === undefined
-      ? elements
-      : elements.map((value, index) => heap.call(args[1], args[2], [value, index]));
-
   tools.addMethods(abstract, {
     of: (receiver, args) => {
       const typedClass = getClass(receiver);
@@ -101,7 +96,14 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     },
     from: (receiver, args) => {
       const typedClass = getClass(receiver);
-      return create(new typedClass(mapElements(args, listElements(args[0])).map(toElement)));
+      if (args[1] !== undefined) tools.requireFunction(args[1]);
+      return create(
+        new typedClass(
+          listElements(args[0]).map((value, index) =>
+            toElement(args[1] === undefined ? value : heap.call(args[1], args[2], [value, index])),
+          ),
+        ),
+      );
     },
   });
 
@@ -156,16 +158,26 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     map: (receiver, args) => {
       const mapped = create(requireTyped(receiver).elements.slice());
       const callback = tools.requireFunction(args[0]);
-      for (const [index, value] of tools.list(receiver).entries()) {
+      const length = tools.getLength(mapped);
+      for (let index = 0; index < length; index++) {
+        const value = heap.get(receiver, String(index));
         heap.set(mapped, String(index), heap.call(callback, args[1], [value, index, receiver]));
       }
       return mapped;
     },
     sort: (receiver, args) => {
-      if (args[0] !== undefined) throw heap.refuse("a sort of a typed array with a function");
       const typed = requireTyped(receiver);
+      if (args[0] === undefined) {
+        heap.touch(typed.owner);
+        typed.elements.sort();
+        return receiver;
+      }
+      const compare = tools.requireFunction(args[0]);
+      const sorted = typed.elements
+        .slice()
+        .sort((left, right) => toElement(heap.call(compare, undefined, [left, right])));
       heap.touch(typed.owner);
-      typed.elements.sort();
+      typed.elements.set(sorted);
       return receiver;
     },
   });

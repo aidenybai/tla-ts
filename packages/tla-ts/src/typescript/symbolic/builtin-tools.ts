@@ -1,5 +1,6 @@
 import { TlaTypeScriptError } from "../../errors";
 import { isError } from "../../realm-checks";
+import { getTruth } from "./arithmetic";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import {
   createDataProperty,
@@ -151,6 +152,11 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     );
   };
 
+  const isPattern = (value: JsObject) => {
+    const matcher = heap.get(value, Symbol.match);
+    return matcher === undefined ? value.pattern !== undefined : heap.test(getTruth(matcher));
+  };
+
   const addHostMethods = (
     object: JsObject,
     host: object,
@@ -174,7 +180,9 @@ export const createTools = (heap: Heap, globals: JsObject) => {
           const inputs = args.map((value) =>
             value instanceof JsObject
               ? {
-                  [Symbol.match]: value.pattern !== undefined || heap.get(value, Symbol.match),
+                  get [Symbol.match]() {
+                    return isPattern(value);
+                  },
                   [Symbol.toPrimitive]: (hint: "default" | "number" | "string") =>
                     heap.toConcrete(heap.toPrimitive(value, hint), what),
                 }
@@ -248,6 +256,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     runHost,
     fromHost,
     toHost,
+    isPattern,
     addHostMethods,
     addValueOf,
     addConstructor,

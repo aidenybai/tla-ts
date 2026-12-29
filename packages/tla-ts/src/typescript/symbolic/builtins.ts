@@ -61,6 +61,21 @@ const TAGGED: ReadonlySet<ObjectClass> = new Set([
 
 const LARGEST_SAFE = Number.MAX_SAFE_INTEGER;
 
+const READING_METHODS = new Set([
+  "at",
+  "entries",
+  "flat",
+  "includes",
+  "indexOf",
+  "join",
+  "keys",
+  "lastIndexOf",
+  "slice",
+  "toReversed",
+  "toSorted",
+  "values",
+]);
+
 /** Makes JavaScript's global object, with what tla-ts models of the host's own. */
 export const createGlobals = (
   heap: Heap,
@@ -360,7 +375,8 @@ export const createGlobals = (
     (value !== undefined || heap.has(heap.getObject(array), String(index)));
 
   const findPosition = (array: JsValue, isFound: (value: JsValue, index: number) => boolean) => {
-    for (let index = 0; index < tools.getLength(array); index++) {
+    const length = tools.getLength(array);
+    for (let index = 0; index < length; index++) {
       if (isFound(heap.get(array, String(index)), index)) return index;
     }
     return -1;
@@ -396,10 +412,31 @@ export const createGlobals = (
     return false;
   };
 
-  const createTest = (receiver: JsValue, args: readonly JsValue[]) => {
+  const findElement = (receiver: JsValue, args: readonly JsValue[], isBackward: boolean) => {
+    const length = tools.getLength(receiver);
     const callback = tools.requireFunction(args[0]);
-    return (value: JsValue, index: number) =>
-      isTruthy(heap.call(callback, args[1], [value, index, receiver]));
+    for (let step = 0; step < length; step++) {
+      const index = isBackward ? length - 1 - step : step;
+      const value = heap.get(receiver, String(index));
+      if (isTruthy(heap.call(callback, args[1], [value, index, receiver]))) return { index, value };
+    }
+    return { index: -1, value: undefined };
+  };
+
+  const reduceElements = (receiver: JsValue, args: readonly JsValue[], isBackward: boolean) => {
+    const length = tools.getLength(receiver);
+    const callback = tools.requireFunction(args[0]);
+    let isStarted = args.length > 1;
+    let total = args[1];
+    for (let step = 0; step < length; step++) {
+      const index = isBackward ? length - 1 - step : step;
+      if (!heap.has(heap.getObject(receiver), String(index))) continue;
+      const value = heap.get(receiver, String(index));
+      total = isStarted ? heap.call(callback, undefined, [total, value, index, receiver]) : value;
+      isStarted = true;
+    }
+    if (isStarted) return total;
+    throw heap.createError("TypeError", "Reduce of empty array with no initial value");
   };
 
   const requirePlainArray = (receiver: JsValue) => {
@@ -518,15 +555,19 @@ export const createGlobals = (
       requireOwnTarget(receiver instanceof JsObject ? receiver : undefined, arrays.constructor);
       if (args[1] !== undefined) tools.requireFunction(args[1]);
       const source = args[0];
-      const values =
-        heap.isText(source) || heap.get(source, Symbol.iterator) !== undefined
-          ? [...iterate(heap, source)]
-          : tools.list(source);
-      return heap.createArray(
-        args[1] === undefined
-          ? values
-          : values.map((value, index) => heap.call(args[1], args[2], [value, index])),
-      );
+      const values: JsValue[] = [];
+      const add = (value: JsValue) =>
+        values.push(
+          args[1] === undefined ? value : heap.call(args[1], args[2], [value, values.length]),
+        );
+      const method = heap.isText(source) ? undefined : heap.get(source, Symbol.iterator);
+      if (heap.isText(source) || (method !== undefined && method !== null)) {
+        for (const value of iterate(heap, source, method)) add(value);
+      } else {
+        const length = tools.getLength(source);
+        for (let index = 0; index < length; index++) add(heap.get(source, String(index)));
+      }
+      return heap.createArray(values);
     },
   });
   const createArrayIterator = addIterator(heap, [].values());
@@ -620,11 +661,8 @@ export const createGlobals = (
         (value, index) => index >= first && isElement(receiver, index, value, args[0]),
       );
     },
-    findIndex: (receiver, args) => findPosition(receiver, createTest(receiver, args)),
-    find: (receiver, args) => {
-      const found = findPosition(receiver, createTest(receiver, args));
-      return found < 0 ? undefined : heap.get(receiver, String(found));
-    },
+    findIndex: (receiver, args) => findElement(receiver, args, false).index,
+    find: (receiver, args) => findElement(receiver, args, false).value,
     forEach: (receiver, args) => {
       visit(receiver, args, () => false);
       return undefined;
@@ -632,11 +670,12 @@ export const createGlobals = (
     map: (receiver, args) => {
       requirePlainArray(receiver);
       const results = heap.createArray([]);
+      const length = tools.getLength(receiver);
       visit(receiver, args, (result, _value, index) => {
         heap.set(results, String(index), result);
         return false;
       });
-      heap.set(results, "length", tools.getLength(receiver));
+      heap.set(results, "length", length);
       return results;
     },
     filter: (receiver, args) => {
@@ -650,33 +689,8 @@ export const createGlobals = (
     },
     some: (receiver, args) => visit(receiver, args, isTruthy),
     every: (receiver, args) => !visit(receiver, args, (result) => !isTruthy(result)),
-    reduce: (receiver, args) => {
-      const values = listFilled(receiver);
-      const callback = tools.requireFunction(args[0]);
-      if (args.length < 2 && values.length === 0) {
-        throw heap.createError("TypeError", "Reduce of empty array with no initial value");
-      }
-      const skipped = args.length < 2 ? 1 : 0;
-      return values
-        .slice(skipped)
-        .reduce<JsValue>(
-          (total, value, index) =>
-            heap.call(callback, undefined, [total, value, index + skipped, receiver]),
-          skipped === 1 ? values[0] : args[1],
-        );
-    },
-    reduceRight: (receiver, args) => {
-      const values = listFilled(receiver);
-      const callback = tools.requireFunction(args[0]);
-      if (args.length < 2 && values.length === 0) {
-        throw heap.createError("TypeError", "Reduce of empty array with no initial value");
-      }
-      const last = values.length - 1;
-      return (args.length < 2 ? values.slice(0, last) : values).reduceRight<JsValue>(
-        (total, value, index) => heap.call(callback, undefined, [total, value, index, receiver]),
-        args.length < 2 ? values[last] : args[1],
-      );
-    },
+    reduce: (receiver, args) => reduceElements(receiver, args, false),
+    reduceRight: (receiver, args) => reduceElements(receiver, args, true),
     at: (receiver, args) => {
       const index = tools.toCount(args[0], 0);
       if (index < 0 && receiver instanceof JsObject && receiver.base !== undefined) {
@@ -696,9 +710,8 @@ export const createGlobals = (
         .list(receiver)
         .findLastIndex((value, index) => isElement(receiver, index, value, args[0]));
     },
-    findLast: (receiver, args) => tools.list(receiver).findLast(createTest(receiver, args)),
-    findLastIndex: (receiver, args) =>
-      tools.list(receiver).findLastIndex(createTest(receiver, args)),
+    findLast: (receiver, args) => findElement(receiver, args, true).value,
+    findLastIndex: (receiver, args) => findElement(receiver, args, true).index,
     flat: (receiver, args) => {
       requirePlainArray(receiver);
       return heap.createArray(
@@ -707,14 +720,12 @@ export const createGlobals = (
     },
     flatMap: (receiver, args) => {
       requirePlainArray(receiver);
-      const values = listFilled(receiver);
-      const callback = tools.requireFunction(args[0]);
-      return heap.createArray(
-        values.flatMap((value, index) => {
-          const result = heap.call(callback, args[1], [value, index, receiver]);
-          return isArray(result) ? listFilled(result) : [result];
-        }),
-      );
+      const results: JsValue[] = [];
+      visit(receiver, args, (result) => {
+        results.push(...(isArray(result) ? listFilled(result) : [result]));
+        return false;
+      });
+      return heap.createArray(results);
     },
     splice: (receiver, args) => {
       requirePlainArray(receiver);
@@ -744,17 +755,25 @@ export const createGlobals = (
     values: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "values")),
     entries: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "entries")),
   };
-  const requireArrayLike = (receiver: JsValue) => {
+  const toArrayLike = (receiver: JsValue, name: string) => {
     heap.getObject(receiver);
-    if (!(receiver instanceof JsObject)) throw heap.refuse("a method of Array on a primitive");
-    return receiver;
+    if (receiver instanceof JsObject) return receiver;
+    if (READING_METHODS.has(name)) {
+      if (typeof receiver === "string") return heap.createArray(receiver.split(""));
+      if (isPrimitive(receiver) && heap.get(receiver, "length") === undefined) {
+        return heap.createArray([]);
+      }
+    }
+    throw heap.refuse(
+      `Array's ${name} on a primitive, other than a list of its characters, as in [..."abc"].${name}(…)`,
+    );
   };
   tools.addMethods(
     arrays.prototype,
     Object.fromEntries(
       Object.entries(arrayMethods).map((entry): [string, Method] => [
         entry[0],
-        (receiver, args) => entry[1](requireArrayLike(receiver), args),
+        (receiver, args) => entry[1](toArrayLike(receiver, entry[0]), args),
       ]),
     ),
   );

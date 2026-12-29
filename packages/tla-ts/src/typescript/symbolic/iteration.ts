@@ -71,12 +71,16 @@ export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
 };
 
 /** The values that for...of and a spread take from a value. */
-export const iterate = function* (heap: Heap, value: JsValue): Generator<JsValue, void> {
+export const iterate = function* (
+  heap: Heap,
+  value: JsValue,
+  method?: JsValue,
+): Generator<JsValue, void> {
   if (heap.isText(value)) {
     yield* heap.toText(value);
     return;
   }
-  const iterator = heap.call(heap.get(value, Symbol.iterator), value, []);
+  const iterator = heap.call(method ?? heap.get(value, Symbol.iterator), value, []);
   const next = heap.get(iterator, "next");
   let isYielding = false;
   try {

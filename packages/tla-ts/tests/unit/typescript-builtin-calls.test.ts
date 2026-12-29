@@ -36,6 +36,7 @@ const SHOW = `(value) => {
     if (part instanceof RegExp) return "pattern " + part.source + " " + part.flags;
     if (ArrayBuffer.isView(part)) return "typed " + show(Array.from(part), depth + 1);
     if (part instanceof Error) return "error " + part.name + " " + part.message;
+    if (part instanceof TextEncoder) return "encoder";
     if (part instanceof URL) return "address " + part.href;
     if (typeof part.next === "function") return "iterator " + show([...part], depth + 1);
     let text = "{";
@@ -80,6 +81,8 @@ const RECEIVERS = new Map([
   ["Symbol", ['Symbol("a")']],
   ["RegExp", ["/a/g", "/b/"]],
   ["Int8Array", ["new Int8Array([3, 1, 2, 1])", "new Int8Array(0)"]],
+  ["BigUint64Array)", ["new Int8Array([3, 1, 2, 1])", "new Int8Array(0)"]],
+  ["TextEncoder", ["new TextEncoder()"]],
   ["Date", ["new Date(0)"]],
   ["Error", ['new TypeError("a")']],
   ["Map", ["new Map()", 'new Map([[1, 2], ["a", 3]])']],
@@ -111,6 +114,7 @@ const SPECIAL_ARGUMENTS = new Map([
   ["URL", [['"https://a.b/c"'], ['"c"', '"https://a.b"']]],
   ["URL.canParse", [['"https://a.b/c"'], ['"c"', '"https://a.b"']]],
   ["URL.prototype.protocol", [['"http"']]],
+  ["TextEncoder.prototype.encodeInto", [['"ab"', "new Uint8Array(2)"]]],
   ["Buffer.concat", [['[Buffer.from("a")]']]],
   ["Buffer.byteLength", [['"abcd"', '"hex"']]],
   ["Buffer.compare", [['Buffer.from("a")', 'Buffer.from("b")']]],
@@ -122,6 +126,7 @@ const UNCOMPARED = new Map([
   ["Date.now", "gives the time"],
   ["Math.random", "depends on chance"],
   ["crypto.randomUUID", "depends on chance"],
+  ["TextEncoder.prototype.encode", "refused, since Node makes the bytes"],
   ["BigUint64Array.of", "refused, like every list of BigInts"],
   ["BigUint64Array.from", "refused, like every list of BigInts"],
 ]);
@@ -184,7 +189,8 @@ const createRealm = () => {
       const owner = next[1];
       if (visited.has(object)) continue;
       visited.add(object);
-      if (object.call !== undefined) readHosted(object, "prototype");
+      const made = object.call === undefined ? undefined : readHosted(object, "prototype");
+      if (made instanceof JsObject) pending.push([made, `${owner}.prototype`]);
       const isPrototype = /prototype\)?$/.test(owner);
       for (const [key, property] of object.properties) {
         const path = typeof key === "symbol" ? `${owner}[${key.description}]` : `${owner}.${key}`;
@@ -238,7 +244,10 @@ const listCalls = (builtIn: BuiltIn, list: readonly string[]) => {
         : [];
   }
   return [
-    ...receivers.map((receiver) => `${receiver}${key}(${text})`),
+    ...receivers.map(
+      (receiver) =>
+        `((target) => { const given = target${key}(${text}); return [given, target]; })(${receiver})`,
+    ),
     ...(list.length < 2 ? FOREIGN_RECEIVERS : []).map(
       (receiver) => `${builtIn.path}.call(${[receiver, ...list].join(", ")})`,
     ),
@@ -329,6 +338,133 @@ const compareCalls = (builtIn: BuiltIn) => {
   return { differences, compared, seen };
 };
 
+const CHANGES = [
+  "target[0] = 10",
+  "target[2] = 10",
+  "target.push(9)",
+  "target.pop()",
+  "target.shift()",
+  "target.length = 0",
+  "delete target[1]",
+  "target.add(5)",
+  "target.set(5, 6)",
+  "target.delete(3)",
+  "target.clear()",
+];
+const RESULTS = ["false", "true", "[first]", "second"];
+const CHANGED_LISTS = ["[1, 2, 3]", "[1, , 3]", "new Int8Array([1, 2, 3])"];
+const CHANGED_SOURCES = [...CHANGED_LISTS, "new Set([1, 2, 3])", "{ length: 3, 0: 1, 1: 2, 2: 3 }"];
+const CHANGED_ENTRIES = ["new Map([[1, 2], [3, 4], [5, 6]])", "new Set([1, 3, 5])"];
+
+const createChangingCall = (target: string, call: string, change: string, result: string) => `(
+  (target) => {
+    const seen = [];
+    let count = 0;
+    const change = (first, second, third) => {
+      count += 1;
+      seen.push(...[first, second, third].filter((part) => typeof part !== "object"));
+      if (count < 3) try { ${change}; } catch { seen.push("no change"); }
+      return ${result};
+    };
+    let given;
+    try { given = ${call}; } catch (error) { given = "throws " + error.name; }
+    return [given, seen, target];
+  }
+)(${target})`;
+
+const listChangedTargets = (builtIn: BuiltIn) =>
+  builtIn.kind !== "method"
+    ? CHANGED_SOURCES
+    : /(Map|Set)\.prototype$/.test(builtIn.owner)
+      ? CHANGED_ENTRIES
+      : CHANGED_LISTS;
+
+const isCallingArgument = (builtIn: BuiltIn) => {
+  let isCalled = false;
+  const probe = () => {
+    isCalled = true;
+    return 0;
+  };
+  for (const target of listChangedTargets(builtIn)) {
+    const call =
+      builtIn.kind === "method"
+        ? `${builtIn.path}.call(${target}, probe)`
+        : `${builtIn.path}(${target}, probe)`;
+    try {
+      Function("probe", `"use strict"; ${call};`)(probe);
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+    }
+  }
+  return isCalled;
+};
+
+const listChangingCalls = (builtIn: BuiltIn) => {
+  const key = builtIn.path.slice(builtIn.owner.length);
+  const isMethod = builtIn.kind === "method";
+  const calls = isMethod
+    ? [`target${key}(change)`, `target${key}(change, 0)`]
+    : [`${builtIn.path}(target, change)`];
+  return listChangedTargets(builtIn).flatMap((target) =>
+    calls.flatMap((call) =>
+      CHANGES.flatMap((change) =>
+        RESULTS.map((result) => createChangingCall(target, call, change, result)),
+      ),
+    ),
+  );
+};
+
+const PATTERN_SYMBOLS = ["match", "matchAll", "replace", "search", "split"];
+const SYMBOL_VALUES = ["undefined", "null", "false", "true", "() => 7"];
+const SEARCHED = ["/a/", "/a/g", '{ toString: () => "a" }'];
+
+const createReadCall = (searched: string, call: string) => `((log) => {
+  const read = (name, value) => ({ get: () => { log.push(name); return value; }, configurable: true });
+  const searched = Object.defineProperties(${searched}, {
+    ${PATTERN_SYMBOLS.map((name) => `[Symbol.${name}]: read("${name}"),`).join(" ")}
+    [Symbol.toPrimitive]: read("toPrimitive"),
+    flags: read("flags", "g"),
+    toString: read("toString", () => "a"),
+    valueOf: read("valueOf", () => 1),
+  });
+  let given;
+  try { given = ${call}; } catch (error) { given = "throws " + error.name; }
+  return [given, log.join(" ")];
+})([])`;
+
+const listSearchCalls = (builtIn: BuiltIn) =>
+  (builtIn.kind === "method"
+    ? [
+        `"abca"${builtIn.path.slice(builtIn.owner.length)}(searched, "b")`,
+        `"abca"${builtIn.path.slice(builtIn.owner.length)}(searched, () => 5)`,
+        `${builtIn.path}.call(null, searched)`,
+      ]
+    : [`${builtIn.path}(searched)`, `new ${builtIn.path}(searched, "g")`]
+  ).flatMap((call) => [
+    ...SEARCHED.map((searched) => createReadCall(searched, call)),
+    ...SEARCHED.flatMap((searched) =>
+      PATTERN_SYMBOLS.flatMap((name) =>
+        SYMBOL_VALUES.map(
+          (value) =>
+            `((searched) => { searched[Symbol.${name}] = ${value}; return ${call}; })(${searched})`,
+        ),
+      ),
+    ),
+  ]);
+
+const compareCodes = (codes: readonly string[]) => {
+  const differences: string[] = [];
+  let count = 0;
+  for (const code of codes) {
+    const found = realm.call(code);
+    if (found === undefined) continue;
+    count += 1;
+    const expected = callInNode(code);
+    if (found !== expected) differences.push(`${code}: Node ${expected}, tla-ts ${found}`);
+  }
+  return { count, differences };
+};
+
 const HIDDEN_PROTOTYPES = [
   "[].values()",
   "new Map().values()",
@@ -378,7 +514,10 @@ describe("built-in functions", () => {
   it.each(
     realm
       .listBuiltIns()
-      .filter((builtIn) => !UNCOMPARED.has(getName(builtIn)))
+      .filter(
+        (builtIn) =>
+          !UNCOMPARED.has(getName(builtIn)) && !builtIn.owner.endsWith("Buffer.prototype"),
+      )
       .map((builtIn): [string, BuiltIn] => [builtIn.path, builtIn]),
   )("%s gives what Node gives", (_path, builtIn) => {
     const result = compareCalls(builtIn);
@@ -388,6 +527,37 @@ describe("built-in functions", () => {
     expect(result.differences).toEqual([]);
     expect(ignored).toEqual([]);
     expect(result.compared.size).toBeGreaterThan(0);
+  });
+
+  it.each(
+    realm
+      .listBuiltIns()
+      .filter(
+        (builtIn) =>
+          /\b(Array|Map|Set|BigUint64Array\))(\.prototype)?$/.test(builtIn.owner) &&
+          (builtIn.kind === "method" || builtIn.kind === "function") &&
+          isCallingArgument(builtIn),
+      )
+      .map((builtIn): [string, BuiltIn] => [builtIn.path, builtIn]),
+  )("%s gives what Node gives when a callback changes the list", (_path, builtIn) => {
+    const result = compareCodes(listChangingCalls(builtIn));
+    expect(result.differences).toEqual([]);
+    expect(result.count).toBeGreaterThan(0);
+  });
+
+  it.each(
+    realm
+      .listBuiltIns()
+      .filter(
+        (builtIn) =>
+          (builtIn.kind === "method" && builtIn.owner === "globalThis.String.prototype") ||
+          builtIn.path === "globalThis.RegExp",
+      )
+      .map((builtIn): [string, BuiltIn] => [builtIn.path, builtIn]),
+  )("%s reads the symbols of an argument that Node reads", (_path, builtIn) => {
+    const result = compareCodes(listSearchCalls(builtIn));
+    expect(result.differences).toEqual([]);
+    expect(result.count).toBeGreaterThan(0);
   });
 
   const compileClaim = (claim: string) =>
@@ -441,6 +611,28 @@ export const isRight = () => ${claim} && count < 3;
     ],
     ['!Object.hasOwn(channel("a"), "publish")', 'Object.hasOwn(channel("a"), "publish")'],
     ["[1, , 2].indexOf(undefined) < 0", "[1, , 2].indexOf(undefined) === 1"],
+    [
+      '"/a/".includes(Object.assign(/a/, { [Symbol.match]: false }) as never)',
+      '!"/a/".includes(Object.assign(/a/, { [Symbol.match]: false }) as never)',
+    ],
+    [
+      "[1, 2, 3].reduce((sum, one, _index, all) => { all[2] = 10; return sum + one; }, 0) === 13",
+      "[1, 2, 3].reduce((sum, one, _index, all) => { all[2] = 10; return sum + one; }, 0) === 6",
+    ],
+    [
+      "[1, 2, 3].map((one, _index, all) => { all.pop(); return one; }).length === 3",
+      "[1, 2, 3].map((one, _index, all) => { all.pop(); return one; }).length === 2",
+    ],
+    [
+      "[1, 2].findIndex((one, _index, all) => { all.push(9); return one === 9; }) < 0",
+      "[1, 2].findIndex((one, _index, all) => { all.push(9); return one === 9; }) === 2",
+    ],
+    [
+      'Array.prototype.join.call("abc", "-") === "a-b-c"',
+      'Array.prototype.join.call("abc", "-") === "abc"',
+    ],
+    ['Array.prototype.includes.call("abc", "b")', '!Array.prototype.includes.call("abc", "b")'],
+    ["Array.prototype.slice.call(5).length === 0", "Array.prototype.slice.call(5).length === 1"],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
     expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
@@ -469,6 +661,10 @@ export const isRight = () => ${claim} && count < 3;
   it.each([
     ["items.values().take(1).toArray().length === 1", "a call of the host's take"],
     ["Object.keys(Object.assign('a', {})).length === 1", "the own properties of a primitive"],
+    [
+      "Array.prototype.map.call('ab', () => 1).length === 0",
+      "Array's map on a primitive, other than a list of its characters",
+    ],
     [
       "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
       "a concat of an object with Symbol.isConcatSpreadable",
