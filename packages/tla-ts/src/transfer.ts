@@ -434,7 +434,9 @@ const isInt32Array = (object: object): object is Int32Array => ArrayBuffer.isVie
 const isObjectValue = (object: object): object is ObjectValue =>
   !Array.isArray(object) && !isInt32Array(object);
 
-export const createStateDecoder = (width: number, shareIntBuffers = false) => {
+const isListOf = <Item>(object: object): object is Item[] => Array.isArray(object);
+
+export const createStateDecoder = (width: number, isIntBufferShared = false) => {
   let words: Int32Array = new Int32Array(0);
   let strings: string[] = [];
   let baseSeeds: readonly object[] | undefined;
@@ -475,7 +477,7 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
     const length = words[cursor + 1];
     const start = cursor + 2;
     cursor = start + length;
-    const ints = shareIntBuffers ? words.subarray(start, cursor) : words.slice(start, cursor);
+    const ints = isIntBufferShared ? words.subarray(start, cursor) : words.slice(start, cursor);
     objects.push(ints);
     return ints;
   };
@@ -483,10 +485,10 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
     const tag = words[cursor];
     if (tag === BASE_TAG || tag === REFERENCE_TAG) {
       const object = readRef(tag);
-      if (!Array.isArray(object)) {
+      if (!isListOf<Int32Array | undefined>(object)) {
         throw new TlaError("A state refers to an object of another kind than it holds there.");
       }
-      return object as (Int32Array | undefined)[];
+      return object;
     }
     const length = words[cursor + 1];
     cursor += 2;
@@ -500,10 +502,10 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
     const tag = words[cursor];
     if (tag === BASE_TAG || tag === REFERENCE_TAG) {
       const object = readRef(tag);
-      if (!Array.isArray(object)) {
+      if (!isListOf<Value>(object)) {
         throw new TlaError("A state refers to an object of another kind than it holds there.");
       }
-      return object as Value[];
+      return object;
     }
     const length = words[cursor + 1];
     cursor += 2;
@@ -517,10 +519,10 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
     const tag = words[cursor];
     if (tag === BASE_TAG || tag === REFERENCE_TAG) {
       const object = readRef(tag);
-      if (!Array.isArray(object)) {
+      if (!isListOf<Value | undefined>(object)) {
         throw new TlaError("A state refers to an object of another kind than it holds there.");
       }
-      return object as (Value | undefined)[];
+      return object;
     }
     const length = words[cursor + 1];
     cursor += 2;
@@ -566,14 +568,14 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
       const flags = words[cursor++];
       const hash = words[cursor++];
       const fingerprint = words[cursor++];
-      const len = words[cursor++];
+      const length = words[cursor++];
       // eslint-disable-next-line unicorn/no-new-array
-      const domain = new Array<string>(len);
-      for (let i = 0; i < len; i++) domain[i] = strings[words[cursor++]];
+      const domain = new Array<string>(length);
+      for (let index = 0; index < length; index++) domain[index] = strings[words[cursor++]];
       const shape = getRecordShape(domain);
       recordDomains.push(domain);
       recordShapes.push(shape);
-      const value = createSortedRecord(domain, decodeValues(len), shape);
+      const value = createSortedRecord(domain, decodeValues(length), shape);
       value.flags = flags;
       value.hash = hash;
       value.fingerprint = fingerprint;
@@ -585,10 +587,10 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
       const hash = words[cursor++];
       const fingerprint = words[cursor++];
       const text = strings[words[cursor++]];
-      const len = text.length;
+      const length = text.length;
       // eslint-disable-next-line unicorn/no-new-array
-      const range = new Array<number>(len);
-      for (let i = 0; i < len; i++) range[i] = text.charCodeAt(i);
+      const range = new Array<number>(length);
+      for (let index = 0; index < length; index++) range[index] = text.charCodeAt(index);
       const value = createScalarTuple(range);
       value.flags = flags;
       value.hash = hash;
@@ -663,18 +665,18 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
       const fingerprint = words[cursor++];
       const domainId = words[cursor++];
       const domain = recordDomains[domainId];
-      const len = domain.length;
+      const length = domain.length;
       // eslint-disable-next-line unicorn/no-new-array
-      const range = new Array<Value>(len);
-      for (let i = 0; i < len; i++) range[i] = decodeValue();
-      const fn = createSortedRecord(domain, range, recordShapes[domainId]);
-      fn.flags = flags;
-      fn.hash = hash;
-      fn.fingerprint = fingerprint;
+      const range = new Array<Value>(length);
+      for (let index = 0; index < length; index++) range[index] = decodeValue();
+      const value = createSortedRecord(domain, range, recordShapes[domainId]);
+      value.flags = flags;
+      value.hash = hash;
+      value.fingerprint = fingerprint;
       const keysLen = words[cursor++];
-      if (keysLen !== -1) fn.writtenKeys = decodeValues(keysLen);
-      objects[slot] = fn;
-      return fn;
+      if (keysLen !== -1) value.writtenKeys = decodeValues(keysLen);
+      objects[slot] = value;
+      return value;
     }
     if (tag === SET_TAG) {
       const set = createSortedSet([]);
@@ -710,9 +712,9 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
       return out;
     }
     if (tag !== LAZY_FUNCTION_TAG) {
-      const fn = decodeFunction(tag);
-      objects[slot] = fn;
-      return fn;
+      const value = decodeFunction(tag);
+      objects[slot] = value;
+      return value;
     }
     const flags = words[cursor++];
     const count = words[cursor++];
@@ -755,12 +757,12 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
       case MODEL_VALUE_TAG: {
         const strId = words[cursor + 1];
         cursor += 2;
-        let mv = modelValueCache[strId];
-        if (mv === undefined) {
-          mv = createModelValue(strings[strId]);
-          modelValueCache[strId] = mv;
+        let modelValue = modelValueCache[strId];
+        if (modelValue === undefined) {
+          modelValue = createModelValue(strings[strId]);
+          modelValueCache[strId] = modelValue;
         }
-        return mv;
+        return modelValue;
       }
       case INTERVAL_TAG:
         cursor += 3;
@@ -796,7 +798,6 @@ export const createStateDecoder = (width: number, shareIntBuffers = false) => {
       }
       return states;
     },
-    /** Decodes the one state whose words start at a position. */
     decodeAt: (
       encoded: EncodedStates,
       base: ObjectBase | undefined,

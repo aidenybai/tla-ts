@@ -142,10 +142,12 @@ const work = async (data: WorkerData) => {
       if (update.seen !== undefined) seenSlots = new Int32Array(update.seen);
       if (update.epoch !== table.epoch) table = createObjectTable(update.epoch, seeds);
       for (let offset = 0; offset < update.starts.length; offset++) {
-        const start = update.starts[offset];
+        const position = update.starts[offset];
         const objectLists: object[][] = [];
         const state =
-          start === -1 ? undefined : decoder.decodeAt(update.states, table, start, objectLists);
+          position === -1
+            ? undefined
+            : decoder.decodeAt(update.states, table, position, objectLists);
         if (state !== undefined) addTableObjects(table, objectLists[0]);
         queued.set(update.first + offset, { state, level: update.levels[offset], table });
       }
