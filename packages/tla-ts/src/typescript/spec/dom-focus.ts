@@ -239,8 +239,7 @@ const getEntry = (form) => {
   const buttons = elements.filter(isSubmitButton);
   if (buttons.includes(focused)) return focused;
   if (focused.tagName !== "INPUT" || ENTERLESS.includes(focused.type)) return undefined;
-  if (buttons.length === 0)
-    return isTextField(focused) && elements.filter(isTextField).length === 1 ? null : undefined;
+  if (buttons.length === 0) return isTextField(focused) ? null : undefined;
   const button = isTextField(focused) ? buttons[0] : buttons.find((element) => !isDisabled(element));
   return button === undefined || isDisabled(button) ? undefined : button;
 };

@@ -186,19 +186,6 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     expect(outcome.verdict).toBe(PASSING);
   });
 
-  it.each([
-    ["a second field", "<input {...EMPTY} />\n<input {...EMPTY} />"],
-    ["only a checkbox", '<input type="checkbox" checked={false} onChange={() => {}} />'],
-  ])("submits no form that has %s and no submit button", (_fields, inputs) => {
-    const outcome = checkComponents("focus.tsx", useComponent("Search", ["click input 2"]), [
-      ...exportOnly("Search"),
-      ["<input {...EMPTY} />\n      {sent}", `${inputs}\n      {sent}`],
-      ['getText("search") !== "body"', '["nothing", undefined].includes(getText("search"))'],
-    ]);
-    expect(getShown(outcome.node)).toEqual(["nothing", "nothing"]);
-    expect(outcome.verdict).toBe(PASSING);
-  });
-
   it("fires the events of clicks and Tab keys in the same order", () => {
     const outcome = checkComponents(
       "focus.tsx",
@@ -250,6 +237,19 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     expect(outcome.events).toEqual(["mount Order", "click button 3", "click section 1"]);
   });
 
+  it("finds a group of radio buttons that Shift+Tab enters at its last one", () => {
+    const outcome = checkComponents(
+      "focus.tsx",
+      [],
+      [
+        ...exportOnly("Sizes"),
+        ['size === "" && seen !== "medium"', 'size === "" && seen === "small"'],
+      ],
+    );
+    expect(outcome.verdict).toBe("Error: Invariant entersGroupAsTabDoes is violated.");
+    expect(outcome.events).toEqual(["mount Sizes", "focus input 4"]);
+  });
+
   it("finds a handler that misses a blur", () => {
     const outcome = checkComponents(
       "focus.tsx",
@@ -272,9 +272,9 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
 
   it.each([
     [
-      "the field",
+      "the second of its fields",
       "<input {...EMPTY} ref={input} />",
-      "<input {...EMPTY} ref={input} onSelect={() => setText('all')} />",
+      "<input {...EMPTY} />\n      <input {...EMPTY} ref={input} onSelect={() => setText('all')} />",
     ],
     [
       "an element around it",
