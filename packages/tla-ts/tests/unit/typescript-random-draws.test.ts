@@ -169,10 +169,14 @@ describe("ends where a call draws a number that the state doesn't keep", () => {
     expect(result.distinct).toBe(3);
   });
 
-  it("a program without data", async () => {
-    const result = await checkModel("export const run = () => {\n  Math.random();\n};\n", {
-      config: "",
-    });
+  it.each([
+    ["a program without data", "Math.random();"],
+    [
+      "a program that reads a draw from an array",
+      "const [got] = [Math.random()];\n  return typeof got;",
+    ],
+  ])("%s", async (_name, body) => {
+    const result = await checkModel(`export const run = () => {\n  ${body}\n};\n`, { config: "" });
     expect(result.message).toBeUndefined();
     expect(result.distinct).toBe(1);
   });
