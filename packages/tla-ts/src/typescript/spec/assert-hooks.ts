@@ -1,18 +1,19 @@
 import { STACK_HEADER } from "./stack-header";
 
-export const ASSERT_BUILTINS = String.raw`  IF id = <<"Module", "getBuiltinModule">> /\ AssertHook(s, args) = N("tla-ts:unreadMessage") THEN LeaveMessageUnread(s, AssertHookError(s, args)) ELSE
-  IF id = <<"Module", "getBuiltinModule">> /\ AssertHook(s, args) = N("tla-ts:stackHeader") THEN KeepStackHeader(s, AssertHookError(s, args)) ELSE`;
+export const ASSERT_BUILTINS = String.raw`  IF id = <<"Module", "getBuiltinModule">> /\ HookName(s, args) = N("tla-ts:unreadMessage") THEN LeaveMessageUnread(s, AssertHookError(s, args)) ELSE
+  IF id = <<"Module", "getBuiltinModule">> /\ HookName(s, args) = N("tla-ts:stackHeader") THEN KeepStackHeader(s, AssertHookError(s, args)) ELSE`;
 
 export const ASSERT_CONFIG = "CONSTANT StackHeader <- AssertStackHeader";
 
-export const ASSERT_DEFINITIONS = [
-  {
-    name: "AssertHook",
-    arity: 2,
-    text: String.raw`AssertHook(s, args) ==
+export const HOOK_NAME = {
+  name: "HookName",
+  arity: 2,
+  text: String.raw`HookName(s, args) ==
   LET name == OrdinaryGetOwnProperty(O(s, Arg(args, 3)), SV("0")) IN
   IF name = Absent \/ ~IsString(name.value) THEN <<>> ELSE name.value.value`,
-  },
+};
+
+export const ASSERT_DEFINITIONS = [
   {
     name: "AssertHookError",
     arity: 2,
