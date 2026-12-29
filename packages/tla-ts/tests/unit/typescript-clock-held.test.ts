@@ -1,11 +1,14 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { createRandom } from "./random";
 import { createStepEngineHarness, type EngineResult } from "./step-engine-harness";
 import { GATE, LATE_PLACES, nameHeld, PLACES } from "./held-places";
 
 const harness = createStepEngineHarness();
-const checkModel = (source: string) =>
-  harness.checkModel(source, "differential", undefined, undefined, {
+const checkModel = (source: string, fileName?: string) =>
+  harness.checkModel(source, "differential", fileName, undefined, {
     config: "CHECK_DEADLOCK FALSE",
   });
 
@@ -61,6 +64,55 @@ describe.each([...PLACES, ...LATE_PLACES])("keeps a time of the host's clock in 
     );
     expectOutcomes(result, 3);
   });
+});
+
+describe.each([
+  ["changes", "neighbor.changes = 1;"],
+  ["replaces", "neighbor = { changes: 1 };"],
+  ["reads the clock and changes", "Date.now();\n  neighbor.changes = 1;"],
+])("through a step that %s another object", (_verb, change) => {
+  it.each([...PLACES, ...LATE_PLACES])("keeps a time in $name", async (place) => {
+    const result = await checkModel(
+      getModel(
+        `let neighbor = { changes: 0 };
+export const change = () => {
+  if (neighbor.changes === 1) return;
+  ${change}
+};
+${nameHeld(place.declare, "held")}`,
+        `Date.now();\n  ${nameHeld(place.store("Date.now()"), "held")}`,
+        `const time = ${nameHeld(place.load, "held")};
+  const now = Date.now();
+  order = ${getOrder("time", "now")};`,
+      ),
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.distinct).toBe(2 * (STATES_BEFORE_COMPARISON + 3));
+  });
+});
+
+it("keeps a time that a module threw while it was evaluated", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-thrown-time-"));
+  writeFileSync(join(directory, "thrower.ts"), "throw Date.now();\n");
+  const result = await checkModel(
+    getModel(
+      "",
+      "",
+      `Date.now();
+  await import("./thrower.ts").catch(() => {});`,
+    ) +
+      `export const read = async () => {
+  if (phase !== 2) return;
+  phase = 3;
+  const time: any = await import("./thrower.ts").catch((error: unknown) => error);
+  const now = Date.now();
+  order = ${getOrder("time", "now")};
+};
+`,
+    join(directory, "spec.ts"),
+  );
+  rmSync(directory, { recursive: true, force: true });
+  expectOutcomes(result, 1 + 3);
 });
 
 const TIME_CASES: [name: string, hold: string, compare: string, outcomes: number][] = [

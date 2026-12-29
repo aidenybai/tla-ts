@@ -2080,6 +2080,17 @@ const assignKeys = (
 const createOk = (shapes: Shapes, state: Value, value: Value, empty: Value) =>
   shapes.ok([state, shapes.completion(["normal", value, empty])]);
 
+const MATH = createField("Math");
+const KEPT_RANDOMS = createField("keptRandoms");
+
+const hasNoStepDraw = (state: Value | undefined) => {
+  const math = getField(getField(state, FIELDS.realm), MATH);
+  if (math === undefined) return false;
+  const object = getHeapEntry(getField(getField(state, FIELDS.objs), FIELDS.pages), math);
+  const slots = getField(object, FIELDS.slots);
+  return slots !== undefined && getField(slots, KEPT_RANDOMS) === undefined;
+};
+
 const getEnvironment = (state: Value, index: Value) =>
   getHeapEntry(getField(getField(state, FIELDS.envs), FIELDS.pages), index);
 
@@ -3335,7 +3346,14 @@ export interface Natives {
 export const natives: Natives = {
   getOverrides: (name, callReplaced, definitionNames, maxHeapObjects, learner) => {
     if (name === "ESCanonical") {
-      return [...createCanonicalOperators(callReplaced), ...JS_TLA_REFINED_OPERATORS];
+      return [
+        ...createCanonicalOperators(callReplaced),
+        ...JS_TLA_REFINED_OPERATORS,
+        createDefine(callReplaced)("RandomStepEnd", 2, (args) => {
+          const state = getValue(args[0]);
+          return hasNoStepDraw(state) ? state : undefined;
+        }),
+      ];
     }
     if (name === "ESNative") {
       return [...createPlainOperators(callReplaced), ...createJsTlaNativeOperators(callReplaced)];
