@@ -693,6 +693,9 @@ export class FingerprintProgram {
   readonly nodes: HashNode[];
   readonly partHolders: Int32Array;
   readonly known: Int32Array;
+  /** The last item at each place of a group, counted from the end, and the segment and the words that it added. */
+  readonly groupItems: Plain[];
+  readonly groupWords: Int32Array;
   isKnown: boolean;
   high: number;
   low: number;
@@ -715,6 +718,8 @@ export class FingerprintProgram {
       this.partHolders.fill(-1, part + PART_STRIDE, this.parts[part + 6]);
     }
     this.known = new Int32Array(builder.parts.length);
+    this.groupItems = Array.from({ length: GROUP_ITEMS }, () => 0);
+    this.groupWords = new Int32Array(GROUP_ITEMS * 3);
     this.isKnown = false;
     this.high = 0;
     this.low = 0;
@@ -826,6 +831,8 @@ export class FingerprintProgram {
     const firstLeaf = parts[part + 3] | 0;
     const endLeaf = parts[part + 4] | 0;
     const stride = parts[part + 5] | 0;
+    const groupItems = this.groupItems;
+    const groupWords = this.groupWords;
     let high = 0;
     let low = 0;
     let following = 0;
@@ -840,7 +847,21 @@ export class FingerprintProgram {
       let table = (words[segment + 1] + Math.imul(following, stride)) | 0;
       for (let index = length - 1; index >= 0; index--) {
         const item = items[index];
+        const place = (following + length - 1 - index) | 0;
+        const kept = Math.imul(place, 3);
         const fields = Array.isArray(item) ? item : undefined;
+        if (
+          fields !== undefined &&
+          groupItems[place] === item &&
+          (groupWords[kept] | 0) === segment
+        ) {
+          high ^= groupWords[kept + 1];
+          low ^= groupWords[kept + 2];
+          table = (table + stride) | 0;
+          continue;
+        }
+        const earlierHigh = high;
+        const earlierLow = low;
         for (let leaf = firstLeaf; leaf < endLeaf; leaf = (leaf + LEAF_STRIDE) | 0) {
           const position = leaves[leaf + 2] | 0;
           const value = position < 0 ? item : fields === undefined ? undefined : fields[position];
@@ -863,9 +884,15 @@ export class FingerprintProgram {
             entry = value ? 1 : 0;
             if (entry >= count) return false;
           }
-          const place = (table + (leaves[leaf + 5] | 0) + (entry << 1)) | 0;
-          high ^= words[place];
-          low ^= words[place + 1];
+          const slot = (table + (leaves[leaf + 5] | 0) + (entry << 1)) | 0;
+          high ^= words[slot];
+          low ^= words[slot + 1];
+        }
+        if (fields !== undefined) {
+          groupItems[place] = fields;
+          groupWords[kept] = segment;
+          groupWords[kept + 1] = high ^ earlierHigh;
+          groupWords[kept + 2] = low ^ earlierLow;
         }
         table = (table + stride) | 0;
       }

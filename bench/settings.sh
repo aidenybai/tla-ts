@@ -1,4 +1,4 @@
-VARIANTS="ae51ca6 7808340"
+VARIANTS="ae51ca6 ee19b15"
 ROUNDS=9
 MINUTES=9
 JOBS_a="ps88/PS88:4:-lncheck:final n295/N295:4 m393/M393:4 narrow/W4:1"

@@ -541,7 +541,7 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
     fingerprint: code && createInterpretedFingerprinter(code, words, recPools),
     wordFingerprinter:
       isWordSearch && code?.steps !== undefined && !worker.isRepresented
-        ? createWordFingerprinter(code.steps, code)
+        ? createWordFingerprinter(code.steps, code, rules.areWordsBooleans.length)
         : undefined,
   };
 };

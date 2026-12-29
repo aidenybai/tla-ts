@@ -14835,7 +14835,11 @@ const search = (
     compiled.createWordNext !== undefined &&
     fingerprinterCode?.steps !== undefined &&
     !isRepresented
-      ? check.engine?.createWordFingerprinter(fingerprinterCode.steps, fingerprinterCode)
+      ? check.engine?.createWordFingerprinter(
+          fingerprinterCode.steps,
+          fingerprinterCode,
+          program.variableTypes.length,
+        )
       : undefined;
   let wordPage = keys.data;
   let pageWords = keys.words;

@@ -274,6 +274,23 @@ const createReadPart = (plan: PlanNode, budget: { parts: number }): ReadPart => 
   };
 };
 
+/** Counts the bytes that a state starts with and that an earlier one starts with too. */
+const countSharedBytes = (
+  words: Int32Array,
+  first: number,
+  earlier: Int32Array,
+  length: number,
+): number => {
+  const count = Math.min((length + 3) >> 2, words.length - first);
+  for (let index = 0; index < count; index++) {
+    const change = words[first + index] ^ earlier[index];
+    if (change !== 0) {
+      return Math.min((index << 2) + ((31 - Math.clz32(change & -change)) >> 3), length);
+    }
+  }
+  return Math.min(count << 2, length);
+};
+
 class StateReader {
   data: Uint8Array;
   offset: number;
@@ -281,6 +298,10 @@ class StateReader {
   earlierWords: Int32Array;
   source: Uint8Array;
   sourceWords: Int32Array;
+  /** Where the state starts, and how many of its bytes are those that the earlier state starts with. */
+  start: number;
+  sharedLength: number;
+  earlierLength: number;
 
   constructor() {
     this.data = new Uint8Array(0);
@@ -289,14 +310,27 @@ class StateReader {
     this.earlier = new Uint8Array(this.earlierWords.buffer);
     this.source = this.data;
     this.sourceWords = new Int32Array(0);
+    this.start = 0;
+    this.sharedLength = 0;
+    this.earlierLength = 0;
   }
 
-  keep(start: number, end: number) {
-    const data = this.data;
+  /** Goes to a state, and compares it with the earlier one unless there is none. */
+  open(data: Uint8Array, start: number, isRepeating: boolean) {
+    this.data = data;
+    this.offset = start;
+    this.start = start;
     if (data !== this.source) {
       this.source = data;
       this.sourceWords = new Int32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
     }
+    this.sharedLength = isRepeating
+      ? countSharedBytes(this.sourceWords, start >> 2, this.earlierWords, this.earlierLength)
+      : 0;
+  }
+
+  keep(start: number, end: number) {
+    this.earlierLength = end - start;
     const first = start >> 2;
     const count = (end - start + 3) >> 2;
     if (count > this.earlierWords.length) {
@@ -309,9 +343,12 @@ class StateReader {
   }
 
   isRepeated(start: number, length: number) {
+    const offset = this.offset;
+    if (offset - this.start === start && start <= this.sharedLength) {
+      return start + length <= this.sharedLength;
+    }
     const data = this.data;
     const earlier = this.earlier;
-    const offset = this.offset;
     if (offset + length > data.length) return false;
     for (let index = 0; index < length; index++) {
       if (data[offset + index] !== earlier[start + index]) return false;
@@ -357,17 +394,29 @@ class StateReader {
       part.itemStarts = grown;
     }
     const starts = part.itemStarts;
-    const items: Plain[] = [];
     let earlierItem = starts[0];
-    for (let index = 0; index < count; index++) {
+    let shared = 0;
+    if (known > 0 && this.offset - this.start === earlierStart + earlierItem) {
+      const end = this.sharedLength - earlierStart;
+      const most = Math.min(count, known);
+      while (shared < most) {
+        const earlierEnd = shared + 1 < known ? starts[shared + 1] : part.length;
+        if (earlierEnd > end) break;
+        earlierItem = earlierEnd;
+        shared++;
+      }
+      this.offset = start + earlierItem;
+    }
+    const items = shared === 0 ? [] : earlier.slice(0, shared);
+    for (let index = shared; index < count; index++) {
       const earlierEnd = index + 1 < known ? starts[index + 1] : part.length;
       const length = earlierEnd - earlierItem;
       starts[index] = this.offset - start;
       if (index < known && this.isRepeated(earlierStart + earlierItem, length)) {
-        items[index] = earlier[index];
+        items.push(earlier[index]);
         this.offset += length;
       } else {
-        items[index] = this.read(plan);
+        items.push(this.read(plan));
       }
       earlierItem = earlierEnd;
     }
@@ -931,10 +980,9 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       stateCount = (stateCount + 1) | 0;
       if (stateCount === 0) stateCount = 1;
       source = cursor.data;
-      reader.data = cursor.data;
-      reader.offset = cursor.position;
       const isRepeating = isRepeatable;
       isRepeatable = false;
+      reader.open(cursor.data, cursor.position, isRepeating);
       for (let index = 0; index < count; index++) {
         const readPart = readParts[index];
         const start = starts[index] - earlierStart;

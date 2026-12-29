@@ -833,6 +833,7 @@ const addIntegers = (
 export const createWordFingerprinter = (
   steps: HashStep[],
   tables: FingerprintTables,
+  width: number,
 ): WordFingerprinter | undefined => {
   const isDirect = steps.every(
     ({ plan }) =>
@@ -840,7 +841,6 @@ export const createWordFingerprinter = (
   );
   if (!isDirect) return undefined;
   const { slices, zeroRuns, zeroRunStarts } = tables;
-  const width = steps.length;
   const lows = new Int32Array(BATCH_STATES);
   const highs = new Int32Array(BATCH_STATES);
   const pair = new Int32Array(2);
@@ -852,7 +852,7 @@ export const createWordFingerprinter = (
     lows[lane] = pair[LOW];
   };
   const fingerprint = (states: Int32Array, start: number, count: number) => {
-    for (let index = 0; index < width; index++) {
+    for (let index = 0; index < steps.length; index++) {
       const step = steps[index];
       const table = step.table;
       if (step.isStart) {

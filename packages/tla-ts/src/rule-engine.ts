@@ -266,9 +266,12 @@ export const createRuleRunner = (
         case 100 satisfies typeof Operation.WithItem:
           references[target] = toPlain(calls[plainCode[offset + 5]]());
           break;
-        case 59 satisfies typeof Operation.Emit:
-          onEmit(emits[0]);
+        case 59 satisfies typeof Operation.Emit: {
+          const size = emits[0];
+          emits[0] = 0;
+          onEmit(size);
           break;
+        }
         case 60 satisfies typeof Operation.EmitState:
           for (let index = 0; index < stateWidth; index++) {
             const entry = target + 2 + (index << 1);
