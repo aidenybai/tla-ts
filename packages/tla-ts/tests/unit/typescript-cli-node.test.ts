@@ -763,22 +763,18 @@ describe("the CLI with TypeScript files", () => {
     // https://github.com/aidenybai/tla-ts/issues/3676
     describe("into a CommonJS file", () => {
       const COPIES = [
-        ["worker_threads", "MessageChannel", "isMainThread"],
-        ["http2", "connect", "sensitiveHeaders"],
-      ].flatMap(([id, modelled, unmodelled]) => [
+        { id: "worker_threads", modelled: "MessageChannel", unmodelled: "isMainThread" },
+        { id: "http2", modelled: "connect", unmodelled: "sensitiveHeaders" },
+      ].flatMap((source) => [
         {
-          id,
-          modelled,
-          unmodelled,
+          ...source,
           helper: "esbuild",
-          text: `${ESBUILD_0_28_2_HELPERS}var copy = __toESM(require("node:${id}"));\n`,
+          text: `${ESBUILD_0_28_2_HELPERS}var copy = __toESM(require("node:${source.id}"));\n`,
         },
         {
-          id,
-          modelled,
-          unmodelled,
+          ...source,
           helper: "TypeScript",
-          text: `${TYPESCRIPT_6_0_3_HELPERS}const copy = __importStar(require("node:${id}"));\n`,
+          text: `${TYPESCRIPT_6_0_3_HELPERS}const copy = __importStar(require("node:${source.id}"));\n`,
         },
       ]);
 
