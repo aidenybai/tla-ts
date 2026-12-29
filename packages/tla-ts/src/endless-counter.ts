@@ -1,4 +1,7 @@
+import type { Definition, Expression } from "./ast";
+import type { ClockCover } from "./clock-cover";
 import { isVirtualMachineError, TlaAssertionError, TlaError } from "./errors";
+import type { Environment } from "./evaluate";
 import {
   addSeenFingerprint,
   createSeenFingerprints,
@@ -11,6 +14,7 @@ import { numberFromRecord } from "./step-engine/native-values";
 import type { Successor } from "./successors";
 import {
   createRecord,
+  createTuple,
   findKeyPosition,
   type FunctionValue,
   getFingerprintError,
@@ -22,14 +26,22 @@ import {
 
 export const COUNTED_SUCCESSORS = 10_000;
 export const COUNTED_STATES = 500_000;
+export const COUNTED_CLOCK_STATES = 100_000;
 const MOST_COUNTED = Number.MAX_SAFE_INTEGER - COUNTED_STATES;
 const MOST_UNKNOWN_STATES = 8;
+export const MOST_TRIED_COUNTERS = MOST_UNKNOWN_STATES;
+const MOST_DISTINCT_STATES = 10_000;
 const HEAP_PAGE_SIZE = 256;
 
 export interface Counter {
   variable: number;
   path: Value[];
   step: number;
+}
+
+export interface CounterTries {
+  left: number;
+  failed: Counter[];
 }
 
 interface PathNode {
@@ -75,6 +87,49 @@ const toPath = (node: PathNode | undefined) => {
   return path.reverse();
 };
 
+const isBailTest = (condition: Expression): boolean =>
+  condition.kind === "Or"
+    ? isBailTest(condition.operands[0])
+    : condition.kind === "Apply" &&
+      condition.operator === "=" &&
+      condition.args[1].kind === "String" &&
+      condition.args[1].value === "bail";
+
+const getFullForm = (definition: Definition | undefined) => {
+  if (definition?.kind !== "Operator" || definition.params.length !== 1) return undefined;
+  const body = definition.body.kind === "Let" ? definition.body.body : undefined;
+  if (body?.kind !== "If" || !isBailTest(body.condition)) return undefined;
+  const full = body.consequent;
+  return full.kind === "Apply" &&
+    full.args.length === 1 &&
+    full.args[0].kind === "Identifier" &&
+    full.args[0].name === definition.params[0].name
+    ? full.operator
+    : undefined;
+};
+
+const COMPACT_FORM = /^Native(?:Step|Check|StepCheck)\d+@ProgramCode$/;
+
+export const createFullFormEnvironment = (environment: Environment): Environment | undefined => {
+  const substitutions = new Map(environment.substitutions);
+  for (const name of environment.definitions.keys()) {
+    if (!COMPACT_FORM.test(name)) continue;
+    const full = getFullForm(environment.definitions.get(name));
+    if (full === undefined) return undefined;
+    substitutions.set(name, full);
+  }
+  if (substitutions.size === environment.substitutions.size) return undefined;
+  return {
+    ...environment,
+    substitutions,
+    evaluators: new WeakMap(),
+    entryEvaluators: new WeakMap(),
+    operatorCodes: new WeakMap(),
+    definitionEvaluators: new WeakMap(),
+    nextRunners: new WeakMap(),
+  };
+};
+
 export const findCounter = (before: Value[], after: Value[]): Counter | undefined => {
   const changed = before.flatMap((value, index) => (isSameValue(value, after[index]) ? [] : index));
   if (changed.length !== 1) return undefined;
@@ -106,6 +161,9 @@ export const findCounter = (before: Value[], after: Value[]): Counter | undefine
   }
 };
 
+export const isSameNumber = (left: Counter, right: Counter) =>
+  left.variable === right.variable && isSameValue(createTuple(left.path), createTuple(right.path));
+
 const forEachPart = (value: Value, visit: (part: Value, key: Value | undefined) => void) => {
   if (typeof value !== "object" || value.kind === "ModelValue" || value instanceof TextUnits)
     return;
@@ -126,12 +184,12 @@ const forEachPart = (value: Value, visit: (part: Value, key: Value | undefined) 
   }
 };
 
-const findCounts = (root: Value) => {
+const findCounts = (root: Value, countless: Set<Value>) => {
   const holders = new Map<Value, boolean>();
   const pending: Value[] = [root];
   while (pending.length > 0) {
     const value = pending[pending.length - 1];
-    if (typeof value !== "object" || holders.get(value) === true) {
+    if (typeof value !== "object" || countless.has(value) || holders.get(value) === true) {
       pending.pop();
       continue;
     }
@@ -144,9 +202,10 @@ const findCounts = (root: Value) => {
     forEachPart(value, (part) => {
       if (typeof part !== "object") return;
       if (isEntered) isHolder ||= holders.get(part) === true;
-      else if (!holders.has(part)) pending.push(part);
+      else if (!holders.has(part) && !countless.has(part)) pending.push(part);
     });
     if (isEntered) pending.pop();
+    if (isEntered && !isHolder) countless.add(value);
     holders.set(value, isHolder);
   }
   const paths: Value[][] = [];
@@ -182,9 +241,9 @@ const replaceAt = (state: Value[], variable: number, path: Value[], replacement:
     index === variable ? updateFunction(value, path, 0, () => replacement) : value,
   );
 
-const getUnknownState = (state: Value[], counter: Counter): Value[] => {
+const getUnknownState = (state: Value[], counter: Counter, countless: Set<Value>): Value[] => {
   const copies = state.flatMap((value, variable) =>
-    findCounts(value).map((path) => ({ variable, path })),
+    findCounts(value, countless).map((path) => ({ variable, path })),
   );
   const counted = getAt(state[counter.variable], counter.path);
   if (counted === undefined) throw UNPROVED;
@@ -232,6 +291,7 @@ export interface CounterSearch {
   ) => number;
   isViolated: (state: Value[]) => boolean;
   isDeadlockChecked: boolean;
+  createCover: ((states: Value[][]) => ClockCover) | undefined;
 }
 
 const addSeenState = (seen: SeenFingerprints, state: Value[]) => {
@@ -249,11 +309,18 @@ export const proveCounter = (counter: Counter, search: CounterSearch): CounterPr
   const origins: { parent: number; step: number }[] = [];
   const known = createSeenFingerprints();
   const generated = createSeenFingerprints();
+  const countless = new Set<Value>();
+  const cover = search.createCover?.(states);
+  let coveredRootCount = 0;
   const add = (state: Value[], level: number, parent: number, step: number) => {
-    const unknown = getUnknownState(state, counter);
+    const unknown = getUnknownState(state, counter, countless);
     if (!addSeenState(known, unknown)) return false;
-    if (states.length === MOST_UNKNOWN_STATES) throw UNPROVED;
+    if (known.size > MOST_DISTINCT_STATES) throw UNPROVED;
+    if (cover?.isCovered(unknown) === true) return false;
+    const coveredCount = cover?.add(unknown, states.length) ?? 0;
+    if (parent === -1) coveredRootCount += coveredCount;
     states.push(unknown);
+    if (states.length - coveredRootCount > MOST_UNKNOWN_STATES) throw UNPROVED;
     levels.push(level);
     origins.push({ parent, step });
     return search.isViolated(unknown);
@@ -327,13 +394,21 @@ const findHolder = (environments: Value, id: number) => {
   return undefined;
 };
 
-export const getCounterName = (state: Value[], counter: Counter): string => {
-  const texts = counter.path.flatMap((key) => getKeyText(key) ?? []);
-  const name = texts[texts.length - 1] ?? "a number";
-  const page = counter.path[2];
-  const slot = counter.path[3];
-  const environments = getField(state[counter.variable], "envs");
-  if (counter.path[0] !== "objs" || environments === undefined) return name;
+const getPrivateName = (heap: Value, path: readonly Value[]) => {
+  const start = path.indexOf("privs");
+  if (start === -1) return undefined;
+  const description = getAt(heap, [...path.slice(0, start + 2), "key", "description"]);
+  return description === undefined ? undefined : getKeyText(description);
+};
+
+export const getCounterName = (before: Value, after: Value): string => {
+  const path = findCounter([before], [after])?.path ?? [];
+  const texts = path.flatMap((key) => getKeyText(key) ?? []);
+  const name = getPrivateName(before, path) ?? texts[texts.length - 1] ?? "a number";
+  const page = path[2];
+  const slot = path[3];
+  const environments = getField(before, "envs");
+  if (path[0] !== "objs" || environments === undefined) return name;
   if (typeof page !== "number" || typeof slot !== "number") return name;
   const holder = findHolder(environments, (page - 1) * HEAP_PAGE_SIZE + slot);
   return holder === undefined ? name : `${holder}.${name}`;

@@ -7,7 +7,7 @@ const getZlibCall = (name: string, operator: string, arity: number) =>
   String.raw`  IF ${getStreamCall(name)} THEN HostMethod(s, N("${name}"), ${arity}, TRUE, N("process.nextTick"), "nextTick", N("${name}")) ELSE
   IF id = <<"Module", "nextTick">> /\ O(s, f).slots.data = N("${name}") THEN ${operator}(s, args) ELSE`;
 
-export const ZLIB_BUILTINS = `${getZlibCall("work", "ZlibWork", 3)}\n${getZlibCall("release", "ZlibRelease", 1)}`;
+export const ZLIB_BUILTINS = `${getZlibCall("work", "ZlibWork", 5)}\n${getZlibCall("release", "ZlibRelease", 1)}`;
 
 // The engine leaves writes to an immutable buffer to JS.tla, so a pending call marks its input's buffer as one. Node 26 has no other.
 export const ZLIB_DEFINITIONS = [
@@ -18,7 +18,8 @@ export const ZLIB_DEFINITIONS = [
   LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
       input == O(list.s, Arg(Val(list), 3)).slots
       marked == SetO(list.s, input.buffer, [O(list.s, input.buffer) EXCEPT !.slots.immutable = TRUE])
-  IN Ok([marked EXCEPT !.tasks = Append(@, [kind |-> "work", callback |-> Arg(Val(list), 1), this |-> Undefined, args |-> <<>>, contextFrame |-> Arg(Val(list), 2), input |-> input])], Undefined)`,
+  IN Ok([marked EXCEPT !.time = [calls |-> OrderCalls(s, Arg(Val(list), 4), Arg(Val(list), 5))] @@ @,
+                       !.tasks = Append(@, [kind |-> "work", callback |-> Arg(Val(list), 1), this |-> Arg(Val(list), 4), args |-> <<>>, contextFrame |-> Arg(Val(list), 2), input |-> input])], Undefined)`,
   },
   {
     name: "ZlibRelease",

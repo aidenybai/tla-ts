@@ -22,7 +22,7 @@ export interface Benchmark {
   name: string;
   tlcSeconds: number;
   tlaTsSeconds: number;
-  speedup: string;
+  didTlcTimeOut: boolean;
 }
 
 export interface Mark {

@@ -1,8 +1,9 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
-import { hasModifier, isTypeReference } from "./context";
+import { hasModifier, isTypeReference, getUse } from "./context";
 import { createNames, type Names } from "./names";
+import { getTags } from "./spec/tags";
 import {
   formatProofString,
   getDomain,
@@ -291,18 +292,6 @@ export const skipOuter = (node: ts.Expression): ts.Expression =>
     ? skipOuter(node.expression)
     : node;
 
-const getUse = (node: ts.Node): ts.Node => {
-  const parent = node.parent;
-  return (ts.isParenthesizedExpression(parent) ||
-    ts.isAsExpression(parent) ||
-    ts.isNonNullExpression(parent) ||
-    ts.isSatisfiesExpression(parent) ||
-    ts.isTypeAssertionExpression(parent)) &&
-    parent.expression === node
-    ? getUse(parent)
-    : node;
-};
-
 const isEscaping = (node: ts.Node) => {
   const use = getUse(node);
   const parent = use.parent;
@@ -351,6 +340,41 @@ export const getValueSymbol = (checker: ts.TypeChecker, symbol: ts.Symbol | unde
   symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias
     ? checker.getAliasedSymbol(symbol)
     : symbol;
+
+export interface ListedExport {
+  /** The name of the export, after the names of the namespaces that hold it. */
+  path: string;
+  symbol: ts.Symbol;
+}
+
+const getNamespace = (checker: ts.TypeChecker, symbol: ts.Symbol) => {
+  const file = getValueSymbol(checker, symbol)?.valueDeclaration;
+  return file !== undefined && ts.isSourceFile(file) ? file : undefined;
+};
+
+export const listExports = (
+  file: ts.SourceFile,
+  checker: ts.TypeChecker,
+  holders: readonly ts.SourceFile[] = [file],
+): ListedExport[] => {
+  const module = checker.getSymbolAtLocation(file);
+  return (module === undefined ? [] : checker.getExportsOfModule(module)).flatMap((symbol) => {
+    const namespace = getNamespace(checker, symbol);
+    if (namespace === undefined) return [{ path: symbol.name, symbol }];
+    if (namespace.isDeclarationFile || holders.includes(namespace)) return [];
+    return listExports(namespace, checker, [...holders, namespace]).map((held) => ({
+      path: `${symbol.name}.${held.path}`,
+      symbol: held.symbol,
+    }));
+  });
+};
+
+export const listMarkedExports = (file: ts.SourceFile, checker: ts.TypeChecker) =>
+  listExports(file, checker).flatMap((listed) => {
+    const node = getValueSymbol(checker, listed.symbol)?.declarations?.[0];
+    const tags = node === undefined ? new Map<string, string>() : getTags(node);
+    return node === undefined || tags.size === 0 ? [] : [{ name: listed.path, node, tags }];
+  });
 
 export const createTranslator = (module: ProofModule) => {
   const checker = module.checker;

@@ -170,6 +170,13 @@ export class TlaStoppedAttemptError extends TlaError {
   }
 }
 
+export class TlaLeftExpansionError extends TlaError {
+  constructor() {
+    super("");
+    this.name = "TlaLeftExpansionError";
+  }
+}
+
 export class TlaOutOfMemoryError extends TlaError {
   // OutOfMemoryError#getMessage, which TLC prints for a failed initial predicate and as a FingerprintException's reason.
   constructor(
@@ -177,6 +184,21 @@ export class TlaOutOfMemoryError extends TlaError {
   ) {
     super(message);
     this.name = "TlaOutOfMemoryError";
+  }
+}
+
+export class TlaArrayLimitError extends TlaOutOfMemoryError {
+  readonly length: number;
+  readonly most: number;
+
+  constructor(
+    length: number,
+    most: number,
+    message?: "Java heap space" | "Requested array size exceeds VM limit",
+  ) {
+    super(message);
+    this.length = length;
+    this.most = most;
   }
 }
 
@@ -247,7 +269,9 @@ export class TlaEndlessLoopError extends TlaError {
 
 export class TlaSequenceLimitError extends TlaError {
   constructor(length: number, most: number) {
-    super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
+    super(
+      `tla-ts can't hold a sequence of ${length === Infinity ? "more than 1e308" : length} elements, which holds at most ${most}`,
+    );
     this.name = "TlaSequenceLimitError";
   }
 }
@@ -294,6 +318,29 @@ export class TlaHeadedError extends TlaEvaluationError {
     this.inner = inner;
   }
 }
+
+export class TlaJavaLimitError extends TlaEvaluationError {
+  readonly limit: TlaArrayLimitError;
+
+  constructor(message: string, limit: TlaArrayLimitError) {
+    super(message);
+    this.limit = limit;
+  }
+}
+
+export const findArrayLimit = (error: unknown): TlaArrayLimitError | undefined => {
+  if (error instanceof TlaArrayLimitError) return error;
+  if (error instanceof TlaJavaLimitError) return error.limit;
+  return error instanceof TlaHeadedError ? findArrayLimit(error.inner) : undefined;
+};
+
+export const toProgramError = <Caught>(
+  error: Caught,
+  runtimeModules: ReadonlySet<string>,
+): Caught | TlaSequenceLimitError => {
+  const limit = runtimeModules.size === 0 ? undefined : findArrayLimit(error);
+  return limit === undefined ? error : new TlaSequenceLimitError(limit.length, limit.most);
+};
 
 export class TlaBoundValueError extends TlaEvaluationError {}
 
@@ -524,6 +571,14 @@ export class TlaMissingBackendError extends TlaError {
   }
 }
 
+/** Raised for a recorded trace that can't be read, or that names what the spec doesn't have. */
+export class TlaTraceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaTraceError";
+  }
+}
+
 export class TlaUnsupportedError extends TlaError {
   constructor(message: string, cause?: unknown) {
     super(message, cause);
@@ -597,6 +652,23 @@ export class TlaTakenNameError extends TlaTypeScriptError {
     super(`tla-ts can't name ${taken} in TLA+, which ${reason}`);
     this.name = "TlaTypeScriptError";
     this.taken = taken;
+  }
+}
+
+export class TlaExportedLawError extends TlaTypeScriptError {
+  constructor(name: string, node: ts.Node) {
+    super(`tla-ts can't translate the law ${name}`, node);
+    this.name = "TlaTypeScriptError";
+  }
+}
+
+export class TlaUnsettledCheckError extends TlaTypeScriptError {
+  constructor(name: string, node: ts.Node) {
+    super(
+      `tla-ts can't tell whether ${name} is an invariant: it may return false, and its return type may be a boolean but needn't be. Give it the return type boolean to prove that it holds, or another type to leave it out of the proof`,
+      node,
+    );
+    this.name = "TlaTypeScriptError";
   }
 }
 

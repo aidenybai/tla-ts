@@ -4367,7 +4367,12 @@ export const layOutStoredModule = (
               treeHasNonIdent = true;
             }
             if (!treeHasBang && name.indexOf("!") !== -1) treeHasBang = true;
-            if (first === 67 && (name.startsWith("Convert") || name.startsWith("Check"))) {
+            if (
+              first === 67 &&
+              (name.startsWith("Convert") ||
+                name.startsWith("Check") ||
+                name.startsWith("Construct"))
+            ) {
               treeCPrefixNames.push(name);
             } else if (first === 77 && name.startsWith("ModuleNode")) {
               treeModuleNodeNames.push(name);
@@ -4691,7 +4696,10 @@ export const layOutStoredModule = (
             hasNonIdentifierName = true;
           }
           if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
-          if (first === 67 && (name.startsWith("Convert") || name.startsWith("Check"))) {
+          if (
+            first === 67 &&
+            (name.startsWith("Convert") || name.startsWith("Check") || name.startsWith("Construct"))
+          ) {
             cPrefixNames.push(name);
           } else if (first === 77 && name.startsWith("ModuleNode")) {
             moduleNodeNames.push(name);

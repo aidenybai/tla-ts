@@ -3,7 +3,9 @@ import type { PreparedModule } from "./tlc/order";
 import type { TlcVersion } from "./tlc/version";
 import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
+import { getSlashPath } from "./paths";
 import type { ProveOptions } from "./prover/prove";
+import type { ExportCounts } from "./typescript/spec/export-lines";
 import type { JsTlaRuntime } from "./typescript/spec/prepare-fast";
 
 export interface CompileOptions {
@@ -23,6 +25,15 @@ export interface CompiledSpec {
   learnKeys?: (keys: readonly (Value | undefined)[]) => CompiledSpec | Promise<CompiledSpec>;
   /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
   answerHost?: (key: Value) => string | undefined;
+  /** The view that hides only the order in which node:zlib's work finished, where the compiler added one. */
+  orderView?: string;
+}
+
+interface CheckedProgram {
+  exportCounts: ExportCounts | undefined;
+  name: string;
+  notes: readonly string[];
+  assuming: readonly string[];
 }
 
 const acceptedCompiledSpecs = new WeakMap<
@@ -34,6 +45,9 @@ const acceptedCompiledSpecs = new WeakMap<
     readonly loadModule?: CompiledSpec["loadModule"];
     /** Compiles the program for the full engine where the fast one stopped with this message. */
     readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
+    /** Compiles the program with what a comparison with a trace reads. */
+    readonly compileTraced?: () => CompiledSpec;
+    readonly checked?: CheckedProgram;
   }
 >();
 
@@ -44,8 +58,16 @@ export const markAcceptedCompiledSpec = (
   program?: CompileOptions,
   loadModule?: CompiledSpec["loadModule"],
   recompile?: (stopMessage: string) => CompiledSpec | undefined,
+  compileTraced?: () => CompiledSpec,
 ) => {
-  acceptedCompiledSpecs.set(preparedModules, { source, config, program, loadModule, recompile });
+  acceptedCompiledSpecs.set(preparedModules, {
+    source,
+    config,
+    program,
+    loadModule,
+    recompile,
+    compileTraced,
+  });
 };
 
 export const getAcceptedCompiledSpec = (preparedModules: readonly PreparedModule[]) =>
@@ -122,5 +144,19 @@ export const getJsTlaRuntime = async () => {
 export const compile = async (options: CompileOptions): Promise<CompiledSpec> => {
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
-  return api.compileJsTla(options, runtime);
+  const compiled = api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
+  const accepted = acceptedCompiledSpecs.get(compiled.preparedModules);
+  if (accepted !== undefined) {
+    const fileName = getSlashPath(options.fileName ?? "spec.ts");
+    acceptedCompiledSpecs.set(compiled.preparedModules, {
+      ...accepted,
+      checked: {
+        exportCounts: compiled.exportCounts,
+        name: fileName.slice(fileName.lastIndexOf("/") + 1),
+        notes: compiled.notes,
+        assuming: compiled.assuming,
+      },
+    });
+  }
+  return compiled;
 };

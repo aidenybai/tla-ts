@@ -105,6 +105,8 @@ const MODELED_GLOBALS = new Set([
   "setImmediate",
   "clearImmediate",
   "clearTimeout",
+  "setInterval",
+  "clearInterval",
   "MessageChannel",
   "atob",
   "btoa",
