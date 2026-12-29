@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { COMPARISONS } from "./replaced-builtins";
 
 export interface StepGuard {
   parameter: ts.Identifier;
@@ -74,7 +75,7 @@ export const readStepGuards = (body: ts.ConciseBody, parameters: readonly string
 export interface MemberTest {
   parameter: ts.Identifier;
   collection: ts.Expression;
-  method: "delete" | "get" | "has" | "includes";
+  method: "delete" | "equals" | "get" | "has" | "includes";
 }
 
 export const readMemberTests = (body: ts.Node, parameters: readonly string[]): MemberTest[] => {
@@ -93,6 +94,16 @@ export const readMemberTests = (body: ts.Node, parameters: readonly string[]): M
         parameters.includes(argument.text)
       ) {
         tests.push({ parameter: argument, collection: node.expression.expression, method });
+      }
+    }
+    if (ts.isBinaryExpression(node) && COMPARISONS.has(node.operatorToken.kind)) {
+      for (const [side, other] of [
+        [node.left, node.right],
+        [node.right, node.left],
+      ]) {
+        if (ts.isIdentifier(side) && parameters.includes(side.text)) {
+          tests.push({ parameter: side, collection: other, method: "equals" });
+        }
       }
     }
     ts.forEachChild(node, visit);

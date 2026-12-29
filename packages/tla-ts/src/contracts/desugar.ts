@@ -13,7 +13,7 @@ import {
   STATE_CODE,
 } from "./helper-code";
 import { LANGUAGE_MODULES } from "./language";
-import { LOWERED_TAG_PREFIX, MET_NAME, MONITOR_NAME, NOTE_NAME } from "./lowered-tags";
+import { CALL_NAME, LOWERED_TAG_PREFIX, MET_NAME, MONITOR_NAME, NOTE_NAME } from "./lowered-tags";
 
 const Kind = ts.SyntaxKind;
 
@@ -647,21 +647,22 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     const callHelper = CALL_HELPERS.get(operator);
     if (callHelper !== undefined) {
       used.add("contract");
-      if (operator === "modifies") return `${callHelper}($tlaCall, ${lowerCells(call)})`;
+      if (operator === "modifies") return `${callHelper}(${CALL_NAME}, ${lowerCells(call)})`;
       if (operator === "unchanged") {
-        return `(${call.arguments.map((read) => `${callHelper}($tlaCall, ${lower(read)})`).join(" && ") || "true"})`;
+        return `(${call.arguments.map((read) => `${callHelper}(${CALL_NAME}, ${lower(read)})`).join(" && ") || "true"})`;
       }
       const spec = call.arguments[1];
       const target = lower(call.arguments[0]);
-      if (spec === undefined) return `${callHelper}($tlaCall, ${target})`;
+      if (spec === undefined) return `${callHelper}(${CALL_NAME}, ${target})`;
       const subject = skipParentheses(call.arguments[0]);
       const type = getContextType(
         isEntityName(subject) ? subject.getText(file) : undefined,
         undefined,
       );
-      if (mode === "check") return `${callHelper}($tlaCall, ${target}, ${lowerSpec(spec, type)})`;
+      if (mode === "check")
+        return `${callHelper}(${CALL_NAME}, ${target}, ${lowerSpec(spec, type)})`;
       const text = `each call of ${subject.getText(file)} satisfies ${(getCallback(spec)?.body ?? spec).getText(file).replace(/\s+/g, " ")}`;
-      return `${callHelper}($tlaCall, ${target}, ${lowerSpec(spec, type)}, ${lowerFrame(spec, type)}, ${JSON.stringify(text)})`;
+      return `${callHelper}(${CALL_NAME}, ${target}, ${lowerSpec(spec, type)}, ${lowerFrame(spec, type)}, ${JSON.stringify(text)})`;
     }
     throw new TlaTypeScriptError(
       STATEMENTS.has(operator)
@@ -689,7 +690,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     isInSpec = true;
     const body = lowerBody(callback);
     isInSpec = wasInSpec;
-    return `((${getPattern(callback)}${contextType}, $tlaCall${mode === "check" ? "" : ": any"}) => ${body})`;
+    return `((${getPattern(callback)}${contextType}, ${CALL_NAME}${mode === "check" ? "" : ": any"}) => ${body})`;
   };
 
   const lowerBody = (callback: ts.ArrowFunction | ts.FunctionExpression) => {

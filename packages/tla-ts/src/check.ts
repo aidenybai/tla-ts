@@ -26,6 +26,7 @@ import {
   TlaSetBoundError,
   TlaStackOverflowError,
   TlaStoreLimitError,
+  TlaWithheldValueError,
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
   formatRange,
@@ -187,7 +188,8 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
-import type { SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
+import { expandAhead } from "./state-expansion";
+import type { ExpandHere, SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
 import type { ObservedStep, TraceMismatch } from "./trace-validation";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
@@ -199,11 +201,15 @@ import {
   DEFAULT_SET_BOUND,
   formatInitialState,
   formatValue,
+  forgetConversions,
+  getLazySets,
   getRankedCount,
   getValueHash,
   isEqualLikeTlc,
   isSameValue,
   KeptValues,
+  type LazySet,
+  thawStringOrder,
   truncateStringOrder,
   type Value,
 } from "./values";
@@ -2517,6 +2523,46 @@ const searchStates = (
   if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
     options.onProgress?.({ kind: "one-worker" });
   }
+  const createExpandHere =
+    (lazySets: readonly LazySet[]): ExpandHere =>
+    (state, level, seen, isRepeatSkipped) => {
+      const outer = {
+        getLevel: runtime.getLevel,
+        getCurrentState: runtime.getCurrentState,
+        hasWarned: runtime.hasWarned,
+        printed: runtime.printed,
+        leftTask: runtime.leftTask,
+        thrownBinding: runtime.thrownBinding,
+      };
+      const askedCount = options.hostKeys?.length ?? 0;
+      const restoreConversions = forgetConversions(lazySets);
+      environment.isExpandingAhead = true;
+      try {
+        return runAside(() => {
+          const expansion = runtime.runWithoutNotes(() =>
+            expandAhead(
+              { next, scope: spec.scope, environment },
+              [...state],
+              level,
+              seen,
+              isRepeatSkipped,
+            ),
+          );
+          const isSilent =
+            output.getCapturedLines()?.length === 0 &&
+            (options.hostKeys?.length ?? 0) === askedCount;
+          return { ...expansion, isKept: expansion.isKept && isSilent };
+        }).result;
+      } catch (error) {
+        if (error instanceof TlaWithheldValueError) return undefined;
+        throw error;
+      } finally {
+        Object.assign(runtime, outer);
+        restoreConversions();
+        environment.isExpandingAhead = false;
+        thawStringOrder();
+      }
+    };
   const startWorkers = (
     index: number,
     startStates: readonly Value[][],
@@ -2525,6 +2571,7 @@ const searchStates = (
   ) => {
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
+    const lazySets = values && getLazySets(values.unsent);
     return (
       values &&
       launched.workers?.start(
@@ -2540,6 +2587,7 @@ const searchStates = (
         index,
         leastWaiting,
         runtime.reportedEvents,
+        lazySets && createExpandHere(lazySets),
       )
     );
   };

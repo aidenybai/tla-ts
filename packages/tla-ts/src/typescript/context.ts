@@ -76,6 +76,15 @@ export const isEsModule = (sourceFile: ts.SourceFile) =>
 
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
+const isThisParameter = (parameter: ts.ParameterDeclaration) =>
+  ts.isIdentifier(parameter.name) && parameter.name.text === "this";
+
+export const getThisParameter = (node: ts.SignatureDeclaration) =>
+  node.parameters.find(isThisParameter);
+
+export const getPassedParameters = (node: ts.SignatureDeclaration) =>
+  node.parameters.filter((parameter) => !isThisParameter(parameter));
+
 export const isCast = (node: ts.Expression): boolean =>
   ts.isAsExpression(node) ||
   ts.isTypeAssertionExpression(node) ||

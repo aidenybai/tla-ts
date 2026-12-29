@@ -57,17 +57,24 @@ describe("checks the React components a file exports as React renders them in No
   });
 
   it("names the handlers that no event it fires calls", () => {
-    const outcome = checkComponents("handlers.tsx", [
-      { kind: "mount", name: "Field" },
-      { kind: "fire", event: "click input 2" },
-      { kind: "fire", event: 'change input 2 "a"' },
-      { kind: "view" },
-    ]);
+    const outcome = checkComponents(
+      "handlers.tsx",
+      [
+        { kind: "mount", name: "Field" },
+        { kind: "fire", event: "click input 2" },
+        { kind: "fire", event: 'change input 2 "a"' },
+        { kind: "view" },
+      ],
+      [
+        ["onFocus=", "onKeyUp="],
+        ["onBlur=", "onPaste="],
+      ],
+    );
     expect(outcome.node).toEqual([
       "<form><input></input><span>idle</span><b>wheel</b><p></p></form>",
     ]);
     expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
-      "tla-ts calls no onFocus, onBlur, onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
+      "tla-ts calls no onKeyUp, onPaste, onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
     ]);
     expect(outcome.thrown).toEqual([]);
     expect(outcome.verdict).toBe(PASSING);
@@ -197,6 +204,48 @@ describe("checks the React components a file exports as React renders them in No
         [
           "<p>{query}</p>",
           `${opened}<button type="button" onClick={() => (sent = "b")}>Send</button>${closed}`,
+        ],
+        ["sent = query;", ""],
+      ],
+    );
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(verdict);
+  });
+
+  it.each([
+    [
+      "clicks nothing inside a disabled button",
+      '<button disabled><b className="inside">Send</b></button>',
+      PASSING,
+    ],
+    [
+      "clicks nothing inside a button in a disabled fieldset",
+      '<fieldset disabled><legend>To</legend><button><i><b className="inside">Send</b></i></button></fieldset>',
+      PASSING,
+    ],
+    [
+      "clicks a disabled fieldset",
+      '<fieldset disabled className="inside">To</fieldset>',
+      "Error: Invariant neverSendsB is violated.",
+    ],
+    [
+      "clicks a paragraph in a disabled fieldset",
+      '<fieldset disabled><p className="inside">To</p></fieldset>',
+      "Error: Invariant neverSendsB is violated.",
+    ],
+    [
+      "clicks what is inside a button in the first legend of a disabled fieldset",
+      '<fieldset disabled><legend><button><b className="inside">Send</b></button></legend></fieldset>',
+      "Error: Invariant neverSendsB is violated.",
+    ],
+  ])("%s", (_title, content, verdict) => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [{ kind: "mount", name: "Search" }],
+      [
+        [
+          "<p>{query}</p>",
+          `<section onClick={(event) => { if ((event.target as Element).matches(".inside")) sent = "b"; }}>${content}</section>`,
         ],
         ["sent = query;", ""],
       ],
