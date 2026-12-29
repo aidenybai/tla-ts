@@ -30,6 +30,31 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("lists the fields that Chrome lists for a selector", () => {
+    const outcome = checkComponents("fields.tsx", [
+      { kind: "mount", name: "Fields" },
+      { kind: "fire", event: "click button 7" },
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each(["input, section", "form input", "input:checked", "[style]", '[type="RADIO"]'])(
+    "stops at querySelectorAll(%j) instead of an empty list",
+    (selector) => {
+      const outcome = checkComponents(
+        "fields.tsx",
+        [{ kind: "mount", name: "Fields" }],
+        [['querySelectorAll("section")', `querySelectorAll(${JSON.stringify(selector)})`]],
+      );
+      expect(outcome.stop).toBe(
+        "tla-ts can't run the browser's ParentNode.querySelectorAll, which its DOM model leaves out",
+      );
+    },
+  );
+
   it("rejects a handler that expects another element for a selector", () => {
     const outcome = checkComponents("menu.tsx", MENU, [
       [
