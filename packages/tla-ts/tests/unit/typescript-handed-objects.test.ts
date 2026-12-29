@@ -50,7 +50,8 @@ export const read = (key: Key) => { if (key === state.root) last = 2; };`,
     [
       "has one of two types",
       `interface Leaf { id: number; isLeaf: true }
-const root: Key | Leaf = { id: 3, isLeaf: true };
+let root: Key | Leaf = { id: 3, isLeaf: true };
+export const close = () => { root = { id: 4 }; };
 export const getRoot = () => root;
 export const read = (key: Key | Leaf) => { if (key === root) last = 2; };`,
     ],
