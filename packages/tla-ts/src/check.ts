@@ -3478,7 +3478,7 @@ const searchStates = (
     if (faulted === undefined) throw new TlaCounterProofError();
     return faulted;
   };
-  const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
+  const searchStartedAt = loadedFrom === undefined ? undefined : clock.now();
   let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
   const isTierWorthwhile = (index: number) =>
     index > 0 &&
@@ -3501,12 +3501,12 @@ const searchStates = (
       ? reportLasso(liveness, typedLasso)
       : undefined;
   };
-  const searchStartedAt = clock.now();
-  const isWaitingWorkWorthwhile = (index: number, dueAt: number) => {
-    const now = clock.now();
+  const isWaitingWorkWorthwhile = (index: number) => {
+    if (loadedFrom === undefined || searchStartedAt === undefined) return true;
+    const searchTime = clock.now() - searchStartedAt;
     return (
-      now >= dueAt &&
-      (states.length - index) * (now - searchStartedAt) >= MINIMUM_WAITING_MS * index
+      searchTime >= searchStartedAt - loadedFrom &&
+      (states.length - index) * searchTime >= MINIMUM_WAITING_MS * index
     );
   };
   const searchQueue = () => {
@@ -3520,11 +3520,7 @@ const searchStates = (
         const finished = searchRestOnTier();
         if (finished || typedLasso) return finished;
       }
-      if (
-        isWorkerStartDue &&
-        states.length - index > 1 &&
-        (workersDueAt === undefined || isWaitingWorkWorthwhile(index, workersDueAt))
-      ) {
+      if (isWorkerStartDue && states.length - index > 1 && isWaitingWorkWorthwhile(index)) {
         isWorkerStartDue = false;
         successorWorkers = startWorkers(index, states, depths, options.workers ?? 1);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
