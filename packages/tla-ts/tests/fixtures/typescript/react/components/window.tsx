@@ -62,5 +62,9 @@ const READ_IN_CHROME = new Map([
 
 export const runsAsInChrome = () => {
   const log = document.querySelector("i");
-  return log === null || log.textContent === "" || log.textContent === READ_IN_CHROME.get(log.id);
+  return (
+    log === null ||
+    log.textContent === "" ||
+    log.textContent === READ_IN_CHROME.get(log.getAttribute("id") ?? "")
+  );
 };
