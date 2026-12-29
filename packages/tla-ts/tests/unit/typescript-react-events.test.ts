@@ -306,6 +306,11 @@ describe("checks the React components a file exports as React renders them in No
       '<input type="checkbox" />',
       '<input type="checkbox" disabled={log !== ""} />',
     ],
+    [
+      "a hidden input before a disabled control",
+      '<input type="checkbox" />',
+      '<input type="hidden" /><input disabled />',
+    ],
     ["a control that htmlFor doesn't name", "<label>", '<label htmlFor="other">'],
   ])("doesn't click %s after a click on the label's text", (_control, given, label) => {
     const steps = TERMS.map((step) =>
