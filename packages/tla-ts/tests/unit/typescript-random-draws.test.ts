@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { GATE, nameHeld, type Place, PLACES } from "./held-places";
+import { GATE, LATE_PLACES, nameHeld, type Place, PLACES } from "./held-places";
 import { createStepEngineHarness, type CheckSettings } from "./step-engine-harness";
 
 const harness = createStepEngineHarness();
@@ -74,10 +74,17 @@ const STOPPED = new Set([
   "a number object",
   "a request that an async generator queues",
   "the thisArg of a pending Array.fromAsync",
+  "an entry that a Map already had",
+  "a value of a WeakMap entry made earlier",
+  "a variable of a generator paused earlier",
 ]);
 const VALUE_PLACES = [
-  ...PLACES.map((place) => ({ ...place, drawn: "Math.random()" })),
-  ...PLACES.map((place) => ({ ...place, title: `${place.name}, as text`, drawn: DRAWN_TEXT })),
+  ...[...PLACES, ...LATE_PLACES].map((place) => ({ ...place, drawn: "Math.random()" })),
+  ...[...PLACES, ...LATE_PLACES].map((place) => ({
+    ...place,
+    title: `${place.name}, as text`,
+    drawn: DRAWN_TEXT,
+  })),
 ].map((place) => ({
   title: place.name,
   ...place,

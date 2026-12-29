@@ -186,3 +186,50 @@ export const PLACES: Place[] = [
 ];
 
 export const nameHeld = (text: string, name: string) => text.replaceAll("NAME", name);
+
+export const LATE_PLACES: Place[] = [
+  {
+    name: "a variable of a closure made earlier",
+    declare: `const NAME = (() => {
+  let time: any = 0;
+  return { set: (next: any) => { time = next; }, get: () => time };
+})();`,
+    store: (value) => `NAME.set(${value});`,
+    load: "NAME.get()",
+  },
+  {
+    name: "an entry that a Map already had",
+    declare: 'const NAME = new Map<string, any>([["time", 0]]);',
+    store: (value) => `NAME.set("time", ${value});`,
+    load: 'NAME.get("time")',
+  },
+  {
+    name: "an object that a Set holds",
+    declare: "const NAMEentry: any = { time: 0 };\nconst NAME = new Set<any>([NAMEentry]);",
+    store: (value) => `for (const entry of NAME) entry.time = ${value};`,
+    load: "[...NAME][0].time",
+  },
+  {
+    name: "a value of a WeakMap entry made earlier",
+    declare: "const NAMEkey = {};\nconst NAME = new WeakMap<object, any>([[NAMEkey, 0]]);",
+    store: (value) => `NAME.set(NAMEkey, ${value});`,
+    load: "NAME.get(NAMEkey)",
+  },
+  {
+    name: "the result of a promise made earlier",
+    declare:
+      "let NAMEset: any;\nconst NAME = new Promise<any>((resolve) => { NAMEset = resolve; });",
+    store: (value) => `NAMEset({ time: ${value} });`,
+    load: "(await NAME).time",
+  },
+  {
+    name: "a variable of a generator paused earlier",
+    declare: `const NAME = (function* (): any {
+  let time: any = 0;
+  while (true) time = (yield time) ?? time;
+})();
+NAME.next();`,
+    store: (value) => `NAME.next(${value});`,
+    load: "NAME.next().value",
+  },
+];
