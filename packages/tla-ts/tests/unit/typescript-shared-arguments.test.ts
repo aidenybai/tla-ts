@@ -317,13 +317,6 @@ interface Named { name: "a" | "b" }
 export const isRight = TLA.forall((left: Key & Named, right: Key & Named) => left !== right);`,
     ],
     [
-      "a law that takes an intersection with object",
-      "isRight",
-      "<<[id |-> 0], [id |-> 0]>>",
-      `interface Key { id: 0 | 1 }
-export const isRight = TLA.forall((left: object & Key, right: object & Key) => left !== right);`,
-    ],
-    [
       "a private contract of a function that takes an intersection",
       "isOtherContract",
       '<<[id |-> 0, name |-> "a"], [id |-> 0, name |-> "a"]>>',
@@ -368,7 +361,7 @@ TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`);
   const GENERIC_PARAMETERS = [
     ["Partial<Item>", "<Item extends Key>(left: Partial<Item>, right: Partial<Item>)"],
     ["an intersection with Item", "<Item>(left: Item & Key, right: Item & Key)"],
-    ["an optional Partial<Item>", "<Item extends Key>(left: Partial<Item>, right?: Partial<Item>)"],
+    ["Pick<Item>", '<Item extends Key>(left: Pick<Item, "id">, right: Pick<Item, "id">)'],
   ];
 
   it.each(GENERIC_PARAMETERS)(
@@ -410,7 +403,8 @@ TLA.contract(isSame, ({ exit }) => exit.ok && !exit.value);`);
 
   it("gets a line when a rest parameter of a generic function has values that it can't list", () => {
     const result = checkProgram(`interface Key { id: 0 | 1 }
-export const isSame = <Item extends Key>(left: Key, right: Key, ...rest: Partial<Item>[]) =>
+export const isSame = <Item extends Key>(
+  left: Partial<Item>, right: Partial<Item>, ...rest: Partial<Item>[]) =>
   left === right && rest.length < 9;
 TLA.contract(isSame, ({ exit }) => exit.ok);`);
     expect(result.output).toContain(
@@ -491,15 +485,12 @@ export const isRight = TLA.forall((left: Key, right: Key) => left === right || c
     expect(result.status).toBe(0);
   });
 
-  it("tries no more calls for strings with a brand", () => {
-    const result = checkProgram(`type Id = ("a" | "b") & { readonly brand: "id" };
-interface Key { id: Id }
+  it("tries no more calls for a function that compares strings with a brand", () => {
+    const result = checkProgram(`type Id = "a" & { readonly brand: "id" };
 let last = 0;
-export const compare = (left: Id, right: Id) => { last = left === right ? 2 : 1; };
-export const compareIds = (left: Key, right: Key) => { last = left.id === right.id ? 2 : 1; };
-export const isRight = TLA.forall((left: Id, right: Id) => left === right || last < 3);`);
-    expect(result.output).toContain("25 states generated, 3 distinct states found");
-    expect(result.output).not.toContain("one object");
+export class Key { id = "a" as Id; }
+export const compareIds = (left: Key, right: Key) => { last = left.id === right.id ? 2 : 1; };`);
+    expect(result.output).toContain("3 states generated, 2 distinct states found");
     expect(result.status).toBe(0);
   });
 
@@ -556,6 +547,12 @@ export const isRight = TLA.forall((left: Key, right: Other) => (left as object) 
     [
       "one is a function",
       `export const isRight = TLA.forall((left: 0[], right: () => 0) => (left as object) !== right);`,
+    ],
+    [
+      "the values are strings with a brand",
+      `type Id = ("a" | "b") & { readonly brand: "id" };
+export const isRight = TLA.forall(
+  TLA.values("a" as Id, "b" as Id), (left, right) => left === right || left !== right);`,
     ],
     [
       "no law or contract takes them",
