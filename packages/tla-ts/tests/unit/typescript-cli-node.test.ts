@@ -1268,6 +1268,62 @@ export const isSmall = () => styleText("red", String(count)).includes("${limit}"
     });
   });
 
+  describe("reads NODE_DEBUG for util.debuglog as Node does", () => {
+    const runLogger = (sections: string | undefined, use: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "logger.mjs"),
+        `import { debuglog } from "node:util";\nconst logger = debuglog("one");\n${use}\n`,
+      );
+      const run = (args: string[]) =>
+        spawnSync(process.execPath, [...args, "logger.mjs"], {
+          cwd: directory,
+          encoding: "utf8",
+          env: { ...process.env, NODE_DEBUG: sections },
+        });
+      return { checked: run([DIST_CLI]), node: run([]) };
+    };
+
+    it.each([
+      [undefined, false],
+      ["one", true],
+      ["ONE,two", true],
+      ["o*", true],
+      ["on", false],
+      ["o.e", false],
+    ])("with %s", (sections, isEnabled) => {
+      const matching = runLogger(sections, `if (logger.enabled !== ${isEnabled}) throw 1;`);
+      expect([matching.node.status, matching.checked.status]).toEqual([0, 0]);
+      const other = runLogger(sections, `if (logger.enabled === ${isEnabled}) throw 1;`);
+      expect([other.node.status, other.checked.status]).toEqual([1, 1]);
+    });
+
+    it("stops where Node writes the process's id", () => {
+      const written = runLogger("one", 'logger("text");');
+      expect(written.node.stderr).toMatch(/^ONE \d+: text\n$/);
+      expect(written.checked.stdout).toContain(
+        "tla-ts can't read process.pid, whose value differs",
+      );
+      expect(written.checked.status).toBe(75);
+    });
+  });
+
+  it("checks an invariant that logs with util.debuglog", () => {
+    const directory = copyFixtures("passing");
+    const getModel = (limit: number) => `import { debuglog } from "node:util";
+const debug = debuglog("count");
+let count = 0;
+export const add = () => { debug("add %d", count); count = (count + 1) % 3; };
+export const isSmall = () => { debug("read"); return count < ${limit}; };
+`;
+    writeFileSync(join(directory, "count.ts"), getModel(3));
+    const passing = runCli(directory, ["count.ts"]);
+    expect(passing.stdout).toContain("3 distinct states found");
+    expect(passing.status).toBe(0);
+    writeFileSync(join(directory, "count.ts"), getModel(2));
+    expect(runCli(directory, ["count.ts"]).stdout).toContain("Invariant isSmall is violated.");
+  });
+
   describe("imports Node's util as Node does", () => {
     const getModule = (length: number) =>
       `import util, { TextEncoder as Encoder } from "node:util";\nif (util !== process.getBuiltinModule("util") || Encoder !== TextEncoder) throw new Error("util");\nif (new util.TextEncoder().encode("ab").length !== ${length}) throw new Error("length");\n`;
