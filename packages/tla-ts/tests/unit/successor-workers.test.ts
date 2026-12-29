@@ -1505,6 +1505,57 @@ export const isBelowCorner = () => x + y < 2 * size;
     });
   });
 
+  describe("finish where a late state runs a loop that would take minutes", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+    const catchLoop = (wait: string) => `
+  try {${wait}
+    trail = \`\${mix(depth, 1_000_000_000)}\`;
+  } catch {
+    isBroken = true;
+  } finally {
+    last = 1;
+  }`;
+
+    it.each([
+      ["alone", "", "\n  trail = `${mix(depth, 1_000_000_000)}`;"],
+      ["inside a try", "", catchLoop("")],
+      ["after an await", "async ", catchLoop("\n    await null;")],
+    ])("%s", (title, modifier, loop) => {
+      const file = join(directory, `${title.replaceAll(" ", "-")}.ts`);
+      writeFileSync(
+        file,
+        `let depth = 0;
+let trail = "";
+let last = 0;
+let isBroken = false;
+const mix = (seed: number, rounds: number) => {
+  let total = 0;
+  for (let round = 0; round < rounds; round++) total = (total * 31 + seed + round) % 1009;
+  return total;
+};
+export const breakEarly = () => {
+  if (depth === 7 && last === 1) isBroken = true;
+};
+export const runLate = ${modifier}() => {
+  if (depth !== 7 || last !== 3) return;${loop}
+};
+export const step = (by: 1 | 2 | 3) => {
+  if (depth === 7) return;
+  depth += 1;
+  last = by;
+  trail = \`\${trail}\${by}:\${mix(depth * 3 + by, 600)};\`;
+};
+export const isIntact = () => !isBroken;
+`,
+      );
+      const one = checkWorkers(file, ["-workers", "1"]);
+      const several = checkWorkers(file, ["-workers", "2"]);
+      expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
+    });
+  });
+
   it("start once a state waits behind the one the search expands, however many there are", () => {
     const one = checkWorkers("grid.ts", ["-workers", "1"]);
     const several = checkWorkers("grid.ts", ["-workers", "8"], { NODE_DEBUG: "worker" });
@@ -1698,7 +1749,11 @@ export const isBelowCorner = () => x + y < 2 * size;
     control: Int32Array,
     port: MessagePort,
     states: Value[][],
-    expandHere: (state: Value[]) => StateExpansion | undefined,
+    expandHere: (
+      state: Value[],
+      level: number,
+      shouldLeave: () => boolean,
+    ) => StateExpansion | undefined,
   ) =>
     startSuccessorWorkers(
       {
@@ -1756,6 +1811,45 @@ export const isBelowCorner = () => x + y < 2 * size;
       claimed: [1, 4],
       counts: [0, 0, 1, 1],
       taken: [[12], [13]],
+    });
+  });
+
+  it.each([
+    [
+      "sends its result",
+      (control: Int32Array, port: MessagePort) => {
+        port.postMessage(createEmptyResult(0));
+        control[getClaimWord(0)] = -1;
+      },
+    ],
+    [
+      "ends without one",
+      (control: Int32Array) => {
+        control[getStatusWord(0)] = WORKER_GONE;
+      },
+    ],
+  ])("make the search leave a state it expands early once the worker it waits for %s", (_title, answer) => {
+    const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
+    const channel = new MessageChannel();
+    const left: boolean[] = [];
+    const expandedHere: Value[] = [];
+    const states = [[0], [1], [2], [3]];
+    const workers = startOneWorker(control, channel.port1, states, (state, _level, shouldLeave) => {
+      expandedHere.push(state[0]);
+      left.push(shouldLeave());
+      answer(control, channel.port2);
+      left.push(shouldLeave());
+      return { ...expandToOne(state), isThrown: true, isKept: false };
+    });
+    control[CLAIM] = 1;
+    control[getClaimWord(0)] = 0;
+    workers.take(0);
+    const isTaken = workers.take(3) !== undefined;
+    channel.port1.close();
+    expect({ left, expandedHere, isTaken }).toEqual({
+      left: [false, true],
+      expandedHere: [3],
+      isTaken: false,
     });
   });
 

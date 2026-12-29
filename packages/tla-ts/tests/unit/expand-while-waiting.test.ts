@@ -22,7 +22,7 @@ import { formatValue, getModelValueCount, getValueFlags } from "../../src/values
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-ahead-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-type Use = "none" | "dropped" | "repeated" | "taken";
+type Use = "none" | "dropped" | "repeated" | "taken" | "left";
 
 interface Counts {
   kept: number;
@@ -44,13 +44,14 @@ const createLaunch = (use: Use, counts: Counts) => (): SuccessorLaunch => ({
             levels[position],
             seen,
             startup.isRepeatSkipped,
+            () => use === "left",
           );
           const isKept = expansion?.isKept === true;
           counts[isKept ? "kept" : "dropped"]++;
           expansions.set(position, isKept ? expansion : undefined);
         }
         const expansion = expansions.get(index);
-        if (use !== "taken" || expansion === undefined) return undefined;
+        if ((use !== "taken" && use !== "left") || expansion === undefined) return undefined;
         return visitExpansion(expansion, reportedEvents, isSeen);
       },
       addSeen: () => {},
@@ -292,6 +293,101 @@ export const box = (value: 1 | 2): Box => new Box(value);
       counts: { kept: 1, dropped: 1 },
       outcome: expected.outcome,
     });
+  });
+
+  it.each([
+    ["runs a long loop", "() => {\n    total = spin();\n  }"],
+    [
+      "runs a long loop inside a try whose catch and finally change the state",
+      `() => {
+    try {
+      total = spin();
+    } catch {
+      total = -1;
+    } finally {
+      ends += 1;
+    }
+  }`,
+    ],
+    [
+      "runs a long loop in an async function after an await",
+      `async () => {
+    try {
+      await null;
+      total = spin();
+    } catch {
+      total = -1;
+    } finally {
+      ends += 1;
+    }
+  }`,
+    ],
+  ])("%s, which the search leaves and runs again at its turn", async (_title, act) => {
+    const file = join(directory, "long-loop.ts");
+    writeFileSync(
+      file,
+      `let chosen = 0;
+let total = 0;
+let ends = 0;
+const spin = () => {
+  let sum = 0;
+  for (let round = 0; round < 1_100; round++) sum = (sum * 31 + round) % 1009;
+  return sum;
+};
+export const choose = (value: 1 | 2 | 3) => {
+  chosen = value;
+};
+const run = ${act};
+export const act = () => {
+  if (chosen > 1 && total === 0) return run();
+};
+export const isFine = () => total === 0 || chosen !== 3;
+`,
+    );
+    const compiled = await compileTypeScriptFile(file);
+    const options = { ...compiled, natives };
+    const expected = await run("none", options);
+    expect(expected.outcome.status).toBe("invariant-violation");
+    const left = await run("left", options);
+    expect(left.outcome).toEqual(expected.outcome);
+    expect(left.counts.dropped).toBe(2);
+  });
+
+  it("asks the host for an answer before a long loop, and forgets the question", async () => {
+    const file = join(directory, "asking-loop.ts");
+    writeFileSync(
+      file,
+      `let chosen = 0;
+let text = "";
+export const choose = (value: 1 | 2 | 3) => {
+  chosen = value;
+};
+export const write = () => {
+  if (chosen === 1) text = "broken";
+  if (chosen !== 3) return;
+  const shown = (1234.5 + chosen).toLocaleString("de-DE");
+  let sum = 0;
+  for (let round = 0; round < 1_100; round++) sum = (sum * 31 + round) % 1009;
+  text = shown + sum;
+};
+export const isFine = () => text !== "broken";
+`,
+    );
+    const compiled = await compileTypeScriptFile(file);
+    let learnedCount = 0;
+    const options = {
+      ...compiled,
+      natives,
+      learnKeys: (keys: Parameters<typeof compiled.learnKeys>[0]) => {
+        learnedCount++;
+        return compiled.learnKeys(keys);
+      },
+    };
+    const expected = await run("none", options);
+    expect(expected.outcome.status).toBe("invariant-violation");
+    const left = await run("left", options);
+    expect(left.outcome).toEqual(expected.outcome);
+    expect([left.counts, learnedCount]).toEqual([{ kept: 1, dropped: 1 }, 0]);
   });
 
   it.each([
