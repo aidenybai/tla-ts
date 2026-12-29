@@ -129,6 +129,35 @@ export function Promised() {
   );
 }
 
+export function DispatchedLater() {
+  const log = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const removals = [
+      listen(document, "click", () => {
+        void Promise.resolve().then(() => {
+          const event = document.createEvent("Event");
+          event.initEvent("ping", true, true);
+          document.dispatchEvent(event);
+          add(log, "after");
+        });
+      }),
+      listen(document, "click", () => add(log, "last")),
+      listen(document, "ping", () => {
+        add(log, "first");
+        void Promise.resolve().then(() => add(log, "promise"));
+      }),
+      listen(document, "ping", () => add(log, "second")),
+    ];
+    return () => removals.forEach((remove) => remove());
+  }, []);
+  return (
+    <p>
+      <button />
+      <Shown id="dispatched-later" log={log} text="" />
+    </p>
+  );
+}
+
 export function Transition() {
   const log = useRef<HTMLElement>(null);
   const [now, setNow] = useState(false);
@@ -179,6 +208,7 @@ const LOGGED_IN_CHROME = new Map([
     ["first second-off after-off promise-off ", "first second-on after-on promise-on "],
   ],
   ["promised", ["first promise-1 promise-2 second "]],
+  ["dispatched-later", ["first second after promise last "]],
   ["transition", ["document-true-false ", "document-true-true "]],
   ["removed", ["first "]],
 ]);

@@ -9419,6 +9419,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           return hooksProxy;
         }
         if (modName === "tla-ts:dom") {
+          if (getDomTables() === null) return undefined;
           if (values[1] === "jobs") return runJobs();
           const kindVal = toTla(values.length > 1 ? values[1] : undefined);
           const targetId = heap().allocObject(

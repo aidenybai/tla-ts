@@ -1147,6 +1147,26 @@ if (facts !== "true,${kind},true") throw new Error(facts);
     });
   });
 
+  describe("gives no module for the name of the DOM model without React components", () => {
+    const getScript = (expected: string) =>
+      `let isRun = false;\nPromise.resolve().then(() => { isRun = true; });\nconst found = [[], ["node"], ["window"], ["jobs"]].map((args) => process.getBuiltinModule("tla-ts:dom", ...args));\nif (found.length !== 4 || found.some((value) => value !== ${expected}) || isRun) throw new Error("dom");\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dom.cjs"), getScript("undefined"));
+      expect(runNode(directory, "dom.cjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["dom.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dom.cjs"), getScript("null"));
+      const result = runCli(directory, ["dom.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "dom.cjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
   describe("requires Node's util as Node does", () => {
     const getScript = (length: number) =>
       `const util = require("util");\nif (util !== require("node:util") || util.TextEncoder !== TextEncoder) throw new Error("util");\nif (new util.TextEncoder().encode("ab").length !== ${length}) throw new Error("length");\n`;

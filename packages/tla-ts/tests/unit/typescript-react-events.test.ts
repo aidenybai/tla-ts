@@ -271,6 +271,11 @@ describe("checks the React components a file exports as React renders them in No
       view: "<p><button></button><b></b><i>first promise-1 promise-2 second </i></p>",
     },
     {
+      title: "runs none between those of an event that a promise callback dispatches",
+      name: "DispatchedLater",
+      view: "<p><button></button><b></b><i>first second after promise last </i></p>",
+    },
+    {
       title: "leaves a transition until after them",
       name: "Transition",
       view: "<p><button></button><b>true-false</b><i>document-true-false </i></p>",
@@ -317,6 +322,15 @@ describe("checks the React components a file exports as React renders them in No
         { kind: "view" },
       ]),
     ).toEqual([listening.view]);
+  });
+
+  it("finds a microtask that throws before the next listener", () => {
+    const outcome = checkComponents("microtask-throws.tsx", [
+      { kind: "mount", name: "Form" },
+      { kind: "fire", event: "click button 1" },
+    ]);
+    expect(outcome.thrown).toEqual(["click button 1 throws: Error: checked before saving"]);
+    expect(outcome.verdict).toBeUndefined();
   });
 
   it.each(["microtasks.tsx", "microtasks-focus.tsx"])(
