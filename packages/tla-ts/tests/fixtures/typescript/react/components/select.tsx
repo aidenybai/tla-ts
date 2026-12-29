@@ -51,7 +51,7 @@ export function Chooser() {
         <option value="" disabled>
           Choose a size
         </option>
-        <optgroup label="Sold out" disabled>
+        <optgroup label="Sold out" disabled onClick={() => setSize("clicked")}>
           <option>huge</option>
         </optgroup>
         {SIZES}
@@ -147,7 +147,16 @@ const readMembers = () => {
   return read;
 };
 
-const READ_IN_CHROME: string[] = [];
+const READ_IN_CHROME = [
+  "|0|false",
+  "*a b c",
+  "a b *!c",
+  "*a b !c",
+  "|a b !c",
+  "d *e a b !c",
+  "*a b !c|3|true",
+  "-a *b !c",
+];
 
 export function Members() {
   const [text, setText] = useState("");

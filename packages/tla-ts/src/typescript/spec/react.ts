@@ -1027,6 +1027,9 @@ class HTMLOptionsCollection {
   constructor() {
     Reflect.defineProperty(this, "length", { value: 0, writable: true });
   }
+  get [Symbol.toStringTag]() {
+    return "HTMLOptionsCollection";
+  }
   item(index) {
     return this[index] ?? null;
   }
@@ -1060,9 +1063,10 @@ const updateOptions = (node, added) => {
   for (let index = options.length; index < list.length; index += 1) delete list[index];
   Object.assign(list, options);
   list.length = options.length;
-  const picked = added === null ? [] : getOptions(added).filter((option) => option.isPicked);
+  const inserted = added === null ? [] : getOptions(added);
+  const picked = inserted.filter((option) => option.isPicked);
   if (picked.length > 0) pickOption(options, picked[picked.length - 1]);
-  else pickDefault(options);
+  else if (inserted.length === 0 || !inserted.every(isOptionDisabled)) pickDefault(options);
 };
 
 const INPUT_TYPES = ["button", "checkbox", "color", "date", "datetime-local", "email", "file", "hidden", "image", "month", "number", "password", "radio", "range", "reset", "search", "submit", "tel", "text", "time", "url", "week"];
@@ -1105,6 +1109,7 @@ class Element extends Node {
   }
   removeAttribute(name) {
     this.attributes.delete(getAttributeName(this, name));
+    if (name === "disabled" && this.tagName === "OPTION") updateOptions(this, null);
   }
   getAttribute(name) {
     return this.attributes.get(getAttributeName(this, name)) ?? null;
@@ -1157,6 +1162,7 @@ class Element extends Node {
   }
   set selected(value) {
     if (this.tagName !== "OPTION") return setMissing(this, "selected", value);
+    if (!value && !this.isPicked) return;
     this.isPicked = Boolean(value);
     const options = getSelect(this)?.optionList;
     if (options === undefined) return;
