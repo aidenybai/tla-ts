@@ -29,12 +29,11 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value < 6);`,
     [
       "a value that passes the function's guard",
       `const ids = new Set(["zebra-7"]);
-let last = "";
-export const read = (id: string) => {
+export const read = (id: string, report: { count: number }) => {
   if (!ids.has(id)) return;
-  last = id;
+  report.count = 9;
 };
-TLA.contract(read, ({ exit }) => exit.ok && last !== "zebra-7");`,
+TLA.contract(read, ({ args, exit }) => exit.ok && args[1].count !== 9);`,
     ],
     [
       "an object that an export returns",
