@@ -1,8 +1,26 @@
 import ts from "@typescript/typescript6";
 
-const FIRED = new Set(
-  ["onChange", "onClick", "onInput", "onSubmit"].flatMap((name) => [name, `${name}Capture`]),
-);
+const FIRED = ["onChange", "onClick", "onInput", "onSubmit"];
+
+const FIRED_WITH_FOCUS = [...FIRED, "onBlur", "onFocus", "onMouseDown", "onMouseUp"];
+
+const EVENTS = ["click", "submit", "input"];
+
+const EVENTS_WITH_FOCUS = [
+  ...EVENTS,
+  "focus",
+  "focusin",
+  "blur",
+  "focusout",
+  "mousedown",
+  "mouseup",
+];
+
+interface UnfiredEvents {
+  handlers: string[];
+  listeners: string[];
+  unnamedListeners: string[];
+}
 
 const isInProgram = (node: ts.Node) => !node.getSourceFile().isDeclarationFile;
 
@@ -11,10 +29,41 @@ const isDomHandler = (node: ts.Node) =>
   node.parent.name.text.endsWith("Attributes") &&
   node.getSourceFile().fileName.includes("/node_modules/@types/react/");
 
-export const getUnfiredHandlers = (checker: ts.TypeChecker, component: ts.Node): string[] => {
+export const getUnfiredEvents = (
+  checker: ts.TypeChecker,
+  component: ts.Node,
+  isFocusUsed: boolean,
+): UnfiredEvents => {
+  const fired = isFocusUsed ? FIRED_WITH_FOCUS : FIRED;
+  const events = isFocusUsed ? EVENTS_WITH_FOCUS : EVENTS;
   const handlers = new Set<string>();
+  const listeners = new Set<string>();
+  const unnamedListeners = new Set<string>();
+  const addListeners = (target: ts.Expression, given: ts.NodeArray<ts.Expression>) => {
+    const type = checker.getNonNullableType(checker.getTypeAtLocation(target));
+    const isWindow = type.getProperty("document") !== undefined;
+    if (given.length < 2 || (!isWindow && type.getProperty("nodeType") === undefined)) return;
+    const isSelect = type.symbol?.name === "HTMLSelectElement";
+    const nameType = checker.getTypeAtLocation(given[0]);
+    for (const member of nameType.isUnion() ? nameType.types : [nameType]) {
+      if (!member.isStringLiteral()) {
+        unnamedListeners.add(given[0].getText());
+        continue;
+      }
+      const name = member.value;
+      const isFired =
+        name === "change"
+          ? isSelect
+          : name === "focus" || name === "blur"
+            ? events.includes(name) && (!isWindow || given.length > 2)
+            : events.includes(name);
+      if (!isFired) listeners.add(name);
+    }
+  };
   const addHandlers = (props: ts.Expression, names: readonly string[]) => {
-    const unfired = names.filter((name) => /^on[A-Z]/.test(name) && !FIRED.has(name));
+    const unfired = names.filter(
+      (name) => /^on[A-Z]/.test(name) && !fired.includes(name.replace(/Capture$/, "")),
+    );
     if (unfired.length === 0) return;
     const type = checker.getContextualType(props);
     const isUntypedElement =
@@ -50,9 +99,18 @@ export const getUnfiredHandlers = (checker: ts.TypeChecker, component: ts.Node):
       addHandlers(
         node,
         node.properties.flatMap((property) =>
-          property.name === undefined ? [] : [property.name.getText()],
+          property.name !== undefined &&
+          (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))
+            ? [property.name.text]
+            : [],
         ),
       );
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "addEventListener"
+    ) {
+      addListeners(node.expression.expression, node.arguments);
     } else if (ts.isIdentifier(node)) {
       const symbol = checker.getSymbolAtLocation(node);
       const target =
@@ -73,5 +131,9 @@ export const getUnfiredHandlers = (checker: ts.TypeChecker, component: ts.Node):
     ts.forEachChild(node, visit);
   };
   visit(component);
-  return [...handlers];
+  return {
+    handlers: [...handlers],
+    listeners: [...listeners],
+    unnamedListeners: [...unnamedListeners],
+  };
 };

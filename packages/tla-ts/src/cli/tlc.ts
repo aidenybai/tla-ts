@@ -438,11 +438,12 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  const printMissingConstant = async (message: string | undefined) => {
+  const printStopNote = async (message: string | undefined) => {
     if (compiled === undefined || message === undefined) return;
-    const note = await (
-      await import("./typescript")
-    ).getMissingConstantNote(message, compiled.path);
+    const { getMissingConstantNote, getReactBuildNote } = await import("./typescript");
+    const note =
+      (await getMissingConstantNote(message, compiled.path)) ??
+      getReactBuildNote(message, compiled.notes);
     if (note !== undefined) console.error(note);
   };
   const counted =
@@ -921,7 +922,7 @@ const checkSpec = async (
       }
       const nodeExit = result.failure && getScriptExit(result.failure.message);
       if (nodeExit !== undefined) {
-        await printMissingConstant(stopMessage);
+        await printStopNote(stopMessage);
         return nodeExit;
       }
       const isSearched = result.status === "success" && trace === undefined;
@@ -958,7 +959,7 @@ const checkSpec = async (
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      await printMissingConstant(stopMessage);
+      await printStopNote(stopMessage);
       const isCutShort = isSearched && (compiled?.exportCounts?.partlyChecked ?? 0) > 0;
       return isCutShort ||
         (!result.violation?.hasReportedThrow &&
@@ -980,13 +981,13 @@ const checkSpec = async (
       if (!(error instanceof TlaError)) throw error;
       const nodeExit = getScriptExit(error.message);
       if (nodeExit !== undefined) {
-        await printMissingConstant(error.message);
+        await printStopNote(error.message);
         return nodeExit;
       }
       if (error instanceof TlaSyntaxError) console.log(formatSanyErrors(error, fileName));
       if (!timing.isParsed) printCheckProgress(printer, { kind: "parsed" }, timing, directory);
       const exitCode = printFailure(error);
-      await printMissingConstant(error.message);
+      await printStopNote(error.message);
       return exitCode;
     }
   };

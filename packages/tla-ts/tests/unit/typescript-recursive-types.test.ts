@@ -300,7 +300,7 @@ export const wrong = (): Level2 => as({ left: { left: { value: 1 }, right: { val
     );
     const source = `interface Step { ${tags.join("; ")} }
 interface State<Tag extends keyof Step> { next: State<Step[Tag]>${"[]".repeat(40)} }
-export const read = <Item>(item: Item): Item | State<"t0"> => item;
+export const read = <Item extends { x: number }>(item: Item): Item["x"] | State<"t0"> => item.x;
 `;
     expect(check(source).status).toBe(0);
   });
@@ -377,8 +377,8 @@ export const read = () => parse().value;
 });
 
 describe("a type that can grow at each level", () => {
-  const getNote = (name: string) =>
-    `tla-ts checks values of the type ${name} only 8 levels deep: it accepts any value nested deeper\n`;
+  const getNote = (name: string, levels = 8) =>
+    `tla-ts checks values of the type ${name} only ${levels} levels deep: it accepts any value nested deeper\n`;
   const getNested = (depth: number, last: string) =>
     `${"{ value: 1, next: ".repeat(depth - 1)}{ value: ${last}, next: null }${" }".repeat(depth - 1)}`;
 
@@ -484,5 +484,63 @@ export const wrong = (): State<"t0"> => as(${getNested(11, '"11"')});
       isFollowed ? [`wrong: an object whose ${"next.".repeat(10)}value is "11"`] : [],
     );
     expect(result.stdout.includes(getNote("State"))).toBe(!isFollowed);
+  });
+
+  const GROWN = ["T[]", "{ x: T }", "readonly [T, T]", "{ y: T }", "{ z: T }", "{ w: T }"];
+
+  it.each([
+    [
+      "an interface",
+      4,
+      `interface Wide<T> { value: number; ${GROWN.map((type, index) => `${index === 0 ? "next" : `next${index}?`}: Wide<${type}> | null`).join("; ")} }`,
+      getNested,
+      (depth: number) => `${"next.".repeat(depth - 1)}value`,
+    ],
+    [
+      "an alias of a tuple",
+      4,
+      `type Wide<T> = null | readonly [${GROWN.map((type) => `Wide<${type}>`).join(", ")}];`,
+      (depth: number, last: string) =>
+        `${"[".repeat(depth - 1)}${last}${", null, null, null, null, null]".repeat(depth - 1)}`,
+      (depth: number) => "[0]".repeat(depth - 1),
+    ],
+  ])(
+    "is checked for fewer levels in %s that grows in six places",
+    (_name, levels, declaration, getValue, getPath) => {
+      const result = check(`${declaration}
+export const wrong = (): Wide<number> => as(${getValue(levels, "true")});
+export const deeper = (): Wide<number> => as(${getValue(levels + 1, "true")});
+`);
+      expect(result.stdout.split(getNote("Wide", levels))).toHaveLength(2);
+      expect(result.stdout).toContain(` whose ${getPath(levels)} is true, outside`);
+      expect(result.stdout).not.toContain("deeper returns");
+    },
+  );
+
+  it("is checked to the end where 8,000 types repeat", () => {
+    const steps = Array.from(
+      { length: 20 },
+      (_value, index) => `t${index}: "t${(index + 1) % 20}"`,
+    );
+    const path = Array.from({ length: 57 }, (_value, index) => `next${index % 3}`);
+    const value = path.reduceRight(
+      (inner, name) => `{ ...LAST, value: 1, ${name}: ${inner} }`,
+      '{ ...LAST, value: "57" }',
+    );
+    const result = check(`interface Step { ${steps.join("; ")} }
+type Tag = keyof Step;
+interface State<First extends Tag, Second extends Tag, Third extends Tag> {
+  value: number;
+  next0: State<Step[First], Second, Third> | null;
+  next1: State<First, Step[Second], Third> | null;
+  next2: State<First, Second, Step[Third]> | null;
+}
+const LAST = { next0: null, next1: null, next2: null };
+export const wrong = (): State<"t0", "t0", "t0"> => as(${value});
+`);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([
+      `wrong: an object whose ${path.join(".")}.value is "57"`,
+    ]);
+    expect(result.stdout).not.toContain("levels deep");
   });
 });
