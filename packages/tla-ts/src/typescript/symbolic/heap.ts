@@ -258,7 +258,10 @@ export const createHeap = (
   };
 
   const listWritten = (position: number) => {
-    const all = [...epochs.slice(position), ...visits.map((visit) => visit.hidden)];
+    const all = [
+      ...epochs.slice(position),
+      ...visits.flatMap((visit) => (position > visit.start ? [] : [visit.hidden])),
+    ];
     return {
       objects: new Set(all.flatMap((epoch) => [...epoch.objects.keys()])),
       bindings: new Set(all.flatMap((epoch) => [...epoch.bindings.keys()])),
@@ -464,6 +467,13 @@ export const createHeap = (
   const addStack = (object: JsObject) => {
     setProperty(object, "stack", stackAccessor);
     setProperty(object, stackName, createDataProperty(HOST_STACK));
+  };
+
+  const createHostError = (name: ErrorName, message: string) => {
+    const error = createObject("Error", getPrototype(name));
+    addStack(error);
+    defineHidden(error, "message", message);
+    return new Thrown(error, heap.node);
   };
 
   const createError = (name: ErrorName, message: string) => {
@@ -923,6 +933,17 @@ export const createHeap = (
     return prototype !== null && has(prototype, key);
   };
 
+  const getHostKeys = (object: JsObject, host: object): Key[] => {
+    const constructor: unknown = Object.getOwnPropertyDescriptor(host, "constructor")?.value;
+    const isPrototype = typeof constructor === "function" && constructor.prototype === host;
+    const keys = Reflect.ownKeys(host);
+    const known = new Set(keys);
+    if (!isPrototype || getOrderedKeys(object).some((key) => !known.has(key))) {
+      throw refuse("the keys of one of JavaScript's own objects");
+    }
+    return keys;
+  };
+
   const getKeys = (object: JsObject): Key[] => {
     const trap = getTrap(object, "ownKeys");
     if (trap !== undefined) {
@@ -934,7 +955,7 @@ export const createHeap = (
         : [];
     }
     if (object.proxy !== undefined) return getKeys(object.proxy.target);
-    if (object.host !== undefined) throw refuse("the keys of one of JavaScript's own objects");
+    if (object.host !== undefined) return getHostKeys(object, object.host);
     requireListed(object);
     return getOrderedKeys(object);
   };
@@ -1307,6 +1328,7 @@ export const createHeap = (
     createArray,
     createFunction,
     createError,
+    createHostError,
     requireKnownLock,
     createDescriptor,
     createId: () => count++,

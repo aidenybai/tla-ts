@@ -233,6 +233,12 @@ export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1
       "it tries only what a Set, a Map or an array holds",
     ],
     [
+      "a WeakMap that the function gets a value from",
+      `const known = new WeakMap<object, number>();
+export const bump = (id: { count: number }) => { if (known.get(id) === 2) id.count = 1; };`,
+      "it tries only what a Set, a Map or an array holds",
+    ],
+    [
       "a WeakSet",
       `const known = new WeakSet<object>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,

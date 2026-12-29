@@ -932,6 +932,98 @@ ${ADD}`;
   },
 );
 
+describe("tries another number after the proof of one fails", () => {
+  const turn = `let mode = 0;
+export const turn = () => {
+  mode = (mode + 1) % 3;
+};
+`;
+  const mark = `let marks = 0;
+export const mark = () => {
+  marks = 1;
+};
+export const unmark = () => {
+  marks = 0;
+};
+export const add = () => {
+  if (marks === 0) store.count++;
+};
+`;
+  const switches = [0, 1, 2, 3, 4, 5, 6].map((index) => `switch${index}`);
+  const toggles = switches.map(
+    (name) => `let ${name} = 0;
+export const toggle_${name} = () => {
+  if (getOn() === ${name}) ${name} = 1 - ${name};
+};
+`,
+  );
+  const star = `const getOn = () => ${switches.join(" + ")};
+${toggles.join("")}export const add = () => {
+  if (getOn() === 0) store.count++;
+};
+`;
+  const start = `let phase = 0;
+export const add = () => {
+  if (phase < 20) phase++;
+  else store.count++;
+};
+`;
+  it.each([
+    ["a setting that an earlier call changes", STORE + turn + ADD],
+    ["a setting that a later call changes", STORE + ADD + turn],
+    ["a mark that changes before the counter in each state", STORE + mark],
+    ["seven switches that change before the counter in each state", STORE + star],
+    ["a phase that changes 20 times before the counter", STORE + start],
+  ])("beside %s", async (_title, source) => {
+    expect(await checkEarly(source)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it("at the same state, so the order of the calls changes no count", async () => {
+    const turnFirst = await checkEarly(STORE + turn + ADD);
+    const addFirst = await checkEarly(STORE + ADD + turn);
+    expect(getCounts(turnFirst)).toEqual(getCounts(addFirst));
+  });
+
+  it("and finds a fault that doesn't read the counter", async () => {
+    const source = `${STORE}${turn}${ADD}export const fail = () => {
+  if (mode === 2) throw new Error("mode 2");
+};
+`;
+    const result = await checkEarly(source);
+    const expected = await checkLate(source);
+    expect(result.message).toContain("mode 2");
+    expect(result.trace).toEqual(expected.trace);
+    expect(result.locations).toEqual(expected.locations);
+  });
+});
+
+describe("a law beside a proof that fails", () => {
+  it.each([
+    ["a comparison of the counter that no state meets", "store.count === 7", []],
+    ["a text of the counter that no state meets", "String(store.count) === '7'", []],
+    ["a key of the counter that no state meets", "new Set([7]).has(store.count)", []],
+    ["a comparison that the last states meet", "store.count === 2", ["spec.ts:law"]],
+  ])("is met only by a real state, in %s", async (_title, assumption, metLaws) => {
+    const source = `import { TLA } from "tla";
+${STORE}let stage: "a" | "b" | "c" | "d" = "a";
+export const pick = (next: "a" | "b" | "c" | "d") => {
+  stage = next;
+};
+export const law = TLA.forall((value: 0 | 1) => {
+  TLA.assume(${assumption});
+  return value < 2;
+});
+export const add = () => {
+  if (stage === "a" && store.count < 2) store.count++;
+};
+`;
+    expect(await checkEarly(source)).toMatchObject({ status: "success", distinct: 12, metLaws });
+  });
+});
+
 describe("doesn't start or finish a proof", () => {
   it("where ++ stops changing the number", async () => {
     expect(await checkEarly(getStart("9007199254740989", "++"))).toMatchObject({
