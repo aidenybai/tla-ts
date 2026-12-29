@@ -5896,10 +5896,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     rung = facts.rung;
     const tag = getTag(definition);
     if (tag !== undefined) {
-      const rule = isIdentifier(definition.body)
-        ? getAnyFunction(getSymbol(definition.body)?.valueDeclaration)
-        : undefined;
-      rejectAssignment(rule ?? definition.body);
+      const rule =
+        (isIdentifier(definition.body)
+          ? getAnyFunction(getSymbol(definition.body)?.valueDeclaration)
+          : undefined) ?? definition.body;
+      rejectAssignment(rule);
+      const changedState = tag === "invariant" ? findWrittenState(rule, new Set()) : undefined;
+      if (changedState !== undefined) {
+        notes.push(
+          `${getShownName(definition)} calls code that changes ${changedState.text}: what it reads after that call can differ from the program's state, and tla-ts drops the change`,
+        );
+      }
       translateProperty(definition, tag, facts);
       continue;
     }
