@@ -191,7 +191,9 @@ const skipDomStatement = (
 const HOST_INTERFACES = [
   "Event",
   "ErrorEvent",
+  "FocusEvent",
   "InputEvent",
+  "MouseEvent",
   "PointerEvent",
   "SubmitEvent",
   "CSSStyleDeclaration",
@@ -1401,16 +1403,21 @@ const isDisabled = (element) => {
   return false;
 };
 
+const getFormElements = (form) => {
+  const inside = getElements(form);
+  return getElements(document).filter((element) =>
+    element.hasAttribute("form") ? element.getAttribute("form") === form.getAttribute("id") : inside.includes(element),
+  );
+};
+
+// Chrome submits no form from a date or time field, and the HTML standard does.
+const isTextField = (element) =>
+  element.tagName === "INPUT" && ![...UNTYPED, ...UNLISTED, "hidden"].includes(element.type);
+
 const isSubmittable = (form) => {
-  const elements = getElements(document).filter((element) =>
-    element.hasAttribute("form") ? element.getAttribute("form") === form.getAttribute("id") : getElements(form).includes(element),
-  );
+  const elements = getFormElements(form);
   const buttons = elements.filter(isSubmitButton);
-  // Chrome submits no form from a date or time field, and the HTML standard does.
-  const fields = elements.filter(
-    (element) =>
-      element.tagName === "INPUT" && ![...UNTYPED, ...UNLISTED, "hidden"].includes(element.type),
-  );
+  const fields = elements.filter(isTextField);
   return buttons.length === 0
     ? fields.length === 1 && !isDisabled(fields[0])
     : buttons.some((button) => !isDisabled(button));
@@ -1499,14 +1506,8 @@ const CLICK = {
 for (const name of ${JSON.stringify(COORDINATES)})
   CLICK[name] = new Proxy({}, { get: () => INTERFACES.click[name] });
 
-const getSubmitter = (form) => {
-  const button = getElements(form).find((element) =>
-    element.tagName === "BUTTON"
-      ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
-      : element.tagName === "INPUT" && ["image", "submit"].includes(element.type),
-  );
-  return button === undefined || button.hasAttribute("disabled") ? null : button;
-};
+const getSubmitter = (form) =>
+  getFormElements(form).find((element) => isSubmitButton(element) && !isDisabled(element)) ?? null;
 
 const dispatch = (target, type) => {
   const event = Object.create(INTERFACES[type]);
