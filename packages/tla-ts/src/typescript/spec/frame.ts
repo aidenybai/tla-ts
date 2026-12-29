@@ -6389,10 +6389,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       )) ||
     (ts.forEachChild(node, readsLocal) ?? false);
   const isGlobal = (node: ts.Expression) => {
-    const declarations = getSymbol(getRoot(node))?.declarations ?? [];
+    const rootDeclarations = getSymbol(getRoot(node))?.declarations ?? [];
     return (
-      declarations.length > 0 &&
-      declarations.every((declaration) => declaration.getSourceFile().isDeclarationFile)
+      rootDeclarations.length > 0 &&
+      rootDeclarations.every((declaration) => declaration.getSourceFile().isDeclarationFile)
     );
   };
   const missed = lookedUp.flatMap((entry) => {
