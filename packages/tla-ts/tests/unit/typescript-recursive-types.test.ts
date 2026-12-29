@@ -492,7 +492,7 @@ export const wrong = (): State<"t0"> => as(${getNested(11, '"11"')});
     [
       "an interface",
       4,
-      `interface Wide<T> { value: number; ${GROWN.map((type, index) => `${index === 0 ? "next" : `next${index}?`}: Wide<${type}> | null`).join("; ")} }`,
+      `interface Wide<T> { value: number; last?: T; self?: Wide<T>; ${GROWN.map((type, index) => `${index === 0 ? "next" : `next${index}?`}: Wide<${type}> | null`).join("; ")} }`,
       getNested,
       (depth: number) => `${"next.".repeat(depth - 1)}value`,
     ],
@@ -516,6 +516,29 @@ export const deeper = (): Wide<number> => as(${getValue(levels + 1, "true")});
       expect(result.stdout).not.toContain("deeper returns");
     },
   );
+
+  it("is checked for 8 levels beside 4,913 types that repeat", () => {
+    const steps = Array.from(
+      { length: 17 },
+      (_value, index) => `t${index}: "t${(index + 1) % 17}"`,
+    );
+    const result = check(`interface Step { ${steps.join("; ")} }
+type Tag = keyof Step;
+interface List<T> { value: number; next: List<T[]> | null }
+interface State<First extends Tag, Second extends Tag, Third extends Tag> {
+  list: List<number>;
+  next0: State<Step[First], Second, Third> | null;
+  next1: State<First, Step[Second], Third> | null;
+  next2: State<First, Second, Step[Third]> | null;
+}
+const LAST = { next0: null, next1: null, next2: null };
+export const wrong = (): State<"t0", "t0", "t0"> => as({ ...LAST, list: ${getNested(8, '"8"')} });
+`);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([
+      `wrong: an object whose list.${"next.".repeat(7)}value is "8"`,
+    ]);
+    expect(result.stdout.split(getNote("List"))).toHaveLength(2);
+  });
 
   it("is checked to the end where 8,000 types repeat", () => {
     const steps = Array.from(
