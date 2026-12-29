@@ -6401,6 +6401,20 @@ check(util.toUSVString("a\\ud800b"), "a\\ufffdb");`,
     );
   });
 
+  it("styles text without a stream as Node's styleText does", async () => {
+    await checkCases(
+      `const style = (format, text) => util.styleText(format, text, { validateStream: false });
+check(style("red", "a"), "\\u001b[31ma\\u001b[39m");
+check(style(["bold", "underline"], "a"), "\\u001b[1m\\u001b[4ma\\u001b[24m\\u001b[22m");
+check(style("none", "a"), "a");
+check(style("dim", "x" + style("bold", "y") + "z"), "\\u001b[2mx\\u001b[1my\\u001b[22m\\u001b[2mz\\u001b[22m");
+check(style("red", "\\u001b[39m a \\u001b[39m b"), "\\u001b[31m\\u001b[31m a \\u001b[31m b\\u001b[39m");
+check(style("#f0a", "a"), "\\u001b[38;2;255;0;170ma\\u001b[39m");
+check(style(["#102030", "bold"], "a"), "\\u001b[38;2;16;32;48m\\u001b[1ma\\u001b[22m\\u001b[39m");`,
+      7,
+    );
+  });
+
   it("formats and inherits as jws and jwa do", async () => {
     await checkCases(
       `import { EventEmitter } from "node:events";
