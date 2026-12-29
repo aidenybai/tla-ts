@@ -3,6 +3,7 @@ import {
   getValueFingerprint,
   getValueHash,
   isSameValue,
+  isSharedTree,
   isUnfingerprintableHash,
   type Value,
 } from "./values";
@@ -152,6 +153,13 @@ export const findFingerprintIndex = (
   }
 };
 
+const isSharedState = (stored: Value[], state: Value[]) => {
+  for (let position = 0; position < state.length; position++) {
+    if (!isSharedTree(stored[position], state[position])) return false;
+  }
+  return true;
+};
+
 export const findLazyFingerprintIndex = (
   table: StateTable,
   hash: number,
@@ -165,6 +173,7 @@ export const findLazyFingerprintIndex = (
     const entry = table.slots[slot + 1];
     if (entry === 0) return -1;
     if (table.slots[slot] === hash) {
+      if (isSharedState(table.states[entry - 1], state)) return entry - 1;
       if (!hasCandidate) {
         writeStateFingerprint(state, scratch);
         hasCandidate = true;
