@@ -33,10 +33,11 @@ import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { isFixedCall } from "./fixed-calls";
-import { hasIdentifier, readStepGuards, type StepGuard } from "./guards";
+import { hasIdentifier, type Lookup, readStepGuards, type StepGuard } from "./guards";
 import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
 import { createParameterLookups } from "./parameter-lookups";
+import { createPassedLookups, getMissedNote } from "./passed-values";
 import { createStateWrites } from "./state-writes";
 import {
   getTags,
@@ -333,6 +334,12 @@ interface ListedCollection {
   index: number;
   helper: string | undefined;
   kind: "array" | "map" | "object" | "set";
+}
+
+interface HeldCollection {
+  type: ts.Type;
+  handed: ReturnType<typeof findHandedObject>;
+  kind: TestedCollection["kind"];
 }
 
 interface WeakCollection {
@@ -4874,6 +4881,33 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       getSymbol,
     );
   const findLookups = createParameterLookups(getSymbol, getTopLevelDeclaration);
+  const readCollection = (lookup: Lookup, canRead: () => boolean): HeldCollection | undefined => {
+    const isObject = lookup.method === "equals";
+    const declaredType = checker.getTypeAtLocation(lookup.collection);
+    const type = isObject ? checker.getNonNullableType(declaredType) : declaredType;
+    const isArray = checker.isArrayType(type) || checker.isTupleType(type);
+    const isMap = isMapType(checker, type);
+    const isWeak = isGlobalType(checker, getCollectionType(checker, type), ["WeakSet", "WeakMap"]);
+    const isKeyed = isSetType(checker, type) || isMap || isWeak;
+    const handed =
+      isObject && (type.isUnion() ? type.types : [type]).some(isObjectType) && canRead()
+        ? getHandedObject(lookup.collection)
+        : "never";
+    const isTested = {
+      delete: isKeyed,
+      equals: handed !== "never",
+      get: isMap || isWeak,
+      has: isKeyed,
+      includes: isArray,
+    }[lookup.method];
+    return isTested
+      ? {
+          type,
+          handed,
+          kind: isObject ? "object" : isWeak ? "weak" : isArray ? "array" : isMap ? "map" : "set",
+        }
+      : undefined;
+  };
   const readTests = (definition: Exported, isContracted = false) => {
     const found = findLookups(definition.node, definition.body);
     if (found.length === 0) return [];
@@ -4893,48 +4927,28 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ) {
         return [];
       }
-      const isObject = test.method === "equals";
-      const declaredType = checker.getTypeAtLocation(test.collection);
-      const type = isObject ? checker.getNonNullableType(declaredType) : declaredType;
-      const isArray = checker.isArrayType(type) || checker.isTupleType(type);
-      const isMap = isMapType(checker, type);
-      const isWeak = isGlobalType(checker, getCollectionType(checker, type), [
-        "WeakSet",
-        "WeakMap",
-      ]);
-      const isKeyed = isSetType(checker, type) || isMap || isWeak;
-      const handed =
-        isObject &&
-        (type.isUnion() ? type.types : [type]).some(isObjectType) &&
-        !readsFunction(test.collection, lookup.scope)
-          ? getHandedObject(test.collection)
-          : "never";
-      const isTested = {
-        delete: isKeyed,
-        equals: handed !== "never",
-        get: isMap || isWeak,
-        has: isKeyed,
-        includes: isArray,
-      }[test.method];
-      if (!isTested) return [];
+      const held = readCollection(test, () => !readsFunction(test.collection, lookup.scope));
+      if (held === undefined) return [];
       const key = `${parameter.name} ${test.collection.getText()}`;
       if ((lookup.helper === undefined ? seen : tried).has(key)) return [];
       seen.add(key);
-      const element = isObject
-        ? type
-        : isArray
-          ? checker.getIndexTypeOfType(type, ts.IndexKind.Number)
-          : getTypeArguments(type).at(0);
+      const element =
+        held.kind === "object"
+          ? held.type
+          : held.kind === "array"
+            ? checker.getIndexTypeOfType(held.type, ts.IndexKind.Number)
+            : getTypeArguments(held.type).at(0);
       const read = { expression: test.collection, index: lookup.index, helper: lookup.helper };
       const collection: TestedCollection =
-        isWeak && !isObject
-          ? { ...read, kind: "weak", keys: getHandedKeys(parameter.type) }
-          : { ...read, kind: isObject ? "object" : isArray ? "array" : isMap ? "map" : "set" };
+        held.kind === "weak"
+          ? { ...read, kind: held.kind, keys: getHandedKeys(parameter.type) }
+          : { ...read, kind: held.kind };
       const getUntried = () => {
         if (collection.kind === "weak" && collection.keys.length === 0) {
           return "it tries only the ones that are exported or that an export returns as they are";
         }
-        if (handed === "perhaps") return "it tries only an object that an export returns as it is";
+        if (held.handed === "perhaps")
+          return "it tries only an object that an export returns as it is";
         if (
           definition.imported !== undefined ||
           definition.method !== undefined ||
@@ -6178,6 +6192,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
   };
   const unsettled = new Set<string>();
+  const lookedUp: { definition: Exported; tests: ReturnType<typeof readTests> }[] = [];
   for (const definition of called) {
     const facts = factsByExport.get(definition);
     if (facts === undefined) {
@@ -6205,7 +6220,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (tag === "contract") translateTestedContract(definition);
       continue;
     }
-    for (const test of readTests(definition)) {
+    const tests = readTests(definition);
+    lookedUp.push({ definition, tests });
+    for (const test of tests) {
       const held = `${getShownName(definition)} with ${getHeldText(test.collection)} as ${test.parameter}`;
       if (test.untried !== undefined) {
         notes.push(`tla-ts doesn't call ${held}: ${test.untried}`);
@@ -6217,7 +6234,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     if (steps.includes(definition)) {
       translateStep(definition, facts);
-      addTestedSteps(definition, definition, readTests(definition), (name, picked) =>
+      addTestedSteps(definition, definition, tests, (name, picked) =>
         translateStep(definition, facts, name, picked),
       );
       addSharedCalls(definition, definition, (name, dropped) =>
@@ -6373,6 +6390,46 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts checks the declared return type of these functions only with -checkTypes: ${uncompared.map(getShownName).join(", ")}`,
     );
   }
+  const findPassed = createPassedLookups(getSymbol, (symbol) =>
+    (symbol.flags & ts.SymbolFlags.Alias) === 0 ? symbol : checker.getAliasedSymbol(symbol),
+  );
+  const readsLocal = (node: ts.Node): boolean =>
+    (isIdentifier(node) &&
+      (getSymbol(node)?.declarations ?? []).some(
+        (declaration) => ts.findAncestor(declaration.parent, isFunctionLike) !== undefined,
+      )) ||
+    (ts.forEachChild(node, readsLocal) ?? false);
+  const isGlobal = (node: ts.Expression) => {
+    const rootDeclarations = getSymbol(getRoot(node))?.declarations ?? [];
+    return (
+      rootDeclarations.length > 0 &&
+      rootDeclarations.every((declaration) => declaration.getSourceFile().isDeclarationFile)
+    );
+  };
+  const missed = lookedUp.flatMap((entry) => {
+    const parameters = getParameters(entry.definition);
+    const chosen = readStateGuards(entry.definition, parameters);
+    const collections = parameters.flatMap((parameter) =>
+      chosen.has(parameter) || isExact(parameter.type)
+        ? []
+        : findPassed(parameter.node).flatMap((lookup) => {
+            const text = lookup.collection.getText();
+            return entry.tests.some(
+              (test) =>
+                test.parameter === parameter.name && test.collection.expression.getText() === text,
+            ) ||
+              readsLocal(lookup.collection) ||
+              isGlobal(lookup.collection) ||
+              readCollection(lookup, () => true) === undefined
+              ? []
+              : [text];
+          }),
+    );
+    return collections.length === 0
+      ? []
+      : [{ name: getShownName(entry.definition), collections: [...new Set(collections)] }];
+  });
+  if (missed.length > 0) notes.push(getMissedNote(missed));
   for (const [name, levels] of cutLevels) {
     notes.push(
       `tla-ts checks values of the type ${name} only ${levels} levels deep: it accepts any value nested deeper`,

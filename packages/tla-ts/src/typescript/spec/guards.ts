@@ -73,11 +73,34 @@ export const readStepGuards = (body: ts.ConciseBody, parameters: readonly string
   return guards;
 };
 
-export interface MemberTest {
-  parameter: ts.Identifier;
+export interface Lookup {
+  value: ts.Expression;
   collection: ts.Expression;
   method: "delete" | "equals" | "get" | "has" | "includes";
 }
+
+export interface MemberTest extends Lookup {
+  parameter: ts.Identifier;
+}
+
+export const readLookups = (node: ts.Node): Lookup[] => {
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.arguments.length === 1
+  ) {
+    const method = node.expression.name.text;
+    return method === "delete" || method === "get" || method === "has" || method === "includes"
+      ? [{ value: skipCasts(node.arguments[0]), collection: node.expression.expression, method }]
+      : [];
+  }
+  return ts.isBinaryExpression(node) && COMPARISONS.has(node.operatorToken.kind)
+    ? [
+        { value: skipCasts(node.left), collection: node.right, method: "equals" },
+        { value: skipCasts(node.right), collection: node.left, method: "equals" },
+      ]
+    : [];
+};
 
 const findCopies = (body: ts.Node, parameters: readonly string[]) => {
   const names = [...parameters];
@@ -133,30 +156,9 @@ export const readMemberTests = (body: ts.Node, parameters: readonly string[]): M
   const names = findCopies(body, parameters);
   const tests: MemberTest[] = [];
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      node.arguments.length === 1
-    ) {
-      const argument = skipCasts(node.arguments[0]);
-      const method = node.expression.name.text;
-      if (
-        (method === "delete" || method === "get" || method === "has" || method === "includes") &&
-        ts.isIdentifier(argument) &&
-        names.includes(argument.text)
-      ) {
-        tests.push({ parameter: argument, collection: node.expression.expression, method });
-      }
-    }
-    if (ts.isBinaryExpression(node) && COMPARISONS.has(node.operatorToken.kind)) {
-      for (const [side, other] of [
-        [node.left, node.right],
-        [node.right, node.left],
-      ]) {
-        const parameter = skipCasts(side);
-        if (ts.isIdentifier(parameter) && names.includes(parameter.text)) {
-          tests.push({ parameter, collection: other, method: "equals" });
-        }
+    for (const lookup of readLookups(node)) {
+      if (ts.isIdentifier(lookup.value) && names.includes(lookup.value.text)) {
+        tests.push({ ...lookup, parameter: lookup.value });
       }
     }
     ts.forEachChild(node, visit);
