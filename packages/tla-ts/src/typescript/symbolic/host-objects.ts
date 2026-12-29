@@ -88,6 +88,33 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   };
   for (const constructor of IMMUTABLE) addClass(constructor);
 
+  tools.addMethods(heap.getHosted(Intl.Segmenter.prototype, "Segmenter's prototype"), {
+    segment: (receiver, args) => {
+      const segmenter = requireHost(receiver);
+      if (!(segmenter instanceof Intl.Segmenter)) {
+        throw heap.createError("TypeError", "Method called on an incompatible receiver");
+      }
+      const text = heap.toText(args[0]);
+      const segments = heap.createPlain();
+      heap.defineHidden(
+        segments,
+        Symbol.iterator,
+        heap.createFunction(
+          "[Symbol.iterator]",
+          0,
+          () => {
+            const list = heap.createArray(
+              Array.from(segmenter.segment(text), (segment) => tools.fromHost({ ...segment })),
+            );
+            return heap.call(heap.get(list, "values"), list, []);
+          },
+          listNothing,
+        ),
+      );
+      return segments;
+    },
+  });
+
   const createHasher = (hash: Hash | Hmac) => {
     const hasher = heap.createPlain();
     const requireFresh = () => {

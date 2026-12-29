@@ -469,6 +469,13 @@ export const createHeap = (
     setProperty(object, stackName, createDataProperty(HOST_STACK));
   };
 
+  const createHostError = (name: ErrorName, message: string) => {
+    const error = createObject("Error", getPrototype(name));
+    addStack(error);
+    defineHidden(error, "message", message);
+    return new Thrown(error, heap.node);
+  };
+
   const createError = (name: ErrorName, message: string) => {
     const error = createObject("Error", getPrototype(name));
     addStack(error);
@@ -1310,6 +1317,7 @@ export const createHeap = (
     createArray,
     createFunction,
     createError,
+    createHostError,
     requireKnownLock,
     createDescriptor,
     createId: () => count++,
