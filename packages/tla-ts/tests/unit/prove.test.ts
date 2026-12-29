@@ -1,9 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { getBuildId } from "../../scripts/build-id";
 import { prove, type ProofObligation, type ProveOptions } from "../../src";
 import { getObligations } from "../../src/obligations";
+import { findSolvers } from "../../src/prover/find-solvers";
 import { encodeForBackend, formatNormalized, proveObligations } from "../../src/prover/prove";
 import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
 import { getModuleLoader } from "./check-harness";
@@ -352,5 +355,30 @@ describe("an obligation that can't be expanded", () => {
     const result = await run([first, last]);
     const statuses = result.obligations.map((obligation) => obligation.status);
     expect(statuses.findLast((status) => status !== "trivial")).toBe(example.status);
+  });
+});
+
+describe("the proof cache", () => {
+  it("ignores what another build stored", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-builds-"));
+    try {
+      const dist = pathToFileURL(join(import.meta.dirname, "../../dist/")).href;
+      const code = readFileSync(join(import.meta.dirname, "../../dist/proof-cache.js"), "utf8");
+      const other = join(directory, "proof-cache.mjs");
+      writeFileSync(
+        other,
+        code.replaceAll(getBuildId(), "another build").replace(/(from\s*["'])\.\//g, `$1${dist}`),
+      );
+      const open = async (url: string) => {
+        const module: typeof import("../../src/prover/proof-cache") = await import(url);
+        return module.openProofCache(directory, findSolvers(process.env));
+      };
+      const method = { prover: "smt", timeLimitMs: 1 } as const;
+      (await open(pathToFileURL(other).href)).add("claim", method, undefined);
+      expect((await open(pathToFileURL(other).href)).find("claim", method)).toBeDefined();
+      expect((await open(`${dist}proof-cache.js`)).find("claim", method)).toBeUndefined();
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
