@@ -103,7 +103,7 @@ describe("checks the React components a file exports as React renders them in No
       "<p><input></input><i>input</i></p>",
     ]);
     expect(outcome.notes.filter((note) => note.includes("listener"))).toEqual([
-      "tla-ts calls no keydown, resize, pointerdown, change, or focus listener that Shortcut adds: it fires only click, submit, input, change of a select",
+      "tla-ts calls no keydown, resize, pointerdown, change, or message listener that Shortcut adds: it fires only click, submit, input, change of a select",
       "tla-ts may never call the listener that Shortcut adds for the event type: it fires only click, submit, input, change of a select",
     ]);
     expect(outcome.stop).toBe(listening.stop);
@@ -121,7 +121,7 @@ describe("checks the React components a file exports as React renders them in No
       [
         ['"pointerdown", throwUnheard', '"mousedown", hear'],
         [
-          'window.addEventListener("focus", throwUnheard)',
+          'window.addEventListener("message", throwUnheard)',
           'field.current?.addEventListener("focus", hear);\n    window.addEventListener("blur", throwUnheard)',
         ],
         ["<p ref={box}>", "<p ref={box} onFocus={() => undefined}>"],

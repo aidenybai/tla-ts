@@ -31,7 +31,7 @@ export function Shortcut() {
     box.current?.addEventListener("pointerdown", throwUnheard);
     field.current?.addEventListener("input", hear);
     field.current?.addEventListener("change", throwUnheard);
-    window.addEventListener("focus", throwUnheard);
+    window.addEventListener("message", throwUnheard);
     for (const type of ["keyup", "scroll"]) document.addEventListener(type, throwUnheard);
     return () => {
       box.current?.removeEventListener("click", hear);
