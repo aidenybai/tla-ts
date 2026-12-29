@@ -805,7 +805,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           constantUse ??
           (reads.every((state) => state.change !== undefined) ? reads[0].change : write);
         throw new TlaTypeScriptError(
-          `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}${change === undefined ? "" : `. ${new TlaTypeScriptError(change.text, change.node).message}`}`,
+          `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}${change === undefined ? "" : `. ${new TlaTypeScriptError(change.text, change.node).message}`}${change?.advice === undefined ? "" : `. ${change.advice}`}`,
         );
       }
       if (code?.write !== undefined) unreadWrites.set(label, code.write);

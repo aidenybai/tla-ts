@@ -233,7 +233,8 @@ export const findWrite = (reads: readonly NamedState[], code: StateUse): Change 
     code.states.find((named) => named.change !== undefined) ??
     code.states.find((named) => named.kind !== "constant");
   if (state !== undefined) {
-    return state.change ?? { node: state.node, text: `this uses ${state.name}` };
+    const change = state.change ?? { node: state.node, text: `this uses ${state.name}` };
+    return ts.isVariableDeclaration(state.node) ? change : { node: change.node, text: change.text };
   }
   if (code.unknownCall !== undefined) {
     return { node: code.unknownCall, text: "this may call any function" };

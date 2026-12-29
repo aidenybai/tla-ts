@@ -225,6 +225,7 @@ const getStaticOwner = (node: ts.Node) => {
 export interface Change {
   node: ts.Node;
   text: string;
+  advice?: string;
 }
 
 interface ObjectCheck {
@@ -342,7 +343,8 @@ export const createConstants = (
           isFixed: false,
           change: {
             node: prototypeWrite,
-            text: `this changes Object.prototype, so other code may get ${name}. If nothing writes ${name}, declare it with Object.freeze`,
+            text: `this changes Object.prototype, so other code may get ${name}`,
+            advice: `If nothing writes ${name}, declare it with Object.freeze`,
           },
         };
       }
@@ -352,8 +354,12 @@ export const createConstants = (
           node,
           text:
             symbol !== undefined && compared.has(symbol)
-              ? `this may let code write ${name}, or pass it back as an argument. If nothing writes ${name}, declare it with Object.freeze. The claim must then also hold when the argument is ${name}`
-              : `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze, as in const ${name} = Object.freeze({ … })`,
+              ? `this may let code write ${name}, or pass it back as an argument`
+              : `this may let code write ${name}`,
+          advice:
+            symbol !== undefined && compared.has(symbol)
+              ? `If nothing writes ${name}, declare it with Object.freeze. The claim must then also hold when the argument is ${name}`
+              : `If nothing writes ${name}, declare it with Object.freeze, as in const ${name} = Object.freeze({ … })`,
         },
       };
     },
