@@ -102,7 +102,7 @@ const getFieldIndex = (record: FunctionValue, field: Field) => {
   return shape > 0 ? field.slots[shape] : findFieldIndex(record.domain, field.name);
 };
 
-const get = (record: Value, field: Field) => {
+export const get = (record: Value, field: Field) => {
   if (typeof record === "object" && record.kind === "Function") {
     const shape = record.shape > 0 ? record.shape : getShape(record);
     const index = shape > 0 ? field.slots[shape] : findFieldIndex(record.domain, field.name);
@@ -123,13 +123,13 @@ const getString = (record: Value, field: Field) => {
   return value;
 };
 
-const getList = (value: Value) => {
+export const getList = (value: Value) => {
   const elements = getSequenceElements(value);
   if (elements === undefined) throw new TlaEvaluationError("A sequence was expected");
   return elements;
 };
 
-const hasField = (record: Value, field: Field) =>
+export const hasField = (record: Value, field: Field) =>
   getFieldIndex(toFiniteFunction(record), field) !== -1;
 
 const isModelValue = (value: Value, name: string) =>
@@ -266,7 +266,7 @@ const except = (record: Value, changes: Record<string, (inner: Value, record: Va
     : createChangedFunction(functionValue, range ?? functionValue.range.slice());
 };
 
-const createHeapReader = (heap: Value) => {
+export const createHeapReader = (heap: Value) => {
   const pages = getList(get(heap, FIELDS.pages));
   const pageRecords: Value[][] = [];
   return (index: number) => {
@@ -1418,6 +1418,8 @@ const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], pat
     case "index":
     case "plain":
     case "node":
+    case "key":
+    case "keys":
       return;
   }
 };
@@ -2886,6 +2888,8 @@ const createSuspendedChanges = (
       case "index":
       case "plain":
       case "node":
+      case "key":
+      case "keys":
         return value;
     }
   };
@@ -5665,7 +5669,11 @@ interface ParsedSymStringSets {
 
 const symStringSetsCache = new WeakMap<FunctionValue, ParsedSymStringSets>();
 
-const decodeJsStringRecord = (value: Value, minLen: number, maxLen: number): string | undefined => {
+export const decodeJsStringRecord = (
+  value: Value,
+  minLen: number,
+  maxLen: number,
+): string | undefined => {
   if (!isRecordValue(value) || value.domain.length !== 2) return undefined;
   const typeIndex = getFieldIndex(value, FIELDS.type);
   if (typeIndex === -1 || value.range[typeIndex] !== "string") return undefined;

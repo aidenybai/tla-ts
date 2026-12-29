@@ -25,7 +25,7 @@ export interface ModelValue {
   fingerprint: number;
 }
 
-interface LazySet {
+export interface LazySet {
   enumerated?: SetValue;
   isCached?: boolean;
   flags?: number;
@@ -1591,6 +1591,11 @@ export const freezeStringOrder = () => {
   stringOrder.unorderedString = undefined;
 };
 
+export const thawStringOrder = () => {
+  stringOrder.searchRank = undefined;
+  stringOrder.unorderedString = undefined;
+};
+
 export const truncateStringOrder = (count: number) => {
   if (count >= stringOrder.totalCount) return;
   if (count >= stringOrder.tailBase) {
@@ -2155,6 +2160,11 @@ export const createModelValue = (name: string): ModelValue => {
 
 export const getModelValues = () => [...modelValues.values()];
 
+export const truncateModelValues = (count: number) => {
+  if (count >= modelValues.size) return;
+  for (const name of [...modelValues.keys()].slice(count)) modelValues.delete(name);
+};
+
 // V8 would pretenure an object literal's allocation site, so this is a class.
 class SortedSet implements SetValue {
   readonly kind = "Set";
@@ -2391,6 +2401,65 @@ const isTupleAgainstConvertedLambda = (left: FunctionValue, right: Value) =>
 
 const isCachedSet = (value: ObjectValue) => isLazySet(value) && value.isCached === true;
 
+export const getLazySets = (values: readonly Value[]): LazySet[] | undefined => {
+  const pending = [...values];
+  const visited = new Set<ObjectValue>();
+  const sets: LazySet[] = [];
+  for (let value = pending.pop(); value !== undefined; value = pending.pop()) {
+    if (typeof value !== "object" || visited.has(value)) continue;
+    visited.add(value);
+    switch (value.kind) {
+      case "ModelValue":
+      case "Interval":
+      case "InfiniteSet":
+        continue;
+      case "Set":
+        for (const element of value.elements) pending.push(element);
+        continue;
+      case "Function":
+        for (const argument of value.domain) pending.push(argument);
+        for (const result of value.range) pending.push(result);
+        continue;
+      case "Subset":
+      case "KSubset":
+      case "SequenceSet":
+      case "Union":
+        pending.push(value.base);
+        break;
+      case "SetOperation":
+        pending.push(value.left, value.right);
+        break;
+      case "FunctionSet":
+        pending.push(value.domain, value.range);
+        break;
+      case "RecordSet":
+        pending.push(...value.sets);
+        break;
+      case "ProductSet":
+        pending.push(...value.factors);
+        break;
+      default:
+        return undefined;
+    }
+    sets.push(value);
+  }
+  return sets;
+};
+
+export const forgetConversions = (sets: readonly LazySet[]) => {
+  const conversions = sets.map((set) => ({
+    enumerated: set.enumerated,
+    isCached: set.isCached,
+  }));
+  for (const set of sets) {
+    set.enumerated = undefined;
+    set.isCached = undefined;
+  }
+  return () => {
+    for (const [index, conversion] of conversions.entries()) Object.assign(sets[index], conversion);
+  };
+};
+
 let hasStreamedSet = false;
 
 const STREAMED_SET_MADE = 2;
@@ -2403,6 +2472,11 @@ export const getValueFlags = () =>
 export const raiseValueFlags = (flags: number) => {
   hasStreamedSet ||= (flags & STREAMED_SET_MADE) !== 0;
   isTypedModelValueCreated ||= (flags & TYPED_MODEL_VALUE_MADE) !== 0;
+};
+
+export const restoreValueFlags = (flags: number) => {
+  hasStreamedSet = (flags & STREAMED_SET_MADE) !== 0;
+  isTypedModelValueCreated = (flags & TYPED_MODEL_VALUE_MADE) !== 0;
 };
 
 export const getModelValueCount = () => modelValues.size;

@@ -219,6 +219,13 @@ export const getMissingConstantNote = async (message: string, path: string) => {
   return `${place} only declares ${name}. If your build sets it, set it on globalThis in a file that is imported first.`;
 };
 
+export const getReactBuildNote = (message: string, notes: readonly string[]) =>
+  message.includes("can't run the host's performance,") &&
+  process.env.NODE_ENV !== "production" &&
+  notes.some((note) => /^tla-ts renders .* as a React (?:component|hook)/.test(note))
+    ? `tla-ts ran React's development build, because NODE_ENV isn't "production". That build times each render with performance, and React's production build doesn't. Set NODE_ENV=production to check with the production build.`
+    : undefined;
+
 export const isClassLimitStop = (message: string, limited: LimitedClasses) =>
   getAssertText(message) === limited.stop;
 
@@ -686,6 +693,7 @@ interface EntryOptions {
   isBounded?: boolean;
   isEnvironmentLearned?: boolean;
   isClassKept?: boolean;
+  isTraced?: boolean;
 }
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
@@ -694,6 +702,7 @@ const isEntryCacheAllowed = (options: EntryOptions) =>
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
   options.limitedInstances === undefined &&
+  options.isTraced !== true &&
   (options.heldExports === undefined || options.heldExports.size === 0);
 
 const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>

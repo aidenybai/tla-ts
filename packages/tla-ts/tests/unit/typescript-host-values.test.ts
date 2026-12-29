@@ -96,6 +96,85 @@ describe.each(VALUES)("gives %s", (value) => {
   });
 
   it.each([
+    ["an array pattern", `const [got] = [${value}, 1];`],
+    ["an array pattern with a default", `const [got = {}] = [${value}];`],
+    ["the rest of an array pattern", `const [, ...rest] = [1, ${value}]; const got = rest[0];`],
+    ["a swap", `let got: any = 1, other: any = ${value}; [got, other] = [other, got];`],
+    ["for-of", `let got: any; for (const inner of [${value}]) got = inner;`],
+    [
+      "for-of over entries",
+      `let got: any; for (const [, inner] of [${value}].entries()) got = inner;`,
+    ],
+    [
+      "for-of over a generator",
+      `let got: any; for (const inner of (function* () { yield ${value}; })()) got = inner;`,
+    ],
+    [
+      "for-of over an iterator with its own next",
+      `let got: any, index = 0;
+  const next = () => ({ done: index++ > 0, value: ${value} });
+  for (const inner of { [Symbol.iterator]: () => ({ next }) } as any) got = inner;`,
+    ],
+    [
+      "for-of over an iterator that passes on another's result",
+      `let got: any;
+  const next = ((inner) => () => inner.next())([${value}].values());
+  for (const inner of { [Symbol.iterator]: () => ({ next }) } as any) got = inner;`,
+    ],
+    [
+      "for-of over a subclass of Array",
+      `class Own extends Array { *[Symbol.iterator]() { yield this[0]; } }
+  const own: any = new Own(); own[0] = ${value};
+  let got: any; for (const inner of own) got = inner;`,
+    ],
+    ["for-await over an array", `let got: any; for await (const inner of [${value}]) got = inner;`],
+    [
+      "for-await over an array of rejected promises",
+      `let got: any; try { for await (const inner of [Promise.reject(${value})]) got = {}; } catch (reason) { got = reason; }`,
+    ],
+    [
+      "for-await over an async generator",
+      `let got: any; for await (const inner of (async function* () { yield ${value}; })()) got = inner;`,
+    ],
+    [
+      "for-await in a text that eval runs",
+      `const got = await (0, eval)("(async (list) => { for await (const inner of list) return inner; })")((async function* () { yield ${value}; })());`,
+    ],
+    ["next", `const got = [${value}].values().next().value;`],
+    ["yield*", `const [got] = (function* () { yield* [${value}]; })();`],
+    [
+      "yield* that ends with it",
+      `const [got] = (function* () { yield yield* (function* () { return ${value}; })(); })();`,
+    ],
+    [
+      "yield* in an async generator",
+      `let got: any; for await (const inner of (async function* () { yield* [${value}]; })()) got = inner;`,
+    ],
+    [
+      "return through yield*",
+      `const own: any = (function* () { yield* { [Symbol.iterator]: () => ({ next: () => ({ done: false }), return: () => ({ done: true, value: ${value} }) }) } as any; })();
+  own.next(); const got = own.return().value;`,
+    ],
+    ["a spread into an array", `const got = [...[${value}]][0];`],
+    ["a spread into a call", `const got = ((...all: any[]) => all[0])(...[${value}]);`],
+    ["a spread into an object", `const got = { ...{ at: ${value} } }.at;`],
+    ["the rest of an object pattern", `const { ...rest } = { at: ${value} }; const got = rest.at;`],
+    ["Array.from", `const got = Array.from([${value}], (inner) => inner)[0];`],
+    ["Promise.all", `const got = (await Promise.all([${value}, 1]))[0];`],
+    ["Promise.race", `const got = await Promise.race([${value}]);`],
+    ["Promise.allSettled", `const got = ((await Promise.allSettled([${value}]))[0] as any).value;`],
+    ["Promise.any", `const got = await Promise.any([${value}]);`],
+  ])("to %s", async (_name, statement) => {
+    const result = await checkBothEngines(
+      "async ()",
+      `${statement}
+  if (typeof got !== typeof ${value}) throw new Error("wrong");`,
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.distinct).toBe(2);
+  });
+
+  it.each([
     ["read from", `new Proxy(Object.freeze({ at: null }), { get: () => ${value} }).at;`],
     [
       "written to",
@@ -166,6 +245,59 @@ it.each([
   "switch (Math.random()) { case 0.5: throw new Error(); }",
   "switch (Math.random()) { case Math.random(): throw new Error(); }",
 ])("still stops at %s", async (statement) => {
+  const result = await checkBothEngines("()", statement);
+  expect(result.message).toContain(RANDOM_STOP);
+});
+
+const TEXT = "Math.random().toString(36)";
+
+it.each([
+  [
+    "compares what a loop over an array gives",
+    "for (const inner of [Math.random()]) if (inner > 0.5) break;",
+  ],
+  ["adds what an iterator passes on", "for (const inner of [Math.random()]) inner + 1;"],
+  ["takes the largest of a spread", "Math.max(...[Math.random()]);"],
+  ["stores an iterator's values as numbers", "new Float64Array([Math.random()] as any);"],
+  ["keeps an iterator's values apart", "new Set([Math.random()]);"],
+  [
+    "looks for an iterator's values in a set",
+    "(new Set([5]) as any).isSupersetOf({ size: 1, has: () => true, keys: () => [Math.random()].values() });",
+  ],
+  [
+    "adds an iterator's values to an empty set",
+    "(new Set() as any).union({ size: 1, has: () => true, keys: () => [Math.random()].values() });",
+  ],
+  ["names a property with an iterated value", "Object.fromEntries([[Math.random(), 1]]);"],
+  ["lists an iterator's texts", `new Intl.ListFormat("en").format([${TEXT}]);`],
+  ["joins a spread", "[...[Math.random()]].join();"],
+  ["sorts a spread", "[...[Math.random(), Math.random()]].sort();"],
+  ["looks for a value in a spread", "[...[Math.random()]].includes(0.5);"],
+  ["writes a spread as JSON", `JSON.stringify({ ...{ at: ${TEXT} } });`],
+  [
+    "names a class with a text",
+    `Object.prototype.toString.call({ [Symbol.toStringTag]: ${TEXT} });`,
+  ],
+  [
+    "ends an iterator with one",
+    "for (const _inner of { [Symbol.iterator]: () => ({ next: () => ({ done: Math.random() }) }) } as any);",
+  ],
+  [
+    "compares it in an iterator's next",
+    `const next = () => { const [value] = [Math.random()]; return { done: value === 0.5, value }; };
+  for (const _inner of { [Symbol.iterator]: () => ({ next }) } as any) break;`,
+  ],
+  [
+    "compares it in a subclass of Array",
+    `class Own extends Array { *[Symbol.iterator]() { if (this[0] === 0.5) yield 1; } }
+  const own: any = new Own(); own[0] = Math.random();
+  for (const _inner of own) break;`,
+  ],
+  [
+    "compares it in a getter that a spread calls",
+    "({ ...{ get at() { return Math.random() === 0.5; } } });",
+  ],
+])("still stops where a program %s", async (_name, statement) => {
   const result = await checkBothEngines("()", statement);
   expect(result.message).toContain(RANDOM_STOP);
 });

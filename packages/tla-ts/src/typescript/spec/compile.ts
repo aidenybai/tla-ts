@@ -21,7 +21,7 @@ import {
   WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
 import { isDeadCode, isProcessDeclared } from "../common-js";
-import { ASSERT_BUILTINS, ASSERT_CONFIG, ASSERT_DEFINITIONS } from "./assert-hooks";
+import { ASSERT_BUILTINS, ASSERT_CONFIG, ASSERT_DEFINITIONS, HOOK_NAME } from "./assert-hooks";
 import { getManifestPath, pathToFileURL } from "../../paths";
 import { findTimerValue } from "../context";
 import { getCompiledText, getRunProgram, getRunSourceFile, parseFile } from "../program";
@@ -145,10 +145,15 @@ import {
 } from "./node-globals";
 import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
 import {
+  getUnreadDescriptor,
   getUnreadExport,
   getUnreadGetter,
+  hasUnreadDescriptor,
   UNREAD_CONFIG,
   UNREAD_DEFINITION,
+  UNREAD_MEMBER_BUILTINS,
+  UNREAD_MEMBER_CONFIG,
+  UNREAD_MEMBER_DEFINITIONS,
 } from "./unread-exports";
 import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
 import { getOrderDefinitions, getOrderedSteps, getOrderView, ORDER_VIEW } from "./zlib-order";
@@ -4279,7 +4284,7 @@ export const PROXY_TRAPS = [
 
 const PLAIN_READS = new Set(["get", "getPrototypeOf", "has", "ownKeys"]);
 
-const getNamesReader = (id: string, host: object) => {
+const getNamesReader = (id: string, host: object, unread: readonly string[]) => {
   const entries = Object.entries(Object.getOwnPropertyDescriptors(host));
   const accessors = entries.filter((entry) => entry[1].get !== undefined);
   const locked = entries.filter(
@@ -4288,7 +4293,7 @@ const getNamesReader = (id: string, host: object) => {
   return `${locked.map((entry) => `Object.defineProperty(values, "${entry[0]}", { value: values.${entry[0]}, writable: ${entry[1].writable}, configurable: ${entry[1].configurable} });\n`).join("")}const accessors = { ${accessors.map((entry) => `${entry[0]}: { get: stub("${id}.${entry[0]}", function () {}), set: ${entry[1].set === undefined ? "undefined" : `stub("${id}.${entry[0]}", function () {})`}, enumerable: true, configurable: true }`).join(", ")} };
 const getDescriptor = (_target, key) => {
   if (Object.hasOwn(accessors, key)) return accessors[key];
-  const descriptor = Object.getOwnPropertyDescriptor(values, key);
+${unread.length === 0 ? "" : `  ${getUnreadDescriptor(id, unread)}\n`}  const descriptor = Object.getOwnPropertyDescriptor(values, key);
   return descriptor === undefined || "value" in descriptor
     ? descriptor
     : { value: values[key], writable: true, enumerable: true, configurable: true };
@@ -4528,6 +4533,7 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     };
   });
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
+  const unread = values.flatMap((value) => (value.text === undefined ? [value.key] : []));
   const isPlain =
     Object.getPrototypeOf(host) === Object.prototype &&
     Reflect.ownKeys(host).length === values.length;
@@ -4542,7 +4548,7 @@ ${values.some((value) => value.text?.includes("nodeGlobals.")) ? NODE_GLOBALS : 
 };
 ${loaded === undefined ? "" : `const loaded = require(${JSON.stringify(loaded.module)});\n`}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? getUnreadGetter(id, value.key)).join(", ")} };
-${isPlain ? getNamesReader(id, host) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
+${isPlain ? getNamesReader(id, host, unread) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
 `,
   };
 };
@@ -4878,6 +4884,9 @@ const UTIL_SOURCES = [
   "internal/util/types",
   "internal/util",
   "internal/util/inspect",
+  "internal/streams/utils",
+  "internal/tty",
+  "internal/util/colors",
   "util",
 ] as const;
 
@@ -4887,15 +4896,26 @@ const UTIL_STUBS = [
     names: ["transferableAbortSignal", "transferableAbortController", "aborted"],
   },
   { id: "internal/util/comparisons", names: ["isDeepStrictEqual", "isPartialStrictEqual"] },
-  { id: "internal/util/debuglog", names: ["debuglog"] },
   { id: "internal/util/diff", names: ["diff"] },
   { id: "internal/util/parse_args/parse_args", names: ["parseArgs"] },
   { id: "internal/util/trace_sigint", names: ["setTraceSigInt"] },
   { id: "internal/mime", names: ["MIMEType", "MIMEParams"] },
-  { id: "internal/streams/utils", names: ["isReadableStream", "isWritableStream", "isNodeStream"] },
+];
+
+const DEBUG_MODULE = "internal/util/debuglog";
+
+const DEBUG_DECLARATIONS = [
+  "debugImpls",
+  "testEnabled",
+  "initializeDebugEnv",
+  "emitWarningIfNeeded",
+  "noop",
+  "debuglogImpl",
+  "debuglog",
 ];
 
 const UTIL_REQUIRES = new Set<string>([
+  DEBUG_MODULE,
   "internal/assert",
   "internal/bootstrap/realm",
   "internal/buffer",
@@ -4907,11 +4927,11 @@ const UTIL_REQUIRES = new Set<string>([
   "internal/process/warning",
   "internal/source_map/source_map_cache",
   "internal/url",
-  "internal/util/colors",
   "internal/util/debounce",
   "internal/util/throttle",
   "internal/validators",
   "buffer",
+  "os",
   "path",
   "vm",
   ...UTIL_SOURCES,
@@ -4927,6 +4947,14 @@ const UTIL_ERRORS = [
   "ERR_UNKNOWN_SIGNAL",
   "ERR_WEBASSEMBLY_NOT_SUPPORTED",
 ];
+
+const getStreamedSource = (source: string) =>
+  source
+    .replace("module.exports.refresh();\n", "")
+    .replace("let internalTTy;\n", "let internalTTy = require('internal/tty');\n")
+    .replace("let utilColors;\n", "let utilColors = require('internal/util/colors');\n")
+    .replace("function isNodeStream(obj) {\n", "$&  obj = getStream(obj);\n")
+    .replace("shouldColorize(stream) {\n", "$&    stream = getStream(stream);\n");
 
 const UTIL_STUB = `const stub = (name, target) => {
   const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
@@ -4984,8 +5012,10 @@ const getUtilInternals = (
     kValidateObjectAllowArray: 2,
     validateOneOf: leave,
   }),
-  buffer: { Buffer: { prototype: { hexSlice } } },
+  buffer: { Buffer: { from: (text) => fromHex(text), prototype: { hexSlice } } },
 ${UTIL_STUBS.map((entry) => `  "${entry.id}": { ${entry.names.map((name) => `${name}: stub("${name}", function () {})`).join(", ")} },\n`).join("")}`;
+
+const SAFE_ARRAY_ITERATOR = `const SafeArrayIterator = createSafeIterator(uncurryThis(Array.prototype[Symbol.iterator]), uncurryThis(ObjectGetPrototypeOf([][Symbol.iterator]()).next));`;
 
 // Node's own lib/util.js and the internal modules under it, on the bindings that util-binding.ts ports.
 const getUtilFacade = (system: ProgramSystem) => {
@@ -4993,10 +5023,21 @@ const getUtilFacade = (system: ProgramSystem) => {
     const source = readNodeSource(id, system);
     return source === undefined ? [] : [{ id, source }];
   });
+  const debugSource = readNodeSource(DEBUG_MODULE, system) ?? "";
+  const debugParts = DEBUG_DECLARATIONS.map((name) => getDeclaration(debugSource, name));
+  const debugCode = debugParts.join("\n");
+  const debugWords = new Set(debugCode.match(/\w+/g));
+  const debugPrimordials = [
+    "ObjectGetPrototypeOf",
+    ...getDestructured(debugSource, "primordials").filter(
+      (name) => debugWords.has(name) && !FACADE_PRIMORDIALS.includes(name),
+    ),
+  ];
   const safe = getSafeClasses(
     [
       ...new Set([
         ...sources.flatMap((entry) => getDestructured(entry.source, "primordials")),
+        ...debugPrimordials,
         ...UTIL_BINDING_PRIMORDIALS,
         "ObjectAssign",
       ]),
@@ -5005,6 +5046,7 @@ const getUtilFacade = (system: ProgramSystem) => {
   );
   if (
     sources.length !== UTIL_SOURCES.length ||
+    debugParts.includes(undefined) ||
     safe === undefined ||
     sources.some((entry) =>
       [...entry.source.matchAll(/require\('([^']+)'\)/g)].some(
@@ -5027,7 +5069,7 @@ function stop() { process.getBuiltinModule("tla-ts:stop"); }
 function leave() { process.getBuiltinModule("tla-ts:leave"); }
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
 ${UTIL_STUB}${NODE_GLOBALS}const primordials = { ${safe.primordials.join(", ")} };
-const { ${[...new Set([...safe.used, ...UTIL_BINDING_PRIMORDIALS, "ObjectAssign"])].filter((name) => !Reflect.has(globalThis, name)).join(", ")} } = primordials;
+const { ${[...new Set([...safe.used, ...debugPrimordials, ...UTIL_BINDING_PRIMORDIALS, "ObjectAssign"])].filter((name) => !Reflect.has(globalThis, name)).join(", ")} } = primordials;
 ${safe.code}primordials.SafeStringIterator = leave;
 primordials.uncurryThis = uncurryThis;
 primordials.globalThis = { ${String(globals)
@@ -5063,14 +5105,33 @@ const utilProcess = {
   emitWarning: () => process.getBuiltinModule("tla-ts:host:process.emitWarning"),
   get nextTick() { return process.nextTick; },
   cwd: () => process.cwd(),
+  get env() { return process.env; },
+  get stdout() { return process.stdout; },
+  get pid() { return process.pid; },
 };
+const getStream = (stream) =>
+  stream === process.stdout || stream === process.stderr || stream === process.stdin
+    ? {
+        isTTY: stream.isTTY,
+        on() {},
+        write() {},
+        getColorDepth: stream === process.stdin ? undefined : () => internal["internal/tty"].getColorDepth(),
+      }
+    : stream;
+const fromHex = Uint8Array.fromHex.bind(Uint8Array);
 const internal = {
 ${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS, getUrlFacade(system) === undefined ? UTIL_URL : UTIL_LOADED_URL, getEncodingFacade(system) === undefined ? "TextDecoder: nodeGlobals.TextDecoder" : 'get TextDecoder() { return require("node:internal/encoding").TextDecoder; }')}};
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
+internal["${DEBUG_MODULE}"] = ((process) => {
+${SAFE_ARRAY_ITERATOR}
+${debugCode.replace("  return logger;\n", '  if (typeof set === "string" && typeof cb !== "function") logger.enabled;\n  return logger;\n')}
+initializeDebugEnv(${JSON.stringify(process.env.NODE_DEBUG)});
+return { debuglog };
+})(utilProcess);
 ${sources
   .map(
     (entry) => `internal["${entry.id}"] = ((module, internalBinding, process) => {
-${entry.source.replace(/\brequire\(/g, "requireInternal(")}
+${getStreamedSource(entry.source).replace(/\brequire\(/g, "requireInternal(")}
 return module.exports;
 })({ exports: {} }, internalBinding, utilProcess);
 `,
@@ -5343,7 +5404,7 @@ const getStreamFacade = (system: ProgramSystem) => {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
   ERR_OUT_OF_RANGE: { HideStackFramesError: ERR_OUT_OF_RANGE },
 } = codes;
-const SafeArrayIterator = createSafeIterator(uncurryThis(Array.prototype[Symbol.iterator]), uncurryThis(ObjectGetPrototypeOf([][Symbol.iterator]()).next));
+${SAFE_ARRAY_ITERATOR}
 const ErrorCaptureStackTrace = Error.captureStackTrace;
 ObjectAssign(primordials, { SafeArrayIterator, ErrorCaptureStackTrace });
 function leave() { process.getBuiltinModule("tla-ts:leave"); }
@@ -7893,6 +7954,9 @@ export const compileToJsTla = (
   const isAsserting =
     getLearnedAssert(system) !== "" && files.some((file) => file.path === ASSERT_MODULE);
   const hasUnreadExport = files.some((file) => file.path.endsWith(UNREAD_SUFFIX));
+  const isDescribingUnread = files.some((file) =>
+    hasUnreadDescriptor(file.rawText ?? file.sourceFile.text),
+  );
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
   const nodeGlobalNames = [
     ...new Set(
@@ -8321,6 +8385,8 @@ export const compileToJsTla = (
       ? [...ZLIB_DEFINITIONS, ...getOrderDefinitions(getTrackedEnv("UV_THREADPOOL_SIZE"))]
       : []),
     ...(hasUnreadExport ? [UNREAD_DEFINITION] : []),
+    ...(isAsserting || isDescribingUnread ? [HOOK_NAME] : []),
+    ...(isDescribingUnread ? UNREAD_MEMBER_DEFINITIONS : []),
     ...(isAsserting ? ASSERT_DEFINITIONS : []),
     ...(nodeGlobalNames.length > 0 ? getNodeGlobalsDefinitions(nodeGlobalNames) : []),
     ...(isReadingBlobStream ? [BLOB_DEFINITION] : []),
@@ -8361,6 +8427,7 @@ export const compileToJsTla = (
           ...(files.some((file) => file.path === URL_MODULE) ? [URL_BUILTINS] : []),
           ...(isTicking ? [TICK_BUILTINS] : []),
           ...(isAsserting ? [ASSERT_BUILTINS] : []),
+          ...(isDescribingUnread ? [UNREAD_MEMBER_BUILTINS] : []),
         ],
         isClockCompared ? CLOCK_BUILTINS : new Map(),
       ),
@@ -9150,6 +9217,7 @@ export const compileToJsTla = (
     ...(isMeetingUntakenTime ? [NANOSECOND_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(hasUnreadExport ? [UNREAD_CONFIG] : []),
+    ...(isDescribingUnread ? UNREAD_MEMBER_CONFIG : []),
     ...(isAsserting ? [ASSERT_CONFIG] : []),
     ...(isZlibLoaded && steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),

@@ -10,6 +10,7 @@ import { printDefinition } from "../../printer";
 import {
   findTimerValue,
   getCommonJsExports,
+  getPassedParameters,
   hasModifier,
   hasTopLevelAwait,
   isCast,
@@ -65,11 +66,12 @@ import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
+import { defineAbstractValues, defineRefinedSwap, defineRefinedValue } from "./refined-value";
+import { addFocus, getDriverCode } from "./dom-focus";
 import { defineViewValue } from "./view";
 import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
-  DRIVER_CODE,
   DRIVER_IMPORT,
   type DomTables,
   getDomModel,
@@ -767,7 +769,7 @@ HeldIdsOf(pairs, ids) ==
                IN HeldIdsOf([i \in DOMAIN from |-> <<from[i], to[i]>>] \o Tail(pairs), (run.id :> base.id) @@ ids)`;
 
 const HELD_VALUES =
-  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, clocks |-> FALSE]
+  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, tag |-> ""]
 HeldNumbers ==
   [id \in (HeldRealm.objects + 1)..ModelRun.objs.size |->
      IF id \in DOMAIN HeldIds THEN HeldIds[id] ELSE ModelBase.objs.size + id - HeldRealm.objects]
@@ -1227,6 +1229,8 @@ interface ModelOptions {
   heldExports?: ReadonlyMap<number, string>;
   /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
   isService?: boolean;
+  /** Shows the variables of the files that the entry imports, for a comparison with a trace. */
+  isTraced?: boolean;
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
   compiledText?: string;
@@ -1340,6 +1344,7 @@ const planModel = (
     heldExports: options.heldExports,
     compiled: file,
     isService: options.isService,
+    isTraced: options.isTraced,
     instances,
     unbuiltInstances,
     limitedInstances: options.limitedInstances,
@@ -1395,6 +1400,13 @@ const planModel = (
       documented: string[];
     }
   >();
+  const getTaken = (node: ts.SignatureDeclaration) => {
+    const taken = getPassedParameters(node);
+    return {
+      parameters: taken.map((parameter) => parameter.name.getText()),
+      types: taken.map((parameter) => parameter.type),
+    };
+  };
   const getFunction = (node: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined =>
     node === undefined
       ? undefined
@@ -1432,8 +1444,7 @@ const planModel = (
       const name = statement.name?.text ?? "*default*";
       const called = today.signatures.get(name) ?? statement;
       exported.set(name, {
-        parameters: called.parameters.map((parameter) => parameter.name.getText()),
-        types: called.parameters.map((parameter) => parameter.type),
+        ...getTaken(called),
         tags: getTags(statement),
         documented: getDocumentedErrors(statement),
         node: called,
@@ -1443,8 +1454,7 @@ const planModel = (
       const node = getFunction(statement.expression);
       if (node !== undefined) {
         exported.set("*default*", {
-          parameters: node.parameters.map((parameter) => parameter.name.getText()),
-          types: node.parameters.map((parameter) => parameter.type),
+          ...getTaken(node),
           tags: getTags(statement),
           documented: getDocumentedErrors(statement),
           node,
@@ -1472,8 +1482,7 @@ const planModel = (
           (isExported || listed.has(declaration.name.text))
         ) {
           exported.set(declaration.name.text, {
-            parameters: functionNode.parameters.map((parameter) => parameter.name.getText()),
-            types: functionNode.parameters.map((parameter) => parameter.type),
+            ...getTaken(functionNode),
             tags: getTags(statement),
             documented: getDocumentedErrors(statement),
             node: functionNode,
@@ -1502,8 +1511,7 @@ const planModel = (
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${name}`);
     }
     exported.set(name, {
-      parameters: found.node.parameters.map((parameter) => parameter.name.getText()),
-      types: found.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(found.node),
       tags: getTags(found.tagged),
       documented: getDocumentedErrors(found.tagged),
       node: found.node,
@@ -1511,8 +1519,7 @@ const planModel = (
   }
   for (const [binding, method] of today.methods) {
     exported.set(binding, {
-      parameters: method.node.parameters.map((parameter) => parameter.name.getText()),
-      types: method.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(method.node),
       tags: getTags(method.node),
       documented: getDocumentedErrors(method.node),
       node: method.node,
@@ -1520,12 +1527,38 @@ const planModel = (
   }
   for (const [binding, imported] of today.imported) {
     exported.set(binding, {
-      parameters: imported.node.parameters.map((parameter) => parameter.name.getText()),
-      types: imported.node.parameters.map((parameter) => parameter.type),
+      ...getTaken(imported.node),
       tags: getTags(imported.statement),
       documented: getDocumentedErrors(imported.statement),
       node: imported.node,
     });
+  }
+  const sharedCallCode: string[] = [];
+  for (const [name, shared] of today.sharedCalls) {
+    const action = exported.get(bindings.get(shared.action) ?? shared.action);
+    const checked = exported.get(bindings.get(shared.called) ?? shared.called);
+    if (action === undefined || checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.action}`);
+    }
+    const restIndex =
+      action.node.parameters.at(-1)?.dotDotDotToken === undefined
+        ? -1
+        : action.parameters.length - 1;
+    const passed = action.parameters
+      .slice(0, today.keptCounts.get(shared.action))
+      .map((_name, index) => `${index === restIndex ? "..." : ""}taken${index}`);
+    const isTaken = (_value: unknown, index: number) =>
+      index < passed.length && index !== shared.dropped;
+    const wrapper = getBoundText(name);
+    exported.set(wrapper, {
+      ...checked,
+      node: action.node,
+      parameters: action.parameters.filter(isTaken),
+      types: action.types.filter(isTaken),
+    });
+    sharedCallCode.push(
+      `const ${wrapper} = (${passed.filter(isTaken).join(", ")}) => ${getBoundText(shared.called)}(${passed.with(shared.dropped, passed[shared.kept]).join(", ")});`,
+    );
   }
   for (const [name, binding] of bindings) {
     if (today.variables.some((stateVariable) => stateVariable.name === name)) continue;
@@ -1551,13 +1584,17 @@ const planModel = (
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
   for (const [name, step] of today.testedSteps) {
-    const found = exported.get(step.action);
-    if (found !== undefined) exported.set(name, found);
+    const action = exported.get(step.action);
+    const checked = exported.get(name);
+    if (action === undefined || checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${step.action}`);
+    }
+    exported.set(name, { ...action, tags: checked.tags, documented: checked.documented });
   }
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
-    ...(isDriven ? [DRIVER_CODE] : []),
+    ...(isDriven ? [getDriverCode(today.focusUse)] : []),
     ...(options.isService === true
       ? [
           getIoDriverCode({
@@ -1580,6 +1617,7 @@ const planModel = (
         ? [getMethodCode(entry[0], entry[1])]
         : [],
     ),
+    ...sharedCallCode,
   ];
   const entries = new Set([
     ...(isDriven ? Object.values(DRIVER) : []),
@@ -2239,20 +2277,37 @@ const planModel = (
   };
 
   const notes = [...today.notes];
+  const getTopLevelFunction = (name: string) => {
+    for (const statement of file.statements) {
+      if (
+        ts.isFunctionDeclaration(statement) &&
+        statement.name?.text === name &&
+        statement.body !== undefined
+      ) {
+        return statement;
+      }
+      const declaration = ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.find(
+            (candidate) => ts.isIdentifier(candidate.name) && candidate.name.text === name,
+          )
+        : undefined;
+      if (declaration !== undefined) return getFunction(declaration.initializer);
+    }
+    return undefined;
+  };
   const getTestedElements = (action: string, collections: readonly TestedCollection[]) => {
-    const node = exported.get(action)?.node;
-    const tests =
-      node === undefined || !("body" in node) || node.body === undefined
-        ? []
-        : readMemberTests(
-            node.body,
-            node.parameters.map((parameter) => parameter.name.getText()),
-          );
     const expressions = collections.map((collection) => {
-      const test = tests.at(collection.index);
+      const node =
+        collection.helper === undefined
+          ? exported.get(action)?.node
+          : getTopLevelFunction(collection.helper);
+      const test =
+        node === undefined || !("body" in node) || node.body === undefined
+          ? undefined
+          : readMemberTests(node.body, getTaken(node).parameters).at(collection.index);
       if (test === undefined) {
         throw new TlaTypeScriptError(
-          `tla-ts can't find where ${action} tests ${collection.expression.getText()}`,
+          `tla-ts can't find where ${collection.helper ?? action} tests ${collection.expression.getText()}`,
         );
       }
       return test.collection;
@@ -2265,10 +2320,15 @@ const planModel = (
       return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
     }
     const reads = expressions
-      .map(
-        (expression, index) =>
-          `() => ${getStrippedText(expression)}${collections[index].kind === "map" ? ".keys()" : ""}`,
-      )
+      .flatMap((expression, index) => {
+        const read = getStrippedText(expression);
+        const collection = collections[index];
+        if (collection.kind === "weak") {
+          return collection.keys.map((key) => `() => [${key}].filter((held) => ${read}.has(held))`);
+        }
+        if (collection.kind === "object") return `() => [${read}].filter((held) => held != null)`;
+        return `() => ${read}${collection.kind === "map" ? ".keys()" : ""}`;
+      })
       .join(", ");
     appended.push(
       `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
@@ -2746,7 +2806,7 @@ const planModel = (
   const hasRest = (name: string) =>
     exported.get(name)?.node.parameters.at(-1)?.dotDotDotToken !== undefined;
   const isRestAt = (name: string, index: number) =>
-    hasRest(name) && index === (exported.get(name)?.node.parameters.length ?? 0) - 1;
+    hasRest(name) && index === (exported.get(name)?.parameters.length ?? 0) - 1;
   const getSpreader = (domain: Expression) => {
     const tupleFactors = getTupleFactors(domain);
     if (tupleFactors !== undefined) {
@@ -2903,10 +2963,10 @@ const planModel = (
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   const calls = getFreeName("serviceCalls");
-  const getServiceStep = (outcomes: string, names: readonly string[]) => {
+  const getServiceStep = (outcomes: string, names: readonly string[], isStart = false) => {
     let outcome = "o";
     while (names.includes(outcome)) outcome += "_";
-    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
+    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${isStart ? `${outcome}.started # <<>> /\\ ` : ""}${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
   };
   const getShownName = (name: string) => {
     const binding = bindings.get(name);
@@ -2961,7 +3021,7 @@ const planModel = (
     );
     if (startIndex !== undefined) {
       serviceActions.push(
-        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
+        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds, options.isTraced === true)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
       );
       continue;
     }
@@ -2983,8 +3043,10 @@ const planModel = (
     const names = bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
     const innerConverters = today.callSites.has(name)
       ? []
-      : bounds.map((bound, index) =>
-          isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name,
+      : bounds.map(
+          (bound, index) =>
+            guardChoices.get(name)?.get(index)?.name ??
+            (isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name),
         );
     for (let index = 0; index < innerConverters.length; index++) {
       const converter = innerConverters[index];
@@ -3236,16 +3298,19 @@ const planModel = (
     );
     return arms.length === 0 ? undefined : `(CASE ${arms.join(" [] ")} [] OTHER -> "")`;
   };
+  const printSkipped = (name: string, skipped: string) =>
+    today.sharedCalls.has(name) ? "TRUE" : `PrintT(${skipped})`;
   const skipUnbuilt = (name: string, bounds: Bound[], holds: string) => {
     const skipped = getSkipped(name, bounds);
     return skipped === undefined
       ? holds
-      : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE ${holds}`;
+      : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE ${holds}`;
   };
   const skippedInvariants: string[] = [];
   const noteSkippedInvariant = (name: string, bounds: Bound[]) => {
     const skipped = getSkipped(name, bounds);
-    if (!isStateless && skipped !== undefined) skippedInvariants.push(skipped);
+    if (!isStateless && skipped !== undefined && !today.sharedCalls.has(name))
+      skippedInvariants.push(skipped);
   };
   const isFree = (name: string) =>
     [...(exported.get(name)?.tags.keys() ?? [])].some((tag) => FREE_TAGS.has(tag));
@@ -3254,8 +3319,13 @@ const planModel = (
     defined.add(name);
     const definition = definitions.get(name);
     const body = definition?.kind === "Operator" ? definition.body : undefined;
-    const bounds = getBounds(name, body);
-    const names = boundNames(bounds);
+    const declared = getBounds(name, body);
+    const names = boundNames(declared);
+    const bounds = declared.map((bound, index) =>
+      isStateful(bound.set)
+        ? { ...bound, set: getGuardDomain({ name, args: names }, names[index]) }
+        : bound,
+    );
     const isSettled = today.unsettled.has(name);
     const isAwaited = today.awaited.has(name);
     const kind = isFree(name)
@@ -3499,7 +3569,7 @@ const planModel = (
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
       const location = getLocation(name);
-      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
+      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
         addCheckStep(
@@ -3573,12 +3643,15 @@ const planModel = (
   }
   let generatedViewName: string | undefined;
   let serviceView: string | undefined;
+  const abstractValues =
+    options.refiningStack === undefined
+      ? undefined
+      : defineAbstractValues(define, ` in ${fileName}, which TLA.refines names`);
   if (config.view !== undefined) {
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
-    const viewValue =
-      options.refiningStack === undefined ? defineViewValue(define, useViewSymmetry) : "Shown";
+    const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
       return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
@@ -3611,21 +3684,39 @@ const planModel = (
     if (refinement !== undefined) {
       entries.add(name);
       defined.add(name);
+      const refined = defineRefinedValue(define, refinement.graph !== undefined);
+      const swap = defineRefinedSwap(define);
+      const getPlace = (field: string) =>
+        `${field} in ${getShownName(name)}, which TLA.refines takes`;
+      const getValue = (field: string, result = "r") =>
+        `${refined.field}(${result}.s, Val(${result}), ${getUnitsOf(field)})`;
+      const getResult = (state: string) =>
+        `Completed(CheckCall(${getState(state)}, ${getBinding(name)}, <<>>))`;
+      const getFields = (getText: (field: string) => string) =>
+        `[${refinement.variables.map((field) => `${field} |-> ${getText(field)}`).join(", ")}]`;
       const mapOp = define(
         "RefinementMap",
         (operatorName) =>
-          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
+          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == ${getResult("m")}\n      mapped == Shown(r.s, Val(r), 0)\n      kinds == ${getFields((field) => `${refined.kinds}(r.s, ${getValue(field)}, ${JSON.stringify(getPlace(field))})`)}\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE IF {kinds.${field}} = {} THEN <<>> ELSE `).join("")}[mapped |-> mapped, kinds |-> kinds, shown |-> ${refinement.graph === undefined ? "mapped" : getFields((field) => `${refined.node}(r.s, ${getValue(field)}).shown`)}])`,
+      );
+      const keptOp = define(
+        "RefinementKept",
+        (operatorName) =>
+          `${operatorName}(a) ==\n  LET before == ${mapOp}(a[1])\n      after == ${mapOp}(a[2])\n      first == ${getResult("a[1]")}\n      second == ${getResult("a[2]")}\n  IN ${refinement.variables.map((field) => `/\\ KindsKept(before.mapped.${field}, before.kinds.${field}, after.mapped.${field}, after.kinds.${field}, LET pair == ${swap}(${refined.node}(first.s, ${getValue(field, "first")}), ${refined.node}(second.s, ${getValue(field, "second")})) IN IF pair = <<>> THEN TRUE ELSE Assert(FALSE, ${JSON.stringify(`tla-ts can't tell the change of ${getPlace(field)}: `)} \\o pair[1] \\o " and " \\o pair[2] \\o " have one TLA+ value"))`).join("\n     ")}`,
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
-      const substitutions = refinement.variables.map((v) => `${v} <- ${stateOp}.${v}`).join(", ");
+      const graphOp = getFreeName(`RefinementGraph${refinement.index + 1}`);
+      const substitutions = [
+        ...refinement.variables.map((field) => `${field} <- ${stateOp}.${field}`),
+        ...(refinement.graph === undefined ? [] : [`${refinement.graph.constant} <- ${graphOp}`]),
+      ].join(", ");
       const abstractVars = `<<${refinement.variables.map((v) => `${stateOp}.${v}`).join(", ")}>>`;
       steps.push(
-        `${stateOp} == ApplyTo(${mapOp}, ${variable})`,
+        ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph.definition}`]),
+        `${stateOp} == ApplyTo(${mapOp}, ${variable}).shown`,
         `${instanceOp} == INSTANCE ${refinement.moduleName} WITH ${substitutions}`,
-        refinement.spec !== undefined
-          ? `${name} == ${instanceOp}!${refinement.spec}`
-          : `${name} == ${instanceOp}!${refinement.initName} /\\ [][${instanceOp}!${refinement.nextName}]_${abstractVars}`,
+        `${name} == ${refinement.spec === undefined ? `${instanceOp}!${refinement.initName} /\\ [][${instanceOp}!${refinement.nextName}]_${abstractVars}` : `${instanceOp}!${refinement.spec}`} /\\ [][ApplyTo(${keptOp}, <<${variable}, ${variable}'>>)]_vars`,
       );
       continue;
     }
@@ -3749,7 +3840,7 @@ const planModel = (
     }`;
   const initialSteps = [
     ...(isModuleFile && options.isService !== true ? [CLOCK_LOADS] : []),
-    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel" : "StepEnd"}(s)}`,
+    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel(s)" : lowered === undefined ? "StepEnd(RandomLoadEnd(s))" : "StepEnd(s)"}}`,
     `InitialChoice(a) ==\n  ${getLoadedChoice()}\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     choose.length === 0
       ? "InitialStates(s) == ApplyTo(InitialChoice, <<s>>)"
@@ -3804,7 +3895,12 @@ const planModel = (
       (operatorName) =>
         `${operatorName}(target) == {x[3] : x \\in {y \\in ApplyTo(${events}, ${variable}) : y[1] = "change" /\\ y[2] = target}}`,
     );
-    const fired = ["click", "change", "submit"].map((kind) => {
+    const fired = [
+      "click",
+      "change",
+      "submit",
+      ...(today.focusUse === undefined ? [] : ["focus", "blur"]),
+    ].map((kind) => {
       const name = getFreeName(kind);
       steps.push(
         `${name}(target${kind === "change" ? ", value" : ""}) == ${variable}' \\in ApplyTo(${fire}, <<${variable}, ${JSON.stringify(kind)}, target, ${kind === "change" ? "value" : '""'}>>)`,
@@ -3900,7 +3996,10 @@ const planModel = (
       : []),
     ...today.variables.map((innerVariable) => {
       const name = bindings.get(innerVariable.name) ?? innerVariable.name;
-      return { name, value: `ShownBinding(s, ${getUnitsOf(name)})` };
+      return {
+        name,
+        value: `${abstractValues?.binding ?? "ShownBinding"}(s, ${getUnitsOf(name)})`,
+      };
     }),
     ...today.shownInstances.map((name) => ({
       name,
@@ -3922,28 +4021,29 @@ const planModel = (
   ];
   const directory = fileName.slice(0, fileName.lastIndexOf("/") + 1);
   const shownIds = getModuleKeys(today.moduleVariables, system).map(getModuleId);
-  const moduleFields = getModuleLabels(
+  const moduleLabels = getModuleLabels(
     today.moduleVariables.map((entry) => entry.path),
     directory,
-  ).flatMap((label, index) => {
-    const id = shownIds[index];
-    return today.moduleVariables[index].names.map(
+  );
+  const moduleFields = today.moduleVariables.flatMap((entry, index) =>
+    entry.names.map(
       (name) =>
-        ` @@ ModuleVariable(s, ${id}, ${getUnitsOf(name)}, ${JSON.stringify(`${label}.${name}`)}, ShownValue)`,
-    );
-  });
+        `ModuleVariable(s, ${shownIds[index]}, ${getUnitsOf(name)}, ${JSON.stringify(`${moduleLabels[index]}.${name}`)}, ShownValue)`,
+    ),
+  );
   const isSpelled = fields.every((field) => /^(?![WS]F_)\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>
       `${name}(m) == LET s == ${getState("m")}${isMounting ? `\n      r == Completed(ModelCall(s, ${getUnitsOf(DRIVER.view)}, <<>>))\n      view == Shown(r.s, Val(r), 0)\n ` : ""} IN ${
-        fields.length === 0
+        fields.length + moduleFields.length === 0
           ? "[heap |-> s.objs.size]"
-          : isSpelled
-            ? `[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]${moduleFields.join("")}`
-            : fields
-                .map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)
-                .join(" @@ ")
+          : [
+              ...(isSpelled && fields.length > 0
+                ? [`[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]`]
+                : fields.map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)),
+              ...moduleFields,
+            ].join(" @@ ")
       }`,
   );
   const declarations = file.statements.flatMap((statement) =>
@@ -4141,8 +4241,8 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))`,
-            "StartState(s) == StepEnd(ModelStart(s))",
+            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(RandomStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), ${isKeepingReadNumbers ? "TRUE" : "FALSE"}))`,
+            "StartState(s) == StepEnd(RandomLoadEnd(ModelStart(s)))",
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
@@ -4372,7 +4472,8 @@ const planModel = (
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     domModel: isDriven
-      ? (packageCoordinates) => getDomModel([...today.readCoordinates, ...packageCoordinates])
+      ? (packageCoordinates) =>
+          addFocus(getDomModel([...today.readCoordinates, ...packageCoordinates]), today.focusUse)
       : undefined,
     domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     refinementKey:

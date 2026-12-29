@@ -336,6 +336,22 @@ const runConverter = (engine: EngineProgram, name: string, args: Value[]) => {
   );
 };
 
+const runConstructor = (engine: EngineProgram, name: string, args: Value[]) =>
+  runNative(
+    engine,
+    args[0],
+    (natives) => {
+      const fragment = getFragment(natives, `${name}@ProgramCode`);
+      if (fragment === null || fragment.rep !== "result" || fragment.isCrossing) {
+        addCount(counts.fallbacks, `native: ${name} that doesn't compile`);
+        return NOT_COMPILED;
+      }
+      addCount(counts.entries, "Construct");
+      return runFragment(fragment, [new Raw(args[1])]);
+    },
+    finishResult,
+  );
+
 const convert = (
   stepEngine: StepEngine,
   converter: number,
@@ -959,6 +975,10 @@ const CONVERTER = /^Convert\d+$/;
 
 const isConverter = (name: string) => CONVERTER.test(name);
 
+const CONSTRUCTOR = /^Construct\d+$/;
+
+const isConstructor = (name: string) => CONSTRUCTOR.test(name);
+
 const reportTasks = (modelCall: Builtin): Builtin => ({
   ...modelCall,
   evaluate: (args, context) => {
@@ -1032,7 +1052,10 @@ export const createStepEngineOperators = (
       converters.push([name, 2]);
     }
   }
-  const hooks = [...HOOKS, ...converters];
+  const constructors = definitionNames
+    .filter(isConstructor)
+    .map((name): [string, number] => [name, 2]);
+  const hooks = [...HOOKS, ...converters, ...constructors];
   const hookIndexes = new Map(hooks.map((hook, index) => [hook[0], index]));
   const convertedSteps: [string, number, ConvertedStep][] = [];
   if (converters.length > 0) {
@@ -1054,6 +1077,7 @@ export const createStepEngineOperators = (
     ...convertedSteps,
   ].map((hook, hookIndex) => {
     const isHookConverter = isConverter(hook[0]);
+    const isHookConstructor = isConstructor(hook[0]);
     const step = hook[2];
     const builtin: Builtin = {
       kind: "Builtin",
@@ -1063,7 +1087,9 @@ export const createStepEngineOperators = (
         const name = hook[0];
         // TLC prints a fault's nested expressions, which only the interpreter records.
         const callReplaced =
-          isHookConverter || (step !== undefined && context?.environment.callStack === undefined)
+          isHookConverter ||
+          isHookConstructor ||
+          (step !== undefined && context?.environment.callStack === undefined)
             ? callConverter
             : replaced;
         if (
@@ -1089,7 +1115,9 @@ export const createStepEngineOperators = (
                 : runConvertedStep(stepEngine, step, name, stepArgs, context, isNested)
               : isHookConverter
                 ? convert(stepEngine, hookIndex, name, args, context, isNested)
-                : runNativeHook(stepEngine, name, args, context);
+                : isHookConstructor
+                  ? runConstructor(getProgram(stepEngine, context), name, args)
+                  : runNativeHook(stepEngine, name, args, context);
         } finally {
           stepEngine.hookDepth--;
         }
