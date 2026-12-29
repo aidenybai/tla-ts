@@ -954,23 +954,28 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   };
 };
 
-export const hashStateWords = (state: Int32Array, width: number, hash: Int32Array) => {
+export const hashStateWords = (
+  states: Int32Array,
+  start: number,
+  width: number,
+  hash: Int32Array,
+) => {
   let low = -2128831035;
   let high = -1756908916;
   if (width === 1) {
-    const word = state[0] | 0;
+    const word = states[start] | 0;
     low = Math.imul(low ^ word, 0x85ebca6b);
     low ^= low >>> 16;
     high = Math.imul(high ^ ((word + 0x9e3779b9) | 0), 0x27d4eb2d);
     high ^= high >>> 15;
   } else if (width === 2) {
-    low = Math.imul(low ^ state[0], 0x85ebca6b);
-    high = Math.imul(high ^ state[1], 0x27d4eb2d);
+    low = Math.imul(low ^ states[start], 0x85ebca6b);
+    high = Math.imul(high ^ states[start + 1], 0x27d4eb2d);
     low ^= low >>> 16;
     high ^= high >>> 15;
   } else {
     for (let index = 0; index < width; index++) {
-      const word = state[index] | 0;
+      const word = states[start + index] | 0;
       const first = Math.imul(word, 0xcc9e2d51);
       low ^= Math.imul((first << 15) | (first >>> 17), 0x1b873593);
       low = (Math.imul((low << 13) | (low >>> 19), 5) + 0xe6546b64) | 0;
@@ -1014,7 +1019,7 @@ export const createWordCodec = (areWordsBooleans: boolean[], isInPlace: boolean)
     },
     hash: (state, _arena, hash) => {
       for (let index = 0; index < width; index++) input[index] = toWord(state[index]);
-      hashStateWords(input, width, hash);
+      hashStateWords(input, 0, width, hash);
     },
     decode: (cursor) => {
       if (cursor.data !== data) {
