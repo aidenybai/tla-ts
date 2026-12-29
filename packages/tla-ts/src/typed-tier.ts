@@ -4167,7 +4167,8 @@ const getRecordCode = (program: Program, type: Type, names: string[], items: str
     return `[${[...tag, ...items].join(", ")}]`;
   }
   if (record.kind !== "Fn") throw UNSUPPORTED;
-  const values = record.domain.map((key) => items[names.findIndex((name) => name === key)]);
+  const fields = new Map<Value, string>(names.map((name, index) => [name, items[index]]));
+  const values = record.domain.flatMap((key) => fields.get(key) ?? []);
   const pack = getFnPack(record, program.plains);
   if (pack === undefined) return `[${values.join(", ")}]`;
   return values.reduce(
