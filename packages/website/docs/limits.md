@@ -40,6 +40,14 @@ A proof has no such range. `npx tla tlapm level.ts` proves an invariant for ever
 
 TLA-ts also calls a function with the values of a `Set`, a `Map` or an array that the function looks its parameter up in, such as `known.has(id)`. If the function looks up part of the parameter, such as `known.has(item.id)`, a line names the function and the collection instead. A value that the function computes first, such as `known.has(hash(id))`, gets neither the calls nor a line.
 
+Where a function takes an object with methods, TLA-ts builds the object with the program's own exports. It can't use an export whose arguments it can't list, such as one that takes `any`. One line per file then counts the functions and names up to three of those exports:
+
+```txt
+tla-ts may miss what 2 functions do with other objects, such as one from fromAny(value) or parse(input): it can't list their arguments
+```
+
+The line skips a function whose own line already says `only with`. It also skips an export that takes an object of the type it builds, or a list of them, because most types have many such exports. `Effect.flatMap(self, f)` is one: TLA-ts may not call it, and no line says so.
+
 ## The state count grows with every type you widen
 
 TLA-ts visits every reachable state, so the run time follows the number of states. This queue holds up to 3 items:
