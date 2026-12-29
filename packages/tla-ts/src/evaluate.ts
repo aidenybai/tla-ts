@@ -241,7 +241,13 @@ export interface Builtin {
   evaluateValues?: (args: Value[], context: Context) => Value | undefined;
   /** What evaluate does, for arguments that are known not to be operators. */
   evaluateChecked?: (args: Value[], context?: Context) => Value;
+  around?: AroundEvaluation;
   signature?: string;
+}
+
+export interface AroundEvaluation {
+  valueCount: number;
+  evaluate: (values: Value[], callReplaced: () => Value, context: Context) => Value;
 }
 
 export interface KeptEvaluation {

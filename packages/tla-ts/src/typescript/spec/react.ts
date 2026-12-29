@@ -14,6 +14,7 @@ import {
   string,
 } from "./code-store";
 import type { CodeDefinition } from "./code-tree";
+import { STYLE_MODEL } from "./dom-style";
 import {
   areModuleUnitsEnabled,
   hashString,
@@ -186,6 +187,15 @@ const skipDomStatement = (
   }
   return index;
 };
+
+const HOST_INTERFACES = [
+  "Event",
+  "ErrorEvent",
+  "InputEvent",
+  "PointerEvent",
+  "SubmitEvent",
+  "CSSStyleDeclaration",
+];
 
 interface SerializedDomTables {
   kinds: [string, string[]][];
@@ -518,8 +528,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
   const kinds = new Map<string, Set<string>>(nodeKinds);
   kinds.set("#node", allNodeOwners);
   kinds.set("window", windowOwners);
-  kinds.set("Event", getAncestors("Event"));
-  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
   const ownerSet = new Set<string>();
   for (const names of kinds.values()) {
     for (const name of names) ownerSet.add(name);
@@ -681,8 +690,7 @@ export const getDomTables = (declarations: ts.SourceFile): DomTables => {
   const kinds = new Map<string, Set<string>>(nodeKinds);
   kinds.set("#node", allNodeOwners);
   kinds.set("window", windowOwners);
-  kinds.set("Event", getAncestors("Event"));
-  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
   const ownerSet = new Set<string>();
   for (const names of kinds.values()) {
     for (const name of names) ownerSet.add(name);
@@ -798,6 +806,8 @@ export const TEXTS = ["", "a", "b"];
 
 export const NUMBERS = ["", "0", "1"];
 
+export const COORDINATES = ["clientX", "clientY", "pageX", "pageY", "screenX", "screenY"];
+
 export const DOM_MODEL = `const setOwn = (object, fields) => {
   for (const key of Object.keys(fields)) {
     Reflect.defineProperty(object, key, { value: fields[key], writable: true, enumerable: true, configurable: true });
@@ -906,25 +916,57 @@ const matchesPart = (element, part, stop) => {
   if (prefix === "#") return element.getAttribute("id") === name;
   if (prefix === ".") return (element.getAttribute("class") ?? "").split(/[\\t\\n\\f\\r ]+/).includes(name);
   const key = getAttributeName(element, attribute);
-  if (key === "style" || (key === "type" && element.tagName === "INPUT")) return stop();
+  if (key === "style") return stop();
   if (!matchesName([...element.attributes.keys()], key, stop)) return false;
   const value = element.getAttribute(key);
   if (expected === undefined || value === expected) return true;
   return value.toLowerCase() === expected.toLowerCase() ? stop() : false;
 };
 
-const findMatch = (node, member, selector, elements) => {
+const getMatcher = (node, member, selector) => {
   const stop = () => getMissing(node, member);
   const parts = readSelector(String(selector));
   if (parts.length === 0) return stop();
-  return elements.find((element) => parts.every((part) => matchesPart(element, part, stop))) ?? null;
+  return (element) => parts.every((part) => matchesPart(element, part, stop));
 };
+
+class NodeList {
+  constructor(elements) {
+    Object.assign(this, elements);
+    Reflect.defineProperty(this, "length", { value: elements.length });
+  }
+  item(index) {
+    return this[index] ?? null;
+  }
+}
+for (const name of ["entries", "forEach", "keys", "values", Symbol.iterator]) NodeList.prototype[name] = Array.prototype[name];
+
+const INPUT_TYPES = ["button", "checkbox", "color", "date", "datetime-local", "email", "file", "hidden", "image", "month", "number", "password", "radio", "range", "reset", "search", "submit", "tel", "text", "time", "url", "week"];
+
+const FORM_FIELDS = ["BUTTON", "FIELDSET", "INPUT", "OBJECT", "OUTPUT", "SELECT", "TEXTAREA"];
+
+const getCheckedInGroup = (radio) => {
+  if (radio.name === "") return undefined;
+  let root = radio;
+  while (root.parentNode !== null) root = root.parentNode;
+  return getElements(root).find(
+    (element) =>
+      element.tagName === "INPUT" &&
+      element.type === "radio" &&
+      element.checked &&
+      element !== radio &&
+      element.name === radio.name &&
+      element.form === radio.form,
+  );
+};
+
+${STYLE_MODEL}
 
 class Element extends Node {
   constructor(tagName, ownerDocument, namespaceURI) {
     super(1, tagName.toUpperCase(), ownerDocument, null);
-    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: {} });
-    if (this.tagName === "INPUT") setOwn(this, { type: "text", value: "", checked: false });
+    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: Object.create(stylePrototype) });
+    if (this.tagName === "INPUT") setOwn(this, { value: "", isChecked: undefined });
     if (this.tagName === "TEXTAREA") setOwn(this, { type: "textarea", rawValue: "", isDirty: false });
     if (this.tagName === "SELECT") setOwn(this, { value: "" });
   }
@@ -941,15 +983,18 @@ class Element extends Node {
     return this.attributes.has(getAttributeName(this, name));
   }
   matches(selector) {
-    return findMatch(this, "matches", selector, [this]) !== null;
+    return getMatcher(this, "matches", selector)(this);
   }
   closest(selector) {
     const path = [];
     for (let node = this; node !== null; node = node.parentElement) path.push(node);
-    return findMatch(this, "closest", selector, path);
+    return path.find(getMatcher(this, "closest", selector)) ?? null;
   }
   querySelector(selector) {
-    return findMatch(this, "querySelector", selector, getElements(this));
+    return getElements(this).find(getMatcher(this, "querySelector", selector)) ?? null;
+  }
+  querySelectorAll(selector) {
+    return new NodeList(getElements(this).filter(getMatcher(this, "querySelectorAll", selector)));
   }
   get contentEditable() {
     if (this.namespaceURI !== HTML) return getMissing(this, "contentEditable");
@@ -983,9 +1028,42 @@ class Element extends Node {
     return this.tagName === "INPUT" ? this.hasAttribute("checked") : getMissing(this, "defaultChecked");
   }
   set defaultChecked(value) {
-    if (this.tagName !== "INPUT" || Boolean(value) !== this.checked) setMissing(this, "defaultChecked", value);
+    if (this.tagName !== "INPUT" || (this.isChecked === undefined && Boolean(value) !== this.checked)) setMissing(this, "defaultChecked", value);
     else if (value) this.setAttribute("checked", "");
     else this.removeAttribute("checked");
+  }
+  get type() {
+    if (this.tagName !== "INPUT") return getMissing(this, "type");
+    const type = this.getAttribute("type")?.toLowerCase();
+    return INPUT_TYPES.includes(type) ? type : "text";
+  }
+  set type(value) {
+    if (this.tagName === "INPUT") this.setAttribute("type", value);
+    else setMissing(this, "type", value);
+  }
+  get checked() {
+    return this.tagName === "INPUT" ? (this.isChecked ?? this.hasAttribute("checked")) : getMissing(this, "checked");
+  }
+  set checked(value) {
+    if (this.tagName !== "INPUT") setMissing(this, "checked", value);
+    else {
+      this.isChecked = Boolean(value);
+      const other = this.isChecked && this.type === "radio" ? getCheckedInGroup(this) : undefined;
+      if (other !== undefined) other.isChecked = false;
+    }
+  }
+  get form() {
+    if (!FORM_FIELDS.includes(this.tagName)) return getMissing(this, "form");
+    if (this.hasAttribute("form")) {
+      const owner = getElements(document).find((element) => element.getAttribute("id") === this.getAttribute("form"));
+      return owner?.tagName === "FORM" ? owner : null;
+    }
+    let node = this.parentNode;
+    while (node !== null && node.tagName !== "FORM") node = node.parentNode;
+    return node;
+  }
+  set form(value) {
+    setMissing(this, "form", value);
   }
   get name() {
     return this.tagName === "INPUT" ? (this.getAttribute("name") ?? "") : getMissing(this, "name");
@@ -1062,7 +1140,10 @@ class Document extends Node {
     return this.body;
   }
   querySelector(selector) {
-    return findMatch(this, "querySelector", selector, getElements(this));
+    return getElements(this).find(getMatcher(this, "querySelector", selector)) ?? null;
+  }
+  querySelectorAll(selector) {
+    return new NodeList(getElements(this).filter(getMatcher(this, "querySelectorAll", selector)));
   }
   createElement(tagName) {
     return new Element(tagName.toLowerCase(), this, HTML);
@@ -1216,16 +1297,53 @@ const NUMBERS = ${JSON.stringify(NUMBERS)};
 
 const UNLISTED = ["color", "date", "datetime-local", "file", "month", "range", "time", "week"];
 
+const UNTYPED = ["button", "checkbox", "image", "radio", "reset", "submit"];
+
+const isSubmitButton = (element) =>
+  element.tagName === "BUTTON"
+    ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
+    : element.tagName === "INPUT" && ["image", "submit"].includes(element.type);
+
+const isDisabled = (element) => {
+  if (element.hasAttribute("disabled")) return true;
+  if (!["BUTTON", "INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)) return false;
+  let child = element;
+  for (let parent = element.parentNode; parent !== null; parent = parent.parentNode) {
+    if (
+      parent.tagName === "FIELDSET" &&
+      parent.hasAttribute("disabled") &&
+      parent.childNodes.find((node) => node.tagName === "LEGEND") !== child
+    )
+      return true;
+    child = parent;
+  }
+  return false;
+};
+
+const isSubmittable = (form) => {
+  const elements = getElements(document).filter((element) =>
+    element.hasAttribute("form") ? element.getAttribute("form") === form.getAttribute("id") : getElements(form).includes(element),
+  );
+  const buttons = elements.filter(isSubmitButton);
+  // Chrome submits no form from a date or time field, and the HTML standard does.
+  const fields = elements.filter(
+    (element) =>
+      element.tagName === "INPUT" && ![...UNTYPED, ...UNLISTED, "hidden"].includes(element.type),
+  );
+  return buttons.length === 0
+    ? fields.length === 1 && !isDisabled(fields[0])
+    : buttons.some((button) => !isDisabled(button));
+};
+
 export const getEvents = () =>
   getRendered().flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
     const type = element.tagName === "INPUT" ? element.type : "";
-    if (element.hasAttribute("disabled") || type === "hidden") return [];
+    if (type === "hidden" || isDisabled(element)) return [];
     if (UNLISTED.includes(type)) return [["stop", label, type]];
     const isTyped =
       element.tagName === "TEXTAREA" ||
-      (element.tagName === "INPUT" &&
-        !["button", "checkbox", "image", "radio", "reset", "submit"].includes(type));
+      (element.tagName === "INPUT" && !UNTYPED.includes(type));
     const values =
       element.tagName === "SELECT"
         ? getElements(element).flatMap((option) =>
@@ -1240,7 +1358,7 @@ export const getEvents = () =>
             : TEXTS;
     return [
       ["click", label, ""],
-      ...(element.tagName === "FORM" ? [["submit", label, ""]] : []),
+      ...(element.tagName === "FORM" && isSubmittable(element) ? [["submit", label, ""]] : []),
       ...values.flatMap((value) => (value === element.value ? [] : [["change", label, value]])),
     ];
   });
@@ -1275,8 +1393,43 @@ const runListeners = (event, isReported) => {
   return event;
 };
 
-const dispatch = (target, type) =>
-  runListeners({
+const getInterface = (name) => process.getBuiltinModule("tla-ts:dom", name) ?? Object.prototype;
+
+const INTERFACES = {
+  change: eventMissing,
+  click: getInterface("PointerEvent"),
+  input: getInterface("InputEvent"),
+  submit: getInterface("SubmitEvent"),
+};
+
+const CLICK = {
+  altKey: false,
+  button: 0,
+  buttons: 0,
+  ctrlKey: false,
+  detail: 1,
+  metaKey: false,
+  movementX: 0,
+  movementY: 0,
+  relatedTarget: null,
+  shiftKey: false,
+  view: window,
+};
+for (const name of ${JSON.stringify(COORDINATES)})
+  CLICK[name] = new Proxy({}, { get: () => INTERFACES.click[name] });
+
+const getSubmitter = (form) => {
+  const button = getElements(form).find((element) =>
+    element.tagName === "BUTTON"
+      ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
+      : element.tagName === "INPUT" && ["image", "submit"].includes(element.type),
+  );
+  return button === undefined || button.hasAttribute("disabled") ? null : button;
+};
+
+const dispatch = (target, type) => {
+  const event = Object.create(INTERFACES[type]);
+  setOwn(event, {
     type,
     target,
     srcElement: target,
@@ -1294,7 +1447,10 @@ const dispatch = (target, type) =>
     preventDefault() {
       this.defaultPrevented = true;
     },
-  }, false);
+    ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
+  });
+  return runListeners(event, false);
+};
 
 export const fire = (kind, label, value) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
@@ -1303,9 +1459,14 @@ export const fire = (kind, label, value) => {
     else element.value = value;
     dispatch(element, element.tagName === "SELECT" ? "change" : "input");
   } else if (kind === "click" && element.tagName === "INPUT" && (element.type === "checkbox" || element.type === "radio")) {
-    const wasChecked = element.checked === true;
-    element.checked = element.type === "radio" || !wasChecked;
-    if (dispatch(element, "click").defaultPrevented) element.checked = wasChecked;
+    const setChecked = (input, isChecked) => Reflect.set(Element.prototype, "checked", isChecked, input);
+    const wasChecked = element.checked;
+    const other = element.type === "radio" && !wasChecked ? getCheckedInGroup(element) : undefined;
+    setChecked(element, element.type === "radio" || !wasChecked);
+    if (dispatch(element, "click").defaultPrevented) {
+      setChecked(element, wasChecked);
+      if (other !== undefined) setChecked(other, true);
+    }
   } else if (kind === "click") {
     const link = getLink(element);
     const isActivated = link !== null && getActivated(element, link) === null;
@@ -1328,6 +1489,12 @@ export const getRenderedHtml = () =>
     .map((child) => (containers.includes(child) ? child.childNodes.map(getHtml).join("") : getHtml(child)))
     .join("");
 `;
+
+export const getDomModel = (readCoordinates: readonly string[]) =>
+  DOM_MODEL.replace(
+    JSON.stringify(COORDINATES),
+    JSON.stringify(COORDINATES.filter((name) => !readCoordinates.includes(name))),
+  );
 
 const REACT_RUNTIMES = new Set(["react/jsx-runtime", "react/jsx-dev-runtime"]);
 

@@ -2904,6 +2904,43 @@ export const neverFinishes = () => !isDone;
     });
   });
 
+  // https://github.com/aidenybai/tla-ts/issues/3719
+  it.each([
+    ["after the awaiting one", "after"],
+    ["before the awaiting one", "before"],
+    ["under a parent whose next import is sound", "parent"],
+    ["under a parent whose first import is sound", "parents"],
+    ["in a cycle", "left"],
+  ])("loads the other modules where one fails %s", (_name, entry) => {
+    const directory = copyFixtures("passing");
+    const files = Object.entries({
+      "log.mjs": "globalThis.log = [];",
+      "late.mjs": 'import "./log.mjs"; log.push("late-starts"); await 0; log.push("late-ends");',
+      "boom.mjs": 'import "./log.mjs"; log.push("boom"); throw new Error("boom");',
+      "after.mjs": 'import "./late.mjs"; import "./boom.mjs"; log.push("after-runs");',
+      "before.mjs": 'import "./boom.mjs"; import "./late.mjs"; log.push("before-runs");',
+      "sound.mjs": 'import "./late.mjs"; log.push("sound-runs");',
+      "parent.mjs": 'import "./after.mjs"; import "./sound.mjs"; log.push("parent-runs");',
+      "parents.mjs": 'import "./sound.mjs"; import "./after.mjs"; log.push("parents-runs");',
+      "left.mjs": 'import "./right.mjs"; import "./late.mjs"; log.push("left-runs");',
+      "right.mjs":
+        'import "./late.mjs"; import "./left.mjs"; import "./boom.mjs"; log.push("right-runs");',
+      "main.mjs": `import "./log.mjs";
+const watch = async (name, loading) => {
+  try { await loading; log.push(name + "-loads"); } catch (error) { log.push(name + "-fails-with-" + error.message); }
+};
+await Promise.all([watch("entry", import("./${entry}.mjs")), watch("sound", import("./sound.mjs"))]);
+await watch("entry", import("./${entry}.mjs"));
+await watch("late", import("./late.mjs"));
+throw new Error("BEGIN " + log.join() + " END");`,
+    });
+    for (const [name, text] of files) writeFileSync(join(directory, name), text);
+    const getLog = (text: string) => /BEGIN (\S+) END/.exec(text)?.[1];
+    const expected = getLog(runNode(directory, "main.mjs").stderr);
+    expect(expected).toContain("entry-fails-with-boom,late-loads");
+    expect(getLog(runCli(directory, ["main.mjs"]).stderr)).toBe(expected);
+  });
+
   it("exits with Node's warning where a module's top-level await never settles", () => {
     const directory = copyFixtures("passing");
     const script =
@@ -3379,6 +3416,32 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
       'Error.stackTraceLimit = 0;\nPromise.reject(new Error("none"));',
       "rejection",
     ],
+    ["throws an error that it logged", 'console.log("failed", made);\nthrow made;', "module"],
+    [
+      "throws an error that it logged three times",
+      "console.log([made]);\nconsole.info(made);\nconsole.log([made]);\nthrow made;",
+      "module",
+    ],
+    [
+      "rejects a promise with an error that it logged",
+      "console.dir(made);\nPromise.reject(made);",
+      "rejection",
+    ],
+    [
+      "captures the stack of an error that it logged",
+      "console.log(made);\nError.captureStackTrace(made);\nthrow made;",
+      "main.mjs",
+    ],
+    [
+      "throws an error of which it logged the message",
+      "console.log(made.message, { made: String(made) });\nthrow made;",
+      "main.mjs",
+    ],
+    [
+      "throws an error that no console method formats",
+      'console.assert(true, made);\nconsole.log(Object.defineProperty({}, "made", { value: made }));\nthrow made;',
+      "main.mjs",
+    ],
     [
       "throws a ReferenceError after it read its stack",
       "try { missing; } catch (error) { error.stack; throw error; }",
@@ -3416,6 +3479,95 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     const node = runNode(directory, "main.mjs");
     expect(node.stderr).toMatch(places.get(place) ?? "");
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+  });
+
+  describe("writes the frames that Node runs an entry from", () => {
+    const THROWS =
+      'throw new Error(String(new Error("shown").stack).replaceAll("\\n    at ", "|"));\n';
+    const TYPELESS = { "lib/package.json": "{}", "lib/dep.js": "export const dep = 1;\n" };
+
+    const writeFiles = (files: Record<string, string>) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "lib"));
+      for (const [name, text] of Object.entries(files)) {
+        writeFileSync(join(directory, name), text);
+      }
+      return directory;
+    };
+
+    const getStack = (stderr: string) => /^Error: Error: shown\|.*$/m.exec(stderr)?.[0];
+
+    it.each<[string, string, Record<string, string>]>([
+      ["an ES module", "main.mjs", { "main.mjs": THROWS }],
+      ["an ES module that awaits later", "main.mjs", { "main.mjs": `${THROWS}await 0;\n` }],
+      [
+        "an ES module that imports the one that throws",
+        "main.mjs",
+        {
+          "main.mjs": 'import "./throws.mjs";\nimport "./awaits.mjs";\n',
+          "throws.mjs": THROWS,
+          "awaits.mjs": "await 0;\n",
+        },
+      ],
+      [
+        "an ES module that awaits and imports one of a typeless package",
+        "main.mjs",
+        { ...TYPELESS, "main.mjs": `import "./lib/dep.js";\n${THROWS}await 0;\n` },
+      ],
+      ["a file without a package", "main.js", { "main.js": `export {};\n${THROWS}` }],
+      [
+        "a file without a package that awaits later",
+        "main.js",
+        { "main.js": `export {};\n${THROWS}await 0;\n` },
+      ],
+      [
+        "a file without a package that imports one of a typeless package",
+        "main.js",
+        { ...TYPELESS, "main.js": `import "./lib/dep.js";\n${THROWS}` },
+      ],
+      [
+        "a file of a typeless package",
+        "lib/main.ts",
+        { ...TYPELESS, "lib/main.ts": `export {};\n${THROWS}` },
+      ],
+    ])("%s", (_name, entry, files) => {
+      const directory = writeFiles(files);
+      const expected = getStack(runNode(directory, entry).stderr);
+      expect(expected).toMatch(/\|.*node:internal\/modules\/esm\/module_job:\d+:\d+/);
+      expect(getStack(runCli(directory, [entry]).stderr)).toBe(expected);
+    });
+
+    it("stops where a flag of Node loads the entry another way", () => {
+      const result = spawnSync(process.execPath, [DIST_CLI, "main.mjs"], {
+        cwd: writeFiles({ "main.mjs": THROWS }),
+        encoding: "utf8",
+        env: { ...process.env, NODE_OPTIONS: "--import=data:text/javascript,0" },
+      });
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't tell the frames that Node runs this program from",
+      );
+    });
+  });
+
+  it.each([
+    "console.log({ made });",
+    "console.log(new Map([[made, 1]]), new Set([1]));",
+    "console.log(new Set([1, made]));",
+    'console.log(new Error("outer", { cause: made }));',
+    "console.assert(false, made);",
+  ])("stops where it can't tell whether Node formats the thrown error at %s", (source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "main.mjs"),
+      `const made = new Error("made");\n${source}\nthrow made;\n`,
+    );
+    expect(runNode(directory, "main.mjs").status).toBe(1);
+    const result = runCli(directory, ["main.mjs"]);
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      "tla-ts can't print what Node prints for this uncaught exception",
+    );
   });
 
   it.each([

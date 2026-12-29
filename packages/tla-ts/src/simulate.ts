@@ -909,8 +909,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         try {
           const text = formatState(step.state, base, node.level);
           fingerprintPrinted(node, step.state);
-          // TLC's MCState formats the state itself, also when StatePrinter prints its ALIAS.
-          formatState(toRecord(node.state), undefined, node.level);
+          // TLC's MCState formats the state's values, also when StatePrinter prints its ALIAS.
+          search.formatValues(node.state);
           return text;
         } catch {
           return undefined;
@@ -1111,8 +1111,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
             node.level,
           );
           fingerprintPrinted(node, step.state);
-          // TLC's MCState formats the state itself, also when StatePrinter prints its ALIAS.
-          formatState(toRecord(node.incomplete ?? node.state), undefined, node.level);
+          // TLC's MCState formats the state's values, also when StatePrinter prints its ALIAS.
+          search.formatValues(node.incomplete ?? node.state);
           printedStates.push(text);
         } catch (error) {
           if (isTraceStateFailure(error)) failure = toException(error);
