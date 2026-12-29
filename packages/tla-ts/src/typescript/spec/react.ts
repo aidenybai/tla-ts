@@ -1485,8 +1485,8 @@ const isSubmitButton = (element) =>
     : element.tagName === "INPUT" && ["image", "submit"].includes(element.type);
 
 const isDisabled = (element) => {
+  if (!["BUTTON", "INPUT", "OPTGROUP", "OPTION", "SELECT", "TEXTAREA"].includes(element.tagName)) return false;
   if (element.hasAttribute("disabled")) return true;
-  if (!["BUTTON", "INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)) return false;
   let child = element;
   for (let parent = element.parentNode; parent !== null; parent = parent.parentNode) {
     if (
@@ -1520,11 +1520,15 @@ const isSubmittable = (form) => {
     : buttons.some((button) => !isDisabled(button));
 };
 
-export const getEvents = () =>
-  getRendered().flatMap((element, index) => {
+export const getEvents = () => {
+  const rendered = getRendered();
+  const unclickable = rendered
+    .filter((element) => element.tagName === "BUTTON" && isDisabled(element))
+    .flatMap(getElements);
+  return rendered.flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
     const type = element.tagName === "INPUT" ? element.type : "";
-    if (type === "hidden" || isDisabled(element)) return [];
+    if (type === "hidden" || isDisabled(element) || unclickable.includes(element)) return [];
     if (UNLISTED.includes(type)) return [["stop", label, type]];
     if (["OPTION", "OPTGROUP"].includes(element.tagName) && getSelect(element) !== null) return [];
     if (element.tagName === "SELECT" && element.hasAttribute("size")) return getMissing(element, "size");
@@ -1545,6 +1549,7 @@ export const getEvents = () =>
       ...values.flatMap((value) => (value === element.value ? [] : [["change", label, value]])),
     ];
   });
+};
 
 const runListeners = (event, isReported) => {
   const path = [];
