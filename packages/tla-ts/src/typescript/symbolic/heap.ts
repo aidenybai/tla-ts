@@ -1308,6 +1308,7 @@ export const createHeap = (
     runAt,
     getStateAt,
     getDifference,
+    listWritten,
     getLabel,
     getCount: () => count,
     getFreezeCount: () => freezeCount,

@@ -1457,27 +1457,75 @@ TLA.contract(Box.prototype.fill, ({ this: box, args: [isAsked], post, exit }) =>
   );
 
   it.each([
-    ["exit.value <= 2", "proved"],
-    ["exit.value === 2", "not proved"],
-  ])("considers that a call returns what a variable holds by then: %s", async (claim, verdict) => {
-    expect(
-      await getVerdict(
-        `import { TLA } from "tla";
+    ["a variable", "let last: Token = { id: 0 };", "last", "last = made;", "last"],
+    [
+      "a field",
+      "const box: { last: Token } = { last: { id: 0 } };",
+      "box.last",
+      "box.last = made;",
+      "box.last",
+    ],
+    [
+      "a function",
+      "const first: Token = { id: 0 };\nlet read = (): Token => first;",
+      "read()",
+      "read = () => made;",
+      "read",
+    ],
+    [
+      "a private field",
+      `class Holder {
+  #held: Token;
+  constructor(held: Token) { this.#held = held; }
+  read(): Token { return this.#held; }
+}
+let holder = new Holder({ id: 0 });`,
+      "holder.read()",
+      "holder = new Holder(made);",
+      "holder",
+    ],
+  ])(
+    "considers that a call returns the new object that %s holds by then",
+    async (_name, setup, read, write, changed) => {
+      const getSource = (claim: string) => `import { TLA } from "tla";
 interface Token { readonly id: number }
-let last: Token = { id: 0 };
-export const getLast = (): Token => last;
+${setup}
+export const getLast = (): Token => ${read};
 export const ask = (): number => {
   const made: Token = { id: 1 };
-  last = made;
+  ${write}
   return getLast() === made ? 1 : 2;
 };
 TLA.contract(getLast, ({ exit }) => exit.ok && TLA.modifies(() => []));
-TLA.contract(ask, ({ exit }) => exit.ok && ${claim} && TLA.modifies(() => [last]));
-`,
-        verdict === "proved" ? undefined : 400,
-      ),
-    ).toBe(verdict);
-  });
+TLA.contract(ask, ({ exit }) => exit.ok && ${claim} && TLA.modifies(() => [${changed}]));
+`;
+      expect(await getVerdict(getSource("exit.value <= 2"))).toBe("proved");
+      expect(await getVerdict(getSource("exit.value === 2"), 400)).toBe("not proved");
+    },
+  );
+
+  it.each(["", "export const show = async () => token;\n"])(
+    "doesn't skip the path after a call that returns a frozen object of the module (%#)",
+    async (last) => {
+      expect(
+        await getVerdict(
+          `import { TLA } from "tla";
+interface Token { readonly kind: "token" }
+const token: Token = Object.freeze({ kind: "token" });
+export const getToken = (): Token => token;
+export const count = (isAsked: boolean): number => {
+  if (!isAsked) return 1;
+  getToken();
+  return 2;
+};
+TLA.contract(getToken, ({ exit }) => exit.ok && exit.value === token && TLA.modifies(() => []));
+TLA.contract(count, ({ exit }) => exit.ok && exit.value === 1 && TLA.modifies(() => []));
+${last}`,
+          400,
+        ),
+      ).toMatch(UNPROVED);
+    },
+  );
 
   it.each([
     ["as unknown as", "this.held = Yield as unknown as Exit;"],

@@ -127,6 +127,11 @@ const BUGS: readonly (readonly [bug: string, name: string, edits: readonly Edit[
     [["this._yielded = value;", "this._yielded = undefined;"]],
   ],
   [
+    "a fiber that yields with another value",
+    "fiber",
+    [["this.yieldWith(exitSucceed(value))", "this.yieldWith(exitSucceed(value + 1))"]],
+  ],
+  [
     "a fiber that calls a frame with another value",
     "fiber",
     [["cont.contA(value, this)", "cont.contA(value + 1, this)"]],

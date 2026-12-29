@@ -248,6 +248,27 @@ export const createContracts = (options: ContractsOptions) => {
     return found;
   };
 
+  const listReturnable = (given: readonly Stored[]) => {
+    const written = heap.listWritten(firstMark);
+    const found = listReachable([
+      ...given,
+      ...[...written.objects].filter((object) => object.term !== undefined || heap.isOld(object)),
+      ...[...written.bindings].map((binding) => binding.value),
+    ]);
+    for (const object of found) {
+      const closure = object.getClosure?.();
+      for (const held of listReachable([
+        ...(object.listCaptured?.() ?? []),
+        ...(closure === undefined ? [] : [closure.receiver]),
+        ...(closure?.bindings.flatMap((binding) => (heap.isOld(binding) ? [] : [binding.value])) ??
+          []),
+      ])) {
+        found.add(held);
+      }
+    }
+    return [...found].filter((object) => !values.isModuleObject(object));
+  };
+
   const evaluate = (specification: Formula, call: JsObject) =>
     heap.call(specification.holds, undefined, [call, specification.spec]);
 
@@ -276,13 +297,7 @@ export const createContracts = (options: ContractsOptions) => {
       ["post", createReader()],
     ]);
     const cells = readCells(heap.call(specification.getCells, undefined, [context]));
-    const held = listReachable(
-      heap.loaded.flatMap((item) => (item instanceof JsObject ? [] : [item.value])),
-    );
-    const others = [
-      ...listReachable([receiver, ...args]),
-      ...[...held].filter((object) => !values.isModuleObject(object)),
-    ];
+    const others = listReturnable([receiver, ...args]);
     for (const cell of cells) havoc(cell, path, others);
     const signature = specification.subjectType?.getCallSignatures().at(-1);
     const isReturning = heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`));
