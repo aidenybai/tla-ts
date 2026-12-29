@@ -3,6 +3,7 @@ import { TlaWithheldValueError } from "./errors";
 import { natives } from "./js-tla-native";
 import type { PlainRecord } from "./plain-module";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
+import { getSpecDescription, type SpecAction } from "./spec-description";
 import {
   claimState,
   getClaimWord,
@@ -18,6 +19,7 @@ import {
   addTableObjects,
   createObjectTable,
   extendStringOrder,
+  getActionRange,
   type ObjectTable,
   type WorkerResult,
   type WorkerData,
@@ -26,6 +28,7 @@ import {
   type WorkerUpdate,
 } from "./successor-workers";
 import { expandAhead } from "./state-expansion";
+import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 import { readWorkerProgram } from "./typescript/spec/worker-program";
 import { installWorkerValues } from "./typescript/spec/worker-values";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
@@ -113,8 +116,26 @@ const work = async (data: WorkerData) => {
   const decode = createStateDecoder(environment.variables.length);
   const queued = new Map<
     number,
-    { state: Value[] | undefined; level: number; table: ObjectTable }
+    {
+      state: Value[] | undefined;
+      level: number;
+      table: ObjectTable;
+      part: number;
+      parts: number;
+    }
   >();
+  let nextActions: readonly SpecAction[] | undefined;
+  const getPartActions = (part: number, parts: number) => {
+    if (parts === 1) return undefined;
+    nextActions ??= getSpecDescription(
+      start.config,
+      environment,
+      specification.instanceActions,
+      getCheckerConfigStrings(environment.runtime.seed),
+    ).actions;
+    const range = getActionRange(part, parts, nextActions.length);
+    return nextActions.slice(range.from, range.to);
+  };
   let table = createObjectTable(-1, seeds);
   let seenSlots = new Int32Array(start.seen);
   const receive = () => {
@@ -129,7 +150,15 @@ const work = async (data: WorkerData) => {
         const objectLists: object[][] = [];
         const state = decode(update.states[offset], table, objectLists)[0];
         if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
-        queued.set(update.first + offset, { state, level: update.levels[offset], table });
+        for (let part = 0; part < update.parts; part++) {
+          queued.set(update.first + (offset + 1) * update.parts - 1 - part, {
+            state,
+            level: update.levels[offset],
+            table,
+            part,
+            parts: update.parts,
+          });
+        }
       }
       incoming = threads.receiveMessageOnPort(port);
     }
@@ -164,7 +193,12 @@ const work = async (data: WorkerData) => {
     }
     isShown = false;
     const expansion = expandAhead(
-      { next, scope: search.spec.scope, environment },
+      {
+        next,
+        scope: search.spec.scope,
+        environment,
+        actions: getPartActions(entry.part, entry.parts),
+      },
       parent,
       entry.level,
       seenSlots,

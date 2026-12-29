@@ -1349,6 +1349,7 @@ const expandGridState = async (
   if (encoder.encode(state, table)) addTableObjects(table, encoder.getObjects());
   channel.port1.postMessage({
     first: 0,
+    parts: 1,
     epoch: 0,
     states: [encoder.finish()],
     levels: [1],
@@ -1613,6 +1614,7 @@ export const isBelowCorner = () => x + y < 2 * size;
         ports: [channel.port1],
         receive: receiveMessageOnPort,
         stop: () => {},
+        leastSplitActions: Infinity,
       },
       { objects: [], numbers: new Map() },
       noted.map((_events, index) => [index]),
@@ -1621,6 +1623,7 @@ export const isBelowCorner = () => x + y < 2 * size;
       1,
       reportedEvents,
       () => undefined,
+      0,
     );
     for (const [index, events] of noted.entries()) {
       channel.port2.postMessage({
@@ -1640,9 +1643,16 @@ export const isBelowCorner = () => x + y < 2 * size;
     }
     const expandedAgain: number[] = [];
     for (const [index, events] of noted.entries()) {
-      if (workers.take(index) !== undefined) continue;
-      expandedAgain.push(index);
-      for (const event of events ?? []) reportedEvents.add(event);
+      workers.visit(index, {
+        isSeen: undefined,
+        onSuccessor: () => false,
+        onSeen: () => {},
+        expand: () => {
+          expandedAgain.push(index);
+          for (const event of events ?? []) reportedEvents.add(event);
+          return 0;
+        },
+      });
     }
     channel.port1.close();
     expect(expandedAgain).toEqual([2]);
@@ -1708,6 +1718,7 @@ export const isBelowCorner = () => x + y < 2 * size;
         ports: [port],
         receive: receiveMessageOnPort,
         stop: () => {},
+        leastSplitActions: Infinity,
       },
       { objects: [], numbers: new Map() },
       states,
@@ -1716,6 +1727,7 @@ export const isBelowCorner = () => x + y < 2 * size;
       1,
       new Set(),
       expandHere,
+      0,
     );
 
   it("leave out the states that the search expands from the far end while it waits", () => {
@@ -1736,13 +1748,15 @@ export const isBelowCorner = () => x + y < 2 * size;
     control[getClaimWord(0)] = 0;
     const taken: Value[][] = [];
     const take = (index: number) =>
-      workers.take(index)?.(
-        (successor) => {
+      workers.visit(index, {
+        isSeen: undefined,
+        onSuccessor: (successor) => {
           taken.push(successor.state);
           return false;
         },
-        () => {},
-      );
+        onSeen: () => {},
+        expand: () => -1,
+      });
     const counts = [take(0)];
     const claimed = [claimState(control, 16, 0)];
     states.push([4]);
@@ -1786,10 +1800,15 @@ export const isBelowCorner = () => x + y < 2 * size;
         transferList: [channel.port2],
       },
     );
-    const visit = workers.take(0);
+    const count = workers.visit(0, {
+      isSeen: undefined,
+      onSuccessor: () => false,
+      onSeen: () => {},
+      expand: () => -1,
+    });
     channel.port1.close();
     await sender.terminate();
-    expect([visit === undefined, expandedHere]).toEqual([false, []]);
+    expect([count, expandedHere]).toEqual([0, []]);
   });
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {
@@ -1829,7 +1848,7 @@ export const isBelowCorner = () => x + y < 2 * size;
       successorWorkers: {
         launch: () => ({
           start: () => ({
-            take: () => {
+            visit: () => {
               takenCount++;
               throw new TlaWithheldValueError(DROPPED);
             },

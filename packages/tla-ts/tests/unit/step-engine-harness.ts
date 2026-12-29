@@ -130,9 +130,9 @@ const createWorker = (
         const offered = [];
         offers.push(offered);
         return {
-          take: (index) => {
+          visit: (index, visitor) => {
             if (pace.isDue(0, states.length - index)) offered.push(states.length - index);
-            return undefined;
+            return visitor.expand(visitor.onSuccessor, undefined);
           },
           addSeen: () => {},
           stop: () => {},

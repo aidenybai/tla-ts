@@ -30,6 +30,11 @@ export const markExpandedBySearch = (control: Int32Array, window: number, index:
   Atomics.store(control, getSearchWord(control, window, index), index + 1);
 };
 
+export const releaseTasks = (control: Int32Array, end: number) => {
+  let claimed = Atomics.load(control, CLAIM);
+  while (claimed < end) claimed = Atomics.compareExchange(control, CLAIM, claimed, end);
+};
+
 const isExpandedBySearch = (control: Int32Array, window: number, index: number) =>
   Atomics.load(control, getSearchWord(control, window, index)) === index + 1;
 

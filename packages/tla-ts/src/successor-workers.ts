@@ -16,13 +16,14 @@ import {
   markExpandedBySearch,
   notify,
   PUBLISHED,
+  releaseTasks,
   RESULTS,
   SIGNAL,
   STARTED,
   STOPPED,
   WORKER_GONE,
 } from "./successor-control";
-import type { StateExpansion } from "./state-expansion";
+import type { ActionRange, StateExpansion } from "./state-expansion";
 import type { Successor } from "./successors";
 import type { PreparedModule } from "./tlc/order";
 import {
@@ -44,6 +45,19 @@ import { CHECK_STACK_MB, getHeapLimitMb, getWorkerThreads, type WorkerThreads } 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
 
 const PAUSE_PER_LOSS = 16;
+const LEAST_SPLIT_ACTIONS = 16_384;
+
+export const isStateSplit = (
+  actionCount: number,
+  waitingStates: number,
+  workers: number,
+  leastSplitActions: number,
+) => actionCount >= leastSplitActions && waitingStates <= workers;
+
+export const getActionRange = (part: number, parts: number, actionCount: number): ActionRange => ({
+  from: Math.floor((actionCount * part) / parts),
+  to: Math.floor((actionCount * (part + 1)) / parts),
+});
 
 export const createHandoffPace = (window: number, leastWaiting: number) => {
   let isAnswered = false;
@@ -149,6 +163,7 @@ export const addTableObjects = (table: ObjectTable, objects: readonly object[]) 
 
 export interface WorkerUpdate {
   first: number;
+  parts: number;
   epoch: number;
   states: EncodedStates[];
   levels: number[];
@@ -188,11 +203,17 @@ export type ExpandHere = (
 
 type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
 
+type OnSuccessor = (successor: Successor) => boolean;
+
+export interface SuccessorVisitor {
+  isSeen: IsSeenSuccessor | undefined;
+  onSuccessor: OnSuccessor;
+  onSeen: () => void;
+  expand: (onSuccessor: OnSuccessor, range: ActionRange | undefined) => number;
+}
+
 export interface SuccessorWorkers {
-  take: (
-    index: number,
-    isSeen?: IsSeenSuccessor,
-  ) => ((onSuccessor: (successor: Successor) => boolean, onSeen: () => void) => number) | undefined;
+  visit: (index: number, visitor: SuccessorVisitor) => number;
   addSeen: (hash: number, first: number, second: number) => void;
   stop: () => void;
 }
@@ -207,6 +228,7 @@ export interface SuccessorLaunch {
     leastWaiting: number,
     reportedEvents: ReadonlySet<string>,
     expandHere: ExpandHere | undefined,
+    actionCount: number,
   ) => SuccessorWorkers;
   stop: () => void;
 }
@@ -223,6 +245,7 @@ const launchSuccessorWorkers = (
   start: Omit<WorkerStart, "control" | "window" | "strings" | "seen">,
   count: number,
   recordPlain: (() => PlainRecord) | undefined,
+  leastSplitActions = LEAST_SPLIT_ACTIONS,
 ): SuccessorLaunch | undefined => {
   const threads = getWorkerThreads();
   const heapLimitMb = getHeapLimitMb();
@@ -258,7 +281,17 @@ const launchSuccessorWorkers = (
     void supervisor.terminate();
   };
   return {
-    start: (startup, seeds, states, levels, first, leastWaiting, reportedEvents, expandHere) => {
+    start: (
+      startup,
+      seeds,
+      states,
+      levels,
+      first,
+      leastWaiting,
+      reportedEvents,
+      expandHere,
+      actionCount,
+    ) => {
       const message: WorkerStartup = {
         ...startup,
         strings: getRankedStrings(),
@@ -270,7 +303,15 @@ const launchSuccessorWorkers = (
       control[LIMIT] = first;
       notify(control, STARTED);
       return startSuccessorWorkers(
-        { control, window, seen, ports, receive: threads.receiveMessageOnPort, stop },
+        {
+          control,
+          window,
+          seen,
+          ports,
+          receive: threads.receiveMessageOnPort,
+          stop,
+          leastSplitActions,
+        },
         seeds,
         states,
         levels,
@@ -279,6 +320,7 @@ const launchSuccessorWorkers = (
         reportedEvents,
         expandHere &&
           ((state, level) => expandHere(state, level, seen.slots, startup.isRepeatSkipped)),
+        actionCount,
       );
     },
     stop,
@@ -313,8 +355,9 @@ const getExpandedHere = (expansion: StateExpansion): ExpandedState => {
 const visitExpanded = (
   expanded: ExpandedState,
   reportedEvents: ReadonlySet<string>,
-  isSeen: IsSeenSuccessor | undefined,
-): ReturnType<SuccessorWorkers["take"]> => {
+  visitor: Pick<SuccessorVisitor, "isSeen" | "onSuccessor" | "onSeen">,
+) => {
+  const isSeen = visitor.isSeen;
   if (expanded.flags !== getValueFlags()) return undefined;
   if (expanded.events !== undefined) {
     for (const event of expanded.events) if (!reportedEvents.has(event)) return undefined;
@@ -330,39 +373,37 @@ const visitExpanded = (
   for (let position = 0; position < expanded.count; position++) {
     if (!expanded.hasState(position) && !isSeenAt(position)) return undefined;
   }
-  return (onSuccessor, onSeen) => {
-    let ranked = 0;
-    const rankUntil = (mark: number) => {
-      for (; ranked < mark; ranked++) rankString(expanded.strings[ranked]);
-    };
-    for (let position = 0; position < expanded.count; position++) {
-      rankUntil(expanded.marks[position]);
-      const state = isSeenAt(position) ? undefined : expanded.getState(position);
-      if (state === undefined) {
-        onSeen();
-        continue;
-      }
-      const hash = hashes?.[position] ?? -1;
-      const isStoppedThere = onSuccessor({
-        state,
-        action: expanded.actions[position],
-        fingerprint:
-          fingerprints !== undefined && hash !== -1
-            ? fingerprints.subarray(2 * position, 2 * position + 2)
-            : undefined,
-      });
-      if (isStoppedThere) return position + 1;
-    }
-    rankUntil(expanded.strings.length);
-    return expanded.count;
+  let ranked = 0;
+  const rankUntil = (mark: number) => {
+    for (; ranked < mark; ranked++) rankString(expanded.strings[ranked]);
   };
+  for (let position = 0; position < expanded.count; position++) {
+    rankUntil(expanded.marks[position]);
+    const state = isSeenAt(position) ? undefined : expanded.getState(position);
+    if (state === undefined) {
+      visitor.onSeen();
+      continue;
+    }
+    const hash = hashes?.[position] ?? -1;
+    const isStoppedThere = visitor.onSuccessor({
+      state,
+      action: expanded.actions[position],
+      fingerprint:
+        fingerprints !== undefined && hash !== -1
+          ? fingerprints.subarray(2 * position, 2 * position + 2)
+          : undefined,
+    });
+    if (isStoppedThere) return position + 1;
+  }
+  rankUntil(expanded.strings.length);
+  return expanded.count;
 };
 
 export const visitExpansion = (
   expansion: StateExpansion,
   reportedEvents: ReadonlySet<string>,
-  isSeen?: IsSeenSuccessor,
-) => visitExpanded(getExpandedHere(expansion), reportedEvents, isSeen);
+  visitor: SuccessorVisitor,
+) => visitExpanded(getExpandedHere(expansion), reportedEvents, visitor);
 
 interface LaunchedWorkers {
   control: Int32Array;
@@ -371,6 +412,7 @@ interface LaunchedWorkers {
   ports: import("node:worker_threads").MessagePort[];
   receive: WorkerThreads["receiveMessageOnPort"];
   stop: () => void;
+  leastSplitActions: number;
 }
 
 export const startSuccessorWorkers = (
@@ -382,6 +424,7 @@ export const startSuccessorWorkers = (
   leastWaiting: number,
   reportedEvents: ReadonlySet<string>,
   expandHere: ((state: Value[], level: number) => StateExpansion | undefined) | undefined,
+  actionCount: number,
 ): SuccessorWorkers => {
   const control = launched.control;
   const window = launched.window;
@@ -394,6 +437,7 @@ export const startSuccessorWorkers = (
   let table = createObjectTable(0, seeds);
   let previousTable: ObjectTable | undefined;
   let published = first;
+  let publishedStates = first;
   let rankedCount = getRankedCount();
   let flags = getValueFlags();
   let isStopped = false;
@@ -402,8 +446,9 @@ export const startSuccessorWorkers = (
   let nextTaken = first;
   let timeHere = 0;
   const pace = createHandoffPace(window, leastWaiting);
-  const publish = (index: number, limit: number) => {
-    const from = Math.max(published, index);
+  const getTask = (index: number) => index + published - publishedStates;
+  const publish = (index: number, limit: number, parts: number) => {
+    const from = Math.max(publishedStates, index);
     const end = Math.min(states.length, limit);
     const strings = getRankedStrings(rankedCount);
     const isFlagged = getValueFlags() !== flags;
@@ -417,7 +462,8 @@ export const startSuccessorWorkers = (
       table = createObjectTable(table.epoch + 1, seeds);
     }
     const update: WorkerUpdate = {
-      first: from,
+      first: getTask(from),
+      parts,
       epoch: table.epoch,
       states: [],
       levels: [],
@@ -436,7 +482,10 @@ export const startSuccessorWorkers = (
       update.levels.push(levels[position]);
     }
     for (const port of ports) port.postMessage(update);
-    published = Math.max(published, end);
+    if (end > from) {
+      published = getTask(from) + (end - from) * parts;
+      publishedStates = end;
+    }
     Atomics.store(control, PUBLISHED, published);
   };
   const drain = () => {
@@ -466,78 +515,105 @@ export const startSuccessorWorkers = (
     if (position < least) return false;
     const startedAt = performance.now();
     markExpandedBySearch(control, window, position);
-    const expansion = expandLast(states[position], levels[position]);
+    const index = position - getTask(0);
+    const expansion = expandLast(states[index], levels[index]);
     if (expansion?.isThrown !== false) expandLast = undefined;
     expandedHere.set(position, expansion?.isKept === true ? expansion : undefined);
     timeHere += performance.now() - startedAt;
     return true;
   };
-  const getResult = (index: number): WorkerResult | undefined => {
+  const claimHere = (task: number) => {
+    if (Atomics.compareExchange(control, CLAIM, task, task + 1) === task) return true;
+    if (Atomics.load(control, CLAIM) > task) return false;
+    markExpandedBySearch(control, window, task);
+    expandedHere.set(task, undefined);
+    return true;
+  };
+  const getResult = (task: number): WorkerResult | undefined => {
     for (;;) {
       const resultCount = Atomics.load(control, RESULTS);
       drain();
-      const result = results.get(index);
-      if (result) {
-        results.delete(index);
-        return result;
-      }
-      if (Atomics.compareExchange(control, CLAIM, index, index + 1) === index) return undefined;
-      const owner = findOwner(index);
+      const result = results.get(task);
+      if (result || claimHere(task)) return result;
+      const owner = findOwner(task);
       if (owner === -1) continue;
       if (Atomics.load(control, getStatusWord(owner)) === WORKER_GONE) {
         drain();
-        const sent = results.get(index);
-        results.delete(index);
-        return sent;
+        return results.get(task);
       }
       if (!expandLastWaiting()) Atomics.wait(control, RESULTS, resultCount);
     }
   };
+  const takeTask = (task: number, handedOverAt: number | undefined): ExpandedState | undefined => {
+    if (expandedHere.has(task)) {
+      const expansion = expandedHere.get(task);
+      return expansion && getExpandedHere(expansion);
+    }
+    timeHere = 0;
+    const result = getResult(task);
+    if (handedOverAt !== undefined) {
+      const now = performance.now();
+      pace.add(now, now - handedOverAt - timeHere, result?.expansionTime);
+    }
+    const base =
+      result?.epoch === table.epoch
+        ? table
+        : result?.epoch === previousTable?.epoch
+          ? previousTable
+          : undefined;
+    if (result?.successors === undefined || !base) return undefined;
+    const encoded = result.successors;
+    return {
+      ...result,
+      count: encoded.length,
+      hasState: (position) => encoded[position] !== undefined,
+      getState: (position) => {
+        const state = encoded[position];
+        return state && decode(state, base)[0];
+      },
+    };
+  };
   return {
-    take: (index, isSeen) => {
-      if (isStopped) return undefined;
-      nextTaken = index;
+    visit: (index, visitor) => {
+      if (isStopped) return visitor.expand(visitor.onSuccessor, undefined);
       const startedAt = performance.now();
-      const limit = pace.isDue(startedAt, states.length - index) ? index + window : index;
-      if (limit > index) {
-        publish(index, limit);
-        Atomics.store(control, LIMIT, limit);
+      const waitingStates = states.length - index;
+      const isSplit =
+        index >= publishedStates &&
+        isStateSplit(actionCount, waitingStates, count, launched.leastSplitActions);
+      const parts = isSplit ? Math.min(window, actionCount) : 1;
+      const first = getTask(index);
+      nextTaken = first;
+      if (isSplit || pace.isDue(startedAt, waitingStates)) {
+        publish(index, isSplit ? index + 1 : index + window, parts);
+        Atomics.store(control, LIMIT, first + (isSplit ? parts : window));
         notify(control, SIGNAL);
       }
-      if (expandedHere.has(index)) {
-        const expansion = expandedHere.get(index);
-        expandedHere.delete(index);
-        Atomics.compareExchange(control, CLAIM, index, index + 1);
-        return expansion && visitExpansion(expansion, reportedEvents, isSeen);
-      }
-      const isHandedOver = index < published;
-      timeHere = 0;
-      const result = getResult(index);
-      if (isHandedOver) {
-        const now = performance.now();
-        pace.add(now, now - startedAt - timeHere, result?.expansionTime);
-      }
-      const base =
-        result?.epoch === table.epoch
-          ? table
-          : result?.epoch === previousTable?.epoch
-            ? previousTable
-            : undefined;
-      if (result?.successors === undefined || !base) return undefined;
-      const encoded = result.successors;
-      return visitExpanded(
-        {
-          ...result,
-          count: encoded.length,
-          hasState: (position) => encoded[position] !== undefined,
-          getState: (position) => {
-            const state = encoded[position];
-            return state && decode(state, base)[0];
-          },
+      const handedOverAt = !isSplit && index < publishedStates ? startedAt : undefined;
+      let isVisitStopped = false;
+      const visited = {
+        ...visitor,
+        onSuccessor: (successor: Successor) => {
+          isVisitStopped = visitor.onSuccessor(successor);
+          return isVisitStopped;
         },
-        reportedEvents,
-        isSeen,
-      );
+      };
+      let successorCount = 0;
+      for (let part = 0; part < parts && !isVisitStopped; part++) {
+        const expanded = takeTask(first + parts - 1 - part, handedOverAt);
+        successorCount +=
+          (expanded && visitExpanded(expanded, reportedEvents, visited)) ??
+          visitor.expand(
+            visited.onSuccessor,
+            isSplit ? getActionRange(part, parts, actionCount) : undefined,
+          );
+      }
+      releaseTasks(control, first + parts);
+      for (let task = first; task < first + parts; task++) {
+        results.delete(task);
+        expandedHere.delete(task);
+      }
+      return successorCount;
     },
     addSeen: (hash, firstWord, secondWord) => addSeenFingerprint(seen, hash, firstWord, secondWord),
     stop: () => {

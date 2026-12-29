@@ -34,8 +34,9 @@ const createLaunch = (use: Use, counts: Counts) => (): SuccessorLaunch => ({
     const expansions = new Map<number, StateExpansion | undefined>();
     const seen = new Int32Array(2);
     return {
-      take: (index, isSeen) => {
-        if (use === "none" || expandHere === undefined) return undefined;
+      visit: (index, visitor) => {
+        const expandAtTurn = () => visitor.expand(visitor.onSuccessor, undefined);
+        if (use === "none" || expandHere === undefined) return expandAtTurn();
         const last = use === "repeated" ? index : index + 1;
         for (let position = states.length - 1; position >= last; position--) {
           if (expansions.has(position)) continue;
@@ -50,8 +51,8 @@ const createLaunch = (use: Use, counts: Counts) => (): SuccessorLaunch => ({
           expansions.set(position, isKept ? expansion : undefined);
         }
         const expansion = expansions.get(index);
-        if (use !== "taken" || expansion === undefined) return undefined;
-        return visitExpansion(expansion, reportedEvents, isSeen);
+        if (use !== "taken" || expansion === undefined) return expandAtTurn();
+        return visitExpansion(expansion, reportedEvents, visitor) ?? expandAtTurn();
       },
       addSeen: () => {},
       stop: () => {},
