@@ -1,13 +1,9 @@
 import ts from "@typescript/typescript6";
 import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
-import { getUse, skipCasts } from "../context";
+import { getUse, hasModifier, skipCasts } from "../context";
 import { isLibraryNode } from "./class-members";
 
 export const HELPER_PREFIX = "$tla";
-
-const LOADING_NAMES = new Set(["eval", "getBuiltinModule", "require"]);
-
-const PROTOTYPE_NAMES = new Set(["__proto__", "constructor", "getPrototypeOf", "setPrototypeOf"]);
 
 export const getWrittenTarget = (node: ts.Node) => {
   if (ts.isDeleteExpression(node)) return node.expression;
@@ -58,10 +54,9 @@ const isPrimitiveValue = (checker: ts.TypeChecker, value: ts.Expression): boolea
   );
 };
 
-const isPlainObject = (checker: ts.TypeChecker, value: ts.Expression) => {
+const getPlainObject = (checker: ts.TypeChecker, value: ts.Expression) => {
   const node = skipCasts(value);
-  return (
-    ts.isObjectLiteralExpression(node) &&
+  return ts.isObjectLiteralExpression(node) &&
     node.properties.every(
       (property) =>
         ts.isPropertyAssignment(property) &&
@@ -69,26 +64,24 @@ const isPlainObject = (checker: ts.TypeChecker, value: ts.Expression) => {
         property.name.text !== "__proto__" &&
         isPrimitiveValue(checker, property.initializer),
     )
-  );
+    ? node
+    : undefined;
 };
 
 const isLibraryFreeze = (checker: ts.TypeChecker, node: ts.Node) =>
   ts.isPropertyAccessExpression(node) &&
-  ts.isCallExpression(node.parent) &&
-  node.parent.expression === node &&
   node.name.text === "freeze" &&
   ts.isIdentifier(node.expression) &&
   node.expression.text === "Object" &&
   checker.getSymbolAtLocation(node.expression)?.declarations?.every(isLibraryNode) === true;
 
-const isFrozenLiteral = (checker: ts.TypeChecker, value: ts.Expression) => {
+const getFrozenObject = (checker: ts.TypeChecker, value: ts.Expression) => {
   const node = skipCasts(value);
-  return (
-    ts.isCallExpression(node) &&
+  return ts.isCallExpression(node) &&
     isLibraryFreeze(checker, node.expression) &&
-    node.arguments.length === 1 &&
-    isPlainObject(checker, node.arguments[0])
-  );
+    node.arguments.length === 1
+    ? getPlainObject(checker, node.arguments[0])
+    : undefined;
 };
 
 const isWrittenInPattern = (node: ts.Node): boolean => {
@@ -132,57 +125,39 @@ const isFieldRead = (node: ts.Identifier) => {
 const isDeclared = (node: ts.Identifier) =>
   ("name" in node.parent &&
     node.parent.name === node &&
+    !ts.isExportSpecifier(node.parent) &&
     !ts.isPropertyAccessExpression(node.parent) &&
     !ts.isShorthandPropertyAssignment(node.parent)) ||
   ts.isImportSpecifier(node.parent) ||
-  ts.isExportSpecifier(node.parent) ||
-  ts.isImportClause(node.parent) ||
-  ts.isExportAssignment(node.parent);
+  ts.isImportClause(node.parent);
 
 const isClassRead = (node: ts.Identifier) => {
   const use = getNameUse(node);
   const parent = use.parent;
-  if (ts.isNewExpression(parent)) return parent.expression === use;
-  if (ts.isExpressionWithTypeArguments(parent)) return true;
-  if (ts.isBinaryExpression(parent)) {
-    return parent.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && parent.right === use;
-  }
-  if (!ts.isPropertyAccessExpression(parent) || parent.expression !== use) return false;
-  if (parent.name.text !== "prototype") return !isWrittenInPattern(parent);
-  const prototype = getUse(parent);
-  const member = prototype.parent;
   return (
-    ts.isPropertyAccessExpression(member) &&
-    member.expression === prototype &&
-    !isWrittenInPattern(member)
+    ts.isExportSpecifier(parent) ||
+    ts.isExportAssignment(parent) ||
+    ts.isExpressionWithTypeArguments(parent) ||
+    ((ts.isNewExpression(parent) || ts.isPropertyAccessExpression(parent)) &&
+      parent.expression === use) ||
+    (ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword &&
+      parent.right === use)
   );
 };
 
-const getKey = (node: ts.Expression) => {
-  const key = skipCasts(node);
-  return ts.isStringLiteralLike(key) || ts.isNumericLiteral(key) ? key.text : undefined;
-};
-
-const getNamed = (value: ts.Expression) => {
-  const node = skipCasts(value);
-  return ts.isPropertyAccessExpression(node) ? node.name : node;
-};
-
-const isSymbolKey = (node: ts.Expression) =>
-  ts.isPropertyAccessExpression(node) &&
-  ts.isIdentifier(node.expression) &&
-  node.expression.text === "Symbol";
-
-const findMemberWrite = (
-  member: ts.ClassElement,
-  writtenNames: ReadonlyMap<string, ts.Node>,
-): ts.Node | undefined => {
-  const name = member.name;
-  if (name === undefined || ts.isPropertyDeclaration(member)) return undefined;
-  if (!ts.isComputedPropertyName(name)) return writtenNames.get(name.text);
-  const key = getKey(name.expression);
-  if (key !== undefined) return writtenNames.get(key);
-  return isSymbolKey(name.expression) ? undefined : [...writtenNames.values()][0];
+const getStaticOwner = (node: ts.Node) => {
+  const member = ts.findAncestor(
+    node,
+    (outer) =>
+      ts.isClassElement(outer) || ts.isFunctionDeclaration(outer) || ts.isFunctionExpression(outer),
+  );
+  return member !== undefined &&
+    ts.isClassLike(member.parent) &&
+    (ts.isClassStaticBlockDeclaration(member) ||
+      (ts.canHaveModifiers(member) && hasModifier(member, ts.SyntaxKind.StaticKeyword)))
+    ? member.parent
+    : undefined;
 };
 
 /** The code that may change an object or a class, and what to do about it. */
@@ -197,166 +172,112 @@ interface ObjectCheck {
   change: Change | undefined;
 }
 
-const addFirst = <Key>(nodes: Map<Key, ts.Node>, key: Key, node: ts.Node) => {
-  if (!nodes.has(key)) nodes.set(key, node);
+const UNKNOWN_OBJECT: ObjectCheck = { isFixed: false, change: undefined };
+
+const getClassSymbol = (
+  checker: ts.TypeChecker,
+  declaration: ts.ClassLikeDeclaration | undefined,
+) => {
+  if (declaration === undefined) return undefined;
+  const parent = declaration.parent;
+  const name = declaration.name ?? (ts.isVariableDeclaration(parent) ? parent.name : undefined);
+  return name && checker.getSymbolAtLocation(name);
 };
 
-/** Finds the code of a program that may change its constant objects and its classes. */
+/** Tells whether a use of an object reads a field that its literal names, another field, or passes the whole object on. */
+export const getObjectUse = (node: ts.Identifier, literal: ts.ObjectLiteralExpression) => {
+  if (!isFieldRead(node)) return "whole";
+  const parent = getNameUse(node).parent;
+  const names = new Set(literal.properties.map((property) => property.name?.getText()));
+  const isOwn =
+    ts.isVariableDeclaration(parent) && ts.isObjectBindingPattern(parent.name)
+      ? parent.name.elements.every((element) =>
+          names.has((element.propertyName ?? element.name).getText()),
+        )
+      : ts.isPropertyAccessExpression(parent) && names.has(parent.name.text);
+  return isOwn ? "own" : "inherited";
+};
+
+/** Finds which constant objects no code of the program can change, and the code that may change the others. */
 export const createConstants = (
   checker: ts.TypeChecker,
   files: readonly ts.SourceFile[],
   isFrozen: (declaration: ts.VariableDeclaration) => boolean,
 ) => {
   const escaped = new Map<ts.Symbol, ts.Node>();
-  const changed = new Map<ts.Symbol, ts.Node>();
-  const writtenNames = new Map<string, ts.Node>();
-  let moduleLoad: ts.Node | undefined;
-  let prototypeRead: ts.Node | undefined;
-  let elementWrite: ts.Node | undefined;
-  let freezeName: ts.Node | undefined;
-
-  const isOwnLiteral = (value: ts.Expression) => {
-    const node = skipCasts(value);
-    const declaration = ts.isIdentifier(node)
-      ? getValueSymbol(checker, node)?.valueDeclaration
-      : undefined;
-    if (declaration === undefined || !isConst(declaration)) return false;
-    const initializer = declaration.initializer && skipCasts(declaration.initializer);
-    return (
-      initializer !== undefined &&
-      (ts.isArrayLiteralExpression(initializer) || ts.isObjectLiteralExpression(initializer))
-    );
-  };
-
-  const isClassPrototype = (node: ts.Node) =>
-    ts.isPropertyAccessExpression(node.parent) &&
-    node.parent.name === node &&
-    getValueSymbol(checker, getNamed(node.parent.expression))?.declarations?.some(
-      ts.isClassLike,
-    ) === true;
-
-  const visitWrite = (node: ts.PropertyAccessExpression | ts.ElementAccessExpression) => {
-    if (isOwnLiteral(node.expression)) return;
-    const name = ts.isPropertyAccessExpression(node)
-      ? node.name.text
-      : getKey(node.argumentExpression);
-    if (name === undefined) elementWrite ??= node;
-    else addFirst(writtenNames, name, node);
-  };
-
-  const visitText = (node: ts.Identifier | ts.StringLiteralLike) => {
-    if (PROTOTYPE_NAMES.has(node.text)) prototypeRead ??= node;
-    if (node.text === "prototype" && !isClassPrototype(node)) prototypeRead ??= node;
-    if (node.text === "freeze" && !isLibraryFreeze(checker, node.parent)) freezeName ??= node;
-    if (ts.isIdentifier(node) && LOADING_NAMES.has(node.text)) moduleLoad ??= node;
-    if (/^(?:node:)?module$/.test(node.text) && ts.isImportDeclaration(node.parent)) {
-      moduleLoad ??= node;
-    }
-  };
+  const passedClasses = new Set<ts.Symbol>();
+  let evalCall: ts.Node | undefined;
+  let freezeWrite: ts.Node | undefined;
 
   const visitName = (node: ts.Identifier) => {
     if (isDeclared(node)) return;
     const symbol = getValueSymbol(checker, node);
     if (symbol === undefined) return;
-    if (!isFieldRead(node)) addFirst(escaped, symbol, node);
-    if (!isClassRead(node)) addFirst(changed, symbol, node);
-    if (
-      symbol.declarations?.some(ts.isSourceFile) === true &&
-      !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node)
-    ) {
-      moduleLoad ??= node;
-    }
+    if (!isFieldRead(node) && !escaped.has(symbol)) escaped.set(symbol, node);
+    if (!isClassRead(node)) passedClasses.add(symbol);
   };
 
   const visit = (node: ts.Node) => {
     if ((ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) || isHelper(node)) return;
-    if (node.kind === ts.SyntaxKind.ImportKeyword) moduleLoad ??= node;
-    if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) visitText(node);
+    if (ts.isIdentifier(node)) visitName(node);
+    if (ts.isCallExpression(node)) {
+      const callee = skipCasts(node.expression);
+      if (ts.isIdentifier(callee) && callee.text === "eval") evalCall ??= node;
+    }
     if (
-      (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+      ts.isPropertyAccessExpression(node) &&
+      node.name.text === "freeze" &&
       isWrittenInPattern(node)
     ) {
-      visitWrite(node);
+      freezeWrite ??= node;
     }
-    if (ts.isIdentifier(node)) visitName(node);
+    if (node.kind === ts.SyntaxKind.ThisKeyword && !ts.isPropertyAccessExpression(node.parent)) {
+      const symbol = getClassSymbol(checker, getStaticOwner(node));
+      if (symbol !== undefined) passedClasses.add(symbol);
+    }
     ts.forEachChild(node, visit);
   };
   for (const file of files) visit(file);
 
-  const isPlain = (declaration: ts.Declaration): declaration is ts.VariableDeclaration =>
-    isConst(declaration) &&
-    declaration.initializer !== undefined &&
-    isPlainObject(checker, declaration.initializer);
-
   return {
+    getLiteral: (declaration: ts.Declaration) =>
+      isConst(declaration) && declaration.initializer !== undefined
+        ? (getPlainObject(checker, declaration.initializer) ??
+          getFrozenObject(checker, declaration.initializer))
+        : undefined,
     checkObject: (declaration: ts.Declaration): ObjectCheck => {
-      const name = ts.getNameOfDeclaration(declaration)?.getText() ?? "the object";
-      const isFrozenHere =
-        isConst(declaration) &&
-        declaration.initializer !== undefined &&
-        isFrozenLiteral(checker, declaration.initializer);
-      if (!isFrozenHere && !isPlain(declaration)) return { isFixed: false, change: undefined };
-      if (prototypeRead !== undefined) {
-        return {
-          isFixed: false,
-          change: { node: prototypeRead, text: `this may change what ${name} inherits` },
-        };
+      if (!isConst(declaration) || declaration.initializer === undefined) return UNKNOWN_OBJECT;
+      const name = declaration.name.getText();
+      if (getFrozenObject(checker, declaration.initializer) !== undefined) {
+        return freezeWrite === undefined
+          ? { isFixed: isFrozen(declaration), change: undefined }
+          : {
+              isFixed: false,
+              change: {
+                node: freezeWrite,
+                text: `this may replace Object.freeze, so ${name} may not be frozen`,
+              },
+            };
       }
-      if (isFrozenHere) {
-        if (freezeName !== undefined) {
-          return {
-            isFixed: false,
-            change: {
-              node: freezeName,
-              text: `this may replace Object.freeze, so ${name} may not be frozen`,
-            },
-          };
-        }
-        return { isFixed: isFrozen(declaration), change: undefined };
-      }
+      if (getPlainObject(checker, declaration.initializer) === undefined) return UNKNOWN_OBJECT;
       const symbol = checker.getSymbolAtLocation(declaration.name);
-      const node = moduleLoad ?? (symbol === undefined ? declaration : escaped.get(symbol));
+      const node =
+        evalCall ??
+        (symbol === undefined ||
+        (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0
+          ? declaration
+          : escaped.get(symbol));
       return {
         isFixed: node === undefined,
         change: node && {
           node,
-          text: `this may write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
+          text: `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
         },
       };
     },
-    findClassChange: (declaration: ts.ClassLikeDeclaration): Change | undefined => {
-      const name = declaration.name?.text ?? "the class";
-      const symbol =
-        declaration.name === undefined ? undefined : checker.getSymbolAtLocation(declaration.name);
-      const use = symbol && changed.get(symbol);
-      if (use !== undefined) {
-        return {
-          node: use,
-          text: `this uses the class ${name} as a value, so it may change ${name}. Use it only as new ${name}(), extends ${name}, instanceof ${name} or ${name}.member`,
-        };
-      }
-      if (elementWrite !== undefined) {
-        return {
-          node: elementWrite,
-          text: `this writes a key that isn't known, so it may replace a method of ${name}. Write to a const that is declared with an array or object literal, or use a literal key`,
-        };
-      }
-      for (const member of declaration.members) {
-        const write = findMemberWrite(member, writtenNames);
-        if (write !== undefined) {
-          return {
-            node: write,
-            text: `this may replace ${name}.${member.name?.getText() ?? ""}. Rename the property that it writes, or the method`,
-          };
-        }
-      }
-      const node = prototypeRead ?? moduleLoad;
-      return (
-        node && {
-          node,
-          text: `this may change the class ${name}. Remove it, or put the claims in a separate file`,
-        }
-      );
+    isClassPassed: (declaration: ts.ClassLikeDeclaration) => {
+      const symbol = getClassSymbol(checker, declaration);
+      return symbol !== undefined && passedClasses.has(symbol);
     },
   };
 };

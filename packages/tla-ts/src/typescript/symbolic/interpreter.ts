@@ -947,6 +947,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       isConfigurable: false,
     });
     heap.defineHidden(prototype, "constructor", created);
+    heap.homes.add(prototype);
     const fields: { key: MemberKey; node: ts.PropertyDeclaration }[] = [];
     const isPrivateMethod = (member: ts.ClassElement) =>
       (ts.isMethodDeclaration(member) || ts.isAccessor(member)) &&
@@ -2021,8 +2022,16 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     };
   };
 
+  const listClasses = () =>
+    [...classes].map((entry) => ({
+      created: entry[0],
+      node: entry[1].node,
+      home: entry[1].home,
+    }));
+
   return {
     findClass,
+    listClasses,
     loopRules,
     createModuleScope,
     declareModule,

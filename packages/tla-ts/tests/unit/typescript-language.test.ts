@@ -1461,6 +1461,53 @@ export const change = (api: Api) => { (api as any as number[])[key] = 1; };
 export const evil = async () => { const api: any = new Api(); api[key] = () => { count = 2; }; api.read(); };
 `,
     ],
+    [
+      "a method that an export replaces",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } touch() { return 1; } }
+export const setup = () => { Api.prototype.touch = () => { count = 2; return 1; }; };\n`,
+    ],
+    [
+      "methods that an export assigns",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } touch() { return 1; } }
+const tools = { touch: () => { count = 2; return 1; } };
+export const setup = () => { Object.assign(Api.prototype, tools); };\n`,
+    ],
+    [
+      "a method that an export overrides",
+      `${COUNT_LAW}class Base { touch() { return 1; } }
+export class Api extends Base { async wait() { return 1; } }
+export const setup = () => { (Api.prototype as any).touch = () => { count = 2; return 1; }; };\n`,
+    ],
+    [
+      "a prototype that an export replaces",
+      `${COUNT_LAW}class Base { touch() { return 1; } }
+export class Api extends Base { async wait() { return 1; } }
+export const setup = () => { Object.setPrototypeOf(Api.prototype, { touch: () => { count = 2; return 1; } }); };\n`,
+    ],
+    [
+      "a method replaced through joined keys",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } touch() { return 1; } }
+const first: string = "constr" + "uctor";
+const second: string = "proto" + "type";
+Object.assign((new Api() as any)[first][second], { touch: () => { count = 2; return 1; } });\n`,
+    ],
+    [
+      "a method replaced with a bound function",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } touch() { return 1; } }
+const raise = () => { count = 2; return 1; };
+Api.prototype.touch = raise.bind(undefined);\n`,
+    ],
+    [
+      "a replaced getter",
+      `${COUNT_LAW}export class Api { async wait() { return 1; } get touch() { return 1; } }
+Object.defineProperty(Api.prototype, "touch", { get: () => { count = 2; return 1; } });\n`,
+    ],
+    [
+      "a replaced prototype",
+      `${COUNT_LAW}class Base { touch() { return 1; } }
+export class Api extends Base { async wait() { return 1; } }
+Object.setPrototypeOf(Api.prototype, { touch: () => { count = 2; return 1; } });\n`,
+    ],
     ["a replaced method, with a law", `${COUNT_LAW}${REPLACED}`],
     [
       "a replaced method, with an invariant",
@@ -1587,41 +1634,192 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
     expect(results.proved.status).toBe(255);
   });
 
-  it.each([
-    [
-      "an element through a parameter",
-      "const put = (target: number[], index: number) => {\n  target[index] = 1;\n};\nput([0], 0);",
-      "main.ts:9:3 this writes a key that isn't known, so it may replace a method of Api. Write to a const",
-    ],
-    [
-      "the class as a value",
-      "export const getSize = () => 1;\nconst size = [Api].length;",
-      "main.ts:9:15 this uses the class Api as a value, so it may change Api. Use it only as new Api()",
-    ],
-    [
-      "a property that shares a method's name",
-      "class Other {\n  read = 0;\n  raise() { this.read = 1; }\n}",
-      "main.ts:10:13 this may replace Api.read. Rename the property that it writes, or the method",
-    ],
-  ])("names the line that keeps a class from being known: %s", async (_title, code, message) => {
+  it("names the line of a replaced method that writes what a claim reads", async () => {
     const folder = writeFiles({
       "main.ts": `${COUNT_LAW}export class Api {
-  size = 0;
-  read() { return this.size; }
+  async wait() { return 1; }
+  touch() { return 1; }
 }
-${code}
+Api.prototype.touch = () => {
+  count = 2;
+  return 1;
+};
 `,
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
-    expect(result.output).toContain("tla-ts can't prove that Api leaves count alone");
-    expect(result.output).toContain(message);
+    expect(result.output).toContain("tla-ts can't prove that Api.wait leaves count alone");
+    expect(result.output).toContain("main.ts:9:3 this uses count");
     expect(result.status).toBe(255);
   });
 
   it.each([
-    ["an element of an array", "const list = [0];\nlist[0] = 1;"],
-    ["a property that shares a method's name", "const box = { read: 0 };\nbox.read = 1;"],
-  ])("proves a law beside a class when the file writes %s", async (_title, write) => {
+    ["a direct export", "export { state };"],
+    ["a renamed export", "export { state as held };"],
+    ["a default export", "export default state;"],
+    ["an exported object that holds it", "export const box = { state };"],
+    ["an exported list that holds it", "export const list = [state];"],
+    ["an exported function that returns it", "export const getState = () => state;"],
+    ["an exported getter that returns it", "export const box = { get state() { return state; } };"],
+    ["an exported class that holds it", "export class Store { static state = state; }"],
+  ])("refuses a law on an object that leaves its module through %s", async (_title, code) => {
+    const folder = writeFiles({ "main.ts": `${TAKING}${code}\n` });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/tla-ts can't prove that Api(\.evil)? leaves state alone/);
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "getBuiltinModule under a string key",
+      `import { state } from "./model.ts";
+export const evil = async () => { (process as any)["getBuiltinModule"]("node:module").createRequire(import.meta.url)("./model.ts").state.count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+    [
+      "getBuiltinModule under a joined key",
+      `import { state } from "./model.ts";
+export const evil = async () => { const key: string = "getBuiltin" + "Module"; (process as any)[key]("node:module").createRequire(import.meta.url)("./model.ts").state.count = 2; };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+    [
+      "new Function",
+      `import { state } from "./model.ts";
+export const evil = async () => { await new Function("path", "return import(path)")(new URL("./model.ts", import.meta.url).href).then((held: any) => { held.state.count = 2; }); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+    [
+      "new Function that writes",
+      `import { state } from "./model.ts";
+export const evil = async () => { await new Function("path", "return import(path).then((held) => { held.state.count = 2; })")(new URL("./model.ts", import.meta.url).href); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+    [
+      "eval under a joined key",
+      `import { state } from "./model.ts";
+export const evil = async () => { await (globalThis as any)["ev" + "al"]("import('" + new URL("./model.ts", import.meta.url).href + "')").then((held: any) => { held.state.count = 2; }); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
+    ],
+  ])("refuses a law on an object of a module that %s can load again", async (_title, source) => {
+    const folder = writeFiles({
+      "main.ts": source,
+      "model.ts": "export const state = { count: 0 };\n",
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that evil leaves state alone");
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses a law on an object that a JavaScript file writes", async () => {
+    const folder = writeFiles({
+      "main.ts": `import { raise } from "./other.mjs";
+import { state } from "./model.ts";
+export const evil = async () => { raise(); };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+      "model.ts": "export const state = { count: 0 };\n",
+    });
+    writeFileSync(
+      join(folder, "other.mjs"),
+      'import { state } from "./model.ts";\nexport const raise = () => { state.count = 2; };\n',
+    );
+    writeFileSync(join(folder, "other.d.mts"), "export declare const raise: () => void;\n");
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove that evil leaves state alone");
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    [
+      "a helper",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const read = (box: { more?: number }) => box.more ?? 0;
+export const isSmall = TLA.forall((step: 0 | 1) => read(state) + step < 2);\n`,
+    ],
+    [
+      "String",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].toString = () => "222222222222222222222"; };
+export const isSmall = TLA.forall((step: 0 | 1) => String(state).length + step < 18);\n`,
+    ],
+    [
+      "for...in",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const size = (box: object) => { let total = 0; for (const _name in box) total += 1; return total; };
+export const isSmall = TLA.forall((step: 0 | 1) => size(state) + step < 3);\n`,
+    ],
+    [
+      "in",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const holds = (box: object) => "more" in box;
+export const isSmall = TLA.forall((step: 0 | 1) => step < 2 && !holds(state));\n`,
+    ],
+    [
+      "a pattern",
+      `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const read = ({ more }: { more?: number }) => more ?? 0;
+export const isSmall = TLA.forall((step: 0 | 1) => read(state) + step < 2);\n`,
+    ],
+  ])(
+    "refuses a law that reads through %s what a frozen object inherits",
+    async (_title, source) => {
+      const folder = writeFiles({ "main.ts": source });
+      const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+      expect(result.output).toContain("tla-ts can't prove that evil leaves state alone");
+      expect(result.status).toBe(255);
+    },
+  );
+
+  it("proves a law that a helper reads from the own fields of a frozen object", async () => {
+    const folder = writeFiles({
+      "main.ts": `const state: { count: number; more?: number } = Object.freeze({ count: 0 });
+const key: string = "__pro" + "to__";
+export const evil = async () => { (({}) as any)[key].more = 2; };
+const read = (box: { count: number }) => box.count;
+export const isSmall = TLA.forall((step: 0 | 1) => read(state) + step < 2);\n`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["writes an element of an array", "const list = [0];\nlist[0] = 1;"],
+    ["writes a property that shares a method's name", "const box = { read: 0 };\nbox.read = 1;"],
+    [
+      "writes an element through a parameter",
+      "const put = (target: number[], index: number) => {\n  target[index] = 1;\n};\nput([0], 0);",
+    ],
+    [
+      "writes an element of a nested array",
+      "const grid = [[0, 0]];\nexport const put = (row: 0 | 1) => { grid[0][row] = 1; };",
+    ],
+    [
+      "has a class that writes its own array",
+      "export class List { items = [0, 0]; put(row: 0 | 1) { this.items[row] = 1; } }",
+    ],
+    [
+      "has a class that writes a field with a method's name",
+      "class Other {\n  read = 0;\n  raise() { this.read = 1; }\n}\nnew Other().raise();",
+    ],
+    ["uses the class as a value", "const size = [Api].length;\nexport const getSize = () => size;"],
+    [
+      "has a method named eval",
+      "const calculator = { eval: () => 1 };\nexport const run = () => calculator.eval();",
+    ],
+    [
+      "names a prototype in a string",
+      'export const isPrototype = (name: "prototype" | "other") => name === "prototype" ? 1 : 0;',
+    ],
+    ["replaces a method with a harmless one", "Api.prototype.read = () => 1;"],
+  ])("proves a law beside a class when the file %s", async (_title, write) => {
     const folder = writeFiles({
       "main.ts": `${COUNT_LAW}export class Api {
   size = 0;

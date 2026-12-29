@@ -2,13 +2,22 @@ import ts from "@typescript/typescript6";
 import { getValueSymbol } from "../../contracts/subject";
 import { isPrimitiveType } from "../proof-domains";
 import { isLibraryNode } from "./class-members";
-import { getWrittenTarget, HELPER_PREFIX, type Change, type Constants } from "./constants";
+import {
+  getWrittenTarget,
+  HELPER_PREFIX,
+  getObjectUse,
+  type Change,
+  type Constants,
+} from "./constants";
 
 type StateKind = "primitive" | "constant" | "object";
 
 interface NamedState {
   name: string;
   kind: StateKind;
+  /** The constant that this passes on as a whole, so that other code may read what it inherits. */
+  whole?: ts.Declaration;
+  isInherited?: boolean;
   isAssigned: boolean;
   node: ts.Node;
   change: Change | undefined;
@@ -59,6 +68,7 @@ const isPropertyName = (node: ts.Identifier) =>
 export const readStateUse = (
   checker: ts.TypeChecker,
   constants: Constants,
+  listAdditions: (declaration: ts.ClassLikeDeclaration) => readonly (ts.Node | undefined)[],
   roots: readonly ts.Declaration[],
 ): StateUse => {
   const seen = new Set<ts.Node>();
@@ -86,8 +96,21 @@ export const readStateUse = (
       return;
     }
     const check = constants.checkObject(declaration);
+    const literal = constants.getLiteral(declaration);
+    const objectUse =
+      check.isFixed && literal !== undefined && ts.isIdentifier(node)
+        ? getObjectUse(node, literal)
+        : "inherited";
     if (check.isFixed) {
-      use.states.push({ name, kind: "constant", isAssigned, node, change: undefined });
+      use.states.push({
+        name,
+        kind: "constant",
+        whole: objectUse === "whole" ? declaration : undefined,
+        isInherited: objectUse === "inherited",
+        isAssigned,
+        node,
+        change: undefined,
+      });
     } else addObject(name, node, isAssigned, check.change);
   };
 
@@ -98,12 +121,11 @@ export const readStateUse = (
     isAssigned: boolean,
   ) => {
     if (isLibraryNode(declaration)) return;
-    const change = ts.isClassLike(declaration) ? constants.findClassChange(declaration) : undefined;
-    if (change !== undefined) addObject(name, node, isAssigned, change);
     if (declaration.getSourceFile().isDeclarationFile) {
       addObject(name, node, isAssigned);
     } else if (ts.isPropertyDeclaration(declaration) && isStatic(declaration)) {
-      addVariable(declaration, name, node, isAssigned);
+      if (constants.isClassPassed(declaration.parent)) addObject(name, node, isAssigned);
+      else addVariable(declaration, name, node, isAssigned);
     } else if (
       ts.isFunctionLike(declaration) ||
       ts.isClassLike(declaration) ||
@@ -161,18 +183,29 @@ export const readStateUse = (
       checker.getTypeAtLocation(node.expression).getConstructSignatures().length ===
       0;
 
-  const isFunctionCast = (node: ts.Node) =>
-    ts.isAssertionExpression(node) &&
-    checker.getTypeAtLocation(node).getCallSignatures().length > 0 &&
-    checker.getTypeAtLocation(node.expression).getCallSignatures().length === 0;
+  const isUntypedFunction = (node: ts.Node) => {
+    if (!ts.isExpression(node)) return false;
+    const inner = ts.isAssertionExpression(node) ? node.expression : node;
+    if (checker.getTypeAtLocation(inner).getCallSignatures().length > 0) return false;
+    const type = ts.isAssertionExpression(node)
+      ? checker.getTypeAtLocation(node)
+      : (checker.getTypeAtLocation(node).flags & ts.TypeFlags.Any) !== 0
+        ? checker.getContextualType(node)
+        : undefined;
+    return type !== undefined && type.getCallSignatures().length > 0;
+  };
 
   const visit = (node: ts.Node) => {
     if (seen.has(node) || (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node))) return;
     seen.add(node);
     if (isObjectWrite(node) || isLibraryCall(node)) use.write ??= node;
-    if (isUnknownCall(node) || isFunctionCast(node)) use.unknownCall ??= node;
+    if (isUnknownCall(node) || isUntypedFunction(node)) use.unknownCall ??= node;
     if (node.kind === ts.SyntaxKind.ImportKeyword) {
       addObject("an imported module", node, false);
+    }
+    for (const added of ts.isClassLike(node) ? listAdditions(node) : []) {
+      if (added === undefined) addObject("a method that the program replaces", node, false);
+      else visit(added);
     }
     if (ts.isIdentifier(node)) visitName(node);
     else ts.forEachChild(node, visit);
@@ -184,9 +217,12 @@ export const readStateUse = (
   return use;
 };
 
-/** Lists the state that claims read, which leaves out constants and variables that they only assign. */
+/** Lists the state that claims read, which leaves out the fields of constants and the variables that they only assign. */
 export const listReads = (claims: StateUse) =>
-  claims.states.filter((state) => !state.isAssigned && state.kind !== "constant");
+  claims.states.flatMap((state) => {
+    if (state.isAssigned || (state.kind === "constant" && state.isInherited !== true)) return [];
+    return state.kind === "constant" ? [{ ...state, kind: "object" as const }] : [state];
+  });
 
 const isReadingObject = (reads: readonly NamedState[]) =>
   reads.some((state) => state.kind === "object");
