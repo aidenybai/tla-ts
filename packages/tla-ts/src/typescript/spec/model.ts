@@ -3135,7 +3135,7 @@ const planModel = (
   const defined = new Set<string>();
   const assumedNames = new Map<string, string>();
   const isRepeated = (name: string) => isStateless || today.repeated.has(name);
-  const canSkipStart = !isStateless && !isMounting && today.typeChecks === undefined;
+  const isStartSkipped = !isStateless && !isMounting && today.typeChecks === undefined;
   const defineAssumed = (name: string, body: string) => {
     if (!isRepeated(name)) {
       steps.push(`${name} == ${body}`);
@@ -3532,7 +3532,7 @@ const planModel = (
         defineAssumed(name, skipUnbuilt(name, bounds, holds));
         if (isRepeated(name)) {
           const later = quantify(bounds, check(variable, names));
-          const isUnreached = canSkipStart && today.unreached.has(name);
+          const isUnreached = isStartSkipped && today.unreached.has(name);
           (isUnreached ? laterSteps : steps).push(
             `${name} == ${isUnreached ? "IsNeverChanged \\/ " : ""}${skipped === undefined ? later : `${skipped} # "" \\/ ${later}`}`,
           );
@@ -3583,7 +3583,7 @@ const planModel = (
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m${conditions.length === 0 ? "" : `, CASE ${conditions.join(" [] ")} [] OTHER -> ""`}>>\n     ELSE IF t # {} THEN LET m == NoteText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
       const startChanges =
-        !canSkipStart || !isRepeated(name)
+        !isStartSkipped || !isRepeated(name)
           ? undefined
           : define(
               "StartChanges",
@@ -3983,7 +3983,7 @@ const planModel = (
     ...(laterSteps.length === 0
       ? []
       : [
-          `IsNeverChanged == ${[`InitialSet = {${started}}`, ...allStartChanges.map((changes) => `${changes} = {}`)].join(" /\\ ")}`,
+          `IsNeverChanged == ${[`InitialSet = {${started}}`, ...allStartChanges.map((startChanges) => `${startChanges} = {}`)].join(" /\\ ")}`,
           ...laterSteps,
         ]),
   );

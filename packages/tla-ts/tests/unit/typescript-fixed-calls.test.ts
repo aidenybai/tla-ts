@@ -194,7 +194,8 @@ const CHANGED_PROGRAMS: ChangedProgram[] = [
   },
   {
     name: "an argument that a call in the file passes",
-    declarations: "export const use = () => check(1, [1] as any);\n",
+    declarations:
+      "export const use = () => {\n  try {\n    check(1, [1] as any);\n  } catch {}\n};\n",
     change: NO_TEXT,
     check: "(_unread: any, size: number) => size + 1",
     argument: "1, [1]",
