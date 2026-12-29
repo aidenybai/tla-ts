@@ -66,6 +66,7 @@ import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
+import { defineAbstractValues, defineRefinedSwap, defineRefinedValue } from "./refined-value";
 import { addFocus, getDriverCode } from "./dom-focus";
 import { defineViewValue } from "./view";
 import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
@@ -3643,12 +3644,15 @@ const planModel = (
   }
   let generatedViewName: string | undefined;
   let serviceView: string | undefined;
+  const abstractValues =
+    options.refiningStack === undefined
+      ? undefined
+      : defineAbstractValues(define, ` in ${fileName}, which TLA.refines names`);
   if (config.view !== undefined) {
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
-    const viewValue =
-      options.refiningStack === undefined ? defineViewValue(define, useViewSymmetry) : "Shown";
+    const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
       return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
@@ -3681,10 +3685,25 @@ const planModel = (
     if (refinement !== undefined) {
       entries.add(name);
       defined.add(name);
+      const refined = defineRefinedValue(define, refinement.graph !== undefined);
+      const swap = defineRefinedSwap(define);
+      const getPlace = (field: string) =>
+        `${field} in ${getShownName(name)}, which TLA.refines takes`;
+      const getValue = (field: string, result = "r") =>
+        `${refined.field}(${result}.s, Val(${result}), ${getUnitsOf(field)})`;
+      const getResult = (state: string) =>
+        `Completed(CheckCall(${getState(state)}, ${getBinding(name)}, <<>>))`;
+      const getFields = (getText: (field: string) => string) =>
+        `[${refinement.variables.map((field) => `${field} |-> ${getText(field)}`).join(", ")}]`;
       const mapOp = define(
         "RefinementMap",
         (operatorName) =>
-          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
+          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == ${getResult("m")}\n      mapped == Shown(r.s, Val(r), 0)\n      kinds == ${getFields((field) => `${refined.kinds}(r.s, ${getValue(field)}, ${JSON.stringify(getPlace(field))})`)}\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE IF {kinds.${field}} = {} THEN <<>> ELSE `).join("")}[mapped |-> mapped, kinds |-> kinds, shown |-> ${refinement.graph === undefined ? "mapped" : getFields((field) => `${refined.node}(r.s, ${getValue(field)}).shown`)}])`,
+      );
+      const keptOp = define(
+        "RefinementKept",
+        (operatorName) =>
+          `${operatorName}(a) ==\n  LET before == ${mapOp}(a[1])\n      after == ${mapOp}(a[2])\n      first == ${getResult("a[1]")}\n      second == ${getResult("a[2]")}\n  IN ${refinement.variables.map((field) => `/\\ KindsKept(before.mapped.${field}, before.kinds.${field}, after.mapped.${field}, after.kinds.${field}, LET pair == ${swap}(${refined.node}(first.s, ${getValue(field, "first")}), ${refined.node}(second.s, ${getValue(field, "second")})) IN IF pair = <<>> THEN TRUE ELSE Assert(FALSE, ${JSON.stringify(`tla-ts can't tell the change of ${getPlace(field)}: `)} \\o pair[1] \\o " and " \\o pair[2] \\o " have one TLA+ value"))`).join("\n     ")}`,
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
@@ -3696,11 +3715,9 @@ const planModel = (
       const abstractVars = `<<${refinement.variables.map((v) => `${stateOp}.${v}`).join(", ")}>>`;
       steps.push(
         ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph.definition}`]),
-        `${stateOp} == ApplyTo(${mapOp}, ${variable})`,
+        `${stateOp} == ApplyTo(${mapOp}, ${variable}).shown`,
         `${instanceOp} == INSTANCE ${refinement.moduleName} WITH ${substitutions}`,
-        refinement.spec !== undefined
-          ? `${name} == ${instanceOp}!${refinement.spec}`
-          : `${name} == ${instanceOp}!${refinement.initName} /\\ [][${instanceOp}!${refinement.nextName}]_${abstractVars}`,
+        `${name} == ${refinement.spec === undefined ? `${instanceOp}!${refinement.initName} /\\ [][${instanceOp}!${refinement.nextName}]_${abstractVars}` : `${instanceOp}!${refinement.spec}`} /\\ [][ApplyTo(${keptOp}, <<${variable}, ${variable}'>>)]_vars`,
       );
       continue;
     }
@@ -3980,7 +3997,10 @@ const planModel = (
       : []),
     ...today.variables.map((innerVariable) => {
       const name = bindings.get(innerVariable.name) ?? innerVariable.name;
-      return { name, value: `ShownBinding(s, ${getUnitsOf(name)})` };
+      return {
+        name,
+        value: `${abstractValues?.binding ?? "ShownBinding"}(s, ${getUnitsOf(name)})`,
+      };
     }),
     ...today.shownInstances.map((name) => ({
       name,

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { checkComponents, PASSING, SCHEDULER_CLOCK, type ComponentStep } from "./react-components";
+import {
+  checkComponents,
+  PASSING,
+  runComponents,
+  SCHEDULER_CLOCK,
+  type ComponentStep,
+} from "./react-components";
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const ENDLESS =
@@ -139,6 +145,42 @@ describe("checks the React components a file exports as React renders them in No
     ]);
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const WINDOW_ORDER = "window:capture, document:capture, body:capture, react, body, document";
+
+  it.each([
+    { title: "around those of the document", name: "Order", log: `${WINDOW_ORDER}, window` },
+    { title: "unless the document stops the click", name: "Stopped", log: WINDOW_ORDER },
+    {
+      title: "in the capture phase of a focus, which doesn't bubble",
+      name: "Focused",
+      log: "window:capture, document:capture, body:capture, react",
+    },
+  ])("runs the listeners of the window $title", (listening) => {
+    expect(
+      runComponents("window.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+      ]),
+    ).toEqual([`<button><i>${listening.log}</i></button>`]);
+  });
+
+  it("runs the listeners of the window in Chrome's order in each state", () => {
+    const outcome = checkComponents("window.tsx", []);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("finds a listener of the window that throws", () => {
+    const outcome = checkComponents("window-throws.tsx", [
+      { kind: "mount", name: "Menu" },
+      { kind: "fire", event: "click button 1" },
+    ]);
+    expect(outcome.node).toEqual(["click button 1 throws: Error: the window was clicked"]);
+    expect(outcome.thrown).toEqual(["click button 1 throws: Error: the window was clicked"]);
+    expect(outcome.verdict).toBeUndefined();
   });
 
   it("names the handlers of an element in a file that needs none of React's types", () => {
