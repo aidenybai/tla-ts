@@ -410,11 +410,15 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
-  it("stops where a press removes the element and another handler would hear the release", () => {
-    expect(checkComponents("mouse-removed.tsx", []).stop).toBe(
-      "tla-ts can't run the browser's DocumentOrShadowRoot.elementFromPoint, which its DOM model leaves out",
-    );
-  });
+  it.each(["onMouseUp", "onMouseUpCapture"])(
+    "stops where a press removes the element and %s of another would hear the release",
+    (handler) => {
+      const outcome = checkComponents("mouse-removed.tsx", [], [["onMouseUp", handler]]);
+      expect(outcome.stop).toBe(
+        "tla-ts can't run the browser's DocumentOrShadowRoot.elementFromPoint, which its DOM model leaves out",
+      );
+    },
+  );
 
   it("finds a listener of the window that throws", () => {
     const outcome = checkComponents("window-throws.tsx", [

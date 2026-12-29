@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 const TYPES = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"] as const;
 
@@ -87,7 +88,7 @@ export function Closed() {
   const [isOpen, setOpen] = useState(true);
   return (
     <p>
-      {isOpen ? <button onPointerDown={() => setOpen(false)} /> : null}
+      {isOpen ? <button onPointerDown={() => setOpen(false)} /> : createPortal(null, document.body)}
       <i>{isOpen ? "" : "closed"}</i>
     </p>
   );
