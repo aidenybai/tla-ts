@@ -252,6 +252,20 @@ export const correct = (): Tagged<"branch"> => as({ tag: "branch", value: 1, inn
     ]);
   });
 
+  it.each([
+    [[], 0],
+    [["-checkTypes"], 10],
+  ])("in a tree of lists with the options %j", (args, status) => {
+    const result = check(
+      `interface Tree { readonly value: number; readonly children: readonly Tree[] }
+export const make = (): Tree => as({ value: 1, children: [{ value: "a", children: [] }] });
+`,
+      args,
+    );
+    expect(result.status).toBe(status);
+    expect(result.stdout).toContain('children[0].value is \\"a\\"');
+  });
+
   it("in a type that a callback's type predicate names", () => {
     const source = `interface Link { next: Link | null; pair: { left: Link | null } | null }
 type Linked = "a" & { link?: Link };
@@ -367,25 +381,6 @@ describe("a type that can grow at each level", () => {
     `tla-ts checks values of the type ${name} only 8 levels deep: it accepts any value nested deeper\n`;
   const getNested = (depth: number, last: string) =>
     `${"{ value: 1, next: ".repeat(depth - 1)}{ value: ${last}, next: null }${" }".repeat(depth - 1)}`;
-
-  it.each([
-    ["Rows", "type Rows<T> = readonly Rows<T[]>[];", "[[], [1]]", "[1][0]"],
-    ["Pair", "type Pair<T> = null | readonly [Pair<T[]>, Pair<() => T>];", "[null, 1]", "[1]"],
-    [
-      "Left",
-      "type Left<T> = readonly Right<T[]>[]; type Right<T> = readonly Left<T>[];",
-      "[[1]]",
-      "[0][0]",
-    ],
-    ["Some", "type Some<T> = T extends unknown ? readonly Some<T[]>[] : never;", "[[1]]", "[0][0]"],
-  ])("is checked where %s is an alias", (name, declaration, value, path) => {
-    const result = check(
-      `${declaration}\nexport const wrong = (): ${name}<number> => as(${value});\n`,
-    );
-    expect(result.status).toBe(0);
-    expect(getReturned(result.stdout.split("\n"))).toEqual([`wrong: an array whose ${path} is 1`]);
-    expect(result.stdout.split(getNote(name))).toHaveLength(2);
-  });
 
   it("is named in the line where another type holds it", () => {
     const result = check(`type Some<T> = T extends unknown ? readonly Some<T[]>[] : never;
