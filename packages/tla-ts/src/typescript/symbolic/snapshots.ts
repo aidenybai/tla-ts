@@ -248,7 +248,7 @@ export const createSnapshots = (heap: Heap) => {
   return {
     copyValue: (stored: Stored) => copy(stored, 0, new Map()),
     copyContents: (object: JsObject, target: JsObject) =>
-      copyContents(object, target, 0, new Map()),
+      copyContents(object, target, 0, new Map([[object, { index: 0, copy: target }]])),
     listObjects: (stored: Stored) => list(stored).reached,
     listContents: (object: JsObject) => listWithin(object).reached,
     listNamed: (stored: Stored) => list(stored).named,
