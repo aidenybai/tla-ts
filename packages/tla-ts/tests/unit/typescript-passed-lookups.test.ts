@@ -157,6 +157,10 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
       "const open = new Set<string>();\nexport const add = (id: string) => { open.add(id); };\nexport const close = (id: string) => { if (!open.has(id)) return; mark(isOther(id)); };",
     ],
     [
+      "a parameter that it stores for another function",
+      'let current = "";\nexport const check = (count: number) => mark(count > 0 && known.has(current));\nexport const choose = (id: string) => { current = id; };',
+    ],
+    [
       "a value that isn't from a parameter",
       'const item = { id: "a" };\nexport const read = (id: string) => mark(known.has(item.id) && id === "a");',
     ],
