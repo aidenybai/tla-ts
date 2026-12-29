@@ -20,7 +20,7 @@ const getPress = (
 for (const name of ${JSON.stringify(UNREAD)})
   POINTER[name] = new Proxy({}, { get: () => INTERFACES.pointerdown[name] });
 
-const HANDLERS = ${JSON.stringify(Object.fromEntries([...MOUSE_EVENTS, "click"].map((event, index) => [event, [...MOUSE_HANDLERS, "onClick"][index]])))};
+const HANDLERS = ${JSON.stringify(Object.fromEntries(MOUSE_EVENTS.map((event, index) => [event, MOUSE_HANDLERS[index]])))};
 
 const isAttached = (element) => getElements(document).includes(element);
 
@@ -52,12 +52,13 @@ const isHeard = (types) => {
 const press = (element) => {
   const types = ${JSON.stringify(MOUSE_EVENTS)};
   while (types.length > 0) {
-    if (!isAttached(element)) return isHeard([...types, "click"]) ? getMissing(document, "elementFromPoint") : undefined;
+    if (!isAttached(element)) return isHeard(types) ? getMissing(document, "elementFromPoint") : undefined;
     const type = types.shift();
-    const isMouse = type.startsWith("mouse");
-    if (isMouse && !isPressable(element)) continue;
-    const event = dispatch(element, type, { ...(isMouse ? CLICK : POINTER), buttons: type.endsWith("down") ? 1 : 0 });
-    if (type === "pointerdown" && event.defaultPrevented) types.splice(0, 3, "pointerup");${isFocusUsed ? '\n    if (type === "mousedown" && !event.defaultPrevented) moveFocus(getPath(element).find(isFocusable) ?? null);\n    renderFocus();' : ""}
+    const isMouse = type.startsWith("mouse");${isFocusUsed ? "\n    const path = getPath(element);" : ""}
+    const event =
+      (!isMouse || isPressable(element)) &&
+      dispatch(element, type, { ...(isMouse ? CLICK : POINTER), buttons: type.endsWith("down") ? 1 : 0 });
+    if (type === "pointerdown" && event.defaultPrevented) types.splice(0, 3, "pointerup");${isFocusUsed ? '\n    if (type === "mousedown" && !event.defaultPrevented) moveFocus(path.find(isFocusable) ?? null);\n    renderFocus();' : ""}
   }
 };
 `;

@@ -385,8 +385,20 @@ describe("checks the React components a file exports as React renders them in No
     ).toEqual([pressing.view]);
   });
 
-  it("presses the mouse in each state", () => {
-    const outcome = checkComponents("mouse.tsx", []);
+  it.each([
+    { title: "removes", name: "Removed", text: "mousedown focus-section " },
+    { title: "disables", name: "Disabled", text: "pointerdown focus-section " },
+  ])("moves the focus to an ancestor of an element that the press $title", (pressing) => {
+    const lines = runComponents("mouse-focus.tsx", [
+      { kind: "mount", name: pressing.name },
+      { kind: "fire", event: "click button 2" },
+      { kind: "view" },
+    ]);
+    expect(lines.map((line) => /<i>(.*)<\/i>/.exec(line)?.[1])).toEqual([pressing.text]);
+  });
+
+  it.each(["mouse.tsx", "mouse-focus.tsx"])("presses the mouse in each state of %s", (file) => {
+    const outcome = checkComponents(file, []);
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
   });
