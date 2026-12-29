@@ -107,3 +107,79 @@ export const read = (key: Key) => { if (key === root) last = 2; };`);
     expect(result.status).toBe(0);
   });
 });
+
+describe("a function that looks its parameter up in a WeakMap or a WeakSet", () => {
+  it.each([
+    [
+      "an export returns",
+      `const root: Key = { id: 1 };
+const notes = new WeakMap<object, number>([[root, 2]]);
+export const getRoot = () => root;
+export const read = (key: Key) => { last = notes.get(key) ?? 0; };`,
+    ],
+    [
+      "the file exports",
+      `export const EMPTY: Key = { id: 0 };
+const marks = new WeakSet([EMPTY]);
+export const read = (key: Key) => { if (marks.has(key)) last = 2; };`,
+    ],
+    [
+      "an export returns from a field",
+      `const state: { root: Key | null } = { root: null };
+const marks = new WeakSet<Key>();
+export const open = () => { state.root = { id: 7 }; marks.add(state.root); };
+export const getRoot = () => state.root;
+export const read = (key: Key) => { if (marks.has(key)) last = 2; };`,
+    ],
+    [
+      "an export returns, beside a variable that isn't set yet",
+      `let first: { key: Key } | null = null;
+const root: Key = { id: 1 };
+const marks = new WeakSet<Key>([root]);
+export const open = () => { first = { key: { id: 3 } }; };
+export const getFirst = () => first!.key;
+export const getRoot = () => root;
+export const read = (key: Key) => { if (first === null && marks.has(key)) last = 2; };`,
+    ],
+  ])("gets the key that %s", (_title, source) => {
+    const result = checkProgram(source);
+    expect(result.output).toContain("Error: Invariant invariantAt6 is violated.");
+    expect(result.output).toMatch(
+      /tla-ts calls read with the values that \w+ holds as key only where they are exported or an export returns them as they are\n/,
+    );
+    expect(result.status).toBe(12);
+  });
+
+  it("gets the key only while the collection holds it", () => {
+    const result = checkProgram(`const root: Key = { id: 1 };
+const marks = new WeakSet<Key>([root]);
+let kept: Key | null = null;
+export const getRoot = () => root;
+export const drop = () => { marks.delete(root); };
+export const read = (key: Key) => { if (!marks.has(key)) kept = key; };`);
+    expect(result.output).toContain("6 distinct states found");
+    expect(result.status).toBe(0);
+  });
+
+  it("gets a line and no such call when the exported key has another type", () => {
+    const result = checkProgram(`export const NAMED = { name: "tea" };
+const marks = new WeakSet<object>([NAMED]);
+export const read = (key: Key) => { if (marks.has(key)) last = 2; };`);
+    expect(result.output).toContain("tla-ts doesn't call read with the values that marks holds");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["no export returns the key", "() => root.id"],
+    ["an export returns the key in another object", "() => ({ root })"],
+  ])("gets a line and no such call when %s", (_title, getRoot) => {
+    const result = checkProgram(`const root: Key = { id: 1 };
+const marks = new WeakSet<Key>([root]);
+export const getRoot = ${getRoot};
+export const read = (key: Key) => { if (marks.has(key)) last = 2; };`);
+    expect(result.output).toContain(
+      "tla-ts doesn't call read with the values that marks holds as key: it tries only the ones that are exported or that an export returns as they are\n",
+    );
+    expect(result.status).toBe(0);
+  });
+});

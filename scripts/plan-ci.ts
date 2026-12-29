@@ -108,6 +108,7 @@ const TEST_GROUPS: TestGroup[] = [
       "tests/unit/typescript-react-focus.test.ts",
       "tests/unit/typescript-react-hooks.test.ts",
       "tests/unit/typescript-react-props.test.ts",
+      "tests/unit/typescript-react-select.test.ts",
       "tests/unit/typescript-react-trees.test.ts",
     ],
   },
