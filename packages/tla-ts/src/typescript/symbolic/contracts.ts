@@ -4,7 +4,7 @@ import { getPresent } from "../../get-present";
 import { getArithmetic, getTruth } from "./arithmetic";
 import { Pending, Thrown, type Heap, type ObjectState } from "./heap";
 import type { LoopRule } from "./interpreter";
-import { createChoice, type OpenedValues } from "./opened-values";
+import { createChoice, type OpenedValues, type Source } from "./opened-values";
 import { listSettledAssumptions } from "./settled-assumptions";
 import {
   Choice,
@@ -173,7 +173,12 @@ export const createContracts = (options: ContractsOptions) => {
   const isContainer = (value: JsValue): value is JsObject =>
     value instanceof JsObject && ["Array", "Map", "Set"].includes(value.className);
 
-  const havocArray = (array: JsObject, elementType: ts.Type | undefined, path: string) => {
+  const havocArray = (
+    array: JsObject,
+    elementType: ts.Type | undefined,
+    path: string,
+    isResult: boolean,
+  ) => {
     if (array.className !== "Array") {
       throw heap.refuse(
         `a call that may change a ${array.className}, which its contract doesn't list`,
@@ -183,35 +188,30 @@ export const createContracts = (options: ContractsOptions) => {
     for (const key of array.properties.keys()) {
       if (typeof key === "string" && /^\d+$/.test(key)) array.properties.delete(key);
     }
-    array.base = values.createBase(elementType, path);
+    array.base = values.createBase(elementType, path, isResult);
   };
 
-  const replaceContainer = (
-    current: JsObject,
-    type: ts.Type,
-    name: string,
-    others: readonly JsObject[],
-  ) => {
+  const replaceContainer = (current: JsObject, type: ts.Type, name: string, source: Source) => {
     if (heap.test(heap.getUnknown(`${name} is kept`, `${name}_isKept`))) return current;
     const next = heap.resolve(
-      values.open(
-        type,
-        name,
-        others.filter((other) => other !== current),
-      ),
+      values.open(type, name, {
+        ...source,
+        others: source.others.filter((other) => other !== current),
+      }),
     );
-    if (isContainer(next)) havocArray(next, values.getElementType(type), `${name}.replaced`);
+    if (isContainer(next))
+      havocArray(next, values.getElementType(type), `${name}.replaced`, source.isResult);
     return next;
   };
 
-  const havoc = (cell: Cell, path: string, others: readonly JsObject[]) => {
+  const havoc = (cell: Cell, path: string, source: Source) => {
     const name = `${path}.${cell.kind === "binding" ? cell.binding.name : getKeyText(cell.key)}`;
     const current = readCell(cell);
     if (isContainer(current))
-      havocArray(current, values.getElementType(cell.type), `${name}.contents`);
+      havocArray(current, values.getElementType(cell.type), `${name}.contents`, source.isResult);
     const next = isContainer(current)
-      ? replaceContainer(current, cell.type, name, others)
-      : values.open(cell.type, name, others);
+      ? replaceContainer(current, cell.type, name, source)
+      : values.open(cell.type, name, source);
     if (cell.kind === "binding") heap.setBinding(cell.binding, next);
     else {
       const known = cell.object.properties.get(cell.key);
@@ -276,14 +276,17 @@ export const createContracts = (options: ContractsOptions) => {
       ["post", createReader()],
     ]);
     const cells = readCells(heap.call(specification.getCells, undefined, [context]));
-    const others = [...listReachable([receiver, ...args])];
-    for (const cell of cells) havoc(cell, path, others);
+    const source: Source = {
+      others: [...listReachable([receiver, ...args])],
+      isResult: subject.opened === undefined,
+    };
+    for (const cell of cells) havoc(cell, path, source);
     const signature = specification.subjectType?.getCallSignatures().at(-1);
     const isReturning = heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`));
     const result = isReturning
       ? signature === undefined
         ? heap.createOpaque(`${path}.result`)
-        : heap.resolve(values.open(signature.getReturnType(), `${path}.result`, others))
+        : heap.resolve(values.open(signature.getReturnType(), `${path}.result`, source))
       : heap.createOpaque(`${path}.error`);
     const exit = heap.createPlain([
       ["ok", isReturning],
@@ -865,7 +868,7 @@ export const createContracts = (options: ContractsOptions) => {
         if (binding !== undefined) heap.setBinding(binding, openKind(kind, path));
         else if (object !== undefined && key === "[]") {
           const type = values.getType(object);
-          havocArray(object, type && values.getElementType(type), path);
+          havocArray(object, type && values.getElementType(type), path, false);
         } else if (object !== undefined) {
           const property = [...object.properties].find((entry) => getKeyText(entry[0]) === key);
           if (property?.[1].kind === "data") {

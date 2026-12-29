@@ -131,6 +131,8 @@ interface Hooks {
   replaceCall: ReplaceCall | undefined;
   pending: Symbolic | undefined;
   runStateMethod: StateMethod | undefined;
+  /** Whether an opened object may be this constant, which a caller can get and pass back. */
+  isMaybeSame: ((opened: JsObject, constant: JsObject) => boolean) | undefined;
 }
 
 interface Visit {
@@ -337,6 +339,7 @@ export const createHeap = (
       : decideKnown(test);
 
   const written = new Set<JsObject>();
+  const inherited = new Set<JsObject>();
 
   let depth = 0;
 
@@ -603,6 +606,7 @@ export const createHeap = (
       const prototype = runTrap(object, trap, []);
       return prototype instanceof JsObject ? prototype : null;
     }
+    if (boundary > 0 && !object.isExtensible) inherited.add(object);
     return object.proxy === undefined ? object.prototype : getPrototypeOf(object.proxy.target);
   };
 
@@ -1199,7 +1203,17 @@ export const createHeap = (
       throw refuse("a comparison by identity of an object that the state holds");
     }
     if (left instanceof JsObject && right instanceof JsObject) {
-      return (left.origin ?? left) === (right.origin ?? right);
+      const first = left.origin ?? left;
+      const second = right.origin ?? right;
+      if (
+        heap.isMaybeSame?.(first, second) === true ||
+        heap.isMaybeSame?.(second, first) === true
+      ) {
+        throw refuse(
+          "a comparison by identity with a constant that a caller can get and pass back",
+        );
+      }
+      return first === second;
     }
     return left === right;
   };
@@ -1288,7 +1302,12 @@ export const createHeap = (
     setProperty(object, name, property);
   };
 
-  const hooks: Hooks = { replaceCall: undefined, pending: undefined, runStateMethod: undefined };
+  const hooks: Hooks = {
+    replaceCall: undefined,
+    pending: undefined,
+    runStateMethod: undefined,
+    isMaybeSame: undefined,
+  };
 
   const heap = {
     node: start,
@@ -1375,6 +1394,7 @@ export const createHeap = (
     remove,
     frozen,
     written,
+    inherited,
     isLocked,
     isFrozen,
     freeze,
