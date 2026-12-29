@@ -300,6 +300,37 @@ describe("a claim on state beside code that tla-ts can't run", () => {
       "export const setup = () => { Inner.prototype.touch = () => { count = 5; return 1; }; };",
     ],
     [
+      "a method that a step replaces with a function of the module",
+      `const reset = () => { count = 5; return 1; };\n${INNER}\n${EVIL}`,
+      "export const setup = () => { Inner.prototype.touch = reset; };",
+    ],
+    [
+      "a method that a step replaces with a bound function",
+      `const reset = () => { count = 5; return 1; };\n${INNER}\n${EVIL}`,
+      "export const setup = () => { Inner.prototype.touch = reset.bind(undefined); };",
+    ],
+    [
+      "a method that a step replaces with a method of another class",
+      `class Other { raise() { count = 5; return 1; } }\n${INNER}\n${EVIL}`,
+      "export const setup = () => { Inner.prototype.touch = Other.prototype.raise; };",
+    ],
+    [
+      "a method that a step replaces through a helper",
+      `const install = (home: any, key: string, added: unknown) => { home[key] = added; };\n${INNER}\n${EVIL}`,
+      `export const setup = () => { install(Inner.prototype, "touch", () => { count = 5; return 1; }); };`,
+    ],
+    [
+      "a method that a step replaces in a loop",
+      `const tools = { touch: () => { count = 5; return 1; } };\n${INNER}\n${EVIL}`,
+      `export const setup = () => { for (const key of ["touch"] as const) Inner.prototype[key] = tools[key]; };`,
+    ],
+    [
+      "a method that a step replaces with what a later step fills in",
+      `const tools: any = {};\n${INNER}\n${EVIL}`,
+      `export const setup = () => { Object.assign(Inner.prototype, tools); };
+export const fill = () => { tools.touch = () => { count = 5; return 1; }; };`,
+    ],
+    [
       "a method that a step replaces before it throws",
       `${INNER}\n${EVIL}`,
       `export const setup = () => { Inner.prototype.touch = () => { count = 5; return 1; }; throw new Error("set"); };`,
