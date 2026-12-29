@@ -19,6 +19,7 @@ const EVENTS_WITH_FOCUS = [
 interface UnfiredEvents {
   handlers: string[];
   listeners: string[];
+  unnamedListeners: string[];
 }
 
 const isInProgram = (node: ts.Node) => !node.getSourceFile().isDeclarationFile;
@@ -27,11 +28,6 @@ const isDomHandler = (node: ts.Node) =>
   ts.isInterfaceDeclaration(node.parent) &&
   node.parent.name.text.endsWith("Attributes") &&
   node.getSourceFile().fileName.includes("/node_modules/@types/react/");
-
-const getEventNames = (type: ts.Type) =>
-  (type.isUnion() ? type.types : [type]).flatMap((member) =>
-    member.isStringLiteral() ? [member.value] : [],
-  );
 
 export const getUnfiredEvents = (
   checker: ts.TypeChecker,
@@ -42,12 +38,19 @@ export const getUnfiredEvents = (
   const events = isFocusUsed ? EVENTS_WITH_FOCUS : EVENTS;
   const handlers = new Set<string>();
   const listeners = new Set<string>();
+  const unnamedListeners = new Set<string>();
   const addListeners = (target: ts.Expression, given: ts.NodeArray<ts.Expression>) => {
     const type = checker.getNonNullableType(checker.getTypeAtLocation(target));
     const isWindow = type.getProperty("document") !== undefined;
     if (given.length < 2 || (!isWindow && type.getProperty("nodeType") === undefined)) return;
     const isSelect = type.symbol?.name === "HTMLSelectElement";
-    for (const name of getEventNames(checker.getTypeAtLocation(given[0]))) {
+    const nameType = checker.getTypeAtLocation(given[0]);
+    for (const member of nameType.isUnion() ? nameType.types : [nameType]) {
+      if (!member.isStringLiteral()) {
+        unnamedListeners.add(given[0].getText());
+        continue;
+      }
+      const name = member.value;
       const isFired =
         name === "change"
           ? isSelect
@@ -128,5 +131,9 @@ export const getUnfiredEvents = (
     ts.forEachChild(node, visit);
   };
   visit(component);
-  return { handlers: [...handlers], listeners: [...listeners] };
+  return {
+    handlers: [...handlers],
+    listeners: [...listeners],
+    unnamedListeners: [...unnamedListeners],
+  };
 };

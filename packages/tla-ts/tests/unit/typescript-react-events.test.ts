@@ -104,6 +104,7 @@ describe("checks the React components a file exports as React renders them in No
     ]);
     expect(outcome.notes.filter((note) => note.includes("listener"))).toEqual([
       "tla-ts calls no keydown, resize, pointerdown, change, or focus listener that Shortcut adds: it fires only click, submit, input, change of a select",
+      "tla-ts may never call the listener that Shortcut adds for the event type: it fires only click, submit, input, change of a select",
     ]);
     expect(outcome.stop).toBe(listening.stop);
     expect(outcome.verdict).toBe(listening.verdict);
@@ -129,6 +130,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.node).toEqual(["<p><input></input><i>click</i></p>"]);
     expect(outcome.notes.filter((note) => note.includes("listener"))).toEqual([
       "tla-ts calls no keydown, resize, change, or blur listener that Shortcut adds: it fires only click, submit, input, change of a select, mousedown, mouseup, and focus and blur of an element",
+      "tla-ts may never call the listener that Shortcut adds for the event type: it fires only click, submit, input, change of a select, mousedown, mouseup, and focus and blur of an element",
     ]);
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
