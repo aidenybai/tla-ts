@@ -61,7 +61,7 @@ const replay = (next: string, isListing: boolean) => {
 
 describe("a replay that lists the finished steps", () => {
   it.each([
-    ["x' = 1 /\\ y' = 0", 1, ["1 0"]],
+    ["x' = 1 /\\ (y' = 2 \\/ y' = 0 \\/ y' = 1)", 1, ["1 2", "1 0", "1 1"]],
     ["\\E i \\in 1..3 : x' = i /\\ y' = 0", 3, ["1 0", "2 0", "3 0"]],
     [
       "\\E i \\in 1..5 : \\E j \\in {30, 20, 10} : x' = i /\\ y' = j /\\ (i + j = 23 => Stop)",
