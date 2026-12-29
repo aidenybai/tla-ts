@@ -125,7 +125,7 @@ const FOCUS_FIRE = `export const fire = (kind, label, value, run) => {
   if (kind === "focus") return renderFocus(run);
   if (kind === "click") press(element, run);
   if ((kind !== "submit" || pressSubmitter(element, run)) && isPressable(element)) {
-    const control = run(() => act(kind, element, value, run)) ?? null;
+    const control = getControl(run(() => act(kind, element, value, run)) ?? null);
     if (control !== null && isFocusable(control)) moveFocus(control, run);
     if (control !== null && isPressable(control)) run(() => act("click", control));
   }
@@ -285,7 +285,7 @@ ${FOCUS_MOVES}
   [
     `export const fire = (kind, label, value, run) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
-  const control = run(() => act(kind, element, value, run)) ?? null;
+  const control = getControl(run(() => act(kind, element, value, run)) ?? null);
   if (control !== null) run(() => act("click", control));
 };
 

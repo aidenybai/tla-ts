@@ -1683,6 +1683,7 @@ const isLabelable = (node) =>
   (node.tagName === "INPUT" && node.type !== "hidden");
 
 const getControl = (label) => {
+  if (label === null) return null;
   const id = label.getAttribute("for");
   const control =
     id === null
@@ -1693,7 +1694,7 @@ const getControl = (label) => {
 
 export const fire = (kind, label, value, run) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
-  const control = run(() => act(kind, element, value, run)) ?? null;
+  const control = getControl(run(() => act(kind, element, value, run)) ?? null);
   if (control !== null) run(() => act("click", control));
 };
 
@@ -1720,7 +1721,7 @@ const act = (kind, element, value, run) => {
     const label = getLabel(element);
     if (dispatch(element, kind).defaultPrevented) return null;
     if (link !== null) followLink(link, isActivated);
-    return label === null ? null : getControl(label);
+    return label;
   } else dispatch(element, kind);
 };
 

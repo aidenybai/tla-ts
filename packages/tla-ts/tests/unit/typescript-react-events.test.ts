@@ -275,6 +275,10 @@ describe("checks the React components a file exports as React renders them in No
       '<label htmlFor="terms"><b>{log}</b></label><button id="terms" />',
     ],
     [
+      "the control that the label's click renders",
+      '<label><b>{log}</b>{log === "" ? <input key="1" disabled /> : <input key="2" />}</label>',
+    ],
+    [
       "the first control in a label",
       '<label><b>{log}</b><input type="hidden" /><button /><input disabled /></label>',
     ],
@@ -296,6 +300,11 @@ describe("checks the React components a file exports as React renders them in No
       "a control where the text is in a button",
       "<b>{log}</b>",
       '<button type="button"><b>{log}</b></button>',
+    ],
+    [
+      "a control that the label's click disables",
+      '<input type="checkbox" />',
+      '<input type="checkbox" disabled={log !== ""} />',
     ],
     ["a control that htmlFor doesn't name", "<label>", '<label htmlFor="other">'],
   ])("doesn't click %s after a click on the label's text", (_control, given, label) => {
