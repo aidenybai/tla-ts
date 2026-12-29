@@ -30,7 +30,8 @@ export const getUnreadDescriptor = (id: string, keys: readonly string[]) =>
     return { get: stop, set: stop, enumerable: true, configurable: true };
   }`;
 
-export const hasUnreadDescriptor = (text: string) => text.includes(`getBuiltinModule("${UNREAD_MEMBER}`);
+export const hasUnreadDescriptor = (text: string) =>
+  text.includes(`getBuiltinModule("${UNREAD_MEMBER}`);
 
 export const UNREAD_MEMBER_BUILTINS = String.raw`  IF id = <<"Module", "getBuiltinModule">> /\ IsUnreadName(HookName(s, args)) THEN CreateBuiltinFunction(s, <<"Module", "hostStop">>, 0, <<>>, HookName(s, args)) ELSE`;
 

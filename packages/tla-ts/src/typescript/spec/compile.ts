@@ -7880,7 +7880,9 @@ export const compileToJsTla = (
   const isAsserting =
     getLearnedAssert(system) !== "" && files.some((file) => file.path === ASSERT_MODULE);
   const hasUnreadExport = files.some((file) => file.path.endsWith(UNREAD_SUFFIX));
-  const isDescribingUnread = files.some((file) => hasUnreadDescriptor(file.rawText ?? file.sourceFile.text));
+  const isDescribingUnread = files.some((file) =>
+    hasUnreadDescriptor(file.rawText ?? file.sourceFile.text),
+  );
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
   const nodeGlobalNames = [
     ...new Set(
