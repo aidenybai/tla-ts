@@ -10,6 +10,9 @@ const REQUIRE_CALLS = {
 export const isRequiring = (text: string, id: keyof typeof REQUIRE_CALLS) =>
   REQUIRE_CALLS[id].test(text);
 
+export const isInspecting = (text: string) =>
+  /\b(?:__esModule|getOwnProperty\w+|getPrototypeOf|ownKeys)\b/.test(text);
+
 const getBoolean = (value: boolean | undefined) => (value === true ? "TRUE" : "FALSE");
 
 const getMembers = (owner: object, keys: readonly string[]) =>

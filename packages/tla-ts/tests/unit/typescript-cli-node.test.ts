@@ -974,6 +974,15 @@ ${check}
         expect(result.stdout).toContain(stop);
       });
 
+      it.each([false, true])("requires a process that it names nowhere, wrongly: %s", (isWrong) => {
+        const directory = writeFiles({
+          "read.cjs": `const { platform } = require("node:process");\nif (platform !== "${isWrong ? "none" : process.platform}") throw new Error(platform);\n`,
+        });
+        const node = getExit(runNode(directory, "read.cjs"));
+        expect(node[0]).toBe(isWrong ? 1 : 0);
+        expect(getExit(runCli(directory, ["read.cjs"]))).toEqual(node);
+      });
+
       it("stops where a program reads a method that process inherits", () => {
         const directory = writeFiles({
           "read.cjs": 'Object.getPrototypeOf(require("node:process")).on;\n',

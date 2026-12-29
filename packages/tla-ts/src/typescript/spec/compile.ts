@@ -140,6 +140,7 @@ import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
 import {
   getAsyncHooksDefinition,
   getProcessDefinition,
+  isInspecting,
   isRequiring,
   MEMBER_DEFINITIONS,
 } from "./member-descriptions";
@@ -7849,24 +7850,25 @@ export const compileToJsTla = (
     }
     return getConstantString(file.sourceFile, key.name, true) !== undefined;
   });
-  const isDescribing = (id: "process" | "async_hooks") =>
+  const hasProgramText = (test: (text: string) => boolean) =>
     system.isHost &&
     isModule &&
     files.some(
-      (file) =>
-        file.kind === "commonjs" &&
-        !file.path.startsWith("node:") &&
-        isRequiring(file.rawText ?? file.sourceFile.text, id),
+      (file) => !file.path.startsWith("node:") && test(file.rawText ?? file.sourceFile.text),
     );
-  const isDescribingProcess = isDescribing("process");
-  const isDescribingAsyncHooks = isDescribing("async_hooks");
+  const isRequiringProcess = hasProgramText((text) => isRequiring(text, "process"));
+  const isRequiringAsyncHooks = hasProgramText((text) => isRequiring(text, "async_hooks"));
+  const isInspectingModules =
+    (isRequiringProcess || isRequiringAsyncHooks) && hasProgramText(isInspecting);
+  const isDescribingProcess = isRequiringProcess && isInspectingModules;
+  const isDescribingAsyncHooks = isRequiringAsyncHooks && isInspectingModules;
   const isDescribingMembers = isDescribingProcess || isDescribingAsyncHooks;
   const words: ReadonlySet<string> =
-    hasMissingEntry || isReadingAny || isDescribingProcess
+    hasMissingEntry || isReadingAny || isRequiringProcess
       ? new Set([
           ...program.words,
           ...model.entries,
-          ...(isDescribingProcess ? ["process"] : []),
+          ...(isRequiringProcess ? ["process"] : []),
           ...(isReadingAny
             ? isModule
               ? runtime.realm.moduleGlobals
