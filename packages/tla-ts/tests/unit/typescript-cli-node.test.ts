@@ -2705,7 +2705,7 @@ registerHooks({
       );
       const result = runCli(directory, ["long.mjs"]);
       expect([0, 1]).not.toContain(result.status);
-      expect(result.stdout).toContain(
+      expect(result.stdout, result.stderr).toContain(
         "tla-ts can't print what Node prints for this uncaught exception",
       );
     });

@@ -37,6 +37,7 @@ import { findCallActions, type SpecAction } from "./spec-description";
 import { isEnabledUnlikeSteps, isMembershipStep } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
 import { isEvalException } from "./tlc/messages";
+import { isSameState } from "./fingerprints";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
 import { hasLazyPart, isEqualLikeTlc, isSameValue, setTrace, type Value } from "./values";
 
@@ -246,7 +247,7 @@ export const isSkippedComparison = (error: unknown) =>
   !isVirtualMachineError(error) &&
   !isEvalException(error);
 
-const isSameState = (left: Value[], right: Value[]) => {
+const isStateEqual = (left: Value[], right: Value[]) => {
   try {
     return left.every((value, position) => isSameValue(value, right[position]));
   } catch (error) {
@@ -607,6 +608,7 @@ export const createLivenessChecks = (
       const lasso = findTraceLasso(
         trace,
         getFingerprint,
+        isSameState,
         solutions,
         atoms,
         isShared,
@@ -731,7 +733,7 @@ export const createLivenessChecker = (
       getCounted: coverage && (() => coverage.costs.counted),
       isLevelRead: isFormulaImpure(formula, environment, "leveled"),
       isIndexExact: false,
-      isSame: isSameState,
+      isSame: isStateEqual,
       setSource: (source) => environment.runtime.setLivenessSource(source),
     },
     {

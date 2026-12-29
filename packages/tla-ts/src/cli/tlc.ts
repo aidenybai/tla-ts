@@ -826,11 +826,11 @@ const checkSpec = async (
       if (args.mode !== "model-check") {
         const simulate = (await import("../simulate")).simulate;
         const loadStepCompiler = (await import("../step-checks")).loadStepCompiler;
-        const compileStepChecks = await loadStepCompiler(options);
+        const stepCompiler = await loadStepCompiler(options);
         const status = await runAttempts((attempt) =>
           simulate({
             ...attempt,
-            compileStepChecks,
+            stepCompiler,
             traceDepth: args.traceDepth,
             traceCount: args.traceCount,
             aril: args.aril,

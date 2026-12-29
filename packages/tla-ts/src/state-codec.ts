@@ -2,6 +2,7 @@ import { ATOM_ESCAPE, HashKind, INTEGER_ESCAPE, PlanKind } from "./rule-plans";
 import {
   addPage,
   ATOM_BASE,
+  createArena,
   DEOPT,
   hashBoolArray,
   hashBytes,
@@ -220,7 +221,13 @@ interface ReadPart {
   /** Where the bytes of the earlier value start in those of the array that holds it. */
   start: number;
   length: number;
+  /** Where the bytes of each item of the earlier list start in those of the list. */
+  itemStarts: Int32Array;
+  itemCount: number;
 }
+
+const isSharedList = (plan: PlanNode) =>
+  plan.kind === PlanKind.List && plan.items[0].kind > PlanKind.Mixed;
 
 const createReadPart = (plan: PlanNode, budget: { parts: number }): ReadPart => {
   budget.parts--;
@@ -233,6 +240,8 @@ const createReadPart = (plan: PlanNode, budget: { parts: number }): ReadPart => 
     parts: isSplit ? plan.items.map((item) => createReadPart(item, budget)) : [],
     start: 0,
     length: 0,
+    itemStarts: new Int32Array(isSharedList(plan) ? 16 : 0),
+    itemCount: 0,
   };
 };
 
@@ -289,7 +298,10 @@ class StateReader {
     const start = this.offset;
     const parts = part.parts;
     if (parts.length === 0) {
-      const read = this.read(part.plan);
+      const read =
+        part.itemStarts.length > 0
+          ? this.readList(part, earlierStart, getItems(value))
+          : this.read(part.plan);
       part.length = this.offset - start;
       return read;
     }
@@ -305,11 +317,41 @@ class StateReader {
     return items;
   }
 
+  readList(part: ReadPart, earlierStart: number, earlier: Plain[]): Plain[] {
+    const start = this.offset;
+    const count = this.readNumber();
+    const plan = part.plan.items[0];
+    const known = Math.min(part.itemCount, earlier.length);
+    if (count >= part.itemStarts.length) {
+      const grown = new Int32Array(2 * count);
+      grown.set(part.itemStarts);
+      part.itemStarts = grown;
+    }
+    const starts = part.itemStarts;
+    const items: Plain[] = [];
+    let earlierItem = starts[0];
+    for (let index = 0; index < count; index++) {
+      const earlierEnd = index + 1 < known ? starts[index + 1] : part.length;
+      const length = earlierEnd - earlierItem;
+      starts[index] = this.offset - start;
+      if (index < known && this.isRepeated(earlierStart + earlierItem, length)) {
+        items[index] = earlier[index];
+        this.offset += length;
+      } else {
+        items[index] = this.read(plan);
+      }
+      earlierItem = earlierEnd;
+    }
+    part.itemCount = count;
+    return items;
+  }
+
   readFirst(part: ReadPart): Plain {
     const start = this.offset;
     const parts = part.parts;
     if (parts.length === 0) {
       const read = this.read(part.plan);
+      part.itemCount = 0;
       part.length = this.offset - start;
       return read;
     }
@@ -654,6 +696,11 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
     (variable, index) => variable.hashKind === HashKind.Bytes && hashers[index] === undefined,
   );
   let writer: StateWriter | undefined;
+  const hashArena = isArenaUsed ? createArena() : undefined;
+  const hashWriter = hashArena && new StateWriter(hashArena);
+  const written: (Plain | undefined)[] = variables.map(() => undefined);
+  const writtenStarts = new Int32Array(count);
+  const writtenEnds = new Int32Array(count);
   let source: Uint8Array = new Uint8Array(0);
   let current: Plain[] = variables.map(() => 0);
   let stateCount = 0;
@@ -708,6 +755,9 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         if (output === undefined) throw DEOPT;
         const start = output.offset - output.arena.start;
         output.write(plan, value);
+        written[index] = value;
+        writtenStarts[index] = start;
+        writtenEnds[index] = output.offset - output.arena.start;
         hashBytes(output.data, output.arena.start + start, output.offset, first, second, part);
       }
     }
@@ -718,12 +768,18 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       for (let index = 0; index < count; index++) {
         const value = state[index];
         if (isCurrent(index, value)) output.copy(source, starts[index], starts[index + 1]);
+        else if (hashWriter !== undefined && value === written[index])
+          output.copy(hashWriter.data, writtenStarts[index], writtenEnds[index]);
         else output.write(plans[index], value);
       }
       output.finish();
     },
-    hash: (state, arena, hash) => {
-      const output = isArenaUsed ? getWriter(arena) : undefined;
+    hash: (state, _arena, hash) => {
+      if (hashWriter !== undefined && hashArena !== undefined) {
+        hashArena.size = hashArena.start;
+        hashWriter.start(hashArena);
+        for (let index = 0; index < count; index++) written[index] = undefined;
+      }
       let first = 0;
       let second = 0;
       for (let index = 0; index < count; index++) {
@@ -736,7 +792,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
           continue;
         }
         if (!isCurrent(index, value)) {
-          hashVariable(index, value, output);
+          hashVariable(index, value, hashWriter);
           first = (first + part[0]) | 0;
           second = (second + part[1]) | 0;
           continue;
@@ -745,7 +801,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
           knownStates[index] = stateCount;
         }
         if (knownStates[index] !== stateCount) {
-          hashVariable(index, value, output);
+          hashVariable(index, value, hashWriter);
           knownHashes[2 * index] = part[0];
           knownHashes[2 * index + 1] = part[1];
           knownStates[index] = stateCount;
@@ -754,7 +810,6 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         first = (first + knownHashes[2 * index]) | 0;
         second = (second + knownHashes[2 * index + 1]) | 0;
       }
-      if (isArenaUsed) arena.size = arena.start;
       hash[0] = first;
       hash[1] = second;
     },

@@ -4,15 +4,24 @@ import { createDefinitionReferenceScanner } from "./dependencies";
 import { isRuleEngineLoaded } from "./rule-plans";
 import type { Environment } from "./evaluate";
 import { getRootKey } from "./root-key";
-import type { HoldsStep, StepExpressions } from "./typed-tier";
+import type { CompiledSteps, HoldsStep, StepExpressions, SteppedCheck } from "./typed-tier";
 import { DEFAULT_SET_BOUND, type Value } from "./values";
 
-export type StepCompiler = (
-  environment: Environment,
-  names: string[],
-  expressions: StepExpressions,
-  steps: Value[][][],
-) => HoldsStep | undefined;
+export interface StepCompiler {
+  compileChecks: (
+    environment: Environment,
+    names: string[],
+    expressions: StepExpressions,
+    steps: Value[][][],
+  ) => HoldsStep | undefined;
+  compileSteps: (
+    environment: Environment,
+    names: string[],
+    check: SteppedCheck,
+    initialStates: Value[][],
+    tryBehaviors: (steps: CompiledSteps) => void,
+  ) => CompiledSteps | undefined;
+}
 
 const getReachedDefinitions = (
   names: string[],
@@ -31,7 +40,7 @@ const getReachedDefinitions = (
   return reached;
 };
 
-/** Loads the compiler for a simulation's checks, or returns undefined if its options leave them to the interpreter. */
+/** Loads the compiler for a simulation, or returns undefined if its options leave it to the interpreter. */
 export const loadStepCompiler = async (
   options: Pick<CheckOptions, "preparedModules" | "maxSetSize">,
 ): Promise<StepCompiler | undefined> => {
@@ -43,9 +52,22 @@ export const loadStepCompiler = async (
   }
   const typedTier = await import("./typed-tier");
   const engine = isRuleEngineLoaded() ? await import("./rule-search") : undefined;
-  return (environment, names, expressions, steps) => {
-    const reached = getReachedDefinitions(names, environment);
-    return typedTier.compileStepChecks(environment, reached, expressions, steps, engine);
+  return {
+    compileChecks: (environment, names, expressions, steps) => {
+      const reached = getReachedDefinitions(names, environment);
+      return typedTier.compileStepChecks(environment, reached, expressions, steps, engine);
+    },
+    compileSteps: (environment, names, check, initialStates, tryBehaviors) => {
+      const reached = getReachedDefinitions(names, environment);
+      return typedTier.compileSteps(
+        environment,
+        reached,
+        check,
+        initialStates,
+        tryBehaviors,
+        engine,
+      );
+    },
   };
 };
 
@@ -136,5 +158,85 @@ export class StepChecks {
     this.compiled = undefined;
     this.isDropped = true;
     this.steps.length = 0;
+  }
+}
+
+/** Where a behavior starts: at one of the initial states, with the state of the random generator before its first step. */
+export interface BehaviorStart {
+  initial: number;
+  random: bigint;
+}
+
+const KEPT_BEHAVIORS = 8;
+const COMPARED_MS = 20;
+
+/** Decides when a simulation takes its steps compiled, as `StepChecks` decides it for their checks. */
+export class BehaviorSteps {
+  steps: CompiledSteps | undefined;
+  private readonly compile: (behaviors: BehaviorStart[]) => CompiledSteps | undefined;
+  private readonly behaviors: BehaviorStart[] = [];
+  private isDropped = false;
+  private isWarm = false;
+  private isCompared = false;
+  private compiles = 0;
+  private walked = 0;
+  private missed = 0;
+  private evaluatedStates = 0;
+  private evaluatedMs = 0;
+  private compiledStates = 0;
+  private compiledMs = 0;
+
+  constructor(compile: (behaviors: BehaviorStart[]) => CompiledSteps | undefined) {
+    this.compile = compile;
+  }
+
+  addEvaluated(behavior: BehaviorStart, states: number, milliseconds: number) {
+    if (this.isDropped || this.steps !== undefined) return;
+    this.evaluatedStates += states;
+    this.evaluatedMs += milliseconds;
+    this.keepBehavior(this.walked++, behavior);
+    if (this.evaluatedMs >= COMPILED_AFTER) this.recompile();
+  }
+
+  addCompiled(states: number, milliseconds: number) {
+    this.walked++;
+    if (this.isCompared) return;
+    this.compiledStates += states;
+    this.compiledMs += milliseconds;
+    if (this.compiledMs < COMPARED_MS) return;
+    if (!this.isWarm) {
+      this.isWarm = true;
+      this.compiledStates = 0;
+      this.compiledMs = 0;
+      return;
+    }
+    this.isCompared = true;
+    const isFaster =
+      this.compiledMs * this.evaluatedStates < this.evaluatedMs * this.compiledStates;
+    if (!isFaster) this.drop();
+  }
+
+  addMissed(behavior: BehaviorStart) {
+    this.walked++;
+    this.keepBehavior(this.missed++, behavior);
+    if (this.missed >= KEPT_BEHAVIORS && this.missed * 2 > this.walked) this.recompile();
+  }
+
+  private keepBehavior(position: number, behavior: BehaviorStart) {
+    this.behaviors[position % KEPT_BEHAVIORS] = behavior;
+  }
+
+  private recompile() {
+    this.steps =
+      this.compiles++ < MAXIMUM_COMPILES ? this.compile(this.behaviors.slice()) : undefined;
+    this.walked = 0;
+    this.missed = 0;
+    if (this.steps === undefined) this.drop();
+  }
+
+  private drop() {
+    this.steps = undefined;
+    this.isDropped = true;
+    this.behaviors.length = 0;
   }
 }

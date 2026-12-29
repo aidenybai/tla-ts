@@ -78,6 +78,9 @@ export interface StateEncoder {
   encodeEach: (values: readonly Value[]) => number[];
   getObjects: () => object[];
   getSeeds: () => Seeds;
+  /** Where the next state's words start. */
+  getLength: () => number;
+  /** Returns the encoded states and starts over. */
   finish: () => EncodedStates;
 }
 
@@ -92,13 +95,13 @@ export const createStateEncoder = (): StateEncoder => {
   let words = new Int32Array(1024);
   let length = 0;
   let count = 0;
-  const strings: string[] = [];
+  let strings: string[] = [];
   const stringIndexes = new Map<string, number>();
-  let objects = new Map<object, number>();
-  let objectList: object[] = [];
-  let recordShapeIds = new Map<number, number>();
-  let recordDomainKeyIds = new Map<string, number>();
-  let recordDomainEntries: (readonly [shape: number, key: string | undefined])[] = [];
+  const objects = new Map<object, number>();
+  const objectList: object[] = [];
+  const recordShapeIds = new Map<number, number>();
+  const recordDomainKeyIds = new Map<string, number>();
+  const recordDomainEntries: (readonly [shape: number, key: string | undefined])[] = [];
   let base: ObjectBase | undefined;
   const pushWord = (word: number) => {
     if (length === words.length) {
@@ -360,15 +363,20 @@ export const createStateEncoder = (): StateEncoder => {
       })
     );
   };
+  const startValues = (valuesBase: ObjectBase | undefined) => {
+    base = valuesBase;
+    if (objectList.length === 0) return;
+    objects.clear();
+    objectList.length = 0;
+    if (recordDomainEntries.length === 0) return;
+    recordShapeIds.clear();
+    recordDomainKeyIds.clear();
+    recordDomainEntries.length = 0;
+  };
   return {
     encode: (state, stateBase) => {
       const start = length;
-      objects = new Map();
-      objectList = [];
-      recordShapeIds = new Map();
-      recordDomainKeyIds = new Map();
-      recordDomainEntries = [];
-      base = stateBase;
+      startValues(stateBase);
       for (let index = 0; index < state.length; index++) {
         if (!encodeValue(state[index])) {
           length = start;
@@ -379,12 +387,7 @@ export const createStateEncoder = (): StateEncoder => {
       return true;
     },
     encodeEach: (values) => {
-      objects = new Map();
-      objectList = [];
-      recordShapeIds = new Map();
-      recordDomainKeyIds = new Map();
-      recordDomainEntries = [];
-      base = undefined;
+      startValues(undefined);
       const kept: number[] = [];
       for (let index = 0; index < values.length; index++) {
         const start = length;
@@ -411,7 +414,17 @@ export const createStateEncoder = (): StateEncoder => {
     },
     getObjects: () => objectList,
     getSeeds: () => ({ objects: objectList, numbers: objects }),
-    finish: () => ({ words: words.slice(0, length), strings, count }),
+    getLength: () => length,
+    finish: () => {
+      const encoded = { words: words.slice(0, length), strings, count };
+      length = 0;
+      count = 0;
+      if (strings.length > 0) {
+        strings = [];
+        stringIndexes.clear();
+      }
+      return encoded;
+    },
   };
 };
 
@@ -421,350 +434,380 @@ const isInt32Array = (object: object): object is Int32Array => ArrayBuffer.isVie
 const isObjectValue = (object: object): object is ObjectValue =>
   !Array.isArray(object) && !isInt32Array(object);
 
-export const createStateDecoder =
-  (width: number, shareIntBuffers = false) =>
-  (encoded: EncodedStates, base?: ObjectBase, objectLists: object[][] = []): Value[][] => {
-    const words = encoded.words;
-    const strings = encoded.strings;
-    const baseSeeds = base?.seeds.objects;
-    const baseSeedLen = baseSeeds?.length ?? 0;
-    const baseObjects = base?.objects;
-    let cursor = 0;
-    let objects: object[] = [];
-    let recordDomains: string[][] = [];
-    let recordShapes: number[] = [];
-    const modelValueCache: (Value | undefined)[] = [];
-    const readRef = (tag: number): object => {
-      const number = words[cursor + 1];
-      cursor += 2;
-      const object =
-        tag === REFERENCE_TAG
-          ? objects[number]
-          : number < baseSeedLen
-            ? baseSeeds?.[number]
-            : baseObjects?.[number - baseSeedLen];
-      if (object === undefined) {
-        throw new TlaError("A state written against a base was read without it.");
+const isListOf = <Item>(object: object): object is Item[] => Array.isArray(object);
+
+export const createStateDecoder = (width: number, isIntBufferShared = false) => {
+  let words: Int32Array = new Int32Array(0);
+  let strings: string[] = [];
+  let baseSeeds: readonly object[] | undefined;
+  let baseSeedLen = 0;
+  let baseObjects: readonly object[] | undefined;
+  let cursor = 0;
+  let objects: object[] = [];
+  const recordDomains: string[][] = [];
+  const recordShapes: number[] = [];
+  const modelValueCache: (Value | undefined)[] = [];
+  const readRef = (tag: number): object => {
+    const number = words[cursor + 1];
+    cursor += 2;
+    const object =
+      tag === REFERENCE_TAG
+        ? objects[number]
+        : number < baseSeedLen
+          ? baseSeeds?.[number]
+          : baseObjects?.[number - baseSeedLen];
+    if (object === undefined) {
+      throw new TlaError("A state written against a base was read without it.");
+    }
+    return object;
+  };
+  const readInts = (): Int32Array | undefined => {
+    const tag = words[cursor];
+    if (tag === UNDEFINED_TAG) {
+      cursor++;
+      return undefined;
+    }
+    if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+      const object = readRef(tag);
+      if (!isInt32Array(object)) {
+        throw new TlaError("A state refers to an object of another kind than it holds there.");
       }
       return object;
-    };
-    const readInts = (): Int32Array | undefined => {
-      const tag = words[cursor];
-      if (tag === UNDEFINED_TAG) {
+    }
+    const length = words[cursor + 1];
+    const start = cursor + 2;
+    cursor = start + length;
+    const ints = isIntBufferShared ? words.subarray(start, cursor) : words.slice(start, cursor);
+    objects.push(ints);
+    return ints;
+  };
+  const readIntsList = (): (Int32Array | undefined)[] => {
+    const tag = words[cursor];
+    if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+      const object = readRef(tag);
+      if (!isListOf<Int32Array | undefined>(object)) {
+        throw new TlaError("A state refers to an object of another kind than it holds there.");
+      }
+      return object;
+    }
+    const length = words[cursor + 1];
+    cursor += 2;
+    // eslint-disable-next-line unicorn/no-new-array
+    const list = new Array<Int32Array | undefined>(length);
+    objects.push(list);
+    for (let index = 0; index < length; index++) list[index] = readInts();
+    return list;
+  };
+  const readValuesList = (): Value[] => {
+    const tag = words[cursor];
+    if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+      const object = readRef(tag);
+      if (!isListOf<Value>(object)) {
+        throw new TlaError("A state refers to an object of another kind than it holds there.");
+      }
+      return object;
+    }
+    const length = words[cursor + 1];
+    cursor += 2;
+    // eslint-disable-next-line unicorn/no-new-array
+    const list = new Array<Value>(length);
+    objects.push(list);
+    for (let index = 0; index < length; index++) list[index] = decodeValue();
+    return list;
+  };
+  const readRecordsList = (): (Value | undefined)[] => {
+    const tag = words[cursor];
+    if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+      const object = readRef(tag);
+      if (!isListOf<Value | undefined>(object)) {
+        throw new TlaError("A state refers to an object of another kind than it holds there.");
+      }
+      return object;
+    }
+    const length = words[cursor + 1];
+    cursor += 2;
+    // eslint-disable-next-line unicorn/no-new-array
+    const list = new Array<Value | undefined>(length);
+    objects.push(list);
+    for (let index = 0; index < length; index++) {
+      if (words[cursor] !== UNDEFINED_TAG) {
+        list[index] = decodeValue();
+      } else {
         cursor++;
-        return undefined;
+        list[index] = undefined;
       }
-      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
-        const object = readRef(tag);
-        if (!isInt32Array(object)) {
-          throw new TlaError("A state refers to an object of another kind than it holds there.");
-        }
-        return object;
-      }
-      const length = words[cursor + 1];
-      const start = cursor + 2;
-      cursor = start + length;
-      const ints = shareIntBuffers ? words.subarray(start, cursor) : words.slice(start, cursor);
-      objects.push(ints);
-      return ints;
-    };
-    const readIntsList = (): (Int32Array | undefined)[] => {
-      const tag = words[cursor];
-      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
-        const object = readRef(tag);
-        if (!Array.isArray(object)) {
-          throw new TlaError("A state refers to an object of another kind than it holds there.");
-        }
-        return object as (Int32Array | undefined)[];
-      }
-      const length = words[cursor + 1];
-      cursor += 2;
-      // eslint-disable-next-line unicorn/no-new-array
-      const list = new Array<Int32Array | undefined>(length);
-      objects.push(list);
-      for (let index = 0; index < length; index++) list[index] = readInts();
-      return list;
-    };
-    const readValuesList = (): Value[] => {
-      const tag = words[cursor];
-      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
-        const object = readRef(tag);
-        if (!Array.isArray(object)) {
-          throw new TlaError("A state refers to an object of another kind than it holds there.");
-        }
-        return object as Value[];
-      }
-      const length = words[cursor + 1];
-      cursor += 2;
-      // eslint-disable-next-line unicorn/no-new-array
-      const list = new Array<Value>(length);
-      objects.push(list);
-      for (let index = 0; index < length; index++) list[index] = decodeValue();
-      return list;
-    };
-    const readRecordsList = (): (Value | undefined)[] => {
-      const tag = words[cursor];
-      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
-        const object = readRef(tag);
-        if (!Array.isArray(object)) {
-          throw new TlaError("A state refers to an object of another kind than it holds there.");
-        }
-        return object as (Value | undefined)[];
-      }
-      const length = words[cursor + 1];
-      cursor += 2;
-      // eslint-disable-next-line unicorn/no-new-array
-      const list = new Array<Value | undefined>(length);
-      objects.push(list);
-      for (let index = 0; index < length; index++) {
-        if (words[cursor] !== UNDEFINED_TAG) {
-          list[index] = decodeValue();
-        } else {
-          cursor++;
-          list[index] = undefined;
-        }
-      }
-      return list;
-    };
-    const decodeValues = (length: number) => {
-      // eslint-disable-next-line unicorn/no-new-array
-      const values = new Array<Value>(length);
-      for (let index = 0; index < length; index++) values[index] = decodeValue();
-      return values;
-    };
-    const decodeKeys = () => {
-      const length = words[cursor++];
-      return length === -1 ? undefined : decodeValues(length);
-    };
-    const decodeFunction = (tag: number) => {
-      if (tag === SHARED_RECORD_REF_TAG) {
-        const flags = words[cursor++];
-        const hash = words[cursor++];
-        const fingerprint = words[cursor++];
-        const domainId = words[cursor++];
-        const domain = recordDomains[domainId];
-        const shape = recordShapes[domainId];
-        const value = createSortedRecord(domain, decodeValues(domain.length), shape);
-        value.flags = flags;
-        value.hash = hash;
-        value.fingerprint = fingerprint;
-        value.writtenKeys = decodeKeys();
-        return value;
-      }
-      if (tag === SHARED_RECORD_DEF_TAG) {
-        const flags = words[cursor++];
-        const hash = words[cursor++];
-        const fingerprint = words[cursor++];
-        const len = words[cursor++];
-        // eslint-disable-next-line unicorn/no-new-array
-        const domain = new Array<string>(len);
-        for (let i = 0; i < len; i++) domain[i] = strings[words[cursor++]];
-        const shape = getRecordShape(domain);
-        recordDomains.push(domain);
-        recordShapes.push(shape);
-        const value = createSortedRecord(domain, decodeValues(len), shape);
-        value.flags = flags;
-        value.hash = hash;
-        value.fingerprint = fingerprint;
-        value.writtenKeys = decodeKeys();
-        return value;
-      }
-      if (tag === UNITS_TUPLE_TAG) {
-        const flags = words[cursor++];
-        const hash = words[cursor++];
-        const fingerprint = words[cursor++];
-        const text = strings[words[cursor++]];
-        const len = text.length;
-        // eslint-disable-next-line unicorn/no-new-array
-        const range = new Array<number>(len);
-        for (let i = 0; i < len; i++) range[i] = text.charCodeAt(i);
-        const value = createScalarTuple(range);
-        value.flags = flags;
-        value.hash = hash;
-        value.fingerprint = fingerprint;
-        return value;
-      }
-      const functionClass = FUNCTION_CLASSES[words[cursor++]];
+    }
+    return list;
+  };
+  const decodeValues = (length: number) => {
+    // eslint-disable-next-line unicorn/no-new-array
+    const values = new Array<Value>(length);
+    for (let index = 0; index < length; index++) values[index] = decodeValue();
+    return values;
+  };
+  const decodeKeys = () => {
+    const length = words[cursor++];
+    return length === -1 ? undefined : decodeValues(length);
+  };
+  const decodeFunction = (tag: number) => {
+    if (tag === SHARED_RECORD_REF_TAG) {
       const flags = words[cursor++];
       const hash = words[cursor++];
       const fingerprint = words[cursor++];
-      const length = words[cursor++];
-      const domain =
-        tag === INTERVAL_FUNCTION_TAG
-          ? getDomainOfInterval({ kind: "Interval", low: words[cursor++], high: words[cursor++] })
-          : decodeValues(length);
-      const value = setFunctionClass(
-        createSortedFunction(domain, decodeValues(length)),
-        functionClass,
-      );
+      const domainId = words[cursor++];
+      const domain = recordDomains[domainId];
+      const shape = recordShapes[domainId];
+      const value = createSortedRecord(domain, decodeValues(domain.length), shape);
       value.flags = flags;
       value.hash = hash;
       value.fingerprint = fingerprint;
       value.writtenKeys = decodeKeys();
       return value;
-    };
-    const decodePage = () => {
-      const functionClass = FUNCTION_CLASSES[words[cursor++]];
+    }
+    if (tag === SHARED_RECORD_DEF_TAG) {
       const flags = words[cursor++];
       const hash = words[cursor++];
       const fingerprint = words[cursor++];
-      const isMade = words[cursor++] === 1;
-      const edges = readInts() ?? new Int32Array(0);
-      const hashes = readInts() ?? new Int32Array(0);
-      const fingerprints = readInts() ?? new Int32Array(0);
-      const writtenSlots = readInts();
-      const locations = readIntsList();
-      const plans = readIntsList();
-      const sources = readValuesList();
-      const records = readRecordsList();
-      const page = new CanonicalPage(
-        edges,
-        locations,
-        plans,
-        sources,
-        records,
-        hashes,
-        fingerprints,
-        hash,
-        makeRecord,
-        writtenSlots,
-      );
-      page.functionClass = functionClass;
-      page.flags = flags;
-      page.fingerprint = fingerprint;
-      if (isMade) page.made = page.range;
-      return page;
-    };
-    const decodeObject = (tag: number): ObjectValue => {
-      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
-        const object = readRef(tag);
-        if (!isObjectValue(object)) {
-          throw new TlaError("A state refers to an object of another kind than it holds there.");
-        }
-        return object;
-      }
-      const slot = objects.length;
-      objects.push(PENDING);
-      cursor++;
-      if (tag === SHARED_RECORD_REF_TAG) {
-        const flags = words[cursor++];
-        const hash = words[cursor++];
-        const fingerprint = words[cursor++];
-        const domainId = words[cursor++];
-        const domain = recordDomains[domainId];
-        const len = domain.length;
-        // eslint-disable-next-line unicorn/no-new-array
-        const range = new Array<Value>(len);
-        for (let i = 0; i < len; i++) range[i] = decodeValue();
-        const fn = createSortedRecord(domain, range, recordShapes[domainId]);
-        fn.flags = flags;
-        fn.hash = hash;
-        fn.fingerprint = fingerprint;
-        const keysLen = words[cursor++];
-        if (keysLen !== -1) fn.writtenKeys = decodeValues(keysLen);
-        objects[slot] = fn;
-        return fn;
-      }
-      if (tag === SET_TAG) {
-        const set = createSortedSet([]);
-        objects[slot] = set;
-        set.flags = words[cursor++];
-        set.hash = words[cursor++];
-        set.fingerprint = words[cursor++];
-        set.elements = decodeValues(words[cursor++]);
-        set.writtenElements = decodeKeys();
-        return set;
-      }
-      if (tag === TEXT_UNITS_TAG) {
-        const flags = words[cursor++];
-        const hash = words[cursor++];
-        const fingerprint = words[cursor++];
-        const value = new TextUnits(strings[words[cursor++]]);
-        objects[slot] = value;
-        value.flags = flags;
-        value.hash = hash;
-        value.fingerprint = fingerprint;
-        return value;
-      }
-      if (tag === PAGE_TAG) {
-        const page = decodePage();
-        objects[slot] = page;
-        return page;
-      }
-      if (tag === CANONICAL_OUT_TAG) {
-        const numbers = readInts() ?? new Int32Array(4);
-        const weakMaps = readInts() ?? new Int32Array(0);
-        const out = createCanonicalOut(numbers, weakMaps, readInts() ?? new Int32Array(0));
-        objects[slot] = out;
-        return out;
-      }
-      if (tag !== LAZY_FUNCTION_TAG) {
-        const fn = decodeFunction(tag);
-        objects[slot] = fn;
-        return fn;
-      }
+      const length = words[cursor++];
+      // eslint-disable-next-line unicorn/no-new-array
+      const domain = new Array<string>(length);
+      for (let index = 0; index < length; index++) domain[index] = strings[words[cursor++]];
+      const shape = getRecordShape(domain);
+      recordDomains.push(domain);
+      recordShapes.push(shape);
+      const value = createSortedRecord(domain, decodeValues(length), shape);
+      value.flags = flags;
+      value.hash = hash;
+      value.fingerprint = fingerprint;
+      value.writtenKeys = decodeKeys();
+      return value;
+    }
+    if (tag === UNITS_TUPLE_TAG) {
       const flags = words[cursor++];
-      const count = words[cursor++];
-      const boundTupleLengths =
-        count === -1
-          ? undefined
-          : Array.from({ length: count }, () => {
-              const length = words[cursor++];
-              return length === -1 ? undefined : length;
-            });
-      const enumerated = decodeFunction(words[cursor++]);
-      const lazy: LazyFunctionValue = {
-        kind: "LazyFunction",
-        domain: getDomain(enumerated),
-        source: undefined,
-        boundTupleLengths,
-        isApplicationObserved: false,
-        apply: (argument) => applyFunction(enumerated, argument),
-        enumerated,
-        flags,
-      };
-      objects[slot] = lazy;
-      return lazy;
-    };
-    const decodeValue = (): Value => {
-      const tag = words[cursor];
-      switch (tag) {
-        case FALSE_TAG:
-          cursor++;
-          return false;
-        case TRUE_TAG:
-          cursor++;
-          return true;
-        case INTEGER_TAG:
-          cursor += 2;
-          return words[cursor - 1];
-        case STRING_TAG:
-          cursor += 2;
-          return strings[words[cursor - 1]];
-        case MODEL_VALUE_TAG: {
-          const strId = words[cursor + 1];
-          cursor += 2;
-          let mv = modelValueCache[strId];
-          if (mv === undefined) {
-            mv = createModelValue(strings[strId]);
-            modelValueCache[strId] = mv;
-          }
-          return mv;
-        }
-        case INTERVAL_TAG:
-          cursor += 3;
-          return { kind: "Interval", low: words[cursor - 2], high: words[cursor - 1] };
-        default:
-          return decodeObject(tag);
-      }
-    };
-    return Array.from({ length: encoded.count }, () => {
-      objects = [];
-      recordDomains = [];
-      recordShapes = [];
-      const state = decodeValues(width);
-      attachWalkLogs(state);
-      objectLists.push(objects);
-      return state;
-    });
+      const hash = words[cursor++];
+      const fingerprint = words[cursor++];
+      const text = strings[words[cursor++]];
+      const length = text.length;
+      // eslint-disable-next-line unicorn/no-new-array
+      const range = new Array<number>(length);
+      for (let index = 0; index < length; index++) range[index] = text.charCodeAt(index);
+      const value = createScalarTuple(range);
+      value.flags = flags;
+      value.hash = hash;
+      value.fingerprint = fingerprint;
+      return value;
+    }
+    const functionClass = FUNCTION_CLASSES[words[cursor++]];
+    const flags = words[cursor++];
+    const hash = words[cursor++];
+    const fingerprint = words[cursor++];
+    const length = words[cursor++];
+    const domain =
+      tag === INTERVAL_FUNCTION_TAG
+        ? getDomainOfInterval({ kind: "Interval", low: words[cursor++], high: words[cursor++] })
+        : decodeValues(length);
+    const value = setFunctionClass(
+      createSortedFunction(domain, decodeValues(length)),
+      functionClass,
+    );
+    value.flags = flags;
+    value.hash = hash;
+    value.fingerprint = fingerprint;
+    value.writtenKeys = decodeKeys();
+    return value;
   };
+  const decodePage = () => {
+    const functionClass = FUNCTION_CLASSES[words[cursor++]];
+    const flags = words[cursor++];
+    const hash = words[cursor++];
+    const fingerprint = words[cursor++];
+    const isMade = words[cursor++] === 1;
+    const edges = readInts() ?? new Int32Array(0);
+    const hashes = readInts() ?? new Int32Array(0);
+    const fingerprints = readInts() ?? new Int32Array(0);
+    const writtenSlots = readInts();
+    const locations = readIntsList();
+    const plans = readIntsList();
+    const sources = readValuesList();
+    const records = readRecordsList();
+    const page = new CanonicalPage(
+      edges,
+      locations,
+      plans,
+      sources,
+      records,
+      hashes,
+      fingerprints,
+      hash,
+      makeRecord,
+      writtenSlots,
+    );
+    page.functionClass = functionClass;
+    page.flags = flags;
+    page.fingerprint = fingerprint;
+    if (isMade) page.made = page.range;
+    return page;
+  };
+  const decodeObject = (tag: number): ObjectValue => {
+    if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+      const object = readRef(tag);
+      if (!isObjectValue(object)) {
+        throw new TlaError("A state refers to an object of another kind than it holds there.");
+      }
+      return object;
+    }
+    const slot = objects.length;
+    objects.push(PENDING);
+    cursor++;
+    if (tag === SHARED_RECORD_REF_TAG) {
+      const flags = words[cursor++];
+      const hash = words[cursor++];
+      const fingerprint = words[cursor++];
+      const domainId = words[cursor++];
+      const domain = recordDomains[domainId];
+      const length = domain.length;
+      // eslint-disable-next-line unicorn/no-new-array
+      const range = new Array<Value>(length);
+      for (let index = 0; index < length; index++) range[index] = decodeValue();
+      const value = createSortedRecord(domain, range, recordShapes[domainId]);
+      value.flags = flags;
+      value.hash = hash;
+      value.fingerprint = fingerprint;
+      const keysLen = words[cursor++];
+      if (keysLen !== -1) value.writtenKeys = decodeValues(keysLen);
+      objects[slot] = value;
+      return value;
+    }
+    if (tag === SET_TAG) {
+      const set = createSortedSet([]);
+      objects[slot] = set;
+      set.flags = words[cursor++];
+      set.hash = words[cursor++];
+      set.fingerprint = words[cursor++];
+      set.elements = decodeValues(words[cursor++]);
+      set.writtenElements = decodeKeys();
+      return set;
+    }
+    if (tag === TEXT_UNITS_TAG) {
+      const flags = words[cursor++];
+      const hash = words[cursor++];
+      const fingerprint = words[cursor++];
+      const value = new TextUnits(strings[words[cursor++]]);
+      objects[slot] = value;
+      value.flags = flags;
+      value.hash = hash;
+      value.fingerprint = fingerprint;
+      return value;
+    }
+    if (tag === PAGE_TAG) {
+      const page = decodePage();
+      objects[slot] = page;
+      return page;
+    }
+    if (tag === CANONICAL_OUT_TAG) {
+      const numbers = readInts() ?? new Int32Array(4);
+      const weakMaps = readInts() ?? new Int32Array(0);
+      const out = createCanonicalOut(numbers, weakMaps, readInts() ?? new Int32Array(0));
+      objects[slot] = out;
+      return out;
+    }
+    if (tag !== LAZY_FUNCTION_TAG) {
+      const value = decodeFunction(tag);
+      objects[slot] = value;
+      return value;
+    }
+    const flags = words[cursor++];
+    const count = words[cursor++];
+    const boundTupleLengths =
+      count === -1
+        ? undefined
+        : Array.from({ length: count }, () => {
+            const length = words[cursor++];
+            return length === -1 ? undefined : length;
+          });
+    const enumerated = decodeFunction(words[cursor++]);
+    const lazy: LazyFunctionValue = {
+      kind: "LazyFunction",
+      domain: getDomain(enumerated),
+      source: undefined,
+      boundTupleLengths,
+      isApplicationObserved: false,
+      apply: (argument) => applyFunction(enumerated, argument),
+      enumerated,
+      flags,
+    };
+    objects[slot] = lazy;
+    return lazy;
+  };
+  const decodeValue = (): Value => {
+    const tag = words[cursor];
+    switch (tag) {
+      case FALSE_TAG:
+        cursor++;
+        return false;
+      case TRUE_TAG:
+        cursor++;
+        return true;
+      case INTEGER_TAG:
+        cursor += 2;
+        return words[cursor - 1];
+      case STRING_TAG:
+        cursor += 2;
+        return strings[words[cursor - 1]];
+      case MODEL_VALUE_TAG: {
+        const strId = words[cursor + 1];
+        cursor += 2;
+        let modelValue = modelValueCache[strId];
+        if (modelValue === undefined) {
+          modelValue = createModelValue(strings[strId]);
+          modelValueCache[strId] = modelValue;
+        }
+        return modelValue;
+      }
+      case INTERVAL_TAG:
+        cursor += 3;
+        return { kind: "Interval", low: words[cursor - 2], high: words[cursor - 1] };
+      default:
+        return decodeObject(tag);
+    }
+  };
+  const start = (encoded: EncodedStates, base: ObjectBase | undefined, position: number) => {
+    words = encoded.words;
+    strings = encoded.strings;
+    baseSeeds = base?.seeds.objects;
+    baseSeedLen = baseSeeds?.length ?? 0;
+    baseObjects = base?.objects;
+    cursor = position;
+    modelValueCache.length = 0;
+  };
+  const decodeNext = () => {
+    objects = [];
+    recordDomains.length = 0;
+    recordShapes.length = 0;
+    const state = decodeValues(width);
+    attachWalkLogs(state);
+    return state;
+  };
+  return {
+    decode: (encoded: EncodedStates, base?: ObjectBase, objectLists?: object[][]): Value[][] => {
+      start(encoded, base, 0);
+      const states: Value[][] = [];
+      for (let index = 0; index < encoded.count; index++) {
+        states.push(decodeNext());
+        objectLists?.push(objects);
+      }
+      return states;
+    },
+    decodeAt: (
+      encoded: EncodedStates,
+      base: ObjectBase | undefined,
+      position: number,
+      objectLists?: object[][],
+    ) => {
+      start(encoded, base, position);
+      const state = decodeNext();
+      objectLists?.push(objects);
+      return state;
+    },
+  };
+};

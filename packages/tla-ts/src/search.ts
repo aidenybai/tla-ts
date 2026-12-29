@@ -539,10 +539,7 @@ export const reportStartup = (
           const totalWidth =
             image.entries.length + image.initialStateCount * image.initialStateWidth;
           const decoded =
-            createStateDecoder(
-              totalWidth,
-              true,
-            )({
+            createStateDecoder(totalWidth, true).decode({
               words: image.words,
               strings: image.strings,
               count: image.count,
@@ -1325,6 +1322,8 @@ export interface Search {
   isImpure: () => boolean;
   /** Whether evaluating an invariant or an action property does more than give its value. */
   isCheckImpure: () => boolean;
+  /** Whether taking a step could do more than find the next states and check them, as printing does. */
+  hasStepEffect: (liveness: Solution[]) => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
         init: Expression;
@@ -2335,6 +2334,29 @@ export const createSearch = (
         environment,
         "any",
       ),
+    hasStepEffect: (liveness) => {
+      if (hasImpureConstant() || scopeExpressions === undefined || spec.next === undefined) {
+        return true;
+      }
+      const expressions = [
+        spec.next,
+        ...scopeExpressions,
+        ...invariants.map((invariant) => invariant.expression),
+        ...constraints.map((constraint) => constraint.expression),
+        ...actionConstraints.map((constraint) => constraint.expression),
+        ...properties.actionProperties.flatMap((property) => [
+          property.action,
+          property.subscript,
+          ...(getScopeExpressions(property.scope) ?? []),
+        ]),
+        ...(view === undefined ? [] : [view.expression]),
+        ...getLiveExpressions(liveness),
+      ];
+      return (
+        isExpressionImpure(expressions, environment, "replayed") ||
+        isExpressionImpure(expressions, environment, "traced")
+      );
+    },
     getTypedChecks: (liveness) => {
       const isInterpreted =
         coverage !== undefined ||

@@ -567,6 +567,7 @@ export const createRuleWorkerNext = (
         const storedLow = merged[base] | 0;
         const storedHigh = merged[base + 1] | 0;
         if (storedLow === low && storedHigh === high) {
+          context.found++;
           claimState(claims, low, high, MERGED);
           return;
         }

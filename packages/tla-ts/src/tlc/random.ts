@@ -40,25 +40,39 @@ export interface JavaRandom {
   nextLong: () => bigint;
   nextDouble: () => number;
   getState: () => bigint;
+  setState: (state: bigint) => void;
 }
 
 const MULTIPLIER = 0x5deece66dn;
-const SEED_MASK = (1n << 48n) - 1n;
+const HALF_BITS = 24;
+const HALF_SIZE = 2 ** HALF_BITS;
+const HALF_MASK = HALF_SIZE - 1;
+const HIGH_MULTIPLIER = 0x5de;
+const LOW_MULTIPLIER = 0xece66d;
+const INCREMENT = 0xb;
 
+/** Java's `Random`, whose 48 bits of state are two halves here. */
 export const createJavaRandom = (seed: bigint): JavaRandom => {
-  let state = (BigInt.asUintN(64, seed) ^ MULTIPLIER) & SEED_MASK;
+  let high = 0;
+  let low = 0;
+  const setState = (state: bigint) => {
+    high = Number(BigInt.asUintN(HALF_BITS, state >> BigInt(HALF_BITS)));
+    low = Number(BigInt.asUintN(HALF_BITS, state));
+  };
+  setState(seed ^ MULTIPLIER);
   const next = (bits: number) => {
-    state = (state * MULTIPLIER + 0xbn) & SEED_MASK;
-    return Number(BigInt.asIntN(32, state >> BigInt(48 - bits)));
+    const product = low * LOW_MULTIPLIER + INCREMENT;
+    const carry = Math.floor(product / HALF_SIZE);
+    high = (Math.imul(high, LOW_MULTIPLIER) + Math.imul(low, HIGH_MULTIPLIER) + carry) & HALF_MASK;
+    low = (Math.imul(low, LOW_MULTIPLIER) + INCREMENT) & HALF_MASK;
+    return (((high << 8) | (low >>> 16)) >>> (32 - bits)) | 0;
   };
   return {
-    setSeed: (value) => {
-      state = (BigInt.asUintN(64, value) ^ MULTIPLIER) & SEED_MASK;
-    },
+    setSeed: (value) => setState(value ^ MULTIPLIER),
     nextInt: (bound) => {
       const first = next(31);
       const mask = bound - 1;
-      if ((bound & mask) === 0) return Number((BigInt(bound) * BigInt(first)) >> 31n);
+      if ((bound & mask) === 0) return Math.floor((bound * first) / 2 ** 31);
       for (let candidate = first; ; candidate = next(31)) {
         const value = candidate % bound;
         if (candidate - value + mask <= MAXIMUM_INTEGER) return value;
@@ -66,7 +80,8 @@ export const createJavaRandom = (seed: bigint): JavaRandom => {
     },
     nextLong: () => BigInt.asIntN(64, (BigInt(next(32)) << 32n) + BigInt(next(32))),
     nextDouble: () => (next(26) * 2 ** 27 + next(27)) * 2 ** -53,
-    getState: () => state,
+    getState: () => (BigInt(high) << BigInt(HALF_BITS)) | BigInt(low),
+    setState,
   };
 };
 

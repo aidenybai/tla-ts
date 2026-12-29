@@ -7,8 +7,8 @@ const HEAVY =
 const CONFIG = "INIT Init\nNEXT Next\nPROPERTY Prop\nINVARIANT Inv";
 
 const run = async (body: string) => {
-  const compile = await loadStepCompiler({ preparedModules: undefined, maxSetSize: undefined });
-  if (compile === undefined) throw new TypeError("No compiler");
+  const compiler = await loadStepCompiler({ preparedModules: undefined, maxSetSize: undefined });
+  if (compiler === undefined) throw new TypeError("No compiler");
   const counts = { compiled: 0, held: 0, evaluated: 0 };
   const getOutput = (isCompiled: boolean) => {
     const outputs: SimulationOutput[] = [];
@@ -26,17 +26,20 @@ const run = async (body: string) => {
           outputs.push(output);
         }
       },
-      compileStepChecks: isCompiled
-        ? (...input) => {
-            const holds = compile(...input);
-            if (holds === undefined) return undefined;
-            counts.compiled++;
-            return (state, next) => {
-              counts.evaluated++;
-              const isHeld = holds(state, next);
-              if (isHeld) counts.held++;
-              return isHeld;
-            };
+      stepCompiler: isCompiled
+        ? {
+            compileChecks: (...input) => {
+              const holds = compiler.compileChecks(...input);
+              if (holds === undefined) return undefined;
+              counts.compiled++;
+              return (state, next) => {
+                counts.evaluated++;
+                const isHeld = holds(state, next);
+                if (isHeld) counts.held++;
+                return isHeld;
+              };
+            },
+            compileSteps: () => undefined,
           }
         : undefined,
     });

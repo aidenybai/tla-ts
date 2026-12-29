@@ -70,7 +70,7 @@ const runWorker = (
   const workerIndex = start.index;
   const workerSlot = workerIndex * WORKER_INT_STRIDE;
   const countOffset = workerIndex * WORKER_COUNT_STRIDE;
-  const decode = createStateDecoder(environment.variables.length);
+  const decoder = createStateDecoder(environment.variables.length);
   let sharedFingerprints = createSharedFingerprintsFromBuffers(start.fingerprints);
   const usedBatch = { count: 0 };
   const requests = start.requests;
@@ -85,7 +85,7 @@ const runWorker = (
     port?.addEventListener("message", (event) => receiveLoot(event.data));
     port?.start?.();
   }
-  let frontier = decode(start.frontier).map(createCanonicalizer());
+  let frontier = decoder.decode(start.frontier).map(createCanonicalizer());
   let isDrawnAfterNext = false;
   let isWarned = false;
   environment.runtime.warn = () => {
@@ -210,7 +210,7 @@ const runWorker = (
         skipped.add(victim);
         continue;
       }
-      expansion.states = decode(loot).map(expansion.canonicalize);
+      expansion.states = decoder.decode(loot).map(expansion.canonicalize);
       expansion.origin = 0;
       expansion.end = expansion.states.length;
       unlockRequests(expansion);

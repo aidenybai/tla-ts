@@ -5,6 +5,7 @@ import {
   getDefinitionExpressions,
   getExceptAtExpression,
   getReferencedName,
+  someChild,
   isLocallyResolved,
   isRecursiveConstruction,
   type ApplyExpression,
@@ -19,6 +20,7 @@ import {
   type SourceLocation,
 } from "./ast";
 import {
+  FIRST_UNCACHED_MASK,
   addPage,
   ATOM_BASE,
   configureTypedTierRuntime,
@@ -110,7 +112,7 @@ import {
   isNonconstant,
 } from "./dependencies";
 import { CONSTANT_LEVEL, VARIABLE_LEVEL } from "./levels";
-import { getLevel } from "./liveness";
+import { getLevel, type LiveAtoms } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import { getBoundNames } from "./resolve";
 import {
@@ -127,6 +129,7 @@ import {
 import type { SpecAction } from "./spec-description";
 import { permuteValue, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
+import { findTraceLasso } from "./trace-liveness";
 import {
   bindValue,
   evaluate,
@@ -269,7 +272,7 @@ interface RecType {
   kind: "Rec";
   shapes: string[][];
   fields: Map<string, Type>;
-  target: RecType | undefined;
+  target: RecType | FnType | undefined;
 }
 
 interface FnType {
@@ -393,6 +396,8 @@ interface TypedCheck {
   variableOrder: number[];
   liveness: Solution[] | undefined;
   actions: SpecAction[] | undefined;
+  /** Whether each call of the next-state relation takes the steps of one action only. */
+  isActionChosen?: boolean;
   livenessCheck: "default" | "final" | "off";
   isHandedOver: boolean;
   workers: number;
@@ -598,6 +603,13 @@ const getShapeIndex = (record: RecType, names: string[]) =>
       (shape.length === names.length && shape.every((name, index) => name === names[index])),
   );
 
+const isRecordOnDomain = (record: RecType, domain: Value[]) =>
+  record.shapes.every(
+    (shape) =>
+      shape.length === domain.length &&
+      domain.every((key) => typeof key === "string" && shape.includes(key)),
+  );
+
 const isStructure = (type: Type) => ["Seq", "Tup", "Empty", "Fn", "Map", "Set"].includes(type.kind);
 
 const unify = (left: Type, right: Type): void => {
@@ -761,6 +773,17 @@ const unify = (left: Type, right: Type): void => {
     rightType.target = leftType;
     unify(leftType.keys.element, rightType.key);
     return unify(leftType.values.element, rightType.range);
+  }
+  if (leftType.kind === "Rec" && rightType.kind === "Fn") return unify(rightType, leftType);
+  // TLC compares, orders, fingerprints and prints a record as the function on its field names.
+  if (
+    leftType.kind === "Fn" &&
+    rightType.kind === "Rec" &&
+    isRecordOnDomain(rightType, leftType.domain)
+  ) {
+    rightType.target = leftType;
+    for (const field of rightType.fields.values()) unify(leftType.range, field);
+    return;
   }
   const kinds = [leftType.kind, rightType.kind];
   if (leftType.kind === "Map" && rightType.kind === "Seq") return unify(rightType, leftType);
@@ -5165,6 +5188,26 @@ const getSequenceLoop = (program: Program, name: string, elements: string, limit
   return `for (let ${items} = ${elements}, ${positions} = H.odometer(${items}, ${limits}), ${name}; ${positions} !== undefined && ((${name} = H.pick(${items}, ${positions})), true); ${positions} = H.advance(${positions}, ${items}.length))`;
 };
 
+const getRecordCode = (program: Program, type: Type, names: string[], items: string[]) => {
+  const record = resolveType(type);
+  if (record.kind === "Rec") {
+    const tag = record.shapes.length > 1 ? [getShapeIndex(record, names)] : [];
+    return `[${[...tag, ...items].join(", ")}]`;
+  }
+  if (record.kind !== "Fn") throw UNSUPPORTED;
+  const fields = new Map<Value, string>(names.map((name, index) => [name, items[index]]));
+  const values = record.domain.flatMap((key) => fields.get(key) ?? []);
+  const pack = getFnPack(record, program.plains);
+  if (pack === undefined) return `[${values.join(", ")}]`;
+  return values.reduce(
+    (packed, value, index) =>
+      pack.isBool
+        ? `H.packSetBool(${packed}, ${index}, ${value}, ${pack.len})`
+        : `H.packSet(${packed}, ${index}, ${value}, ${pack.len}, ${pack.bits}, ${pack.mask})`,
+    "0",
+  );
+};
+
 const getRecordHeader = (
   program: Program,
   element: Type,
@@ -5172,15 +5215,16 @@ const getRecordHeader = (
   loops: NamedSetLoop[],
   name: string,
 ) => {
-  const resolved = resolveType(element);
-  if (resolved.kind !== "Rec") throw UNSUPPORTED;
-  const shape = getShapeIndex(resolved, fieldNames);
-  const values = resolved.shapes[shape].map((field) => loops[fieldNames.indexOf(field)].name);
-  const record = resolved.shapes.length === 1 ? values : [shape, ...values];
+  const record = getRecordCode(
+    program,
+    element,
+    fieldNames,
+    loops.map((loop) => loop.name),
+  );
   const nested = fieldNames
     .toSorted((left, right) => compareValues(left, right))
     .map((field) => loops[fieldNames.indexOf(field)]);
-  return getNestedHeader(program, nested, name, `[${record.join(", ")}]`);
+  return getNestedHeader(program, nested, name, record);
 };
 
 const getNestedHeader = (
@@ -6870,7 +6914,7 @@ const compileMembership = (
     const record = getName(program, "r");
     const getShape = () => {
       const resolved = resolveType(element.type);
-      if (resolved.kind === "Rec") return resolved;
+      if (resolved.kind === "Rec" || resolved.kind === "Fn") return resolved;
       throw UNSUPPORTED;
     };
     return compileHoisting(hoisted, (values) => {
@@ -6881,6 +6925,10 @@ const compileMembership = (
             type: types[index],
             emit: () => {
               const resolved = getShape();
+              if (resolved.kind === "Fn") {
+                const bound = { type: resolved, emit: () => record };
+                return compileFieldApplication(program, bound, field.name).emit();
+              }
               const offset = resolved.shapes.length === 1 ? 0 : 1;
               return `${record}[${resolved.shapes[getShapeIndex(resolved, names)].indexOf(field.name) + offset}]`;
             },
@@ -6895,7 +6943,7 @@ const compileMembership = (
         emit: () => {
           const resolved = getShape();
           const isShape =
-            resolved.shapes.length === 1
+            resolved.kind === "Fn" || resolved.shapes.length === 1
               ? []
               : [`${record}[0] === ${getShapeIndex(resolved, names)}`];
           const checks = [...isShape, ...tests.map((test) => test.emit())];
@@ -7482,13 +7530,20 @@ const getFindCode = (program: Program, map: MapType, keys: string, key: string) 
   return `${getComparerHelperCode(program, map.keys.element, helper)}(${keys}, ${key})`;
 };
 
+const compileFieldApplication = (program: Program, record: Compiled, field: string) =>
+  compileApplication(program, record, compileConstant(program, field));
+
 const compileField = (program: Program, record: Compiled, field: string): Compiled => {
+  if (resolveType(record.type).kind === "Fn") {
+    return compileFieldApplication(program, record, field);
+  }
   const type = expectRecord(record.type);
   return {
     type: getFieldType(type, field),
     emit: () => {
-      const code = record.emit();
       const resolved = resolveType(record.type);
+      if (resolved.kind === "Fn") return compileFieldApplication(program, record, field).emit();
+      const code = record.emit();
       const id = program.recordIds.get(code);
       if (id !== undefined && resolved.kind === "Rec") {
         const column = getColumnCode(program, resolved, field, id);
@@ -7554,6 +7609,9 @@ const compileRecordApplication = (
   return {
     type: range,
     emit: () => {
+      if (resolveType(recordCode.type).kind === "Fn") {
+        return compileApplication(program, recordCode, argument).emit();
+      }
       const record = getBinding(program, "r", recordCode.emit());
       const key = getBinding(program, "k", argument.emit());
       const bound = { type: recordCode.type, emit: () => record.name };
@@ -7815,6 +7873,13 @@ const getBoundsCheck = (program: Program, step: Step, index: string, length: str
   return isInside ? "" : ` if (${index} < 0 || ${index} >= ${length}) H.deopt();`;
 };
 
+const getFunctionStep = (program: Program, type: FnType, key: Compiled): Step => ({
+  index: getIndexCode(program, type, key.emit()),
+  isSparse: false,
+  pack: getFnPack(type, program.plains),
+  size: type.domain.length,
+});
+
 const usesExceptAt = (expression: Expression): boolean => {
   if (expression.kind === "ExceptAt") return true;
   if (expression.kind === "Except") return usesExceptAt(expression.function);
@@ -7865,14 +7930,25 @@ const compileExcept = (
       const resolved = resolveType(type);
       const field = step.kind === "Field" ? step.name : getFieldName(type, step.args);
       if (field !== undefined) {
-        const record = expectRecord(type);
-        steps.push((container) => ({
-          index: getFieldIndexCode(program, type, field, container),
-          isSparse: false,
-          pack: undefined,
-          size: record.shapes.length === 1 ? record.shapes[0].length : undefined,
-        }));
-        return getFieldType(record, field);
+        if (resolved.kind === "Fn") unify(resolved.key, createText());
+        const range =
+          resolved.kind === "Fn" ? resolved.range : getFieldType(expectRecord(type), field);
+        steps.push((container) => {
+          const current = resolveType(type);
+          if (current.kind === "Fn") {
+            return getFunctionStep(program, current, compileConstant(program, field));
+          }
+          return {
+            index: getFieldIndexCode(program, type, field, container),
+            isSparse: false,
+            pack: undefined,
+            size:
+              current.kind === "Rec" && current.shapes.length === 1
+                ? current.shapes[0].length
+                : undefined,
+          };
+        });
+        return range;
       }
       if (step.kind === "Field") throw UNSUPPORTED;
       if (resolved.kind === "Var") guessFunction(program, type);
@@ -7891,6 +7967,8 @@ const compileExcept = (
       if (resolved.kind === "Rec") {
         const range = compileRecordKey(type, argument.type);
         steps.push((container) => {
+          const current = resolveType(type);
+          if (current.kind === "Fn") return getFunctionStep(program, current, argument);
           const key = getBinding(program, "k", argument.emit());
           const code = getRecordKeyCode(
             program,
@@ -7915,13 +7993,7 @@ const compileExcept = (
               pack: undefined,
             };
           }
-          if (known.kind === "Fn")
-            return {
-              index: getIndexCode(program, known, argument.emit()),
-              isSparse: false,
-              pack: getFnPack(known, program.plains),
-              size: known.domain.length,
-            };
+          if (known.kind === "Fn") return getFunctionStep(program, known, argument);
           throw UNSUPPORTED;
         });
         return known.kind === "Fn" ? known.range : known.values.element;
@@ -8406,11 +8478,8 @@ const compileBuiltin = (
           ) {
             throw UNSUPPORTED;
           }
-          const record = resolveType(type);
-          const tag =
-            record.kind === "Rec" && record.shapes.length > 1 ? [getShapeIndex(record, names)] : [];
           const items = sources.map((source) => `${sides[source.side]}[${source.position}]`);
-          return `((${sides.join(", ")}) => [${[...tag, ...items].join(", ")}])(${left.emit()}, ${right.emit()})`;
+          return `((${sides.join(", ")}) => ${getRecordCode(program, type, names, items)})(${left.emit()}, ${right.emit()})`;
         },
       };
     }
@@ -9234,7 +9303,8 @@ const compileOperation = (program: Program, expression: Expression, frame: Frame
         emit: () => {
           const items = values.map((value) => value.emit());
           const record = resolveType(type);
-          const isTagged = record.kind === "Rec" && record.shapes.length > 1;
+          if (record.kind !== "Rec") return getRecordCode(program, record, names, items);
+          const isTagged = record.shapes.length > 1;
           const prefix = isTagged ? [getShapeIndex(record, names)] : [];
           let constant: Plain[] | undefined = prefix.slice();
           for (let index = 0; index < items.length; index++) {
@@ -9254,9 +9324,9 @@ const compileOperation = (program: Program, expression: Expression, frame: Frame
         isInfallible: () => values.every(isInfallible),
         recordParts: () => {
           const record = resolveType(type);
-          const isTagged = record.kind === "Rec" && record.shapes.length > 1;
+          if (record.kind !== "Rec") return undefined;
           return {
-            prefix: isTagged ? [getShapeIndex(record, names)] : [],
+            prefix: record.shapes.length > 1 ? [getShapeIndex(record, names)] : [],
             items: values.map((value) => value.emit()),
             itemTypes: values.map((value) => resolveType(value.type).kind),
           };
@@ -10688,14 +10758,6 @@ const writeValue = (bytes: Bytes, value: Value, plains: Plains): void => {
   }
   if (value.kind === "LazyFunction") return writeValue(bytes, toFiniteFunction(value), plains);
   const items = value.kind === "Function" ? value.range : getElements(value);
-  if (value.kind === "Function" && value.functionClass === "record") {
-    const names = getFieldNames(value);
-    writeScalar(bytes, names.length + SIZE_BASE);
-    for (const name of names) writeScalar(bytes, getAtom(plains, name));
-    for (let index = 0; index < names.length; index++)
-      writeValue(bytes, getField(value, names[index]), plains);
-    return;
-  }
   writeScalar(bytes, items.length + SIZE_BASE);
   if (value.kind === "Function") for (const inner of value.domain) writeValue(bytes, inner, plains);
   for (const inner of items) writeValue(bytes, inner, plains);
@@ -10792,14 +10854,17 @@ const getPlainReader = (
         const length = first - SIZE_BASE;
         // eslint-disable-next-line unicorn/no-new-array
         const names = new Array<string>(length);
-        for (let index = 0; index < length; index++)
+        for (let index = 0; index < length; index++) {
+          readScalar(cursor);
           names[index] = String(plains.values[readScalar(cursor)]);
-        const fields: Plain[] =
-          resolved.shapes.length === 1 ? [] : [getShapeIndex(resolved, names)];
+        }
+        const sorted = names.toSorted();
+        const tag = resolved.shapes.length === 1 ? [] : [getShapeIndex(resolved, sorted)];
+        const fields: Plain[] = [...tag, ...sorted.map(() => 0)];
         for (const name of names) {
           const readField = fieldReaders.get(name);
           if (readField === undefined) throw UNSUPPORTED;
-          fields.push(readField(cursor));
+          fields[tag.length + sorted.indexOf(name)] = readField(cursor);
         }
         return fields;
       };
@@ -12000,7 +12065,8 @@ const getBoundValues = (program: Program, scope: Scope | undefined) => {
     if (
       binding.kind === "Thunk" &&
       binding.control === "Clear" &&
-      ((isUnassigned(binding.state) && isUnassigned(binding.next)) ||
+      (binding.cache !== undefined ||
+        (isUnassigned(binding.state) && isUnassigned(binding.next)) ||
         getLevel(binding.expression, binding.scope, program.environment) === CONSTANT_LEVEL)
     ) {
       bound.set(current.name, { name: current.name, value: undefined, thunk: binding });
@@ -12876,7 +12942,14 @@ const compileSpec = (
       ? `(_lw[_i + ${index}] !== 0)`
       : `(_lw[_i + ${index}] | 0)`;
   const initCode = init?.();
-  const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
+  const getChosenStep = (start: number, end: number): string => {
+    if (end - start === 1) return `{ ${next[start]()} }`;
+    const middle = (start + end) >> 1;
+    return `if (C[0] < ${middle}) { ${getChosenStep(start, middle)} } else { ${getChosenStep(middle, end)} }`;
+  };
+  const stepCode = check.isActionChosen
+    ? getChosenStep(0, next.length)
+    : next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const nextCode = dropUnusedRecords(`${getDeclarations(nextFunctions.names)} ${stepCode}`);
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
@@ -13478,6 +13551,25 @@ interface LiveWords {
   starts: Words;
 }
 
+const touchSlots = (
+  records: Int32Array,
+  count: number,
+  headWords: number,
+  stepWords: number,
+  hashes: Int32Array,
+  mask: number,
+) => {
+  let touched = 0;
+  let record = 0;
+  for (let index = 0; index < count; index++) {
+    const end = (record + headWords + Math.imul(records[record + 3], stepWords)) | 0;
+    for (record = (record + headWords) | 0; record < end; record = (record + stepWords) | 0) {
+      touched ^= hashes[(records[record + 1] & mask) << 1];
+    }
+  }
+  return touched;
+};
+
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
@@ -13680,13 +13772,16 @@ const runPasses = <Result>(
   }
 };
 
+const getLazyFunctions = (environment: Environment) =>
+  environment.startupValues.flatMap((value) =>
+    typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
+  );
+
 export const runTypedSearch = (
   environment: Environment,
   check: TypedCheck,
 ): TypedResult | TlaError | undefined => {
-  const lazyFunctions = environment.startupValues.flatMap((value) =>
-    typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
-  );
+  const lazyFunctions = getLazyFunctions(environment);
   const threads = check.workers === 1 || check.liveness ? getHelperThreads() : check.workers;
   const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
@@ -13943,6 +14038,67 @@ const getPlainEncoder = (
   }
 };
 
+const getLastName = (name: string) => name.slice(name.lastIndexOf("!") + 1);
+
+/** Whether the definitions only ever apply a function, which leaves it as TLC first evaluated it. */
+const isOnlyApplied = (
+  definition: Definition,
+  environment: Environment,
+  reached: ReadonlySet<Definition>,
+) => {
+  const name = getLastName(definition.name);
+  const isRead = (node: Expression): boolean => {
+    if (node.kind === "FunctionApplication" && node.function.kind === "Identifier") {
+      return node.args.some(isRead);
+    }
+    const read = getReferencedName(node);
+    if (read !== undefined) {
+      const target = environment.substitutions.get(read) ?? read;
+      if (getLastName(read) === name || getLastName(target) === name) return true;
+    }
+    return someChild(node, isRead);
+  };
+  for (const reader of reached) if (isRead(reader.body)) return false;
+  return true;
+};
+
+/** Whether TLC's evaluation leaves every constant that a simulation can print as it is. */
+const areReachedSorted = (environment: Environment, reached: ReadonlySet<Definition>) => {
+  const isShownSorted = (definition: Definition) => {
+    const value =
+      environment.bodyValues.get(definition.body) ?? getStartupValue(definition, environment);
+    return (
+      value === undefined ||
+      isPrintedSorted(value) ||
+      (typeof value === "object" &&
+        value.kind === "LazyFunction" &&
+        value.enumerated === undefined &&
+        isOnlyApplied(definition, environment, reached))
+    );
+  };
+  return (
+    [...environment.constants.values()].every(isPrintedSorted) && [...reached].every(isShownSorted)
+  );
+};
+
+const createStepProgram = (environment: Environment, plains: Plains, states: Value[][]) => {
+  const program = createProgram(
+    environment,
+    plains,
+    environment.variables.map(createVar),
+    Array.from(
+      { length: environment.variableIndex.size - environment.variables.length },
+      createVar,
+    ),
+  );
+  for (const state of states) {
+    for (let index = 0; index < state.length; index++) {
+      unifyValue(program.variableTypes[index], state[index], plains);
+    }
+  }
+  return program;
+};
+
 export type HoldsStep = (state: Value[], next: Value[]) => boolean;
 
 export type StepExpressions = Pick<TypedCheck, "invariants" | "actionProperties">;
@@ -13955,35 +14111,12 @@ export const compileStepChecks = (
   steps: Value[][][],
   engine: RuleEngine | undefined,
 ): HoldsStep | undefined => {
-  const isShownSorted = (definition: Definition) => {
-    const value =
-      environment.bodyValues.get(definition.body) ?? getStartupValue(definition, environment);
-    return value === undefined || isPrintedSorted(value);
-  };
-  if (
-    ![...environment.constants.values()].every(isPrintedSorted) ||
-    ![...reached].every(isShownSorted)
-  ) {
-    return undefined;
-  }
+  if (!areReachedSorted(environment, reached)) return undefined;
   const never = createIdentifier("FALSE");
   return runPasses(environment, (plains) => {
     if (plains.isInitCompiled) throw INIT;
     if (plains.recordWords > 0) throw REC_WIDE;
-    const program = createProgram(
-      environment,
-      plains,
-      environment.variables.map(createVar),
-      Array.from(
-        { length: environment.variableIndex.size - environment.variables.length },
-        createVar,
-      ),
-    );
-    for (const state of steps.flat()) {
-      for (let index = 0; index < state.length; index++) {
-        unifyValue(program.variableTypes[index], state[index], plains);
-      }
-    }
+    const program = createStepProgram(environment, plains, steps.flat());
     const compiled = compileSpec(
       program,
       {
@@ -14039,6 +14172,177 @@ export const compileStepChecks = (
     for (const step of steps) holds(step[0], step[1]);
     return holds;
   });
+};
+
+export type SteppedCheck = Omit<
+  TypedCheck,
+  | "isActionChosen"
+  | "isDeadlockChecked"
+  | "isFingerprintDistanceTaken"
+  | "livenessCheck"
+  | "isHandedOver"
+  | "workers"
+  | "engine"
+  | "captureInitialOutput"
+  | "reportInitialStates"
+  | "reportProgress"
+>;
+
+/** Takes the steps of a behavior, which a simulation picks one by one. Every method may throw where only the interpreter can go on. */
+export interface CompiledSteps {
+  start: (initial: number) => void;
+  /** Finds the successors of the current state by an action. The result is false if one breaks a property. */
+  expand: (action: number, level: number) => boolean;
+  /** The states that the last call of `expand` generated, and those of them in the model. */
+  counts: { generated: number; kept: number };
+  take: (position: number) => void;
+  readState: () => Value[];
+  /** Absent if the interpreter checks the temporal properties. */
+  trace?: {
+    /** Adds the current state, unless it repeats the last one, and returns whether it did. */
+    addState: () => boolean;
+    getLength: () => number;
+    /** Whether the states since `start` break a temporal property. */
+    hasLasso: () => boolean;
+  };
+}
+
+/** Compiles the steps of a simulation, or returns undefined if TLC's evaluation could change what it prints. */
+export const compileSteps = (
+  environment: Environment,
+  reached: ReadonlySet<Definition>,
+  checks: SteppedCheck,
+  initialStates: Value[][],
+  tryBehaviors: (steps: CompiledSteps) => void,
+  engine: RuleEngine | undefined,
+): CompiledSteps | undefined => {
+  if (!areReachedSorted(environment, reached) || environment.variables.length === 0) {
+    return undefined;
+  }
+  const lazyFunctions = getLazyFunctions(environment);
+  const compiledSteps = runPasses(environment, (plains) => {
+    if (plains.isInitCompiled) throw INIT;
+    if (plains.recordWords > 0) throw REC_WIDE;
+    const program = createStepProgram(environment, plains, initialStates);
+    const solutions = checks.liveness ?? [];
+    const atoms = getLiveAtoms(solutions);
+    const compiled = compileSpec(
+      program,
+      {
+        ...checks,
+        symmetry: undefined,
+        view: solutions.length === 0 ? undefined : checks.view,
+        isActionChosen: true,
+        isDeadlockChecked: false,
+        isFingerprintDistanceTaken: false,
+        livenessCheck: "off",
+        isHandedOver: false,
+        workers: 1,
+        engine,
+        captureInitialOutput: () => {},
+        reportInitialStates: () => {},
+        reportProgress: undefined,
+      },
+      atoms,
+      [],
+      checks.actions,
+    );
+    const encoders = new Map<Type, PlainEncoder>();
+    const variableEncoders = program.variableTypes.map((type) =>
+      getPlainEncoder(type, plains, encoders),
+    );
+    const plainInitials = initialStates.map((state) =>
+      variableEncoders.map((encode, index) => encode(state[index])),
+    );
+    const readers = program.variableTypes.map((type) => createValueReader(type, plains));
+    const width = readers.length;
+    const counts = { generated: 0, kept: 0 };
+    const kept: Plain[][] = [];
+    let current: Plain[] = [];
+    let holdsProperties: ((next: Plain[]) => boolean) | undefined;
+    let isHeld = true;
+    const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
+      if (!isHeld) return;
+      counts.generated++;
+      const state = isUnchanged ? current : successor;
+      if (
+        !holdsInvariants(compiled, state, current) ||
+        (holdsProperties !== undefined && !holdsProperties(state))
+      ) {
+        isHeld = false;
+        return;
+      }
+      if (!isInModel(compiled, state, current)) return;
+      const target = (kept[counts.kept++] ??= []);
+      for (let index = 0; index < width; index++) target[index] = state[index];
+    };
+    const positions = new Map(atoms.map((atom, position) => [atom, position]));
+    const holdsAtom = (atom: LiveAtom, state: Plain[], next: Plain[]) => {
+      const position = positions.get(atom);
+      if (position === undefined) throw DEOPT;
+      const binding = compiled.liveBindings[position];
+      return compiled.liveAtoms[binding.template](state, next, binding.bound);
+    };
+    const liveAtoms: LiveAtoms<Plain[]> = {
+      holdsState: (atom, state) => holdsAtom(atom, state, state),
+      holdsAction: holdsAtom,
+    };
+    const trace: Plain[][] = [];
+    const arena = createArena();
+    const hash = new Int32Array(2);
+    const getHash = (state: Plain[]) => {
+      hashState(compiled, checks.view === undefined, state, arena, hash);
+      return (BigInt(hash[0]) << 32n) | BigInt.asUintN(32, BigInt(hash[1]));
+    };
+    const steps: CompiledSteps = {
+      start: (initial) => {
+        current = plainInitials[initial].slice();
+        trace.length = 0;
+      },
+      expand: (action, level) => {
+        counts.generated = 0;
+        counts.kept = 0;
+        isHeld = true;
+        program.level.value = level + 1;
+        compiled.taken[0] = action;
+        const runtime = environment.runtime;
+        const warn = runtime.warn;
+        runtime.warn = HELPERS.deopt;
+        try {
+          holdsProperties = compiled.actionProperties?.(current);
+          compiled.next(current, onSuccessor);
+        } finally {
+          runtime.warn = warn;
+        }
+        return isHeld;
+      },
+      counts,
+      take: (position) => {
+        const taken = kept[position];
+        kept[position] = current;
+        current = taken;
+      },
+      readState: () => readers.map((read, index) => read(current[index])),
+      ...(solutions.length > 0 && {
+        trace: {
+          addState: () => {
+            if (trace.length > 0 && isSame(trace[trace.length - 1], current)) return false;
+            trace.push(current.slice());
+            return true;
+          },
+          getLength: () => trace.length,
+          hasLasso: () =>
+            findTraceLasso(trace, getHash, isSame, solutions, liveAtoms, true, undefined) !==
+            undefined,
+        },
+      }),
+    };
+    tryBehaviors(steps);
+    return steps;
+  });
+  // The interpreter goes on where TLC hasn't enumerated a lazy function yet.
+  for (const value of lazyFunctions) value.enumerated = undefined;
+  return compiledSteps;
 };
 
 const isCompiledConstant = (environment: Environment, expression: Expression) =>
@@ -14291,6 +14595,7 @@ const search = (
     mask: INITIAL_TABLE_MASK,
     capacity: getTableCapacity(INITIAL_TABLE_MASK),
     zeroIndex: -1,
+    touched: 0,
   };
   const keyHash = new Int32Array(2);
   const statistics = plains.statistics;
@@ -15148,6 +15453,9 @@ const search = (
       let mask = table.mask;
       let mask2 = (mask << 1) | 1;
       const merging = { data: result.inputBytes, position: 0 };
+      if (mask >= FIRST_UNCACHED_MASK) {
+        table.touched = touchSlots(records, result.count, headWords, stepWords, hashes, mask);
+      }
       let record = 0;
       let byte = 0;
       for (let index = merged; index < chunkEnd; index++) {
