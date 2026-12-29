@@ -1139,14 +1139,10 @@ const save = (next: number) => {
   notes.set(key, next);
   ${hold}
 };
-const isFilled = (() => {
-  save(0);
-  return true;
-})();
 export const step = (next: 0 | 1 | 2) => {
-  save(next);
+  if (!notes.has(root)) save(next);
 };
-export const isSmall = () => isFilled && ${read} !== 2;
+export const isSmall = () => !notes.has(root) || ${read} !== 2;
 `);
     const result = await check({
       source: `${module.slice(0, module.indexOf("THEOREM Invariance")).replace(", TLAPS", "")}====\n`,
@@ -1170,6 +1166,103 @@ export const isCountInRange = () => count <= 2;
     );
     expect(result.failure).toBeUndefined();
     expect(result.status).toBe("success");
+  });
+
+  it.each([
+    [
+      "returns",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return key; };",
+    ],
+    [
+      "returns in an array",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return [{ key }]; };",
+    ],
+    [
+      "returns in a closure",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return () => key; };",
+    ],
+    ["takes as an argument", "export const make = (key: Key) => { notes.set(key, 2); };"],
+    [
+      "takes as an argument of a mixed type",
+      'export const make = (key: { id: 1 | "a" }) => { notes.set(key, 2); };',
+    ],
+    [
+      "passes to a callback",
+      "export const make = (use: (key: Key) => void) => { const key = { id: 1 }; notes.set(key, 2); use(key); };",
+    ],
+    [
+      "resolves a promise with",
+      "export const make = () => { const key = { id: 1 }; notes.set(key, 2); return Promise.resolve(key); };",
+    ],
+    [
+      "keeps for a waiting await",
+      `let release = () => {};
+const run = async () => {
+  const key = { id: 1 };
+  notes.set(key, 2);
+  await new Promise<void>((resolve) => { release = resolve; });
+  if (notes.get(key) === 2) isFine = false;
+};
+export const make = () => { void run(); };
+export const finish = () => { release(); };`,
+    ],
+    [
+      "keeps for a timer",
+      `export const make = () => {
+  const key = { id: 1 };
+  notes.set(key, 2);
+  setTimeout(() => { if (notes.get(key) === 2) isFine = false; }, 1);
+};`,
+    ],
+    [
+      "keeps in a WeakRef",
+      `let held: WeakRef<Key> | undefined;
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); held = new WeakRef(key); return key; };
+export const readHeld = () => { const key = held?.deref(); if (key && notes.get(key) === 2) isFine = false; };`,
+    ],
+    [
+      "returned before",
+      `let held: Key = { id: 0 };
+export const make = () => { held = { id: 1 }; return held; };
+export const save = () => { notes.set(held, 2); held = { id: 0 }; };`,
+    ],
+  ])("refuses to drop a WeakMap's entry whose key a step %s", (_name, make) => {
+    for (const isSet of [false, true]) {
+      const program = `interface Key { id: number }
+const notes = new WeakMap<Key, any>();
+let isFine = true;
+let count = 0;
+export const flip = () => { count = 1 - count; };
+${make}
+export const read = (key: Key) => { if (notes.get(key) === 2) isFine = false; };
+export const isAlwaysFine = () => isFine;
+`;
+      const source = isSet
+        ? program
+            .replace("WeakMap<Key, any>", "WeakSet<Key>")
+            .replace(/notes\.set\((\w+), 2\)/g, "notes.add($1)")
+            .replace(/notes\.get\((\w+)\) === 2/g, "notes.has($1)")
+        : program;
+      expect(() => compileProgram(source)).toThrow("tla-ts can't prove");
+    }
+  });
+
+  it("refuses to drop a WeakMap's entry whose key a step throws", async () => {
+    await expect(
+      getProgramProof({
+        source: `import { TLA } from "tla";
+interface Key { id: number }
+const notes = new WeakMap<Key, number>();
+let isFine = true;
+let count = 0;
+export const flip = () => { count = 1 - count; };
+export const make = () => { const key = { id: 1 }; notes.set(key, 2); throw key; };
+export const read = (key: Key) => { if (notes.get(key) === 2) isFine = false; };
+TLA.invariant(() => isFine);
+`,
+        fileName: "spec.ts",
+      }),
+    ).rejects.toThrow("tla-ts can't prove a place of the state that takes more than 200 values");
   });
 
   it("proves an invariant that reads an object the state holds twice", async () => {

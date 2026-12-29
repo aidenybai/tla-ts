@@ -190,6 +190,8 @@ export class JsObject {
   isKnownClass = false;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
+  /** Whether this stands for an object that a value of the state or a parameter holds. */
+  isCopy = false;
   constructor(id: number, className: ObjectClass, prototype: JsObject | null) {
     this.id = id;
     this.className = className;

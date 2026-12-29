@@ -597,6 +597,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const skipped = new Map<string, SkipReason>();
   const ruled = new Set<string>();
   let running = "";
+  let given: JsValue[] = [];
 
   const describeRunning = (text: string) => (running === "" ? text : `${running}: ${text}`);
 
@@ -926,7 +927,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
     const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
       const changed = heap.getChanges();
-      if (isAction) dropWeakEntries(heap, changed);
 
       const getChange = (cell: Cell, before: Stored, after: Stored): Change[] => {
         const known = opened.find((inner) => isSameCell(inner.cell, cell));
@@ -1082,8 +1082,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
-    const openArguments = (parameters: ProgramFunction["opened"]) =>
-      parameters.map((parameter) => heap.resolve(values.open(parameter.type, parameter.name)));
+    const openArguments = (parameters: ProgramFunction["opened"]) => {
+      given = parameters.map((parameter) =>
+        heap.resolve(values.open(parameter.type, parameter.name)),
+      );
+      return given;
+    };
 
     const callExport = (programFunction: ProgramFunction) => {
       const member = programFunction.member;
@@ -1103,21 +1107,19 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return programFunction.member === undefined ? call() : runNamed(programFunction, call);
     };
 
-    const callAction = (programFunction: ProgramFunction) =>
-      heap.call(
-        programFunction.value,
-        undefined,
-        programFunction.parameters.map((parameter, index) =>
-          heap.resolve(
-            openParameter(
-              parameter.type,
-              parameter.name,
-              { owner: programFunction.value, path: `argument ${index}` },
-              programFunction.node,
-            ),
+    const callAction = (programFunction: ProgramFunction) => {
+      given = programFunction.parameters.map((parameter, index) =>
+        heap.resolve(
+          openParameter(
+            parameter.type,
+            parameter.name,
+            { owner: programFunction.value, path: `argument ${index}` },
+            programFunction.node,
           ),
         ),
       );
+      return heap.call(programFunction.value, undefined, given);
+    };
 
     const noteLoaded = (programFunction: ProgramFunction) => {
       const changed = heap.getChanges();
@@ -1159,12 +1161,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
               heap.test(getTruth(result));
             return { result: holds, changes: getChanges(opened, false) };
           }
+          dropWeakEntries(heap, heap.getChanges(), [result, ...given]);
           return { result, changes: getChanges(opened, true) };
         } catch (error) {
           if (error instanceof Thrown) {
-            return isLanguageFile && opened !== undefined && programFunction.kind === "action"
-              ? { result: undefined, changes: getChanges(opened, true) }
-              : undefined;
+            if (!isLanguageFile || opened === undefined || programFunction.kind !== "action") {
+              return undefined;
+            }
+            dropWeakEntries(heap, heap.getChanges(), [error.value, ...given]);
+            return { result: undefined, changes: getChanges(opened, true) };
           }
           if (error instanceof Refuted) return { result: false, changes: [] };
           if (error instanceof Vacuous) {
