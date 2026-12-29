@@ -161,6 +161,14 @@ export const read = (key: Key) => { if (!marks.has(key)) kept = key; };`);
     expect(result.status).toBe(0);
   });
 
+  it("gets a line and no such call when the exported key has another type", () => {
+    const result = checkProgram(`export const NAMED = { name: "tea" };
+const marks = new WeakSet<object>([NAMED]);
+export const read = (key: Key) => { if (marks.has(key)) last = 2; };`);
+    expect(result.output).toContain("tla-ts doesn't call read with the values that marks holds");
+    expect(result.status).toBe(0);
+  });
+
   it.each([
     ["no export returns the key", "() => root.id"],
     ["an export returns the key in another object", "() => ({ root })"],
