@@ -1722,6 +1722,25 @@ export const check = (): number => {
       expect(result.status).toBe(14);
     });
 
+    it("calls each async function again when no other function changes the state beside a let", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `const cell = (() => {\n  let value = 0;\n  return { get: () => value, set: (next: number) => {\n    value = next;\n  } };\n})();\nlet isOn = true;\nexport const start = async () => {\n  if (isOn) cell.set(2);\n};\nexport const finish = async () => {\n  if (cell.get() === 2) cell.set(3);\n};\nexport const isOpen = (): boolean => cell.get() !== 3;\n`,
+      );
+      const program =
+        'const model = await import("./model.ts"); await model.start(); console.log(model.isOpen()); await model.finish(); console.log(model.isOpen());';
+      const node = spawnSync(process.execPath, ["--input-type=module", "-e", program], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(node.stdout).toBe("true\nfalse\n");
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("Invariant isOpen is violated");
+      expect(result.stdout).toContain("State 3:");
+      expect(result.status).toBe(12);
+    });
+
     it("calls a check once for each later state and argument", () => {
       const directory = copyFixtures("passing");
       writeFileSync(

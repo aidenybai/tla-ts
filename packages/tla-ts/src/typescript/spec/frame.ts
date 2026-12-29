@@ -5952,7 +5952,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               new Set([definition.declaration]),
               hasStaticMember ? holdsState : isImportedHolder,
             ))));
-    if (!isRendered && !isInvariant && steps.length > 0) repeated.add(name);
+    if (!isRendered && !isInvariant) repeated.add(name);
     list(isInvariant ? "INVARIANTS" : "ASSUME", name);
   };
   const previousStates = called.flatMap((definition) =>
