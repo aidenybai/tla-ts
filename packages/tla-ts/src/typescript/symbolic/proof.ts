@@ -52,7 +52,12 @@ import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
-import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
+import {
+  isHoldingFunction,
+  isTakingObject,
+  listClassMembers,
+  type ClassMember,
+} from "./class-members";
 import { findClassAdditions } from "./class-additions";
 import { createConstants, type Constants } from "./constants";
 import { createContracts, Refuted, Vacuous } from "./contracts";
@@ -808,10 +813,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           value,
           listOpened: (signature, node) => listOpened(checker, signature, node),
         });
-        const reads = getReads();
+        const reads = getReads().filter(
+          (state) =>
+            state.exported === undefined || isTakingObject(checker, symbol, state.exported),
+        );
         if (
           reads.length > 0 &&
-          members.some((member) => member.isOnInstance) &&
+          (members.some((member) => member.isOnInstance) ||
+            reads.some((state) => state.exported !== undefined)) &&
           isMaybeShared(reads, readUse(symbol.declarations ?? []))
         ) {
           throw new TlaTypeScriptError(

@@ -205,6 +205,7 @@ export const createConstants = (
   isFrozen: (declaration: ts.VariableDeclaration) => boolean,
 ) => {
   const escaped = new Map<ts.Symbol, ts.Node>();
+  const exported = new Map<ts.Symbol, ts.Node>();
   const passedClasses = new Set<ts.Symbol>();
   let evalCall: ts.Node | undefined;
   let freezeWrite: ts.Node | undefined;
@@ -213,7 +214,9 @@ export const createConstants = (
     if (isDeclared(node)) return;
     const symbol = getValueSymbol(checker, node);
     if (symbol === undefined) return;
-    if (!isFieldRead(node) && !escaped.has(symbol)) escaped.set(symbol, node);
+    const uses =
+      ts.isExportSpecifier(node.parent) || ts.isExportAssignment(node.parent) ? exported : escaped;
+    if (!isFieldRead(node) && !uses.has(symbol)) uses.set(symbol, node);
     if (!isClassRead(node)) passedClasses.add(symbol);
   };
 
@@ -239,6 +242,13 @@ export const createConstants = (
   };
   for (const file of files) visit(file);
 
+  const findExport = (declaration: ts.VariableDeclaration) => {
+    const symbol = checker.getSymbolAtLocation(declaration.name);
+    return (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0
+      ? declaration
+      : symbol && exported.get(symbol);
+  };
+
   return {
     getLiteral: (declaration: ts.Declaration) =>
       isConst(declaration) && declaration.initializer !== undefined
@@ -261,12 +271,7 @@ export const createConstants = (
       }
       if (getPlainObject(checker, declaration.initializer) === undefined) return UNKNOWN_OBJECT;
       const symbol = checker.getSymbolAtLocation(declaration.name);
-      const node =
-        evalCall ??
-        (symbol === undefined ||
-        (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0
-          ? declaration
-          : escaped.get(symbol));
+      const node = evalCall ?? (symbol && escaped.get(symbol)) ?? findExport(declaration);
       return {
         isFixed: node === undefined,
         change: node && {
@@ -274,6 +279,19 @@ export const createConstants = (
           text: `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
         },
       };
+    },
+    isOnlyExported: (declaration: ts.Declaration) => {
+      const symbol = isConst(declaration)
+        ? checker.getSymbolAtLocation(declaration.name)
+        : undefined;
+      return (
+        isConst(declaration) &&
+        declaration.initializer !== undefined &&
+        getPlainObject(checker, declaration.initializer) !== undefined &&
+        symbol !== undefined &&
+        evalCall === undefined &&
+        !escaped.has(symbol)
+      );
     },
     isClassPassed: (declaration: ts.ClassLikeDeclaration) => {
       const symbol = getClassSymbol(checker, declaration);

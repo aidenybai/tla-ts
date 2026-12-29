@@ -1709,6 +1709,47 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);\n`,
     expect(result.status).toBe(255);
   });
 
+  const EXPORTED = `export const state = { count: 0 };
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`;
+
+  it.each([
+    ["is the only code", ""],
+    ["sits beside a function that reads it", "export const read = () => state.count;"],
+    ["sits beside an async function that does nothing", "export const wait = async () => 1;"],
+    [
+      "sits beside a class that can't hold it",
+      "export class Api { size = 0; put(size: number) { this.size = size; } }",
+    ],
+  ])("proves a law on an exported object that %s", async (_title, code) => {
+    const folder = writeFiles({ "main.ts": `${EXPORTED}${code}\n` });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["a method", "size = 0; evil(box: { count: number }) { box.count = 2; }"],
+    [
+      "a list",
+      "size = 0; evil(boxes: { count: number }[]) { for (const box of boxes) box.count = 2; }",
+    ],
+    ["a static method", "static evil(box: { count: number }) { box.count = 2; }"],
+    ["a constructor", "constructor(box: { count: number }) { box.count = 2; }"],
+    ["a field", "box = { count: 0 }; evil() { this.box.count = 2; }"],
+    [
+      "a setter",
+      "#box = { count: 0 }; set box(box: { count: number }) { this.#box = box; } evil() { this.#box.count = 2; }",
+    ],
+  ])(
+    "refuses a law on an exported object that a class can take through %s",
+    async (_title, members) => {
+      const folder = writeFiles({ "main.ts": `${EXPORTED}export class Api { ${members} }\n` });
+      const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+      expect(result.output).toMatch(/tla-ts can't prove that \S+ leaves state alone/);
+      expect(result.status).toBe(255);
+    },
+  );
+
   it("refuses a law on an object that a JavaScript file writes", async () => {
     const folder = writeFiles({
       "main.ts": `import { raise } from "./other.mjs";

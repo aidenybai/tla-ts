@@ -18,6 +18,8 @@ interface NamedState {
   /** The constant that this passes on as a whole, so that other code may read what it inherits. */
   whole?: ts.Declaration;
   isInherited?: boolean;
+  /** The constant that no code of the program writes, but that outside code can reach. */
+  exported?: ts.Declaration;
   isAssigned: boolean;
   node: ts.Node;
   change: Change | undefined;
@@ -82,8 +84,8 @@ export const readStateUse = (
     isConst(declaration) &&
     (isFunctionValue(declaration.initializer) || isPrimitive(declaration));
 
-  const addObject = (name: string, node: ts.Node, isAssigned: boolean, change?: Change) =>
-    use.states.push({ name, kind: "object", isAssigned, node, change });
+  const addObject = (name: string, node: ts.Node, isAssigned: boolean) =>
+    use.states.push({ name, kind: "object", isAssigned, node, change: undefined });
 
   const addVariable = (
     declaration: ts.Declaration,
@@ -111,7 +113,16 @@ export const readStateUse = (
         node,
         change: undefined,
       });
-    } else addObject(name, node, isAssigned, check.change);
+    } else {
+      use.states.push({
+        name,
+        kind: "object",
+        exported: constants.isOnlyExported(declaration) ? declaration : undefined,
+        isAssigned,
+        node,
+        change: check.change,
+      });
+    }
   };
 
   const visitDeclaration = (
@@ -212,6 +223,7 @@ export const readStateUse = (
   };
 
   for (const root of roots) {
+    if (constants.isOnlyExported(root)) continue;
     visitDeclaration(root, ts.getNameOfDeclaration(root)?.getText() ?? "a value", root, false);
   }
   return use;

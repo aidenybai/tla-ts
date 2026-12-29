@@ -11,8 +11,9 @@ const isFunction = (value: unknown): value is JsObject =>
   value instanceof JsObject && (value.call !== undefined || value.proxy !== undefined);
 
 const listFunctions = (object: JsObject) =>
-  [...object.properties].flatMap(([key, property]) => {
-    if (key === "constructor" || key === "prototype") return [];
+  [...object.properties].flatMap((entry) => {
+    if (entry[0] === "constructor" || entry[0] === "prototype") return [];
+    const property = entry[1];
     return (property.kind === "data" ? [property.value] : [property.get, property.set]).filter(
       isFunction,
     );
