@@ -191,13 +191,23 @@ const HIDING_PROPERTIES: [string, string][] = [
   ["a property of steps", "[]<><<hidden' # hidden>>_hidden"],
 ];
 
-// A search that takes seconds also looks for a cycle on its way, so a slow run would find it earlier.
-const FINAL_CHECK = ["-lncheck", "final"];
+const WITHOUT_TIMED_CHECKS = ["-lncheck", "final"];
 
 const run = (helpers: number, file = "M.tla", workers = 1, rules = "1") => {
   const result = spawnSync(
     process.execPath,
-    [CLI, "-workers", String(workers), "-fp", "0", "-seed", "1", "-noTE", ...FINAL_CHECK, file],
+    [
+      CLI,
+      "-workers",
+      String(workers),
+      "-fp",
+      "0",
+      "-seed",
+      "1",
+      "-noTE",
+      ...WITHOUT_TIMED_CHECKS,
+      file,
+    ],
     {
       cwd: DIRECTORY,
       encoding: "utf8",
