@@ -42,18 +42,7 @@ import {
   VALUE_TAGS,
 } from "./tags";
 import { getUnitsOf } from "./units";
-import {
-  areAmbiguous,
-  areComparable,
-  CONSTRUCTED,
-  getPrimitives,
-  getPrimitiveTexts,
-  getSequence,
-  getTable,
-  getTagged,
-  getUnionValues,
-  type ListedValues,
-} from "./listed-values";
+import { CONSTRUCTED, createListedValues, type ListedValues } from "./listed-values";
 import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
 import { listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
@@ -649,22 +638,25 @@ export const VALUE_KINDS = [
 interface Rung {
   values: readonly number[];
   length: number;
-  numbers: Domain;
+  numbers: NumberRange;
 }
 
-const getNumberDomain = (least: number, most: number): Domain => {
-  const size = most - least + 1;
-  return {
-    text: `${least}..${most}`,
-    size,
-    values: getPrimitives(Array.from({ length: size }, (_value, index) => String(least + index))),
-  };
-};
+interface NumberRange {
+  text: string;
+  least: number;
+  size: number;
+}
+
+const getNumberRange = (least: number, most: number): NumberRange => ({
+  text: `${least}..${most}`,
+  least,
+  size: most - least + 1,
+});
 
 const RUNGS: readonly Rung[] = [
-  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH, numbers: getNumberDomain(-3, 3) },
-  { values: [0, 1], length: 2, numbers: getNumberDomain(-1, 1) },
-  { values: [0], length: 1, numbers: getNumberDomain(0, 1) },
+  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH, numbers: getNumberRange(-3, 3) },
+  { values: [0, 1], length: 2, numbers: getNumberRange(-1, 1) },
+  { values: [0], length: 1, numbers: getNumberRange(0, 1) },
 ];
 
 const ALL_RUNGS = (1 << RUNGS.length) - 1;
@@ -2087,6 +2079,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     infinite.type === undefined
       ? infinite.reason
       : `${printType(infinite.type)} ${infinite.reason}`;
+  const valueStore = createListedValues();
+  const numberDomains = RUNGS.map((sampled) => ({
+    text: sampled.numbers.text,
+    size: sampled.numbers.size,
+    values: valueStore.getPrimitives(
+      Array.from({ length: sampled.numbers.size }, (_value, index) =>
+        String(sampled.numbers.least + index),
+      ),
+    ),
+  }));
   let rung = RUNGS[0];
   let numberRung = 0;
   let isSampling = true;
@@ -2106,7 +2108,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         { length: RUNGS[index].length + 1 - shortest },
         (_value, count) => element.size ** (shortest + count),
       ).reduce((sum, count) => sum + count, 0),
-      values: getSequence(
+      values: valueStore.getSequence(
         Array.from({ length: RUNGS[index].length }, () => element.values),
         shortest,
       ),
@@ -3508,9 +3510,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return {
         text: `(${built.text}) \\cup ({[listed |-> [type${listedId} |-> ${value}]] : ${value} \\in (${listed.text})})`,
         size: built.size + listed.size,
-        values: getUnionValues([
+        values: valueStore.getUnion([
           built.values,
-          getTagged("listed", getTagged(`type${listedId}`, listed.values)),
+          valueStore.getTagged("listed", valueStore.getTagged(`type${listedId}`, listed.values)),
         ]),
         isTagged: true,
       };
@@ -3595,7 +3597,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ? RUNGS.map((sampled) => ({
               text: `{${sampled.values.join(", ")}}`,
               size: sampled.values.length,
-              values: getPrimitives(sampled.values.map(String)),
+              values: valueStore.getPrimitives(sampled.values.map(String)),
             }))
           : findSizedDomain(constraint, mask);
       return mapRungs(mask, [domains], (index, group) => {
@@ -3614,15 +3616,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return getUniform({
         text: `{[unknown |-> ${index}] : ${index} \\in 1..${UNKNOWN_VALUES.length}}`,
         size: UNKNOWN_VALUES.length,
-        values: getTagged(
+        values: valueStore.getTagged(
           "unknown",
-          getPrimitives(UNKNOWN_VALUES.map((_value, position) => String(position + 1))),
+          valueStore.getPrimitives(UNKNOWN_VALUES.map((_value, position) => String(position + 1))),
         ),
         isTagged: true,
       });
     }
     if (type.flags & ts.TypeFlags.Boolean) {
-      return getUniform({ text: "BOOLEAN", size: 2, values: getPrimitives(["TRUE", "FALSE"]) });
+      return getUniform({
+        text: "BOOLEAN",
+        size: 2,
+        values: valueStore.getPrimitives(["TRUE", "FALSE"]),
+      });
     }
     if (type.isUnion()) {
       const members = search.isHeldOptional
@@ -3678,7 +3684,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         const others = listedOthers[index];
         if (!Array.isArray(others)) return others;
         const enumerated = literalTypes.flatMap((member) => getLiteral(member) ?? []);
-        const literals = enumerated.length > 0 ? [getPrimitives(enumerated)] : [];
+        const literals = enumerated.length > 0 ? [valueStore.getPrimitives(enumerated)] : [];
         const getUnionKind = (taggedTypes: readonly ts.Type[]) =>
           getCommonKind(
             type.types.map((member) => (taggedTypes.includes(member) ? "function" : member)),
@@ -3706,10 +3712,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         };
         const values = others.map((other, position) => {
           const tag = getKindTag(position);
-          return tag === undefined ? other.values : getTagged(tag, other.values);
+          return tag === undefined ? other.values : valueStore.getTagged(tag, other.values);
         });
-        const areAllComparable = areComparable([...literals, ...values]);
-        const hasSharedValue = areAmbiguous(values);
+        const areAllComparable = valueStore.areComparable([...literals, ...values]);
+        const hasSharedValue = valueStore.areAmbiguous(values);
         const isMixed = unionKind === undefined;
         const isMarked = hasModelLiterals && (hasSharedValue || (!isMixed && !areAllComparable));
         const isRefused = !isMarked && !areAllComparable;
@@ -3730,7 +3736,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return {
             text: `{[${tag} |-> ${value}] : ${value} \\in (${other.text})}`,
             size: other.size,
-            values: getTagged(tag, other.values),
+            values: valueStore.getTagged(tag, other.values),
           };
         });
         return {
@@ -3741,13 +3747,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             .map((domain) => `(${domain})`)
             .join(" \\cup "),
           size: tagged.reduce((size, other) => size + other.size, enumerated.length),
-          values: getUnionValues([...literals, ...tagged.map((other) => other.values)]),
+          values: valueStore.getUnion([...literals, ...tagged.map((other) => other.values)]),
         };
       });
     }
     const literal = getLiteral(type);
     if (literal !== undefined) {
-      return getUniform({ text: `{${literal}}`, size: 1, values: getPrimitives([literal]) });
+      return getUniform({
+        text: `{${literal}}`,
+        size: 1,
+        values: valueStore.getPrimitives([literal]),
+      });
     }
     if (type.isNumberLiteral()) {
       return getUniform({
@@ -3767,17 +3777,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return getUniform({
         text: `{[bigint |-> ${integer}] : ${integer} \\in {${value}}}`,
         size: 1,
-        values: getTagged("bigint", getPrimitives([String(value)])),
+        values: valueStore.getTagged("bigint", valueStore.getPrimitives([String(value)])),
       });
     }
-    if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
+    if (type.flags & ts.TypeFlags.Number) return getUniform(numberDomains[numberRung]);
     if (type.flags & ts.TypeFlags.BigInt) {
       const integer = getBoundName("integer", mask);
-      const integers = RUNGS[0].numbers;
+      const integers = numberDomains[0];
       return getUniform({
         text: `{[bigint |-> ${integer}] : ${integer} \\in ${integers.text}}`,
         size: integers.size,
-        values: getTagged("bigint", integers.values),
+        values: valueStore.getTagged("bigint", integers.values),
       });
     }
     if (type.flags & ts.TypeFlags.String) {
@@ -3785,7 +3795,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return getUniform({
         text: `{${texts.join(", ")}}`,
         size: texts.length,
-        values: getPrimitives(texts),
+        values: valueStore.getPrimitives(texts),
       });
     }
     if (
@@ -3816,7 +3826,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             return {
               text: `SUBSET (${elements[0].text})`,
               size: 2 ** elements[0].size,
-              values: { kind: "set", element: elements[0].values },
+              values: valueStore.getSet(elements[0].values),
             };
           }
           if (isMapType(checker, type)) {
@@ -3824,7 +3834,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             return {
               text: `UNION {[${keys} -> (${elements[1].text})] : ${keys} \\in SUBSET (${elements[0].text})}`,
               size: (1 + elements[1].size) ** elements[0].size,
-              values: { kind: "map", key: elements[0].values, value: elements[1].values },
+              values: valueStore.getMap(elements[0].values, elements[1].values),
             };
           }
           if (isRestShaped && flags.length <= RUNGS[index].length + 1) {
@@ -3838,7 +3848,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             return getInfinite(type, "tuples with optional or rest elements can have any length");
           }
           const size = elements.reduce((product, element) => product * element.size, 1);
-          const values = getSequence(elements.map((element) => element.values));
+          const values = valueStore.getSequence(elements.map((element) => element.values));
           if (elements.length === 0) return { text: "{<<>>}", size, values };
           if (elements.length > 1) {
             return {
@@ -3883,7 +3893,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               ),
             )
           : keyType === undefined
-            ? getUniform({ text: "{Undefined}", size: 1, values: getPrimitives(["Undefined"]) })
+            ? getUniform({
+                text: "{Undefined}",
+                size: 1,
+                values: valueStore.getPrimitives(["Undefined"]),
+              })
             : findSizedDomain(keyType, mask);
       const keys = mapRungs(mask, [listedKeys], (index) => {
         const keyDomain = listedKeys[index];
@@ -3906,9 +3920,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return {
             text: `{[guard |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> {${guard}}]}`,
             size: 1,
-            values: getTagged(
+            values: valueStore.getTagged(
               "guard",
-              getTable(getPrimitiveTexts(keyDomain.values), getPrimitives([guard])),
+              valueStore.getTable(keyDomain.values, valueStore.getPrimitives([guard])),
             ),
           };
         });
@@ -3939,7 +3953,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return {
             text: `{[promised |-> ${inner}] : ${inner} \\in ${domain.text}}`,
             size: domain.size,
-            values: getTagged("promised", domain.values),
+            values: valueStore.getTagged("promised", domain.values),
           };
         };
         if (isUnlisted(keyDomain)) {
@@ -3951,7 +3965,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return getPromised({
             text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
             size: values.size,
-            values: getTagged("constant", values.values),
+            values: valueStore.getTagged("constant", values.values),
           });
         }
         addAssumed(
@@ -3962,9 +3976,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return getPromised({
           text: `{[callback |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> (${values.text})]}`,
           size: values.size ** keyDomain.size,
-          values: getTagged(
+          values: valueStore.getTagged(
             "callback",
-            getTable(getPrimitiveTexts(keyDomain.values), values.values),
+            valueStore.getTable(keyDomain.values, values.values),
           ),
         });
       });
@@ -3991,7 +4005,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return getUniform({
         text: `{[${getBoundName("field", mask)} \\in {} |-> TRUE]}`,
         size: 1,
-        values: { kind: "object", keys: [], fields: [], optional: [] },
+        values: valueStore.getObject([], [], []),
       });
     }
     const keyedValue = getKeyedValue(type);
@@ -4008,7 +4022,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return {
           text: `{[record |-> ${record}] : ${record} \\in UNION {[${keySet} -> (${value.text})] : ${keySet} \\in SUBSET ${keys}}}`,
           size: (1 + value.size) ** strings.length,
-          values: getTagged("record", getTable(strings, value.values, true)),
+          values: valueStore.getTagged(
+            "record",
+            valueStore.getTable(valueStore.getPrimitives(strings), value.values, true),
+          ),
           isTagged: true,
         };
       });
@@ -4104,7 +4121,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       const unnamed = keys.find((key) => !isNumericKey(key) && !isFieldName(key));
       if (unnamed !== undefined) return getInfinite(type, `TLA+ can't name the field ${unnamed}`);
-      const values: ListedValues = { kind: "object", keys: fieldKeys, fields, optional };
+      const values = valueStore.getObject(fieldKeys, fields, optional);
       if (optional.length > 0 && keys.some(isNumericKey)) {
         return getInfinite(
           type,
