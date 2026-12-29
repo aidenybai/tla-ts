@@ -1189,7 +1189,7 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
-  domModel: string | undefined;
+  domModel: ((packageCoordinates: readonly string[]) => string) | undefined;
   domTables: DomTables | undefined;
   refinementKey: string | undefined;
   getSteps: () => string;
@@ -1227,6 +1227,8 @@ interface ModelOptions {
   heldExports?: ReadonlyMap<number, string>;
   /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
   isService?: boolean;
+  /** Shows the variables of the files that the entry imports, for a comparison with a trace. */
+  isTraced?: boolean;
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
   compiledText?: string;
@@ -1340,6 +1342,7 @@ const planModel = (
     heldExports: options.heldExports,
     compiled: file,
     isService: options.isService,
+    isTraced: options.isTraced,
     instances,
     unbuiltInstances,
     limitedInstances: options.limitedInstances,
@@ -2903,10 +2906,10 @@ const planModel = (
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   const calls = getFreeName("serviceCalls");
-  const getServiceStep = (outcomes: string, names: readonly string[]) => {
+  const getServiceStep = (outcomes: string, names: readonly string[], isStart = false) => {
     let outcome = "o";
     while (names.includes(outcome)) outcome += "_";
-    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
+    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${isStart ? `${outcome}.started # <<>> /\\ ` : ""}${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
   };
   const getShownName = (name: string) => {
     const binding = bindings.get(name);
@@ -2961,7 +2964,7 @@ const planModel = (
     );
     if (startIndex !== undefined) {
       serviceActions.push(
-        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
+        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds, options.isTraced === true)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
       );
       continue;
     }
@@ -3922,28 +3925,29 @@ const planModel = (
   ];
   const directory = fileName.slice(0, fileName.lastIndexOf("/") + 1);
   const shownIds = getModuleKeys(today.moduleVariables, system).map(getModuleId);
-  const moduleFields = getModuleLabels(
+  const moduleLabels = getModuleLabels(
     today.moduleVariables.map((entry) => entry.path),
     directory,
-  ).flatMap((label, index) => {
-    const id = shownIds[index];
-    return today.moduleVariables[index].names.map(
+  );
+  const moduleFields = today.moduleVariables.flatMap((entry, index) =>
+    entry.names.map(
       (name) =>
-        ` @@ ModuleVariable(s, ${id}, ${getUnitsOf(name)}, ${JSON.stringify(`${label}.${name}`)}, ShownValue)`,
-    );
-  });
+        `ModuleVariable(s, ${shownIds[index]}, ${getUnitsOf(name)}, ${JSON.stringify(`${moduleLabels[index]}.${name}`)}, ShownValue)`,
+    ),
+  );
   const isSpelled = fields.every((field) => /^(?![WS]F_)\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>
       `${name}(m) == LET s == ${getState("m")}${isMounting ? `\n      r == Completed(ModelCall(s, ${getUnitsOf(DRIVER.view)}, <<>>))\n      view == Shown(r.s, Val(r), 0)\n ` : ""} IN ${
-        fields.length === 0
+        fields.length + moduleFields.length === 0
           ? "[heap |-> s.objs.size]"
-          : isSpelled
-            ? `[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]${moduleFields.join("")}`
-            : fields
-                .map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)
-                .join(" @@ ")
+          : [
+              ...(isSpelled && fields.length > 0
+                ? [`[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]`]
+                : fields.map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)),
+              ...moduleFields,
+            ].join(" @@ ")
       }`,
   );
   const declarations = file.statements.flatMap((statement) =>
@@ -4308,13 +4312,15 @@ const planModel = (
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
       orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
-      notes:
-        unshown.length === 0
-          ? notes
+      notes: [
+        ...notes,
+        ...compiled.notes,
+        ...(unshown.length === 0
+          ? []
           : [
-              ...notes,
               `tla-ts doesn't show the variables of these modules in a trace: ${unshown.join(", ")}`,
-            ],
+            ]),
+      ],
       exportCounts: today.exportCounts,
       assuming: today.assuming,
       frame: `${today.text}\n${today.config}`,
@@ -4369,7 +4375,9 @@ const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
-    domModel: isDriven ? getDomModel(today.readCoordinates) : undefined,
+    domModel: isDriven
+      ? (packageCoordinates) => getDomModel([...today.readCoordinates, ...packageCoordinates])
+      : undefined,
     domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     refinementKey:
       preparedRefinements.length === 0

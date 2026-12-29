@@ -16,6 +16,8 @@ export interface EngineResult {
   /** Each step of the trace with its location, then the locations of the error's call stack. */
   locations: string[];
   prints: string[];
+  /** The task that each function leaves and the functions that throw, once each and in the order that the check meets them. */
+  notes: string[];
   overflowPoints: number;
   metLaws: string[];
   entries: [string, number][];
@@ -161,6 +163,7 @@ const createWorker = (
       let counter;
       const prints = [];
       const metLaws = [];
+      const notes = new Set();
       const offers = [];
       const configure = (given) => ({
         ...given,
@@ -180,6 +183,11 @@ const createWorker = (
             }),
         onPrint: (text) => prints.push(text),
         onLawMet: (name) => metLaws.push(name),
+        onTaskLeft: (binding, task) => notes.add(binding + ": " + task),
+        onThrow: (binding) => {
+          notes.add(binding + ": throw");
+          return undefined;
+        },
         writeFile: () => {},
         onProgress: (progress) => {
           if (progress.kind === "endless-counter") counter = progress;
@@ -207,6 +215,7 @@ const createWorker = (
           ...(result.failure?.callStack ?? []).map((expression) => JSON.stringify(expression.location)),
         ],
         prints,
+        notes: [...notes],
         overflowPoints,
         metLaws,
         entries: [...counts.entries],
@@ -223,7 +232,7 @@ const createWorker = (
     try {
       await run();
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], overflowPoints, metLaws: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], notes: [], overflowPoints, metLaws: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }
   });`,
     {
