@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { isPrimitiveType } from "./proof-domains";
-import { HELPER_PREFIX } from "./symbolic/read-state";
+import { HELPER_PREFIX } from "./symbolic/constants";
 
 const isDeclaredName = (node: ts.Expression) =>
   (ts.isParameter(node.parent) || ts.isVariableDeclaration(node.parent)) &&
@@ -44,7 +44,7 @@ export const findMistypedValue = (
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return undefined;
     if (ts.isTypeNode(node)) return ts.forEachChild(node, findPredicate);
     if (ts.isLabeledStatement(node)) return find(node.statement);
-    if (ts.isBreakOrContinueStatement(node)) return undefined;
+    if (ts.isBreakOrContinueStatement(node) || ts.isPrivateIdentifier(node)) return undefined;
     return ts.isExpression(node) && isMistyped(node) ? node : ts.forEachChild(node, find);
   };
 

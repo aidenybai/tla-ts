@@ -995,7 +995,7 @@ export const createContracts = (options: ContractsOptions) => {
     }
     if (name === "prototype") {
       const prototypes = args.map((value) =>
-        value instanceof JsObject ? heap.getPrototypeOf(value) : null,
+        value instanceof JsObject ? heap.readPrototype(value) : null,
       );
       return prototypes[0] === prototypes[1];
     }

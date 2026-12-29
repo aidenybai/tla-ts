@@ -337,6 +337,7 @@ export const createHeap = (
       : decideKnown(test);
 
   const written = new Set<JsObject>();
+  const inherited = new Set<JsObject>();
 
   let depth = 0;
 
@@ -597,13 +598,18 @@ export const createHeap = (
     return concrete instanceof JsObject || Boolean(concrete);
   };
 
-  const getPrototypeOf = (object: JsObject): JsObject | null => {
+  const readPrototype = (object: JsObject): JsObject | null => {
     const trap = getTrap(object, "getPrototypeOf");
     if (trap !== undefined) {
       const prototype = runTrap(object, trap, []);
       return prototype instanceof JsObject ? prototype : null;
     }
-    return object.proxy === undefined ? object.prototype : getPrototypeOf(object.proxy.target);
+    return object.proxy === undefined ? object.prototype : readPrototype(object.proxy.target);
+  };
+
+  const getPrototypeOf = (object: JsObject) => {
+    if (boundary > 0 && !object.isExtensible) inherited.add(object);
+    return readPrototype(object);
   };
 
   const readDescriptor = (descriptor: JsObject, known: Property | undefined): Property => {
@@ -1368,6 +1374,7 @@ export const createHeap = (
     addPrivate,
     getPrototype,
     getPrototypeOf,
+    readPrototype,
     refuse,
     touch,
     setProperty,
@@ -1386,6 +1393,7 @@ export const createHeap = (
     remove,
     frozen,
     written,
+    inherited,
     isLocked,
     isFrozen,
     freeze,

@@ -47,6 +47,19 @@ const UNKNOWN_FLAGS =
   ts.TypeFlags.Void |
   ts.TypeFlags.ESSymbolLike;
 
+const getHidingClass = (property: ts.Symbol) => {
+  const declaration = property.valueDeclaration;
+  if (declaration === undefined) return undefined;
+  const owner = ts.isParameter(declaration) ? declaration.parent.parent : declaration.parent;
+  const isHidden =
+    (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.NonPublicAccessibilityModifier) !==
+      0 ||
+    (ts.isClassElement(declaration) &&
+      declaration.name !== undefined &&
+      ts.isPrivateIdentifier(declaration.name));
+  return isHidden && ts.isClassLike(owner) ? owner : undefined;
+};
+
 export const createChoice = (pick: (choice: Choice) => JsValue) => {
   const choice: Choice = new Choice(() => ({ text: "", value: pick(choice) }));
   return choice;
@@ -66,18 +79,53 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     object !== null && (object.properties.has(name) || hasField(object.prototype, name));
 
   const hasDeclaredFields = (object: JsObject, type: ts.Type) =>
-    object.className === "Array" ||
+    (object.className === "Array" && checker.isArrayLikeType(type)) ||
     type
       .getProperties()
       .every(
         (property) =>
           (property.flags & ts.SymbolFlags.Optional) !== 0 ||
           property.name.startsWith("__") ||
+          getHidingClass(property) !== undefined ||
+          (object.className === "Array" && property.name === "length") ||
           hasField(object, property.name),
       );
 
+  const isInstance = (object: JsObject, prototype: JsObject): boolean =>
+    object.prototype !== null &&
+    (object.prototype === prototype || isInstance(object.prototype, prototype));
+
+  const hasPrivateMembers = (object: JsObject, type: ts.Type) =>
+    type.getProperties().every((property) => {
+      const hidingClass = getHidingClass(property);
+      if (hidingClass === undefined) return true;
+      const found = options.findClass(hidingClass);
+      const prototype = found?.created.properties.get("prototype");
+      return (
+        prototype?.kind !== "data" ||
+        !(prototype.value instanceof JsObject) ||
+        isInstance(object, prototype.value)
+      );
+    });
+
+  const hasOtherLiteral = (constant: JsObject, type: ts.Type) =>
+    heap.isLocked(constant) &&
+    type.getProperties().some((property) => {
+      const field = constant.properties.get(property.name);
+      if (field?.kind !== "data" || !["string", "number"].includes(typeof field.value))
+        return false;
+      const fieldType = checker.getTypeOfSymbol(property);
+      return (fieldType.isUnion() ? fieldType.types : [fieldType]).every(
+        (member) =>
+          (member.isStringLiteral() || member.isNumberLiteral()) && member.value !== field.value,
+      );
+    });
+
   const isPossible = (object: JsObject, type: ts.Type) =>
-    hasDeclaredFields(object, type) || !options.areTypesTrue();
+    (hasDeclaredFields(object, type) &&
+      hasPrivateMembers(object, type) &&
+      !hasOtherLiteral(object, type)) ||
+    !options.areTypesTrue();
 
   const isModuleObject = (object: JsObject) =>
     !heap.isBuiltin(object) &&
@@ -91,18 +139,18 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     choice: Choice,
     others: readonly JsObject[],
     className: "Object" | "Array",
-    prototype: JsObject | null | undefined,
   ) => {
     const candidates = [
-      ...known.flatMap((other) => (isComparable(type, other.type) ? [other.object] : [])),
+      ...known.flatMap((other) =>
+        isComparable(type, other.type) && other.object.className === className
+          ? [other.object]
+          : [],
+      ),
       ...[...others, ...options.compared(path)].filter(
         (other) =>
-          other.opened === undefined &&
-          other.className === className &&
-          (prototype === undefined || other.prototype === prototype) &&
-          isPossible(other, type),
+          other.opened === undefined && other.call === undefined && isPossible(other, type),
       ),
-    ].filter((object) => object.className === className && object.call === undefined);
+    ];
     const alias = [...new Set(candidates)].find((object) =>
       heap.test(heap.getUnknown(`${path} is ${heap.getLabel(object)}`, `${path}_isShared`)),
     );
@@ -162,7 +210,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   };
 
   const openArray = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
-    const alias = findAlias(type, path, choice, others, "Array", undefined);
+    const alias = findAlias(type, path, choice, others, "Array");
     if (alias !== undefined) return alias;
     const array = heap.createArray([]);
     array.base = createBase(getElementType(type), path);
@@ -186,7 +234,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     }
     const prototype = found === undefined ? undefined : heap.get(found.created, "prototype");
     const parent = prototype instanceof JsObject ? prototype : undefined;
-    const alias = findAlias(type, path, choice, others, "Object", parent);
+    const alias = findAlias(type, path, choice, others, "Object");
     if (alias !== undefined) return alias;
     const object = heap.createObject("Object", parent ?? heap.getPrototype("Object"));
     register(object, type, path, others);

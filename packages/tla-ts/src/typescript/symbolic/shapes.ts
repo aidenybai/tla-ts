@@ -98,11 +98,6 @@ export const isConstantShape = (shape: Shape): boolean =>
   (shape.kind === "choice" && shape.members.length === 1) ||
   (shape.kind === "record" && shape.fields.every((field) => isConstantShape(field.shape)));
 
-/** Whether a shape's place holds a time or a random value. */
-export const isHostShape = (shape: Shape): boolean =>
-  shape.kind === "unknown" ||
-  (shape.kind === "record" && shape.fields.some((field) => isHostShape(field.shape)));
-
 const getKeptFields = (shape: RecordShape) =>
   shape.fields.filter((field) => !isConstantShape(field.shape));
 

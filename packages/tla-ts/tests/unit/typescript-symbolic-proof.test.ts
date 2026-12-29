@@ -3,6 +3,7 @@ import { check, prove } from "../../src";
 import { getProgramProof } from "../../src/typescript/program-proof";
 import { compileProofSpec } from "../../src/typescript/proof";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
+import { getVerdict, IDENTITY_REFUSAL } from "./verdict-harness";
 
 const FEATURES: [string, string][] = [
   [
@@ -1111,28 +1112,7 @@ const HELD: [string, string][] = [
   ["a proxy", "const kept = new Proxy(first, {}); const read = () => kept.value;"],
 ];
 
-const IDENTITY_REFUSAL = "a comparison by identity of an object that the state holds";
-
 const UNPROVED = new RegExp(`^(?:not proved|${IDENTITY_REFUSAL})$`);
-
-const getVerdict = async (source: string, timeLimitMs?: number) => {
-  try {
-    const proof = await getProgramProof({ source, fileName: "spec.ts" });
-    const result = await prove({
-      source: proof.source,
-      cache: false,
-      ...(timeLimitMs === undefined ? {} : { backends: [{ name: "z3", timeLimitMs }] }),
-    });
-    return result.obligations.every((obligation) =>
-      ["proved", "trivial"].includes(obligation.status),
-    )
-      ? "proved"
-      : "not proved";
-  } catch (error) {
-    if (error instanceof Error && error.message.includes(IDENTITY_REFUSAL)) return IDENTITY_REFUSAL;
-    throw error;
-  }
-};
 
 describe("the proof of a program that runs its packages' code", () => {
   it.each(HELD)(
@@ -1437,7 +1417,9 @@ TLA.contract(ask, ({ args: [isAsked], exit }) => exit.ok && exit.value === (isAs
     async (value, verdict) => {
       expect(
         await getVerdict(
-          `${TOKEN}
+          `import { TLA } from "tla";
+interface Token { readonly kind: "token" }
+const token: Token = Object.freeze({ kind: "token" });
 export class Box {
   value = 0;
   getToken(): Token { return token; }
@@ -1504,6 +1486,144 @@ TLA.contract(ask, ({ exit }) => exit.ok && ${claim} && TLA.modifies(() => [${cha
     },
   );
 
+  it.each([
+    [
+      "a method returns it",
+      `export class Api {
+  size = 0;
+  getToken(): Token { this.size = 2; return token; }
+  ask(isAsked: boolean): number { if (!isAsked) return 1; this.getToken(); return 2; }
+}
+TLA.contract(Api.prototype.getToken, ({ this: api, exit }) => exit.ok && exit.value === token && TLA.modifies(() => [api.size]));
+TLA.contract(Api.prototype.ask, ({ this: api, exit }) => exit.ok && exit.value === 1 && TLA.modifies(() => [api.size]));`,
+    ],
+    [
+      "a variable holds it",
+      `let last: Token = token;
+export const keep = (): void => { last = token; };
+export const count = (isAsked: boolean): number => { if (!isAsked) return 1; keep(); return 2; };
+TLA.contract(keep, ({ post, exit }) => exit.ok && post(() => last) === token && TLA.modifies(() => [last]));
+TLA.contract(count, ({ exit }) => exit.ok && exit.value === 1 && TLA.modifies(() => [last]));`,
+    ],
+    ...[
+      ["a field of the result holds it", "{ held: Token }", "({ held: token })", "held"],
+      ["an array in the result holds it", "{ list: Token[] }", "({ list: [token] })", "list[0]"],
+    ].map((row) => [
+      row[0],
+      `export const wrap = (): ${row[1]} => ${row[2]};
+export const count = (isAsked: boolean): number => { if (!isAsked) return 1; wrap(); return 2; };
+TLA.contract(wrap, ({ exit }) => exit.ok && exit.value.${row[3]} === token && TLA.modifies(() => []));
+TLA.contract(count, ({ exit }) => exit.ok && exit.value === 1 && TLA.modifies(() => []));`,
+    ]),
+  ])("doesn't skip the path after a call whose contract says that %s", async (_name, body) => {
+    expect(
+      await getVerdict(
+        `import { TLA } from "tla";
+interface Token { readonly kind: "token" }
+const token: Token = Object.freeze({ kind: "token" });
+${body}
+export const show = async () => token;
+`,
+        400,
+      ),
+    ).toBe("not proved");
+  });
+
+  const HIDDEN = "class Box { id = 1; #secret = 2; read() { return this.#secret; } }";
+  const BASE = "class Base { id = 1; private secret = 2; read() { return this.secret; } }";
+  const LITERAL = "{ id: 1, secret: 2, read: () => 2 }";
+
+  it.each([
+    ["an object literal as a class instance", "class Box { id = 1; }", "{ id: 1 }", "Box"],
+    ["a class instance as an interface", "class Box { id = 1; }", "new Box()", "Key"],
+    [
+      "an instance of another class",
+      "class Box { id = 1; }\nclass Other { id = 1; }",
+      "new Other()",
+      "Box",
+    ],
+    ["an instance with a #field", HIDDEN, "new Box()", "Box"],
+    [
+      "an instance of a subclass with a #field",
+      `${HIDDEN}\nclass Sub extends Box { more = 1; }`,
+      "new Sub()",
+      "Box",
+    ],
+    [
+      "an instance of a sibling class with the same private field",
+      `${BASE}\nclass Box extends Base {}\nclass Sibling extends Base { more = 1; }`,
+      "new Sibling()",
+      "Box",
+    ],
+    ["an array as an object with a length", "", "[1]", "{ length: number }"],
+  ])("considers that a caller can pass %s", async (_name, setup, value, type) => {
+    const getSource = (claim: string) => `import { TLA } from "tla";
+interface Key { id: number }
+${setup}
+const NONE = Object.freeze(${value});
+export const getNone = () => NONE;
+export const run = (key: ${type}) => ((key as unknown) === NONE ? 0 : 1);
+TLA.contract(run, ({ exit }) => exit.ok && ${claim});
+`;
+    expect(await getVerdict(getSource("(exit.value === 0 || exit.value === 1)"))).toBe("proved");
+    expect(await getVerdict(getSource("exit.value === 1"), 400)).toBe("not proved");
+  });
+
+  it.each([
+    ["a #field", HIDDEN, LITERAL],
+    ["a private field", `${BASE}\nclass Box extends Base {}`, LITERAL],
+    [
+      "a protected field",
+      "class Box { id = 1; protected secret = 2; read() { return this.secret; } }",
+      LITERAL,
+    ],
+    [
+      "a private constructor parameter",
+      "class Box { id = 1; constructor(private secret: number) {} read() { return this.secret; } }\nexport const make = () => new Box(2);",
+      LITERAL,
+    ],
+    [
+      "a #field that another class declares too",
+      `${HIDDEN}\nclass Other { id = 1; #secret = 2; read() { return this.#secret; } }`,
+      "new Other()",
+    ],
+  ])("proves that a class with %s rules out another object", async (_name, setup, value) => {
+    expect(
+      await getVerdict(`import { TLA } from "tla";
+${setup}
+const NONE = Object.freeze(${value});
+export const getNone = () => NONE;
+export const run = (key: Box) => ((key as unknown) === NONE ? 0 : 1);
+TLA.contract(run, ({ exit }) => exit.ok && exit.value === 1);
+`),
+    ).toBe("proved");
+  });
+
+  it("proves a contract under another name for a function that compares its argument", async () => {
+    expect(
+      await getVerdict(`import { TLA } from "tla";
+interface Key { id: number }
+const root: Key = { id: 1 };
+export const getRoot = () => root;
+export const describeKey = (key: Key) => (key === root ? 1 : 2);
+export const DescribeKey = TLA.contract(describeKey, ({ args: [key], exit }) => exit.ok && (exit.value === 2 || key.id === 1));
+`),
+    ).toBe("proved");
+  });
+
+  it("refuses a state whose object a caller can write", async () => {
+    await expect(
+      getVerdict(`import { TLA } from "tla";
+interface Key { id: number }
+let held: Key = { id: 1 };
+export const make = (): Key => { const made = { id: 1 }; held = made; return made; };
+export class Api { static poke(key: Key) { key.id = 2; } }
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => held.id === 1);
+`),
+    ).rejects.toThrow("tla-ts can't prove a state");
+  });
+
   it.each(["", "export const show = async () => token;\n"])(
     "doesn't skip the path after a call that returns a frozen object of the module (%#)",
     async (last) => {
@@ -1539,7 +1659,7 @@ ${last}`,
           `import { TLA } from "tla";
 interface Exit { readonly kind: "exit"; readonly value: number }
 interface Yielded { readonly kind: "yield" }
-const Yield: Yielded = { kind: "yield" };
+const Yield: Yielded = Object.freeze({ kind: "yield" });
 export class Fiber {
   held: Exit = { kind: "exit", value: 0 };
   spoil(): void {
