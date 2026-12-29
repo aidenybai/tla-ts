@@ -3647,6 +3647,7 @@ export const createTracingEnvironment = (environment: Environment): TracingEnvir
   ...environment,
   evaluators: new WeakMap(),
   entryEvaluators: new WeakMap(),
+  operatorCodes: new WeakMap(),
   definitionEvaluators: new WeakMap(),
   callStack: {
     expressions: [],

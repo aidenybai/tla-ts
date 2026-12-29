@@ -790,7 +790,7 @@ HeldIdsOf(pairs, ids) ==
                IN HeldIdsOf([i \in DOMAIN from |-> <<from[i], to[i]>>] \o Tail(pairs), (run.id :> base.id) @@ ids)`;
 
 const HELD_VALUES =
-  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, clocks |-> FALSE]
+  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, tag |-> ""]
 HeldNumbers ==
   [id \in (HeldRealm.objects + 1)..ModelRun.objs.size |->
      IF id \in DOMAIN HeldIds THEN HeldIds[id] ELSE ModelBase.objs.size + id - HeldRealm.objects]
@@ -2298,17 +2298,37 @@ const planModel = (
   };
 
   const notes = [...today.notes];
+  const getTopLevelFunction = (name: string) => {
+    for (const statement of file.statements) {
+      if (
+        ts.isFunctionDeclaration(statement) &&
+        statement.name?.text === name &&
+        statement.body !== undefined
+      ) {
+        return statement;
+      }
+      const declaration = ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.find(
+            (candidate) => ts.isIdentifier(candidate.name) && candidate.name.text === name,
+          )
+        : undefined;
+      if (declaration !== undefined) return getFunction(declaration.initializer);
+    }
+    return undefined;
+  };
   const getTestedElements = (action: string, collections: readonly TestedCollection[]) => {
-    const node = exported.get(action)?.node;
-    const tests =
-      node === undefined || !("body" in node) || node.body === undefined
-        ? []
-        : readMemberTests(node.body, getTaken(node).parameters);
     const expressions = collections.map((collection) => {
-      const test = tests.at(collection.index);
+      const node =
+        collection.helper === undefined
+          ? exported.get(action)?.node
+          : getTopLevelFunction(collection.helper);
+      const test =
+        node === undefined || !("body" in node) || node.body === undefined
+          ? undefined
+          : readMemberTests(node.body, getTaken(node).parameters).at(collection.index);
       if (test === undefined) {
         throw new TlaTypeScriptError(
-          `tla-ts can't find where ${action} tests ${collection.expression.getText()}`,
+          `tla-ts can't find where ${collection.helper ?? action} tests ${collection.expression.getText()}`,
         );
       }
       return test.collection;
@@ -3841,7 +3861,7 @@ const planModel = (
     }`;
   const initialSteps = [
     ...(isModuleFile && options.isService !== true ? [CLOCK_LOADS] : []),
-    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel" : "StepEnd"}(s)}`,
+    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel(s)" : lowered === undefined ? "StepEnd(RandomLoadEnd(s))" : "StepEnd(s)"}}`,
     `InitialChoice(a) ==\n  ${getLoadedChoice()}\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     choose.length === 0
       ? "InitialStates(s) == ApplyTo(InitialChoice, <<s>>)"
@@ -4246,8 +4266,8 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))`,
-            "StartState(s) == StepEnd(ModelStart(s))",
+            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(RandomStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), ${isKeepingReadNumbers ? "TRUE" : "FALSE"}))`,
+            "StartState(s) == StepEnd(RandomLoadEnd(ModelStart(s)))",
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),

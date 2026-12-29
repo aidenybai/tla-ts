@@ -265,14 +265,14 @@ const runListeners = `,
   ],
   ["const dispatch = (target, type) =>", "const dispatch = (target, type, fields) =>"],
   [
-    `      this.defaultPrevented = true;
+    `      if (!this.isInPassive) this.defaultPrevented = true;
     },
     ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
   });
   return runListeners(event, false);
 };
 `,
-    `      if (this.cancelable) this.defaultPrevented = true;
+    `      if (this.cancelable && !this.isInPassive) this.defaultPrevented = true;
     },
     ...(type === "click" ? CLICK : type === "submit" ? { submitter: getPressedSubmitter(target) } : fields),
   });
