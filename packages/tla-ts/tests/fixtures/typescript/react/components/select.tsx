@@ -61,6 +61,19 @@ export function Chooser() {
   );
 }
 
+export function Stock() {
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <p>
+      <select>
+        <option disabled={!isOpen}>small</option>
+      </select>
+      <i>{isOpen ? "small" : ""}</i>
+      <button onClick={() => setOpen(true)}>Open</button>
+    </p>
+  );
+}
+
 export function Off() {
   const [size, setSize] = useState("small");
   return (

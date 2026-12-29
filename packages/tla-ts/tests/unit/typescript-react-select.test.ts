@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { checkComponents, PASSING, runComponents, type ComponentStep } from "./react-components";
 
-const NAMES = ["Size", "Fixed", "Free", "Chooser", "Off", "Shrinking", "Heard", "Members"];
+const NAMES = ["Size", "Fixed", "Free", "Chooser", "Stock", "Off", "Shrinking", "Heard", "Members"];
 
 const exportOnly = (...names: string[]) =>
   NAMES.filter((name) => !names.includes(name)).map((name): [string, string] => [
@@ -77,6 +77,14 @@ describe("changes a mounted React component's select as Chrome 159 does", () => 
     );
   });
 
+  it("picks an option that is no longer disabled", () => {
+    const lines = runComponents("select.tsx", [
+      { kind: "mount", name: "Stock" },
+      { kind: "fire", event: "click button 5", holds: "showsValue" },
+    ]);
+    expect(lines).toEqual(["click button 5: showsValue is true"]);
+  });
+
   it("reads each member of a select and its options as Chrome does", () => {
     expect(
       runComponents("select.tsx", [
@@ -87,8 +95,8 @@ describe("changes a mounted React component's select as Chrome 159 does", () => 
     ).toEqual(["<p>as in Chrome</p>"]);
   });
 
-  it("finds no wrong value in five components", () => {
-    const names = ["Size", "Fixed", "Free", "Chooser", "Off"];
+  it("finds no wrong value in six components", () => {
+    const names = ["Size", "Fixed", "Free", "Chooser", "Stock", "Off"];
     const outcome = checkComponents("select.tsx", [], exportOnly(...names));
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);

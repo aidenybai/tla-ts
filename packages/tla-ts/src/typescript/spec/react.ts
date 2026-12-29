@@ -919,9 +919,10 @@ class Node {
     if (this.nodeType === 3 || this.nodeType === 8) this.nodeValue = text;
     else {
       for (const child of this.childNodes) child.parentNode = null;
+      const removed = this.childNodes;
       this.childNodes = [];
       if (text !== "") this.appendChild(this.ownerDocument.createTextNode(text));
-      updateOptions(this, null);
+      for (const child of removed) updateOptions(this, child, false);
     }
   }
   get data() {
@@ -942,13 +943,13 @@ class Node {
     const index = before === null ? this.childNodes.length : this.childNodes.indexOf(before);
     this.childNodes.splice(index, 0, child);
     child.parentNode = this;
-    if (child.nodeType === 1) updateOptions(this, child);
+    updateOptions(this, child, true);
     return child;
   }
   removeChild(child) {
     this.childNodes.splice(this.childNodes.indexOf(child), 1);
     child.parentNode = null;
-    if (child.nodeType === 1) updateOptions(this, null);
+    updateOptions(this, child, false);
     return child;
   }
   addEventListener(type, listener, options) {
@@ -1055,18 +1056,18 @@ const pickDefault = (options) => {
   if (!options.some((option) => option.isPicked)) pickOption(options, options.find((option) => !isOptionDisabled(option)));
 };
 
-const updateOptions = (node, added) => {
-  const select = getSelect(node);
-  if (select === null) return;
+const updateOptions = (node, child, isInserted) => {
+  const select = child.nodeType === 1 ? getSelect(node) : null;
+  const changed = select === null ? [] : getOptions(child);
+  if (changed.length === 0) return;
   const options = getOptions(select);
   const list = select.optionList;
   for (let index = options.length; index < list.length; index += 1) delete list[index];
   Object.assign(list, options);
   list.length = options.length;
-  const inserted = added === null ? [] : getOptions(added);
-  const picked = inserted.filter((option) => option.isPicked);
+  const picked = isInserted ? changed.filter((option) => option.isPicked) : [];
   if (picked.length > 0) pickOption(options, picked[picked.length - 1]);
-  else if (inserted.length === 0 || !inserted.every(isOptionDisabled)) pickDefault(options);
+  else if (!isInserted || !changed.every(isOptionDisabled)) pickDefault(options);
 };
 
 const INPUT_TYPES = ["button", "checkbox", "color", "date", "datetime-local", "email", "file", "hidden", "image", "month", "number", "password", "radio", "range", "reset", "search", "submit", "tel", "text", "time", "url", "week"];
@@ -1109,7 +1110,7 @@ class Element extends Node {
   }
   removeAttribute(name) {
     this.attributes.delete(getAttributeName(this, name));
-    if (name === "disabled" && this.tagName === "OPTION") updateOptions(this, null);
+    if (name === "disabled" && ["OPTION", "OPTGROUP"].includes(this.tagName)) updateOptions(this, this, false);
   }
   getAttribute(name) {
     return this.attributes.get(getAttributeName(this, name)) ?? null;
