@@ -8,3 +8,5 @@ Some valid programs are now refused:
 
 - A constant object that exported code compares with an argument has to be frozen, as in `const none = Object.freeze({ id: 1 })`. The error says so.
 - A value of an object type can't be compared with a function, because a function can have such a type too.
+
+A proof assumes that callers don't change JavaScript's built-in prototypes, such as `String.prototype`.
