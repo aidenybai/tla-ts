@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vite-plus/test";
+import { runMenu } from "./react-packages";
+
+const MENU = `import { getState } from "click-position";
+import { useState } from "react";
+
+export function Menu() {
+  const [text, setText] = useState("closed");
+  const [count, setCount] = useState(0);
+  return (
+    <p>
+      <button onClick={(event) => setText(getState(event))}>{text}</button>
+      <button onClick={() => setCount(count + 1)}>{count}</button>
+    </p>
+  );
+}
+`;
+
+const HANDS_ON =
+  "const isNumber = (value) => typeof value === 'number';\nexport const getState = (event) => (isNumber(event.clientX) ? 'open' : 'failed');\n";
+
+const getPage = (text: string, count: number) =>
+  `<p><button>${text}</button><button>${count}</button></p>`;
+
+const checkTrace = (packageCode: string, steps: Record<string, unknown>[], menu = MENU) => {
+  const run = runMenu(menu, { "click-position": packageCode }, [
+    { dom: getPage("closed", 0) },
+    ...steps,
+  ]);
+  return {
+    exitCode: run.exitCode,
+    stop: /^TlaTraceError: (.*)$/m.exec(run.output)?.[1],
+  };
+};
+
+const getStop = (step: number, name = "clientX") => ({
+  exitCode: 75,
+  stop: `tla-ts can't tell whether step ${step} of the trace can happen: at that step, the package click-position tests ${name}, and tla-ts leaves out where on the page a click happened`,
+});
+
+describe("a trace with a click whose place a package tests", () => {
+  it.each(["failed", "open"])("stops where the page then shows %s", (text) => {
+    expect(checkTrace(HANDS_ON, [{ dom: getPage(text, 0) }])).toEqual(getStop(1));
+  });
+
+  it("names the step of that click", () => {
+    expect(
+      checkTrace(HANDS_ON, [{ dom: getPage("closed", 1) }, { dom: getPage("open", 1) }]),
+    ).toEqual(getStop(2));
+  });
+
+  it.each(["none", "number"])("stops at a later call that tests it and leaves %s", (place) => {
+    expect(
+      checkTrace(
+        "let last;\nexport const getState = (event) => { if ('type' in event) { last = event.clientX; return 'open'; } return typeof last === 'number' ? 'number' : 'object'; };\n",
+        [{ dom: getPage("open", 0) }, { action: "press", state: { place } }],
+        `${MENU}\nexport let place = "none";\nexport const press = () => { place = getState(Object.create(null)); };\n`,
+      ),
+    ).toEqual(getStop(2));
+  });
+
+  it("passes where it never holds that click", () => {
+    expect(
+      checkTrace(HANDS_ON, [{ dom: getPage("closed", 1) }, { dom: getPage("closed", 2) }]),
+    ).toEqual({ exitCode: 0, stop: undefined });
+  });
+
+  it("fails where an earlier step can't happen", () => {
+    expect(
+      checkTrace(HANDS_ON, [
+        { event: "click button 3", dom: getPage("closed", 5) },
+        { event: "click button 2", dom: getPage("open", 5) },
+      ]),
+    ).toEqual({ exitCode: 15, stop: undefined });
+  });
+
+  it.each([
+    ["typeof", "(event) => (typeof event.clientX === 'number' ? 'open' : 'failed')", "clientX"],
+    [
+      "a comparison of a variable",
+      "(event) => { const top = event.pageY; return top > 5 ? 'open' : 'failed'; }",
+      "pageY",
+    ],
+    ["a condition", "({ screenX: left }) => (left ? 'open' : 'failed')", "screenX"],
+    [
+      "an error",
+      "(event) => { if (!Number.isFinite(event.clientX)) throw new TypeError('no place'); return 'open'; }",
+      "clientX",
+    ],
+  ])("stops where the package tests it with %s", (_name, code, property) => {
+    expect(checkTrace(`export const getState = ${code};\n`, [{ dom: getPage("open", 0) }])).toEqual(
+      getStop(1, property),
+    );
+  });
+
+  it.each([
+    ["open", 0],
+    ["failed", 15],
+  ])("is checked where the package only stores the place and shows %s", (text, exitCode) => {
+    expect(
+      checkTrace(
+        "let last;\nexport const getState = (event) => { last = { left: event.clientX }; return event.clientX != null && last !== undefined ? 'open' : 'failed'; };\n",
+        [{ dom: getPage(text, 0) }],
+      ),
+    ).toEqual({ exitCode, stop: undefined });
+  });
+});

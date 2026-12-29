@@ -55,6 +55,7 @@ import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
 import { getFocusUse } from "./dom-focus";
 import { findMemberNames, isOwnFile } from "./dom-names";
+import { PLACE_TEST } from "./library";
 import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
@@ -785,7 +786,7 @@ const INSTANTIATED_LISTS = 10_000;
 const MOST_DOMAIN_CHARACTERS = 1_000_000;
 
 const GUARDED = "GuardedSet";
-const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
+const MODEL_NAMES = new Set(["heap", "model", GUARDED, "PlaceTestOf", PLACE_TEST]);
 
 const getRoot = (node: ts.Expression): ts.Expression =>
   isPropertyAccessExpression(node) ||

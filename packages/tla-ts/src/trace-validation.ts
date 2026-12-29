@@ -4,6 +4,7 @@ import { getField } from "./endless-counter";
 import {
   isStackOverflow,
   TlaEvaluationError,
+  TlaPlaceTestError,
   TlaStackOverflowError,
   TlaTraceError,
   toProgramError,
@@ -28,6 +29,7 @@ import {
 import { forEachInitialState, forEachSuccessor } from "./successors";
 import { getFailureMessage } from "./tlc/messages";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
+import { PLACE_TEST } from "./typescript/spec/library";
 import { formatValue, type Value } from "./values";
 
 /** The variables of a state where every key is a variable of the spec, and otherwise a state with the action that reached it. */
@@ -62,6 +64,11 @@ interface TraceNode {
   name: string | undefined;
   predecessor: TraceNode | undefined;
   level: number;
+}
+
+interface PlaceTest {
+  step: number;
+  text: string;
 }
 
 interface ClosestState {
@@ -168,6 +175,9 @@ export const validateTrace = (
   }
   const programAlias = isProgram ? prepared.config.alias : undefined;
   const typedAlias = programAlias && createTypedAlias(programAlias, environment);
+  const placeTestBody = isProgram
+    ? environment.definitions.get(`${PLACE_TEST}@ProgramCode`)?.body
+    : undefined;
   const order = search.getTlcOrder();
   const actions = prepared.getDescription().actions;
   const hasName = (action: SpecAction, name: string) =>
@@ -180,6 +190,7 @@ export const validateTrace = (
   let nodesByHash = new Map<number, TraceNode[]>();
   let closest: ClosestState | undefined;
   let violated: string | undefined;
+  let placeTest: PlaceTest | undefined;
 
   const getSteps = (last: TraceNode | undefined) =>
     getPath(last).map((node): TraceStep => ({
@@ -263,7 +274,18 @@ export const validateTrace = (
       level: (source?.level ?? 0) + 1,
     };
     if (step.action !== undefined && !isNamed(node, step.action)) return false;
-    const typed = typedAlias && evaluate(typedAlias, getContext(environment, state, undefined));
+    const context = getContext(environment, state, undefined);
+    const typed = typedAlias && evaluate(typedAlias, context);
+    const test = placeTestBody && evaluate(placeTestBody, context);
+    const isEventObserved = Object.hasOwn(step.state, "event");
+    if (
+      typeof test === "string" &&
+      test !== "" &&
+      (!isEventObserved || matchesValue(step.state.event, record.event))
+    ) {
+      placeTest = { step: index, text: test };
+      return false;
+    }
     const misses = Object.keys(step.state).filter((variable) => {
       const value = typed === undefined ? record[variable] : getField(typed, variable);
       const matches = typed === undefined ? matchesValue : matchesProgramValue;
@@ -385,7 +407,10 @@ export const validateTrace = (
           violation: { name: violated, trace: getSteps(visited), loopStart: undefined },
         });
       }
-      if (frontier.length === 0) return createMismatch(index, sources[0]);
+      if (frontier.length === 0) {
+        if (placeTest !== undefined) throw new TlaPlaceTestError(placeTest.step, placeTest.text);
+        return createMismatch(index, sources[0]);
+      }
       runtime.diameter = index + 1;
     }
     return createResult("success");
