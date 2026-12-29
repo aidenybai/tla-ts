@@ -377,6 +377,12 @@ interface ExportFacts {
   guarded: ReadonlyMap<Parameter, Guard>;
 }
 
+interface SizedFacts {
+  facts: ExportFacts;
+  rungIndex: number;
+  unlistedCount: number;
+}
+
 interface ReachedModule {
   binding: string;
   specifier: string;
@@ -467,6 +473,7 @@ interface Expansion {
 type DomainEffect =
   | { kind: "note"; group: number; note: string }
   | { kind: "unsure"; group: number }
+  | { kind: "skipped" }
   | { kind: "field"; index: number; deferred: DeferredField };
 
 interface DomainFrame {
@@ -541,6 +548,7 @@ interface DomainRowTree extends DomainRowNode {
   eagerRung: number;
   numberRung: number;
   isRunAllowed: boolean;
+  isExtraAllowed: boolean;
 }
 
 interface WrittenMember {
@@ -2127,6 +2135,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   let isSampling = true;
   let eagerRung = 0;
   let unsureRungs = 0;
+  let isExtraAllowed = false;
+  let hasSkipped = false;
   const getArrayDomain = (
     element: Domain,
     shortest: number,
@@ -2266,6 +2276,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const addUnsure = (group: number) => {
     unsureRungs |= group;
     addEffect({ kind: "unsure", group });
+  };
+  const addSkipped = () => {
+    hasSkipped = true;
+    addEffect({ kind: "skipped" });
   };
   const isMissing = (type: ts.Type) =>
     program.options.exactOptionalPropertyTypes === true &&
@@ -2509,7 +2523,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
                 isOptional: checker.isOptionalParameter(parameter.node),
               })),
             ).map((parameters) => ({
-              symbol: getSymbol(definition.identifier),
+              symbol:
+                getSymbol(definition.identifier) ??
+                checker
+                  .getSymbolAtLocation(definition.identifier.getSourceFile())
+                  ?.exports?.get(ts.InternalSymbolName.Default),
               ...(definition.imported === undefined
                 ? { path: [getBindingName(definition.identifier)] }
                 : {
@@ -2975,10 +2993,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const incomparable: IncomparableConstructor[] = [];
     let found = RUNGS.map(() => NO_PARTS);
     let uncoveredMask = mask;
-    const addParts = (group: readonly Factory[]) => {
+    const addParts = (group: readonly Factory[], openMask: number) => {
       const held = found;
       for (const constructor of group) {
-        const missing = getRungMask(uncoveredMask, (index) =>
+        const missing = getRungMask(openMask, (index) =>
           held[index].every((part) => part.symbol !== constructor.symbol),
         );
         if (missing === 0) continue;
@@ -3077,7 +3095,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               getOwnTargets(constructor.returned).includes(symbol),
             ) === isExact
           ) {
-            addParts(typeConstructors);
+            addParts(typeConstructors, uncoveredMask);
           }
         }
       }
@@ -3089,6 +3107,27 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (isRunning) {
       addGroups(false);
       addGroups(true);
+    }
+    for (const group of constructorGroups) {
+      const parameterless =
+        group
+          .get(symbol)
+          ?.filter(
+            (constructor) =>
+              constructor.parameters.length === 0 && constructor.runner === undefined,
+          ) ?? [];
+      if (isExtraAllowed) {
+        addParts(parameterless, mask);
+      } else if (
+        parameterless.some(
+          (constructor) =>
+            getRungMask(mask, (index) =>
+              found[index].every((part) => part.symbol !== constructor.symbol),
+            ) !== 0 && getInstantiation(constructor, type) !== undefined,
+        )
+      ) {
+        addSkipped();
+      }
     }
     const getLabel = (constructor: Constructor) =>
       getCallText(
@@ -3338,6 +3377,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         addAssumed(effect.group, copyBoundNames(effect.note, offset));
       } else if (effect.kind === "unsure") {
         addUnsure(effect.group);
+      } else if (effect.kind === "skipped") {
+        addSkipped();
       } else {
         addDeferred(effect.index, {
           ...effect.deferred,
@@ -3374,7 +3415,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             tree.isSampling === isSampling &&
             tree.eagerRung === eagerRung &&
             tree.numberRung === numberRung &&
-            tree.isRunAllowed === isRunAllowed,
+            tree.isRunAllowed === isRunAllowed &&
+            tree.isExtraAllowed === isExtraAllowed,
         );
     const root = getTree();
     const row = root === undefined ? undefined : findRow(root, -1, undefined);
@@ -3455,6 +3497,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           eagerRung,
           numberRung,
           isRunAllowed,
+          isExtraAllowed,
         };
         const trees = domainRows.get(type);
         if (trees === undefined) domainRows.set(type, [tree]);
@@ -5081,11 +5124,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const domain = facts.domains[index];
       return facts.guarded.has(parameter) || isUnlisted(domain) ? product : product * domain.size;
     }, 1);
+  const isUnlistedAt = (facts: ExportFacts, index: number) => {
+    const parameter = facts.parameters[index];
+    return (
+      !facts.guarded.has(parameter) &&
+      isInfinite(getListedText(parameter.type, facts.domains[index]))
+    );
+  };
   const findUnlisted = (facts: ExportFacts) => {
-    const index = facts.parameters.findIndex(
-      (parameter, position) =>
-        !facts.guarded.has(parameter) &&
-        isInfinite(getListedText(parameter.type, facts.domains[position])),
+    const index = facts.parameters.findIndex((_parameter, position) =>
+      isUnlistedAt(facts, position),
     );
     return index === -1 ? undefined : { parameter: facts.parameters[index], index };
   };
@@ -5482,20 +5530,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     }
   }
-  const untypedCalls = new Map<Exported, UntypedCall>();
-  const attempted = exported.filter((definition, exportIndex) => {
-    boundIndexes.length = 0;
-    if (exits.includes(definition)) return false;
-    const isStep = isStepExport(definition);
-    const isComponent = components.has(definition);
-    const isHook = hooks.has(definition);
+  const chooseSize = (definition: Exported, isStep: boolean): SizedFacts => {
     rung = RUNGS[0];
-    const propsPlan = isComponent ? planProps(definition) : LISTED_PROPS;
     const getRungFacts = getFacts(definition, isStep, ALL_RUNGS);
     const unsure = unsureRungs;
     let facts = getRungFacts(0);
     let isRewalked = false;
-    const fitting = RUNGS.find((candidate, index) => {
+    const fitting = RUNGS.findIndex((candidate, index) => {
       if (index > 0) {
         rung = candidate;
         isRewalked ||= (unsure & (1 << index)) !== 0;
@@ -5508,15 +5549,48 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       return !isInstantiated(facts.assumed) || getListCount(facts) <= INSTANTIATED_LISTS;
     });
-    rung = fitting ?? RUNGS[RUNGS.length - 1];
-    factsByExport.set(definition, facts);
+    return {
+      facts,
+      rungIndex: fitting === -1 ? RUNGS.length : fitting,
+      unlistedCount: facts.parameters.filter((_parameter, index) => isUnlistedAt(facts, index))
+        .length,
+    };
+  };
+  const untypedCalls = new Map<Exported, UntypedCall>();
+  const attempted = exported.filter((definition, exportIndex) => {
+    boundIndexes.length = 0;
+    if (exits.includes(definition)) return false;
+    const isStep = isStepExport(definition);
+    const isComponent = components.has(definition);
+    const isHook = hooks.has(definition);
+    rung = RUNGS[0];
+    const propsPlan = isComponent ? planProps(definition) : LISTED_PROPS;
     const isShortenable =
       !isComponent &&
       !isHook &&
       getTag(definition) === undefined &&
       definition.signature?.isArityDispatched !== true;
-    let kept = facts.parameters.length;
-    while (isShortenable && kept > 0 && isLeftOut(facts, kept - 1)) kept--;
+    const getKeptCount = (listed: ExportFacts) => {
+      let kept = listed.parameters.length;
+      while (isShortenable && kept > 0 && isLeftOut(listed, kept - 1)) kept--;
+      return kept;
+    };
+    hasSkipped = false;
+    const plain = chooseSize(definition, isStep);
+    isExtraAllowed =
+      hasSkipped &&
+      plain.rungIndex < RUNGS.length &&
+      plain.unlistedCount === plain.facts.parameters.length - getKeptCount(plain.facts);
+    const extended = isExtraAllowed ? chooseSize(definition, isStep) : plain;
+    isExtraAllowed = false;
+    const chosen =
+      extended.rungIndex > plain.rungIndex || extended.unlistedCount > plain.unlistedCount
+        ? plain
+        : extended;
+    let facts = chosen.facts;
+    rung = facts.rung;
+    factsByExport.set(definition, facts);
+    const kept = getKeptCount(facts);
     const shownName = getShownName(definition);
     const leftOut = facts.parameters
       .slice(kept)
@@ -5544,7 +5618,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : unbuilt.get(definition.method.instance)) ??
       (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??
-      (fitting === undefined
+      (chosen.rungIndex === RUNGS.length
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined) ??
       ((isComponent || isHook) && react?.isMountable !== true

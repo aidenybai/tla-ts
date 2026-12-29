@@ -4147,6 +4147,116 @@ export const double = (value: 1 | 2): number => value * 2;
     expect(result.status).toBe(0);
   });
 
+  describe("calls a function with every factory that takes no parameters", () => {
+    const smallBox = `export interface Box {
+  readonly size: number;
+  open(): string;
+}
+
+export const makeSmall = (): Box => ({ size: 1, open: () => "small" });
+`;
+    const largeBox = `import type { Box } from "./box.ts";
+
+export const makeLarge = (): Box => ({ size: 9, open: () => "large" });
+`;
+    const hugeBoxes = `${largeBox}export const makeHuge = (): Box => ({ size: 10, open: () => "huge" });
+export const makeGiant = (): Box => ({ size: 11, open: () => "giant" });
+`;
+    const prices = "const prices = new Map([[1, { cents: 100 }]]);";
+    const fault = "TypeError: Cannot read properties of undefined (reading 'cents')";
+    const check = (files: Record<string, string>, call: string) => {
+      const directory = copyFixtures("passing");
+      for (const [name, source] of Object.entries(files)) {
+        writeFileSync(join(directory, name), source);
+      }
+      writeFileSync(
+        join(directory, "run.ts"),
+        `import * as api from "./price.ts";
+import * as large from "./large.ts";
+try {
+  ${call};
+} catch (error) {
+  console.log(String(error));
+}
+`,
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+      return runCli(directory, ["price.ts"]);
+    };
+    const boxImport = 'import { makeSmall, type Box } from "./box.ts";';
+    const largeImport = 'import { makeLarge } from "./large.ts";';
+
+    it.each([
+      ["first", `${largeImport}\n${boxImport}`, "makeLarge(), makeSmall()"],
+      ["last", `${boxImport}\n${largeImport}`, "makeSmall(), makeLarge()"],
+    ])("from the module that it imports %s", (_position, imports, factories) => {
+      const result = check(
+        {
+          "box.ts": smallBox,
+          "large.ts": largeBox,
+          "price.ts": `${imports}
+${prices}
+export const getTotal = (): number => makeSmall().size + makeLarge().size;
+export const getPrice = (box: Box): number => prices.get(box.size)!.cents;
+`,
+        },
+        "api.getPrice(large.makeLarge())",
+      );
+      expect(result.stdout).toContain(`tla-ts calls getPrice with Box := ${factories}\n`);
+      expect(result.stdout).toContain(`"getPrice throws: ${fault}"`);
+      expect(result.status).toBe(10);
+    });
+
+    it("unless the function would then get smaller values", () => {
+      const result = check(
+        {
+          "box.ts": smallBox,
+          "large.ts": hugeBoxes,
+          "price.ts": `${boxImport}
+import { makeLarge, makeHuge, makeGiant } from "./large.ts";
+const prices = new Map([-3, -2, -1, 0, 1, 2].map((size) => [size, { cents: 100 }]));
+export const makeSized = (size: number): Box => ({ size, open: () => "sized" });
+export const getTotal = (): number =>
+  [makeSmall(), makeLarge(), makeHuge(), makeGiant()].reduce((total, box) => total + box.size, 0);
+export const getPrice = (first: Box, second: Box, third: Box, fourth: Box): number =>
+  [first, second, third, fourth].filter((box) => box.size !== 3).length === 0
+    ? prices.get(first.size)!.cents
+    : 0;
+`,
+        },
+        "const box = api.makeSized(3); api.getPrice(box, box, box, box)",
+      );
+      expect(result.stdout).toContain("tla-ts calls getPrice with Box := makeSized(size)\n");
+      expect(result.stdout).toContain(`"getPrice throws: ${fault}"`);
+      expect(result.status).toBe(10);
+    });
+
+    it("unless the function would then get no values", () => {
+      const fields = Array.from({ length: 8 }, (_value, index) => `box${index}`);
+      const result = check(
+        {
+          "box.ts": smallBox,
+          "large.ts": hugeBoxes,
+          "price.ts": `${boxImport}
+import { makeLarge, makeHuge, makeGiant } from "./large.ts";
+const prices = new Map([-3, -2, -1, 1, 2, 3, 9, 10, 11].map((size) => [size, { cents: 100 }]));
+export interface Order {
+${fields.map((field) => `  readonly ${field}: Box;`).join("\n")}
+}
+export const makeSized = (size: number): Box => ({ size, open: () => "sized" });
+export const getTotal = (): number =>
+  [makeSmall(), makeLarge(), makeHuge(), makeGiant()].reduce((total, box) => total + box.size, 0);
+export const getPrice = (order: Order): number => prices.get(order.box0.size)!.cents;
+`,
+        },
+        `const box = api.makeSized(0); api.getPrice({ ${fields.map((field) => `${field}: box`).join(", ")} })`,
+      );
+      expect(result.stdout).toContain("tla-ts calls getPrice with Box := makeSized(size); ");
+      expect(result.stdout).toContain(`"getPrice throws: ${fault}"`);
+      expect(result.status).toBe(10);
+    });
+  });
+
   describe("calls a function whose parameter's type its factories cover only in part, and doesn't count it as checked", () => {
     const box =
       "export interface Box<out A> {\n  readonly value: A;\n}\nexport const boxOf = <A>(value: A): Box<A> => ({ value });\n";
