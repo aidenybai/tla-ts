@@ -103,7 +103,9 @@ const TEST_GROUPS: TestGroup[] = [
     files: [
       "tests/unit/typescript-react.test.ts",
       "tests/unit/typescript-react-components.test.ts",
+      "tests/unit/typescript-react-cookies.test.ts",
       "tests/unit/typescript-react-dom.test.ts",
+      "tests/unit/typescript-react-focus.test.ts",
       "tests/unit/typescript-react-hooks.test.ts",
       "tests/unit/typescript-react-props.test.ts",
       "tests/unit/typescript-react-trees.test.ts",
