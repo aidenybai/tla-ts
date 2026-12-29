@@ -5210,12 +5210,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         isStringLiteral(statement.moduleSpecifier) &&
         statement.moduleSpecifier.text === "react",
     );
-  const getShownName = (definition: Exported) =>
-    definition.imported?.path ??
-    methods.get(bindings.get(definition.name) ?? "")?.path ??
-    exportNames.get(definition.name) ??
-    bindings.get(definition.name) ??
-    definition.name;
+  const getShownName = (definition: Exported) => {
+    const binding = bindings.get(definition.name) ?? definition.name;
+    return (
+      definition.imported?.path ??
+      methods.get(binding)?.path ??
+      exportNames.get(definition.name) ??
+      (binding === "*default*" ? "default" : binding)
+    );
+  };
   const hooks = new Set(
     exported.filter(
       (definition) =>
@@ -5747,7 +5750,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     translate: (name: string, dropped: number) => void,
   ) => {
     const parameters = getParameters(action);
-    for (const shared of findSharedArguments(parameters, action.body, checker, getSymbol)) {
+    for (const shared of findSharedArguments(
+      parameters,
+      "body" in action.node ? action.node.body : undefined,
+      checker,
+      getSymbol,
+    )) {
       const guarded = [...readStateGuards(action, parameters)].find(
         (entry) =>
           entry[1].isDependent ||

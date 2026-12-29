@@ -1534,14 +1534,20 @@ const planModel = (
   }
   const sharedCallCode = [...today.sharedCalls].map(([name, shared]) => {
     const found = exported.get(bindings.get(shared.action) ?? shared.action);
-    if (found === undefined) {
+    const checked = exported.get(bindings.get(shared.called) ?? shared.called);
+    if (found === undefined || checked === undefined) {
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.action}`);
     }
     const count = today.keptCounts.get(shared.action) ?? found.parameters.length;
     const isTaken = (_value: unknown, index: number) => index < count && index !== shared.dropped;
     const parameters = found.parameters.filter(isTaken);
     const wrapper = getBoundText(name);
-    exported.set(wrapper, { ...found, parameters, types: found.types.filter(isTaken) });
+    exported.set(wrapper, {
+      ...checked,
+      node: found.node,
+      parameters,
+      types: found.types.filter(isTaken),
+    });
     const isSpread = found.node.parameters.at(-1)?.dotDotDotToken !== undefined;
     const getTakenText = (index: number) =>
       `${isSpread && index === found.parameters.length - 1 ? "..." : ""}taken${index}`;

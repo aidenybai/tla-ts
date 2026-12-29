@@ -27,12 +27,12 @@ const getReadPath = (node: ts.Node): ts.Node =>
 
 export const findSharedArguments = (
   parameters: readonly TakenParameter[],
-  body: ts.Node,
+  body: ts.Node | undefined,
   checker: ts.TypeChecker,
   getSymbol: (node: ts.Node) => ts.Symbol | undefined,
 ): SharedArgument[] => {
   const isOnlyRead = (parameter: TakenParameter) => {
-    if (parameter.symbol === undefined) return false;
+    if (body === undefined || parameter.symbol === undefined) return false;
     const findOtherUse = (node: ts.Node): ts.Node | undefined => {
       if (!ts.isIdentifier(node) || getSymbol(node) !== parameter.symbol) {
         return ts.forEachChild(node, findOtherUse);
