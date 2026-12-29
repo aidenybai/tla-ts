@@ -15,14 +15,17 @@ import {
   isUnknown,
   JsObject,
   Symbolic,
+  type Binding,
   type Member,
   type Stored,
+  isOpaque,
+  type FormulaType,
   type SymbolicType,
 } from "./values";
 
 interface PrimitiveShape {
   kind: "primitive";
-  type: SymbolicType;
+  type: FormulaType;
 }
 
 interface ConstantShape {
@@ -82,7 +85,7 @@ const UNROUNDED =
   "a quotient in the state, which may not be an integer: round it with Math.trunc or Math.floor";
 
 const DOMAINS = { number: "Int", boolean: "BOOLEAN", string: "STRING" } satisfies Record<
-  SymbolicType,
+  FormulaType,
   string
 >;
 
@@ -155,7 +158,7 @@ const getCodes = (shape: ChoiceShape): (string | number)[] => {
 
 /** The objects that a step leaves in the state, by whether a later step may write into them in place. */
 export interface Held {
-  whole: JsObject[];
+  whole: (JsObject | Binding)[];
   records: JsObject[];
 }
 
@@ -237,17 +240,20 @@ export const createShapes = (
   const listHeld = (stored: Stored, origin: Origin, held: Held) => {
     if (stored instanceof Choice || listing.isListed(origin)) {
       if (!(stored instanceof Choice) || stored.member !== undefined) {
-        snapshots.listObjects(stored, held.whole);
+        held.whole.push(...snapshots.listObjects(stored));
       }
       return;
     }
     if (!(stored instanceof JsObject) || heap.isOld(stored) || stored.host !== undefined) return;
     held.records.push(stored);
+    const start = held.whole.length;
     for (const [key, property] of stored.properties) {
       if (property.kind === "data") {
         listHeld(property.value, getField(origin, String(key)), held);
       }
     }
+    const parts = held.whole.slice(start);
+    if (new Set(parts).size < parts.length) listing.list(origin);
   };
 
   const createKnownChoice = (member: Member) => {
@@ -270,7 +276,15 @@ export const createShapes = (
         constants: [],
       };
     }
-    if (stored instanceof Symbolic) return { kind: "primitive", type: stored.type };
+    if (
+      isOpaque(stored) ||
+      (stored instanceof JsObject && (stored.opened !== undefined || stored.base !== undefined))
+    ) {
+      throw heap.refuse("a write into the state of a value that only its type describes");
+    }
+    if (stored instanceof Symbolic && stored.type !== "opaque") {
+      return { kind: "primitive", type: stored.type };
+    }
     return stored instanceof JsObject && !heap.isOld(stored)
       ? getRecord(stored, origin)
       : { kind: "constant", value: stored };

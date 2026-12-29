@@ -371,7 +371,7 @@ export const HOOKS = new Map([
   ["HostProcess", "key"],
   ["HostBuiltinModule", "id"],
   ["HostNavigator", "key"],
-  ["HostEntryFrames", "file"],
+  ["HostEntryFrames", "isAsync"],
   ["HostDefaultStackTraceLimit", "file"],
   ["HostDateFormat", "key"],
   ["HostLocale", "tag"],
@@ -453,10 +453,13 @@ export const getCallBuiltin = (
   name: string,
   families: readonly Family[],
   stoppedMethods: readonly string[],
+  added: readonly string[],
+  operators: ReadonlyMap<string, string>,
 ) =>
   [
     `${name}(s, f, id, this, args, nt) ==`,
-    `  IF (HostValueIn(args) \\/ HostValueIn(<<this>>)) /\\ ~RandomBuiltinAllowed(id, this, args) THEN RandomReadStop ELSE`,
+    ...added,
+    `  IF (HostValueIn(args) \\/ HostValueIn(<<this>>)) /\\ ~RandomBuiltinAllowed(id, this, args) THEN RandomReadStop(<<this>> \\o args) ELSE`,
     `  IF id[2] \\in {${stoppedMethods.map((method) => `"${method}"`).join(", ")}} /\\ id[1] \\notin {${families
       .filter((family) => family.group === "89")
       .map((family) => `"${family.name}"`)
@@ -465,7 +468,7 @@ export const getCallBuiltin = (
       )}} /\\ id \\notin {${LOCALE_FORMATTING.map((pair) => `<<"${pair[0]}", "${pair[1]}">>`).join(", ")}} THEN Assert(FALSE, "tla-ts can't run a built-in whose result depends on the host's locale") ELSE`,
     ...families.map(
       (family, index) =>
-        `  ${index === 0 ? "CASE" : "  []"} id[1] = "${family.name}" -> ${family.name}Builtin(s, f, id[2], this, args, nt)`,
+        `  ${index === 0 ? "CASE" : "  []"} id[1] = "${family.name}" -> ${operators.get(family.name) ?? `${family.name}Builtin`}(s, f, id[2], this, args, nt)`,
     ),
     `    [] OTHER -> Assert(FALSE, "tla-ts can't run a built-in that this program's spec leaves out of JS.tla")`,
   ].join("\n");

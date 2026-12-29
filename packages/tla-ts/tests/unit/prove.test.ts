@@ -38,6 +38,11 @@ const encodeFixture = (name: string, obligationId: number) => {
 };
 
 describe("prove follows tlapm's default method", () => {
+  it("proves an ENABLED step that depends on the order in which Z3 creates its terms", async () => {
+    const result = await proveFixture("Subscription");
+    expect(result.obligations.filter((obligation) => obligation.status === "failed")).toEqual([]);
+  });
+
   it("reads prover pragmas and locations in a module with CR line endings", async () => {
     const result = await prove({
       cache: false,

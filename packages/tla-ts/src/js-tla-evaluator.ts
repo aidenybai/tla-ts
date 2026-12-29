@@ -13,8 +13,10 @@ import { isNonconstantOperator } from "./dependencies";
 import {
   isStackOverflow,
   TlaAssertionError,
+  TlaEvalSourceError,
   TlaError,
   TlaEvaluationError,
+  TlaLeftExpansionError,
   TlaNativeDifferenceError,
 } from "./errors";
 import {
@@ -98,15 +100,19 @@ interface NativeOperator {
   native: NativeFunction | null | undefined;
 }
 
-interface Registry {
-  environment: Environment;
-  operators: Map<Expression, NativeOperator>;
+interface Analysis {
   strictness: Map<Expression, boolean[]>;
   readers: Map<Expression, Set<Closure>>;
   pending: Closure[];
   queued: Set<Expression>;
   rounds: Map<Expression, number>;
-  isAnalyzing: boolean;
+}
+
+interface Registry {
+  environment: Environment;
+  operators: Map<Expression, NativeOperator>;
+  strictness: Map<Expression, boolean[]>;
+  analysis: Analysis | undefined;
   context: Context | undefined;
   calls: number;
   interpretedDepth: number;
@@ -141,11 +147,7 @@ const createRegistry = (environment: Environment): Registry => ({
   environment,
   operators: new Map(),
   strictness: new Map(),
-  readers: new Map(),
-  pending: [],
-  queued: new Set(),
-  rounds: new Map(),
-  isAnalyzing: false,
+  analysis: undefined,
   context: undefined,
   calls: 0,
   interpretedDepth: 0,
@@ -439,9 +441,10 @@ const findStrictness = (registry: Registry, closure: Closure) => {
 
 const readStrictness = (strictness: Strictness, closure: Closure) => {
   const owner = strictness.owner;
-  if (owner !== undefined) {
-    const readers = strictness.registry.readers.get(closure.body);
-    if (readers === undefined) strictness.registry.readers.set(closure.body, new Set([owner]));
+  const analysis = strictness.registry.analysis;
+  if (owner !== undefined && analysis !== undefined) {
+    const readers = analysis.readers.get(closure.body);
+    if (readers === undefined) analysis.readers.set(closure.body, new Set([owner]));
     else readers.add(owner);
   }
   return getStrictness(strictness.registry, closure);
@@ -460,43 +463,59 @@ const isBeyondSize = (expression: Expression, limit: number) => {
   return visit(expression);
 };
 
+const addToAnalysis = (analysis: Analysis, closure: Closure) => {
+  const optimistic = closure.params.map(() => true);
+  analysis.strictness.set(closure.body, optimistic);
+  analysis.pending.push(closure);
+  analysis.queued.add(closure.body);
+  return optimistic;
+};
+
+const settleAnalysis = (registry: Registry, analysis: Analysis) => {
+  for (let head = 0; head < analysis.pending.length; head++) {
+    const next = analysis.pending[head];
+    analysis.queued.delete(next.body);
+    const previous = analysis.strictness.get(next.body) ?? [];
+    const turns = (analysis.rounds.get(next.body) ?? 0) + 1;
+    analysis.rounds.set(next.body, turns);
+    const found =
+      turns > MAX_ANALYSIS_ROUNDS ? next.params.map(() => false) : findStrictness(registry, next);
+    if (found.some((isStrict, index) => isStrict !== previous[index])) {
+      analysis.strictness.set(next.body, found);
+      for (const reader of analysis.readers.get(next.body) ?? []) {
+        if (analysis.queued.has(reader.body)) continue;
+        analysis.queued.add(reader.body);
+        analysis.pending.push(reader);
+      }
+    }
+  }
+};
+
 const getStrictness = (registry: Registry, closure: Closure): boolean[] => {
-  const known = registry.strictness.get(closure.body);
+  const known =
+    registry.strictness.get(closure.body) ?? registry.analysis?.strictness.get(closure.body);
   if (known !== undefined) return known;
   if (isBeyondSize(closure.body, MAX_ANALYZED_SIZE)) {
     const none = closure.params.map(() => false);
     registry.strictness.set(closure.body, none);
     return none;
   }
-  const optimistic = closure.params.map(() => true);
-  registry.strictness.set(closure.body, optimistic);
-  registry.pending.push(closure);
-  registry.queued.add(closure.body);
-  if (registry.isAnalyzing) return optimistic;
-  registry.isAnalyzing = true;
+  if (registry.analysis !== undefined) return addToAnalysis(registry.analysis, closure);
+  const analysis: Analysis = {
+    strictness: new Map(),
+    readers: new Map(),
+    pending: [],
+    queued: new Set(),
+    rounds: new Map(),
+  };
+  addToAnalysis(analysis, closure);
+  registry.analysis = analysis;
   try {
-    for (let head = 0; head < registry.pending.length; head++) {
-      const next = registry.pending[head];
-      registry.queued.delete(next.body);
-      const previous = registry.strictness.get(next.body) ?? [];
-      const turns = (registry.rounds.get(next.body) ?? 0) + 1;
-      registry.rounds.set(next.body, turns);
-      const found =
-        turns > MAX_ANALYSIS_ROUNDS ? next.params.map(() => false) : findStrictness(registry, next);
-      if (found.some((isStrict, index) => isStrict !== previous[index])) {
-        registry.strictness.set(next.body, found);
-        for (const reader of registry.readers.get(next.body) ?? []) {
-          if (registry.queued.has(reader.body)) continue;
-          registry.queued.add(reader.body);
-          registry.pending.push(reader);
-        }
-      }
-    }
+    settleAnalysis(registry, analysis);
   } finally {
-    registry.pending = [];
-    registry.queued.clear();
-    registry.isAnalyzing = false;
+    registry.analysis = undefined;
   }
+  for (const [body, strict] of analysis.strictness) registry.strictness.set(body, strict);
   return registry.strictness.get(closure.body) ?? [];
 };
 
@@ -639,6 +658,18 @@ const compileBuiltinCall = (
     const closure = replaced === undefined ? undefined : getReplacedClosure(replaced);
     if (closure === undefined) throw new Unsupported(`the lazy builtin ${builtin.name}`);
     const callee = getNativeOperator(unit.registry, closure);
+    if (builtin.around !== undefined) {
+      const count = builtin.around.valueCount;
+      const values = args.slice(0, count).map(() => createLocal(unit, block));
+      const assigned = values.map(
+        (value, index) => `${value} = ${compileExpression(unit, block, scope, args[index])}`,
+      );
+      const called = [
+        ...values.map((value, index) => (callee.strict[index] ? value : `() => ${value}`)),
+        ...compileArguments(unit, block, scope, args.slice(count), callee.strict.slice(count)),
+      ];
+      return `(${assigned.join(", ")}, ${addReference(unit, builtin.around)}.evaluate([${values.join(", ")}], () => ${addReference(unit, callee.slot)}.call(${called.join(", ")}), R.context))`;
+    }
     if (builtin.evaluateValues !== undefined) {
       const values = args.map(() => createLocal(unit, block));
       const assigned = args.map(
@@ -1420,6 +1451,11 @@ const isSameOutcome = (native: Outcome, interpreted: Outcome, shapeChecked: Weak
       hasShapedNames(native.value, shapeChecked) &&
       hasShapedNames(interpreted.value, shapeChecked);
 
+const isEvaluationStop = (error: unknown) =>
+  error instanceof TlaAssertionError ||
+  error instanceof TlaEvalSourceError ||
+  error instanceof TlaLeftExpansionError;
+
 const isNativeFault = (error: unknown) =>
   error instanceof TlaNativeDifferenceError ||
   (!(error instanceof TlaError) && !isStackOverflow(error));
@@ -1511,10 +1547,7 @@ const createNativeOperatorCode = (
               `tla-ts's native evaluation of ${closure.name} failed: ${String(error)}`,
             );
       }
-      if (
-        error instanceof TlaAssertionError ||
-        (registry.context !== undefined && isStackOverflow(error))
-      ) {
+      if (isEvaluationStop(error) || (registry.context !== undefined && isStackOverflow(error))) {
         throw error;
       }
       return evaluateInterpreted(context, bindings);
@@ -1555,7 +1588,7 @@ const createNativeOperatorCode = (
         }
         return call(...nativeArgs);
       } catch (error) {
-        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
+        if (isEvaluationStop(error) || (outer !== undefined && isStackOverflow(error))) {
           throw error;
         }
         const fallbackBindings: ArgumentBinding[] = [];
@@ -1610,7 +1643,7 @@ const createNativeOperatorCode = (
           strict[0] ? readBinding(binding0, context) : lazy(() => readBinding(binding0, context)),
         );
       } catch (error) {
-        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
+        if (isEvaluationStop(error) || (outer !== undefined && isStackOverflow(error))) {
           throw error;
         }
         registry.context = outer;
@@ -1635,10 +1668,7 @@ const createNativeOperatorCode = (
         try {
           return func(arg0);
         } catch (error) {
-          if (
-            error instanceof TlaAssertionError ||
-            (outer !== undefined && isStackOverflow(error))
-          ) {
+          if (isEvaluationStop(error) || (outer !== undefined && isStackOverflow(error))) {
             throw error;
           }
           registry.context = outer;
@@ -1668,7 +1698,7 @@ const createNativeOperatorCode = (
           strict[1] ? readBinding(binding1, context) : lazy(() => readBinding(binding1, context)),
         );
       } catch (error) {
-        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
+        if (isEvaluationStop(error) || (outer !== undefined && isStackOverflow(error))) {
           throw error;
         }
         registry.context = outer;
@@ -1704,10 +1734,7 @@ const createNativeOperatorCode = (
         try {
           return func(arg0, arg1);
         } catch (error) {
-          if (
-            error instanceof TlaAssertionError ||
-            (outer !== undefined && isStackOverflow(error))
-          ) {
+          if (isEvaluationStop(error) || (outer !== undefined && isStackOverflow(error))) {
             throw error;
           }
           registry.context = outer;
@@ -1739,7 +1766,7 @@ const createNativeOperatorCode = (
           strict[2] ? readBinding(binding2, context) : lazy(() => readBinding(binding2, context)),
         );
       } catch (error) {
-        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
+        if (isEvaluationStop(error) || (outer !== undefined && isStackOverflow(error))) {
           throw error;
         }
         registry.context = outer;
@@ -1778,10 +1805,7 @@ const createNativeOperatorCode = (
         try {
           return func(arg0, arg1, arg2);
         } catch (error) {
-          if (
-            error instanceof TlaAssertionError ||
-            (outer !== undefined && isStackOverflow(error))
-          ) {
+          if (isEvaluationStop(error) || (outer !== undefined && isStackOverflow(error))) {
             throw error;
           }
           registry.context = outer;
@@ -1817,7 +1841,7 @@ const createNativeOperatorCode = (
           strict[3] ? readBinding(binding3, context) : lazy(() => readBinding(binding3, context)),
         );
       } catch (error) {
-        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
+        if (isEvaluationStop(error) || (outer !== undefined && isStackOverflow(error))) {
           throw error;
         }
         registry.context = outer;

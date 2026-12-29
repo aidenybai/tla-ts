@@ -1,1 +1,8 @@
-{}
+{
+  "tlapm/imported/soundness_tests/new_bound_time_stest": "text-mismatch",
+  "tlapm/obligations/time/new_bound_state_now": "text-mismatch",
+  "tlc/cli/coverage/possible": "message-mismatch",
+  "tlc/cli/coverage/printed_function": "message-mismatch",
+  "tlc/cli/coverage/substituted_function_except": "text-mismatch",
+  "tlc/cli/coverage/unchanged_as_argument": "message-mismatch"
+}

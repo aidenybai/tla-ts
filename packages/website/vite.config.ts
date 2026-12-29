@@ -10,21 +10,43 @@ import { createServer, defineConfig, type Plugin } from "vite-plus";
 import { TlaConfigError } from "../tla-ts/src/errors";
 import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/spec/prepare";
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
-import { getLineMarks } from "./src/lib/line-marks";
-import { getOutputRows } from "./src/lib/output-rows";
+import { getFoldedRows, getFoldedTokens } from "./src/lib/output-rows";
 import { getJsTlaCompilation } from "./src/lib/js-tla";
+import { createLibrary } from "../tla-ts/src/typescript/program";
 import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
+import { getExportLines } from "../tla-ts/src/typescript/spec/frame";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
+import { getCheckerTable, getSection, TIMEOUT_SECONDS, TLA_TS, TLC } from "./src/lib/checkers";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
-import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
+import { getReleases } from "./src/lib/changelog";
+import {
+  CHANGELOG_SLUG,
+  DOCS_GROUPS,
+  DOCS_ROUTE,
+  DOCS_SLUGS,
+  getDocsRoute,
+  getDocsSlug,
+} from "./src/lib/docs";
 import { getSearch, getTraceSearch } from "./src/lib/search";
-import { getBugPoints } from "./scripts/bug-embeddings";
+import { getFileName, getProgramPaths, readProgram } from "./scripts/programs";
+import { recordRun } from "./scripts/record-run";
+import { MOST_START, placeStartCode } from "./src/hooks/use-start-scrub";
+import { type BugPoint, getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { ARCHIVED_NPM_BUGS, NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
+import {
+  drawBugMap,
+  drawMark,
+  drawMaze,
+  drawStateGraph,
+  drawWeakLink,
+  getPlaces,
+} from "./scripts/card-art";
+import { renderArt, renderCard, type SocialCard } from "./scripts/social-card";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
@@ -38,6 +60,7 @@ import type {
   ContentSection,
   DiffHunk,
   Source,
+  Token,
 } from "./src/lib/site-data";
 
 const SITE_DATA = "virtual:site-data";
@@ -51,19 +74,6 @@ const EXAMPLE_TEST = `test("the heart is safe", () => {
   expect(heartIsSafe()).toBe(true);
 });
 // ✓ 1 test passed`;
-const PLAYGROUND_PATHS = [
-  "./src/examples/*.{ts,tsx}",
-  "../tla-ts/tests/fixtures/typescript/examples/two-phase/*.ts",
-];
-const BENCHMARK_ROW =
-  /^\| (?:\[(?<linked>[^\]]+)\]\([^)]*\)|(?<plain>[^|[]+?)) +\|[^|]*\| +(?<tlc>[\d.]+) s \| +(?<tlaTs>[\d.]+) s \| +(?<speedup>[\d.]+×) \|$/;
-
-const getFileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-
-const getProgramPaths = () =>
-  globSync([...EXAMPLE_PATHS, ...PLAYGROUND_PATHS], {
-    cwd: fileURLToPath(new URL(".", import.meta.url)),
-  }).map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
 let jsTlaRuntime: JsTlaRuntime | undefined;
 const getJsTlaRuntime = () => (jsTlaRuntime ??= prepareHostRuntime(JSON.parse(getJsTlaHost())));
@@ -71,20 +81,20 @@ const getJsTlaRuntime = () => (jsTlaRuntime ??= prepareHostRuntime(JSON.parse(ge
 const compileOnJsTla = (source: string, fileName: string) =>
   getJsTlaCompilation(source, fileName, getJsTlaRuntime(), getPackageFiles());
 
-const packSource = (source: Source, code: string) => {
+const packTokens = (lines: Record<number, Token[]>) => {
   const styles: string[] = [];
-  const lines = source.lines.map((tokens) => {
+  const packed = Object.entries(lines).map((line) => {
     const runs: [string, number][] = [];
-    for (const token of tokens) {
+    for (const token of line[1]) {
       const style = JSON.stringify(token.style);
       const number = styles.includes(style) ? styles.indexOf(style) : styles.push(style) - 1;
       const last = runs.at(-1);
       if (last?.[1] === number) last[0] += token.content;
       else runs.push([token.content, number]);
     }
-    return runs;
+    return [line[0], runs];
   });
-  return `((styles) => ({ code: ${code}, lines: ${JSON.stringify(lines)}.map((line) => line.map((run) => ({ content: run[0], style: styles[run[1]] }))) }))([${styles.join(",")}])`;
+  return `((styles) => Object.fromEntries(${JSON.stringify(packed)}.map((line) => [line[0], line[1].map((run) => ({ content: run[0], style: styles[run[1]] }))])))([${styles.join(",")}])`;
 };
 
 const getExample = (
@@ -109,41 +119,17 @@ const maskText = (text: string) =>
 
 const getOutline = (path: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) => {
   const compiled = compileOnJsTla(readFileSync(path, "utf8").trim(), getFileName(path));
-  return getOutputRows({
-    lines: highlight(compiled.tla, "tlaplus").lines,
-    lineMarks: getLineMarks(compiled.tla.split("\n"), compiled.outputMarks),
-    source: compiled.source,
-    sourceMarks: compiled.sourceMarks,
-    openFolds: new Set(),
-    pinnedLines: new Set(),
-  })
+  const tokens = getFoldedTokens(compiled, highlight);
+  return getFoldedRows(compiled)
     .slice(0, BUILT_OUTPUT_LINES)
     .map((row) =>
       row.kind === "line"
-        ? [row.number, ...row.tokens.map((token) => maskText(token.content))].join("\t")
+        ? [row.number, ...tokens[row.number].map((token) => maskText(token.content))].join("\t")
         : row.kind === "comment"
           ? `\t${maskText(row.text)}`
           : `+\t${row.lineCount}`,
     )
     .join("\n");
-};
-
-const getBenchmarks = (): Benchmark[] => {
-  const readme = readFileSync(README_URL, "utf8");
-  const table = readme.slice(readme.indexOf("## Benchmarks")).split("\n\n")[2];
-  return table.split("\n").flatMap((row) => {
-    const groups = BENCHMARK_ROW.exec(row)?.groups;
-    return groups
-      ? [
-          {
-            name: groups.linked ?? groups.plain,
-            tlcSeconds: Number(groups.tlc),
-            tlaTsSeconds: Number(groups.tlaTs),
-            speedup: groups.speedup,
-          },
-        ]
-      : [];
-  });
 };
 
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
@@ -286,6 +272,9 @@ const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =
 const ORIGIN = "https://tla-ts.com";
 const DOCS = "virtual:docs";
 const DOCS_URL = new URL("./docs/", import.meta.url);
+const CHANGELOG = "virtual:changelog";
+const CHANGELOG_URL = new URL("../../CHANGELOG.md", import.meta.url);
+const BENCHMARKS_PATH = fileURLToPath(new URL("benchmarks.md", DOCS_URL));
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const BUGS_MODULE = "virtual:bugs";
@@ -327,7 +316,20 @@ const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()].
   (slug) => !WITHDRAWN_SLUGS.has(slug),
 );
 
+const getDocsUrl = (slug: string) =>
+  slug === CHANGELOG_SLUG ? CHANGELOG_URL : new URL(`${slug}.md`, DOCS_URL);
+
+const readChangelogChapter = () => {
+  const releases = getReleases(readFileSync(CHANGELOG_URL, "utf8"), () => []);
+  return {
+    title: "Changelog",
+    summary: `Every release of TLA-ts, from ${releases.at(-1)?.version} to ${releases[0].version}.`,
+    body: "",
+  };
+};
+
 const readChapter = (slug: string, directory: URL) => {
+  if (slug === CHANGELOG_SLUG) return readChangelogChapter();
   const study = directory === BUGS_URL ? NPM_BUGS.get(slug) : undefined;
   if (study) return study;
   const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, directory), "utf8"))?.groups;
@@ -374,6 +376,23 @@ const getChapter = (
   };
 };
 
+const getBenchmarks = (highlight: Awaited<ReturnType<typeof createHighlighter>>): Benchmark[] => {
+  const results = getSection(getChapter("benchmarks", DOCS_URL, highlight).sections, "Results");
+  return getCheckerTable(results, "time", "1").rows.flatMap((row) => {
+    const tlc = row.cells.get(TLC);
+    const tlaTs = row.cells.get(TLA_TS)?.amount;
+    if (tlc === undefined || tlaTs === undefined) return [];
+    return [
+      {
+        name: row.model,
+        tlcSeconds: tlc.amount ?? TIMEOUT_SECONDS,
+        tlaTsSeconds: tlaTs,
+        didTlcTimeOut: tlc.amount === undefined,
+      },
+    ];
+  });
+};
+
 const DOCS_LINK = /\]\((?<route>\/docs(?:\/[a-z-]+)?)(?<hash>#[^)]*)?\)/g;
 
 const getChapterFile = (slug: string) => `${getDocsRoute(slug).slice(1)}.md`;
@@ -394,12 +413,15 @@ const getLlms = () =>
 
 const docs = (): Plugin => ({
   name: "docs",
-  resolveId: (id) => (id === DOCS ? `\0${DOCS}` : undefined),
+  resolveId: (id) => (id === DOCS || id === CHANGELOG ? `\0${id}` : undefined),
   async load(id) {
-    if (id !== `\0${DOCS}`) return undefined;
-    for (const slug of DOCS_SLUGS)
-      this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, DOCS_URL)));
+    if (id !== `\0${DOCS}` && id !== `\0${CHANGELOG}`) return undefined;
+    for (const slug of DOCS_SLUGS) this.addWatchFile(fileURLToPath(getDocsUrl(slug)));
     const highlight = await createHighlighter();
+    if (id === `\0${CHANGELOG}`)
+      return `export const releases = ${JSON.stringify(
+        getReleases(readFileSync(CHANGELOG_URL, "utf8"), (body) => getBlocks(body, highlight)),
+      )};`;
     return `export const chapters = ${JSON.stringify(
       Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, getChapter(slug, DOCS_URL, highlight)])),
     )};`;
@@ -459,6 +481,10 @@ const NPM_SOURCES = LISTED_NPM_BUGS.map((entry) => ({
   stars: entry[1].stars,
 }));
 const BUG_SOURCES = [...FEATURED_SOURCES, ...NPM_SOURCES];
+
+let mapPoints: BugPoint[] | undefined;
+const getMapPoints = () =>
+  (mapPoints ??= getBugPoints(BUG_SOURCES.map((bug) => readChapter(bug.slug, BUGS_URL))));
 
 const getBugFiles = () =>
   new Map([
@@ -535,7 +561,7 @@ const bugs = (): Plugin => ({
     return [
       `const logos = ${JSON.stringify(logos)};`,
       `export const previews = ${JSON.stringify(previews)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`,
-      `export const bugPoints = ${JSON.stringify(options?.ssr ? [] : getBugPoints(chapters))};`,
+      `export const bugPoints = ${JSON.stringify(options?.ssr ? [] : getMapPoints())};`,
     ].join("\n");
   },
   configureServer(server) {
@@ -561,7 +587,8 @@ const siteData = (): Plugin => ({
   async load(id) {
     if (id !== `\0${SITE_DATA}`) return undefined;
     const paths = EXAMPLE_PATHS.map((path) => fileURLToPath(new URL(path, import.meta.url)));
-    for (const path of [...paths, fileURLToPath(README_URL), ...BUG_PATHS]) this.addWatchFile(path);
+    for (const path of [...paths, fileURLToPath(README_URL), BENCHMARKS_PATH, ...BUG_PATHS])
+      this.addWatchFile(path);
     const highlight = await createHighlighter();
     const npmHighlights = HIGHLIGHT_SLUGS.flatMap((slug) => {
       const entry = NPM_SOURCES.find((item) => item.slug === slug);
@@ -574,7 +601,7 @@ const siteData = (): Plugin => ({
       `export const featuredBugs = ${JSON.stringify(FEATURED_SOURCES.map((bug) => ({ ...getBugListing(bug), logo: PROJECT_LOGOS.get(bug.project) })))};`,
       `export const npmHighlights = ${JSON.stringify(npmHighlights)};`,
       `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
-      `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
+      `export const benchmarks = ${JSON.stringify(getBenchmarks(highlight))};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
       `export const reference = ${JSON.stringify(getReference(highlight))};`,
@@ -685,17 +712,76 @@ const compilations = (): Plugin => ({
     if (path === undefined) return undefined;
     this.addWatchFile(path);
     const highlight = await createHighlighter();
-    const source = readFileSync(path, "utf8").trim();
-    const compilation = compileOnJsTla(source, getFileName(path));
-    const built: Omit<Precompiled, "tla"> = {
-      fileName: getFileName(path),
-      source,
-      typescript: highlight(source, getSourceLanguage(getFileName(path))).lines,
+    const program = readProgram(path);
+    const compilation = compileOnJsTla(program.source, program.fileName);
+    const built: Omit<Precompiled, "tlaTokens" | "loadRun"> = {
+      ...program,
+      typescript: highlight(program.source, getSourceLanguage(program.fileName)).lines,
       compilation,
     };
-    return `const built = ${JSON.stringify(built)};\nexport default { ...built, tla: ${packSource(highlight(compilation.tla, "tlaplus"), "built.compilation.tla")} };`;
+    const tlaTokens = EXAMPLE_PATHS.map(getFileName).includes(built.fileName)
+      ? Object.fromEntries(
+          highlight(compilation.tla, "tlaplus").lines.map((tokens, index) => [index + 1, tokens]),
+        )
+      : getFoldedTokens(compilation, highlight);
+    const loadRun = this.meta.watchMode
+      ? "undefined"
+      : `() => import(${JSON.stringify(RUN + program.fileName)}).then((loaded) => loaded.default)`;
+    return `const built = ${JSON.stringify(built)};\nexport default { ...built, tlaTokens: ${packTokens(tlaTokens)}, loadRun: ${loadRun} };`;
   },
 });
+
+const RUN = "virtual:run/";
+
+const EXAMPLE_RUNS = "virtual:example-runs";
+
+const getStartPrograms = () => {
+  const program = readProgram(EXAMPLE_PATHS[0]);
+  const places = Array.from({ length: MOST_START + 1 }, (_place, index) => index);
+  return places.flatMap((y) =>
+    places.map((x) => ({
+      start: `${x} ${y}`,
+      program: { ...program, source: placeStartCode(program.source, { x, y }) },
+    })),
+  );
+};
+
+const getRunProgram = (id: string) => {
+  const path = getProgramPaths().find((found) => `\0${RUN}${getFileName(found)}` === id);
+  if (path !== undefined) return readProgram(path);
+  return getStartPrograms().find((found) => `\0${RUN}${found.start}` === id)?.program;
+};
+
+const recordedRuns = (): Plugin => {
+  let lastRun = Promise.resolve("");
+  return {
+    name: "recorded-runs",
+    resolveId: (id) => (id === EXAMPLE_RUNS || id.startsWith(RUN) ? `\0${id}` : undefined),
+    async load(id) {
+      if (id === `\0${EXAMPLE_RUNS}`) {
+        return `export const exampleRuns = {${getStartPrograms()
+          .map((found) => found.start)
+          .map(
+            (start) =>
+              `${JSON.stringify(start)}: () => import(${JSON.stringify(RUN + start)}).then((loaded) => loaded.default)`,
+          )
+          .join(",")}};`;
+      }
+      const program = getRunProgram(id);
+      if (program === undefined) return undefined;
+      lastRun = lastRun.then(() =>
+        recordRun(program, {
+          compile: compileJsTla,
+          getExportLines,
+          runtime: getJsTlaRuntime(),
+          library: createLibrary(getLibraries()),
+          files: getPackageFiles(),
+        }),
+      );
+      return `export default ${await lastRun};`;
+    },
+  };
+};
 
 const PACKAGES = ["react", "react-dom"];
 
@@ -720,10 +806,7 @@ const getEveryPackageFile = () =>
 const readPackageFiles = () => {
   const files = getEveryPackageFile();
   const read = new Set<string>();
-  const programs = getProgramPaths().map((path) => ({
-    source: readFileSync(path, "utf8").trim(),
-    fileName: getFileName(path),
-  }));
+  const programs = getProgramPaths().map(readProgram);
   const getCode = (
     program: (typeof programs)[number],
     passed: ReadonlyMap<string, string>,
@@ -773,22 +856,22 @@ const packageFiles = (): Plugin => ({
 
 const TYPESCRIPT_LIBRARIES = "virtual:typescript-libraries";
 
-const getLibraries = (directory: string) =>
-  new Map(
+const getLibraries = () => {
+  const directory = dirname(typescript.getDefaultLibFilePath({}));
+  return new Map(
     readdirSync(directory)
       .filter((fileName) => /^lib\..*\.d\.ts$/.test(fileName))
       .sort()
       .map((fileName) => [fileName, readFileSync(join(directory, fileName), "utf8")]),
   );
+};
 
 const typescriptLibraries = (): Plugin => ({
   name: "typescript-libraries",
   resolveId: (id) => (id === TYPESCRIPT_LIBRARIES ? `\0${TYPESCRIPT_LIBRARIES}` : undefined),
   load: (id) =>
     id === `\0${TYPESCRIPT_LIBRARIES}`
-      ? `export default new Map(${JSON.stringify([
-          ...getLibraries(dirname(typescript.getDefaultLibFilePath({}))),
-        ])});`
+      ? `export default new Map(${JSON.stringify([...getLibraries()])});`
       : undefined,
 });
 
@@ -824,17 +907,100 @@ const BUGS_HEAD = {
 const escapeHtml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
-const fillHead = (html: string, route: string) => {
+const getHead = (route: string) => {
   const chapter =
     route === BUGS_ROUTE
       ? BUGS_HEAD
       : getShellRoute(route) === BUGS_ROUTE
         ? readChapter(route.slice(BUGS_ROUTE.length + 1), BUGS_URL)
         : readChapter(getDocsSlug(route), DOCS_URL);
+  return {
+    title: chapter.title.replaceAll("`", ""),
+    summary: chapter.summary.replaceAll("`", ""),
+  };
+};
+
+const fillHead = (html: string, route: string) => {
+  const head = getHead(route);
   return html
-    .replaceAll(PAGE_TITLE, () => escapeHtml(chapter.title.replaceAll("`", "")))
-    .replaceAll(PAGE_SUMMARY, () => escapeHtml(chapter.summary.replaceAll("`", "")))
+    .replaceAll(PAGE_TITLE, () => escapeHtml(head.title))
+    .replaceAll(PAGE_SUMMARY, () => escapeHtml(head.summary))
     .replaceAll(PAGE_PATH, () => route);
+};
+
+const writeCards = async (directory: string) => {
+  const writeCard = async (route: string, card: SocialCard, art: Buffer) => {
+    const path = join(directory, `og${route}.png`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, await renderCard(card, art));
+  };
+  const points = getMapPoints();
+  const places = getPlaces(points, 450);
+  const [stateGraph, weakLink, maze, mark, bugMap, dimBugMap] = await Promise.all(
+    [
+      drawStateGraph(),
+      drawWeakLink(),
+      drawMaze(),
+      drawMark(),
+      drawBugMap(points, getPlaces(points, 330), "#8a8a8a"),
+      drawBugMap(points, places, "#444444"),
+    ].map(renderArt),
+  );
+  await Promise.all([
+    writeCard(
+      "/blog",
+      {
+        label: "Blog",
+        title: "Formally Verified TypeScript",
+        summary: "Aiden Bai · December 6, 2026",
+      },
+      stateGraph,
+    ),
+    writeCard(
+      "/blog/cyber",
+      {
+        label: "Blog",
+        title: "I’m really worried about the upcoming cyber apocalypse",
+        summary: "Aiden Bai · December 19, 2026",
+      },
+      weakLink,
+    ),
+    writeCard(
+      "/playground",
+      {
+        title: "Playground",
+        summary:
+          "Model check TypeScript in the browser with TLA-ts and read the TLA+ it compiles to.",
+      },
+      maze,
+    ),
+    writeCard(
+      BUGS_ROUTE,
+      {
+        title: `${BUG_SOURCES.length.toLocaleString("en-US")} bugs found`,
+        summary: BUGS_HEAD.summary,
+      },
+      bugMap,
+    ),
+    ...DOCS_SLUGS.map(getDocsRoute).map((route) =>
+      writeCard(route, { ...getHead(route), label: "Docs" }, mark),
+    ),
+    ...BUG_SLUGS.map((slug) => {
+      const project =
+        NPM_BUGS.get(slug)?.project ?? FEATURED_BUGS.find((bug) => bug.slug === slug)?.project;
+      const route = `${BUGS_ROUTE}/${slug}`;
+      return writeCard(
+        route,
+        {
+          ...getHead(route),
+          label: project,
+          logo: PROJECT_LOGOS.get(project ?? ""),
+          spot: places[BUG_SOURCES.findIndex((bug) => bug.slug === slug)],
+        },
+        dimBugMap,
+      );
+    }),
+  ]);
 };
 
 const loadPrerender = async () => {
@@ -874,7 +1040,7 @@ const pages = (): Plugin => ({
       this.emitFile({
         type: "asset",
         fileName: getChapterFile(slug),
-        source: readFileSync(new URL(`${slug}.md`, DOCS_URL), "utf8").replace(
+        source: readFileSync(getDocsUrl(slug), "utf8").replace(
           DOCS_LINK,
           `](${ORIGIN}$<route>.md$<hash>)`,
         ),
@@ -949,6 +1115,7 @@ const pages = (): Plugin => ({
     },
   },
   async writeBundle(options) {
+    await writeCards(options.dir ?? "dist");
     const prerender = await loadPrerender();
     for (const route of SHELL_ROUTES)
       mkdirSync(join(options.dir ?? "dist", route), { recursive: true });
@@ -980,6 +1147,7 @@ export default defineConfig({
     bugs(),
     outlines(),
     compilations(),
+    recordedRuns(),
     typescriptLibraries(),
     packageFiles(),
     logoFiles(),

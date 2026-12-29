@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaInvariantError } from "../../errors";
 import { applyFunction, getNormalizedSetElements, type Value } from "../../values";
+import type { LearnedLibrary } from "../system";
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
 import { getUnitsOf, getUnitsText } from "./units";
@@ -108,7 +109,11 @@ export type LearnedSource =
   | { kind: "eval"; key: EvalKey }
   | { kind: "function"; key: FunctionKey }
   | { kind: "agent"; source: string }
-  | { kind: "group" };
+  | { kind: "group" }
+  | { kind: "names" }
+  | { kind: "clock" }
+  | { kind: "environment" }
+  | { kind: "library"; name: LearnedLibrary; text: string };
 
 export interface EvalSources {
   sources: readonly EvalSource[];
@@ -353,6 +358,24 @@ const MOST_LEARNED_UNITS = 65_536;
 export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };
   const goal = applyFunction(key, "goal");
+  if (goal === "names" || goal === "clock" || goal === "environment") return { kind: goal };
+  if (
+    goal === "util" ||
+    goal === "assert" ||
+    goal === "assertErrors" ||
+    goal === "comparisons" ||
+    goal === "stream" ||
+    goal === "timers" ||
+    goal === "http" ||
+    goal === "url" ||
+    goal === "urlParse" ||
+    goal === "encoding" ||
+    goal === "crypto" ||
+    goal === "zlib" ||
+    goal === "brotliDecoder" ||
+    goal === "brotliEncoder"
+  )
+    return { kind: "library", name: goal, text: String(applyFunction(key, "text")) };
   if (goal === "agent") {
     return { kind: "agent", source: getUnitsText(applyFunction(key, "source")) };
   }

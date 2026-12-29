@@ -76,6 +76,15 @@ export const isEsModule = (sourceFile: ts.SourceFile) =>
 
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
+const isThisParameter = (parameter: ts.ParameterDeclaration) =>
+  ts.isIdentifier(parameter.name) && parameter.name.text === "this";
+
+export const getThisParameter = (node: ts.SignatureDeclaration) =>
+  node.parameters.find(isThisParameter);
+
+export const getPassedParameters = (node: ts.SignatureDeclaration) =>
+  node.parameters.filter((parameter) => !isThisParameter(parameter));
+
 export const isCast = (node: ts.Expression): boolean =>
   ts.isAsExpression(node) ||
   ts.isTypeAssertionExpression(node) ||
@@ -306,16 +315,16 @@ const isFunctionExportedByDefault = (sourceFile: ts.SourceFile, statement: ts.Ex
     : getFunction(statement)?.body !== undefined;
 };
 
-const HIDDEN_MODIFIERS = [
-  ts.SyntaxKind.StaticKeyword,
-  ts.SyntaxKind.PrivateKeyword,
-  ts.SyntaxKind.ProtectedKeyword,
-];
-
-export interface InstanceMethod extends ts.MethodDeclaration {
-  readonly name: ts.Identifier;
-  readonly body: ts.Block;
+export interface ClassMember {
+  kind: "method" | "getter";
+  name: string;
+  isStatic: boolean;
+  declaration: ts.ClassElement;
+  node: FunctionNode | ts.MethodDeclaration | ts.GetAccessorDeclaration;
+  body: ts.ConciseBody;
 }
+
+export type ClassStatement = ts.ClassDeclaration & { name: ts.Identifier };
 
 const isExportedByName = (sourceFile: ts.SourceFile, name: string) =>
   sourceFile.statements.some(
@@ -334,50 +343,109 @@ const isExportedByName = (sourceFile: ts.SourceFile, name: string) =>
         )),
   );
 
-export const getInstanceMethods = (sourceFile: ts.SourceFile, statement: ts.Statement) => {
-  if (
-    !ts.isClassDeclaration(statement) ||
-    statement.name === undefined ||
-    !(
-      hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||
-      isExportedByName(sourceFile, statement.name.text)
-    ) ||
-    hasModifier(statement, ts.SyntaxKind.AbstractKeyword) ||
-    hasModifier(statement, ts.SyntaxKind.DeclareKeyword) ||
-    statement.members.some(
-      (member) =>
-        ts.isConstructorDeclaration(member) &&
-        HIDDEN_MODIFIERS.some((modifier) => hasModifier(member, modifier)),
-    )
-  ) {
-    return [];
-  }
-  const members = statement.members;
-  return members.filter((member): member is InstanceMethod => {
+export const getClassMembers = (statement: ts.ClassLikeDeclaration): ClassMember[] => {
+  const found = statement.members.flatMap((member): ClassMember[] => {
+    const name = member.name;
     if (
-      !ts.isMethodDeclaration(member) ||
-      member.body === undefined ||
-      !ts.isIdentifier(member.name) ||
-      HIDDEN_MODIFIERS.some((modifier) => hasModifier(member, modifier))
+      name === undefined ||
+      !(ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) ||
+      hasModifier(member, ts.SyntaxKind.PrivateKeyword) ||
+      hasModifier(member, ts.SyntaxKind.ProtectedKeyword)
     ) {
-      return false;
+      return [];
     }
-    const name = member.name.text;
-    return members.every(
-      (other) =>
-        other === member ||
-        !ts.isMethodDeclaration(other) ||
-        !ts.isIdentifier(other.name) ||
-        other.name.text !== name,
-    );
+    const base = {
+      name: name.text,
+      isStatic: hasModifier(member, ts.SyntaxKind.StaticKeyword),
+      declaration: member,
+    };
+    if (ts.isMethodDeclaration(member) && member.body !== undefined) {
+      return [{ ...base, kind: "method", node: member, body: member.body }];
+    }
+    if (ts.isGetAccessorDeclaration(member) && member.body !== undefined) {
+      return [{ ...base, kind: "getter", node: member, body: member.body }];
+    }
+    const value =
+      ts.isPropertyDeclaration(member) && member.initializer !== undefined
+        ? skipCasts(member.initializer)
+        : undefined;
+    return value !== undefined && (ts.isArrowFunction(value) || ts.isFunctionExpression(value))
+      ? [{ ...base, kind: "method", node: value, body: value.body }]
+      : [];
   });
+  const getSlot = (member: ClassMember) => `${member.isStatic} ${member.name}`;
+  const last = new Map(found.map((member) => [getSlot(member), member]));
+  return found.filter((member) => last.get(getSlot(member)) === member);
 };
+
+const isExportedClass = (
+  sourceFile: ts.SourceFile,
+  statement: ts.Statement,
+): statement is ClassStatement =>
+  ts.isClassDeclaration(statement) &&
+  statement.name !== undefined &&
+  (hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||
+    isExportedByName(sourceFile, statement.name.text)) &&
+  !hasModifier(statement, ts.SyntaxKind.DeclareKeyword);
+
+const isConstructible = (statement: ts.ClassLikeDeclaration) =>
+  !hasModifier(statement, ts.SyntaxKind.AbstractKeyword) &&
+  !statement.members.some(
+    (member) =>
+      ts.isConstructorDeclaration(member) &&
+      (hasModifier(member, ts.SyntaxKind.PrivateKeyword) ||
+        hasModifier(member, ts.SyntaxKind.ProtectedKeyword)),
+  );
+
+export const getBaseName = (statement: ts.ClassLikeDeclaration) => {
+  const base = statement.heritageClauses?.find(
+    (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
+  )?.types[0].expression;
+  return base !== undefined && ts.isIdentifier(base) ? base.text : undefined;
+};
+
+const getImportedNames = (clause: ts.ImportClause) => [
+  ...(clause.name === undefined ? [] : [clause.name.text]),
+  ...(clause.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings)
+    ? clause.namedBindings.elements.map((element) => element.name.text)
+    : []),
+];
+
+const mayHoldMethods = (sourceFile: ts.SourceFile, statement: ts.ClassLikeDeclaration): boolean => {
+  if (getClassMembers(statement).some((member) => !member.isStatic)) return true;
+  const base = getBaseName(statement);
+  if (base === undefined) return false;
+  return sourceFile.statements.some((other) =>
+    ts.isImportDeclaration(other)
+      ? ts.isStringLiteral(other.moduleSpecifier) &&
+        /^\.\.?\//.test(other.moduleSpecifier.text) &&
+        other.importClause !== undefined &&
+        getImportedNames(other.importClause).includes(base)
+      : ts.isClassDeclaration(other) &&
+        other.pos < statement.pos &&
+        other.name?.text === base &&
+        mayHoldMethods(sourceFile, other),
+  );
+};
+
+export const getExportedClasses = (sourceFile: ts.SourceFile) =>
+  sourceFile.statements.filter((statement) => isExportedClass(sourceFile, statement));
+
+export const getBuiltClasses = (sourceFile: ts.SourceFile) =>
+  getExportedClasses(sourceFile).filter(
+    (statement) => isConstructible(statement) && mayHoldMethods(sourceFile, statement),
+  );
+
+const hasCalledMember = (sourceFile: ts.SourceFile, statement: ts.Statement) =>
+  isExportedClass(sourceFile, statement) &&
+  (getClassMembers(statement).some((member) => member.isStatic) ||
+    (isConstructible(statement) && mayHoldMethods(sourceFile, statement)));
 
 export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =>
   !hasCommonJsExports(commonJs) &&
   sourceFile.statements.every(
     (statement) =>
-      getInstanceMethods(sourceFile, statement).length === 0 &&
+      !hasCalledMember(sourceFile, statement) &&
       !(ts.isExportAssignment(statement) && isFunctionExportedByDefault(sourceFile, statement)) &&
       !(ts.isExportDeclaration(statement) && !statement.isTypeOnly) &&
       (!hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||
@@ -388,3 +456,16 @@ export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =
             )
           : getAnyFunction(statement)?.body !== undefined)),
   );
+
+export const isGlobalType = (
+  checker: ts.TypeChecker,
+  type: ts.Type,
+  names: readonly string[],
+): boolean => {
+  const symbol = type.getSymbol();
+  return (
+    symbol !== undefined &&
+    names.includes(symbol.name) &&
+    checker.resolveName(symbol.name, undefined, ts.SymbolFlags.Type, false) === symbol
+  );
+};

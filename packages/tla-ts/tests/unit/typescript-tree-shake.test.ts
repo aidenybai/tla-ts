@@ -28,6 +28,20 @@ const makeGraph = (entries: readonly GraphEntry[]): ProgramFile[] =>
     exportNames: [],
   }));
 
+const makeCommonJsGraph = (code: string): ProgramFile[] =>
+  makeGraph([
+    {
+      path: "entry.mjs",
+      code: `import "./dep.cjs";\nimport { live } from "./lib.mjs";\nexport const out = live;\n`,
+      targets: { "./dep.cjs": 2, "./lib.mjs": 3 },
+    },
+    { path: "dep.cjs", kind: "commonjs", code },
+    {
+      path: "lib.mjs",
+      code: `export const live = 1;\nexport const dead = () => 2;\nexport const copy = Object.assign({}, { a: 1 });\n`,
+    },
+  ]);
+
 const keptText = (file: ProgramFile): string =>
   (file.prunedStatements ?? file.sourceFile.statements)
     .map((s) => s.getText(file.sourceFile))
@@ -69,6 +83,54 @@ describe("pruneModuleGraph", () => {
     expect(libText).not.toContain("DeadBox");
     expect(libText).not.toContain("export const unused");
     expect(libText).not.toContain("./dead.js");
+  });
+
+  it.each([
+    ["an object pattern", "export const used = ({ pick = other }) => pick();"],
+    ["an array pattern", "export function used([pick = other]) { return pick(); }"],
+    ["a nested pattern", "export const used = ({ a: { pick = other } = {} }) => pick();"],
+    ["a computed key", "export const used = ({ [other()]: pick }) => pick;"],
+    ["a method's pattern", "export const used = { run({ pick = other }) { return pick(); } };"],
+    [
+      "a catch clause",
+      "export const used = (value) => { try { throw value; } catch ({ pick = other }) { return pick(); } };",
+    ],
+  ])("keeps a function that only %s reads", (_name, code) => {
+    const pruned = pruneModuleGraph(
+      makeGraph([
+        {
+          path: "entry.js",
+          code: `import { used } from "./lib.js";\nexport const result = used;\n`,
+          targets: { "./lib.js": 2 },
+        },
+        {
+          path: "lib.js",
+          code: `export function other() { return 7; }\nexport function dead() { return 8; }\n${code}\n`,
+        },
+      ]),
+    );
+    expect(keptText(pruned[1])).toContain("function other");
+    expect(keptText(pruned[1])).not.toContain("function dead");
+  });
+
+  it("keeps a namespace import that only a parameter's pattern reads", () => {
+    const pruned = pruneModuleGraph(
+      makeGraph([
+        {
+          path: "entry.js",
+          code: `import { used } from "./lib.js";\nexport const result = used;\n`,
+          targets: { "./lib.js": 2 },
+        },
+        {
+          path: "lib.js",
+          code: `import * as Names from "./names.js";\nexport const used = ({ all = Names }) => all.first;\n`,
+          targets: { "./names.js": 3 },
+        },
+        { path: "names.js", code: `export const first = 1;\n` },
+      ]),
+    );
+    expect(keptText(pruned[1])).toContain("import * as Names");
+    expect(keptText(pruned[2])).toContain("export const first");
   });
 
   it("preserves top-level side effects in exact module evaluation order", () => {
@@ -225,6 +287,60 @@ describe("pruneModuleGraph", () => {
       { path: "a.js", code: `export const dead = 1;\n` },
     ]);
     expect(pruneModuleGraph(scriptEntry)).toBe(scriptEntry);
+  });
+
+  it.each([
+    { name: "a comment", code: `// Used with eval and import().\n` },
+    { name: "a string", code: `exports.text = "with eval import(1)";\n` },
+    { name: "a template", code: "exports.text = `with eval import(${1})`;\n" },
+    { name: "a regex", code: `exports.pattern = /with eval import\\(/;\n` },
+    { name: "a property", code: `exports.list = [1, 2].with(0, 3);\n` },
+    { name: "a method", code: `exports.Runner = class { with() { return 2; } };\n` },
+  ])("prunes beside a CommonJS file with the words of dynamic code in $name", (testCase) => {
+    const pruned = pruneModuleGraph(makeCommonJsGraph(testCase.code));
+    expect(pruned.map((file) => file.path)).toEqual(["entry.mjs", "dep.cjs", "lib.mjs"]);
+    expect(keptText(pruned[1])).toBe(testCase.code.startsWith("//") ? "" : testCase.code.trim());
+    expect(keptText(pruned[2])).toContain("export const live");
+    expect(keptText(pruned[2])).not.toContain("export const dead");
+  });
+
+  it.each([
+    { name: "a with statement", code: `with ({ a: 1 }) { exports.x = a; }\n` },
+    { name: "a direct eval", code: `exports.x = eval("1");\n` },
+    { name: "an eval with an escape", code: `exports.x = \\u0065val("1"); // with\n` },
+    { name: "eval under another name", code: `const run = eval;\nexports.x = run("1");\n` },
+    { name: "an indirect eval", code: `exports.x = (0, eval)("1");\n` },
+    { name: "globalThis.eval", code: `exports.x = globalThis.eval("1");\n` },
+    { name: `globalThis["eval"]`, code: `exports.x = globalThis["eval"]("1");\n` },
+    { name: "global.eval", code: `exports.x = global.eval("1");\n` },
+    { name: "a destructured eval", code: `const { eval: run } = globalThis;\nrun("1");\n` },
+    { name: "import() of a constant", code: `exports.load = () => import("./lib.mjs");\n` },
+    { name: "import() of a variable", code: `exports.load = (path) => import(path);\n` },
+  ])("prunes nothing beside a CommonJS file with $name", (testCase) => {
+    const graph = makeCommonJsGraph(testCase.code);
+    expect(pruneModuleGraph(graph)).toBe(graph);
+  });
+
+  it("prunes nothing in a program with the file that runs Node's code for import()", () => {
+    const graph = [
+      ...makeCommonJsGraph(`exports.load = () => import /* note */ ("./lib.mjs");\n`),
+      ...makeGraph([
+        { path: "node:internal/modules/esm/import", kind: "host", code: "(function () {})\n" },
+      ]),
+    ];
+    expect(pruneModuleGraph(graph)).toBe(graph);
+  });
+
+  it("keeps a built-in call beside a CommonJS file with the word that replaces the built-in", () => {
+    const code = `// Used with care.\nconst target = Object;\ntarget.assign = () => { throw new Error("patched"); };\n`;
+    const graph = makeCommonJsGraph(code);
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-tree-shake-"));
+    for (const file of graph) writeFileSync(join(directory, file.path), file.sourceFile.text);
+    const node = spawnSync(process.execPath, ["entry.mjs"], { cwd: directory, encoding: "utf8" });
+    rmSync(directory, { recursive: true, force: true });
+    expect(node.stderr).toMatch(/^Error: patched$/m);
+
+    expect(keptText(pruneModuleGraph(graph)[2])).toContain("export const copy");
   });
 
   it("disables built-in purity assumptions if any module mutates a watched built-in", () => {

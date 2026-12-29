@@ -1,21 +1,27 @@
 import {
+  type Camera,
+  createRenderer,
+  getCameraAxes,
+  KIND,
+  project,
+  TILE_COUNT,
+} from "@/lib/maze-render";
+import {
   add,
   ball,
   blend,
   clamp,
+  type Frame,
   place,
   pressed,
-  rgb,
   scaled,
+  type Shape,
   smooth,
   surface,
   vec,
-  within,
-  type Frame,
-  type Shape,
   type Vec3,
+  within,
 } from "@/lib/sandbox-figure";
-import { createRenderer, getCameraAxes, isDark, KIND } from "@/lib/sandbox-render";
 import type { SearchState } from "@/lib/search";
 
 export const MAZE_MAP = [
@@ -43,7 +49,11 @@ export const DIRECTIONS = [
 
 export type Direction = (typeof DIRECTIONS)[number];
 
+const SQUARES = MAZE_MAP.flatMap((row, y) => [...row].map((_kind, x) => ({ x, y })));
+
 const isWall = (square: Square) => MAZE_MAP[square.y]?.[square.x] === "#";
+
+const WALLS = SQUARES.filter(isWall);
 
 export const getNextSquare = (from: Square, direction: Direction): Square => {
   const next = { x: from.x + direction.move[0], y: from.y + direction.move[1] };
@@ -59,59 +69,43 @@ export interface MazeView {
   player: Square;
   yaw: number;
   trail: Square[];
-  /** The steps tried before the trail, oldest first, which fade like after-images. */
-  echoes: Square[][];
   cameFrom: Square | undefined;
-  reached: (Square & { isFailing: boolean })[];
-  route: Square[] | undefined;
+  reached: Square[];
   isHeartTaken: boolean;
   isStill: boolean;
 }
 
-const EYE = vec(0.5, 12, 6.4);
-const TARGET = vec(0.5, 0, 0.62);
-const REACH = 3.4;
-const WALL_HEIGHT = 0.7;
-const BOT = { size: 0.4, lift: 0.5 };
-const BOT_VISOR = [0.05, 0.62, 0.36, 0.22];
+const EYE = vec(-0.85, 9.4, 7.8);
+const TARGET = vec(0.3, 0, 0.7);
+const REACH = 4.9;
+const SWAY = { across: 0.4, up: 0.25, speed: 0.35 };
+const WALL_HEIGHT = 0.72;
+const BOARD_EDGE = 3.72;
+const BOT = { size: 0.4, lift: 0.42 };
+const HOP = 0.3;
 const MOVE_MS = 190;
-const ECHO_ALPHA = 0.4;
-const ECHO_FADE = 0.12;
-const DIMMED_ALPHA = 0.25;
-const RED = [0.92, 0.12, 0.2];
+const FLOOD_MS = 85;
+const PUNCH_MS = 700;
+const SPARK_COUNT = 40;
+const SPARK_MS = 1100;
 
-const LIGHT = {
-  track: rgb("#FDFDFC"),
-  block: rgb("#F6F5F3"),
-  floor: rgb("#FFFFFF"),
-  heart: rgb("#FF5A7E"),
-  heartShadow: rgb("#C2224F"),
-  wireFill: rgb("#FDFDFC"),
-  trail: rgb("#0383F5"),
-  way: rgb("#0383F5"),
-};
-const DARK = {
-  track: rgb("#222221"),
-  block: rgb("#2A2A28"),
-  floor: rgb("#191918"),
-  heart: rgb("#FF5A7E"),
-  heartShadow: rgb("#FF2D62"),
-  wireFill: rgb("#191918"),
-  trail: rgb("#4DA1FF"),
-  way: rgb("#4DA1FF"),
-};
-const SCREEN = {
-  track: rgb("#070D16"),
-  block: rgb("#0C1522"),
-  floor: rgb("#03060B"),
-  heart: rgb("#FF6A8B"),
-  heartShadow: rgb("#FF2D62"),
-  wireFill: rgb("#03060B"),
-  trail: rgb("#6BBDFF"),
-  way: rgb("#6BBDFF"),
+const HEART_SWING = 0.55;
+const HEART_LEAN: Frame = {
+  right: vec(1, 0, 0),
+  up: vec(0, Math.cos(0.8), -Math.sin(0.8)),
+  forward: vec(0, Math.sin(0.8), Math.cos(0.8)),
+  origin: vec(0, 0, 0),
 };
 
-const getCube = (): Shape => {
+type Tone = [number, number, number];
+
+const IDLE: Tone = [0.006, 0.0065, 0.008];
+const REACHED: Tone = [0.012, 0.052, 0.27];
+const TRAIL: Tone = [0.085, 0.29, 0.86];
+const FAILED: Tone = [0.44, 0.012, 0.024];
+const FAILED_TRAIL: Tone = [0.95, 0.05, 0.075];
+
+const getBox = (centre: Vec3, half: Vec3, corner: number, steps: number): Shape => {
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
@@ -123,24 +117,50 @@ const getCube = (): Shape => {
     [vec(0, 0, 1), vec(1, 0, 0), vec(0, 1, 0)],
     [vec(0, 0, -1), vec(0, 1, 0), vec(1, 0, 0)],
   ];
+  const side = steps * 2 + 2;
+  const spots = Array.from({ length: side }, (_spot, index) =>
+    index <= steps
+      ? { end: -1, lean: Math.tan((Math.PI / 4) * (1 - index / steps)) }
+      : { end: 1, lean: Math.tan((Math.PI / 4) * ((index - steps - 1) / steps)) },
+  );
   for (const [normal, across, upward] of faces) {
     const base = positions.length / 3;
-    for (const [first, second] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ]) {
-      positions.push(
-        normal.x + first * across.x + second * upward.x,
-        normal.y + first * across.y + second * upward.y,
-        normal.z + first * across.z + second * upward.z,
-      );
-      normals.push(normal.x, normal.y, normal.z);
-    }
-    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    for (const first of spots)
+      for (const second of spots) {
+        const lean = add(
+          normal,
+          add(scaled(across, first.end * first.lean), scaled(upward, second.end * second.lean)),
+        );
+        const rounded = scaled(lean, 1 / Math.hypot(lean.x, lean.y, lean.z));
+        const inner = add(normal, add(scaled(across, first.end), scaled(upward, second.end)));
+        positions.push(
+          centre.x + inner.x * (half.x - corner) + rounded.x * corner,
+          centre.y + inner.y * (half.y - corner) + rounded.y * corner,
+          centre.z + inner.z * (half.z - corner) + rounded.z * corner,
+        );
+        normals.push(rounded.x, rounded.y, rounded.z);
+      }
+    for (let row = 0; row < side - 1; row += 1)
+      for (let column = 0; column < side - 1; column += 1) {
+        const here = base + row * side + column;
+        indices.push(here, here + side, here + side + 1, here, here + side + 1, here + 1);
+      }
   }
   return { positions, normals, indices };
+};
+
+const merge = (shapes: Shape[]): Shape => ({
+  positions: shapes.flatMap((shape) => shape.positions),
+  normals: shapes.flatMap((shape) => shape.normals),
+  indices: shapes.flatMap((shape, index) =>
+    shape.indices.map((vertex) => vertex + (index * shape.positions.length) / 3),
+  ),
+});
+
+const SQUARE_CARD: Shape = {
+  positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0],
+  normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+  indices: [0, 1, 2, 0, 2, 3],
 };
 
 const LOBE = 0.5;
@@ -175,7 +195,7 @@ const getHeartEdge = (turn: number) => {
 };
 
 const getHeart = (): Shape => {
-  const size = 0.36;
+  const size = 0.4;
   const centre = (0.5 + TIP) / 2;
   const samples = 384;
   const edges = Array.from({ length: samples }, (_edge, index) => getHeartEdge(index / samples));
@@ -188,7 +208,7 @@ const getHeart = (): Shape => {
     return vec(
       blend(from.x, target.x, innerPlace - index) * size * swell,
       (blend(from.y, target.y, innerPlace - index) - centre) * size * swell,
-      -Math.cos(Math.PI * travel) * 0.15,
+      -Math.cos(Math.PI * travel) * 0.17,
     );
   });
 };
@@ -203,55 +223,142 @@ const dome = (sphere: Vec3) => {
   );
 };
 
-const getGround = (square: Square) => vec(square.x - 2.5, 0, square.y - 2.5);
+const getGround = (square: Square) => vec(square.x - 3, 0, square.y - 3);
 
-export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) => {
-  const renderer = createRenderer(canvas, isScreen);
+const BOARD_CORNERS = [vec(-1, 0, -1), vec(1, 0, -1), vec(1, 0, 1), vec(-1, 0, 1)];
+
+const REST: Camera = { eye: EYE, target: TARGET, reach: REACH };
+
+export const BOARD_ASPECT = 20 / 19;
+
+const getOutline = (centre: Vec3, half: number) =>
+  BOARD_CORNERS.map((corner) => {
+    const spot = project(REST, BOARD_ASPECT, add(centre, scaled(corner, half)));
+    return `${spot.x * 100},${spot.y * 100}`;
+  }).join(" ");
+
+export const MAZE_OUTLINE = {
+  board: getOutline(vec(0, 0, 0), BOARD_EDGE),
+  walls: WALLS.map((wall) => getOutline(add(getGround(wall), vec(0, WALL_HEIGHT, 0)), 0.48)),
+};
+
+const SPARKS = Array.from({ length: SPARK_COUNT }, (_spark, index) => {
+  const turn = index * 2.399963;
+  const speed = 0.7 + ((index * 0.618034) % 1) * 1.7;
+  return {
+    way: vec(Math.cos(turn) * speed, 2.2 + ((index * 0.754878) % 1) * 2.4, Math.sin(turn) * speed),
+    size: 0.035 + ((index * 0.56984) % 1) * 0.05,
+  };
+});
+
+export const createMazeScene = (canvas: HTMLCanvasElement) => {
+  const renderer = createRenderer(canvas);
   if (!renderer) return undefined;
   const meshes = {
-    cube: renderer.store(getCube()),
-    disc: renderer.store(ball(32, vec(1, 0.001, 1))),
+    ground: renderer.store(getBox(vec(0, -0.6, 0), vec(40, 0.1, 40), 0.01, 1)),
+    slab: renderer.store(getBox(vec(0, -0.22, 0), vec(BOARD_EDGE, 0.2, BOARD_EDGE), 0.05, 3)),
+    tiles: renderer.store(
+      merge(
+        SQUARES.map((square) =>
+          getBox(add(getGround(square), vec(0, -0.05, 0)), vec(0.472, 0.05, 0.472), 0.022, 2),
+        ),
+      ),
+    ),
+    walls: renderer.store(
+      merge(
+        WALLS.map((wall) =>
+          getBox(
+            add(getGround(wall), vec(0, WALL_HEIGHT / 2, 0)),
+            vec(0.485, WALL_HEIGHT / 2, 0.485),
+            0.055,
+            3,
+          ),
+        ),
+      ),
+    ),
     heart: renderer.store(getHeart()),
-    botHead: renderer.storeWire(ball(24, vec(1, 0.9, 0.9), dome), 24),
-    botEar: renderer.storeWire(ball(10, vec(0.11, 0.27, 0.27), pressed("x")), 10),
-    botCap: renderer.storeWire(ball(12, vec(0.19, 0.07, 0.19), pressed("y")), 12),
+    botHead: renderer.store(ball(48, vec(1, 0.92, 0.9), dome)),
+    botEar: renderer.store(ball(20, vec(0.1, 0.25, 0.25), pressed("x"))),
+    botCap: renderer.store(ball(20, vec(0.24, 0.07, 0.24), pressed("y"))),
+    glow: renderer.store(SQUARE_CARD),
   };
-  const squares = MAZE_MAP.flatMap((row, y) => [...row].map((kind, x) => ({ x, y, kind })));
-  const walls = squares.filter((square) => square.kind === "#");
-  const heart = MAZE_HEART;
+  const walls = new Float32Array(WALLS.flatMap((wall) => [getGround(wall).x, getGround(wall).z]));
+  const tiles = new Float32Array(TILE_COUNT * 4);
+  const lit = new Uint8Array(TILE_COUNT);
   let step = { from: vec(0, 0, 0), to: vec(0, 0, 0), startedAt: 0, isFirst: true };
+  let takenAt: number | undefined = undefined;
+  let drawnAt = 0;
+  let camera = REST;
   let aspect = 1;
 
-  const drawBot = (bot: Frame, fill: number[], isCheering: boolean) => {
-    renderer.drawWire(meshes.botHead, bot, {
-      tone: fill,
-      kind: KIND.visor,
-      cheer: isCheering ? 1 : 0,
-      visor: BOT_VISOR,
-    });
-    renderer.drawWire(meshes.botCap, within(bot, place(vec(0, 0.92, -0.04))), { tone: fill });
+  const getCamera = (view: MazeView, now: number): Camera => {
+    if (view.isStill) return REST;
+    const turn = (now / 1000) * SWAY.speed;
+    const punch = takenAt === undefined ? 1 : clamp((now - takenAt) / PUNCH_MS, 0, 1);
+    return {
+      eye: add(EYE, vec(Math.sin(turn) * SWAY.across, Math.sin(turn * 1.7) * SWAY.up, 0)),
+      target: TARGET,
+      reach: REACH * (1 - 0.09 * (1 - punch) ** 3),
+    };
+  };
+
+  const paintTiles = (view: MazeView, now: number, seconds: number) => {
+    const reached = new Set(view.reached.map((square) => square.y * 7 + square.x));
+    const trail = new Set(view.trail.map((square) => square.y * 7 + square.x));
+    const elapsed = takenAt === undefined ? 0 : now - takenAt;
+    for (const [index, square] of SQUARES.entries()) {
+      const isFailed =
+        takenAt !== undefined &&
+        (view.isStill ||
+          elapsed >= Math.hypot(square.x - MAZE_HEART.x, square.y - MAZE_HEART.y) * FLOOD_MS);
+      const level = trail.has(index) ? 2 : reached.has(index) || isFailed ? 1 : 0;
+      const tone = isFailed ? (level === 2 ? FAILED_TRAIL : FAILED) : [IDLE, REACHED, TRAIL][level];
+      const slot = index * 4;
+      const mark = level + (isFailed ? 3 : 0);
+      if (mark > lit[index] && !view.isStill) tiles[slot + 3] = isFailed ? 0.16 : 0.07;
+      lit[index] = mark;
+      const share = view.isStill
+        ? 1
+        : 1 - Math.exp(-seconds * (isFailed ? 24 : mark === 0 ? 5 : 14));
+      for (const [channel, value] of tone.entries())
+        tiles[slot + channel] += (value - tiles[slot + channel]) * share;
+      tiles[slot + 3] *= view.isStill ? 0 : Math.exp(-seconds * 9);
+    }
+  };
+
+  const getSpill = () => {
+    const spill = [0, 0, 0];
+    for (let index = 0; index < TILE_COUNT; index += 1)
+      for (let channel = 0; channel < 3; channel += 1)
+        spill[channel] += tiles[index * 4 + channel] / TILE_COUNT;
+    return spill;
+  };
+
+  const drawBot = (bot: Frame, isCheering: boolean) => {
+    renderer.draw(meshes.botHead, bot, { kind: KIND.head, cheer: isCheering ? 1 : 0 });
+    renderer.draw(meshes.botCap, within(bot, place(vec(0, 0.93, -0.04))), { kind: KIND.shell });
     for (const side of [-1, 1])
-      renderer.drawWire(meshes.botEar, within(bot, place(vec(side * 1.03, -0.06, -0.04))), {
-        tone: fill,
+      renderer.draw(meshes.botEar, within(bot, place(vec(side * 1.02, 0.02, -0.04))), {
+        kind: KIND.shell,
       });
   };
 
-  const draw = (view: MazeView, now: number) => {
-    const colours = isScreen ? SCREEN : isDark() ? DARK : LIGHT;
-    const seconds = view.isStill ? 0 : now / 1000;
-    aspect = renderer.begin(EYE, TARGET, REACH);
-    const drawBox = (centre: Vec3, half: Vec3, tone: number[], kind: number) =>
-      renderer.draw(meshes.cube, place(centre, 0, half), { tone, kind });
-    drawBox(vec(0.5, -5, 0.5), vec(120, 0.01, 120), colours.floor, KIND.floor);
-    drawBox(vec(0.5, -0.25, 0.5), vec(3.5, 0.25, 3.5), colours.track, KIND.track);
-    for (const wall of walls)
-      drawBox(
-        add(getGround(wall), vec(0, WALL_HEIGHT / 2, 0)),
-        vec(0.5, WALL_HEIGHT / 2, 0.5),
-        colours.block,
-        KIND.box,
-      );
+  const drawLight = (centre: Vec3, size: number, tone: number[]) => {
+    const axes = getCameraAxes(camera);
+    renderer.draw(
+      meshes.glow,
+      {
+        right: scaled(axes.right, size),
+        up: scaled(axes.up, size),
+        forward: axes.back,
+        origin: centre,
+      },
+      { kind: KIND.glow, tone },
+    );
+  };
 
+  const draw = (view: MazeView, now: number) => {
+    const seconds = view.isStill ? 0 : now / 1000;
     const target = getGround(view.player);
     if (step.isFirst || view.isStill)
       step = { from: target, to: target, startedAt: 0, isFirst: false };
@@ -263,105 +370,69 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
         isFirst: false,
       };
     const progress = smooth(0, 1, clamp((now - step.startedAt) / MOVE_MS, 0, 1));
-    const hop = Math.sin(Math.PI * progress) * 0.22;
-    const innerPlace = vec(
+    const hop = Math.sin(Math.PI * progress) * HOP;
+    const spot = vec(
       blend(step.from.x, step.to.x, progress),
       0,
       blend(step.from.z, step.to.z, progress),
     );
-    const hasArrived = progress >= 1;
+    const isTaken = view.isHeartTaken && progress >= 1;
+    if (isTaken) takenAt ??= now;
+    else takenAt = undefined;
 
-    if (!(view.isHeartTaken && hasArrived))
+    paintTiles(view, now, Math.min(0.05, Math.max(0, now - drawnAt) / 1000));
+    drawnAt = now;
+    camera = getCamera(view, now);
+    const heart = add(getGround(MAZE_HEART), vec(0, 0.46 + 0.04 * Math.sin(seconds * 2.4), 0));
+    const heartPower = isTaken ? 0 : 0.85 + 0.15 * Math.sin(seconds * 3.1);
+    const robot = add(spot, vec(0, BOT.lift + hop + 0.015 * Math.sin(seconds * 3), 0));
+    aspect = renderer.begin(camera, {
+      tiles,
+      walls,
+      wallHeight: WALL_HEIGHT,
+      robot,
+      heart,
+      heartPower,
+      spill: getSpill(),
+    });
+    const still = place(vec(0, 0, 0));
+    renderer.draw(meshes.ground, still, { kind: KIND.ground });
+    renderer.draw(meshes.slab, still, { kind: KIND.slab });
+    renderer.draw(meshes.tiles, still, { kind: KIND.tile });
+    renderer.draw(meshes.walls, still, { kind: KIND.wall });
+    drawBot(place(robot, view.yaw, vec(BOT.size, BOT.size, BOT.size)), isTaken);
+    if (!isTaken)
       renderer.draw(
         meshes.heart,
-        place(
-          add(getGround(heart), vec(0, 0.62 + 0.07 * Math.sin(seconds * 2.4), 0)),
-          seconds * 1.6,
-        ),
-        { tone: colours.heart, kind: KIND.heart },
+        within(place(heart, HEART_SWING * Math.sin(seconds * 1.3)), HEART_LEAN),
+        { kind: KIND.heart },
       );
-
-    const bot = place(
-      add(innerPlace, vec(0, BOT.lift + hop + 0.03 * Math.sin(seconds * 3), 0)),
-      view.yaw,
-      vec(BOT.size, BOT.size, BOT.size),
-    );
-    drawBot(bot, colours.wireFill, view.isHeartTaken && hasArrived);
-
-    renderer.drawBlended(() => {
-      for (const square of view.reached)
-        renderer.draw(
-          meshes.cube,
-          place(add(getGround(square), vec(0, 0.012, 0)), 0, vec(0.5, 0.004, 0.5)),
-          {
-            tone: square.isFailing ? RED : colours.trail,
-            alpha: square.isFailing ? 0.22 : 0.09,
-            isFlat: true,
-          },
-        );
-      const drawWay = (way: Square[], tone: number[], alpha: number) => {
-        const last = way.at(-1);
-        const isLed = last?.x === view.player.x && last.y === view.player.y;
-        for (const [index, square] of way.slice(1).entries()) {
-          const from = getGround(way[index]);
-          const innerTarget = isLed && index === way.length - 2 ? innerPlace : getGround(square);
-          renderer.draw(
-            meshes.cube,
-            place(
-              vec((from.x + innerTarget.x) / 2, 0.016, (from.z + innerTarget.z) / 2),
-              0,
-              vec(
-                Math.abs(innerTarget.x - from.x) / 2 + 0.03,
-                0.004,
-                Math.abs(innerTarget.z - from.z) / 2 + 0.03,
-              ),
-            ),
-            { tone, alpha, isFlat: true },
-          );
-        }
-      };
-      for (const [index, echo] of view.echoes.entries())
-        drawWay(
-          echo,
-          colours.way,
-          Math.max(ECHO_ALPHA, 1 - (view.echoes.length - index) * ECHO_FADE) *
-            (view.isHeartTaken ? blend(1, DIMMED_ALPHA, progress) : 1),
-        );
-      drawWay(view.trail, colours.way, 1);
-      if (view.route) drawWay(view.route, view.isHeartTaken ? RED : colours.way, 1);
-      const isOverWall = isWall({
-        x: Math.round(innerPlace.x + 2.5),
-        y: Math.round(innerPlace.z + 2.5),
-      });
-      renderer.draw(
-        meshes.disc,
-        place(
-          add(innerPlace, vec(0, isOverWall ? WALL_HEIGHT + 0.01 : 0.016, 0)),
-          0,
-          vec(0.36, 1, 0.36),
-        ),
-        { tone: [0, 0, 0], kind: KIND.shadow, alpha: 1 - 0.4 * clamp(hop, 0, 1) },
-      );
-      if (!(view.isHeartTaken && hasArrived))
-        renderer.draw(
-          meshes.disc,
-          place(add(getGround(heart), vec(0, 0.016, 0)), 0, vec(0.32, 1, 0.32)),
-          { tone: colours.heartShadow, kind: KIND.shadow, alpha: 0.9 },
+    renderer.drawGlow(() => {
+      if (!isTaken) return drawLight(heart, 1.15, [0.3 * heartPower, 0.008, 0.02]);
+      if (view.isStill || takenAt === undefined) return;
+      const age = (now - takenAt) / SPARK_MS;
+      if (age >= 1) return;
+      drawLight(heart, 1.2 + age * 3.2, [0.9 * (1 - age) ** 2, 0.07 * (1 - age), 0.12 * (1 - age)]);
+      for (const spark of SPARKS)
+        drawLight(
+          add(heart, add(scaled(spark.way, age), vec(0, -3.4 * age * age, 0))),
+          spark.size * 2.4 * (1 - age * age),
+          [1, 0.3, 0.34],
         );
     });
   };
 
   const pick = (across: number, down: number): Square => {
-    const axes = getCameraAxes(EYE, TARGET);
-    const from = add(
-      EYE,
+    const axes = getCameraAxes(camera);
+    const way = add(
+      scaled(axes.back, -axes.distance),
       add(
-        scaled(axes.right, (across * 2 - 1) * REACH * aspect),
-        scaled(axes.up, (1 - down * 2) * REACH),
+        scaled(axes.right, (across * 2 - 1) * camera.reach * aspect),
+        scaled(axes.up, (1 - down * 2) * camera.reach),
       ),
     );
-    const hit = add(from, scaled(axes.back, from.y / axes.back.y));
-    return { x: Math.floor(hit.x + 3), y: Math.floor(hit.z + 3) };
+    const hit = add(camera.eye, scaled(way, -camera.eye.y / way.y));
+    return { x: Math.floor(hit.x + 3.5), y: Math.floor(hit.z + 3.5) };
   };
 
   return { draw, pick };

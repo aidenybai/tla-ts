@@ -2,7 +2,7 @@ import { getTlcVersion } from "../tlc/version";
 import { getJavaLaunch, JAVA_MAIN_CLASSES } from "./java-launch";
 import { getOverriddenModules, getToolsJar, reportErrors } from "./shared";
 import { type HeldOutput, streamWorkerOutput } from "./held-output";
-import { SAME_NAME } from "./options";
+import { SAME_NAME, TRANSLATE_NAME } from "./options";
 import { checkSpecs } from "./tlc";
 
 const run = async (args: string[], held: HeldOutput | undefined) => {
@@ -13,6 +13,9 @@ const run = async (args: string[], held: HeldOutput | undefined) => {
   if (args[0] === SAME_NAME) {
     streamWorkerOutput();
     return reportErrors(async () => (await import("./same")).runSame(args.slice(1)));
+  }
+  if (args[0] === TRANSLATE_NAME) {
+    return reportErrors(async () => (await import("./translate")).runTranslate(args.slice(1)));
   }
   const launch = getJavaLaunch(args);
   if (launch === undefined) {
