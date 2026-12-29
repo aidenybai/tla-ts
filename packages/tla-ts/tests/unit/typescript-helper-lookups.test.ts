@@ -127,4 +127,31 @@ export const getCount = () => known.size;`);
     expect(result.output).not.toContain("doesn't call");
     expect(result.status).toBe(0);
   });
+
+  it.each([
+    ["through a helper", "isKnown(item)"],
+    ["itself", "known.has(item)"],
+  ])(
+    "keeps the other exports' return type checks when tla-ts can't call a function that looks it up %s",
+    (_title, lookup) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "cache.ts"),
+        "export const cache = new Map<string, number>();\n",
+      );
+      writeFileSync(
+        join(directory, "model.ts"),
+        `import { cache } from "./cache.ts";
+interface Item { id: string; next: Item | null }
+const known = new Set<Item>();
+const isKnown = (item: Item) => known.has(item);
+export const read = (item: Item) => (${lookup} ? 1 : 2);
+export const getSize = (count: 1 | 2): number => (count === 2 ? ("x" as unknown as number) : cache.size);`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout + result.stderr).toContain(
+        '"getSize returns \\"x\\", outside its declared return type number"',
+      );
+    },
+  );
 });

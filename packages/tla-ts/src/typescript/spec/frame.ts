@@ -5535,6 +5535,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ),
     );
   }
+  const canChange = hasState && (variables.length > 0 || steps.length > 0);
   const growths = new Map<ts.Node, string>(
     classMembers.flatMap((found) => {
       const node = found.member.node;
@@ -5893,7 +5894,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         !hooks.has(definition) &&
         (definition.method?.instance !== undefined ||
           readsState(definition.declaration, new Set([definition.declaration])) ||
-          (hasState &&
+          (canChange &&
             ((definition.method !== undefined && hasThis(definition.body)) ||
               readsHolder(
                 definition.declaration,
@@ -6429,7 +6430,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? []
         : [entry[0], ...entry[1].map((name) => `  ${name}`)],
     ),
-    ...(exits.length > 0 || (variables.length === 0 && hasState) ? ["CHECK_DEADLOCK FALSE"] : []),
+    ...(exits.length > 0 || (variables.length === 0 && canChange) ? ["CHECK_DEADLOCK FALSE"] : []),
   ].join("\n");
   const calledPaths = new Map<string, CalledPath>();
   for (const [field, constructor] of constructors) {
