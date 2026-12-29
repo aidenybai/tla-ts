@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { checkComponents, PASSING, SCHEDULER_CLOCK, type ComponentStep } from "./react-components";
+import {
+  checkComponents,
+  PASSING,
+  runComponents,
+  SCHEDULER_CLOCK,
+  type ComponentStep,
+} from "./react-components";
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const ENDLESS =
@@ -136,23 +142,28 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
-  it("runs the listeners of the window as Chrome 159 does", () => {
-    const outcome = checkComponents("window.tsx", [
-      { kind: "mount", name: "Order" },
-      { kind: "fire", event: "click button 1" },
-      { kind: "view" },
-      { kind: "mount", name: "Stopped" },
-      { kind: "fire", event: "click button 1" },
-      { kind: "view" },
-      { kind: "mount", name: "Focused" },
-      { kind: "fire", event: "click button 1" },
-      { kind: "view" },
-    ]);
-    expect(outcome.node.map((html) => /<i>(.*?)<\/i>/.exec(html)?.[1])).toEqual([
-      "window:capture, document:capture, body:capture, react, body, document, window",
-      "window:capture, document:capture, body:capture, react, body, document",
-      "window:capture, document:capture, body:capture, react",
-    ]);
+  const WINDOW_ORDER = "window:capture, document:capture, body:capture, react, body, document";
+
+  it.each([
+    { title: "around those of the document", name: "Order", log: `${WINDOW_ORDER}, window` },
+    { title: "unless the document stops the click", name: "Stopped", log: WINDOW_ORDER },
+    {
+      title: "in the capture phase of a focus, which doesn't bubble",
+      name: "Focused",
+      log: "window:capture, document:capture, body:capture, react",
+    },
+  ])("runs the listeners of the window $title", (listening) => {
+    expect(
+      runComponents("window.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+      ]),
+    ).toEqual([`<button><i>${listening.log}</i></button>`]);
+  });
+
+  it("runs the listeners of the window in Chrome's order in each state", () => {
+    const outcome = checkComponents("window.tsx", []);
     expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
   });
