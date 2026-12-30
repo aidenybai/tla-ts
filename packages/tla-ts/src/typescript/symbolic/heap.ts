@@ -935,16 +935,23 @@ export const createHeap = (
     return found === MISSING ? undefined : found;
   };
 
+  const getMemberPath = (holder: JsObject, key: Key) =>
+    `${holder.openedTuple ?? holder.opened}.${String(key)}`;
+
+  const getPresence = (holder: JsObject, key: Key) =>
+    getUnknown(`${getMemberPath(holder, key)} exists`, "isPresent");
+
   const readMember = (value: JsValue, key: Key, receiver = value): JsValue => {
     const found = findValue(value, key, receiver);
     if (found !== MISSING) return found;
     let holder = value instanceof JsObject ? value : null;
-    while (holder !== null && !mayHold(holder, key)) {
+    while (holder !== null) {
+      if (mayHold(holder, key) && test(getPresence(holder, key))) {
+        return createOpaque(getMemberPath(holder, key));
+      }
       holder = holder.proxy?.target ?? holder.prototype;
     }
-    return holder === null
-      ? undefined
-      : createOpaque(`${holder.openedTuple ?? holder.opened}.${String(key)}`);
+    return undefined;
   };
 
   const requireListed = (object: JsObject) => {
@@ -959,9 +966,14 @@ export const createHeap = (
     const trap = getTrap(object, "has");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
     if (getOwn(object, key) !== undefined) return true;
-    if (object.opened !== undefined) requireListed(object);
+    if (object.opened !== undefined && (object.className === "Object" || !mayHold(object, key))) {
+      requireListed(object);
+    }
     const prototype = getPrototypeOf(object);
-    return prototype !== null && has(prototype, key);
+    return (
+      (prototype !== null && has(prototype, key)) ||
+      (mayHold(object, key) && test(getPresence(object, key)))
+    );
   };
 
   const getHostKeys = (object: JsObject, host: object): Key[] => {

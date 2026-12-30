@@ -457,6 +457,13 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
     ["() => number", "return (held as any)[7] === undefined;"],
     ["{ list: number[] }", "return (held.list as any).note === undefined;"],
     ["{ size: number }", "return Object.create(held).note === undefined;"],
+    ["number[]", 'return !("note" in held);'],
+    ["[number, number]", 'return !("note" in held);'],
+    ["[number, number]", 'return "note" in held;'],
+    ["() => number", 'return !Reflect.has(held, "note");'],
+    ["number[]", 'return !("note" in held) || (held as any).note !== undefined;'],
+    ["number[]", "const { note = 3 } = held as any; return note === 3;"],
+    ["{ note?: unknown }", "const { note = 3 } = held; return note === 3;"],
   ])("doesn't prove that a %s from a caller has no other property: %s", async (type, body) => {
     expect((await proveRead(type, body)).status).toBe(3);
   });
@@ -474,9 +481,15 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
     ],
     [
       "number[]",
-      'const note = (held as any).note; return "note" in held || note === undefined;',
-      "the keys of held, which its type doesn't list",
+      '(held as any).message = "kept"; return Error.prototype.toString.call(held) === "Error: kept";',
+      "a use of held.name, whose type says nothing about it",
     ],
+    [
+      "number[]",
+      '(held as any).name = "Kept"; return Error.prototype.toString.call(held) === "Kept";',
+      "a use of held.message, whose type says nothing about it",
+    ],
+    ["number[]", "return !(5 in held);", "the keys of held, which its type doesn't list"],
   ])("refuses a %s from a caller in: %s", async (type, body, refused) => {
     const result = await proveRead(type, body);
     expect(result.output).toContain(`tla-ts can't prove ${refused}`);
@@ -508,6 +521,14 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
     ["[number, number]", "const [first] = held; return first === held[0] && held.length === 2;"],
     ["[number, number]", "return (held as any)[2] === undefined;"],
     ["Box", "return (held as any).note === undefined;"],
+    ["number[]", "const { note = 3 } = held as any; return note !== undefined;"],
+    ["[number, number]", "const { note = 3 } = held as any; return note !== undefined;"],
+    ["() => number", "const { note = 3 } = held as any; return note !== undefined;"],
+    ["{ note?: unknown }", "const { note = 3 } = held; return note !== undefined;"],
+    ["number[]", 'return "note" in held || (held as any).note === undefined;'],
+    ["[number, number]", 'return "note" in held || (held as any).note === undefined;'],
+    ["() => number", 'return "note" in held || (held as any).note === undefined;'],
+    ["number[]", 'return "push" in held;'],
   ])("still proves of a %s from a caller: %s", async (type, body) => {
     expect((await proveRead(type, body)).status).toBe(0);
   });

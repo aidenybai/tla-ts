@@ -941,8 +941,8 @@ export const createGlobals = (
   tools.addMethods(errors.prototype, {
     toString: (receiver: JsValue) => {
       const error = tools.requireObject(receiver);
-      const name = heap.get(error, "name");
-      const message = heap.get(error, "message");
+      const name = heap.readMember(error, "name");
+      const message = heap.readMember(error, "message");
       return [name === undefined ? "Error" : name, message === undefined ? "" : message]
         .map(heap.toText)
         .filter((text) => text !== "")

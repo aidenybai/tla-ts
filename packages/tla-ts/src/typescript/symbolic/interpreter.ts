@@ -465,6 +465,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
   };
 
+  const isMissing = (value: JsValue) =>
+    isOpaque(value) ? heap.test(heap.equals(value, undefined)) : value === undefined;
+
   const assignPart = (
     target: ts.Node,
     initializer: ts.Expression | undefined,
@@ -478,7 +481,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return;
     }
     const part =
-      value !== undefined || initializer === undefined
+      initializer === undefined || !isMissing(value)
         ? value
         : ts.isIdentifier(target)
           ? evaluateNamed(initializer, target.text, scope)
