@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { getDiff } from "../scripts/diff";
 import {
   createWorkers,
   createProgress,
@@ -172,6 +173,17 @@ describe("normalizeTranscript", () => {
     );
   });
 
+  it("drops the clock from the names of the constraints that TLC generates for _POSSIBLE", () => {
+    expect(
+      normalizeTranscript(
+        "@!@!@STARTMSG 2778:0 @!@!@\n<_PossibleAC_At_1_1798340476876 line 4, col 1 to line 4, col 31 of module _PossibleModule_17983404768762>: 4:4\n@!@!@ENDMSG 2778 @!@!@",
+        options,
+      ),
+    ).toBe(
+      "2778:0 <_PossibleAC_At_1_<id> line 4, col 1 to line 4, col 31 of module _PossibleModule_<id>>: 4:4",
+    );
+  });
+
   it("leaves out the state counts of a harness wrapper", () => {
     const output = "@!@!@STARTMSG 2199:0 @!@!@\n1 states generated\n@!@!@ENDMSG 2199 @!@!@";
     expect(normalizeTranscript(output, { ...options, isStateSpaceRelevant: false })).toBe("");
@@ -333,6 +345,52 @@ describe("runTest with shared workers", () => {
       join(comparisons, "limits_compare.tla"),
       join(GENERATED_DIRECTORY, "equality/model_value/equals_model_value__false.tla"),
     ]);
+  });
+});
+
+describe("getDiff", () => {
+  const init = "2773:0 <Init line 3, col 1 to line 3, col 4 of module Clock>: 1:1";
+  const next = "2772:0 <Next line 4, col 1 to line 4, col 4 of module Clock>: 2:3";
+  const guard = "2221:0   line 4, col 9 to line 4, col 13 of module Clock: 3";
+  const range = "2775:0   |line 4, col 24 to line 4, col 27 of module Clock: 3:9";
+  const report = [init, next, guard, range];
+  const getChangedLines = (lines: string[]) =>
+    getDiff({ exit: 0, transcript: report.join("\n") }, { exit: 0, transcript: lines.join("\n") })
+      .split("\n")
+      .slice(2)
+      .filter((line) => /^[+-]/.test(line));
+
+  it("returns nothing for two equal reports", () => {
+    expect(getChangedLines(report)).toEqual([]);
+  });
+
+  it("returns a line whose count, cost or nesting differs with both of its texts", () => {
+    for (const [line, changed] of [
+      [next, next.replace("2:3", "1:3")],
+      [guard, guard.replace(": 3", ": 4")],
+      [range, range.replace("3:9", "3:18")],
+      [range, range.replace("|", "||")],
+    ]) {
+      expect(getChangedLines(report.map((other) => (other === line ? changed : other)))).toEqual([
+        `-${line}`,
+        `+${changed}`,
+      ]);
+    }
+  });
+
+  it("returns a line that only one report has", () => {
+    expect(getChangedLines([init, next, range])).toEqual([`-${guard}`]);
+    expect(getChangedLines([init, next, guard, guard, range])).toEqual([`+${guard}`]);
+  });
+
+  it("returns a line that moved once where it was and once where it is", () => {
+    expect(getChangedLines([next, guard, range, init])).toEqual([`-${init}`, `+${init}`]);
+  });
+
+  it("returns the exits when only they differ", () => {
+    expect(getDiff({ exit: 0, transcript: init }, { exit: 12, transcript: init })).toContain(
+      "-exit 0\n+exit 12\n",
+    );
   });
 });
 
