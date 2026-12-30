@@ -12,7 +12,7 @@ import { createPrinter } from "./context";
 import { simplifySets } from "./simplify";
 import { layOutCommand } from "./layout";
 import { getSymbolSpec, type CollectState, type SymbolSpec } from "./data";
-import type { Entry } from "./flatten";
+import type { EncodingSession, Entry } from "./flatten";
 import { declare, getTlaName, TLA_PREFIX } from "./format";
 import { getSort } from "./types";
 import {
@@ -26,7 +26,6 @@ import {
   searchDeclarationType,
   type Binding,
   type Encoder,
-  type EncodingSession,
   type Env,
   type Mode,
   type SmtEncoding,

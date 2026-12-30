@@ -41,6 +41,21 @@ const encodeFixture = (name: string, obligationId: number) => {
   return encodeForBackend(obligation, "smt", { caseErrors: 0 });
 };
 
+const getFlatModule = (theorem: string) => `---- MODULE FlatKeys ----
+EXTENDS Integers, Sequences, TLAPS
+Op(Test(_)) == Test(0)
+THEOREM ${theorem}
+  BY Z3
+====`;
+
+const getFlatSymbols = (source: string) => {
+  const [obligation] = getObligations([{ file: "FlatKeys.tla", source }], (name) => {
+    const library = TLAPM_LIBRARY.get(name);
+    return library === undefined ? undefined : { file: `${name}.tla`, source: library };
+  }).flatMap((module) => module.obligations);
+  return new Set(encodeForBackend(obligation, "z3", { caseErrors: 0 }).match(/\w+__flatnd__\d+/g));
+};
+
 describe("prove follows tlapm's default method", () => {
   it("proves an ENABLED step that depends on the order in which Z3 creates its terms", async () => {
     const result = await proveFixture("Subscription");
@@ -115,6 +130,39 @@ THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] FALSE -> FALSE)
 ====`,
     });
     expect(result.obligations[0].status).toBe(status);
+  });
+
+  it.each([
+    [String.raw`{n \in Int : n = p - q} = {n \in Int : n = q - p}`],
+    [String.raw`[n \in Int |-> n + p - q] = [n \in Int |-> n + q - p]`],
+    [String.raw`{n + p - q : n \in Int} = {n + q - p : n \in Int}`],
+    [String.raw`(CHOOSE n \in Int : n = p - q) = (CHOOSE n \in Int : n = q - p)`],
+    [String.raw`SelectSeq(<<p>>, LAMBDA n : n = p - q) = SelectSeq(<<p>>, LAMBDA n : n = q - p)`],
+    ["Op(LAMBDA n : n = p - q) = Op(LAMBDA n : n = q - p)"],
+  ])("gives the two sides of %s an SMT symbol each", (equality) => {
+    const source = getFlatModule(String.raw`\A p, q \in Int : ${equality}`);
+    expect(getFlatSymbols(source).size).toBe(2);
+  });
+
+  it.each([
+    [String.raw`\A p, q \in Int : {n \in Int : n = p - q} = {n \in Int : n = q - p}`],
+    [String.raw`\A a, b \in Int : {x \in {5} : a < b} = {x \in {5} : b < a}`],
+  ])("rejects two set filters that swap their outer variables: %s", async (theorem) => {
+    const source = getFlatModule(theorem);
+    expect((await prove({ cache: false, source })).obligations[0].status).toBe("failed");
+  });
+
+  it.each([
+    [String.raw`\A p, q \in Int : {n \in Int : n = p - q} = {n \in Int : n = p - q}`],
+    [String.raw`\A a, b \in Int : {x \in {5} : a < b} = {x \in {5} : a < b}`],
+    [
+      String.raw`(\A p, q \in Int : {n \in Int : n = p - q} = {}) => (\A a, b \in Int : {n \in Int : n = a - b} = {})`,
+    ],
+    [String.raw`\A p, q : p = q => {n \in Int : n = p} = {n \in Int : n = q}`],
+  ])("shares one SMT symbol in %s", async (theorem) => {
+    const source = getFlatModule(theorem);
+    expect((await prove({ cache: false, source })).obligations[0].status).toBe("proved");
+    expect(getFlatSymbols(source).size).toBe(1);
   });
 
   it("numbers the defaults of incomplete CASE expressions across obligations", async () => {

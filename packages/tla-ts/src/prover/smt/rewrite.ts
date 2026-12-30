@@ -3,7 +3,14 @@ import { normalizeApply, shiftExpr } from "../../obligations/substitution";
 import type { Bound, Builtin, Expr, Hyp, Sequent } from "../../obligations/expression";
 import { getNumeral, type RecordFields } from "./axioms";
 import { createContext, type Identifier } from "./context";
-import { createFlattener, getDepth, removeUnprimable, UNPRIMABLE, type Entry } from "./flatten";
+import {
+  createFlattener,
+  getDepth,
+  removeUnprimable,
+  UNPRIMABLE,
+  type EncodingSession,
+  type Entry,
+} from "./flatten";
 import {
   BOOL_SET,
   BUILTIN_SYMBOLS,
@@ -58,10 +65,6 @@ interface Term {
   text: string;
   integer?: string;
   type?: Type;
-}
-
-export interface EncodingSession {
-  caseErrors: number;
 }
 
 // The options of Smtlib.preprocess that tlapm's --debug flags set.
@@ -265,12 +268,7 @@ const inferType = (
   for (let step = 0; step < depth; step++) inner = push(inner, UNTYPED_DECL_BINDING);
   try {
     return getType(
-      encode(
-        createEncoder({ caseErrors: encoder.session.caseErrors }, encoder.encoding),
-        expression,
-        inner,
-        mode,
-      ),
+      encode(createEncoder({ ...encoder.session }, encoder.encoding), expression, inner, mode),
     );
   } catch (error) {
     if (error instanceof TlaError) return undefined;
@@ -455,6 +453,7 @@ const encodeSetSt = (
   const symbol = encoder.flattener.flatten(
     "SetSt",
     body,
+    free,
     mode,
     (name) => getSetStAxioms(name, free, body, bound.variables[0]),
     getSorts(1, free),
@@ -484,6 +483,7 @@ const encodeSetOf = (
   const symbol = encoder.flattener.flatten(
     `SetOf_${count}`,
     text,
+    free,
     mode,
     (name) => getSetOfAxioms(name, free, text, bound.variables),
     getSorts(count, free),
@@ -530,6 +530,7 @@ const encodeFunction = (
   const symbol = encoder.flattener.flatten(
     "FunFcn",
     domains.length === 1 ? body : `(let (${definitions.join(" ")}) ${body})`,
+    free,
     mode,
     (name, axioms) => getFunctionAxioms(name, free, value, variable, axioms),
     getSorts(1, free),
@@ -561,6 +562,7 @@ const encodeChoose = (
   const symbol = encoder.flattener.flatten(
     "Choose",
     body,
+    free,
     mode,
     (name) => getChooseAxioms(name, free, body, variable),
     getSorts(0, free),
@@ -664,6 +666,7 @@ const encodeBuiltin = (
       const symbol = encoder.flattener.flatten(
         "SelectSeq",
         test.body,
+        free,
         mode,
         (name) =>
           getSelectSeqAxioms(name, free, test.body, test.variable, encoder.encoding.isArithmetic),
@@ -747,6 +750,7 @@ const encodeReference = (
       const symbol = encoder.flattener.flatten(
         "",
         higherOrder.join(" "),
+        free,
         mode,
         () => [],
         getSorts(firstOrder.length, free),
@@ -1240,7 +1244,7 @@ export const getEntries = (encoder: Encoder, line: string): Entry[] => [
 export const createEncoder = (session: EncodingSession, encoding: SmtEncoding): Encoder => ({
   session,
   encoding,
-  flattener: createFlattener(),
+  flattener: createFlattener(session),
   anonymous: new Map(),
   recordFields: new Map(),
   setTypes: new Map(),
