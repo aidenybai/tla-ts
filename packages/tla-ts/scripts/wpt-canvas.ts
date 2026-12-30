@@ -92,6 +92,13 @@ const joinUnknown = (canvas: Canvas, ink: number, below: number, way: string) =>
     `${ink} ${below} ${way}`,
   );
 
+/** An ink in the shape of what's drawn with another one. */
+export const getShapedInk = (canvas: Canvas, drawn: number, ink: number) => {
+  if (drawn < 0 || ink < 0) return joinUnknown(canvas, drawn, ink, "shape");
+  const letter = canvas.letters.get(drawn);
+  return letter === undefined ? ink : addLetterInk(canvas, letter.shape, ink);
+};
+
 const mixInks = (canvas: Canvas, ink: number, below: number, share: number) => {
   if (isPlainInk(ink) && isPlainInk(below)) return mixColors(ink, below, share);
   if (ink < 0 || below < 0) return joinUnknown(canvas, ink, below, `${share}`);

@@ -36,6 +36,11 @@ export interface Layer {
   getShade: (area: Area, across: number, down: number) => Shade | undefined;
 }
 
+export interface ImageLayer extends Layer {
+  /** Its place in the list of images, which is the reverse of the order they're painted in. */
+  index: number;
+}
+
 const getPictureShade = (picture: Picture, area: Area, across: number, down: number) => {
   const column = Math.min(picture.width - 1, Math.floor((across / area.width) * picture.width));
   const row = Math.min(picture.height - 1, Math.floor((down / area.height) * picture.height));
@@ -144,7 +149,7 @@ export const getDraw = (
 export const getLayers = (
   backdrop: Backdrop,
   readPicture: (url: string) => Picture | undefined,
-): Layer[] | undefined => {
+): ImageLayer[] | undefined => {
   const [acrosses, downs, sizes, repeats, origins] = [
     backdrop.across,
     backdrop.down,
@@ -152,7 +157,7 @@ export const getLayers = (
     backdrop.repeats,
     backdrop.origins,
   ].map((text) => splitTop(text, ","));
-  const layers: Layer[] = [];
+  const layers: ImageLayer[] = [];
   for (const [index, image] of splitTop(backdrop.images, ",").entries()) {
     if (image === "none") continue;
     const drawing = backdrop.drawings[index] ?? null;
@@ -167,6 +172,7 @@ export const getLayers = (
     if (getTile(size, sample, picture) === undefined) return undefined;
     if (getOffsets(positions, sample, sample) === undefined) return undefined;
     layers.unshift({
+      index,
       origin: origins[index % origins.length],
       mooring: backdrop.moorings[index] ?? null,
       getShade: (area, across, down) => {

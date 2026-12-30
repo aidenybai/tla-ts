@@ -1,12 +1,20 @@
-import { addLetterInk, addUnknownInk, blendInk, createLayer, putInk } from "./wpt-canvas";
+import {
+  addLetterInk,
+  addUnknownInk,
+  blendInk,
+  createLayer,
+  getShapedInk,
+  putInk,
+} from "./wpt-canvas";
 import type { Canvas, Sample } from "./wpt-canvas";
 import { filterLayer, getReach, getRegions, readFilter } from "./wpt-filters";
 import type { Reference } from "./wpt-filters";
 import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
 import { getContentLayer, getLayers, getPictureLayer, getSpan } from "./wpt-images";
-import type { Backdrop, Content, Layer, ReadPicture } from "./wpt-images";
+import type { Backdrop, Content, ImageLayer, Layer, ReadPicture } from "./wpt-images";
 import { getColorShade, readColor } from "./wpt-colors";
+import { splitTop } from "./wpt-gradients";
 import { getPaintShade } from "./wpt-paints";
 import type { Paint } from "./wpt-paints";
 import {
@@ -56,6 +64,8 @@ interface SketchRow extends Placed {
   alpha: number;
   cover: string;
   color: string;
+  /** The names of the boxes whose background shows in this text or its decoration. */
+  cutters?: string[];
 }
 
 interface TextRow extends SketchRow {
@@ -72,7 +82,10 @@ interface BoxRow extends SketchRow {
   kind: "root" | "body" | "box";
   corner: readonly number[];
   fill: string;
+  /** What each layer of the background is clipped to. */
   area: string;
+  /** Its name, where text cuts its background. */
+  name?: string;
   /** Where a background shows that moves with scrolled contents, as left, top, width and height. */
   ground: number[] | null;
   /** The edges of the border, the padding and the content from the box's corner, where a corner isn't round. */
@@ -324,10 +337,12 @@ const getInsets = (row: BoxRow, area: string) => {
   );
 };
 
-const getImages = (row: BoxRow, readPicture: ReadPicture): Layer[] | string => {
+const getImages = (row: BoxRow, readPicture: ReadPicture): ImageLayer[] | string => {
   if (row.frame !== null) {
     const layer = getFrameLayer(row.frame, readPicture);
-    return layer === undefined ? `border-image-source:${row.frame.image}` : [layer];
+    return layer === undefined
+      ? `border-image-source:${row.frame.image}`
+      : [{ ...layer, index: 0 }];
   }
   const layers =
     row.backdrop === null
@@ -494,15 +509,7 @@ const getOwnContent = (row: BoxRow, readPicture: ReadPicture): Layer | string | 
   );
 };
 
-const paintLayer = (
-  canvas: Canvas,
-  row: BoxRow,
-  layer: Layer,
-  spot: number,
-  across: number,
-  down: number,
-  veil: number,
-) => {
+const getLayerShade = (row: BoxRow, layer: Layer, across: number, down: number) => {
   const insets = getInsets(row, layer.origin);
   const [left, top, width, height] = layer.mooring ?? [
     insets[3],
@@ -510,14 +517,23 @@ const paintLayer = (
     row.size[0] - insets[1] - insets[3],
     row.size[1] - insets[0] - insets[2],
   ];
-  const shade = layer.getShade({ width, height }, across - left, down - top);
-  if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha * veil);
+  return layer.getShade({ width, height }, across - left, down - top);
 };
 
-const AREAS = new Map([
-  ["border-box", 0],
-  ["content-box", 2],
-]);
+const AREAS = ["border-box", "padding-box", "content-box"];
+
+const getAreas = (row: BoxRow) =>
+  splitTop(row.area, ",").map((area) => {
+    const words = splitTop(area, " ");
+    const insets = getInsets(row, area);
+    return {
+      box: AREAS.indexOf(area),
+      insets,
+      radii: getInnerRadii(row.radii, insets),
+      hasBorder: words.includes("border-area"),
+      hasText: words.includes("text"),
+    };
+  });
 
 const isOnGround = (ground: BoxRow["ground"], across: number, down: number) =>
   ground === null ||
@@ -587,6 +603,24 @@ const isInStroke = (
   return Math.hypot(place - thickness / 2, depth - thickness / 2) <= thickness / 2;
 };
 
+const getStroke = (row: BoxRow, gaps: readonly number[], across: number, down: number) => {
+  let nearest = 0;
+  let share = Number.POSITIVE_INFINITY;
+  for (let side = 0; side < 4; side += 1) {
+    const part =
+      row.borders[side] === 0 ? Number.POSITIVE_INFINITY : (gaps[side] + EDGE) / row.borders[side];
+    if (part < share) {
+      nearest = side;
+      share = part;
+    }
+  }
+  const thickness = row.borders[nearest];
+  const [along, length] = nearest % 2 === 0 ? [across, row.size[0]] : [down, row.size[1]];
+  return isInStroke(row.styles[nearest], thickness, share * thickness, along, length)
+    ? { side: nearest, share }
+    : undefined;
+};
+
 const isInShade = (style: string, side: number, share: number) => {
   const isTopOrLeft = side === 0 || side === 3;
   if (style === "inset") return isTopOrLeft;
@@ -636,20 +670,20 @@ const paintBox = (
   readPicture: ReadPicture,
   getVeil: GetVeil,
   page: Layer | undefined,
+  letters: Canvas | undefined,
 ) => {
   const fill = parseColor(row.fill, row.color);
   const fillInk = getInk(canvas, fill, row);
   const fillAlpha = hasGround ? getAlpha(fill, row) : 0;
-  const insets = getInsets(row, row.area);
+  const areas = getAreas(row);
+  const lowest = splitTop(row.backdrop?.images ?? "none", ",").length - 1;
   const inner = getInsets(row, "content-box");
   const images = getImages(row, readPicture);
   const content = page ?? getOwnContent(row, readPicture);
-  const areaRadii = getInnerRadii(row.radii, insets);
   const innerRadii = getInnerRadii(row.radii, inner);
   const paddingRadii = getInnerRadii(row.radii, row.borders);
   const contours = row.contours;
   const hole = row.hole;
-  const own = AREAS.get(row.area) ?? 1;
   const sides = row.colors.map((text) => parseColor(text, row.color));
   const inks = sides.map((side, index) =>
     BORDER_STYLES.has(row.styles[index])
@@ -682,34 +716,49 @@ const paintBox = (
         ? isWithinInsets(gaps, edges, radii)
         : getWinding(contours[area], across, down) > 0;
     if (!isIn(0, [0, 0, 0, 0], row.radii)) return;
-    if (isIn(own, insets, areaRadii) && isOnGround(row.ground, across, down)) {
-      putInk(canvas, spot, fillInk, fillAlpha * veil);
-      for (const layer of layers) paintLayer(canvas, row, layer, spot, across, down, veil);
-    }
-    if (typeof content === "object" && isIn(2, inner, innerRadii)) {
-      paintLayer(canvas, row, content, spot, across, down, veil);
-    }
-    if (!hasBorder || isIn(1, row.borders, paddingRadii)) return;
-    let nearest = 0;
-    let share = Number.POSITIVE_INFINITY;
-    for (let side = 0; side < 4; side += 1) {
-      const part =
-        row.borders[side] === 0
-          ? Number.POSITIVE_INFINITY
-          : (gaps[side] + EDGE) / row.borders[side];
-      if (part < share) {
-        nearest = side;
-        share = part;
+    const stroke =
+      hasBorder && !isIn(1, row.borders, paddingRadii)
+        ? getStroke(row, gaps, across, down)
+        : undefined;
+    const putGround = (index: number, ink: number, alpha: number) => {
+      const area = areas[index % areas.length];
+      const isWhole =
+        area.box < 0
+          ? area.hasBorder && stroke !== undefined
+          : isIn(area.box, area.insets, area.radii);
+      if (isWhole) putInk(canvas, spot, ink, alpha * veil);
+      if (isWhole || !area.hasText || letters === undefined) return;
+      const place =
+        (Math.floor(spot / canvas.width) + canvas.top - letters.top) * letters.width +
+        (spot % canvas.width) +
+        canvas.left -
+        letters.left;
+      const covered = letters.alphas?.[place] ?? 0;
+      if (covered === 0) return;
+      putInk(
+        canvas,
+        spot,
+        getShapedInk(canvas, letters.pixels[place], ink),
+        alpha * covered * veil,
+      );
+    };
+    if (isOnGround(row.ground, across, down)) {
+      putGround(lowest, fillInk, fillAlpha);
+      for (const layer of layers) {
+        const shade = getLayerShade(row, layer, across, down);
+        if (shade !== undefined) putGround(layer.index, shade.value, shade.alpha * row.alpha);
       }
     }
-    const style = row.styles[nearest];
-    const thickness = row.borders[nearest];
-    const [along, length] = nearest % 2 === 0 ? [across, row.size[0]] : [down, row.size[1]];
-    if (!isInStroke(style, thickness, share * thickness, along, length)) return;
-    const ink = inks[nearest];
+    if (typeof content === "object" && isIn(2, inner, innerRadii)) {
+      const shade = getLayerShade(row, content, across, down);
+      if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha * veil);
+    }
+    if (stroke === undefined) return;
+    const style = row.styles[stroke.side];
+    const ink = inks[stroke.side];
     const isShaded = ink >= 0 && SHADED_STYLES.has(style);
-    const shade = isShaded ? getShaded(ink, isInShade(style, nearest, share)) : ink;
-    putInk(canvas, spot, shade, getAlpha(sides[nearest], row) * veil);
+    const shade = isShaded ? getShaded(ink, isInShade(style, stroke.side, stroke.share)) : ink;
+    putInk(canvas, spot, shade, getAlpha(sides[stroke.side], row) * veil);
   });
 };
 
@@ -725,6 +774,20 @@ const paintShape = (canvas: Canvas, row: ShapeRow, getVeil: GetVeil) => {
     const shade = getPaintShade(paint, pointX, pointY);
     if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha * veil);
   });
+};
+
+const BLACK = "rgb(0, 0, 0)";
+
+const getBlack = (row: Row): Row => {
+  const black = { color: BLACK, alpha: 1 };
+  if (row.kind === "text" || row.kind === "shape") return { ...row, ...black };
+  const isStroke = row.borders.some((border) => border > 0);
+  return {
+    ...row,
+    ...black,
+    fill: isStroke ? row.fill : BLACK,
+    colors: row.colors.map(() => BLACK),
+  };
 };
 
 const compareKeys = (left: Row, right: Row) => {
@@ -916,7 +979,8 @@ const paintGround = (
     for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
       const [pointX, pointY] = getPoint(canvas, spot);
       const [left, top] = ground.corner;
-      paintLayer(canvas, ground, layer, spot, pointX - left, pointY - top, 1);
+      const shade = getLayerShade(ground, layer, pointX - left, pointY - top);
+      if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * ground.alpha);
     }
   }
 };
@@ -937,6 +1001,13 @@ const paintRows = (
   }
   const holder =
     root === undefined || !isClear(root) ? root : boxes.find((row) => row.kind === "body");
+  const createLetters = (canvas: Canvas, row: BoxRow, name: string) => {
+    const letters = createLayer(canvas, meetBounds(getBounds([row.quad], 0), canvas));
+    for (const one of rows) {
+      if (one.cutters?.includes(name)) paintRow(letters, getBlack(one));
+    }
+    return letters;
+  };
   const paintRow = (canvas: Canvas, row: Row) => {
     const getVeil = createGetVeil(row.veils, readPicture);
     if (row.cover !== "" || getVeil === undefined) {
@@ -946,7 +1017,15 @@ const paintRows = (
     else if (row.kind === "shape") paintShape(canvas, row, getVeil);
     else {
       const layer = row.page && getPageLayer(canvas, row, row.page, readPicture, hasBoxLetters);
-      paintBox(canvas, row, row !== holder, readPicture, getVeil, layer);
+      paintBox(
+        canvas,
+        row,
+        row !== holder,
+        readPicture,
+        getVeil,
+        layer,
+        row.name === undefined ? undefined : createLetters(canvas, row, row.name),
+      );
       if (row.shot) paintShot(canvas, row, row.shot, readPicture, getVeil, hasBoxLetters);
     }
   };

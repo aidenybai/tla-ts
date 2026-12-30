@@ -83,6 +83,14 @@ SketchFrag(got, at) ==
         IF cell[ground.name] \notin ground.first..ground.final THEN <<>>
         ELSE SketchPiece(got, at, IF RimValue(got, frag.node, N("background-image")) = N("none") THEN is @@ frag ELSE [frag EXCEPT !.clip = Append(@, <<frag.node, is.x, is.y, is.x + is.w, is.y + is.h>>)])
   IN IF "ground" \in DOMAIN frag THEN ConcatMap(ground.cells, Piece) ELSE SketchPiece(got, at, frag)
+\* Whether an element's background shows in its text.
+SketchIsCut(got, node) == IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN FALSE ELSE FetchFind(LayoutValues(got, node)[N("background-clip")], N("text"), 1) # 0
+\* The names of the elements whose background shows in a text, which is in their flow or in a float there.
+SketchCutters(got, node) ==
+  LET Step(acc, up) ==
+        IF acc.isShut THEN acc
+        ELSE [isShut |-> LayoutValues(got, up)[N("position")] \in {N("absolute"), N("fixed")}, out |-> IF SketchIsCut(got, up) THEN Append(acc.out, QuoteJSONString(SketchGroupName(up))) ELSE acc.out]
+  IN WebFold(Step, [isShut |-> FALSE, out |-> <<>>], LayoutUps(got.s, node)).out
 SketchPiece(got, at, frag) ==
   LET s == got.s
       node == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
@@ -173,7 +181,7 @@ SketchPiece(got, at, frag) ==
               ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("corner"), SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y)>>)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("contours"), contours>>, <<N("hole"), N("null")>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"solid\"")) ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"transparent\"")) ELSE Sides(N("border-"), N("-color"))>>,
                 <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), IF isApart THEN N("null") ELSE picture>>>> \o (IF isApart THEN <<>> ELSE paged) \o (IF side = N("root") THEN <<<<N("surface"), QuoteJSONString(SketchSurface(got, element))>>>> ELSE <<>>) \o <<
-                <<N("rest"), QuoteJSONString((IF isShape \/ isShaped THEN <<>> ELSE IF ShapedIs(got, frag) THEN N("border-shape;") ELSE <<>>) \o IF isApart THEN <<>> ELSE drawn)>>>>
+                <<N("rest"), QuoteJSONString((IF isShape \/ isShaped THEN <<>> ELSE IF ShapedIs(got, frag) THEN N("border-shape;") ELSE <<>>) \o IF isApart THEN <<>> ELSE drawn)>>>> \o (IF isShape \/ isShaped \/ ~SketchIsCut(got, node) THEN <<>> ELSE <<<<N("name"), QuoteJSONString(SketchGroupName(node))>>>>)
       inside == IF ~isApart THEN <<>> ELSE <<SketchBare(got, node, common \o paged, frag,
                   (N("key") :> SketchKey(ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>>)) @@ (N("borders") :> place[1]) @@ (N("paddings") :> place[2])
                     @@ (N("radii") :> radii) @@ (N("contours") :> contours) @@ (N("content") :> picture) @@ (N("rest") :> QuoteJSONString(drawn)))>>
@@ -181,11 +189,13 @@ SketchPiece(got, at, frag) ==
       glosses == IF "gloss" \in DOMAIN frag THEN GlossStyles(got, element, frag.gloss, Value(N("color"))) ELSE <<>>
       top == glosses[Len(glosses)]
       isInked == glosses # <<>> /\ (IF glosses = <<>> THEN FALSE ELSE top.isInked)
-      inked == IF ~isInked THEN common ELSE [i \in DOMAIN common |-> IF common[i][1] = N("color") THEN <<common[i][1], QuoteJSONString(top.ink)>> ELSE common[i]] \o <<>>
-      lines == SketchLines(got, frag, common, IF isInked THEN QuoteJSONString(top.ink) ELSE Absent, <<0, 0>>, solids)
+      cutters == IF ~isText \/ isInk THEN <<>> ELSE SketchCutters(got, node)
+      traced == IF cutters = <<>> THEN common ELSE Append(common, <<N("cutters"), SketchList(cutters)>>)
+      inked == IF ~isInked THEN traced ELSE [i \in DOMAIN traced |-> IF traced[i][1] = N("color") THEN <<traced[i][1], QuoteJSONString(top.ink)>> ELSE traced[i]] \o <<>>
+      lines == SketchLines(got, frag, traced, IF isInked THEN QuoteJSONString(top.ink) ELSE Absent, <<0, 0>>, solids)
       glossed == [i \in DOMAIN glosses |-> SketchLinesOf(got, frag, common, Absent, <<0, 0>>, solids, <<glosses[i].line>>)] \o <<>>
       Lined(k) == lines[k] \o ConcatMap(glossed, LAMBDA own : own[k])
-      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, common \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
+      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, traced \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
       shades == IF ~isText \/ isInk THEN <<>> ELSE SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, Value)
       Ground(gloss) == GlossGround(got, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
       \* What a filter works on even where the element shows nothing itself. An element without a size isn't rendered.

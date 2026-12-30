@@ -65,7 +65,7 @@ ShapedGround(got, frag, element, common, masks, Value(_)) ==
                 THEN ShapedRow(got, frag, common, masks, room, ShapedBetween(got, node, edges.outer, ShapedGrown(edges.outer, third)), color)
                        \o ShapedRow(got, frag, common, masks, room, ShapedBetween(got, node, ShapedGrown(edges.inner, NumNeg(third)), edges.inner), color)
                 ELSE ShapedRow(got, frag, common, masks, room, ring, color @@ (N("rest") :> Told(IF isUnknown THEN N("border-style:") \o style ELSE <<>>)))
-  IN ShapedRow(got, frag, common, masks, room, area, (N("fill") :> Told(Value(N("background-color")))) @@ (N("backdrop") :> backdrop) @@ (N("rest") :> Told(IF word = N("text") THEN N("background-clip:text") ELSE <<>>))) \o border
+  IN ShapedRow(got, frag, common, masks, room, area, (N("fill") :> Told(Value(N("background-color")))) @@ (N("backdrop") :> backdrop) @@ (N("rest") :> Told(IF SketchIsCut(got, node) THEN N("background-clip:") \o word ELSE <<>>))) \o border
 ShapedShadow(got, frag, common, masks, isInner, by, spread, blur, place, fields) ==
   LET edges == ShapedEdges(got, frag)
       edge == IF isInner THEN edges.inner ELSE edges.outer
