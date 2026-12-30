@@ -232,6 +232,7 @@
   --animate-shake: shake 400ms ease-in-out;
   --animate-drop-in: drop-in 300ms cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
   --animate-pulse-ring: pulse-ring 1400ms ease-out infinite;
+  --animate-visit: visit 700ms ease-out backwards;
   --animate-verify: verify 900ms ease-out 1100ms backwards;
   --animate-open-lockup: open-lockup 700ms cubic-bezier(0.3, 1, 0.4, 1) 450ms backwards;
   --animate-open-word: open-word 700ms cubic-bezier(0.3, 1, 0.4, 1) 450ms backwards;
@@ -244,6 +245,18 @@
   --animate-logo-flip-left-arm: logo-flip-left-arm 1000ms steps(1);
   --animate-logo-flip-right-arm: logo-flip-right-arm 1000ms steps(1);
   --animate-logo-flip-toe: logo-flip-toe 1000ms steps(1);
+
+  @keyframes visit {
+    0% {
+      fill: var(--syntax-number);
+      opacity: 0.14;
+    }
+    15%,
+    40% {
+      fill: var(--syntax-number);
+      opacity: 1;
+    }
+  }
 
   /* Eleven steps: crouch, leap, four in the air, fall, land, bounce, settle, rest. */
   @keyframes logo-flip-body {

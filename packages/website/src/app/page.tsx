@@ -17,6 +17,7 @@ import { DocsIndex } from "@/components/docs-index";
 import { Footer } from "@/components/footer";
 import { BugMapFrame } from "@/components/found-bugs";
 import { Spinner } from "@/components/ui/spinner";
+import { Wordmark } from "@/components/wordmark";
 import { useInView } from "@/hooks/use-in-view";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
@@ -47,7 +48,7 @@ const Page = () => (
     <ScrollFade />
     <main id="content">
       <Hero.Root>
-        <Hero.Title>TLA-ts</Hero.Title>
+        <Wordmark />
         <Hero.Body>
           <p>
             Formally verify TypeScript code with{" "}
@@ -59,17 +60,22 @@ const Page = () => (
       <div className="mt-20 flex flex-col gap-20">
         <Section.Root>
           <Section.Title>How it works</Section.Title>
-          <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
-            <li>
-              Run <InlineCode>npx tla [file].ts</InlineCode>
-            </li>
-            <li>TLA-ts converts it into TLA+ and formally checks every state</li>
-            <li>Get any violations, with the steps that caused them</li>
-          </ol>
-          <p className="w-max max-w-[calc(100%+0.75rem)] text-pretty">
-            Here&rsquo;s a TypeScript maze game. Tap a square to add or remove a wall:
-          </p>
-          <Example.Root>
+          <Example.Root
+            intro={
+              <>
+                <p className="text-pretty">
+                  Run <InlineCode>npx tla [file].ts</InlineCode>. TLA-ts turns your{" "}
+                  <Example.Term view="typescript">TypeScript</Example.Term> into{" "}
+                  <Example.Term view="tla">TLA+</Example.Term> and checks{" "}
+                  <Example.Term view="statechart">every state</Example.Term>. If one breaks your
+                  rule, you get the steps that led there.
+                </p>
+                <p className="text-pretty">
+                  Tap squares to build walls that keep the robot from the heart:
+                </p>
+              </>
+            }
+          >
             <Example.Source>
               <Example.Preview />
             </Example.Source>

@@ -151,6 +151,8 @@ interface ExampleState {
 const exampleContext = createPartsContext<ExampleState>("Example.Root");
 
 interface RootProps {
+  /** The text over the example. Its terms can switch the view. */
+  intro?: ReactNode;
   children: ReactNode;
 }
 
@@ -406,6 +408,7 @@ const ExampleRoot = (props: RootProps) => {
         press,
       }}
     >
+      {props.intro}
       <div style={{ minHeight: isFull ? heldHeight : undefined }}>
         {isFull && (
           <div
@@ -430,6 +433,26 @@ const ExampleRoot = (props: RootProps) => {
         </div>
       </div>
     </exampleContext.PartsContext>
+  );
+};
+
+interface TermProps {
+  /** The view that shows what the term names. */
+  view: ModelView;
+  children: ReactNode;
+}
+
+const ExampleTerm = (props: TermProps) => {
+  const state = exampleContext.useParts();
+  return (
+    <button
+      type="button"
+      aria-pressed={state.view === props.view}
+      onClick={() => state.setView(props.view)}
+      className="relative inline cursor-pointer rounded-sm bg-syntax-number/12 px-1 py-px font-medium text-syntax-number transition-colors duration-150 ease-out hover:bg-syntax-number/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint aria-pressed:bg-syntax-number aria-pressed:text-background pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2 pointer-coarse:after:inset-x-0"
+    >
+      {props.children}
+    </button>
   );
 };
 
@@ -921,6 +944,7 @@ const ExampleTour = () => {
 export const Example = {
   Root: ExampleRoot,
   Tour: ExampleTour,
+  Term: ExampleTerm,
   Hint: ExampleHint,
   Source: ExampleSource,
   Preview: ExamplePreview,
