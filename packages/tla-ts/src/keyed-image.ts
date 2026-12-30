@@ -1,9 +1,18 @@
 import { createComparison, isExactOrder, type PlainOrder } from "./plain-order";
 import { ImageKind } from "./rule-plans";
 import type { ImagePlan } from "./state-image";
-import type { Plain } from "./typed-tier-runtime";
+import { ATOM_BASE, type Plain } from "./typed-tier-runtime";
 
-const SlotKind = { Number: 0, Rank: 1, Part: 2, Atoms: 3, AtomSet: 4 } as const;
+const SlotKind = {
+  Number: 0,
+  Rank: 1,
+  Part: 2,
+  Atoms: 3,
+  Mixeds: 4,
+  Options: 5,
+  AtomSet: 6,
+  MixedSet: 7,
+} as const;
 
 interface Slot {
   kind: number;
@@ -22,24 +31,42 @@ const MAXIMUM_SLOTS = 64;
 const MAXIMUM_GROUP = 16;
 const MAXIMUM_ATOMS = 31;
 const MAXIMUM_SOURCES = 2 ** 18;
+/** Every model value comes before every number, so a number has a code above the model values. */
+const NUMBER_CODE = 2 ** 30;
+const NUMBER_CODES = 2 ** 29;
+/** The numbers that a set of numbers and model values holds as bits below those of its model values. */
+const SET_NUMBERS = 16;
+const FIRST_SET_NUMBER = -1;
+const SET_SIZE = 2 ** (MAXIMUM_ATOMS + SET_NUMBERS);
+const NO_CODE = 2 ** 31 - 1;
 
-const isAtomList = (order: PlainOrder) =>
-  order.kind === "list" && order.isLengthFirst && order.item.kind === "rank";
+const getItemKind = (plan: ImagePlan): number | undefined => {
+  if (plan.kind === ImageKind.Atom && plan.order.kind === "rank") return SlotKind.Atoms;
+  if (plan.kind === ImageKind.Mixed && plan.order.kind === "mixed") return SlotKind.Mixeds;
+  if (plan.kind === ImageKind.Option && plan.order.kind === "option") return SlotKind.Options;
+  return undefined;
+};
 
 const getSlotKind = (plan: ImagePlan, atomCount: number): number | undefined => {
+  const isLengthFirst = plan.order.kind === "list" && plan.order.isLengthFirst;
   switch (plan.kind) {
     case ImageKind.Same:
       if (plan.order.kind === "number") return SlotKind.Number;
       if (plan.order.kind === "rank") return SlotKind.Rank;
       return isExactOrder(plan.order) ? SlotKind.Part : undefined;
     case ImageKind.Atom:
-      return SlotKind.Atoms;
+    case ImageKind.Mixed:
+    case ImageKind.Option:
+      return getItemKind(plan);
     case ImageKind.List:
-      return plan.items[0].kind === ImageKind.Atom && isAtomList(plan.order)
-        ? SlotKind.Atoms
-        : undefined;
+      return isLengthFirst ? getItemKind(plan.items[0]) : undefined;
     case ImageKind.AtomSet:
-      return atomCount <= MAXIMUM_ATOMS && isAtomList(plan.order) ? SlotKind.AtomSet : undefined;
+    case ImageKind.Set: {
+      if (!isLengthFirst || atomCount > MAXIMUM_ATOMS) return undefined;
+      const item = getItemKind(plan.items[0]);
+      if (item === SlotKind.Atoms) return SlotKind.AtomSet;
+      return item === SlotKind.Mixeds ? SlotKind.MixedSet : undefined;
+    }
   }
   return undefined;
 };
@@ -107,238 +134,318 @@ const getGroups = (slots: Slot[]): number[][] | undefined => {
   return found.some((group) => group.length > MAXIMUM_GROUP) ? undefined : found;
 };
 
-const getNextSlots = (slots: Slot[]): Int32Array => {
-  const next = new Int32Array(slots.length);
-  const firsts = new Map<number, number>();
-  const lasts = new Map<number, number>();
-  for (const [index, slot] of slots.entries()) {
-    const last = lasts.get(slot.group);
-    if (last === undefined) firsts.set(slot.group, index);
-    else next[last] = index;
-    lasts.set(slot.group, index);
+class KeyedSlot {
+  readonly kind: number;
+  /** The next slot that a permutation can swap with this one, which is the first after the last. */
+  next: KeyedSlot;
+  /** The number, the rank, or the size of a list. */
+  base: number;
+  part: Plain;
+  /** The code of a single item. */
+  code: number;
+  count: number;
+  readonly atoms: Int32Array;
+
+  constructor(kind: number) {
+    this.kind = kind | 0;
+    this.next = this;
+    this.base = 0;
+    this.part = 0;
+    this.code = 0;
+    this.count = 0;
+    this.atoms = new Int32Array(kind >= SlotKind.Atoms ? MAXIMUM_ATOMS : 0);
   }
-  for (const [group, last] of lasts) next[last] = firsts.get(group) ?? last;
-  return next;
+}
+
+const createSlots = (slots: Slot[]): KeyedSlot[] => {
+  const created = slots.map((slot) => new KeyedSlot(slot.kind));
+  const firsts = new Map<number, KeyedSlot>();
+  const lasts = new Map<number, KeyedSlot>();
+  for (const [index, slot] of slots.entries()) {
+    const current = created[index];
+    const last = lasts.get(slot.group);
+    if (last === undefined) firsts.set(slot.group, current);
+    else last.next = current;
+    lasts.set(slot.group, current);
+  }
+  for (const [group, last] of lasts) last.next = firsts.get(group) ?? last;
+  return created;
+};
+
+/** A part of the value, which holds a slot or other parts. */
+class KeyedPart {
+  readonly position: number;
+  readonly slot: KeyedSlot | undefined;
+  readonly parts: KeyedPart[];
+  /** The number of items that the value must have, or -1. */
+  readonly length: number;
+
+  constructor(position: number, slot: KeyedSlot | undefined, parts: KeyedPart[], length: number) {
+    this.position = position | 0;
+    this.slot = slot;
+    this.parts = parts;
+    this.length = length | 0;
+  }
+}
+
+const createPart = (plan: ImagePlan, position: number, slots: Iterator<KeyedSlot>): KeyedPart => {
+  if (plan.kind === ImageKind.Function) {
+    const length = plan.sources?.[0].length ?? 0;
+    const parts = Array.from({ length }, (_part, index) => createPart(plan.items[0], index, slots));
+    return new KeyedPart(position, undefined, parts, length);
+  }
+  if (plan.kind === ImageKind.Fields) {
+    const parts = plan.positions.map((field) => createPart(plan.items[field], field, slots));
+    return new KeyedPart(position, undefined, parts, -1);
+  }
+  return new KeyedPart(position, slots.next().value, [], -1);
+};
+
+/** The model value that an item is, the code of an item that no permutation changes, or -1. */
+const getCode = (kind: number, item: Plain): number => {
+  if (typeof item === "boolean") {
+    return kind === SlotKind.Options ? (item ? NUMBER_CODE + 1 : NUMBER_CODE) : -1;
+  }
+  if (typeof item !== "number") return -1;
+  if (kind !== SlotKind.Mixeds && kind !== SlotKind.MixedSet) return item | 0;
+  if (item >= ATOM_BASE) return (item - ATOM_BASE) | 0;
+  return item >= -NUMBER_CODES && item < NUMBER_CODES ? (NUMBER_CODE + (item | 0)) | 0 : -1;
+};
+
+const loadSet = (slot: KeyedSlot, value: Plain): boolean => {
+  if (!Array.isArray(value) || value.length > MAXIMUM_ATOMS) return false;
+  const kind = slot.kind;
+  const atoms = slot.atoms;
+  const length = value.length;
+  let count = 0;
+  let numbers = 0;
+  for (let index = 0; index < length; index++) {
+    const code = getCode(kind, value[index]) | 0;
+    if (code < 0) return false;
+    if (code < MAXIMUM_ATOMS) {
+      atoms[count] = code;
+      count = (count + 1) | 0;
+      continue;
+    }
+    const place = (code - NUMBER_CODE - FIRST_SET_NUMBER) | 0;
+    if (place < 0 || place >= SET_NUMBERS) return false;
+    numbers |= 1 << (SET_NUMBERS - 1 - place);
+  }
+  slot.count = count;
+  slot.base = length * SET_SIZE - numbers;
+  return true;
+};
+
+const loadItems = (slot: KeyedSlot, value: Plain): boolean => {
+  const kind = slot.kind;
+  if (!Array.isArray(value)) {
+    const code = getCode(kind, value) | 0;
+    slot.code = code;
+    slot.count = 1;
+    slot.base = 1;
+    return code >= 0;
+  }
+  const length = value.length;
+  if (length > MAXIMUM_ATOMS) return false;
+  const atoms = slot.atoms;
+  for (let index = 0; index < length; index++) {
+    const code = getCode(kind, value[index]) | 0;
+    if (code < 0) return false;
+    atoms[index] = code;
+  }
+  slot.count = length;
+  slot.base = length;
+  if (length > 0) slot.code = atoms[0] | 0;
+  return true;
+};
+
+const loadPart = (part: KeyedPart, value: Plain, ranks: Int32Array): boolean => {
+  const slot = part.slot;
+  if (slot !== undefined) {
+    const kind = slot.kind;
+    if (kind >= SlotKind.AtomSet) return loadSet(slot, value);
+    if (kind >= SlotKind.Atoms) return loadItems(slot, value);
+    if (kind === SlotKind.Part) {
+      slot.part = value;
+      return true;
+    }
+    if (typeof value !== "number") return false;
+    slot.base = kind === SlotKind.Rank ? ranks[value] | 0 : value;
+    return true;
+  }
+  if (!Array.isArray(value)) return false;
+  if (part.length !== -1 && value.length !== part.length) return false;
+  const parts = part.parts;
+  for (let index = 0; index < parts.length; index++) {
+    const inner = parts[index];
+    if (!loadPart(inner, value[inner.position], ranks)) return false;
+  }
+  return true;
+};
+
+const isUniform = (slot: KeyedSlot): boolean => {
+  const kind = slot.kind;
+  if (kind >= SlotKind.AtomSet) return false;
+  const base = slot.base;
+  const isCoded = kind >= SlotKind.Atoms;
+  const code = slot.code;
+  if (isCoded && (base !== 1 || code < NUMBER_CODE - NUMBER_CODES)) return false;
+  for (let other = slot.next; other !== slot; other = other.next) {
+    if (other.base !== base || (isCoded && other.code !== code)) return false;
+  }
+  return true;
 };
 
 /** Compares the images of a value of a fixed shape as numbers in the order that TLC gives to them. */
 export class KeyedValue {
-  readonly plan: ImagePlan;
+  readonly root: KeyedPart;
   readonly size: number;
-  readonly kinds: Int32Array;
-  readonly sources: Int32Array;
-  readonly next: Int32Array;
+  readonly slots: KeyedSlot[];
+  /** For each permutation after the value itself, the slot that each slot takes its value from. */
+  readonly sources: KeyedSlot[];
   readonly ranks: Int32Array;
   readonly atomCount: number;
-  readonly groups: number[][];
+  readonly groups: KeyedSlot[][];
   readonly comparisons: ((left: Plain, right: Plain) => number)[];
-  readonly parts: Plain[];
-  readonly bases: Float64Array;
-  readonly counts: Int32Array;
-  readonly atoms: Int32Array;
-  loaded: number;
 
   constructor(plan: ImagePlan, layout: SlotLayout, groups: number[][], ranks: Int32Array) {
-    const size = layout.slots.length;
-    this.plan = plan;
-    this.size = size;
-    this.kinds = Int32Array.from(layout.slots, (slot) => slot.kind);
-    this.sources = new Int32Array(size * (layout.sources.length + 1));
-    for (let slot = 0; slot < size; slot++) this.sources[slot] = slot;
-    for (const [image, sources] of layout.sources.entries())
-      this.sources.set(sources, size * (image + 1));
-    this.next = getNextSlots(layout.slots);
+    const slots = createSlots(layout.slots);
+    this.root = createPart(plan, 0, slots.values());
+    this.size = slots.length | 0;
+    this.slots = slots;
+    this.sources = [
+      slots,
+      ...layout.sources.map((sources) => sources.map((slot) => slots[slot])),
+    ].flat();
     this.ranks = ranks;
-    this.atomCount = ranks.length;
-    this.groups = groups;
+    this.atomCount = ranks.length | 0;
+    this.groups = groups.map((group) => group.map((slot) => slots[slot]));
     this.comparisons = groups.map((group) => createComparison(ranks, layout.slots[group[0]].order));
-    this.parts = layout.slots.map(() => 0);
-    this.bases = new Float64Array(size);
-    this.counts = new Int32Array(size);
-    this.atoms = new Int32Array(size * MAXIMUM_ATOMS);
-    this.loaded = 0;
   }
 
-  loadSlots(plan: ImagePlan, value: Plain): boolean {
-    if (plan.kind === ImageKind.Function) {
-      if (!Array.isArray(value) || value.length !== plan.sources?.[0].length) return false;
-      const item = plan.items[0];
-      for (let index = 0; index < value.length; index++) {
-        if (!this.loadSlots(item, value[index])) return false;
-      }
-      return true;
-    }
-    if (plan.kind === ImageKind.Fields) {
-      if (!Array.isArray(value)) return false;
-      const positions = plan.positions;
-      for (let index = 0; index < positions.length; index++) {
-        const position = positions[index];
-        if (!this.loadSlots(plan.items[position], value[position])) return false;
-      }
-      return true;
-    }
-    const slot = this.loaded++;
-    this.counts[slot] = 0;
-    switch (this.kinds[slot]) {
-      case 0 satisfies typeof SlotKind.Number:
-        if (typeof value !== "number") return false;
-        this.bases[slot] = value;
-        return true;
-      case 1 satisfies typeof SlotKind.Rank:
-        if (typeof value !== "number") return false;
-        this.bases[slot] = this.ranks[value];
-        return true;
-      case 2 satisfies typeof SlotKind.Part:
-        this.parts[slot] = value;
-        return true;
-    }
-    return this.loadAtoms(slot, value);
-  }
-
-  loadAtoms(slot: number, value: Plain): boolean {
-    const start = slot * MAXIMUM_ATOMS;
-    const isSet = this.kinds[slot] === SlotKind.AtomSet;
-    if (typeof value === "number") {
-      if (isSet) return false;
-      this.atoms[start] = value;
-      this.counts[slot] = 1;
-      this.bases[slot] = 1;
-      return true;
-    }
-    if (!Array.isArray(value) || value.length > MAXIMUM_ATOMS) return false;
-    for (let index = 0; index < value.length; index++) {
-      const atom = value[index];
-      if (typeof atom !== "number") return false;
-      this.atoms[start + index] = atom;
-    }
-    this.counts[slot] = value.length;
-    this.bases[slot] = isSet ? value.length * 2 ** MAXIMUM_ATOMS : value.length;
-    return true;
-  }
-
-  rankParts(group: number[], compare: (left: Plain, right: Plain) => number) {
-    const parts = this.parts;
-    const bases = this.bases;
-    for (let index = 0; index < group.length; index++) bases[group[index]] = 0;
+  rankParts(group: KeyedSlot[], compare: (left: Plain, right: Plain) => number) {
+    for (let index = 0; index < group.length; index++) group[index].base = 0;
     for (let index = 1; index < group.length; index++) {
       const slot = group[index];
-      const part = parts[slot];
+      const part = slot.part;
       for (let other = 0; other < index; other++) {
         const otherSlot = group[other];
-        if (part === parts[otherSlot]) continue;
-        const comparison = compare(part, parts[otherSlot]);
-        if (comparison > 0) bases[slot]++;
-        else if (comparison < 0) bases[otherSlot]++;
+        if (part === otherSlot.part) continue;
+        const comparison = compare(part, otherSlot.part);
+        if (comparison > 0) slot.base++;
+        else if (comparison < 0) otherSlot.base++;
       }
     }
   }
 
   load(value: Plain): boolean {
-    this.loaded = 0;
-    if (!this.loadSlots(this.plan, value)) return false;
+    if (!loadPart(this.root, value, this.ranks)) return false;
     for (let index = 0; index < this.groups.length; index++) {
       this.rankParts(this.groups[index], this.comparisons[index]);
     }
     return true;
   }
 
-  isUniform(position: number): boolean {
-    if (this.kinds[position] >= SlotKind.Atoms) return false;
-    const next = this.next;
-    const bases = this.bases;
-    const base = bases[position];
-    for (let slot = next[position]; slot !== position; slot = next[slot]) {
-      if (bases[slot] !== base) return false;
-    }
-    return true;
-  }
-
   keepSmallest(images: Int32Array, listed: Int32Array, count: number): number {
     const size = this.size;
-    const kinds = this.kinds;
-    const sources = this.sources;
-    const bases = this.bases;
-    let left = count;
+    const slots = this.slots;
+    let left = count | 0;
     for (let position = 0; position < size && left > 1; position++) {
-      if (this.isUniform(position)) continue;
-      const kind = kinds[position];
-      if (kind === SlotKind.AtomSet) {
-        left = this.keepSmallestSets(images, listed, left, position);
+      const slot = slots[position];
+      if (isUniform(slot)) continue;
+      const kind = slot.kind;
+      if (kind >= SlotKind.AtomSet) {
+        left = this.keepSmallestSets(images, listed, left, position) | 0;
         continue;
       }
-      if (this.next[position] !== position) {
-        let smallest = Infinity;
-        let kept = 0;
-        for (let index = 0; index < left; index++) {
-          const image = listed[index];
-          const key = bases[sources[size * image + position]];
-          if (key > smallest) continue;
-          if (key < smallest) {
-            smallest = key;
-            kept = 0;
-          }
-          listed[kept] = image;
-          kept++;
-        }
-        left = kept;
+      if (slot.next !== slot) left = this.keepSmallestBases(listed, left, position) | 0;
+      if (kind >= SlotKind.Atoms) {
+        left = this.keepSmallestItems(images, listed, left, position) | 0;
       }
-      if (kind === SlotKind.Atoms) left = this.keepSmallestAtoms(images, listed, left, position);
     }
     return left;
   }
 
-  keepSmallestAtoms(images: Int32Array, listed: Int32Array, count: number, position: number) {
+  keepSmallestBases(listed: Int32Array, count: number, position: number): number {
     const size = this.size;
-    const atomCount = this.atomCount;
     const sources = this.sources;
-    const atoms = this.atoms;
-    const length = this.counts[sources[size * listed[0] + position]];
-    let left = count;
-    for (let offset = 0; offset < length && left > 1; offset++) {
-      let smallest = atomCount;
-      let kept = 0;
-      for (let index = 0; index < left; index++) {
-        const image = listed[index];
-        const slot = sources[size * image + position];
-        const rank = images[atomCount * image + atoms[slot * MAXIMUM_ATOMS + offset]];
-        if (rank > smallest) continue;
-        if (rank < smallest) {
-          smallest = rank;
-          kept = 0;
-        }
-        listed[kept] = image;
-        kept++;
-      }
-      left = kept;
-    }
-    return left;
-  }
-
-  keepSmallestSets(images: Int32Array, listed: Int32Array, count: number, position: number) {
-    const size = this.size;
-    const atomCount = this.atomCount;
-    const sources = this.sources;
-    const counts = this.counts;
-    const bases = this.bases;
-    const atoms = this.atoms;
     let smallest = Infinity;
     let kept = 0;
     for (let index = 0; index < count; index++) {
-      const image = listed[index];
-      const slot = sources[size * image + position];
-      const start = atomCount * image;
-      let key = bases[slot];
-      let atom = slot * MAXIMUM_ATOMS;
-      for (const end = atom + counts[slot]; atom < end; atom++) {
-        key -= 1 << (MAXIMUM_ATOMS - 1 - images[start + atoms[atom]]);
-      }
+      const image = listed[index] | 0;
+      const key = sources[(Math.imul(size, image) + position) | 0].base;
       if (key > smallest) continue;
       if (key < smallest) {
         smallest = key;
         kept = 0;
       }
       listed[kept] = image;
-      kept++;
+      kept = (kept + 1) | 0;
+    }
+    return kept;
+  }
+
+  keepSmallestItems(
+    images: Int32Array,
+    listed: Int32Array,
+    count: number,
+    position: number,
+  ): number {
+    const size = this.size;
+    const atomCount = this.atomCount;
+    const sources = this.sources;
+    const length = sources[(Math.imul(size, listed[0]) + position) | 0].count;
+    let left = count | 0;
+    for (let offset = 0; offset < length && left > 1; offset++) {
+      let smallest = NO_CODE;
+      let kept = 0;
+      for (let index = 0; index < left; index++) {
+        const image = listed[index] | 0;
+        const slot = sources[(Math.imul(size, image) + position) | 0];
+        const code = offset === 0 ? slot.code : slot.atoms[offset] | 0;
+        const rank = code < atomCount ? images[(Math.imul(atomCount, image) + code) | 0] | 0 : code;
+        if (rank > smallest) continue;
+        if (rank < smallest) {
+          smallest = rank;
+          kept = 0;
+        }
+        listed[kept] = image;
+        kept = (kept + 1) | 0;
+      }
+      left = kept;
+    }
+    return left;
+  }
+
+  keepSmallestSets(
+    images: Int32Array,
+    listed: Int32Array,
+    count: number,
+    position: number,
+  ): number {
+    const size = this.size;
+    const atomCount = this.atomCount;
+    const sources = this.sources;
+    let smallest = Infinity;
+    let kept = 0;
+    for (let index = 0; index < count; index++) {
+      const image = listed[index] | 0;
+      const slot = sources[(Math.imul(size, image) + position) | 0];
+      const start = Math.imul(atomCount, image);
+      const atoms = slot.atoms;
+      const end = slot.count;
+      let bits = 0;
+      for (let atom = 0; atom < end; atom++) {
+        bits |= 1 << (MAXIMUM_ATOMS - 1 - images[(start + atoms[atom]) | 0]);
+      }
+      const key = slot.base - bits * 2 ** SET_NUMBERS;
+      if (key > smallest) continue;
+      if (key < smallest) {
+        smallest = key;
+        kept = 0;
+      }
+      listed[kept] = image;
+      kept = (kept + 1) | 0;
     }
     return kept;
   }
