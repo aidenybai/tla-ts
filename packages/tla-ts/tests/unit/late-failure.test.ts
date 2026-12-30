@@ -178,14 +178,14 @@ Next == \\/ Right
   it("reports the error without a second search from the start", async () => {
     const body = `VARIABLE x
 Init == x = 0
-Next == x' = x + 1 /\\ Assert(x < 505, "late")`;
+Next == x' = x \\/ (x' = x + 1 /\\ Assert(x < 505, "late"))`;
     const options = { maxStoredValues: 1000 };
     await expect(
       checkSpec(body, "", { ...options, maxSetSize: INTERPRETED_SET_SIZE }),
     ).rejects.toThrow(TlaStoreLimitError);
     expect(await checkSpec(body, "", options)).toMatchObject({
       status: "error",
-      counts: [506, 506, 0, 506],
+      counts: [1012, 506, 0, 506],
     });
   });
 });
