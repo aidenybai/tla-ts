@@ -1,34 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { paintSketch, WIDTH } from "../../scripts/wpt-painter";
-
-const getBox = (left: number, top: number, size: number, fill: string) => ({
-  kind: "box",
-  key: [1],
-  quad: [left, top, left + size, top, left + size, top + size, left, top + size],
-  size: [size, size],
-  radii: [0, 0, 0, 0, 0, 0, 0, 0],
-  corner: [left, top],
-  groups: [],
-  clips: [],
-  masks: [],
-  veils: [],
-  alpha: 1,
-  cover: "",
-  color: "rgb(0, 0, 0)",
-  fill,
-  area: "border-box",
-  ground: null,
-  contours: null,
-  hole: null,
-  borders: [0, 0, 0, 0],
-  paddings: [0, 0, 0, 0],
-  styles: ["none", "none", "none", "none"],
-  colors: ["", "", "", ""],
-  backdrop: null,
-  frame: null,
-  content: null,
-  rest: "",
-});
+import { getBox } from "./web-boxes";
 
 const SHOT = { size: [20, 20], fit: "fill", position: "50% 50%", isClipped: false, isWhole: false };
 

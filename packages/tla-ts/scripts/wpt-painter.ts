@@ -25,6 +25,7 @@ import {
   meetBounds,
 } from "./wpt-regions";
 import type { Clip, Mask, Outline, Placed } from "./wpt-regions";
+import { toLinear } from "./wpt-rasters";
 import { createVeil, getDrawingAlpha } from "./wpt-veils";
 import type { Veil } from "./wpt-veils";
 
@@ -589,15 +590,42 @@ const isInShade = (style: string, side: number, share: number) => {
   if (style === "inset") return isTopOrLeft;
   if (style === "outset") return !isTopOrLeft;
   if (style === "groove") return isTopOrLeft === share < 0.5;
-  return style === "ridge" && isTopOrLeft === share >= 0.5;
+  return isTopOrLeft === share >= 0.5;
 };
 
-const getShaded = (color: number) => {
-  const channels = [65_536, 256, 1].map((unit) => Math.floor(color / unit) % 256);
-  const most = Math.max(...channels) / 255;
-  const factor = most === 0 ? 0 : Math.max(0, (most - 0.33) / most);
-  return channels.reduce((sum, channel) => sum * 256 + Math.round(channel * factor), 0);
+const SHADED_STYLES = new Set(["inset", "outset", "groove", "ridge"]);
+const MOST_DARK = 0.014_443_844;
+const LEAST_LIGHT = 0.830_77;
+
+const getDarker = (channels: readonly number[]) => {
+  const most = Math.max(...channels);
+  return channels.map((channel) => (most === 0 ? 0 : (channel * Math.max(0, most - 0.33)) / most));
 };
+
+const getLighter = (channels: readonly number[]) => {
+  const most = Math.max(...channels);
+  return channels.map((channel) =>
+    most === 0 ? 84 / 255 : (channel * Math.min(1, most + 0.33)) / most,
+  );
+};
+
+const getShadedChannels = (channels: readonly number[], isInDark: boolean) => {
+  const [red, green, blue] = channels.map(toLinear);
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  if (luminance <= MOST_DARK) {
+    const lighter = getLighter(channels);
+    return isInDark ? lighter : getLighter(lighter);
+  }
+  if (isInDark) return getDarker(channels);
+  return luminance > LEAST_LIGHT ? channels : getLighter(channels);
+};
+
+// https://drafts.csswg.org/css-backgrounds-3/#border-style leaves the shades open, and these are Chromium's.
+const getShaded = (color: number, isInDark: boolean) =>
+  getShadedChannels(
+    [65_536, 256, 1].map((unit) => (Math.floor(color / unit) % 256) / 255),
+    isInDark,
+  ).reduce((sum, channel) => sum * 256 + Math.round(channel * 255), 0);
 
 const paintBox = (
   canvas: Canvas,
@@ -677,8 +705,9 @@ const paintBox = (
     const [along, length] = nearest % 2 === 0 ? [across, row.size[0]] : [down, row.size[1]];
     if (!isInStroke(style, thickness, share * thickness, along, length)) return;
     const ink = inks[nearest];
-    const isShaded = ink >= 0 && isInShade(style, nearest, share);
-    putInk(canvas, spot, isShaded ? getShaded(ink) : ink, getAlpha(sides[nearest], row) * veil);
+    const isShaded = ink >= 0 && SHADED_STYLES.has(style);
+    const shade = isShaded ? getShaded(ink, isInShade(style, nearest, share)) : ink;
+    putInk(canvas, spot, shade, getAlpha(sides[nearest], row) * veil);
   });
 };
 
