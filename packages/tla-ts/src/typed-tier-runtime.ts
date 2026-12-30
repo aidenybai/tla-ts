@@ -194,6 +194,7 @@ export interface HashSetTable {
 
 export const UNSUPPORTED = { reason: "unsupported" };
 export const DEOPT = { reason: "deopt" };
+export const LEAVE = { reason: "leave" };
 export const WIDE = { reason: "wide" };
 export const REC_WIDE = { reason: "rec-wide" };
 export const FN_WIDE = { reason: "fn-wide" };
@@ -1006,7 +1007,7 @@ export const createArena = (): Arena => {
 
 export const addPage = (arena: Arena) => {
   const length = arena.size - arena.start;
-  if (length + RESERVED_BYTES > PAGE_SIZE) throw DEOPT;
+  if (length + RESERVED_BYTES > PAGE_SIZE) throw LEAVE;
   const page = arena.spares.pop() ?? new Uint8Array(PAGE_SIZE);
   page.set(arena.data.subarray(arena.start, arena.size));
   arena.ends.push(arena.start);
@@ -1038,7 +1039,7 @@ export const getNextSelection = (selection: number, all: number) => {
 };
 
 export const getSelections = (count: number) => {
-  if (count > MAXIMUM_SUBSET_BASE || 2 ** count > activeGetMaximumSetSize()) throw DEOPT;
+  if (count > MAXIMUM_SUBSET_BASE || 2 ** count > activeGetMaximumSetSize()) throw LEAVE;
   const all = (1 << count) - 1;
   const selections = [0];
   for (let size = 1; size <= count; size++) {
@@ -1258,7 +1259,7 @@ export const HELPERS = {
   hashBoolArray,
   hashIntMatrix,
   setAt: <Item>(source: Item[], index: number, value: Item) => {
-    if (index < 0 || index >= source.length) throw DEOPT;
+    if (index < 0 || index >= source.length) throw LEAVE;
     if (source[index] === value) return source;
     const copy = source.slice();
     copy[index] = value;
@@ -1271,7 +1272,7 @@ export const HELPERS = {
   subsetMask: getSubsetMask,
   nextSelection: getNextSelection,
   selectionCount: (base: unknown[]) => {
-    if (base.length > MAXIMUM_SELECTION_BITS) throw DEOPT;
+    if (base.length > MAXIMUM_SELECTION_BITS) throw LEAVE;
     return base.length;
   },
   bits: getBits,
@@ -1428,13 +1429,13 @@ export const HELPERS = {
     bits: number,
     mask: number,
   ) => {
-    if (index < 0 || index >= length) return HELPERS.deopt();
+    if (index < 0 || index >= length) return HELPERS.leave();
     if (value < 0 || value > mask) return HELPERS.fnWide();
     const shift = index * bits;
     return (packed & ~(mask << shift)) | (value << shift);
   },
   packSetBool: (packed: number, index: number, value: boolean, length: number) => {
-    if (index < 0 || index >= length) return HELPERS.deopt();
+    if (index < 0 || index >= length) return HELPERS.leave();
     return value ? packed | (1 << index) : packed & ~(1 << index);
   },
   packPick: (
@@ -1483,8 +1484,8 @@ export const HELPERS = {
     elements.length ** Math.max(0, high - low + 1),
   odometer: (elements: Plain[], low: number, high: number) => {
     const length = Math.max(0, high - low + 1);
-    if ((length > 0 && low !== 1) || length > MAXIMUM_ARRAY_LENGTH) throw DEOPT;
-    if (elements.length ** length > getMaximumListedValues()) throw DEOPT;
+    if ((length > 0 && low !== 1) || length > MAXIMUM_ARRAY_LENGTH) throw LEAVE;
+    if (elements.length ** length > getMaximumListedValues()) throw LEAVE;
     return length > 0 && elements.length === 0 ? undefined : new Int32Array(length);
   },
   pick: (elements: Plain[], positions: Int32Array) => {
@@ -1520,6 +1521,9 @@ export const HELPERS = {
   },
   deopt: (): never => {
     throw DEOPT;
+  },
+  leave: (): never => {
+    throw LEAVE;
   },
   tail: (target: Plain[]) => (target.length === 0 ? HELPERS.deopt() : target.slice(1)),
   subSeq: (target: Plain[], start: number, end: number) =>
@@ -1557,14 +1561,14 @@ export const HELPERS = {
   },
   intervalSize: (low: number, high: number) => activeIntervalSize(low, high),
   getSequenceLength: (end: number) => {
-    if (end > MAXIMUM_ARRAY_LENGTH) throw DEOPT;
+    if (end > MAXIMUM_ARRAY_LENGTH) throw LEAVE;
     return Math.max(0, end);
   },
   isInInterval: (element: number, low: number, high: number) => element >= low && element <= high,
   isSubsetOfInterval: (elements: number[], low: number, high: number) =>
     elements.length === 0 || (elements[0] >= low && elements[elements.length - 1] <= high),
   interval: (low: number, high: number) => {
-    if (high - low + 1 > getMaximumListedValues()) throw DEOPT;
+    if (high - low + 1 > getMaximumListedValues()) throw LEAVE;
     return Array.from({ length: Math.max(0, high - low + 1) }, (_value, index) => low + index);
   },
   index: (index: Int32Array, offset: number) =>

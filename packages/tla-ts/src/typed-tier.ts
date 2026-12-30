@@ -32,6 +32,7 @@ import {
   holdsInvariants,
   isInModel,
   isSame,
+  LEAVE,
   MASK_BITS,
   MAXIMUM_INTEGER,
   MAXIMUM_MOVES_PER_ELEMENT,
@@ -6570,15 +6571,15 @@ const compileExcept = (
               }
               const shiftExpr =
                 bitShift === 0 ? "t" : bitShift > 0 ? `(t << ${bitShift})` : `(t * ${pack.bits})`;
-              return `(((t = (${idxCode})) >>> 0) < ${pack.len} ? ((${baseCode} & ~(${pack.mask} << ${shiftExpr})) | (${valNum} << ${shiftExpr})) : H.deopt())`;
+              return `(((t = (${idxCode})) >>> 0) < ${pack.len} ? ((${baseCode} & ~(${pack.mask} << ${shiftExpr})) | (${valNum} << ${shiftExpr})) : H.leave())`;
             }
             return `H.packSet(${baseCode}, ${idxCode}, ${valCode}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
           }
           if (pack.isBool) {
-            return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${source} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; return ${nextValue} ? ${source} | (1 << ${index}) : ${source} & ~(1 << ${index}); })()`;
+            return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.leave(); const ${update.old} = ((${source} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; return ${nextValue} ? ${source} | (1 << ${index}) : ${source} & ~(1 << ${index}); })()`;
           }
           const shift = getName(program, "k");
-          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${source} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); return (${source} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); })()`;
+          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.leave(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${source} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); return (${source} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); })()`;
         }
         if (!located.isSparse) {
           if (
@@ -6588,10 +6589,10 @@ const compileExcept = (
           ) {
             return `H.setAt(${base.emit()}, ${located.index}, ${update.value.emit()})`;
           }
-          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}.length) H.deopt(); const ${update.old} = ${source}[${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); ${result}[${index}] = ${nextValue}; return ${result}; })()`;
+          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}.length) H.leave(); const ${update.old} = ${source}[${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); ${result}[${index}] = ${nextValue}; return ${result}; })()`;
         }
         const values = getName(program, "y");
-        return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}[1].length) H.deopt(); const ${update.old} = ${source}[1][${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); const ${values} = ${result}[1].slice(); ${result}[1] = ${values}; ${values}[${index}] = ${nextValue}; return ${result}; })()`;
+        return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}[1].length) H.leave(); const ${update.old} = ${source}[1][${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); const ${values} = ${result}[1].slice(); ${result}[1] = ${values}; ${values}[${index}] = ${nextValue}; return ${result}; })()`;
       }
       const rootPack = getFnPack(base.type, program.plains);
       if (rootPack !== undefined) {
@@ -6602,10 +6603,10 @@ const compileExcept = (
           const index = getName(program, "i");
           const nextValue = getName(program, "e");
           if (rootPack.isBool) {
-            return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.deopt(); const ${update.old} = ((${result} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${result} = ${nextValue} ? ${result} | (1 << ${index}) : ${result} & ~(1 << ${index}); }`;
+            return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.leave(); const ${update.old} = ((${result} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${result} = ${nextValue} ? ${result} | (1 << ${index}) : ${result} & ~(1 << ${index}); }`;
           }
           const shift = getName(program, "k");
-          return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.deopt(); const ${shift} = ${index} * ${rootPack.bits}; const ${update.old} = (${result} >>> ${shift}) & ${rootPack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${rootPack.mask}) H.fnWide(); ${result} = (${result} & ~(${rootPack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+          return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.leave(); const ${shift} = ${index} * ${rootPack.bits}; const ${update.old} = (${result} >>> ${shift}) & ${rootPack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${rootPack.mask}) H.fnWide(); ${result} = (${result} & ~(${rootPack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
         });
         return `(() => { let ${result} = (${base.emit()}); ${statements.join(" ")} return ${result}; })()`;
       }
@@ -6627,7 +6628,7 @@ const compileExcept = (
                 : "";
               const index = getName(program, "i");
               return {
-                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); `,
+                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.leave(); `,
                 target: `${values}[${index}]`,
               };
             },
@@ -6641,10 +6642,10 @@ const compileExcept = (
           const index = getName(program, "i");
           const nextValue = getName(program, "e");
           if (pack.isBool) {
-            return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`;
+            return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.leave(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`;
           }
           const shift = getName(program, "k");
-          return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+          return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.leave(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
         }
         const copy =
           prefix.target === undefined
@@ -6656,7 +6657,7 @@ const compileExcept = (
           : "";
         const index = getName(program, "i");
         const target = `${values}[${index}]`;
-        return `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
+        return `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.leave(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
       });
       return `(() => { const ${result} = (${base.emit()}).slice(); ${statements.join(" ")} return ${result}; })()`;
     },
@@ -6683,7 +6684,7 @@ const compileExcept = (
         `${left}[${position}]`,
         `${position} === ${index} ? ${value} : ${right}[${position}]`,
       );
-      return `(() => { const ${left} = (${other}); const ${right} = (${base.emit()}); const ${index} = ${update.steps[0](right).index}; if (${index} < 0 || ${index} >= ${right}.length) H.deopt(); const ${update.old} = ${right}[${index}]; const ${value} = ${update.value.emit()}; if (${left}.length !== ${right}.length) return false; for (let ${position} = 0; ${position} < ${right}.length; ${position}++) { if (!(${same})) return false; } return true; })()`;
+      return `(() => { const ${left} = (${other}); const ${right} = (${base.emit()}); const ${index} = ${update.steps[0](right).index}; if (${index} < 0 || ${index} >= ${right}.length) H.leave(); const ${update.old} = ${right}[${index}]; const ${value} = ${update.value.emit()}; if (${left}.length !== ${right}.length) return false; for (let ${position} = 0; ${position} < ${right}.length; ${position}++) { if (!(${same})) return false; } return true; })()`;
     },
   };
 };
@@ -11380,7 +11381,7 @@ const runPasses = <Result>(
 ): Result | undefined => {
   const runtime = environment.runtime;
   const warn = runtime.warn;
-  runtime.warn = HELPERS.deopt;
+  runtime.warn = HELPERS.leave;
   const unsortedSets = getUnsortedConstants(environment);
   const runUnsorted = (plains: Plains) => {
     try {
@@ -11452,6 +11453,7 @@ const runPasses = <Result>(
       error === UNKNOWN ||
       error === SPARSE ||
       error === DEOPT ||
+      error === LEAVE ||
       error instanceof NewString ||
       (error instanceof TlaError && !(error instanceof TlaStoreLimitError)) ||
       isStackOverflow(error) ||
@@ -11917,7 +11919,7 @@ const search = (
     });
   } catch (error) {
     if (error === STOP) throw DEOPT;
-    throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
+    throw compiled.init && (error === DEOPT || error === LEAVE || isRetried(error)) ? INIT : error;
   }
   if (!isPathKept) {
     initialBytes.data = new Uint8Array(0);
