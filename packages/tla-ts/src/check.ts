@@ -53,6 +53,7 @@ import { canonicalizeWithWalkLog } from "./js-tla-canonical";
 import {
   type Counter,
   COUNTED_CLOCK_STATES,
+  COUNTED_ORDER_STATES,
   COUNTED_STATES,
   COUNTED_SUCCESSORS,
   type CounterFault,
@@ -2504,11 +2505,11 @@ const searchStates = (
     options.stateGraph ||
     (options.dump?.dot && (options.dump.actionLabels || options.dump.colorize)),
   );
-  const isNextSplit =
-    isNamingEdges ||
-    search.isNextReplayed ||
-    liveness?.isTakingSteps === true ||
-    getDescription().isNextOverlapping;
+  const hasSplitActions = () =>
+    isNamingEdges || liveness?.isTakingSteps === true || getDescription().isNextOverlapping;
+  const isNextSplit = search.isNextReplayed || hasSplitActions();
+  const isOrderPrinted =
+    options.orderView !== undefined && search.isNextReplayed && !hasSplitActions();
   let isWorkerStartDue =
     launchWorkers !== undefined &&
     !isNextSplit &&
@@ -3270,7 +3271,7 @@ const searchStates = (
   };
   const provableTries =
     environment.runtimeModules.size > 0 &&
-    !isNextSplit &&
+    (!isNextSplit || isOrderPrinted) &&
     !coverage &&
     !stateWriter &&
     !liveness &&
@@ -3287,6 +3288,10 @@ const searchStates = (
   const counterTries: CounterTries = { left: provableTries, failed: [] };
   const clockCounterTries: CounterTries = {
     left: clockCover === undefined ? 0 : provableTries,
+    failed: [],
+  };
+  const orderCounterTries: CounterTries = {
+    left: isOrderPrinted ? provableTries : 0,
     failed: [],
   };
   const runAside = <Result>(run: () => Result) => {
@@ -3435,6 +3440,12 @@ const searchStates = (
     const fullForm = createFullFormEnvironment(environment);
     return fullForm === undefined ? proof : proveIn(fullForm, counter, first);
   };
+  const proveWithoutFault = (counter: Counter, first: number): CounterProof => {
+    const proof = runtime.runWithoutNotes(() => proveEndlessCounter(counter, first));
+    return proof.kind === "proved" && proof.fault === undefined
+      ? proveEndlessCounter(counter, first)
+      : { kind: "unproved" };
+  };
   const expandQueued = (index: number) => {
     checkStored(kept.count, states.length);
     current.index = index;
@@ -3547,19 +3558,23 @@ const searchStates = (
       const isCounted =
         runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
         runtime.generatedStates >= COUNTED_STATES;
-      const isEarly =
-        !isCounted &&
+      const isClockCounted =
         clockCounterTries.left > 0 &&
         runtime.generatedStates >= COUNTED_CLOCK_STATES &&
         clockCover?.hasStates() === true;
-      if (newStateCount > 0 && (isEarly || (isCounted && counterTries.left > 0))) {
-        const tries = isEarly ? clockCounterTries : counterTries;
+      const earlyTries = isClockCounted ? clockCounterTries : orderCounterTries;
+      const tries = isCounted ? counterTries : earlyTries;
+      const isTryDue =
+        isCounted || isClockCounted || runtime.generatedStates >= COUNTED_ORDER_STATES;
+      if (newStateCount > 0 && isTryDue && tries.left > 0) {
         tries.left--;
         for (let position = states.length - newStateCount; position < states.length; position++) {
           const found = findUntriedCounter(states[index], states[position], tries.failed);
           if (found === undefined) continue;
           const counter = found.counter;
-          const proof = proveEndlessCounter(counter, index + 1);
+          const proof = isOrderPrinted
+            ? proveWithoutFault(counter, index + 1)
+            : proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
             return replayCounterFault(index + 1, proof.fault);
           }
