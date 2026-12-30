@@ -102,27 +102,17 @@ export const createGlobals = (
     });
   };
 
-  const hasInheritedAccessor = (target: JsObject) => {
-    let object = target.prototype;
-    while (object !== null && object !== heap.getPrototype("Object")) {
-      if ([...object.properties.values()].some((property) => property.kind === "accessor")) {
-        return true;
-      }
-      object = object.prototype;
-    }
-    return false;
-  };
-
   const copyProperties = (target: JsObject, source: JsValue) => {
     if (heap.isText(source)) {
       for (const [key, value] of getEnumerable(source)) heap.set(target, key, value);
     }
     if (!(source instanceof JsObject)) return;
-    if (source.unknownKeys !== undefined && hasInheritedAccessor(target)) {
-      throw heap.refuse(`a copy of the keys of ${source.unknownKeys.source} over a setter`);
+    if (source.unknownKeys !== undefined) {
+      throw heap.refuse(
+        `a copy of the keys of ${source.unknownKeys.source}, which may set a prototype or run a setter`,
+      );
     }
-    heap.copyUnknownKeys(target, source);
-    for (const key of heap.getCopiedKeys(source)) {
+    for (const key of heap.getKeys(source)) {
       if (heap.getOwn(source, key)?.isEnumerable === true) {
         heap.set(target, key, heap.get(source, key));
       }

@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from "node:module";
 import { describe, expect, it } from "vite-plus/test";
 import { desugar } from "../../src/contracts/desugar";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
@@ -13,6 +14,9 @@ const VALUES: unknown[] = [
   { a: 5 },
   { a: undefined },
   { b: 1, valueOf: 2 },
+  { c: { d: 1 }, "c.d": 2 },
+  JSON.parse('{"__proto__":{}}'),
+  { [Symbol.for("s")]: 3 },
 ];
 
 const isProved = (body: string, claim: string) => {
@@ -34,7 +38,9 @@ TLA.contract(put, ({ args, exit }) => exit.ok && ${claim});
 };
 
 const holdsInNode = (body: string, claim: string) => {
-  const put = Function("note", "size", body);
+  const put = Function(
+    `${stripTypeScriptTypes(`function put(note, size) { ${body} }`)}; return put;`,
+  )();
   const isTrue = Function("exit", `return ${claim};`);
   return VALUES.every((note) => isTrue({ ok: true, value: put(note, 1) }));
 };
@@ -47,10 +53,16 @@ describe("a copy of a value whose type says nothing about it", () => {
     ["return { ...{ a: 1, ...note } }.a;", "exit.value === 1"],
     ["return { a: size / 2, ...note }.a === { a: size / 4, ...note }.a;", "exit.value"],
     ['return { a: Symbol("s"), ...note }.a === { a: Symbol("s"), ...note }.a;', "exit.value"],
-    ["return Object.assign({ a: 1 }, { ...note }).a;", "exit.value === 1"],
     ["const { a, ...rest } = { ...note, a: 1 }; return rest.b;", "exit.value === undefined"],
     ["const { a = 3 } = { ...note }; return a;", "exit.value === 3"],
     ["return { ...note }.valueOf === Object.prototype.valueOf;", "exit.value"],
+    ['return { ...{ ...note }.c }.d === { ...note }["c.d"];', "exit.value"],
+    [
+      `const local = Symbol("s");
+  const copy: any = { [local]: 1, [Symbol.for("s")]: 1, ...note };
+  return copy[local] === copy[Symbol.for("s")];`,
+      "exit.value",
+    ],
     [
       "const copy = { ...note }; const old = copy.a; delete copy.a; return copy.a === old;",
       "exit.value",
@@ -62,14 +74,44 @@ describe("a copy of a value whose type says nothing about it", () => {
     expect(isProved(body, claim)).toBe(false);
   });
 
-  it("refuses to copy it over a setter, which would run", () => {
-    const body = `let written = 0;
+  it.each([
+    ["return Object.assign({ a: 1 }, { ...note }).a;", "exit.value === 1"],
+    [
+      `const target: any = Object.defineProperty({}, "a", { value: 1, writable: true });
+  Object.assign(target, { ...note });
+  return Object.getOwnPropertyDescriptor(target, "a")!.configurable;`,
+      "exit.value === true",
+    ],
+    [
+      `let written = 0;
   class Box { set b(value: number) { written = 1; } }
   Object.assign(new Box(), { ...note });
-  return written;`;
-    expect(() => isProved(body, "exit.value === 0")).toThrow(
-      "tla-ts can't prove a copy of the keys of note over a setter",
+  return written;`,
+      "exit.value === 0",
+    ],
+    [
+      "return Object.getPrototypeOf(Object.assign({}, { ...note })) === Object.prototype;",
+      "exit.value === true",
+    ],
+  ])("refuses to assign its keys, which may set a prototype or run a setter: %s", (body, claim) => {
+    expect(holdsInNode(body, claim)).toBe(false);
+    expect(() => isProved(body, claim)).toThrow(
+      "tla-ts can't prove a copy of the keys of note, which may set a prototype or run a setter",
     );
+  });
+
+  it.each([
+    [
+      "let written = 0; const copy = { __proto__: { set b(value: number) { written = 1; } }, ...note }; copy.b = 1; return written;",
+      "exit.value === 0",
+    ],
+    [
+      "const copy: any = { ...note }; copy.__proto__ = null; return Object.getPrototypeOf(copy) === null;",
+      "exit.value === false",
+    ],
+  ])("refuses to write a key that may run an inherited setter: %s", (body, claim) => {
+    expect(holdsInNode(body, claim)).toBe(false);
+    expect(() => isProved(body, claim)).toThrow("tla-ts can't prove a write of the key");
   });
 
   it.each([
@@ -96,13 +138,16 @@ describe("a copy of a value whose type says nothing about it", () => {
     ["return { ...note, a: 1 }.a;", "exit.value === 1"],
     ["return { ...{ ...note, a: 1 } }.a;", "exit.value === 1"],
     ['return "a" in { ...note, a: 1 };', "exit.value"],
-    ["return Object.assign({}, { ...note }, { a: 1 }).a;", "exit.value === 1"],
     ["const { a, ...rest } = { ...note, a: 1 }; return rest.a;", "exit.value === undefined"],
     ["const copy = { ...note }; copy.a = 1; return copy;", "exit.value.a === 1"],
     ['const copy = { ...note }; delete copy.a; return "a" in copy;', "!exit.value"],
-    ["const copy = { ...note }; return copy.a === copy.a;", "exit.value"],
+    ["const copy = { ...note }; return typeof copy.a === typeof copy.a;", "exit.value"],
+    [
+      "class Box { b = 0; } const copy = { __proto__: new Box(), ...note }; copy.b = 1; return copy.b;",
+      "exit.value === 1",
+    ],
     ["return Object.freeze({ ...note, a: 1 }).a;", "exit.value === 1"],
-  ])("still proves what holds for every value: %s", (body, claim) => {
+  ])("still proves what holds for every value without a getter that throws: %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(true);
     expect(isProved(body, claim)).toBe(true);
   });
@@ -114,5 +159,24 @@ describe("a copy of a value whose type says nothing about it", () => {
     expect(() => isProved("return { a: 1, ...note };", "TLA.eq(exit.value, { a: 1 })")).toThrow(
       "TLA.eq of a copy of a value whose type says nothing about it",
     );
+  });
+
+  it("doesn't take a key with a dot for a key of an inner object", () => {
+    const source = desugar(
+      `import { TLA } from "tla";
+interface Box {
+  inner: { size: number };
+}
+let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const put = (box: Box) => (box as any)["inner.x"] === (box.inner as any).x;
+TLA.contract(put, ({ exit }) => exit.ok && exit.value);
+`,
+      "spec.ts",
+      "prove",
+    );
+    expect(compileSymbolicProofSpec({ source, fileName: "spec.ts" }).source).not.toMatch(PROVED);
   });
 });

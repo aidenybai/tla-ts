@@ -530,6 +530,13 @@ export const createHeap = (
     return new Thrown(error, heap.node);
   };
 
+  const getKeyLabel = (key: Key) =>
+    typeof key === "symbol"
+      ? `[${getLabel(key)}]`
+      : /^[\w$]+$/.test(key)
+        ? `.${key}`
+        : `[${JSON.stringify(key)}]`;
+
   const createOpaque = (name: string) => new Symbolic("opaque", simple(`?${name}`));
 
   const refuse = (what: string) => new TlaTypeScriptError(`tla-ts can't prove ${what}`, heap.node);
@@ -773,9 +780,6 @@ export const createHeap = (
           ? { source: source.value.text.slice(1), missing: new Set<Key>() }
           : undefined;
     if (added === undefined) return;
-    if (target.className !== "Object" || !target.isExtensible) {
-      throw refuse(`a copy of the keys of ${added.source}, whose type says nothing about it`);
-    }
     touch(target);
     const settled = new Set([
       ...added.missing,
@@ -787,12 +791,13 @@ export const createHeap = (
       if (property.kind === "accessor") {
         throw refuse(`a copy of the keys of ${added.source} over a getter or a setter`);
       }
-      const name = `${getLabel(resolve(property.value))} or ${added.source}.${String(key)}`;
+      const old = JSON.stringify(getLabel(resolve(property.value)));
+      const name = `(${old} or ${added.source}${getKeyLabel(key)})`;
       target.properties.set(key, createDataProperty(createOpaque(name)));
     }
     const known = target.unknownKeys;
     target.unknownKeys = {
-      source: known === undefined ? added.source : `${known.source} or ${added.source}`,
+      source: known === undefined ? added.source : `(${known.source} or ${added.source})`,
       missing:
         known === undefined
           ? settled
@@ -962,7 +967,7 @@ export const createHeap = (
       const trap = getTrap(object, "get");
       if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
       if (typeof key === "string" && isUncertain(object, key)) {
-        return createOpaque(`${object.unknownKeys?.source}.${key}`);
+        return createOpaque(`${object.unknownKeys?.source}${getKeyLabel(key)}`);
       }
       const own = getOwn(object, key);
       if (own !== undefined) {
@@ -972,7 +977,7 @@ export const createHeap = (
       object = getPrototypeOf(object);
     }
     if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
-      const added = createOpaque(`${opened.opened}.${String(key)}`);
+      const added = createOpaque(`${opened.opened}${getKeyLabel(key)}`);
       opened.properties.set(key, createDataProperty(added));
       return added;
     }
@@ -1102,6 +1107,15 @@ export const createHeap = (
     return true;
   };
 
+  const requireInheritedWritable = (object: JsObject, key: Key) => {
+    for (let parent = getPrototypeOf(object); parent !== null; parent = getPrototypeOf(parent)) {
+      const property = parent.proxy === undefined ? getOwn(parent, key) : undefined;
+      if (property?.kind === "data" && property.isWritable) return;
+      if (parent.proxy === undefined && property === undefined) continue;
+      throw refuse(`a write of the key ${String(key)} of a copy of ${object.unknownKeys?.source}`);
+    }
+  };
+
   const trySet = (object: JsObject, key: Key, value: JsValue, receiver: JsObject): boolean => {
     const trap = getTrap(object, "set");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key, value, receiver]));
@@ -1113,6 +1127,7 @@ export const createHeap = (
       return true;
     }
     if (object === receiver && isUncertain(object, key)) {
+      requireInheritedWritable(object, key);
       return define(object, key, createDataProperty(value));
     }
     const own = getOwn(object, key);
