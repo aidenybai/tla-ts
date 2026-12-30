@@ -93,8 +93,8 @@ it("turns around one axis between two rotations around it", async () => {
 
 // https://drafts.csswg.org/css-values-4/#combine-mixed
 it("writes an end of a move with the percentage that it goes to", async () => {
-  const getEnd = (end: number, from: string, to: string) =>
-    `CssText(CssGivenParts(N("translate"), CssNoSpace(CssTokensOf(CssText(LET mixed == TweenGo(N("translate"), Absent, TweenBetween(NumFromInt(${end})), [text |-> Absent, parts |-> ${parts("translate", from)}], [text |-> Absent, parts |-> ${parts("translate", to)}]) IN CssShortest(N("translate"), mixed.parts))))))`;
+  const getEnd = (end: number, from: string, target: string) =>
+    `CssText(CssGivenParts(N("translate"), CssNoSpace(CssTokensOf(CssText(LET mixed == TweenGo(N("translate"), Absent, TweenBetween(NumFromInt(${end})), [text |-> Absent, parts |-> ${parts("translate", from)}], [text |-> Absent, parts |-> ${parts("translate", target)}]) IN CssShortest(N("translate"), mixed.parts))))))`;
   const rows = [
     [0, "480px 400px 320px", "240% 160%", "calc(0% + 480px) calc(0% + 400px) 320px"],
     [1, "480px 400px 320px", "240% 160%", "240% 160%"],
