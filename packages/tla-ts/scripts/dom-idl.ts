@@ -193,7 +193,12 @@ export const readWebIdl = (directory: string) => {
         // Deviation from CSS Font Loading: its IDL lacks this attribute, whose getter and setter its prose defines.
         .replace(
           /(interface FontFace \{[\s\S]*?attribute CSSOMString width;)/,
-          "$1 attribute CSSOMString stretch;",
+          "$1 attribute CSSOMString stretch; attribute CSSOMString sizeAdjust;",
+        )
+        // https://github.com/w3c/csswg-drafts/issues/12537
+        .replace(
+          /(dictionary FontFaceDescriptors \{[\s\S]*?CSSOMString lineGapOverride = "normal";)/,
+          '$1 CSSOMString sizeAdjust = "100%";',
         )
         // Deviation from UI Events: its IDL truncates these, and Pointer Events §3.1 lets them have fractions.
         .replaceAll(/\blong (?=(?:screen|client)[XY] = 0;)/g, "double ")

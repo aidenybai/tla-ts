@@ -12,7 +12,7 @@ LayoutNames ==
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self"), N("fit-tolerance"),
    N("text-overflow"), N("text-box-trim"), N("text-box-edge"), N("continue"), N("max-lines"), N("block-ellipsis"), N("-webkit-box-orient"), N("-webkit-box-align"), N("-webkit-box-pack"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group")}
 \* What the text of a first letter or a first line is painted with, which its element's style doesn't tell.
-LayoutInks == {N("color"), N("text-emphasis-color"), N("font-weight"), N("font-style")}
+LayoutInks == {N("color"), N("text-emphasis-color"), N("font-weight"), N("font-style"), N("font-synthesis-weight"), N("font-synthesis-style")}
 \* Names whose computed value may differ from its initial or inherited one without a declaration.
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))

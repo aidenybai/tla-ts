@@ -61,7 +61,7 @@ const getFace = (asks: string) => {
   const bytes = getSequence(Uint8Array.from([...map, ...widths, ...substitutions]));
   const tables = `(N("hmtx") :> [at |-> ${map.length}]) @@ (N("GSUB") :> [at |-> ${map.length + widths.length}])`;
   const font = `[bytes |-> ${bytes}, tables |-> ${tables}, units |-> 1000, metrics |-> ${GLYPH_COUNT}, map |-> [format |-> 6, encoding |-> "unicode", at |-> 0]]`;
-  return `LET font == ${font} IN [face |-> Null, font |-> font, isAhem |-> FALSE, ranges |-> <<>>, scale |-> OneNum, lookups |-> FontLookups(font, ${asks})]`;
+  return `LET font == ${font} IN [face |-> Null, font |-> font, isAhem |-> FALSE, ranges |-> <<>>, scale |-> OneNum, lookups |-> FontLookups(font, ${asks}, <<>>)]`;
 };
 
 const getGlyphs = (asks: string) =>
@@ -160,4 +160,20 @@ it("makes letters bolder or slanted only where neither the face nor the styles s
   expect(
     await printAll(looks.map((look, index) => `(${getLook(look)}) = N("${expected[index]}")`)),
   ).toEqual(looks.map(() => "TRUE"));
+});
+
+const getScripts = () => {
+  const system = getShorts(0, 65535, 1, 2);
+  const script = [...getShorts(0, 1), ...getTag("TRK "), ...getShorts(10), ...system];
+  return getSequence(
+    Uint8Array.from([...getShorts(1), ...getTag("latn"), ...getShorts(8), ...script]),
+  );
+};
+
+it("finds the features of a language", async () => {
+  const shown = await printAll([
+    `LET at == FontSystems(${getScripts()}, 0, N("TRK ")) IN <<at, FontListed(${getScripts()}, at[1] + 4)>>`,
+    `FontSystems(${getScripts()}, 0, N("DEU "))`,
+  ]);
+  expect(shown).toEqual(["<<<<18>>, <<2>>>>", "<<>>"]);
 });

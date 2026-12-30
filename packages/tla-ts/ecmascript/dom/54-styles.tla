@@ -107,7 +107,7 @@ CssSliced(parts) == LET IsFill(part) == part = CssWord(N("fill")) IN CssSidesOf(
 CssFeatures(parts) ==
   LET Of(part) == IF part = CssWord(N("on")) \/ part = CssNumberOf(OneNum, <<>>) THEN <<>> ELSE IF part = CssWord(N("off")) THEN <<CssNumberOf(PosZero, <<>>)>> ELSE <<part>> IN ConcatMap(parts, Of)
 CssGenericFamilies ==
-  {N("serif"), N("sans-serif"), N("cursive"), N("fantasy"), N("monospace"), N("system-ui"), N("math"), N("emoji"), N("fangsong"), N("ui-serif"), N("ui-sans-serif"), N("ui-monospace"), N("ui-rounded"), N("default")}
+  {N("serif"), N("sans-serif"), N("cursive"), N("fantasy"), N("monospace"), N("system-ui"), N("math"), N("ui-serif"), N("ui-sans-serif"), N("ui-monospace"), N("ui-rounded"), N("default")}
 \* A quoted family name as identifiers, where they mean the same (CSS Fonts 4 §2.1.2).
 CssFamilyPart(part) ==
   LET words == WebSplitOn(part.v, 32)

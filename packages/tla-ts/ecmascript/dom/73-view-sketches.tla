@@ -71,6 +71,29 @@ SketchClip(got, clip) ==
   IN N("{\"contour\":") \o (IF contours = Absent THEN N("null") ELSE SketchLoop(contours[1])) \o N(",\"quad\":") \o SketchPlace(got, clip[1], box) \o N(",\"size\":") \o SketchNumbers(<<LayoutNum(box.w), LayoutNum(box.h)>>) \o N(",\"radii\":") \o (IF isRound THEN SketchRadii(got, clip[1], edge, outs) ELSE N("[0,0,0,0,0,0,0,0]")) \o <<125>>
 SketchTruth(isSo) == IF isSo THEN N("true") ELSE N("false")
 SketchKey(order) == SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)
+\* The parts of a text whose letters come from fonts that the host draws in ways of their own, each as a fragment.
+SketchRuns(s, frag) ==
+  LET faces == frag.font.faces
+      isTall == ModeIsTall(frag.mode)
+      units == SubSeq(frag.told, frag.from, frag.to - 1)
+      Kind(code) == LET face == FontFaceFor(faces, code) IN IF FontIsBlocky(s, face) THEN <<TRUE, FontBlock(face, code)>> ELSE <<FALSE, face.scale>>
+      Step(acc, code) ==
+        LET size == IF code > 65535 THEN 2 ELSE 1
+            kind == IF code \in FontHidden \cup {32} \/ WebClassOf(BidiClasses, code, "L") = "NSM" THEN acc.kind ELSE Kind(code)
+            isNew == acc.kind # <<>> /\ kind # acc.kind
+        IN [kind |-> kind, at |-> acc.at + size, starts |-> IF isNew THEN Append(acc.starts, acc.at) ELSE acc.starts]
+      starts == WebFold(Step, [kind |-> <<>>, at |-> 1, starts |-> <<1>>], WebCodePoints(units)).starts
+      End(i) == IF i = Len(starts) THEN Len(units) + 1 ELSE starts[i + 1]
+      wide == FontRunWidth(frag.font, units, 1, Len(units) + 1)
+      spare == IF frag.hyphen # 0 THEN 0 ELSE (IF isTall THEN frag.h ELSE frag.w) - wide
+      Along(at) == FontRunWidth(frag.font, units, 1, at) + (spare * (at - 1)) \div Len(units)
+      Run(i) ==
+        LET start == IF i = 1 THEN 0 ELSE Along(starts[i])
+            long == (IF i = Len(starts) THEN (IF isTall THEN frag.h ELSE frag.w) ELSE Along(End(i))) - start
+            own == [frag EXCEPT !.from = frag.from + starts[i] - 1, !.to = frag.from + End(i) - 1, !.hyphen = IF i = Len(starts) THEN @ ELSE 0]
+        IN IF isTall THEN [own EXCEPT !.y = @ + start, !.h = long, !.line[2] = @ - start] ELSE [own EXCEPT !.x = @ + start, !.w = long, !.line[1] = @ - start]
+  IN IF Len(faces) < 2 \/ frag.isBack \/ units = <<>> \/ "scale" \in DOMAIN frag \/ SketchRunsUp(frag) THEN <<frag>>
+     ELSE IF Len(starts) = 1 THEN <<frag>> ELSE [i \in DOMAIN starts |-> Run(i)] \o <<>>
 SketchFrag(got, at) ==
   LET frag == got.frags[at]
       ground == frag.ground
@@ -82,7 +105,7 @@ SketchFrag(got, at) ==
         LET is == Cell(cell) IN
         IF cell[ground.name] \notin ground.first..ground.final THEN <<>>
         ELSE SketchPiece(got, at, IF RimValue(got, frag.node, N("background-image")) = N("none") THEN is @@ frag ELSE [frag EXCEPT !.clip = Append(@, <<frag.node, is.x, is.y, is.x + is.w, is.y + is.h>>)])
-  IN IF "ground" \in DOMAIN frag THEN ConcatMap(ground.cells, Piece) ELSE SketchPiece(got, at, frag)
+  IN IF "ground" \in DOMAIN frag THEN ConcatMap(ground.cells, Piece) ELSE IF frag.k = "text" THEN ConcatMap(SketchRuns(got.s, frag), LAMBDA run : SketchPiece(got, at, run)) ELSE SketchPiece(got, at, frag)
 \* Whether an element's background shows in its text.
 SketchIsCut(got, node) == IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN FALSE ELSE FetchFind(LayoutValues(got, node)[N("background-clip")], N("text"), 1) # 0
 \* The names of the elements whose background shows in a text, which is in their flow or in a float there.
@@ -159,13 +182,14 @@ SketchPiece(got, at, frag) ==
       cast == IF frag.case = N("none") THEN given ELSE CasingJoined(cased, frag.from, frag.to - 1)
       mark == IF ~isText THEN <<>> ELSE IF frag.hyphen = 0 THEN <<>> ELSE BreakHyphen(Value(N("hyphenate-character")))
       letters == IF frag.isBack THEN mark \o BidiShown(cast) ELSE cast \o mark
-      IsAhem(text) == FetchFind(WebLower(text), N("ahem"), 1) # 0
       codes == SelectSeq(WebCodePoints(letters), LAMBDA code : code # 32)
       face == IF isText THEN FontFaceFor(frag.font.faces, IF codes = <<>> THEN 32 ELSE codes[1]) ELSE Absent
-      isAhem == IF ~isText THEN FALSE ELSE IF frag.font.faces = <<>> THEN IsAhem(Value(N("font-family"))) ELSE face.isAhem \/ (IF ~face.isOwn THEN FALSE ELSE LET fontText == O(s, face.face).slots.src IN IF fontText = Absent THEN FALSE ELSE IsAhem(fontText))
+      isAhem == IF ~isText THEN FALSE ELSE IF frag.font.faces = <<>> THEN FontHasAhem(Value(N("font-family"))) ELSE FontIsBlocky(s, face)
+      size == IF ~isText THEN OneNum ELSE IF isAhem /\ frag.font.faces # <<>> /\ codes # <<>> THEN FontBlock(face, codes[1]) ELSE face.scale
       isFeatured == isText /\ (IF ~isText THEN FALSE ELSE \E i \in DOMAIN frag.font.faces : frag.font.faces[i].lookups # <<>>)
       seen == FontSeen(frag.font, letters)
       look == IF face.font = Absent THEN Value(N("font-weight")) \o <<32>> \o Value(N("font-style")) ELSE FontLook(s, face, Value)
+      tones == IF ~isText THEN <<>> ELSE FontTones(got.cx, frag.font.faces, WebCodePoints(letters), Value(N("font-palette")))
       scale == IF isText /\ "scale" \in DOMAIN frag THEN frag.scale ELSE <<OneNum, OneNum>>
       Own(p) == SketchShaped(frag, p)
       radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, node, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
@@ -177,7 +201,8 @@ SketchPiece(got, at, frag) ==
       isApart == IF frag.k # "box" \/ isShape \/ isShaped \/ node.type = "pseudo" \/ (picture = N("null") /\ paged = <<>> /\ drawn = <<>>) THEN FALSE ELSE ~ViewStartsLayer(got, node)
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
-      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ face.scale = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), face.scale), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("rise"), CssNumberText(LayoutNum(frag.font.rise))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
+      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ size = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), size), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("rise"), CssNumberText(LayoutNum(frag.font.rise))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
+                \o (IF tones = <<>> THEN <<>> ELSE <<<<N("tones"), SketchList([i \in DOMAIN tones |-> SketchList([k \in DOMAIN tones[i] |-> QuoteJSONString(tones[i][k])] \o <<>>)] \o <<>>)>>>>)
               ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("corner"), SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y)>>)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("contours"), contours>>, <<N("hole"), N("null")>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"solid\"")) ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"transparent\"")) ELSE Sides(N("border-"), N("-color"))>>,
                 <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), IF isApart THEN N("null") ELSE picture>>>> \o (IF isApart THEN <<>> ELSE paged) \o (IF side = N("root") THEN <<<<N("surface"), QuoteJSONString(SketchSurface(got, element))>>>> ELSE <<>>) \o <<

@@ -74,6 +74,8 @@ interface TextRow extends SketchRow {
   /** How wide each letter is in its font, or nothing where all are equally wide. */
   advances: number[];
   font: string;
+  /** The colors that each letter of a color font shows in, other than the text's own. */
+  tones?: readonly (readonly string[])[];
   /** How far the baseline is from the edge over the text. */
   rise: number;
   isAhem: boolean;
@@ -291,14 +293,23 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
   const length = row.isTall ? row.size[1] : row.size[0];
   let point = 0;
   const widths: number[] = [];
+  const tones: string[] = [];
   for (const glyph of glyphs) {
     const count = [...glyph].length;
     const advances = row.advances.slice(point, point + count);
-    point += count;
-    if (isShown(glyph))
+    if (isShown(glyph)) {
       widths.push(
         row.advances.length === 0 ? 1 : advances.reduce((sum, advance) => sum + advance, 0),
       );
+      tones.push(
+        (row.tones ?? [])
+          .slice(point, point + count)
+          .flat()
+          .map((tone) => JSON.stringify(parseColor(tone)))
+          .join(""),
+      );
+    }
+    point += count;
   }
   const spare = length - widths.reduce((sum, width) => sum + width, 0);
   const starts = [0];
@@ -324,7 +335,7 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
     return;
   }
   const getShape = (letter: string, index: number) =>
-    `${letter.normalize("NFC")} ${row.font} ${getCorner(starts[index], 0)} ${getCorner(starts[index], 1)}`;
+    `${letter.normalize("NFC")} ${row.font}${tones[index]} ${getCorner(starts[index], 0)} ${getCorner(starts[index], 1)}`;
   const inks = letters.map((letter, index) => {
     if (isSquare(letter) || hasBoxLetters) return getInk(canvas, color, row);
     const shape = getShape(letter, index);

@@ -10,14 +10,25 @@ FontCovered(bytes, at, glyph) ==
       near == FontSearch(End, 0, count - 1, glyph)
       first == IF isRanged THEN FontShort(bytes, at + 4 + 6 * near) ELSE End(near)
   IN IF count = 0 THEN -1 ELSE IF glyph < first \/ glyph > End(near) THEN -1 ELSE IF isRanged THEN FontShort(bytes, at + 8 + 6 * near) + glyph - first ELSE near
+\* Where a font keeps the features of a language, one place for each script that has it.
+FontSystems(bytes, scripts, tongue) ==
+  LET Of(i) ==
+        LET script == FontUnder(bytes, scripts, 6 * i)
+            Own(k) == IF FontTag(bytes, script + 6 * k - 2) = tongue THEN <<FontUnder(bytes, script, 6 * k + 2)>> ELSE <<>>
+        IN ConcatMap([k \in 1..FontShort(bytes, script + 2) |-> k] \o <<>>, Own)
+  IN ConcatMap([i \in 1..FontShort(bytes, scripts) |-> i] \o <<>>, Of)
 \* The lookups that a font has for the features that a text asks for, in the order in which they apply, each [kind, tables, value].
-FontLookups(font, asks) ==
+\* Only those of a language are read where the font tells the language apart from others.
+FontLookups(font, asks, tongue) ==
   LET all == font.bytes
       base == font.tables[N("GSUB")].at
       features == FontUnder(all, base, 6)
       lookups == FontUnder(all, base, 8)
       Tag(i) == FontTag(all, features + 6 * i - 4)
-      IsAsked(i) == IF Tag(i) \notin DOMAIN asks \/ (IF i = 1 THEN FALSE ELSE Tag(i - 1) = Tag(i)) THEN FALSE ELSE asks[Tag(i)] # 0
+      told == IF tongue = <<>> THEN <<>> ELSE FontSystems(all, FontUnder(all, base, 4), tongue)
+      own == IF told = <<>> THEN {} ELSE Range(FontListed(all, told[1] + 4))
+      IsAsked(i) == IF told # <<>> THEN (i - 1) \in own /\ (IF Tag(i) \in DOMAIN asks THEN asks[Tag(i)] # 0 ELSE FALSE)
+                    ELSE IF Tag(i) \notin DOMAIN asks \/ (IF i = 1 THEN FALSE ELSE Tag(i - 1) = Tag(i)) THEN FALSE ELSE asks[Tag(i)] # 0
       Add(acc, i) == WebFold(LAMBDA sum, index : (index :> asks[Tag(i)]) @@ sum, acc, FontListed(all, FontUnder(all, features, 6 * i) + 2))
       asked == WebFold(Add, <<>>, SelectSeq([i \in 1..FontShort(all, features) |-> i] \o <<>>, IsAsked))
       Of(index) ==
@@ -37,7 +48,7 @@ FontInstead(bytes, lookup, glyph) ==
      ELSE IF lookup.kind = 3 THEN (IF lookup.value > Len(others) THEN glyph ELSE others[lookup.value])
      ELSE IF FontShort(bytes, at) = 1 THEN (glyph + FontShort(bytes, at + 4)) % 65536 ELSE FontShort(bytes, at + 6 + 2 * place)
 \* The glyph that a font has in place of one for a feature.
-FontSwapped(font, feature, glyph) == WebFold(LAMBDA acc, lookup : IF lookup.kind = 4 THEN acc ELSE FontInstead(font.bytes, lookup, acc), glyph, FontLookups(font, feature :> 1))
+FontSwapped(font, feature, glyph) == WebFold(LAMBDA acc, lookup : IF lookup.kind = 4 THEN acc ELSE FontInstead(font.bytes, lookup, acc), glyph, FontLookups(font, feature :> 1, <<>>))
 \* The items of a text from one on, where those of a face that a lookup joins are one.
 FontJoined(bytes, lookup, which, items, i, acc) ==
   LET item == items[i]
@@ -102,6 +113,21 @@ FontAlternates(cx, family, text) ==
         LET names == SelectSeq(token.args, LAMBDA arg : arg.t = "ident")
         IN IF token.t = "function" THEN WebFold(LAMBDA acc, name : Named(WebLower(token.v), name.v) @@ acc, <<>>, names) ELSE IF token.v \in DOMAIN FontVariants THEN FontVariants[token.v] ELSE <<>>
   IN WebFold(LAMBDA acc, token : Of(token) @@ acc, <<>>, CssNoSpace(CssTokensOf(text)))
+\* OpenType's names for the languages whose letters fonts draw in a way of their own.
+FontTongues ==
+  (N("tr") :> N("TRK ")) @@ (N("az") :> N("AZE ")) @@ (N("crh") :> N("CRT ")) @@ (N("nl") :> N("NLD ")) @@ (N("ro") :> N("ROM ")) @@ (N("mo") :> N("MOL ")) @@ (N("ca") :> N("CAT "))
+  @@ (N("pl") :> N("PLK ")) @@ (N("de") :> N("DEU ")) @@ (N("sr") :> N("SRB ")) @@ (N("mk") :> N("MKD ")) @@ (N("bg") :> N("BGR ")) @@ (N("hi") :> N("HIN ")) @@ (N("mr") :> N("MAR "))
+  @@ (N("ne") :> N("NEP ")) @@ (N("ja") :> N("JAN ")) @@ (N("ko") :> N("KOR ")) @@ (N("vi") :> N("VIT ")) @@ (N("ar") :> N("ARA ")) @@ (N("fa") :> N("FAR ")) @@ (N("ur") :> N("URD ")) @@ (N("sd") :> N("SND "))
+\* The language that a face's features are of: the one that a style names, or that of the element (CSS Fonts 4 §6.13).
+FontTongue(s, cx, target, face) ==
+  LET Quoted(text) == LET ts == CssTokensOf(text) IN IF ts = <<>> THEN <<>> ELSE IF ts[1].t = "string" THEN SubSeq(ts[1].v \o N("    "), 1, 4) ELSE <<>>
+      asked == Quoted(CssComputed(s, cx, target, N("font-language-override")))
+      rule == IF face.isOwn THEN O(s, face.face).slots.rule ELSE Null
+      told == IF rule = Null THEN Absent ELSE WebStyleFind(O(s, rule).slots.block, N("font-language-override"))
+      own == IF told = Absent THEN <<>> ELSE Quoted(told.value)
+      tag == WebLower(WebLanguage(s, target.node))
+      base == LET words == WebSplitOn(tag, 45) IN IF words = <<>> THEN <<>> ELSE words[1]
+  IN IF asked # <<>> THEN asked ELSE IF own # <<>> THEN own ELSE IF base \in DOMAIN FontTongues THEN FontTongues[base] ELSE <<>>
 \* What an element's styles ask of the fonts of a family, from the least to the most important (CSS Fonts 4 §7.2).
 FontAsks(s, cx, target, face) ==
   LET Value(name) == CssComputed(s, cx, target, name)
@@ -121,13 +147,15 @@ FontLook(s, face, Value(_)) ==
       axes == {axis.axisTag : axis \in Range(FontAxes(font))}
       weight == IF N("OS/2") \in DOMAIN font.tables THEN FontShort(font.bytes, font.tables[N("OS/2")].at + 4) ELSE 400
       isItalic == (FontShort(font.bytes, font.tables[N("head")].at + 44) \div 2) % 2 = 1
+      \* A descriptor keeps the font from using an axis past its range.
+      IsFixed(tags, field) == axes \cap tags = {} \/ FontFaceRange(s, face.face, field) # N("auto")
       bold == NumFromInt(600)
       steep == NumFromInt(14)
       slope == FontSlope(Value(N("font-style")))
       own == FontSlope(FontPickedBy(s, face.face, "style"))
-      isBolder == Value(N("font-synthesis-weight")) = N("auto") /\ weight < 600 /\ N("wght") \notin axes /\ ~NumLess(FontWeightOf(Value(N("font-weight"))), bold)
+      isBolder == Value(N("font-synthesis-weight")) = N("auto") /\ weight < 600 /\ IsFixed({N("wght")}, "weight") /\ ~NumLess(FontWeightOf(Value(N("font-weight"))), bold)
                   /\ NumLess(FontSpan(FontPickedBy(s, face.face, "weight"), FontWeightIn)[2], bold)
-      isLeaning == ~isItalic /\ (Value(N("font-synthesis-style")) = N("auto") \/ (Value(N("font-synthesis-style")) = N("oblique-only") /\ slope.kind = "oblique")) /\ axes \cap {N("slnt"), N("ital")} = {}
+      isLeaning == ~isItalic /\ (Value(N("font-synthesis-style")) = N("auto") \/ (Value(N("font-synthesis-style")) = N("oblique-only") /\ slope.kind = "oblique")) /\ IsFixed({N("slnt"), N("ital")}, "style")
                    /\ (slope.kind = "italic" \/ ~NumLess(slope.span[1], steep)) /\ own.kind = "oblique" /\ NumLess(own.span[2], steep)
       spot == IF "spot" \in DOMAIN font THEN font.spot ELSE <<>>
   IN IntUnits(weight) \o (IF isBolder THEN N("+") ELSE <<>>) \o (IF isItalic \/ isLeaning THEN N(" italic") ELSE N(" normal")) \o (IF \A i \in DOMAIN spot : NumIsZero(spot[i]) THEN <<>> ELSE SketchNumbers(spot))

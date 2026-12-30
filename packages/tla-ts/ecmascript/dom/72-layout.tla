@@ -61,7 +61,7 @@ LayoutClampTo(v, size, side, natural, base, extra) ==
 \* The host's fonts: Ahem, whose glyphs are squares, and one whose glyphs are half as wide as they're tall.
 LayoutFont(v) ==
   LET size == LayoutUnits(CssPixelsOf(v[N("font-size")]))
-      isAhem == FetchFind(WebLower(v[N("font-family")]), N("ahem"), 1) # 0
+      isAhem == FontHasAhem(v[N("font-family")])
       faces == IF N("-faces") \in DOMAIN v THEN v[N("-faces")] ELSE <<>>
       main == FontMain(faces)
       Of(share) == LayoutUnits(NumMul(NumMul(LayoutNum(size), main.scale), share))
@@ -80,6 +80,17 @@ LayoutFont(v) ==
   IN [size |-> size, faces |-> faces, exact |-> IF isWhole THEN Absent ELSE NumDiv(CssPixelsOf(v[N("font-size")]), NumFromInt(share)), advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>) ELSE IF isAhem THEN size ELSE size \div 2, rise |-> ascent, ascent |-> IF up = "none" THEN ascent ELSE whole - (whole \div 128) * 64, descent |-> IF up = "none" THEN descent ELSE (whole \div 128) * 64, line |-> height, up |-> up, high |-> IF faces # <<>> THEN Of(main.high) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size \div 2]
 \* Half of a line's leading, which goes above its text, and which the host rounds down so that baselines stay on whole pixels.
 LayoutHeadroom(font) == ((font.line - font.ascent - font.descent) \div 128) * 64
+\* How far a text's glyphs reach above and below its baseline where its line height is normal, which counts every font that they come from
+\* (CSS Inline 3 §2.2), or nothing where that's only the first one.
+LayoutGlyphSides(v, font, units) ==
+  LET isMixed == Len(font.faces) > 1 /\ font.up = "none" /\ v[N("line-height")] = N("normal")
+      Sides(face) ==
+        LET Of(share) == ((LayoutUnits(NumMul(NumMul(LayoutNum(font.size), face.scale), share)) + 32) \div 64) * 64
+            own == [ascent |-> Of(face.ascent), descent |-> Of(face.descent), line |-> Of(face.ascent) + Of(face.descent) + Of(face.gap)]
+            above == own.ascent + LayoutHeadroom(own)
+        IN <<above, own.line - above>>
+      Wider(acc, code) == IF code \in FontHidden THEN acc ELSE LET sides == Sides(FontFaceFor(font.faces, code)) IN IF acc = <<>> THEN sides ELSE <<LayoutMax(acc[1], sides[1]), LayoutMax(acc[2], sides[2])>>
+  IN IF ~isMixed THEN <<>> ELSE WebFold(Wider, <<>>, WebCodePoints(units))
 
 \* What an anonymous box has in place of the values that aren't inherited (CSS 2 §9.2.1.1).
 LayoutBare == (N("-calcs") :> <<>>) @@ WebFold(LAMBDA acc, name : (name :> CssInitialOf(name)) @@ acc, <<>>, SetToSeqFrom({name \in LayoutNames : ~WebStyles[name].isInherited}, <<>>))
@@ -1393,7 +1404,7 @@ LayoutLinesAfter(g, box, items, i, x, w, h, was, done) ==
 LayoutTall(g, box, acc, x, w) ==
   LET least == LayoutFont(box.v).line
       isBeside == \E i \in DOMAIN acc.floats : acc.floats[i].y + acc.floats[i].h > acc.bottom
-      isPlain == acc.open = <<>> /\ ~\E i \in DOMAIN acc.line : acc.line[i].k \in {"open", "atom"}
+      isPlain == acc.open = <<>> /\ Len(LayoutFont(box.v).faces) < 2 /\ ~\E i \in DOMAIN acc.line : acc.line[i].k \in {"open", "atom"}
   IN IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
 \* Ends a line, below which the floats go that had no room beside it, and the positioned boxes that would start a line.
 LayoutEnded(g, box, acc, x, w, h, isLast) ==
@@ -1560,8 +1571,10 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
              [] OTHER -> LET isAlone == Len(state.groups) = 1 /\ state.groups[1].above = 0 - LayoutLimit
                              dot == IF item.k # "text" THEN Absent ELSE EmphasisOf(item.v)
                              held == IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state
+                             sides == IF item.k = "text" THEN LayoutGlyphSides(item.v, up.font, SubSeq(item.told, item.from, item.to - 1)) ELSE <<>>
+                             reached == IF sides = <<>> THEN held ELSE Grow(held, up.own, sides[1] - up.shift, sides[2] + up.shift)
                          IN
-                  [Dotted(held, up, dot) EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", dot |-> dot, node |-> item.node, case |-> item.v[N("text-transform")], worn |-> IF N("color") \in DOMAIN item.v THEN item.v ELSE Absent, isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, hyphen |-> IF item.isHyphened THEN item.hyphen ELSE 0, told |-> item.told, from |-> item.from, to |-> item.to, shift |-> up.shift, own |-> up.own, ups |-> IF up.shift = 0 /\ up.own = 1 THEN <<>> ELSE state.stack, by |-> up.by, font |-> LayoutFont(item.v), isBack |-> IF acc.isMixed THEN item.level % 2 = 1 ELSE FALSE])]
+                  [Dotted(reached, up, dot) EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", dot |-> dot, node |-> item.node, case |-> item.v[N("text-transform")], worn |-> IF N("color") \in DOMAIN item.v THEN item.v ELSE Absent, isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, hyphen |-> IF item.isHyphened THEN item.hyphen ELSE 0, told |-> item.told, from |-> item.from, to |-> item.to, shift |-> up.shift, own |-> up.own, ups |-> IF up.shift = 0 /\ up.own = 1 THEN <<>> ELSE state.stack, by |-> up.by, font |-> LayoutFont(item.v), isBack |-> IF acc.isMixed THEN item.level % 2 = 1 ELSE FALSE])]
       full == WebFold(Step, IF isLoose THEN begun ELSE WebFold(Held, begun, begun.stack), line)
       groups == [i \in DOMAIN full.groups |-> IF full.groups[i].above = 0 - LayoutLimit THEN Group(0, 0, full.groups[i].edge) ELSE full.groups[i]] \o <<>>
       Taller(state, one) == IF one.edge = <<>> \/ one.above + one.below <= state.tall THEN state ELSE [tall |-> one.above + one.below, edge |-> one.edge]

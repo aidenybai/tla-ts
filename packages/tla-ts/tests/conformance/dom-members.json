@@ -706,8 +706,8 @@
     "unreachable": []
   },
   "css-font-loading": {
-    "members": 49,
-    "implemented": 49,
+    "members": 50,
+    "implemented": 50,
     "missing": [],
     "unreachable": []
   },
