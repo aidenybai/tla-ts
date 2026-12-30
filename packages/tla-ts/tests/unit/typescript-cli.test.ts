@@ -459,7 +459,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
         const result = runCli(directory, ["-strictThrows", "timer.ts"]);
         expect(result.status).toBe(14);
         expect(result.stdout).toContain(
-          `the second argument was:\n"a timer that start sets throws: tick (at timer.ts:${line})"\n`,
+          `the second argument was:\n"start throws: tick (arguments <<>>, at timer.ts:${line})"\n`,
         );
       });
     },

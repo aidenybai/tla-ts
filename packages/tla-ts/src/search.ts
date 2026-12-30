@@ -220,6 +220,8 @@ export interface CliSettings {
   /** The host's answers that this run asked for, which the next run starts with. */
   hostKeys?: Value[];
   shouldLearnStop?: (message: string) => boolean;
+  /** The distinct states after which a breadth-first search ends as a success, with the rest on the queue. */
+  mostStates?: number;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;

@@ -208,7 +208,7 @@ WaitStepOf(s, r, call, isChanged) ==
   IF ~isChanged /\ r.s.tasks = s.tasks /\ ~WaitIsPending(r) /\ WaitSettledCalls(r.s) = {} THEN {} ELSE
   LET origin == s.writeMark.waits
       t == WaitLate(WaitStamped(WaitRecorded(r, call), origin, 0))
-      calls == {t.tasks[i].call : i \in {i \in DOMAIN t.tasks : t.tasks[i].origin = origin}}
+      calls == {<<t.tasks[i].origin, t.tasks[i].call>> : i \in {i \in DOMAIN t.tasks : t.tasks[i].origin # "${MODULE_ORIGIN}"}}
   IN IF ~isChanged /\ t.tasks = s.tasks /\ WaitData(t) = WaitData(s) THEN {}
      ELSE IF Cardinality(calls) > ${mostCalls} /\ WaitLimit(call.name, ${mostCalls}) THEN {}
      ELSE {StepEnd(t)}
@@ -233,12 +233,6 @@ WaitTimerOf(a) ==
   IF ~WaitHasTask(a[1], TRUE, a[2]) THEN {} ELSE
   LET s == WaitOpened(StepStart(a[1])) IN
   UNION {WaitTaskOf(s, i) : i \in {i \in DOMAIN s.tasks : s.tasks[i].origin = a[2] /\ WaitCanRun(s.tasks, i)}}
-WaitOldestTimerOf(a) ==
-  IF ~WaitHasTask(a[1], TRUE, a[2]) THEN {} ELSE
-  LET s == WaitOpened(StepStart(a[1]))
-      timers == {i \in DOMAIN s.tasks : s.tasks[i].origin = a[2] /\ WaitIsTimer(s.tasks[i])}
-      oldest == CHOOSE i \in timers : \A j \in timers : i <= j
-  IN IF ~WaitCanRun(s.tasks, oldest) THEN {} ELSE WaitTaskOf(s, oldest)
 WaitImmediatesOf(state) ==
   IF WaitHasTask(state, FALSE, "") THEN WaitTaskOf(WaitOpened(StepStart(state)), 0) ELSE {}`;
 

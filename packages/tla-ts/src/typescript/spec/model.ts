@@ -3315,20 +3315,18 @@ const planModel = (
       }),
     );
   const addTaskSteps = () => {
-    const [timer, oldest, immediates] = ["Timer", "OldestTimer", "Immediates"].map(getFreeName);
+    const [timer, immediates] = ["Timer", "Immediates"].map(getFreeName);
     const origins = `{${[...new Set([...actions.map((action) => getShownName(action[0])), ...changingCalls.map(getShownName), MODULE_ORIGIN])].map((origin) => JSON.stringify(origin)).join(", ")}}`;
     steps.push(
       `${timer}(origin) == ${variable}' \\in ApplyTo(WaitTimerOf, <<${variable}, origin>>)`,
-      `${oldest}(origin) == ${variable}' \\in ApplyTo(WaitOldestTimerOf, <<${variable}, origin>>)`,
       `${immediates} == ${variable}' \\in ApplyTo(WaitImmediatesOf, ${variable})`,
     );
-    const [timers, round, timersFair, roundFair] = parseModule(
-      `---- MODULE Tasks ----\nTimers == \\E origin \\in ${origins} : ${timer}(origin)\nRound == ${immediates}\nTimersFair == \\A origin \\in ${origins} : WF_vars(${oldest}(origin))\nRoundFair == WF_vars(${immediates})\n====`,
+    const [timers, round] = parseModule(
+      `---- MODULE Tasks ----\nTimers == \\E origin \\in ${origins} : ${timer}(origin)\nRound == ${immediates}\n====`,
     ).definitions.flatMap((definition) =>
       definition.kind === "Operator" ? [definition.body] : [],
     );
     checkSteps.push(timers, round);
-    checkFairness.push(timersFair, roundFair);
   };
   const checkStepNames = new Set(
     config.invariants.filter((name) => {

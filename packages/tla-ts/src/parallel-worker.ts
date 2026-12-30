@@ -91,12 +91,6 @@ const runWorker = (
   environment.runtime.warn = () => {
     isWarned = true;
   };
-  environment.runtime.onTaskLeft = (binding) => {
-    if (start.waitingCalls?.has(binding) === true) isWarned = true;
-  };
-  environment.runtime.onCallLimit = () => {
-    isWarned = true;
-  };
   const takeBreak = createBreak();
 
   const answerRequest = (expansion: Expansion, request: number) => {

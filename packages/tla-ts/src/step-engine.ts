@@ -1001,9 +1001,7 @@ const createWaitingOperators = (
       runtime.thrownBinding = args[0];
     }),
     createReport("WaitLimit", 2, (runtime, args) => {
-      const name = unitsToString(args[0]);
-      runtime.reportedEvents.add(`limit ${name}`);
-      runtime.onCallLimit?.(name, Number(args[1]));
+      runtime.onCallLimit?.(unitsToString(args[0]), Number(args[1]));
     }),
   ];
 };

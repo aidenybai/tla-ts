@@ -480,6 +480,18 @@ export interface InitialStates {
   distinct: number;
 }
 
+export type WaitingLimit =
+  | { kind: "calls"; most: number; names: readonly string[] }
+  | { kind: "states"; most: number }
+  | { kind: "claims"; names: readonly string[] }
+  | { kind: "stop"; message: string };
+
+export interface WaitingSearch {
+  distinctStates: number;
+  /** What the search left out. It is complete where this is empty. */
+  limits: readonly WaitingLimit[];
+}
+
 export interface CheckResult {
   status: CheckStatus;
   violation: Violation | undefined;
@@ -505,8 +517,8 @@ export interface CheckResult {
   violationOutDegrees?: number[];
   traceSpec?: string;
   coverage?: CoverageReport;
-  /** The most waiting calls of each function above which a success left out a call. */
-  callLimits?: ReadonlyMap<string, number>;
+  /** The second search of a program that leaves a timer or an immediate, which runs other calls while one waits. A violation that only it found has its trace here, and every count is the first search's. */
+  waiting?: WaitingSearch;
 }
 
 interface ReportedViolation extends Omit<Violation, "loopStart"> {
@@ -3517,6 +3529,10 @@ const searchStates = (
       index < states.length && !runtime.isStopped;
       index++
     ) {
+      if (options.mostStates !== undefined && states.length >= options.mostStates) {
+        runtime.queueSize = states.length - index;
+        return createResult("success");
+      }
       if (isTierDue && isTierWorthwhile(index)) {
         isTierDue = false;
         const finished = searchRestOnTier();

@@ -49,8 +49,6 @@ export interface CheckSettings
   isTypeChecked?: boolean;
   /** True to run the model on the fast path where it can, as the command line does. */
   isLowerable?: boolean;
-  /** True to compile timers as steps of their own at once, and false to run them at the end of the call that sets them, as with -checkTypes. */
-  isWaiting?: boolean;
   /** The point of the native code where a stack overflow is thrown, of the overflowPoints that the check passes. */
   overflowAt?: number;
 }
@@ -158,7 +156,7 @@ const createWorker = (
       counts.pureCrossingSites.clear();
       const compiled = spec.isTest262Host
         ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
-        : loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false, isWaiting: spec.settings?.isWaiting, limitedInstances });
+        : loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false, limitedInstances });
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
@@ -170,7 +168,6 @@ const createWorker = (
       const configure = (given) => ({
         ...given,
         config: [given.config, spec.settings?.config ?? ""].join("\\n"),
-        waitingCalls: spec.settings?.isWaiting === false ? undefined : given.waitingCalls,
         learnKeys: (keys) => configure(given.learnKeys(keys)),
       });
       const result = await loaded.check({

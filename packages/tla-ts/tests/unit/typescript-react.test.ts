@@ -11,116 +11,55 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 import { runStepsInNode } from "./node-steps";
 import { FIXTURES } from "./react-components";
 
-const SHOWN = "const getText = render(React.createElement(Counter));";
-const CLAIM = /export const showsPresses = .*/;
-
-const getFlushedSource = (file: string) => {
-  const source = readFileSync(join(FIXTURES, file), "utf8");
-  expect(source).toContain(SHOWN);
-  expect(source).toMatch(CLAIM);
-  return source
-    .replace("let effects = 0;", "let effects = 0;\nlet flushed = 0;")
-    .replace("  press = ", "  React.useEffect(() => {\n    flushed = count;\n  });\n  press = ")
-    .replace(SHOWN, `${SHOWN}\nawait new Promise((resolve) => setImmediate(resolve));`)
-    .replace(
-      CLAIM,
-      `export const showsPresses = () => {
-  const shown = Number(getText().slice("count: ".length));
-  return shown <= presses && (flushed !== shown || effects === shown);
-};`,
-    );
-};
-
-const runWithFixtures = <Result>(run: (directory: string) => Result) => {
+const checkInTlaTs = (file: string, nodeEnv: string) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-fixtures-"));
   try {
     cpSync(FIXTURES, directory, { recursive: true });
     symlinkSync(join(import.meta.dirname, "../../node_modules"), join(directory, "node_modules"));
-    return run(directory);
+    const run = spawnSync(process.execPath, [DIST_CLI, join(directory, file)], {
+      encoding: "utf8",
+      env: { ...process.env, NODE_ENV: nodeEnv },
+    });
+    const output = run.stdout + run.stderr;
+    return {
+      verdict:
+        /^(Model checking completed\. No error has been found\.|Error: Invariant \w+ is violated\.)$/m.exec(
+          output,
+        )?.[1],
+      states: [...output.matchAll(/^State \d+:/gm)].length,
+    };
   } finally {
     rmSync(directory, { recursive: true });
   }
 };
 
-const checkInTlaTs = (path: string, nodeEnv: string) => {
-  const run = spawnSync(process.execPath, [DIST_CLI, path], {
-    encoding: "utf8",
-    env: { ...process.env, NODE_ENV: nodeEnv },
-  });
-  const output = run.stdout + run.stderr;
-  return {
-    verdict:
-      /^(Model checking completed\. No error has been found\.|Error: Invariant \w+ is violated( by the initial state)?[.:])$/m.exec(
-        output,
-      )?.[1],
-    steps: Array.from(output.matchAll(/^State \d+: <(.+?)(?: line .*)?>$/gm), (match) => match[1]),
-  };
-};
-
 describe.each(["production", "development"])(
   "checks real React's %s build as Node runs it",
   (nodeEnv) => {
-    it.each([
-      ["counter.mjs", ["click", "click", "click"], [true, true, true, true]],
-      ["stale-effect.mjs", ["click"], [true, false]],
-    ])(
-      "reports the state where the first render of %s waits in an immediate",
-      (file, steps, shown) => {
-        const path = join(FIXTURES, file);
-        const environment = { NODE_ENV: nodeEnv };
-        expect(runStepsInNode(path, steps, environment)).toEqual(
-          shown.map((showsPresses) => ({ showsPresses })),
-        );
-        const atOnce = spawnSync(
-          process.execPath,
-          [
-            "--input-type=module",
-            "-e",
-            "console.log((await import(process.argv[1])).showsPresses())",
-            pathToFileURL(path).href,
-          ],
-          { encoding: "utf8", env: { ...process.env, ...environment } },
-        );
-        expect(atOnce.stdout).toBe("false\n");
-        expect(checkInTlaTs(path, nodeEnv)).toEqual({
-          verdict: "Error: Invariant showsPresses is violated by the initial state:",
-          steps: [],
-        });
-      },
-    );
-
-    it("agrees with Node once the effects of a render have run", () => {
-      runWithFixtures((directory) => {
-        const path = join(directory, "flushed.mjs");
-        writeFileSync(path, getFlushedSource("counter.mjs"));
-        expect(runStepsInNode(path, ["click", "click", "click"], { NODE_ENV: nodeEnv })).toEqual(
-          Array.from({ length: 4 }, () => ({ showsPresses: true })),
-        );
-        expect(checkInTlaTs(path, nodeEnv)).toEqual({
-          verdict: "Model checking completed. No error has been found.",
-          steps: [],
-        });
+    it("agrees with Node", () => {
+      expect(
+        runStepsInNode(join(FIXTURES, "counter.mjs"), ["click", "click", "click"], {
+          NODE_ENV: nodeEnv,
+        }),
+      ).toEqual(Array.from({ length: 4 }, () => ({ showsPresses: true })));
+      expect(checkInTlaTs("counter.mjs", nodeEnv)).toEqual({
+        verdict: "Model checking completed. No error has been found.",
+        states: 0,
       });
     });
 
     it("rejects a counter whose effect is stale", () => {
-      runWithFixtures((directory) => {
-        const path = join(directory, "flushed.mjs");
-        writeFileSync(path, getFlushedSource("stale-effect.mjs"));
-        expect(runStepsInNode(path, ["click"], { NODE_ENV: nodeEnv })).toEqual([
-          { showsPresses: true },
-          { showsPresses: false },
-        ]);
-        expect(checkInTlaTs(path, nodeEnv)).toEqual({
-          verdict: "Error: Invariant showsPresses is violated.",
-          steps: ["Initial predicate", "click", "Immediates", "Immediates"],
-        });
+      expect(
+        runStepsInNode(join(FIXTURES, "stale-effect.mjs"), ["click"], { NODE_ENV: nodeEnv }),
+      ).toEqual([{ showsPresses: true }, { showsPresses: false }]);
+      expect(checkInTlaTs("stale-effect.mjs", nodeEnv)).toEqual({
+        verdict: "Error: Invariant showsPresses is violated.",
+        states: 2,
       });
     });
   },

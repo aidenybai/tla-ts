@@ -20,6 +20,7 @@ import type {
   TraceFailure,
   TraceStep,
   Violation,
+  WaitingSearch,
 } from "../check";
 import type { DepthFirstOutput } from "../dfid";
 import { formatObserved } from "../observed-values";
@@ -583,19 +584,22 @@ const printNestedExpressions = (printer: MessagePrinter, callStack: Expression[]
     `The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n${formatCallStack(callStack)}`,
   );
 
+const getSuccessHeadline = (waiting: WaitingSearch | undefined) =>
+  waiting === undefined || waiting.limits.length === 0
+    ? "Model checking completed. No error has been found."
+    : "No error has been found, but the second search isn't complete.";
+
 const printSuccess = (
   printer: MessagePrinter,
   optimistic: number,
   actual: number | undefined,
-  isCutShort: boolean,
+  waiting: WaitingSearch | undefined,
 ) =>
   printer.print(
     MESSAGE_CODE.success,
     MESSAGE_LEVEL.none,
     [
-      isCutShort
-        ? "No error has been found, but the search isn't complete: it left out calls above the limit of -calls."
-        : "Model checking completed. No error has been found.",
+      getSuccessHeadline(waiting),
       "  Estimates of the probability that TLC did not check all reachable states",
       "  because two distinct states had the same fingerprint:",
       `  calculated (optimistic):  val = ${formatProbability(optimistic)}`,
@@ -609,7 +613,6 @@ export const printDepthFirst = (
   printer: MessagePrinter,
   output: DepthFirstOutput,
   startTime: number,
-  isCutShort: boolean,
 ) => {
   switch (output.kind) {
     case "message":
@@ -633,7 +636,7 @@ export const printDepthFirst = (
       printNestedExpressions(printer, output.callStack);
       return;
     case "success":
-      printSuccess(printer, output.optimistic, output.actual, isCutShort);
+      printSuccess(printer, output.optimistic, output.actual, undefined);
   }
 };
 
@@ -684,12 +687,12 @@ const printFailure = (
   printCallStack();
 };
 
-const printEndlessCounter = (printer: MessagePrinter, counter: EndlessCounter) => {
-  printer.print(
-    MESSAGE_CODE.success,
-    MESSAGE_LEVEL.none,
-    "Model checking completed. No error has been found.",
-  );
+const printEndlessCounter = (
+  printer: MessagePrinter,
+  counter: EndlessCounter,
+  waiting: WaitingSearch | undefined,
+) => {
+  printer.print(MESSAGE_CODE.success, MESSAGE_LEVEL.none, getSuccessHeadline(waiting));
   printer.print(
     MESSAGE_CODE.stats,
     MESSAGE_LEVEL.none,
@@ -720,7 +723,7 @@ export const printResult = (
 ) => {
   const print = printer.print;
   if (endlessCounter !== undefined && result.status === "success")
-    return printEndlessCounter(printer, endlessCounter);
+    return printEndlessCounter(printer, endlessCounter, result.waiting);
   if (result.failure) {
     // TLC's DoInitFunctor prints each initial state that runs out of memory as it finds it, which the check reports as progress.
     if (
@@ -750,7 +753,7 @@ export const printResult = (
       result.fingerprintDistance === undefined
         ? undefined
         : getActualProbability(result.fingerprintDistance),
-      result.callLimits !== undefined,
+      result.waiting,
     );
   }
   if (result.failure?.statistics === "omitted") return;

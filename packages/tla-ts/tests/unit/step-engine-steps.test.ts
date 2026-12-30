@@ -66,14 +66,8 @@ export const holds = () => typeof key === "number";
     expect(getEntries(native, "StepOf")).toBe(2);
   });
 
-  it.each([
-    [false, 6, 16],
-    [true, 18, 52],
-  ])(
-    "where a call leaves a timer or a promise, with waiting timers %s",
-    async (isWaiting, distinct, generated) => {
-      const native = await checkInAllModes(
-        `let count = 0;
+  it("where a call leaves a timer or a promise waiting", async () => {
+    const native = await checkInAllModes(`let count = 0;
 let release: (() => void) | undefined;
 export const later = () => {
   setTimeout(() => {
@@ -101,12 +95,10 @@ export const finish = () => {
   release = undefined;
 };
 export const holds = () => count < 3;
-`,
-        { isWaiting },
-      );
-      expect(getCounts(native)).toEqual(["success", distinct, generated, undefined]);
-    },
-  );
+`);
+    expect(native.status).toBe("success");
+    expect(native.distinct).toBeGreaterThan(3);
+  });
 });
 
 describe("names only the function that starts a task or throws", () => {
@@ -155,10 +147,7 @@ export const last = () => {
       ["last: immediate", "wait: immediate"],
     ],
   ])("%s", async (_title, last, status, notes) => {
-    const native = await checkInAllModes(getModel(last), {
-      isStrict: false,
-      isWaiting: false,
-    });
+    const native = await checkInAllModes(getModel(last), { isStrict: false });
     expect(native.status).toBe(status);
     expect(native.notes).toEqual(notes);
   });

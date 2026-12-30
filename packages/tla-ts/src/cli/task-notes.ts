@@ -1,4 +1,5 @@
-import { type CallLimitListener, MODULE_LOAD, type LeftTask, type TaskListener } from "../runtime";
+import type { WaitingLimit, WaitingSearch } from "../check";
+import { MODULE_LOAD, type LeftTask, type TaskListener } from "../runtime";
 
 const LEFT_TASKS = {
   timer: "sets a timer",
@@ -23,16 +24,38 @@ export const createTaskNotes = (
   };
 };
 
-export const createCallLimitNotes = (
-  callNames: ReadonlyMap<string, string>,
-  print: (note: string) => void,
-): CallLimitListener => {
-  const noted = new Set<string>();
-  return (binding, limit) => {
-    if (noted.has(binding)) return;
-    noted.add(binding);
-    print(
-      `tla-ts keeps at most ${limit} ${limit === 1 ? "call" : "calls"} of ${callNames.get(binding) ?? binding} waiting for a timer or an immediate at once, so it doesn't check one more. -calls ${limit + 1} raises the limit`,
-    );
-  };
+const listNames = (names: readonly string[]) => names.join(", ");
+
+const getLimitText = (
+  limit: WaitingLimit,
+  getCallName: (binding: string) => string,
+  getShownName: (name: string) => string,
+) => {
+  switch (limit.kind) {
+    case "calls":
+      return `It kept at most ${limit.most} ${limit.most === 1 ? "call" : "calls"} waiting at once, and left out more calls of ${listNames(limit.names.map(getCallName))}. -calls ${limit.most + 1} raises this limit.`;
+    case "states":
+      return `It stopped at its limit of ${limit.most} states.`;
+    case "claims":
+      return `It didn't check ${listNames(limit.names.map(getShownName))}.`;
+    case "stop":
+      return `It stopped early: ${limit.message}`;
+  }
 };
+
+export const getWaitingNote = (
+  waiting: WaitingSearch,
+  isViolated: boolean,
+  getCallName: (binding: string) => string,
+  getShownName: (name: string) => string,
+) =>
+  [
+    "A second search ran other actions while a timer or an immediate waited.",
+    ...(isViolated
+      ? ["It found the error above."]
+      : [
+          `It found no error in ${waiting.distinctStates} distinct states${waiting.limits.length === 0 ? "" : ", but it isn't complete"}.`,
+          ...waiting.limits.map((limit) => getLimitText(limit, getCallName, getShownName)),
+        ]),
+    "The counts, the coverage and the dump describe the first search only.",
+  ].join(" ");
