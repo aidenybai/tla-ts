@@ -147,12 +147,11 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   const isHidden = (property: ts.Symbol) => {
     const declared = property.valueDeclaration;
+    if (declared === undefined) return false;
+    const name = ts.getNameOfDeclaration(declared);
     return (
-      declared !== undefined &&
-      (("name" in declared &&
-        ts.isPropertyName(declared.name) &&
-        ts.isPrivateIdentifier(declared.name)) ||
-        (ts.getCombinedModifierFlags(declared) & HIDDEN_FLAGS) !== 0)
+      (name !== undefined && ts.isPrivateIdentifier(name)) ||
+      (ts.getCombinedModifierFlags(declared) & HIDDEN_FLAGS) !== 0
     );
   };
 

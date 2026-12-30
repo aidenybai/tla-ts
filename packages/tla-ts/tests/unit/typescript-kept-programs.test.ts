@@ -11,10 +11,14 @@ interface Program {
   body: string;
 }
 
-const compile = (program: Program, claim: string) => {
-  return compileSymbolicProofSpec({
-    source: desugar(
-      `import { TLA } from "tla";
+const compileSource = (source: string) =>
+  compileSymbolicProofSpec({
+    source: desugar(source, "spec.ts", "prove"),
+    fileName: "spec.ts",
+  }).source;
+
+const compile = (program: Program, claim: string) =>
+  compileSource(`import { TLA } from "tla";
 let count = 0;
 let kept: number[] = [];
 const holder = { list: [] as number[] };
@@ -25,13 +29,7 @@ export const put = (${program.parameter}) => {
   ${program.body}
 };
 TLA.contract(put, ({ args, exit, pre }) => ${claim});
-`,
-      "spec.ts",
-      "prove",
-    ),
-    fileName: "spec.ts",
-  }).source;
-};
+`);
 
 const isProved = async (program: Program, claim: string) => {
   const found = (() => {
@@ -106,6 +104,16 @@ const createHeldProgram = (body: string): Program => ({
   samples: [{ kind: "a" }, { kind: "b" }],
   body: `if (held.kind === "b") { ${body} } return 1;`,
 });
+
+const createKeepingSource = (code: string, rest: string) => `import { TLA } from "tla";
+${code}
+export function put(held: { n: number }) {
+  "a".localeCompare("b");
+  ${rest}
+  return held.n;
+}
+TLA.contract(put, ({ args, pre }) => pre(() => args[0].n) === args[0].n);
+`;
 
 const createCallProgram = (body: string): Program => ({
   parameter: "note: unknown",
@@ -361,6 +369,7 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
   it.each([
     "const was = (RegExp as any).added; Object.assign(RegExp, { added: 1 }); return was === undefined;",
     "Object.assign(RegExp, { added: kept }); kept.push(1); return kept.length === 1;",
+    "Object.assign(RegExp, { added: kept }); return kept.length === 1;",
     "class Mine extends RegExp { get flags() { return 'g'; } } return 'bb'.replace(new Mine('b'), 'c') === 'cb';",
     "const pattern: any = /a/g; pattern.constructor = { [Symbol.species]: function () { return /b/g; } }; return [...'aab'.matchAll(pattern)].length === 2;",
   ])("refuses what another call or a class may change: %s", async (body) => {
@@ -449,6 +458,138 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
     const program = createHeldProgram('new Intl.Segmenter("en").segment("ab").containing(0);');
     expect(await isProved(program, 'args[0].kind === "b" || exit.value === 1')).toBe(true);
     expect(await isProved(program, 'args[0].kind === "a" || exit.value === 1')).toBe(false);
+  });
+
+  it("proves a caller's field after a refused call beside code that keeps no object", () => {
+    const source = createKeepingSource(
+      "const table = { size: 1 }; export const give = () => { const made: any = {}; made.n = table.size; return Object.assign({}, made); };",
+      "[1].map((one) => one + 1);",
+    );
+    expect(compileSource(source)).toContain("\nputContract ==\n  TRUE\n");
+  });
+
+  it.each([
+    ["", 'Function("run()")();'],
+    ["export const give = () => new Proxy({ n: 0 }, { get: () => 1 });", ""],
+    [
+      'export const give = () => { const made: any = {}; made.__defineGetter__("n", () => 1); return made; };',
+      "",
+    ],
+    ["", "([] as any).__proto__.push(5);"],
+    ["const keep = () => 1;", "[].push.apply(keep as never, [5] as never);"],
+    ["", "arguments[0].pop();"],
+    ["const keep = () => 1;", "[].push.bind(keep as never)(5 as never);"],
+    ["const keep = () => 1;", "[].push.call(keep as never, 5 as never);"],
+    ["", '(() => 1).constructor("run()")();'],
+    ["export const give = () => Object.create(null, { n: { get: () => 1 } });", ""],
+    ["export const give = () => Object.defineProperties({}, { n: { get: () => 1 } });", ""],
+    ['export const give = () => Object.defineProperty({}, "n", { get: () => 1 });', ""],
+    ["", 'eval("run()");'],
+    [
+      "const keep = () => 1;",
+      'Object.getOwnPropertyDescriptor(Object, "as" + "sign")!.value(keep, { n: 5 });',
+    ],
+    [
+      "const keep = () => 1;",
+      "Object.values(Object.getOwnPropertyDescriptors(Object)).map((one) => one.value(keep, { n: 5 }));",
+    ],
+    ["", "Object.getPrototypeOf([]).push(5);"],
+    ["", '(globalThis as any).run("a");'],
+    ["", "(Array.prototype as any).push(5);"],
+    ["const keep = () => 1;", "Object.setPrototypeOf(keep, { n: 5 });"],
+    ["export const give = async () => 1;", ""],
+    ["export const give = () => ({ get n() { return 1; } });", ""],
+    ["class Keep { static kept = { n: 0 }; }", ""],
+    ["class Keep { n = 0; bump = () => this.n++; } export const give = () => new Keep();", ""],
+    ["export const give = function* () { yield 1; };", ""],
+    ['import { channel } from "node:diagnostics_channel";', 'channel("a").publish({});'],
+    ["", 'dispatchEvent(new Event("a"));'],
+    ["const keep: any = () => 1;", "for (keep.n of [1]) { }"],
+    ["const keep: any = () => 1;", "keep.n = 5;"],
+    ["const keep: any = () => 1;", "[keep.n] = [5];"],
+    ["const keep: any = () => 1;", "const made: any = { keep }; made.keep.n = 5;"],
+    ["const keep: any = () => 1;", "let made: any = {}; made = keep; made.n = 5;"],
+    ["const keep: any = () => 1;", "const made: any = [keep][0]; made.n = 5;"],
+    ["const keep = () => 1;", "Object.assign(keep, { n: 5 });"],
+    ["const keep = () => 1; const copy = Object.assign;", "copy(keep, { n: 5 });"],
+    ["const keep = () => 1;", 'Reflect.set(keep, "n", 5);'],
+    ["const keep = () => 1;", "Reflect.preventExtensions(keep);"],
+    ["", '([] as any)["con" + "structor"].of(5);'],
+    ["", 'const { ["con" + "structor"]: made }: any = []; made.of(5);'],
+    ["const kept: number[] = [];", "kept.push(5);"],
+    ["const both = (() => { let size = 0; return () => size++; })();", "both();"],
+    ["export const kept = { n: 0 };", ""],
+    ["export const give = (run: () => void) => { run(); };", ""],
+    ["export const give = (box: { n: number }) => { box.n = 5; };", ""],
+    ["export const give = (box: { n: number }) => [box];", ""],
+    ["export const give = ({ list }: { list: number[] }) => { list.push(5); };", ""],
+  ])("refuses a caller's field after a refused call beside %s %s", (code, rest) => {
+    expect(() => compileSource(createKeepingSource(code, rest))).toThrow(TlaTypeScriptError);
+  });
+
+  it.each([
+    [
+      `export const put = () => {
+  const made: any = new Proxy(() => 1, { construct: () => ({}) });
+  try { new made(); return 2; } catch { return 1; }
+};
+TLA.contract(put, ({ exit }) => exit.value === 2);`,
+      false,
+    ],
+    [
+      `export const put = () => {
+  const pattern: any = /a/g;
+  pattern.constructor = { [Symbol.species]: function () { return /a/g; } };
+  return "bab".split(pattern)[0] === "b";
+};
+TLA.contract(put, ({ exit }) => exit.value);`,
+      true,
+    ],
+    [
+      `export const put = (held: object) => {
+  try { Number.prototype.valueOf.call(held); } catch { return 1; }
+  return 2;
+};
+TLA.contract(put, ({ exit }) => exit.value === 1);`,
+      true,
+    ],
+    [
+      `export const put = (list: { n: number }, note: unknown) => {
+  const was = Object.isFrozen(list);
+  [1, 2].includes(1, note as never);
+  return Object.isFrozen(list) === was;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value);`,
+      true,
+    ],
+    [
+      `const keep = () => 1;
+export const put = (note: unknown) => {
+  const mine = [1, 2];
+  Object.assign(keep, { mine });
+  mine.includes(1, note as never);
+  return mine.length === 2;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value);`,
+      true,
+    ],
+    [
+      `export const put = (run: (list: number[]) => void, note: unknown) => {
+  const mine = [1, 2];
+  run(mine);
+  mine.includes(1, note as never);
+  return mine.length === 2;
+};
+TLA.contract(put, ({ args, exit }) => {
+  TLA.assumes(args[0], ({ exit }) => TLA.modifies(() => []) && exit.ok);
+  return !exit.ok || exit.value;
+});`,
+      true,
+    ],
+  ])("proves no wrong claim about %s", (code, isRefused) => {
+    const compileCode = () => compileSource(`import { TLA } from "tla";\n${code}\n`);
+    if (isRefused) expect(compileCode).toThrow(TlaTypeScriptError);
+    else expect(compileCode()).toContain("\nputContract ==\n  FALSE\n");
   });
 
   it.each([

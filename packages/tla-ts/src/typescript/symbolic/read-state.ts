@@ -26,7 +26,7 @@ const isFunctionValue = (node: ts.Expression | undefined) =>
   node !== undefined &&
   (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node));
 
-const isInFunction = (node: ts.Node) =>
+export const isInFunction = (node: ts.Node) =>
   ts.findAncestor(node.parent, (outer) => ts.isFunctionLike(outer)) !== undefined;
 
 const isStatic = (node: ts.Declaration) =>
@@ -67,7 +67,7 @@ const isOwnField = (target: ts.Expression) => {
   return owner !== undefined && ts.isClassLike(owner.parent);
 };
 
-const getWrittenTarget = (node: ts.Node) => {
+export const getWrittenTarget = (node: ts.Node) => {
   if (ts.isDeleteExpression(node)) return node.expression;
   if (isUpdate(node)) return node.operand;
   return isAssignment(node) ? node.left : undefined;

@@ -3,47 +3,66 @@ import { getValueSymbol } from "../../contracts/subject";
 import { skipCasts } from "../context";
 import { isLocalsTypeNode } from "../spec/locals";
 import { getTags } from "../spec/tags";
-import { getOutermostCast, isHelper, isInWrittenTarget, isPrimitiveType } from "./read-state";
+import {
+  getOutermostCast,
+  getWrittenTarget,
+  isHelper,
+  isInFunction,
+  isInWrittenTarget,
+  isPrimitiveType,
+} from "./read-state";
 
-const CODE_NAMES: ReadonlySet<string> = new Set([
+const REFUSED_NAMES: ReadonlySet<string> = new Set([
   "Function",
+  "Proxy",
+  "__defineGetter__",
+  "__proto__",
+  "apply",
   "arguments",
+  "bind",
+  "call",
   "constructor",
+  "create",
+  "defineProperties",
+  "defineProperty",
   "eval",
+  "getOwnPropertyDescriptor",
+  "getOwnPropertyDescriptors",
+  "getPrototypeOf",
   "globalThis",
+  "prototype",
+  "setPrototypeOf",
 ]);
 
-const CLOSED_HOST_NAMES: ReadonlySet<string> = new Set([
-  "AbortController",
-  "Buffer",
-  "Headers",
-  "TextDecoder",
-  "TextEncoder",
-  "URL",
-  "URLSearchParams",
-  "atob",
-  "btoa",
-  "crypto",
-  "performance",
-  "structuredClone",
-]);
-
-const CLOSED_HOST_MODULES: ReadonlySet<string> = new Set([
-  "node:assert",
-  "node:buffer",
-  "node:crypto",
-  "node:fs",
-  "node:os",
-  "node:path",
-  "node:url",
-  "node:util",
-  "node:zlib",
+const REFUSED_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.AsyncKeyword,
+  ts.SyntaxKind.GetAccessor,
+  ts.SyntaxKind.StaticKeyword,
+  ts.SyntaxKind.ThisKeyword,
+  ts.SyntaxKind.YieldExpression,
 ]);
 
 const isLanguageNode = (node: ts.Node) =>
   /(?:^|\/)lib\.(?:es|decorators)[\w.]*d\.ts$/.test(node.getSourceFile().fileName);
 
-/** Whether no object or function of a caller can reach the program's code, which then can't change one or run one. */
+const isOutsideImport = (node: ts.Node) =>
+  ts.isImportDeclaration(node) &&
+  !(ts.isStringLiteral(node.moduleSpecifier) && /^(?:\.|tla$)/.test(node.moduleSpecifier.text));
+
+const isFunctionLiteral = (node: ts.Node) =>
+  ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
+
+const isObjectLiteral = (node: ts.Node) =>
+  ts.isObjectLiteralExpression(node) ||
+  ts.isArrayLiteralExpression(node) ||
+  ts.isRegularExpressionLiteral(node);
+
+const getValue = (declaration: ts.Declaration) =>
+  ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined
+    ? skipCasts(declaration.initializer)
+    : declaration;
+
+/** Whether a call can't change an object that its caller passes in: the code only reads it, runs none of its own code as it does, and keeps no object from one call to the next. */
 export const isClosedToCallers = (
   checker: ts.TypeChecker,
   files: readonly ts.SourceFile[],
@@ -60,18 +79,22 @@ export const isClosedToCallers = (
     );
   };
 
-  const isReadOnly = (parameter: ts.ParameterDeclaration) => {
-    const name = parameter.name;
+  const isReadOnly = (
+    declaration: ts.ParameterDeclaration | ts.VariableDeclaration,
+    scopes: readonly ts.Node[],
+  ) => {
+    const name = declaration.name;
     if (!ts.isIdentifier(name)) return false;
     const isKept = (node: ts.Node): boolean =>
       isLocalsTypeNode(node) ||
+      isHelper(node) ||
       (ts.isIdentifier(node) &&
       node !== name &&
       node.text === name.text &&
-      getValueSymbol(checker, node)?.valueDeclaration === parameter
+      getValueSymbol(checker, node)?.valueDeclaration === declaration
         ? isPrimitive(name) || isOnlyRead(node)
         : ts.forEachChild(node, (inner) => !isKept(inner)) !== true);
-    return isKept(parameter.parent);
+    return scopes.every(isKept);
   };
 
   const isClosedExport = (exported: ts.Symbol) => {
@@ -80,48 +103,77 @@ export const isClosedToCallers = (
     if (isHelper(declaration) || isPrimitive(declaration) || getTags(declaration).has("contract")) {
       return true;
     }
-    const value =
-      ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined
-        ? skipCasts(declaration.initializer)
-        : declaration;
+    const value = getValue(declaration);
     return (
-      (ts.isArrowFunction(value) ||
-        ts.isFunctionExpression(value) ||
-        ts.isFunctionDeclaration(value)) &&
-      value.parameters.every(isReadOnly)
+      isFunctionLiteral(value) &&
+      value.parameters.every((parameter) => isReadOnly(parameter, [value]))
     );
   };
 
-  const isImported = (node: ts.Identifier) =>
-    ((checker.getSymbolAtLocation(node)?.flags ?? 0) & ts.SymbolFlags.Alias) !== 0;
+  const isNewObject = (node: ts.Node) => {
+    const value = skipCasts(node);
+    if (isObjectLiteral(value)) return true;
+    const declaration = ts.isIdentifier(value)
+      ? getValueSymbol(checker, value)?.valueDeclaration
+      : undefined;
+    return (
+      declaration !== undefined &&
+      ts.isVariableDeclaration(declaration) &&
+      (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0 &&
+      isObjectLiteral(getValue(declaration))
+    );
+  };
 
-  const isPlainCode = (node: ts.Node): boolean => {
+  const isWriteToNewObject = (target: ts.Node) =>
+    (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) &&
+    isNewObject(target.expression);
+
+  const isWriterOfNewObject = (writer: ts.Node) =>
+    ts.isPropertyAccessExpression(writer) &&
+    (writer.name.text === "assign" || writer.name.text === "set") &&
+    ts.isCallExpression(writer.parent) &&
+    writer.parent.expression === writer &&
+    writer.parent.arguments.slice(0, 1).some(isNewObject);
+
+  const isKnownKey = (key: ts.Expression) =>
+    ts.isStringLiteralLike(key) ||
+    (checker.getTypeAtLocation(key).flags &
+      (ts.TypeFlags.NumberLike | ts.TypeFlags.ESSymbolLike)) !==
+      0;
+
+  const isClosedName = (node: ts.Identifier | ts.StringLiteralLike) => {
+    if (REFUSED_NAMES.has(node.text)) return false;
+    if (node.text === "Reflect" || node.text === "assign") return isWriterOfNewObject(node.parent);
+    if (!ts.isIdentifier(node)) return true;
+    const declared = getValueSymbol(checker, node)?.declarations ?? [];
+    return declared.every((one) => !one.getSourceFile().isDeclarationFile || isLanguageNode(one));
+  };
+
+  const isClosedNode = (node: ts.Node) => {
+    if (REFUSED_KINDS.has(node.kind) || isOutsideImport(node)) return false;
+    if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) return isClosedName(node);
+    if (ts.isElementAccessExpression(node)) return isKnownKey(node.argumentExpression);
+    if (ts.isComputedPropertyName(node)) return isKnownKey(node.expression);
+    if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
+      return ts.isVariableDeclarationList(node.initializer);
+    }
+    return (
+      !ts.isVariableDeclaration(node) ||
+      isInFunction(node) ||
+      isPrimitive(node) ||
+      isFunctionLiteral(getValue(node)) ||
+      isReadOnly(node, files)
+    );
+  };
+
+  const isClosedCode = (node: ts.Node): boolean => {
     if (isLocalsTypeNode(node) || isHelper(node)) return true;
-    if (ts.isImportDeclaration(node)) {
-      const specifier = ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : "";
-      return (
-        /^(?:\.|tla$)/.test(specifier) ||
-        CLOSED_HOST_MODULES.has(specifier.replace(/^(?!node:)/, "node:"))
-      );
-    }
-    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && CODE_NAMES.has(node.text)) {
-      return false;
-    }
-    if (
-      ts.isIdentifier(node) &&
-      !CLOSED_HOST_NAMES.has(node.text) &&
-      !isImported(node) &&
-      !ts.isPropertyAccessExpression(node.parent)
-    ) {
-      const declared = getValueSymbol(checker, node)?.declarations ?? [];
-      if (
-        declared.some((one) => one.getSourceFile().isDeclarationFile) &&
-        !declared.some(isLanguageNode)
-      ) {
-        return false;
-      }
-    }
-    return ts.forEachChild(node, (inner) => !isPlainCode(inner)) !== true;
+    const target = getWrittenTarget(node);
+    return (
+      (target === undefined || ts.isIdentifier(target) || isWriteToNewObject(target)) &&
+      isClosedNode(node) &&
+      ts.forEachChild(node, (inner) => !isClosedCode(inner)) !== true
+    );
   };
 
   return files.every((file) => {
@@ -129,7 +181,7 @@ export const isClosedToCallers = (
     return (
       module !== undefined &&
       checker.getExportsOfModule(module).every(isClosedExport) &&
-      isPlainCode(file)
+      isClosedCode(file)
     );
   });
 };
