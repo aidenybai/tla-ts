@@ -1,0 +1,64 @@
+\* The parts of gauges, sliders and color wells (HTML §15.5.8, §15.5.9, §15.5.14 and §15.5.15). HTML leaves how they look to the host.
+GaugeKind(s, node) ==
+  CASE WebIsHtml(s, node, {N("meter")}) -> "meter" [] WebIsHtml(s, node, {N("progress")}) -> "progress"
+    [] WebIsHtml(s, node, {N("input")}) -> (LET type == WebInputType(s, node) IN IF type = N("range") /\ ~WebHasAttr(s, node, N("list")) THEN "range" ELSE IF type = N("color") THEN "color" ELSE "none")
+    [] OTHER -> "none"
+\* How far a gauge is filled, from 0 to 1, or Absent for a progress bar without a value.
+GaugeShare(s, node, kind) ==
+  LET Between(least, most, value) == IF ~NumLess(least, most) THEN PosZero ELSE WebAtMost(WebAtLeast(NumDivide(NumSub(value, least), NumSub(most, least)), PosZero), OneNum)
+      meter == WebMeter(s, node)
+  IN CASE kind = "meter" -> Between(meter.min, meter.max, meter.value)
+       [] kind = "progress" -> IF WebHasAttr(s, node, N("value")) THEN Between(PosZero, WebProgressMax(s, node), WebProgressValue(s, node)) ELSE Absent
+       [] OTHER -> Between(WebBound(s, node, N("min")), WebBound(s, node, N("max")), StrToNum(WebControlValue(s, node)))
+\* The parts in a box of a size, as [part, x, y, w, h]. The least value is at the start of the line. A bar without a value is filled in its middle.
+GaugeParts(kind, share, size, thumb, isTall, isBack) ==
+  LET long == IF isTall THEN size[2] ELSE size[1]
+      thick == IF isTall THEN size[1] ELSE size[2]
+      Part(part, from, to, wide) ==
+        LET start == IF isBack THEN long - to ELSE from
+            side == (thick - wide) \div 2
+        IN IF to <= from \/ wide <= 0 THEN <<>> ELSE <<IF isTall THEN [part |-> part, x |-> side, y |-> start, w |-> wide, h |-> to - from] ELSE [part |-> part, x |-> start, y |-> side, w |-> to - from, h |-> wide]>>
+      knob == LayoutMin(LayoutMin(thumb, thick), long)
+      at == LayoutUnits(NumMul(share, LayoutNum(long - knob)))
+      groove == LayoutMin(knob, thick) \div 4
+  IN CASE kind = "color" -> Part("well", 0, long, thick)
+       [] kind = "range" -> Part("track", 0, long, groove) \o Part("fill", 0, at + knob \div 2, groove) \o Part("thumb", at, at + knob, knob)
+       [] share = Absent -> Part("track", 0, long, thick) \o Part("fill", long \div 4, long - long \div 4, thick)
+       [] OTHER -> Part("track", 0, long, thick) \o Part("fill", 0, LayoutUnits(NumMul(share, LayoutNum(long))), thick)
+\* Whether a meter's value is in the region of its optimum, next to it, or in the one past that (HTML §4.10.14).
+GaugeMerit(meter) ==
+  LET Region(value) == IF NumLess(value, meter.low) THEN 1 ELSE IF NumLess(meter.high, value) THEN 3 ELSE 2
+      far == Region(meter.value) - Region(meter.optimum)
+  IN IF far = 0 THEN "best" ELSE IF far \in {-1, 1} THEN "fair" ELSE "poor"
+GaugeColor(got, node, kind, part, Value(_)) ==
+  LET isDark == CssSchemeOf(got.s, got.cx, LayoutTarget(node)) = 2
+      accent == Value(N("accent-color"))
+      merit == GaugeMerit(WebMeter(got.s, node))
+  IN CASE part = "well" -> WebControlValue(got.s, node)
+       [] part = "track" -> IF Value(N("appearance")) = N("none") THEN N("transparent") ELSE IF isDark THEN N("rgb(59, 59, 59)") ELSE N("rgb(239, 239, 239)")
+       [] Value(N("appearance")) = N("none") -> Value(N("color"))
+       [] kind = "range" /\ WebIsDisabled(got.s, node) -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("graytext")])
+       [] kind = "meter" -> (CASE merit = "best" -> N("rgb(16, 124, 16)") [] merit = "fair" -> N("rgb(255, 185, 0)") [] OTHER -> N("rgb(216, 59, 1)"))
+       [] accent = N("auto") -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("accentcolor")])
+       [] OTHER -> accent
+SketchGauge(got, frag, common, Value(_)) ==
+  LET node == frag.node
+      kind == GaugeKind(got.s, node)
+      mode == Value(N("writing-mode"))
+      left == frag.border[4] + frag.padding[4]
+      top == frag.border[1] + frag.padding[1]
+      size == <<frag.w - left - frag.border[2] - frag.padding[2], frag.h - top - frag.border[3] - frag.padding[3]>>
+      thumb == LayoutUnits(NumMul(NumFromInt(16), LayoutValues(got, node)[N("-zoom")]))
+      parts == GaugeParts(kind, IF kind = "color" THEN PosZero ELSE GaugeShare(got.s, node, kind), size, thumb, ModeIsTall(mode), (Value(N("direction")) = N("rtl")) # (mode = N("sideways-lr")))
+      Shown(one) ==
+        LET round == LayoutNum(one.w \div 2)
+        IN SketchBare(got, node, common, [frag EXCEPT !.x = @ + left + one.x, !.y = @ + top + one.y, !.w = one.w, !.h = one.h],
+             (N("fill") :> QuoteJSONString(GaugeColor(got, node, kind, one.part, Value))) @@ (IF one.part = "thumb" THEN N("radii") :> SketchNumbers([i \in 1..8 |-> round] \o <<>>) ELSE <<>>))
+  IN IF kind = "none" THEN <<>> ELSE [i \in DOMAIN parts |-> Shown(parts[i])] \o <<>>
+GaugeIsTick(s, node) == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("checkbox"), N("radio")} ELSE FALSE
+\* What a control that the sketch doesn't paint shows, such as whether it's checked.
+GaugeUnpainted(s, node, mode) ==
+  IF ~WebIsHtml(s, node, {N("input")}) THEN <<>> ELSE
+  LET type == WebInputType(s, node)
+      state == IF ~GaugeIsTick(s, node) THEN WebControlValue(s, node) ELSE (IF WebFlag(s, node, "isIndeterminate") THEN N(" mixed") ELSE IF WebFlag(s, node, "isChecked") THEN N(" checked") ELSE <<>>) \o (IF WebHasAttr(s, node, N("switch")) THEN N(" switch") ELSE <<>>)
+  IN <<32>> \o type \o <<32>> \o state \o (IF WebIsDisabled(s, node) THEN N(" disabled") ELSE <<>>) \o (IF ModeIsTall(mode) THEN <<32>> \o mode ELSE <<>>)

@@ -129,7 +129,8 @@ SketchPiece(got, at, frag) ==
       isPicture == ~isBare /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
                  [] FieldShows(s, element) -> IF local = N("textarea") /\ Value(N("resize")) # N("none") THEN N("a handle to resize;") ELSE <<>>
-                 [] local \in SketchKinds /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source [] OTHER -> <<>>
+                 [] GaugeKind(s, element) # "none" \/ (GaugeIsTick(s, element) /\ Value(N("appearance")) = N("none")) -> <<>>
+                 [] local \in SketchKinds /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source \o GaugeUnpainted(s, element, Value(N("writing-mode"))) [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       Room(i, one, other) == LayoutNum(LayoutMax((IF i = 1 THEN frag.w ELSE frag.h) - frag.border[one] - frag.border[other] - frag.padding[one] - frag.padding[other], 0))
       drawing == IF ~hasRequest \/ frag.k # "box" THEN N("null") ELSE LET box == <<Room(1, 2, 4), Room(2, 1, 3)>> IN IF request.data = Absent \/ NumIsZero(box[1]) \/ NumIsZero(box[2]) THEN N("null") ELSE SketchDrawing(s, element, request, SketchSpanned(request, box, fit, view))
@@ -198,7 +199,7 @@ SketchPiece(got, at, frag) ==
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
      ELSE IF isText THEN shades \o ConcatMap(glosses, Ground) \o (IF isAhem THEN Lined(1) \o row \o Lined(2) ELSE row \o Lined(1) \o Lined(2))
      ELSE IF isShaped THEN SketchShadows(got, frag, common, Value, FALSE) \o ShapedGround(got, frag, element, common, masks, Value) \o SketchShadows(got, frag, common, Value, TRUE) \o <<SketchObject(common \o told)>> \o SketchOutline(got, frag, at, common, Value)
-     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o inside \o (IF glosses = <<>> THEN <<>> ELSE GlossWashes(got, frag, common, IF isApart THEN ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>> ELSE order, glosses))
+     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o (IF isShape \/ frag.k # "box" \/ node.type = "pseudo" \/ isBare THEN <<>> ELSE SketchGauge(got, frag, common, Value)) \o inside \o (IF glosses = <<>> THEN <<>> ELSE GlossWashes(got, frag, common, IF isApart THEN ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>> ELSE order, glosses))
 \* The size that an image is drawn at in a content box, before "object-position" places it (CSS Images 3 §4.5).
 SketchAspect(aspect) ==
   <<IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain"),

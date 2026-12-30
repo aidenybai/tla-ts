@@ -7015,6 +7015,12 @@ RECURSIVE DecorShown(_, _)
 RECURSIVE DecorList(_)
 RECURSIVE DecorValue(_, _)
 RECURSIVE DecorBreak(_, _, _)
+RECURSIVE GaugeKind(_, _)
+RECURSIVE GaugeShare(_, _, _)
+RECURSIVE GaugeParts(_, _, _, _, _, _)
+RECURSIVE GaugeMerit(_)
+RECURSIVE GaugeIsTick(_, _)
+RECURSIVE GaugeUnpainted(_, _, _)
 RECURSIVE GlossLayers(_, _)
 RECURSIVE GlossShown(_, _)
 RECURSIVE GlossIsAuthored(_, _, _)
@@ -39737,6 +39743,31 @@ DecorRects(decor, Value(_)) ==
         IN [i \in DOMAIN parts |-> Shape(parts[i])] \o <<>>
       Of(axis) == ConcatMap(SelectSeq(GridUpTo(Len(decor.gaps)), LAMBDA k : decor.gaps[k].axis = axis), Drawn)
   IN IF Value(N("rule-overlap")) = N("column-over-row") THEN Of(2) \o Of(1) ELSE Of(1) \o Of(2)
+GaugeColor(got, node, kind, part, Value(_)) ==
+  LET isDark == CssSchemeOf(got.s, got.cx, LayoutTarget(node)) = 2
+      accent == Value(N("accent-color"))
+      merit == GaugeMerit(WebMeter(got.s, node))
+  IN CASE part = "well" -> WebControlValue(got.s, node)
+       [] part = "track" -> IF Value(N("appearance")) = N("none") THEN N("transparent") ELSE IF isDark THEN N("rgb(59, 59, 59)") ELSE N("rgb(239, 239, 239)")
+       [] Value(N("appearance")) = N("none") -> Value(N("color"))
+       [] kind = "range" /\ WebIsDisabled(got.s, node) -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("graytext")])
+       [] kind = "meter" -> (CASE merit = "best" -> N("rgb(16, 124, 16)") [] merit = "fair" -> N("rgb(255, 185, 0)") [] OTHER -> N("rgb(216, 59, 1)"))
+       [] accent = N("auto") -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("accentcolor")])
+       [] OTHER -> accent
+SketchGauge(got, frag, common, Value(_)) ==
+  LET node == frag.node
+      kind == GaugeKind(got.s, node)
+      mode == Value(N("writing-mode"))
+      left == frag.border[4] + frag.padding[4]
+      top == frag.border[1] + frag.padding[1]
+      size == <<frag.w - left - frag.border[2] - frag.padding[2], frag.h - top - frag.border[3] - frag.padding[3]>>
+      thumb == LayoutUnits(NumMul(NumFromInt(16), LayoutValues(got, node)[N("-zoom")]))
+      parts == GaugeParts(kind, IF kind = "color" THEN PosZero ELSE GaugeShare(got.s, node, kind), size, thumb, ModeIsTall(mode), (Value(N("direction")) = N("rtl")) # (mode = N("sideways-lr")))
+      Shown(one) ==
+        LET round == LayoutNum(one.w \div 2)
+        IN SketchBare(got, node, common, [frag EXCEPT !.x = @ + left + one.x, !.y = @ + top + one.y, !.w = one.w, !.h = one.h],
+             (N("fill") :> QuoteJSONString(GaugeColor(got, node, kind, one.part, Value))) @@ (IF one.part = "thumb" THEN N("radii") :> SketchNumbers([i \in 1..8 |-> round] \o <<>>) ELSE <<>>))
+  IN IF kind = "none" THEN <<>> ELSE [i \in DOMAIN parts |-> Shown(parts[i])] \o <<>>
 GlossImages == {N("img"), N("canvas"), N("video")}
 GlossDecorNames ==
   {N("text-decoration-line"), N("text-decoration-style"), N("text-decoration-color"), N("text-decoration-thickness"), N("text-underline-position"), N("text-underline-offset")}
@@ -81433,6 +81464,40 @@ DecorValue(list, gap) ==
 DecorBreak(decor, axis, word) ==
   IF word # N("normal") THEN CASE word = N("none") -> "none" [] OTHER -> "intersection"
   ELSE CASE decor.kind = "flex" -> "none" [] decor.kind = "lanes" -> IF axis = decor.axis THEN "normal" ELSE "none" [] decor.kind = "columns" -> IF axis = 1 THEN "intersection" ELSE "none" [] OTHER -> "normal"
+GaugeKind(s, node) ==
+  CASE WebIsHtml(s, node, {N("meter")}) -> "meter" [] WebIsHtml(s, node, {N("progress")}) -> "progress"
+    [] WebIsHtml(s, node, {N("input")}) -> (LET type == WebInputType(s, node) IN IF type = N("range") /\ ~WebHasAttr(s, node, N("list")) THEN "range" ELSE IF type = N("color") THEN "color" ELSE "none")
+    [] OTHER -> "none"
+GaugeShare(s, node, kind) ==
+  LET Between(least, most, value) == IF ~NumLess(least, most) THEN PosZero ELSE WebAtMost(WebAtLeast(NumDivide(NumSub(value, least), NumSub(most, least)), PosZero), OneNum)
+      meter == WebMeter(s, node)
+  IN CASE kind = "meter" -> Between(meter.min, meter.max, meter.value)
+       [] kind = "progress" -> IF WebHasAttr(s, node, N("value")) THEN Between(PosZero, WebProgressMax(s, node), WebProgressValue(s, node)) ELSE Absent
+       [] OTHER -> Between(WebBound(s, node, N("min")), WebBound(s, node, N("max")), StrToNum(WebControlValue(s, node)))
+GaugeParts(kind, share, size, thumb, isTall, isBack) ==
+  LET long == IF isTall THEN size[2] ELSE size[1]
+      thick == IF isTall THEN size[1] ELSE size[2]
+      Part(part, from, to, wide) ==
+        LET start == IF isBack THEN long - to ELSE from
+            side == (thick - wide) \div 2
+        IN IF to <= from \/ wide <= 0 THEN <<>> ELSE <<IF isTall THEN [part |-> part, x |-> side, y |-> start, w |-> wide, h |-> to - from] ELSE [part |-> part, x |-> start, y |-> side, w |-> to - from, h |-> wide]>>
+      knob == LayoutMin(LayoutMin(thumb, thick), long)
+      at == LayoutUnits(NumMul(share, LayoutNum(long - knob)))
+      groove == LayoutMin(knob, thick) \div 4
+  IN CASE kind = "color" -> Part("well", 0, long, thick)
+       [] kind = "range" -> Part("track", 0, long, groove) \o Part("fill", 0, at + knob \div 2, groove) \o Part("thumb", at, at + knob, knob)
+       [] share = Absent -> Part("track", 0, long, thick) \o Part("fill", long \div 4, long - long \div 4, thick)
+       [] OTHER -> Part("track", 0, long, thick) \o Part("fill", 0, LayoutUnits(NumMul(share, LayoutNum(long))), thick)
+GaugeMerit(meter) ==
+  LET Region(value) == IF NumLess(value, meter.low) THEN 1 ELSE IF NumLess(meter.high, value) THEN 3 ELSE 2
+      far == Region(meter.value) - Region(meter.optimum)
+  IN IF far = 0 THEN "best" ELSE IF far \in {-1, 1} THEN "fair" ELSE "poor"
+GaugeIsTick(s, node) == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("checkbox"), N("radio")} ELSE FALSE
+GaugeUnpainted(s, node, mode) ==
+  IF ~WebIsHtml(s, node, {N("input")}) THEN <<>> ELSE
+  LET type == WebInputType(s, node)
+      state == IF ~GaugeIsTick(s, node) THEN WebControlValue(s, node) ELSE (IF WebFlag(s, node, "isIndeterminate") THEN N(" mixed") ELSE IF WebFlag(s, node, "isChecked") THEN N(" checked") ELSE <<>>) \o (IF WebHasAttr(s, node, N("switch")) THEN N(" switch") ELSE <<>>)
+  IN <<32>> \o type \o <<32>> \o state \o (IF WebIsDisabled(s, node) THEN N(" disabled") ELSE <<>>) \o (IF ModeIsTall(mode) THEN <<32>> \o mode ELSE <<>>)
 GlossLayers(got, id) ==
   LET s == got.s
       page == WebPageAt(s, id)
@@ -83370,7 +83435,8 @@ SketchPiece(got, at, frag) ==
       isPicture == ~isBare /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
                  [] FieldShows(s, element) -> IF local = N("textarea") /\ Value(N("resize")) # N("none") THEN N("a handle to resize;") ELSE <<>>
-                 [] local \in SketchKinds /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source [] OTHER -> <<>>
+                 [] GaugeKind(s, element) # "none" \/ (GaugeIsTick(s, element) /\ Value(N("appearance")) = N("none")) -> <<>>
+                 [] local \in SketchKinds /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source \o GaugeUnpainted(s, element, Value(N("writing-mode"))) [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       Room(i, one, other) == LayoutNum(LayoutMax((IF i = 1 THEN frag.w ELSE frag.h) - frag.border[one] - frag.border[other] - frag.padding[one] - frag.padding[other], 0))
       drawing == IF ~hasRequest \/ frag.k # "box" THEN N("null") ELSE LET box == <<Room(1, 2, 4), Room(2, 1, 3)>> IN IF request.data = Absent \/ NumIsZero(box[1]) \/ NumIsZero(box[2]) THEN N("null") ELSE SketchDrawing(s, element, request, SketchSpanned(request, box, fit, view))
@@ -83439,7 +83505,7 @@ SketchPiece(got, at, frag) ==
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
      ELSE IF isText THEN shades \o ConcatMap(glosses, Ground) \o (IF isAhem THEN Lined(1) \o row \o Lined(2) ELSE row \o Lined(1) \o Lined(2))
      ELSE IF isShaped THEN SketchShadows(got, frag, common, Value, FALSE) \o ShapedGround(got, frag, element, common, masks, Value) \o SketchShadows(got, frag, common, Value, TRUE) \o <<SketchObject(common \o told)>> \o SketchOutline(got, frag, at, common, Value)
-     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o inside \o (IF glosses = <<>> THEN <<>> ELSE GlossWashes(got, frag, common, IF isApart THEN ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>> ELSE order, glosses))
+     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o (IF isShape \/ frag.k # "box" \/ node.type = "pseudo" \/ isBare THEN <<>> ELSE SketchGauge(got, frag, common, Value)) \o inside \o (IF glosses = <<>> THEN <<>> ELSE GlossWashes(got, frag, common, IF isApart THEN ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>> ELSE order, glosses))
 SketchAspect(aspect) ==
   <<IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain"),
     IF aspect[1] < 2 THEN N("0% 0%") ELSE CssNumberText(NumFromInt(50 * ((aspect[1] - 2) % 3))) \o N("% ") \o CssNumberText(NumFromInt(50 * ((aspect[1] - 2) \div 3))) \o <<37>>>>
