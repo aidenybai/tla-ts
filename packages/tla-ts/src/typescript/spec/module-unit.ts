@@ -15,7 +15,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 22;
+export const UNIT_FORMAT_VERSION = 23;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -2085,6 +2085,7 @@ export interface CompiledEntryImage {
   readonly thrownPrefixes: readonly (readonly [string, string])[];
   readonly isStateless: boolean;
   readonly orderView: string | undefined;
+  readonly waitingCalls: readonly string[] | undefined;
   readonly callNames: readonly (readonly [string, string])[] | undefined;
   readonly literalCalls: readonly (readonly [string, readonly (readonly LiteralValue[])[]])[];
   readonly readFiles: readonly EntryReadFile[];

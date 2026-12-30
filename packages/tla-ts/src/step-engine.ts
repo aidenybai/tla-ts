@@ -14,7 +14,7 @@ import {
   TlaWithheldValueError,
 } from "./errors";
 import { alignCapturedStates, isCheckKept } from "./js-tla-canonical";
-import { isBeforeChecker, reportLeftTask } from "./runtime";
+import { type CheckerRuntime, isBeforeChecker, reportLeftTask } from "./runtime";
 import {
   applyFunction,
   createRecord,
@@ -977,6 +977,37 @@ const createFaultTest = (
   isReplacedBodyAnalyzed: true,
 });
 
+const createWaitingOperators = (
+  replaced: (name: string, args: Value[], context: Context | undefined) => Value,
+): Builtin[] => {
+  const createReport = (
+    name: string,
+    arity: number,
+    report: (runtime: CheckerRuntime, args: Value[]) => void,
+  ): Builtin => ({
+    kind: "Builtin",
+    name,
+    arity,
+    evaluate: (args, context) => {
+      if (context !== undefined) report(context.environment.runtime, args);
+      return replaced(name, args, context);
+    },
+    evaluateUnary: undefined,
+    evaluateBinary: undefined,
+    isReplacedBodyAnalyzed: true,
+  });
+  return [
+    createReport("WaitIsFault", 3, (runtime, args) => {
+      runtime.thrownBinding = args[0];
+    }),
+    createReport("WaitLimit", 2, (runtime, args) => {
+      const name = unitsToString(args[0]);
+      runtime.reportedEvents.add(`limit ${name}`);
+      runtime.onCallLimit?.(name, Number(args[1]));
+    }),
+  ];
+};
+
 export const createStepEngineRuntimeOperators = (
   replaced: (name: string, args: Value[], context: Context | undefined) => Value,
 ): Builtin[] => [
@@ -1127,6 +1158,7 @@ export const createStepEngineOperators = (
   return [
     ...operators,
     createFaultTest(replaced),
+    ...createWaitingOperators(replaced),
     createStepOperator(stepEngine, "FaultActionOf", 7, replaced),
     createStepOperator(stepEngine, "StepOf", 6, replaced),
   ];

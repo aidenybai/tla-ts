@@ -3,6 +3,7 @@ import type { CheckResult } from "../../check";
 import type { LearnedLibrary } from "../system";
 import { isReferenceNode, REFERENCE_NODE } from "./realm";
 import { createRecord } from "../../values";
+import { getWaitingBinding } from "../../runtime";
 
 export const TLA_ESCAPES = new Map([
   ['"', '\\"'],
@@ -186,14 +187,33 @@ export const nameNeededRelease = (
   };
 };
 
-export type StopGoal = "names" | "clock" | "environment" | LearnedLibrary;
+const TASK_ORDER_STOPS = [
+  "tla-ts can't tell when Node fires a timer of a delay among other tasks, which its clock decides",
+  "tla-ts can't tell whether Node runs a timer or an immediate first, which its clock decides",
+];
+
+const REPEATED_TASKS_STOP = "tla-ts can't end the step: ";
+
+const isWaitingStop = (text: string) =>
+  getWaitingBinding(text) !== undefined ||
+  TASK_ORDER_STOPS.includes(text) ||
+  text.startsWith(REPEATED_TASKS_STOP);
+
+export type StopGoal = "names" | "clock" | "environment" | "waiting" | LearnedLibrary;
 
 export const getStopGoal = (message: string): StopGoal | undefined => {
   const text = getAssertText(message);
   if (text === undefined) return undefined;
   if (text === UNNAMED_STOP) return "names";
   if (text === CLOCK_EQUALITY_STOP) return "clock";
+  if (isWaitingStop(text)) return "waiting";
   return text === ENVIRONMENT_STOP ? "environment" : getStoppedLibrary(text);
+};
+
+/** Whether a model that can keep the tasks of these calls waiting would run past the stop. */
+export const isWaitingLearnable = (message: string, calls: ReadonlySet<string>) => {
+  const binding = getWaitingBinding(getAssertText(message) ?? "");
+  return binding === undefined || calls.has(binding);
 };
 
 export const getGoalKey = async (goal: StopGoal) =>

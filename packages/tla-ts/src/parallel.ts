@@ -59,6 +59,7 @@ export interface StartMessage extends Pick<
   | "maxSetSize"
   | "isLazyValueExpanded"
   | "seed"
+  | "waitingCalls"
 > {
   type: "start";
   config: ModelConfig;
@@ -130,6 +131,7 @@ export const checkWithClock = async (
   const givenPrint = options.onPrint ?? console.log;
   const skippedLines: string[] = [];
   const metLaws = new Set<string>();
+  const callLimits = new Map<string, number>();
   const print = (text: string) => {
     if (text.startsWith(`"${SKIPPED_EXPORT}`)) skippedLines.push(text.slice(1, -1));
     givenPrint(text);
@@ -324,7 +326,12 @@ export const checkWithClock = async (
       metLaws.add(name);
       options.onLawMet?.(name);
     },
+    onCallLimit: (binding, limit) => {
+      callLimits.set(binding, limit);
+      options.onCallLimit?.(binding, limit);
+    },
   });
+  if (callLimits.size > 0 && result.status === "success") result.callLimits = callLimits;
   const accepted =
     options.trace === undefined &&
     result.status === "success" &&
@@ -578,6 +585,7 @@ const checkWithWorkers = async (
           ports,
           frontier,
           seed: options.seed,
+          waitingCalls: options.waitingCalls,
           isTool: options.isTool,
           traceSpec: options.traceSpec,
           isWarningEnabled: options.isWarningEnabled,

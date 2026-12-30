@@ -1,3 +1,12 @@
+import type { Value } from "../../values";
+import {
+  closeWaiting,
+  getWaitingCheck,
+  getWaitingRun,
+  getWaitingSteps,
+  isWaitingKey,
+  MODULE_ORIGIN,
+} from "./waiting-tasks";
 import { getPresent } from "../../get-present";
 import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
@@ -125,6 +134,7 @@ interface JsTlaModel extends JsTlaSpec {
   isStartLooping: boolean;
   serviceVariables: ServiceVariables | undefined;
   callLimit: number | undefined;
+  waitingCalls: ReadonlySet<string> | undefined;
   limitedClasses: LimitedClasses | undefined;
 }
 
@@ -932,6 +942,10 @@ SettledFaultStepOf(s, name, args, documented) ==
          ELSE IF r.c.type # "throw" /\ Val(r) = False THEN Assert(FALSE, UnsettledText(name))
          ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
 
+const WAITING_CHECKS = [...STEP_OF_BLOCKS, ...parseStaticBlocks(UNSETTLED_CHECKS)].map((block) =>
+  getWaitingCheck(block.text),
+);
+
 type CheckKind =
   | "FaultReturnsOf"
   | "FaultStepOf"
@@ -1218,6 +1232,8 @@ const isReadingModuleThis = (node: ts.Node): boolean =>
 interface ModelOptions {
   library?: Library;
   isLowerable?: boolean;
+  /** Whether a timer or an immediate that a step leaves waits in the state as an action of its own. */
+  isWaiting?: boolean;
   isLoopNative?: boolean;
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number;
@@ -2680,6 +2696,7 @@ const planModel = (
     (isModule && !isLowerableModule) ||
     isCommonJs ||
     options.isLowerable === false ||
+    options.isWaiting === true ||
     options.isTypeChecked === true ||
     options.isService === true ||
     isRenamed ||
@@ -2765,11 +2782,13 @@ const planModel = (
     options.isSymmetric !== false && lowered !== undefined && config.properties.length === 0;
   const canUseViewSymmetry =
     options.isSymmetric !== false &&
+    options.isWaiting !== true &&
     !canUseTlcSymmetry &&
     config.view !== undefined &&
     !hasTemporalProperty;
   const canUseHeapSymmetry =
     options.isSymmetric !== false &&
+    options.isWaiting !== true &&
     lowered === undefined &&
     config.view === undefined &&
     !hasTemporalProperty;
@@ -2977,6 +2996,10 @@ const planModel = (
       (binding === "*default*" ? "default" : (binding ?? name))
     );
   };
+  const getStepOfState = (name: string, state: string) =>
+    options.isWaiting === true
+      ? `WaitStart(${state}, ${JSON.stringify(getShownName(name))})`
+      : `StepStart(${state})`;
   const getThrownVerb = (name: string) => (today.awaited.has(name) ? "rejects" : "throws");
   const getLocation = (name: string) => {
     const declared = today.nodes.get(name);
@@ -3004,6 +3027,8 @@ const planModel = (
   const getGrowthGuard = (name: string) =>
     isClassLimited && today.growingMethods.has(name) ? `${growthDue} /\\ ` : "";
   const serviceActions: string[] = [];
+  const stepOperator =
+    options.isWaiting === true ? "WaitActionOf" : isStrict ? "StepOf" : "FaultActionOf";
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
     const startIndex = startIndexes.get(action);
@@ -3017,7 +3042,7 @@ const planModel = (
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(converted.s, ${startIndex}, converted.args)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
+        `${name}(a) ==\n  LET s == ${getStepOfState(action, isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]"))}\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(converted.s, ${startIndex}, converted.args)>>)` : `${stepOperator}(s, ${getBinding(action)}, converted${stepOperator === "StepOf" ? "" : `, ${isStrict ? '{"never"}' : getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
@@ -3056,10 +3081,12 @@ const planModel = (
     return innerConverters;
   };
   const defineCheck = (name: string, kind: CheckKind, bounds: Bound[]) => {
+    const isWaitingStep = options.isWaiting === true && kind.endsWith("StepOf");
     const innerConverters = addCheckedFunction(name, bounds);
     const last = innerConverters.length - 1;
     const converter = innerConverters.at(-1);
     const fused =
+      !isWaitingStep &&
       (kind === "CheckStepOf" || kind === "FaultStepOf" || kind === "SettledStepOf") &&
       converter !== undefined &&
       !isRestAt(name, last) &&
@@ -3077,13 +3104,15 @@ const planModel = (
         : isAssumed
           ? `, ${getReturns(name)}`
           : "";
-    const start = `StepStart(${getState("a[1]")})`;
+    const start = isWaitingStep
+      ? getStepOfState(name, getState("a[1]"))
+      : `StepStart(${getState("a[1]")})`;
     const getValue = (index: number) => `a[${index + 2}]`;
     const operator = define("Check", (operatorName) => {
       const check = `${operatorName}(a) ==\n  LET converted == ${getArguments(name, start, getValue).replaceAll("\n", "\n      ")}\n  IN ${
         kind === "FreelyHoldsOf"
           ? `Val(Completed(ModelCall(converted.s, ${getBinding(name)}, converted.args))) = True`
-          : `${kind}(converted.s, ${getBinding(name)}, converted.args${documented})`
+          : `${isWaitingStep ? "Wait" : ""}${kind}(converted.s, ${getBinding(name)}, converted.args${documented})`
       }`;
       // TLC prints ProgramCode's lines and columns in a trace, so the fused twin moves none.
       return fused === undefined
@@ -3254,7 +3283,9 @@ const planModel = (
         };
   };
   const checkFairness: Expression[] = [];
+  const changingCalls: string[] = [];
   const addCheckStep = (name: string, step: Expression) => {
+    changingCalls.push(name);
     checkSteps.push(step);
     const tags = exported.get(name)?.tags;
     const kind = tags?.has("strongFair")
@@ -3275,6 +3306,22 @@ const planModel = (
         ? { ...step, kind: "Forall", body: getFair(step.body) }
         : getFair(step),
     );
+  };
+  const addTaskSteps = () => {
+    const [timer, oldest, immediates] = ["Timer", "OldestTimer", "Immediates"].map(getFreeName);
+    const origins = `{${[...new Set([...actions.map((action) => getShownName(action[0])), ...changingCalls.map(getShownName), MODULE_ORIGIN])].map((origin) => JSON.stringify(origin)).join(", ")}}`;
+    steps.push(
+      `${timer}(origin) == ${variable}' \\in ApplyTo(WaitTimerOf, <<${variable}, origin>>)`,
+      `${oldest}(origin) == ${variable}' \\in ApplyTo(WaitOldestTimerOf, <<${variable}, origin>>)`,
+      `${immediates} == ${variable}' \\in ApplyTo(WaitImmediatesOf, ${variable})`,
+    );
+    const [timers, round, timersFair, roundFair] = parseModule(
+      `---- MODULE Tasks ----\nTimers == \\E origin \\in ${origins} : ${timer}(origin)\nRound == ${immediates}\nTimersFair == \\A origin \\in ${origins} : WF_vars(${oldest}(origin))\nRoundFair == WF_vars(${immediates})\n====`,
+    ).definitions.flatMap((definition) =>
+      definition.kind === "Operator" ? [definition.body] : [],
+    );
+    checkSteps.push(timers, round);
+    checkFairness.push(timersFair, roundFair);
   };
   const checkStepNames = new Set(
     config.invariants.filter((name) => {
@@ -3662,7 +3709,8 @@ const planModel = (
     const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
-      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+      const shown = useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value;
+      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${options.isWaiting === true ? `IF Slots(r.s, WaitCell(r.s)).keys = <<>> THEN <<${shown}>> ELSE <<${shown}, m>>` : shown}`;
     });
     if (options.isService === true) serviceView = viewOp;
     steps.push(
@@ -3847,7 +3895,9 @@ const planModel = (
         : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      runs == ModelLoads(g.s)`
     }`;
   const initialSteps = [
-    ...(isModuleFile && options.isService !== true ? [CLOCK_LOADS] : []),
+    ...(isModuleFile && options.isService !== true
+      ? [options.isWaiting === true ? closeWaiting(CLOCK_LOADS) : CLOCK_LOADS]
+      : []),
     `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel(s)" : lowered === undefined ? "StepEnd(RandomLoadEnd(s))" : "StepEnd(s)"}}`,
     `InitialChoice(a) ==\n  ${getLoadedChoice()}\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     choose.length === 0
@@ -3932,7 +3982,7 @@ const planModel = (
   }
   const startConditions = [
     ...changes,
-    ...(config.properties.length > 0 ? ["TRUE"] : []),
+    ...(config.properties.length > 0 || options.isWaiting === true ? ["TRUE"] : []),
     ...config.invariants
       .filter((name) => !checkStepNames.has(name))
       .map((name) => `~${assumedNames.get(name) ?? name}`),
@@ -3961,6 +4011,7 @@ const planModel = (
             ]
           : resolvedInitialSteps),
   );
+  if (options.isWaiting === true) addTaskSteps();
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     steps.push(
       printDefinition({
@@ -4135,8 +4186,10 @@ const planModel = (
   const preludeNames = getReachedNames([MODEL_BLOCKS], typeCheckSteps);
   const isInPrelude = (block: StaticBlock) =>
     block.name !== undefined && preludeNames.has(block.name);
+  const stepBlocks =
+    options.isWaiting === true ? parseStaticBlocks(getWaitingRun(MODEL_DEFINITIONS)) : MODEL_BLOCKS;
   const modelBlocks =
-    typeChecks === undefined ? MODEL_BLOCKS : MODEL_BLOCKS.filter((block) => !isInPrelude(block));
+    typeChecks === undefined ? stepBlocks : stepBlocks.filter((block) => !isInPrelude(block));
   const augmented = [
     replaced,
     ...appended,
@@ -4249,7 +4302,7 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(RandomStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), ${isKeepingReadNumbers ? "TRUE" : "FALSE"}))`,
+            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(RandomStepEnd(CanonicalState([WithoutMatch(${options.isWaiting === true ? "WaitClosed(s)" : "s"}) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), ${isKeepingReadNumbers ? "TRUE" : "FALSE"}))`,
             "StartState(s) == StepEnd(RandomLoadEnd(ModelStart(s)))",
           ]
         : [
@@ -4276,11 +4329,21 @@ const planModel = (
     const [filteredModel, filteredLowered, filteredStepOf] =
       lowered === undefined
         ? (() => {
-            const [keptModel, keptStepOf] = filterStaticBlocks(
-              [modelBlocks, STEP_OF_BLOCKS],
+            const [keptModel, ...keptSteps] = filterStaticBlocks(
+              [
+                modelBlocks,
+                STEP_OF_BLOCKS,
+                ...(options.isWaiting === true
+                  ? [
+                      parseStaticBlocks(
+                        [getWaitingSteps(isStrict, callLimit), ...WAITING_CHECKS].join("\n"),
+                      ),
+                    ]
+                  : []),
+              ],
               roots,
             );
-            return [keptModel, "", keptStepOf];
+            return [keptModel, "", keptSteps.join("\n")];
           })()
         : filterStaticBlocks([MODEL_BLOCKS, LOWERED_BLOCKS, STEP_OF_BLOCKS], roots);
     return [
@@ -4321,7 +4384,25 @@ const planModel = (
           .map((name) => `ASSUME ${assumedNames.get(name) ?? name}`)
       : []),
   ];
-  const finish = (compiled: JsTlaSpec): JsTlaModel => {
+  const learnKeys = (
+    earlier: readonly (Value | undefined)[],
+    keys: readonly (Value | undefined)[],
+    learnedSpec: JsTlaSpec,
+  ) => {
+    const others = [...earlier, ...keys.filter((key) => !isWaitingKey(key))];
+    if (!keys.some(isWaitingKey)) return finish(learnedSpec.learnKeys(keys), others);
+    const waiting = compileModelToJsTla(written, fileName, runtime, {
+      ...options,
+      isWaiting: true,
+    });
+    if (waiting.isScript)
+      throw new TlaTypeScriptError(`${fileName} is a script, which has no actions`);
+    return others.length === 0 ? waiting : waiting.learnKeys(others);
+  };
+  const finish = (
+    learnedSpec: JsTlaSpec,
+    earlier: readonly (Value | undefined)[] = [],
+  ): JsTlaModel => {
     const shown = new Set(shownIds);
     const isChangingItsVariables = (serviceFile: ProgramFile) => {
       const moduleFile = serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile;
@@ -4340,7 +4421,7 @@ const planModel = (
         assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
       ),
     ];
-    const unshown = compiled.serviceFiles.flatMap((serviceFile) =>
+    const unshown = learnedSpec.serviceFiles.flatMap((serviceFile) =>
       serviceFile.path.startsWith("/") &&
       serviceFile.path !== fileName &&
       (serviceFile.kind === "commonjs" ||
@@ -4355,7 +4436,7 @@ const planModel = (
         : [],
     );
     const configLines = [
-      ...getModelConstants(compiled.config).filter(
+      ...getModelConstants(learnedSpec.config).filter(
         (line) => !line.startsWith("VIEW ") || (config.view ?? generatedViewName) === undefined,
       ),
       config.specification === undefined
@@ -4395,10 +4476,10 @@ const planModel = (
       "",
     ];
     return {
-      ...compiled,
+      ...learnedSpec,
       config: configLines.join("\n"),
       preparedModules: [
-        ...compiled.preparedModules,
+        ...learnedSpec.preparedModules,
         ...["ESCanonical", ...(lowered === undefined ? [] : ["ESNative"])].flatMap(
           (name) => runtime.getExtension(name) ?? [],
         ),
@@ -4410,15 +4491,16 @@ const planModel = (
           const loaded = ref.loadModule(name);
           if (loaded !== undefined) return loaded;
         }
-        return compiled.loadModule(name);
+        return learnedSpec.loadModule(name);
       },
       isScript: false,
-      learnKeys: (keys) => finish(compiled.learnKeys(keys)),
-      answerHost: compiled.answerHost,
-      orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
+      learnKeys: (keys) => learnKeys(earlier, keys, learnedSpec),
+      answerHost: learnedSpec.answerHost,
+      orderView:
+        (config.view ?? generatedViewName) === undefined ? learnedSpec.orderView : undefined,
       notes: [
         ...notes,
-        ...compiled.notes,
+        ...learnedSpec.notes,
         ...(unshown.length === 0
           ? []
           : [
@@ -4465,10 +4547,25 @@ const planModel = (
           ? { heap: variable, calls, hasView: serviceView !== undefined }
           : undefined,
       callLimit: options.isService === true ? callLimit : undefined,
+      waitingCalls:
+        options.isWaiting === true ||
+        options.isService === true ||
+        options.isTraced === true ||
+        isDriven ||
+        actions.length + changingCalls.length === 0 ||
+        typeChecks !== undefined ||
+        preparedRefinements.length > 0 ||
+        learnedSpec.orderView !== undefined
+          ? undefined
+          : new Set([
+              MODULE_LOAD,
+              ...actions.map((action) => getBoundText(action[0])),
+              ...changingCalls.map(getBoundText),
+            ]),
       limitedClasses,
       entryCache:
         preparedRefinements.length === 0 && today.classGrowths.size === 0
-          ? compiled.entryCache
+          ? learnedSpec.entryCache
           : undefined,
     };
   };
@@ -4547,6 +4644,7 @@ export const compileModelToJsTla = (
         domTables: plan.domTables,
         refinementKey: plan.refinementKey,
         isService: options.isService,
+        isWaiting: options.isWaiting,
       },
       system,
       isEnvironmentLearned: options.isEnvironmentLearned,

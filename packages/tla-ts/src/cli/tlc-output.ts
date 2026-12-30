@@ -583,12 +583,19 @@ const printNestedExpressions = (printer: MessagePrinter, callStack: Expression[]
     `The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n${formatCallStack(callStack)}`,
   );
 
-const printSuccess = (printer: MessagePrinter, optimistic: number, actual: number | undefined) =>
+const printSuccess = (
+  printer: MessagePrinter,
+  optimistic: number,
+  actual: number | undefined,
+  isCutShort: boolean,
+) =>
   printer.print(
     MESSAGE_CODE.success,
     MESSAGE_LEVEL.none,
     [
-      "Model checking completed. No error has been found.",
+      isCutShort
+        ? "No error has been found, but the search isn't complete: it left out calls above the limit of -calls."
+        : "Model checking completed. No error has been found.",
       "  Estimates of the probability that TLC did not check all reachable states",
       "  because two distinct states had the same fingerprint:",
       `  calculated (optimistic):  val = ${formatProbability(optimistic)}`,
@@ -602,6 +609,7 @@ export const printDepthFirst = (
   printer: MessagePrinter,
   output: DepthFirstOutput,
   startTime: number,
+  isCutShort: boolean,
 ) => {
   switch (output.kind) {
     case "message":
@@ -625,7 +633,7 @@ export const printDepthFirst = (
       printNestedExpressions(printer, output.callStack);
       return;
     case "success":
-      printSuccess(printer, output.optimistic, output.actual);
+      printSuccess(printer, output.optimistic, output.actual, isCutShort);
   }
 };
 
@@ -742,6 +750,7 @@ export const printResult = (
       result.fingerprintDistance === undefined
         ? undefined
         : getActualProbability(result.fingerprintDistance),
+      result.callLimits !== undefined,
     );
   }
   if (result.failure?.statistics === "omitted") return;

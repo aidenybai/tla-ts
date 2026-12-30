@@ -1030,6 +1030,7 @@ const tryLoadCachedEntry = async (
     source: ROOT,
     config: image.config,
     orderView: image.orderView,
+    waitingCalls: image.waitingCalls && new Set(image.waitingCalls),
     loadModule,
     preparedModules,
     learnKeys: async (keys: readonly (Value | undefined)[]) => {
@@ -1197,6 +1198,7 @@ const compileJsTlaEntry = async (
         specName: spec.name,
         config: spec.config,
         orderView: spec.orderView,
+        waitingCalls: model.waitingCalls && [...model.waitingCalls],
         isLowered: model.isLowered,
         isStartLooping: model.isStartLooping,
         hasProcessWord: spec.entryCache.hasProcessWord,
@@ -1227,6 +1229,7 @@ const compileJsTlaEntry = async (
     learnKeys: spec.learnKeys,
     answerHost: spec.answerHost,
     orderView: spec.orderView,
+    waitingCalls: model.isScript ? undefined : model.waitingCalls,
     isScript: model.isScript,
     notes: model.notes,
     warnings,

@@ -592,6 +592,7 @@ const checkSpec = async (
     }
     let isSanyPrinted = deferredSany === undefined;
     let endlessCounter: EndlessCounter | undefined;
+    let isCallLimitMet = false;
     try {
       const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
       const compiledHeader =
@@ -640,6 +641,7 @@ const checkSpec = async (
           learnKeys: learnInput && (async (keys) => getLearnedSpec(await learnInput(keys))),
           answerHost: input.answerHost,
           orderView: input.orderView,
+          waitingCalls: input.waitingCalls,
         };
       };
       if (compiled !== undefined) {
@@ -663,6 +665,7 @@ const checkSpec = async (
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
         orderView: compiled?.orderView,
+        waitingCalls: compiled?.waitingCalls,
         workers: args.workers,
         shouldDeferWorkers: !args.hasWorkersOption,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
@@ -735,6 +738,13 @@ const checkSpec = async (
                 compiled.isStateless === true,
                 console.log,
               ),
+        onCallLimit:
+          compiled?.waitingCalls === undefined || compiled.callNames === undefined
+            ? undefined
+            : (await import("./task-notes")).createCallLimitNotes(compiled.callNames, (note) => {
+                isCallLimitMet = true;
+                console.log(note);
+              }),
         onThrow: throwNotes?.onThrow,
         onLawMet: (name) => metLaws.add(name),
         onPrint:
@@ -867,7 +877,7 @@ const checkSpec = async (
               const exportLines = output.kind === "success" ? getExportLinesOfRun() : undefined;
               if (exportLines?.uncalled !== undefined) console.log(exportLines.uncalled);
               else if (output.kind !== "success" || getUnmetLines().length === 0)
-                printDepthFirst(outputPrinter, output, timing.startTime);
+                printDepthFirst(outputPrinter, output, timing.startTime, isCallLimitMet);
               if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
             },
           }),

@@ -71,7 +71,11 @@ export const createLearner = async (givenOptions: RunOptions, learnedGoals: Set<
     const goal = stops.getStopGoal(message);
     const isLearnable =
       goal === "environment" ||
-      (options.natives !== undefined && (goal === "names" || !isSourceEdited));
+      (options.natives !== undefined &&
+        (goal === "names" || !isSourceEdited) &&
+        (goal !== "waiting" ||
+          (options.waitingCalls !== undefined &&
+            stops.isWaitingLearnable(message, options.waitingCalls))));
     return goal === undefined || !isLearnable || learnedGoals.has(goal) ? undefined : goal;
   };
   return {

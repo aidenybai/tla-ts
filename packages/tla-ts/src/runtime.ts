@@ -1,6 +1,7 @@
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
+import { TlaAssertionError, TlaEvalSourceError } from "./errors";
 import type { EvalControl, State } from "./evaluate";
 import type { FileSystem } from "./json";
 import type { LiteralCalls } from "./literals";
@@ -28,6 +29,9 @@ interface KeptStateObject {
 export const MODULE_LOAD = "";
 
 export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
+
+/** Receives the binding of a call that a search leaves out and the most calls of it that wait at once. */
+export type CallLimitListener = (binding: string, limit: number) => void;
 
 /** Receives the binding that a call names, or MODULE_LOAD for the code of the module, the first task that it left, and whether it ran in a state of the search. */
 export type TaskListener = (binding: string, task: LeftTask, isInSearch: boolean) => void;
@@ -100,6 +104,7 @@ export interface CheckerRuntime {
   evalControl: EvalControl;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
+  onCallLimit: CallLimitListener | undefined;
   thrownBinding: Value | undefined;
   onThrow: ThrowListener | undefined;
   reportedEvents: Set<string>;
@@ -108,6 +113,15 @@ export interface CheckerRuntime {
   literalCalls: LiteralCalls | undefined;
 }
 
+const WAITING_STOP = "tla-ts can't yet keep the timers and immediates of ";
+
+const ASSERTION_START =
+  "The first argument of Assert evaluated to FALSE; the second argument was:\n";
+
+/** The binding whose call left a timer or an immediate, where a stop asks for a model that keeps it waiting. */
+export const getWaitingBinding = (text: string) =>
+  text.startsWith(WAITING_STOP) ? text.slice(WAITING_STOP.length) : undefined;
+
 export const reportLeftTask = (
   runtime: CheckerRuntime,
   binding: string,
@@ -115,6 +129,14 @@ export const reportLeftTask = (
 ) => {
   if (runtime.leftTask === undefined) return;
   const isInSearch = state !== undefined && !isBeforeChecker(state);
+  if (
+    (isInSearch || binding === MODULE_LOAD) &&
+    (runtime.leftTask === "timer" || runtime.leftTask === "immediate")
+  ) {
+    const stop = `${ASSERTION_START}"${WAITING_STOP}${binding}"`;
+    if (runtime.isStopLearned(stop)) throw new TlaEvalSourceError(stop, undefined);
+    if (runtime.shouldLearnStop?.(stop) === true) throw new TlaAssertionError(stop, true);
+  }
   if (isInSearch) runtime.reportedEvents.add(`task ${binding}`);
   runtime.onTaskLeft?.(binding, runtime.leftTask, isInSearch);
 };
@@ -231,12 +253,14 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     runWithoutNotes: (evaluate) => {
       const outer = {
         onTaskLeft: runtime.onTaskLeft,
+        onCallLimit: runtime.onCallLimit,
         onThrow: runtime.onThrow,
         reportedEvents: runtime.reportedEvents,
         metLaws: runtime.metLaws,
         onLawMet: runtime.onLawMet,
       };
       runtime.onTaskLeft = undefined;
+      runtime.onCallLimit = undefined;
       runtime.onThrow = undefined;
       runtime.reportedEvents = new Set();
       runtime.metLaws = new Set();
@@ -297,6 +321,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evalControl: "Clear",
     leftTask: undefined,
     onTaskLeft: undefined,
+    onCallLimit: undefined,
     thrownBinding: undefined,
     onThrow: undefined,
     reportedEvents: new Set(),

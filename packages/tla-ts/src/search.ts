@@ -118,6 +118,7 @@ import {
   PERIODIC_STATE,
   type CheckerRuntime,
   type ExportChecks,
+  type CallLimitListener,
   type TaskListener,
   type ThrowListener,
 } from "./runtime";
@@ -224,6 +225,7 @@ export interface CliSettings {
   exportChecks?: ExportChecks;
   /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
   onTaskLeft?: TaskListener;
+  onCallLimit?: CallLimitListener;
   /** Receives each error that a call throws in a state and that is no violation. */
   onThrow?: ThrowListener;
   /** Receives each law and contract whose assumptions a call met, once. */
@@ -1527,6 +1529,7 @@ export const createCheckEnvironment = (
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
+    onCallLimit: options.onCallLimit,
     onThrow: options.onThrow,
     onLawMet: options.onLawMet,
     literalCalls: options.literalCalls,

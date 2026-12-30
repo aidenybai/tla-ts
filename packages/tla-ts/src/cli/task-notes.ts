@@ -1,4 +1,4 @@
-import { MODULE_LOAD, type LeftTask, type TaskListener } from "../runtime";
+import { type CallLimitListener, MODULE_LOAD, type LeftTask, type TaskListener } from "../runtime";
 
 const LEFT_TASKS = {
   timer: "sets a timer",
@@ -19,6 +19,20 @@ export const createTaskNotes = (
     noted.add(binding);
     print(
       `${callNames.get(binding) ?? binding} ${LEFT_TASKS[task]}. tla-ts runs the callback before the next action, so it doesn't check what happens when another action runs first`,
+    );
+  };
+};
+
+export const createCallLimitNotes = (
+  callNames: ReadonlyMap<string, string>,
+  print: (note: string) => void,
+): CallLimitListener => {
+  const noted = new Set<string>();
+  return (binding, limit) => {
+    if (noted.has(binding)) return;
+    noted.add(binding);
+    print(
+      `tla-ts keeps at most ${limit} ${limit === 1 ? "call" : "calls"} of ${callNames.get(binding) ?? binding} waiting for a timer or an immediate at once, so it doesn't check one more. -calls ${limit + 1} raises the limit`,
     );
   };
 };

@@ -62,6 +62,7 @@ import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
 import { TICK_BUILTINS, TICK_CONFIG, TICK_DEFINITIONS } from "./tick";
+import { WAITING_BUILTINS, WAITING_CONFIG, WAITING_DEFINITIONS } from "./waiting-tasks";
 import { getTimerCustomDefinitions, isTimerValueRead, TIMER_CUSTOM_BUILTINS } from "./timers";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
@@ -258,6 +259,7 @@ interface JsTlaSteps {
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   isStrict?: boolean;
+  isWaiting?: boolean;
   // The entry's source is the JavaScript that Node runs, compiled and with its types stripped.
   isCompiled?: boolean;
   candidates?: readonly string[];
@@ -8010,7 +8012,8 @@ export const compileToJsTla = (
     hostFile === 0
       ? defineHost
       : `LET g == ${defineHost} IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
-  const runTasks = isCompressing ? "OrderRunTasks" : "RunTasks";
+  const isWaiting = model.isWaiting === true;
+  const runTasks = isWaiting ? "WaitLoad" : isCompressing ? "OrderRunTasks" : "RunTasks";
   const isRunningPromiseJobsFirst = isTicking && !isLinkedSyncEntry(fileName, system);
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
@@ -8278,7 +8281,7 @@ export const compileToJsTla = (
           {
             name: "ProgramFinish",
             arity: 1,
-            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE ${isTicking ? `LET q == IF ${isRunningPromiseJobsFirst ? "TRUE" : 'Slots(p.s, Val(p)).state = "pending"'} THEN TickRunPromiseJobs(p.s) ELSE Ok(p.s, Undefined) IN IF IsAbrupt(q) THEN q ELSE LET j == RunJobs(q.s)` : "LET j == RunJobs(p.s)"} IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd(`${runTasks}(u.s)`)} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
+            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE ${isTicking ? `LET q == IF ${isRunningPromiseJobsFirst ? "TRUE" : 'Slots(p.s, Val(p)).state = "pending"'} THEN TickRunPromiseJobs(p.s) ELSE Ok(p.s, Undefined) IN IF IsAbrupt(q) THEN q ELSE LET j == RunJobs(q.s)` : "LET j == RunJobs(p.s)"} IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${isWaiting ? `IF Slots(u.s, Val(p)).state = "pending" THEN WaitLoadAwaited(u.s) ELSE WaitLoad(u.s)` : getEnd(`${runTasks}(u.s)`)} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
           },
         ]
       : []),
@@ -8289,10 +8292,11 @@ export const compileToJsTla = (
       name: "SettleJobs",
       arity: 1,
       text: isQueuing
-        ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} ${runTasks}(u.s))`
+        ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} ${isWaiting ? "IF WaitIsOpen(u.s) THEN WaitSettled(u.s) ELSE RunTasks(u.s)" : `${runTasks}(u.s)`})`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(isTicking ? TICK_DEFINITIONS : []),
+    ...(isWaiting ? WAITING_DEFINITIONS : []),
     ...(isStreaming ? STREAM_DEFINITIONS : []),
     ...(isCompressing
       ? [...ZLIB_DEFINITIONS, ...getOrderDefinitions(getTrackedEnv("UV_THREADPOOL_SIZE"))]
@@ -8330,7 +8334,10 @@ export const compileToJsTla = (
           ...(isAsserting ? [ASSERT_BUILTINS] : []),
           ...(isDescribingUnread ? [UNREAD_MEMBER_BUILTINS] : []),
         ],
-        isClockCompared ? CLOCK_BUILTINS : new Map(),
+        new Map([
+          ...(isClockCompared ? CLOCK_BUILTINS : []),
+          ...(isWaiting ? WAITING_BUILTINS : []),
+        ]),
       ),
     },
   ];
@@ -9112,6 +9119,7 @@ export const compileToJsTla = (
       .filter((name) => view.module.definitions.some((definition) => definition.name === name))
       .map((name) => `CONSTANT ${name} <- Checked${name}`),
     ...(isTicking ? [TICK_CONFIG] : []),
+    ...(isWaiting ? [WAITING_CONFIG] : []),
     ...(isMeetingUntakenTime ? [NANOSECOND_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(hasUnreadExport ? [UNREAD_CONFIG] : []),

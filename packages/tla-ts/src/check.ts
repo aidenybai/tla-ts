@@ -275,6 +275,8 @@ export interface CheckOptions {
   answerHost?: (key: Value) => string | undefined;
   /** The view that hides only the order in which node:zlib's work finished, where the compiler added one. */
   orderView?: string;
+  /** The calls whose timers and immediates a recompiled spec can keep waiting as actions of their own. */
+  waitingCalls?: ReadonlySet<string>;
 }
 
 export interface LearnedSpec {
@@ -286,6 +288,7 @@ export interface LearnedSpec {
   learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec | Promise<LearnedSpec>;
   answerHost?: (key: Value) => string | undefined;
   orderView?: string;
+  waitingCalls?: ReadonlySet<string>;
 }
 
 export interface TraceSpecOptions {
@@ -502,6 +505,8 @@ export interface CheckResult {
   violationOutDegrees?: number[];
   traceSpec?: string;
   coverage?: CoverageReport;
+  /** The most waiting calls of each function above which a success left out a call. */
+  callLimits?: ReadonlyMap<string, number>;
 }
 
 interface ReportedViolation extends Omit<Violation, "loopStart"> {

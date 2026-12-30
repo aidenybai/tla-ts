@@ -27,6 +27,8 @@ export interface CompiledSpec {
   answerHost?: (key: Value) => string | undefined;
   /** The view that hides only the order in which node:zlib's work finished, where the compiler added one. */
   orderView?: string;
+  /** The calls whose timers and immediates a recompiled spec can keep waiting as actions of their own. */
+  waitingCalls?: ReadonlySet<string>;
 }
 
 interface CheckedProgram {

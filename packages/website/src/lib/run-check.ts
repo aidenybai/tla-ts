@@ -108,6 +108,8 @@ const getStateVariables = (state: Record<string, Value>) =>
 
 const getStateText = (state: Record<string, Value>) => getStateVariables(state).join(", ");
 
+const PARTLY_CHECKED_TITLE = "Not everything was checked";
+
 const getUncheckedResult = (detail: string, title = "Nothing to check"): RunResult => ({
   status: "unchecked",
   title,
@@ -148,6 +150,9 @@ const getRun = (
     skippedNotes: spec.notes.filter((note) => SKIPPED_NOTE.test(note)),
   };
 };
+
+const getCallLimitText = (entry: [string, number]) =>
+  `The search runs at most ${entry[1]} calls of ${entry[0]} that wait for a timer or an immediate at once, and left out one more.`;
 
 interface CheckRunOptions {
   isSearchShown: boolean;
@@ -251,7 +256,7 @@ const getCheckResult = async (
     return {
       ...getUncheckedResult(
         checked.unmetLaws.map((law) => law.text).join("\n"),
-        "Not everything was checked",
+        PARTLY_CHECKED_TITLE,
       ),
       skippedLines,
     };
@@ -273,22 +278,27 @@ const getCheckResult = async (
   const getLine = (call: string | undefined) =>
     call === undefined ? initLine : getDefinitionLine(getCallName(call));
   const thrown = THROWN.exec(result.failure?.message ?? "")?.[1];
+  const limits = result.callLimits;
   return {
-    status: result.status === "success" ? "passed" : "failed",
+    status: limits !== undefined ? "unchecked" : result.status === "success" ? "passed" : "failed",
     title:
       thrown !== undefined
         ? "The program threw an error"
-        : result.status === "error"
-          ? UNFINISHED_TITLE
-          : getTitle(result),
+        : limits !== undefined
+          ? PARTLY_CHECKED_TITLE
+          : result.status === "error"
+            ? UNFINISHED_TITLE
+            : getTitle(result),
     detail:
       thrown !== undefined
         ? thrown.replaceAll(/\\(["\\])/g, "$1")
-        : result.status === "error"
-          ? result.failure?.message
-          : result.status === "success" && !CHECKED_SECTION.test(config)
-            ? NO_INVARIANT_DETAIL
-            : undefined,
+        : limits !== undefined
+          ? Array.from(limits, getCallLimitText).join("\n")
+          : result.status === "error"
+            ? result.failure?.message
+            : result.status === "success" && !CHECKED_SECTION.test(config)
+              ? NO_INVARIANT_DETAIL
+              : undefined,
     activeLine: getLine(lastStep?.action),
     search:
       graph !== undefined
