@@ -538,16 +538,6 @@ export const run = () => take(all);`,
       "tla-ts calls no function in steps",
     ],
     [
-      "a function of a package",
-      'export { debounce } from "./library";',
-      "tla-ts calls no debounce: its code is in a package",
-    ],
-    [
-      "the functions of a package",
-      'export * as all from "./library";',
-      "tla-ts calls no function of all: its code is in a package",
-    ],
-    [
       "a value of type any",
       "export const loose = readAny(() => {});",
       "tla-ts can't tell from its type whether loose is a function",
@@ -614,18 +604,6 @@ export const run = () => take(all);`,
     [
       "a member of an annotated object that another export calls",
       "export const desk: { reserve: () => void } = { reserve: debounce(() => {}) };\nexport const run = () => desk.reserve();",
-    ],
-    [
-      "a package's function that another export calls",
-      'export { debounce as reserve } from "./library";\nexport const run = () => debounce(() => {});',
-    ],
-    [
-      "a package's functions of which another export calls one",
-      'import * as reserve from "./library";\nexport { reserve };\nexport const run = () => reserve.debounce(() => {});',
-    ],
-    [
-      "a package's functions when another export imports one by name",
-      'export * as reserve from "./library";\nexport const run = () => debounce(() => {});',
     ],
     [
       "a list of an exported function",

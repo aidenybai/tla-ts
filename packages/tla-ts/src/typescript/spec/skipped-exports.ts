@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { getSignatures, resolveAlias, type ExportKinds, type SkippedKind } from "./export-kinds";
+import { resolveAlias, type ExportKinds, type SkippedKind } from "./export-kinds";
 import { getPackageLines, listNames, SKIPPED_EXPORT } from "./export-lines";
 import type { CalledFunction, ReachTest } from "./reached-exports";
 import type { ExportedValue } from "./skipped-members";
@@ -31,11 +31,9 @@ const getSkippedReason = (value: SkippedValue, states: ReadonlySet<ts.Node>) =>
     ? "a destructuring declares it"
     : states.has(value.declarations[0])
       ? "the program can change it"
-      : value.declarations[0].getSourceFile().isDeclarationFile
-        ? "its code is in a package"
-        : value.isHidden
-          ? "its type doesn't show that it's a function"
-          : "tla-ts doesn't see its code, and its export declares no type";
+      : value.isHidden
+        ? "its type doesn't show that it's a function"
+        : "tla-ts doesn't see its code, and its export declares no type";
 
 export const getSkippedExports = (
   checker: ts.TypeChecker,
@@ -52,15 +50,7 @@ export const getSkippedExports = (
     ) {
       return [];
     }
-    const type = checker.getTypeOfSymbol(symbol);
-    if ((symbol.flags & ts.SymbolFlags.ValueModule) !== 0) {
-      return checker
-        .getPropertiesOfType(type)
-        .some((property) => getSignatures(checker.getTypeOfSymbol(property)).length > 0)
-        ? [{ name: `function of ${value.name}`, declarations, kind: "function", isHidden: false }]
-        : [];
-    }
-    const found = kinds.getKind(type, declarations[0]);
+    const found = kinds.getKind(checker.getTypeOfSymbol(symbol), declarations[0]);
     return found === undefined ? [] : [{ ...found, name: value.name, declarations }];
   });
   const returnsEffect = (definition: CalledFunction) =>

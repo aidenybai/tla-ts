@@ -147,16 +147,15 @@ tla-ts calls cancel, but doesn't run the Effect it returns
 
 A function that runs the Effect, such as `() => Effect.runSync(reserve)`, lets TLA-ts find a violation in it. When there is none, such a check may run out of memory, because Effect numbers each run. No line names an export that another one of your exports uses this way.
 
-The members of an exported object get the same lines. TLA-ts also names a Layer, a package's function that you export again, and an export of type `any`:
+The members of an exported object get the same lines. TLA-ts also names a Layer and an export of type `any`:
 
 ```text
 tla-ts runs no reserve of desk: it is an Effect
 tla-ts builds no live: it is a Layer
-tla-ts calls no debounce: its code is in a package
 tla-ts can't tell from its type whether handler is a function
 ```
 
-When you export an object that a package makes, such as `new Queue(…)`, TLA-ts calls none of its methods. A line says so only if your code gives the object a function, as in `new Queue({ run: save })`, or as in `queue.on("done", save)` at the top level of a module. An object without such a function gets no line.
+When you export an object that a package makes, such as `new Queue(…)`, TLA-ts calls none of its methods. A line says so only if your code gives the object a function, as in `new Queue({ run: save })`, or as in `queue.on("done", save)` at the top level of a module. An object without such a function gets no line, and neither does a package's function that you only export again.
 
 TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never changes an object after the call that took it. It passes one object as two arguments, but builds no object that has the fields of two types, and never passes a method its own object. A line names up to three laws and contracts where that could matter, but no function. No line tells you that it never passes one object as three arguments of a function, as two arguments of a rest parameter such as `...keys: Key[]`, twice in an array, as an argument and a field of another argument, as a field of two arguments, as two fields of one argument, or as a function and an object.
 

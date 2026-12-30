@@ -6626,20 +6626,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts calls ${getShownName(factory.definition)}, but not ${factory.uncalled.join(" or ")}`,
     );
   }
-  const programExports = mapExports(sourceFile, [], [sourceFile], (binding, path) => {
+  const exportedSymbols = mapExports(sourceFile, [], [sourceFile], (binding, path) => {
     const module = checker.getSymbolAtLocation(binding.file);
     const symbol = module && checker.tryGetMemberInModuleExports(binding.name, module);
     return symbol === undefined ? [] : [{ name: path, symbol }];
   });
-  const entryModule = checker.getSymbolAtLocation(sourceFile);
-  const packageExports = (
-    entryModule === undefined ? [] : checker.getExportsOfModule(entryModule)
-  ).flatMap((symbol) =>
-    resolveAlias(checker, symbol).valueDeclaration?.getSourceFile().isDeclarationFile === true
-      ? [{ name: symbol.name, symbol }]
-      : [],
-  );
-  const exportedSymbols = [...programExports, ...packageExports];
   const kinds = createKindReader(checker, getSymbol);
   const calledFunctions = callable.map((definition) => ({
     name: getShownName(definition),
@@ -6659,7 +6650,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     checker,
     getSymbol,
     kinds,
-    programExports.map((value) => resolveAlias(checker, value.symbol)),
+    exportedSymbols.map((value) => resolveAlias(checker, value.symbol)),
     calledFunctions,
     skippedMembers.names,
   );

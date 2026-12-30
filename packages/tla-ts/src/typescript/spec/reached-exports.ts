@@ -179,10 +179,13 @@ const getReach = (
     if (isPassed(name) && (isModule(symbol) || isUnresolved)) passModule(symbol);
     const user = name.parent;
     for (const declaration of symbol.declarations ?? []) {
-      const file = declaration.getSourceFile();
-      if (file.isDeclarationFile) reached.add(declaration).add(file);
-      if (declaration === user || ts.isSourceFile(declaration) || !program.files.has(file))
+      if (
+        declaration === user ||
+        ts.isSourceFile(declaration) ||
+        !program.files.has(declaration.getSourceFile())
+      ) {
         continue;
+      }
       const members = getObjectMembers(declaration);
       const used =
         members.length > 0 && ts.isPropertyAccessExpression(user) && user.expression === name
