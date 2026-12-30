@@ -10326,10 +10326,10 @@ const compileSpec = (
   temporalAtoms: LiveAtom[],
   stepPositions: number[],
   actions: SpecAction[] | undefined,
-  counted: CountedCode | undefined,
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
   const init = program.plains.isInitCompiled ? compileInit(program, check, unprimed) : undefined;
+  const counted = check.counter?.compile(program, check.liveness !== undefined);
   const nextFunctions: StateFunctionBindings = {
     variables: getVariableCodes(program),
     names: [],
@@ -11527,10 +11527,36 @@ const runPasses = <Result>(
   }
 };
 
+const createSearchProgram = (environment: Environment, plains: Plains) =>
+  createProgram(
+    environment,
+    plains,
+    environment.variables.map(createVar),
+    Array.from(
+      { length: environment.variableIndex.size - environment.variables.length },
+      createVar,
+    ),
+  );
+
+const isCountable = (environment: Environment, check: TypedCheck) =>
+  check.counter === undefined ||
+  runPasses(environment, (plains) => {
+    try {
+      check.counter?.compile(
+        createSearchProgram(environment, plains),
+        check.liveness !== undefined,
+      );
+    } catch (error) {
+      if (error === UNCOUNTED) throw error;
+    }
+    return true;
+  }) !== undefined;
+
 export const runTypedSearch = (
   environment: Environment,
   check: TypedCheck,
 ): TypedResult | TlaError | undefined => {
+  if (!isCountable(environment, check)) return undefined;
   const lazyFunctions = environment.startupValues.flatMap((value) =>
     typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
   );
@@ -11618,19 +11644,10 @@ const search = (
       if (createModelValue(name).type !== image.type) throw UNSUPPORTED;
     }
   }
-  const program = createProgram(
-    environment,
-    plains,
-    environment.variables.map(createVar),
-    Array.from(
-      { length: environment.variableIndex.size - environment.variables.length },
-      createVar,
-    ),
-  );
+  const program = createSearchProgram(environment, plains);
   // Every variable of such a spec is assigned before TLC branches on the next-state relation.
   if (environment.variables.length === 0) throw UNSUPPORTED;
   if (isStreamedFirst(check.next, environment)) throw UNSUPPORTED;
-  const counted = check.counter?.compile(program, check.liveness !== undefined);
   const initialBytes: Bytes = { data: new Uint8Array(1 << 16), size: 0 };
   const initialStarts = { data: new Int32Array(1 << 10), size: 0 };
   if (!plains.isInitCompiled) {
@@ -11691,7 +11708,6 @@ const search = (
     atoms,
     stepPositions,
     isTakingSteps ? actions : undefined,
-    counted,
   );
   const stepTakers = actions.map((action) =>
     (enabledTakers.get(action) ?? []).map((taker) => ({
