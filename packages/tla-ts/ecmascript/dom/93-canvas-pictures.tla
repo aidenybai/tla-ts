@@ -191,7 +191,7 @@ BmpDecode(bytes) ==
 
 \* The pixels of a file, or Absent where it's broken.
 PictureDecode(bytes) ==
-  CASE FetchStarts(bytes, <<137, 80, 78, 71>>) -> PngDecode(bytes)
+  CASE FetchStarts(bytes, <<137, 80, 78, 71>>) -> PictureTurned(PngDecode(bytes), ImagePngTags(bytes, 9).turn)
     [] FetchStarts(bytes, N("GIF8")) -> GifDecode(bytes)
     [] FetchStarts(bytes, <<255, 216, 255>>) -> JpegDecode(bytes)
     [] FetchStarts(bytes, N("BM")) -> BmpDecode(bytes)

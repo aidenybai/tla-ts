@@ -12,7 +12,7 @@ import type { Page, PageResource } from "../src/typescript/spec/page";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, getOption } from "./corpora";
 import { ScriptUsageError } from "./errors";
 import { decodePicture } from "./wpt-pictures";
-import type { Picture } from "./wpt-pictures";
+import type { Picture } from "./wpt-turns";
 import type { ReadPicture } from "./wpt-images";
 
 export const getOrigin = (id: string) =>
@@ -175,7 +175,7 @@ export const createPictureReader = (): ReadPicture => {
       return Buffer.from(body, data[1].endsWith(";base64") ? "base64" : "latin1");
     }
     const path = URL.canParse(url) ? decodeURIComponent(new URL(url).pathname.slice(1)) : "";
-    return /\.(?:gif|png)$/.test(path) && existsSync(getFilePath(path))
+    return /\.(?:gif|jpe?g|png)$/.test(path) && existsSync(getFilePath(path))
       ? readBytes(path)
       : undefined;
   };

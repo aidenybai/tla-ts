@@ -11525,6 +11525,7 @@ RECURSIVE ImageIsVector(_)
 RECURSIVE ImageDecode(_, _, _)
 RECURSIVE ImageJpeg(_, _, _)
 RECURSIVE ImageTurned(_, _, _)
+RECURSIVE ImagePngTags(_, _)
 RECURSIVE ImageTags(_, _, _)
 RECURSIVE ImageVector(_, _, _)
 RECURSIVE ImageVectorSides(_, _, _)
@@ -101007,7 +101008,7 @@ BmpDecode(bytes) ==
      ELSE IF bits \notin {1, 4, 8, 16, 24, 32} \/ start + stride * height > Len(bytes) THEN Absent
      ELSE PictureOf(width, height, FoldLeftSeq([i \in 1..(width * height) |-> Pixel((i - 1) % width, (i - 1) \div width)] \o <<>>))
 PictureDecode(bytes) ==
-  CASE FetchStarts(bytes, <<137, 80, 78, 71>>) -> PngDecode(bytes)
+  CASE FetchStarts(bytes, <<137, 80, 78, 71>>) -> PictureTurned(PngDecode(bytes), ImagePngTags(bytes, 9).turn)
     [] FetchStarts(bytes, N("GIF8")) -> GifDecode(bytes)
     [] FetchStarts(bytes, <<255, 216, 255>>) -> JpegDecode(bytes)
     [] FetchStarts(bytes, N("BM")) -> BmpDecode(bytes)
@@ -102139,7 +102140,7 @@ ImageDecode(s, bytes, list) ==
       height == ImageLittle(bytes, 23, 3)
       box == FetchFind(SubSeq(bytes, 1, IF size > 600 THEN 600 ELSE size), N("ispe"), 1)
   IN CASE ImageIsVector(list) -> ImageVector(s, bytes, <<>>)
-       [] Starts(33, <<137, 80, 78, 71, 13, 10, 26, 10>>) -> IF chunk = N("IHDR") THEN ImageSided(ImageBig(bytes, 18, 3), ImageBig(bytes, 22, 3)) ELSE Absent
+       [] Starts(33, <<137, 80, 78, 71, 13, 10, 26, 10>>) -> IF chunk = N("IHDR") THEN ImageTurned(ImageBig(bytes, 18, 3), ImageBig(bytes, 22, 3), ImagePngTags(bytes, 9)) ELSE Absent
        [] Starts(13, N("GIF87a")) \/ Starts(13, N("GIF89a")) -> ImageSided(ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2))
        [] Starts(26, N("BM")) -> ImageSided(ImageLittle(bytes, 19, 3), IF bytes[26] = 255 THEN 16777216 - height ELSE height)
        [] Starts(30, N("RIFF")) ->
@@ -102166,6 +102167,11 @@ ImageTurned(width, height, tags) ==
       wide == IF isMeant THEN tags.dimX ELSE width
       high == IF isMeant THEN tags.dimY ELSE height
   IN IF tags.turn \in 5..8 THEN ImageSided(high, wide) ELSE ImageSided(wide, high)
+ImagePngTags(bytes, at) ==
+  LET size == ImageBig(bytes, at + 1, 3)
+      name == SubSeq(bytes, at + 4, at + 7)
+  IN IF at + 8 + size > Len(bytes) THEN ImageNoTags ELSE IF name = N("IDAT") THEN ImageNoTags
+     ELSE IF name = N("eXIf") /\ size > 8 THEN ImageTags(bytes, at + 8, ImageNoTags) ELSE ImagePngTags(bytes, at + 12 + size)
 ImageTags(bytes, base, tags) ==
   LET isLittle == bytes[base] = 73
       Whole(at, n) == IF isLittle THEN ImageLittle(bytes, at, n) ELSE ImageBig(bytes, at, n)

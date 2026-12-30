@@ -1,10 +1,7 @@
 import { inflateSync } from "node:zlib";
-
-export interface Picture {
-  width: number;
-  height: number;
-  octets: Uint8Array;
-}
+import { decodeJpeg } from "./wpt-jpegs";
+import { getTurned, readTurn } from "./wpt-turns";
+import type { Picture } from "./wpt-turns";
 
 const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
 interface Pass {
@@ -53,6 +50,7 @@ const decodePng = (png: Buffer): Picture | undefined => {
   const parts: Buffer[] = [];
   let palette: Buffer = Buffer.alloc(0);
   let clearness: Buffer | undefined;
+  let turn = 1;
   let offset = 8;
   while (offset + 8 < png.length) {
     const size = png.readUInt32BE(offset);
@@ -61,6 +59,7 @@ const decodePng = (png: Buffer): Picture | undefined => {
     if (name === "IDAT") parts.push(data);
     if (name === "PLTE") palette = data;
     if (name === "tRNS") clearness = data;
+    if (name === "eXIf" && parts.length === 0) turn = readTurn(data);
     offset += size + 12;
   }
   const raw = inflateSync(Buffer.concat(parts));
@@ -114,7 +113,7 @@ const decodePng = (png: Buffer): Picture | undefined => {
     }
     start += lines * (stride + 1);
   }
-  return { width, height, octets };
+  return getTurned({ width, height, octets }, turn);
 };
 
 const MOST_CODES = 4096;
@@ -237,4 +236,5 @@ const decodeGif = (gif: Buffer): Picture | undefined => {
   return isDone ? { width, height, octets } : undefined;
 };
 
-export const decodePicture = (bytes: Buffer) => decodePng(bytes) ?? decodeGif(bytes);
+export const decodePicture = (bytes: Buffer) =>
+  decodePng(bytes) ?? decodeGif(bytes) ?? decodeJpeg(bytes);

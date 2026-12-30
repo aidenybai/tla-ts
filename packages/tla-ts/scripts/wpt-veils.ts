@@ -2,7 +2,7 @@ import { splitTop } from "./wpt-gradients";
 import type { Shade } from "./wpt-colors";
 import { getLayers } from "./wpt-images";
 import type { Backdrop, Layer } from "./wpt-images";
-import type { Picture } from "./wpt-pictures";
+import type { Picture } from "./wpt-turns";
 import { getDrawingShade, isInEdges } from "./wpt-paints";
 import type { Drawing, Edges } from "./wpt-paints";
 

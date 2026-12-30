@@ -3,7 +3,7 @@ import type { Shade } from "./wpt-colors";
 import type { Area } from "./wpt-gradients";
 import { getDrawingShade } from "./wpt-paints";
 import type { Drawing } from "./wpt-paints";
-import type { Picture } from "./wpt-pictures";
+import type { Picture } from "./wpt-turns";
 
 export type ReadPicture = (url: string) => Picture | undefined;
 

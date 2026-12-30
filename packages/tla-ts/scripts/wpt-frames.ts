@@ -2,7 +2,7 @@ import { getLength, splitTop } from "./wpt-gradients";
 import type { Area } from "./wpt-gradients";
 import { getDraw } from "./wpt-images";
 import type { Layer } from "./wpt-images";
-import type { Picture } from "./wpt-pictures";
+import type { Picture } from "./wpt-turns";
 import type { Drawing } from "./wpt-paints";
 
 /** An image in place of a box's borders, over the box that "border-image-outset" makes. */
