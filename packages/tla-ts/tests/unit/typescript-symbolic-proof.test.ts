@@ -222,6 +222,20 @@ const { key1, key2 } = Object.fromEntries(source);
 return key1 === 1 && key2 === 2;`,
   ],
   [
+    "keeps the error of an iterator that fails in Object.fromEntries",
+    `const fail = () => { throw new RangeError("next"); };
+const describe = (next, close) => {
+  let closed = 0;
+  const source = { [Symbol.iterator]: () => ({ next, return: () => { closed += 1; return close(); } }) };
+  try { Object.fromEntries(source); } catch (error) { return error.name + (closed <= 1); }
+};
+const source = { [Symbol.iterator]: () => ({ next: fail, return: 5 }) };
+let name = "";
+try { Object.fromEntries(source); } catch (error) { name = error.name; }
+return name === "RangeError" && describe(fail, () => ({})) === "RangeErrortrue" && describe(() => 5, () => ({})) === "TypeErrortrue" &&
+  describe(fail, () => { throw new TypeError("close"); }) === "RangeErrortrue" && describe(fail, () => 5) === "RangeErrortrue";`,
+  ],
+  [
     "gives a wrong entry of an endless iterator to a built-in",
     `const log = [];
 const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };
@@ -1920,6 +1934,31 @@ export const isCounted = () => Object.keys(store.table).length === store.count;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
   });
 
+  it("allows for both a closed and an open iterator after Object.fromEntries fails", () => {
+    const source = `${COUNTER}export const holds = () => {
+  let closed = 0;
+  const source: Iterable<[string, number]> = {
+    [Symbol.iterator]: () => ({
+      next: () => {
+        throw new RangeError("next");
+      },
+      return: () => {
+        closed += 1;
+        return { done: true, value: undefined };
+      },
+    }),
+  };
+  try {
+    Object.fromEntries(source);
+  } catch {}
+  return closed === 1;
+};
+`;
+    const module = compileProgram(source);
+    expect(module).toContain("\nholds(isClosed) ==\n  isClosed\n");
+    expect(module).toContain("\\A isClosed \\in BOOLEAN : holds(isClosed)");
+  });
+
   it("reads the platform that Node runs on", () => {
     const source = `${COUNTER}const platform = process.platform;
 export const holds = (): boolean => platform === "${process.platform}";
@@ -2507,23 +2546,6 @@ export const step = () => {
 export const isCounted = () => count >= 0;
 `,
       "the parameter property readonly size: number: declare a field",
-    ],
-    [
-      "Object.fromEntries of an iterator that fails and has a return method",
-      `${COUNTER}export const isOpen = () => {
-  const source = {
-    [Symbol.iterator]: () => ({
-      next: () => {
-        throw new RangeError("next");
-      },
-      return: () => ({ done: true, value: undefined }),
-    }),
-  };
-  Object.fromEntries(source);
-  return true;
-};
-`,
-      "Object.fromEntries of an iterator that fails, because V8 calls its return method and the specification doesn't",
     ],
     [
       "a decorator",

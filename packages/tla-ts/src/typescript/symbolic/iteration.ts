@@ -6,7 +6,7 @@ import { JsObject, type JsValue } from "./values";
 type IterationKind = "keys" | "values" | "entries";
 
 interface JsIterator extends IterableIterator<JsValue, unknown> {
-  iterator?: JsObject;
+  close?: () => IteratorResult<JsValue, unknown>;
 }
 
 const iterateArray = function* (heap: Heap, array: JsValue, kind: IterationKind) {
@@ -86,8 +86,13 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
   const iterator = callForObject(method ?? heap.get(value, Symbol.iterator), value);
   const next = heap.get(iterator, "next");
   let isDone = false;
+  const close = (): IteratorResult<JsValue, unknown> => {
+    const ending = heap.get(iterator, "return");
+    if (ending !== undefined && ending !== null) callForObject(ending, iterator);
+    return { done: true, value: undefined };
+  };
   const values: JsIterator = {
-    iterator,
+    close,
     [Symbol.iterator]: () => values,
     next: () => {
       if (isDone) return { done: true, value: undefined };
@@ -99,10 +104,9 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
       return { done: false, value: element };
     },
     return: () => {
-      const close = isDone ? undefined : heap.get(iterator, "return");
+      if (isDone) return { done: true, value: undefined };
       isDone = true;
-      if (close !== undefined && close !== null) callForObject(close, iterator);
-      return { done: true, value: undefined };
+      return close();
     },
   };
   return values;
