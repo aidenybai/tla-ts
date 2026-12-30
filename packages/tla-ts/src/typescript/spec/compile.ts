@@ -2929,6 +2929,7 @@ const canFastParseJsScript = (code: string, fileName: string): boolean => {
     new vm.Script(code, { filename: fileName });
     return true;
   } catch {
+    // HACK: any error from V8 means that it can't run the file as a script
     return false;
   }
 };
@@ -6457,6 +6458,7 @@ const loadFiles = (
         try {
           found = resolve(literal);
         } catch {
+          // HACK: the general path below resolves the import again and reports the error
           canUseFastPath = false;
           break;
         }

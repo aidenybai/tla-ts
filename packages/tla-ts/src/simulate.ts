@@ -880,6 +880,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           search.formatValues(node.state);
           return text;
         } catch {
+          // HACK: this pass only collects what the state prints, so a state that can't print stays as it is
           return undefined;
         }
       });

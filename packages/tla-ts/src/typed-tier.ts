@@ -4864,6 +4864,7 @@ const hasNonEmptyConstantBounds = (program: Program, bounds: readonly Bound[], s
     try {
       return getSize(evaluateConstant(program, bound.set, scope)) > 0;
     } catch {
+      // HACK: a set that can't be evaluated here keeps the general path, which reports the error
       return false;
     }
   });

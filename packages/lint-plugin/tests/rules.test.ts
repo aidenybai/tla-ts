@@ -569,8 +569,14 @@ runRule(
 
 runRule(
   "no-bare-catch",
-  ["try { run(); } catch (error) { if (!isExpected(error)) throw error; }"],
-  { "try { run(); } catch { return undefined; }": ["bare"] },
+  [
+    "try { run(); } catch (error) { if (!isExpected(error)) throw error; }",
+    "try { run(); } catch {\n  // HACK: a damaged file counts as missing\n  return undefined; }",
+  ],
+  {
+    "try { run(); } catch { return undefined; }": ["bare"],
+    "try { run(); } catch {\n  // Ignore errors.\n}": ["bare"],
+  },
 );
 
 runRule(

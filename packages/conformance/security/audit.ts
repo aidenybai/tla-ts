@@ -214,6 +214,7 @@ const loadOptional = async (path: string) => {
   try {
     return await import(path);
   } catch {
+    // HACK: a module that can't load, for any reason, is left out of the audit
     return undefined;
   }
 };
@@ -336,6 +337,7 @@ if (objectHash) {
       first = objectHash.default(value);
       second = objectHash.default(copy);
     } catch {
+      // HACK: the audit compares results, so it skips inputs that the library rejects
       continue;
     }
     if (first !== second)
@@ -357,6 +359,7 @@ const checkRoundTrip = (
     try {
       text = stringify(value);
     } catch {
+      // HACK: the audit compares results, so it skips inputs that the library rejects
       continue;
     }
     let back: unknown;
@@ -419,6 +422,7 @@ if (objectHash) {
       sharedHash = objectHash.default(shared);
       copiedHash = objectHash.default(copied);
     } catch {
+      // HACK: the audit compares results, so it skips inputs that the library rejects
       continue;
     }
     if (sharedHash !== copiedHash)

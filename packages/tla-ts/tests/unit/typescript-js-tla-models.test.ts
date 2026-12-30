@@ -526,6 +526,7 @@ export const isRight = () => sold + stock === 2;
             module.fits(count);
             return false;
           } catch {
+            // HACK: the test asks only whether Node throws
             return true;
           }
         }),

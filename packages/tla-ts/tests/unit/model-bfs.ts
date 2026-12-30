@@ -606,6 +606,7 @@ export const exploreModel = async (written: string, fileName: string): Promise<E
           try {
             entry.module[step.name](...args);
           } catch {
+            // HACK: the model reports any error that a step throws as TLC does, by its status
             return {
               status: "error",
               generatedStates: generated,

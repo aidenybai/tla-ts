@@ -586,7 +586,7 @@ export const reportStartup = (
             loadedFromCache = true;
           }
         } catch {
-          // Corrupt or incompatible startup snapshot; fall back to normal evaluation.
+          // HACK: a damaged startup snapshot falls back to evaluating the initial states
         }
       }
     }

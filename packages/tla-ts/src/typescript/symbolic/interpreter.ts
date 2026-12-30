@@ -1157,6 +1157,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     try {
       return run(left, right);
     } catch {
+      // HACK: V8 throws here only for a BigInt division by zero
       throw heap.createError("RangeError", "Division by zero");
     }
   };

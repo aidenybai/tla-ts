@@ -7254,6 +7254,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     try {
       compiled = new RegExp(source, flags);
     } catch {
+      // HACK: V8 rejects this pattern, so the caller takes the general path
       return NONE;
     }
     const isGlobal = flags.includes("g");
@@ -7549,6 +7550,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     try {
       return new RegExp(unitsToString(getFieldOf(slots, FIELDS.source)), flags);
     } catch {
+      // HACK: V8 rejects this pattern, so the caller takes the general path
       return undefined;
     }
   };

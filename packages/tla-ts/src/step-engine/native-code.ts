@@ -9657,6 +9657,7 @@ const getNodeVm = (): typeof import("node:vm") | undefined => {
   try {
     return getBuiltin("node:vm") as typeof import("node:vm") | undefined;
   } catch {
+    // HACK: a host without node:vm runs without V8's code cache
     return undefined;
   }
 };
@@ -9703,6 +9704,7 @@ const initFragmentCacheState = (
           try {
             loadedMeta = JSON.parse(loaded.extraMetaJson) as CachedProgramMeta;
           } catch {
+            // HACK: a cached program without readable metadata still runs
             loadedMeta = undefined;
           }
         }
@@ -9729,7 +9731,7 @@ const initFragmentCacheState = (
         };
       }
     } catch {
-      // Corrupt cache; fall back to normal compilation.
+      // HACK: a damaged cache falls back to compiling the program
     }
   }
   const recorder: FragmentCacheRecorder = {
@@ -11087,6 +11089,7 @@ const hydrateMemFragment = (
           try {
             refs[i] = toNativeConstant(val);
           } catch {
+            // HACK: a constant that has no native form falls back to compiling the program
             return undefined;
           }
         } else {

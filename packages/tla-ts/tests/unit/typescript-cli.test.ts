@@ -5475,6 +5475,7 @@ ${last}
         new Intl.DateTimeFormat("en-US", { timeZone: name });
         return false;
       } catch {
+        // HACK: any error means that Node rejects the time zone
         return true;
       }
     };

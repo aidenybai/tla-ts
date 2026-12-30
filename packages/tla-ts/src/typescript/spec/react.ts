@@ -222,7 +222,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
           initials: parsed.initials,
         };
       } catch {
-        // Recompute on corrupt cache file.
+        // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
       }
     }
   }
