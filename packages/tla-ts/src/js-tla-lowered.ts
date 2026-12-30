@@ -428,14 +428,23 @@ const getHeapPages = (state: Value, heap: Field): Value[] | undefined => {
   return pages === undefined ? undefined : getSequenceElements(pages);
 };
 
+const isBoundName = (bound: readonly Value[], key: Value): boolean => {
+  for (const name of bound) {
+    if (name === key || valuesEqual(name, key)) return true;
+  }
+  return false;
+};
+
 export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
   const parts = getSequenceElements(kept);
-  if (parts === undefined || parts.length !== 8) return undefined;
+  if (parts === undefined) return undefined;
+  if (parts.length === 0) return false;
+  if (parts.length !== 8) return undefined;
   const start = parts[0];
   const startPages = getSequenceElements(parts[1]);
   const startEnvironments = getSequenceElements(parts[2]);
   const ids = getNormalizedSetElements(parts[3], false);
-  const env = parts[4];
+  const environmentId = parts[4];
   const size = parts[5];
   const bound = getSequenceElements(parts[6]);
   const pages = getHeapPages(state, FIELDS.objs);
@@ -444,7 +453,7 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
     startPages === undefined ||
     startEnvironments === undefined ||
     ids === undefined ||
-    typeof env !== "number" ||
+    typeof environmentId !== "number" ||
     typeof size !== "number" ||
     bound === undefined ||
     pages === undefined ||
@@ -460,21 +469,21 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
   let lastStart: Value | undefined;
   let canonicalPage: CanonicalPage | undefined;
   let canonicalStart: CanonicalPage | undefined;
-  for (let at = 0; at < ids.length; at++) {
-    const id = ids[at];
-    if (typeof id !== "number") return undefined;
-    const position = Math.abs(id) - 1;
+  for (let next = 0; next < ids.length; next++) {
+    const node = ids[next];
+    if (typeof node !== "number") return undefined;
+    const position = Math.abs(node) - 1;
     const slot = position % PAGE_SIZE;
     const index = (position - slot) / PAGE_SIZE;
-    const page = id > 0 ? pages[index] : environments[index];
-    const startPage = id > 0 ? startPages[index] : startEnvironments[index];
+    const page = node > 0 ? pages[index] : environments[index];
+    const startPage = node > 0 ? startPages[index] : startEnvironments[index];
     if (page === startPage) continue;
     if (page === undefined) return false;
     let count = 1;
-    if (id > 0) {
-      while (slot + count < PAGE_SIZE && ids[at + 1] === id + count) {
+    if (node > 0) {
+      while (slot + count < PAGE_SIZE && ids[next + 1] === node + count) {
         count++;
-        at++;
+        next++;
       }
     }
     if (page !== lastPage || startPage !== lastStart) {
@@ -505,8 +514,8 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
       return false;
     }
   }
-  const slot = (env - 1) % PAGE_SIZE;
-  const index = (env - 1 - slot) / PAGE_SIZE;
+  const slot = (environmentId - 1) % PAGE_SIZE;
+  const index = (environmentId - 1 - slot) / PAGE_SIZE;
   if (environments[index] === undefined) return false;
   const environment = getPageSlot(environments[index], slot);
   const startEnvironment = getPageSlot(startEnvironments[index], slot);
@@ -527,16 +536,21 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
   const bindings = environment.range[bindingsIndex];
   const startBindings = startEnvironment.range[bindingsIndex];
   if (!isFunctionValue(bindings) || !isFunctionValue(startBindings)) return undefined;
+  if (bindings.domain === startBindings.domain) {
+    for (let position = 0; position < bindings.range.length; position++) {
+      const binding = bindings.range[position];
+      const startBinding = startBindings.range[position];
+      if (binding === startBinding || !isBoundName(bound, bindings.domain[position])) continue;
+      if (!valuesEqual(binding, startBinding)) return false;
+    }
+    return true;
+  }
   for (const name of bound) {
-    const known = startBindings.domain.indexOf(name);
-    const startPosition = known === -1 ? findKeyPosition(startBindings, name) : known;
+    const startPosition = findKeyPosition(startBindings, name);
     if (startPosition === -1) return undefined;
-    const position =
-      bindings.domain === startBindings.domain ? startPosition : findKeyPosition(bindings, name);
+    const position = findKeyPosition(bindings, name);
     if (position === -1) return false;
-    const binding = bindings.range[position];
-    const startBinding = startBindings.range[startPosition];
-    if (binding !== startBinding && !valuesEqual(binding, startBinding)) return false;
+    if (!valuesEqual(bindings.range[position], startBindings.range[startPosition])) return false;
   }
   return true;
 };

@@ -9,6 +9,7 @@ import { parse } from "./parser";
 import {
   canonicalCounts,
   getKeptNodes,
+  getKeptRealmRefs,
   isCheckKept,
   JS_TLA_CANONICAL_OPERATORS,
 } from "./js-tla-canonical";
@@ -655,6 +656,15 @@ const createJsTlaProgramOperators = (
     define("StartKept", 2, (args, context) => {
       if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
       return checkLowered("StartKept", args, context, isStartKept(args[0], args[1]));
+    }),
+    define("KeptRealmRefs", 3, (args, context) => {
+      if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
+      return checkLowered(
+        "KeptRealmRefs",
+        args,
+        context,
+        getKeptRealmRefs(args[0], args[1], args[2]),
+      );
     }),
     define("KeptWalk", 6, (args, context) => {
       if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;

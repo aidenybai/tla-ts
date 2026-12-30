@@ -297,7 +297,22 @@ KeptReady(s, own, roots, held, foreign) ==
          \/ i \in Range(roots)
          \/ o.class \in {"ordinary", "array"}
          \/ o.class = "function" /\ o.slots.home \in homes
+KeptBounds(initial) == [objects |-> initial.objs.size, environments |-> initial.envs.size, tag |-> ""]
+KeptRealmWalk(s, initial, own) ==
+  KeptWalk(s, KeptRealmRefs(s, initial, KeptBounds(initial)), {}, own, KeptBounds(initial), TRUE)
+\* What a check that reads nothing a step writes needs from the start state s, and <<>> where s can't settle it.
+KeptStart(s, initial, own, realm, checked) ==
+  LET bounds == KeptBounds(initial)
+      roots == KeptRoots(s, -own, checked.names, checked.functions)
+      foreign == IF checked.isModule THEN KeptWalk(s, KeptImports(s, own, checked.imported), realm, own, bounds, TRUE) ELSE {}
+      reached == KeptWalk(s, roots, {}, own, bounds, FALSE)
+      held == IF own \in foreign \/ reached = {own} THEN {own}
+              ELSE (reached \ {own}) \cup (IF foreign = {} THEN {} ELSE foreign \cup {-i : i \in 1..initial.envs.size})
+  IN IF (checked.isModule \/ KeptRealm(s, initial, checked.script)) /\ KeptReady(s, own, roots, held, foreign)
+     THEN <<s, s.objs.pages, s.envs.pages, held, -own, initial.objs.size, KeptNames(s, -own, checked.names), foreign # {}>>
+     ELSE <<>>
 StartKept(s, kept) ==
+  kept # <<>> /\
   LET start == kept[1]
       env == E(s, kept[5])
       before == E(start, kept[5])

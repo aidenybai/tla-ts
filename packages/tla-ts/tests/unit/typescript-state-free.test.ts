@@ -26,7 +26,7 @@ interface Parts {
   readonly check?: string;
 }
 
-const getHeapProgram = ({ step = "", before = "", check = CHECK }: Parts) => `${BOX}${before}
+const getHeapProgram = (parts: Parts) => `${BOX}${parts.before ?? ""}
 const slots = new WeakMap<object, number>();
 const key = {};
 let count = 0;
@@ -34,10 +34,10 @@ export const grow = () => {
   if (count < 2) {
     count += 1;
     slots.set(key, count);
-    ${step}
+    ${parts.step ?? ""}
   }
 };
-${check}`;
+${parts.check ?? CHECK}`;
 
 const getSmallProgram = (check: string, before = "") => `let count = 0;
 export const grow = () => {
@@ -55,17 +55,18 @@ const frameProgram = (program: string) => {
 const findClosed = (program: string) => {
   const framed = frameProgram(program);
   const roots = framed.repeatedReads.get("check");
-  if (roots === undefined || framed.topLevel === undefined) throw new Error("nothing repeats");
-  return findClosedParts(framed.topLevel, roots);
+  if (roots === undefined) throw new Error("nothing repeats");
+  return framed.topLevel === undefined ? undefined : findClosedParts(framed.topLevel, roots);
 };
 
 const isSettled = (program: string) => {
   const framed = frameProgram(program);
   const roots = framed.repeatedReads.get("check");
-  if (roots === undefined || framed.topLevel === undefined) {
+  if (roots === undefined) {
     expect(framed.config).toContain("INVARIANTS");
     return false;
   }
+  if (framed.topLevel === undefined) return false;
   const readers = findStateReaders(framed.topLevel, new Set(["count"]));
   return readers !== undefined && !roots.some((name) => readers.has(name));
 };

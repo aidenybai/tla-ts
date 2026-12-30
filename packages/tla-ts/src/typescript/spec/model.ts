@@ -788,13 +788,9 @@ HeldValues ==
   [id \in {n \in Range(HeldIds) : HeapGet(ModelBase.objs, n).class \in {"ordinary", "array"}} |-> HeldValue(HeapGet(ModelBase.objs, id))]
 HeldOpen(v) == IF v.type # "object" THEN v ELSE IF v.id \in DOMAIN HeldValues THEN HeldValues[v.id] ELSE LBail`);
 
-const getKeptDefinitions = (isModule: boolean, functions: readonly string[]) => [
-  `KeptEnvironment(s) == ${isModule ? "ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env" : "E(s, s.globalEnv).declRec"}`,
-  'KeptBounds == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, tag |-> ""]',
-  "KeptOwn == -KeptEnvironment(ModelStartState)",
-  isModule
-    ? "KeptRealmHeld == KeptWalk(ModelStartState, KeptRealmRefs(ModelStartState, InitialState, KeptBounds), {}, KeptOwn, KeptBounds, TRUE)"
-    : `KeptFunctions == {${functions.join(", ")}}`,
+const getKeptDefinitions = (isModule: boolean) => [
+  `KeptOwn == -${isModule ? "ModuleAt(ModelStartState, ModelStartState.moduleIds[<<ModelStartState.realmId, HostEntryFile>>]).env" : "E(ModelStartState, ModelStartState.globalEnv).declRec"}`,
+  ...(isModule ? ["KeptRealmHeld == KeptRealmWalk(ModelStartState, InitialState, KeptOwn)"] : []),
 ];
 
 interface LoweredStepOptions {
@@ -3249,31 +3245,25 @@ const planModel = (
     const roots = today.repeatedReads.get(name);
     if (lowered !== undefined || isCommonJs || today.topLevel === undefined || roots === undefined)
       return undefined;
-    const closed = findClosedParts(today.topLevel, roots);
-    if (closed === undefined) return undefined;
     const known = keptGuards.get(name);
     if (known !== undefined) return known;
-    const isScriptFunction = (part: string) =>
-      !isModule && today.topLevel?.functions.includes(part) === true;
-    const names = `<<${closed.held
-      .filter((part) => !isScriptFunction(part))
-      .map(getUnitsOf)
-      .join(", ")}>>`;
-    const globals = `<<${closed.held.filter(isScriptFunction).map(getUnitsOf).join(", ")}>>`;
-    if (keptGuards.size === 0) {
-      laterSteps.push(
-        ...getKeptDefinitions(isModule, isModule ? [] : today.topLevel.functions.map(getUnitsOf)),
-      );
-    }
+    const topLevel = today.topLevel;
+    const closed = findClosedParts(topLevel, roots);
+    if (closed === undefined) return undefined;
+    const isScriptFunction = (part: string) => !isModule && topLevel.functions.includes(part);
+    const printNames = (names: readonly string[]) => names.map(getUnitsOf).join(", ");
+    const checked = [
+      `isModule |-> ${isModule ? "TRUE" : "FALSE"}`,
+      `names |-> <<${printNames(closed.held.filter((part) => !isScriptFunction(part)))}>>`,
+      `functions |-> <<${printNames(closed.held.filter(isScriptFunction))}>>`,
+      `imported |-> <<${printNames(closed.imported)}>>`,
+      `script |-> {${isModule ? "" : printNames(topLevel.functions)}}`,
+    ].join(", ");
+    if (keptGuards.size === 0) laterSteps.push(...getKeptDefinitions(isModule));
     const kept = `KeptCheck${keptGuards.size}`;
     laterSteps.push(
-      `${kept}Roots == KeptRoots(ModelStartState, -KeptOwn, ${names}, ${globals})`,
-      `${kept}Foreign == ${isModule ? `KeptWalk(ModelStartState, KeptImports(ModelStartState, KeptOwn, <<${closed.imported.map(getUnitsOf).join(", ")}>>), KeptRealmHeld, KeptOwn, KeptBounds, TRUE)` : "{}"}`,
-      `${kept}Reached == KeptWalk(ModelStartState, ${kept}Roots, {}, KeptOwn, KeptBounds, FALSE)`,
-      `${kept}Held == IF KeptOwn \\in ${kept}Foreign \\/ ${kept}Reached = {KeptOwn} THEN {KeptOwn} ELSE (${kept}Reached \\ {KeptOwn}) \\cup (IF ${kept}Foreign = {} THEN {} ELSE ${kept}Foreign \\cup {-i : i \\in 1..InitialState.envs.size})`,
-      `${kept}Ready == InitialSet = {ModelStartState} /\\ ${startChanges} = {} /\\ ${isModule ? "" : "KeptRealm(ModelStartState, InitialState, KeptFunctions) /\\ "}KeptReady(ModelStartState, KeptOwn, ${kept}Roots, ${kept}Held, ${kept}Foreign)`,
-      `${kept}Start == <<ModelStartState, ModelStartState.objs.pages, ModelStartState.envs.pages, ${kept}Held, KeptEnvironment(ModelStartState), InitialState.objs.size, KeptNames(ModelStartState, -KeptOwn, ${names}), ${kept}Foreign # {}>>`,
-      `${kept}Is == ${kept}Ready /\\ StartKept(${variable}, ${kept}Start)`,
+      `${kept} == IF InitialSet = {ModelStartState} /\\ ${startChanges} = {} THEN KeptStart(ModelStartState, InitialState, KeptOwn, ${isModule ? "KeptRealmHeld" : "{}"}, [${checked}]) ELSE <<>>`,
+      `${kept}Is == StartKept(${variable}, ${kept})`,
     );
     keptGuards.set(name, `${kept}Is`);
     return `${kept}Is`;

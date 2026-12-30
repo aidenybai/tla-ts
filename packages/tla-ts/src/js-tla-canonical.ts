@@ -6109,6 +6109,36 @@ const isPassedObject = (object: Value) => {
   return !(id !== undefined && id.length === 2 && id[0] === "Module" && id[1] === "require");
 };
 
+export const getKeptRealmRefs = (state: Value, initial: Value, bounds: Value): Value => {
+  const realm: Realm = {
+    objects: getNumber(bounds, FIELDS.objects),
+    environments: getNumber(bounds, FIELDS.environments),
+    context: undefined,
+    isClockScan: false,
+    foundClock: false,
+  };
+  const path: Path = { steps: [], located: undefined };
+  const heap = get(state, FIELDS.objs);
+  const initialHeap = get(initial, FIELDS.objs);
+  const pages = getList(get(heap, FIELDS.pages));
+  const initialPages = getList(get(initialHeap, FIELDS.pages));
+  const getObject = createHeapReader(heap);
+  const getInitialObject = createHeapReader(initialHeap);
+  const count = getNumber(initialHeap, FIELDS.size);
+  const refs: number[] = [];
+  for (let index = 0; index < count; index++) {
+    if (pages[index >> PAGE_BITS] === initialPages[index >> PAGE_BITS]) {
+      index |= PAGE_SIZE - 1;
+      continue;
+    }
+    const object = getObject(index + 1);
+    const initialObject = getInitialObject(index + 1);
+    if (object === initialObject || valuesEqual(object, initialObject)) continue;
+    objectRefs(object, realm, refs, path);
+  }
+  return createTuple(refs);
+};
+
 export const getKeptNodes = (
   state: Value,
   queue: Value,
@@ -6131,10 +6161,14 @@ export const getKeptNodes = (
   const getObject = createHeapReader(get(state, FIELDS.objs));
   const getEnvironment = createHeapReader(get(state, FIELDS.envs));
   const modules = getList(get(state, FIELDS.modules));
-  const nodes = new Set<number>();
+  const objects = new Uint8Array(getNumber(get(state, FIELDS.objs), FIELDS.size) + 1);
+  const environments = new Uint8Array(getNumber(get(state, FIELDS.envs), FIELDS.size) + 1);
+  const nodes: number[] = [];
   for (const node of held) {
     if (typeof node !== "number") return undefined;
-    nodes.add(node);
+    nodes.push(node);
+    if (node > 0) objects[node] = 1;
+    else environments[-node] = 1;
   }
   const refs: number[] = [];
   for (const node of starts) {
@@ -6143,9 +6177,11 @@ export const getKeptNodes = (
   }
   for (let next = 0; next < refs.length; next++) {
     const node = refs[next];
-    if (nodes.has(node)) continue;
-    if (nodes.size === MAXIMUM_KEPT_NODES) return createSortedSet([own]);
-    nodes.add(node);
+    const marks = node > 0 ? objects : environments;
+    if (marks[Math.abs(node)] === 1) continue;
+    if (nodes.length === MAXIMUM_KEPT_NODES) return createSortedSet([own]);
+    marks[Math.abs(node)] = 1;
+    nodes.push(node);
     if (node === own) continue;
     if (node > 0) {
       const object = getObject(node);
@@ -6170,7 +6206,7 @@ export const getKeptNodes = (
       refs.push(target === 0 ? own : -target);
     }
   }
-  return createSortedSet([...nodes].sort((left, right) => left - right));
+  return createSortedSet(nodes.sort((left, right) => left - right));
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [
