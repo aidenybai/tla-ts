@@ -2643,6 +2643,17 @@ export const keep = <Item>(item: Item): Item => item;
         ]);
       });
 
+      it.each([
+        ["-dfid", "8"],
+        ["-simulate", "num=1000"],
+        ["-generate", "num=1000"],
+      ])("with %s %s", (...options) => {
+        const result = runCli(writeModels(), [...options, "holes.ts"]);
+        expect([result.status, result.stderr]).toEqual([12, ""]);
+        expect(result.stdout).not.toContain("lowered state");
+        expect(result.stdout).toContain("Invariant isShort is violated");
+      });
+
       it("prints its version once where a class reaches its limit after its progress", () => {
         const result = runLeaping("log.ts");
         expect([result.status, result.stderr]).toEqual([75, ""]);

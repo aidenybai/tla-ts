@@ -4,14 +4,50 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
 import type { CheckOptions } from "../../src/check";
+import { TlaEvalSourceError } from "../../src/errors";
 import { type Natives, natives } from "../../src/js-tla-native";
 import { check } from "../../src/parallel";
+import { isLoweredStop } from "../../src/typescript/spec/stop";
 import { applyFunction } from "../../src/values";
 import { runCli } from "./typescript-cli-harness";
 
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-learned-stops-"));
 
 afterAll(() => rmSync(directory, { recursive: true }));
+
+const createCountedNatives = (countCall: () => void): Natives => ({
+  ...natives,
+  getOverrides: (...args) =>
+    natives.getOverrides(...args)?.map((builtin) => {
+      const around = builtin.around;
+      const evaluateLazy = builtin.evaluateLazy;
+      if (around !== undefined && evaluateLazy !== undefined) {
+        return {
+          ...builtin,
+          evaluateLazy: (...values) => {
+            countCall();
+            return evaluateLazy(...values);
+          },
+          around: {
+            ...around,
+            evaluate: (...values) => {
+              countCall();
+              return around.evaluate(...values);
+            },
+          },
+        };
+      }
+      return builtin.name === "ActionCall"
+        ? {
+            ...builtin,
+            evaluate: (...values) => {
+              countCall();
+              return builtin.evaluate(...values);
+            },
+          }
+        : builtin;
+    }),
+});
 
 const checkModel = async (name: string, source: string, isLowerable = true) => {
   const path = join(directory, `${name}.ts`);
@@ -27,47 +63,13 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
       calls.push(0);
       return { ...learned, learnKeys: recordGoals(learned.learnKeys) };
     });
-  const countCall = () => {
-    calls[calls.length - 1]++;
-  };
-  const countedNatives: Natives = {
-    ...natives,
-    getOverrides: (...args) =>
-      natives.getOverrides(...args)?.map((builtin) => {
-        const around = builtin.around;
-        const evaluateLazy = builtin.evaluateLazy;
-        if (around !== undefined && evaluateLazy !== undefined) {
-          return {
-            ...builtin,
-            evaluateLazy: (...values) => {
-              countCall();
-              return evaluateLazy(...values);
-            },
-            around: {
-              ...around,
-              evaluate: (...values) => {
-                countCall();
-                return around.evaluate(...values);
-              },
-            },
-          };
-        }
-        return builtin.name === "ActionCall"
-          ? {
-              ...builtin,
-              evaluate: (...values) => {
-                countCall();
-                return builtin.evaluate(...values);
-              },
-            }
-          : builtin;
-      }),
-  };
   const compiled = await compileTypeScriptFile(path, { isLowerable });
   const result = await check({
     ...compiled,
     learnKeys: recordGoals(compiled.learnKeys),
-    natives: countedNatives,
+    natives: createCountedNatives(() => {
+      calls[calls.length - 1]++;
+    }),
     onPrint: (text) => prints.push(text),
   });
   return { goals, prints, firstCalls: calls[0], message: result.failure?.message, result };
@@ -88,6 +90,28 @@ export const isRight = () => text === "" || text === "{ value: 1 }";
       firstCalls: 1,
       result: { status: "success", distinctStates: 2 },
     });
+  });
+
+  it("runs the step once before the caller starts a check on the full engine", async () => {
+    const path = join(directory, "hole.ts");
+    writeFileSync(
+      path,
+      `const list: number[] = [];
+export const start = () => { list[1] = 1; };
+export const isShort = () => list.length < 3;
+`,
+    );
+    let calls = 0;
+    await expect(
+      check({
+        ...(await compileTypeScriptFile(path, { isLowerable: true })),
+        natives: createCountedNatives(() => {
+          calls++;
+        }),
+        isRestartStop: isLoweredStop,
+      }),
+    ).rejects.toBeInstanceOf(TlaEvalSourceError);
+    expect(calls).toBe(1);
   });
 
   it("reads node:http's tables only for a model that uses them", async () => {
