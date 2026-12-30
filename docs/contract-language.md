@@ -34,11 +34,13 @@ type State = typeof ledger;
 export const Init = (state: State) =>
   TLA.forall(TLA.domain(state.balances), (id) => state.balances[id] === 0) && state.transfers === 0;
 
-export const Deposit = TLA.contract(ledger.deposit, ([id, amount], pre: State, post: State, exit) =>
-  amount > 0
-    ? exit.ok &&
-      TLA.eq(post, { ...pre, balances: { ...pre.balances, [id]: pre.balances[id] + amount } })
-    : !exit.ok && exit.error instanceof RangeError && TLA.eq(post, pre),
+export const Deposit = TLA.contract(
+  ledger.deposit,
+  ([id, amount], pre: State, post: State, exit) =>
+    amount > 0
+      ? exit.ok &&
+        TLA.eq(post, { ...pre, balances: { ...pre.balances, [id]: pre.balances[id] + amount } })
+      : !exit.ok && exit.error instanceof RangeError && TLA.eq(post, pre),
 );
 
 export const Solvent = (state: State) =>

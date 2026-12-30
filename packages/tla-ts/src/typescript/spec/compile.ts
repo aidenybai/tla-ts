@@ -680,12 +680,14 @@ const isSimpleCapitalWord = (text: string): boolean => {
   if (first < 65 || first > 90) return false;
   for (let index = 1; index < text.length; index++) {
     const code = text.charCodeAt(index);
-    if (!(
-      (code >= 65 && code <= 90) ||
-      (code >= 97 && code <= 122) ||
-      (code >= 48 && code <= 57) ||
-      code === 95
-    )) {
+    if (
+      !(
+        (code >= 65 && code <= 90) ||
+        (code >= 97 && code <= 122) ||
+        (code >= 48 && code <= 57) ||
+        code === 95
+      )
+    ) {
       return false;
     }
   }
@@ -703,12 +705,14 @@ const addWordNames = (text: string, out: string[]) => {
     let isSimple = true;
     for (let index = 1; index < text.length; index++) {
       const code = text.charCodeAt(index);
-      if (!(
-        (code >= 65 && code <= 90) ||
-        (code >= 97 && code <= 122) ||
-        (code >= 48 && code <= 57) ||
-        code === 95
-      )) {
+      if (
+        !(
+          (code >= 65 && code <= 90) ||
+          (code >= 97 && code <= 122) ||
+          (code >= 48 && code <= 57) ||
+          code === 95
+        )
+      ) {
         isSimple = false;
         break;
       }

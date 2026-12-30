@@ -944,12 +944,14 @@ const compareFunctions = (
   const leftWrittenKeys = left.writtenKeys;
   const rightWrittenKeys = right.writtenKeys;
   const leftShape = left.shape;
-  if (!(
-    leftShape > 0 &&
-    leftShape === right.shape &&
-    leftWrittenKeys === undefined &&
-    rightWrittenKeys === undefined
-  )) {
+  if (
+    !(
+      leftShape > 0 &&
+      leftShape === right.shape &&
+      leftWrittenKeys === undefined &&
+      rightWrittenKeys === undefined
+    )
+  ) {
     if (leftWrittenKeys !== undefined || rightWrittenKeys !== undefined) {
       if (literalSort === "building") {
         throw new TlaEvaluationError("The set literal holds a function in written order");

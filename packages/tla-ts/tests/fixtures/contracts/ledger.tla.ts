@@ -14,11 +14,13 @@ export const Init = (state: State) =>
   state.transfers === 0 &&
   state.held === 0;
 
-export const Deposit = TLA.contract(ledger.deposit, ([id, amount], pre: State, post: State, exit) =>
-  amount > 0
-    ? exit.ok &&
-      TLA.eq(post, { ...pre, balances: credit(pre, id, amount), held: pre.held + amount })
-    : !exit.ok && exit.error instanceof RangeError && TLA.eq(post, pre),
+export const Deposit = TLA.contract(
+  ledger.deposit,
+  ([id, amount], pre: State, post: State, exit) =>
+    amount > 0
+      ? exit.ok &&
+        TLA.eq(post, { ...pre, balances: credit(pre, id, amount), held: pre.held + amount })
+      : !exit.ok && exit.error instanceof RangeError && TLA.eq(post, pre),
 );
 
 export const Withdraw = TLA.contract(

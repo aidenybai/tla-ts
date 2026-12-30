@@ -720,13 +720,15 @@ const isAsciiIdentifier = (text: string): boolean | typeof NONE => {
   for (let i = 1; i < len; i++) {
     const c = text.charCodeAt(i);
     if (c >= 128) return NONE;
-    if (!(
-      (c >= 65 && c <= 90) ||
-      (c >= 97 && c <= 122) ||
-      c === 36 ||
-      c === 95 ||
-      (c >= 48 && c <= 57)
-    )) {
+    if (
+      !(
+        (c >= 65 && c <= 90) ||
+        (c >= 97 && c <= 122) ||
+        c === 36 ||
+        c === 95 ||
+        (c >= 48 && c <= 57)
+      )
+    ) {
       return false;
     }
   }
@@ -9769,10 +9771,12 @@ export const createNativePorts = (program: Program): NativePorts => {
               ? heap().getProto(first.id)
               : NONE;
           case "create": {
-            if (!(
-              (first instanceof NObj && heap().getClass(first.id) !== "function") ||
-              first === null
-            )) {
+            if (
+              !(
+                (first instanceof NObj && heap().getClass(first.id) !== "function") ||
+                first === null
+              )
+            ) {
               return NONE;
             }
             if (second === undefined) {
