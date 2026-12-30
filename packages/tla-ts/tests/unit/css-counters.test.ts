@@ -119,3 +119,26 @@ it("points the arrows of disclosures along the lines and the blocks", async () =
     ["▸▾", "◂▾", "▾◂", "▴◂", "▾▸", "▴▸", "▾◂", "▴◂", "▴▸", "▾▸"].map(getUnits),
   );
 });
+
+// https://drafts.csswg.org/css-content-3/#quotes-property
+it("takes quotation marks from the longest tag of a language that has its own", async () => {
+  const rows = [
+    ["en-US", "“”‘’"],
+    ["", "“”‘’"],
+    ["zz", "“”‘’"],
+    ["fr", "«»«»"],
+    ["fr-FR", "«»«»"],
+    ["fr-CA", "«»”“"],
+    ["zh-TW", "「」『』"],
+    ["zh-Hans", "“”‘’"],
+    ["de-1996-u-co-phonebk", "„“‚‘"],
+  ];
+  const checks = rows.map(
+    (row) =>
+      `QuoteMarks(WebLower(N("${row[0]}"))) = <<${row[1]
+        .split("")
+        .map((mark) => `<<${mark.charCodeAt(0)}>>`)
+        .join(", ")}>>`,
+  );
+  expect(await print(checks, false)).toEqual(rows.map(() => "TRUE"));
+});

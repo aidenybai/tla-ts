@@ -192,11 +192,18 @@ TallyEnter(g, acc, target, place, isIdle) ==
       isOpen == acc.starts = Absent /\ \E i \in DOMAIN resets : resets[i].n = Absent
   IN IF isIdle THEN [acc EXCEPT !.last = known, !.made = (target :> [counters |-> known, pieces |-> <<>>]) @@ @]
      ELSE [acc EXCEPT !.last = done.set, !.sums = done.sums, !.isOpen = @ \/ isOpen, !.made = (target :> [counters |-> done.set, pieces |-> <<>>]) @@ @]
-\* The strings of a target's quotation marks. Those of auto are English.
+\* The quotation marks of a language, from the longest tag that CLDR has marks of its own for.
+QuoteMarks(tag) ==
+  LET systems == {i \in DOMAIN QuoteSystems : tag \in QuoteSystems[i].tags}
+      ends == {i \in DOMAIN tag : tag[i] = 45}
+  IN IF systems # {} THEN QuoteSystems[CHOOSE i \in systems : TRUE].marks ELSE IF ends = {} THEN QuoteUsual ELSE QuoteMarks(SubSeq(tag, 1, (CHOOSE i \in ends : \A k \in ends : k <= i) - 1))
+\* The strings of a target's quotation marks. Those of auto follow the language of the parent (CSS Content 3 §4.1).
 TallyQuotes(g, target) ==
   LET text == CssComputed(g.s, g.cx, target, N("quotes"))
       tokens == CssNoSpace(CssTokensOf(text))
-  IN IF text = N("auto") THEN <<<<8220>>, <<8221>>, <<8216>>, <<8217>>>> ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
+      parent == O(g.s, target.node).slots.parent
+      isInner == WebIs(g.s, parent, "Element") \/ WebIsShadowRoot(g.s, parent)
+  IN IF text = N("auto") THEN QuoteMarks(WebLower(WebLanguage(g.s, IF isInner THEN parent ELSE target.node))) ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
 \* What the content property of a target makes, as [pieces, depth, counters], with pieces of [k "text", units] and images. What is
 \* after a slash is only read out.
 TallyContent(g, target, counters, depth) ==

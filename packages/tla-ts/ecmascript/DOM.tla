@@ -5320,6 +5320,7 @@ RECURSIVE TallyAt(_, _)
 RECURSIVE TallyStart(_, _)
 RECURSIVE TallyNoted(_, _, _, _, _)
 RECURSIVE TallyEnter(_, _, _, _, _)
+RECURSIVE QuoteMarks(_)
 RECURSIVE TallyQuotes(_, _)
 RECURSIVE TallyContent(_, _, _, _)
 RECURSIVE TallyMarkOf(_)
@@ -38511,6 +38512,36 @@ PseudoMarkerNames ==
 PseudoHighlightNames ==
   {N("color"), N("background-color"), N("text-decoration-line"), N("text-decoration-style"), N("text-decoration-color"), N("text-decoration-thickness"), N("text-underline-position"), N("text-underline-offset"), N("text-shadow"),
    N("stroke-color"), N("fill-color"), N("stroke-width")}
+QuoteUsual == <<<<8220>>, <<8221>>, <<8216>>, <<8217>>>>
+QuoteSystems ==
+  <<
+    [marks |-> <<<<171>>, <<187>>, <<8216>>, <<8217>>>>, tags |-> {N("ady"), N("dua"), N("el-polyton"), N("kbd"), N("ksf"), N("nb"), N("nn"), N("no"), N("rw")}],
+    [marks |-> <<<<8222>>, <<8221>>, <<8218>>, <<8217>>>>, tags |-> {N("agq"), N("ff")}],
+    [marks |-> <<<<171>>, <<187>>, <<8249>>, <<8250>>>>, tags |-> {N("am"), N("az-cyrl"), N("az-ru"), N("fa"), N("fr-ch"), N("gsw"), N("jgo"), N("kkj"), N("mzn"), N("rm"), N("wae")}],
+    [marks |-> <<<<8221>>, <<8220>>, <<8217>>, <<8216>>>>, tags |-> {N("ar"), N("lld"), N("syr"), N("ur")}],
+    [marks |-> <<<<171>>, <<187>>, <<8220>>, <<8221>>>>, tags |-> {N("ast"), N("blo"), N("bm"), N("br"), N("ca"), N("cv"), N("dyo"), N("el"), N("es-us"), N("eu"), N("ewo"), N("ie"), N("it"), N("kab"), N("kk"), N("lij"), N("mg"), N("mua"), N("nnh"), N("pms"), N("pt-ao"), N("pt-ch"), N("pt-cv"), N("pt-gq"), N("pt-gw"), N("pt-lu"), N("pt-mo"), N("pt-mz"), N("pt-pt"), N("pt-st"), N("pt-tl"), N("sc"), N("sg"), N("ti")}],
+    [marks |-> <<<<171>>, <<187>>, <<8222>>, <<8220>>>>, tags |-> {N("bas"), N("be"), N("bua"), N("ky"), N("os"), N("ru"), N("sah"), N("tyv"), N("uk")}],
+    [marks |-> <<<<8222>>, <<8220>>, <<8222>>, <<8220>>>>, tags |-> {N("bg"), N("lt"), N("prg")}],
+    [marks |-> <<<<8222>>, <<8221>>, <<8216>>, <<8217>>>>, tags |-> {N("bs")}],
+    [marks |-> <<<<8222>>, <<8220>>, <<8218>>, <<8216>>>>, tags |-> {N("bs-cyrl"), N("cs"), N("de"), N("dsb"), N("et"), N("hr"), N("hsb"), N("is"), N("ksh"), N("lb"), N("luy"), N("mk"), N("nds"), N("sk"), N("sl")}],
+    [marks |-> <<<<8220>>, <<8221>>, <<171>>, <<187>>>>, tags |-> {N("eo")}],
+    [marks |-> <<<<8220>>, <<8221>>, <<8216>>, <<8217>>>>, tags |-> {N("ff-adlm"), N("uz-af"), N("uz-arab"), N("uz-cn"), N("uz-cyrl")}],
+    [marks |-> <<<<8221>>, <<8221>>, <<8217>>, <<8217>>>>, tags |-> {N("fi"), N("he"), N("lag"), N("rn"), N("se"), N("sn"), N("sv"), N("yi")}],
+    [marks |-> <<<<171>>, <<187>>, <<171>>, <<187>>>>, tags |-> {N("fr"), N("hy"), N("oc"), N("yav")}],
+    [marks |-> <<<<171>>, <<187>>, <<8221>>, <<8220>>>>, tags |-> {N("fr-ca")}],
+    [marks |-> <<<<8216>>, <<8217>>, <<8220>>, <<8221>>>>, tags |-> {N("fur"), N("ia"), N("ti-er")}],
+    [marks |-> <<<<8222>>, <<8221>>, <<187>>, <<171>>>>, tags |-> {N("hu"), N("szl")}],
+    [marks |-> <<<<12300>>, <<12301>>, <<12302>>, <<12303>>>>, tags |-> {N("ja"), N("yue"), N("zh-au"), N("zh-bn"), N("zh-gb"), N("zh-gf"), N("zh-hant"), N("zh-hk"), N("zh-id"), N("zh-mo"), N("zh-pa"), N("zh-pf"), N("zh-ph"), N("zh-sr"), N("zh-th"), N("zh-tw"), N("zh-us"), N("zh-vn")}],
+    [marks |-> <<<<8222>>, <<8220>>, <<171>>, <<187>>>>, tags |-> {N("ka")}],
+    [marks |-> <<<<187>>, <<171>>, <<8250>>, <<8249>>>>, tags |-> {N("kk-af"), N("kk-arab"), N("kk-cn"), N("kk-ir"), N("kk-mn"), N("ug")}],
+    [marks |-> <<<<8216>>, <<8217>>, <<8216>>, <<8217>>>>, tags |-> {N("nl")}],
+    [marks |-> <<<<8222>>, <<8221>>, <<171>>, <<187>>>>, tags |-> {N("nmg"), N("pl"), N("ro")}],
+    [marks |-> <<<<171>>, <<187>>, <<8222>>, <<8221>>>>, tags |-> {N("shi"), N("zgh")}],
+    [marks |-> <<<<8222>>, <<8221>>, <<8217>>, <<8217>>>>, tags |-> {N("sr")}],
+    [marks |-> <<<<8220>>, <<8217>>, <<8220>>, <<8221>>>>, tags |-> {N("st")}],
+    [marks |-> <<<<8220>>, <<8221>>, <<8220>>, <<8221>>>>, tags |-> {N("tk"), N("tn")}],
+    [marks |-> <<<<8220>>, <<8221>>, <<8217>>, <<8216>>>>, tags |-> {N("uz")}]
+  >>
 TypedBases == <<"length", "angle", "time", "frequency", "resolution", "flex", "percent">>
 TypedBaseNames ==
   [length |-> SV("length"), angle |-> SV("angle"), time |-> SV("time"), frequency |-> SV("frequency"), resolution |-> SV("resolution"), flex |-> SV("flex"), percent |-> SV("percent")]
@@ -71486,10 +71517,16 @@ TallyEnter(g, acc, target, place, isIdle) ==
       isOpen == acc.starts = Absent /\ \E i \in DOMAIN resets : resets[i].n = Absent
   IN IF isIdle THEN [acc EXCEPT !.last = known, !.made = (target :> [counters |-> known, pieces |-> <<>>]) @@ @]
      ELSE [acc EXCEPT !.last = done.set, !.sums = done.sums, !.isOpen = @ \/ isOpen, !.made = (target :> [counters |-> done.set, pieces |-> <<>>]) @@ @]
+QuoteMarks(tag) ==
+  LET systems == {i \in DOMAIN QuoteSystems : tag \in QuoteSystems[i].tags}
+      ends == {i \in DOMAIN tag : tag[i] = 45}
+  IN IF systems # {} THEN QuoteSystems[CHOOSE i \in systems : TRUE].marks ELSE IF ends = {} THEN QuoteUsual ELSE QuoteMarks(SubSeq(tag, 1, (CHOOSE i \in ends : \A k \in ends : k <= i) - 1))
 TallyQuotes(g, target) ==
   LET text == CssComputed(g.s, g.cx, target, N("quotes"))
       tokens == CssNoSpace(CssTokensOf(text))
-  IN IF text = N("auto") THEN <<<<8220>>, <<8221>>, <<8216>>, <<8217>>>> ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
+      parent == O(g.s, target.node).slots.parent
+      isInner == WebIs(g.s, parent, "Element") \/ WebIsShadowRoot(g.s, parent)
+  IN IF text = N("auto") THEN QuoteMarks(WebLower(WebLanguage(g.s, IF isInner THEN parent ELSE target.node))) ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
 TallyContent(g, target, counters, depth) ==
   LET tokens == CssNoSpace(CssTokensOf(g.cx.known[target].used[N("content")]))
       slash == {i \in DOMAIN tokens : CssIsChar(tokens, i, 47)}
