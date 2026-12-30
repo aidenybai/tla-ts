@@ -138,6 +138,21 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       "reserve: a destructuring declares it",
     ],
     [
+      "a function of an exported pattern over a constant",
+      "const pair = { reserve: (count: 1 | 2) => count };\nexport const { reserve } = pair;",
+      "reserve: a destructuring declares it",
+    ],
+    [
+      "a function that an array holds",
+      "const made: ((count: 1 | 2) => number)[] = [(count) => count];\nexport const reserve = made[0];",
+      `reserve: ${NO_CODE}`,
+    ],
+    [
+      "a function behind a cast",
+      "let made: (count: number) => number = (count) => count;\nexport const reserve = made as (count: 1 | 2) => number;",
+      `reserve: ${NO_CODE}`,
+    ],
+    [
       "a function that the program changes",
       "export let reserve = debounce(() => {});\nreserve = debounce(() => {});",
       "reserve: the program can change it",
