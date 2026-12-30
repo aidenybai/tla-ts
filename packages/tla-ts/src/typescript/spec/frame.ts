@@ -382,7 +382,11 @@ interface ReachedModule {
   specifier: string;
 }
 
-const getBindingName = (node: BindingNode) => (isIdentifier(node) ? node.text : "*default*");
+const DEFAULT_BINDING = "*default*";
+
+const getBindingName = (node: BindingNode) => (isIdentifier(node) ? node.text : DEFAULT_BINDING);
+
+const getShownPart = (part: string) => (part === DEFAULT_BINDING ? "default" : part);
 
 export interface CalledFunction {
   path: readonly string[];
@@ -395,7 +399,7 @@ interface CalledPath extends CalledFunction {
 }
 
 const getFunctionText = (called: CalledFunction) =>
-  `${called.module === undefined ? "" : `import(${JSON.stringify(called.module.specifier)}).`}${called.path.join(".")}`;
+  `${called.module === undefined ? "" : `import(${JSON.stringify(called.module.specifier)}).`}${called.path.map(getShownPart).join(".")}`;
 
 export const getCallText = (called: CalledPath, args: string) => {
   const call = `${called.isNew ? "new " : ""}${getFunctionText(called)}${args}`;
@@ -2885,7 +2889,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const constructors = new Map<string, Constructor>();
   const keyedFields = new Map<string, Map<string, string[]>>();
   const getFieldBase = (constructor: Constructor) =>
-    `${constructor.isNew ? "new_" : ""}${[...(constructor.runner?.path ?? []), ...constructor.path].join("_")}`;
+    `${constructor.isNew ? "new_" : ""}${[...(constructor.runner?.path ?? []), ...constructor.path].map(getShownPart).join("_")}`;
   const isSameConstructor = (
     known: Constructor | undefined,
     constructor: Constructor,
@@ -2983,7 +2987,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         );
         if (missing === 0) continue;
         const instantiation = getInstantiation(constructor, type);
-        if (instantiation === undefined || !constructor.path.every((part) => isFieldName(part))) {
+        if (
+          instantiation === undefined ||
+          !constructor.path.every((part) => isFieldName(getShownPart(part)))
+        ) {
           continue;
         }
         for (const omitted of incomparable) {
@@ -5356,7 +5363,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       definition.imported?.path ??
       methods.get(binding)?.path ??
       exportNames.get(definition.name) ??
-      (binding === "*default*" ? "default" : binding)
+      getShownPart(binding)
     );
   };
   const hooks = new Set(
@@ -5937,7 +5944,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? "it doesn't try that for a function that waits in a service"
         : guarded !== undefined
           ? `the function chooses ${guarded[0].name} from the state`
-          : (bindings.get(checked.name) ?? checked.name) === "*default*"
+          : (bindings.get(checked.name) ?? checked.name) === DEFAULT_BINDING
             ? "the export has no name in the file"
             : unlisted !== undefined
               ? `it can't choose every value of ${unlisted.name}`
