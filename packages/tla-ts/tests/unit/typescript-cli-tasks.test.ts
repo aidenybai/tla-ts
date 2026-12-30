@@ -315,3 +315,25 @@ export const isFine = () => !isLate;
     expect(checked.status).toBe(12);
   });
 });
+
+it("stops with -checkTypes at a step whose timers poll for a change that only a later call makes", () => {
+  const checked = check(
+    `let isReady = false;
+const poll = () => {
+  if (!isReady) setTimeout(poll);
+};
+export const start = () => {
+  poll();
+};
+export const markReady = () => {
+  isReady = true;
+};
+export const isKnown = () => typeof isReady === "boolean";
+`,
+    ["-checkTypes"],
+  );
+  expect(checked.status).toBe(75);
+  expect(checked.stdout).toContain(
+    "tla-ts can't end the step: the tasks that start with a call of poll repeat a state, which Node runs forever unless another call ends them, and tla-ts runs each task a step queues before its next call",
+  );
+});

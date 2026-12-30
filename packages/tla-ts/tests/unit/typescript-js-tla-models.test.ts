@@ -236,6 +236,20 @@ const died = new Promise<never>((_resolve, reject) => {
 });
 died.catch(() => {});
 
+const runAtOnce = (path: string, call: string, name: string) =>
+  spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      "const [path, call, name] = process.argv.slice(1); const model = await import(path); void model[call](); console.log(model[name]())",
+      pathToFileURL(path).href,
+      call,
+      name,
+    ],
+    { encoding: "utf8" },
+  ).stdout;
+
 const checkModel = (
   source: string,
   fileName = "spec.ts",
@@ -416,11 +430,14 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
 let stock = 2;
 let sold = 0;
 let tries = 0;
+let buying = 0;
 const buy = async () => {
   if (tries >= 4) return;
   tries++;
   const seen = stock;
+  buying++;
   await sleep(1);
+  buying--;
   if (seen > 0) {
     stock = ${stock};
     sold++;
@@ -429,6 +446,7 @@ const buy = async () => {
 export const buyOne = () => buy();
 export const buyTwo = () => Promise.all([buy(), buy()]);
 export const restart = () => {
+  if (buying > 0) return;
   stock = 2;
   sold = 0;
   tries = 0;
@@ -2192,24 +2210,38 @@ export const run = async () => {
   await sleep(0);
   order += "slept";
 };
-export const isSleptAfterRun = () => !isDone || order === "${expected}";
+export const isSleptAfterRun = () => !isDone || ${expected};
 `;
 
-    it("agrees with Node", async () => {
+    it("agrees with Node once the timer has fired", async () => {
       const path = join(directory, "spec.ts");
-      writeFileSync(path, getSource("slept"));
+      writeFileSync(path, getSource('["", "slept"].includes(order)'));
       expect(runStepsInNode(path, ["run"])).toEqual([
         { isSleptAfterRun: true },
         { isSleptAfterRun: true },
       ]);
-      expectCounts(await checkModel(getSource("slept"))).toEqual(["deadlock", 2, 2]);
-      writeFileSync(path, getSource(""));
+      expectCounts(await checkModel(getSource('["", "slept"].includes(order)'))).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+      writeFileSync(path, getSource('order === ""'));
       expect(runStepsInNode(path, ["run"])).toEqual([
         { isSleptAfterRun: true },
         { isSleptAfterRun: false },
       ]);
-      const wrong = await checkModel(getSource(""));
+      const wrong = await checkModel(getSource('order === ""'));
       expect(wrong.name, wrong.message).toBe("isSleptAfterRun");
+      expect(wrong.trace).toHaveLength(3);
+    });
+
+    it("agrees with Node before the timer fires", async () => {
+      const path = join(directory, "early.ts");
+      writeFileSync(path, getSource('order === "slept"'));
+      expect(runAtOnce(path, "run", "isSleptAfterRun")).toBe("false\n");
+      const early = await checkModel(getSource('order === "slept"'));
+      expect(early.name, early.message).toBe("isSleptAfterRun");
+      expect(early.trace).toHaveLength(2);
     });
   });
 
@@ -2307,7 +2339,7 @@ export const isBit = () => ${bits};
 
     it.each([
       ["yield", generator, ["stepOnce", "stepThrice", "stepOnce"], 4],
-      ["await", awaiting, ["spin", "fireOnce", "fireThrice", "fireOnce"], 13],
+      ["await", awaiting, ["spin", "fireOnce", "fireThrice", "fireOnce"], 90],
     ])("at %s", async (_value, getSource, steps, distinct) => {
       const path = join(directory, "spec.ts");
       writeFileSync(path, getSource("n === 0 || n === 1"));
@@ -2322,8 +2354,8 @@ export const isBit = () => ${bits};
     });
   });
 
-  it("stops at a step whose timers poll for a change that only a later call makes", async () => {
-    const result = await checkModel(`let isReady = false;
+  it("runs timers that poll until a later call makes the change", async () => {
+    const getSource = (limit: number) => `let isReady = false;
 let got = 0;
 const poll = () => {
   if (isReady) {
@@ -2338,11 +2370,11 @@ export const start = () => {
 export const markReady = () => {
   isReady = true;
 };
-export const isGotAtMostOne = () => got <= 1;
-`);
-    expect(result.message).toContain(
-      "tla-ts can't end the step: the tasks that start with a call of poll repeat a state, which Node runs forever unless another call ends them, and tla-ts runs each task a step queues before its next call",
-    );
+export const isGotAtMost = () => got <= ${limit};
+`;
+    expectCounts(await checkModel(getSource(1))).toEqual(["success", 9, 24]);
+    const wrong = await checkModel(getSource(0));
+    expect(wrong.name, wrong.message).toBe("isGotAtMost");
   });
 
   describe("disposes a using declaration's resource in the step that leaves its block", () => {
@@ -3804,36 +3836,45 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
-  describe("runs the jobs and tasks that a step queues before the next step, as Node does", () => {
+  describe("runs the jobs that a step queues before its immediates, as Node does", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-loop-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const getPath = (expected: string) => {
-      const path = join(directory, `loop-${expected}.ts`);
+    const getPath = (rest: string) => {
+      const path = join(directory, `loop-${rest}.ts`);
       writeFileSync(
         path,
-        `let rounds = 0;\nlet order = "";\nexport const start = () => {\n  if (rounds >= 2) {\n    rounds = 2;\n    return;\n  }\n  rounds += 1;\n  setImmediate(() => {\n    order += "i";\n    queueMicrotask(() => {\n      order += "n";\n    });\n  });\n  setImmediate(() => {\n    order += "j";\n  });\n  queueMicrotask(() => {\n    order += "m";\n  });\n  Promise.resolve().then(() => {\n    order += "p";\n  });\n  order += "s";\n};\nexport const isOrdered = () => order === "${expected}".repeat(rounds);\n`,
+        `let rounds = 0;\nlet order = "";\nexport const start = () => {\n  if (rounds >= 2) {\n    rounds = 2;\n    return;\n  }\n  rounds += 1;\n  setImmediate(() => {\n    order += "i";\n    queueMicrotask(() => {\n      order += "n";\n    });\n  });\n  setImmediate(() => {\n    order += "j";\n  });\n  queueMicrotask(() => {\n    order += "m";\n  });\n  Promise.resolve().then(() => {\n    order += "p";\n  });\n  order += "s";\n};\nexport const isOrdered = () => /^(smp|(smp){1,2}(${rest}){1,2}|smp${rest}smp|(smp${rest}){2}|smpsmp)?$/.test(order);\n`,
       );
       return path;
     };
 
     it("agrees with Node", async () => {
-      const path = getPath("smpinj");
+      const path = getPath("inj");
       expect(runStepsInNode(path, ["start", "start", "start"])).toEqual(
         Array.from({ length: 4 }, () => ({ isOrdered: true })),
       );
-      expectCounts(await checkModel(readFileSync(path, "utf8"), path)).toEqual(["success", 3, 4]);
+      expectCounts(await checkModel(readFileSync(path, "utf8"), path)).toEqual(["success", 8, 13]);
     });
 
     it("rejects another result", async () => {
-      const path = getPath("smpijn");
+      const path = getPath("ijn");
       expect(runStepsInNode(path, ["start"])).toEqual([{ isOrdered: true }, { isOrdered: false }]);
       const result = await checkModel(readFileSync(path, "utf8"), path);
-      expect([result.status, result.trace?.length]).toEqual(["invariant-violation", 2]);
+      expect([result.status, result.trace?.length]).toEqual(["invariant-violation", 3]);
     });
 
-    it("stops where a step leaves a timer and an immediate, which Node runs as its clock decides", async () => {
+    const getRace = (invariant: string, load: string) =>
+      `let order = "";\nexport const start = () => {\n  if (order !== "") return;\n  order = "s";\n  setImmediate(() => {\n    order += "i";\n  });\n  setTimeout(() => {\n    order += "t";\n  });\n};\nexport const isAllowed = () => ${invariant};\n${load}`;
+
+    it.each(["sit", "sti"])("finds the order %s of a timer and an immediate", async (order) => {
+      expect((await checkModel(getRace("order.length <= 3", ""))).status).toBe("deadlock");
+      const found = await checkModel(getRace(`order !== "${order}"`, ""));
+      expect(found.name, found.message).toBe("isAllowed");
+    });
+
+    it("stops where a module's load waits for a timer and an immediate, which Node runs as its clock decides", async () => {
       const result = await checkModel(
-        "let count = 0;\nexport const start = () => {\n  count += 1;\n  setImmediate(() => {});\n  setTimeout(() => {});\n};\nexport const isSmall = () => count < 3;\n",
+        getRace("true", "start();\nawait new Promise((resolve) => setImmediate(resolve));\n"),
       );
       expect(result.message).toContain(
         "tla-ts can't tell whether Node runs a timer or an immediate first, which its clock decides",
@@ -5784,13 +5825,13 @@ export const small = () => count < 2;
     });
 
     it.each([
-      ["a timer", "setTimeout(() => {\n    keep();\n  }, 1);"],
-      ["a promise job", "return Promise.resolve().then(keep);"],
-    ])("keeps one that %s of a model with an import reads", async (_name, body) => {
+      ["a timer", "setTimeout(() => {\n    keep();\n  }, 1);", 6],
+      ["a promise job", "return Promise.resolve().then(keep);", 2],
+    ])("keeps one that %s of a model with an import reads", async (_name, body, distinct) => {
       const result = await checkModel(
         `import { join } from "node:path";\nconst name = join("a", "b");\nlet text: string | undefined = undefined;\nconst keep = () => {\n  text = new Error(name).stack;\n};\nexport const read = () => {\n  ${body}\n};\nexport const isText = () => text === undefined || typeof text === "string";\n`,
       );
-      expect([result.status, result.distinct], result.message).toEqual(["success", 2]);
+      expect([result.status, result.distinct], result.message).toEqual(["success", distinct]);
     });
 
     it("stops at a stack that skips every frame above the check's own call", async () => {
