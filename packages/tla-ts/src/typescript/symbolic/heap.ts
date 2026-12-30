@@ -1,4 +1,5 @@
 import type ts from "@typescript/typescript6";
+import { copyEntries } from "./watched-entries";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
@@ -119,7 +120,7 @@ const copyState = (object: JsObject): ObjectState => ({
   isExtensible: object.isExtensible,
   properties: new Map(object.properties),
   base: object.base,
-  entries: object.entries === undefined ? undefined : new Map(object.entries),
+  entries: object.entries && copyEntries(object.entries),
   elements: object.typed?.elements.slice(),
   time: object.time,
 });
@@ -225,6 +226,7 @@ export const createHeap = (
   let count = 0;
   let builtinCount = 0;
   let boundary = 0;
+  let loadedBoundary = 0;
   const loaded: (JsObject | Binding)[] = [];
   let unknownCount = 0;
   let unknownBoundary = 0;
@@ -264,7 +266,7 @@ export const createHeap = (
   const recordBinding = (binding: Binding) => {
     const epoch = epochs.at(-1);
     if (epoch !== undefined && !epoch.bindings.has(binding)) {
-      epoch.bindings.set(binding, binding.value);
+      epoch.bindings.set(binding, peek(binding));
     }
   };
 
@@ -441,7 +443,6 @@ export const createHeap = (
     const outer = epochs;
     epochs = [];
     try {
-      touch(object);
       held.open();
     } finally {
       epochs = outer;
@@ -476,6 +477,38 @@ export const createHeap = (
         },
       });
     }
+  };
+
+  const watched = new Map<Binding, Stored>();
+
+  const settleWatched = (binding: Binding, value: Stored) => {
+    watched.delete(binding);
+    Object.defineProperty(binding, "value", {
+      value,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+  };
+
+  const peek = (binding: Binding) => (watched.has(binding) ? watched.get(binding) : binding.value);
+
+  const watch = (cell: Binding, open: (access: "read" | "write") => void) => {
+    const value = cell.value;
+    watched.set(cell, value);
+    Object.defineProperty(cell, "value", {
+      configurable: true,
+      enumerable: true,
+      get: () => {
+        settleWatched(cell, value);
+        open("read");
+        return value;
+      },
+      set: (next: Stored) => {
+        settleWatched(cell, next);
+        open("write");
+      },
+    });
   };
 
   const holdsPrimitive = (property: Property | undefined) =>
@@ -1327,6 +1360,7 @@ export const createHeap = (
     if (isPrimitive(key) && [...entries.keys()].every(isPrimitive)) {
       return entries.has(key) ? { key } : undefined;
     }
+    if (key instanceof JsObject && entries.has(key)) return { key };
     for (const inner of entries.keys()) if (test(equals(inner, key))) return { key: inner };
     return isPrimitive(key) && entries.has(key) ? { key } : undefined;
   };
@@ -1382,7 +1416,7 @@ export const createHeap = (
   };
 
   const setBinding = (binding: Binding, value: Stored) => {
-    if (isOld(binding) && !bindings.has(binding)) bindings.set(binding, binding.value);
+    if (isOld(binding) && !bindings.has(binding)) bindings.set(binding, peek(binding));
     if (binding.isInitialized) recordBinding(binding);
     binding.value = value;
   };
@@ -1499,6 +1533,7 @@ export const createHeap = (
     refuse,
     touch,
     defer,
+    watch,
     openDeferred,
     openEveryDeferred: () => {
       for (const object of deferred.keys()) openDeferred(object);
@@ -1538,8 +1573,19 @@ export const createHeap = (
     isText,
     toKey,
     setBinding,
+    isLoaded: (object: { id: number }) => object.id < loadedBoundary,
+    runWithin: <Result>(extent: "loaded" | "current", run: () => Result) => {
+      const known = boundary;
+      boundary = extent === "loaded" ? loadedBoundary : count;
+      try {
+        return run();
+      } finally {
+        boundary = known;
+      }
+    },
     settle: () => {
       boundary = count;
+      loadedBoundary = count;
       unknownBoundary = unknownCount;
       bindings = new Map();
       objects = new Map();
@@ -1549,6 +1595,7 @@ export const createHeap = (
       carried.length = 0;
       unknownCount = unknownBoundary;
       for (const [object, held] of deferred) settleDeferred(object, held.loaded);
+      for (const [binding, value] of watched) settleWatched(binding, value);
       for (const [binding, value] of bindings) binding.value = value;
       for (const [object, state] of objects) {
         writeState(object, state);
