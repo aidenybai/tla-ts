@@ -1,4 +1,5 @@
 import type { Expression } from "../ast";
+import { STEP_BATCH } from "../runtime";
 import {
   TlaSequenceLimitError,
   TlaStepEngineDifferenceError,
@@ -78,6 +79,7 @@ import {
   recordProgramFragmentMeta,
   type CachedDomTablesJson,
   type Fragment,
+  addSteps,
   runCode,
   runFragment,
   toNative,
@@ -1211,6 +1213,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     templates: new Map(),
     calls: [],
     callKeys: [],
+    stepsLeft: STEP_BATCH,
     bodies: [],
     bodyKeys: [],
     declarations: new Map(),
@@ -4805,6 +4808,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     args: NativeValue,
     site: Value,
   ): Result => {
+    addSteps(natives, 1);
     const callers = h.isCallersRead ? h.callers : h.getCallers();
     const frame =
       framePool.length > 0

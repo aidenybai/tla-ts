@@ -59,7 +59,7 @@ const work = async (data: WorkerData) => {
   const classes = new Map(start.classes);
   let isShown = false;
   let expandedIndex = -1;
-  let leastRoundsToGiveUp = 2 ** 20;
+  let leastStepsToGiveUp = 100_000;
   const created = createCheckEnvironment(
     start.config,
     {
@@ -142,8 +142,8 @@ const work = async (data: WorkerData) => {
     Atomics.store(control, claimWord, -1);
     notify(control, RESULTS);
   };
-  environment.runtime.shouldLeaveExpansion = (rounds) =>
-    rounds >= leastRoundsToGiveUp && Atomics.load(control, AWAITED) === expandedIndex + 1;
+  environment.runtime.shouldLeaveExpansion = (steps) =>
+    steps >= leastStepsToGiveUp && Atomics.load(control, AWAITED) === expandedIndex + 1;
   const expand = (index: number) => {
     receive();
     for (const queuedIndex of queued.keys()) if (queuedIndex < index) queued.delete(queuedIndex);
@@ -207,7 +207,7 @@ const work = async (data: WorkerData) => {
       events: expansion.events,
     };
     send(result);
-    if (expansion.end === "left") leastRoundsToGiveUp *= 2;
+    if (expansion.end === "left") leastStepsToGiveUp *= 2;
     if (expansion.end === "thrown") end();
   };
   Atomics.store(control, getStatusWord(data.worker), WORKER_READY);

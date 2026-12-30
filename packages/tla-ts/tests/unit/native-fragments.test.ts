@@ -4,6 +4,7 @@ import { parseConfig } from "../../src/config";
 import { TlaLeftExpansionError, TlaStepEngineFallback } from "../../src/errors";
 import { type Environment, getStartupValue } from "../../src/evaluate";
 import { createCheckEnvironment } from "../../src/search";
+import { STEP_BATCH } from "../../src/runtime";
 import { getFragment, runFragment, type NativePorts } from "../../src/step-engine/native-code";
 
 const nest = (condition: Expression): Expression => {
@@ -49,6 +50,7 @@ const createNatives = (environment: Environment): NativePorts => ({
   templates: new Map(),
   calls: [],
   callKeys: [],
+  stepsLeft: STEP_BATCH,
   bodies: [],
   bodyKeys: [],
   declarations: new Map(),

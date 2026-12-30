@@ -1539,6 +1539,7 @@ export class NativeHeap {
   frameTla: Value | undefined = undefined;
   callers: NFrame | Value = 0;
   isCallersRead = false;
+  loopRoundsLeft = 0;
   refs: NObj[] = [];
   madeRefs: NObj[] = [];
 

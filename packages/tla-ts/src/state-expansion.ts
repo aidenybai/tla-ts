@@ -96,6 +96,7 @@ export const expandAhead = (
   const actions: (string | undefined)[] = [];
   const marks: number[] = [];
   const successors = createSuccessorList(seen, isRepeatSkipped);
+  runtime.expansionSteps = 0;
   try {
     const end = ((): StateExpansion["end"] => {
       try {
@@ -107,6 +108,7 @@ export const expandAhead = (
             actions.push(successor.action);
             marks.push(getRankedCount() - rankedCount);
             successors.add(successor.state);
+            runtime.expansionSteps = 0;
             return false;
           },
           expanded.scope,

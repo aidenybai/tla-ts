@@ -7,5 +7,5 @@ const count = (rounds: number) => {
 };
 
 export const run = () => {
-  if (total === 0) total = count(3_000_000);
+  if (total === 0) total = count(250_000);
 };

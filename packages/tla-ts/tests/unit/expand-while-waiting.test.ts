@@ -358,6 +358,50 @@ export const box = (value: 1 | 2): Box => new Box(value);
     }
   }`,
     ],
+    [
+      "runs short loops inside each other",
+      `() => {
+    let sum = chosen;
+    for (let outer = 0; outer < 10; outer++) {
+      for (let middle = 0; middle < 20; middle++) {
+        for (let inner = 0; inner < 100; inner++) sum = (sum * 31 + inner) % 1009;
+      }
+    }
+    total = 1 + sum;
+  }`,
+    ],
+    [
+      "runs a function that calls itself",
+      `() => {
+    total = 1 + fibonacci(20 + chosen);
+  }`,
+    ],
+    [
+      "runs callbacks inside each other",
+      `() => {
+    const items = Array.from({ length: 150 }, (_value, index) => index);
+    const add = (all: number, first: number) =>
+      (all + items.reduce((sum, second) => (sum * 31 + first + second) % 1009, 0)) % 1009;
+    total = 1 + items.reduce(add, chosen);
+  }`,
+    ],
+    [
+      "runs a regular expression",
+      `() => {
+    total = /^(a+)+$/.test("a".repeat(12) + "b" + chosen) ? 1 : 2;
+  }`,
+    ],
+    [
+      "runs a loop that awaits",
+      `async () => {
+    let sum = chosen;
+    for (let round = 0; round < 1000; round++) {
+      await null;
+      for (let inner = 0; inner < 20; inner++) sum = (sum * 31 + inner) % 1009;
+    }
+    total = 1 + sum;
+  }`,
+    ],
   ])("%s, which the search leaves and runs again at its turn", async (_title, act) => {
     const file = join(directory, "long-loop.ts");
     writeFileSync(
@@ -370,6 +414,8 @@ const spin = (seed: number) => {
   for (let round = 0; round < seed * 50_000; round++) sum = (sum * 31 + round) % 1009;
   return sum;
 };
+const fibonacci = (count: number): number =>
+  count < 2 ? count : fibonacci(count - 1) + fibonacci(count - 2);
 export const begin = () => {
   if (chosen === 0) chosen = 1;
 };

@@ -1774,7 +1774,7 @@ export const isIntact = () => !isBroken;
   it.each([
     ["finish a long loop in a state that the search doesn't wait for", [1], [true]],
     [
-      "give up a long loop twice where the search waits for it, after twice the rounds the second time",
+      "give up a long loop twice where the search waits for it, after twice the steps the second time",
       [0, 1, 2],
       [false, false, true],
     ],

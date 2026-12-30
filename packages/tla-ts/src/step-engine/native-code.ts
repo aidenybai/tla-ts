@@ -11,11 +11,8 @@ import {
 } from "../ast";
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
-import {
-  TlaLeftExpansionError,
-  TlaStepEngineFallback,
-  TlaStepEngineSuspensionError,
-} from "../errors";
+import { addExpansionSteps, STEP_BATCH } from "../runtime";
+import { TlaStepEngineFallback, TlaStepEngineSuspensionError } from "../errors";
 import { EndlessPushWatch } from "./endless-push";
 import {
   CODE_KINDS,
@@ -296,6 +293,7 @@ export interface Port {
 
 export interface NativePorts {
   program: Program;
+  stepsLeft: number;
   ports: Map<string, Port>;
   portRunsById?: (Port["run"] | undefined)[];
   fragments: Map<string, Fragment | null>;
@@ -4679,6 +4677,10 @@ const fastExceptCtx = (
 
 const getHeapCompletion = () => registers.nativeHeap.completion;
 
+const setLoopRoundsLeft = (roundsLeft: number) => {
+  registers.nativeHeap.loopRoundsLeft = roundsLeft;
+};
+
 export const HELPERS = {
   ABRUPT,
   STATE,
@@ -4687,6 +4689,7 @@ export const HELPERS = {
   S: STATE,
   E: EMPTY,
   hc: getHeapCompletion,
+  lr: setLoopRoundsLeft,
   ft: fromTla,
   tv: toValue,
   tn: toNative,
@@ -10066,7 +10069,7 @@ const compileStoredFragment = (
   const statementsSource = body.statements.length === 0 ? "" : body.statements.join("");
   const selfLoop = isLoop && paramCount === 4 && body.rep === "result" && frameSlot === undefined;
   const source = selfLoop
-    ? `"use strict";${localsDecl}${helpersSource}for(;;){${statementsSource}var lR=${result};if(lR!==H.A)return lR;var lC=H.hc();if(lC.type!=="iterate"||--lB===0)return H.A;l1=lC.ctx;l3=lC.value;}`
+    ? `"use strict";${localsDecl}${helpersSource}for(;;){${statementsSource}var lR=${result};if(lR!==H.A){H.lr(lB);return lR;}var lC=H.hc();if(lC.type!=="iterate"||--lB===0){H.lr(lB);return H.A;}l1=lC.ctx;l3=lC.value;}`
     : `"use strict";${localsDecl}${helpersSource}${saving}${statementsSource}return ${result}`;
   const paramNames = selfLoop ? `${getParamNamesJs(paramCount)},lB` : getParamNamesJs(paramCount);
   const templateKey = `${paramCount}${selfLoop ? "L" : ""}\0${source}`;
@@ -11914,6 +11917,7 @@ export const runCode = (
   context: NativeValue,
   args: NativeValue[],
 ) => {
+  addSteps(natives, 1);
   const cached = natives.calls[id];
   const fragment =
     cached !== undefined
@@ -11984,19 +11988,17 @@ export const isSuspendingLoop = (natives: NativePorts, loop: Value) => {
   return key === null || isSuspendingKey(natives, key);
 };
 
-const createLoopState = (
-  natives: NativePorts,
-  context: NativeValue,
-  value: NativeValue,
-  mark: number,
-) => {
-  if (
-    natives.program.context.environment.runtime.shouldLeaveExpansion?.(2 ** (mark + 1)) === true
-  ) {
-    throw new TlaLeftExpansionError();
+export const addSteps = (natives: NativePorts, steps: number) => {
+  natives.stepsLeft -= steps;
+  if (natives.stepsLeft <= 0) {
+    const counted = STEP_BATCH - natives.stepsLeft;
+    natives.stepsLeft = STEP_BATCH;
+    addExpansionSteps(natives.program.context.environment.runtime, counted);
   }
-  return createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
 };
+
+const createLoopState = (context: NativeValue, value: NativeValue) =>
+  createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
 
 export const runLoop = (
   natives: NativePorts,
@@ -12004,6 +12006,7 @@ export const runLoop = (
   loop: Value,
   start: NativeValue,
 ): NativeValue | typeof ABRUPT => {
+  addSteps(natives, 1);
   const loopShape = typeof loop === "object" && loop.kind === "Function" ? loop.shape : 0;
   const idSlot = loopShape > 0 ? FIELDS.id.slots[loopShape] : -1;
   const rawLoopId = idSlot >= 0 ? (loop as FunctionValue).range[idSlot] : getField(loop, FIELDS.id);
@@ -12048,12 +12051,13 @@ export const runLoop = (
       const result = fragRun(HELPERS, fragRefs, STATE, context, loopValue, value, remaining) as
         | NativeValue
         | typeof ABRUPT;
+      addSteps(natives, remaining - registers.nativeHeap.loopRoundsLeft);
       if (result !== ABRUPT) return result;
       const completion = registers.nativeHeap.completion;
       if (completion.type !== "iterate") return ABRUPT;
       context = completion.ctx;
       value = completion.value;
-      const after = createLoopState(natives, context, value, mark);
+      const after = createLoopState(context, value);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -12092,8 +12096,9 @@ export const runLoop = (
       if (completion.type !== "iterate") return ABRUPT;
       context = completion.ctx;
       value = completion.value;
+      addSteps(natives, 1);
       if (--remaining !== 0) continue;
-      const after = createLoopState(natives, context, value, mark);
+      const after = createLoopState(context, value);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -12132,8 +12137,9 @@ export const runLoop = (
     if (completion.type !== "iterate") return ABRUPT;
     context = completion.ctx;
     value = completion.value;
+    addSteps(natives, 1);
     if (--remaining !== 0) continue;
-    const after = createLoopState(natives, context, value, mark);
+    const after = createLoopState(context, value);
     if (before !== undefined && valuesEqual(before, after)) {
       return crossResult(
         natives.program,
