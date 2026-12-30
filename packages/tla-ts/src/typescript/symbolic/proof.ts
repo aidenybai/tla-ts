@@ -627,6 +627,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   let isSharing = false;
   let isHiding = false;
   let didTryHiding = false;
+  let isGuess = false;
+  let hasHiddenPlace = false;
 
   const addListed = (origin: Origin) => {
     const paths = listed.get(origin.owner) ?? new Set();
@@ -1427,7 +1429,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           name: names.getFresh(getCellName(cell)),
           shape: shapes.getShape(readCell(cell), origin),
         };
-        if (found === undefined) places.push(place);
+        if (found === undefined) {
+          places.push(place);
+          if (cell.kind !== "binding" || !isDeclared(cell.binding)) hasHiddenPlace = true;
+        }
         const shape = shapes.join(place.shape, shapes.getShape(change.value, origin), origin);
         if (found !== undefined && shapes.isCovering(place.shape, shape)) continue;
         if (shape.kind === "choice") {
@@ -1495,12 +1500,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       for (let round = 0; round < MOST_ROUNDS; round++) {
         const frozenCount = heap.frozen.size;
         const runs = new Map<ProgramFunction, Path[]>();
-        const isComplete = hidden.follow(functions, (programFunction) => {
-          const paths = run(programFunction);
-          if (widenPlaces(paths).isWider) return undefined;
-          if (!runs.has(programFunction)) runs.set(programFunction, paths);
-          return describeRun(programFunction, paths);
-        });
+        const isComplete = hidden.follow(
+          functions,
+          (programFunction) => {
+            const paths = run(programFunction);
+            if (widenPlaces(paths).isWider) return undefined;
+            if (!runs.has(programFunction)) runs.set(programFunction, paths);
+            return describeRun(programFunction, paths);
+          },
+          isGuess,
+        );
         if (isComplete && heap.frozen.size === frozenCount) return runs;
       }
       throw new Observed();
@@ -1613,10 +1622,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         const complete = attempt();
         if (complete !== undefined) return complete;
       } catch (error) {
-        if (error instanceof Filled) {
+        isGuess = error instanceof PathOverflow && hasHiddenPlace && !didTryHiding;
+        if (error instanceof Filled || isGuess) {
           const found = solveHiding();
           if (found !== undefined) return found;
-          continue;
+          if (error instanceof Filled) continue;
         }
         if (error instanceof Overflow) {
           if (joined === undefined && listed.size > 0) joined = [];

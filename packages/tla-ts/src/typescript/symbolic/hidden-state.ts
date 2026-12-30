@@ -324,7 +324,11 @@ export const createHiddenState = (options: HiddenOptions) => {
     }
   };
 
-  const follow = <Item>(items: readonly Item[], run: (item: Item) => string | undefined) => {
+  const follow = <Item>(
+    items: readonly Item[],
+    run: (item: Item) => string | undefined,
+    isGuess: boolean,
+  ) => {
     let steps = new Map<Item, Step[]>();
     let read = new Map<Item, Set<number>>();
     let count = 0;
@@ -413,7 +417,9 @@ export const createHiddenState = (options: HiddenOptions) => {
           start();
           break;
         }
-        steps.get(next.item)?.push(step);
+        const known = steps.get(next.item) ?? [];
+        if (isGuess && known.some((other) => other.outcome !== step.outcome)) throw new Observed();
+        known.push(step);
         for (const index of step.reads.keys()) read.get(next.item)?.add(index);
       }
     }

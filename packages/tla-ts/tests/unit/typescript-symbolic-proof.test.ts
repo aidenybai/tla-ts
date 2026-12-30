@@ -2736,6 +2736,21 @@ export const isSecond = () => {
 };
 `,
     ],
+    [
+      "caches that an action fills on too many paths to list",
+      `const kept = Array.from({ length: 12 }, (): { value?: number } => ({}));
+let total = 0;
+export const add = (last: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12) => {
+  let sum = 0;
+  for (const cache of kept.slice(0, last)) {
+    if (cache.value === undefined) cache.value = 1;
+    sum += cache.value;
+  }
+  if (total < 2 && sum === last) total += 1;
+};
+export const isBounded = () => total <= 2;
+`,
+    ],
   ])("leaves out of the state %s", async (_name, source) => {
     const module = compileProgram(source);
     expect(module).toMatch(/VARIABLE total\n/);
