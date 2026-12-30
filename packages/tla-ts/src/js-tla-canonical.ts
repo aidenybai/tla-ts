@@ -1716,11 +1716,13 @@ const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: P
         } else {
           objectRef(val, realm, refs, path);
         }
-      } else if (!(
-        typeof val === "object" &&
-        val.kind === "ModelValue" &&
-        (val.name === "Absent" || val.name === "Empty")
-      )) {
+      } else if (
+        !(
+          typeof val === "object" &&
+          val.kind === "ModelValue" &&
+          (val.name === "Absent" || val.name === "Empty")
+        )
+      ) {
         if (trackPath) {
           path.steps.push(valIdx * 2);
           objectRef(val, realm, refs, path);
@@ -1755,11 +1757,13 @@ const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: P
         } else {
           objectRef(getter, realm, refs, path);
         }
-      } else if (!(
-        typeof getter === "object" &&
-        getter.kind === "ModelValue" &&
-        (getter.name === "Absent" || getter.name === "Empty")
-      )) {
+      } else if (
+        !(
+          typeof getter === "object" &&
+          getter.kind === "ModelValue" &&
+          (getter.name === "Absent" || getter.name === "Empty")
+        )
+      ) {
         if (trackPath) {
           path.steps.push(getIdx * 2);
           objectRef(getter, realm, refs, path);
@@ -1794,11 +1798,13 @@ const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: P
         } else {
           objectRef(setter, realm, refs, path);
         }
-      } else if (!(
-        typeof setter === "object" &&
-        setter.kind === "ModelValue" &&
-        (setter.name === "Absent" || setter.name === "Empty")
-      )) {
+      } else if (
+        !(
+          typeof setter === "object" &&
+          setter.kind === "ModelValue" &&
+          (setter.name === "Absent" || setter.name === "Empty")
+        )
+      ) {
         if (trackPath) {
           path.steps.push(setIdx * 2);
           objectRef(setter, realm, refs, path);
@@ -1930,12 +1936,14 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
             }
           }
         }
-      } else if (!(
-        typeof protoVal === "object" &&
-        protoVal.kind === "Function" &&
-        protoVal.shape > 0 &&
-        (protoVal.shape === cachedTypeOnlyShape || protoVal.shape === cachedTypedShape)
-      )) {
+      } else if (
+        !(
+          typeof protoVal === "object" &&
+          protoVal.kind === "Function" &&
+          protoVal.shape > 0 &&
+          (protoVal.shape === cachedTypeOnlyShape || protoVal.shape === cachedTypedShape)
+        )
+      ) {
         if (trackPath) {
           path.steps.push(protoIdx * 2);
           maybeRef(protoVal, realm, refs, path);
@@ -2091,11 +2099,13 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
   }
   if (trackPath) path.steps.pop();
   if (privsVal !== undefined) {
-    if (!(
-      typeof privsVal === "object" &&
-      privsVal.kind === "Function" &&
-      privsVal.domain.length === 0
-    )) {
+    if (
+      !(
+        typeof privsVal === "object" &&
+        privsVal.kind === "Function" &&
+        privsVal.domain.length === 0
+      )
+    ) {
       if (trackPath) {
         path.steps.push(privsIdx * 2);
         elementListRefs(privsVal, realm, refs, path);
@@ -2234,11 +2244,13 @@ const visitBindingSlot = (
           }
           return;
         }
-        if (!(
-          typeof val === "object" &&
-          val.kind === "ModelValue" &&
-          (val.name === "Absent" || val.name === "Empty")
-        )) {
+        if (
+          !(
+            typeof val === "object" &&
+            val.kind === "ModelValue" &&
+            (val.name === "Absent" || val.name === "Empty")
+          )
+        ) {
           if (trackPath) {
             path.steps.push(pos * 2, idx * 2);
             objectRef(val, realm, refs, path);

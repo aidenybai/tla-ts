@@ -137,7 +137,7 @@ tlx, EveryState, Manyan and warpspec are faster than TLA-ts on some of these mod
 
 ## Development
 
-The toolchain needs Node 26. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
+The toolchain needs Node 26 and Bun 1.5.0 or later. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
 
 ```shell
 bun install

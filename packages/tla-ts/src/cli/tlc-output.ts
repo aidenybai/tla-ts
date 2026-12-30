@@ -125,7 +125,11 @@ const STEP_CHECK_CODES: number[] = [
 ];
 
 // Deviation from TLC: 1.7.4 also diffs an incomplete successor of an initial state, which drops it from the trace.
-const getErrorTraceMode = (printer: MessagePrinter, trace: TraceStep[], code: number | undefined) =>
+const getErrorTraceMode = (
+  printer: MessagePrinter,
+  trace: TraceStep[],
+  code: number | undefined,
+) =>
   printer.version === "1.7.4" &&
   trace.length === 2 &&
   code !== undefined &&

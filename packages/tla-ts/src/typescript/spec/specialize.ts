@@ -2118,12 +2118,14 @@ export const specialize = (
           ) {
             localFlags[id] |= 1;
           }
-          if (!(
-            (parentKind === SK_PROPERTY_ACCESS &&
-              ((parent as ts.PropertyAccessExpression).expression === idNode ||
-                (parent as ts.PropertyAccessExpression).name === idNode)) ||
-            (parentKind === SK_VAR_DECL && (parent as ts.VariableDeclaration).name === idNode)
-          )) {
+          if (
+            !(
+              (parentKind === SK_PROPERTY_ACCESS &&
+                ((parent as ts.PropertyAccessExpression).expression === idNode ||
+                  (parent as ts.PropertyAccessExpression).name === idNode)) ||
+              (parentKind === SK_VAR_DECL && (parent as ts.VariableDeclaration).name === idNode)
+            )
+          ) {
             localFlags[id] |= 2;
           }
         } else {
