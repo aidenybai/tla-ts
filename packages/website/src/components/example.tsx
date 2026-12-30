@@ -231,14 +231,15 @@ const ExampleRoot = (props: RootProps) => {
         setRecorded(checked);
         setIsBusy(false);
       };
+      let stop: (() => void) | undefined;
       // HACK: stopping a check throws its worker away, so a check waits for a pause in the clicks.
       const checking = setTimeout(() => {
-        worker.run({ typescript }, showResult, undefined);
+        stop = worker.run({ typescript }, showResult, undefined, () => setIsBusy(false));
         worker.compile(typescript);
       }, BUILD_PAUSE_MS);
       return () => {
         clearTimeout(checking);
-        worker.stopRun();
+        stop?.();
       };
     }
     let isStale = false;
@@ -351,6 +352,7 @@ const ExampleRoot = (props: RootProps) => {
   }, [isFull]);
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
       event.preventDefault();
       press();

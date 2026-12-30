@@ -80,6 +80,7 @@ export const createJsTlaWorker = () => {
   const compileListeners = new Set<(response: CompileResponse) => void>();
   const progressListeners = new Set<(progress: RunProgress) => void>();
   let currentCheck: CurrentCheck | undefined;
+  let handleStop: (() => void) | undefined;
   let recordedLoad: AbortController | undefined;
   let lastCompile: CompileRequest | undefined;
   let sentCompile: CompileRequest | undefined;
@@ -161,6 +162,17 @@ export const createJsTlaWorker = () => {
     if (isReplaced) sendCompile();
   };
 
+  const stopRun = () => {
+    recordedLoad?.abort();
+    handleStop?.();
+    handleStop = undefined;
+    if (currentCheck === undefined) return;
+    currentCheck = undefined;
+    clearCrashNote("run");
+    worker?.terminate();
+    worker = undefined;
+  };
+
   return {
     start: () => {
       getWorker();
@@ -185,7 +197,19 @@ export const createJsTlaWorker = () => {
         progressListeners.delete(listener);
       };
     },
-    run: (request: RunRequest, onResult: ResultListener, loadRun: Precompiled["loadRun"]) => {
+    run: (
+      request: RunRequest,
+      onResult: ResultListener,
+      loadRun: Precompiled["loadRun"],
+      onStop: () => void,
+    ) => {
+      stopRun();
+      handleStop = onStop;
+      const stop = () => {
+        if (handleStop !== onStop) return;
+        handleStop = undefined;
+        stopRun();
+      };
       const check = (recorded?: RunResult) => {
         sendReplacement();
         currentCheck = { onResult, recorded };
@@ -195,7 +219,10 @@ export const createJsTlaWorker = () => {
         });
         getWorker().postMessage(request satisfies JsTlaRequest);
       };
-      if (loadRun === undefined) return check();
+      if (loadRun === undefined) {
+        check();
+        return stop;
+      }
       const load = new AbortController();
       recordedLoad = load;
       loadRun().then(
@@ -210,16 +237,10 @@ export const createJsTlaWorker = () => {
           if (!load.signal.aborted) check();
         },
       );
+      return stop;
     },
     isChecking: () => currentCheck !== undefined,
-    stopRun: () => {
-      recordedLoad?.abort();
-      if (currentCheck === undefined) return;
-      currentCheck = undefined;
-      clearCrashNote("run");
-      worker?.terminate();
-      worker = undefined;
-    },
+    stopRun,
   };
 };
 

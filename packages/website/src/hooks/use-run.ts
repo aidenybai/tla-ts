@@ -15,19 +15,12 @@ export const useRun = () => {
   const [shown, setShown] = useState<ShownResult>();
   const [isRunning, setIsRunning] = useState(false);
 
-  const stop = () => {
-    worker.stopRun();
-    setIsRunning(false);
-  };
-
   useEffect(() => {
     if (shown !== undefined) clearCrashNote("run");
   }, [shown]);
 
   const run = (request: RunRequest, loadRun?: Precompiled["loadRun"]) => {
     if (shown?.origin === "recorded" && worker.isChecking()) return;
-    worker.stopRun();
-    setIsRunning(true);
     worker.run(
       request,
       (result, origin) => {
@@ -35,7 +28,9 @@ export const useRun = () => {
         setIsRunning(false);
       },
       loadRun,
+      () => setIsRunning(false),
     );
+    setIsRunning(true);
   };
 
   const state: RunState = isRunning ? "running" : shown === undefined ? "idle" : "done";
@@ -44,7 +39,7 @@ export const useRun = () => {
     origin: shown?.origin,
     state,
     run,
-    stop,
+    stop: worker.stopRun,
     show: (result: RunResult) => setShown({ result, origin: "checked" }),
     reset: () => setShown(undefined),
   };
