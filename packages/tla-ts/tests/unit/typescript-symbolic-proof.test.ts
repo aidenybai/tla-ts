@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
+import { desugar } from "../../src/contracts/desugar";
 import { getProgramProof } from "../../src/typescript/program-proof";
 import { compileProofSpec } from "../../src/typescript/proof";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
@@ -2647,6 +2648,39 @@ export const isCounted = () => count >= 0;
         `${COUNTER}export const isCounted = () => {\n  count += 1;\n  return true;\n};\n`,
       ),
     ).toThrow("tla-ts can't tell whether isCounted is an action or an invariant");
+  });
+
+  const compileBesideSkipped = (skipped: string, code: string) =>
+    compileSymbolicProofSpec({
+      source: desugar(
+        `import { TLA } from "tla";
+let count = 0;
+export const keep = (note: unknown) => {
+  ${skipped}
+};
+export const isSmall = TLA.forall((value: 0 | 1) => value < 2);
+${code}
+`,
+        "spec.ts",
+        "prove",
+      ),
+      fileName: "spec.ts",
+    });
+
+  it("doesn't drop a possible invariant whose state a skipped export may write", () => {
+    expect(() =>
+      compileBesideSkipped("count = 2;", "export const isLow = (): any => count < 2;"),
+    ).toThrow("tla-ts can't tell whether isLow is an invariant");
+  });
+
+  it.each([
+    ["the skipped export writes no state", "return note;", "(): any => count < 2"],
+    ["the export returns no boolean", "count = 2;", "(): any => count"],
+    ["the export reads no state", "count = 2;", "(): any => 1 < 2"],
+  ])("leaves a function out of the proof when %s", (_title, skipped, read) => {
+    expect(compileBesideSkipped(skipped, `export const getLow = ${read};`).assumptions).toContain(
+      "keep changes nothing that the laws and the contracts read",
+    );
   });
 
   it("takes over where the translation of the TypeScript rejects a program", async () => {

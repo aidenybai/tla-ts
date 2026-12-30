@@ -677,6 +677,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const snapshots = createSnapshots(heap);
   const references = createReferences(heap, snapshots);
 
+  const isConstantFixed = () =>
+    !program.sourceFiles.some((file) => !file.isDeclarationFile && isWritingObjects(file));
+
+  const listReads = (readers: readonly ts.Declaration[]) => {
+    const isFixed = isConstantFixed();
+    return readStateUse(checker, readers).states.filter(
+      (state) => !state.isAssigned && !(isFixed && state.kind === "constant"),
+    );
+  };
+
   const attempt = () => {
     isStale = false;
     assumptions.clear();
@@ -733,20 +743,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         .join(", ")}]`;
     };
 
-    const isConstantFixed = () =>
-      !program.sourceFiles.some((file) => !file.isDeclarationFile && isWritingObjects(file));
-
-    const listReads = () => {
-      const isFixed = isConstantFixed();
-      return readStateUse(checker, claims).states.filter(
-        (state) => !state.isAssigned && !(isFixed && state.kind === "constant"),
-      );
-    };
-
     const skipUnread = (held: ListedExport, label: string, error: unknown): never => {
       const cause = error instanceof Overflow ? error.error : error;
       if (!(cause instanceof TlaTypeScriptError)) throw error;
-      const reads = listReads();
+      const reads = listReads(claims);
       const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
       const classSymbol = findClassSymbol(checker, held.symbol);
       if (
@@ -780,7 +780,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           value,
           listOpened: (signature, node) => listOpened(checker, signature, node),
         });
-        const reads = listReads();
+        const reads = listReads(claims);
         if (
           reads.length > 0 &&
           members.some((member) => member.isOnInstance) &&
@@ -1423,6 +1423,24 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     ],
   });
 
+  const isReadingSkipped = (programFunction: ProgramFunction) => {
+    const reads = listReads(
+      getValueSymbol(checker, programFunction.held.symbol)?.declarations ?? [],
+    );
+    return (
+      reads.length > 0 &&
+      listExports(entry, checker).some(
+        (held) =>
+          skipped.get(held.path) === "unread" &&
+          isMaybeWriting(
+            reads,
+            readStateUse(checker, getValueSymbol(checker, held.symbol)?.declarations ?? []),
+            isConstantFixed(),
+          ),
+      )
+    );
+  };
+
   const actions: Action[] = [];
   const invariantDefinitions: Definition[] = [];
   const invariants: Operator[] = [];
@@ -1548,7 +1566,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           ? getBoolean(outcome.result)
           : TRUE,
       );
-      if (returned.text !== TRUE.text) {
+      if (
+        returned.text !== TRUE.text ||
+        (paths.some((path) => path.outcome?.result === true) && isReadingSkipped(programFunction))
+      ) {
         throw new TlaUnsettledCheckError(programFunction.name, programFunction.node);
       }
     }
