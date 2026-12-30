@@ -790,86 +790,11 @@ HeldOpen(v) == IF v.type # "object" THEN v ELSE IF v.id \in DOMAIN HeldValues TH
 
 const getKeptDefinitions = (isModule: boolean, functions: readonly string[]) => [
   `KeptEnvironment(s) == ${isModule ? "ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env" : "E(s, s.globalEnv).declRec"}`,
-  foldNames(String.raw`KeptData(o, k) == o.props[PropBucket(k)][k].value
-KeptRoots(names, functions) ==
-  LET env == E(ModelStartState, KeptEnvironment(ModelStartState))
-      object == O(ModelStartState, Intrinsic(ModelStartState, "GlobalObject"))
-  IN [i \in DOMAIN names |-> env.b[names[i]].value.id] \o [i \in DOMAIN functions |-> KeptData(object, Str(functions[i])).id]
-KeptNames(names) ==
-  LET known == DOMAIN E(ModelStartState, KeptEnvironment(ModelStartState)).b
-  IN [i \in DOMAIN names |-> CHOOSE name \in known : name = names[i]]
-KeptBounds == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, tag |-> ""]
-KeptOwn == -KeptEnvironment(ModelStartState)
-KeptImport(s, v, own) ==
-  IF v.type # "import" THEN <<>>
-  ELSE LET env == ModuleAt(s, v.module).env IN <<IF env = 0 THEN own ELSE -env>>
-KeptRefs(s, n, own, bounds) ==
-  NodeRefs(s, n, bounds)
-  \o (IF n < 0 \/ HeapGet(s.objs, n).class # "weakMap" THEN <<>>
-      ELSE LET data == HeapGet(s.objs, n).slots.weakMapData
-           IN ConcatMap(SortInts({k.id : k \in {k \in DOMAIN data : k.type = "object"}}), LAMBDA i : MaybeRef(data[Obj(i)], bounds)))
-  \o (IF n > 0 \/ E(s, -n).kind # "module" THEN <<>>
-      ELSE LET b == E(s, -n).b IN ConcatMap(SortCodeUnits(DOMAIN b), LAMBDA name : KeptImport(s, b[name].value, own)))
-KeptForeign == {"array", "arrayBuffer", "cell", "dataView", "date", "proxy", "typedArray", "weakMap", "weakSet", "bigint", "boolean", "bound", "error", "function", "map", "number", "ordinary", "regexp", "set", "string", "symbol"}
-KeptPassed(o) == o.class \in KeptForeign \/ (o.class = "builtin" /\ o.slots.id # <<"Module", "require">>)
-RECURSIVE KeptWalk(_, _, _, _, _, _)
-KeptWalk(s, queue, seen, own, bounds, isForeign) ==
-  IF queue = <<>> THEN seen
-  ELSE LET n == Head(queue) IN
-       IF n \in seen THEN KeptWalk(s, Tail(queue), seen, own, bounds, isForeign)
-       ELSE IF Cardinality(seen) = 1024 \/ (isForeign /\ n > 0 /\ ~KeptPassed(HeapGet(s.objs, n))) THEN {own}
-       ELSE KeptWalk(s, Tail(queue) \o (IF n = own THEN <<>> ELSE KeptRefs(s, n, own, bounds)), seen \cup {n}, own, bounds, isForeign)
-KeptReady(roots, held, foreign) ==
-  LET prototype(i) ==
-        LET o == HeapGet(ModelStartState.objs, i) IN
-        IF HasProp(o, SV("prototype")) THEN {KeptData(o, SV("prototype"))} ELSE {}
-      homes == {Obj(i) : i \in Range(roots)} \cup UNION {prototype(i) : i \in Range(roots)}
-  IN /\ KeptOwn \notin foreign
-     /\ held # {KeptOwn}
-     /\ \A i \in held \ foreign :
-       i > 0 =>
-         LET o == HeapGet(ModelStartState.objs, i) IN
-         \/ i \in Range(roots)
-         \/ o.class \in {"ordinary", "array"}
-         \/ o.class = "function" /\ o.slots.home \in homes
-StartKept(s, kept) ==
-  LET start == kept[1]
-      env == E(s, kept[5])
-      before == E(start, kept[5])
-  IN /\ s.objs.size >= kept[6] /\ s.envs.size >= kept[5]
-     /\ kept[8] =>
-          [s EXCEPT !.objs = start.objs, !.envs = start.envs, !.envsHeld = start.envsHeld,
-                    !.written = start.written, !.writeMark = start.writeMark, !.out = start.out] = start
-     /\ \A p \in 1..((kept[6] + HeapPageSize - 1) \div HeapPageSize) :
-          LET count == IF p * HeapPageSize < kept[6] THEN HeapPageSize ELSE kept[6] - (p - 1) * HeapPageSize IN
-          SubSeq(s.objs.pages[p], 1, count) = SubSeq(kept[2][p], 1, count)
-     /\ \A i \in kept[4] :
-          IF i > 0 THEN i <= s.objs.size /\ HeapGet(s.objs, i) = HeapGet(start.objs, i)
-          ELSE -i <= s.envs.size /\ HeapGet(s.envs, -i) = HeapGet(start.envs, -i)
-     /\ env.kind = before.kind
-     /\ before.kind = "module" => env.module = before.module
-     /\ \A i \in DOMAIN kept[7] : kept[7][i] \in DOMAIN env.b /\ env.b[kept[7][i]] = before.b[kept[7][i]]`),
-  ...(isModule
-    ? [
-        foldNames(String.raw`KeptImports(names) ==
-  ConcatMap(names, LAMBDA name : KeptImport(ModelStartState, E(ModelStartState, -KeptOwn).b[name].value, KeptOwn))
-KeptRealmRefs ==
-  ConcatMap(ChangedRealmObjects(ModelStartState, InitialState),
-            LAMBDA i : ObjectRefs(HeapGet(ModelStartState.objs, i), KeptBounds))
-KeptRealmHeld == KeptWalk(ModelStartState, KeptRealmRefs, {}, KeptOwn, KeptBounds, TRUE)`),
-      ]
-    : [
-        `KeptFunctions == {${functions.join(", ")}}`,
-        foldNames(String.raw`KeptRealm ==
-  \A i \in Range(ChangedRealmObjects(ModelStartState, InitialState)) :
-    LET o == HeapGet(ModelStartState.objs, i)
-        p == HeapGet(InitialState.objs, i)
-    IN /\ o.proto = p.proto /\ o.class = p.class /\ o.slots = p.slots
-       /\ \A k \in Range(OwnKeysOf(o)) :
-            LET d == o.props[PropBucket(k)][k] IN
-            \/ HasProp(p, k) /\ p.props[PropBucket(k)][k] = d
-            \/ d.value # Absent /\ (d.value.type # "object" \/ (Obj(i) = Intrinsic(InitialState, "GlobalObject") /\ IsString(k) /\ k.value \in KeptFunctions))`),
-      ]),
+  'KeptBounds == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, tag |-> ""]',
+  "KeptOwn == -KeptEnvironment(ModelStartState)",
+  isModule
+    ? "KeptRealmHeld == KeptWalk(ModelStartState, KeptRealmRefs(ModelStartState, InitialState, KeptBounds), {}, KeptOwn, KeptBounds, TRUE)"
+    : `KeptFunctions == {${functions.join(", ")}}`,
 ];
 
 interface LoweredStepOptions {
@@ -3342,12 +3267,12 @@ const planModel = (
     }
     const kept = `KeptCheck${keptGuards.size}`;
     laterSteps.push(
-      `${kept}Roots == KeptRoots(${names}, ${globals})`,
-      `${kept}Foreign == ${isModule ? `KeptWalk(ModelStartState, KeptImports(<<${closed.imported.map(getUnitsOf).join(", ")}>>), KeptRealmHeld, KeptOwn, KeptBounds, TRUE)` : "{}"}`,
+      `${kept}Roots == KeptRoots(ModelStartState, -KeptOwn, ${names}, ${globals})`,
+      `${kept}Foreign == ${isModule ? `KeptWalk(ModelStartState, KeptImports(ModelStartState, KeptOwn, <<${closed.imported.map(getUnitsOf).join(", ")}>>), KeptRealmHeld, KeptOwn, KeptBounds, TRUE)` : "{}"}`,
       `${kept}Reached == KeptWalk(ModelStartState, ${kept}Roots, {}, KeptOwn, KeptBounds, FALSE)`,
       `${kept}Held == IF KeptOwn \\in ${kept}Foreign \\/ ${kept}Reached = {KeptOwn} THEN {KeptOwn} ELSE (${kept}Reached \\ {KeptOwn}) \\cup (IF ${kept}Foreign = {} THEN {} ELSE ${kept}Foreign \\cup {-i : i \\in 1..InitialState.envs.size})`,
-      `${kept}Ready == InitialSet = {ModelStartState} /\\ ${startChanges} = {} /\\ ${isModule ? "" : "KeptRealm /\\ "}KeptReady(${kept}Roots, ${kept}Held, ${kept}Foreign)`,
-      `${kept}Start == <<ModelStartState, ModelStartState.objs.pages, ModelStartState.envs.pages, ${kept}Held, KeptEnvironment(ModelStartState), InitialState.objs.size, KeptNames(${names}), ${kept}Foreign # {}>>`,
+      `${kept}Ready == InitialSet = {ModelStartState} /\\ ${startChanges} = {} /\\ ${isModule ? "" : "KeptRealm(ModelStartState, InitialState, KeptFunctions) /\\ "}KeptReady(ModelStartState, KeptOwn, ${kept}Roots, ${kept}Held, ${kept}Foreign)`,
+      `${kept}Start == <<ModelStartState, ModelStartState.objs.pages, ModelStartState.envs.pages, ${kept}Held, KeptEnvironment(ModelStartState), InitialState.objs.size, KeptNames(ModelStartState, -KeptOwn, ${names}), ${kept}Foreign # {}>>`,
       `${kept}Is == ${kept}Ready /\\ StartKept(${variable}, ${kept}Start)`,
     );
     keptGuards.set(name, `${kept}Is`);
@@ -3370,10 +3295,16 @@ const planModel = (
     const names = boundNames(bounds);
     const guard = startChanges === undefined ? undefined : getKeptGuard(name, startChanges);
     const isUnreached = guard !== undefined;
+    const tags = exported.get(name)?.tags;
+    const isHoisted =
+      startChanges !== undefined &&
+      bounds.length > 0 &&
+      tags?.has("fair") !== true &&
+      tags?.has("strongFair") !== true;
+    const skipped =
+      guard ?? `TLCGet("level") = 1 /\\ ${startChanges} = {} /\\ ${variable} = ${started}`;
     const skipProved =
-      startChanges === undefined || (isUnreached && names.length > 0)
-        ? ""
-        : `IF ${guard !== undefined ? guard : `TLCGet("level") = 1 /\\ ${startChanges} = {} /\\ ${variable} = ${started}`} THEN FALSE ELSE `;
+      startChanges === undefined || isHoisted ? "" : `IF ${skipped} THEN FALSE ELSE `;
     const step = defineCheck(name, kind, bounds);
     (isUnreached ? laterSteps : steps).push(
       `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${skipProved}${variable}' \\in ${step(variable, names)}`,
@@ -3397,10 +3328,10 @@ const planModel = (
         location,
       },
     }));
-    if (!isUnreached) return { kind: "Exists", bounds: constantBounds, body: applied, location };
+    if (!isHoisted) return { kind: "Exists", bounds: constantBounds, body: applied, location };
     const domain = constantBounds[0].set.name;
-    const reached = `${guard}${domain}`;
-    laterSteps.push(`${reached} == IF ${guard} THEN {} ELSE ${domain}`);
+    const reached = `${guard ?? startChanges}${domain}`;
+    laterSteps.push(`${reached} == IF ${skipped} THEN {} ELSE ${domain}`);
     const rest = constantBounds.slice(1);
     return {
       kind: "Exists",

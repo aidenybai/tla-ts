@@ -244,6 +244,76 @@ ChangedRealmObjects(s, initial) ==
              high == IF p * HeapPageSize < count THEN p * HeapPageSize ELSE count
          IN SelectSeq([i \in 1..(high - low) |-> low + i],
                       LAMBDA i : HeapGet(s.objs, i) # HeapGet(initial.objs, i)))
+KeptData(o, k) == o.props[PropBucket(k)][k].value
+KeptImport(s, v, own) ==
+  IF v.type # "import" THEN <<>>
+  ELSE LET env == ModuleAt(s, v.module).env IN <<IF env = 0 THEN own ELSE -env>>
+KeptRefs(s, n, own, bounds) ==
+  NodeRefs(s, n, bounds)
+  \o (IF n < 0 \/ HeapGet(s.objs, n).class # "weakMap" THEN <<>>
+      ELSE LET data == HeapGet(s.objs, n).slots.weakMapData
+           IN ConcatMap(SortInts({k.id : k \in {k \in DOMAIN data : k.type = "object"}}), LAMBDA i : MaybeRef(data[Obj(i)], bounds)))
+  \o (IF n > 0 \/ E(s, -n).kind # "module" THEN <<>>
+      ELSE LET b == E(s, -n).b IN ConcatMap(SortCodeUnits(DOMAIN b), LAMBDA name : KeptImport(s, b[name].value, own)))
+KeptForeign == {"array", "arrayBuffer", "cell", "dataView", "date", "proxy", "typedArray", "weakMap", "weakSet", "bigint", "boolean", "bound", "error", "function", "map", "number", "ordinary", "regexp", "set", "string", "symbol"}
+KeptPassed(o) == o.class \in KeptForeign \/ (o.class = "builtin" /\ o.slots.id # <<"Module", "require">>)
+RECURSIVE KeptWalk(_, _, _, _, _, _)
+KeptWalk(s, queue, seen, own, bounds, isForeign) ==
+  IF queue = <<>> THEN seen
+  ELSE LET n == Head(queue) IN
+       IF n \in seen THEN KeptWalk(s, Tail(queue), seen, own, bounds, isForeign)
+       ELSE IF Cardinality(seen) = 1024 \/ (isForeign /\ n > 0 /\ ~KeptPassed(HeapGet(s.objs, n))) THEN {own}
+       ELSE KeptWalk(s, Tail(queue) \o (IF n = own THEN <<>> ELSE KeptRefs(s, n, own, bounds)), seen \cup {n}, own, bounds, isForeign)
+\* The objects that a module's bindings of names, and its script functions, hold in state s.
+KeptRoots(s, env, names, functions) ==
+  LET b == E(s, env).b
+      object == O(s, Intrinsic(s, "GlobalObject"))
+  IN [i \in DOMAIN names |-> b[names[i]].value.id] \o [i \in DOMAIN functions |-> KeptData(object, Str(functions[i])).id]
+\* The names as the bindings' own keys.
+KeptNames(s, env, names) ==
+  LET known == DOMAIN E(s, env).b IN [i \in DOMAIN names |-> CHOOSE name \in known : name = names[i]]
+KeptImports(s, own, names) == ConcatMap(names, LAMBDA name : KeptImport(s, E(s, -own).b[name].value, own))
+KeptRealmRefs(s, initial, bounds) ==
+  ConcatMap(ChangedRealmObjects(s, initial), LAMBDA i : ObjectRefs(HeapGet(s.objs, i), bounds))
+KeptRealm(s, initial, functions) ==
+  \A i \in Range(ChangedRealmObjects(s, initial)) :
+    LET o == HeapGet(s.objs, i)
+        p == HeapGet(initial.objs, i)
+    IN /\ o.proto = p.proto /\ o.class = p.class /\ o.slots = p.slots
+       /\ \A k \in Range(OwnKeysOf(o)) :
+            LET d == o.props[PropBucket(k)][k] IN
+            \/ HasProp(p, k) /\ p.props[PropBucket(k)][k] = d
+            \/ d.value # Absent /\ (d.value.type # "object" \/ (Obj(i) = Intrinsic(initial, "GlobalObject") /\ IsString(k) /\ k.value \in functions))
+KeptReady(s, own, roots, held, foreign) ==
+  LET prototype(i) ==
+        LET o == HeapGet(s.objs, i) IN
+        IF HasProp(o, Str(<<112, 114, 111, 116, 111, 116, 121, 112, 101>>)) THEN {KeptData(o, Str(<<112, 114, 111, 116, 111, 116, 121, 112, 101>>))} ELSE {}
+      homes == {Obj(i) : i \in Range(roots)} \cup UNION {prototype(i) : i \in Range(roots)}
+  IN /\ own \notin foreign
+     /\ held # {own}
+     /\ \A i \in held \ foreign :
+       i > 0 =>
+         LET o == HeapGet(s.objs, i) IN
+         \/ i \in Range(roots)
+         \/ o.class \in {"ordinary", "array"}
+         \/ o.class = "function" /\ o.slots.home \in homes
+StartKept(s, kept) ==
+  LET start == kept[1]
+      env == E(s, kept[5])
+      before == E(start, kept[5])
+  IN /\ s.objs.size >= kept[6] /\ s.envs.size >= kept[5]
+     /\ kept[8] =>
+          [s EXCEPT !.objs = start.objs, !.envs = start.envs, !.envsHeld = start.envsHeld,
+                    !.written = start.written, !.writeMark = start.writeMark, !.out = start.out] = start
+     /\ \A p \in 1..((kept[6] + HeapPageSize - 1) \div HeapPageSize) :
+          LET count == IF p * HeapPageSize < kept[6] THEN HeapPageSize ELSE kept[6] - (p - 1) * HeapPageSize IN
+          SubSeq(s.objs.pages[p], 1, count) = SubSeq(kept[2][p], 1, count)
+     /\ \A i \in kept[4] :
+          IF i > 0 THEN i <= s.objs.size /\ HeapGet(s.objs, i) = HeapGet(start.objs, i)
+          ELSE -i <= s.envs.size /\ HeapGet(s.envs, -i) = HeapGet(start.envs, -i)
+     /\ env.kind = before.kind
+     /\ before.kind = "module" => env.module = before.module
+     /\ \A i \in DOMAIN kept[7] : kept[7][i] \in DOMAIN env.b /\ env.b[kept[7][i]] = before.b[kept[7][i]]
 \* The objects and environments that the queue reaches, in the order of the walk, and their new
 \* numbers: objects after the realm's, and environments after the realm's.
 RECURSIVE CanonicalWalk(_, _, _, _)

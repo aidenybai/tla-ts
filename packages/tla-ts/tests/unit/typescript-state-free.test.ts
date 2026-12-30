@@ -225,4 +225,57 @@ export const read = (size: number) => (get() === 2 ? ${FAULT} : size);
     expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
     expect(result.status).toBe(14);
   });
+
+  it.each([
+    ["an object", "const held = { box };", "held.box.size"],
+    ["a closure", "const get = () => box.size;", "get()"],
+    ["a bound function", "const get = ((from: Box) => from.size).bind(undefined, box);", "get()"],
+    ["a Map", 'const held = new Map([["at", box]]);', 'held.get("at")?.size'],
+    ["a Set", "const held = new Set([box]);", "[...held][0].size"],
+    ["a WeakMap", "const at = {}; const held = new WeakMap([[at, box]]);", "held.get(at)?.size"],
+    ["a prototype", "const held: Box = Object.create(box);", "held.size"],
+    ["a proxy", "const held = new Proxy(box, {});", "held.size"],
+    [
+      "a private field",
+      "class Keep { #box = box; get() { return this.#box.size; } } const held = new Keep();",
+      "held.get()",
+    ],
+  ])("reports a throw where an imported function reads what %s holds", (_name, holder, value) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "box.ts"),
+      "export const box = { size: 0 };\nexport const bump = () => {\n  box.size += 1;\n};\n",
+    );
+    writeFileSync(
+      join(directory, "library.ts"),
+      `interface Box { size: number }
+const make = (box: Box) => {
+  ${holder}
+  return () => ${value};
+};
+let reader: () => number | undefined = () => 0;
+export const put = (box: Box) => { reader = make(box); };
+export const read = (size: number) => (reader() === 2 ? ${FAULT} : size);
+`,
+    );
+    writeFileSync(
+      join(directory, "model.ts"),
+      `import { box, bump } from "./box";
+import { put, read } from "./library";
+${getHeapProgram({ before: "put(box);", step: "bump();", check: "export const check = (size: 0 | 1) => [read(size)].join();\n" })}`,
+    );
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+    expect(result.status).toBe(14);
+  });
+
+  it("passes a fair check that a property needs", () => {
+    const result = runProgram(`import { TLA } from "tla";
+${getHeapProgram({})}TLA.fair(check);
+TLA.fair(grow);
+export const isEventuallyFull = TLA.eventually(() => count === 2);
+`);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.status).toBe(0);
+  });
 });
