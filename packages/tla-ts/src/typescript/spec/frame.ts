@@ -6627,11 +6627,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return maker?.module !== undefined || maker?.runner !== undefined ? undefined : maker?.path[0];
   };
   const findMakers = (bounds: readonly string[]) => {
-    const text = bounds.join("\n").replaceAll(/"(?:[^"\\]|\\.)*"/g, '""');
+    const boundText = bounds.join("\n").replaceAll(/"(?:[^"\\]|\\.)*"/g, '""');
     const makers: string[] = [];
-    for (const found of text.matchAll(/\[(\w+) \|->|\b([A-Z]\w*)/g)) {
+    for (const found of boundText.matchAll(/\[(\w+) \|->|\b([A-Z]\w*)/g)) {
       const maker =
-        text.slice(0, found.index).endsWith("[constructed |-> ") && found[1] !== undefined
+        boundText.slice(0, found.index).endsWith("[constructed |-> ") && found[1] !== undefined
           ? findMaker(found[1])
           : undefined;
       if (maker !== undefined) makers.push(maker);

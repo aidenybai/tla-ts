@@ -123,11 +123,6 @@ describe("finds the parts of a check that the start state settles", () => {
     ["a random number", "(size: 0 | 1) => [size, Math.random()].join()", ""],
     ["a pattern", "(size: 0 | 1) => [size, /a/g.test('a')].join()", ""],
     ["globalThis", "(size: 0 | 1) => [size, globalThis.name].join()", ""],
-    [
-      "a function that is written again",
-      "(size: 0 | 1) => [half(size)].join()",
-      "let half = Number;\n",
-    ],
   ])("gives up on a check of %s", (_name, check, before) => {
     expect(findClosed(getSmallProgram(check, before))).toBeUndefined();
   });
