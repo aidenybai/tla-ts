@@ -49,6 +49,7 @@ import { createJavaRandom } from "./tlc/random";
 import { getReplayedSuccessors, isLiteralAction, walkSuccessors } from "./tlc/replay";
 import { getOptimisticProbability, getActualProbability } from "./tlc/summary";
 import { formatTraceSpecState } from "./tlc/trace-spec";
+import { isClockForksStop } from "./typescript/spec/clock-forks";
 import {
   formatErrorState,
   formatInitialState,
@@ -87,6 +88,7 @@ interface CheckerState {
   continuedCode: number;
   isKeepingCallStack: boolean;
   errorEntry: StateEntry | undefined;
+  isReplaySkipped: boolean;
   /** DFIDWorker's stopCode: 0 while it searches, 1 once every initial state is done, 2 after an error. */
   stopCode: "searching" | "done" | "error";
   isMoreLevel: boolean;
@@ -248,6 +250,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     continuedCode: NO_ERROR,
     isKeepingCallStack: false,
     errorEntry: undefined,
+    isReplaySkipped: false,
     stopCode: "searching",
     isMoreLevel: false,
   };
@@ -257,6 +260,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     checker.errorCode = code;
     checker.isDone = true;
     checker.isKeepingCallStack = isKeepingCallStack;
+    checker.isReplaySkipped = false;
     checker.stopCode = "error";
     return true;
   };
@@ -606,6 +610,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
           isOverflow ? MESSAGE_CODE.stackOverflow : MESSAGE_CODE.general,
         )
       ) {
+        checker.isReplaySkipped = isClockForksStop(failure);
         const unexpected = getUnexpectedMessage("computing the set of next states", failure);
         printTrace(
           isOverflow ? MESSAGE_CODE.stackOverflow : MESSAGE_CODE.general,
@@ -822,7 +827,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         levelCode = NO_ERROR;
         isSucceeded = true;
       }
-      if (errorEntry && checker.isKeepingCallStack) {
+      if (errorEntry && checker.isKeepingCallStack && !checker.isReplaySkipped) {
         runtime.getRandom = () => mainRandom;
         // Deviation from TLC: DFIDModelChecker#printTrace throws a ClassCastException on the main thread after setErrState records a failure the replay finds, so TLC exits with the status of a failure it never reports, or 255 under -continue.
         replayExpansion(errorEntry);

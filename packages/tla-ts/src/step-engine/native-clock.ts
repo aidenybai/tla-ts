@@ -1,4 +1,4 @@
-import { MOST_CLOCK_FORKS } from "../typescript/spec/clock";
+import { MOST_CLOCK_FORKS } from "../typescript/spec/clock-forks";
 import {
   createRecord,
   createSet,
