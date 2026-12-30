@@ -109,7 +109,7 @@ import { layOutLazyProgramCode, layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { findPackageNames, getNamingPackage, hasClickHandler } from "./dom-names";
-import { markPlaceTests } from "./place-tests";
+import { type PlaceMarking, readMarked } from "./place-tests";
 import { buildDomDefinitions, COORDINATES, DOM_MODULE, type DomTables } from "./react";
 import { pruneModuleGraph } from "./tree-shake";
 import { IO_MODEL, IO_MODULE } from "./io";
@@ -6025,7 +6025,7 @@ const loadFiles = (
   system: ProgramSystem,
   realm: HostRealm,
   isPruned: boolean,
-  isMarked: boolean,
+  marking: PlaceMarking | undefined,
 ): { files: ProgramFile[]; isPruning: boolean } => {
   let isPruning = false;
   const unitsEnabled = areModuleUnitsEnabled();
@@ -6244,7 +6244,7 @@ const loadFiles = (
     const found = compiledTexts.get(path);
     if (found !== undefined) return found;
     const compiled = getCompiledText(path, readFile(path), system);
-    const text = isMarked ? markPlaceTests(path, compiled) : compiled;
+    const text = marking === undefined ? compiled : readMarked(marking, path, compiled);
     compiledTexts.set(path, text);
     return text;
   };
@@ -7549,10 +7549,15 @@ export const compileToJsTla = (
   let serviceFiles: readonly ProgramFile[] = [];
   let notes: readonly string[] = [];
   const compiled = atSourceLocations(fileName, system, (names) => {
-    const loadProgram = (packageCoordinates: readonly string[], isMarked: boolean) => {
+    const loadProgram = (packageCoordinates: readonly string[]) => {
       const domModel = model.domModel?.(packageCoordinates);
-      const load = (isPruned: boolean) =>
-        loadFiles(
+      const marking: PlaceMarking | undefined =
+        model.domModel !== undefined && model.isTraced === true
+          ? { isNeeded: false, hasUnmarked: false }
+          : undefined;
+      const load = (isPruned: boolean) => {
+        if (marking !== undefined) marking.hasUnmarked = false;
+        return loadFiles(
           source.toWellFormed(),
           fileName,
           isModule,
@@ -7562,28 +7567,27 @@ export const compileToJsTla = (
           system,
           runtime.realm,
           isPruned,
-          isMarked,
+          marking,
         );
+      };
+      const isPartlyMarked = () => marking?.isNeeded === true && marking.hasUnmarked;
       const pruned = getOutcome(() => load(true));
-      return "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
-        ? pruned.value.files
-        : load(false).files;
+      const isPrunedEnough =
+        "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files));
+      if (isPrunedEnough && !isPartlyMarked()) return pruned.value.files;
+      const files = load(isPrunedEnough).files;
+      return isPartlyMarked() ? load(isPrunedEnough).files : files;
     };
-    const loadedFirst = loadProgram([], false);
+    const loadedFirst = loadProgram([]);
     const shaken =
       model.domModel !== undefined &&
       loadedFirst.some((file) => getNamingPackage(file, COORDINATES) !== undefined)
         ? pruneModuleGraph(loadedFirst, model.entries)
         : undefined;
     const coordinates = shaken === undefined ? undefined : findPackageNames(shaken, COORDINATES);
-    const isMarked =
-      model.isTraced === true && coordinates !== undefined && coordinates.packages.size > 0;
-    const isStopped = !isMarked && coordinates !== undefined && coordinates.tested.length > 0;
-    const loaded = isMarked
-      ? loadProgram([], true)
-      : isStopped
-        ? loadProgram(coordinates.tested, false)
-        : loadedFirst;
+    const isStopped =
+      model.isTraced !== true && coordinates !== undefined && coordinates.tested.length > 0;
+    const loaded = isStopped ? loadProgram(coordinates.tested) : loadedFirst;
     if (
       coordinates !== undefined &&
       !isStopped &&
@@ -7684,7 +7688,7 @@ export const compileToJsTla = (
     const activeFiles =
       learnedCode.length > 0
         ? loaded
-        : shaken === undefined || loaded !== loadedFirst
+        : shaken === undefined || isStopped
           ? pruneModuleGraph(loaded, model.entries)
           : shaken;
     if (activeFiles !== loaded && typeof model.steps !== "string") {

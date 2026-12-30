@@ -1,12 +1,20 @@
 import ts from "@typescript/typescript6";
 import { getPackageName } from "./dom-names";
 import { applyEdits } from "./dom-focus";
+import { COORDINATES } from "./react";
 
 interface TextEdit {
   position: number;
   /** Puts what opens an outer expression before what opens an inner one, and closes them the other way round. */
   order: number;
   text: string;
+}
+
+export interface PlaceMarking {
+  /** Has a package's file named a coordinate of a click. */
+  isNeeded: boolean;
+  /** Was a package's file read before one named a coordinate. */
+  hasUnmarked: boolean;
 }
 
 const MARK = "$tlaTsMarkPlaceTest";
@@ -143,12 +151,7 @@ const getTested = (node: ts.Node): readonly ts.Expression[] => {
     : [];
 };
 
-/** The code of a package's file, which hands each value that a function of it tests to the DOM model. */
-export const markPlaceTests = (path: string, text: string) => {
-  const packageName = getPackageName(path);
-  if (packageName === undefined || UNMARKED_PACKAGES.has(packageName) || path.endsWith(".json")) {
-    return text;
-  }
+const markPlaceTests = (packageName: string, path: string, text: string) => {
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const marked = new Set<ts.Expression>();
   const edits: TextEdit[] = [];
@@ -190,4 +193,16 @@ export const markPlaceTests = (path: string, text: string) => {
     )
     .concat(text.slice(sorted.at(-1)?.position ?? 0))
     .join("");
+};
+
+/** The code of a package's file, which hands each value that a function of it tests to the DOM model once a package names a coordinate. */
+export const readMarked = (marking: PlaceMarking, path: string, text: string) => {
+  const packageName = getPackageName(path);
+  if (packageName === undefined || UNMARKED_PACKAGES.has(packageName) || path.endsWith(".json")) {
+    return text;
+  }
+  marking.isNeeded ||= COORDINATES.some((name) => text.includes(name));
+  if (marking.isNeeded) return markPlaceTests(packageName, path, text);
+  marking.hasUnmarked = true;
+  return text;
 };

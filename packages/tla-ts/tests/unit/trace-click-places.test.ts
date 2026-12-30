@@ -44,6 +44,23 @@ describe("a trace with a click whose place a package tests", () => {
     expect(checkTrace(HANDS_ON, [{ dom: getPage(text, 0) }])).toEqual(getStop(1));
   });
 
+  it.each([
+    ["before", `import "number-test";\n${MENU}`],
+    ["after", MENU],
+  ])("stops at a test in a package loaded %s the one that reads the place", (_order, menu) => {
+    const run = runMenu(
+      menu,
+      {
+        "number-test": "export const isNumber = (value) => typeof value === 'number';\n",
+        "click-position":
+          "import { isNumber } from 'number-test';\nexport const getState = (event) => (isNumber(event.clientX) ? 'open' : 'failed');\n",
+      },
+      [{ dom: getPage("closed", 0) }, { dom: getPage("failed", 0) }],
+    );
+    expect(run.output).toContain("at that step, the package number-test tests clientX");
+    expect(run.exitCode).toBe(75);
+  });
+
   it("names the step of that click", () => {
     expect(
       checkTrace(HANDS_ON, [{ dom: getPage("closed", 1) }, { dom: getPage("open", 1) }]),
