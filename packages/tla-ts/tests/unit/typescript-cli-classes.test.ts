@@ -401,22 +401,10 @@ describe("tells a class from its instances where a parameter takes one of them",
       `kind is ${NO_CLASS}`,
     ],
     [
-      "the class or an instance",
-      `${BOX}export const check = (kind: Box | typeof Box) => ("value" in kind ? kind.value : new kind().value);\n`,
-      "model.check(model.Box);\nmodel.check(new model.Box());",
-      `kind is a union with ${NO_CLASS}`,
-    ],
-    [
       "a field that holds the class",
       `${BOX}export const check = (options: { kind: typeof Box }) => new options.kind().value;\n`,
       "model.check({ kind: model.Box });",
       `options ${NO_NESTED_CLASS}`,
-    ],
-    [
-      "an array of the class",
-      `${BOX}export const check = (kinds: (typeof Box)[]) => kinds.map((kind) => new kind().value);\n`,
-      "model.check([model.Box]);",
-      `kinds ${NO_NESTED_CLASS}`,
     ],
     [
       "a function that returns the interface with its name",
@@ -431,6 +419,156 @@ describe("tells a class from its instances where a parameter takes one of them",
       `tla-ts calls no check: its parameter ${reason}`,
     );
     expect(run.checked.stdout).not.toContain("check throws");
+  });
+
+  const LEFT_OUT = "values that hold no typeof Box, which tla-ts can't build";
+  const THROWS = "(undefined as any).x";
+
+  it.each([
+    [
+      "the class or an instance",
+      `(kind: Box | typeof Box) => (kind instanceof Box ? ${THROWS} : 1)`,
+      "new model.Box()",
+      `Box := new Box(); ${LEFT_OUT}`,
+    ],
+    [
+      "the class or a literal",
+      `(kind: "a" | "b" | typeof Box) => (kind === "b" ? ${THROWS} : 1)`,
+      '"b"',
+      LEFT_OUT,
+    ],
+    [
+      "an optional class or instance",
+      `(kind?: Box | typeof Box) => (kind instanceof Box ? ${THROWS} : 1)`,
+      "new model.Box()",
+      `Box := new Box(); ${LEFT_OUT}`,
+    ],
+    [
+      "an optional class",
+      `(kind?: typeof Box) => (kind === undefined ? ${THROWS} : 1)`,
+      "",
+      LEFT_OUT,
+    ],
+    [
+      "a field that holds the class or an instance",
+      `(options: { kind: Box | typeof Box }) => (options.kind instanceof Box ? ${THROWS} : 1)`,
+      "{ kind: new model.Box() }",
+      `Box := new Box(); ${LEFT_OUT}`,
+    ],
+    [
+      "an optional field that holds the class",
+      `(options: { kind?: typeof Box }) => (options.kind === undefined ? ${THROWS} : 1)`,
+      "{}",
+      LEFT_OUT,
+    ],
+    [
+      "an object without the class",
+      `(options: { make: typeof Box } | { size: 1 | 2 }) => ("size" in options && options.size === 2 ? ${THROWS} : 1)`,
+      "{ size: 2 }",
+      LEFT_OUT,
+    ],
+    [
+      "an object that a field tells from the one with the class",
+      `(options: { kind: "a"; make: typeof Box } | { kind: "b"; size: 1 }) => (options.kind === "b" ? ${THROWS} : 1)`,
+      '{ kind: "b", size: 1 }',
+      LEFT_OUT,
+    ],
+    [
+      "an array of the class or an instance",
+      `(kinds: (Box | typeof Box)[]) => (kinds[1] instanceof Box ? ${THROWS} : 1)`,
+      "[new model.Box(), new model.Box()]",
+      `Box := new Box(); ${LEFT_OUT}; arrays up to length 3`,
+    ],
+    [
+      "an array of the class",
+      `(kinds: (typeof Box)[]) => (kinds.length === 0 ? ${THROWS} : 1)`,
+      "[]",
+      `${LEFT_OUT}; arrays up to length 3`,
+    ],
+    [
+      "a set of the class",
+      `(kinds: Set<typeof Box>) => (kinds.size === 0 ? ${THROWS} : 1)`,
+      "new Set()",
+      LEFT_OUT,
+    ],
+    [
+      "a map to the class",
+      `(kinds: Map<"a", typeof Box>) => (kinds.size === 0 ? ${THROWS} : 1)`,
+      "new Map()",
+      LEFT_OUT,
+    ],
+    [
+      "an object with string keys and the class",
+      `(kinds: Record<string, typeof Box>) => (Object.keys(kinds).length === 0 ? ${THROWS} : 1)`,
+      "{}",
+      `${LEFT_OUT}; string keys as {"", "a", "b"}`,
+    ],
+  ])("leaves out only the class for %s", (_name, body, argument, note) => {
+    const fault = "TypeError: Cannot read properties of undefined (reading 'x')";
+    const run = runCalls(`${BOX}export const check = ${body};\n`, `model.check(${argument});`);
+    expect(run.node.stderr).toContain(fault);
+    expect(run.checked.stdout + run.checked.stderr).toContain(
+      `tla-ts calls check only with ${note}\n`,
+    );
+    expect(run.checked.stdout).toContain(`check throws: ${fault}`);
+    expect(run.checked.status).toBe(10);
+  });
+
+  it.each([
+    [
+      "the class or an instance",
+      '(kind: Box | typeof Box) => ("value" in kind ? kind.value : new kind().value)',
+      "model.check(model.Box);\nmodel.check(new model.Box());",
+      `Box := new Box(); ${LEFT_OUT}`,
+    ],
+    [
+      "an optional class",
+      "(kind?: typeof Box) => (kind === undefined ? 0 : new kind().value)",
+      "model.check(model.Box);\nmodel.check();",
+      LEFT_OUT,
+    ],
+    [
+      "an array of the class",
+      "(kinds: (typeof Box)[]) => kinds.map((kind) => new kind().value)",
+      "model.check([model.Box]);\nmodel.check([]);",
+      `${LEFT_OUT}; arrays up to length 3`,
+    ],
+  ])("passes no instance as the class for %s", (_name, body, call, note) => {
+    const run = runCalls(`${BOX}export const check = ${body};\n`, call);
+    expect(run.node.status, run.node.stderr).toBe(0);
+    expect(run.checked.stdout + run.checked.stderr).toContain(
+      `tla-ts calls check only with ${note}\n`,
+    );
+    expect(run.checked.stdout).toContain("No error has been found");
+    expect(run.checked.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "a law",
+      "export const law = TLA.forall((kind: Box | typeof Box) => !(kind instanceof Box));\n",
+      "law",
+      "Invariant law is violated",
+    ],
+    [
+      "a contract",
+      "export const check = (kind: Box | typeof Box) => (kind instanceof Box ? 1 : 2);\nTLA.contract(check, ({ exit }) => exit.ok && exit.value === 2);\n",
+      "checkContract",
+      "Invariant checkContract is violated",
+    ],
+    [
+      "a step",
+      "let seen = 0;\nexport const see = (kind: Box | typeof Box) => {\n  seen = kind instanceof Box ? 1 : 2;\n};\nexport const isUnseen = () => seen !== 1;\n",
+      "see",
+      "Invariant isUnseen is violated",
+    ],
+  ])("names the class that it leaves out of %s", (_name, body, name, violation) => {
+    const run = runCalls(`import { TLA } from "tla";\n${BOX}${body}`, "");
+    expect(run.checked.stdout + run.checked.stderr).toContain(
+      `tla-ts calls ${name} only with Box := new Box(); ${LEFT_OUT}\n`,
+    );
+    expect(run.checked.stdout).toContain(violation);
+    expect(run.checked.status).toBe(12);
   });
 
   it("names the function that it doesn't call where the class itself would make it throw", () => {
