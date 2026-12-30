@@ -12121,6 +12121,21 @@ export const grow = (size: number) => add(size, STEP);
       expect(result.code).toContain("ModelRawEnv");
     });
 
+    it.each([
+      ["any global by its name", "exports.read = (name) => globalThis[name];\n"],
+      ["Buffer", "exports.read = (text) => Buffer.from(text).length;\n"],
+      ["URL", "exports.read = (text) => new URL(text).pathname;\n"],
+    ])("lowers a model whose CommonJS package reads %s", async (_title, reader) => {
+      write("reader.cjs", `exports.grow = (size) => size + 1;\n${reader}`);
+      const text = `import library from "./reader.cjs";\n${body.replace("grow(size)", "library.grow(size)")}`;
+      const path = write("reader-model.ts", text);
+      for (const mode of ["native", "compared"] as const) {
+        const result = await checkModel(text, path, mode);
+        expectCounts(result).toEqual(counted);
+        expect(result.code).toContain("ModelRawEnv");
+      }
+    });
+
     it("lowers a model that imports a module, which imports Node's util for a call that never runs", async () => {
       write(
         "formatting.ts",
@@ -12216,6 +12231,10 @@ export const grow = (size: number) => add(size, STEP);
         "const { max: _max, ...rest } = Math;\nconst patch = (target: typeof Math) => {\n  target.max = () => 3;\n};\npatch(Math);\nexport { rest };\n",
       ],
       ["in a module it imports", 'import { patched } from "./patch.ts";\nexport { patched };\n'],
+      [
+        "and reads any global by its name",
+        "Object.assign(setTimeout, { extra: 1 });\nexport const read = (name: string) => Reflect.get(globalThis, name);\n",
+      ],
     ])("stops where an imported module changes a built-in object %s", async (_title, setup) => {
       write(
         "patching.ts",
