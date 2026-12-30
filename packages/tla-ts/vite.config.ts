@@ -47,6 +47,7 @@ const SLOW_TESTS = [
   "step-engine-constructors",
   "step-engine-steps",
   "step-engine-strings",
+  "step-engine-tags",
   "successor-workers",
   "typescript-assert",
   "typescript-check-types",
