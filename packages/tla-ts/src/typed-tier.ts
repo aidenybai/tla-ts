@@ -14538,23 +14538,29 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
-const CHUNK_STATES = 512;
+const notes: string[] = [];
+const isNoting = process.env.X_NOTES !== undefined;
+const note = (kind: string) => {
+  if (isNoting) notes.push(`${kind} ${(performance.timeOrigin + performance.now()).toFixed(3)}`);
+};
+if (isNoting) process.on("exit", () => process.getBuiltinModule("node:fs").writeFileSync(`${process.env.X_NOTES}/main.txt`, `${performance.timeOrigin} ${performance.timeOrigin + performance.now()}\n${notes.join("\n")}\n`));
+const CHUNK_STATES = Number(process.env.X_CHUNK_STATES ?? 512);
 const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
-const SECOND_THREAD_PENDING_CHUNKS = 2;
+const SECOND_THREAD_PENDING_CHUNKS = Number(process.env.X_SECOND_THREAD_PENDING_CHUNKS ?? 2);
 const SECOND_THREAD_HANDOFF_MS = 20;
 const LONG_SEARCH_MS = 30;
-const LONG_SEARCH_HANDOFF = 256;
+const LONG_SEARCH_HANDOFF = Number(process.env.X_LONG_SEARCH_HANDOFF ?? 256);
 const LIVE_HANDOFF_MS = 5;
-const SECOND_THREAD_CHUNK_MS = 8;
+const SECOND_THREAD_CHUNK_MS = Number(process.env.X_SECOND_THREAD_CHUNK_MS ?? 8);
 const GROWTH_STEPS = 2;
 const MINIMUM_PREPARED_WORKERS = 3;
 const MINIMUM_CHUNK_STATES = 8;
-const MINIMUM_CHUNK_MS = 0.1;
-const WAITING_CHUNK_MS = 1;
+const MINIMUM_CHUNK_MS = Number(process.env.X_MINIMUM_CHUNK_MS ?? 0.1);
+const WAITING_CHUNK_MS = Number(process.env.X_WAITING_CHUNK_MS ?? 1);
 const WAITING_EXPANDER_MS = 10;
-const MINIMUM_OWN_SHARE = 0.05;
+const MINIMUM_OWN_SHARE = Number(process.env.X_MINIMUM_OWN_SHARE ?? 0.05);
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
@@ -15846,7 +15852,9 @@ const search = (
           true,
         );
         if (chunk === undefined) return false;
+        note("h");
         active.keep(waitExpander.expand(chunk));
+        note("m");
         return true;
       };
       readStarts();
@@ -15866,11 +15874,13 @@ const search = (
           const [next] = chunks.keys();
           ownFirst = merged;
           ownStartedAt = performance.now();
+          note("o");
           mergeAt = next ?? merged + Math.max(MINIMUM_CHUNK_STATES, getStatesIn(MINIMUM_CHUNK_MS));
           return merged;
         }
         waits = 0;
         const waitedFrom = performance.now();
+        note("m");
         const chunkEnd = mergeChunk(merged, helpWhileWaiting);
         if (waits > 0 && waitExpander === undefined) {
           waitedMs += performance.now() - waitedFrom;

@@ -20,6 +20,7 @@ import {
 
 const HAS_PUSHED = 127 satisfies typeof Operation.HasPushed;
 const STORE_ITEM = 52 satisfies typeof Operation.StoreItem;
+const JUMP_ITEM_NOT_EQUAL = 76 satisfies typeof Operation.JumpItemNotEqual;
 const MAXIMUM_SHORT_SET = 8;
 const MAXIMUM_SCANNED_SET = 16;
 
@@ -42,9 +43,77 @@ const getFirstId = (
   return order[31 - Math.clz32(ranked & -ranked)] | 0;
 };
 
+/** Where the tests after a search end if a record passes them, or -1 if it fails one. */
+const getMatchEnd = (
+  item: Plain[],
+  code: Int32Array,
+  registers: Int32Array,
+  start: number,
+  next: number,
+  target: number,
+): number => {
+  let test = start | 0;
+  while (
+    code[test] === JUMP_ITEM_NOT_EQUAL &&
+    code[test + 1] === target &&
+    code[test + 5] === next
+  ) {
+    const value = item[((registers[code[test + 2]] | 0) + code[test + 3]) | 0];
+    if (typeof value !== "number" || value !== (value | 0)) return test;
+    if ((value | 0) !== (registers[code[test + 4]] | 0)) return -1;
+    test = (test + OP_STRIDE) | 0;
+  }
+  return test;
+};
+
 const getItem = (registers: Int32Array, references: Plain[], kind: number, index: number) => {
   if (kind === ItemKind.Array) return references[index];
   return kind === ItemKind.Boolean ? registers[index] !== 0 : registers[index];
+};
+
+/** The states that a rule has emitted since its caller last took them. */
+export class StateBatch {
+  readonly states: Plain[][];
+  readonly unchanged: Int32Array;
+  readonly width: number;
+  readonly capacity: number;
+  count: number;
+
+  constructor(width: number, capacity: number) {
+    this.states = Array.from({ length: Math.max(capacity, 1) }, () => []);
+    this.unchanged = new Int32Array(this.states.length);
+    this.width = width | 0;
+    this.capacity = capacity | 0;
+    this.count = 0;
+  }
+}
+
+/** Adds the state that an operation emits. */
+export const addState = (
+  batch: StateBatch,
+  emits: Int32Array,
+  registers: Int32Array,
+  references: Plain[],
+  start: number,
+  isUnchanged: number,
+) => {
+  const count = batch.count | 0;
+  const state = batch.states[count];
+  const width = batch.width | 0;
+  let entry = start | 0;
+  for (let index = 0; index < width; index = (index + 1) | 0) {
+    const place = emits[entry] | 0;
+    const kind = emits[entry + 1] | 0;
+    state[index] =
+      kind === ItemKind.Array
+        ? references[place]
+        : kind === ItemKind.Boolean
+          ? registers[place] !== 0
+          : registers[place];
+    entry = (entry + 2) | 0;
+  }
+  batch.unchanged[count] = isUnchanged;
+  batch.count = (count + 1) | 0;
 };
 
 const makeArray = (
@@ -148,6 +217,7 @@ export const runWords = (
   calls: (() => unknown)[],
   pools: (RecPool | undefined)[],
   start: number,
+  batch: StateBatch,
 ): number => {
   let offset = start;
   for (;;) {
@@ -671,6 +741,12 @@ export const runWords = (
         const position = ((registers[code[offset + 8]] | 0) + code[offset + 9]) | 0;
         const wanted = registers[code[offset + 10]] | 0;
         let index = registers[second] | 0;
+        const check = (offset + 2 * OP_STRIDE) | 0;
+        const isChecked =
+          code[check] === JUMP_ITEM_NOT_EQUAL &&
+          code[check + 1] === target &&
+          code[check + 5] === next;
+        let end = check;
         let isFound = false;
         for (;;) {
           const item = list[index];
@@ -678,6 +754,10 @@ export const runWords = (
           const value = item[position];
           if (typeof value !== "number" || value !== (value | 0)) return offset;
           isFound = (value | 0) === wanted;
+          if (isFound && isChecked) {
+            end = getMatchEnd(item, code, registers, check, next, target);
+            isFound = end !== -1;
+          }
           if (!isFound) {
             index += step;
             if (index !== (index | 0)) return offset;
@@ -688,7 +768,7 @@ export const runWords = (
         }
         registers[second] = index;
         registers[code[next + 2]] = length;
-        offset = (isFound ? offset + 2 * OP_STRIDE : next + OP_STRIDE) | 0;
+        offset = (isFound ? end : next + OP_STRIDE) | 0;
         continue;
       }
       case 39 satisfies typeof Operation.HashByte:
@@ -1184,6 +1264,17 @@ export const runWords = (
         if (emitWords(tables[last], tables[last - 1], registers, target + 2, first)) return offset;
         break;
       }
+      case 60 satisfies typeof Operation.EmitState:
+        if (batch.count >= batch.capacity) return offset;
+        addState(
+          batch,
+          tables[tables.length - 2],
+          registers,
+          references,
+          (target + 2) | 0,
+          registers[first] | 0,
+        );
+        break;
       default:
         return offset;
     }

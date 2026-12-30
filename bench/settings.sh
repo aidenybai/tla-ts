@@ -1,7 +1,9 @@
-VARIANTS="ae51ca6 0fa8a1f"
-ROUNDS=9
-MINUTES=9
-JOBS_a="ps88/PS88:4:-lncheck:final n295/N295:4 m393/M393:4 narrow/W4:1"
-JOBS_b="bench/FastPaxos/FastPaxos:4 bench/PaxosCommit/PaxosCommit:4 narrow/W16:1 narrow/W1:1 test46/test46:1:-simulate:num=20:-depth:20:-aril:0"
-PROFILES_a="ps88/PS88:4:-lncheck:final n295/N295:4"
+VARIANTS="e627826 e627826,X_CHUNK_STATES=2048 e627826,X_CHUNK_STATES=2048,X_SECOND_THREAD_PENDING_CHUNKS=3 e627826,X_SECOND_THREAD_PENDING_CHUNKS=4 e627826,X_CHUNK_STATES=1024,X_SECOND_THREAD_PENDING_CHUNKS=4 e627826,X_MINIMUM_OWN_SHARE=0.0001"
+ROUNDS=7
+MINUTES=12
+JOBS_a="ps88/PS88:4:-lncheck:final n295/N295:4 m393/M393:4"
+JOBS_b="bench/FastPaxos/FastPaxos:4 bench/PaxosCommit/PaxosCommit:4 ps88/PS88:1:-lncheck:final m393/M393:1"
+TIMELINES_a="ps88/PS88:4:-lncheck:final n295/N295:4 m393/M393:4"
+TIMELINES_b="bench/FastPaxos/FastPaxos:4 bench/PaxosCommit/PaxosCommit:4 ps88/PS88:1:-lncheck:final"
+PROFILES_a=""
 PROFILES_b=""

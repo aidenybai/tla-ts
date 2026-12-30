@@ -57,3 +57,40 @@ for (const job of (process.env.PROFILES ?? "").split(" ").filter(Boolean)) {
   console.log(`PROF ${path} ${name} ${now.toFixed(0)} ms: ${top(total, 40)}`);
   for (const [index, bin] of bins.entries()) if (bin) console.log(`PROF   ${index * 50} ${top(bin, 7)}`);
 }
+for (const job of (process.env.TIMELINES ?? "").split(" ").filter(Boolean)) {
+  const [path = "", workers = "", ...extra] = job.split(":");
+  const slash = path.lastIndexOf("/");
+  for (const [name, command, settings] of variants.filter(([name]) => name.includes("@") || name.includes(","))) {
+    const folder = mkdtempSync(join(tmpdir(), "notes-"));
+    spawnSync(command[0]!, ["-workers", workers, "-fp", "0", "-seed", "0", "-noTE", ...extra, `${path.slice(slash + 1)}.tla`], { cwd: join(import.meta.dirname, "specs", path.slice(0, slash)), encoding: "utf8", env: { ...process.env, ...settings, X_NOTES: folder } });
+    const files = readdirSync(folder).filter((file) => file !== "main.txt");
+    const main = readFileSync(join(folder, "main.txt"), "utf8").trim().split("\n");
+    const [from = 0, to = 0] = main[0]!.split(" ").map(Number);
+    const step = 100;
+    const size = Math.ceil((to - from) / step);
+    const add = (row: number[], start: number, end: number) => {
+      for (let at = start; at < end; ) {
+        const bin = Math.floor((at - from) / step);
+        const next = Math.min(end, from + (bin + 1) * step);
+        row[bin] = (row[bin] ?? 0) + next - at;
+        at = Math.max(next, at + 1e-6);
+      }
+    };
+    const show = (row: number[], scale: number) => Array.from({ length: size }, (_, index) => String(Math.round((100 * (row[index] ?? 0)) / (step * scale))).padStart(3)).join(" ");
+    const busy: number[] = [];
+    let chunks = 0;
+    let states = 0;
+    for (const file of files) for (const line of readFileSync(join(folder, file), "utf8").split("\n")) {
+      const [start = 0, end = 0, count = 0] = line.split(" ").map(Number);
+      add(busy, start, end);
+      chunks++;
+      states += count;
+    }
+    const kinds: Record<string, number[]> = { o: [], m: [], h: [] };
+    const events = main.slice(1).map((line) => line.split(" "));
+    for (const [index, [kind = "", at]] of events.entries()) add(kinds[kind]!, Number(at), Number(events[index + 1]?.[1] ?? at));
+    console.log(`TIME ${path} ${name} ${(to - from).toFixed(0)} ms, ${chunks} chunks of ${(states / chunks).toFixed(0)}`);
+    console.log(`TIME   workers ${show(busy, files.length)}`);
+    for (const kind of ["o", "h", "m"]) console.log(`TIME   main ${kind}  ${show(kinds[kind]!, 1)}`);
+  }
+}
