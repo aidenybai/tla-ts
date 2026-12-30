@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
 import { compile } from "../../src/compile";
-import { copyFixtures, DIST_CLI, runCli } from "./typescript-cli-harness";
+import { DIST_CLI } from "./cli-harness";
+import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 const checkProgram = (source: string) => {
   const directory = copyFixtures("passing");
