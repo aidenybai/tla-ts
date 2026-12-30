@@ -52,6 +52,25 @@ const ROWS: readonly (readonly [Field, string])[] = [
   [{ local: "input", value: "abc", attributes: { type: "checkbox" } }, "no text"],
 ];
 
+const getOption = (id: number, text: string, isSelected: boolean) =>
+  `[slots |-> [iface |-> "HTMLOptionElement", ns |-> WebHtmlNamespace, local |-> N("option"), parent |-> [type |-> "object", id |-> 1], next |-> ${id === 3 ? "Null" : `[type |-> "object", id |-> ${id + 1}]`}, first |-> Null, isSelected |-> ${isSelected ? "TRUE" : "FALSE"}, attrs |-> <<[ns |-> Null, local |-> N("label"), value |-> N("${text}")]>>]]`;
+
+const getSelect = (attributes: string) =>
+  `[slots |-> [iface |-> "HTMLSelectElement", ns |-> WebHtmlNamespace, local |-> N("select"), parent |-> Null, next |-> Null, first |-> [type |-> "object", id |-> 2], attrs |-> <<${attributes}>>]]`;
+
+it("shows the label of a drop-down box's chosen option, and no text of its own in a list box", async () => {
+  const getPicked = (attributes: string) =>
+    `LET state == [objs |-> PackHeap(<<${getSelect(attributes)}, ${getOption(2, "One", false)}, ${getOption(3, "Two", true)}>>)]
+         box == FieldBox([s |-> state, cx |-> [known |-> <<>>]], [node |-> ${FIELD}, v |-> ${FIELD_STYLE}])
+     IN IF FieldName(state, ${FIELD}) = Absent THEN "a list" ELSE box.kids[1].units = N("Two")`;
+  expect(
+    await print(
+      [getPicked(""), getPicked('[ns |-> Null, local |-> N("size"), value |-> N("2")]')],
+      false,
+    ),
+  ).toEqual(["TRUE", '"a list"']);
+});
+
 it("shows a field's value, or its placeholder in the placeholder's style", async () => {
   const shown = await print(
     ROWS.map((row) => getShown(row[0])),

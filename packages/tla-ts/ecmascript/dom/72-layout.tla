@@ -610,7 +610,7 @@ LayoutTitled(box, titled, legend, x, y, w) ==
 LayoutDone(frags, pending, floats, bottom, trail, first, last) == [frags |-> frags, pending |-> pending, floats |-> floats, bottom |-> bottom, trail |-> trail, first |-> first, last |-> last]
 LayoutFill(g, box, x, y, w, h, floats, isOpen) == LayoutFilled(g, IF MarginTrimSides(box) = {} THEN box ELSE [box EXCEPT !.kids = MarginTrimKids(g, box, w)], x, y, w, h, floats, isOpen)
 LayoutFilled(g, box, x, y, w, h, floats, isOpen) ==
-  IF "isField" \in DOMAIN box THEN LET placed == LayoutPlace(StripFree(g), FieldBox(g, box), x, y, w, Absent, <<>>, w) IN LayoutDone(placed.frags, <<>>, floats, placed.bottom, LayoutNoMargin, Absent, Absent)
+  IF "isField" \in DOMAIN box THEN FieldFilled(g, box, x, y, w, floats)
   ELSE IF box.display = N("embedded") THEN LayoutDone(IF WebIsHtml(g.s, box.node, {N("frameset")}) THEN FramesetBoxes(g, box.node, x, y, w, LayoutOr(h, 0)) ELSE ShapesOf(StripFree(g), box, x, y, w, LayoutOr(h, 0)), <<>>, floats, y, LayoutNoMargin, Absent, Absent)
   ELSE IF LayoutIsFlex(box) THEN LayoutFlex(g, box, x, y, w, h, floats)
   ELSE IF LayoutIsGrid(box) THEN LayoutGrid(g, box, x, y, w, h, floats)
