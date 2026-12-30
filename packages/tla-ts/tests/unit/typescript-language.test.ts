@@ -1115,6 +1115,17 @@ export const isSame = TLA.forall(
     expect(results.proved.status).toBe(0);
   });
 
+  it("leaves out the stack that a program gives an error", async () => {
+    const results = await runBoth({
+      "main.ts": `export const isSame = TLA.forall((size: 1 | 2) =>
+  TLA.eq(new Error("no"), Object.assign(new Error("no"), { stack: String(size) })),
+);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
   it.each([
     ["changes", "size === 1 ? 2 : 1", 12, 3],
     ["keeps", "size", 0, 0],

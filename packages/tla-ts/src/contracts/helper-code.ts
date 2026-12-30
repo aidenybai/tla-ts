@@ -133,7 +133,7 @@ function $tlaCopy(value, other, copies) {
   if (value instanceof Map) for (const entry of value) copy.set($tlaCopy(entry[0], other, copies), $tlaCopy(entry[1], other, copies));
   if (value instanceof Set) for (const item of value) copy.add($tlaCopy(item, other, copies));
   if (!$tlaIsPlain(value)) process.getBuiltinModule("tla-ts:state", "fill", copy, value, $tlaParts(value).map((part) => $tlaCopy(part, other, copies)));
-  for (const key of $tlaKeys(value)) if (!Object.hasOwn(copy, key)) copy[key] = $tlaCopy(value[key], other, copies);
+  for (const key of $tlaKeys(value)) copy[key] = $tlaCopy(value[key], other, copies);
   return copy;
 }
 const $tlaOrigin = Symbol("origin");

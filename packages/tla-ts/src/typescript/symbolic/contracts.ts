@@ -644,8 +644,10 @@ export const createContracts = (options: ContractsOptions) => {
   };
 
   const listPrivateKeys = (object: JsObject) =>
-    [...object.properties].flatMap(([key, property]) =>
-      key instanceof PrivateName && key.text !== "stack" && property.kind === "data" ? [key] : [],
+    [...object.properties].flatMap((entry) =>
+      entry[0] instanceof PrivateName && entry[0].text !== "stack" && entry[1].kind === "data"
+        ? [entry[0]]
+        : [],
     );
 
   const pairPrivateValues = (left: JsValue, right: JsValue): JsValue => {

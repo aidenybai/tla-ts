@@ -204,8 +204,8 @@ const isAlike = () =>
   );`,
     ],
     [
-      "events of other types, which their times don't decide",
-      `const isAlike = () => TLA.eq(new Event("open"), new Event("close"));`,
+      "events that differ in more than their times",
+      `const isAlike = () => TLA.eq(new Event("open"), new Event("open", { cancelable: true }));`,
     ],
     [
       "buffers with uninitialized bytes that differ in another byte",
