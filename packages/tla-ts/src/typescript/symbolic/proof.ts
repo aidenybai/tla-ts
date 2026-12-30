@@ -55,6 +55,7 @@ import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
+import { listUnreadClaims } from "../unread-claims";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
 import { createReferences } from "./references";
 import { dropWeakEntries } from "./weak-entries";
@@ -1580,6 +1581,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     checks,
     undescribed: [...undescribed],
     unproved,
+    unread: listUnreadClaims(entry, program.sourceFiles, checker),
     assuming,
     source: formatProofModule({
       name: getModuleName(fileName),

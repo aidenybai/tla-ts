@@ -25,6 +25,7 @@ import { createModuleResolver, resolveTypedModule } from "./spec/resolve";
 import { isSearchLimit } from "./spec/tags";
 import { createLanguageSystem } from "../contracts/language-system";
 import { getProgramSystem, type ProgramSystem } from "./system";
+import { listUnreadClaims } from "./unread-claims";
 
 const Kind = ts.SyntaxKind;
 
@@ -39,6 +40,8 @@ export interface ProofSpec {
   undescribed?: readonly string[];
   /** The properties that the proof leaves to the model checker. */
   unproved?: readonly string[];
+  /** The claims of other modules that the main module doesn't export. */
+  unread?: readonly string[];
   /** The laws and contracts that assume something, each with a module that proves that nothing meets it. */
   assuming?: readonly AssumingLaw[];
 }
@@ -453,5 +456,6 @@ export const compileProofSpec = (options: CompileOptions): ProofSpec => {
       readProofModule(program.sourceFile, program.checker, system),
       program.sourceFile,
     ),
+    unread: listUnreadClaims(program.sourceFile, program.sourceFiles, program.checker),
   };
 };

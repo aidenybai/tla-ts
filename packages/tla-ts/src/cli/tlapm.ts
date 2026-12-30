@@ -276,6 +276,7 @@ const compilePrograms = async (files: readonly string[], isProving: boolean, wor
     for (const name of proof.unproved ?? []) {
       console.log(`not proved: ${name}, a property of behaviors, which tla checks`);
     }
+    for (const text of proof.unread ?? []) console.log(`not proved: ${text}`);
     programs.set(path, { file: `${proof.name}.tla`, path, source: proof.source });
     for (const [name, source] of proof.modules)
       programs.set(name, { file: `${name}.tla`, path: undefined, source });

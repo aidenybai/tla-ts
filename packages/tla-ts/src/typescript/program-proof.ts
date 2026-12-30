@@ -9,6 +9,7 @@ import {
   TlaUnsettledCheckError,
 } from "../errors";
 import { INTEGER_ASSUMPTION } from "./proof-domains";
+import { UNREAD_CLAIM } from "./unread-claims";
 import { compileProofSpec, getUnmetMessage, type AssumingLaw, type ProofSpec } from "./proof";
 
 export interface ProgramProof extends ProofSpec {
@@ -40,7 +41,15 @@ const proveCompiled = async (program: CompileOptions) => {
   const runtime = await getJsTlaRuntime();
   try {
     const spec = compileJsTla(program, runtime, { isLoopNative: false });
-    return await getSpecProof(spec, program);
+    const proof = await getSpecProof(spec, program);
+    return (
+      proof && {
+        ...proof,
+        unread: spec.notes.flatMap((note) =>
+          note.startsWith(UNREAD_CLAIM) ? [note.slice(UNREAD_CLAIM.length)] : [],
+        ),
+      }
+    );
   } catch (error) {
     if (error instanceof TlaTypeScriptError || error instanceof TlaLinkError) return undefined;
     throw error;
