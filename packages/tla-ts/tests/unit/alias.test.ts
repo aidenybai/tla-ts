@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue, parseConfig, TlaConfigError, type TraceStep } from "../../src";
 import { simulate } from "../../src/simulate";
+import { formatState } from "../../src/values";
 import { checkFixture } from "./check-harness";
 
 const checkAlias = (configName: string) => checkFixture("alias", "Alias", configName);
@@ -61,6 +62,17 @@ describe("ALIAS matches TLC", () => {
       expect(result.violation?.trace.map((step) => formatValue(step.state.s))).toEqual(expected);
     },
   );
+
+  it("pads a value that _format prints in capitals after it grows, as Java's Formatter does", async () => {
+    const result = await checkModule(
+      'Next == x\' = x + 1\nInv == x < 1\nAlias == [_format |-> "[%2$6S]\\n", y |-> IF x > 5 THEN "a" ELSE "ß"]',
+      "INVARIANT Inv\nALIAS Alias",
+    );
+    expect(result.violation?.trace.map((step) => formatState(step.state))).toEqual([
+      '[  "SS"]\n',
+      '[  "SS"]\n',
+    ]);
+  });
 
   it("prints a record that each aliased state shares in its written order until a state's fingerprint sorts it, as TLC does", async () => {
     const result = await check({
