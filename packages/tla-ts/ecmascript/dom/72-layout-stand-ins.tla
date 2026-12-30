@@ -18,14 +18,18 @@ StandOf(node, v) ==
   IN IF ~StandHasImage(v[N("content")]) THEN Absent ELSE IF Len(shown) # 1 \/ image = Absent THEN Absent ELSE IF node.type = "pseudo" /\ image.k = "image" THEN Absent ELSE image
 StandMark(target) == [target EXCEPT !.pseudo = @ \o N("::-image")]
 \* The natural size of an image, as that of an img element. One that isn't there has none.
-StandSize(g, image) == IF image.k = "morph" THEN [isScaled |-> image.ratio # Absent, isSized |-> TRUE, isFilling |-> FALSE, ratio |-> image.ratio, width |-> image.w, height |-> image.h] ELSE IF image.k = "paint" THEN [isScaled |-> FALSE, isSized |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> NumFromInt(300), height |-> NumFromInt(150)] ELSE TallySize(g, image.url)
+StandSize(g, node, image) ==
+  LET data == ImageFacing(g, LayoutTarget(node), StandRequest(g, image).data)
+  IN IF image.k = "morph" THEN [isScaled |-> image.ratio # Absent, isSized |-> TRUE, isFilling |-> FALSE, ratio |-> image.ratio, width |-> image.w, height |-> image.h] ELSE IF image.k = "paint" THEN [isScaled |-> FALSE, isSized |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> NumFromInt(300), height |-> NumFromInt(150)] 
+     ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
 \* The box of an image among other content.
 StandBoxes(g, node, image) ==
   LET mark == StandMark(LayoutTarget(node))
       v == LayoutValues(g, LayoutPseudo(mark.node, mark.pseudo))
       box == [k |-> "atom", node |-> LayoutPseudo(mark.node, mark.pseudo), v |-> [v EXCEPT ![N("writing-mode")] = N("horizontal-tb")], kids |-> <<>>, flow |-> "flow", display |-> N("embedded"), stands |-> image]
-  IN IF StandSize(g, image) = Absent THEN <<>> ELSE <<ModeSeen(box, ModeWay(N("horizontal-tb"), v[N("writing-mode")]))>>
+  IN IF StandSize(g, box.node, image) = Absent THEN <<>> ELSE <<ModeSeen(box, ModeWay(N("horizontal-tb"), v[N("writing-mode")]))>>
 \* The image as an img element would have it, whose data is Absent where it isn't there.
 StandRequest(g, image) ==
   LET answer == TallyPicture(g, image.url)
-  IN [url |-> WebWriteUrl(WebParseUrl(image.url, WebBaseUrl(g.s, g.cx.doc)).url), density |-> OneNum, state |-> "available", data |-> IF answer = Absent THEN Absent ELSE ImageData(g.s, answer, image.url)]
+      data == IF answer = Absent THEN Absent ELSE ImageData(g.s, answer, image.url)
+  IN [url |-> WebWriteUrl(WebParseUrl(image.url, WebBaseUrl(g.s, g.cx.doc)).url), density |-> OneNum, state |-> "available", data |-> IF data = Absent THEN Absent ELSE [isShared |-> answer.kind # "opaque"] @@ data]

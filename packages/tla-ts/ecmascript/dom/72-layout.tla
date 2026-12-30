@@ -869,7 +869,7 @@ LayoutViewOf(g, node, stands) ==
 LayoutOwnNatural(g, kid) ==
   LET node == kid.node
       font == LayoutFont(kid.v)
-      image == ImageNatural(g.s, node)
+      image == ImageShown(g, node)
       video == MediaNatural(g.s, node)
       type == WebLower(WebAttrOr(g.s, node, N("type"), N("text")))
       zoom == kid.v[N("-zoom")]
@@ -885,7 +885,7 @@ LayoutOwnNatural(g, kid) ==
       sides == LET wide == Beside(Given(N("width")), Given(N("height"))) high == Beside(Given(N("height")), Given(N("width"))) IN [width |-> wide, height |-> high, ratio |-> IF wide # Absent /\ high # Absent THEN NumDiv(wide, high) ELSE IF hasRatio THEN NumDiv(box[3], box[4]) ELSE Absent]
       Pictured(own) ==
         IF own = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~own.isScaled THEN <<>> ELSE IF NumIsZero(own.width) \/ NumIsZero(own.height) THEN [shares |-> <<LayoutUnits(NumMul(own.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> own.isFilling, isSized |-> own.isSized] @@ Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), own.isScaled)
-  IN CASE "stands" \in DOMAIN kid -> Pictured(StandSize(g, kid.stands))
+  IN CASE "stands" \in DOMAIN kid -> Pictured(StandSize(g, node, kid.stands))
        [] FieldIsFree(g, node) -> Sized(LayoutMax(LayoutSpan(g, FieldBox(g, kid))[2], 64), font.line, FALSE)
        [] ShapeLocal(g.s, node) = N("svg") ->
             IF node = g.root THEN Sized(g.view[1], g.view[2], FALSE)

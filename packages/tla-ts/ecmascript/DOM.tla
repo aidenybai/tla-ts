@@ -6220,7 +6220,7 @@ RECURSIVE StandImage(_)
 RECURSIVE StandHasImage(_)
 RECURSIVE StandOf(_, _)
 RECURSIVE StandMark(_)
-RECURSIVE StandSize(_, _)
+RECURSIVE StandSize(_, _, _)
 RECURSIVE StandBoxes(_, _, _)
 RECURSIVE StandRequest(_, _)
 RECURSIVE LayoutLegendsOf(_, _, _)
@@ -11525,6 +11525,8 @@ RECURSIVE ImageIsVector(_)
 RECURSIVE ImageDecode(_, _, _)
 RECURSIVE ImageJpeg(_, _, _)
 RECURSIVE ImageTurned(_, _, _)
+RECURSIVE ImageFacing(_, _, _)
+RECURSIVE ImageShown(_, _)
 RECURSIVE ImagePngTags(_, _)
 RECURSIVE ImageTags(_, _, _)
 RECURSIVE ImageVector(_, _, _)
@@ -76747,15 +76749,19 @@ StandOf(node, v) ==
       image == StandImage(shown[1])
   IN IF ~StandHasImage(v[N("content")]) THEN Absent ELSE IF Len(shown) # 1 \/ image = Absent THEN Absent ELSE IF node.type = "pseudo" /\ image.k = "image" THEN Absent ELSE image
 StandMark(target) == [target EXCEPT !.pseudo = @ \o N("::-image")]
-StandSize(g, image) == IF image.k = "morph" THEN [isScaled |-> image.ratio # Absent, isSized |-> TRUE, isFilling |-> FALSE, ratio |-> image.ratio, width |-> image.w, height |-> image.h] ELSE IF image.k = "paint" THEN [isScaled |-> FALSE, isSized |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> NumFromInt(300), height |-> NumFromInt(150)] ELSE TallySize(g, image.url)
+StandSize(g, node, image) ==
+  LET data == ImageFacing(g, LayoutTarget(node), StandRequest(g, image).data)
+  IN IF image.k = "morph" THEN [isScaled |-> image.ratio # Absent, isSized |-> TRUE, isFilling |-> FALSE, ratio |-> image.ratio, width |-> image.w, height |-> image.h] ELSE IF image.k = "paint" THEN [isScaled |-> FALSE, isSized |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> NumFromInt(300), height |-> NumFromInt(150)] 
+     ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
 StandBoxes(g, node, image) ==
   LET mark == StandMark(LayoutTarget(node))
       v == LayoutValues(g, LayoutPseudo(mark.node, mark.pseudo))
       box == [k |-> "atom", node |-> LayoutPseudo(mark.node, mark.pseudo), v |-> [v EXCEPT ![N("writing-mode")] = N("horizontal-tb")], kids |-> <<>>, flow |-> "flow", display |-> N("embedded"), stands |-> image]
-  IN IF StandSize(g, image) = Absent THEN <<>> ELSE <<ModeSeen(box, ModeWay(N("horizontal-tb"), v[N("writing-mode")]))>>
+  IN IF StandSize(g, box.node, image) = Absent THEN <<>> ELSE <<ModeSeen(box, ModeWay(N("horizontal-tb"), v[N("writing-mode")]))>>
 StandRequest(g, image) ==
   LET answer == TallyPicture(g, image.url)
-  IN [url |-> WebWriteUrl(WebParseUrl(image.url, WebBaseUrl(g.s, g.cx.doc)).url), density |-> OneNum, state |-> "available", data |-> IF answer = Absent THEN Absent ELSE ImageData(g.s, answer, image.url)]
+      data == IF answer = Absent THEN Absent ELSE ImageData(g.s, answer, image.url)
+  IN [url |-> WebWriteUrl(WebParseUrl(image.url, WebBaseUrl(g.s, g.cx.doc)).url), density |-> OneNum, state |-> "available", data |-> IF data = Absent THEN Absent ELSE [isShared |-> answer.kind # "opaque"] @@ data]
 LayoutLegendsOf(s, cx, up) ==
   LET Of(kid) ==
         IF ~WebIs(s, kid, "Element") THEN <<>>
@@ -78410,7 +78416,7 @@ LayoutViewOf(g, node, stands) ==
 LayoutOwnNatural(g, kid) ==
   LET node == kid.node
       font == LayoutFont(kid.v)
-      image == ImageNatural(g.s, node)
+      image == ImageShown(g, node)
       video == MediaNatural(g.s, node)
       type == WebLower(WebAttrOr(g.s, node, N("type"), N("text")))
       zoom == kid.v[N("-zoom")]
@@ -78426,7 +78432,7 @@ LayoutOwnNatural(g, kid) ==
       sides == LET wide == Beside(Given(N("width")), Given(N("height"))) high == Beside(Given(N("height")), Given(N("width"))) IN [width |-> wide, height |-> high, ratio |-> IF wide # Absent /\ high # Absent THEN NumDiv(wide, high) ELSE IF hasRatio THEN NumDiv(box[3], box[4]) ELSE Absent]
       Pictured(own) ==
         IF own = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~own.isScaled THEN <<>> ELSE IF NumIsZero(own.width) \/ NumIsZero(own.height) THEN [shares |-> <<LayoutUnits(NumMul(own.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> own.isFilling, isSized |-> own.isSized] @@ Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), own.isScaled)
-  IN CASE "stands" \in DOMAIN kid -> Pictured(StandSize(g, kid.stands))
+  IN CASE "stands" \in DOMAIN kid -> Pictured(StandSize(g, node, kid.stands))
        [] FieldIsFree(g, node) -> Sized(LayoutMax(LayoutSpan(g, FieldBox(g, kid))[2], 64), font.line, FALSE)
        [] ShapeLocal(g.s, node) = N("svg") ->
             IF node = g.root THEN Sized(g.view[1], g.view[2], FALSE)
@@ -79192,11 +79198,11 @@ ShapeGiven(g, node, name, view) ==
   LET length == SvgParseLength(SmilSeenOr(g.s, node, name, <<>>)) IN IF length = Absent THEN Absent ELSE IF NumLess(length.n, PosZero) THEN Absent ELSE ShapeMeasured(g, node, length.n, length.unit, ShapeBase(name, view))
 ShapeExtent(g, node, name, view) ==
   LET length == IF ShapeLocal(g.s, node) \in {N("svg"), N("symbol")} THEN ShapeGiven(g, node, name, view) ELSE ShapeLength(g, node, name, view)
-      natural == ImageNatural(g.s, node)
+      natural == ImageShown(g, node)
       i == IF name = N("width") THEN 1 ELSE 2
       \* One side that's auto follows the other by the ratio of the image (CSS Images 3 §4.3).
       other == ShapeLength(g, node, IF i = 1 THEN N("height") ELSE N("width"), view)
-      ratio == IF other = Absent THEN Absent ELSE ImageOf(g.s, node).current.data.ratio
+      ratio == IF other = Absent THEN Absent ELSE ImageFacing(g, LayoutTarget(node), ImageOf(g.s, node).current.data).ratio
   IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) = N("foreignObject") THEN PosZero ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero
      ELSE IF ratio # Absent THEN (IF i = 1 THEN NumMul(other, ratio) ELSE NumDiv(other, ratio)) ELSE IF i = 1 THEN natural.width ELSE natural.height
 ShapeList(g, node, local, view) ==
@@ -81112,7 +81118,8 @@ FilterImageOf(s, element) ==
   IN IF href = <<>> THEN Null ELSE IF href[1] = 35 THEN ShapeReferent(s, element, href) ELSE Absent
 FilterImage(got, element, space, own) ==
   LET of == FilterImageOf(got.s, element)
-      request == ImageOf(got.s, element).current
+      asked == ImageOf(got.s, element).current
+      request == [asked EXCEPT !.data = ImageFacing(got, LayoutTarget(element), @)]
       clear == <<FilterKind(N("merge"))>>
       Side(name, axis) == LET n == FilterLength(got, element, SmilSeenOr(got.s, element, name, <<48>>), IF space.isBoxed THEN OneNum ELSE space.view[axis]) IN IF n = Absent THEN PosZero ELSE n
       inner == MatrixTimes(IF space.isBoxed THEN MatrixTimes(space.matrix, VectorUnit(space.box)) ELSE space.matrix, MatrixMove(Side(<<120>>, 1), Side(<<121>>, 2), PosZero))
@@ -82486,7 +82493,8 @@ SketchSpread(frag, outs) == [frag EXCEPT !.x = @ - outs[4], !.y = @ - outs[1], !
 SketchSource(got, key, tokens) ==
   LET parts == CssNoSpace(tokens)
       image == IF Len(parts) # 1 THEN Absent ELSE StandImage(parts[1])
-      request == StandRequest(got, image)
+      asked == StandRequest(got, image)
+      request == [asked EXCEPT !.data = ImageFacing(got, key[1], @)]
       isPaint == IF Len(parts) # 1 THEN FALSE ELSE parts[1].t = "function" /\ WebLower(parts[1].v) = N("paint")
       painted == WebSlotOr(got.s, got.doc, "painted", <<>>)
       holder == IF key \in DOMAIN painted THEN painted[key].holder ELSE Null
@@ -82526,9 +82534,10 @@ SketchMaskUrl(got, node) ==
   IN IF text = N("none") \/ InkMaskOf(got, node) # Null THEN <<>> ELSE IF WebHasNone(text, {35}) /\ ~RimIsDrawn(got.s, node) /\ Len(own) = 1 THEN <<>> ELSE N("mask-image:") \o text \o <<59>>
 SketchUrl(request) ==
   LET url == request.url
-      isFile == Len(url) > 4 /\ (IF Len(url) > 4 THEN SubSeq(url, Len(url) - 3, Len(url)) = N(".png") ELSE FALSE)
-  IN IF isFile \/ request.data = Absent THEN url ELSE IF Len(request.data.bytes) < 2 THEN url ELSE IF SubSeq(request.data.bytes, 1, 2) # <<137, 80>> THEN url
-     ELSE N("data:image/png;base64,") \o EncodeBase64(request.data.bytes, 1, Base64Digits, FALSE)
+      isFile == Len(url) > 4 /\ (IF Len(url) > 4 THEN SubSeq(url, Len(url) - 3, Len(url)) \in {N(".png"), N(".jpg")} ELSE FALSE)
+      isKnown == IF Len(request.data.bytes) < 2 THEN FALSE ELSE SubSeq(request.data.bytes, 1, 2) \in {<<137, 80>>, <<255, 216>>}
+      place == IF isFile \/ ~isKnown THEN url ELSE N("data:image/png;base64,") \o EncodeBase64(request.data.bytes, 1, Base64Digits, FALSE)
+  IN IF request.data = Absent THEN url ELSE IF WebFieldOr(request.data, "isEncoded", FALSE) THEN place \o N("#as-encoded") ELSE place
 SketchTile(request, words, room) ==
   LET ratio == request.data.ratio
       Side(k) == IF k > Len(words) THEN Absent ELSE IF words[k] = N("auto") THEN Absent ELSE LayoutNum(LayoutOr(LayoutLength(N("left"), words[k], LayoutUnits(room[k])), 0))
@@ -83129,7 +83138,8 @@ SketchPiece(got, at, frag) ==
       poster == IF isVideo THEN MediaPosterShown(s, element) ELSE Absent
       \* A video without a frame or a poster shows nothing.
       isIdle == isVideo /\ poster = Absent /\ (IF isVideo THEN MediaOf(s, element).ready < 2 ELSE FALSE)
-      request == IF poster # Absent THEN [url |-> poster.url, density |-> OneNum, state |-> "available", data |-> poster] ELSE IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
+      asked == IF poster # Absent THEN [url |-> poster.url, density |-> OneNum, state |-> "available", data |-> poster] ELSE IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
+      request == [asked EXCEPT !.data = ImageFacing(got, LayoutTarget(node), @)]
       hasRequest == ~isPainted /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
       source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
       aspect == SketchAspect(SvgAspectSeen(s, element))
@@ -93765,7 +93775,7 @@ PaintPicture(s, text) ==
       isFile == IF image = Absent THEN FALSE ELSE image.k = "image"
       page == WebPageAt(s, home)
       request == StandRequest([s |-> s, cx |-> [doc |-> page.document]], image) @@ ImageRequest
-  IN IF ~isFile THEN ImageRequest ELSE IF request.data = Absent THEN ImageRequest ELSE [request EXCEPT !.data = [isShared |-> page.pictures[request.url].r.kind # "opaque"] @@ @]
+  IN IF ~isFile THEN ImageRequest ELSE IF request.data = Absent THEN ImageRequest ELSE request
 PaintPixels(units) == NumDivide(NumFromInt(units), NumFromInt(64))
 PaintDraw(s, worklet, cx, ask) ==
   LET doc == WebPage(s).document
@@ -102166,7 +102176,16 @@ ImageTurned(width, height, tags) ==
       isMeant == IF isSized THEN Points(width, tags.resX) = NumFromInt(tags.dimX) /\ Points(height, tags.resY) = NumFromInt(tags.dimY) ELSE FALSE
       wide == IF isMeant THEN tags.dimX ELSE width
       high == IF isMeant THEN tags.dimY ELSE height
-  IN IF tags.turn \in 5..8 THEN ImageSided(high, wide) ELSE ImageSided(wide, high)
+      plain == ImageSided(wide, high)
+      seen == IF tags.turn \in 5..8 THEN ImageSided(high, wide) ELSE plain
+  IN IF tags.turn \notin 2..8 \/ plain = Absent THEN plain ELSE [plain |-> plain] @@ seen
+ImageFacing(g, target, data) ==
+  IF data = Absent THEN data ELSE IF "plain" \notin DOMAIN data THEN data
+  ELSE IF ~data.isShared \/ CssComputed(g.s, g.cx, target, N("image-orientation")) # N("none") THEN data ELSE [isEncoded |-> TRUE] @@ data.plain @@ data
+ImageShown(g, node) ==
+  LET request == ImageOf(g.s, node).current
+      data == ImageFacing(g, LayoutTarget(node), request.data)
+  IN IF data = Absent THEN Absent ELSE ImageSizeOf(data, request.density)
 ImagePngTags(bytes, at) ==
   LET size == ImageBig(bytes, at + 1, 3)
       name == SubSeq(bytes, at + 4, at + 7)
@@ -103789,7 +103808,7 @@ MediaPosterGet(s, element) ==
       asked == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
       got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("video"), now, FALSE)
       data == IF got.r = Absent THEN Absent ELSE ImageData(got.s, ImageParted(got.r), WebWriteUrl(url.url))
-      poster == IF data = Absent THEN Absent ELSE [url |-> WebWriteUrl(url.url)] @@ data
+      poster == IF data = Absent THEN Absent ELSE [url |-> WebWriteUrl(url.url), isShared |-> got.r.kind # "opaque"] @@ data
       s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {[poster |-> element]}])
   IN IF src = <<>> \/ ~url.ok THEN SetSlots(s, element, [poster |-> Absent])
      ELSE WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "media", element |-> element, step |-> "poster", poster |-> poster]).s

@@ -2,6 +2,8 @@ export interface Picture {
   width: number;
   height: number;
   octets: Uint8Array;
+  /** The same picture without the turn that its EXIF tags ask for, where they ask for one. */
+  plain?: Picture;
 }
 
 export const readTurn = (tiff: Buffer) => {
@@ -30,5 +32,5 @@ export const getTurned = (picture: Picture, turn: number): Picture => {
     const from = (row * picture.width + column) * 4;
     octets.set(picture.octets.subarray(from, from + 4), spot * 4);
   }
-  return { width, height, octets };
+  return { width, height, octets, plain: picture };
 };

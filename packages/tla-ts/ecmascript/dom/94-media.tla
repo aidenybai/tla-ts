@@ -382,7 +382,7 @@ MediaPosterGet(s, element) ==
       asked == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
       got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("video"), now, FALSE)
       data == IF got.r = Absent THEN Absent ELSE ImageData(got.s, ImageParted(got.r), WebWriteUrl(url.url))
-      poster == IF data = Absent THEN Absent ELSE [url |-> WebWriteUrl(url.url)] @@ data
+      poster == IF data = Absent THEN Absent ELSE [url |-> WebWriteUrl(url.url), isShared |-> got.r.kind # "opaque"] @@ data
       s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {[poster |-> element]}])
   IN IF src = <<>> \/ ~url.ok THEN SetSlots(s, element, [poster |-> Absent])
      ELSE WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "media", element |-> element, step |-> "poster", poster |-> poster]).s

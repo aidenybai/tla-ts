@@ -164,6 +164,8 @@ const getSubstitution = (expression: string, url: URL | undefined, path: string,
 
 const readBytes = (path: string) => readFileSync(getFilePath(path));
 
+const AS_ENCODED_RE = /#as-encoded$/;
+
 export const createPictureReader = (): ReadPicture => {
   const read = new Map<string, Picture | undefined>();
   const getBytes = (url: string) => {
@@ -179,12 +181,14 @@ export const createPictureReader = (): ReadPicture => {
       ? readBytes(path)
       : undefined;
   };
-  return (url) => {
+  return (address) => {
+    const url = address.replace(AS_ENCODED_RE, "");
     if (!read.has(url)) {
       const bytes = getBytes(url);
       read.set(url, bytes && decodePicture(bytes));
     }
-    return read.get(url);
+    const picture = read.get(url);
+    return AS_ENCODED_RE.test(address) ? (picture?.plain ?? picture) : picture;
   };
 };
 

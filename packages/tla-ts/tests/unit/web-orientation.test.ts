@@ -20,3 +20,10 @@ it("reads the EXIF tags of a PNG that come before its pixels", async () => {
   ];
   expect(await print(files.map(getTurn), false)).toEqual(["1", "6", "1"]);
 });
+
+// https://drafts.csswg.org/css-images-3/#url-metadata
+it("keeps the sides that a JPEG has without its orientation", async () => {
+  const getSides = (turn: number) =>
+    `LET data == ImageTurned(3, 2, [ImageNoTags EXCEPT !.turn = ${turn}]) IN IF "plain" \\in DOMAIN data THEN <<NumToInt(data.width), NumToInt(data.plain.width)>> ELSE <<NumToInt(data.width)>>`;
+  expect(await print([1, 3, 6].map(getSides), false)).toEqual(["<<3>>", "<<3, 3>>", "<<2, 3>>"]);
+});

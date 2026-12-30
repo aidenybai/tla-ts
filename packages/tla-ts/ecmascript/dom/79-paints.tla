@@ -110,7 +110,7 @@ PaintPicture(s, text) ==
       isFile == IF image = Absent THEN FALSE ELSE image.k = "image"
       page == WebPageAt(s, home)
       request == StandRequest([s |-> s, cx |-> [doc |-> page.document]], image) @@ ImageRequest
-  IN IF ~isFile THEN ImageRequest ELSE IF request.data = Absent THEN ImageRequest ELSE [request EXCEPT !.data = [isShared |-> page.pictures[request.url].r.kind # "opaque"] @@ @]
+  IN IF ~isFile THEN ImageRequest ELSE IF request.data = Absent THEN ImageRequest ELSE request
 PaintPixels(units) == NumDivide(NumFromInt(units), NumFromInt(64))
 PaintDraw(s, worklet, cx, ask) ==
   LET doc == WebPage(s).document

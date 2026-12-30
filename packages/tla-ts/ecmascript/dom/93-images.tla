@@ -361,7 +361,18 @@ ImageTurned(width, height, tags) ==
       isMeant == IF isSized THEN Points(width, tags.resX) = NumFromInt(tags.dimX) /\ Points(height, tags.resY) = NumFromInt(tags.dimY) ELSE FALSE
       wide == IF isMeant THEN tags.dimX ELSE width
       high == IF isMeant THEN tags.dimY ELSE height
-  IN IF tags.turn \in 5..8 THEN ImageSided(high, wide) ELSE ImageSided(wide, high)
+      plain == ImageSided(wide, high)
+      seen == IF tags.turn \in 5..8 THEN ImageSided(high, wide) ELSE plain
+  IN IF tags.turn \notin 2..8 \/ plain = Absent THEN plain ELSE [plain |-> plain] @@ seen
+\* The image that a target shows: as it's encoded where "image-orientation" asks for that, but not one that the page may not read
+\* (CSS Images 3 §4.4).
+ImageFacing(g, target, data) ==
+  IF data = Absent THEN data ELSE IF "plain" \notin DOMAIN data THEN data
+  ELSE IF ~data.isShared \/ CssComputed(g.s, g.cx, target, N("image-orientation")) # N("none") THEN data ELSE [isEncoded |-> TRUE] @@ data.plain @@ data
+ImageShown(g, node) ==
+  LET request == ImageOf(g.s, node).current
+      data == ImageFacing(g, LayoutTarget(node), request.data)
+  IN IF data = Absent THEN Absent ELSE ImageSizeOf(data, request.density)
 \* What the EXIF tags of a PNG say, which count only before its pixels (CSS Images 3 §4.4).
 ImagePngTags(bytes, at) ==
   LET size == ImageBig(bytes, at + 1, 3)

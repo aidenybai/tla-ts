@@ -52,11 +52,11 @@ ShapeGiven(g, node, name, view) ==
   LET length == SvgParseLength(SmilSeenOr(g.s, node, name, <<>>)) IN IF length = Absent THEN Absent ELSE IF NumLess(length.n, PosZero) THEN Absent ELSE ShapeMeasured(g, node, length.n, length.unit, ShapeBase(name, view))
 ShapeExtent(g, node, name, view) ==
   LET length == IF ShapeLocal(g.s, node) \in {N("svg"), N("symbol")} THEN ShapeGiven(g, node, name, view) ELSE ShapeLength(g, node, name, view)
-      natural == ImageNatural(g.s, node)
+      natural == ImageShown(g, node)
       i == IF name = N("width") THEN 1 ELSE 2
       \* One side that's auto follows the other by the ratio of the image (CSS Images 3 §4.3).
       other == ShapeLength(g, node, IF i = 1 THEN N("height") ELSE N("width"), view)
-      ratio == IF other = Absent THEN Absent ELSE ImageOf(g.s, node).current.data.ratio
+      ratio == IF other = Absent THEN Absent ELSE ImageFacing(g, LayoutTarget(node), ImageOf(g.s, node).current.data).ratio
   IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) = N("foreignObject") THEN PosZero ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero
      ELSE IF ratio # Absent THEN (IF i = 1 THEN NumMul(other, ratio) ELSE NumDiv(other, ratio)) ELSE IF i = 1 THEN natural.width ELSE natural.height
 \* The numbers of an attribute that lists lengths.
