@@ -62,13 +62,13 @@ describe("the types of the arguments of JS.tla's frames", () => {
 });
 
 describe("the types of a compiled call's captures", () => {
-  const getCaptureKinds = (resumed: string, bound = "StatementResult(Ok(s, 1), Empty)") => {
+  const getKinds = (bound: string, last: string) => {
     const codeArgs = suspendDefinitions(
       [
         {
           name: "Statements1",
           arity: 2,
-          text: `Statements1(s, ctx) ==\n  LET q1 == ${bound}\n  IN  StatementResult(AwaitThen(ctx, Ok(q1.s, 2)), ${resumed})`,
+          text: `Statements1(s, ctx) ==\n  LET q1 == ${bound}\n  IN  ${last}`,
         },
       ],
       new Set(),
@@ -79,6 +79,13 @@ describe("the types of a compiled call's captures", () => {
       (match) => FRAME_ARG_KINDS[Number(match[0])],
     );
   };
+  const getCaptureKinds = (resumed: string, bound = "StatementResult(Ok(s, 1), Empty)") =>
+    getKinds(bound, `PutValueThen(${resumed}, AwaitThen(ctx, Ok(q1.s, 2)))`);
+
+  it("keeps no value that the resumed code reads only as the value of its last statement", () => {
+    const bound = "StatementResult(Ok(s, 1), Empty)";
+    expect(getKinds(bound, "StatementResult(AwaitThen(ctx, Ok(q1.s, 2)), Val(q1))")).toEqual([]);
+  });
 
   it("types a statement's result that the resumed code reads only through Val and IsAbrupt as a result", () => {
     expect(getCaptureKinds("Val(q1)")).toEqual(["result"]);
@@ -138,7 +145,7 @@ describe("the types of a compiled call's captures", () => {
         {
           name: "Statements1",
           arity: 2,
-          text: "Statements1(s, ctx) ==\n  LET q1 == StatementResult(AwaitThen(ctx, Ok(s, 1)), Empty)\n  IN  StatementResult(AwaitThen(ctx, Ok(q1.s, 2)), Val(q1))",
+          text: "Statements1(s, ctx) ==\n  LET q1 == StatementResult(AwaitThen(ctx, Ok(s, 1)), Empty)\n  IN  PutValueThen(Val(q1), AwaitThen(ctx, Ok(q1.s, 2)))",
         },
       ],
       new Set(),
