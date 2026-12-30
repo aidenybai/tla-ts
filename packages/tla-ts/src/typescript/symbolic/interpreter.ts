@@ -459,15 +459,24 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   const getRest = (value: JsValue, used: readonly Key[]) => {
     if (!(value instanceof JsObject)) throw heap.refuse("the rest of a value that isn't an object");
-    return heap.createPlain(
+    const rest = heap.createPlain(
       heap
-        .getKeys(value)
+        .getCopiedKeys(value)
         .flatMap((key): [Key, JsValue][] =>
           used.includes(key) || heap.getOwn(value, key)?.isEnumerable !== true
             ? []
             : [[key, heap.get(value, key)]],
         ),
     );
+    if (value.unknownKeys !== undefined) {
+      const missing = new Set([
+        ...value.unknownKeys.missing,
+        ...getOrderedKeys(value).filter((key) => !rest.properties.has(key)),
+        ...used,
+      ]);
+      rest.unknownKeys = { source: value.unknownKeys.source, missing };
+    }
+    return rest;
   };
 
   const assignPart = (
@@ -1521,8 +1530,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
             object.properties.set(String(index), createDataProperty(text[index]));
           }
         }
+        heap.copyUnknownKeys(object, source);
         if (!(source instanceof JsObject)) continue;
-        for (const key of heap.getKeys(source)) {
+        for (const key of heap.getCopiedKeys(source)) {
           if (heap.getOwn(source, key)?.isEnumerable !== true) continue;
           object.properties.set(key, createDataProperty(heap.get(source, key)));
         }

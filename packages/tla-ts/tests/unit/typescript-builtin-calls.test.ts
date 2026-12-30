@@ -662,8 +662,8 @@ export const isRight = () => ${claim} && count < 3;
       "[1].concat(Object.assign([2, 3], { [Symbol.isConcatSpreadable]: 0 }) as never).length === 3",
     ],
     [
-      "Reflect.get({ get a() { return this === undefined ? count : 9; } }, 'a', undefined) === count",
-      "Reflect.get({ get a() { return this === undefined ? count : 9; } }, 'a', undefined) === 9",
+      "Reflect.get({ get a() { return this === undefined ? 1 : 9; } }, 'a', undefined) === 1",
+      "Reflect.get({ get a() { return this === undefined ? 1 : 9; } }, 'a', undefined) === 9",
     ],
     [
       "[1].concat(new Proxy([2, 3], {})).length === 3",
