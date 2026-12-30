@@ -1467,6 +1467,25 @@ describe("_PERIODIC matches TLC", () => {
     },
   );
 
+  it("names TLC's exception when _PERIODIC builds a set past -maxSetSize", async () => {
+    let now = 0;
+    const result = await checkWithClock(
+      {
+        source:
+          '---- MODULE Bound ----\nEXTENDS Naturals, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 40 /\\ PrintT(x) /\\ x\' = x + 1\nSmall == Cardinality({i \\in 1..50 : i <= TLCGet("distinct")}) > 0\n====',
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC Small",
+        maxSetSize: 20,
+        onPrint: () => {
+          now += 100;
+        },
+      },
+      { now: () => now },
+    );
+    expect(getPrintedResult(result)[0]).toBe(
+      `${getUnexpectedException("util.WrongInvocationException")}Attempted to construct a set with too many elements (>20).`,
+    );
+  });
+
   it("evaluates _PERIODIC after the periodic liveness check and before the progress line", async () => {
     let now = 0;
     const events: string[] = [];
