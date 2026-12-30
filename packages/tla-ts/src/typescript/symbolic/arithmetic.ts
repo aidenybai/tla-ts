@@ -25,6 +25,7 @@ import { ask } from "./unknown-samples";
 import {
   createUnknown,
   getIntegerTerm,
+  getIdentity,
   isOpaque,
   isPrimitive,
   isUnknown,
@@ -67,9 +68,7 @@ const createNumber = (value: Value) => new Symbolic("number", value);
 
 const getText = (value: JsValue) =>
   value instanceof Symbolic
-    ? isOpaque(value)
-      ? value.key
-      : value.value.text
+    ? getIdentity(value)
     : value instanceof Quotient
       ? value.dividend.text
       : String(value instanceof JsObject ? value.id : value);

@@ -19,6 +19,7 @@ import {
   isPrimitive,
   isSame,
   getTypeName,
+  getIdentity,
   hasSameKey,
   isOpaque,
   isUnknown,
@@ -246,7 +247,7 @@ export const createHeap = (
   let baseDefinitions = new Map<number, ArrayBase>();
 
   const getLabel = (value: JsValue): string => {
-    if (value instanceof Symbolic) return isOpaque(value) ? value.key : value.value.text;
+    if (value instanceof Symbolic) return getIdentity(value);
     if (value instanceof Quotient) return getQuotientText(value);
     if (!(value instanceof JsObject || typeof value === "symbol")) {
       return `${typeof value} ${String(value)}`;
