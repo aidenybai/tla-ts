@@ -55,6 +55,12 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     throw heap.createError("TypeError", "a value is not a RegExp");
   };
 
+  const requireSource = (value: JsValue) => {
+    const object = tools.requireObject(value);
+    if (object.pattern === undefined) tools.requireComplete(object);
+    return object;
+  };
+
   const requireOwnParts = (value: JsValue) => {
     if (value instanceof JsObject && READ_BY_METHODS.some((key) => value.properties.has(key))) {
       throw heap.refuse("a RegExp with flags or a constructor of its own");
@@ -121,7 +127,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     receiver === prototype ? "(?:)" : getPattern(receiver).source,
   );
   tools.addAccessor(prototype, "flags", (receiver) => {
-    const object = tools.requireObject(receiver);
+    const object = requireSource(receiver);
     let letters = "";
     for (const flag of FLAGS) {
       if (heap.test(getTruth(heap.get(object, flag.name)))) letters += flag.letter;
@@ -149,7 +155,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       return runPattern(object, (pattern) => pattern.test(text));
     },
     toString: (receiver: JsValue) => {
-      const object = tools.requireObject(receiver);
+      const object = requireSource(receiver);
       const source = heap.toText(heap.get(object, "source"));
       return `/${source}/${heap.toText(heap.get(object, "flags"))}`;
     },

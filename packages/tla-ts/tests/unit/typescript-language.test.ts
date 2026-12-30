@@ -287,6 +287,23 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
         'Reflect.get(RegExp.prototype, "source", held) === "a"',
         "whether an object from a caller is a RegExp",
       ],
+      [
+        type,
+        'Reflect.get(RegExp.prototype, "flags", held) === ""',
+        "an object that may have more properties than its type lists",
+      ],
+    ]),
+    ...["held", "Object.create(held)", "new Proxy(held, {})"].flatMap((object) => [
+      [
+        "{ size: number }",
+        `Reflect.apply(RegExp.prototype.toString, ${object}, []) === "/undefined/undefined"`,
+        "an object that may have more properties than its type lists",
+      ],
+      [
+        "{ size: number }",
+        `Reflect.apply(Date.prototype.toJSON, ${object}, []) === null`,
+        "an object that may have more properties than its type lists",
+      ],
     ]),
   ])("refuses a %s from a caller in %s", async (type, claim, refused) => {
     const folder = writeFiles({
@@ -330,6 +347,24 @@ export const holdsNothing = TLA.invariant(() => {
       expect(result.status).toBe(255);
     },
   );
+
+  it("refuses to read the flags of an object from a caller that the state keeps", async () => {
+    const folder = writeFiles({
+      "main.ts": `let kept: { size: number } = { size: 1 };
+export const keep = (value: { size: number }) => {
+  kept = value;
+};
+export const hasNoFlags = TLA.invariant(
+  () => Reflect.get(RegExp.prototype, "flags", kept) === "",
+);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "tla-ts can't prove an object that may have more properties than its type lists",
+    );
+    expect(result.status).toBe(255);
+  });
 
   it("refuses to say what an earlier copy of a tuple from a caller holds", async () => {
     const folder = writeFiles({

@@ -4,7 +4,7 @@ import { getTruth } from "./arithmetic";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import {
   createDataProperty,
-  isFromCaller,
+  isIncomplete,
   isUnknown,
   JsObject,
   Quotient,
@@ -44,6 +44,18 @@ export const createTools = (heap: Heap, globals: JsObject) => {
   const requireObject = (value: JsValue): JsObject => {
     if (value instanceof JsObject) return value;
     throw heap.createError("TypeError", "a value is not an object");
+  };
+
+  const requireComplete = (object: JsObject) => {
+    for (
+      let inner: JsObject | null = object;
+      inner !== null;
+      inner = inner.proxy?.target ?? inner.prototype
+    ) {
+      if (isIncomplete(inner)) {
+        throw heap.refuse("an object that may have more properties than its type lists");
+      }
+    }
   };
 
   const requireFunction = (value: JsValue): JsObject => {
@@ -170,8 +182,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     if (value.primitive !== undefined) return value.primitive;
     let holder = value.prototype;
     while (holder !== null && holder.primitive === undefined) holder = holder.prototype;
-    const isRebuilt = value.isCopy || value.term !== undefined;
-    if (holder === null || isRebuilt || isFromCaller(value)) {
+    if (holder === null || isIncomplete(value)) {
       throw heap.refuse("the primitive that an object may hold");
     }
     throw heap.createError(
@@ -282,6 +293,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   return {
     requireObject,
+    requireComplete,
     requireFunction,
     toCount,
     getLength,
