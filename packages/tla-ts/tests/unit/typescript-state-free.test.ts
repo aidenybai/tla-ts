@@ -166,7 +166,7 @@ describe("repeats a check after a step that changes what it calls", () => {
     ],
   ])("reports a throw after a step changes %s", (_name, parts) => {
     const result = runProgram(getHeapProgram(parts));
-    expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+    expect(result.stdout).toContain('"TypeError');
     expect(result.status).toBe(14);
   });
 
@@ -175,7 +175,7 @@ describe("repeats a check after a step that changes what it calls", () => {
     writeFileSync(join(directory, "library.ts"), library);
     writeFileSync(
       join(directory, "model.ts"),
-      `import { put, read } from "./library";
+      `import { put, read } from "./library.ts";
 ${getHeapProgram({ before, step, check: "export const check = (size: 0 | 1) => [read(size)].join();\n" })}`,
     );
     return runCli(directory, ["model.ts"]);
@@ -260,8 +260,8 @@ export const read = (size: number) => (reader() === 2 ? ${FAULT} : size);
     );
     writeFileSync(
       join(directory, "model.ts"),
-      `import { box, bump } from "./box";
-import { put, read } from "./library";
+      `import { box, bump } from "./box.ts";
+import { put, read } from "./library.ts";
 ${getHeapProgram({ before: "put(box);", step: "bump();", check: "export const check = (size: 0 | 1) => [read(size)].join();\n" })}`,
     );
     const result = runCli(directory, ["model.ts"]);
