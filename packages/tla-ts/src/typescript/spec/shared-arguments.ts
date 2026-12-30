@@ -217,6 +217,39 @@ const listInnerPlaces = (type: ts.Type, checker: ts.TypeChecker): InnerPlace[] =
   ];
 };
 
+interface HeldType {
+  type: ts.Type;
+  holder: HeldType | undefined;
+}
+
+const MAX_SAME_HOLDERS = 5;
+
+const growsWithoutEnd = (type: ts.Type, checker: ts.TypeChecker): boolean => {
+  const getDeclared = (held: ts.Type) => (isTypeReference(held) ? held.target : held.symbol);
+  const found: HeldType[] = listObjects(type, checker).map((member) => ({
+    type: member,
+    holder: undefined,
+  }));
+  const reached = new Set(found.map((held) => held.type));
+  for (const holder of found) {
+    for (const place of listInnerPlaces(holder.type, checker)) {
+      for (const member of listObjects(place.type, checker)) {
+        if (reached.has(member)) continue;
+        let sameCount = 0;
+        let outer: HeldType | undefined = holder;
+        while (outer !== undefined) {
+          if (getDeclared(outer.type) === getDeclared(member)) sameCount++;
+          outer = outer.holder;
+        }
+        if (sameCount === MAX_SAME_HOLDERS) return true;
+        reached.add(member);
+        found.push({ type: member, holder });
+      }
+    }
+  }
+  return false;
+};
+
 const listReached = (types: readonly ts.Type[], checker: ts.TypeChecker) => {
   const reached = new Set(types.flatMap((type) => listObjects(type, checker)));
   for (const holder of reached) {
@@ -374,6 +407,9 @@ const canSeeSharing = (called: SharingFunction, index: number): boolean => {
 
 export const canNestOneObjectTwice = (called: SharingFunction): boolean => {
   const checker = called.checker;
+  if (called.parameters.some((parameter) => growsWithoutEnd(parameter.type, checker))) {
+    return called.parameters.some((_parameter, index) => canSeeSharing(called, index));
+  }
   const taken = called.parameters.map((parameter, index) => ({
     index,
     all: listReached([parameter.type], checker),
