@@ -2159,11 +2159,11 @@ export const right = (size: 1 | 2): Right => ({ left: size, size }) as unknown a
         [
           "--input-type=module",
           "--eval",
-          'import { left, right } from "./pair.ts"; console.log(typeof left(1).right.left, typeof right(1).left);',
+          'import { left, right } from "./pair.ts"; console.log(typeof left(1).right.left, typeof left(1).right.left.right, typeof right(1).left);',
         ],
         { cwd: directory, encoding: "utf8" },
       );
-      expect(node.stdout.trim()).toBe("object number");
+      expect(node.stdout.trim()).toBe("object number number");
       const result = runCli(directory, ["pair.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(
