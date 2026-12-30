@@ -735,6 +735,30 @@ export const isRight = () => ${claim} && count < 3;
       "Array.prototype.concat.call(Symbol.iterator)[0].valueOf() === Array.prototype.concat.call(Symbol.iterator)[0]",
     ],
     [
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { valueOf: () => 7 }) == Symbol.iterator",
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { valueOf: () => 7 }) == Symbol.match",
+    ],
+    [
+      "typeof Reflect.get([1], Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => '0' })) === 'function'",
+      "typeof Reflect.get([1], Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => '0' })) === 'number'",
+    ],
+    [
+      "Symbol.prototype.toString.call(Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' })) === 'Symbol(Symbol.iterator)'",
+      "Symbol.prototype.toString.call(Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' })) === 'a'",
+    ],
+    [
+      "Symbol.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === Symbol.iterator",
+      "Symbol.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === undefined",
+    ],
+    [
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' }).description === 'Symbol.iterator'",
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' }).description === 'a'",
+    ],
+    [
+      "Object.prototype.toString.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === '[object Object]'",
+      "Object.prototype.toString.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === '[object Symbol]'",
+    ],
+    [
       "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === Symbol.match",
       "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === 'Symbol(Symbol.match)'",
     ],
@@ -779,6 +803,9 @@ export const isRight = () => ${claim} && count < 3;
     "Symbol.prototype.toString.call(1)",
     "`${Array.prototype.concat.call(Symbol.iterator)[0]}`",
     "Symbol.prototype.valueOf.call(1)",
+    "Reflect.get(Symbol.prototype, 'description')",
+    "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { [Symbol.toPrimitive]: () => 1 })",
+    "Object.assign(new Date(0), { [Symbol.toPrimitive]: () => 1 })",
     "Boolean.prototype.toString.call(1 as never)",
     'Array.prototype.push.call("ab", "c")',
     'Array.prototype.pop.call("ab")',

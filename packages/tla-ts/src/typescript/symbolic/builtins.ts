@@ -296,7 +296,9 @@ export const createGlobals = (
             : primitive instanceof Quotient
               ? "number"
               : typeof primitive;
-        return `[object ${type[0].toUpperCase()}${type.slice(1)}]`;
+        return type === "symbol" || type === "bigint"
+          ? "[object Object]"
+          : `[object ${type[0].toUpperCase()}${type.slice(1)}]`;
       }
       const className = isArray(receiver) ? "Array" : receiver.className;
       return `[object ${TAGGED.has(className) ? className : "Object"}]`;
@@ -1039,7 +1041,7 @@ export const createGlobals = (
     for: (_receiver, args) => Symbol.for(heap.toText(args[0])),
   });
   const getSymbol = (receiver: JsValue) => {
-    const primitive = tools.unwrap(receiver);
+    const primitive = receiver instanceof JsObject ? receiver.primitive : receiver;
     if (typeof primitive === "symbol") return primitive;
     throw heap.createError(
       "TypeError",
@@ -1050,16 +1052,12 @@ export const createGlobals = (
     toString: (receiver: JsValue) => String(getSymbol(receiver)),
     valueOf: getSymbol,
   });
-  heap.defineHidden(
+  tools.addToPrimitive(symbols.prototype, getSymbol);
+  tools.addAccessor(
     symbols.prototype,
-    Symbol.toPrimitive,
-    heap.createFunction("[Symbol.toPrimitive]", 1, getSymbol),
+    "description",
+    (receiver) => getSymbol(receiver).description,
   );
-  tools.addAccessor(symbols.prototype, "description", (receiver) => {
-    const primitive = tools.unwrap(receiver);
-    if (typeof primitive === "symbol") return primitive.description;
-    throw heap.refuse("a primitive's object");
-  });
 
   const isInteger: Method = (_receiver, args) =>
     args[0] instanceof Quotient

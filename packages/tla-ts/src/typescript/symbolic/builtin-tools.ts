@@ -218,6 +218,14 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       },
     });
 
+  const addToPrimitive = (prototype: JsObject, run: Call) => {
+    prototype.properties.set(Symbol.toPrimitive, {
+      ...createDataProperty(heap.createFunction("[Symbol.toPrimitive]", 1, run)),
+      isWritable: false,
+      isEnumerable: false,
+    });
+  };
+
   const addConstructor = (name: Intrinsic, length: number, run: Call, host: object) => {
     const constructor = heap.createFunction(name, length, run);
     const prototype = heap.getPrototype(name);
@@ -271,6 +279,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     unwrap,
     addHostMethods,
     addValueOf,
+    addToPrimitive,
     addConstructor,
     getNewPrototype,
     constructOnly,

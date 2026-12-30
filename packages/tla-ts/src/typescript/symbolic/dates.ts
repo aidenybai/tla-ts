@@ -70,16 +70,12 @@ export const addDates = (heap: Heap, tools: Tools) => {
       }),
     );
   }
-  heap.defineHidden(
-    prototype,
-    Symbol.toPrimitive,
-    heap.createFunction("[Symbol.toPrimitive]", 1, (receiver, args) => {
-      const hint = args[0];
-      if (hint !== "default" && hint !== "string" && hint !== "number") {
-        throw heap.createError("TypeError", "Invalid hint");
-      }
-      const date = tools.requireObject(receiver);
-      return heap.call(heap.get(date, hint === "number" ? "valueOf" : "toString"), date, []);
-    }),
-  );
+  tools.addToPrimitive(prototype, (receiver, args) => {
+    const hint = args[0];
+    if (hint !== "default" && hint !== "string" && hint !== "number") {
+      throw heap.createError("TypeError", "Invalid hint");
+    }
+    const date = tools.requireObject(receiver);
+    return heap.call(heap.get(date, hint === "number" ? "valueOf" : "toString"), date, []);
+  });
 };
