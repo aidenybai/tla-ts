@@ -18,3 +18,10 @@ export class MissingTableError extends Error {
     this.name = "MissingTableError";
   }
 }
+
+export class UnsupportedFontError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnsupportedFontError";
+  }
+}

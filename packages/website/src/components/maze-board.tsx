@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { useInView } from "@/hooks/use-in-view";
 import {
@@ -27,6 +27,7 @@ export const MazeBoard = (props: MazeBoardProps) => {
   const [isDrawn, setIsDrawn] = useState(false);
   const sceneRef = useRef<ReturnType<typeof createMazeScene>>(undefined);
   const viewRef = useRef(props.view);
+  const aimedRef = useRef<Square>(undefined);
   useEffect(() => {
     viewRef.current = props.view;
   });
@@ -36,13 +37,20 @@ export const MazeBoard = (props: MazeBoardProps) => {
     const scene = sceneRef.current;
     if (!scene) return;
     let frame = requestAnimationFrame(function paint(now) {
-      scene.draw(viewRef.current, now);
+      scene.draw({ ...viewRef.current, aimed: aimedRef.current }, now);
       setIsDrawn(true);
       frame = requestAnimationFrame(paint);
     });
     return () => cancelAnimationFrame(frame);
   }, [isPainting]);
   const onPick = props.onPick;
+  const getSquare = (event: MouseEvent<HTMLCanvasElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return sceneRef.current?.pick(
+      (event.clientX - box.left) / box.width,
+      (event.clientY - box.top) / box.height,
+    );
+  };
   return (
     <div
       ref={boardRef}
@@ -55,14 +63,16 @@ export const MazeBoard = (props: MazeBoardProps) => {
         onClick={
           onPick &&
           ((event) => {
-            const box = event.currentTarget.getBoundingClientRect();
-            const square = sceneRef.current?.pick(
-              (event.clientX - box.left) / box.width,
-              (event.clientY - box.top) / box.height,
-            );
+            const square = getSquare(event);
             if (square) onPick(square);
           })
         }
+        onPointerMove={(event) => {
+          aimedRef.current = onPick && event.pointerType === "mouse" ? getSquare(event) : undefined;
+        }}
+        onPointerLeave={() => {
+          aimedRef.current = undefined;
+        }}
         style={{ aspectRatio: BOARD_ASPECT }}
         className={cn("visible relative block w-full", onPick && "cursor-pointer")}
       />
