@@ -1102,6 +1102,13 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
       "new Refusal(size)",
     ],
     ["URLs", "", "new URL(`http://a/${size}`)"],
+    [
+      "private fields of plain objects",
+      `class Same { constructor(value: object) { return value; } }
+class Stamp extends Same { #size: number; constructor(value: object, size: number) { super(value); this.#size = size; } }
+const stamp = (size: number) => { const item = {}; new Stamp(item, size); return item; };`,
+      "stamp(size)",
+    ],
   ])("tells apart %s with TLA.eq", async (_title, declarations, value) => {
     const results = await runBoth({
       "main.ts": `${declarations}

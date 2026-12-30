@@ -15,6 +15,10 @@ const checkProgram = (source: string) => {
 const BOX =
   "class Box { #size = 0; put(size) { this.#size = size; } get() { return this.#size; } }";
 
+const STAMP = `class Same { constructor(value) { return value; } }
+class Stamp extends Same { #size = 0; static put(item, size) { item.#size = size; } static get(item) { return item.#size; } }
+const write = (item, size) => Stamp.put(item, size);`;
+
 describe("TLA.eq, TLA.unchanged and pre see the data that an object hides", () => {
   it.each([
     [
@@ -45,6 +49,18 @@ const read = (ring) => (ring.next().next() === ring ? ring.next().size : 0);`,
 const make = () => new Both();
 const write = (both, size) => { both.get().size = size; };
 const read = (both) => (both.get() === both.shown ? both.shown.size : 0);`,
+    ],
+    [
+      "a private field that a class adds to a plain object",
+      `${STAMP}
+const make = () => new Stamp({ shown: 1 });
+const read = (item) => (item.shown === 1 ? Stamp.get(item) : 0);`,
+    ],
+    [
+      "a private field that a class adds to a list",
+      `${STAMP}
+const make = () => new Stamp([1]);
+const read = (item) => (item.length === 1 ? Stamp.get(item) : 0);`,
     ],
     [
       "a private field of a Map",
@@ -180,6 +196,14 @@ class Item {}
 const stamp = (size) => { const item = new Item(); new Stamp(item, size); return item; };
 const isAlike = () =>
   TLA.eq(new Item(), stamp(1)) || TLA.eq(stamp(1), new Item()) || TLA.eq(stamp(1), stamp(2));`,
+    ],
+    [
+      "a plain object without the private field of the other",
+      `${STAMP}
+const stamp = (item, size) => { new Stamp(item); Stamp.put(item, size); return item; };
+const isAlike = () =>
+  TLA.eq({}, stamp({}, 0)) || TLA.eq(stamp([], 0), []) || TLA.eq([{}], [stamp({}, 0)]) ||
+  TLA.eq(stamp(new Proxy({}, {}), 1), stamp(new Proxy({}, {}), 2));`,
     ],
     [
       "DataViews of other parts of a buffer",

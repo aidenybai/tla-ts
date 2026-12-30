@@ -68,7 +68,7 @@ function $tlaIsAlike(left, right, seen) {
   if (prototype !== Object.getPrototypeOf(right)) return false;
   if (seen.some((pair) => $tlaIsOne(pair[0], left) && $tlaIsOne(pair[1], right))) return true;
   const pairs = [...seen, [left, right]];
-  const isPlain = prototype === Object.prototype || prototype === Array.prototype;
+  const isPlain = process.getBuiltinModule("tla-ts:state", "plain", prototype, left, right);
   if (!isPlain && !$tlaIsSameContent(left, right, prototype, pairs)) return false;
   if (Array.isArray(left) && left.length !== right.length) return false;
   const keys = $tlaKeys(left);
@@ -111,7 +111,7 @@ function $tlaUnchanged(call, read) {
 }`;
 
 const CHECK_CONTRACT_CODE = `
-function $tlaIsPlain(value) { return [Object.prototype, Array.prototype].includes(Object.getPrototypeOf(value)); }
+function $tlaIsPlain(value) { return process.getBuiltinModule("tla-ts:state", "plain", Object.getPrototypeOf(value), value, value); }
 function $tlaParts(value) { return process.getBuiltinModule("tla-ts:state", "parts", value); }
 function $tlaIsChanged(value, other, seen) {
   if ((typeof value !== "object" && typeof value !== "function") || value === null || seen.includes(value)) return false;

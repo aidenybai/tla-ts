@@ -438,12 +438,18 @@ const checked = (name: string, result: Operand, rest: Operand, abrupt: Operand =
     ifThen(applyStatic1(TEXT_IS_ABRUPT, name), abrupt, rest),
   );
 
-const isStatePairsCall = (node: ts.CallExpression) =>
-  node.arguments.length === 4 &&
-  ["tla-ts:state", "pairs"].every((text, index) => {
-    const argument = node.arguments[index];
-    return isStringLiteral(argument) && argument.text === text;
-  });
+const STATE_OPERATORS = new Map([
+  ["pairs", "StatePairs"],
+  ["plain", "StatePlain"],
+]);
+
+const getStateOperator = (node: ts.CallExpression) => {
+  if (node.arguments.length < 4) return undefined;
+  const [module, method] = node.arguments;
+  return isStringLiteral(module) && module.text === "tla-ts:state" && isStringLiteral(method)
+    ? STATE_OPERATORS.get(method.text)
+    : undefined;
+};
 
 const letStep =
   (...named: (readonly [string, Operand])[]): Step =>
@@ -3097,19 +3103,18 @@ export const specialize = (
   };
 
   const call = (node: ts.CallExpression, scope: Scope): Code => {
-    if (isStatePairsCall(node)) {
-      const left = value(node.arguments[2], scope);
-      const right = value(node.arguments[3], scope);
+    const stateOperator = getStateOperator(node);
+    if (stateOperator !== undefined) {
+      const operands = node.arguments.slice(2).map((argument) => value(argument, scope));
       return defineCode(
-        "StatePairs",
-        checked(
-          "l",
-          left("s", "ctx"),
-          checked(
-            "r",
-            right("l.s", "ctx"),
-            apply("StatePairs", ["r.s", applyStatic1(TEXT_VAL, "l"), applyStatic1(TEXT_VAL, "r")]),
-          ),
+        stateOperator,
+        operands.reduceRight<Operand>(
+          (rest, operand, index) =>
+            checked(`v${index + 1}`, operand(index === 0 ? "s" : `v${index}.s`, "ctx"), rest),
+          apply(stateOperator, [
+            `v${operands.length}.s`,
+            ...operands.map((_operand, index) => applyStatic1(TEXT_VAL, `v${index + 1}`)),
+          ]),
         ),
       );
     }

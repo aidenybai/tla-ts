@@ -56,6 +56,8 @@ ReplaceCall(s, f, g) ==
   IF ~IsCallable(s, f) THEN Assert(FALSE, "TLA.assumes takes a function") ELSE
   LET a == Alloc(s, O(s, f)) IN Ok(SetO(a.s, f, [O(s, f) EXCEPT !.class = "function", !.slots = O(s, g).slots]), a.v)
 MetCall(s, name) == Ok(s, Undefined)
+StatePlain(s, prototype, left, right) ==
+  Ok(s, Bool(prototype \in {Intrinsic(s, "ObjectPrototype"), Intrinsic(s, "ArrayPrototype")} /\ O(s, left).privs \o O(s, right).privs = <<>>))
 PrivateData(o) == SelectSeq(o.privs, LAMBDA e : e.key.id # HeadersListName.id /\ e.key.description # N("#$tlaUrl"))
 SameBufferData(a, b) ==
   /\ <<a.data.size, a.max, a.shared, a.detached, a.immutable>> = <<b.data.size, b.max, b.shared, b.detached, b.immutable>>
