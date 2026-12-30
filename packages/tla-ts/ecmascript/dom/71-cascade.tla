@@ -699,7 +699,7 @@ CssLineHeight(s, cx, target) ==
       size == CssFontSize(s, cx, target)
       ts == CssTokensOf(text)
       families == CssComputed(s, cx, target, N("font-family"))
-      faces == IF WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent) THEN N("-faces") :> FontFacesFor(s, cx, target, FontFamilies(families)) ELSE <<>>
+      faces == N("-faces") :> FontFacesFor(s, cx, target, FontFamilies(families))
   IN IF text = N("normal") THEN LayoutNum(LayoutFont(faces @@ (N("font-size") :> CssComputed(s, cx, target, N("font-size"))) @@ (N("font-family") :> families) @@ (N("line-height") :> text)).line) ELSE IF ts[1].t = "number" THEN NumMul(size, StrToNum(ts[1].raw)) ELSE StrToNum(ts[1].raw)
 CssRelativeUnits == WebLengthUnits \ {N("px"), N("cm"), N("mm"), N("q"), N("in"), N("pt"), N("pc")}
 \* The properties whose font-relative units are of the parent's font (CSS Values 4 §6.1).
@@ -876,7 +876,7 @@ CssAdjusted(s, cx, target, name, parts) ==
             IF angle.t # "number" THEN parts ELSE CssShortest(name, <<first, CssNumberOf(GeometryMost(NumFromInt(-90), GeometryLeast(angle.n, NumFromInt(90))), angle.unit)>>)
        [] name = N("font-size-adjust") /\ parts[Len(parts)] = CssWord(N("from-font")) ->
             LET basis == IF Len(parts) = 2 THEN first.v ELSE N("ex-height") IN
-            CssShortest(name, SubSeq(parts, 1, Len(parts) - 1) \o <<CssNumberOf(IF basis \in {N("ic-width"), N("ic-height")} THEN OneNum ELSE NumDiv(OneNum, NumFromInt(2)), <<>>)>>)
+            CssShortest(name, SubSeq(parts, 1, Len(parts) - 1) \o <<CssNumberOf(FontMeant(s, cx, target, basis), <<>>)>>)
        [] name = N("justify-items") /\ isWord /\ first.v = N("legacy") ->
             LET up == IF parent = Absent THEN N("normal") ELSE CssComputed(s, cx, parent, name) IN IF FetchFind(up, N("legacy"), 1) = 0 THEN Word(N("normal")) ELSE <<[t |-> "raw", v |-> up]>>
        [] name \in {N("font-feature-settings"), N("font-variation-settings")} /\ ~isWord -> CssTagsSorted(parts)

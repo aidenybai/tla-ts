@@ -524,16 +524,35 @@ FontsFound(s) ==
   LET Found(t, doc) == LET rules == FontRules(t, doc) IN IF WebSlotOr(t, doc, "fonts", Absent) # Absent THEN t ELSE IF rules.v = <<>> THEN rules.s ELSE WebInPage(rules.s, WebPageOf(t, doc), LAMBDA u : FontSetFor(u, doc)).s
   IN IF WebState(s).hasFaces THEN WebFold(Found, s, MotionDocuments(s)) ELSE s
 FontPages(s) == SelectSeq([i \in DOMAIN s.realms |-> i], LAMBDA id : ~WebPageAt(s, id).isClosed)
-\* The fonts of a layout's text, where the document has faces of its own.
+\* How much of a font's size one of its metrics is, whatever the font's own size-adjust (CSS Fonts 5 §3.4).
+FontMetric(face, basis) ==
+  LET bare == <<[face EXCEPT !.scale = OneNum, !.lookups = <<>>]>>
+      size == 64000
+      Share(units) == NumDiv(NumFromInt(units), NumFromInt(size))
+  IN CASE basis = N("ex-height") -> face.high [] basis = N("cap-height") -> face.cap [] basis = N("ch-width") -> Share(FontWide(bare, size, <<48>>))
+       [] basis = N("ic-width") -> Share(FontWide(bare, size, <<27700>>)) [] OTHER -> Share(FontDeep([faces |-> bare, size |-> size, ascent |-> size, descent |-> 0], <<27700>>))
+\* A font at the size that a value of font-size-adjust gives it, unless its metric is unknown.
+FontAdjusted(face, text) ==
+  LET asked == CssNoSpace(CssTokensOf(text))
+      share == FontMetric(face, IF Len(asked) = 1 THEN N("ex-height") ELSE asked[1].v)
+  IN IF text = N("none") THEN face ELSE IF NumIsZero(share) THEN face ELSE [face EXCEPT !.scale = NumDiv(StrToNum(asked[Len(asked)].raw), share)]
+\* The fonts of a text before font-size-adjust.
+FontUsed(s, cx, target, families) ==
+  LET set == WebSlotOr(s, cx.doc, "fonts", Absent)
+  IN FontFacesOf(s, IF set = Absent \/ ~WebFieldOr(cx, "hasFonts", TRUE) THEN <<>> ELSE FontOrdered(s, cx, set), families, FontWish(s, cx, target))
+\* What from-font stands for.
+FontMeant(s, cx, target, basis) == FontMetric(SelectSeq(FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family")))), LAMBDA face : FontCovers(face.ranges, 32))[1], basis)
+\* The fonts of a layout's text, or none where they are the host's own.
 FontFacesFor(s, cx, target, families) ==
-  LET faces == FontOrdered(s, cx, O(s, cx.doc).slots.fonts)
-      used == FontFacesOf(s, faces, families, FontWish(s, cx, target))
+  LET used == FontUsed(s, cx, target, families)
+      hasFonts == WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent)
+      asked == CssComputed(s, cx, target, N("font-size-adjust"))
       Featured(face) == IF face.font = Absent THEN face ELSE IF N("GSUB") \notin DOMAIN face.font.tables THEN face ELSE [face EXCEPT !.lookups = FontLookups(face.font, FontAsks(s, cx, target, face))]
-  IN IF \A i \in DOMAIN faces : O(s, faces[i]).slots.status # "loaded" THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE [i \in DOMAIN used |-> Featured(used[i])] \o <<>>
+  IN IF asked = N("none") /\ (~hasFonts \/ (IF hasFonts THEN ~used[1].isOwn ELSE FALSE)) THEN <<>> ELSE [i \in DOMAIN used |-> Featured(FontAdjusted(used[i], asked))] \o <<>>
 \* How much of the font's size a unit is (CSS Values 4 §6.1.1), by the first font that has a space.
 FontShare(s, cx, target, unit) ==
   LET families == IF target = Absent THEN <<>> ELSE FontFamilies(CssComputed(s, cx, target, N("font-family")))
-      own == IF target = Absent THEN <<>> ELSE IF WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent) THEN SelectSeq(FontFacesFor(s, cx, target, families), LAMBDA face : FontCovers(face.ranges, 32)) ELSE <<>>
+      own == IF target = Absent THEN <<>> ELSE SelectSeq(FontFacesFor(s, cx, target, families), LAMBDA face : FontCovers(face.ranges, 32))
       hosted == SelectSeq(families, FontIsHosted)
       isAhem == IF own # <<>> THEN own[1].isAhem ELSE IF hosted = <<>> THEN FALSE ELSE ~hosted[1].isGeneric
       font == IF own = <<>> THEN Absent ELSE own[1].font

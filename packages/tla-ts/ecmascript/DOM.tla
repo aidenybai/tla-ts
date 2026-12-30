@@ -5708,6 +5708,10 @@ RECURSIVE FontSettle(_, _)
 RECURSIVE FontsSettled(_)
 RECURSIVE FontsFound(_)
 RECURSIVE FontPages(_)
+RECURSIVE FontMetric(_, _)
+RECURSIVE FontAdjusted(_, _)
+RECURSIVE FontUsed(_, _, _, _)
+RECURSIVE FontMeant(_, _, _, _)
 RECURSIVE FontFacesFor(_, _, _, _)
 RECURSIVE FontShare(_, _, _, _)
 RECURSIVE FontFacesOf(_, _, _, _)
@@ -39496,7 +39500,7 @@ ModeSided ==
       Of(before, after) == [i \in 1..4 |-> before \o names[i] \o after] \o <<>>
   IN <<names, Of(N("margin-"), <<>>), Of(N("padding-"), <<>>), Of(N("border-"), N("-width")), Of(N("border-"), N("-style"))>>
 LayoutNames ==
-  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("text-combine-upright"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("text-autospace"), N("text-autospace-size"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
+  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("text-combine-upright"), N("font-size"), N("font-size-adjust"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("text-autospace"), N("text-autospace-size"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("text-emphasis-style"), N("text-emphasis-position"), N("alignment-baseline"), N("dominant-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("margin-trim"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
@@ -70815,7 +70819,7 @@ CssLineHeight(s, cx, target) ==
       size == CssFontSize(s, cx, target)
       ts == CssTokensOf(text)
       families == CssComputed(s, cx, target, N("font-family"))
-      faces == IF WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent) THEN N("-faces") :> FontFacesFor(s, cx, target, FontFamilies(families)) ELSE <<>>
+      faces == N("-faces") :> FontFacesFor(s, cx, target, FontFamilies(families))
   IN IF text = N("normal") THEN LayoutNum(LayoutFont(faces @@ (N("font-size") :> CssComputed(s, cx, target, N("font-size"))) @@ (N("font-family") :> families) @@ (N("line-height") :> text)).line) ELSE IF ts[1].t = "number" THEN NumMul(size, StrToNum(ts[1].raw)) ELSE StrToNum(ts[1].raw)
 CssUnitSize(s, cx, target, name, unit) ==
   LET isFont == name \in CssFontAffecting
@@ -70967,7 +70971,7 @@ CssAdjusted(s, cx, target, name, parts) ==
             IF angle.t # "number" THEN parts ELSE CssShortest(name, <<first, CssNumberOf(GeometryMost(NumFromInt(-90), GeometryLeast(angle.n, NumFromInt(90))), angle.unit)>>)
        [] name = N("font-size-adjust") /\ parts[Len(parts)] = CssWord(N("from-font")) ->
             LET basis == IF Len(parts) = 2 THEN first.v ELSE N("ex-height") IN
-            CssShortest(name, SubSeq(parts, 1, Len(parts) - 1) \o <<CssNumberOf(IF basis \in {N("ic-width"), N("ic-height")} THEN OneNum ELSE NumDiv(OneNum, NumFromInt(2)), <<>>)>>)
+            CssShortest(name, SubSeq(parts, 1, Len(parts) - 1) \o <<CssNumberOf(FontMeant(s, cx, target, basis), <<>>)>>)
        [] name = N("justify-items") /\ isWord /\ first.v = N("legacy") ->
             LET up == IF parent = Absent THEN N("normal") ELSE CssComputed(s, cx, parent, name) IN IF FetchFind(up, N("legacy"), 1) = 0 THEN Word(N("normal")) ELSE <<[t |-> "raw", v |-> up]>>
        [] name \in {N("font-feature-settings"), N("font-variation-settings")} /\ ~isWord -> CssTagsSorted(parts)
@@ -72965,14 +72969,29 @@ FontsFound(s) ==
   LET Found(t, doc) == LET rules == FontRules(t, doc) IN IF WebSlotOr(t, doc, "fonts", Absent) # Absent THEN t ELSE IF rules.v = <<>> THEN rules.s ELSE WebInPage(rules.s, WebPageOf(t, doc), LAMBDA u : FontSetFor(u, doc)).s
   IN IF WebState(s).hasFaces THEN WebFold(Found, s, MotionDocuments(s)) ELSE s
 FontPages(s) == SelectSeq([i \in DOMAIN s.realms |-> i], LAMBDA id : ~WebPageAt(s, id).isClosed)
+FontMetric(face, basis) ==
+  LET bare == <<[face EXCEPT !.scale = OneNum, !.lookups = <<>>]>>
+      size == 64000
+      Share(units) == NumDiv(NumFromInt(units), NumFromInt(size))
+  IN CASE basis = N("ex-height") -> face.high [] basis = N("cap-height") -> face.cap [] basis = N("ch-width") -> Share(FontWide(bare, size, <<48>>))
+       [] basis = N("ic-width") -> Share(FontWide(bare, size, <<27700>>)) [] OTHER -> Share(FontDeep([faces |-> bare, size |-> size, ascent |-> size, descent |-> 0], <<27700>>))
+FontAdjusted(face, text) ==
+  LET asked == CssNoSpace(CssTokensOf(text))
+      share == FontMetric(face, IF Len(asked) = 1 THEN N("ex-height") ELSE asked[1].v)
+  IN IF text = N("none") THEN face ELSE IF NumIsZero(share) THEN face ELSE [face EXCEPT !.scale = NumDiv(StrToNum(asked[Len(asked)].raw), share)]
+FontUsed(s, cx, target, families) ==
+  LET set == WebSlotOr(s, cx.doc, "fonts", Absent)
+  IN FontFacesOf(s, IF set = Absent \/ ~WebFieldOr(cx, "hasFonts", TRUE) THEN <<>> ELSE FontOrdered(s, cx, set), families, FontWish(s, cx, target))
+FontMeant(s, cx, target, basis) == FontMetric(SelectSeq(FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family")))), LAMBDA face : FontCovers(face.ranges, 32))[1], basis)
 FontFacesFor(s, cx, target, families) ==
-  LET faces == FontOrdered(s, cx, O(s, cx.doc).slots.fonts)
-      used == FontFacesOf(s, faces, families, FontWish(s, cx, target))
+  LET used == FontUsed(s, cx, target, families)
+      hasFonts == WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent)
+      asked == CssComputed(s, cx, target, N("font-size-adjust"))
       Featured(face) == IF face.font = Absent THEN face ELSE IF N("GSUB") \notin DOMAIN face.font.tables THEN face ELSE [face EXCEPT !.lookups = FontLookups(face.font, FontAsks(s, cx, target, face))]
-  IN IF \A i \in DOMAIN faces : O(s, faces[i]).slots.status # "loaded" THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE [i \in DOMAIN used |-> Featured(used[i])] \o <<>>
+  IN IF asked = N("none") /\ (~hasFonts \/ (IF hasFonts THEN ~used[1].isOwn ELSE FALSE)) THEN <<>> ELSE [i \in DOMAIN used |-> Featured(FontAdjusted(used[i], asked))] \o <<>>
 FontShare(s, cx, target, unit) ==
   LET families == IF target = Absent THEN <<>> ELSE FontFamilies(CssComputed(s, cx, target, N("font-family")))
-      own == IF target = Absent THEN <<>> ELSE IF WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent) THEN SelectSeq(FontFacesFor(s, cx, target, families), LAMBDA face : FontCovers(face.ranges, 32)) ELSE <<>>
+      own == IF target = Absent THEN <<>> ELSE SelectSeq(FontFacesFor(s, cx, target, families), LAMBDA face : FontCovers(face.ranges, 32))
       hosted == SelectSeq(families, FontIsHosted)
       isAhem == IF own # <<>> THEN own[1].isAhem ELSE IF hosted = <<>> THEN FALSE ELSE ~hosted[1].isGeneric
       font == IF own = <<>> THEN Absent ELSE own[1].font
@@ -77153,7 +77172,7 @@ LayoutKnown(s, cx, target) ==
       Unfiltered(style) ==
         LET words == SelectSeq(WebSplit(CssCommaless(style[N("will-change")]), 1, 1, <<>>), LAMBDA word : word \notin {N("filter"), N("backdrop-filter"), N("-webkit-filter")})
         IN (N("filter") :> N("none")) @@ (N("backdrop-filter") :> N("none")) @@ (N("will-change") :> IF words = <<>> THEN N("auto") ELSE SvgJoin(words, <<44>>)) @@ style
-      fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
+      fonts == IF cx.hasFonts \/ values[N("font-size-adjust")] # N("none") THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       shown == LayoutShownAs(s, cx, target, values)
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> above.used[N("direction")] ELSE <<>>
@@ -83553,7 +83572,7 @@ SketchPiece(got, at, frag) ==
       isApart == IF frag.k # "box" \/ isShape \/ isShaped \/ node.type = "pseudo" \/ (picture = N("null") /\ paged = <<>> /\ drawn = <<>>) THEN FALSE ELSE ~ViewStartsLayer(got, node)
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
-      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> THEN Value(N("font-size")) ELSE CssNumberText(NumMul(CssPixelsOf(Value(N("font-size"))), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
+      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ worn.scale = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), worn.scale), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
               ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("corner"), SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y)>>)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("contours"), contours>>, <<N("hole"), N("null")>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"solid\"")) ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"transparent\"")) ELSE Sides(N("border-"), N("-color"))>>,
                 <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), IF isApart THEN N("null") ELSE picture>>>> \o (IF isApart THEN <<>> ELSE paged) \o (IF side = N("root") THEN <<<<N("surface"), QuoteJSONString(SketchSurface(got, element))>>>> ELSE <<>>) \o <<
