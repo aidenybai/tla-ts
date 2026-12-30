@@ -2631,6 +2631,328 @@ export const isEmpty = () => (right.get("b") ?? []).length === 0;
     expect(result.status).toBe(status);
   });
 
+  it.each([
+    [
+      "two values that one check caches together",
+      `const kept: { a?: number; b?: number } = {};
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isFirst = () => {
+  if (kept.a === undefined) { kept.a = 1; kept.b = 1; }
+  return total <= 2;
+};
+export const isPaired = () => (kept.a === undefined) === (kept.b === undefined);
+`,
+    ],
+    [
+      "a value that a lazily made function caches",
+      `const kept: { read?: () => number } = {};
+let total = 0;
+const make = () => {
+  let known: number | undefined;
+  return () => { if (known === undefined) known = 2; return known; };
+};
+const getMost = () => {
+  if (kept.read === undefined) kept.read = make();
+  return kept.read();
+};
+export const add = () => {
+  if (total < getMost()) total += 1;
+};
+export const isRight = () => total <= getMost();
+`,
+    ],
+    [
+      "a WeakMap that two checks fill",
+      `const kept = new WeakMap<object, number>();
+const first = {}; const second = {};
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isFirst = () => {
+  if (!kept.has(first)) kept.set(first, 2);
+  return total <= (kept.get(first) ?? 0);
+};
+export const isSecond = () => {
+  if (!kept.has(second)) kept.set(second, 3);
+  return total < (kept.get(second) ?? 0);
+};
+`,
+    ],
+    [
+      "a WeakMap keyed by an object that a check makes",
+      `const kept = new WeakMap<object, number>();
+const made: { at?: object } = {};
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isMade = () => {
+  if (made.at === undefined) { made.at = {}; kept.set(made.at, 2); }
+  return total <= (kept.get(made.at) ?? 0);
+};
+`,
+    ],
+    [
+      "a variable that each check overwrites before it reads it",
+      `const scratch: { at: number } = { at: 0 };
+const make = () => {
+  let last = 0;
+  return { set: (next: number) => { last = next; }, get: () => last };
+};
+const box = make();
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isFirst = () => {
+  box.set(1);
+  return box.get() === 1 && total <= 2;
+};
+export const isSecond = () => {
+  box.set(2);
+  return box.get() === 2 && scratch.at === 0;
+};
+`,
+    ],
+    [
+      "two caches that different checks fill",
+      `const kept = new Map<string, number>();
+const other: { b?: number } = {};
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isFirst = () => {
+  if (!kept.has("a")) kept.set("a", 2);
+  return total <= (kept.get("a") ?? 0);
+};
+export const isSecond = () => {
+  if (other.b === undefined) other.b = 3;
+  return total < other.b;
+};
+`,
+    ],
+  ])("leaves out of the state %s", async (_name, source) => {
+    const module = compileProgram(source);
+    expect(module).toMatch(/VARIABLE total\n/);
+    const result = await checkModule(module);
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it.each([
+    [
+      "a check that finds one of two caches filled",
+      `const kept: { a?: number; b?: number } = {};
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isFirst = () => {
+  if (kept.a === undefined) kept.a = 1;
+  return total <= 2;
+};
+export const isSecond = () => {
+  if (kept.b === undefined) kept.b = 1;
+  return total <= 2;
+};
+export const isPaired = () => (kept.a === undefined) === (kept.b === undefined);
+`,
+    ],
+    [
+      "a cached value that a later step makes stale",
+      `const kept: { at: number; seen?: number } = { at: 0 };
+let total = 0;
+export const step = () => {
+  kept.at = 1;
+  if (total < 2) total += 1;
+};
+export const isRight = () => {
+  if (kept.seen === undefined) { kept.seen = kept.at; return true; }
+  return kept.seen === kept.at;
+};
+`,
+    ],
+    [
+      "the size of a Map that checks fill",
+      `const kept = new Map<string, number>();
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isFirst = () => {
+  if (!kept.has("a")) kept.set("a", 1);
+  return total <= 2;
+};
+export const isSecond = () => {
+  if (!kept.has("b")) kept.set("b", 1);
+  return total <= 2;
+};
+export const isEven = () => kept.size !== 1;
+`,
+    ],
+    [
+      "a count that a lazily made function keeps",
+      `const kept: { read?: () => number } = {};
+let total = 0;
+const make = () => {
+  let calls = 0;
+  return () => { if (calls < 2) calls += 1; return calls; };
+};
+const getCalls = () => {
+  if (kept.read === undefined) kept.read = make();
+  return kept.read();
+};
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isRight = () => getCalls() < 2;
+`,
+    ],
+    [
+      "an object that two caches share",
+      `const left: { at?: number[] } = {};
+const right: { at?: number[] } = {};
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isLeft = () => {
+  if (left.at === undefined) { left.at = []; right.at = left.at; }
+  return total <= 2;
+};
+export const isRight = () => {
+  if (right.at !== undefined && right.at.length < 1) right.at.push(1);
+  return left.at === undefined || left.at.length < 1;
+};
+`,
+    ],
+    [
+      "a cache that holds the program's own list",
+      `const kept: { at?: number[] } = {};
+let list: number[] = [];
+export const replace = () => {
+  list = [];
+};
+export const grow = () => {
+  if (list.length < 2) list = [...list, 1];
+};
+export const isKept = () => {
+  if (kept.at === undefined) kept.at = list;
+  return kept.at.length === list.length;
+};
+`,
+    ],
+    [
+      "a check that finds one entry of a WeakMap",
+      `const kept = new WeakMap<object, number>();
+const first = {}; const second = {};
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isFirst = () => {
+  if (!kept.has(first)) kept.set(first, 2);
+  return total <= 2;
+};
+export const isSecond = () => {
+  if (!kept.has(second)) kept.set(second, 3);
+  return total <= 2;
+};
+export const isPaired = () => kept.has(first) === kept.has(second);
+`,
+    ],
+    [
+      "a WeakMap entry that a step deletes",
+      `const kept = new WeakMap<object, number>();
+const first = {}; const second = {}; kept.set(second, 1);
+let total = 0;
+export const drop = () => {
+  kept.delete(second);
+  if (total < 2) total += 1;
+};
+export const isKept = () => {
+  if (!kept.has(first)) kept.set(first, 2);
+  return kept.has(second);
+};
+`,
+    ],
+    [
+      "a list in a WeakMap that a check grows",
+      `const kept = new WeakMap<object, number[]>();
+const first = {};
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isGrown = () => {
+  const known = kept.get(first);
+  if (known === undefined) { kept.set(first, []); return true; }
+  if (known.length < 1) known.push(1);
+  return known.length === 0;
+};
+`,
+    ],
+    [
+      "a variable that another check overwrites",
+      `const make = () => {
+  let last = 0;
+  return { set: (next: number) => { last = next; }, get: () => last };
+};
+const box = make();
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const isFirst = () => {
+  box.set(1);
+  return total <= 2;
+};
+export const isSecond = () => box.get() === 0;
+`,
+    ],
+    [
+      "a cache that a step writes before it throws",
+      `const kept: { at: number; seen?: number } = { at: 0 };
+let total = 0;
+export const add = () => {
+  if (total < 2) total += 1;
+};
+export const stop = () => {
+  kept.at = 1;
+  throw new Error("stop");
+};
+export const isRight = () => {
+  if (kept.seen === undefined) kept.seen = 1;
+  return kept.at === 0;
+};
+`,
+    ],
+    [
+      "a cached list that a step takes and grows",
+      `const kept: { at?: number[] } = {};
+let last: number[] = [];
+const get = () => {
+  if (kept.at === undefined) kept.at = [];
+  return kept.at;
+};
+export const take = () => {
+  last = get();
+};
+export const grow = () => {
+  if (last.length < 2) last.push(1);
+};
+export const isMade = () => get().length === 0;
+`,
+    ],
+  ])("proves nothing about %s", (_name, source) => {
+    expect(() => compileProgram(source)).toThrow("is an action or an invariant");
+  });
+
   it("refuses an invariant that writes the state", () => {
     expect(() =>
       compileProgram(

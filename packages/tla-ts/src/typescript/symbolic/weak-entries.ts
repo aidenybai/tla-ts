@@ -1,7 +1,7 @@
 import type { Changes, Heap } from "./heap";
 import { Choice, JsObject, listParts, type Stored } from "./values";
 
-const isWeak = (object: JsObject) => object.className.startsWith("Weak");
+export const isWeak = (object: JsObject) => object.className.startsWith("Weak");
 
 /** Removes the entries of weak collections whose keys the step made and nothing holds, which no later step reads. */
 export const dropWeakEntries = (heap: Heap, changes: Changes) => {

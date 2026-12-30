@@ -41,6 +41,7 @@ import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
+import { createHiddenState, Observed } from "./hidden-state";
 import { createHeap, Thrown, type Changes, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
@@ -85,6 +86,8 @@ const MOST_PATHS = 2_000;
 const MOST_REPEATS = 100_000;
 
 class PathOverflow extends Overflow {}
+
+class Filled extends Error {}
 
 const MOST_ROUNDS = 20;
 
@@ -622,6 +625,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   let shared: PartCell[][] = [];
   let unshared: TlaTypeScriptError | undefined;
   let isSharing = false;
+  let isHiding = false;
+  let didTryHiding = false;
 
   const addListed = (origin: Origin) => {
     const paths = listed.get(origin.owner) ?? new Set();
@@ -1024,7 +1029,36 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return groups;
     };
 
+    const isDeclared = (binding: Binding) =>
+      functions.some(
+        (programFunction) => programFunction.value.findBinding?.(binding.name) === binding,
+      );
+
+    const hidden = createHiddenState({ heap, snapshots, isDeclared });
+
+    const getDeclaredChanges = (opened: readonly Opened[]): Change[] => {
+      const changes = [...heap.getChanges().bindings].flatMap((changed): Change[] => {
+        if (!isDeclared(changed[0])) return [];
+        const cell: Cell = { kind: "binding", binding: changed[0] };
+        const known = opened.find((inner) => isSameCell(inner.cell, cell));
+        const choices = (known?.choices ?? []).filter((choice) => choice.member !== undefined);
+        if (
+          isSame(changed[0].value, known === undefined ? changed[1] : known.value) &&
+          choices.every((choice) => shapes.isKept(choice))
+        ) {
+          return [];
+        }
+        return [{ cell, value: shapes.settle(changed[0].value, getOrigin(cell)) }];
+      });
+      hidden.note([
+        ...opened.map((inner) => inner.value),
+        ...changes.map((change) => change.value),
+      ]);
+      return changes;
+    };
+
     const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
+      if (isHiding) return getDeclaredChanges(opened);
       for (const place of isSharing ? opened : []) {
         const joint = place.cell;
         if (joint.kind !== "joint") continue;
@@ -1153,7 +1187,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           });
           opened.push({ cell, value: part, choices: [part] });
           if (isSharing && cell.kind === "contents" && isLazy(cell)) {
-            heap.defer(cell.object, () => adoptContents(heap.resolve(part), cell.object));
+            heap.defer(cell.object, () => {
+              heap.touch(cell.object);
+              adoptContents(heap.resolve(part), cell.object);
+            });
           } else writeCell(cell, part);
         }
       }
@@ -1275,10 +1312,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         let opened: ReturnType<typeof openPlaces> | undefined;
         try {
           opened = openPlaces(news);
+          if (isHiding) hidden.watch();
           const result = callFunction(programFunction);
           if (programFunction.isDropping) {
             const holds = !contracts.didBreak() && heap.test(getTruth(result));
-            noteLoaded(programFunction);
+            if (isHiding) hidden.note(opened.map((inner) => inner.value));
+            else noteLoaded(programFunction);
             return { result: holds, changes: [] };
           }
           if (programFunction.isBoolean) {
@@ -1296,9 +1335,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             for (const text of heap.carried) listPlaces(text);
           }
           if (error instanceof Thrown) {
-            return isLanguageFile && opened !== undefined && programFunction.kind === "action"
-              ? { result: undefined, changes: getChanges(opened, true) }
-              : undefined;
+            if (isLanguageFile && opened !== undefined && programFunction.kind === "action") {
+              return { result: undefined, changes: getChanges(opened, true) };
+            }
+            if (isHiding && opened !== undefined) hidden.note(opened.map((inner) => inner.value));
+            return undefined;
           }
           if (error instanceof Refuted) return { result: false, changes: [] };
           if (error instanceof Vacuous) return { result: true, changes: [], isVacuous: true };
@@ -1427,6 +1468,53 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
+    const describeRun = (programFunction: ProgramFunction, paths: readonly Path[]) =>
+      [
+        joinPaths(paths, (outcome) =>
+          outcome !== undefined &&
+          (programFunction.isBoolean ||
+            outcome.result === false ||
+            (outcome.result instanceof Symbolic && outcome.result.type === "boolean"))
+            ? getBoolean(getTruth(outcome.result))
+            : TRUE,
+        ),
+        joinPaths(paths, (outcome) => (outcome === undefined ? TRUE : FALSE)),
+        ...places.map((place) =>
+          joinPaths(paths, (outcome) => {
+            const change = outcome?.changes.find((inner) => findPlace(inner.cell) === place);
+            return change === undefined
+              ? simple(place.name)
+              : shapes.getTerm(place.shape, change.value, place.name, getOrigin(place.cell));
+          }),
+        ),
+      ]
+        .map((value) => value.text)
+        .join("\n");
+
+    const runHiding = () => {
+      for (let round = 0; round < MOST_ROUNDS; round++) {
+        const frozenCount = heap.frozen.size;
+        const runs = new Map<ProgramFunction, Path[]>();
+        const isComplete = hidden.follow(functions, (programFunction) => {
+          const paths = run(programFunction);
+          if (widenPlaces(paths).isWider) return undefined;
+          if (!runs.has(programFunction)) runs.set(programFunction, paths);
+          return describeRun(programFunction, paths);
+        });
+        if (isComplete && heap.frozen.size === frozenCount) return runs;
+      }
+      throw new Observed();
+    };
+
+    const isFilling = (programFunction: ProgramFunction, paths: readonly Path[]) =>
+      programFunction.isBoolean &&
+      !isFree(programFunction.kind) &&
+      paths.some((path) =>
+        path.outcome?.changes.some(
+          (change) => change.cell.kind !== "binding" || !isDeclared(change.cell.binding),
+        ),
+      );
+
     const runAll = () => {
       let round = 0;
       for (;;) {
@@ -1438,6 +1526,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         for (const programFunction of functions) {
           const paths = runOrSkip(programFunction);
           runs.set(programFunction, paths);
+          if (!didTryHiding && isFilling(programFunction, paths)) throw new Filled();
           const widened = widenPlaces(paths);
           if (widened.isWider) isWider = true;
           followNews(widened.news);
@@ -1454,18 +1543,81 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         }
       }
     };
-    const runs = runAll();
+    const runs = isHiding ? runHiding() : runAll();
     const links = findLinks(runs);
     return isStale ? undefined : { runs, places, joints, links, shapes, findPlace, readCell };
   };
 
-  const solve = () => {
+  const keepUnless = <Result>(run: () => Result) => {
+    const known = {
+      joined,
+      shared,
+      unshared,
+      isSharing,
+      names,
+      unknowns,
+      terms,
+      records,
+      infinite,
+    };
+    const knownListed = [...listed].map((paths) => [paths[0], new Set(paths[1])] as const);
+    const knownFrozen = [...heap.frozen];
+    const knownWritten = [...heap.written];
+    const knownCopied = [...heap.copied];
+    try {
+      return run();
+    } catch (error) {
+      if (!(error instanceof TlaTypeScriptError)) throw error;
+      ({ joined, shared, unshared, isSharing, names, unknowns, terms, records, infinite } = known);
+      listed.clear();
+      for (const [owner, paths] of knownListed) listed.set(owner, paths);
+      heap.frozen.clear();
+      for (const object of knownFrozen) heap.frozen.add(object);
+      heap.written.clear();
+      for (const object of knownWritten) heap.written.add(object);
+      heap.copied.clear();
+      for (const object of knownCopied) heap.copied.add(object);
+      return undefined;
+    }
+  };
+
+  const solveHiding = () => {
+    didTryHiding = true;
+    isHiding = true;
+    const found = keepUnless(() => {
+      joined = undefined;
+      shared = [];
+      isSharing = false;
+      listed.clear();
+      for (;;) {
+        try {
+          const complete = attempt();
+          if (complete !== undefined) return complete;
+        } catch (error) {
+          if (error instanceof Overflow) throw error.error;
+          if (error instanceof Observed)
+            throw heap.refuse("a cache that changes what a function does");
+          if (!(error instanceof Restart)) throw error;
+        }
+      }
+    });
+    if (found === undefined) isHiding = false;
+    else heap.written.clear();
+    return found;
+  };
+
+  const solve = (): NonNullable<ReturnType<typeof attempt>> => {
     let overflow: TlaTypeScriptError | undefined;
     for (;;) {
       try {
         const complete = attempt();
         if (complete !== undefined) return complete;
       } catch (error) {
+        if (error instanceof Filled) {
+          const found = solveHiding();
+          if (found !== undefined) return found;
+          continue;
+        }
         if (error instanceof Overflow) {
           if (joined === undefined && listed.size > 0) joined = [];
           else {
@@ -1479,36 +1631,20 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     }
   };
 
-  const solveTogether = (cells: readonly PartCell[]) => {
-    const known = { joined, names, unknowns, terms, records, infinite };
-    const knownListed = [...listed].map((paths) => [paths[0], new Set(paths[1])] as const);
-    const knownFrozen = [...heap.frozen];
-    const knownWritten = [...heap.written];
-    const knownCopied = [...heap.copied];
-    joined = [...(joined ?? []), ...cells];
-    try {
+  const solveTogether = (cells: readonly PartCell[]) =>
+    keepUnless(() => {
+      joined = [...(joined ?? []), ...cells];
       return solve();
-    } catch (error) {
-      if (!(error instanceof TlaTypeScriptError)) throw error;
-      ({ joined, names, unknowns, terms, records, infinite } = known);
-      listed.clear();
-      for (const [owner, paths] of knownListed) listed.set(owner, paths);
-      heap.frozen.clear();
-      for (const object of knownFrozen) heap.frozen.add(object);
-      heap.written.clear();
-      for (const object of knownWritten) heap.written.add(object);
-      heap.copied.clear();
-      for (const object of knownCopied) heap.copied.add(object);
-      return undefined;
-    }
-  };
+    });
 
   const solved = solve();
   const apart = solved.places.flatMap((place) =>
     place.cell.kind === "joint" || isConstantShape(place.shape) ? [] : [place.cell],
   );
   const proof =
-    joined === undefined || apart.length === 0 ? solved : (solveTogether(apart) ?? solved);
+    isHiding || joined === undefined || apart.length === 0
+      ? solved
+      : (solveTogether(apart) ?? solved);
   const places = proof.places;
   const shapes = proof.shapes;
 
