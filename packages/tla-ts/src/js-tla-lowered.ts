@@ -3,6 +3,7 @@ import { type Context, type Environment, getStartupValue } from "./evaluate";
 import { createField, createShape, FIELDS, type Field, type Shape } from "./step-engine/heap";
 import { callTla } from "./step-engine/program";
 import {
+  applyFunction,
   createChangedFunction,
   createFunction,
   createSet,
@@ -364,6 +365,80 @@ export const isBaseKept = (
   if (baseEnv === undefined) return undefined;
   if (environment !== baseEnv && !valuesEqual(environment, baseEnv)) return false;
   return checkBaseStateFieldsAndHeaps(base, envId, state);
+};
+
+const isRecordKept = (state: Value, start: Value, id: number): boolean | undefined => {
+  const statePages = getSequenceElements(getRecordField(state, FIELDS.pages) ?? 0);
+  const startPages = getSequenceElements(getRecordField(start, FIELDS.pages) ?? 0);
+  if (statePages === undefined || startPages === undefined) return undefined;
+  const index = Math.floor((id - 1) / PAGE_SIZE);
+  const slot = (id - 1) % PAGE_SIZE;
+  const statePage = statePages[index];
+  const startPage = startPages[index];
+  if (statePage === startPage) return true;
+  if (statePage === undefined || getPageLength(statePage) <= slot) return false;
+  if (
+    isCanonicalPage(statePage) &&
+    isCanonicalPage(startPage) &&
+    statePage.sources === startPage.sources &&
+    startPage.writtenSlots === undefined &&
+    !isWrittenSlot(statePage, slot)
+  ) {
+    return true;
+  }
+  const record = getHeapRecord(state, id);
+  const startRecord = getHeapRecord(start, id);
+  if (record === undefined || startRecord === undefined) return undefined;
+  return record === startRecord || valuesEqual(record, startRecord);
+};
+
+export const isStartKept = (args: readonly Value[]): boolean | undefined => {
+  const [state, start, realm, held, stateEnv, startEnv, names] = args;
+  if (!isRecordValue(state) || !isRecordValue(start) || !isRecordValue(realm)) return undefined;
+  const objs = getRecordField(state, FIELDS.objs);
+  const startObjs = getRecordField(start, FIELDS.objs);
+  const envs = getRecordField(state, FIELDS.envs);
+  const startEnvs = getRecordField(start, FIELDS.envs);
+  const realmObjs = getRecordField(realm, FIELDS.objs);
+  const ids = getSequenceElements(held);
+  const bound = getSequenceElements(names);
+  if (
+    objs === undefined ||
+    startObjs === undefined ||
+    envs === undefined ||
+    startEnvs === undefined ||
+    realmObjs === undefined ||
+    ids === undefined ||
+    bound === undefined ||
+    typeof stateEnv !== "number" ||
+    typeof startEnv !== "number"
+  ) {
+    return undefined;
+  }
+  for (const id of ids) {
+    if (typeof id !== "number") return undefined;
+    const isKept = id > 0 ? isRecordKept(objs, startObjs, id) : isRecordKept(envs, startEnvs, -id);
+    if (isKept !== true) return isKept;
+  }
+  const pages = getSequenceElements(getRecordField(objs, FIELDS.pages) ?? 0);
+  const startPages = getSequenceElements(getRecordField(startObjs, FIELDS.pages) ?? 0);
+  const realmPages = getSequenceElements(getRecordField(realmObjs, FIELDS.pages) ?? 0);
+  if (pages === undefined || startPages === undefined || realmPages === undefined) return undefined;
+  for (let index = 0; index < realmPages.length; index++) {
+    if (pages[index] === startPages[index]) continue;
+    const count = getPageLength(realmPages[index]);
+    if (count < 0 || !comparePagePrefix(startPages[index], pages[index], count, -1)) return false;
+  }
+  if (bound.length === 0) return true;
+  const environment = getHeapRecord(envs, stateEnv);
+  const startEnvironment = getHeapRecord(startEnvs, startEnv);
+  if (environment === startEnvironment) return true;
+  const bindings = environment && getRecordField(environment, FIELDS.b);
+  const startBindings = startEnvironment && getRecordField(startEnvironment, FIELDS.b);
+  if (bindings === undefined || startBindings === undefined) return undefined;
+  return bound.every((name) =>
+    valuesEqual(applyFunction(bindings, name), applyFunction(startBindings, name)),
+  );
 };
 
 interface BindingInfo {

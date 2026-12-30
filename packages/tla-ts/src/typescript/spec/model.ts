@@ -80,7 +80,7 @@ import {
 } from "./react";
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement, specHasLiveness } from "./refinement";
-import { findStateReaders } from "./state-reads";
+import { findClosedParts, findStateReaders } from "./state-reads";
 import { stripTypes } from "./strip-types";
 import {
   getTypeCheckSteps,
@@ -787,6 +787,53 @@ HeldValue(o) ==
 HeldValues ==
   [id \in {n \in Range(HeldIds) : HeapGet(ModelBase.objs, n).class \in {"ordinary", "array"}} |-> HeldValue(HeapGet(ModelBase.objs, id))]
 HeldOpen(v) == IF v.type # "object" THEN v ELSE IF v.id \in DOMAIN HeldValues THEN HeldValues[v.id] ELSE LBail`);
+
+const getKeptDefinitions = (isModule: boolean, functions: readonly string[]) => [
+  `KeptEnvironment(s) == ${isModule ? "ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env" : "E(s, s.globalEnv).declRec"}`,
+  `KeptFunctions == {${functions.join(", ")}}`,
+  foldNames(String.raw`KeptData(o, k) == o.props[PropBucket(k)][k].value
+KeptRoots(names, functions) ==
+  LET env == E(ModelStartState, KeptEnvironment(ModelStartState))
+      object == O(ModelStartState, Intrinsic(ModelStartState, "GlobalObject"))
+  IN [i \in DOMAIN names |-> env.b[names[i]].value.id] \o [i \in DOMAIN functions |-> KeptData(object, Str(functions[i])).id]
+KeptBounds == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, tag |-> ""]
+RECURSIVE KeptWalk(_, _, _)
+KeptWalk(s, queue, seen) ==
+  IF queue = <<>> THEN seen
+  ELSE LET n == Head(queue) IN
+       IF n \in Range(seen) \/ (n < 0 /\ E(s, -n).kind = "module") THEN KeptWalk(s, Tail(queue), seen)
+       ELSE KeptWalk(s, Tail(queue) \o NodeRefs(s, n, KeptBounds), Append(seen, n))
+KeptRealm ==
+  \A i \in Range(ChangedRealmObjects(ModelStartState, InitialState)) :
+    LET o == HeapGet(ModelStartState.objs, i)
+        p == HeapGet(InitialState.objs, i)
+    IN /\ o.proto = p.proto /\ o.class = p.class /\ o.slots = p.slots
+       /\ \A k \in Range(OwnKeysOf(o)) :
+            LET d == o.props[PropBucket(k)][k] IN
+            \/ HasProp(p, k) /\ p.props[PropBucket(k)][k] = d
+            \/ d.value # Absent /\ (d.value.type # "object" \/ (Obj(i) = Intrinsic(InitialState, "GlobalObject") /\ IsString(k) /\ k.value \in KeptFunctions))
+KeptReady(roots, held) ==
+  LET prototype(i) ==
+        LET o == HeapGet(ModelStartState.objs, i) IN
+        IF HasProp(o, SV("prototype")) THEN {KeptData(o, SV("prototype"))} ELSE {}
+      homes == {Obj(i) : i \in Range(roots)} \cup UNION {prototype(i) : i \in Range(roots)}
+  IN \A i \in DOMAIN held :
+       held[i] > 0 =>
+         LET o == HeapGet(ModelStartState.objs, held[i]) IN
+         \/ held[i] \in Range(roots)
+         \/ o.class \in {"ordinary", "array"}
+         \/ o.class = "function" /\ o.slots.home \in homes
+StartKept(s, start, realm, held, e, f, names) ==
+  /\ \A p \in DOMAIN realm.objs.pages :
+       LET count == Len(realm.objs.pages[p]) IN
+       SubSeq(s.objs.pages[p], 1, count) = SubSeq(start.objs.pages[p], 1, count)
+  /\ s.objs.size >= start.objs.size \/ \A i \in DOMAIN held : held[i] <= s.objs.size
+  /\ s.envs.size >= start.envs.size \/ \A i \in DOMAIN held : -held[i] <= s.envs.size
+  /\ \A i \in DOMAIN held :
+       IF held[i] > 0 THEN HeapGet(s.objs, held[i]) = HeapGet(start.objs, held[i])
+       ELSE HeapGet(s.envs, -held[i]) = HeapGet(start.envs, -held[i])
+  /\ \A i \in DOMAIN names : E(s, e).b[names[i]] = E(start, f).b[names[i]]`),
+];
 
 interface LoweredStepOptions {
   isModule: boolean;
@@ -3235,7 +3282,37 @@ const planModel = (
     (isGuarded ? guardedDomains : argumentDomains).set(key, domain);
     return domain;
   };
-  const allStartChanges: string[] = [];
+  const keptGuards = new Map<string, string>();
+  const getKeptGuard = (name: string, startChanges: string) => {
+    const roots = today.repeatedReads.get(name);
+    if (lowered !== undefined || isCommonJs || today.topLevel === undefined || roots === undefined)
+      return undefined;
+    const closed = findClosedParts(today.topLevel, roots);
+    if (closed === undefined) return undefined;
+    const known = keptGuards.get(name);
+    if (known !== undefined) return known;
+    const isScriptFunction = (part: string) =>
+      !isModule && today.topLevel?.functions.includes(part) === true;
+    const names = `<<${closed.filter((part) => !isScriptFunction(part)).map(getUnitsOf).join(", ")}>>`;
+    const globals = `<<${closed.filter(isScriptFunction).map(getUnitsOf).join(", ")}>>`;
+    if (keptGuards.size === 0) {
+      laterSteps.push(
+        ...getKeptDefinitions(
+          isModule,
+          isModule ? [] : today.topLevel.functions.map(getUnitsOf),
+        ),
+      );
+    }
+    const kept = `KeptCheck${keptGuards.size}`;
+    laterSteps.push(
+      `${kept}Roots == KeptRoots(${names}, ${globals})`,
+      `${kept}Held == KeptWalk(ModelStartState, ${kept}Roots, <<>>)`,
+      `${kept}Ready == InitialSet = {ModelStartState} /\\ ${startChanges} = {} /\\ KeptRealm /\\ KeptReady(${kept}Roots, ${kept}Held)`,
+      `${kept}Is == ${kept}Ready /\\ StartKept(${variable}, ModelStartState, InitialState, ${kept}Held, KeptEnvironment(${variable}), KeptEnvironment(ModelStartState), ${names})`,
+    );
+    keptGuards.set(name, `${kept}Is`);
+    return `${kept}Is`;
+  };
   const laterSteps: string[] = [];
   const defineCheckStep = (
     name: string,
@@ -3251,11 +3328,12 @@ const planModel = (
     startChanges?: string,
   ): Expression => {
     const names = boundNames(bounds);
-    const isUnreached = startChanges !== undefined && today.unreached.has(name);
+    const guard = startChanges === undefined ? undefined : getKeptGuard(name, startChanges);
+    const isUnreached = guard !== undefined;
     const skipProved =
       startChanges === undefined || (isUnreached && names.length > 0)
         ? ""
-        : `IF ${isUnreached ? "IsNeverChanged" : `TLCGet("level") = 1 /\\ ${startChanges} = {} /\\ ${variable} = ${started}`} THEN FALSE ELSE `;
+        : `IF ${guard !== undefined ? guard : `TLCGet("level") = 1 /\\ ${startChanges} = {} /\\ ${variable} = ${started}`} THEN FALSE ELSE `;
     const step = defineCheck(name, kind, bounds);
     (isUnreached ? laterSteps : steps).push(
       `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${skipProved}${variable}' \\in ${step(variable, names)}`,
@@ -3281,9 +3359,8 @@ const planModel = (
     }));
     if (!isUnreached) return { kind: "Exists", bounds: constantBounds, body: applied, location };
     const domain = constantBounds[0].set.name;
-    const reached = `Reached${domain}`;
-    const definition = `${reached} == IF IsNeverChanged THEN {} ELSE ${domain}`;
-    if (!laterSteps.includes(definition)) laterSteps.push(definition);
+    const reached = `${guard}${domain}`;
+    laterSteps.push(`${reached} == IF ${guard} THEN {} ELSE ${domain}`);
     const rest = constantBounds.slice(1);
     return {
       kind: "Exists",
@@ -3551,9 +3628,9 @@ const planModel = (
         defineAssumed(name, skipUnbuilt(name, bounds, holds));
         if (isRepeated(name)) {
           const later = quantify(bounds, check(variable, names));
-          const isUnreached = isStartSkipped && today.unreached.has(name);
-          (isUnreached ? laterSteps : steps).push(
-            `${name} == ${isUnreached ? "IsNeverChanged \\/ " : ""}${skipped === undefined ? later : `${skipped} # "" \\/ ${later}`}`,
+          const guard = isStartSkipped ? getKeptGuard(name, "{}") : undefined;
+          (guard === undefined ? steps : laterSteps).push(
+            `${name} == ${guard === undefined ? "" : `${guard} \\/ `}${skipped === undefined ? later : `${skipped} # "" \\/ ${later}`}`,
           );
           laterInvariants.push(name);
         }
@@ -3609,7 +3686,6 @@ const planModel = (
               (operatorName) =>
                 `${operatorName} == ${skipped === undefined ? "" : `IF ${skipped} # "" THEN {} ELSE `}{v \\in DOMAIN ${calls} : ${calls}[v].changed}`,
             );
-      if (startChanges !== undefined) allStartChanges.push(startChanges);
       const changed =
         startChanges === undefined
           ? `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`
@@ -3999,12 +4075,7 @@ const planModel = (
               `Init == ${variable} \\in ${mounts.join(" \\cup ")}`,
             ]
           : resolvedInitialSteps),
-    ...(laterSteps.length === 0
-      ? []
-      : [
-          `IsNeverChanged == ${[`InitialSet = {${started}}`, ...allStartChanges.map((startChanges) => `${startChanges} = {}`)].join(" /\\ ")}`,
-          ...laterSteps,
-        ]),
+    ...laterSteps,
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     steps.push(
