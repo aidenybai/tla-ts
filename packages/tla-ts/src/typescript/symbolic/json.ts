@@ -1,6 +1,6 @@
 import { isNumber, type Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
-import { JsObject, type JsValue } from "./values";
+import { isFromCaller, JsObject, type JsValue } from "./values";
 
 const MOST_NESTED = 400;
 
@@ -31,9 +31,16 @@ export const addJson = (
     return held === undefined || typeof held === "symbol" ? value : held;
   };
 
+  const requireKnownPrimitive = (value: JsValue) => {
+    heap.requireDescribed(value);
+    if (isFromCaller(value) && !isCallable(value)) {
+      throw heap.refuse("the primitive that an object from a caller may hold");
+    }
+  };
+
   const isName = (value: JsValue) => {
-    if (isCallable(value)) return false;
-    const held = tools.getHeld(value);
+    requireKnownPrimitive(value);
+    const held = value instanceof JsObject ? value.primitive : value;
     return heap.isText(held) || isNumber(held);
   };
 
@@ -132,9 +139,8 @@ export const addJson = (
       return isCallable(args[1]) ? revive(heap.createPlain([["", value]]), "", args[1]) : value;
     },
     stringify: (_receiver, args) => {
-      const given = isCallable(args[2]) ? undefined : args[2];
-      tools.requireKnownPrimitive(given);
-      const space = heap.toConcrete(unwrap(given), "an indent that depends on the state");
+      requireKnownPrimitive(args[2]);
+      const space = heap.toConcrete(unwrap(args[2]), "an indent that depends on the state");
       return stringify(
         args[0],
         args[1],

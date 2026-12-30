@@ -1,7 +1,7 @@
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { addIterator } from "./iteration";
-import { createDataProperty, JsObject, type JsValue } from "./values";
+import { createDataProperty, isFromCaller, JsObject, type JsValue } from "./values";
 
 const FLAGS = [
   "hasIndices",
@@ -50,9 +50,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
 
   const getPattern = (value: JsValue) => {
     if (value instanceof JsObject && value.pattern !== undefined) return value.pattern;
-    if (value instanceof JsObject && value.opened !== undefined) {
-      throw heap.refuse(`whether ${value.opened} is a RegExp`);
-    }
+    if (isFromCaller(value)) throw heap.refuse("whether an object from a caller is a RegExp");
     throw heap.createError("TypeError", "a value is not a RegExp");
   };
 

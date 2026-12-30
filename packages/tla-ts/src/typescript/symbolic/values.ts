@@ -189,6 +189,7 @@ export class JsObject {
   host: object | undefined = undefined;
   term: string | undefined = undefined;
   opened: string | undefined = undefined;
+  isOpenedTuple = false;
   isKnownClass = false;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
@@ -199,6 +200,9 @@ export class JsObject {
     this.prototype = prototype;
   }
 }
+
+export const isFromCaller = (value: JsValue): value is JsObject =>
+  value instanceof JsObject && (value.opened !== undefined || value.isOpenedTuple);
 
 /** The values that an object refers to, apart from those that its function captures. */
 export const listParts = (

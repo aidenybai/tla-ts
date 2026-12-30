@@ -862,10 +862,6 @@ export const isRight = () => ${claim} && count < 3;
     "Symbol.prototype.toString.call(1)",
     "`${Array.prototype.concat.call(Symbol.iterator)[0]}`",
     "Symbol.prototype.valueOf.call(1)",
-    "Reflect.get(Symbol.prototype, 'description')",
-    "Number.prototype.valueOf.call({} as never)",
-    "Number.prototype.toFixed.call(Object.create(Array.prototype.concat.call(5)[0]), 1)",
-    "Object.create(Array.prototype.concat.call(true)[0]) + 1",
     "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { [Symbol.toPrimitive]: () => 1 })",
     "Object.assign(new Date(0), { [Symbol.toPrimitive]: () => 1 })",
     "Boolean.prototype.toString.call(1 as never)",
@@ -907,6 +903,16 @@ export const isRight = () => ${claim} && count < 3;
     [
       "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
       "RegExp.prototype.toString of an object that is not a RegExp",
+    ],
+    ["Number.prototype.valueOf.call({} as never) === 0", "the primitive that an object may hold"],
+    ["Symbol.prototype.toString.call({}) === 'a'", "the primitive that an object may hold"],
+    [
+      "Reflect.get(Symbol.prototype, 'description') === 'a'",
+      "the primitive that an object may hold",
+    ],
+    [
+      "Object.create(Array.prototype.concat.call(true)[0]) + 1 === 2",
+      "the primitive that an object may hold",
     ],
     [
       "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 1; })()",

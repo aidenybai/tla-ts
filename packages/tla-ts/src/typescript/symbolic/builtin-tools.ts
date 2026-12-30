@@ -164,16 +164,10 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     return matcher === undefined ? value.pattern !== undefined : heap.test(getTruth(matcher));
   };
 
-  const requireKnownPrimitive = (value: JsValue) => {
-    heap.requireDescribed(value);
-    if (value instanceof JsObject && value.opened !== undefined) {
-      throw heap.refuse(`the primitive that ${value.opened} may hold`);
-    }
-  };
-
   const getHeld = (value: JsValue) => {
-    requireKnownPrimitive(value);
-    return value instanceof JsObject ? (value.primitive ?? value) : value;
+    if (!(value instanceof JsObject)) return value;
+    if (value.primitive === undefined) throw heap.refuse("the primitive that an object may hold");
+    return value.primitive;
   };
 
   const addHostMethods = (
@@ -198,9 +192,6 @@ export const createTools = (heap: Heap, globals: JsObject) => {
             : isTextMethod && receiver instanceof JsObject
               ? heap.toText(receiver)
               : heap.toConcrete(getHeld(receiver), what);
-          if (source instanceof JsObject) {
-            throw heap.createError("TypeError", `${name} called on an incompatible receiver`);
-          }
           if (resultType !== undefined && args.some(isUnknown))
             return heap.createUnknown(resultType);
           const inputs = args.map((value) =>
@@ -292,7 +283,6 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     toHost,
     isPattern,
     getHeld,
-    requireKnownPrimitive,
     addHostMethods,
     addValueOf,
     addToPrimitive,
