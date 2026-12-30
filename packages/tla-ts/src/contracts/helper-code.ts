@@ -68,10 +68,11 @@ function $tlaIsAlike(left, right, seen) {
   if (prototype !== Object.getPrototypeOf(right)) return false;
   if (seen.some((pair) => $tlaIsOne(pair[0], left) && $tlaIsOne(pair[1], right))) return true;
   const pairs = [...seen, [left, right]];
-  if (prototype !== Object.prototype && prototype !== Array.prototype && !$tlaIsSameContent(left, right, prototype, pairs)) return false;
+  const isPlain = prototype === Object.prototype || prototype === Array.prototype;
+  if (!isPlain && !$tlaIsSameContent(left, right, prototype, pairs)) return false;
   if (Array.isArray(left) && left.length !== right.length) return false;
   const keys = $tlaKeys(left);
-  return keys.length === $tlaKeys(right).length && keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && $tlaIsAlike(left[key], right[key], pairs)) && (prototype === Object.prototype || prototype === Array.prototype || $tlaHasSameParts(left, right, pairs));
+  return keys.length === $tlaKeys(right).length && keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && $tlaIsAlike(left[key], right[key], pairs)) && (isPlain || $tlaHasSameParts(left, right, pairs));
 }
 function $tlaHasSameParts(left, right, pairs) {
   const parts = process.getBuiltinModule("tla-ts:state", "pairs", left, right);
