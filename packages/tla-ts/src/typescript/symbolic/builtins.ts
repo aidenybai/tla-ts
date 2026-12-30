@@ -294,23 +294,56 @@ export const createGlobals = (
     Function,
   );
   functions.prototype.call = () => undefined;
+  const program = heap.node;
+  const createBound = (
+    name: string,
+    length: number,
+    isConstructor: boolean,
+    getParts: () => readonly JsValue[],
+  ): JsObject => {
+    const bound = heap.createFunction(
+      name,
+      length,
+      (_receiver, inner, newTarget) => {
+        const [target, receiver, ...args] = getParts();
+        return newTarget === undefined
+          ? heap.call(target, receiver, [...args, ...inner])
+          : heap.construct(target, [...args, ...inner]);
+      },
+      getParts,
+    );
+    bound.isConstructor = isConstructor;
+    bound.source = () => "function () { [native code] }";
+    bound.getClosure = () => ({
+      node: program,
+      bindings: getParts().map((part, index) => {
+        const binding = heap.createBinding(`bound ${index}`, "constant");
+        binding.value = part;
+        binding.isInitialized = true;
+        return binding;
+      }),
+      receiver: undefined,
+      create: (bindings) => ({
+        value: createBound(name, length, isConstructor, () =>
+          bindings.map((binding) => heap.resolve(binding.value)),
+        ),
+        setReceiver: () => undefined,
+      }),
+    });
+    return bound;
+  };
+
   tools.addMethods(functions.prototype, {
     call: (receiver, args) => heap.call(receiver, args[0], args.slice(1)),
     apply: (receiver, args) => heap.call(receiver, args[0], tools.list(args[1])),
     bind: (receiver, args) => {
       const target = tools.requireFunction(receiver);
-      const bound = heap.createFunction(
+      return createBound(
         `bound ${String(heap.get(target, "name"))}`,
         Math.max(0, tools.getLength(target) - Math.max(0, args.length - 1)),
-        (_receiver, inner, newTarget) =>
-          newTarget === undefined
-            ? heap.call(target, args[0], [...args.slice(1), ...inner])
-            : heap.construct(target, [...args.slice(1), ...inner]),
-        () => [target, ...args],
+        target.isConstructor,
+        () => [target, ...(args.length === 0 ? [undefined] : args)],
       );
-      bound.isConstructor = target.isConstructor;
-      bound.source = () => "function () { [native code] }";
-      return bound;
     },
     toString: (receiver: JsValue) => {
       const source = tools.requireFunction(receiver).source;
