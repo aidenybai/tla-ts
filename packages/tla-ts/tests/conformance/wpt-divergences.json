@@ -18338,5 +18338,50 @@
     "test": "css/fill-stroke/webkit-text-stroke-computed.html",
     "subtest": "Property -webkit-text-stroke value 'green'",
     "reason": "A width of 0px is the initial one, and a value leaves out what changes nothing. See https://drafts.csswg.org/cssom-1/#serialize-a-css-value."
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-shorthand.html",
+    "subtest": "e.style['background'] = \"purple url(\\\"https://example.com/\\\") repeat-x top left\" should not set unrelated longhands",
+    "reason": "The background shorthand resets background-blend-mode too, see https://drafts.csswg.org/compositing-1/#propdef-background-blend-mode."
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-shorthand.html",
+    "subtest": "e.style['background'] = \"purple url(\\\"https://example.com/\\\") repeat-y 50% 50%\" should not set unrelated longhands",
+    "reason": "The background shorthand resets background-blend-mode too, see https://drafts.csswg.org/compositing-1/#propdef-background-blend-mode."
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-shorthand.html",
+    "subtest": "e.style['background'] = \"purple url(\\\"https://example.com/\\\") repeat center\" should not set unrelated longhands",
+    "reason": "The background shorthand resets background-blend-mode too, see https://drafts.csswg.org/compositing-1/#propdef-background-blend-mode."
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-shorthand.html",
+    "subtest": "e.style['background'] = \"purple url(\\\"https://example.com/\\\") no-repeat 12px\" should not set unrelated longhands",
+    "reason": "The background shorthand resets background-blend-mode too, see https://drafts.csswg.org/compositing-1/#propdef-background-blend-mode."
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-shorthand.html",
+    "subtest": "e.style['background'] = \"purple url(\\\"https://example.com/\\\") round left 50px\" should not set unrelated longhands",
+    "reason": "The background shorthand resets background-blend-mode too, see https://drafts.csswg.org/compositing-1/#propdef-background-blend-mode."
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-shorthand.html",
+    "subtest": "e.style['background'] = \"purple url(\\\"https://example.com/\\\") space 25px 25px\" should not set unrelated longhands",
+    "reason": "The background shorthand resets background-blend-mode too, see https://drafts.csswg.org/compositing-1/#propdef-background-blend-mode."
+  },
+  {
+    "test": "css/css-transitions/transition-001.html",
+    "subtest": "parse '1s width linear(0, .5 10% 20%, 1, .5 50%, 1) 2s'",
+    "reason": "A control point without an input percentage is serialized without one, see https://drafts.csswg.org/css-easing-2/#linear-easing-function-serializing."
+  },
+  {
+    "test": "css/motion/parsing/offset-path-parsing-invalid.html",
+    "subtest": "e.style['offset-path'] = \"path(nonzero, \\\"M 0 0 H 100\\\")\" should not set the property value",
+    "reason": "The grammar of path() has a fill rule, and offset-path takes any basic shape. See https://drafts.csswg.org/css-shapes-1/#funcdef-basic-shape-path."
+  },
+  {
+    "test": "css/motion/parsing/offset-path-parsing-invalid.html",
+    "subtest": "e.style['offset-path'] = \"path(evenodd, \\\"M 0 0 H 100\\\")\" should not set the property value",
+    "reason": "The grammar of path() has a fill rule, and offset-path takes any basic shape. See https://drafts.csswg.org/css-shapes-1/#funcdef-basic-shape-path."
   }
 ]
