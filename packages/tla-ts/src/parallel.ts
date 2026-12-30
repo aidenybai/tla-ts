@@ -106,6 +106,7 @@ interface Checked {
   result: CheckResult;
   metLaws: ReadonlySet<string>;
   skippedLines: readonly string[];
+  printedTexts: ReadonlyMap<string, number>;
   /** The learner of the last attempt, where a call left a timer or an immediate that can wait. */
   learner: Learner | undefined;
 }
@@ -343,7 +344,13 @@ const runCheck = async (options: CheckOptions & CliSettings, clock: Clock): Prom
       options.onTaskLeft?.(binding, task, isInSearch);
     },
   });
-  return { result, metLaws, skippedLines, learner: isTaskLeft ? lastLearner : undefined };
+  return {
+    result,
+    metLaws,
+    skippedLines,
+    printedTexts,
+    learner: isTaskLeft ? lastLearner : undefined,
+  };
 };
 
 const checkExports = (options: CheckOptions & CliSettings, checked: Checked): CheckResult => {
@@ -408,6 +415,7 @@ export const checkWithClock = async (
   return (await import("./waiting-search")).searchWaiting(
     result,
     checked.learner,
+    checked.printedTexts,
     async (waitingOptions) => (await runCheck(waitingOptions, clock)).result,
   );
 };

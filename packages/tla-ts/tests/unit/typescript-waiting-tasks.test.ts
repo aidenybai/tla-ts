@@ -233,6 +233,47 @@ const AGAIN = ["v", "p", "q", "w"]
   .join("\n    ");
 
 // Node.js 26.15.1 showed each of these orders, and no other, over 1,100 runs of each program with random busy loops.
+it("prints the arguments of the claim that it breaks, and no line of the first search again", () => {
+  writeFileSync(
+    join(directory, "limit.ts"),
+    `export class Limit {
+  most: number;
+  constructor(most: 1 | 2) {
+    if (most < 3) throw new RangeError("most is below 3");
+    this.most = most;
+  }
+}
+`,
+  );
+  const checked = run(`import { TLA } from "tla";
+import { Limit } from "./limit.ts";
+class Counter {
+  count = 0;
+  isBroken = false;
+  bump(by: number) {
+    this.count = (this.count + by) % 3;
+  }
+  later() {
+    if (this.count !== 0) return;
+    setTimeout(() => {
+      if (this.count === 2) this.isBroken = true;
+    }, 5);
+  }
+}
+const total = new Counter();
+export const use = (limit: Limit) => total.bump(limit.most);
+export const add = (by: 1 | 2) => total.bump(by);
+export const later = () => total.later();
+export const neverBreaks = TLA.invariant((item: 1 | 2 | 3) => !total.isBroken || item !== 2);
+`);
+  expect(checked.stdout.split("\n").filter((line) => /^["[]/.test(line))).toEqual([
+    '"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"',
+    '[function |-> "neverBreaks", arguments |-> <<2>>]',
+  ]);
+  expect(checked.stdout).toContain("Error: Invariant neverBreaks is violated.");
+  expect(checked.status).toBe(12);
+});
+
 describe("runs timers and immediates in each order that Node can", () => {
   it.each([
     [
@@ -537,7 +578,7 @@ describe("says what the second search leaves out", () => {
     const checked = run(TOAST.replace("LIMIT", "2"), args);
     expect(checked.stdout).toContain(UNFINISHED);
     expect(checked.stdout).toContain(
-      `It found no error in 4 distinct states, but it isn't complete. ${CALLS_LINE} The counts, the coverage and the dump describe the first search only.`,
+      `It found no error in 4 distinct states, but it isn't complete. ${CALLS_LINE} It assumes that the code that calls the module sets no timer with the same delay as one of the module's. The counts, the coverage and the dump describe the first search only.`,
     );
     expect(checked.stdout).not.toContain("Model checking completed");
     expect(checked.status).toBe(0);

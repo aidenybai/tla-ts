@@ -26,11 +26,13 @@ const getStop = (result: CheckResult) => {
 export const searchWaiting = async (
   first: CheckResult,
   learner: Learner,
+  printedTexts: ReadonlyMap<string, number>,
   search: (options: SearchOptions) => Promise<CheckResult>,
 ): Promise<CheckResult> => {
   if (learner.learning === undefined) return first;
   const leftOutCalls = new Set<string>();
   let mostCalls = 0;
+  const lines: string[] = [];
   const recompiled = await learner.learning.recompile([WAITING_KEY]);
   const config = getModelConfig(recompiled);
   const unchecked = [...config.properties, ...config.postconditions];
@@ -46,7 +48,6 @@ export const searchWaiting = async (
           periodic: undefined,
         },
         workers: 1,
-        successorWorkers: undefined,
         getWorkerProgram: undefined,
         coverage: undefined,
         dump: undefined,
@@ -55,7 +56,7 @@ export const searchWaiting = async (
         mostStates: MOST_WAITING_STATES,
         exportChecks: undefined,
         onProgress: undefined,
-        onPrint: () => {},
+        onPrint: (text) => lines.push(text),
         onTaskLeft: undefined,
         onThrow: undefined,
         onLawMet: undefined,
@@ -91,6 +92,8 @@ export const searchWaiting = async (
   if (result === undefined || result.status === "success" || searched.stop !== undefined) {
     return { ...first, waiting };
   }
+  const print = recompiled.onPrint ?? console.log;
+  for (const line of lines) if (!printedTexts.has(line)) print(line);
   return {
     ...first,
     status: result.status,

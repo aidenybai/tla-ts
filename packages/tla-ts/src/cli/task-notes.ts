@@ -56,6 +56,7 @@ export const getWaitingNote = (
       : [
           `It found no error in ${waiting.distinctStates} distinct states${waiting.limits.length === 0 ? "" : ", but it isn't complete"}.`,
           ...waiting.limits.map((limit) => getLimitText(limit, getCallName, getShownName)),
+          "It assumes that the code that calls the module sets no timer with the same delay as one of the module's.",
         ]),
     "The counts, the coverage and the dump describe the first search only.",
   ].join(" ");
