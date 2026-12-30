@@ -1,9 +1,11 @@
 import ts from "@typescript/typescript6";
-import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
+import { getValueSymbol } from "../../contracts/subject";
 import { skipCasts } from "../context";
 import { isLocalsTypeNode } from "../spec/locals";
+import { createBuiltinUse } from "./builtin-use";
 import { isLibraryNode } from "./class-members";
 import type { ModuleValues } from "./module-values";
+import { getOutermostCast, getWrittenTarget, isInWrittenTarget } from "./written-targets";
 
 const HELPER_PREFIX = "$tla";
 
@@ -20,6 +22,7 @@ interface NamedState {
 export interface StateUse {
   states: NamedState[];
   isWriting: boolean;
+  isReplacingBuiltins: boolean;
 }
 
 const isFunctionValue = (node: ts.Expression | undefined) =>
@@ -67,12 +70,6 @@ const isOwnField = (target: ts.Expression) => {
   return owner !== undefined && ts.isClassLike(owner.parent);
 };
 
-const getWrittenTarget = (node: ts.Node) => {
-  if (ts.isDeleteExpression(node)) return node.expression;
-  if (isUpdate(node)) return node.operand;
-  return isAssignment(node) ? node.left : undefined;
-};
-
 const CODE_NAMES = new Set([
   "Function",
   "__defineGetter__",
@@ -94,11 +91,6 @@ const WRITING_NAMES = new Set([
 
 const isNamed = (node: ts.Node, names: ReadonlySet<string>) =>
   (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && names.has(node.text);
-
-const getOutermostCast = (node: ts.Node): ts.Node =>
-  ts.isExpression(node.parent) && skipCasts(node.parent) !== node.parent
-    ? getOutermostCast(node.parent)
-    : node;
 
 const getInitializer = (declaration: ts.Declaration) =>
   ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined
@@ -162,16 +154,6 @@ const isPackageImport = (node: ts.Node) =>
   node.moduleSpecifier.text !== "tla" &&
   !node.moduleSpecifier.text.startsWith(".");
 
-const isInWrittenTarget = (node: ts.Node) =>
-  ts.findAncestor(
-    node,
-    (outer) =>
-      outer.parent !== undefined &&
-      (getWrittenTarget(outer.parent) === outer ||
-        ((ts.isForOfStatement(outer.parent) || ts.isForInStatement(outer.parent)) &&
-          outer.parent.initializer === outer)),
-  ) !== undefined;
-
 /** Whether this code may write into an object that isn't the instance whose method runs. */
 export const isWritingObjects = (node: ts.Node): boolean => {
   if (isLocalsTypeNode(node) || isHelper(node) || isContractMethod(node)) return false;
@@ -192,7 +174,9 @@ export const readStateUse = (
 ): StateUse => {
   const seen = new Set<ts.Node>();
   const unshared = new Set<ts.Node>();
-  const use: StateUse = { states: [], isWriting: false };
+  const use: StateUse = { states: [], isWriting: false, isReplacingBuiltins: false };
+  const builtins = createBuiltinUse(checker, files);
+  const variables = new Set<ts.Declaration>();
 
   const getKind = (declaration: ts.Declaration): StateKind => {
     const value = values.get(declaration)?.value;
@@ -295,6 +279,7 @@ export const readStateUse = (
       !ts.isEnumMember(declaration) &&
       !isInFunction(declaration)
     ) {
+      variables.add(declaration);
       use.states.push({ name, kind: getKind(declaration), isAssigned, isWritten });
     }
   };
@@ -331,6 +316,7 @@ export const readStateUse = (
     if (seen.has(node) || isLocalsTypeNode(node)) return;
     seen.add(node);
     if (isObjectWrite(node) || isLibraryCall(node)) use.isWriting = true;
+    builtins.visit(node);
     if (node.kind === ts.SyntaxKind.ImportKeyword) {
       use.states.push({
         name: "an imported module",
@@ -346,6 +332,7 @@ export const readStateUse = (
   for (const root of roots) {
     visitDeclaration(root, ts.getNameOfDeclaration(root)?.getText() ?? "a value", false, false);
   }
+  use.isReplacingBuiltins = builtins.isReplacing(variables);
   return use;
 };
 

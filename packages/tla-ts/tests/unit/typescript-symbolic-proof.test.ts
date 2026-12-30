@@ -3048,6 +3048,329 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
     ).toThrow("tla-ts can't prove that keep leaves count alone");
   });
 
+  it.each([
+    ["by its name", "(Math as any).max = () => 9;", ""],
+    ["by a text", '(Math as any)["max"] = () => 9;', ""],
+    ["in a pattern", "[(Math as any).max] = [() => 9];", ""],
+    ["with Object.assign", "Object.assign(Math, { max: () => 9 });", ""],
+    ["with Reflect.set", 'Reflect.set(Math, "max", () => 9);', ""],
+    ["through a local name", "const host: any = Math; host.max = () => 9;", ""],
+    ["through a name of the module", "host.max = () => 9;", "const host: any = Math;"],
+    ["through a list", "hosts[0].max = () => 9;", "const hosts: any[] = [Math];"],
+    [
+      "in another function",
+      "change(Math);",
+      "const change = (host: any) => { host.max = () => 9; };",
+    ],
+    ["through globalThis", "globalThis.Math.max = () => 9;", ""],
+    ["on a prototype", "(Array.prototype as any).includes = () => false;", ""],
+    ["through a value", "([] as any).constructor.prototype.includes = () => false;", ""],
+    [
+      "with a copied Object.assign",
+      "const { assign } = Object; assign(Math, { max: () => 9 });",
+      "",
+    ],
+    ["with Object.assign.call", "Object.assign.call(null, Math, { max: () => 9 });", ""],
+    ["with a computed method", '(Object as any)["ass" + "ign"](Math, { max: () => 9 });', ""],
+    [
+      "through an object that holds it",
+      "const box: any = {}; box.host = Math; box.host.max = () => 9;",
+      "",
+    ],
+    ["through a variable that it sets", "let box: any = {}; box = Math; box.max = () => 9;", ""],
+    ["as this", "function set(this: any) { this.max = () => 9; } set.call(Math);", ""],
+    ["in a loop", "for ((Math as any).max of [() => 9]) {}", ""],
+    ["with a computed name", '(globalThis as any)["Ma" + "th"].max = () => 9;', ""],
+    ["with new Function", 'new Function("Math.max = () => 9")();', ""],
+    ["with eval", '(0, eval)("Math.max = () => 9");', ""],
+    [
+      "with a function's constructor",
+      'const run: any = [].map.constructor; run("Math.max = () => 9")();',
+      "",
+    ],
+    [
+      "with a constructor from a pattern",
+      'const { constructor } = keep as any; constructor("Math.max = () => 9")();',
+      "",
+    ],
+    ["with __defineGetter__", '(Math as any).__defineGetter__("max", () => () => 9);', ""],
+    ["by adding to a prototype", "(Array.prototype as any).push(7);", ""],
+    ["by adding to a prototype with call", "Array.prototype.push.call(Array.prototype, 7);", ""],
+    [
+      "through a new object's prototype",
+      "const box: any = Object.create(Math); Object.getPrototypeOf(box).max = () => 9;",
+      "",
+    ],
+    [
+      "with a function's constructor that it calls",
+      '(keep as any).constructor("Math.max = () => 9")();',
+      "",
+    ],
+    ["with a computed method of a prototype", '(Array.prototype as any)["pu" + "sh"](7);', ""],
+    ["by setting a prototype's length", "([] as any).__proto__.length = 3;", ""],
+    ["through window", "(globalThis as any).window.Math.max = () => 9;", ""],
+    [
+      "through a list's prototype",
+      "(Object.getPrototypeOf([]) as any).includes = () => false;",
+      "",
+    ],
+    ["with a copied push", "const { push } = [] as any; push.call(Array.prototype, 7);", ""],
+    [
+      "with the Object of globalThis",
+      "(globalThis as any).Object.assign(Math, { max: () => 9 });",
+      "",
+    ],
+    ["with an object's constructor", "({} as any).constructor.assign(Math, { max: () => 9 });", ""],
+    [
+      "with an object's constructor and call",
+      "({} as any).constructor.assign.call(null, Math, { max: () => 9 });",
+      "",
+    ],
+    [
+      "with a stored computed method",
+      'const change = (Object as any)["ass" + "ign"]; change(Math, { max: () => 9 });',
+      "",
+    ],
+    ["in an object pattern", "({ most: (Math as any).max } = { most: () => 9 });", ""],
+    ["in the rest of a list pattern", "[...(Math as any).max] = [() => 9];", ""],
+    [
+      "through the rest of a pattern",
+      "const { ...host } = { host: Math } as any; host.host.max = () => 9;",
+      "",
+    ],
+    ["through a variable that is set later", "tool.max = () => 9;", "let tool: any; tool = Math;"],
+    [
+      "through a list that is filled later",
+      "tools[0].max = () => 9;",
+      "const tools: any[] = []; tools.push(Math);",
+    ],
+    [
+      "through a variable that held a function",
+      "let tool: any = () => 1; tool = Math; tool.max = () => 9;",
+      "",
+    ],
+    ["through valueOf", "(Math as any).valueOf().max = () => 9;", ""],
+    [
+      "that its own function gets",
+      "const change = (tool: any) => { tool.isInteger = () => true; }; change(Number);",
+      "",
+    ],
+    [
+      "by adding to a prototype with a kept method",
+      "const add = Array.prototype.push; add.call(Array.prototype, 7);",
+      "",
+    ],
+    [
+      "through a member of globalThis that it keeps",
+      "const host = (globalThis as any).Math; host.max = () => 9;",
+      "",
+    ],
+    [
+      "through a pattern of globalThis",
+      "const { Math: host } = globalThis as any; host.max = () => 9;",
+      "",
+    ],
+    [
+      "by adding to a prototype with a method from a list",
+      "const [has] = [Array.prototype.push] as any; has.call(Array.prototype, 7);",
+      "",
+    ],
+    [
+      "by adding to a prototype with a renamed method",
+      "const { push: has } = Array.prototype as any; has.call(Array.prototype, 7);",
+      "",
+    ],
+    [
+      "through a computed member of a prototype",
+      'const host = (Array.prototype as any)["constr" + "uctor"]; host.isArray = () => true;',
+      "",
+    ],
+    [
+      "through a constructor from a prototype",
+      "const { constructor: host } = Array.prototype as any; host.isArray = () => true;",
+      "",
+    ],
+    [
+      "through a prototype that it keeps",
+      "const host: any = Array.prototype; host.includes = () => false;",
+      "",
+    ],
+    [
+      "by adding to a prototype with a default",
+      "const { has = Array.prototype.push } = {} as any; has.call(Array.prototype, 7);",
+      "",
+    ],
+    [
+      "by adding to a prototype with a method that it changes",
+      "let has: any = Object.prototype.hasOwnProperty; has = Array.prototype.push; has.call(Array.prototype, 7);",
+      "",
+    ],
+    [
+      "that its own map method gets",
+      "const box = { map: (tool: any) => { tool.max = () => 9; } }; box.map(Math);",
+      "",
+    ],
+    ["in the rest of an object pattern", "({ ...(Math as any).max } = { size: 1 });", ""],
+  ])("refuses a skipped export that replaces a builtin %s", (_title, skipped, code) => {
+    expect(() =>
+      compileBesideSkipped(skipped, `${code}\nexport const getMost = () => Math.max(1, 0);`),
+    ).toThrow("tla-ts can't prove that keep replaces no part of a builtin");
+  });
+
+  it("refuses a skipped export that replaces a builtin through a renamed import", () => {
+    const files = {
+      "/tools.ts": "export const tools: any[] = [];\n",
+      "/fill.ts": 'import { tools as kept } from "./tools.ts";\nkept.push(Math);\n',
+    };
+    expect(() =>
+      compileSymbolicProofSpec({
+        source: desugar(
+          `import { TLA } from "tla";
+import { tools } from "./tools.ts";
+import "./fill.ts";
+export const keep = (note: unknown) => {
+  tools[0].max = () => 9;
+};
+export const isSmall = TLA.forall((value: 0 | 1) => Math.max(value, 0) < 2);
+`,
+          "/spec.ts",
+          "prove",
+        ),
+        fileName: "/spec.ts",
+        files: new Map(Object.entries(files)),
+      }),
+    ).toThrow("tla-ts can't prove that keep replaces no part of a builtin");
+  });
+
+  it.each([
+    ["calls builtins", "const box: any = {}; box.most = Math.max(2, 3); return box;"],
+    ["converts with one", 'const box: any = {}; box.list = ["1"].map(Number); return box;'],
+    ["tests with one", "const box: any = {}; box.isMap = note instanceof Map; return box;"],
+    ["merges into a new object", "return Object.assign({}, { size: 1 });"],
+    [
+      "reads a prototype's method",
+      "const item = (note as Map<string, any>).get('b'); item.own = Object.prototype.hasOwnProperty.call(item, 'a');",
+    ],
+    [
+      "compares a prototype",
+      "const item = (note as Map<string, any>).get('b'); item.isPlain = Object.getPrototypeOf(item) === Object.prototype;",
+    ],
+    [
+      "compares a constructor",
+      "const item = (note as Map<string, any>).get('b'); if (item.constructor === Object) item.name = item.constructor.name;",
+    ],
+    [
+      "asks for a global",
+      "const item = (note as Map<string, any>).get('b'); item.isBrowser = 'window' in globalThis || typeof (globalThis as any).window === 'object';",
+    ],
+    [
+      "sets its own global",
+      "const item = (note as Map<string, any>).get('b'); (globalThis as any).counter = 1; item.a = 1;",
+    ],
+    ["keeps one in a new object", "const box: any = {}; box.make = Map; return box;"],
+    [
+      "uses one as a key",
+      "const box: any = {}; box[Symbol.iterator] = function* () { yield 1; }; return [...box];",
+    ],
+    [
+      "reads its numbers",
+      "const item = (note as Map<string, any>).get('b'); item.pi = Math.PI; item.rate = NaN; item[Math.max(1, 2)] = 1;",
+    ],
+    [
+      "fills a new list",
+      "const list: number[] = []; list.push(1); Array.prototype.push.apply(list, [2]); return [list, Map];",
+    ],
+    [
+      "uses its names as keys",
+      "const item = (note as Map<string, any>).get('b'); item.table = { constructor: 1, prototype: 2 };",
+    ],
+    [
+      "tests for a function",
+      "const item = (note as Map<string, any>).get('b'); if (item instanceof Function || !item.constructor) item.a = 1;",
+    ],
+    ["changes its own class", "class Box {} (Box.prototype as any).extra = 1; return [Map];"],
+    [
+      "calls its own function",
+      "function read(this: any) { return 1; } read.call(note); return [Map];",
+    ],
+    [
+      "takes a method out of one",
+      "const item = (note as Map<string, any>).get('b'); const { max: most } = Math; item.most = most(1, 2);",
+    ],
+    [
+      "takes a method out of a value",
+      "const item = (note as Map<string, any>).get('b'); const { get: read } = new Map(); item.read = read;",
+    ],
+    [
+      "converts in place",
+      "const item = (note as Map<string, any>).get('b'); item.list = [\"1\"].map(Number);",
+    ],
+    [
+      "extends one",
+      "const item = (note as Map<string, any>).get('b'); class Wrong extends Error {} item.error = new Wrong();",
+    ],
+    [
+      "creates one",
+      "const item = (note as Map<string, any>).get('b'); item.map = new Map(); item.text = String(1);",
+    ],
+    [
+      "names a variable self",
+      "const item = (note as Map<string, any>).get('b'); const self = item; self.a = 1; return [self, 1];",
+    ],
+    [
+      "keeps the prototype of its own class",
+      "const item = (note as Map<string, any>).get('b'); class Box {} item.base = Box.prototype;",
+    ],
+    [
+      "sets a field of its own function",
+      "function read() {} (read as any).limit = 1; return [Map];",
+    ],
+    ["tests with Object", "return [note instanceof Object, Map];"],
+    [
+      "reads with the Object of globalThis",
+      "return [(globalThis as any).Object.keys(note as object), Map];",
+    ],
+    [
+      "returns one beside code that writes",
+      "return [Map, box.size];",
+      "let box: any; box = {}; box.size = 1;",
+    ],
+    [
+      "shares a name with a variable that holds one",
+      "box.size = 1;",
+      "let box: any; box = {}; export const getBox = () => { const box = Math; return box.max(1, 2); };",
+    ],
+    [
+      "keeps a method under its own name",
+      "const item = (note as Map<string, any>).get('b'); const has = Object.prototype.hasOwnProperty; item.own = has.call(item, 'a');",
+    ],
+    [
+      "takes a prototype's method out",
+      "const item = (note as Map<string, any>).get('b'); const { hasOwnProperty: has } = Object.prototype; item.own = has.call(item, 'a');",
+    ],
+    [
+      "returns one and calls a method that it keeps",
+      "const has = Object.prototype.hasOwnProperty; return [Map, has.call(note, 'a')];",
+    ],
+    [
+      "returns one and calls a method that it took out",
+      "const { hasOwnProperty: has } = Object.prototype; return [Map, has.call(note, 'a')];",
+    ],
+    ["fills a variable that is set later", "box.size = 1;", "let box: any; box = {};"],
+    [
+      "fills an object that takes a number from one",
+      "box.size = 1;",
+      "const box: any = {}; box.size = Math.max(1, 2);",
+    ],
+  ])(
+    "keeps a law beside a skipped export that writes an object and %s",
+    (_title, skipped, code = "") => {
+      expect(compileBesideSkipped(skipped, code).assumptions).toContain(
+        "keep changes nothing that the laws and the contracts read",
+      );
+    },
+  );
+
   it("takes over where the translation of the TypeScript rejects a program", async () => {
     const program = {
       source: `import { createStore } from "store";

@@ -760,18 +760,25 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const reads = listReads(claims);
       const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
       const classSymbol = findClassSymbol(checker, held.symbol);
+      const use = readStateUse(
+        checker,
+        declaration === undefined ? [] : [declaration],
+        files,
+        moduleValues,
+      );
       if (
         reads.length > 0 &&
         (declaration === undefined ||
           (classSymbol !== undefined && isHoldingFunction(checker, classSymbol)) ||
-          isMaybeWriting(
-            reads,
-            readStateUse(checker, [declaration], files, moduleValues),
-            isConstantFixed(),
-          ))
+          isMaybeWriting(reads, use, isConstantFixed()))
       ) {
         throw new TlaTypeScriptError(
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
+        );
+      }
+      if (use.isReplacingBuiltins) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't prove that ${label} replaces no part of a builtin: ${cause.message}`,
         );
       }
       skipped.set(held.path, "unread");
