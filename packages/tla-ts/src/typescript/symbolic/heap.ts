@@ -1219,18 +1219,25 @@ export const createHeap = (
   const test = (value: JsValue) => (value instanceof Symbolic ? decide(value) : value === true);
 
   const hasDefaultInstanceTest = (constructor: JsObject) => {
-    let object: JsObject | null = constructor;
-    while (object !== null && object !== functionPrototype) {
-      if (object.proxy !== undefined || object.properties.has(Symbol.hasInstance)) return false;
-      object = object.prototype;
+    let tested: JsObject | undefined = constructor;
+    while (tested !== undefined) {
+      let object: JsObject | null = tested;
+      while (object !== functionPrototype) {
+        if (object === null || object.proxy !== undefined) return false;
+        if (object.properties.has(Symbol.hasInstance)) return false;
+        object = object.prototype;
+      }
+      tested = tested.boundTarget;
     }
-    return object === functionPrototype;
+    return true;
   };
 
   const testInstance = (value: Symbolic, constructor: JsValue) => {
     const label = getLabel(value);
-    const isInstance = getUnknown(`${label} instanceof ${getLabel(constructor)}`, "isInstance");
-    if (constructor instanceof JsObject && hasDefaultInstanceTest(constructor)) {
+    const isDefault = constructor instanceof JsObject && hasDefaultInstanceTest(constructor);
+    const relation = isDefault ? "instanceof" : "passes the test of";
+    const isInstance = getUnknown(`${label} ${relation} ${getLabel(constructor)}`, "isInstance");
+    if (isDefault) {
       instanceTests.set(label, [...(instanceTests.get(label) ?? []), isInstance]);
     }
     return isInstance;

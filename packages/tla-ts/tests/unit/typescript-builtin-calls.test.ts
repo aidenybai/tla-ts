@@ -645,6 +645,26 @@ export const isRight = () => ${claim} && count < 3;
     ],
     ['Array.prototype.includes.call("abc", "b")', '!Array.prototype.includes.call("abc", "b")'],
     ["Array.prototype.slice.call(5).length === 0", "Array.prototype.slice.call(5).length === 1"],
+    [
+      "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
+      "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 1",
+    ],
+    [
+      "[1].concat({ length: 1, 0: count, [Symbol.isConcatSpreadable]: true } as never)[1] === count",
+      "[1].concat({ length: 1, 0: count, [Symbol.isConcatSpreadable]: true } as never).length === 1",
+    ],
+    [
+      "[1].concat({ length: 3, [Symbol.isConcatSpreadable]: false } as never).length === 2",
+      "[1].concat({ length: 3, [Symbol.isConcatSpreadable]: false } as never).length === 4",
+    ],
+    [
+      "[1].concat(Object.assign([2, 3], { [Symbol.isConcatSpreadable]: 0 }) as never).length === 2",
+      "[1].concat(Object.assign([2, 3], { [Symbol.isConcatSpreadable]: 0 }) as never).length === 3",
+    ],
+    [
+      "[1].concat(new Proxy([2, 3], {})).length === 3",
+      "[1].concat(new Proxy([2, 3], {})).length === 2",
+    ],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
     expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
@@ -676,10 +696,6 @@ export const isRight = () => ${claim} && count < 3;
     [
       "Array.prototype.map.call('ab', () => 1).length === 0",
       "Array's map on a primitive, other than a list of its characters",
-    ],
-    [
-      "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
-      "a concat of an object with Symbol.isConcatSpreadable",
     ],
     [
       "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
@@ -755,6 +771,49 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     expect(runWithNote(body, { name: 1 })).toBe(2);
     const claim = 'typeof args[0] !== "string" || (exit.ok && exit.value === 1)';
     expect(compileContract(body, claim)).toMatch(PROVED);
+  });
+
+  it.each([
+    [
+      "{ length: 2, 0: 1, 1: 2, [Symbol.isConcatSpreadable]: note }",
+      2,
+      "!!args[0] || exit.value === 2",
+    ],
+    [
+      "Object.assign([2, 3], { [Symbol.isConcatSpreadable]: note })",
+      1,
+      "!args[0] || exit.value === 1",
+    ],
+  ])("asks what an unknown symbol says about a concat of %s", (item, missing, claim) => {
+    const body = `if ([1].concat(${item} as never).length === 2) return 2;`;
+    expect(runWithNote(body, true)).toBe(1);
+    expect(runWithNote(body, 0)).toBe(2);
+    expect(runWithNote(body, undefined)).toBe(missing);
+    expect(compileContract(body, claim)).toMatch(PROVED);
+    expect(compileContract(body, `args[0] !== undefined || exit.value === ${missing}`)).toMatch(
+      PROVED,
+    );
+    expect(compileContract(body, `args[0] !== undefined || exit.value !== ${missing}`)).not.toMatch(
+      PROVED,
+    );
+    expect(compileContract(body, "exit.value === 1")).not.toMatch(PROVED);
+    expect(compileContract(body, "exit.value === 2")).not.toMatch(PROVED);
+  });
+
+  it("trusts a bound class whose target has the usual instanceof", () => {
+    const body =
+      "class Item {} const Bound = Item.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);";
+    expect(runWithNote(body, 5)).toBe(1);
+    expect(compileContract(body, "exit.ok")).toMatch(PROVED);
+  });
+
+  it.each([
+    "class Odd { static [Symbol.hasInstance]() { return true; } } const Bound = Odd.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);",
+    "class Item {} if (note instanceof Item) return 1; Object.defineProperty(Item, Symbol.hasInstance, { value: () => true }); if (note instanceof Item) new WeakSet().add(note);",
+    "class Item {} const isItem = note instanceof Item; Object.defineProperty(Item, Symbol.hasInstance, { value: () => true }); if (note instanceof Item) new WeakSet().add(note as object); if (isItem) return 1;",
+  ])("doesn't take a class's own instanceof for the usual one: %s", (body) => {
+    expect(() => runWithNote(body, 5)).toThrow(TypeError);
+    expect(compileContract(body, "exit.ok")).not.toMatch(PROVED);
   });
 
   it.each([

@@ -363,6 +363,7 @@ export const createGlobals = (
         () => [target, ...args],
       );
       bound.isConstructor = target.isConstructor;
+      bound.boundTarget = target;
       bound.source = () => "function () { [native code] }";
       return bound;
     },
@@ -642,10 +643,9 @@ export const createGlobals = (
       return heap.createArray(
         [receiver, ...args].flatMap((value) => {
           if (!(value instanceof JsObject)) return [value];
-          if (heap.get(value, Symbol.isConcatSpreadable) !== undefined) {
-            throw heap.refuse("a concat of an object with Symbol.isConcatSpreadable");
-          }
-          return value.className === "Array" ? listFilled(value) : [value];
+          const spreadable = heap.get(value, Symbol.isConcatSpreadable);
+          const isSpread = isEqual(spreadable, undefined) ? isArray(value) : isTruthy(spreadable);
+          return isSpread ? listFilled(value) : [value];
         }),
       );
     },
