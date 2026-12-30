@@ -1245,6 +1245,7 @@ export const createHeap = (
     typeof value === "string" || (value instanceof Symbolic && value.type === "string");
 
   const toKey = (value: JsValue): Key => {
+    if (typeof value === "string" || typeof value === "symbol") return value;
     const primitive = toPrimitive(value, "string");
     return typeof primitive === "symbol" ? primitive : toText(primitive);
   };
