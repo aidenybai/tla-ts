@@ -2138,6 +2138,49 @@ Shown == [${row.fields}]
   });
 });
 
+describe("the CLI finishes a check whose output nobody reads, as TLC does", () => {
+  const getRun = (directory: string, args: string[], closed: "stdout" | "stderr") => {
+    const child = spawn(process.execPath, [DIST_CLI, ...args], {
+      cwd: join(cli.fixtures, directory),
+    });
+    let output = "";
+    for (const stream of [child.stdout, child.stderr])
+      stream.setEncoding("utf8").on("data", (chunk: string) => {
+        output += chunk;
+      });
+    child[closed].destroy();
+    return new Promise<{ status: number | null; output: string }>((resolve) => {
+      child.on("close", (status) => resolve({ status, output }));
+    });
+  };
+
+  it("keeps the exit code of a TLA+ check and reports no crash", async () => {
+    expect(await getRun("counter", ["Counter.tla"], "stdout")).toEqual({ status: 11, output: "" });
+  });
+
+  it("writes the XML of a module to no reader without an error", async () => {
+    expect(
+      await getRun("counter", ["tla2sany.xml.XMLExporter", "-o", "Counter.tla"], "stdout"),
+    ).toEqual({ status: 0, output: "" });
+  });
+
+  it("keeps the exit code of a TypeScript check that runs on a worker", async () => {
+    const directory = join(cli.fixtures, "unread");
+    mkdirSync(directory);
+    writeFileSync(
+      join(directory, "count.ts"),
+      "let count = 0;\nexport const add = () => {\n  if (count < 3) count++;\n};\nexport const checkCount = () => count < 2;\n",
+    );
+    expect(await getRun("unread", ["count.ts"], "stdout")).toEqual({ status: 12, output: "" });
+  });
+
+  it("prints the output when only the error stream is closed", async () => {
+    const run = await getRun("counter", ["Counter.tla"], "stderr");
+    expect(run.status).toBe(11);
+    expect(run.output).toContain("Error: Deadlock reached.");
+  });
+});
+
 describe("the CLI prints the start of a search that never ends as TLC does", () => {
   const getRun = (
     next: string,
