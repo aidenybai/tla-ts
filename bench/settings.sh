@@ -1,9 +1,9 @@
-VARIANTS="34aab05 34aab05,TLA_TS_SECOND_THREAD=0 34aab05,TLA_TS_SECOND_THREAD=1"
-ROUNDS=7
-MINUTES=12
-JOBS_a="ps88/PS88:4:-lncheck:final ps88/PS88:1:-lncheck:final"
-JOBS_b="n295/N295:4 n295/N295:1 m393/M393:4"
+VARIANTS="f323e46 f323e46,TLA_TS_SECOND_THREAD=0 f323e46,TLA_TS_SECOND_THREAD=0,X_CHUNK_STATES=2048 f323e46,TLA_TS_SECOND_THREAD=0,X_MAXIMUM_PENDING_CHUNKS=8 f323e46,TLA_TS_SECOND_THREAD=0,X_CHUNK_STATES=128,X_MAXIMUM_PENDING_CHUNKS=8"
+ROUNDS=5
+MINUTES=14
+JOBS_a="ps88/PS88:4:-lncheck:final n295/N295:4 m393/M393:4 narrow/W1:4 narrow/W4:4 narrow/W16:4 bench/MCbtree/MCbtree:4 bench/MCBakery/MCBakery:4"
+JOBS_b="bench/FastPaxos/FastPaxos:4 bench/PaxosCommit/PaxosCommit:4 bench/Queue/Queue:4 bench/Philosophers/Philosophers:4 bench/Commit/Commit:4 bench/GameOfLife/GameOfLife:4 bench/EWD840/EWD840:4 bench/MCLamportMutex/MCLamportMutex:4"
 TIMELINES_a=""
 TIMELINES_b=""
-PROFILES_a="ps88/PS88:4:-lncheck:final ps88/PS88:1:-lncheck:final"
+PROFILES_a=""
 PROFILES_b=""

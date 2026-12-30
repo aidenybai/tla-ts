@@ -14538,9 +14538,9 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
-const CHUNK_STATES = 512;
+const CHUNK_STATES = Number(process.env.X_CHUNK_STATES ?? 512);
 const WORKER_HANDOFF_CHUNK = 128;
-const MAXIMUM_PENDING_CHUNKS = 4;
+const MAXIMUM_PENDING_CHUNKS = Number(process.env.X_MAXIMUM_PENDING_CHUNKS ?? 4);
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
