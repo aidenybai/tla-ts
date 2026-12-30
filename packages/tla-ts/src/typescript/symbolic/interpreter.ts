@@ -16,6 +16,7 @@ import {
 import type { createGlobals } from "./builtins";
 import { Thrown, type Heap } from "./heap";
 import { closeAfter, iterate } from "./iteration";
+import { isExpressionNode, isLinkNode, isStatementNode } from "./node-kinds";
 import { hasUseStrict } from "../spec/eval-code";
 import {
   createDataProperty,
@@ -259,17 +260,61 @@ const findBlockFunctions = (
   return found;
 };
 
-const findVariables = (node: ts.Node, names: Set<string>) => {
-  if (STATEMENT_HOLDERS.has(node.kind)) {
-    ts.forEachChild(node, (child) => findVariables(child, names));
-    return;
-  }
-  if (ts.isVariableStatement(node) && !isErased(node)) findVariables(node.declarationList, names);
-  if (!ts.isVariableDeclarationList(node) || isLexical(node)) return;
-  for (const declaration of node.declarations) {
-    for (const name of getBoundNames(declaration.name)) names.add(name.text);
+const findListed = (list: ts.VariableDeclarationList, names: Set<string>) => {
+  if (isLexical(list)) return;
+  for (const declaration of list.declarations) {
+    if (ts.isIdentifier(declaration.name)) names.add(declaration.name.text);
+    else for (const name of getBoundNames(declaration.name)) names.add(name.text);
   }
 };
+
+const findInitialized = (node: ts.ForInitializer | undefined, names: Set<string>) => {
+  if (node !== undefined && ts.isVariableDeclarationList(node)) findListed(node, names);
+};
+
+const findAllVariables = (statements: readonly ts.Statement[], names: Set<string>) => {
+  for (const statement of statements) findVariables(statement, names);
+};
+
+const findVariables = (node: ts.Statement, names: Set<string>) => {
+  if (!isStatementNode(node)) return;
+  switch (node.kind) {
+    case Kind.VariableStatement:
+      if (!isErased(node)) findListed(node.declarationList, names);
+      return;
+    case Kind.Block:
+      findAllVariables(node.statements, names);
+      return;
+    case Kind.IfStatement:
+      findVariables(node.thenStatement, names);
+      if (node.elseStatement !== undefined) findVariables(node.elseStatement, names);
+      return;
+    case Kind.ForStatement:
+    case Kind.ForOfStatement:
+    case Kind.ForInStatement:
+      findInitialized(node.initializer, names);
+      findVariables(node.statement, names);
+      return;
+    case Kind.WhileStatement:
+    case Kind.DoStatement:
+    case Kind.LabeledStatement:
+    case Kind.WithStatement:
+      findVariables(node.statement, names);
+      return;
+    case Kind.SwitchStatement:
+      for (const clause of node.caseBlock.clauses) findAllVariables(clause.statements, names);
+      return;
+    case Kind.TryStatement:
+      findAllVariables(node.tryBlock.statements, names);
+      if (node.catchClause !== undefined) {
+        findAllVariables(node.catchClause.block.statements, names);
+      }
+      if (node.finallyBlock !== undefined) findAllVariables(node.finallyBlock.statements, names);
+  }
+};
+
+const createStatementError = (node: ts.Statement) =>
+  new TlaTypeScriptError(`tla-ts can't prove the statement ${node.getText().split("\n")[0]}`, node);
 
 const isPropertyName = (node: ts.Identifier) => {
   const parent = node.parent;
@@ -339,6 +384,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const binding = heap.createBinding(name, kind);
     scope.bindings.set(name, binding);
     return binding;
+  };
+
+  const declareNames = (name: ts.BindingName, scope: Scope, kind: Binding["kind"]) => {
+    if (ts.isIdentifier(name)) declare(scope, name.text, kind);
+    else for (const bound of getBoundNames(name)) declare(scope, bound.text, kind);
   };
 
   const initialize = (scope: Scope, name: string, value: Stored) => {
@@ -581,29 +631,33 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   const declareStatements = (statements: readonly ts.Statement[], scope: Scope) => {
     for (const statement of statements) {
-      if (isErased(statement)) continue;
-      if (ts.isVariableStatement(statement) && isLexical(statement.declarationList)) {
-        declareList(statement.declarationList, scope);
-      } else if (ts.isClassDeclaration(statement)) {
-        declare(scope, statement.name?.text ?? "default", "variable");
-      } else if (ts.isFunctionDeclaration(statement)) {
-        const name = statement.name?.text ?? "default";
-        declare(scope, name, "variable");
-        initialize(scope, name, createFunction(statement, scope, { name, home: undefined }));
+      if (!isStatementNode(statement)) continue;
+      switch (statement.kind) {
+        case Kind.VariableStatement:
+          if (!isLexical(statement.declarationList) || isErased(statement)) continue;
+          declareList(statement.declarationList, scope);
+          continue;
+        case Kind.ClassDeclaration:
+          if (!isErased(statement)) declare(scope, statement.name?.text ?? "default", "variable");
+          continue;
+        case Kind.FunctionDeclaration: {
+          if (isErased(statement)) continue;
+          const name = statement.name?.text ?? "default";
+          declare(scope, name, "variable");
+          initialize(scope, name, createFunction(statement, scope, { name, home: undefined }));
+        }
       }
     }
   };
 
   const declareList = (list: ts.VariableDeclarationList, scope: Scope) => {
     const kind = (list.flags & ts.NodeFlags.Const) !== 0 ? "constant" : "variable";
-    for (const declaration of list.declarations) {
-      for (const name of getBoundNames(declaration.name)) declare(scope, name.text, kind);
-    }
+    for (const declaration of list.declarations) declareNames(declaration.name, scope, kind);
   };
 
-  const declareVariables = (node: ts.Node, scope: Scope) => {
+  const declareVariables = (node: ts.Block | ts.SourceFile, scope: Scope) => {
     const names = new Set<string>();
-    ts.forEachChild(node, (child) => findVariables(child, names));
+    findAllVariables(node.statements, names);
     if (!scope.frame.isStrict) {
       const lexical = ts.isSourceFile(node) ? [] : getLexicalNames(node);
       ts.forEachChild(node, (child) => {
@@ -632,7 +686,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const scope = createScope(closure, frame);
     const parameters = getPassedParameters(node);
     for (const parameter of parameters) {
-      for (const name of getBoundNames(parameter.name)) declare(scope, name.text, "variable");
+      declareNames(parameter.name, scope, "variable");
     }
     if (
       !frame.isStrict &&
@@ -1082,12 +1136,16 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const evaluateArguments = (
     nodes: readonly ts.Expression[] | undefined,
     scope: Scope,
-  ): JsValue[] =>
-    (nodes ?? []).flatMap((node) =>
-      ts.isSpreadElement(node)
-        ? [...iterate(heap, evaluate(node.expression, scope))]
-        : [evaluate(node, scope)],
-    );
+  ): JsValue[] => {
+    const args: JsValue[] = [];
+    if (nodes === undefined) return args;
+    for (const node of nodes) {
+      if (ts.isSpreadElement(node)) {
+        for (const value of iterate(heap, evaluate(node.expression, scope))) args.push(value);
+      } else args.push(evaluate(node, scope));
+    }
+    return args;
+  };
 
   const equalsLoosely = (left: JsValue, right: JsValue): JsValue => {
     if (isNullish(left) || isNullish(right)) return isNullish(left) && isNullish(right);
@@ -1253,60 +1311,70 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return ts.isPrivateIdentifier(node.name) ? readPrivateName(node.name, scope) : node.name.text;
   };
 
-  const evaluateLink = (node: ts.Expression, scope: Scope): Reference | undefined => {
-    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-      if (node.expression.kind === Kind.SuperKeyword) {
-        const receiver = getReceiver(scope);
-        const parent = getPresent(scope.frame.home).prototype;
-        const key = readKey(node, scope);
-        if (key instanceof PrivateName) throw heap.refuse(node.getText());
-        return { value: heap.get(parent, heap.toKey(key), receiver), receiver };
-      }
-      if (
-        ts.isMetaProperty(node.expression) &&
-        node.expression.keywordToken === Kind.ImportKeyword &&
-        ts.isPropertyAccessExpression(node) &&
-        !IMPORT_META.includes(node.name.text)
-      ) {
-        return { value: undefined, receiver: undefined };
-      }
-      const object = evaluateLink(node.expression, scope);
-      if (object === undefined) return undefined;
-      if (node.questionDotToken !== undefined && isNullish(object.value)) return undefined;
-      if (
-        ts.isElementAccessExpression(node) &&
-        object.value instanceof JsObject &&
-        object.value.base !== undefined
-      ) {
-        const index = evaluate(node.argumentExpression, scope);
-        heap.node = node;
-        if (index instanceof Symbolic && index.type === "number") {
-          return { value: heap.readElement(object.value, index), receiver: object.value };
-        }
-        return { value: read(object.value, index), receiver: object.value };
-      }
+  const evaluateAccess = (
+    node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+    scope: Scope,
+  ): Reference | undefined => {
+    if (node.expression.kind === Kind.SuperKeyword) {
+      const receiver = getReceiver(scope);
+      const parent = getPresent(scope.frame.home).prototype;
       const key = readKey(node, scope);
-      heap.node = node;
-      return { value: read(object.value, key), receiver: object.value };
+      if (key instanceof PrivateName) throw heap.refuse(node.getText());
+      return { value: heap.get(parent, heap.toKey(key), receiver), receiver };
     }
-    if (ts.isCallExpression(node)) {
-      if (node.expression.kind === Kind.SuperKeyword) {
-        return { value: constructSuper(node, scope), receiver: undefined };
+    if (
+      ts.isMetaProperty(node.expression) &&
+      node.expression.keywordToken === Kind.ImportKeyword &&
+      ts.isPropertyAccessExpression(node) &&
+      !IMPORT_META.includes(node.name.text)
+    ) {
+      return { value: undefined, receiver: undefined };
+    }
+    const object = evaluateLink(node.expression, scope);
+    if (object === undefined) return undefined;
+    if (node.questionDotToken !== undefined && isNullish(object.value)) return undefined;
+    if (
+      ts.isElementAccessExpression(node) &&
+      object.value instanceof JsObject &&
+      object.value.base !== undefined
+    ) {
+      const index = evaluate(node.argumentExpression, scope);
+      heap.node = node;
+      if (index instanceof Symbolic && index.type === "number") {
+        return { value: heap.readElement(object.value, index), receiver: object.value };
       }
-      const callee = evaluateLink(node.expression, scope);
-      if (callee === undefined) return undefined;
-      if (node.questionDotToken !== undefined && isNullish(callee.value)) return undefined;
-      const args = evaluateArguments(node.arguments, scope);
-      heap.node = node;
-      return { value: heap.call(callee.value, callee.receiver, args), receiver: undefined };
+      return { value: read(object.value, index), receiver: object.value };
     }
-    if (ts.isNonNullExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
-      return evaluateLink(node.expression, scope);
+    const key = readKey(node, scope);
+    heap.node = node;
+    return { value: read(object.value, key), receiver: object.value };
+  };
+
+  const evaluateCall = (node: ts.CallExpression, scope: Scope): Reference | undefined => {
+    if (node.expression.kind === Kind.SuperKeyword) {
+      return { value: constructSuper(node, scope), receiver: undefined };
     }
-    if (ts.isParenthesizedExpression(node)) {
-      return evaluateLink(node.expression, scope) ?? { value: undefined, receiver: undefined };
+    const callee = evaluateLink(node.expression, scope);
+    if (callee === undefined) return undefined;
+    if (node.questionDotToken !== undefined && isNullish(callee.value)) return undefined;
+    const args = evaluateArguments(node.arguments, scope);
+    heap.node = node;
+    return { value: heap.call(callee.value, callee.receiver, args), receiver: undefined };
+  };
+
+  const evaluateLink = (node: ts.Expression, scope: Scope): Reference | undefined => {
+    if (!isLinkNode(node)) return { value: evaluate(node, scope), receiver: undefined };
+    switch (node.kind) {
+      case Kind.PropertyAccessExpression:
+      case Kind.ElementAccessExpression:
+        return evaluateAccess(node, scope);
+      case Kind.CallExpression:
+        return evaluateCall(node, scope);
+      case Kind.ParenthesizedExpression:
+        return evaluateLink(node.expression, scope) ?? { value: undefined, receiver: undefined };
+      default:
+        return evaluateLink(node.expression, scope);
     }
-    return { value: evaluate(node, scope), receiver: undefined };
   };
 
   const constructSuper = (node: ts.CallExpression, scope: Scope) => {
@@ -1607,82 +1675,97 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return isRemoved;
   };
 
-  const evaluate = (outer: ts.Expression, scope: Scope): JsValue => {
-    const node = skipCasts(outer);
+  const evaluate = (node: ts.Expression, scope: Scope): JsValue => {
     heap.node = node;
-    if (ts.isIdentifier(node)) return readName(node, scope);
-    if (ts.isStringLiteralLike(node)) return node.text;
-    if (ts.isNumericLiteral(node)) return Number(node.text);
-    if (ts.isBigIntLiteral(node)) return BigInt(node.text.slice(0, -1));
-    if (
-      ts.isPropertyAccessExpression(node) ||
-      ts.isElementAccessExpression(node) ||
-      ts.isCallExpression(node)
-    ) {
-      return evaluateLink(node, scope)?.value;
-    }
-    if (ts.isBinaryExpression(node)) return evaluateBinary(node, scope);
-    if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
-      return evaluateUnary(node, scope);
-    }
-    if (ts.isConditionalExpression(node)) {
-      return isTruthy(evaluate(node.condition, scope))
-        ? evaluate(node.whenTrue, scope)
-        : evaluate(node.whenFalse, scope);
-    }
-    if (ts.isArrowFunction(node)) {
-      return createFunction(node, scope, { name: "", home: undefined });
-    }
-    if (ts.isFunctionExpression(node)) {
-      if (node.name === undefined) {
+    if (!isExpressionNode(node)) throw heap.refuse(node.getText());
+    switch (node.kind) {
+      case Kind.ParenthesizedExpression:
+      case Kind.NonNullExpression:
+      case Kind.AsExpression:
+      case Kind.SatisfiesExpression:
+      case Kind.TypeAssertionExpression:
+        return evaluate(node.expression, scope);
+      case Kind.Identifier:
+        return readName(node, scope);
+      case Kind.StringLiteral:
+      case Kind.NoSubstitutionTemplateLiteral:
+        return node.text;
+      case Kind.NumericLiteral:
+        return Number(node.text);
+      case Kind.BigIntLiteral:
+        return BigInt(node.text.slice(0, -1));
+      case Kind.PropertyAccessExpression:
+      case Kind.ElementAccessExpression:
+        return evaluateAccess(node, scope)?.value;
+      case Kind.CallExpression:
+        return evaluateCall(node, scope)?.value;
+      case Kind.BinaryExpression:
+        return evaluateBinary(node, scope);
+      case Kind.PrefixUnaryExpression:
+      case Kind.PostfixUnaryExpression:
+        return evaluateUnary(node, scope);
+      case Kind.ConditionalExpression:
+        return isTruthy(evaluate(node.condition, scope))
+          ? evaluate(node.whenTrue, scope)
+          : evaluate(node.whenFalse, scope);
+      case Kind.ArrowFunction:
         return createFunction(node, scope, { name: "", home: undefined });
+      case Kind.FunctionExpression: {
+        if (node.name === undefined) {
+          return createFunction(node, scope, { name: "", home: undefined });
+        }
+        const inner = createScope(scope);
+        const name = node.name.text;
+        declare(inner, name, "name");
+        const created = createFunction(node, inner, { name, home: undefined });
+        initialize(inner, name, created);
+        return created;
       }
-      const inner = createScope(scope);
-      const name = node.name.text;
-      declare(inner, name, "name");
-      const created = createFunction(node, inner, { name, home: undefined });
-      initialize(inner, name, created);
-      return created;
+      case Kind.ClassExpression:
+        return createClass(node, node.name?.text ?? "", scope);
+      case Kind.ObjectLiteralExpression:
+        return evaluateObject(node, scope);
+      case Kind.ArrayLiteralExpression:
+        return evaluateArray(node, scope);
+      case Kind.TaggedTemplateExpression:
+        return evaluateTagged(node, scope);
+      case Kind.TemplateExpression:
+        return node.templateSpans.reduce<JsValue>((text, span) => {
+          const value = heap.toPrimitive(evaluate(span.expression, scope), "string");
+          heap.node = span.expression;
+          return isUnknown(text) || isUnknown(value)
+            ? heap.createUnknown("string")
+            : `${heap.toText(text)}${heap.toText(value)}${span.literal.text}`;
+        }, node.head.text);
+      case Kind.NewExpression: {
+        const callee = evaluate(node.expression, scope);
+        const args = evaluateArguments(node.arguments, scope);
+        heap.node = node;
+        return heap.construct(callee, args);
+      }
+      case Kind.TypeOfExpression:
+        return evaluateTypeOf(node, scope);
+      case Kind.VoidExpression:
+        evaluate(node.expression, scope);
+        return undefined;
+      case Kind.DeleteExpression:
+        return evaluateDelete(node, scope);
+      case Kind.RegularExpressionLiteral: {
+        const end = node.text.lastIndexOf("/");
+        return realm.createPattern(node.text.slice(1, end), node.text.slice(end + 1));
+      }
+      case Kind.MetaProperty:
+        if (node.keywordToken === Kind.NewKeyword) return scope.frame.newTarget;
+        throw heap.refuse(node.getText());
+      case Kind.TrueKeyword:
+        return true;
+      case Kind.FalseKeyword:
+        return false;
+      case Kind.NullKeyword:
+        return null;
+      case Kind.ThisKeyword:
+        return getReceiver(scope);
     }
-    if (ts.isClassExpression(node)) return createClass(node, node.name?.text ?? "", scope);
-    if (ts.isObjectLiteralExpression(node)) return evaluateObject(node, scope);
-    if (ts.isArrayLiteralExpression(node)) {
-      return evaluateArray(node, scope);
-    }
-    if (ts.isTaggedTemplateExpression(node)) return evaluateTagged(node, scope);
-    if (ts.isTemplateExpression(node)) {
-      return node.templateSpans.reduce<JsValue>((text, span) => {
-        const value = heap.toPrimitive(evaluate(span.expression, scope), "string");
-        heap.node = span.expression;
-        return isUnknown(text) || isUnknown(value)
-          ? heap.createUnknown("string")
-          : `${heap.toText(text)}${heap.toText(value)}${span.literal.text}`;
-      }, node.head.text);
-    }
-    if (ts.isNewExpression(node)) {
-      const callee = evaluate(node.expression, scope);
-      const args = evaluateArguments(node.arguments, scope);
-      heap.node = node;
-      return heap.construct(callee, args);
-    }
-    if (ts.isTypeOfExpression(node)) return evaluateTypeOf(node, scope);
-    if (ts.isVoidExpression(node)) {
-      evaluate(node.expression, scope);
-      return undefined;
-    }
-    if (ts.isDeleteExpression(node)) return evaluateDelete(node, scope);
-    if (ts.isRegularExpressionLiteral(node)) {
-      const end = node.text.lastIndexOf("/");
-      return realm.createPattern(node.text.slice(1, end), node.text.slice(end + 1));
-    }
-    if (ts.isMetaProperty(node) && node.keywordToken === Kind.NewKeyword) {
-      return scope.frame.newTarget;
-    }
-    if (node.kind === Kind.TrueKeyword) return true;
-    if (node.kind === Kind.FalseKeyword) return false;
-    if (node.kind === Kind.NullKeyword) return null;
-    if (node.kind === Kind.ThisKeyword) return getReceiver(scope);
-    throw heap.refuse(node.getText());
   };
 
   const isOwnExit = (completion: Completion, labels: readonly string[]) =>
@@ -1908,99 +1991,93 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     labels: readonly string[] = [],
   ): Completion | undefined => {
     heap.node = node;
-    if (ts.isExpressionStatement(node)) {
-      evaluate(node.expression, scope);
-      return undefined;
+    if (!isStatementNode(node)) {
+      if (isErased(node)) return undefined;
+      throw createStatementError(node);
     }
-    if (ts.isVariableStatement(node)) {
-      if (!isErased(node)) executeList(node.declarationList, scope);
-      return undefined;
-    }
-    if (ts.isReturnStatement(node)) {
-      return {
-        kind: "return",
-        value: node.expression === undefined ? undefined : evaluate(node.expression, scope),
-      };
-    }
-    if (ts.isIfStatement(node)) {
-      if (isTruthy(evaluate(node.expression, scope))) return execute(node.thenStatement, scope);
-      return node.elseStatement === undefined ? undefined : execute(node.elseStatement, scope);
-    }
-    if (ts.isBlock(node)) {
-      const inner = createScope(scope);
-      declareStatements(node.statements, inner);
-      return executeAll(node.statements, inner);
-    }
-    if (ts.isThrowStatement(node)) {
-      const value = evaluate(node.expression, scope);
-      throw new Thrown(value, node);
-    }
-    if (ts.isTryStatement(node)) return executeTry(node, scope);
-    if (ts.isForStatement(node)) return executeFor(node, scope, labels);
-    if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
-      return executeForEach(node, scope, labels);
-    }
-    if (ts.isWhileStatement(node) || ts.isDoStatement(node)) {
-      const rule = findLoopRule(node, scope);
-      if (rule !== undefined) {
-        return runTurn(rule, scope, node, labels, {
-          isTestedFirst: ts.isWhileStatement(node),
-          isGoing: () => isTruthy(evaluate(node.expression, scope)),
-          step: () => {},
+    switch (node.kind) {
+      case Kind.ExpressionStatement:
+        evaluate(node.expression, scope);
+        return undefined;
+      case Kind.VariableStatement:
+        if (!isErased(node)) executeList(node.declarationList, scope);
+        return undefined;
+      case Kind.ReturnStatement:
+        return {
+          kind: "return",
+          value: node.expression === undefined ? undefined : evaluate(node.expression, scope),
+        };
+      case Kind.IfStatement:
+        if (isTruthy(evaluate(node.expression, scope))) return execute(node.thenStatement, scope);
+        return node.elseStatement === undefined ? undefined : execute(node.elseStatement, scope);
+      case Kind.Block: {
+        const inner = createScope(scope);
+        declareStatements(node.statements, inner);
+        return executeAll(node.statements, inner);
+      }
+      case Kind.ThrowStatement: {
+        const value = evaluate(node.expression, scope);
+        throw new Thrown(value, node);
+      }
+      case Kind.TryStatement:
+        return executeTry(node, scope);
+      case Kind.ForStatement:
+        return executeFor(node, scope, labels);
+      case Kind.ForOfStatement:
+      case Kind.ForInStatement:
+        return executeForEach(node, scope, labels);
+      case Kind.WhileStatement:
+      case Kind.DoStatement: {
+        const rule = findLoopRule(node, scope);
+        if (rule !== undefined) {
+          return runTurn(rule, scope, node, labels, {
+            isTestedFirst: node.kind === Kind.WhileStatement,
+            isGoing: () => isTruthy(evaluate(node.expression, scope)),
+            step: () => {},
+          });
+        }
+        let isFirst = node.kind === Kind.DoStatement;
+        return runLoop(node.statement, labels, () => {
+          const isRunning = isFirst || isTruthy(evaluate(node.expression, scope));
+          isFirst = false;
+          return isRunning ? scope : undefined;
         });
       }
+      case Kind.SwitchStatement:
+        return executeSwitch(node, scope, labels);
+      case Kind.LabeledStatement: {
+        const completion = execute(node.statement, scope, [...labels, node.label.text]);
+        return completion?.kind === "break" && completion.label === node.label.text
+          ? undefined
+          : completion;
+      }
+      case Kind.BreakStatement:
+        return { kind: "break", label: node.label?.text };
+      case Kind.ContinueStatement:
+        return { kind: "continue", label: node.label?.text };
+      case Kind.ClassDeclaration: {
+        const name = node.name?.text ?? "default";
+        if (!isErased(node)) initialize(scope, name, createClass(node, name, scope));
+        return undefined;
+      }
+      case Kind.ExportAssignment:
+        initialize(scope, "default", evaluateNamed(node.expression, "default", scope));
+        return undefined;
+      case Kind.FunctionDeclaration: {
+        if (!hoisted.has(node)) return undefined;
+        const name = getPresent(node.name).text;
+        const outer = scope.parent === undefined ? undefined : find(scope.parent, name);
+        if (outer !== undefined)
+          heap.setBinding(outer, readBinding(getPresent(scope.bindings.get(name))));
+        return undefined;
+      }
+      case Kind.EmptyStatement:
+      case Kind.ImportDeclaration:
+      case Kind.ExportDeclaration:
+        return undefined;
+      case Kind.WithStatement:
+        throw createStatementError(node);
     }
-    if (ts.isWhileStatement(node)) {
-      return runLoop(node.statement, labels, () =>
-        isTruthy(evaluate(node.expression, scope)) ? scope : undefined,
-      );
-    }
-    if (ts.isDoStatement(node)) {
-      let isFirst = true;
-      return runLoop(node.statement, labels, () => {
-        const isRunning = isFirst || isTruthy(evaluate(node.expression, scope));
-        isFirst = false;
-        return isRunning ? scope : undefined;
-      });
-    }
-    if (ts.isSwitchStatement(node)) return executeSwitch(node, scope, labels);
-    if (ts.isLabeledStatement(node)) {
-      const completion = execute(node.statement, scope, [...labels, node.label.text]);
-      return completion?.kind === "break" && completion.label === node.label.text
-        ? undefined
-        : completion;
-    }
-    if (ts.isBreakStatement(node)) return { kind: "break", label: node.label?.text };
-    if (ts.isContinueStatement(node)) return { kind: "continue", label: node.label?.text };
-    if (ts.isClassDeclaration(node)) {
-      const name = node.name?.text ?? "default";
-      if (!isErased(node)) initialize(scope, name, createClass(node, name, scope));
-      return undefined;
-    }
-    if (ts.isExportAssignment(node)) {
-      initialize(scope, "default", evaluateNamed(node.expression, "default", scope));
-      return undefined;
-    }
-    if (ts.isFunctionDeclaration(node) && hoisted.has(node)) {
-      const name = getPresent(node.name).text;
-      const outer = scope.parent === undefined ? undefined : find(scope.parent, name);
-      if (outer !== undefined)
-        heap.setBinding(outer, readBinding(getPresent(scope.bindings.get(name))));
-      return undefined;
-    }
-    if (
-      ts.isFunctionDeclaration(node) ||
-      ts.isEmptyStatement(node) ||
-      ts.isImportDeclaration(node) ||
-      ts.isExportDeclaration(node) ||
-      isErased(node)
-    ) {
-      return undefined;
-    }
-    throw new TlaTypeScriptError(
-      `tla-ts can't prove the statement ${node.getText().split("\n")[0]}`,
-      node,
-    );
   };
 
   const executeAll = (
