@@ -978,11 +978,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (!isTouched) return [];
         const value = createJoint(
           cell.parts.map((part, index) => {
-            const before = part.kind === "contents" ? dropped.get(part.object) : undefined;
-            if (part.kind === "contents" && before !== undefined) {
-              return holdContents(part.object, before);
+            if (part.kind !== "contents") return readPart(part);
+            if (isSharing && isLazy(part)) {
+              return holdContents(part.object, dropped.get(part.object) ?? part.object);
             }
-            if (part.kind !== "contents" || isLazy(part)) return readPart(part);
             const change = changes.find((inner) => isSameCell(inner.cell, part));
             return change === undefined ? getPart(joint, index) : heap.resolve(change.value);
           }),
@@ -1026,7 +1025,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     };
 
     const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
-      for (const place of opened) {
+      for (const place of isSharing ? opened : []) {
         const joint = place.cell;
         if (joint.kind !== "joint") continue;
         const isTouched =
@@ -1040,7 +1039,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (!isTouched) continue;
         for (const part of joint.parts) {
           if (part.kind === "contents" && isLazy(part)) heap.openDeferred(part.object);
-          else if (isSharing) heap.resolve(readCell(part));
+          else heap.resolve(readCell(part));
         }
       }
       const changed = heap.getChanges();
@@ -1153,7 +1152,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             return { text: snapshots.copyValue(held).text, value: held };
           });
           opened.push({ cell, value: part, choices: [part] });
-          if (cell.kind === "contents" && isLazy(cell)) {
+          if (isSharing && cell.kind === "contents" && isLazy(cell)) {
             heap.defer(cell.object, () => adoptContents(heap.resolve(part), cell.object));
           } else writeCell(cell, part);
         }
