@@ -18423,5 +18423,10 @@
     "test": "css/cssom/ttwf-cssom-doc-ext-load-tree-order.html",
     "subtest": "styleSheets item 0 title must be zebra",
     "reason": "The page's style sheets don't exist, and only a sheet that loads is added to the document. See https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet."
+  },
+  {
+    "test": "css/CSS2/syntax/characters-0080-009F-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The names of the counters are control characters from U+0081 to U+009F, which CSS Syntax 3 no longer allows in an identifier. https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point"
   }
 ]
