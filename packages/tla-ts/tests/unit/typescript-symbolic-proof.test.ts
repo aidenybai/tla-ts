@@ -6,6 +6,20 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const FEATURES: [string, string][] = [
   [
+    "converts a key to a symbol",
+    `const mark = Symbol("mark");
+const key = { [Symbol.toPrimitive]: (hint) => (hint === "string" ? mark : "wrong") };
+const owner = { [key]: 1, toString: () => "own" };
+owner[key] += 1;
+owner[key]++;
+const { [key]: part } = owner;
+const isKnown = key in owner && Object.hasOwn(owner, key) && owner[key] === 3 && part === 3;
+delete owner[key];
+Object.defineProperty(owner, key, { value: 4 });
+const describe = (run) => { try { return run(); } catch (error) { return error.name; } };
+return isKnown && owner[mark] === 4 && Object.keys(owner).join() === "toString" && describe(() => String(key)) === "TypeError";`,
+  ],
+  [
     "converts the key of a compound assignment twice",
     `const log = [];
 const note = (text, value) => { log.push(text); return value; };
