@@ -3,6 +3,20 @@ GaugeKind(s, node) ==
   CASE WebIsHtml(s, node, {N("meter")}) -> "meter" [] WebIsHtml(s, node, {N("progress")}) -> "progress"
     [] WebIsHtml(s, node, {N("input")}) -> (LET type == WebInputType(s, node) IN IF type = N("range") /\ ~WebHasAttr(s, node, N("list")) THEN "range" ELSE IF type = N("color") THEN "color" ELSE "none")
     [] OTHER -> "none"
+\* The properties that take a gauge's native look away where a page declares them (CSS UI 4 §7.2.1).
+GaugeStyled ==
+  {N("background-color"), N("background-image"), N("background-attachment"), N("background-position-x"), N("background-position-y"), N("background-clip"),
+   N("background-origin"), N("background-size"), N("border-top-color"), N("border-top-style"), N("border-top-width"), N("border-right-color"), N("border-right-style"),
+   N("border-right-width"), N("border-bottom-color"), N("border-bottom-style"), N("border-bottom-width"), N("border-left-color"), N("border-left-style"),
+   N("border-left-width"), N("border-block-start-color"), N("border-block-start-style"), N("border-block-start-width"), N("border-block-end-color"),
+   N("border-block-end-style"), N("border-block-end-width"), N("border-inline-start-color"), N("border-inline-start-style"), N("border-inline-start-width"),
+   N("border-inline-end-color"), N("border-inline-end-style"), N("border-inline-end-width"), N("border-image-source"), N("border-image-slice"), N("border-image-width"),
+   N("border-image-outset"), N("border-image-repeat"), N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"),
+   N("border-bottom-left-radius"), N("border-start-start-radius"), N("border-start-end-radius"), N("border-end-start-radius"), N("border-end-end-radius")}
+GaugeIsDevolved(got, node, kind) ==
+  LET target == LayoutTarget(node)
+      matches == CssMatchesOf(got.s, got.cx, target)
+  IN kind \in {"meter", "progress"} /\ \E name \in GaugeStyled : CssIsAuthored(got.s, got.cx, target, CssCandidates(matches, {name}))
 \* How far a gauge is filled, from 0 to 1, or Absent for a progress bar without a value.
 GaugeShare(s, node, kind) ==
   LET Between(least, most, value) == IF ~NumLess(least, most) THEN PosZero ELSE WebAtMost(WebAtLeast(NumDivide(NumSub(value, least), NumSub(most, least)), PosZero), OneNum)
@@ -34,9 +48,10 @@ GaugeColor(got, node, kind, part, Value(_)) ==
   LET isDark == CssSchemeOf(got.s, got.cx, LayoutTarget(node)) = 2
       accent == Value(N("accent-color"))
       merit == GaugeMerit(WebMeter(got.s, node))
-  IN CASE part = "well" -> WebControlValue(got.s, node)
-       [] part = "track" -> IF Value(N("appearance")) = N("none") THEN N("transparent") ELSE IF isDark THEN N("rgb(59, 59, 59)") ELSE N("rgb(239, 239, 239)")
-       [] Value(N("appearance")) = N("none") -> Value(N("color"))
+      isBare == Value(N("appearance")) = N("none") \/ GaugeIsDevolved(got, node, kind)
+  IN CASE part = "well" -> CssColorText(CssColorOfText(WebControlValue(got.s, node), CssAbsolute))
+       [] part = "track" -> IF isBare THEN N("transparent") ELSE IF isDark THEN N("rgb(59, 59, 59)") ELSE N("rgb(239, 239, 239)")
+       [] isBare -> Value(N("color"))
        [] kind = "range" /\ WebIsDisabled(got.s, node) -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("graytext")])
        [] kind = "meter" -> (CASE merit = "best" -> N("rgb(16, 124, 16)") [] merit = "fair" -> N("rgb(255, 185, 0)") [] OTHER -> N("rgb(216, 59, 1)"))
        [] accent = N("auto") -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("accentcolor")])

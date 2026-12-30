@@ -1,5 +1,5 @@
 \* Select elements (HTML §15.5.16), which are list boxes or drop-down boxes. HTML leaves the arrow and the rows to the host.
-PickIsList(s, node) == IF WebIsHtml(s, node, {N("select")}) THEN WebDisplaySize(s, node) # NumFromInt(1) ELSE FALSE
+PickIsList(s, node) == IF WebIsHtml(s, node, {N("select")}) THEN NumLess(OneNum, WebDisplaySize(s, node)) ELSE FALSE
 \* The boxes of a node's kids, where a select shows no text of its own, and an option and a group show their labels.
 PickBoxes(g, node, v, Boxes(_)) ==
   LET kids == LayoutKids(g.s, node)
@@ -10,6 +10,8 @@ PickBoxes(g, node, v, Boxes(_)) ==
      ELSE IF label = <<>> THEN ConcatMap(kids, Boxes)
      ELSE IF WebIsHtml(g.s, node, {N("option")}) THEN <<Told(v)>>
      ELSE <<[k |-> "block", node |-> Null, v |-> sides, kids |-> <<Told(sides)>>, flow |-> "flow", display |-> N("anonymous")]>> \o ConcatMap(kids, Boxes)
+\* Whether an element is a drop-down box that looks native.
+PickIsMenu(s, cx, node) == IF ~WebIsHtml(s, node, {N("select")}) THEN FALSE ELSE ~PickIsList(s, node) /\ CssComputed(s, cx, LayoutTarget(node), N("appearance")) \notin {N("none"), N("base-select")}
 PickArrow(g, node) == IF ~WebIsHtml(g.s, node, {N("select")}) THEN 0 ELSE IF CssComputed(g.s, g.cx, LayoutTarget(node), N("appearance")) = N("none") THEN 0 ELSE 16 * 64
 \* The label that an option shows. HTML says to show the text of one whose label is empty.
 PickLabel(s, option) == LET label == WebAttrOr(s, option, N("label"), <<>>) IN IF label = <<>> THEN WebOptionText(s, option) ELSE label
@@ -76,13 +78,25 @@ FieldLine(g, kid) ==
       own == LayoutValues(g, LayoutPseudo(node, name))
       IsPassed(prop) == prop = N("-faces") \/ (IF prop \notin DOMAIN WebStyles THEN FALSE ELSE WebStyles[prop].isInherited /\ prop \notin {N("writing-mode"), N("direction"), N("text-orientation")})
       v == (IF isArea THEN <<>> ELSE (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")))
-           @@ (IF name # N("::placeholder") THEN <<>> ELSE [prop \in {one \in DOMAIN own : IsPassed(one)} |-> own[prop]]) @@ LayoutBare @@ kid.v
+           @@ (IF name # N("::placeholder") THEN <<>> ELSE [prop \in {one \in DOMAIN own : IsPassed(one)} |-> own[prop]]) @@ LayoutLent(kid.v)
   IN [k |-> "block", node |-> Null, v |-> v, flow |-> "flow", display |-> N("anonymous"),
       kids |-> IF name = Absent \/ units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> LayoutPseudo(node, name), v |-> v, start |-> 1, units |-> units]>>]
 \* What a field shows, which starts with the button of a file field, as in browsers.
 FieldBox(g, kid) ==
   LET line == FieldLine(g, kid)
   IN IF FieldIsFile(g.s, kid.node) THEN [line EXCEPT !.kids = LayoutRuns(FieldButton(g, kid.node, line.v[N("writing-mode")]) \o @, line.v)] ELSE line
+\* Whether an input shows its placeholder, past which it doesn't scroll.
+FieldIsHinted(s, node) == IF WebIsHtml(s, node, {N("input")}) THEN FieldName(s, node) = N("::placeholder") ELSE FALSE
+\* Whether a box is of a form control, which its insets stretch (CSS Positioned Layout 3 §4.1).
+FieldIsBox(s, box) ==
+  IF box.node = Null THEN FALSE ELSE IF box.node.type = "pseudo" THEN FALSE
+  ELSE WebIsHtml(s, box.node, {N("select"), N("textarea"), N("progress"), N("meter")}) \/ (WebIsHtml(s, box.node, {N("input")}) /\ WebLower(WebAttrOr(s, box.node, N("type"), <<>>)) # N("image"))
+\* A text field scrolls along its line, though its overflow computes to clip, and a drop-down box clips its line.
+FieldUsed(s, target, values) ==
+  IF target.pseudo # <<>> THEN <<>> ELSE IF WebIsHtml(s, target.node, {N("select")}) THEN (IF PickIsList(s, target.node) THEN <<>> ELSE (N("overflow-x") :> N("clip")) @@ (N("overflow-y") :> N("clip"))) ELSE IF ~ViewIsField(s, target.node) THEN <<>>
+  ELSE (IF ModeIsTall(values[N("writing-mode")]) THEN N("overflow-y") ELSE N("overflow-x")) :> N("hidden")
+\* The parts of an input whose padding comes after them where it scrolls.
+FieldScrolled(s, box) == IF "isField" \notin DOMAIN box THEN {} ELSE IF ~WebIsHtml(s, box.node, {N("input")}) \/ FieldIsHinted(s, box.node) THEN {} ELSE {LayoutPseudo(box.node, name) : name \in Range(FieldParts(s, box.node))}
 \* The text of a field in its content box, with the arrow of a drop-down box at the end.
 FieldFilled(g, box, x, y, w, floats) ==
   LET free == StripFree(g)

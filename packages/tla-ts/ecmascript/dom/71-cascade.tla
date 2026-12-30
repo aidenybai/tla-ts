@@ -614,6 +614,11 @@ CssSettled(s, cx, target, candidates) ==
   LET first == Head(candidates)
       value == CssDeclaredValue(s, cx, target, first)
   IN IF candidates = <<>> THEN Absent ELSE IF value \in CssRollbacks THEN CssSettled(s, cx, target, CssRolledBack(candidates, value)) ELSE [name |-> first.d.name, value |-> value, base |-> first.base]
+\* Whether a page's own declaration counts, once those that give way to earlier ones have.
+CssIsAuthored(s, cx, target, candidates) ==
+  IF candidates = <<>> THEN FALSE ELSE
+  LET value == CssDeclaredValue(s, cx, target, Head(candidates))
+  IN IF value \in CssRollbacks THEN CssIsAuthored(s, cx, target, CssRolledBack(candidates, value)) ELSE Head(candidates).origin # 0
 CssDeclaredValue(s, cx, target, won) ==
   LET d == won.d
       hasFrom == d.from # Absent
@@ -890,6 +895,7 @@ CssAdjusted(s, cx, target, name, parts) ==
             Append(parts, CssWord(IF CssComputed(s, cx, target, N("writing-mode")) \in {N("vertical-rl"), N("vertical-lr")} THEN N("sesame") ELSE N("circle")))
        \* The values of SVG 1.1 (CSS Writing Modes 4 §3.2.1.1).
        [] name = N("writing-mode") -> IF first.v \in {N("tb"), N("tb-rl")} THEN Word(N("vertical-rl")) ELSE IF first.v \in {N("lr"), N("lr-tb"), N("rl"), N("rl-tb")} THEN Word(N("horizontal-tb")) ELSE parts
+       [] name = N("text-orientation") /\ first = CssWord(N("sideways-right")) -> Word(N("sideways"))
        [] name = N("text-size-adjust") /\ first = CssWord(N("none")) -> <<CssNumberOf(NumFromInt(100), <<37>>)>>
        [] name = N("scroll-marker-group") /\ isWord /\ first.v \in {N("before"), N("after")} -> Append(parts, CssWord(N("links")))
        [] name = N("offset-rotate") /\ first = CssWord(N("reverse")) ->
@@ -897,6 +903,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name = N("caret-color") /\ Len(parts) = 2 /\ parts[2] = CssWord(N("auto")) -> <<first>>
        [] name = N("outline-color") /\ first = CssWord(N("auto")) -> IF Specified(N("outline-style")) = N("auto") THEN parts ELSE Word(N("currentcolor"))
        [] name \in {N("box-shadow"), N("text-shadow")} /\ ~isWord -> CssEachLayer(parts, LAMBDA layer : CssShadowOf(layer, IF name = N("box-shadow") THEN 4 ELSE 3))
+       [] name = N("line-height") /\ target.pseudo = <<>> /\ (IF target.pseudo = <<>> THEN PickIsMenu(s, cx, target.node) ELSE FALSE) -> Word(N("normal"))
        [] name \in {N("line-height"), N("tab-size")} -> Percented(CssFontSize(s, cx, target))
        [] name = N("font-width") \/ name = N("font-stretch") -> IF isWord THEN <<CssNumberOf(StrToNum(CssWidths[first.v]), <<37>>)>> ELSE parts
        \* A zoom of 0 is one of 1 (CSS Viewport 1 §4).
@@ -998,8 +1005,7 @@ CssResolved(s, cx, target, given, got) ==
       Limit(side) == CssComputed(s, cx, target, side \o name)
       \* A length is a box's size where nothing limits it, stretches it or adds up to more.
       isKept == ~isItem /\ display \notin TableParts \cup {N("table"), N("inline-table")} /\ Limit(N("min-")) \in {N("auto"), N("0px")} /\ Limit(N("max-")) = N("none")
-      isImage == target.pseudo = <<>> /\ (IF target.pseudo = <<>> THEN WebIsHtml(s, target.node, {N("img")}) ELSE FALSE)
-      isReplaced == target.pseudo = <<>> /\ (IF isImage THEN ImageNatural(s, target.node) # Absent ELSE IF target.pseudo = <<>> THEN WebIsHtml(s, target.node, LayoutEmbedded) /\ ~EmbedIsPlain(s, target.node) ELSE FALSE)
+      isReplaced == target.pseudo = <<>> /\ (IF target.pseudo = <<>> THEN WebIsHtml(s, target.node, LayoutEmbedded) /\ ~EmbedIsPlain(s, target.node) ELSE FALSE)
       isFramed == IF target.pseudo # <<>> THEN FALSE ELSE WebIsHtml(s, target.node, {N("fieldset"), N("legend")}) /\ ViewIsBlock(got)
       isPlain == (isFixed /\ (~isSize \/ isKept)) \/ (isInset /\ position = N("static")) \/ (isSize /\ display = N("inline") /\ ~isReplaced /\ ~isFramed)
       isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ ((isItem /\ position \notin {N("absolute"), N("fixed")}) \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))

@@ -95,9 +95,10 @@ ModeRooted(display) == IF display = N("block") THEN N("flow-root") ELSE IF displ
 ModeInner(box) ==
   [box.inner EXCEPT !.display = ModeRooted(@), !.v = ModeValues(ModeBack(box.turn), box.v), !.flow = box.flow, !.k = box.k]
 \* The room for lines of a box whose axes are crossed with its container's (§7.3.1).
-ModeRoom(g, box, edges) ==
+ModeRoom(g, box, edges, known) ==
   LET inner == ModeInner(box)
-      span == LayoutSpan(ModeInto(g, box), inner)
+      told == IF known = Absent THEN inner ELSE [inner EXCEPT !.v = (N("height") :> (CssNumberText(LayoutNum(known)) \o N("px"))) @@ (N("box-sizing") :> N("content-box")) @@ @]
+      span == LayoutSpan(ModeInto(g, box), told)
       word == box.v[N("height")]
       share == IF 37 \notin Range(word) THEN Absent ELSE LayoutSize(box.v, N("height"), g.across, LayoutInset(edges, 1) + LayoutInset(edges, 3))
       extra == LayoutInset(edges, 1) + LayoutInset(edges, 3)
@@ -109,7 +110,7 @@ ModeLaid(g, box, w, h, room) ==
       into == ModeInto(g, box)
       inner == ModeInner(box)
       own == ModeEdges(ModeBack(box.turn), edges)
-      asked == IF ~box.turn.isCrossed THEN w ELSE IF h # Absent THEN h ELSE ModeRoom(g, box, edges)
+      asked == IF ~box.turn.isCrossed THEN w ELSE IF h # Absent THEN h ELSE ModeRoom(g, box, edges, IF box.node = Null THEN Absent ELSE IF box.v[N("width")] = N("auto") THEN Absent ELSE w)
       wide == IF LayoutIsTable(inner) THEN LayoutMax(asked, LayoutSpan(into, inner)[1]) ELSE asked
       isLoose == LayoutIsFlex(inner) /\ box.turn.isCrossed /\ w # Absent /\ box.flow \in {"flow", "float"} /\ (IF box.node = Null THEN TRUE ELSE box.v[N("width")] = N("auto"))
       Placed(tall) == LayoutPlace(into, IF isLoose THEN [isLoose |-> TRUE] @@ inner ELSE inner, 0, 0, wide, tall, <<>>, room)
@@ -129,10 +130,12 @@ ModePlace(g, box, x, y, w, h, floats, room) ==
   IN LayoutDone(LayoutShift(ModeFrags(way, laid.placed.frags), x - rect[1], y - rect[2]), LayoutShiftWaiting(ModeWaiting(way, laid.placed.pending), x - rect[1], y - rect[2]), floats, y + rect[4],
                 IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(LayoutEdges(box.v, room).margin[3], 0)), Based(laid.placed.first), Based(laid.placed.last))
      @@ (IF way.isCrossed THEN [cross |-> <<Across(laid.placed.first), Across(laid.placed.last)>>, deep |-> laid.h] ELSE <<>>)
-\* A crossed box with the edges that its container gives it, since they limit its lines and with that its width.
+\* A box with the edges that its container gives it, where they limit the lines of a crossed box or the height in the box that percentages are of.
 ModeEdged(box, edges) ==
   LET Side(name, list, i) == IF list[i] = Absent THEN <<>> ELSE (name \o LayoutSides[i]) :> (CssNumberText(LayoutNum(list[i])) \o N("px"))
-  IN IF box.node = Null \/ ~ModeIsCrossed(box) THEN box
+      IsShare(name) == FetchFind(box.v[name], <<37>>, 1) # 0
+      isTaken == box.v[N("box-sizing")] = N("border-box") /\ (IsShare(N("padding-top")) \/ IsShare(N("padding-bottom")))
+  IN IF box.node = Null \/ (~ModeIsCrossed(box) /\ ~isTaken) THEN box
      ELSE [box EXCEPT !.v = Side(N("margin-"), edges.margin, 1) @@ Side(N("margin-"), edges.margin, 3) @@ Side(N("padding-"), edges.padding, 1) @@ Side(N("padding-"), edges.padding, 3) @@ @]
 \* The least and most widths of a turned box's content. Lines that run down give it one width.
 ModeSpan(g, box) ==
@@ -150,7 +153,7 @@ ModeEmbeddedSize(g, box, edges, room, base) ==
 ModeKnown(g, box, h, extra) ==
   LET most == LayoutSize(box.v, N("max-height"), Absent, extra)
       cap == IF h # Absent THEN h ELSE IF box.node = Null \/ most = Absent THEN Absent ELSE LayoutMax(most, LayoutOr(LayoutSize(box.v, N("min-height"), Absent, extra), 0))
-      port == IF cap # Absent /\ LayoutIsScroller(g, box) THEN LayoutMin(cap, g.view[2]) ELSE g.port
+      port == IF LayoutIsScroller(g, box) THEN LayoutMin(LayoutOr(cap, g.view[2]), g.view[2]) ELSE g.port
       across == IF cap = Absent THEN IF box.node = Null THEN g.across ELSE port ELSE LayoutMin(cap, port)
   IN IF port = g.port /\ across = g.across THEN g ELSE [g EXCEPT !.port = port, !.across = across]
 \* The mode of a page and its direction, which a body gives to the root (§8).

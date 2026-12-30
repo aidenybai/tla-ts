@@ -210,22 +210,27 @@ ImageBest(set, dense) ==
             isEnough == ~NumLess(x, dense)
         IN IF isEnough # ~NumLess(y, dense) THEN isEnough ELSE IF x = y THEN i < j ELSE NumLess(x, y) = isEnough
   IN IF set = <<>> THEN Absent ELSE set[CHOOSE i \in DOMAIN set : \A j \in DOMAIN set \ {i} : IsBetter(i, j)]
-ImageSources(s, element) ==
-  LET sizes == WebAttrOrAbsent(s, element, N("sizes"))
-      src == ImageSrcOr(s, element)
-      view == CssViewOf(s, O(s, element).slots.doc)
-      Of(node) == ImageSrcset(WebAttrOr(s, node, N("srcset"), <<>>), 1, <<>>)
-      own == Of(element)
+\* The source of a picture that an image takes, or the image itself.
+ImageChosen(s, element) ==
+  LET view == CssViewOf(s, O(s, element).slots.doc)
       IsUsed(node) ==
         LET media == WebAttrOrAbsent(s, node, N("media"))
             type == WebAttrOr(s, node, N("type"), <<>>)
             mime == MimeParse(type)
-        IN /\ WebIsHtml(s, node, {N("source")}) /\ Of(node) # <<>>
+        IN /\ WebIsHtml(s, node, {N("source")}) /\ ImageSrcset(WebAttrOr(s, node, N("srcset"), <<>>), 1, <<>>) # <<>>
            /\ (IF media = Absent THEN TRUE ELSE CssMediaMet(CssMediaQueriesIn(CssTokensOf(media), view)))
            /\ (IF MimeTrim(type) = <<>> THEN TRUE ELSE IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in ImageTypes)
       earlier == IF ImageInPicture(s, element) THEN SelectSeq(ImageBefore(s, O(s, element).slots.prev), IsUsed) ELSE <<>>
-  IN IF earlier = <<>> THEN ImageSourced(s, element, ImageWith(own, src), sizes, view)
-     ELSE ImageSourced(s, element, Of(earlier[1]), LET given == WebAttrOrAbsent(s, earlier[1], N("sizes")) IN IF given = Absent THEN sizes ELSE given, view)
+  IN IF earlier = <<>> THEN element ELSE earlier[1]
+\* The element whose attributes size an image (HTML §4.8.4.3.6).
+ImageSideSource(s, element) == LET chosen == ImageChosen(s, element) IN IF WebHasAttr(s, chosen, N("width")) \/ WebHasAttr(s, chosen, N("height")) THEN chosen ELSE element
+ImageSources(s, element) ==
+  LET sizes == WebAttrOrAbsent(s, element, N("sizes"))
+      view == CssViewOf(s, O(s, element).slots.doc)
+      chosen == ImageChosen(s, element)
+      list == ImageSrcset(WebAttrOr(s, chosen, N("srcset"), <<>>), 1, <<>>)
+  IN IF chosen = element THEN ImageSourced(s, element, ImageWith(list, ImageSrcOr(s, element)), sizes, view)
+     ELSE ImageSourced(s, element, list, LET given == WebAttrOrAbsent(s, chosen, N("sizes")) IN IF given = Absent THEN sizes ELSE given, view)
 \* The densities of a source set, by the size that a sizes attribute gives.
 ImageSourced(s, element, list, text, view) ==
   LET size == ImageSize(s, element, text, view)
@@ -441,6 +446,8 @@ ImageIsText(s, element) ==
   IN /\ WebAttrOr(s, element, N("alt"), <<>>) # <<>>
      /\ state = "broken" \/ (state = "unavailable" /\ ImageSrc(s, element) = Absent /\ ~ImageUsesSet(s, element))
      /\ ~(O(s, O(s, element).slots.doc).slots.mode = "quirks" /\ IsSized(N("width")) /\ IsSized(N("height")))
+\* Whether an image that won't come has no alternative text, so that an icon stands for it.
+ImageIsLost(s, element) == WebIsHtml(s, element, {N("img")}) /\ ~WebHasAttr(s, element, N("alt")) /\ (IF WebIsHtml(s, element, {N("img")}) THEN ImageOf(s, element).current.state = "broken" ELSE FALSE)
 \* The size that an element's image is rendered with, or without that its attributes', its natural one or none (§4.8.3), as [s, width, height].
 ImageBox(s, element) ==
   LET got == ViewOf(s, element)

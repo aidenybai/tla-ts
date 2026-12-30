@@ -158,3 +158,11 @@ it("reads the keywords of view transition properties in any case", async () => {
     ["view-transition-scope", "foo"],
   ]);
 });
+
+it("reads the older values that browsers keep", async () => {
+  await checkRows([
+    ["text-orientation", "Sideways-Right", "sideways-right"],
+    ["alignment-baseline", "-webkit-baseline-middle", "-webkit-baseline-middle"],
+    ["text-orientation", "sideways-left"],
+  ]);
+});

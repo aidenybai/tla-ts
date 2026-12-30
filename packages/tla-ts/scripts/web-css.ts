@@ -216,12 +216,16 @@ const LENGTH_PATTERN =
 
 const GIVEN_STYLES = new Map([
   ["link-parameters", "none | <link-parameter>#"],
-  ["alignment-baseline", "baseline | <baseline-metric> | text-before-edge | text-after-edge"],
+  [
+    "alignment-baseline",
+    "baseline | <baseline-metric> | text-before-edge | text-after-edge | -webkit-baseline-middle",
+  ],
   ["dominant-baseline", "auto | <baseline-metric> | text-before-edge | text-after-edge"],
   [
     "text-align",
     "start | end | left | right | center | <string> | justify | match-parent | justify-all | -webkit-left | -webkit-center | -webkit-right",
   ],
+  ["text-orientation", "mixed | upright | sideways | sideways-right"],
   [
     "writing-mode",
     "horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr | lr | lr-tb | rl | rl-tb | tb | tb-rl",

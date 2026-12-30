@@ -130,11 +130,15 @@ ViewStitched(got, own) ==
       Sum(Of(_)) == LayoutSum([i \in DOMAIN parts |-> Of(parts[i])] \o <<>>)
   IN IF Len(parts) < 2 \/ box.k # "box" THEN box ELSE IF ViewIsTable(got, box.node) THEN box
      ELSE IF isDown THEN [box EXCEPT !.h = Sum(LAMBDA one : one.h), !.border[3] = last.border[3]] ELSE [box EXCEPT !.w = Sum(LAMBDA one : one.w), !.border[2] = LayoutMax(@, last.border[2]), !.border[4] = LayoutMax(@, last.border[4])]
+\* The padding of a field before and after its line on a physical axis, which takes no part in its scroll and client sizes, as in browsers.
+ViewFieldPadding(got, this, i) ==
+  LET padding == got.own[1].padding
+  IN IF ~ViewIsField(got.s, this) THEN <<0, 0>> ELSE IF ModeIsTall(LayoutValues(got, this)[N("writing-mode")]) # (i = 2) THEN <<0, 0>> ELSE IF i = 1 THEN <<padding[4], padding[2]>> ELSE <<padding[1], padding[3]>>
+ViewFieldSize(got, this, i) == LET padding == ViewFieldPadding(got, this, i) IN padding[1] + padding[2]
 ViewClient(s, this, i) ==
   LET got == ViewOf(s, this)
       box == ViewStitched(got, got.own)
-      padded == IF i = 1 /\ ViewIsField(s, this) THEN box.padding[2] + box.padding[4] ELSE 0
-      size == IF i = 1 THEN box.w - box.border[2] - box.border[4] - padded ELSE box.h - box.border[1] - box.border[3]
+      size == (IF i = 1 THEN box.w - box.border[2] - box.border[4] ELSE box.h - box.border[1] - box.border[3]) - ViewFieldSize(got, this, i)
       whole == ViewPlain(got.own)
   IN IF ~ViewIsBlock(got) THEN Ok(got.s, IntV(0)) ELSE Ok(got.s, ViewPixel(ViewUnzoomed(got, this, IF ViewStandsFor(got.s, got, this) THEN got.view[i] ELSE IF ViewIsTable(got, this) THEN IF i = 1 THEN whole.w ELSE whole.h ELSE size)))
 Element_get_clientWidth(s, this) == ViewClient(s, this, 1)
@@ -144,12 +148,18 @@ ViewIsTable(got, node) == LayoutValues(got, node)[N("display")] \in {N("table"),
 ViewClientEdge(s, this, side) ==
   LET got == ViewOf(s, this)
       box == got.own[1]
-  IN Ok(got.s, IF ViewIsBlock(got) THEN IF ViewIsTable(got, this) THEN IntV(0) ELSE ViewPixel(ViewUnzoomed(got, this, box.border[side] + (IF side = 4 /\ ViewIsField(s, this) THEN box.padding[4] ELSE 0))) ELSE IntV(0))
+  IN Ok(got.s, IF ViewIsBlock(got) THEN IF ViewIsTable(got, this) THEN IntV(0) ELSE ViewPixel(ViewUnzoomed(got, this, box.border[side] + ViewFieldPadding(got, this, IF side = 4 THEN 1 ELSE 2)[1])) ELSE IntV(0))
 Element_get_clientTop(s, this) == ViewClientEdge(s, this, 1)
 Element_get_clientLeft(s, this) == ViewClientEdge(s, this, 4)
+\* An empty text area has a line to scroll to.
+ViewLined(got, this, i, size) ==
+  LET v == LayoutValues(got, this)
+      sides == IF i = 1 THEN <<2, 4>> ELSE <<1, 3>>
+  IN IF ~WebIsHtml(got.s, this, {N("textarea")}) THEN size ELSE IF ModeIsTall(v[N("writing-mode")]) # (i = 1) THEN size ELSE LayoutMax(size, LayoutFont(v).line + got.own[1].padding[sides[1]] + got.own[1].padding[sides[2]])
 ViewScrollSize(s, this, i) ==
   LET got == ViewOf(s, this) IN
-  IF ViewIsBlock(got) /\ (IF ViewIsBlock(got) THEN ViewIsTable(got, this) ELSE FALSE) THEN ViewTableArea(got, this, i) ELSE IF ViewStandsFor(got.s, got, this) /\ got.cx # Absent THEN Ok(got.s, ViewPixel(got.area[i])) ELSE IF ViewIsBlock(got) THEN Ok(got.s, ViewPixel(ViewUnzoomed(got, this, got.own[1].area[i]))) ELSE Ok(got.s, IntV(0))
+  IF ViewIsField(s, this) /\ (IF ViewIsBlock(got) THEN ModeIsTall(LayoutValues(got, this)[N("writing-mode")]) # (i = 2) ELSE FALSE) THEN ViewClient(s, this, i)
+  ELSE IF ViewIsBlock(got) /\ (IF ViewIsBlock(got) THEN ViewIsTable(got, this) ELSE FALSE) THEN ViewTableArea(got, this, i) ELSE IF ViewStandsFor(got.s, got, this) /\ got.cx # Absent THEN Ok(got.s, ViewPixel(got.area[i])) ELSE IF ViewIsBlock(got) THEN Ok(got.s, ViewPixel(ViewUnzoomed(got, this, ViewLined(got, this, i, got.own[1].area[i] - ViewFieldSize(got, this, i))))) ELSE Ok(got.s, IntV(0))
 \* What a table and its content take up.
 ViewTableArea(got, this, i) ==
   LET box == ViewPlain(got.own)

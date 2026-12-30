@@ -102,7 +102,7 @@ WebSkipSpace(units, i) == IF i <= Len(units) /\ units[i] \in {9, 10, 12, 13, 32}
 \* Presentational hints (HTML §15 and SVG 2 §6.6) as a block.
 CssHints(s, node) ==
   LET slots == O(s, node).slots IN
-  IF slots.attrs = <<>> /\ slots.local \notin {N("body"), N("center"), N("td"), N("th")} THEN <<>> ELSE IF slots.ns = WebHtmlNamespace THEN CssHtmlHints(s, node) ELSE IF slots.ns = WebSvgNamespace THEN CssSvgHints(s, node) ELSE <<>>
+  IF slots.attrs = <<>> /\ slots.local \notin {N("body"), N("center"), N("td"), N("th"), N("img")} THEN <<>> ELSE IF slots.ns = WebHtmlNamespace THEN CssHtmlHints(s, node) ELSE IF slots.ns = WebSvgNamespace THEN CssSvgHints(s, node) ELSE <<>>
 WebSvgNamespace == SV("http://www.w3.org/2000/svg")
 CssSvgPresentation ==
   {N("alignment-baseline"), N("baseline-shift"), N("clip-path"), N("clip-rule"), N("color"), N("color-interpolation"), N("color-interpolation-filters"), N("cursor"), N("direction"), N("display"),
@@ -167,7 +167,8 @@ CssEmbedded == {N("embed"), N("iframe"), N("img"), N("object")}
 CssHtmlHints(s, node) ==
   LET local == O(s, node).slots.local
       isImage == local = N("input") /\ WebInputType(s, node) = N("image")
-      Text(name) == WebAttrOrAbsent(s, node, name)
+      sized == IF local # N("img") THEN node ELSE IF ImageInPicture(s, node) THEN ImageSideSource(s, node) ELSE node
+      Text(name) == WebAttrOrAbsent(s, IF name \in {N("width"), N("height")} THEN sized ELSE node, name)
       Color(name, properties) ==
         LET digits == IF Text(name) = Absent THEN Absent ELSE WebLegacyColor(Text(name)) IN
         IF digits = Absent THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> CssColorText(WebStyleHex(digits))]]
@@ -195,6 +196,8 @@ CssHtmlHints(s, node) ==
       Image ==
         LET url == WebEncodingParse(s, O(s, node).slots.doc, Text(N("background"))) IN
         IF Text(N("background")) \in {Absent, <<>>} \/ ~url.ok THEN <<>> ELSE Each(<<N("background-image")>>, N("url(") \o CssStringText(WebWriteUrl(url.url)) \o <<41>>)
+      Measure(name) == IF Text(name) = Absent THEN Absent ELSE LET size == WebDimension(Text(name)) IN IF size = Absent THEN Absent ELSE IF size[Len(size)] = 37 THEN Absent ELSE CssNumberText(StrToNum(SubSeq(size, 1, Len(size) - 2)))
+      Measured == IF Measure(N("width")) = Absent \/ Measure(N("height")) = Absent THEN <<>> ELSE Each(<<N("aspect-ratio")>>, N("auto ") \o Measure(N("width")) \o N(" / ") \o Measure(N("height")))
       Ratio == IF Whole(N("width")) = Absent \/ Whole(N("height")) = Absent THEN <<>>
                ELSE Each(<<N("aspect-ratio")>>, N("auto ") \o NumToString(NumFromInt(Whole(N("width")))) \o N(" / ") \o NumToString(NumFromInt(Whole(N("height")))))
       Box == Sized(N("width"), <<N("width")>>, FALSE) \o Sized(N("height"), <<N("height")>>, FALSE)
@@ -204,7 +207,7 @@ CssHtmlHints(s, node) ==
       align == LET word == WebLower(WebAttrOr(s, node, N("align"), <<>>)) IN IF word = N("middle") THEN N("center") ELSE word
       Aligned == IF align \in {N("center"), N("left"), N("right"), N("justify")} THEN Each(<<N("text-align")>>, align) ELSE <<>>
       tableBorder == IF Text(N("border")) = Absent THEN Absent ELSE IF border = Absent THEN 1 ELSE border
-      frame == Whole(N("frameborder"))
+      frame == LET text == Text(N("frameborder")) IN IF text = Absent THEN Absent ELSE WebParseInteger(text)
       size == Whole(N("size"))
       isMarked == Text(N("color")) # Absent \/ Text(N("noshade")) # Absent
       Rule == IF size = Absent THEN <<>> ELSE IF isMarked THEN Each(CssEdges(N("width")), CssNumberText(NumDiv(NumFromInt(size), NumFromInt(2))) \o N("px"))
@@ -212,7 +215,7 @@ CssHtmlHints(s, node) ==
       table == WebClosestHtml(s, node, N("table"))
       padding == IF table = Null THEN Absent ELSE LET text == WebAttrOrAbsent(s, table, N("cellpadding")) IN IF text = Absent THEN Absent ELSE WebParseInteger(text)
       Cell == IF padding = Absent THEN <<>> ELSE IF padding.k # "int" THEN <<>> ELSE IF padding.i < 0 THEN <<>> ELSE Each(<<N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left")>>, Pixels(padding.i))
-      frameless == Text(N("frameborder")) # Absent /\ (frame = Absent \/ (IF frame = Absent THEN TRUE ELSE frame = 0))
+      frameless == Text(N("frameborder")) # Absent /\ (frame = Absent \/ (IF frame = Absent THEN TRUE ELSE IF frame.k = "int" THEN frame.i = 0 ELSE FALSE))
       found ==
         CASE local = N("body") -> Image \o Color(N("bgcolor"), <<N("background-color")>>) \o Color(N("text"), <<N("color")>>)
                                   \o Edge(N("marginheight"), N("topmargin"), <<N("margin-top"), N("margin-bottom")>>) \o Edge(N("marginwidth"), N("leftmargin"), <<N("margin-left"), N("margin-right")>>)
@@ -225,9 +228,9 @@ CssHtmlHints(s, node) ==
                                         \o (IF local \in {N("td"), N("th")} THEN Cell \o Sized(N("width"), <<N("width")>>, TRUE) \o Sized(N("height"), <<N("height")>>, TRUE) ELSE Sized(N("height"), <<N("height")>>, FALSE))
           [] local = N("col") -> Sized(N("width"), <<N("width")>>, FALSE)
           [] local = N("hr") -> Rule \o Color(N("color"), <<N("color")>>) \o Sized(N("width"), <<N("width")>>, FALSE)
-          [] local \in CssEmbedded \/ isImage -> Box \o (IF local = N("iframe") THEN <<>> ELSE Space) \o (IF local \in {N("img"), N("object")} \/ isImage THEN Bordered ELSE <<>>) \o (IF local = N("img") \/ isImage THEN Ratio ELSE <<>>)
+          [] local \in CssEmbedded \/ isImage -> Box \o (IF local = N("iframe") THEN <<>> ELSE Space) \o (IF local \in {N("img"), N("object")} \/ isImage THEN Bordered ELSE <<>>) \o (IF local = N("img") \/ isImage THEN Measured ELSE <<>>)
                                                  \o (IF local = N("iframe") /\ frameless THEN Each(CssEdges(N("width")), N("0px")) ELSE <<>>)
-          [] local = N("video") -> Box \o Ratio
+          [] local = N("video") -> Box \o Measured
           [] local = N("li") -> IF ordinal = Absent THEN <<>> ELSE Each(<<N("counter-set")>>, N("list-item ") \o Digits(ordinal))
           [] local = N("ol") -> IF isReversed THEN Each(<<N("counter-reset")>>, N("reversed(list-item)") \o (IF ordinal = Absent THEN <<>> ELSE <<32>> \o Digits(ordinal + 1)))
                                 ELSE IF ordinal = Absent THEN <<>> ELSE Each(<<N("counter-reset")>>, N("list-item ") \o Digits(ordinal - 1))

@@ -4,7 +4,7 @@ import { print } from "./web-harness";
 const NODE = `[type |-> "object", id |-> 7]`;
 
 const getBox = (isCrossed: boolean) =>
-  `[k |-> "block", node |-> ${NODE}, v |-> N("height") :> N("auto"), kids |-> <<>>, turn |-> [a |-> 1, b |-> 1, isCrossed |-> ${isCrossed ? "TRUE" : "FALSE"}]]`;
+  `[k |-> "block", node |-> ${NODE}, v |-> (N("height") :> N("auto")) @@ (N("box-sizing") :> N("content-box")), kids |-> <<>>, turn |-> [a |-> 1, b |-> 1, isCrossed |-> ${isCrossed ? "TRUE" : "FALSE"}]]`;
 
 const getEdged = (isCrossed: boolean, name: string) =>
   `LET edges == [margin |-> <<64, 0, 128, 0>>, border |-> LayoutFlush, padding |-> <<0, 0, 320, 0>>]
@@ -30,4 +30,16 @@ it.each([true, false])("limits the lines of orthogonal boxes (native: %s)", asyn
       isNative,
     ),
   ).toEqual(["TRUE", `"unset"`, "640", "256", "384", "640"]);
+});
+
+it("takes percent paddings from the height that percentages in a box are of", async () => {
+  const getPadded = (sizing: string) =>
+    `LET box == [k |-> "atom", node |-> ${NODE}, kids |-> <<>>, turn |-> [a |-> 0, b |-> 0, isCrossed |-> FALSE],
+                 v |-> (N("box-sizing") :> N("${sizing}")) @@ (N("padding-top") :> N("100%")) @@ (N("padding-bottom") :> N("0px"))]
+         edges == [margin |-> LayoutFlush, border |-> LayoutFlush, padding |-> <<1600, 0, 0, 0>>]
+     IN ModeEdged(box, edges).v[N("padding-top")] = N("25px")`;
+  expect(await print([getPadded("border-box"), getPadded("content-box")], false)).toEqual([
+    "TRUE",
+    "FALSE",
+  ]);
 });

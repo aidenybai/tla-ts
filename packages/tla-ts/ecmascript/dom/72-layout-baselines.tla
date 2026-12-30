@@ -40,5 +40,5 @@ BaselineShift(up, style, above, below, Level(_)) ==
       word == IF how = N("baseline") THEN BaselineMain(up.box.v, up.font) ELSE how
       Held(name) == BaselineAt(up.box.v, up.font, name)
   IN up.shift
-     + (CASE how = N("middle") -> (above - below) \div 2 - up.font.high \div 2 [] how \in {N("text-top"), N("text-before-edge")} -> above - Held(how) [] how \in {N("text-bottom"), N("text-after-edge")} -> 0 - below - Held(how) [] OTHER -> Level(word) - Held(word))
+     + (CASE how = N("-webkit-baseline-middle") -> (above - below) \div 2 [] how = N("middle") -> (above - below) \div 2 - up.font.high \div 2 [] how \in {N("text-top"), N("text-before-edge")} -> above - Held(how) [] how \in {N("text-bottom"), N("text-after-edge")} -> 0 - below - Held(how) [] OTHER -> Level(word) - Held(word))
      + BaselineMoved(up.font, style)

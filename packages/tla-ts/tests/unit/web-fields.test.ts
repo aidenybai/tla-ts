@@ -19,7 +19,7 @@ const getState = (field: Field) => {
 
 const PLACEHOLDER_STYLE = '(N("color") :> N("gray")) @@ (N("width") :> N("1px"))';
 const FIELD_STYLE =
-  '(N("color") :> N("black")) @@ (N("white-space-collapse") :> N("preserve-spaces")) @@ (N("text-wrap-mode") :> N("wrap"))';
+  '(N("color") :> N("black")) @@ (N("white-space-collapse") :> N("preserve-spaces")) @@ (N("text-wrap-mode") :> N("wrap")) @@ LayoutBare';
 
 const getShown = (field: Field) =>
   `LET state == ${getState(field)}
@@ -97,4 +97,69 @@ it("shows a field's value, or its placeholder in the placeholder's style", async
       String.fromCharCode(...(units.match(/\d+/g) ?? []).map((unit) => Number(unit))),
     ),
   ).toEqual(ROWS.map((row) => row[1]));
+});
+
+const getControl = (local: "input" | "select", attributes: Readonly<Record<string, string>>) => {
+  const list = Object.entries(attributes).map(
+    (entry) => `[ns |-> Null, local |-> N("${entry[0]}"), value |-> N("${entry[1]}")]`,
+  );
+  const iface = local === "input" ? "HTMLInputElement" : "HTMLSelectElement";
+  return `[objs |-> PackHeap(<<[slots |-> [iface |-> "${iface}", ns |-> WebHtmlNamespace, local |-> N("${local}"), parent |-> Null, first |-> Null, attrs |-> <<${list.join(", ")}>>]]>>)]`;
+};
+
+const getClipped = (
+  local: "input" | "select",
+  attributes: Readonly<Record<string, string>>,
+  mode = "horizontal-tb",
+) =>
+  `LET used == FieldUsed(${getControl(local, attributes)}, [node |-> ${FIELD}, pseudo |-> <<>>], N("writing-mode") :> N("${mode}"))
+   IN [name \\in {N("overflow-x"), N("overflow-y")} |-> IF name \\in DOMAIN used THEN used[name] ELSE <<>>]
+      = (N("overflow-x") :> N("__X__")) @@ (N("overflow-y") :> N("__Y__"))`;
+
+const OVERFLOWS: readonly (readonly [string, string, string])[] = [
+  [getClipped("input", {}), "hidden", ""],
+  [getClipped("input", {}, "vertical-rl"), "", "hidden"],
+  [getClipped("input", { type: "range" }), "", ""],
+  [getClipped("select", { size: "0" }), "clip", "clip"],
+  [getClipped("select", { size: "2" }), "", ""],
+];
+
+it("scrolls a text field along its line, and clips a drop-down box", async () => {
+  const printed = await print(
+    OVERFLOWS.map((row) => row[0].replace("__X__", row[1]).replace("__Y__", row[2])),
+    false,
+  );
+  expect(printed).toEqual(OVERFLOWS.map(() => "TRUE"));
+});
+
+// https://drafts.csswg.org/css-position-3/#abspos-auto-size
+it("stretches a positioned form control, but not an image button", async () => {
+  const getStretched = (type: string, node: string) =>
+    `FieldIsBox(${getControl("input", { type })}, [node |-> ${node}])`;
+  expect(
+    await print(
+      [
+        getStretched("text", FIELD),
+        getStretched("image", FIELD),
+        getStretched("text", "Null"),
+        getStretched("text", `LayoutPseudo(${FIELD}, N("::marker"))`),
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "FALSE", "FALSE", "FALSE"]);
+});
+
+it("keeps an ellipsis and plain text in the anonymous block of a field", async () => {
+  const getLent = (name: string, value: string) =>
+    `LayoutLent((N("${name}") :> N("${value}")) @@ LayoutBare)[N("${name}")] = N("${value}")`;
+  expect(
+    await print(
+      [
+        getLent("text-overflow", "ellipsis"),
+        getLent("unicode-bidi", "plaintext"),
+        getLent("float", "left"),
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE"]);
 });

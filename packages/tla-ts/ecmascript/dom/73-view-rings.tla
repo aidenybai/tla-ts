@@ -177,8 +177,9 @@ SketchDecorating(got, node) ==
       ups == LayoutUps(s, node)
       IsApart(up) ==
         LET v == LayoutValues(got, up)
-            display == v[N("display")]
-        IN display # N("contents") /\ (v[N("float")] # N("none") \/ v[N("position")] \in {N("absolute"), N("fixed")} \/ (Len(display) > 7 /\ (IF Len(display) > 7 THEN SubSeq(display, 1, 7) = N("inline-") ELSE FALSE)))
+            \* The lines go into a button that is an inline block for an inline one, as in browsers.
+            display == IF up.type = "object" /\ WebIsHtml(s, up, {N("button")}) THEN CssComputed(s, got.cx, LayoutTarget(up), N("display")) ELSE v[N("display")]
+        IN display # N("contents") /\ (ShapeIsOuter(s, up) \/ v[N("float")] # N("none") \/ v[N("position")] \in {N("absolute"), N("fixed")} \/ (Len(display) > 7 /\ (IF Len(display) > 7 THEN SubSeq(display, 1, 7) = N("inline-") ELSE FALSE)))
       Step(acc, up) ==
         IF acc.isShut THEN acc ELSE
         LET line == RimValue(got, up, N("text-decoration-line")) IN

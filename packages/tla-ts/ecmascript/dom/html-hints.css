@@ -323,6 +323,18 @@ input[type="image" i][align="abscenter" i],
 object[align="abscenter" i] {
   vertical-align: middle;
 }
+embed[align="center" i],
+iframe[align="center" i],
+img[align="center" i],
+input[type="image" i][align="center" i],
+object[align="center" i],
+embed[align="middle" i],
+iframe[align="middle" i],
+img[align="middle" i],
+input[type="image" i][align="middle" i],
+object[align="middle" i] {
+  vertical-align: -webkit-baseline-middle;
+}
 embed[align="bottom" i],
 iframe[align="bottom" i],
 img[align="bottom" i],

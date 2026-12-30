@@ -12,8 +12,12 @@ EllipsisShown(got) ==
         IN WebFold(LAMBDA acc, id : EllipsisLine(got, SelectSeq(own, LAMBDA at : Id(at, level) = id), level, acc), shown, ids)
       shown == WebFold(Level, [at \in DOMAIN got.frags |-> <<got.frags[at]>>] \o <<>>, [level \in 1..deepest |-> level] \o <<>>)
   IN IF rowed = <<>> THEN got ELSE [got EXCEPT !.frags = ConcatMap(shown, LAMBDA list : list)]
-\* While the user edits a block, it shows all of its text.
-EllipsisIsEdited(s, block) == LET element == LayoutElement(block) IN WebFocusedOf(s, element) = element /\ WebIsEditingHost(s, element)
+\* While the user edits a block or a field, it shows all of its text, and so does a field that is scrolled.
+EllipsisIsEdited(got, block) ==
+  LET s == got.s
+      element == LayoutElement(block)
+      isField == WebIsHtml(s, element, {N("input"), N("textarea")})
+  IN (WebFocusedOf(s, element) = element /\ (isField \/ WebIsEditingHost(s, element))) \/ (isField /\ RimFrags(got, block)[1].scroll # <<0, 0>>)
 \* A line's fragments with what an ellipsis replaces taken out, where shown has the fragments that each one is painted as.
 EllipsisLine(got, ats, level, shown) ==
   LET lead == got.frags[ats[1]]
@@ -70,5 +74,5 @@ EllipsisLine(got, ats, level, shown) ==
             made == ModeFrags(onto, LayoutShift(row.marks[side].frags, x, line[2]))
         IN SelectSeq([i \in DOMAIN made |-> [made[i] EXCEPT !.clip = lead.clip]] \o <<>>, LAMBDA frag : frag.k = "text")
       last == items[Len(items)].ats[Len(items[Len(items)].ats)]
-  IN IF v[N("overflow-x")] = N("visible") \/ EllipsisIsEdited(got.s, block) \/ ~(isCut[1] \/ isCut[2]) THEN shown
+  IN IF v[N("overflow-x")] = N("visible") \/ EllipsisIsEdited(got, block) \/ ~(isCut[1] \/ isCut[2]) THEN shown
      ELSE [put EXCEPT ![last] = @ \o (IF isCut[1] THEN Mark(1) ELSE <<>>) \o (IF isCut[2] THEN Mark(2) ELSE <<>>)]
