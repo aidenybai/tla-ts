@@ -58,6 +58,7 @@ import {
   type CounterSearch,
   type CounterTries,
   findCounter,
+  FULL_CALLS_PER_TRIAL_CALL,
   getCounterName,
   isSameNumber,
   MOST_TRIED_COUNTERS,
@@ -3334,7 +3335,7 @@ const searchStates = (
     );
     return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
   };
-  const runTrial = (counter: Counter, first: number, proving: Environment, triedStates: number) => {
+  const runTrial = (counter: Counter, first: number, proving: Environment, leastStates: number) => {
     const tried = new Map<Expression, Map<string, Set<Value>>>();
     const calls = nextActions.filter((action) => {
       let isUntried = !tried.has(action.expression);
@@ -3347,6 +3348,8 @@ const searchStates = (
       }
       return isUntried;
     });
+    const triedStates =
+      calls.length * FULL_CALLS_PER_TRIAL_CALL <= nextActions.length ? Infinity : leastStates;
     return runtime.runWithoutNotes(() =>
       runProof(
         counter,
