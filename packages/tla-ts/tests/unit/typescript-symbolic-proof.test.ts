@@ -2258,109 +2258,6 @@ export const isFirst = () => state === first || state.count > 0;
       "a place of the state that takes more than 200 values, each of which the program's code needs",
     ],
     [
-      "one object that a step leaves in two parts of the state",
-      `let first = [1];
-let second = [2];
-export const share = (value: 1 | 2) => {
-  first = [value];
-  second = first;
-};
-export const grow = () => {
-  if (first.length < 3) first.push(1);
-};
-export const isFilled = () => second.length > 0;
-`,
-      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
-    ],
-    [
-      "a record that a step leaves in two variables, where another step writes into it",
-      `let first = { size: 0 };
-let second = { size: 0 };
-export const share = () => {
-  const made = { size: 1 };
-  first = made;
-  second = made;
-};
-export const grow = () => {
-  first.size = 2;
-};
-export const isSmall = () => second.size < 2;
-`,
-      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
-    ],
-    [
-      "a record of the state that a step also puts into a list",
-      `let list = [{ size: 0 }];
-let box = { size: 0 };
-export const reset = () => {
-  box = { size: 0 };
-};
-export const share = () => {
-  list = [box];
-};
-export const grow = () => {
-  list[0].size = 1;
-};
-export const isEmpty = () => box.size === 0;
-`,
-      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
-    ],
-    [
-      "a record that two variables share before a step moves it into a list",
-      `let first = { size: 0 };
-let second = { size: 0 };
-let list = [{ size: 0 }];
-export const share = () => {
-  first = { size: 1 };
-  second = first;
-};
-export const move = () => {
-  list = [first];
-  first = { size: 0 };
-};
-export const grow = () => {
-  list[0].size = 2;
-};
-export const isSmall = () => second.size < 2;
-`,
-      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
-    ],
-    [
-      "two functions in two variables that share a local",
-      `let bump = () => 0;
-let read = () => 0;
-export const make = () => {
-  let count = 0;
-  bump = () => {
-    if (count < 2) count += 1;
-    return count;
-  };
-  read = () => count;
-};
-export const step = () => {
-  bump();
-};
-export const isEmpty = () => read() === 0;
-`,
-      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
-    ],
-    [
-      "an object of the state that a function also reads",
-      `let box = { size: 0 };
-let read = () => 0;
-export const make = () => {
-  const made = { size: 0 };
-  box = made;
-  read = () => made.size;
-};
-export const grow = () => {
-  box.size = 1;
-};
-export const isEmpty = () => read() === 0;
-`,
-      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
-    ],
-    [
       "a function of the state that reads its arguments object",
       `let read = () => 0;
 export const step = function () {
@@ -2482,6 +2379,205 @@ export const isCounted = () => count >= 0;
     ],
   ])("refuses %s", (_name, source, message) => {
     expect(() => compileProgram(source)).toThrow(`tla-ts can't prove ${message}`);
+  });
+
+  it.each([
+    [
+      "one object that a step leaves in two parts of the state",
+      `let first = [1];
+let second = [2];
+export const share = (value: 1 | 2) => {
+  first = [value];
+  second = first;
+};
+export const grow = () => {
+  if (first.length < 3) first.push(1);
+};
+export const isFilled = () => second.length > 0;
+`,
+      "success",
+    ],
+    [
+      "a record that a step leaves in two variables, where another step writes into it",
+      `let first = { size: 0 };
+let second = { size: 0 };
+export const share = () => {
+  const made = { size: 1 };
+  first = made;
+  second = made;
+};
+export const grow = () => {
+  first.size = 2;
+};
+export const isSmall = () => second.size < 2;
+`,
+      "invariant-violation",
+    ],
+    [
+      "a record of the state that a step also puts into a list",
+      `let list = [{ size: 0 }];
+let box = { size: 0 };
+export const reset = () => {
+  box = { size: 0 };
+};
+export const share = () => {
+  list = [box];
+};
+export const grow = () => {
+  list[0].size = 1;
+};
+export const isEmpty = () => box.size === 0;
+`,
+      "invariant-violation",
+    ],
+    [
+      "a record that two variables share before a step moves it into a list",
+      `let first = { size: 0 };
+let second = { size: 0 };
+let list = [{ size: 0 }];
+export const share = () => {
+  first = { size: 1 };
+  second = first;
+};
+export const move = () => {
+  list = [first];
+  first = { size: 0 };
+};
+export const grow = () => {
+  list[0].size = 2;
+};
+export const isSmall = () => second.size < 2;
+`,
+      "invariant-violation",
+    ],
+    [
+      "two functions in two variables that share a local",
+      `let bump = () => 0;
+let read = () => 0;
+export const make = () => {
+  let count = 0;
+  bump = () => {
+    if (count < 2) count += 1;
+    return count;
+  };
+  read = () => count;
+};
+export const step = () => {
+  bump();
+};
+export const isEmpty = () => read() === 0;
+`,
+      "invariant-violation",
+    ],
+    [
+      "an object of the state that a function also reads",
+      `let box = { size: 0 };
+let read = () => 0;
+export const make = () => {
+  const made = { size: 0 };
+  box = made;
+  read = () => made.size;
+};
+export const grow = () => {
+  box.size = 1;
+};
+export const isEmpty = () => read() === 0;
+`,
+      "invariant-violation",
+    ],
+    [
+      "a list that two names keep while a step grows it",
+      `let first: number[] = [];
+let second: number[] = [];
+export const share = () => {
+  first = [];
+  second = first;
+};
+export const split = () => {
+  first = [];
+};
+export const grow = () => {
+  if (second.length < 2) second.push(1);
+};
+export const isKept = () => first !== second || first.length === second.length;
+`,
+      "success",
+    ],
+    [
+      "a list that a step replaces with an equal copy",
+      `let first: { list: number[] } | undefined;
+let second: { list: number[] } | undefined;
+export const share = () => {
+  first = { list: [1] };
+  second = first;
+};
+export const split = () => {
+  if (first !== undefined) first = { list: [1] };
+};
+export const isShared = () => first === second;
+`,
+      "invariant-violation",
+    ],
+    [
+      "a shared list that a step moves to a third variable",
+      `let first: number[] | undefined;
+let second: number[] | undefined;
+let third: number[] | undefined;
+export const share = () => {
+  first = second = [];
+};
+export const move = () => {
+  third = first;
+  first = undefined;
+};
+export const grow = () => {
+  if (third !== undefined && third.length < 2) third.push(1);
+};
+export const isSecondEmpty = () => second === undefined || second.length === 0;
+`,
+      "invariant-violation",
+    ],
+    [
+      "the length of a shared list that a step moves to a third variable",
+      `let first: number[] | undefined;
+let second: number[] | undefined;
+let third: number[] | undefined;
+export const share = () => {
+  first = second = [];
+};
+export const move = () => {
+  third = first;
+  first = undefined;
+};
+export const grow = () => {
+  if (third !== undefined && third.length < 2) third.push(1);
+};
+export const isSecondSmall = () => second === undefined || second.length <= 2;
+`,
+      "success",
+    ],
+  ])("follows %s", async (_name, source, status) => {
+    const result = await checkModule(compileProgram(source));
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe(status);
+  });
+
+  it("refuses an object that a step also puts into a Map", () => {
+    expect(() =>
+      compileProgram(`const kept = new Map<string, number[]>();
+let last: number[] = [];
+export const add = () => {
+  last = [];
+  kept.set("last", last);
+};
+export const grow = () => {
+  if (last.length < 2) last.push(1);
+};
+export const isEmpty = () => (kept.get("last") ?? []).length === 0;
+`),
+    ).toThrow(
+      "tla-ts can't prove an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    );
   });
 
   it("refuses an invariant that writes the state", () => {

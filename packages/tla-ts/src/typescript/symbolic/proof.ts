@@ -41,7 +41,7 @@ import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
-import { createHeap, Thrown, type ObjectState } from "./heap";
+import { createHeap, Thrown, type Changes, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
@@ -600,6 +600,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   let infinite: string[] = [];
   let isStale = false;
   let joined: PartCell[] | undefined;
+  let unshared: TlaTypeScriptError | undefined;
+  let isSharing = false;
 
   const addListed = (origin: Origin) => {
     const paths = listed.get(origin.owner) ?? new Set();
@@ -893,13 +895,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       });
     }
 
+    const isPart = (cell: Cell) => parts.some((part) => isSameCell(part, cell));
+
     const getPart = (joint: Stored, index: number) => {
       const values = heap.resolve(joint);
       return values instanceof JsObject ? heap.get(values, String(index)) : undefined;
     };
 
     const joinChanges = (changes: readonly Change[], opened: readonly Opened[]): Change[] => {
-      const isPart = (cell: Cell) => parts.some((part) => isSameCell(part, cell));
       for (const change of changes) {
         if (
           change.value instanceof Choice &&
@@ -912,14 +915,58 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
       const others = changes.filter((change) => !isPart(change.cell));
       const joint = opened.find((inner) => inner.cell.kind === "joint");
-      if (joint === undefined || others.length === changes.length) return others;
+      const isTouched =
+        others.length < changes.length ||
+        (isSharing &&
+          opened.some(
+            (inner) =>
+              isPart(inner.cell) &&
+              inner.cell.kind !== "contents" &&
+              (readCell(inner.cell) !== inner.value ||
+                inner.choices.some((choice) => choice.member)),
+          ));
+      if (joint === undefined || !isTouched) return others;
       const value = createJoint(
         parts.map((part, index) => {
+          if (part.kind !== "contents") return heap.resolve(readCell(part));
           const change = changes.find((inner) => isSameCell(inner.cell, part));
           return change === undefined ? getPart(joint.value, index) : heap.resolve(change.value);
         }),
       );
-      return [...others, { cell: joint.cell, value }];
+      return joint.value instanceof Choice && joint.value.member?.text === value.member?.text
+        ? others
+        : [...others, { cell: joint.cell, value }];
+    };
+
+    const listOwn = (cell: PartCell): object[] => {
+      if (cell.kind === "contents") return [...snapshots.listContents(cell.object)];
+      const own: Held = { whole: [], records: [] };
+      shapes.listHeld(readCell(cell), getOrigin(cell), own);
+      return [...own.whole, ...own.records];
+    };
+
+    const listSharing = (changed: Changes): PartCell[] | undefined => {
+      const cells = [
+        ...[...changed.bindings.keys()].map((binding): PartCell => ({ kind: "binding", binding })),
+        ...[...changed.objects.keys()].flatMap((object): PartCell[] =>
+          isWhole(object)
+            ? [{ kind: "contents", object }]
+            : [...object.properties]
+                .filter((property) => property[1].kind === "data")
+                .map((property) => ({ kind: "property", object, key: property[0] })),
+        ),
+      ];
+      const holders = new Map<object, PartCell>();
+      const sharing = new Set<PartCell>();
+      for (const cell of cells) {
+        for (const object of listOwn(cell)) {
+          const holder = holders.get(object);
+          if (holder === cell) return undefined;
+          if (holder === undefined) holders.set(object, cell);
+          else sharing.add(holder).add(cell);
+        }
+      }
+      return [...sharing];
     };
 
     const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
@@ -991,9 +1038,20 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
       const whole = new Set(held.whole);
       if (whole.size < held.whole.length || held.records.some((record) => whole.has(record))) {
-        throw heap.refuse(
+        const refusal = heap.refuse(
           "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
         );
+        const sharing = listSharing(changed);
+        if (sharing === undefined || sharing.some((cell) => cell.kind === "contents")) {
+          throw refusal;
+        }
+        isSharing = true;
+        const apart = sharing.filter((cell) => !isPart(cell));
+        if (apart.length > 0) {
+          unshared ??= refusal;
+          joined = [...(joined ?? []), ...apart];
+          throw new Restart();
+        }
       }
       return joined === undefined ? changes : joinChanges(changes, opened);
     };
@@ -1009,8 +1067,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           writeCell(place.cell, value);
           continue;
         }
+        let joint: JsValue;
         for (const [index, cell] of parts.entries()) {
-          const part = new Choice(() => snapshots.copyValue(getPart(value, index)));
+          const part = new Choice(() => {
+            if (!isSharing) return snapshots.copyValue(getPart(value, index));
+            joint ??= snapshots.copyValue(heap.resolve(value)).value;
+            const held = getPart(joint, index);
+            return { text: snapshots.copyValue(held).text, value: held };
+          });
           opened.push({ cell, value: part, choices: [part] });
           writeCell(cell, part);
         }
@@ -1327,11 +1391,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (error instanceof Overflow) {
           if (joined === undefined && listed.size > 0) joined = [];
           else {
-            overflow ??= error.error;
+            overflow ??= unshared ?? error.error;
             if (!(error instanceof PathOverflow && listDecided())) throw overflow;
           }
         } else if (!(error instanceof Restart)) {
-          throw error instanceof TlaTypeScriptError ? (overflow ?? error) : error;
+          throw error instanceof TlaTypeScriptError ? (unshared ?? overflow ?? error) : error;
         }
       }
     }
