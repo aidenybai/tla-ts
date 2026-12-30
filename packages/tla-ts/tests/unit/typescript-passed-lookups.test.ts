@@ -30,13 +30,17 @@ const writeProgram = (source: string) => {
 };
 
 const getLines = (source: string) => {
-  const { fileName, program } = writeProgram(source);
+  const written = writeProgram(source);
   const instances = getClassInstances(
-    ts.createSourceFile(fileName, program, ts.ScriptTarget.Latest, true),
+    ts.createSourceFile(written.fileName, written.program, ts.ScriptTarget.Latest, true),
   );
-  const frame = frameModel(`${program}${getInstanceText(instances, true)}`, fileName, {
-    instances,
-  });
+  const frame = frameModel(
+    `${written.program}${getInstanceText(instances, true)}`,
+    written.fileName,
+    {
+      instances,
+    },
+  );
   if (frame.kind !== "framed") throw new Error("The test can't frame its program");
   return frame.notes.filter((line) => line.includes("may miss"));
 };
@@ -202,8 +206,8 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
     ],
   ])("follows %s", async (_title, source, names, calls) => {
     expect(getLines(source)).toEqual([getLine(names)]);
-    const { fileName } = writeProgram(`${source}\nexport const isOk = () => last === 0;`);
-    const model = await import(pathToFileURL(fileName).href);
+    const written = writeProgram(`${source}\nexport const isOk = () => last === 0;`);
+    const model = await import(pathToFileURL(written.fileName).href);
     model.open?.add("zebra-7");
     for (const call of calls) model[call]("zebra-7");
     expect(model.isOk()).toBe(false);
