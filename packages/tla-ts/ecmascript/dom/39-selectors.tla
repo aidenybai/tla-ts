@@ -303,8 +303,9 @@ CssPseudoFunction(token, ctx) ==
        [] name \in {N("host"), N("host-context")} ->
             IF host.v \in {Absent, <<>>} \/ host.i <= Len(args) THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("host") THEN "host()" ELSE "host-context()", word |-> name, args |-> args, host |-> host.v]
        [] name = N("active-view-transition-type") ->
+            LET IsBarred(word) == WebLower(word) \in WebStyleWide \cup {N("default"), N("none")} \/ FetchStarts(WebLower(word), N("-ua-")) IN
             IF Len(words) = 1 /\ (IF Len(words) = 1 THEN Len(words[1]) = 1 /\ CssIsChar(words[1], 1, 42) ELSE FALSE) THEN [k |-> "pseudo", name |-> "active-view-transition-type", word |-> name, args |-> args]
-            ELSE IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ (IF Len(words[i]) = 1 THEN words[i][1].t # "ident" \/ (IF words[i][1].t = "ident" THEN WebLower(words[i][1].v) \in WebStyleWide \cup {N("default")} ELSE FALSE) ELSE FALSE) THEN Absent
+            ELSE IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ (IF Len(words[i]) = 1 THEN words[i][1].t # "ident" \/ (IF words[i][1].t = "ident" THEN IsBarred(words[i][1].v) ELSE FALSE) ELSE FALSE) THEN Absent
             ELSE [k |-> "pseudo", name |-> "active-view-transition-type", word |-> name, args |-> args]
        [] name \in {N("dir"), N("state")} -> IF Len(args) # 1 \/ args[1].t # "ident" THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("dir") THEN "dir" ELSE "state", word |-> name, args |-> args]
        [] OTHER -> Absent

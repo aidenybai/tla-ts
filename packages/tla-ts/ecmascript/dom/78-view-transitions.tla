@@ -77,14 +77,16 @@ MorphLook(got, root, node) ==
       Most(i) == WebFold(LAMBDA acc, one : LayoutMax(acc, IF i = 1 THEN one.x + one.w ELSE one.y + one.h), 0 - LayoutLimit, own)
       isOwn == root = WebDocumentElement(got.s, got.doc)
       turn == LayoutTurnOf(got, got.frags, node, IF isOwn THEN Null ELSE root)
-      \* The transforms of an element's own transition start from its border box.
-      base == IF isOwn THEN <<0, 0>> ELSE <<MorphFrags(got, root)[1].x, MorphFrags(got, root)[1].y>>
+      \* The transforms of an element's own transition start from its padding box, which holds the overlay.
+      whole == MorphFrags(got, root)[1]
+      base == IF isOwn THEN <<0, 0>> ELSE <<whole.x + whole.border[4], whole.y + whole.border[1]>>
       moved == MatrixMove(LayoutNum(Least(1)), LayoutNum(Least(2)), PosZero)
       placed == IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)
       Told(names) == [i \in DOMAIN names |-> CssComputed(got.s, got.cx, LayoutTarget(node), names[i])] \o <<>>
-      told == [values |-> Told(MorphStyles), rims |-> Told(MorphRims)]
-  IN IF isWhole THEN [isWhole |-> TRUE, w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity] @@ told
-     ELSE [isWhole |-> FALSE, w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> MatrixTimes(MatrixMove(LayoutNum(0 - base[1]), LayoutNum(0 - base[2]), PosZero), placed)] @@ told
+      rims == IF own = <<>> THEN <<0, 0, 0, 0>> ELSE own[1].border
+      told == [values |-> Told(MorphStyles), rims |-> [i \in 1..4 |-> CssNumberText(LayoutNum(rims[i])) \o N("px")] \o SubSeq(Told(MorphRims), 5, Len(MorphRims))]
+  IN IF isWhole THEN [isWhole |-> TRUE, w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity, corner |-> <<0, 0>>] @@ told
+     ELSE [isWhole |-> FALSE, corner |-> <<Least(1) % 64, Least(2) % 64>>, w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> MatrixTimes(MatrixMove(LayoutNum(0 - base[1]), LayoutNum(0 - base[2]), PosZero), placed)] @@ told
 \* The name that an element has in a transition, or <<>>. The names of the trees that don't take part count for nothing.
 MorphTree(got, target, name) == LET won == CssCandidates(CssMatchesOf(got.s, got.cx, target), {name}) IN IF won = <<>> THEN Null ELSE won[1].tree
 MorphName(got, trees, target) ==
@@ -171,7 +173,7 @@ MorphStand(s, node) ==
       look == IF kind = N("-old") THEN own[1].old ELSE own[1].now
       isFlat == NumIsZero(look.w) \/ NumIsZero(look.h)
   IN IF kind \notin {N("-old"), N("-new")} \/ own = <<>> THEN Absent
-     ELSE [k |-> "morph", isWhole |-> look.isWhole, w |-> look.w, h |-> look.h, ratio |-> IF isFlat THEN Absent ELSE NumDiv(look.w, look.h), node |-> IF kind = N("-old") THEN Null ELSE own[1].fresh, rows |-> IF kind = N("-old") THEN look.rows ELSE <<>>]
+     ELSE [k |-> "morph", isWhole |-> look.isWhole, w |-> look.w, h |-> look.h, ratio |-> IF isFlat THEN Absent ELSE NumDiv(look.w, look.h), node |-> IF kind = N("-old") THEN Null ELSE own[1].fresh, rows |-> IF kind = N("-old") THEN look.rows ELSE <<>>, corner |-> look.corner]
 MorphBoxes(g, node, pseudo, space) ==
   LET made == LayoutPseudo(node, pseudo)
       v == LayoutValues(g, made)
@@ -190,18 +192,14 @@ MorphHeld(s, page) ==
 MorphShown(got) ==
   LET own == SelectSeq(WebState(got.s).morphs, LAMBDA one : O(got.s, one).slots.doc = got.doc /\ O(got.s, one).slots.phase \in {"animating", "closing"})
   IN (UNION {LET named == O(got.s, own[i]).slots.named IN {named[k].fresh : k \in DOMAIN named} : i \in DOMAIN own}) \ {Null}
-\* What a fragment is in up to the pseudo-elements of a transition, the innermost first.
-MorphAbove(got, frag) ==
-  LET ups == LayoutUps(got.s, frag.node)
-      ends == {i \in DOMAIN ups : IF ups[i].type = "pseudo" THEN ups[i].name = N("::view-transition") ELSE FALSE}
-  IN IF ends = {} THEN ups ELSE SubSeq(ups, 1, CHOOSE i \in ends : TRUE)
 MorphIsApart(ups) == IF ups = <<>> THEN FALSE ELSE IF ups[Len(ups)].type = "pseudo" THEN ups[Len(ups)].name = N("::view-transition") ELSE FALSE
 MorphHides(got, frag) ==
   LET shown == IF WebState(got.s).morphs = <<>> THEN {} ELSE MorphShown(got)
-      ups == MorphAbove(got, frag)
+      \* A transition's pseudo-elements show in the picture of what its element is in.
+      ups == MorphUps(got, frag.node)
   IN IF shown = {} THEN FALSE ELSE Range(ups) \cap shown # {} \/ (WebDocumentElement(got.s, got.doc) \in shown /\ ~MorphIsApart(ups))
-\* The rows of a picture of an element (§capture-the-image-algorithm), whose corner is that of its border box: it and what is in it without its
-\* transform, what clips it, and the others that have pictures of their own.
+\* The rows of a picture of an element (§capture-the-image-algorithm), whose corner is that of its border box but for the part of a pixel that it's
+\* off by, so that its edges fall on the same pixels as in the page: it and what is in it without its transform, what clips it, and the others that have pictures of their own.
 MorphRows(got, node, others) ==
   LET isWhole == node = WebDocumentElement(got.s, got.doc)
       own == MorphFrags(got, node)
@@ -210,14 +208,14 @@ MorphRows(got, node, others) ==
       state == SetWebState(got.s, [capturing |-> node])
       IsIn(up) == up = Null \/ node \in Range(LayoutUps(state, up))
       Freed(frag) == [frag EXCEPT !.clip = SelectSeq(@, LAMBDA clip : IsIn(clip[1]))]
-      cut == [got EXCEPT !.s = state, !.turners = @ \ {LayoutTarget(node)}, !.frags = LayoutShift([i \in DOMAIN @ |-> Freed(@[i])] \o <<>>, 0 - left, 0 - top)]
+      cut == [got EXCEPT !.s = state, !.turners = @ \ {LayoutTarget(node)}, !.frags = LayoutShift([i \in DOMAIN @ |-> Freed(@[i])] \o <<>>, 0 - 64 * (left \div 64), 0 - 64 * (top \div 64))]
       \* The picture of the root has the top layer too.
-      IsShown(shown, frag) == LET ups == MorphAbove(shown, frag) IN ~MorphIsApart(ups) /\ (isWhole \/ node \in Range(ups)) /\ Range(ups) \cap (others \ {node}) = {}
+      IsShown(shown, frag) == LET ups == MorphUps(shown, frag.node) IN ~MorphIsApart(ups) /\ (isWhole \/ node \in Range(ups)) /\ Range(ups) \cap (others \ {node}) = {}
       base == IF isWhole THEN got ELSE cut
   IN SketchRows(base, {at \in DOMAIN base.frags : IsShown(base, base.frags[at])})
 MorphShot(got, stands, fit, spot, view, v) ==
   LET isClipped == v[N("overflow-x")] # N("visible") \/ v[N("overflow-y")] # N("visible")
-  IN SketchObject(<<<<N("size"), SketchNumbers(<<stands.w, stands.h>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("view"), SketchNumbers(view)>>, <<N("isClipped"), SketchTruth(isClipped)>>, <<N("isWhole"), SketchTruth(stands.isWhole)>>,
+  IN SketchObject(<<<<N("size"), SketchNumbers(<<stands.w, stands.h>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("view"), SketchNumbers(view)>>, <<N("isClipped"), SketchTruth(isClipped)>>, <<N("isWhole"), SketchTruth(stands.isWhole)>>, <<N("corner"), SketchNumbers(<<LayoutNum(stands.corner[1]), LayoutNum(stands.corner[2])>>)>>,
                     <<N("rows"), IF stands.node = Null THEN stands.rows ELSE MorphRows(got, stands.node, MorphShown(got))>>>>)
 
 \* The dynamic view transition style sheet (§setup-transition-pseudo-elements-algorithm and §style-transition-pseudo-elements-algorithm).
@@ -232,6 +230,8 @@ MorphBase(look) == MatrixTimes(look.turn, MatrixMove(CssPixelsOf(look.rims[4]), 
 MorphRules(named) ==
   LET Rule(kind, name, block) == MorphPart(kind, MorphArg(name)) \o N("{") \o block \o N("}")
       Seen(one) == IF one.now = Absent THEN one.old ELSE one.now
+      \* A group whose element is gone keeps its place in the old look of the one around it, as in browsers.
+      Stood(one, other) == IF one.now = Absent /\ other.old # Absent THEN other.old ELSE Seen(other)
       Around(one, Look(_)) ==
         LET outer == SelectSeq(named, LAMBDA other : other.name = one.within) IN IF one.within = <<>> \/ outer = <<>> THEN Absent ELSE IF Look(outer[1]) = Absent THEN Absent ELSE MorphBase(Look(outer[1]))
       Block(names, values) == ConcatMap([i \in DOMAIN names |-> i] \o <<>>, LAMBDA i : names[i] \o <<58>> \o values[i] \o <<59>>)
@@ -242,7 +242,7 @@ MorphRules(named) ==
             held == N("-ua-view-transition-group-children-anim-") \o ident
             isBoth == one.old # Absent /\ one.now # Absent
             isHolding == \E i \in DOMAIN named : named[i].within = one.name
-        IN Rule(N("-group"), one.name, Sized(Seen(one), Around(one, Seen)) \o Block(MorphStyles, Seen(one).values))
+        IN Rule(N("-group"), one.name, Sized(Seen(one), Around(one, LAMBDA other : Stood(one, other))) \o Block(MorphStyles, Seen(one).values))
            \o (IF ~isBoth THEN IF one.old = Absent THEN Rule(N("-new"), one.name, N("animation-name:-ua-view-transition-fade-in")) ELSE Rule(N("-old"), one.name, N("animation-name:-ua-view-transition-fade-out"))
                ELSE N("@keyframes ") \o anim \o N("{from{") \o Sized(one.old, Around(one, LAMBDA other : other.old)) \o N("backdrop-filter:") \o one.old.values[5] \o N("}}") \o Rule(N("-group"), one.name, N("animation-name:") \o anim)
                  \o Rule(N("-image-pair"), one.name, N("isolation:isolate")) \o Rule(N("-old"), one.name, N("animation-name:-ua-view-transition-fade-out,-ua-mix-blend-mode-plus-lighter"))

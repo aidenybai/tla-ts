@@ -136,6 +136,8 @@ interface Shot {
   isClipped: boolean;
   /** Whether it's of a whole page, which has no ink outside of its size. */
   isWhole: boolean;
+  /** Where the element is in the rows, less than a pixel from their origin. */
+  corner: number[];
   rows: Row[];
 }
 
@@ -440,7 +442,10 @@ const getShotPlace = (row: BoxRow, shot: Shot) => {
   if (isEmpty) return undefined;
   const scale = [size.width / natural.width, size.height / natural.height];
   const isHazy = shot.rows.some((one) => one.groups.some((group) => group.filter !== "none"));
-  const whole = [0, 0, natural.width, 0, natural.width, natural.height, 0, natural.height];
+  const [left, top] = shot.corner;
+  const right = left + natural.width;
+  const bottom = top + natural.height;
+  const whole = [left, top, right, top, right, bottom, left, bottom];
   const bounds = shot.isWhole
     ? getBounds([whole], 0)
     : getBounds([whole, ...shot.rows.map((one) => one.quad)], isHazy ? MOST_HAZE : 0);
@@ -449,14 +454,14 @@ const getShotPlace = (row: BoxRow, shot: Shot) => {
     ? getPart(row, [insets[3], insets[0]], [area.width, area.height])
     : getPart(
         row,
-        [corner[0] + bounds.left * scale[0], corner[1] + bounds.top * scale[1]],
+        [corner[0] + (bounds.left - left) * scale[0], corner[1] + (bounds.top - top) * scale[1]],
         [bounds.width * scale[0], bounds.height * scale[1]],
       );
   return {
     bounds,
     scale,
     start: shot.isClipped
-      ? [-span.across / scale[0], -span.down / scale[1]]
+      ? [left - span.across / scale[0], top - span.down / scale[1]]
       : [bounds.left, bounds.top],
     row: { ...row, ...part },
   };
@@ -1077,6 +1082,14 @@ const paintRows = (
   if (isMixed) putLayer(page, canvas, getFullVeil, "normal");
 };
 
+const getOnCanvas = (row: Row): Row => {
+  if (row.kind === "text" || row.kind === "shape" || !row.shot?.isWhole) return row;
+  const rows = row.shot.rows.map((one) =>
+    one.kind === "root" ? { ...one, surface: one.surface || "rgb(255, 255, 255)" } : one,
+  );
+  return { ...row, shot: { ...row.shot, rows } };
+};
+
 export const paintSketch = (
   sketch: string,
   readPicture: ReadPicture,
@@ -1095,7 +1108,8 @@ export const paintSketch = (
     sample,
     origin: [0, 0],
   };
-  paintRows(page, JSON.parse(sketch), readPicture, hasBoxLetters);
+  const rows: Row[] = JSON.parse(sketch);
+  paintRows(page, rows.map(getOnCanvas), readPicture, hasBoxLetters);
   return page;
 };
 

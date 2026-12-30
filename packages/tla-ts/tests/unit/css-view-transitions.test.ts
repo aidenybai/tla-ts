@@ -30,6 +30,8 @@ it("reads the types of an active view transition", async () => {
     ":active-view-transition-type()",
     ":active-view-transition-type(one two)",
     ":active-view-transition-type(3)",
+    ":active-view-transition-type(one, None)",
+    ":active-view-transition-type(-UA-one)",
   ];
   expect(
     await print(

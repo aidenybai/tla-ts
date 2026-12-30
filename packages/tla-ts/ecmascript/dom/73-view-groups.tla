@@ -38,7 +38,7 @@ SketchGroupAt(got, ups, i) ==
       near == <<node>> \o SketchInner(got, SubSeq(ups, i + 1, Len(ups)))
       clips == IF ~isSpread THEN <<>> ELSE SketchNear(got, SubSeq(ups, i + 1, Len(ups)), SketchOwnClips(got, node))
       box == IF backdrop = N("none") \/ own = <<>> THEN N("null") ELSE SketchClip(got, <<node, own[1].x, own[1].y, own[1].x + own[1].w, own[1].y + own[1].h>>)
-      isRoot == SketchHasMask(v) \/ LayoutWillChange(v, {N("opacity"), N("filter"), N("backdrop-filter"), N("mix-blend-mode"), N("clip-path"), N("mask"), N("mask-image"), N("mask-border")})
+      isRoot == SketchHasMask(v) \/ v[N("view-transition-name")] # N("none") \/ LayoutWillChange(v, {N("opacity"), N("filter"), N("backdrop-filter"), N("mix-blend-mode"), N("clip-path"), N("mask"), N("mask-image"), N("mask-border")})
       isActing == isSpread \/ alpha # OneNum \/ filter # N("none") \/ backdrop # N("none") \/ v[N("mix-blend-mode")] # N("normal")
       \* In SVG only some properties isolate, and an outermost svg element does (SVG 2 §3.4.1).
       isApart == IF RimIsDrawn(got.s, node) THEN v[N("isolation")] = N("isolate") \/ SketchHasMask(v)

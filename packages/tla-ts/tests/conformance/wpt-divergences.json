@@ -18533,5 +18533,50 @@
     "test": "html/dom/render-blocking/remove-attr-script-keeps-blocking.html",
     "subtest": "Rendering is blocked before render-blocking resources are loaded",
     "reason": "Before it prepares a script, the parser runs microtasks (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-incdata), in one of which the test adds a body. An element can only block rendering while there is no body (https://html.spec.whatwg.org/multipage/dom.html#render-blocking-mechanism)."
+  },
+  {
+    "test": "css/css-view-transitions/new-content-from-root-display-none.html",
+    "subtest": "looks like its reference",
+    "reason": "A transition's root needs a principal box, so one that starts while the root element has display: none is skipped (https://drafts.csswg.org/css-view-transitions-2/#scoped-vt). The test waits for its promise ready."
+  },
+  {
+    "test": "css/css-view-transitions/view-transition-types-matches.html",
+    "subtest": "looks like its reference",
+    "reason": "The argument * of :active-view-transition-type() matches any transition with a type (https://drafts.csswg.org/css-view-transitions-2/#the-active-view-transition-type-pseudo). The test expects it to be invalid."
+  },
+  {
+    "test": "css/css-view-transitions/nested/nested-group-display-none.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The test allows for 515 pixels of a word's thin letters. Letters here fill their boxes, which hold 640."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/active-pseudo.html",
+    "subtest": "looks like its reference",
+    "reason": "The pseudo-classes :active-view-transition and :active-view-transition-type() match only the document element (https://drafts.csswg.org/css-view-transitions-2/#pseudo-classes-for-selective-vt). The test expects them to match an element with a transition of its own."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/from-scale-zero.html",
+    "subtest": "looks like its reference",
+    "reason": "The picture of an element ignores its transform, so one that is scaled to zero still has its full picture (https://drafts.csswg.org/css-view-transitions-2/#capture-the-image-algorithm). The test expects an empty one."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/pause-rendering.html",
+    "subtest": "looks like its reference",
+    "reason": "A document has no frames until the update callback of its transition is done, also where an element started it (https://drafts.csswg.org/css-view-transitions-2/#setup-view-transition-algorithm). The test waits for a frame in the callback."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/pause-rendering-resize.html",
+    "subtest": "looks like its reference",
+    "reason": "A document has no frames until the update callback of its transition is done, also where an element started it (https://drafts.csswg.org/css-view-transitions-2/#setup-view-transition-algorithm). The test waits for a frame in the callback."
+  },
+  {
+    "test": "css/css-view-transitions/nested/group-children-sizing-with-border.html",
+    "subtest": "looks like its reference",
+    "reason": "The keyword none isn't a value of view-transition-group, so it names a group (https://drafts.csswg.org/css-view-transitions-2/#view-transition-group-prop). No group has that name, and the element stays in the one around it. The test expects it to leave."
+  },
+  {
+    "test": "css/css-view-transitions/nested/group-children-sizing-with-border-props.html",
+    "subtest": "looks like its reference",
+    "reason": "The keyword none isn't a value of view-transition-group, so it names a group (https://drafts.csswg.org/css-view-transitions-2/#view-transition-group-prop). No group has that name, and the element stays in the one around it. The test expects it to leave."
   }
 ]

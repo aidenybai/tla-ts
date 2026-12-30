@@ -1683,10 +1683,11 @@ LayoutSized(s, doc, sizes, found) ==
       \* The pseudo-elements of an element's own transition, which its scrolling doesn't move.
       Scoped(node) ==
         LET own == SelectSeq(whole, LAMBDA one : one.node = node /\ one.k = "box")
-            size == ModeSize(way, <<own[1].w, own[1].h>>)
+            rims == own[1].border
+            size == ModeSize(way, <<own[1].w - rims[2] - rims[4], own[1].h - rims[1] - rims[3]>>)
             edge == ModeRect(way, 0, 0, size[1], size[2])
-            Held(acc, one) == acc \o LayoutHeld(inner, [node |-> root, v |-> cx.initial, display |-> N("block")], <<[box |-> one, x |-> 0, y |-> 0, isRight |-> top[N("direction")] = N("rtl"), right |-> size[1], within |-> Null, rect |-> Absent]>>, 0, 0, size[1], size[2], Absent, [frags |-> acc, port |-> Absent]).frags
-            laid == LayoutShift(ModeFrags(way, WebFold(Held, <<>>, MorphBoxes(inner, node, N("::view-transition"), mode))), own[1].x - edge[1], own[1].y - edge[2])
+            Held(acc, one) == acc \o LayoutHeld(inner, [node |-> node, v |-> (N("contain") :> N("layout")) @@ cx.initial, display |-> N("block")], <<[box |-> one, x |-> 0, y |-> 0, isRight |-> top[N("direction")] = N("rtl"), right |-> size[1], within |-> Null, rect |-> Absent]>>, 0, 0, size[1], size[2], Absent, [frags |-> acc, port |-> Absent]).frags
+            laid == LayoutShift(ModeFrags(way, WebFold(Held, <<>>, MorphBoxes(inner, node, N("::view-transition"), mode))), own[1].x + rims[4] - edge[1], own[1].y + rims[1] - edge[2])
         IN IF own = <<>> THEN <<>> ELSE [i \in DOMAIN laid |-> [laid[i] EXCEPT !.clip = own[1].clip \o @]] \o <<>>
       scopes == IF WebState(ready.s).morphs = <<>> THEN <<>> ELSE SetToSeqFrom({target.node : target \in {one \in DOMAIN cx.known : one.pseudo = N("::view-transition") /\ one.node # root}}, <<>>)
       none == [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, inks |-> {}, spread |-> {}, isReordered |-> FALSE]

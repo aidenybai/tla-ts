@@ -9,6 +9,7 @@ const SHOT = {
   view: [0, 0, 1, 1],
   isClipped: false,
   isWhole: false,
+  corner: [0, 0],
 };
 
 const getInks = (given: Partial<typeof SHOT>, points: number[][]) => {
@@ -71,4 +72,29 @@ it("fits the part of a picture that object-view-box gives", () => {
   const lower = { view: [0, 0.5, 1, 0.5] };
   expect(getInks(lower, points)).toEqual([RED, RED, WHITE, BLUE, WHITE]);
   expect(getInks({ ...lower, isClipped: true }, points)).toEqual([RED, WHITE, WHITE, WHITE, WHITE]);
+});
+
+it("paints a page's picture on a white canvas", () => {
+  const root = { ...getBox(0, 0, 20, "transparent"), kind: "root", surface: "" };
+  const shot = { ...SHOT, isWhole: true, rows: [root] };
+  const ground = getBox(100, 100, 40, "rgb(255, 0, 0)");
+  const getInk = (given: typeof SHOT) => {
+    const sketch = JSON.stringify([
+      ground,
+      { ...ground, key: [2], fill: "transparent", shot: given },
+    ]);
+    return paintSketch(sketch, () => undefined).pixels[120 * WIDTH + 120];
+  };
+  expect(getInk(shot)).toBe(0xffffff);
+  expect(getInk({ ...shot, isWhole: false })).toBe(0xff0000);
+});
+
+it("keeps a picture on the pixels that its element had in the page", () => {
+  const box = getBox(0.4, 0, 20.125, "rgb(255, 0, 0)");
+  const shot = { ...SHOT, size: [20.125, 20.125], corner: [0.4, 0], rows: [box] };
+  const row = { ...getBox(23.4, 0, 20.125, "transparent"), shot };
+  const canvas = paintSketch(JSON.stringify([row]), () => undefined);
+  expect([22, 23, 43, 44].map((across) => canvas.pixels[10 * WIDTH + across])).toEqual([
+    0xffffff, 0xff0000, 0xff0000, 0xffffff,
+  ]);
 });

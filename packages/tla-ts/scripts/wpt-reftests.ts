@@ -113,7 +113,7 @@ const settle = () => draw().then(draw);
     const isWaiting = () => /(?:^|\\s)(?:reftest|ref-test)-wait(?:\\s|$)/.test(frame.contentDocument.documentElement.getAttribute("class") ?? "");
     if (isWaiting()) {
       frame.contentDocument.documentElement.dispatchEvent(new frame.contentWindow.Event("TestRendered", { bubbles: true }));
-      for (let count = 0; count < 120 && isWaiting(); count += 1) await draw();
+      for (let count = 0; count < 600 && isWaiting(); count += 1) await draw();
       await settle();
     }
     sketches[url] = isWaiting() ? "" : await tlaUser({ kind: "host", view: frame.contentWindow, key: "sketch", name: "" });
