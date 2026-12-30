@@ -257,7 +257,7 @@ ScriptPrepareModule(s, element, isParserInserted, isAsync) ==
       isBad == src # Absent /\ (IF src = Absent THEN FALSE ELSE src = <<>> \/ ~url.ok)
       s1 == IF src = Absent THEN s ELSE SetSlots(s, element, [isExternal |-> TRUE])
       got == IF src = Absent THEN ScriptInlineModule(s1, element) ELSE ScriptLoadModule(s1, element, url.url)
-  IN IF isBad THEN WebQueueFire(s1, element, N("error")) ELSE ScriptPlace(got.s, element, [kind |-> "module", result |-> got.result], got.ready, isParserInserted, isAsync)
+  IN IF isBad THEN WebQueueFire(s1, element, N("error")) ELSE ScriptPlace(IF WebIsRenderBlocking(s, element, FALSE) THEN BlocksOn(got.s, element) ELSE got.s, element, [kind |-> "module", result |-> got.result], got.ready, isParserInserted, isAsync)
 \* Lets a script run when it is ready and its turn comes.
 ScriptPlace(s, element, code, ready, isParserInserted, isAsync) ==
   LET wait == IF ready > WebState(s).time THEN ready - WebState(s).time ELSE 0

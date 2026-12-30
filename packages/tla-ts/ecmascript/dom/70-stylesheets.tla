@@ -661,7 +661,8 @@ SheetAwait(s, element, isSheet, type, delay) ==
                    /\ CssMediaMet(CssMediaQueriesIn(CssTokensOf(SheetAttr(s, element, N("media"), <<>>)), CssViewOf(s, doc)))
       held == IF isSheet /\ isHolding THEN SetSlots(next.s, doc, [sheetsReady |-> SheetsWait(s, doc, WebState(s).time + delay), sheetsHeld |-> WebSlotOr(s, doc, "sheetsHeld", {}) \cup {next.v}]) ELSE next.s
       s1 == IF isSheet THEN SetWebPage(SetSlots(held, element, [awaited |-> next.v]), [delays |-> WebPage(held).delays \cup (IF WebPageOf(s, doc) = 0 THEN {} ELSE {wait})]) ELSE held
-  IN WebAddTimer(s1, NumFromInt(delay), [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> type, isSettled |-> ~isSheet \/ type = N("error")]).s
+      s2 == IF isSheet /\ WebFlag(s, element, "isBlocking") THEN BlocksOn(s1, element) ELSE s1
+  IN WebAddTimer(s2, NumFromInt(delay), [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> type, isSettled |-> ~isSheet \/ type = N("error")]).s
 \* The end of a load, which a link hears of unless it left its document or began another load meanwhile. A sheet's imports
 \* belong to its load.
 SheetArrived(s, task) ==
@@ -679,7 +680,8 @@ SheetTold(s, task, isCurrent) ==
       doc == O(s1, task.element).slots.doc
       held == WebSlotOr(s1, doc, "sheetsHeld", {})
       s2 == IF task.wait.id \in held THEN SetSlots(s1, doc, [sheetsHeld |-> held \ {task.wait.id}]) ELSE s1
-  IN SetWebPage(s2, [delays |-> WebPage(s2).delays \ {task.wait}])
+      s3 == IF WebSlotOr(s2, task.element, "awaited", 0) = task.wait.id THEN BlocksOff(s2, task.element) ELSE s2
+  IN SetWebPage(s3, [delays |-> WebPage(s3).delays \ {task.wait}])
 \* Whether a sheet of a document's parser still blocks its scripts, and when the last one is there.
 SheetsHold(s, doc) == WebSlotOr(s, doc, "sheetsHeld", {}) # {}
 SheetsWait(s, doc, ready) == LET sheets == WebSlotOr(s, doc, "sheetsReady", 0) IN IF sheets > ready THEN sheets ELSE ready

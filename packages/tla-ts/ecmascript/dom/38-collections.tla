@@ -184,7 +184,7 @@ DOMTokenList_replace(s, this, a) ==
 \* The supported tokens of an element's attribute, those of HTML's lists that the model acts on, or {} where it defines none.
 WebSupportedTokens(s, element, local) ==
   CASE local = N("rel") /\ WebIsHtml(s, element, {N("link")}) ->
-         {N("alternate"), N("dns-prefetch"), N("icon"), N("manifest"), N("modulepreload"), N("next"), N("preconnect"), N("prefetch"), N("preload"), N("stylesheet")}
+         {N("alternate"), N("dns-prefetch"), N("expect"), N("icon"), N("manifest"), N("modulepreload"), N("next"), N("preconnect"), N("prefetch"), N("preload"), N("stylesheet")}
     [] local = N("rel") -> {N("noopener"), N("noreferrer"), N("opener")}
     [] local = N("blocking") -> {N("render")}
     [] local = N("sandbox") -> NavSandboxWords

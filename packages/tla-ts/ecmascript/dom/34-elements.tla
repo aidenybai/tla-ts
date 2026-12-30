@@ -35,7 +35,8 @@ WebAttrChanged(given, element, attr, old, value) ==
       fresh == IF attr.ns = Null /\ attr.local = N("nonce") THEN DropSlot(shown, element, "nonce") ELSE shown
       timed == IF attr.ns = Null /\ attr.local = N("containertiming") THEN RegionChanged(fresh, element) ELSE IF attr.ns = Null /\ attr.local \in TrailAttrs THEN TrailMarked(fresh, element) ELSE fresh
       played == IF ~WebState(s).hasSmil THEN timed ELSE IF SmilIs(s, element) THEN SmilChanged(timed, element) ELSE IF attr.local = N("id") THEN SmilPlayed(timed, FALSE) ELSE timed
-      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(played, element, attr.local) ELSE played IN
+      freed == IF attr.ns = Null /\ attr.local = N("blocking") THEN BlocksAttr(played, element) ELSE played
+      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(freed, element, attr.local) ELSE freed IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames \cup WebOwnHandlers(s, element) /\ O(s, element).slots.ns \in {WebHtmlNamespace, HtmlNamespaces.math, HtmlNamespaces.svg}
   THEN LET checked == IF value = Null THEN [s |-> s1, isBlocked |-> FALSE] ELSE CspInline(s1, "script attribute", element, value.value) IN
        IF checked.isBlocked THEN checked.s ELSE WebHandlerSet(checked.s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s

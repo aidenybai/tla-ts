@@ -169,12 +169,11 @@ WebRunFrames(s, last) ==
   IN WebRunFrames(WebContinue(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, s), last)
 WebRunFrameTask(s) ==
   LET isWatching == WebState(s).isWatching
-      begun == AutofocusRun(SwapReveal(s))
+      begun == AutofocusRun(SwapReveal(ExpectLookPages(s)))
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
       shot == ShotsRun(told)
       frames == WebState(shot).frames
-      \* The callbacks of a page that shows its old state wait until it shows the new one (CSS View Transitions 2 §additions-to-document).
-      IsHeld(frame) == WebState(shot).morphs # <<>> /\ MorphHolds(shot, frame.page)
+      IsHeld(frame) == BlocksFrames(shot, frame.page)
       free == SelectSeq(frames, LAMBDA frame : ~IsHeld(frame))
       run == WebRunFrames(IF Len(free) = Len(frames) THEN shot ELSE SetWebState(shot, [frames |-> free]), WebState(shot).nextFrame)
       called == SkipTurn(IF Len(free) = Len(frames) THEN run ELSE SetWebState(run, [frames |-> SelectSeq(frames, IsHeld) \o WebState(run).frames]))
@@ -183,7 +182,8 @@ WebRunFrameTask(s) ==
       s2 == MotionShownNow(MorphRun(s1))
       s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
       isIdle == \A i \in DOMAIN WebState(s3).frames : MorphHolds(s3, WebState(s3).frames[i].page)
-  IN IF isIdle /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
+      isBlocked == (WebState(s3).moving # <<>> /\ \E id \in 1..Len(s3.realms) : BlocksPage(s3, id)) \/ SwapWaits(s3)
+  IN IF isIdle /\ ~isBlocked /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 
 \* Whether something delays a page's load. A page that is on its way to another document loads once it stays.
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)

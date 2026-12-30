@@ -58,7 +58,7 @@ WebPrepareText(s, element, source) ==
        [] type = "importmap" -> ScriptRegisterMap(s2, element)
        [] type = "speculationrules" -> ScriptRegisterRules(s2, element)
        [] src = Absent /\ isParserInserted /\ ScriptMaker(s, element) = slots.doc /\ (SheetsWait(s, slots.doc, now) > now \/ SheetsHold(s, slots.doc)) /\ (IF MarkupParser(s, slots.doc) = Absent THEN FALSE ELSE MarkupParser(s, slots.doc).nesting < 2) ->
-            MarkupBlock(s2, slots.doc, [kind |-> "script", element |-> element, code |-> Absent, ready |-> SheetsWait(s, slots.doc, now)])
+            MarkupBlock(BlocksOn(s2, element), slots.doc, [kind |-> "script", element |-> element, code |-> Absent, ready |-> SheetsWait(s, slots.doc, now)])
        [] src = Absent -> WebExecuteScript(s2, element, Absent)
        [] OTHER -> WebLoadScript(s2, element, WebEncodingParse(s2, slots.doc, src), isParserInserted, isAsync)
 WebQueueFire(s, element, type) ==
@@ -100,7 +100,8 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       isBad == IF isSent THEN got.r = Absent \/ (IF got.r = Absent THEN TRUE ELSE got.r.status \notin 200..299) ELSE resource.status = 404 \/ isRefused \/ policed.isBlocked
       isInTurn == isParserInserted /\ ~isAsync
       ready == LET own == IF isSent THEN got.ready ELSE now IN IF isInTurn /\ doc = O(s, element).slots.doc THEN SheetsWait(s, doc, own) ELSE own
-      state == IF isSent THEN s2 ELSE s1
+      placed == IF isSent THEN s2 ELSE s1
+      state == IF isBlocking THEN BlocksOn(placed, element) ELSE placed
       queued == [kind |-> "script", element |-> element, code |-> IF isBad THEN failed ELSE IF isSent THEN sent ELSE code, ready |-> ready]
   IN CASE WebScriptSource(s, element) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] isAsync \/ ~isParserInserted \/ WebHasAttr(s, element, N("defer")) -> ScriptPlace(state, element, queued.code, ready, isParserInserted, isAsync)
@@ -111,8 +112,9 @@ WebRunQueuedScript(s, task) ==
 \* Runs one of the page's external scripts by its number, which a compiled page overrides.
 WebRunScript(s, code) == Assert(FALSE, "tla-ts can't run a page's script without the page")
 \* Executes a script element, whose code is Absent where its text is the script.
-WebExecuteScript(s, element, code) ==
-  LET doc == O(s, element).slots.doc
+WebExecuteScript(given, element, code) ==
+  LET doc == O(given, element).slots.doc
+      s == ExpectLookAll(BlocksOff(given, element), doc)
       old == WebPage(s).currentScript
       page == WebState(s).scriptPage
       isModule == code # Absent /\ (IF code = Absent THEN FALSE ELSE code.kind = "module")
@@ -144,9 +146,8 @@ HTMLScriptElement_set_async(s, this, v) ==
 \* Style sheets (§4.2.4 and §4.2.6), whose rules the CSS model reads when something asks for them.
 \* Whether an element blocks rendering (HTML §4.2.4 and §3.1.4), where isImplicit says that it may without a blocking attribute.
 WebIsRenderBlocking(s, element, isImplicit) ==
-  LET doc == O(s, element).slots.doc IN
-  /\ O(s, doc).slots.contentType = N("text/html") /\ WebBody(s, doc) = Null
-  /\ isImplicit \/ N("render") \in Range(WebSplit(WebLower(WebAttrOr(s, element, N("blocking"), <<>>)), 1, 1, <<>>))
+  /\ BlocksMore(s, O(s, element).slots.doc)
+  /\ isImplicit \/ BlocksAsked(s, element)
 SheetBlocks(s, element) ==
   LET isSheet == ~WebIsHtml(s, element, {N("link")}) \/ N("stylesheet") \in WebRels(s, element)
       isBlocking == isSheet /\ WebIsRenderBlocking(s, element, WebSlotOr(s, element, "madeBy", Null) = O(s, element).slots.doc) /\ CssMediaMet(CssMediaQueries(CssTokensOf(SheetAttr(s, element, N("media"), <<>>))))
@@ -189,8 +190,10 @@ WebLoadStyleIn(s, element) ==
 \* Loads an element's sheet again after a change to what it is made of.
 WebLinkAttributes(rels) ==
   {N("rel"), N("href")} \cup (IF N("stylesheet") \in rels THEN {N("type"), N("disabled"), N("crossorigin")} ELSE IF N("prefetch") \in rels THEN {N("crossorigin")} ELSE {})
-WebLinkChanged(s, element, local, old, value) ==
-  LET s1 == IF local = N("disabled") /\ value = Null THEN SetSlots(s, element, [isEnabled |-> TRUE]) ELSE s
+WebLinkChanged(given, element, local, old, value) ==
+  LET wasExpecting == local = N("rel") /\ (IF old = Absent THEN FALSE ELSE N("expect") \in Range(WebSplit(WebLower(old), 1, 1, <<>>)))
+      s == IF local \in {N("rel"), N("href"), N("media"), N("blocking")} /\ (ExpectIs(given, element) \/ wasExpecting) THEN ExpectLook(given, element) ELSE given
+      s1 == IF local = N("disabled") /\ value = Null THEN SetSlots(s, element, [isEnabled |-> TRUE]) ELSE s
         isMoved == IF PrimeIsAsked(s, element) THEN PrimeIsMoved(s, element, local) ELSE local \in WebLinkAttributes(WebRels(s, element))
       next == IF value = Null THEN Absent ELSE value.value
       IsCss(type) == IF type = Absent THEN TRUE ELSE WebLower(type) \in {<<>>, N("text/css")}

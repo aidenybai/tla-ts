@@ -11,13 +11,8 @@ SightsRun(s, styled) ==
   LET Run(t, id) ==
         LET page == WebPageAt(t, id) IN
         IF page.isClosed \/ page.worker # Absent \/ page.document = Null THEN t ELSE IF DeviceIsHidden(t, id) THEN WebInPage(t, id, LAMBDA u : [s |-> DeedsUnseen(u)]).s
-        ELSE IF SightIsBlocked(t, page.document) THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> LoafShown(DeedsShown(SightPage(u), WebNowNumber(u)), styled)]).s
+        ELSE IF BlocksDocument(t, page.document) THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> LoafShown(DeedsShown(SightPage(u), WebNowNumber(u)), styled)]).s
   IN WebFold(Run, s, [i \in 1..Len(s.realms) |-> i] \o <<>>)
-\* A document renders nothing until its body is there and the sheets of its head are.
-SightIsBlocked(s, doc) ==
-  LET IsWaiting(task) == task.kind = "sheet" /\ (IF task.kind = "sheet" THEN O(s, task.element).slots.doc = doc /\ WebFlag(s, task.element, "isBlocking") ELSE FALSE)
-      tasks == WebState(s).tasks
-  IN (O(s, doc).slots.contentType = N("text/html") /\ WebBody(s, doc) = Null) \/ \E i \in DOMAIN tasks : IsWaiting(tasks[i].task)
 
 \* Marks what a document's frame painted (Paint Timing §4.2.4), unless nothing changed since the last one.
 SightPage(s) ==

@@ -668,7 +668,7 @@ MotionSorted(s, list) ==
 MotionFrame(given) ==
   LET s == TimelineSampled(given, FALSE)
       moving == WebState(s).moving
-      s1 == WebFold(MotionReady, s, moving)
+      s1 == WebFold(LAMBDA t, anim : IF MorphStills(t, anim) THEN t ELSE MotionReady(t, anim), s, moving)
       s2 == WebFold(LAMBDA t, anim : IF SkipRests(t, anim) THEN t ELSE MotionUpdated(t, anim, FALSE, FALSE), s1, WebState(s1).moving)
       s3 == WebCheckpoint(MotionReplaced(MotionPhased(s2)))
       events == WebState(s3).motionEvents

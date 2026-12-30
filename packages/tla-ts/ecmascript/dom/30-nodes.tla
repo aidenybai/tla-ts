@@ -155,7 +155,7 @@ WebRemoveQuietly(s, node) ==
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
-      shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
+      shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(BlocksRemoved(s4, O(s4, node).slots.doc), WebIncludingDescendants(s4, node)) ELSE BlocksRemoved(s4, O(s4, node).slots.doc)
       s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, parent) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
       s6 == IF WebState(s5).autos = {} THEN s5 ELSE ImagesLeft(s5)
       s7 == IF WebState(s6).hasSmil THEN SmilLeft(s6, WebIncludingDescendants(s6, node)) ELSE s6
@@ -222,7 +222,7 @@ WebConnect(s, nodes) ==
   ELSE IF ImageIs(s, Head(nodes)) THEN WebConnect(ImageConnected(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIs(s, Head(nodes), "SVGUseElement") THEN WebConnect(OuterChanged(s, Head(nodes)), Tail(nodes))
   ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, Head(nodes), {N("option"), N("selectedcontent")}) THEN WebConnect(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(IF ExpectIs(s, Head(nodes)) THEN ExpectLook(s, Head(nodes)) ELSE s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))
 
 WebPreInsert(s, node, parent, child) ==

@@ -1254,7 +1254,9 @@ export const writeWebTables = (
   const dictionaryLines = [...idl.dictionaries.keys()].map((name) => {
     const fields = getDictionaryFields(idl, name).map((field) => {
       const missing =
-        field.default === null || isUndefinedDefault(field.default)
+        field.default === null ||
+        isUndefinedDefault(field.default) ||
+        (field.default.type === "null" && field.idlType.generic === "sequence")
           ? "Absent"
           : getDefault(field.default);
       return `[name |-> ${getText(field.name)}, key |-> SV(${getText(field.name)}), t |-> ${writeType(field.idlType, field.extAttrs)}, required |-> ${getBoolean(field.required)}, default |-> ${missing}]`;

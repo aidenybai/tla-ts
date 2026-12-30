@@ -39,7 +39,7 @@ SkipRests(s, anim) ==
   LET owner == O(s, anim).slots.owner
       state == WebState(s)
       ready == CssReady(s, owner.node)
-  IN IF owner = Absent \/ ~(state.hasSkips \/ state.hasForms) THEN FALSE ELSE IF ~WebIsConnected(s, owner.node) THEN FALSE ELSE SkipStyled(ready.s, ready.cx, owner) # "none"
+  IN IF MorphStills(s, anim) THEN TRUE ELSE IF owner = Absent \/ ~(state.hasSkips \/ state.hasForms) THEN FALSE ELSE IF ~WebIsConnected(s, owner.node) THEN FALSE ELSE SkipStyled(ready.s, ready.cx, owner) # "none"
 \* Whether content-visibility: hidden holds back the events of a media element, which may be on a frame that it hides.
 SkipMutes(s, element) ==
   LET ready == CssReady(s, element)

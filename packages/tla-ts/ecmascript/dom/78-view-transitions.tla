@@ -270,13 +270,14 @@ MorphNew(s, root, doc, options) ==
       called == StreamNewPromise(ready.s)
       finished == StreamNewPromise(called.s)
       types == WebAlloc(StreamHandled(finished.s, finished.v), "ViewTransitionTypeSet", [none |-> TRUE])
-      filled == IF options["types"] = Null THEN types.s ELSE WebFold(LAMBDA acc, type : WebLikeCall(acc, types.v, FALSE, "add", <<type>>).s, types.s, options["types"])
+      asked == WebFieldOr(options, "types", Absent)
+      filled == IF asked = Absent THEN types.s ELSE WebFold(LAMBDA acc, type : WebLikeCall(acc, types.v, FALSE, "add", <<type>>).s, types.s, asked)
       trees == <<IF root = Null THEN doc ELSE WebRoot(s, root)>> \o options["shadowRoots"]
   IN WebAlloc(filled, "ViewTransition", [doc |-> doc, root |-> root, isWhole |-> root = WebDocumentElement(s, doc), leaves |-> Absent, phase |-> "capture", update |-> options["update"], ready |-> ready.v, called |-> called.v, finished |-> finished.v, types |-> types.v, waits |-> 0,
                                                   size |-> Absent, named |-> <<>>, trees |-> trees, isHolding |-> FALSE, inner |-> Absent, held |-> Absent, text |-> <<>>, entries |-> <<>>, facts |-> <<>>])
 MorphBegun(s, morph) == WebFrameLater(WebUnstyled(SetWebState(s, [morphs |-> Append(WebState(s).morphs, morph)])))
 MorphStart(s, root, doc, given) ==
-  LET made == MorphNew(s, root, doc, IF "update" \in DOMAIN given THEN given ELSE [update |-> given, types |-> Null, shadowRoots |-> <<>>])
+  LET made == MorphNew(s, root, doc, IF "update" \in DOMAIN given THEN given ELSE [update |-> given, shadowRoots |-> <<>>])
       past == IF root = Null THEN Null ELSE MorphOn(s, root)
       ups == IF root = Null THEN <<>> ELSE LayoutUps(s, root)
       isBarred == ~MorphQualifies(s, root) \/ Val(Document_get_hidden(s, doc)) = True \/ \E i \in 2..Len(ups) : MorphOn(s, ups[i]) # Null
@@ -325,7 +326,8 @@ MorphLeave(s, swap, leaves) ==
       past == MorphOf(s, doc)
       free == IF past = Null THEN s ELSE MorphSkip(s, past, "AbortError")
       made == MorphNew(free, WebDocumentElement(s, doc), doc, [update |-> Null, types |-> MorphRule(s, doc), shadowRoots |-> <<>>])
-  IN SwapFire(MorphBegun(SetSlots(made.s, made.v, [leaves |-> leaves]), made.v), swap, made.v)
+      until == IF TourIsOn(s) THEN Absent ELSE WebState(s).time + MorphPatience
+  IN SwapFire(MorphBegun(SetSlots(made.s, made.v, [leaves |-> [until |-> until] @@ leaves]), made.v), swap, made.v)
 \* Lets the new document take the place of the old one, with what was captured, or Absent.
 MorphGo(s, morph) ==
   LET slots == O(s, morph).slots
@@ -333,7 +335,7 @@ MorphGo(s, morph) ==
       task == slots.leaves.task
       freed == SetSlots(s, morph, [leaves |-> Absent])
       over == IF isKept THEN MorphSkip(freed, morph, IF WebPage(s).navigation = task.navigation THEN "InvalidStateError" ELSE "AbortError") ELSE freed
-      params == IF isKept /\ slots.isHolding THEN [named |-> slots.named, size |-> slots.size] ELSE Absent
+      params == IF isKept /\ slots.isHolding THEN [named |-> slots.named, size |-> slots.size, until |-> slots.leaves.until] ELSE Absent
   IN IF slots.leaves = Absent THEN s ELSE IF WebPage(s).navigation # task.navigation THEN over ELSE NavShow(over, [morphs |-> params] @@ task, slots.leaves.url, slots.leaves.source)
 \* The transition of a new document from the one before it, or Null (§access-view-transition-in-new-doc).
 MorphArrive(s) ==
@@ -343,7 +345,8 @@ MorphArrive(s) ==
       freed == NoteWebPage(s, [inbound |-> Absent])
       made == MorphNew(freed, WebDocumentElement(s, doc), doc, [update |-> Null, types |-> types, shadowRoots |-> <<>>])
       shown == MorphBegun(SetSlots(made.s, made.v, [phase |-> "called", named |-> inbound.named, size |-> inbound.size]), made.v)
-      isBarred == types = Absent \/ MorphOf(s, doc) # Null \/ Val(Document_get_hidden(s, doc)) = True
+      isLate == IF inbound.until = Absent THEN FALSE ELSE WebState(s).time > inbound.until
+      isBarred == types = Absent \/ isLate \/ MorphOf(s, doc) # Null \/ Val(Document_get_hidden(s, doc)) = True
   IN IF inbound = Absent THEN [s |-> s, v |-> Null] ELSE IF isBarred THEN [s |-> freed, v |-> Null] ELSE [s |-> StreamResolve(shown, O(shown, made.v).slots.called, Undefined), v |-> made.v]
 \* Captures how the page looks (§setup-view-transition-algorithm).
 MorphSetUp(s, morph) ==
@@ -395,14 +398,18 @@ MorphFinish(s, morph) ==
   LET slots == O(s, morph).slots
       told == WebRecord(MorphCleared(SetSlots(s, morph, [phase |-> "done"]), morph), <<<<SV("skipped"), False>>>>)
   IN IF slots.phase # "closing" THEN s ELSE StreamResolve(told.s, slots.finished, told.v)
+\* What a hidden document's transitions come to (§page-visibility-change-steps).
+MorphHide(s, doc) ==
+  IF Val(Document_get_hidden(s, doc)) # True THEN s
+  ELSE NoteWebPage(WebFold(LAMBDA acc, morph : MorphSkip(acc, morph, "InvalidStateError"), s, SelectSeq(WebState(s).morphs, LAMBDA one : O(s, one).slots.doc = doc)), [inbound |-> Absent])
 MorphRunTask(s, task) ==
   LET slots == O(s, task.morph).slots IN
-  CASE task.step = "flush" -> MorphFlush(s, slots.doc)
+  CASE task.step = "hide" -> MorphHide(s, task.morph)
+    [] task.step = "flush" -> MorphFlush(s, slots.doc)
     [] task.step = "call" -> IF slots.phase = "done" THEN s ELSE MorphFlush(MorphQueue(s, task.morph), slots.doc)
     [] task.step = "late" -> IF slots.phase # "called" \/ ~StreamIsPending(s, slots.called) THEN s ELSE MorphSkip(s, task.morph, "TimeoutError")
     [] task.step = "leave" -> MorphGo(s, task.morph)
     [] task.step = "finish" -> MorphFinish(s, task.morph)
-    [] task.step = "hide" -> IF Val(Document_get_hidden(s, slots.doc)) = True THEN MorphSkip(s, task.morph, "InvalidStateError") ELSE s
 \* What becomes of a transition once its callback's promise is settled, or that of its update.
 MorphStep(s, m, morph, args) ==
   LET slots == O(s, morph).slots
@@ -430,7 +437,13 @@ MorphIsDue(s) ==
 \* Whether a page shows its old state until a callback ends, so that it has no frames and its root takes every hit.
 MorphHolds(s, page) == \E i \in DOMAIN WebState(s).morphs : LET slots == O(s, WebState(s).morphs[i]).slots IN slots.isHolding /\ WebPageOf(s, slots.doc) = page
 MorphRemoved(s, nodes) == WebFold(LAMBDA acc, morph : IF O(acc, morph).slots.root \in Range(nodes) THEN MorphSkip(acc, morph, "InvalidStateError") ELSE acc, s, WebState(s).morphs)
-MorphHidden(s, doc) == WebFold(LAMBDA acc, morph : MorphLater(acc, morph, "hide", 0), s, SelectSeq(WebState(s).morphs, LAMBDA one : O(s, one).slots.doc = doc))
+MorphHidden(s, doc) ==
+  IF WebState(s).morphs = <<>> /\ WebPage(s).inbound = Absent THEN s ELSE WebAddTimer(s, NumFromInt(0), [kind |-> "morph", step |-> "hide", morph |-> doc]).s
+\* Whether an animation's page shows nothing new, so that the animation stands still.
+MorphStills(s, anim) ==
+  LET timeline == O(s, anim).slots.timeline
+      id == WebPageOf(s, O(s, timeline).slots.doc)
+  IN IF timeline = Null THEN FALSE ELSE id # 0 /\ (IF id = 0 THEN FALSE ELSE BlocksFrames(s, id))
 
 Document_startViewTransition(s, this, a) == MorphStart(s, WebDocumentElement(s, this), this, a[1])
 Element_startViewTransition(s, this, a) == MorphStart(s, this, O(s, this).slots.doc, a[1])

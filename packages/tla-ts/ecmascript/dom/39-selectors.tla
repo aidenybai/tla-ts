@@ -501,9 +501,9 @@ WebTarget(s, doc) == LET slots == O(s, doc).slots IN IF "pointed" \in DOMAIN slo
 \* Makes an element or Null the target whatever the URL says, or lets the URL decide with Absent.
 WebTargetSet(s, doc, target) == IF target # Absent THEN SetSlots(s, doc, [pointed |-> target]) ELSE IF "pointed" \in DOMAIN O(s, doc).slots THEN DropSlot(s, doc, "pointed") ELSE s
 \* The element that a document's URL indicates, or Null.
-WebIndicated(s, doc) ==
-  LET fragment == WebDocumentUrl(s, doc).fragment
-      nodes == WebDescendants(s, doc)
+WebIndicated(s, doc) == WebIndicatedAt(s, doc, WebDocumentUrl(s, doc).fragment)
+WebIndicatedAt(s, doc, fragment) ==
+  LET nodes == WebDescendants(s, doc)
       Find(id) == SelectSeq(nodes, LAMBDA x : WebIs(s, x, "Element") /\ WebAttrOf(s, x, N("id")) = id)
       Named(id) == SelectSeq(nodes, LAMBDA x : WebIsHtml(s, x, {N("a")}) /\ WebAttrOf(s, x, N("name")) = id)
       raw == Find(fragment) \o Named(fragment)

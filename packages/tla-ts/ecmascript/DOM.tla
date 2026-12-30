@@ -2271,6 +2271,7 @@ RECURSIVE WebIsInDisabledFieldset(_, _, _)
 RECURSIVE WebTarget(_, _)
 RECURSIVE WebTargetSet(_, _, _)
 RECURSIVE WebIndicated(_, _)
+RECURSIVE WebIndicatedAt(_, _, _)
 RECURSIVE CssMatchesPseudo(_, _, _, _)
 RECURSIVE CssScope(_, _)
 RECURSIVE CssFirst(_, _, _, _, _)
@@ -3530,6 +3531,21 @@ RECURSIVE WebLoad(_)
 RECURSIVE WebParsePage(_, _, _)
 RECURSIVE WebHosted(_, _, _, _, _)
 RECURSIVE WebRunPage(_, _, _)
+RECURSIVE BlocksOf(_, _)
+RECURSIVE BlocksMore(_, _)
+RECURSIVE BlocksOn(_, _)
+RECURSIVE BlocksOff(_, _)
+RECURSIVE BlocksRemoved(_, _)
+RECURSIVE BlocksAsked(_, _)
+RECURSIVE BlocksMay(_, _)
+RECURSIVE BlocksAttr(_, _)
+RECURSIVE BlocksDocument(_, _)
+RECURSIVE BlocksPage(_, _)
+RECURSIVE BlocksFrames(_, _)
+RECURSIVE ExpectIs(_, _)
+RECURSIVE ExpectLook(_, _)
+RECURSIVE ExpectLookAll(_, _)
+RECURSIVE ExpectLookPages(_)
 RECURSIVE WebSelection(_)
 RECURSIVE Document_getSelection(_, _, _)
 RECURSIVE Window_getSelection(_, _, _)
@@ -9510,7 +9526,6 @@ RECURSIVE SightNoticed(_, _)
 RECURSIVE SightsTimed(_)
 RECURSIVE SightsOver(_)
 RECURSIVE SightsRun(_, _)
-RECURSIVE SightIsBlocked(_, _)
 RECURSIVE SightPage(_)
 RECURSIVE SightStyle(_, _, _)
 RECURSIVE SightHolder(_, _)
@@ -9655,6 +9670,7 @@ RECURSIVE MorphActivate(_, _)
 RECURSIVE MorphMoves(_, _, _)
 RECURSIVE MorphTurn(_, _)
 RECURSIVE MorphFinish(_, _)
+RECURSIVE MorphHide(_, _)
 RECURSIVE MorphRunTask(_, _)
 RECURSIVE MorphStep(_, _, _, _)
 RECURSIVE MorphIsLive(_, _)
@@ -9663,6 +9679,7 @@ RECURSIVE MorphIsDue(_)
 RECURSIVE MorphHolds(_, _)
 RECURSIVE MorphRemoved(_, _)
 RECURSIVE MorphHidden(_, _)
+RECURSIVE MorphStills(_, _)
 RECURSIVE Document_startViewTransition(_, _, _)
 RECURSIVE Element_startViewTransition(_, _, _)
 RECURSIVE Document_get_activeViewTransition(_, _)
@@ -10755,6 +10772,7 @@ RECURSIVE SwapHears(_, _)
 RECURSIVE SwapFire(_, _, _)
 RECURSIVE SwapLeave(_, _, _)
 RECURSIVE SwapReveal(_)
+RECURSIVE SwapWaits(_)
 RECURSIVE SwapAwait(_)
 RECURSIVE WebParseModule(_, _)
 RECURSIVE ScriptHostOf(_, _)
@@ -30421,7 +30439,7 @@ WebDictionaries ==
    TransitionEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "animation", key |-> SV("animation"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "CSSTransition"]], required |-> FALSE, default |-> Null], [name |-> "elapsedTime", key |-> SV("elapsedTime"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "propertyName", key |-> SV("propertyName"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)], [name |-> "pseudoElement", key |-> SV("pseudoElement"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
    CSSNumericType |-> <<[name |-> "angle", key |-> SV("angle"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "flex", key |-> SV("flex"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "frequency", key |-> SV("frequency"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "percent", key |-> SV("percent"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "percentHint", key |-> SV("percentHint"), t |-> [k |-> "enum", name |-> "CSSNumericBaseType"], required |-> FALSE, default |-> Absent], [name |-> "resolution", key |-> SV("resolution"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "time", key |-> SV("time"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent]>>,
    CSSMatrixComponentOptions |-> <<[name |-> "is2D", key |-> SV("is2D"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
-   StartViewTransitionOptions |-> <<[name |-> "shadowRoots", key |-> SV("shadowRoots"), t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "ShadowRoot"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "types", key |-> SV("types"), t |-> [k |-> "nullable", t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]], required |-> FALSE, default |-> Null], [name |-> "update", key |-> SV("update"), t |-> [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> FALSE]], required |-> FALSE, default |-> Null]>>,
+   StartViewTransitionOptions |-> <<[name |-> "shadowRoots", key |-> SV("shadowRoots"), t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "ShadowRoot"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "types", key |-> SV("types"), t |-> [k |-> "nullable", t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]], required |-> FALSE, default |-> Absent], [name |-> "update", key |-> SV("update"), t |-> [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> FALSE]], required |-> FALSE, default |-> Null]>>,
    ScrollOptions |-> <<[name |-> "behavior", key |-> SV("behavior"), t |-> [k |-> "enum", name |-> "ScrollBehavior"], required |-> FALSE, default |-> Str(N("auto"))]>>,
    ScrollToOptions |-> <<[name |-> "behavior", key |-> SV("behavior"), t |-> [k |-> "enum", name |-> "ScrollBehavior"], required |-> FALSE, default |-> Str(N("auto"))], [name |-> "left", key |-> SV("left"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], required |-> FALSE, default |-> Absent], [name |-> "top", key |-> SV("top"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], required |-> FALSE, default |-> Absent]>>,
    ScrollResult |-> <<[name |-> "interrupted", key |-> SV("interrupted"), t |-> [k |-> "boolean"], required |-> TRUE, default |-> Absent]>>,
@@ -56260,12 +56278,11 @@ WebRunFrames(s, last) ==
   IN WebRunFrames(WebContinue(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, s), last)
 WebRunFrameTask(s) ==
   LET isWatching == WebState(s).isWatching
-      begun == AutofocusRun(SwapReveal(s))
+      begun == AutofocusRun(SwapReveal(ExpectLookPages(s)))
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
       shot == ShotsRun(told)
       frames == WebState(shot).frames
-      \* The callbacks of a page that shows its old state wait until it shows the new one (CSS View Transitions 2 §additions-to-document).
-      IsHeld(frame) == WebState(shot).morphs # <<>> /\ MorphHolds(shot, frame.page)
+      IsHeld(frame) == BlocksFrames(shot, frame.page)
       free == SelectSeq(frames, LAMBDA frame : ~IsHeld(frame))
       run == WebRunFrames(IF Len(free) = Len(frames) THEN shot ELSE SetWebState(shot, [frames |-> free]), WebState(shot).nextFrame)
       called == SkipTurn(IF Len(free) = Len(frames) THEN run ELSE SetWebState(run, [frames |-> SelectSeq(frames, IsHeld) \o WebState(run).frames]))
@@ -56274,7 +56291,8 @@ WebRunFrameTask(s) ==
       s2 == MotionShownNow(MorphRun(s1))
       s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
       isIdle == \A i \in DOMAIN WebState(s3).frames : MorphHolds(s3, WebState(s3).frames[i].page)
-  IN IF isIdle /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
+      isBlocked == (WebState(s3).moving # <<>> /\ \E id \in 1..Len(s3.realms) : BlocksPage(s3, id)) \/ SwapWaits(s3)
+  IN IF isIdle /\ ~isBlocked /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)
 WebNextTask(s, tasks, i) ==
   IF i > Len(tasks) THEN i ELSE IF tasks[i].task.kind # "load" THEN i ELSE IF WebPageAt(s, tasks[i].page).isClosed \/ ~WebIsHeld(s, tasks[i].page) THEN i ELSE WebNextTask(s, tasks, i + 1)
@@ -56805,7 +56823,7 @@ WebRemoveQuietly(s, node) ==
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
-      shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
+      shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(BlocksRemoved(s4, O(s4, node).slots.doc), WebIncludingDescendants(s4, node)) ELSE BlocksRemoved(s4, O(s4, node).slots.doc)
       s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, parent) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
       s6 == IF WebState(s5).autos = {} THEN s5 ELSE ImagesLeft(s5)
       s7 == IF WebState(s6).hasSmil THEN SmilLeft(s6, WebIncludingDescendants(s6, node)) ELSE s6
@@ -56867,7 +56885,7 @@ WebConnect(s, nodes) ==
   ELSE IF ImageIs(s, Head(nodes)) THEN WebConnect(ImageConnected(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIs(s, Head(nodes), "SVGUseElement") THEN WebConnect(OuterChanged(s, Head(nodes)), Tail(nodes))
   ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, Head(nodes), {N("option"), N("selectedcontent")}) THEN WebConnect(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(IF ExpectIs(s, Head(nodes)) THEN ExpectLook(s, Head(nodes)) ELSE s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))
 WebPreInsert(s, node, parent, child) ==
   LET valid == WebEnsureInsert(s, node, parent, child, {}) IN IF IsAbrupt(valid) THEN valid ELSE
@@ -57404,7 +57422,8 @@ WebAttrChanged(given, element, attr, old, value) ==
       fresh == IF attr.ns = Null /\ attr.local = N("nonce") THEN DropSlot(shown, element, "nonce") ELSE shown
       timed == IF attr.ns = Null /\ attr.local = N("containertiming") THEN RegionChanged(fresh, element) ELSE IF attr.ns = Null /\ attr.local \in TrailAttrs THEN TrailMarked(fresh, element) ELSE fresh
       played == IF ~WebState(s).hasSmil THEN timed ELSE IF SmilIs(s, element) THEN SmilChanged(timed, element) ELSE IF attr.local = N("id") THEN SmilPlayed(timed, FALSE) ELSE timed
-      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(played, element, attr.local) ELSE played IN
+      freed == IF attr.ns = Null /\ attr.local = N("blocking") THEN BlocksAttr(played, element) ELSE played
+      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(freed, element, attr.local) ELSE freed IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames \cup WebOwnHandlers(s, element) /\ O(s, element).slots.ns \in {WebHtmlNamespace, HtmlNamespaces.math, HtmlNamespaces.svg}
   THEN LET checked == IF value = Null THEN [s |-> s1, isBlocked |-> FALSE] ELSE CspInline(s1, "script attribute", element, value.value) IN
        IF checked.isBlocked THEN checked.s ELSE WebHandlerSet(checked.s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
@@ -58436,7 +58455,7 @@ DOMTokenList_replace(s, this, a) ==
        [] OTHER -> Ok(WebSetTokens(s, this, WebDistinct([i \in DOMAIN tokens |-> Swap(tokens[i])], <<>>)), True)
 WebSupportedTokens(s, element, local) ==
   CASE local = N("rel") /\ WebIsHtml(s, element, {N("link")}) ->
-         {N("alternate"), N("dns-prefetch"), N("icon"), N("manifest"), N("modulepreload"), N("next"), N("preconnect"), N("prefetch"), N("preload"), N("stylesheet")}
+         {N("alternate"), N("dns-prefetch"), N("expect"), N("icon"), N("manifest"), N("modulepreload"), N("next"), N("preconnect"), N("prefetch"), N("preload"), N("stylesheet")}
     [] local = N("rel") -> {N("noopener"), N("noreferrer"), N("opener")}
     [] local = N("blocking") -> {N("render")}
     [] local = N("sandbox") -> NavSandboxWords
@@ -58870,9 +58889,9 @@ WebIsInDisabledFieldset(s, node, child) ==
   \/ WebIsInDisabledFieldset(s, O(s, node).slots.parent, node)
 WebTarget(s, doc) == LET slots == O(s, doc).slots IN IF "pointed" \in DOMAIN slots THEN slots.pointed ELSE WebIndicated(s, doc)
 WebTargetSet(s, doc, target) == IF target # Absent THEN SetSlots(s, doc, [pointed |-> target]) ELSE IF "pointed" \in DOMAIN O(s, doc).slots THEN DropSlot(s, doc, "pointed") ELSE s
-WebIndicated(s, doc) ==
-  LET fragment == WebDocumentUrl(s, doc).fragment
-      nodes == WebDescendants(s, doc)
+WebIndicated(s, doc) == WebIndicatedAt(s, doc, WebDocumentUrl(s, doc).fragment)
+WebIndicatedAt(s, doc, fragment) ==
+  LET nodes == WebDescendants(s, doc)
       Find(id) == SelectSeq(nodes, LAMBDA x : WebIs(s, x, "Element") /\ WebAttrOf(s, x, N("id")) = id)
       Named(id) == SelectSeq(nodes, LAMBDA x : WebIsHtml(s, x, {N("a")}) /\ WebAttrOf(s, x, N("name")) = id)
       raw == Find(fragment) \o Named(fragment)
@@ -63799,7 +63818,7 @@ WebPrepareText(s, element, source) ==
        [] type = "importmap" -> ScriptRegisterMap(s2, element)
        [] type = "speculationrules" -> ScriptRegisterRules(s2, element)
        [] src = Absent /\ isParserInserted /\ ScriptMaker(s, element) = slots.doc /\ (SheetsWait(s, slots.doc, now) > now \/ SheetsHold(s, slots.doc)) /\ (IF MarkupParser(s, slots.doc) = Absent THEN FALSE ELSE MarkupParser(s, slots.doc).nesting < 2) ->
-            MarkupBlock(s2, slots.doc, [kind |-> "script", element |-> element, code |-> Absent, ready |-> SheetsWait(s, slots.doc, now)])
+            MarkupBlock(BlocksOn(s2, element), slots.doc, [kind |-> "script", element |-> element, code |-> Absent, ready |-> SheetsWait(s, slots.doc, now)])
        [] src = Absent -> WebExecuteScript(s2, element, Absent)
        [] OTHER -> WebLoadScript(s2, element, WebEncodingParse(s2, slots.doc, src), isParserInserted, isAsync)
 WebQueueFire(s, element, type) ==
@@ -63840,7 +63859,8 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       isBad == IF isSent THEN got.r = Absent \/ (IF got.r = Absent THEN TRUE ELSE got.r.status \notin 200..299) ELSE resource.status = 404 \/ isRefused \/ policed.isBlocked
       isInTurn == isParserInserted /\ ~isAsync
       ready == LET own == IF isSent THEN got.ready ELSE now IN IF isInTurn /\ doc = O(s, element).slots.doc THEN SheetsWait(s, doc, own) ELSE own
-      state == IF isSent THEN s2 ELSE s1
+      placed == IF isSent THEN s2 ELSE s1
+      state == IF isBlocking THEN BlocksOn(placed, element) ELSE placed
       queued == [kind |-> "script", element |-> element, code |-> IF isBad THEN failed ELSE IF isSent THEN sent ELSE code, ready |-> ready]
   IN CASE WebScriptSource(s, element) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] isAsync \/ ~isParserInserted \/ WebHasAttr(s, element, N("defer")) -> ScriptPlace(state, element, queued.code, ready, isParserInserted, isAsync)
@@ -63849,8 +63869,9 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
 WebRunQueuedScript(s, task) ==
   LET s1 == WebExecuteScript(s, task.element, task.code) IN SetWebPage(s1, [delays |-> WebPage(s1).delays \ {task.element}])
 WebRunScript(s, code) == Assert(FALSE, "tla-ts can't run a page's script without the page")
-WebExecuteScript(s, element, code) ==
-  LET doc == O(s, element).slots.doc
+WebExecuteScript(given, element, code) ==
+  LET doc == O(given, element).slots.doc
+      s == ExpectLookAll(BlocksOff(given, element), doc)
       old == WebPage(s).currentScript
       page == WebState(s).scriptPage
       isModule == code # Absent /\ (IF code = Absent THEN FALSE ELSE code.kind = "module")
@@ -63879,9 +63900,8 @@ HTMLScriptElement_set_async(s, this, v) ==
       i == WebAttrAt(s, this, Null, N("async"))
   IN Ok(IF v = True THEN WebPutAttr(s1, this, Null, Null, N("async"), <<>>) ELSE IF i = 0 THEN s1 ELSE WebRemoveAttr(s1, this, i), Undefined)
 WebIsRenderBlocking(s, element, isImplicit) ==
-  LET doc == O(s, element).slots.doc IN
-  /\ O(s, doc).slots.contentType = N("text/html") /\ WebBody(s, doc) = Null
-  /\ isImplicit \/ N("render") \in Range(WebSplit(WebLower(WebAttrOr(s, element, N("blocking"), <<>>)), 1, 1, <<>>))
+  /\ BlocksMore(s, O(s, element).slots.doc)
+  /\ isImplicit \/ BlocksAsked(s, element)
 SheetBlocks(s, element) ==
   LET isSheet == ~WebIsHtml(s, element, {N("link")}) \/ N("stylesheet") \in WebRels(s, element)
       isBlocking == isSheet /\ WebIsRenderBlocking(s, element, WebSlotOr(s, element, "madeBy", Null) = O(s, element).slots.doc) /\ CssMediaMet(CssMediaQueries(CssTokensOf(SheetAttr(s, element, N("media"), <<>>))))
@@ -63922,8 +63942,10 @@ WebLoadStyleIn(s, element) ==
                    IN IF isSheet THEN SheetAwait(s1, element, TRUE, Loaded, 0) ELSE WebQueueFire(s1, element, Loaded)
 WebLinkAttributes(rels) ==
   {N("rel"), N("href")} \cup (IF N("stylesheet") \in rels THEN {N("type"), N("disabled"), N("crossorigin")} ELSE IF N("prefetch") \in rels THEN {N("crossorigin")} ELSE {})
-WebLinkChanged(s, element, local, old, value) ==
-  LET s1 == IF local = N("disabled") /\ value = Null THEN SetSlots(s, element, [isEnabled |-> TRUE]) ELSE s
+WebLinkChanged(given, element, local, old, value) ==
+  LET wasExpecting == local = N("rel") /\ (IF old = Absent THEN FALSE ELSE N("expect") \in Range(WebSplit(WebLower(old), 1, 1, <<>>)))
+      s == IF local \in {N("rel"), N("href"), N("media"), N("blocking")} /\ (ExpectIs(given, element) \/ wasExpecting) THEN ExpectLook(given, element) ELSE given
+      s1 == IF local = N("disabled") /\ value = Null THEN SetSlots(s, element, [isEnabled |-> TRUE]) ELSE s
         isMoved == IF PrimeIsAsked(s, element) THEN PrimeIsMoved(s, element, local) ELSE local \in WebLinkAttributes(WebRels(s, element))
       next == IF value = Null THEN Absent ELSE value.value
       IsCss(type) == IF type = Absent THEN TRUE ELSE WebLower(type) \in {<<>>, N("text/css")}
@@ -63984,6 +64006,40 @@ WebRunPage(s, url, markup) ==
       s2 == WebRunTasks(PerfWatch(LoafTaskEnded(WebCheckpoint(WebParsePage(begun, doc, markup)), timer), WebState(begun).time))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
+BlocksOf(s, doc) == WebSlotOr(s, doc, "blocks", {})
+BlocksMore(s, doc) == O(s, doc).slots.contentType = N("text/html") /\ WebBody(s, doc) = Null
+BlocksOn(s, element) ==
+  LET doc == O(s, element).slots.doc IN IF BlocksMore(s, doc) THEN WebRemember(s, doc, [blocks |-> BlocksOf(s, doc) \cup {element}]) ELSE s
+BlocksOff(s, element) ==
+  LET doc == O(s, element).slots.doc
+      blocks == BlocksOf(s, doc)
+  IN IF element \notin blocks THEN s ELSE WebFrameLater(WebRemember(s, doc, [blocks |-> blocks \ {element}]))
+BlocksRemoved(s, doc) ==
+  LET gone == {element \in BlocksOf(s, doc) : ~WebIsConnected(s, element)} IN IF gone = {} THEN s ELSE WebFold(BlocksOff, s, SetToSeqFrom(gone, <<>>))
+BlocksAsked(s, element) == N("render") \in Range(WebSplit(WebLower(WebAttrOr(s, element, N("blocking"), <<>>)), 1, 1, <<>>))
+BlocksMay(s, element) ==
+  \/ BlocksAsked(s, element)
+  \/ IF WebIsScript(s, element) THEN WebScriptType(s, element) = "classic" /\ WebFlag(s, element, "isParserInserted") /\ ~WebHasAttr(s, element, N("async")) /\ ~WebHasAttr(s, element, N("defer"))
+     ELSE WebSlotOr(s, element, "madeBy", Null) = O(s, element).slots.doc
+BlocksAttr(s, element) == IF BlocksMay(s, element) THEN s ELSE BlocksOff(s, element)
+BlocksDocument(s, doc) == BlocksMore(s, doc) \/ BlocksOf(s, doc) # {}
+BlocksPage(s, id) == LET page == WebPageAt(s, id) IN IF page.isLoaded \/ page.isClosed \/ page.worker # Absent \/ page.document = Null THEN FALSE ELSE BlocksDocument(s, page.document)
+BlocksFrames(s, id) == MorphHolds(s, id) \/ BlocksPage(s, id)
+ExpectIs(s, element) == WebIsHtml(s, element, {N("link")}) /\ N("expect") \in WebRels(s, element)
+ExpectLook(s, element) ==
+  LET doc == O(s, element).slots.doc
+      url == WebEncodingParse(s, doc, WebAttrOr(s, element, N("href"), <<>>))
+      found == WebIndicatedAt(s, doc, url.url.fragment)
+      parser == MarkupParser(s, doc)
+      isOpen == IF parser = Absent THEN FALSE ELSE \E i \in DOMAIN parser.h.stack : parser.h.stack[i].el = found
+      isWaiting == O(s, doc).slots.readiness = "loading" /\ WebIsConnected(s, element) /\ ExpectIs(s, element) /\ BlocksAsked(s, element) /\ WebAttrOr(s, element, N("href"), <<>>) # <<>>
+                   /\ CssMediaMet(CssMediaQueries(CssTokensOf(WebAttrOr(s, element, N("media"), <<>>)))) /\ (found = Null \/ isOpen)
+  IN IF O(s, doc).slots.contentType # N("text/html") THEN s ELSE IF ~url.ok THEN BlocksOff(s, element) ELSE IF [url.url EXCEPT !.fragment = Empty] # [WebDocumentUrl(s, doc) EXCEPT !.fragment = Empty] THEN BlocksOff(s, element)
+     ELSE IF isWaiting THEN BlocksOn(s, element) ELSE BlocksOff(s, element)
+ExpectLookAll(s, doc) ==
+  LET blocks == BlocksOf(s, doc) IN IF blocks = {} THEN s ELSE WebFold(LAMBDA acc, element : IF ExpectIs(acc, element) THEN ExpectLook(acc, element) ELSE acc, s, SetToSeqFrom(blocks, <<>>))
+ExpectLookPages(s) ==
+  WebFold(LAMBDA acc, id : IF BlocksPage(acc, id) THEN ExpectLookAll(acc, WebPageAt(acc, id).document) ELSE acc, s, [id \in 1..Len(s.realms) |-> id] \o <<>>)
 WebSelection(s) == WebSame(s, WebPage(s).document, "selection", "Selection", [isBackward |-> FALSE, isDirected |-> FALSE])
 Document_getSelection(s, this, a) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebSelection(t)) ELSE Ok(s, Null)
 Window_getSelection(s, this, a) == WebSelection(s)
@@ -69798,7 +69854,8 @@ SheetAwait(s, element, isSheet, type, delay) ==
                    /\ CssMediaMet(CssMediaQueriesIn(CssTokensOf(SheetAttr(s, element, N("media"), <<>>)), CssViewOf(s, doc)))
       held == IF isSheet /\ isHolding THEN SetSlots(next.s, doc, [sheetsReady |-> SheetsWait(s, doc, WebState(s).time + delay), sheetsHeld |-> WebSlotOr(s, doc, "sheetsHeld", {}) \cup {next.v}]) ELSE next.s
       s1 == IF isSheet THEN SetWebPage(SetSlots(held, element, [awaited |-> next.v]), [delays |-> WebPage(held).delays \cup (IF WebPageOf(s, doc) = 0 THEN {} ELSE {wait})]) ELSE held
-  IN WebAddTimer(s1, NumFromInt(delay), [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> type, isSettled |-> ~isSheet \/ type = N("error")]).s
+      s2 == IF isSheet /\ WebFlag(s, element, "isBlocking") THEN BlocksOn(s1, element) ELSE s1
+  IN WebAddTimer(s2, NumFromInt(delay), [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> type, isSettled |-> ~isSheet \/ type = N("error")]).s
 SheetArrived(s, task) ==
   LET isLink == WebIsHtml(s, task.element, {N("link")})
       isLive == ~task.isSheet \/ (~isLink /\ ~SheetIsInstruction(s, task.element)) \/ (SheetIsIn(s, task.element) /\ N("stylesheet") \in SheetRels(s, task.element) /\ O(s, task.element).slots.awaited = task.wait.id)
@@ -69814,7 +69871,8 @@ SheetTold(s, task, isCurrent) ==
       doc == O(s1, task.element).slots.doc
       held == WebSlotOr(s1, doc, "sheetsHeld", {})
       s2 == IF task.wait.id \in held THEN SetSlots(s1, doc, [sheetsHeld |-> held \ {task.wait.id}]) ELSE s1
-  IN SetWebPage(s2, [delays |-> WebPage(s2).delays \ {task.wait}])
+      s3 == IF WebSlotOr(s2, task.element, "awaited", 0) = task.wait.id THEN BlocksOff(s2, task.element) ELSE s2
+  IN SetWebPage(s3, [delays |-> WebPage(s3).delays \ {task.wait}])
 SheetsHold(s, doc) == WebSlotOr(s, doc, "sheetsHeld", {}) # {}
 SheetsWait(s, doc, ready) == LET sheets == WebSlotOr(s, doc, "sheetsReady", 0) IN IF sheets > ready THEN sheets ELSE ready
 SheetFetched(s, element, url) ==
@@ -80784,7 +80842,7 @@ SkipRests(s, anim) ==
   LET owner == O(s, anim).slots.owner
       state == WebState(s)
       ready == CssReady(s, owner.node)
-  IN IF owner = Absent \/ ~(state.hasSkips \/ state.hasForms) THEN FALSE ELSE IF ~WebIsConnected(s, owner.node) THEN FALSE ELSE SkipStyled(ready.s, ready.cx, owner) # "none"
+  IN IF MorphStills(s, anim) THEN TRUE ELSE IF owner = Absent \/ ~(state.hasSkips \/ state.hasForms) THEN FALSE ELSE IF ~WebIsConnected(s, owner.node) THEN FALSE ELSE SkipStyled(ready.s, ready.cx, owner) # "none"
 SkipMutes(s, element) ==
   LET ready == CssReady(s, element)
       target == LayoutTarget(element)
@@ -86591,7 +86649,7 @@ MotionSorted(s, list) ==
 MotionFrame(given) ==
   LET s == TimelineSampled(given, FALSE)
       moving == WebState(s).moving
-      s1 == WebFold(MotionReady, s, moving)
+      s1 == WebFold(LAMBDA t, anim : IF MorphStills(t, anim) THEN t ELSE MotionReady(t, anim), s, moving)
       s2 == WebFold(LAMBDA t, anim : IF SkipRests(t, anim) THEN t ELSE MotionUpdated(t, anim, FALSE, FALSE), s1, WebState(s1).moving)
       s3 == WebCheckpoint(MotionReplaced(MotionPhased(s2)))
       events == WebState(s3).motionEvents
@@ -93002,12 +93060,8 @@ SightsRun(s, styled) ==
   LET Run(t, id) ==
         LET page == WebPageAt(t, id) IN
         IF page.isClosed \/ page.worker # Absent \/ page.document = Null THEN t ELSE IF DeviceIsHidden(t, id) THEN WebInPage(t, id, LAMBDA u : [s |-> DeedsUnseen(u)]).s
-        ELSE IF SightIsBlocked(t, page.document) THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> LoafShown(DeedsShown(SightPage(u), WebNowNumber(u)), styled)]).s
+        ELSE IF BlocksDocument(t, page.document) THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> LoafShown(DeedsShown(SightPage(u), WebNowNumber(u)), styled)]).s
   IN WebFold(Run, s, [i \in 1..Len(s.realms) |-> i] \o <<>>)
-SightIsBlocked(s, doc) ==
-  LET IsWaiting(task) == task.kind = "sheet" /\ (IF task.kind = "sheet" THEN O(s, task.element).slots.doc = doc /\ WebFlag(s, task.element, "isBlocking") ELSE FALSE)
-      tasks == WebState(s).tasks
-  IN (O(s, doc).slots.contentType = N("text/html") /\ WebBody(s, doc) = Null) \/ \E i \in DOMAIN tasks : IsWaiting(tasks[i].task)
 SightPage(s) ==
   LET doc == WebPage(s).document
       got == ViewOf(s, doc)
@@ -93559,13 +93613,14 @@ MorphNew(s, root, doc, options) ==
       called == StreamNewPromise(ready.s)
       finished == StreamNewPromise(called.s)
       types == WebAlloc(StreamHandled(finished.s, finished.v), "ViewTransitionTypeSet", [none |-> TRUE])
-      filled == IF options["types"] = Null THEN types.s ELSE WebFold(LAMBDA acc, type : WebLikeCall(acc, types.v, FALSE, "add", <<type>>).s, types.s, options["types"])
+      asked == WebFieldOr(options, "types", Absent)
+      filled == IF asked = Absent THEN types.s ELSE WebFold(LAMBDA acc, type : WebLikeCall(acc, types.v, FALSE, "add", <<type>>).s, types.s, asked)
       trees == <<IF root = Null THEN doc ELSE WebRoot(s, root)>> \o options["shadowRoots"]
   IN WebAlloc(filled, "ViewTransition", [doc |-> doc, root |-> root, isWhole |-> root = WebDocumentElement(s, doc), leaves |-> Absent, phase |-> "capture", update |-> options["update"], ready |-> ready.v, called |-> called.v, finished |-> finished.v, types |-> types.v, waits |-> 0,
                                                   size |-> Absent, named |-> <<>>, trees |-> trees, isHolding |-> FALSE, inner |-> Absent, held |-> Absent, text |-> <<>>, entries |-> <<>>, facts |-> <<>>])
 MorphBegun(s, morph) == WebFrameLater(WebUnstyled(SetWebState(s, [morphs |-> Append(WebState(s).morphs, morph)])))
 MorphStart(s, root, doc, given) ==
-  LET made == MorphNew(s, root, doc, IF "update" \in DOMAIN given THEN given ELSE [update |-> given, types |-> Null, shadowRoots |-> <<>>])
+  LET made == MorphNew(s, root, doc, IF "update" \in DOMAIN given THEN given ELSE [update |-> given, shadowRoots |-> <<>>])
       past == IF root = Null THEN Null ELSE MorphOn(s, root)
       ups == IF root = Null THEN <<>> ELSE LayoutUps(s, root)
       isBarred == ~MorphQualifies(s, root) \/ Val(Document_get_hidden(s, doc)) = True \/ \E i \in 2..Len(ups) : MorphOn(s, ups[i]) # Null
@@ -93609,14 +93664,15 @@ MorphLeave(s, swap, leaves) ==
       past == MorphOf(s, doc)
       free == IF past = Null THEN s ELSE MorphSkip(s, past, "AbortError")
       made == MorphNew(free, WebDocumentElement(s, doc), doc, [update |-> Null, types |-> MorphRule(s, doc), shadowRoots |-> <<>>])
-  IN SwapFire(MorphBegun(SetSlots(made.s, made.v, [leaves |-> leaves]), made.v), swap, made.v)
+      until == IF TourIsOn(s) THEN Absent ELSE WebState(s).time + MorphPatience
+  IN SwapFire(MorphBegun(SetSlots(made.s, made.v, [leaves |-> [until |-> until] @@ leaves]), made.v), swap, made.v)
 MorphGo(s, morph) ==
   LET slots == O(s, morph).slots
       isKept == slots.phase = "capture"
       task == slots.leaves.task
       freed == SetSlots(s, morph, [leaves |-> Absent])
       over == IF isKept THEN MorphSkip(freed, morph, IF WebPage(s).navigation = task.navigation THEN "InvalidStateError" ELSE "AbortError") ELSE freed
-      params == IF isKept /\ slots.isHolding THEN [named |-> slots.named, size |-> slots.size] ELSE Absent
+      params == IF isKept /\ slots.isHolding THEN [named |-> slots.named, size |-> slots.size, until |-> slots.leaves.until] ELSE Absent
   IN IF slots.leaves = Absent THEN s ELSE IF WebPage(s).navigation # task.navigation THEN over ELSE NavShow(over, [morphs |-> params] @@ task, slots.leaves.url, slots.leaves.source)
 MorphArrive(s) ==
   LET inbound == WebPage(s).inbound
@@ -93625,7 +93681,8 @@ MorphArrive(s) ==
       freed == NoteWebPage(s, [inbound |-> Absent])
       made == MorphNew(freed, WebDocumentElement(s, doc), doc, [update |-> Null, types |-> types, shadowRoots |-> <<>>])
       shown == MorphBegun(SetSlots(made.s, made.v, [phase |-> "called", named |-> inbound.named, size |-> inbound.size]), made.v)
-      isBarred == types = Absent \/ MorphOf(s, doc) # Null \/ Val(Document_get_hidden(s, doc)) = True
+      isLate == IF inbound.until = Absent THEN FALSE ELSE WebState(s).time > inbound.until
+      isBarred == types = Absent \/ isLate \/ MorphOf(s, doc) # Null \/ Val(Document_get_hidden(s, doc)) = True
   IN IF inbound = Absent THEN [s |-> s, v |-> Null] ELSE IF isBarred THEN [s |-> freed, v |-> Null] ELSE [s |-> StreamResolve(shown, O(shown, made.v).slots.called, Undefined), v |-> made.v]
 MorphSetUp(s, morph) ==
   LET slots == O(s, morph).slots
@@ -93673,14 +93730,17 @@ MorphFinish(s, morph) ==
   LET slots == O(s, morph).slots
       told == WebRecord(MorphCleared(SetSlots(s, morph, [phase |-> "done"]), morph), <<<<SV("skipped"), False>>>>)
   IN IF slots.phase # "closing" THEN s ELSE StreamResolve(told.s, slots.finished, told.v)
+MorphHide(s, doc) ==
+  IF Val(Document_get_hidden(s, doc)) # True THEN s
+  ELSE NoteWebPage(WebFold(LAMBDA acc, morph : MorphSkip(acc, morph, "InvalidStateError"), s, SelectSeq(WebState(s).morphs, LAMBDA one : O(s, one).slots.doc = doc)), [inbound |-> Absent])
 MorphRunTask(s, task) ==
   LET slots == O(s, task.morph).slots IN
-  CASE task.step = "flush" -> MorphFlush(s, slots.doc)
+  CASE task.step = "hide" -> MorphHide(s, task.morph)
+    [] task.step = "flush" -> MorphFlush(s, slots.doc)
     [] task.step = "call" -> IF slots.phase = "done" THEN s ELSE MorphFlush(MorphQueue(s, task.morph), slots.doc)
     [] task.step = "late" -> IF slots.phase # "called" \/ ~StreamIsPending(s, slots.called) THEN s ELSE MorphSkip(s, task.morph, "TimeoutError")
     [] task.step = "leave" -> MorphGo(s, task.morph)
     [] task.step = "finish" -> MorphFinish(s, task.morph)
-    [] task.step = "hide" -> IF Val(Document_get_hidden(s, slots.doc)) = True THEN MorphSkip(s, task.morph, "InvalidStateError") ELSE s
 MorphStep(s, m, morph, args) ==
   LET slots == O(s, morph).slots
       told == WebRecord(s, <<<<SV("skipped"), True>>>>)
@@ -93704,7 +93764,12 @@ MorphIsDue(s) ==
   IN \E i \in DOMAIN morphs : IsDue(morphs[i])
 MorphHolds(s, page) == \E i \in DOMAIN WebState(s).morphs : LET slots == O(s, WebState(s).morphs[i]).slots IN slots.isHolding /\ WebPageOf(s, slots.doc) = page
 MorphRemoved(s, nodes) == WebFold(LAMBDA acc, morph : IF O(acc, morph).slots.root \in Range(nodes) THEN MorphSkip(acc, morph, "InvalidStateError") ELSE acc, s, WebState(s).morphs)
-MorphHidden(s, doc) == WebFold(LAMBDA acc, morph : MorphLater(acc, morph, "hide", 0), s, SelectSeq(WebState(s).morphs, LAMBDA one : O(s, one).slots.doc = doc))
+MorphHidden(s, doc) ==
+  IF WebState(s).morphs = <<>> /\ WebPage(s).inbound = Absent THEN s ELSE WebAddTimer(s, NumFromInt(0), [kind |-> "morph", step |-> "hide", morph |-> doc]).s
+MorphStills(s, anim) ==
+  LET timeline == O(s, anim).slots.timeline
+      id == WebPageOf(s, O(s, timeline).slots.doc)
+  IN IF timeline = Null THEN FALSE ELSE id # 0 /\ (IF id = 0 THEN FALSE ELSE BlocksFrames(s, id))
 Document_startViewTransition(s, this, a) == MorphStart(s, WebDocumentElement(s, this), this, a[1])
 Element_startViewTransition(s, this, a) == MorphStart(s, this, O(s, this).slots.doc, a[1])
 Document_get_activeViewTransition(s, this) == Ok(s, MorphOf(s, this))
@@ -98545,7 +98610,7 @@ SwapLeave(s, id, swap) ==
       s1 == NavTellFrames(freed, id)
   IN WebClosePage(WebInPage(s1, id, LAMBDA t : [s |-> NavHide(IF swap.isTold THEN t ELSE SwapFire(t, swap, Null))]).s, id)
 SwapReveal(s) ==
-  LET Is(id) == LET page == WebPageAt(s, id) IN ~page.isRevealed /\ ~page.isClosed /\ page.worker = Absent
+  LET Is(id) == LET page == WebPageAt(s, id) IN ~page.isRevealed /\ ~page.isClosed /\ page.worker = Absent /\ ~BlocksPage(s, id)
       Reveal(t, id) ==
         LET Shown(u) ==
               LET begun == MorphArrive(u)
@@ -98553,6 +98618,9 @@ SwapReveal(s) ==
               IN [s |-> IF begun.v = Null THEN fired ELSE WebCheckpoint(MorphActivate(fired, begun.v))]
         IN IF WebPageAt(t, id).isClosed THEN t ELSE WebInPage(NoteWebPageAt(t, id, [isRevealed |-> TRUE]), id, Shown).s
   IN WebFold(Reveal, s, SelectSeq([id \in 1..Len(s.realms) |-> id], Is))
+SwapWaits(s) ==
+  LET Is(id) == LET page == WebPageAt(s, id) IN ~page.isRevealed /\ BlocksPage(s, id) /\ (page.inbound # Absent \/ WebInPage(s, id, LAMBDA t : [s |-> t, v |-> SwapHears(t, N("pagereveal"))]).v)
+  IN \E id \in 1..Len(s.realms) : Is(id)
 SwapAwait(s) == IF WebPage(s).isRevealed THEN s ELSE IF WebPage(s).isLoaded THEN NoteWebPage(s, [isRevealed |-> TRUE]) ELSE WebFrameLater(s)
 WebParseModule(s, source) == Assert(FALSE, "tla-ts can't parse a module script without the page")
 ScriptHostOf(s, script) ==
@@ -98781,7 +98849,7 @@ ScriptPrepareModule(s, element, isParserInserted, isAsync) ==
       isBad == src # Absent /\ (IF src = Absent THEN FALSE ELSE src = <<>> \/ ~url.ok)
       s1 == IF src = Absent THEN s ELSE SetSlots(s, element, [isExternal |-> TRUE])
       got == IF src = Absent THEN ScriptInlineModule(s1, element) ELSE ScriptLoadModule(s1, element, url.url)
-  IN IF isBad THEN WebQueueFire(s1, element, N("error")) ELSE ScriptPlace(got.s, element, [kind |-> "module", result |-> got.result], got.ready, isParserInserted, isAsync)
+  IN IF isBad THEN WebQueueFire(s1, element, N("error")) ELSE ScriptPlace(IF WebIsRenderBlocking(s, element, FALSE) THEN BlocksOn(got.s, element) ELSE got.s, element, [kind |-> "module", result |-> got.result], got.ready, isParserInserted, isAsync)
 ScriptPlace(s, element, code, ready, isParserInserted, isAsync) ==
   LET wait == IF ready > WebState(s).time THEN ready - WebState(s).time ELSE 0
       queued == [kind |-> "script", element |-> element, code |-> code, ready |-> ready]
