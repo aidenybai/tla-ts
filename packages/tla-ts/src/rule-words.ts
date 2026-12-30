@@ -755,6 +755,8 @@ export const runWords = (
           if (typeof value !== "number" || value !== (value | 0)) return offset;
           isFound = (value | 0) === wanted;
           if (isFound && isChecked) {
+            registers[second] = index;
+            registers[code[next + 2]] = length;
             end = getMatchEnd(item, code, registers, check, next, target);
             isFound = end !== -1;
           }

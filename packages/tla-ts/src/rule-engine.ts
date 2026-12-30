@@ -15,8 +15,6 @@ export interface RuleRunner {
   /** How many operations the rule has. */
   size: number;
   run: () => number;
-  /** Hands over the states that a run which failed had emitted. */
-  flush: () => void;
   /** How many words the rule emitted since they were last set. */
   getEmittedSize: () => number;
   /** Sets where the rule writes the states that it emits, and how many words are there already. */
@@ -331,6 +329,14 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
+  const runEmitter = (): number => {
+    try {
+      return run();
+    } catch (error) {
+      flush();
+      throw error;
+    }
+  };
   const prepare = (growth: number) => {
     if (isFirstRun || runsUntilFaster <= 0) return;
     if ((RUNS_UNTIL_FASTER - runsUntilFaster) * growth < RUNS_UNTIL_FASTER) return;
@@ -342,8 +348,7 @@ export const createRuleRunner = (
     references,
     readInputs: program.readInputs,
     size: program.size,
-    run,
-    flush,
+    run: onState === ignoreState ? run : runEmitter,
     getEmittedSize: () => emits[0],
     setEmitted: (states, size) => {
       tables[tables.length - 1] = states;

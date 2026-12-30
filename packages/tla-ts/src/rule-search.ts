@@ -329,9 +329,6 @@ const createRuleSteps = (
       try {
         input.load(state);
         runner.run();
-      } catch (error) {
-        runner.flush();
-        throw error;
       } finally {
         isRunning = false;
       }
