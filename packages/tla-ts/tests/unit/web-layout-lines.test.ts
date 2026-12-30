@@ -71,3 +71,24 @@ it("collapses a space only into a collapsible one right before it", async () => 
     "<<TRUE, TRUE>>",
   ]);
 });
+
+// https://drafts.csswg.org/css-text-4/#white-space-phase-1
+it("lets a line end after a collapsed space behind an inline or positioned box", async () => {
+  const text = '[k |-> "text"]';
+  const open = '[k |-> "open"]';
+  const getLoose = (flow: string) => `[k |-> "loose", box |-> [flow |-> "${flow}"]]`;
+  const rows = [
+    { items: [], isHeld: false },
+    { items: [open], isHeld: false },
+    { items: [text], isHeld: false },
+    { items: [text, open], isHeld: true },
+    { items: [text, getLoose("positioned")], isHeld: true },
+    { items: [text, getLoose("float")], isHeld: false },
+  ];
+  expect(
+    await print(
+      rows.map((row) => `LayoutHoldsEnd(<<${row.items.join(", ")}>>)`),
+      false,
+    ),
+  ).toEqual(rows.map((row) => (row.isHeld ? "TRUE" : "FALSE")));
+});

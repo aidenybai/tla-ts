@@ -6528,6 +6528,7 @@ RECURSIVE LayoutWords(_, _, _, _, _, _, _)
 RECURSIVE LayoutSpacesEnd(_, _, _, _)
 RECURSIVE LayoutItems(_, _, _, _, _, _)
 RECURSIVE LayoutLetsCollapse(_, _)
+RECURSIVE LayoutHoldsEnd(_)
 RECURSIVE LayoutTidy(_, _, _, _)
 RECURSIVE LayoutIsMark(_)
 RECURSIVE LayoutSolidEnds(_)
@@ -78938,14 +78939,15 @@ LayoutItems(g, kids, room, isWrapped, within, nudges) ==
          [] OTHER -> <<Edge("open", near, kid.isFirst)>> \o inner \o <<Edge("close", 6 - near, kid.isLast)>>)
 LayoutLetsCollapse(item, isSpaced) ==
   CASE item.k \in {"text", "atom"} -> FALSE [] item.k = "space" -> ~item.isKept [] item.k = "break" -> TRUE [] OTHER -> isSpaced
+LayoutHoldsEnd(items) ==
+  IF items = <<>> THEN FALSE ELSE LET last == items[Len(items)] IN
+  (last.k = "open" \/ (IF last.k = "loose" THEN last.box.flow = "positioned" ELSE FALSE)) /\ \E i \in DOMAIN items : ~LayoutIsMark(items[i])
 LayoutTidy(g, items, room, h) ==
   LET Step(acc, item) ==
         LET alone == LayoutAlone(g, item.box, room, h)
             isCollapsed == item.k = "space" /\ ~item.isKept
             solid == IF item.isEnd THEN LayoutSolidEnds(acc.out) ELSE acc.out
-            \* One that starts an inline box still lets the line end after it (CSS Text 4 §4.3.1), so that the box begins on the line before.
-            isFirst == IF ~item.isEnd \/ acc.out = <<>> THEN FALSE ELSE acc.out[Len(acc.out)].k = "open" /\ \E i \in DOMAIN acc.out : ~LayoutIsMark(acc.out[i])
-        IN IF isCollapsed /\ acc.isSpaced THEN [acc EXCEPT !.out = IF isFirst THEN Append(solid, [item EXCEPT !.to = item.from, !.w = 0]) ELSE solid]
+        IN IF isCollapsed /\ acc.isSpaced THEN [acc EXCEPT !.out = IF item.isEnd /\ LayoutHoldsEnd(acc.out) THEN Append(solid, [item EXCEPT !.to = item.from, !.w = 0]) ELSE solid]
            ELSE [out |-> Append(IF item.k = "atom" /\ item.isStart THEN LayoutAtomEnds(acc.out) ELSE acc.out, IF item.k = "atom" THEN [item EXCEPT !.w = alone.w] @@ [laid |-> alone] ELSE item),
                  isSpaced |-> LayoutLetsCollapse(item, acc.isSpaced)]
   IN WebFold(Step, [out |-> <<>>, isSpaced |-> TRUE], items).out
