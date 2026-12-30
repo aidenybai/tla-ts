@@ -804,7 +804,10 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
   );
   const obligations = results.flatMap((result) => result.obligations);
   const counts = {
-    missingProofCount: results.reduce((total, result) => total + result.summary.absent.length, 0),
+    missingProofCount: results.reduce(
+      (total, result) => total + result.summary.absent.length,
+      (proof?.refused?.length ?? 0) + (proof?.unproved?.length ?? 0),
+    ),
     omittedProofCount: results.reduce((total, result) => total + result.summary.omitted.length, 0),
   };
   if (backends === "tlapm") {

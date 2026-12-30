@@ -3,7 +3,13 @@ import type { CompileOptions } from "../../compile";
 import { TlaTypeScriptError, TlaUnsettledCheckError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
-import { getModuleName, getUnmetMessage, type AssumingLaw, type ProofSpec } from "../proof";
+import {
+  getModuleName,
+  getUnmetMessage,
+  type AssumingLaw,
+  type ProofSpec,
+  type RefusedClaim,
+} from "../proof";
 import {
   getDomain,
   isBooleanType,
@@ -544,6 +550,12 @@ const listBooleanSignatures = (checker: ts.TypeChecker, symbol: ts.Symbol, entry
     .getCallSignatures()
     .filter((signature) => isBooleanType(signature.getReturnType()));
 
+const isClaim = (checker: ts.TypeChecker, symbol: ts.Symbol, entry: ts.SourceFile) =>
+  listBooleanSignatures(checker, symbol, entry).some((signature) => {
+    const written = signature.declaration?.type;
+    return written === undefined || !ts.isTypePredicateNode(written);
+  });
+
 const getLabel = (programFunction: ProgramFunction) =>
   programFunction.member === undefined
     ? programFunction.held.path
@@ -605,6 +617,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const pinned = new Set<string>();
   const undescribed = new Set<string>();
   const skipped = new Map<string, SkipReason>();
+  const refused: RefusedClaim[] = [];
   const ruled = new Set<string>();
   let running = "";
   let given: JsValue[] = [];
@@ -775,6 +788,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         );
       }
       skipped.set(held.path, "unread");
+      if (isClaim(checker, held.symbol, entry)) {
+        refused.push({ name: held.path, reason: cause.message });
+      }
       throw new Restart();
     };
 
@@ -1638,6 +1654,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     checks,
     undescribed: [...undescribed],
     unproved,
+    refused,
     assuming,
     source: formatProofModule({
       name: getModuleName(fileName),

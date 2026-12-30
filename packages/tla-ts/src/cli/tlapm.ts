@@ -260,8 +260,9 @@ interface ModuleSource {
 const compilePrograms = async (files: readonly string[], isProving: boolean, workers: number) => {
   const programs = new Map<string, ModuleSource>();
   let isCompiled = false;
+  let hasRefusedClaim = false;
   const paths = files.filter((file) => isProgramPath(file) && fileSystem.existsSync(file));
-  if (paths.length === 0) return { programs, isCompiled };
+  if (paths.length === 0) return { programs, isCompiled, hasRefusedClaim };
   const { getProgramProof, requireMetAssumptions } = await import("../typescript/program-proof");
   for (const path of paths) {
     const proof = await getProgramProof({
@@ -276,11 +277,17 @@ const compilePrograms = async (files: readonly string[], isProving: boolean, wor
     for (const name of proof.unproved ?? []) {
       console.log(`not proved: ${name}, a property of behaviors, which tla checks`);
     }
+    for (const claim of proof.refused ?? []) {
+      hasRefusedClaim = true;
+      console.log(
+        `not proved: ${claim.name}: ${claim.reason}. An exported function that returns a boolean is a law. If ${claim.name} isn't one, don't export it, or give it a type guard as its return type`,
+      );
+    }
     programs.set(path, { file: `${proof.name}.tla`, path, source: proof.source });
     for (const [name, source] of proof.modules)
       programs.set(name, { file: `${name}.tla`, path: undefined, source });
   }
-  return { programs, isCompiled };
+  return { programs, isCompiled, hasRefusedClaim };
 };
 
 const createModuleReader = (
@@ -798,6 +805,10 @@ export const runTlapm = async (args: string[]) => {
       console.error(UNPROVED_ENDING);
       return TLAPM_FAILURE_STATUS;
     }
+  }
+  if (compiled.hasRefusedClaim && isProcessing && settings.isProving) {
+    if (parsed.has("--strict")) statuses.push(STRICT_EXIT_STATUS.failed);
+    else if (!isToolbox) return TLAPM_FAILURE_STATUS;
   }
   return (
     Object.values(STRICT_EXIT_STATUS).find((status) => statuses.includes(status)) ??

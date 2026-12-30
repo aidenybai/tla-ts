@@ -2683,6 +2683,21 @@ ${code}
     );
   });
 
+  it.each([
+    ["unknown", "(size: number, note: unknown): boolean => size === 5", ["law"]],
+    ["a function", "(size: number, read: () => number): boolean => size === 5", ["law"]],
+    ["a Map", "(size: number, sizes: Map<string, number>): boolean => size === 5", ["law"]],
+    ["a Date", "(size: number, day: Date): boolean => size === 5", ["law"]],
+    ["a default", "(size: number, limit = 10): boolean => size < limit", ["law"]],
+    ["a rest list", "(...sizes: number[]): boolean => sizes.length < 5", ["law"]],
+    ["an inferred type guard", '(note: unknown) => typeof note === "string"', ["law"]],
+    ["a written type guard", '(note: unknown): note is string => typeof note === "string"', []],
+    ["no boolean", "(note: unknown): string => String(note)", []],
+  ])("reports a claim that it leaves out: %s", (_title, law, names) => {
+    const proof = compileBesideSkipped("return note;", `export const law = ${law};`);
+    expect(proof.refused?.map((claim) => claim.name)).toEqual(names);
+  });
+
   const LAW = "export const isLow = (one: number): boolean => count < 2 || one !== one;";
 
   it.each([

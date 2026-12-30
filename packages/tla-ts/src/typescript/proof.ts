@@ -39,8 +39,15 @@ export interface ProofSpec {
   undescribed?: readonly string[];
   /** The properties that the proof leaves to the model checker. */
   unproved?: readonly string[];
+  /** The exported claims that tla-ts can't state, so that nothing proves them. */
+  refused?: readonly RefusedClaim[];
   /** The laws and contracts that assume something, each with a module that proves that nothing meets it. */
   assuming?: readonly AssumingLaw[];
+}
+
+export interface RefusedClaim {
+  name: string;
+  reason: string;
 }
 
 export interface AssumingLaw {

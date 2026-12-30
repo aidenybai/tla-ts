@@ -1381,6 +1381,31 @@ export const isEven = TLA.forall((value: number) => (value * 2) % 2 === 0);
     expect(result.status).toBe(0);
   });
 
+  it("fails a proof that leaves out a boolean function whose arguments it can't state", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const isEven = TLA.forall((value: number) => (value * 2) % 2 === 0);
+export const isFive = (size: number, note: unknown): boolean => size === 5;
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "not proved: isFive: main.ts:3:38 tla-ts can't prove a value of type unknown. An exported function that returns a boolean is a law. If isFive isn't one, don't export it, or give it a type guard as its return type\n",
+    );
+    expect(result.output).toMatch(/All \d+ obligations? proved/);
+    expect(result.status).toBe(3);
+  });
+
+  it("proves a law beside a type guard that it can't state", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const isEven = TLA.forall((value: number) => (value * 2) % 2 === 0);
+export const isText = (note: unknown): note is string => typeof note === "string";
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).not.toContain("not proved");
+    expect(result.status).toBe(0);
+  });
+
   it.each([
     ["holds", "beside a law", "=== 1", "TLA.forall((value: 0 | 1) => value < 2);\n", 0, 0],
     ["fails", "beside a law", "=== 2", "TLA.forall((value: 0 | 1) => value < 2);\n", 12, 3],
