@@ -294,6 +294,21 @@ ${getHeapProgram({ before: "put(box);", step: "bump();", check: "export const ch
     expect(result.status).toBe(12);
   });
 
+  it("takes each action once for each argument beside a repeated check", () => {
+    const actions = ["add", "take", "drop"]
+      .map(
+        (name) => `let ${name}Total = 0;
+export const ${name} = (value: 1 | 2) => {
+  if (${name}Total < 2) ${name}Total += value;
+};
+`,
+      )
+      .join("");
+    const result = runProgram(`${BOX}${actions}${CHECK}`);
+    expect(result.stdout).toContain("193 states generated, 64 distinct states found");
+    expect(result.status).toBe(0);
+  });
+
   it("passes a fair check that a property needs", () => {
     const result = runProgram(`import { TLA } from "tla";
 ${getHeapProgram({})}TLA.fair(check);

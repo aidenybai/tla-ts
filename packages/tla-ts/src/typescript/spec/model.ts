@@ -4053,11 +4053,27 @@ const planModel = (
       }),
     );
   }
-  if (rewrittenNext !== undefined && searchedSteps.size > 0) {
-    const searched = [rewrittenNext, ...checkSteps].map(
-      (step) => `(${searchedSteps.get(step) ?? printExpression(step)})`,
+  if (next?.kind === "Operator" && rewrittenNext !== undefined && searchedSteps.size > 0) {
+    steps.push(
+      printDefinition({
+        ...next,
+        name: "SearchedNext",
+        body: {
+          kind: "Or",
+          operands: [
+            rewrittenNext,
+            ...checkSteps.map((step): Expression => {
+              const searched = searchedSteps.get(step);
+              return searched === undefined
+                ? step
+                : { kind: "Identifier", name: `(${searched})`, location: module.location };
+            }),
+          ],
+          isBulleted: true,
+          location: module.location,
+        },
+      }),
     );
-    steps.push(`SearchedNext == ${searched.join(" \\/ ")}`);
   }
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
