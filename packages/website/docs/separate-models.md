@@ -192,13 +192,69 @@ A method or getter that returns a boolean isn't an invariant. TLA-ts only checks
 
 ## Async functions
 
-TLA-ts calls an exported `async` function as one action. The call runs to its end, through every `await`, in one step. No other action runs between its `await`s, unless the function awaits a promise that only another action settles. So the check can't find a race across such an `await`.
+TLA-ts calls an exported `async` function as one action. The call runs until it awaits a timer, an immediate, or a promise that only another action settles. Other actions can then run before the rest of the function does.
 
-You have two ways to find one: split the function by hand, or check a directory as a service.
+No other action runs at any other `await`, such as one on the promise of another `async` function. The check can't find a race across such an `await`.
+
+You have three ways to find a race: wait for a timer, split the function by hand, or check a directory as a service.
+
+### Wait for a timer
+
+A timer stands for work that takes time. This `save` waits for one before it stores the draft:
+
+```ts
+let draft = 0;
+let saved = 0;
+let isDirty = false;
+
+export const edit = (value: 1 | 2) => {
+  draft = value;
+  isDirty = true;
+};
+
+export const save = async () => {
+  const pending = draft;
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  saved = pending;
+  isDirty = false;
+};
+
+export const cleanMeansSaved = () => isDirty || saved === draft;
+```
+
+The run finds an edit that lands before the timer fires. The rest of `save` is the step `Timer("save")`:
+
+```text
+Error: Invariant cleanMeansSaved is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ draft = 0
+/\ saved = 0
+/\ isDirty = FALSE
+
+State 2: <save line 1005, col 9 to line 1005, col 42 of module ProgramCode>
+/\ draft = 0
+/\ saved = 0
+/\ isDirty = FALSE
+
+State 3: <edit(1) line 1000, col 16 to line 1000, col 56 of module ProgramCode>
+/\ draft = 1
+/\ saved = 0
+/\ isDirty = TRUE
+
+State 4: <Timer("save") line 1105, col 18 to line 1105, col 65 of module ProgramCode>
+/\ draft = 1
+/\ saved = 0
+/\ isDirty = FALSE
+```
+
+The callback of a plain `setTimeout` or `setImmediate` also runs as its own step. Two timers fire in each order that Node allows, so a timer of 10 ms never fires after a timer of 20 ms that was set later.
+
+At most 2 calls of each function wait at once. When the check leaves out another call, a line names the function. Pass `-calls 3` to try 3. With `-checkTypes`, a callback runs at the end of the call that set the timer, before any other action.
 
 ### Split the function
 
-Model the function as one action per part between its `await`s. Other actions can then run between the parts, which is where races come from. This model splits a save into `beginSave` and `finishSave`:
+Model the function as one action per part between its `await`s. Other actions can then run between the parts, which is where races come from. This model splits the same save into `beginSave` and `finishSave`:
 
 ```ts
 let draft = 0;
