@@ -657,8 +657,19 @@ runRule(
 
 runRule(
   "no-positional-flags",
-  ["createFile(path, { isStrict: true });", "setOpen(true);", 'cells.set("a", true);'],
-  { "createFile(path, text, true);": ["flag"], "visit(node, true, false);": ["flag", "flag"] },
+  [
+    "const createFile = write; createFile(path, { isStrict: true });",
+    "const setOpen = write; setOpen(true);",
+    'cells.set("a", true);',
+    'addEventListener("resize", fitView, true);',
+    'import { freeze } from "immer"; freeze(state, true);',
+    'import ts from "typescript"; const { isIterationStatement } = ts; isIterationStatement(node, false);',
+  ],
+  {
+    "const createFile = write; createFile(path, text, true);": ["flag"],
+    "const visit = (node, isFirst, isLast) => {}; visit(node, true, false);": ["flag", "flag"],
+    'import { visit } from "./visit"; visit(node, true);': ["flag"],
+  },
 );
 
 runRule(
