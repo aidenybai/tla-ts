@@ -1,6 +1,6 @@
-import { claimState, isClaimed, MERGED } from "./state-claims";
+import { claimState, isClaimed, MERGED, touchClaims } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
-import type { FasterRule } from "./rule-engine";
+import type { EmitStates, FasterRule } from "./rule-engine";
 import type { RuleShape } from "./rule-program";
 import type { SpecRules } from "./rule-search";
 import type { HashStep } from "./state-hasher";
@@ -161,14 +161,49 @@ export interface WorkerEmitContext {
   bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
   parent: Plain[];
   successors: number;
+  /** The slots of a batch's states, as in `StateTable`. */
+  touched: number;
   growSent: (table: HashSetTable) => void;
   growRecords: (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => void;
   growBytes: (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => void;
 }
 
+/** Fingerprints up to 64 states that follow each other. */
+export interface WordFingerprinter {
+  lows: Int32Array;
+  highs: Int32Array;
+  fingerprint: (states: Int32Array, start: number, count: number) => void;
+}
+
+/** Expands the state at an index, whose words start at a position, and may expand the ones after it too. */
+export type ExpandWords = (
+  states: Int32Array,
+  start: number,
+  index: number,
+  following: number,
+) => void;
+
+export interface WordExpander {
+  /** Expands a run of states and adds what it finds, or returns 0 if they must be expanded one at a time. */
+  expandAll: (
+    states: Int32Array,
+    start: number,
+    index: number,
+    following: number,
+    isDeadlockChecked: boolean,
+  ) => number;
+  expandOne: ExpandWords;
+  /** Where the new states of each state of the run end. */
+  freshEnds: Int32Array;
+}
+
 export interface CompiledSpec {
   init: ((emit: (state: Plain[]) => void) => void) | undefined;
-  next: (state: Plain[], emit: (successor: Plain[], isUnchanged: boolean) => void) => void;
+  next: (
+    state: Plain[],
+    emit: (successor: Plain[], isUnchanged: boolean) => void,
+    emitAll?: EmitStates,
+  ) => void;
   invariants: ((state: Plain[], parent?: Plain[]) => boolean)[];
   actionProperties: ((state: Plain[]) => (next: Plain[]) => boolean) | undefined;
   liveAtoms: ((state: Plain[], next: Plain[], bound: Plain[]) => boolean)[];
@@ -188,6 +223,9 @@ export interface CompiledSpec {
     context: WorkerEmitContext,
   ) => (successor: Plain[], isUnchanged: boolean) => void;
   createWorkerNext?: (context: WorkerEmitContext) => ((state: Plain[]) => void) | undefined;
+  /** Expand states that are 32-bit words without decoding them. */
+  createWordNext?: (context: FastEmitContext) => WordExpander | undefined;
+  createWordWorkerNext?: (context: WorkerEmitContext) => ExpandWords | undefined;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
   /** Hashes the key of a state without writing it. */
@@ -1587,15 +1625,17 @@ export const hashIntMatrix = (
 };
 
 const getArrangementRank = (arrangement: Int32Array, starts: Int32Array) => {
+  const orbitCount = (starts.length - 1) | 0;
   let rank = 0;
-  for (let orbit = 0; orbit + 1 < starts.length; orbit++) {
-    const end = starts[orbit + 1];
-    for (let index = starts[orbit]; index < end; index++) {
+  for (let orbit = 0; orbit < orbitCount; orbit++) {
+    const end = starts[(orbit + 1) | 0] | 0;
+    for (let index = starts[orbit] | 0; index < end; index = (index + 1) | 0) {
+      const place = arrangement[index] | 0;
       let smaller = 0;
-      for (let later = index + 1; later < end; later++) {
-        if (arrangement[later] < arrangement[index]) smaller++;
+      for (let later = (index + 1) | 0; later < end; later = (later + 1) | 0) {
+        if (arrangement[later] < place) smaller = (smaller + 1) | 0;
       }
-      rank = rank * (end - index) + smaller;
+      rank = (Math.imul(rank, (end - index) | 0) + smaller) | 0;
     }
   }
   return rank;
@@ -1668,31 +1708,52 @@ export const HELPERS = {
   findSmallestImages: (sums: Int32Array, orbits: Orbits, tied: Int32Array) => {
     const order = orbits.order;
     const starts = orbits.starts;
+    const atoms = orbits.atoms;
+    const orbitCount = (starts.length - 1) | 0;
     let isTied = true;
-    for (let orbit = 0; orbit + 1 < starts.length; orbit++) {
-      for (let index = starts[orbit]; index < starts[orbit + 1]; index++) {
-        const atom = orbits.atoms[index];
+    let hasTies = false;
+    for (let orbit = 0; orbit < orbitCount; orbit++) {
+      const start = starts[orbit] | 0;
+      const end = starts[(orbit + 1) | 0] | 0;
+      const firstSum = sums[atoms[start]] | 0;
+      for (let index = start; index < end; index = (index + 1) | 0) {
+        const atom = atoms[index] | 0;
+        const sum = sums[atom] | 0;
+        if (sum !== firstSum) isTied = false;
         let position = index;
-        for (; position > starts[orbit]; position--) {
-          const previous = order[position - 1];
-          if (sums[previous] < sums[atom] || (sums[previous] === sums[atom] && previous < atom)) {
-            break;
+        while (position > start) {
+          const before = (position - 1) | 0;
+          const previous = order[before] | 0;
+          const previousSum = sums[previous] | 0;
+          if (previousSum < sum) break;
+          if (previousSum === sum) {
+            hasTies = true;
+            if (previous < atom) break;
           }
           order[position] = previous;
+          position = before;
         }
         order[position] = atom;
-        if (sums[atom] !== sums[orbits.atoms[starts[orbit]]]) isTied = false;
       }
     }
+    const images = orbits.images;
     if (isTied) {
-      for (let image = 0; image + 1 < orbits.images.length; image++) tied[image] = image;
+      const last = (images.length - 1) | 0;
+      for (let image = 0; image < last; image++) tied[image] = image;
       orbits.first = 0;
-      return orbits.images.length - 1;
+      return last;
+    }
+    if (!hasTies) {
+      const image = images[getArrangementRank(order, starts)] | 0;
+      orbits.first = image;
+      if (image === 0) return 0;
+      tied[0] = (image - 1) | 0;
+      return 1;
     }
     let ties = 0;
     orbits.first = -1;
     do {
-      const image = orbits.images[getArrangementRank(order, starts)];
+      const image = images[getArrangementRank(order, starts)] | 0;
       if (image === 0) orbits.first = 0;
       else tied[ties++] = image - 1;
     } while (permuteTies(sums, order, starts));
@@ -2213,6 +2274,8 @@ const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: num
 export interface WorkerSearch {
   compiled: CompiledSpec;
   fingerprint: ((state: Plain[]) => void) | undefined;
+  /** Fingerprints the state at a position, for states that are their words. */
+  wordFingerprinter?: WordFingerprinter;
 }
 
 export type ReplaceSearch = (
@@ -2291,6 +2354,14 @@ export const createChunkExpander = (
   };
 };
 
+const touchSlots = (slots: Int32Array, mask: number, hashes: Int32Array, count: number): number => {
+  let touched = 0;
+  for (let index = 0; index < count; index = (index + 1) | 0) {
+    touched ^= slots[(hashes[index << 1] & mask) << 1];
+  }
+  return touched;
+};
+
 const createExpand = (
   worker: TypedWorkerProgram,
   recPools: RecPool[],
@@ -2333,6 +2404,7 @@ const createExpand = (
     bytes,
     parent: [],
     successors: 0,
+    touched: 0,
     growSent: growHashSetTable,
     growRecords: growSharedWords,
     growBytes: growSharedBytes,
@@ -2342,6 +2414,13 @@ const createExpand = (
     isEncoded && !hasModelConstraints && !hasActionProperties && createWorkerNext !== undefined
       ? createWorkerNext(workerCtx)
       : undefined;
+  const createWordWorkerNext = compiled.createWordWorkerNext;
+  const expandWords =
+    isEncoded && !hasModelConstraints && !hasActionProperties && createWordWorkerNext !== undefined
+      ? createWordWorkerNext(workerCtx)
+      : undefined;
+  const wordFingerprinter = search?.wordFingerprinter;
+  const stateWords = worker.rules?.areWordsBooleans.length ?? 0;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
     fastWorkerNext === undefined &&
@@ -2364,7 +2443,7 @@ const createExpand = (
     const coordHashes = workerCtx.coordHashes;
     if (coordHashes !== undefined && low !== 0 && high !== 0) {
       const coordMask2 = (workerCtx.coordMask << 1) | 1;
-      for (let base = (low & workerCtx.coordMask) << 1; ; base = (base + 2) & coordMask2) {
+      for (let base = (low & workerCtx.coordMask) << 1, step = 2; ; step = (step + 2) | 0) {
         const storedLow = coordHashes[base];
         const storedHigh = coordHashes[base + 1];
         if (storedLow === low && storedHigh === high) {
@@ -2373,6 +2452,7 @@ const createExpand = (
           return true;
         }
         if (storedLow === 0 && storedHigh === 0) break;
+        base = (base + step) & coordMask2;
       }
     }
     claimState(claims, low, high, first);
@@ -2415,7 +2495,10 @@ const createExpand = (
       return;
     }
     hashState(compiled, isEncoded, successor, scratch, hash);
-    if (isSent(hash[0], hash[1])) return;
+    sendState(successor, hash[0], hash[1]);
+  };
+  const sendState = (successor: Plain[], low: number, high: number) => {
+    if (isSent(low, high)) return;
     const isOk =
       invariantCount === 0
         ? true
@@ -2430,9 +2513,29 @@ const createExpand = (
     const rec = records.data;
     const r = records.size;
     rec[r] = length;
-    rec[r + 1] = hash[0];
-    rec[r + 2] = hash[1];
+    rec[r + 1] = low;
+    rec[r + 2] = high;
     records.size = r + 3;
+  };
+  let hashes = new Int32Array(128);
+  const emitAll: EmitStates = (states, unchanged, count) => {
+    workerCtx.successors += count;
+    if (hashes.length < 2 * count) hashes = new Int32Array(2 * count);
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      if (unchanged[index] !== 0) continue;
+      hashState(compiled, isEncoded, states[index], scratch, hash);
+      hashes[index << 1] = hash[0];
+      hashes[(index << 1) | 1] = hash[1];
+    }
+    workerCtx.touched ^= touchClaims(workerCtx.claims, hashes, count);
+    const coordHashes = workerCtx.coordHashes;
+    if (coordHashes !== undefined) {
+      workerCtx.touched ^= touchSlots(coordHashes, workerCtx.coordMask, hashes, count);
+    }
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      if (unchanged[index] !== 0) continue;
+      sendState(states[index], hashes[index << 1], hashes[(index << 1) | 1]);
+    }
   };
   const live = worker.live && createLiveEvaluator(compiled, worker.live);
   const isTakingSteps = worker.live !== undefined && worker.live.takers.length > 0;
@@ -2491,6 +2594,13 @@ const createExpand = (
       if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
     };
   };
+  const stepEmitAll =
+    live === undefined &&
+    fastWorkerEmit === undefined &&
+    !hasModelConstraints &&
+    !hasActionProperties
+      ? emitAll
+      : undefined;
   const stepEmit = live === undefined ? (fastWorkerEmit ?? emit) : emitLive(live);
   const checkInitialStates = (chunk: TypedChunk): TypedChunkResult => {
     const cursor = { data: chunk.bytes, position: 0 };
@@ -2541,6 +2651,39 @@ const createExpand = (
     let count = 0;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
+      if (expandWords !== undefined) {
+        const parents = new Int32Array(
+          chunk.bytes.buffer,
+          chunk.bytes.byteOffset,
+          chunk.bytes.byteLength >>> 2,
+        );
+        level.value = chunk.depth + 1;
+        for (; count < stateCount; count++) {
+          const start = count * stateWords;
+          if (chunk.isFingerprinted) {
+            if (wordFingerprinter !== undefined) {
+              const lane = count & 63;
+              if (lane === 0) {
+                wordFingerprinter.fingerprint(parents, start, Math.min(stateCount - count, 64));
+              }
+              words[0] = wordFingerprinter.lows[lane];
+              words[1] = wordFingerprinter.highs[lane];
+            } else {
+              cursor.position = start << 2;
+              fingerprint?.(compiled.decode(cursor));
+            }
+          }
+          if (records.size + headWords > records.data.length) growSharedWords(records);
+          const head = records.size;
+          records.data[head] = words[0];
+          records.data[head + 1] = words[1];
+          records.size = head + headWords;
+          expandWords(parents, start, count, stateCount - count);
+          if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;
+          records.data[head + 2] = workerCtx.successors;
+          records.data[head + 3] = (records.size - head - headWords) / stepWords;
+        }
+      }
       for (; count < stateCount; count++) {
         const state = compiled.decode(cursor);
         if (fingerprint && chunk.isFingerprinted)
@@ -2566,7 +2709,7 @@ const createExpand = (
           records.data[head + 5] = stepBits;
           if (!isIndexExact) pushIdentity(head + LIVE_HEAD_WORDS, state);
         } else if (fastWorkerNext !== undefined) fastWorkerNext(state);
-        else compiled.next(state, stepEmit);
+        else compiled.next(state, stepEmit, stepEmitAll);
         if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
         records.data[head + 3] = (records.size - head - headWords) / stepWords;
