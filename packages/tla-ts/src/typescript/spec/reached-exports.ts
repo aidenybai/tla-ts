@@ -19,6 +19,17 @@ interface ReachRoot {
   isSkipped: (node: ts.Node) => boolean;
 }
 
+interface Program {
+  files: ReadonlySet<ts.SourceFile>;
+  members: ReadonlySet<string>;
+}
+
+interface Reach {
+  declarations: ReadonlySet<ts.Node>;
+  postponed: readonly ts.Node[];
+  isModulePassed: boolean;
+}
+
 export type ReachTest = (kind: SkippedKind, declarations: readonly ts.Node[]) => boolean;
 
 const getTopLevelNames = (file: ts.SourceFile): string[] =>
@@ -28,18 +39,27 @@ const getTopLevelNames = (file: ts.SourceFile): string[] =>
         getBoundNames(declaration.name).map((name) => name.text),
       );
     }
-    if (ts.isFunctionDeclaration(statement)) return statement.name?.text ?? [];
-    if (ts.isClassDeclaration(statement)) {
-      return [statement, ...statement.members].flatMap((node) => node.name?.getText() ?? []);
+    if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) {
+      return statement.name?.text ?? [];
     }
+    if (ts.isExportAssignment(statement)) return ["default"];
+    if (ts.isExportDeclaration(statement)) {
+      const clause = statement.exportClause;
+      return clause !== undefined && ts.isNamedExports(clause)
+        ? clause.elements.map((element) => element.name.text)
+        : [];
+    }
+    if (ts.isModuleDeclaration(statement)) return [statement.name.text];
     if (!ts.isImportDeclaration(statement)) return [];
     const bindings = statement.importClause?.namedBindings;
     return [
-      ...(statement.importClause?.name === undefined ? [] : [statement.importClause.name.text]),
-      ...(bindings !== undefined && ts.isNamedImports(bindings)
-        ? bindings.elements.map((element) => element.name.text)
-        : []),
-    ];
+      ...(statement.importClause?.name === undefined ? [] : [statement.importClause.name]),
+      ...(bindings === undefined
+        ? []
+        : ts.isNamedImports(bindings)
+          ? bindings.elements.map((element) => element.name)
+          : [bindings.name]),
+    ].map((name) => name.text);
   });
 
 const isUncalledFunction = (node: ts.Node) => {
@@ -59,35 +79,72 @@ const getObjectMembers = (declaration: ts.Node): readonly ts.Node[] => {
 
 const getLoadedValues = (written: ts.Expression): ts.Expression[] => {
   const node = skipCasts(written);
-  if (ts.isIdentifier(node)) return [];
-  return ts.isObjectLiteralExpression(node)
-    ? node.properties.flatMap((property) =>
-        ts.isPropertyAssignment(property)
-          ? getLoadedValues(property.initializer)
-          : ts.isSpreadAssignment(property)
-            ? getLoadedValues(property.expression)
-            : [],
-      )
-    : [node];
+  if (ts.isArrayLiteralExpression(node)) return node.elements.flatMap(getLoadedValues);
+  if (ts.isSpreadElement(node)) return getLoadedValues(node.expression);
+  if (ts.isObjectLiteralExpression(node)) {
+    return node.properties.flatMap((property) =>
+      ts.isPropertyAssignment(property)
+        ? getLoadedValues(property.initializer)
+        : ts.isSpreadAssignment(property)
+          ? getLoadedValues(property.expression)
+          : [],
+    );
+  }
+  return ts.isIdentifier(node) || ts.isFunctionLike(node) ? [] : [node];
 };
 
-const getReachedDeclarations = (
+const isUsedName = (node: ts.Node): node is ts.Identifier | ts.StringLiteralLike =>
+  ts.isStringLiteralLike(node)
+    ? ts.isElementAccessExpression(node.parent) && node.parent.argumentExpression === node
+    : ts.isIdentifier(node) && !isAssignmentTarget(node);
+
+const isMember = (name: ts.Node) => {
+  const user = name.parent;
+  return ts.isBindingElement(user)
+    ? ts.isObjectBindingPattern(user.parent) && (user.propertyName ?? user.name) === name
+    : ts.isStringLiteralLike(name) || (ts.isPropertyAccessExpression(user) && user.name === name);
+};
+
+const getOwner = (node: ts.Node): ts.Node =>
+  ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)
+    ? getOwner(node.expression)
+    : node;
+
+const isPassed = (name: ts.Node) =>
+  !ts.isTypeOfExpression(name.parent) && getOwner(name.parent) !== name;
+
+const isModule = (declaration: ts.Node) =>
+  ts.isSourceFile(declaration) || ts.isModuleDeclaration(declaration);
+
+const getReach = (
   checker: ts.TypeChecker,
   getSymbol: (node: ts.Node) => ts.Symbol | undefined,
-  files: ReadonlySet<ts.SourceFile>,
-  names: ReadonlySet<string>,
+  program: Program,
   roots: readonly ReachRoot[],
-): ReadonlySet<ts.Node> => {
-  const reached = new Set<ts.Node>();
+  previous?: Reach,
+): Reach => {
+  const names = new Set([...[...program.files].flatMap(getTopLevelNames), ...program.members]);
+  const reached = new Set(previous?.declarations);
+  const postponed = [...(previous?.postponed ?? [])];
   const pending = [...roots];
+  let isModulePassed = previous?.isModulePassed === true;
   const getDeclarations = (name: ts.Node) => {
-    const symbol = getSymbol(name);
-    return (symbol && resolveAlias(checker, symbol).declarations) ?? [];
+    const user = name.parent;
+    const symbol =
+      ts.isIdentifier(name) &&
+      ts.isBindingElement(user) &&
+      ts.isObjectBindingPattern(user.parent) &&
+      user.name === name &&
+      user.propertyName === undefined
+        ? checker.getPropertyOfType(checker.getTypeAtLocation(user.parent), name.text)
+        : getSymbol(name);
+    return ((symbol && resolveAlias(checker, symbol).declarations) ?? []).filter((declaration) =>
+      program.files.has(declaration.getSourceFile()),
+    );
   };
-  const reach = (declaration: ts.Node, isSkipped: (node: ts.Node) => boolean) => {
+  const reachDeclaration = (declaration: ts.Node, isSkipped: ReachRoot["isSkipped"]) => {
     if (reached.has(declaration)) return;
     reached.add(declaration);
-    if (!files.has(declaration.getSourceFile())) return;
     pending.push({
       node: ts.isBindingElement(declaration)
         ? ts.walkUpBindingElementsAndPatterns(declaration)
@@ -95,28 +152,42 @@ const getReachedDeclarations = (
       isSkipped,
     });
   };
-  for (let root = pending.pop(); root !== undefined; root = pending.pop()) {
-    const isSkipped = root.isSkipped;
+  const reach = (name: ts.Node) => {
+    const user = name.parent;
+    for (const declaration of getDeclarations(name)) {
+      if (isModule(declaration) && isPassed(name)) isModulePassed = true;
+      if (declaration === user || ts.isSourceFile(declaration)) continue;
+      const members = getObjectMembers(declaration);
+      const used =
+        members.length > 0 && ts.isPropertyAccessExpression(user) && user.expression === name
+          ? getDeclarations(user.name).filter((member) => members.includes(member))
+          : [];
+      reachDeclaration(declaration, (child) => members.includes(child));
+      for (const member of used.length > 0 ? used : members) reachDeclaration(member, () => false);
+    }
+  };
+  const canWait = (name: ts.Identifier | ts.StringLiteralLike) =>
+    isMember(name) &&
+    !program.members.has(name.text) &&
+    !getDeclarations(getOwner(name.parent)).some(isModule);
+  while (pending.length > 0 || (isModulePassed && postponed.length > 0)) {
+    const root = pending.pop();
+    if (root === undefined) {
+      for (const name of postponed.splice(0)) reach(name);
+      continue;
+    }
     const visit = (node: ts.Node): void => {
-      if (isSkipped(node) || ts.isTypeNode(node)) return;
-      if (ts.isIdentifier(node) && names.has(node.text) && !isAssignmentTarget(node)) {
-        const user = node.parent;
-        for (const declaration of getDeclarations(node)) {
-          if (declaration === user) continue;
-          const members = getObjectMembers(declaration);
-          const used =
-            members.length > 0 && ts.isPropertyAccessExpression(user) && user.expression === node
-              ? getDeclarations(user.name).filter((member) => members.includes(member))
-              : [];
-          reach(declaration, (child) => members.includes(child));
-          for (const member of used.length > 0 ? used : members) reach(member, () => false);
-        }
+      if (root.isSkipped(node) || ts.isTypeNode(node)) return;
+      if (isUsedName(node) && names.has(node.text)) {
+        if (canWait(node)) postponed.push(node);
+        else reach(node);
       }
+      if (node.kind === ts.SyntaxKind.ImportKeyword) isModulePassed = true;
       ts.forEachChild(node, visit);
     };
     visit(root.node);
   }
-  return reached;
+  return { declarations: reached, postponed, isModulePassed };
 };
 
 export const createReachTest = (
@@ -133,8 +204,27 @@ export const createReachTest = (
       .map((declaration) => declaration.getSourceFile())
       .filter((file) => !file.isDeclarationFile),
   );
-  const names = new Set([...[...files].flatMap(getTopLevelNames), ...memberNames]);
   const isBuilt = (type: ts.Type) => kinds.isEffect(type) || kinds.isLayer(type);
+  const buildsEffect = (type: ts.Type) =>
+    isBuilt(type) || getSignatures(type).some((signature) => isBuilt(signature.getReturnType()));
+  const isBuilder = (node: ts.Node) => {
+    const type = checker.getTypeAtLocation(node);
+    if (buildsEffect(type)) return true;
+    const hidden = getSignatures(type).length === 0 ? kinds.getHiddenType(node) : undefined;
+    return hidden !== undefined && buildsEffect(hidden);
+  };
+  const methodNames = called.flatMap((definition) => {
+    const name = ts.isClassElement(definition.declaration)
+      ? definition.declaration.name
+      : undefined;
+    return name !== undefined &&
+      "text" in name &&
+      definition.returned !== undefined &&
+      isBuilt(definition.returned)
+      ? name.text
+      : [];
+  });
+  const program = { files, members: new Set([...memberNames, ...methodNames]) };
   const runners: ReachRoot[] = [];
   const callers: ReachRoot[] = [];
   for (const definition of called) {
@@ -146,36 +236,39 @@ export const createReachTest = (
       runners.push({ node, isSkipped: () => false });
     }
   }
-  const used = getReachedDeclarations(checker, getSymbol, files, names, runners);
+  const used = getReach(checker, getSymbol, program, runners);
   for (const statement of [...files].flatMap((file) => [...file.statements])) {
     if (!ts.isVariableStatement(statement) && !ts.isDeclarationStatement(statement)) {
       runners.push({ node: statement, isSkipped: isUncalledFunction });
       continue;
     }
-    const values = ts.isVariableStatement(statement)
-      ? statement.declarationList.declarations.flatMap((node) => node.initializer ?? [])
+    const declarations = ts.isVariableStatement(statement)
+      ? statement.declarationList.declarations
       : ts.isExportAssignment(statement)
-        ? [statement.expression]
+        ? [statement]
         : [];
-    for (const node of values.flatMap(getLoadedValues)) {
-      const type = checker.getTypeAtLocation(node);
-      if (
-        isBuilt(type) ||
-        getSignatures(type).some((signature) => isBuilt(signature.getReturnType()))
-      ) {
-        callers.push({ node, isSkipped: ts.isFunctionLike });
-      } else {
-        runners.push({ node, isSkipped: isUncalledFunction });
+    for (const declaration of declarations) {
+      const written = ts.isExportAssignment(declaration)
+        ? declaration.expression
+        : declaration.initializer;
+      if (written === undefined) continue;
+      for (const node of getLoadedValues(written)) {
+        const isWhole =
+          skipCasts(written) === node &&
+          ts.isVariableDeclaration(declaration) &&
+          ts.isIdentifier(declaration.name);
+        if (isBuilder(isWhole ? declaration : node)) {
+          callers.push({ node, isSkipped: ts.isFunctionLike });
+        } else {
+          runners.push({ node, isSkipped: isUncalledFunction });
+        }
       }
     }
   }
-  const run = getReachedDeclarations(checker, getSymbol, files, names, runners);
-  const reached = getReachedDeclarations(checker, getSymbol, files, names, [
-    ...runners,
-    ...callers,
-  ]);
+  const run = getReach(checker, getSymbol, program, runners);
+  const reached = getReach(checker, getSymbol, program, callers, run);
   return (kind, declarations) => {
     const found = kind === "package" ? used : kind === "effect" || kind === "layer" ? run : reached;
-    return declarations.some((node) => found.has(node));
+    return declarations.some((node) => found.declarations.has(node));
   };
 };

@@ -108,6 +108,12 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       "book",
     ],
     ["a default Effect", "export default sync(() => 1);", "default"],
+    [
+      "an Effect behind a written type",
+      "export const reserve: unknown = sync(() => 1);",
+      "reserve",
+    ],
+    ["an Effect behind a cast", "export const reserve = sync(() => 1) as unknown;", "reserve"],
   ])("says that it doesn't run %s", (_title, source, name) => {
     expect(getLines(source)).toEqual([
       `tla-ts runs no ${name}: it is an Effect`,
@@ -157,8 +163,27 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       "export let reserve = debounce(() => {});\nreserve = debounce(() => {});",
       "reserve: the program can change it",
     ],
+    [
+      "a function behind a written type",
+      "export const reserve: unknown = debounce(() => {});",
+      "reserve: its type doesn't show that it's a function",
+    ],
+    [
+      "a function that a typed list holds",
+      "type Handler = () => void;\nexport const reserve = debounce(() => {});\nexport const all: Handler[] = [reserve];",
+      `reserve: ${NO_CODE}`,
+    ],
+    [
+      "a function that an object holds",
+      "export const reserve = debounce(() => {});\nexport const all = { reserve };",
+      `reserve: ${NO_CODE}`,
+    ],
   ])("says why it doesn't call %s", (_title, source, line) => {
     expect(getLines(source)).toEqual([`tla-ts calls no ${line}`, getSummary("2 functions")]);
+  });
+
+  it("calls a function behind a written type", () => {
+    expect(getLines("export const reserve: unknown = () => 1;")).toEqual([undefined]);
   });
 
   it("says that it doesn't run the Effect that a called function returns", () => {
@@ -212,6 +237,18 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       "export const reserve = fn((count) => count);\nexport const run = () => runSync(reserve(1));",
     ],
     [
+      "a function of a list that another export calls",
+      "export const reserve = debounce(() => {});\nconst all = [reserve];\nexport const run = () => all[0]();",
+    ],
+    [
+      "an Effect that a listed call runs",
+      "export const reserve = sync(() => 1);\nexport const all = [runSync(reserve)];",
+    ],
+    [
+      "a function of a module that only a called function's Effect passes",
+      'import * as all from "./entry";\nexport const reserve = debounce(() => {});\nconst take = (module: typeof all) => module.reserve();\nexport const run = () => take(undefined as never);\nexport const book = () => sync(() => take(all));',
+    ],
+    [
       "an Effect that another export runs",
       "export const reserve = sync(() => 1);\nexport const run = () => runSync(reserve);",
     ],
@@ -236,12 +273,93 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
   });
 
   it.each([
+    ["by its name in quotes", 'new Desk()["reserve"]()'],
+    ["through a destructuring", "take(new Desk())"],
+    ["through a destructuring that renames it", "takeAs(new Desk())"],
+    ["of a class with another name", "new Table().reserve()"],
+  ])("names nothing for a method that another export calls %s", (_title, call) => {
+    expect(
+      getLines(
+        `export class Desk { reserve() { return sync(() => 1); } }
+const Table = Desk;
+const take = ({ reserve }: Desk) => reserve();
+const takeAs = ({ reserve: book }: Desk) => book();
+export const run = () => runSync(${call});`,
+      ).filter((line) => line?.includes("Desk.reserve") === true),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["its name", "all.reserve"],
+    ["its name in quotes", 'all["reserve"]'],
+    ["the name of its export", "all.book"],
+    ["its default export", "all.default"],
+  ])("names nothing for an Effect that another export runs by %s in a module", (_title, effect) => {
+    expect(
+      getLines(
+        `import * as all from "./entry";
+export const reserve = sync(() => 1);
+export { reserve as book };
+export default reserve;
+export const run = () => runSync(${effect});`,
+      ).filter((line) => line?.includes("Effect") === true),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["imports", 'import * as all from "./entry";'],
+    ["exports", 'import { all } from "./entry";\nexport * as all from "./entry";'],
+  ])(
+    "names nothing for an Effect that a function runs from a module that the program %s",
+    (_title, source) => {
+      expect(
+        getLines(
+          `${source}
+export const reserve = sync(() => 1);
+const take = (module: typeof all) => runSync(module.reserve);
+export const run = () => take(all);`,
+        ).filter((line) => line?.includes("Effect") === true),
+      ).toEqual([]);
+    },
+  );
+
+  it("names the Effects of a module when another export uses something else of it", () => {
+    expect(
+      getLines(
+        'import { all } from "./entry";\nexport * as all from "./entry";\nexport const reserve = sync(() => 1);\nexport const both = gen(function* () { return yield* [reserve]; });\nexport const run = () => all.size();',
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        "tla-ts runs no reserve: it is an Effect",
+        "tla-ts runs no both: it is an Effect",
+      ]),
+    );
+  });
+
+  it("names an Effect that another export runs by a computed name", () => {
+    expect(
+      getLines(
+        'import * as all from "./entry";\nexport const reserve = sync(() => 1);\nconst name = "reserve";\nexport const run = () => runSync(all[name]);',
+      ),
+    ).toContain("tla-ts runs no reserve: it is an Effect");
+  });
+
+  it.each([
     ["another Effect", "export const both = gen(function* () { return yield* [reserve]; });"],
     [
       "the Effect that a function returns",
       "export const both = () => gen(function* () { return yield* [reserve]; });",
     ],
     ["a Layer", "export const live = layer(reserve);"],
+    [
+      "an Effect behind a written type",
+      "export const both: unknown = gen(function* () { return yield* [reserve]; });",
+    ],
+    ["a list", "export const all: unknown[] = [reserve];"],
+    [
+      "an Effect in an object",
+      "export const desk = { both: gen(function* () { return yield* [reserve]; }) };",
+    ],
   ])("names an Effect that only %s uses", (_title, source) => {
     expect(getLines(`export const reserve = sync(() => 1);\n${source}`)).toContain(
       "tla-ts runs no reserve: it is an Effect",

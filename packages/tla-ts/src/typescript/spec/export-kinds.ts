@@ -15,8 +15,14 @@ export const isInProgram = (node: ts.Node) => !node.getSourceFile().isDeclaratio
 
 const isInPackage = (node: ts.Node) => !isInProgram(node) && !isLibraryNode(node);
 
+interface FoundKind {
+  kind: SkippedKind;
+  isHidden: boolean;
+}
+
 export interface ExportKinds {
-  getKind: (type: ts.Type, declaration: ts.Node) => SkippedKind | undefined;
+  getKind: (type: ts.Type, declaration: ts.Node) => FoundKind | undefined;
+  getHiddenType: (declaration: ts.Node) => ts.Type | undefined;
   isEffect: (type: ts.Type) => boolean;
   isLayer: (type: ts.Type) => boolean;
 }
@@ -117,7 +123,7 @@ export const createKindReader = (
       }
       return false;
     });
-  const getKind: ExportKinds["getKind"] = (declared, declaration) => {
+  const readKind = (declared: ts.Type, declaration: ts.Node): SkippedKind | undefined => {
     if (declared.flags & ts.TypeFlags.Any) return "any";
     const type = checker.getNonNullableType(declared);
     const signatures = getSignatures(type);
@@ -135,5 +141,22 @@ export const createKindReader = (
       ? "package"
       : undefined;
   };
-  return { getKind, isEffect, isLayer };
+  const getHiddenType = (declaration: ts.Node) => {
+    if (!ts.isVariableDeclaration(declaration) || declaration.initializer === undefined) {
+      return undefined;
+    }
+    const written = skipCasts(declaration.initializer);
+    return declaration.type === undefined && written === declaration.initializer
+      ? undefined
+      : checker.getTypeAtLocation(written);
+  };
+  const getKind: ExportKinds["getKind"] = (declared, declaration) => {
+    const kind = readKind(declared, declaration);
+    const hidden = kind === undefined || kind === "any" ? getHiddenType(declaration) : undefined;
+    const hiddenKind = hidden && readKind(hidden, declaration);
+    return hiddenKind !== undefined
+      ? { kind: hiddenKind, isHidden: true }
+      : kind && { kind, isHidden: false };
+  };
+  return { getKind, getHiddenType, isEffect, isLayer };
 };

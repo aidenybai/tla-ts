@@ -150,7 +150,7 @@ export const getSkippedMemberNotes = (
     if (getFunctions(type).length > 0 || type.getConstructSignatures().length > 0) return undefined;
     const written = getWritten(declaration);
     if (written === undefined ? isField(declaration) : isExported(written)) return undefined;
-    const kind = called.kinds.getKind(type, declaration);
+    const kind = called.kinds.getKind(type, declaration)?.kind;
     if (kind === "effect function" || kind === "function") {
       return written === undefined ? undefined : "function";
     }

@@ -23,16 +23,19 @@ interface SkippedValue {
   name: string;
   declarations: readonly ts.Declaration[];
   kind: SkippedKind;
+  isHidden: boolean;
 }
 
-const getSkippedReason = (declaration: ts.Declaration, states: ReadonlySet<ts.Node>) =>
-  ts.isBindingElement(declaration)
+const getSkippedReason = (value: SkippedValue, states: ReadonlySet<ts.Node>) =>
+  ts.isBindingElement(value.declarations[0])
     ? "a destructuring declares it"
-    : states.has(declaration)
+    : states.has(value.declarations[0])
       ? "the program can change it"
-      : declaration.getSourceFile().isDeclarationFile
+      : value.declarations[0].getSourceFile().isDeclarationFile
         ? "its code is in a package"
-        : "tla-ts doesn't see its code, and its export declares no type";
+        : value.isHidden
+          ? "its type doesn't show that it's a function"
+          : "tla-ts doesn't see its code, and its export declares no type";
 
 export const getSkippedExports = (
   checker: ts.TypeChecker,
@@ -54,11 +57,11 @@ export const getSkippedExports = (
       return checker
         .getPropertiesOfType(type)
         .some((property) => getSignatures(checker.getTypeOfSymbol(property)).length > 0)
-        ? [{ name: `function of ${value.name}`, declarations, kind: "function" }]
+        ? [{ name: `function of ${value.name}`, declarations, kind: "function", isHidden: false }]
         : [];
     }
-    const kind = kinds.getKind(type, declarations[0]);
-    return kind === undefined ? [] : [{ name: value.name, declarations, kind }];
+    const found = kinds.getKind(type, declarations[0]);
+    return found === undefined ? [] : [{ ...found, name: value.name, declarations }];
   });
   const returnsEffect = (definition: CalledFunction) =>
     definition.returned !== undefined && kinds.isEffect(definition.returned);
@@ -82,7 +85,7 @@ export const getSkippedExports = (
   const untyped = getNames("any");
   const others = new Map<string, string[]>();
   for (const value of listed.filter((entry) => entry.kind === "function")) {
-    const reason = getSkippedReason(value.declarations[0], known.states);
+    const reason = getSkippedReason(value, known.states);
     others.set(reason, [...(others.get(reason) ?? []), value.name]);
   }
   const returning = builders.filter((definition) => !isReached("effect", [definition.declaration]));
