@@ -16,8 +16,8 @@ LayoutInks == {N("color"), N("text-emphasis-color"), N("font-weight"), N("font-s
 \* Names whose computed value may differ from its initial or inherited one without a declaration.
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
-\* The display that a box has where HTML gives it one that isn't its computed value: a fieldset starts a formatting context, and its first legend
-\* in the flow is a block that does (HTML §15.3.13).
+\* The display that a box has where HTML gives it one that isn't its computed value: a fieldset and a button start a formatting context, and a
+\* fieldset's first legend in the flow is a block that does (HTML §15.3.12 and §15.5.3).
 LayoutLegendsOf(s, cx, up) ==
   LET Of(kid) ==
         IF ~WebIs(s, kid, "Element") THEN <<>>
@@ -34,7 +34,7 @@ LayoutShownAs(s, cx, target, values) ==
       block == CssBlockOf(display)
       isInline == display \in {N("inline"), N("inline-block"), N("inline-table"), N("ruby"), N("inline list-item"), N("inline flow-root list-item")} \cup RubyInner
   IN IF display \in LegacyBoxes THEN IF display = N("-webkit-box") THEN N("flex") ELSE N("inline-flex") ELSE IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
-     ELSE IF WebIsHtml(s, target.node, {N("fieldset")}) THEN IF isInline THEN N("inline-block") ELSE N("flow-root")
+     ELSE IF WebIsHtml(s, target.node, {N("fieldset"), N("button")}) THEN IF isInline THEN N("inline-block") ELSE N("flow-root")
      ELSE IF ~WebIsHtml(s, target.node, {N("legend")}) \/ ~LayoutIsTitle(values) \/ holder = Null THEN display
      ELSE IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN display
      ELSE IF before[1] # target.node THEN display ELSE CASE block = N("block") -> N("flow-root") [] block = N("list-item") -> N("flow-root list-item") [] OTHER -> block

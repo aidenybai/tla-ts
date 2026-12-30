@@ -175,7 +175,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       lettered == IF ~isElement \/ g.cx.pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN plain ELSE [i \in DOMAIN plain |-> LetterFitted(g, node, plain[i])] \o <<>>
       boxes == IF v[N("text-box-trim")] = N("none") THEN lettered ELSE [i \in DOMAIN lettered |-> TrimFitted(lettered[i])] \o <<>>
   IN IF display = N("none") THEN <<>> ELSE IF mode = space \/ display = N("contents") THEN boxes ELSE [i \in DOMAIN boxes |-> Seen(boxes[i])] \o <<>>
-\* The boxes in a fieldset, of which the rendered legend comes first (HTML §15.3.13).
+\* The boxes in a fieldset, of which the rendered legend comes first (HTML §15.3.12).
 LayoutLed(g, node, kids) ==
   LET i == LayoutLegend(g, [node |-> node, kids |-> kids]) IN IF i <= 1 THEN kids ELSE <<kids[i]>> \o SubSeq(kids, 1, i - 1) \o SubSeq(kids, i + 1, Len(kids))
 \* Whether a control stretches as a box with content does.
@@ -906,7 +906,9 @@ LayoutInward(g, box) ==
   IN IF box.node = Null THEN g.inward ELSE IF own # Absent THEN own ELSE IF g.quirks = "quirks" /\ box.v[N("height")] = N("auto") /\ box.v[N("position")] \notin {N("absolute"), N("fixed")} /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) THEN LayoutOr(g.inward, g.tall) ELSE Absent
 LayoutSpanOf(g, box) ==
   IF ModeIsTurned(box) /\ box.display # N("embedded") THEN ModeSpan(g, box)
-  ELSE IF LayoutIsUnsized(g, box) THEN <<0, 0>> ELSE IF box.display = N("embedded") THEN LET edges == LayoutEdges(box.v, 0) IN LET size == LayoutEmbeddedSize(g, box, edges, Absent, Absent).w IN <<size, size>>
+  
+  \* An image without a size of its own asks for no width, but for what its least height gives it.
+  ELSE IF box.display = N("embedded") THEN LET size == LayoutEmbeddedSize(g, IF LayoutIsUnsized(g, box) THEN [box EXCEPT !.v[N("height")] = N("0px")] ELSE box, LayoutEdges(box.v, 0), Absent, Absent).w IN <<size, size>>
   ELSE IF LayoutHeldSize(box, 1) # Absent /\ ColumnsIsHolder(box) /\ TypedEnds(box.v[N("contain-intrinsic-width")], N("none")) THEN ColumnsSpan(g, [box EXCEPT !.kids = <<>>])
   ELSE IF LayoutIsTracked(box, 1) THEN GridSpan(g, [box EXCEPT !.kids = <<>>])
   ELSE IF LayoutHeldSize(box, 1) # Absent THEN <<LayoutHeldSize(box, 1), LayoutHeldSize(box, 1)>>

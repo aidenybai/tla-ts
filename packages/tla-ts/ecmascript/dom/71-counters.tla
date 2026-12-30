@@ -256,7 +256,7 @@ TallyWalk(g, acc, node, place) ==
       v == g.cx.known[target].used
       isIdle == v[N("display")] = N("contents")
       entered == TallyEnter(g, acc, target, place, isIdle)
-      isWalled == ~isIdle /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("style"), N("strict"), N("content")} # {}
+      isWalled == ~isIdle /\ Range(WebSplit(v[N("contain")] \o <<32>> \o v[N("container-type")], 1, 1, <<>>)) \cap {N("style"), N("strict"), N("content"), N("size"), N("inline-size")} # {}
       begun == [home |-> target, source |-> entered.last, wall |-> IF isWalled THEN node ELSE place.wall]
       After(st, one) == IF one \in DOMAIN st.made THEN st.made[one].counters ELSE <<>>
       Next(at, st, one) == IF one \in DOMAIN st.made THEN [at EXCEPT !.source = After(st, one)] ELSE at

@@ -5227,6 +5227,7 @@ RECURSIVE LegacyIsBlock(_, _, _)
 RECURSIVE CssBoxDisplay(_, _, _)
 RECURSIVE CssIsInlinified(_, _, _)
 RECURSIVE CssLineOf(_)
+RECURSIVE CssIsUnboxed(_, _)
 RECURSIVE CssBlockOf(_)
 RECURSIVE CssNeedsInk(_, _)
 RECURSIVE CssInkSettled(_, _, _)
@@ -38338,6 +38339,8 @@ CssWidths ==
   (N("ultra-condensed") :> N("50")) @@ (N("extra-condensed") :> N("62.5")) @@ (N("condensed") :> N("75")) @@ (N("semi-condensed") :> N("87.5")) @@ (N("normal") :> N("100")) @@ (N("semi-expanded") :> N("112.5"))
   @@ (N("expanded") :> N("125")) @@ (N("extra-expanded") :> N("150")) @@ (N("ultra-expanded") :> N("200"))
 CssCorners == (N("round") :> OneNum) @@ (N("squircle") :> NumFromInt(2)) @@ (N("square") :> PosInf) @@ (N("bevel") :> PosZero) @@ (N("scoop") :> NumNeg(OneNum)) @@ (N("notch") :> NumNeg(PosInf))
+CssUnboxedNames ==
+  {N("br"), N("wbr"), N("meter"), N("progress"), N("canvas"), N("embed"), N("object"), N("audio"), N("iframe"), N("img"), N("video"), N("frame"), N("frameset"), N("input"), N("textarea"), N("select")}
 CssColorProperties ==
   {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"), N("row-rule-color"),
    N("text-decoration-color"), N("text-emphasis-color"), N("-webkit-text-fill-color"), N("-webkit-text-stroke-color"), N("flood-color"), N("lighting-color"), N("stop-color")}
@@ -70700,6 +70703,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name = N("display") /\ CssIsMathless(s, target, parts) -> CssAdjusted(s, cx, target, name, <<CssWord(IF CssWord(N("block")) \in Range(parts) THEN N("block") ELSE N("inline"))>>)
        [] name = N("display") /\ target.pseudo # <<>> /\ PseudoDisplay(s, cx, target) # Absent -> Word(PseudoDisplay(s, cx, target))
        [] name = N("display") /\ (IF isWord THEN first.v \in LegacyBoxes /\ LegacyIsBlock(s, cx, target) ELSE FALSE) -> Word(IF first.v = N("-webkit-box") \/ CssIsBlockified(s, cx, target) THEN N("flow-root") ELSE N("inline-block"))
+       [] name = N("display") /\ parts = <<CssWord(N("contents"))>> /\ target.pseudo = <<>> /\ CssIsUnboxed(s, target.node) -> Word(N("none"))
        [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ (parent = Absent \/ CssIsTop(s, target)) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF CssLineOf(CssText(parts)) # CssText(parts) THEN IF CssIsInlinified(s, cx, target) THEN Word(CssLineOf(CssText(parts))) ELSE parts ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
        [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts
        [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
@@ -70735,6 +70739,9 @@ CssIsInlinified(s, cx, target) ==
 CssLineOf(display) ==
   CASE display \in {N("block"), N("flow-root")} -> N("inline-block") [] display \in {N("list-item"), N("flow-root list-item")} -> N("inline flow-root list-item") [] display = N("block ruby") -> N("ruby") [] display = N("block math") -> N("math")
     [] display \in {N("table"), N("flex"), N("grid"), N("grid-lanes")} -> N("inline-") \o display [] OTHER -> display
+CssIsUnboxed(s, node) ==
+  LET local == ShapeLocal(s, node) IN
+  IF local = <<>> THEN WebIsHtml(s, node, CssUnboxedNames) ELSE ShapeIsOuter(s, node) \/ local \notin {N("svg"), N("g"), N("a"), N("switch"), N("use"), N("tspan"), N("textPath")}
 CssBlockOf(display) ==
   CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
     [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("-webkit-inline-box") -> N("-webkit-box") [] display = N("inline-grid") -> N("grid") [] display = N("inline-grid-lanes") -> N("grid-lanes") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
@@ -71306,7 +71313,7 @@ TallyWalk(g, acc, node, place) ==
       v == g.cx.known[target].used
       isIdle == v[N("display")] = N("contents")
       entered == TallyEnter(g, acc, target, place, isIdle)
-      isWalled == ~isIdle /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("style"), N("strict"), N("content")} # {}
+      isWalled == ~isIdle /\ Range(WebSplit(v[N("contain")] \o <<32>> \o v[N("container-type")], 1, 1, <<>>)) \cap {N("style"), N("strict"), N("content"), N("size"), N("inline-size")} # {}
       begun == [home |-> target, source |-> entered.last, wall |-> IF isWalled THEN node ELSE place.wall]
       After(st, one) == IF one \in DOMAIN st.made THEN st.made[one].counters ELSE <<>>
       Next(at, st, one) == IF one \in DOMAIN st.made THEN [at EXCEPT !.source = After(st, one)] ELSE at
@@ -76639,7 +76646,7 @@ LayoutShownAs(s, cx, target, values) ==
       block == CssBlockOf(display)
       isInline == display \in {N("inline"), N("inline-block"), N("inline-table"), N("ruby"), N("inline list-item"), N("inline flow-root list-item")} \cup RubyInner
   IN IF display \in LegacyBoxes THEN IF display = N("-webkit-box") THEN N("flex") ELSE N("inline-flex") ELSE IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
-     ELSE IF WebIsHtml(s, target.node, {N("fieldset")}) THEN IF isInline THEN N("inline-block") ELSE N("flow-root")
+     ELSE IF WebIsHtml(s, target.node, {N("fieldset"), N("button")}) THEN IF isInline THEN N("inline-block") ELSE N("flow-root")
      ELSE IF ~WebIsHtml(s, target.node, {N("legend")}) \/ ~LayoutIsTitle(values) \/ holder = Null THEN display
      ELSE IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN display
      ELSE IF before[1] # target.node THEN display ELSE CASE block = N("block") -> N("flow-root") [] block = N("list-item") -> N("flow-root list-item") [] OTHER -> block
@@ -78313,7 +78320,9 @@ LayoutInward(g, box) ==
   IN IF box.node = Null THEN g.inward ELSE IF own # Absent THEN own ELSE IF g.quirks = "quirks" /\ box.v[N("height")] = N("auto") /\ box.v[N("position")] \notin {N("absolute"), N("fixed")} /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) THEN LayoutOr(g.inward, g.tall) ELSE Absent
 LayoutSpanOf(g, box) ==
   IF ModeIsTurned(box) /\ box.display # N("embedded") THEN ModeSpan(g, box)
-  ELSE IF LayoutIsUnsized(g, box) THEN <<0, 0>> ELSE IF box.display = N("embedded") THEN LET edges == LayoutEdges(box.v, 0) IN LET size == LayoutEmbeddedSize(g, box, edges, Absent, Absent).w IN <<size, size>>
+  
+  \* An image without a size of its own asks for no width, but for what its least height gives it.
+  ELSE IF box.display = N("embedded") THEN LET size == LayoutEmbeddedSize(g, IF LayoutIsUnsized(g, box) THEN [box EXCEPT !.v[N("height")] = N("0px")] ELSE box, LayoutEdges(box.v, 0), Absent, Absent).w IN <<size, size>>
   ELSE IF LayoutHeldSize(box, 1) # Absent /\ ColumnsIsHolder(box) /\ TypedEnds(box.v[N("contain-intrinsic-width")], N("none")) THEN ColumnsSpan(g, [box EXCEPT !.kids = <<>>])
   ELSE IF LayoutIsTracked(box, 1) THEN GridSpan(g, [box EXCEPT !.kids = <<>>])
   ELSE IF LayoutHeldSize(box, 1) # Absent THEN <<LayoutHeldSize(box, 1), LayoutHeldSize(box, 1)>>

@@ -911,6 +911,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name = N("display") /\ CssIsMathless(s, target, parts) -> CssAdjusted(s, cx, target, name, <<CssWord(IF CssWord(N("block")) \in Range(parts) THEN N("block") ELSE N("inline"))>>)
        [] name = N("display") /\ target.pseudo # <<>> /\ PseudoDisplay(s, cx, target) # Absent -> Word(PseudoDisplay(s, cx, target))
        [] name = N("display") /\ (IF isWord THEN first.v \in LegacyBoxes /\ LegacyIsBlock(s, cx, target) ELSE FALSE) -> Word(IF first.v = N("-webkit-box") \/ CssIsBlockified(s, cx, target) THEN N("flow-root") ELSE N("inline-block"))
+       [] name = N("display") /\ parts = <<CssWord(N("contents"))>> /\ target.pseudo = <<>> /\ CssIsUnboxed(s, target.node) -> Word(N("none"))
        [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ (parent = Absent \/ CssIsTop(s, target)) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF CssLineOf(CssText(parts)) # CssText(parts) THEN IF CssIsInlinified(s, cx, target) THEN Word(CssLineOf(CssText(parts))) ELSE parts ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
        [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts
        [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
@@ -951,6 +952,12 @@ CssIsInlinified(s, cx, target) ==
 CssLineOf(display) ==
   CASE display \in {N("block"), N("flow-root")} -> N("inline-block") [] display \in {N("list-item"), N("flow-root list-item")} -> N("inline flow-root list-item") [] display = N("block ruby") -> N("ruby") [] display = N("block math") -> N("math")
     [] display \in {N("table"), N("flex"), N("grid"), N("grid-lanes")} -> N("inline-") \o display [] OTHER -> display
+\* The elements that display: contents hides (CSS Display 3 appendix B).
+CssUnboxedNames ==
+  {N("br"), N("wbr"), N("meter"), N("progress"), N("canvas"), N("embed"), N("object"), N("audio"), N("iframe"), N("img"), N("video"), N("frame"), N("frameset"), N("input"), N("textarea"), N("select")}
+CssIsUnboxed(s, node) ==
+  LET local == ShapeLocal(s, node) IN
+  IF local = <<>> THEN WebIsHtml(s, node, CssUnboxedNames) ELSE ShapeIsOuter(s, node) \/ local \notin {N("svg"), N("g"), N("a"), N("switch"), N("use"), N("tspan"), N("textPath")}
 CssBlockOf(display) ==
   CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
     [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("-webkit-inline-box") -> N("-webkit-box") [] display = N("inline-grid") -> N("grid") [] display = N("inline-grid-lanes") -> N("grid-lanes") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
