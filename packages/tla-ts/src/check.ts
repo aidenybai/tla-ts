@@ -93,13 +93,11 @@ import {
   fingerprintModelState,
   getModelStateHash,
   getStateHash,
-  hasSortedFingerprint,
   isSameState,
   markSeenState,
   type StateTable,
   writeStateFingerprint,
 } from "./fingerprints";
-import { getPresent } from "./get-present";
 import { getInstanceFrame } from "./instances";
 import type { JavaOverride } from "./java-overrides";
 import {
@@ -193,7 +191,7 @@ import type { ExpandHere, SuccessorLaunch, SuccessorWorkers } from "./successor-
 import type { ObservedStep, TraceMismatch } from "./trace-validation";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
-import type { TypedResult } from "./typed-tier";
+import type { TypedFailure, TypedResult } from "./typed-tier";
 
 type TypedTierModule = typeof import("./typed-tier");
 import {
@@ -1097,7 +1095,7 @@ const searchStates = (
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
-        isExplored(hash, fingerprintState) ||
+        isExplored(hash, fingerprintState, state) ||
         replayed.some((seen) => isSameState(seen, fingerprintState));
       if (isSeen) return { isUnseen: false, fingerprintState };
       replayed.push(fingerprintState);
@@ -1393,14 +1391,10 @@ const searchStates = (
   const exploredStates: Value[][] = [];
   const exploredFingerprintStates: Value[][] = [];
   let exploredTable: StateTable | undefined;
-  let compiledFingerprints: BigInt64Array | undefined;
-  const isExplored = (hash: number, fingerprintState: Value[]) =>
+  let isCompiledStored: TypedFailure["isStored"] | undefined;
+  const isExplored = (hash: number, fingerprintState: Value[], state: Value[]) =>
     (exploredTable !== undefined && findStateIndex(exploredTable, hash, fingerprintState) !== -1) ||
-    (compiledFingerprints !== undefined &&
-      hasSortedFingerprint(
-        compiledFingerprints,
-        BigInt.asIntN(64, search.toTlcFingerprint(fingerprintState)),
-      ));
+    isCompiledStored?.(state) === true;
   const pendingFingerprintStates: Value[][] = [];
   let pendingStates: StateTable | undefined;
   const getPendingIndex = (hash: number, fingerprintState: Value[]) => {
@@ -1750,7 +1744,7 @@ const searchStates = (
     const hash = getStateHash(fingerprintState);
     return (
       findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
-      isExplored(hash, fingerprintState) ||
+      isExplored(hash, fingerprintState, state) ||
       (unstoredFingerprint !== undefined && isSameState(unstoredFingerprint, fingerprintState))
     );
   };
@@ -1963,7 +1957,8 @@ const searchStates = (
       isSeen:
         existing !== -1 ||
         (isInModel &&
-          (isExplored(hash, fingerprintState) || clockCover?.isCovered(successor.state) === true)),
+          (isExplored(hash, fingerprintState, successor.state) ||
+            clockCover?.isCovered(successor.state) === true)),
     };
   };
   // Deviation from TLC: under -continue, TLC reports failing to rebuild the violating step as a failure of the invariant.
@@ -3112,39 +3107,58 @@ const searchStates = (
         : reportNextStateFailure(failure, index, liveSuccessors, generated);
     }
   };
-  const failsToExpand = (state: Value[], level: number) => {
-    current.rebuilt = { state, level };
-    const isFailed = captureOutput(() => {
-      try {
-        forEachActionSuccessor(state, undefined, (successor) => {
-          const reached = successor.state;
-          const isInModel =
-            search.satisfiesConstraints(reached, state) &&
-            search.satisfiesActionConstraints(state, reached);
-          if (!isInModel || !runtime.isSeen(reached)) search.findViolatedInvariant(reached, state);
-          search.findViolatedActionProperty(state, reached);
-          return false;
-        });
-        return false;
-      } catch (error) {
-        return error instanceof TlaEvaluationError;
-      }
-    }).result;
-    current.rebuilt = undefined;
-    return isFailed;
-  };
   const addTypedStep = (parentIndex: number, step: TypedStep) => {
     const existing = lookUpSuccessor(states[parentIndex], step.successor).existing;
     if (existing !== -1) return existing;
     visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
     return states.length - 1;
   };
+  const reportTypedFailure = (
+    searched: TypedResult,
+    failure: TypedFailure,
+    steps: TypedStep[],
+    initialIndex: number,
+  ) => {
+    const before = { ...runtime };
+    const wasStateExcluded = hasExcludedState;
+    const lastFingerprint = unstoredFingerprint;
+    const initialCount = states.length;
+    const parentIndex = steps.reduce(addTypedStep, initialIndex);
+    adoptTypedSearch(searched);
+    Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
+    isCompiledStored = failure.isStored;
+    compiledOnlyStateCount = searched.distinctStates - states.length;
+    const expanded = captureOutput(() => expandQueuedState(parentIndex, undefined));
+    if (expanded.result) {
+      printOutput(expanded.lines);
+      return expanded.result;
+    }
+    isCompiledStored = undefined;
+    compiledOnlyStateCount = 0;
+    Object.assign(runtime, before);
+    hasExcludedState = wasStateExcluded;
+    unstoredFingerprint = lastFingerprint;
+    outDegrees.fill(0);
+    newStateCount = 0;
+    for (const list of [states, fingerprintStates, parents, actions, stepActions, depths]) {
+      list.length = initialCount;
+    }
+    seenStates.slots.fill(0);
+    seenStates.size = 0;
+    for (let index = 0; index < initialCount; index++) {
+      markSeenState(
+        seenStates,
+        getModelStateHash(fingerprintStates[index], fingerprintOrder),
+        index,
+      );
+    }
+    return undefined;
+  };
   const reportTypedPath = (searched: TypedResult) => {
     const stop = "path" in searched.outcome ? searched.outcome : undefined;
     const initialIndex = stop ? states.findIndex((state) => stop.path.isPathState(0, state)) : -1;
     if (!stop || initialIndex === -1) return undefined;
     const path = stop.path;
-    const before = { ...runtime };
     const steps: TypedStep[] = [];
     const getLastState = () => steps.at(-1)?.successor.state ?? states[initialIndex];
     for (let position = 1; position === steps.length + 1 && position < path.length; position++) {
@@ -3168,22 +3182,14 @@ const searchStates = (
       !violatedInvariant &&
       search.findViolatedActionProperty(getLastState(), violating.successor.state);
     const violated = violatedInvariant || violatedProperty;
-    const isReproduced = (): boolean => {
-      switch (stop.kind) {
-        case "deadlock":
-          return isRebuilt && forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
-        case "violation":
-          return Boolean(violated);
-        case "failure": {
-          compiledFingerprints = stop.storedFingerprints;
-          const isFailed = isRebuilt && failsToExpand(getLastState(), path.length);
-          compiledFingerprints = undefined;
-          Object.assign(runtime, before);
-          return isFailed;
-        }
-      }
-    };
-    if (!isReproduced()) return undefined;
+    if (stop.kind === "failure") {
+      return isRebuilt ? reportTypedFailure(searched, stop, steps, initialIndex) : undefined;
+    }
+    const isDeadlocked =
+      stop.kind === "deadlock" &&
+      isRebuilt &&
+      forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
+    if (!isDeadlocked && !violated) return undefined;
     const parentIndex = steps.reduce(addTypedStep, initialIndex);
     adoptTypedSearch(searched);
     Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
@@ -3204,11 +3210,7 @@ const searchStates = (
         }),
       );
     }
-    if (stop.kind === "failure") {
-      compiledFingerprints = stop.storedFingerprints;
-      compiledOnlyStateCount = searched.distinctStates - states.length;
-    }
-    return getPresent(expandQueuedState(parentIndex, undefined));
+    return expandState(parentIndex, [], undefined);
   };
   const adoptTypedLasso = (
     searched: TypedResult,

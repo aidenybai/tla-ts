@@ -146,11 +146,14 @@ Ordered == [][${step}]_vars`,
     expect(result).toMatchObject({ violated: "Ordered", counts });
   });
 
-  it("searches again when only the compiled code fails", async () => {
+  it.each([
+    ["updates a missing key", "[[i \\in 1..x |-> 5] EXCEPT ![x + 1] = 1][1]"],
+    ["never reads an entry that fails", "LET f == [i \\in 1..x |-> <<5, 6>>[i]] IN f[1]"],
+  ])("searches again when a step %s", async (_name, value) => {
     const result = await checkBothWays(`${GRID}
 Next == \\/ Right
         \\/ Up
-        \\/ x = 3 /\\ y = 3 /\\ x' = 8 /\\ y' = [[i \\in 1..x |-> 5] EXCEPT ![x + 1] = 1][1]`);
+        \\/ x = 3 /\\ y = 3 /\\ x' = 8 /\\ y' = ${value}`);
     expect(result).toMatchObject({ status: "success", counts: [87, 51, 0, 13] });
   });
 

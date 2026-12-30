@@ -906,7 +906,7 @@ Inv == level.chat = level.files`,
           config: "INIT Init\nNEXT Next\nINVARIANT Inv",
         }),
       ).toEqual({
-        isTierDeclined: true,
+        isTierDeclined: false,
         counts: [2, 2, 2],
         message: `Evaluating invariant Inv failed.\n${message}`,
       });

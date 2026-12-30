@@ -97,6 +97,7 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
+import { hasSortedFingerprint } from "./fingerprints";
 import { freeArray } from "./free-array";
 import { getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
@@ -368,11 +369,17 @@ interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
 }
 
+export interface TypedFailure {
+  kind: "failure";
+  path: TypedPath;
+  isStored: (state: Value[]) => boolean;
+}
+
 type TypedOutcome =
   | { kind: "finished" }
   | { kind: "deadlock"; path: TypedPath }
   | { kind: "violation"; path: TypedPath; isStateSeen: boolean }
-  | { kind: "failure"; path: TypedPath; storedFingerprints: BigInt64Array }
+  | TypedFailure
   | { kind: "lasso"; lasso: TypedLasso };
 
 const UNKNOWN = { reason: "unknown" };
@@ -12095,6 +12102,16 @@ const search = (
       }
     },
   });
+  const toStorablePlains = (values: Value[]) => {
+    try {
+      return values.map((value, variable) =>
+        toPlain(value, program.variableTypes[variable], plains),
+      );
+    } catch (error) {
+      if (error instanceof Error) throw error;
+      return undefined;
+    }
+  };
   const isFailureKept =
     isPathKept &&
     isEncoded &&
@@ -12115,7 +12132,17 @@ const search = (
     }
     storedFingerprints.sort();
     Object.assign(statistics, before);
-    return getResult(before.distinct - index - 1, { kind: "failure", path, storedFingerprints });
+    const sought = new BigInt64Array(stateFingerprinter.words.buffer);
+    const atomCount = plains.values.length;
+    const isStored = (values: Value[]) => {
+      const state = toStorablePlains(values);
+      const hasNewAtom = plains.values.length > atomCount;
+      for (const atom of plains.values.splice(atomCount)) plains.ids.delete(atom);
+      if (state === undefined || hasNewAtom) return false;
+      fingerprintState(state);
+      return hasSortedFingerprint(storedFingerprints, sought[0]);
+    };
+    return getResult(before.distinct - index - 1, { kind: "failure", path, isStored });
   };
   const searchInWorkers = (first: number, active: TypedWorkers) => {
     if (isFingerprinted && !isFingerprintedOnRead) {
