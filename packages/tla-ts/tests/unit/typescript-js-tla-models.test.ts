@@ -2179,8 +2179,8 @@ console.log(JSON.stringify([value, seen]));`),
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
     });
 
-    it("merges the states that differ only in the state a paused declaration left behind", async () => {
-      const source = getSource("const _held = String(n) + (yield n), [_sent = yield n] = [];");
+    it("merges the states that differ only in the states a paused array left behind", async () => {
+      const source = getSource("const _held = [n, yield n], [_sent = yield n] = [];");
       const path = join(directory, "held.ts");
       writeFileSync(path, source);
       expect(runStepsInNode(path, ["start", "bump", "next", "next", "next"])).toEqual(
