@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
@@ -352,7 +352,8 @@ describe.each([
     writeFileSync(join(DIRECTORY, "M.cfg"), "SPECIFICATION Fair\nPROPERTY Property\n");
     const expected = run(0);
     const result = run(helpers, "M.tla", workers);
-    expect(result.threads).toBeGreaterThanOrEqual(workers);
+    const added = Math.max(helpers, Math.min(workers, availableParallelism() - 2));
+    expect(result.threads).toBeGreaterThanOrEqual(expected.threads + added);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
   });

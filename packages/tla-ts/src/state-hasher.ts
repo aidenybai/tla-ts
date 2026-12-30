@@ -54,9 +54,11 @@ const toWord = (value: Plain): number => {
 
 const INTEGER_BYTES = 5;
 const FIRST_INTEGER = -16;
-const INTEGER_COUNT = 128;
+export const INTEGER_COUNT = 128;
+export const WIDE_INTEGER_COUNT = 1024;
 const MAXIMUM_ENTRIES = 1024;
 export const RUNS_UNTIL_JOINED = 4096;
+const RUNS_UNTIL_WIDER = 2 * RUNS_UNTIL_JOINED;
 const RUN_BYTES = 8;
 
 class JoinedFields {
@@ -222,7 +224,7 @@ export class StateHasher {
     return runs;
   }
 
-  createJoined(plan: HashNode, items: Plain[]) {
+  createJoined(plan: HashNode, items: Plain[], integerCount: number) {
     const words = this.words;
     const count = plan.items.length;
     const lengths = plan.items.map((item, index) =>
@@ -250,8 +252,8 @@ export class StateHasher {
       const field = 5 * index;
       layout[field] = plan.layout[index];
       layout[field + 1] = hasIntegers ? entries.length : -1;
-      layout[field + 2] = INTEGER_COUNT;
-      for (let place = 0; hasIntegers && place < INTEGER_COUNT; place++) {
+      layout[field + 2] = integerCount;
+      for (let place = 0; hasIntegers && place < integerCount; place++) {
         addValue(index, place + FIRST_INTEGER);
       }
       layout[field + 3] = hasTexts ? entries.length : -1;
@@ -265,8 +267,14 @@ export class StateHasher {
 
   addFields(plan: HashNode, items: Plain[]) {
     if (plan.joined !== undefined && plan.joined.add(this.words, items)) return;
-    if (plan.runs < RUNS_UNTIL_JOINED && ++plan.runs === RUNS_UNTIL_JOINED) {
-      plan.joined = this.createCopy().createJoined(plan, items);
+    if (plan.runs < RUNS_UNTIL_WIDER) {
+      const runs = ++plan.runs;
+      if (runs === RUNS_UNTIL_JOINED) {
+        plan.joined = this.createCopy().createJoined(plan, items, INTEGER_COUNT);
+      } else if (runs === RUNS_UNTIL_WIDER && plan.joined !== undefined) {
+        plan.joined =
+          this.createCopy().createJoined(plan, items, WIDE_INTEGER_COUNT) ?? plan.joined;
+      }
     }
     const positions = plan.layout;
     const table = plan.table;
