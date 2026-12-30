@@ -61,3 +61,15 @@ it("draws one line through combined text, as wide as an upright letter", async (
     '<<7, 21, 16, 0, "tall">>',
   ]);
 });
+
+it("keeps a space that comes before preserved ones which an edge holds back", async () => {
+  const getItem = (kind: string, rest: string) =>
+    `[k |-> "${kind}", rest |-> "${rest}", w |-> 8, from |-> 1, to |-> 2]`;
+  const getRests = (edge: number) =>
+    `LET line == LayoutHung(<<${getItem("text", "stay")}, ${getItem("space", "drop")}, ${getItem("space", "hang")}, [k |-> "close", w |-> ${edge}]>>)
+IN <<line[2].rest, line[2].w, line[3].rest>>`;
+  expect(await print([getRests(16), getRests(0)], false)).toEqual([
+    '<<"drop", 8, "hang">>',
+    '<<"hung", 8, "hung">>',
+  ]);
+});

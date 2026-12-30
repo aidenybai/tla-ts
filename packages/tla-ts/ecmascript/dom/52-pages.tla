@@ -168,7 +168,7 @@ WebLoadStyleIn(s, element) ==
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
       isSheet == N("stylesheet") \in rels
-      given == IF CspIsGated(s) \/ WebIsServed(s) \/ LanMinds(s, url.url) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
+      given == IF CspIsGated(s) \/ WebIsServed(s) \/ LanMinds(s, url.url) \/ WebHasAttr(s, element, N("charset")) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
       resource == IF given = Absent THEN Absent ELSE IF NetHasDirective(given.list, N("max-age")) \/ SealMinds(s, given) THEN Absent ELSE given
       isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE N("prefetch") \in rels
       Loaded == IF isSheet /\ (resource.status # 200 \/ resource.type # N("text/css")) THEN N("error") ELSE N("load")

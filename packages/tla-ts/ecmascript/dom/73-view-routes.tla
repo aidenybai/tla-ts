@@ -37,7 +37,7 @@ RouteOnPath(pieces, Distance(_)) ==
 RouteReach(asked, origin, way, size) ==
   LET Until(i) == IF NumIsZero(way[i]) THEN PosInf ELSE NumDiv(IF NumLess(PosZero, way[i]) THEN NumSub(size[i], origin[i]) ELSE NumNeg(origin[i]), way[i])
       isWithin == \A i \in 1..2 : NumLess(PosZero, origin[i]) /\ NumLess(origin[i], size[i])
-  IN IF asked # N("sides") THEN RimReach(asked, TRUE, origin, size, 1) ELSE IF isWithin THEN MathMin2(Until(1), Until(2)) ELSE PosZero
+  IN IF asked # N("sides") THEN RimReach(asked, TRUE, TRUE, origin, size, 1) ELSE IF isWithin THEN MathMin2(Until(1), Until(2)) ELSE PosZero
 RouteOnRay(tokens, start, own, size, Distance(_)) ==
   LET cut == RimAt(tokens, <<97, 116>>)
       given == SubSeq(tokens, 1, cut - 1)

@@ -44,3 +44,9 @@ it("spans the container of a block in an inline box, from where the block doesn'
     ),
   ).toEqual(["<<6, 11, 200>>", `<<6, ${11 - 640}, 200>>`, "<<6, 1, 200>>"]);
 });
+
+it("measures each radius to a corner, and keeps the sides' ratio where one keyword gives both", async () => {
+  const getRadius = (isAlone: string) =>
+    `NumToInt(MathFloor(RimReach(N("closest-corner"), FALSE, ${isAlone}, <<NumFromInt(175), NumFromInt(100)>>, <<NumFromInt(250), NumFromInt(275)>>, 2)))`;
+  expect(await print([getRadius("FALSE"), getRadius("TRUE")], false)).toEqual(["125", "141"]);
+});

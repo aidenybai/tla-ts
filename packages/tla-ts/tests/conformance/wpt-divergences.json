@@ -18628,5 +18628,70 @@
     "test": "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/embedded-and-images-presentational-hints-ascii-case-insensitive.html",
     "subtest": "keyword absbottom",
     "reason": "The HTML standard has no absbottom value for align (https://html.spec.whatwg.org/multipage/rendering.html#attributes-for-embedded-content-and-images)."
+  },
+  {
+    "test": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal.html",
+    "subtest": "looks like its reference",
+    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
+  },
+  {
+    "test": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal-extended-range.optional.html",
+    "subtest": "looks like its reference",
+    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
+  },
+  {
+    "test": "css/css-counter-styles/trad-chinese-formal/counter-trad-chinese-formal.html",
+    "subtest": "looks like its reference",
+    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
+  },
+  {
+    "test": "css/css-counter-styles/trad-chinese-formal/counter-trad-chinese-formal-extended-range.optional.html",
+    "subtest": "looks like its reference",
+    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
+  },
+  {
+    "test": "css/css-counter-styles/korean-hangul-formal/css3-counter-styles-054.html",
+    "subtest": "looks like its reference",
+    "reason": "The references write 10,000 in Korean, which the draft makes optional, or in decimal digits. The draft's fallback is cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
+  },
+  {
+    "test": "css/css-counter-styles/korean-hanja-informal/css3-counter-styles-059.html",
+    "subtest": "looks like its reference",
+    "reason": "The references write 10,000 in Korean, which the draft makes optional, or in decimal digits. The draft's fallback is cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
+  },
+  {
+    "test": "css/css-counter-styles/korean-hanja-formal/css3-counter-styles-064.html",
+    "subtest": "looks like its reference",
+    "reason": "The references write 10,000 in Korean, which the draft makes optional, or in decimal digits. The draft's fallback is cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
+  },
+  {
+    "test": "css/css-borders/border-image-image-type-003.htm",
+    "subtest": "looks like its reference",
+    "reason": "A gradient has no natural size, so an auto width is the width of the border. The page expects the slice. See https://drafts.csswg.org/css-backgrounds-3/#border-image-width."
+  },
+  {
+    "test": "css/css-position/sticky/position-sticky-large-top-2.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The page measures the insets from the content box of the scroll container. The draft measures them from its scrollport, which is the padding box. See https://drafts.csswg.org/css-position-3/#stickypos-insets."
+  },
+  {
+    "test": "css/css-images/normalization-linear-degenerate.html",
+    "subtest": "looks like its reference",
+    "reason": "The page expects the last color. The draft paints a repeating gradient whose stops are all in one place in its average color. See https://drafts.csswg.org/css-images-3/#repeating-gradients."
+  },
+  {
+    "test": "css/css-images/normalization-conic-degenerate.html",
+    "subtest": "looks like its reference",
+    "reason": "The page expects the last color. The draft paints a repeating gradient whose stops are all in one place in its average color. See https://drafts.csswg.org/css-images-3/#repeating-gradients."
+  },
+  {
+    "test": "css/css-images/normalization-radial-degenerate.html",
+    "subtest": "looks like its reference",
+    "reason": "The page expects the last color. The draft paints a repeating gradient whose stops are all in one place in its average color. See https://drafts.csswg.org/css-images-3/#repeating-gradients."
+  },
+  {
+    "test": "css/css-images/normalization-radial-4.html",
+    "subtest": "looks like its reference",
+    "reason": "The page expects the last color. The draft paints a repeating gradient whose stops are all in one place in its average color. See https://drafts.csswg.org/css-images-3/#repeating-gradients."
   }
 ]

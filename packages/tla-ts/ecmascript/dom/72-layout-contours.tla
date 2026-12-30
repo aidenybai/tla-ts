@@ -181,7 +181,7 @@ ContourGradient(g, node, token, name, size, axis, threshold) ==
       sizes == SelectSeq(form, LAMBDA one : ~(one.t = "ident" /\ (IF one.t = "ident" THEN WebLower(one.v) \in {N("circle"), N("ellipse")} ELSE FALSE)))
       asked == IF sizes = <<>> THEN N("farthest-corner") ELSE IF sizes[1].t = "ident" THEN WebLower(sizes[1].v) ELSE <<>>
       isCircle == IsSaid(N("circle")) \/ (asked = <<>> /\ Len(sizes) = 1)
-      Radius(i) == MathMax2(StrToNum(N("1e-5")), IF asked = <<>> THEN RimLength(sizes[IF isCircle THEN 1 ELSE i], size[i]) ELSE RimReach(asked, isCircle, center, size, i))
+      Radius(i) == MathMax2(StrToNum(N("1e-5")), IF asked = <<>> THEN RimLength(sizes[IF isCircle THEN 1 ELSE i], size[i]) ELSE RimReach(asked, isCircle, TRUE, center, size, i))
       radii == <<Radius(1), Radius(2)>>
       Place(one) ==
         CASE kind = "linear" -> NumDiv(RimLength(one, length), length)

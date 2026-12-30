@@ -184,7 +184,7 @@ SketchPiece(got, at, frag) ==
       cast == IF frag.case = N("none") THEN given ELSE CasingJoined(cased, frag.from, frag.to - 1)
       mark == IF ~isText THEN <<>> ELSE IF frag.hyphen = 0 THEN <<>> ELSE BreakHyphen(Value(N("hyphenate-character")))
       letters == IF frag.isBack THEN mark \o BidiShown(cast) ELSE cast \o mark
-      codes == SelectSeq(WebCodePoints(letters), LAMBDA code : code # 32)
+      codes == SelectSeq(WebCodePoints(letters), LAMBDA code : code # 32 /\ code \notin FontHidden)
       face == IF isText THEN FontFaceFor(frag.font.faces, IF codes = <<>> THEN 32 ELSE codes[1]) ELSE Absent
       isAhem == IF ~isText THEN FALSE ELSE IF frag.font.faces = <<>> THEN FontHasAhem(Value(N("font-family"))) ELSE FontIsBlocky(s, face)
       size == IF ~isText THEN OneNum ELSE IF isAhem /\ frag.font.faces # <<>> /\ codes # <<>> THEN FontBlock(face, codes[1]) ELSE face.scale

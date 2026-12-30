@@ -544,12 +544,14 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       legend == LayoutLegend(g, box)
       titled == LayoutAlone(g, box.kids[legend], w, given)
       \* What a fieldset's legend needs beyond the border that it's in.
-      spill == IF legend = 0 \/ LayoutHeldSize(box, 2) # Absent THEN 0 ELSE LayoutMax(titled.h - plain.border[1], 0)
+      more == IF legend = 0 THEN 0 ELSE LayoutMax(titled.h - plain.border[1], 0)
+      isTold == LayoutHeldSize(box, 2) # Absent
+      spill == IF isTold THEN 0 ELSE more
       edges == IF spill = 0 THEN plain ELSE [plain EXCEPT !.border[1] = @ + spill]
       alone == IF given # Absent THEN Absent ELSE IF "rows" \in DOMAIN box THEN PickTall(g, box) ELSE IF LayoutIsTracked(box, 2) THEN LayoutGrid(StripFree(g), [box EXCEPT !.kids = <<>>], 0, 0, w, Absent, <<>>).bottom ELSE LayoutHeldSize(box, 2)
       h == IF alone = Absent THEN IF given = Absent THEN given ELSE LayoutMax(given - spill, 0) ELSE LayoutClamp(box.v, alone, N("height"), Absent, LayoutInset(edges, 1) + LayoutInset(edges, 3))
       left == x + LayoutInset(edges, 4)
-      top == y + LayoutInset(edges, 1)
+      top == y + LayoutInset(edges, 1) + (IF isTold THEN more ELSE 0)
       sides == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       isRoot == ~LayoutIsOpenBox(g, box) \/ box.node = g.root
       isOpen == LayoutIsOpenTop(g, box, edges)
@@ -621,7 +623,8 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A box with layout containment has no baseline (CSS Containment 2 §3.2), and a scroll container keeps its own in its border box (CSS Align §9.1).
       isBaseless == LayoutIsBaseless(box)
-      Based(base) == IF base = Absent \/ isBaseless THEN Absent ELSE IF ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
+      Control == IF isBaseless THEN Absent ELSE LayoutControlBase(g, box, edges, w, y + height + sides, height)
+      Based(base) == IF box.display = N("embedded") THEN Control ELSE IF base = Absent \/ isBaseless THEN Absent ELSE IF ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
   IN [frags |-> own \o title.frags \o titles.frags \o ported.frags, pending |-> titles.pending \o held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
       trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, first |-> Based(inner.first), last |-> Based(inner.last)] @@ (IF "early" \in DOMAIN filled THEN [early |-> filled.early] ELSE <<>>) @@ (IF "asks" \in DOMAIN filled /\ ~isBaseless THEN [asks |-> filled.asks] ELSE <<>>) @@ (IF "clamp" \in DOMAIN filled THEN [clamp |-> [tall |-> natural] @@ filled.clamp] ELSE <<>>)
 \* A fieldset's first legend in its flow, which is in its border, or 0.
@@ -889,7 +892,9 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       isFilling == isScaled /\ room # Absent /\ w = Absent /\ h = Absent /\ WebFieldOr(natural, "isFilling", FALSE)
       Wide(size) == LayoutCalced(v, N("width"), size, room, wide)
       Bounded(size) == LayoutClampTo(v, size, N("width"), IF asked # Absent /\ isScaled THEN Across(LayoutClampTall(v, asked, natural.h, base, tall)) ELSE natural.w, room, wide)
-      usedWide == Bounded(IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClampTall(v, h, natural.h, base, tall)) ELSE natural.w))
+      \* The automatic minimum of a control whose height gives its width.
+      isFloored == ratio # Absent /\ w = Absent /\ h # Absent /\ "isField" \in DOMAIN kid /\ v[N("min-width")] = N("auto") /\ ~LayoutScrollsOn(v, 1)
+      usedWide == Bounded(LayoutMax(IF isFloored THEN natural.w ELSE 0, IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClampTall(v, h, natural.h, base, tall)) ELSE natural.w)))
       high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled /\ ~((w = Absent \/ N("-natural") \in DOMAIN v) /\ ratio = Absent /\ ~isFilling /\ usedWide = natural.w) THEN Down(usedWide) ELSE IF FieldIsFree(g, kid.node) THEN FieldTall(g, kid, usedWide) ELSE natural.h, base, tall)
       usedTall == LayoutClampTall(v, high, IF isScaled /\ w # Absent THEN Down(usedWide) ELSE natural.h, base, tall)
       \* A limit on the height of an image without a width scales its width too (CSS 2 §10.4).
@@ -1058,15 +1063,13 @@ LayoutAloneIn(g, given, w, h) ==
       \* A button that scrolls keeps its baseline, as in browsers.
       isButton == IF box.node = Null THEN FALSE ELSE IF box.node.type = "pseudo" THEN FALSE ELSE WebIsHtml(g.s, box.node, {N("button")})
   IN IF RubyIsGroup(given) THEN RubyAlone(g, given, h) ELSE IF CombineIs(given) THEN CombineAlone(g, given) ELSE [frags |-> moved.frags, pending |-> moved.pending, w |-> left + size + LayoutInset(edges, 2) + LayoutInset(edges, 4) + LayoutOr(edges.margin[2], 0), h |-> placed.bottom + LayoutOr(edges.margin[3], 0),
-      base |-> IF box.display = N("embedded") THEN LayoutControlBase(g, box, edges, size, placed.bottom) ELSE IF isFirst THEN placed.first ELSE IF source = N("auto") /\ LayoutIsScroller(g, box) /\ LayoutScrollsOn(box.v, 2) /\ ~isButton THEN Absent ELSE placed.last] @@ (IF "early" \in DOMAIN placed THEN [early |-> placed.early] ELSE <<>>)
+      base |-> IF isFirst \/ box.display = N("embedded") THEN placed.first ELSE IF source = N("auto") /\ LayoutIsScroller(g, box) /\ LayoutScrollsOn(box.v, 2) /\ ~isButton THEN Absent ELSE placed.last] @@ (IF "early" \in DOMAIN placed THEN [early |-> placed.early] ELSE <<>>)
 \* The baseline of a control's last line, which is in its middle, and the bottom of a checkbox's border. HTML leaves both to the host.
-LayoutControlBase(g, box, edges, w, bottom) ==
+LayoutControlBase(g, box, edges, w, bottom, tall) ==
   LET type == IF WebIsHtml(g.s, box.node, {N("input")}) THEN WebInputType(g.s, box.node) ELSE <<>>
       font == LayoutFont(box.v)
       isText == type \in LayoutSizedTypes \cup {N("number"), N("date"), N("month"), N("week"), N("time"), N("datetime-local"), N("file"), N("submit"), N("reset"), N("button")} \/ WebIsHtml(g.s, box.node, {N("select")})
       isBare == type \in {N("checkbox"), N("radio")} /\ CssComputed(g.s, g.cx, LayoutTarget(box.node), N("appearance")) = N("none")
-      inner == LayoutBlockHeight(g, box, edges, 0, Absent)
-      tall == IF inner = Absent THEN font.line ELSE inner
       lines == IF type \in FieldButtons THEN FieldTall(g, box, w) ELSE font.line
       isArea == WebIsHtml(g.s, box.node, {N("textarea")}) /\ box.v[N("baseline-source")] = N("first")
   IN IF isArea THEN LayoutMin(bottom - edges.border[3] - edges.padding[3] - tall + font.ascent + LayoutHeadroom(font), bottom) ELSE IF isBare THEN Absent ELSE IF type \in {N("checkbox"), N("radio")} THEN bottom ELSE IF ~isText THEN Absent
@@ -1638,7 +1641,7 @@ LayoutHung(line) ==
       held == Latest({i \in DOMAIN line : i > last /\ LayoutIsMark(line[i]) /\ line[i].w # 0})
       Of(i) ==
         LET item == line[i] IN
-        CASE i <= last \/ item.k \notin {"text", "space"} -> item [] item.rest = "drop" /\ i < ending -> [item EXCEPT !.rest = "hung"] [] item.rest = "drop" -> [item EXCEPT !.w = 0, !.to = item.from]
+        CASE i <= last \/ item.k \notin {"text", "space"} -> item [] item.rest = "drop" /\ i < ending -> IF i > held THEN [item EXCEPT !.rest = "hung"] ELSE item [] item.rest = "drop" -> [item EXCEPT !.w = 0, !.to = item.from]
           [] i > held -> [item EXCEPT !.rest = "hung"] [] OTHER -> item
   IN [i \in DOMAIN line |-> Of(i)] \o <<>>
 LayoutIsHung(item) == IF item.k \in {"text", "space"} THEN item.rest = "hung" ELSE FALSE

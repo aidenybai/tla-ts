@@ -59,3 +59,16 @@ it("makes a level as tall as all its annotations, the white space between them t
     "<<31, 31>>",
   ]);
 });
+
+it("keeps the box of a base container that has no annotations", async () => {
+  const getPart = (id: number, display: string, kids: string) =>
+    `[k |-> "ruby", node |-> [type |-> "object", id |-> ${id}], v |-> LayoutBare, kids |-> <<${kids}>>, flow |-> "flow", display |-> N("${display}")]`;
+  const container = getPart(5, "ruby-base-container", getPart(6, "ruby-base", ""));
+  const printed = await print(
+    [
+      `LET kids == RubyKids(<<${container}>>, LayoutBare) IN <<Len(kids), kids[1].k, kids[1].node.id, kids[1].kids[1].node.id>>`,
+    ],
+    false,
+  );
+  expect(printed).toEqual(['<<1, "inline", 5, 6>>']);
+});

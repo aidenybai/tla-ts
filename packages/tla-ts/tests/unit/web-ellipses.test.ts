@@ -53,3 +53,16 @@ it("lays an isolate at the end of a line out as Chromium does", async () => {
     ),
   ).toEqual(['<<"inside", "before">>', '<<"before", "inside">>', '<<"before", "inside">>']);
 });
+
+it("leaves only the spaces that the end of a line drops out of an isolate's box", async () => {
+  const getKinds = (stop: number) =>
+    `LET edges == [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>]
+  Item(kind, rest, end) == [k |-> kind, rest |-> rest, from |-> 1, to |-> end, base |-> 0, isRight |-> FALSE, level |-> 2]
+  Edge(kind) == [k |-> kind, box |-> [v |-> N("direction") :> N("ltr")], edges |-> edges, isEdge |-> TRUE, w |-> 0]
+  line == BidiVisual(<<Edge("open"), Item("text", "stay", 2), Item("space", "drop", ${stop}), Edge("close")>>, <<>>)
+IN [i \\in DOMAIN line |-> line[i].k] \\o <<>>`;
+  expect(await print([getKinds(1), getKinds(2)], false)).toEqual([
+    '<<"open", "text", "close", "space">>',
+    '<<"open", "text", "space", "close">>',
+  ]);
+});

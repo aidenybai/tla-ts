@@ -74,7 +74,9 @@ ViewOrder(got, frag, at, Stand(_)) ==
   LET s == got.s
       TextPlace(text) ==
         LET before == IF text.node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, text.node)
-            own == ViewPlace(s, got, ViewTaker(s, text))
+            \* Generated text is over the box that it's generated in.
+            isMade == text.node.type = "pseudo" /\ LayoutTarget(text.node) \in DOMAIN got.cx.known
+            own == ViewPlace(s, got, IF isMade THEN text.node ELSE ViewTaker(s, text))
             isAfter == IF before = Null THEN FALSE ELSE IF LayoutTarget(before) \notin DOMAIN got.cx.known THEN FALSE ELSE LexLess(own, ViewPlace(s, got, before))
         \* What a line ends with where a box is clamped is over its other text.
         IN IF (IF text.node.type = "pseudo" THEN text.node.name = <<>> ELSE FALSE) THEN <<LayoutLimit>> ELSE IF isAfter THEN ViewPlace(s, got, before) ELSE own

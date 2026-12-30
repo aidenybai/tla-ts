@@ -225,7 +225,7 @@ BidiVisual(line, held) ==
       IsSolid(leaf) == IF leaf.item = Absent THEN FALSE ELSE leaf.item.k \notin {"space", "break"}
       solid == {at \in DOMAIN whole : IsSolid(whole[at])}
       IsSpare(at) == IF whole[at].item = Absent THEN FALSE ELSE IF whole[at].item.k # "space" THEN FALSE ELSE
-        whole[at].item.rest = "drop" /\ (\A one \in solid : one < at) /\ \A id \in Range(whole[at].path) : \E one \in solid : id \in Range(whole[one].path)
+        whole[at].item.rest = "drop" /\ whole[at].item.to = whole[at].item.from /\ (\A one \in solid : one < at) /\ \A id \in Range(whole[at].path) : \E one \in solid : id \in Range(whole[one].path)
       \* A space that the end of the line drops is no part of the boxes that hold something else.
       leaves == [at \in DOMAIN whole |-> IF IsSpare(at) THEN [whole[at] EXCEPT !.path = <<>>] ELSE whole[at]] \o <<>>
       Low(acc, at) ==

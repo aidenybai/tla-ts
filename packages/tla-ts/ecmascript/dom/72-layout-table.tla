@@ -525,8 +525,12 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       lower == WebFold(Captioned, [none EXCEPT !.y = top + height], SelectSeq(grid.captions, IsLow))
       LineLeft(line) == LET offset == LayoutSum([i \in 1..line |-> IF i \in gone.cols THEN 0 ELSE widths[i]] \o <<>>) IN IF isRight THEN left + inner - offset ELSE left + offset
       LineTop(line) == IF line = 0 THEN start ELSE RowTop(line) + Deep(line, 1)
-      frame == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, top, whole, height, edges) EXCEPT !.margin = [i \in 1..4 |-> LayoutOr(own.margin[i], 0)] \o <<>>, !.after = <<LayoutOr(own.margin[2], 0), LayoutOr(own.margin[3], 0)>>]
-                @@ (IF ~TableIsCollapsed(box) THEN <<>> ELSE [rims |-> [lines |-> TableRimLines(grid, LineLeft, LineTop), way |-> ModeStraight, own |-> <<x, top, whole, height>>]])>>
+      Rimmed(frag) == (IF ~TableIsCollapsed(box) THEN <<>> ELSE [rims |-> [lines |-> TableRimLines(grid, LineLeft, LineTop), way |-> ModeStraight, own |-> <<frag.x, frag.y, frag.w, frag.h>>]]) @@ frag
+      frame == IF box.node = Null THEN <<>> ELSE <<Rimmed([LayoutFrame(box.node, box.v, x, top, whole, height, edges) EXCEPT !.margin = [i \in 1..4 |-> LayoutOr(own.margin[i], 0)] \o <<>>, !.after = <<LayoutOr(own.margin[2], 0), LayoutOr(own.margin[3], 0)>>])>>
+      placedFrags == ConcatMap(placed, LAMBDA one : one.frags)
+      ends == IF box.node # Null THEN {} ELSE {i \in DOMAIN placedFrags : placedFrags[i].k = "box" /\ \E cell \in Range(cells) : cell.box.node # Null /\ cell.box.node = placedFrags[i].node}
+      \* The last cell has the collapsed borders of an anonymous table.
+      cellFrags == [i \in DOMAIN placedFrags |-> IF i \in ends /\ \A other \in ends : other <= i THEN Rimmed(placedFrags[i]) ELSE placedFrags[i]] \o <<>>
       pending == upper.pending \o ConcatMap(placed, LAMBDA one : one.pending) \o lower.pending \o Loose(box.kids, start).pending
       isHolder == IF box.node = Null THEN FALSE ELSE LayoutHolds(box.v) \/ box.node = g.root
       \* A table that contains its paint hides what is outside of its wrapper.
@@ -538,14 +542,15 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       area == <<box.node, IF Hides(N("overflow-x")) THEN x + rims[4] ELSE 0 - LayoutLimit, IF Hides(N("overflow-y")) THEN top + rims[1] ELSE 0 - LayoutLimit,
                 IF Hides(N("overflow-x")) THEN x + whole - rims[2] ELSE LayoutLimit, IF Hides(N("overflow-y")) THEN top + height - rims[3] ELSE LayoutLimit>>
       Cut(frags) == IF Hides(N("overflow-x")) \/ Hides(N("overflow-y")) THEN [k \in DOMAIN frags |-> [frags[k] EXCEPT !.clip = Append(@, area)]] \o <<>> ELSE frags
-      held == IF isHolder THEN LayoutHeld(g, box, pending, x + edges.border[4], top + edges.border[1], whole - edges.border[2] - edges.border[4], height - edges.border[1] - edges.border[3], Absent, [frags |-> upper.frags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags, port |-> Absent]) ELSE [frags |-> <<>>, pending |-> pending]
+      held == IF isHolder THEN LayoutHeld(g, box, pending, x + edges.border[4], top + edges.border[1], whole - edges.border[2] - edges.border[4], height - edges.border[1] - edges.border[3], Absent, [frags |-> upper.frags \o rowFrags \o cellFrags \o lower.frags, port |-> Absent]) ELSE [frags |-> <<>>, pending |-> pending]
       \* The baseline of a row whose cells don't share one is the lowest end of their contents.
       Based(row) ==
         LET mine == SelectSeq(cells, LAMBDA cell : cell.row = row) IN
         RowTop(row) + (IF \E i \in DOMAIN mine : IsBased(mine[i]) THEN RowBase(row) ELSE IF mine = <<>> THEN 0
                        ELSE WebFold(LAMBDA acc, cell : LayoutMax(acc, Deep(row, cell.rows) - LayoutInset(cell.edges, 3)), 0, mine))
       based == SelectSeq([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : row \notin gone.rows)
+      isBaseless == g.isUntabled \/ LayoutIsBaseless(box)
       first == IF based = <<>> THEN top + height ELSE Based(based[1])
       last == IF based = <<>> THEN top + height ELSE Based(based[Len(based)])
-  IN LayoutDone(frame \o upper.own \o lower.own \o Shown(upper.frags \o Cut(stripFrags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags)) \o lower.frags \o Cut(held.frags)) \o (IF isPaged THEN paged.cuts ELSE <<>>), held.pending, floats, lower.y,
-                IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(own.margin[3], 0)), IF g.isUntabled THEN Absent ELSE first, IF g.isUntabled THEN Absent ELSE last) @@ (IF isPaged THEN [early |-> paged.early] ELSE <<>>)
+  IN LayoutDone(frame \o upper.own \o lower.own \o Shown(upper.frags \o Cut(stripFrags \o groupFrags \o rowFrags \o cellFrags) \o lower.frags \o Cut(held.frags)) \o (IF isPaged THEN paged.cuts ELSE <<>>), held.pending, floats, lower.y,
+                IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(own.margin[3], 0)), IF isBaseless THEN Absent ELSE first, IF isBaseless THEN Absent ELSE last) @@ (IF isPaged THEN [early |-> paged.early] ELSE <<>>)

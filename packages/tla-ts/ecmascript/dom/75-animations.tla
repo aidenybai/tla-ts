@@ -50,8 +50,9 @@ MotionPlace(t, local, isBackwards, isInclusive) ==
       turn == IF t.direction = N("alternate-reverse") THEN NumAdd(index, OneNum) ELSE index
       isForwards == CASE t.direction = N("normal") -> TRUE [] t.direction = N("reverse") -> FALSE [] OTHER -> index = PosInf \/ NumIsZero(NumRem(turn, NumFromInt(2)))
       directed == IF isForwards THEN simple ELSE NumSub(OneNum, simple)
-  IN IF active = Absent THEN [phase |-> phase, active |-> Absent, index |-> Absent, progress |-> Absent]
-     ELSE [phase |-> phase, active |-> active, index |-> index, progress |-> MotionEase(t.easing, directed, (phase = "before" /\ isForwards) \/ (phase = "after" /\ ~isForwards))]
+      isBefore == (phase = "before" /\ isForwards) \/ (phase = "after" /\ ~isForwards)
+  IN IF active = Absent THEN [phase |-> phase, active |-> Absent, index |-> Absent, progress |-> Absent, isBefore |-> FALSE]
+     ELSE [phase |-> phase, active |-> active, index |-> index, progress |-> MotionEase(t.easing, directed, isBefore), isBefore |-> isBefore]
 
 \* Easing functions (CSS Easing 2). An easing is the text that its value serializes to.
 \* An easing's text, or Absent. It's the canonical one unless that would round its numbers.

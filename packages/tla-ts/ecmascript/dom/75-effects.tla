@@ -6,7 +6,7 @@ MotionMoveOf(s, anim, isInclusive) ==
       place == MotionPlaceOf(s, anim, isInclusive)
       frames == MotionReachedFrames(s, anim, effect.frames)
       names == UNION {UNION {{one.name : one \in Range(frames[i].values[k].list)} : k \in DOMAIN frames[i].values} : i \in DOMAIN frames}
-  IN [anim |-> anim, isOwn |-> slots.owner # Absent, isKeyed |-> slots.class = "animation", easing |-> IF slots.class = "animation" /\ slots.effect = slots.made THEN slots.easing ELSE N("linear"), frames |-> frames, names |-> names, progress |-> place.progress, index |-> place.index, composite |-> effect.composite, isBuilt |-> effect.iterationComposite = N("accumulate"), isFirm |-> slots.class = "transition" /\ slots.owner # Absent, moved |-> IF slots.class = "transition" THEN slots.name ELSE <<>>]
+  IN [anim |-> anim, isOwn |-> slots.owner # Absent, isKeyed |-> slots.class = "animation", easing |-> IF slots.class = "animation" /\ slots.effect = slots.made THEN slots.easing ELSE N("linear"), frames |-> frames, names |-> names, progress |-> place.progress, isBefore |-> place.isBefore, index |-> place.index, composite |-> effect.composite, isBuilt |-> effect.iterationComposite = N("accumulate"), isFirm |-> slots.class = "transition" /\ slots.owner # Absent, moved |-> IF slots.class = "transition" THEN slots.name ELSE <<>>]
 MotionIsIn(s, doc, anim) ==
   LET slots == O(s, anim).slots IN
   IF slots.effect = Null \/ slots.replace = "removed" THEN FALSE ELSE LET target == O(s, slots.effect).slots.target IN IF target = Null THEN FALSE ELSE O(s, target).slots.doc = doc /\ MotionIsInEffect(s, anim)
@@ -85,7 +85,7 @@ MotionBlend(name, node, move, given, under) ==
   IN CASE given = <<>> -> under
        [] NumLess(move.progress, PosZero) /\ Cardinality(starts) > 1 -> Value(keys[1])
        [] ~NumLess(move.progress, OneNum) /\ Cardinality(ends) > 1 -> Value(keys[Len(keys)])
-       [] OTHER -> Mix(TweenBetween(MotionEase(one.easing, distance, FALSE)), Value(one), Value(two))
+       [] OTHER -> Mix(TweenBetween(MotionEase(one.easing, distance, move.isBefore)), Value(one), Value(two))
 \* Writes what an animation's effect gives into its target's style attribute (§5.4.5).
 Animation_commitStyles(s, this, a) ==
   LET slots == O(s, this).slots

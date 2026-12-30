@@ -60,7 +60,7 @@ RubyKids(kids, v) ==
         LET bases == Solid(segment.bases)
             Merges(level) == level.v[N("ruby-merge")] = N("merge")
             Spans(level) == Merges(level) \/ (Len(level.cells) = 1 /\ (IF Len(level.cells) = 1 THEN level.cells[1].isBare ELSE FALSE))
-            Hides(level, note, base) == note.v[N("visibility")] = N("collapse") \/ (~Merges(level) /\ RubyText(note.kids) = base)
+            Hides(level, note, base) == note.v[N("visibility")] = N("collapse") \/ (~Merges(level) /\ RubyText(note.kids) = base /\ ~\E i \in DOMAIN note.kids : LayoutIsLoose(note.kids[i]))
             whole == ConcatMap(bases, LAMBDA cell : RubyText(cell.box.kids))
             Side(prior, level) ==
               LET words == Range(WebSplit(level.v[N("ruby-position")], 1, 1, <<>>)) IN
@@ -83,7 +83,8 @@ RubyKids(kids, v) ==
             isPlain == [i \in 1..count |-> (\A k \in DOMAIN levels : column[i].notes[k] = Absent) /\ column[i].base # Absent]
             order == WebFold(LAMBDA acc, cell : IF cell.isSpace THEN [acc EXCEPT !.out = Append(@, [space |-> cell.box])] ELSE [out |-> Append(acc.out, [at |-> acc.at]), at |-> acc.at + 1], [out |-> <<>>, at |-> 1], segment.bases).out
                      \o [i \in 1..(count - Len(bases)) |-> [at |-> Len(bases) + i]]
-        IN IF segment.levels = <<>> THEN ConcatMap(segment.bases, LAMBDA cell : IF cell.isSpace THEN cell.box.kids ELSE Inline(cell.box))
+            Alone == ConcatMap(segment.bases, LAMBDA cell : IF cell.isSpace THEN cell.box.kids ELSE Inline(cell.box))
+        IN IF segment.levels = <<>> THEN IF segment.holder = Absent THEN Alone ELSE Inline([segment.holder EXCEPT !.kids = Alone])
            ELSE IF isSpanned THEN Atom(IF order = <<>> THEN <<bare>> ELSE [i \in DOMAIN order |-> IF "space" \in DOMAIN order[i] THEN [bare EXCEPT !.gap = order[i].space.v] ELSE column[order[i].at]] \o <<>>, full, segment.holder)
            ELSE ConcatMap(order, LAMBDA one : IF "space" \in DOMAIN one THEN one.space.kids ELSE IF isPlain[one.at] THEN Inline(column[one.at].base) ELSE Atom(<<column[one.at]>>, full, segment.holder))
   IN ConcatMap(RubySegments(RubyEntries(kids, N("ruby-base"), v), v), LAMBDA segment : IF "space" \in DOMAIN segment THEN segment.space ELSE Laid(segment))

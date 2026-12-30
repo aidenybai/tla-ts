@@ -262,20 +262,21 @@ RimEdges(name, tokens, size) ==
        [] name = N("xywh") -> LET x == RimLength(given[1], size[1]) y == RimLength(given[2], size[2]) IN <<x, y, NumAdd(x, RimLength(given[3], size[1])), NumAdd(y, RimLength(given[4], size[2]))>>
        [] OTHER -> <<left, top, MathMax2(left, Edge(2, 1, size[1])), MathMax2(top, Edge(3, 2, size[2]))>>
 RimRectangular(name, tokens, size) == RimRectangle(SubSeq(tokens, RimAt(tokens, N("round")) + 1, Len(tokens)), RimEdges(name, tokens, size), size)
-RimReach(asked, isCircle, center, size, i) ==
+\* How far a keyword reaches. Only the one that gives both radii of an ellipse keeps the ratio of its sides.
+RimReach(asked, isCircle, isAlone, center, size, i) ==
   LET Near(k) == MathMin2(NumAbs(center[k]), NumAbs(NumSub(size[k], center[k])))
       Far(k) == MathMax2(NumAbs(center[k]), NumAbs(NumSub(size[k], center[k])))
   IN CASE asked = N("closest-side") -> IF isCircle THEN MathMin2(Near(1), Near(2)) ELSE Near(i)
        [] asked = N("farthest-side") -> IF isCircle THEN MathMax2(Far(1), Far(2)) ELSE Far(i)
-       [] asked = N("closest-corner") -> IF isCircle THEN MathHypot(<<Near(1), Near(2)>>) ELSE NumMul(Near(i), MathSqrt(NumFromInt(2)))
-       [] OTHER -> IF isCircle THEN MathHypot(<<Far(1), Far(2)>>) ELSE NumMul(Far(i), MathSqrt(NumFromInt(2)))
+       [] asked = N("closest-corner") -> IF isCircle \/ ~isAlone THEN MathHypot(<<Near(1), Near(2)>>) ELSE NumMul(Near(i), MathSqrt(NumFromInt(2)))
+       [] OTHER -> IF isCircle \/ ~isAlone THEN MathHypot(<<Far(1), Far(2)>>) ELSE NumMul(Far(i), MathSqrt(NumFromInt(2)))
 RimEllipse(name, tokens, size) ==
   LET cut == RimAt(tokens, <<97, 116>>)
       given == SubSeq(tokens, 1, cut - 1)
       center == IF cut > Len(tokens) THEN PathTimes(size, PathHalf) ELSE RimPlace(SubSeq(tokens, cut + 1, Len(tokens)), size)
       word == IF given = <<>> THEN N("closest-side") ELSE IF given[1].t = "ident" THEN WebLower(given[1].v) ELSE <<>>
       isCircle == name = N("circle")
-      Reach(asked, i) == RimReach(asked, isCircle, center, size, i)
+      Reach(asked, i) == RimReach(asked, isCircle, Len(given) < 2, center, size, i)
       Radius(i) == IF word # <<>> /\ (isCircle \/ Len(given) < 2) THEN Reach(word, i) ELSE LET token == given[LayoutMin(i, Len(given))] IN IF token.t = "ident" THEN Reach(WebLower(token.v), i) ELSE MathMax2(PosZero, RimLength(token, IF isCircle THEN RimDiagonal(size) ELSE size[i]))
       radii == <<Radius(1), Radius(2)>>
       left == <<NumSub(center[1], radii[1]), center[2]>>
