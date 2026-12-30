@@ -6,12 +6,16 @@ import { formatCallStackLines } from "./check-harness";
 // TLC's default set bound, given explicitly, keeps the search on the interpreter.
 const INTERPRETED_SET_SIZE = 1_000_000;
 
-const GRID = `VARIABLES x, y
-vars == <<x, y>>
-Init == x = 0 /\\ y = 0
-Right == x < 6 /\\ x' = x + 1 /\\ y' = y
-Up == y < 6 /\\ y' = y + 1 /\\ x' = x
+// Ten copies of the grid make the search much longer than a path, so an error is worth rebuilding one.
+const GRID = `VARIABLES x, y, copy
+vars == <<x, y, copy>>
+Init == x = 0 /\\ y = 0 /\\ copy \\in 0..9
+Right == x < 6 /\\ x' = x + 1 /\\ UNCHANGED <<y, copy>>
+Up == y < 6 /\\ y' = y + 1 /\\ UNCHANGED <<x, copy>>
 Stay == UNCHANGED vars`;
+
+const REPEAT = `RECURSIVE Repeat(_, _)
+Repeat(n, value) == IF n = 0 THEN value ELSE IF n = 2 THEN 5 ELSE Repeat(n - 1, value)`;
 
 const checkSpec = async (body: string, config = "", options: Partial<CheckOptions> = {}) => {
   const printed: string[] = [];
@@ -56,7 +60,7 @@ Next == \\/ Right
     expect(result).toMatchObject({
       status: "error",
       exitCode: 75,
-      counts: [50, 32, 7, 8],
+      counts: [437, 284, 70, 8],
     });
     expect(result.message).toContain("Attempted to access index 3 of tuple");
     expect(result.trace).toHaveLength(7);
@@ -66,17 +70,17 @@ Next == \\/ Right
     const result = await checkBothWays(`${GRID}
 IsLate == x = 3 /\\ y = 2
 Next == \\/ Right
-        \\/ IsLate /\\ x' = 9 /\\ y' = 9
-        \\/ IsLate /\\ x' = 9 /\\ y' = 9
-        \\/ IsLate /\\ x' = 1 /\\ y' = 1
+        \\/ IsLate /\\ x' = 9 /\\ y' = 9 /\\ copy' = copy
+        \\/ IsLate /\\ x' = 9 /\\ y' = 9 /\\ copy' = copy
+        \\/ IsLate /\\ x' = 1 /\\ y' = 1 /\\ copy' = copy
         \\/ IsLate /\\ Assert(FALSE, "late") /\\ Stay
         \\/ Up`);
-    expect(result).toMatchObject({ status: "error", counts: [39, 25, 7, 7] });
+    expect(result).toMatchObject({ status: "error", counts: [318, 214, 61, 7] });
   });
 
   it.each([
-    ["the first state", "x = 0 /\\ y = 0", 1, [3, 3, 2, 2]],
-    ["the last state", "x = 6 /\\ y = 6", 13, [85, 49, 0, 13]],
+    ["the first state", "x = 0 /\\ y = 0", 1, [12, 12, 11, 2]],
+    ["the last state", "x = 6 /\\ y = 6", 13, [850, 490, 9, 13]],
   ])("reports an error in %s", async (_name, trigger, traceLength, counts) => {
     const result = await checkBothWays(
       `${GRID}\nNext == Right \\/ Up \\/ (${trigger} /\\ Assert(FALSE, "late") /\\ Stay)`,
@@ -86,19 +90,24 @@ Next == \\/ Right
   });
 
   it.each([
-    ["an invariant", "INVARIANT Check", "Check == x + y < 7 \\/ Head(<<>>) = 1", [44, 29, 6, 8]],
-    ["a constraint", "CONSTRAINT Check", "Check == x + y < 7 \\/ <<1>>[x + 5] = 1", [44, 28, 6, 7]],
+    ["an invariant", "INVARIANT Check", "Check == x + y < 7 \\/ Head(<<>>) = 1", [431, 281, 69, 8]],
+    [
+      "a constraint",
+      "CONSTRAINT Check",
+      "Check == x + y < 7 \\/ <<1>>[x + 5] = 1",
+      [431, 280, 69, 7],
+    ],
     [
       "an action constraint",
       "ACTION_CONSTRAINT Check",
       "Check == x' + y < 7 \\/ (CHOOSE e \\in {1} : e = 2) = 1",
-      [45, 29, 6, 8],
+      [432, 281, 69, 8],
     ],
     [
       "a property",
       "PROPERTY Check",
       "Check == [][x' + y < 7 \\/ (CASE x = 77 -> TRUE)]_vars",
-      [45, 29, 6, 8],
+      [432, 281, 69, 8],
     ],
   ])("reports an error in %s", async (_name, config, definition, counts) => {
     const result = await checkBothWays(`${GRID}\nNext == Right \\/ Up\n${definition}`, config);
@@ -138,12 +147,12 @@ Next == \\/ Right
   });
 
   it.each([
-    ["a state the search has seen", "x' >= x", [51, 32, 7, 8]],
-    ["a new state", "x' + y < 7", [45, 29, 6, 8]],
+    ["a state the search has seen", "x' >= x", [438, 284, 70, 8]],
+    ["a new state", "x' + y < 7", [432, 281, 69, 8]],
   ])("counts the states of a property violated by a step to %s", async (_name, step, counts) => {
     const result = await checkBothWays(
       `${GRID}
-Next == Right \\/ Up \\/ (x = 3 /\\ y = 3 /\\ x' = 1 /\\ y' = 1)
+Next == Right \\/ Up \\/ (x = 3 /\\ y = 3 /\\ x' = 1 /\\ y' = 1 /\\ copy' = copy)
 Ordered == [][${step}]_vars`,
       "PROPERTY Ordered",
     );
@@ -153,12 +162,39 @@ Ordered == [][${step}]_vars`,
   it.each([
     ["updates a missing key", "[[i \\in 1..x |-> 5] EXCEPT ![x + 1] = 1][1]"],
     ["never reads an entry that fails", "LET f == [i \\in 1..x |-> <<5, 6>>[i]] IN f[1]"],
+    ["applies a function with another entry that fails", "[i \\in 1..x |-> <<5, 6>>[i]][1]"],
+    ["never reads an argument that fails", "Repeat(2, <<5, 6>>[x])"],
   ])("searches again when a step %s", async (_name, value) => {
     const result = await checkBothWays(`${GRID}
+${REPEAT}
 Next == \\/ Right
         \\/ Up
-        \\/ x = 3 /\\ y = 3 /\\ x' = 8 /\\ y' = ${value}`);
-    expect(result).toMatchObject({ status: "success", counts: [87, 51, 0, 13] });
+        \\/ x = 3 /\\ y = 3 /\\ copy' = copy /\\ x' = 8 /\\ y' = ${value}`);
+    expect(result).toMatchObject({ status: "success", counts: [870, 510, 0, 13] });
+  });
+
+  it.each([
+    ["an entry", "LET f == [i \\in 1..x |-> <<5, 6>>[i]] IN f[3]"],
+    ["an argument", "Repeat(0, <<5, 6>>[x])"],
+  ])("reports an error in %s that a step reads lazily", async (_name, value) => {
+    const result = await checkBothWays(`${GRID}
+${REPEAT}
+Next == \\/ Right
+        \\/ Up
+        \\/ x = 3 /\\ y = 3 /\\ copy' = copy /\\ x' = 8 /\\ y' = ${value}`);
+    expect(result).toMatchObject({ status: "error", counts: [437, 284, 70, 8] });
+    expect(result.message).toContain("Attempted to access index 3 of tuple");
+    expect(result.trace).toHaveLength(7);
+  });
+
+  it("reports an error at the end of a chain", async () => {
+    const result = await checkBothWays(`VARIABLES x, seen
+Init == x = 0 /\\ seen = {}
+Next == /\\ Assert(x < 40, "late")
+        /\\ x' = x + 1
+        /\\ seen' = {x}`);
+    expect(result).toMatchObject({ status: "error", counts: [41, 41, 0, 41] });
+    expect(result.trace).toHaveLength(41);
   });
 
   it("prints the warnings that the failing expansion raises before the error", async () => {
@@ -166,26 +202,25 @@ Next == \\/ Right
 IsLate == x = 3 /\\ y = 3
 Next == \\/ Right
         \\/ Up
-        \\/ IsLate /\\ x' = 8 /\\ y' = LET f == [i \\in 1..x |-> <<5, 6>>[i]] IN f[1]
-        \\/ IsLate /\\ x' = 9 /\\ y' = [[i \\in 1..x |-> 5] EXCEPT ![x + 1] = 1][1]
+        \\/ IsLate /\\ copy' = copy /\\ x' = 8 /\\ y' = LET f == [i \\in 1..x |-> <<5, 6>>[i]] IN f[1]
+        \\/ IsLate /\\ copy' = copy /\\ x' = 9 /\\ y' = [[i \\in 1..x |-> 5] EXCEPT ![x + 1] = 1][1]
         \\/ IsLate /\\ Assert(FALSE, "late") /\\ Stay`);
-    expect(result).toMatchObject({ status: "error", counts: [52, 34, 9, 8] });
+    expect(result).toMatchObject({ status: "error", counts: [439, 286, 72, 8] });
     expect(result.printed).toEqual([
       expect.stringContaining("The EXCEPT was applied to non-existing fields"),
     ]);
   });
 
   it("reports the error without a second search from the start", async () => {
-    const body = `VARIABLE x
-Init == x = 0
-Next == x' = x \\/ (x' = x + 1 /\\ Assert(x < 505, "late"))`;
-    const options = { maxStoredValues: 1000 };
+    const body = `${GRID}
+Next == Right \\/ Up \\/ (x = 6 /\\ y = 6 /\\ Assert(FALSE, "late") /\\ Stay)`;
+    const options = { maxStoredValues: 1930 };
     await expect(
       checkSpec(body, "", { ...options, maxSetSize: INTERPRETED_SET_SIZE }),
     ).rejects.toThrow(TlaStoreLimitError);
     expect(await checkSpec(body, "", options)).toMatchObject({
       status: "error",
-      counts: [1012, 506, 0, 506],
+      counts: [850, 490, 9, 13],
     });
   });
 });

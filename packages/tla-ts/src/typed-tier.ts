@@ -98,7 +98,6 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
-import { hasSortedFingerprint } from "./fingerprints";
 import { freeArray } from "./free-array";
 import { getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
@@ -2535,6 +2534,8 @@ interface Program {
   isRunOnce: boolean;
   intRanges: Map<string, readonly [number, number]>;
   isScalarEmit: boolean;
+  // TLC may never evaluate a function's entry or a recursive operator's argument, which the code does first.
+  isUnreadFallible: boolean;
 }
 
 interface Recursion {
@@ -3259,6 +3260,7 @@ interface Frame {
   isLevelKnown?: boolean;
   isCompiledTwice?: boolean;
   isEnumerated?: boolean;
+  isReadLazily?: boolean;
   // TLC's operators of an INSTANCE read the substitutions that their caller in the instance bound.
   substitutions?: ReadonlyMap<Expression, Binding>;
   stateFunctions?: StateFunctionBindings[];
@@ -3316,6 +3318,11 @@ const getNextFrame = (frame: Frame): Frame => ({
 
 const withBinding = (scope: TierScope, name: string, binding: Binding): TierScope =>
   new Map(scope).set(name, binding);
+
+const emitUnread = (program: Program, value: Compiled) => {
+  program.isUnreadFallible ||= !isInfallible(value);
+  return value.emit();
+};
 
 const getLazyCode = (name: string) => `(${name} ??= ${name}f())`;
 
@@ -3397,8 +3404,9 @@ const compileRecursion = (
       );
     throw UNSUPPORTED;
   });
+  const sureParams = getLeadingParams(program, definition, scope);
   const getCall = (name: string) =>
-    `${name}(${args.map((argument) => argument.emit()).join(", ")})`;
+    `${name}(${args.map((argument, index) => (sureParams.includes(params[index].name) ? argument.emit() : emitUnread(program, argument))).join(", ")})`;
   if (isNested) {
     for (let index = 0; index < args.length; index++) {
       const argument = args[index];
@@ -3688,7 +3696,7 @@ const bindArguments = (
     if (isByName && (!names || frame.isNext || isAction(program, innerArgument, frame.scope))) {
       return withBinding(scope, param.name, source);
     }
-    const value = compileValue(program, innerArgument, frame);
+    const value = compileValue(program, innerArgument, { ...frame, isReadLazily: true });
     const current = frame.isNext ? undefined : source;
     const isName = isNameOrLiteral(innerArgument);
     const isLeading = eager?.params[nextLeading] === param.name;
@@ -3900,7 +3908,12 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
       const bound = shared.bindings.get(definition);
       if (bound) return bound;
       const value = inline(program, definition, () =>
-        compileValue(program, definition.body, { ...frame, scope: new Map(), loop: undefined }),
+        compileValue(program, definition.body, {
+          ...frame,
+          scope: new Map(),
+          loop: undefined,
+          isReadLazily: true,
+        }),
       );
       const innerName = getName(program, "l");
       shared.names.push({ name: innerName, value });
@@ -7333,6 +7346,10 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     ? foldConstant(program, expression, frame)
     : undefined;
   if (folded) return folded;
+  if (frame.isReadLazily && expression.kind === "FunctionConstruction") {
+    const value = compileValue(program, expression, { ...frame, isReadLazily: false });
+    return { ...value, emit: () => emitUnread(program, value) };
+  }
   switch (expression.kind) {
     case "Selection":
       return compileValue(program, expression.expression, frame);
@@ -7669,7 +7686,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         );
         return { type: body.type, emit: () => expansion.apply(body.emit) };
       }
-      const target = compileValue(program, expression.function, frame);
+      const target = compileValue(program, expression.function, { ...frame, isReadLazily: true });
       const field = getFieldName(target.type, expression.args);
       if (field !== undefined) return compileField(program, target, field);
       const tuple = resolveType(target.type);
@@ -8021,7 +8038,11 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
         constant,
       });
     }
-    const value = compileValue(program, definition.body, { ...frame, scope: current });
+    const value = compileValue(program, definition.body, {
+      ...frame,
+      scope: current,
+      isReadLazily: true,
+    });
     const name = getName(program, "l");
     names.push({ name, value });
     const bound = bindDefinition(current, definition, value, name, frame);
@@ -8169,7 +8190,11 @@ const bindActionLet = (program: Program, expression: LetExpression, frame: Frame
     ) {
       return bindOperator(current, definition);
     }
-    const value = compileValue(program, definition.body, { ...frame, scope: current });
+    const value = compileValue(program, definition.body, {
+      ...frame,
+      scope: current,
+      isReadLazily: true,
+    });
     const name = getName(program, "l");
     names.push({ name, value });
     return bindDefinition(current, definition, value, name, frame);
@@ -10236,7 +10261,7 @@ const bindSubstitutions = (program: Program, frame: Frame) => {
     const nextFrame = getNextFrame(frame);
     const [current, next] = [frame, nextFrame].map((inner) => {
       const value = inline(program, binding.definition, () =>
-        compileValue(program, body, { ...inner, scope: binding.scope }),
+        compileValue(program, body, { ...inner, scope: binding.scope, isReadLazily: true }),
       );
       const lazy = getName(program, "l");
       names.push({ name: lazy, value });
@@ -11348,6 +11373,7 @@ const createProgram = (
     isRunOnce,
     intRanges: new Map(),
     isScalarEmit: false,
+    isUnreadFallible: false,
   };
 };
 
@@ -11540,6 +11566,9 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
+const PROGRESS_STATES = 64;
+// The encoded bytes that the interpreter rebuilds for the cost of searching one state.
+const REBUILT_BYTES_PER_SEARCHED_STATE = 2;
 const CHUNK_STATES = 2048;
 const WORKER_HANDOFF_CHUNK = 512;
 const MAXIMUM_PENDING_CHUNKS = 4;
@@ -11662,6 +11691,8 @@ const search = (
   };
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
+  let pageStart = 0;
+  const groupOffsets: Words = { data: new Int32Array(1 << 10), size: 0 };
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
   const fingerprints = { pages: new Array<Int32Array>(), current: new Int32Array(0), size: 0 };
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
@@ -11796,6 +11827,7 @@ const search = (
       reader.page++;
       reader.data = keys.pages[reader.page];
       reader.position = 0;
+      pageStart = expanding.index + 1;
     }
     if (
       !isFingerprintedOnRead &&
@@ -11833,9 +11865,8 @@ const search = (
       page[offset + 1] === stateFingerprinter.words[1]
     );
   };
-  const getPath = (indexes: number[], first?: Plain[]) => {
-    if (!isFingerprintedOnRead) addFingerprints(0, reader.position);
-    isFingerprintedOnRead = true;
+  const findPath = (indexes: number[], maximumFingerprints: number, first?: Plain[]) => {
+    let fingerprinted = 0;
     const depth = getDepth(indexes[0]);
     const findFirst = (
       states: (emit: (state: Plain[]) => void) => void,
@@ -11846,6 +11877,7 @@ const search = (
       const found: Plain[][] = [];
       states((state) => {
         if (found.length > 0 || !isInModel(compiled, state, parent)) return;
+        if (fingerprinted++ === maximumFingerprints) throw LEAVE;
         fingerprintState(state);
         if (isFingerprintAt(target)) found.push(state.slice());
       });
@@ -11858,6 +11890,25 @@ const search = (
       path.push(findFirst((emit) => compiled.next(parent, emit), target, parent));
     }
     return path;
+  };
+  const getPath = (indexes: number[], first?: Plain[]) => {
+    if (!isFingerprintedOnRead) addFingerprints(0, reader.position);
+    isFingerprintedOnRead = true;
+    return findPath(indexes, Infinity, first);
+  };
+  const readPath = (indexes: number[]) => {
+    const cursor = { data: reader.data, position: 0 };
+    let next = pageStart;
+    return indexes.map((target) => {
+      const groupStart = target - (target % PROGRESS_STATES);
+      if (groupStart > next) {
+        next = groupStart;
+        cursor.position = groupOffsets.data[groupStart / PROGRESS_STATES - 1];
+      }
+      for (; next < target; next++) compiled.decode(cursor);
+      next++;
+      return compiled.decode(cursor).slice();
+    });
   };
   const live =
     check.liveness &&
@@ -12105,7 +12156,7 @@ const search = (
     },
   });
   const storable: Plain[] = [];
-  const fingerprintStorable = (values: Value[]) => {
+  const hashStorable = (values: Value[]) => {
     const atomCount = plains.values.length;
     let count = 0;
     try {
@@ -12116,7 +12167,7 @@ const search = (
       if (error instanceof Error) throw error;
     }
     if (count === values.length && plains.values.length === atomCount) {
-      fingerprintState(storable);
+      hashState(compiled, isEncoded, storable, keys, keyHash);
       return true;
     }
     for (const atom of plains.values.splice(atomCount)) plains.ids.delete(atom);
@@ -12128,32 +12179,48 @@ const search = (
     isEveryConstantEnumerated &&
     check.liveness === undefined &&
     check.workers === 1;
-  const getFailure = (index: number, before: SearchCounts, error: unknown) => {
+  const queueEnd = { page: 0, position: 0, distinct: 0 };
+  const markGroupEnd = () => {
+    if (isPathKept) pushWord(groupOffsets, reader.position);
+    queueEnd.page = keys.pages.length - 1;
+    queueEnd.position = keys.size;
+    queueEnd.distinct = statistics.distinct;
+  };
+  const getFailure = (index: number, error: unknown) => {
     const isEvaluationFailure =
       error === DEOPT || (error instanceof TlaError && !(error instanceof TlaStoreLimitError));
-    if (!isFailureKept || !isEvaluationFailure) throw error;
+    if (!isFailureKept || !isEvaluationFailure || program.isUnreadFallible) throw error;
     const indexes = getPathIndexes(index, expanding.index);
-    if (!isFingerprintedOnRead) addFingerprints(0, reader.position);
-    isFingerprintedOnRead = true;
-    while (fingerprints.size < 2 * before.distinct) readState();
-    const storedFingerprints = new BigInt64Array(before.distinct);
-    const words = new Int32Array(storedFingerprints.buffer);
-    for (let page = 0; page < fingerprints.pages.length; page++) {
-      const start = page * FINGERPRINT_PAGE_SIZE;
-      words.set(fingerprints.pages[page].subarray(0, words.length - start), start);
+    const rebuiltStates = indexes.length + expansion.successors;
+    const stateBytes = reader.position / (index + 1 - pageStart);
+    const rebuildCost = rebuiltStates * (1 + stateBytes / REBUILT_BYTES_PER_SEARCHED_STATE);
+    if (index < rebuildCost) throw error;
+    const released = indexes.filter((target) => target < pageStart);
+    const path = [
+      ...(released.length === 0 ? [] : findPath(released, Math.ceil(index / stateBytes))),
+      ...readPath(indexes.slice(released.length)),
+    ];
+    statistics.generated -= expansion.successors;
+    statistics.distinct -= expansion.newStates;
+    const { page, position, distinct } =
+      queueEnd.distinct > index ? queueEnd : { ...reader, distinct: index + 1 };
+    const cursor = { data: keys.pages[page], position };
+    const unfinishedHashes = new Set<bigint>();
+    for (let next = distinct, current = page; unfinishedHashes.size < expansion.newStates; next++) {
+      if (cursor.position === keys.ends[current]) {
+        cursor.data = keys.pages[++current];
+        cursor.position = 0;
+      }
+      const state = compiled.decode(cursor);
+      if (next < statistics.distinct) continue;
+      hashState(compiled, isEncoded, state, keys, keyHash);
+      unfinishedHashes.add(getKeyHash());
     }
-    storedFingerprints.sort();
-    Object.assign(statistics, before);
-    const sought = new BigInt64Array(stateFingerprinter.words.buffer);
-    return getResult(before.distinct - index - 1, {
+    return getResult(statistics.distinct - index - 1, {
       kind: "failure",
-      path: {
-        length: indexes.length,
-        isPathState: (position, values) =>
-          fingerprintStorable(values) && isFingerprintAt(indexes[position]),
-      },
+      path: getTypedPath(path),
       isStored: (values) =>
-        fingerprintStorable(values) && hasSortedFingerprint(storedFingerprints, sought[0]),
+        hashStorable(values) && findState(false) !== -1 && !unfinishedHashes.has(getKeyHash()),
     });
   };
   const searchInWorkers = (first: number, active: TypedWorkers) => {
@@ -12329,7 +12396,7 @@ const search = (
         }
         outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
         if (isPathKept) pushFinds(finds, newStates);
-        if ((index & 63) === 63) {
+        if (index % PROGRESS_STATES === PROGRESS_STATES - 1) {
           check.reportProgress?.(
             statistics.generated,
             statistics.distinct,
@@ -12426,6 +12493,11 @@ const search = (
       },
     });
   };
+  Object.assign(queueEnd, {
+    page: keys.pages.length - 1,
+    position: keys.size,
+    distinct: statistics.distinct,
+  });
   if (useFastSuccessor) {
     const isDeadlockChecked = check.isDeadlockChecked;
     const decodeState = compiled.decode;
@@ -12445,6 +12517,7 @@ const search = (
         reader.page++;
         reader.data = keys.pages[reader.page];
         reader.position = 0;
+        pageStart = index;
       }
       if (
         !isFingerprintedOnRead &&
@@ -12465,14 +12538,11 @@ const search = (
       expansion.successors = 0;
       expansion.newStates = 0;
       compiled.composed[0] = 0;
-      const generated = statistics.generated;
-      const distinct = statistics.distinct;
-      const depth = statistics.depth;
       try {
         if (fastNext !== undefined) fastNext(state);
         else nextState(state, stepEmit);
       } catch (error) {
-        if (error !== STOP) return getFailure(index, { generated, distinct, depth }, error);
+        if (error !== STOP) return getFailure(index, error);
       }
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
@@ -12494,7 +12564,8 @@ const search = (
       statistics.generated += compiled.composed[0];
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
-      if ((index & 63) === 63) {
+      if (index % PROGRESS_STATES === PROGRESS_STATES - 1) {
+        markGroupEnd();
         check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
@@ -12521,13 +12592,10 @@ const search = (
       liveSuccessors.length = 0;
       enabled.fill(0);
       compiled.composed[0] = 0;
-      const generated = statistics.generated;
-      const distinct = statistics.distinct;
-      const depth = statistics.depth;
       try {
         compiled.next(state, stepEmit);
       } catch (error) {
-        if (error !== STOP) return getFailure(index, { generated, distinct, depth }, error);
+        if (error !== STOP) return getFailure(index, error);
       }
       const isPeriodic = check.livenessCheck === "default" && !check.isHandedOver;
       if (violations.length > 0) {
@@ -12562,7 +12630,8 @@ const search = (
       }
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
-      if ((index & 63) === 63) {
+      if (index % PROGRESS_STATES === PROGRESS_STATES - 1) {
+        markGroupEnd();
         const lasso = check.reportProgress?.(
           statistics.generated,
           statistics.distinct,

@@ -689,7 +689,7 @@ describe("typed tier matches TLC", () => {
 
   it("reports TLC's error comparing a nested function on an interval with one on model values", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyClash"))).toEqual({
-      isTierDeclined: false,
+      isTierDeclined: true,
       counts: [2, 3, 2],
       message:
         "Evaluating invariant Same failed.\nAttempted to compare an integer with non-integer:\nNil.",
@@ -906,7 +906,7 @@ Inv == level.chat = level.files`,
           config: "INIT Init\nNEXT Next\nINVARIANT Inv",
         }),
       ).toEqual({
-        isTierDeclined: false,
+        isTierDeclined: true,
         counts: [2, 2, 2],
         message: `Evaluating invariant Inv failed.\n${message}`,
       });
@@ -975,29 +975,24 @@ Inv == Cardinality(seen) < 4`,
     [
       "a sequence with a typed model value",
       "x # T_a",
-      true,
       [1, 1, 1],
       "Attempted to check equality of the typed model value T_a and the non-model value\n<<>>",
     ],
     [
       "a sequence, whose expression fails an assertion, with an untyped model value",
       "Checked(x) # NIL",
-      false,
       [3, 3, 3],
       'Evaluating invariant Inv failed.\nThe first argument of Assert evaluated to FALSE; the second argument was:\n"late"',
     ],
-  ])(
-    "fails as TLC does when it compares %s",
-    async (_title, condition, isTierDeclined, counts, message) => {
-      expect(
-        await checkOnTier({
-          source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nCONSTANTS NIL, T_a\nVARIABLES n, x\nChecked(v) == IF Assert(n < 2, "late") THEN v ELSE v\nInit == n = 0 /\\ x = <<>>\nNext == n < 5 /\\ n' = n + 1 /\\ x' = Append(x, n)\nInv == ${condition}\n====`,
-          config:
-            "CONSTANTS NIL = NIL T_a = T_a\nINIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
-        }),
-      ).toEqual({ isTierDeclined, counts, message });
-    },
-  );
+  ])("fails as TLC does when it compares %s", async (_title, condition, counts, message) => {
+    expect(
+      await checkOnTier({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nCONSTANTS NIL, T_a\nVARIABLES n, x\nChecked(v) == IF Assert(n < 2, "late") THEN v ELSE v\nInit == n = 0 /\\ x = <<>>\nNext == n < 5 /\\ n' = n + 1 /\\ x' = Append(x, n)\nInv == ${condition}\n====`,
+        config:
+          "CONSTANTS NIL = NIL T_a = T_a\nINIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: true, counts, message });
+  });
 
   it("hashes every variable of a state of three packed functions into both halves of its key, so two such states stay distinct as in TLC", async () => {
     expect(
