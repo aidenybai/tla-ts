@@ -36,6 +36,24 @@ describe("the painter's gradients", () => {
     expect(getColor(text, 55, 5)).toEqual(["0000ff", 1]);
   });
 
+  it("repeats stops at one place as their average color", () => {
+    const stops = "rgb(200, 0, 0) 50%, rgb(0, 100, 0) 50%, rgb(0, 0, 200) 50%";
+    for (const kind of ["linear", "radial", "conic"]) {
+      const text = `repeating-${kind}-gradient(${stops})`;
+      expect(getColor(text, 5, 5)).toEqual(["323232", 1]);
+      expect(getColor(text, 95, 45)).toEqual(["323232", 1]);
+    }
+    expect(getColor("radial-gradient(rgb(0, 0, 255) 150%, rgb(255, 0, 0) 150%)", 1, 1)).toEqual([
+      "0000ff",
+      1,
+    ]);
+  });
+
+  it("tells that it can't paint a stop whose place it can't read", () => {
+    const stop = "rgb(255, 0, 0) calc(1% * sign(1em - 1px))";
+    expect(createGradient(`linear-gradient(${stop}, rgb(0, 0, 255))`)).toBeUndefined();
+  });
+
   it("measures circles from their center", () => {
     const text = "radial-gradient(circle 20px at 10px 10px, rgb(1, 2, 3) 100%, rgb(4, 5, 6) 100%)";
     expect(getColor(text, 25, 10)).toEqual(["010203", 1]);

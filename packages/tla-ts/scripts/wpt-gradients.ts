@@ -22,10 +22,7 @@ interface Course {
   getPlace: (across: number, down: number) => number;
 }
 
-interface GradientLine {
-  isGiven: boolean;
-  getCourse: (area: Area) => Course;
-}
+type GetCourse = (area: Area) => Course;
 
 export const splitTop = (text: string, mark: string) => {
   const parts: string[] = [];
@@ -117,6 +114,26 @@ const getSegments = (stops: readonly Stop[], blend: Blend): Segment[] => {
   return [...segments, { end: Number.POSITIVE_INFINITY, getShade: () => shade }];
 };
 
+// https://drafts.csswg.org/css-images-3/#repeating-gradients
+const getAverage = (colors: readonly SpacedColor[]): Shade => {
+  const shades = colors.map(getColorShade);
+  const shares = shades.map((_shade, index) =>
+    index === 0 || index === shades.length - 1
+      ? 0.5 / (shades.length - 1)
+      : 1 / (shades.length - 1),
+  );
+  const alpha = shades.reduce((sum, shade, index) => sum + shade.alpha * shares[index], 0);
+  const value = [65_536, 256, 1].reduce((sum, unit) => {
+    const light = shades.reduce(
+      (total, shade, index) =>
+        total + (Math.floor(shade.value / unit) % 256) * shade.alpha * shares[index],
+      0,
+    );
+    return sum + Math.round(alpha === 0 ? 0 : light / alpha) * unit;
+  }, 0);
+  return { value, alpha };
+};
+
 const getDirection = (text: string, area: Area) => {
   if (text.startsWith("from ")) {
     const wide = text.includes("left") ? area.width : -area.width;
@@ -136,9 +153,9 @@ const getDirection = (text: string, area: Area) => {
   return [(across * area.height) / diagonal, (down * area.width) / diagonal];
 };
 
-const createLine = (text: string): GradientLine => ({
-  isGiven: /^to |^from |deg$/.test(text),
-  getCourse: (area) => {
+const createLine =
+  (text: string): GetCourse =>
+  (area) => {
     const [wide, tall] = getDirection(text, area);
     const length = Math.abs(area.width * wide) + Math.abs(area.height * tall);
     return {
@@ -146,8 +163,7 @@ const createLine = (text: string): GradientLine => ({
       getPlace: (across, down) =>
         (across - area.width / 2) * wide + (down - area.height / 2) * tall + length / 2,
     };
-  },
-});
+  };
 
 const getCenter = (text: string, area: Area) => {
   const words = splitTop(/ ?\bat (.*)$/.exec(text)?.[1] ?? "50% 50%", " ");
@@ -177,9 +193,9 @@ const getRadii = (text: string, area: Area, centerX: number, centerY: number) =>
   return isSide ? [sideX, sideY] : [sideX * Math.SQRT2, sideY * Math.SQRT2];
 };
 
-const createCircle = (text: string): GradientLine => ({
-  isGiven: /^(?:circle|ellipse|closest|farthest|at |-?[\d.]+(?:px|%))/.test(text),
-  getCourse: (area) => {
+const createCircle =
+  (text: string): GetCourse =>
+  (area) => {
     const [centerX = 0, centerY = 0] = getCenter(text, area);
     const radii = getRadii(text, area, centerX, centerY);
     const [radiusX, radiusY] = radii.map((radius) => Math.max(LEAST_RADIUS, radius));
@@ -188,12 +204,11 @@ const createCircle = (text: string): GradientLine => ({
       getPlace: (across, down) =>
         Math.hypot((across - centerX) / radiusX, (down - centerY) / radiusY) * radiusX,
     };
-  },
-});
+  };
 
-const createCone = (text: string): GradientLine => ({
-  isGiven: /^(?:from|at) /.test(text),
-  getCourse: (area) => {
+const createCone =
+  (text: string): GetCourse =>
+  (area) => {
     const [centerX = 0, centerY = 0] = getCenter(text, area);
     const from = Number(/^from (-?[\d.]+)deg/.exec(text)?.[1] ?? 0);
     return {
@@ -203,8 +218,9 @@ const createCone = (text: string): GradientLine => ({
         return ((angle % 360) + 360) % 360;
       },
     };
-  },
-});
+  };
+
+const LINE_RE = /^to |^from |^circle|^ellipse|^closest|^farthest|^at |^-?[\d.]+(?:px|%|deg)/;
 
 const createGradientLine = (kind: string, text: string) => {
   if (kind === "linear") return createLine(text);
@@ -266,10 +282,13 @@ export const createGradient = (text: string) => {
   const listed = splitTop(gradient[4], ",");
   const parts = gradient[1] === undefined ? listed : getModernParts(gradient[3], listed);
   const way = BLEND_RE.exec(parts[0]);
-  const line = createGradientLine(gradient[3], parts[0].replace(BLEND_RE, "").trim());
-  const given = line.isGiven || way !== null ? parts.slice(1) : parts;
-  const colors = getStops(given, 1)?.flatMap((stop) => stop.color ?? []);
-  const blend = colors && readBlend(way?.[1], way?.[2] ?? "shorter", colors);
+  const lead = parts[0].replace(BLEND_RE, "").trim();
+  const hasLine = LINE_RE.test(lead);
+  const getCourse = createGradientLine(gradient[3], hasLine ? lead : "");
+  const given = hasLine || way !== null ? parts.slice(1) : parts;
+  const colors = (getStops(given, 1) ?? []).flatMap((stop) => stop.color ?? []);
+  if (colors.length === 0) return undefined;
+  const blend = readBlend(way?.[1], way?.[2] ?? "shorter", colors);
   if (blend === undefined) return undefined;
   let sized: Stop[] | undefined;
   let segments: Segment[] = [];
@@ -277,7 +296,7 @@ export const createGradient = (text: string) => {
   let last: Area = { width: -1, height: -1 };
   return (area: Area, across: number, down: number) => {
     if (course === undefined || area.width !== last.width || area.height !== last.height) {
-      course = line.getCourse(area);
+      course = getCourse(area);
       sized = getStops(given, course.length);
       segments = getSegments(sized ?? [], blend);
       last = area;
@@ -286,7 +305,8 @@ export const createGradient = (text: string) => {
     const place = course.getPlace(across, down);
     const start = sized[0].place;
     const period = sized[sized.length - 1].place - start;
-    const isRepeated = gradient[2] !== undefined && period > 0;
+    const isRepeated = gradient[2] !== undefined;
+    if (isRepeated && period === 0 && colors.length > 1) return getAverage(colors);
     const turned = (((place - start) % period) + period) % period;
     const shown = isRepeated ? start + turned : place;
     return segments.find((segment) => shown < segment.end)?.getShade(shown);
