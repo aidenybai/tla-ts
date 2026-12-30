@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { isLibraryNode, isTypeReference, skipCasts } from "../context";
+import { CORE_PRELUDE } from "../core-prelude";
 
 export type SkippedKind = "effect" | "layer" | "effect function" | "function" | "package" | "any";
 
@@ -15,7 +16,8 @@ const UNTYPED = ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.NonPrimit
 
 export const isInProgram = (node: ts.Node) => !node.getSourceFile().isDeclarationFile;
 
-const isInPackage = (node: ts.Node) => !isInProgram(node) && !isLibraryNode(node);
+const isInPackage = (node: ts.Node) =>
+  !isInProgram(node) && !isLibraryNode(node) && node.getSourceFile().fileName !== CORE_PRELUDE.path;
 
 interface FoundKind {
   kind: SkippedKind;

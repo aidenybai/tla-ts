@@ -513,7 +513,7 @@ export const run = () => take(all);`,
     [
       "a function that a library makes in an object",
       "export const desk = { reserve: debounce(() => {}) };",
-      "tla-ts calls no reserve of desk: its code is in a package",
+      "tla-ts calls no reserve of desk: it doesn't see its code",
     ],
     [
       "an Effect in an array",
@@ -611,6 +611,14 @@ export const run = () => take(all);`,
       'export { debounce as reserve } from "./library";\nexport const run = () => debounce(() => {});',
     ],
     [
+      "a package's functions of which another export calls one",
+      'import * as reserve from "./library";\nexport { reserve };\nexport const run = () => reserve.debounce(() => {});',
+    ],
+    [
+      "a list of an exported function",
+      "export const list = [size];\nexport const reserve = [size];",
+    ],
+    [
       "an Effect of a class that another export runs",
       "export class Desk { reserve = sync(size); }\nexport const run = () => runSync(new Desk().reserve);",
     ],
@@ -668,7 +676,7 @@ export const run = () => take(all);`,
     [
       "objects with library functions",
       "{ save: debounce(() => {}) }",
-      `tla-ts calls none of these members of 11 exports, whose code is in a package: ${NAMES.map((name) => `${name} (save)`).join(", ")}`,
+      `tla-ts calls none of these members of 11 exports, whose code it doesn't see: ${NAMES.map((name) => `${name} (save)`).join(", ")}`,
     ],
   ])("names more than ten %s on one line", (_title, initializer, line) => {
     expect(getLines(exportAll(initializer))).toContain(line);

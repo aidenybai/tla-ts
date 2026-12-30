@@ -140,8 +140,9 @@ export const findSkippedMembers = (
   const exportedDeclarations = new Set(
     exported.flatMap((value) => resolveAlias(checker, value.symbol).declarations ?? []),
   );
-  const isExported = (written: ts.Expression) => {
+  const isExported = (written: ts.Expression): boolean => {
     const node = skipCasts(written);
+    if (ts.isArrayLiteralExpression(node)) return node.elements.every(isExported);
     const symbol = ts.isIdentifier(node) ? called.getSymbol(node) : undefined;
     return (
       symbol !== undefined &&
@@ -349,9 +350,9 @@ export const findSkippedMembers = (
       ...listOutside(
         "function",
         (labels, owner, isSingle) =>
-          `${SKIPPED_EXPORT}${labels} of ${owner}: ${isSingle ? "its" : "their"} code is in a package`,
+          `${SKIPPED_EXPORT}${labels} of ${owner}: it doesn't see ${isSingle ? "its" : "their"} code`,
         (members, owners) =>
-          `tla-ts calls none of these members of ${owners} exports, whose code is in a package: ${members}`,
+          `tla-ts calls none of these members of ${owners} exports, whose code it doesn't see: ${members}`,
       ),
       ...getPackageLines(
         uncalled
