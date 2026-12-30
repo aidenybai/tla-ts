@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { check, compile } from "../../src/index";
+import type { GraphState } from "../../src/state-graph";
 import { createRecord, formatState } from "../../src/values";
 import { runCli, runNode } from "./typescript-cli-harness";
 
@@ -84,6 +85,60 @@ export const isNeverEarly = () => !store.isEarly;
     expect(checked.status).toBe(12);
   });
 
+  it("in a function that returns a value and leaves the state to another module", () => {
+    writeFileSync(
+      join(directory, "cache.ts"),
+      `export const cache = { entries: new Map<number, number>(), isOpen: true, isBroken: false };
+export const remember = (id: number) => {
+  cache.entries.set(id, id * 2);
+  setTimeout(() => {
+    cache.entries.delete(id);
+    if (!cache.isOpen) cache.isBroken = true;
+  }, 5);
+};
+`,
+    );
+    const checked = run(`import { cache, remember } from "./cache.ts";
+export const read = (id: 1 | 2): number => {
+  const known = cache.entries.get(id);
+  if (known !== undefined) return known;
+  remember(id);
+  return id * 2;
+};
+export const close = () => {
+  if (cache.entries.size > 0) cache.isOpen = false;
+};
+export const isNeverBroken = () => !cache.isBroken;
+`);
+    expect(checked.steps).toEqual(["read(1)", "close", 'Timer("read")']);
+    expect(checked.status).toBe(12);
+  });
+
+  it.each([
+    [33, 3, ["start", "poll", 'Timer("poll")', "poll", 'Timer("poll")', "poll", 'Timer("poll")']],
+    [50, 2, []],
+  ])("in a poll of %i ms, %i times beside a timer of 100 ms", (delay, times, steps) => {
+    const checked =
+      run(`const store = { polls: 0, isPolling: false, isLate: false, isStarted: false };
+export const start = () => {
+  if (store.isStarted) return;
+  store.isStarted = true;
+  setTimeout(() => (store.isLate = true), 100);
+};
+export const poll = () => {
+  if (!store.isStarted || store.isPolling || store.isLate) return;
+  store.isPolling = true;
+  setTimeout(() => {
+    store.isPolling = false;
+    if (!store.isLate) store.polls += 1;
+  }, ${delay});
+};
+export const isStoppedInTime = () => store.polls < ${times};
+`);
+    expect(checked.steps).toEqual(steps);
+    expect(checked.stdout).not.toContain("isn't complete");
+  });
+
   it("whose steps do the same in Node", () => {
     const source = getDoor("timer = setTimeout(write, 100);");
     expect(run(source).steps).toEqual(["start", "close", 'Timer("start")']);
@@ -148,21 +203,22 @@ const add = (name: string) => {
   store.log += name;
 };
 ${functions}
-export const isUnfinished = () => store.log.length < ${length};
+export const isShort = () => store.log.length < 99;
 `);
   const orders = new Set<string>();
+  const addOrder = (state: GraphState) => {
+    const log = /log \|-> "(\w+)"/.exec(formatState(state.getAlias() ?? {}))?.[1] ?? "";
+    if (log.length === length) orders.add(log);
+  };
   const result = await check({
     ...spec,
-    isContinued: true,
     onPrint: () => {},
-    onProgress: (progress) => {
-      if (progress.kind !== "violation") return;
-      const last = progress.violation.trace.at(-1);
-      const log = last && /log \|-> "(\w+)"/.exec(formatState(last.state))?.[1];
-      if (log !== undefined) orders.add(log);
+    stateGraph: {
+      addInitialState: addOrder,
+      addStep: (_state, successor) => addOrder(successor),
     },
   });
-  expect(result.status).toBe("invariant-violation");
+  expect(result.status).toBe("success");
   return [...orders].toSorted();
 };
 
@@ -171,6 +227,10 @@ const getCall = (name: string, body: string) => `export const call${name} = () =
   add("${name}");
   ${body}
 };`;
+
+const AGAIN = ["v", "p", "q", "w"]
+  .map((name, index) => `setTimeout(add, ${[5, 2, 1, 3][index]}, "${name}");`)
+  .join("\n    ");
 
 // Node.js 26.15.1 showed each of these orders, and no other, over 1,100 runs of each program with random busy loops.
 describe("runs timers and immediates in each order that Node can", () => {
@@ -187,6 +247,11 @@ describe("runs timers and immediates in each order that Node can", () => {
       "a line that a late timer starts",
       'setTimeout(add, 3, "x");\n  setTimeout(add, 2, "y");\n  setTimeout(add, 3, "z");',
       ["Axyz", "Axzy", "Ayxz"],
+    ],
+    [
+      "an immediate only after each timer that is due",
+      'setTimeout(add, 3, "x");\n  setTimeout(add, 2, "y");\n  setTimeout(() => {\n    add("z");\n    setImmediate(add, "i");\n  }, 3);',
+      ["Axyzi", "Axzyi", "Ayxzi"],
     ],
     [
       "a line whose head is cleared",
@@ -225,6 +290,88 @@ describe("runs timers and immediates in each order that Node can", () => {
     ],
   ])("%s", async (_name, body, orders) => {
     expect(await getOrders(orders[0].length, getCall("A", body))).toEqual(orders);
+  });
+
+  it.each([
+    [
+      "at a new place in the round",
+      "setTimeout",
+      "",
+      ["Axpqvw", "Axpvqw", "Axqpvw", "Axqpwv", "Axqvpw", "Axvpqw", "Axvqpw"],
+    ],
+    [
+      "at its old place where the callback clears its own timer",
+      "const timer = setTimeout",
+      "clearTimeout(timer);",
+      ["Axpqvw", "Axpqwv", "Axpvqw", "Axqpvw", "Axqpwv", "Axqvpw", "Axvpqw", "Axvqpw"],
+    ],
+  ])("a line that its last timer starts again, %s", async (_name, set, clear, orders) => {
+    expect(
+      await getOrders(
+        6,
+        getCall("A", `${set}(() => {\n    add("x");\n    ${clear}${AGAIN}\n  }, 2);`),
+      ),
+    ).toEqual(orders);
+  });
+
+  it("a line that a promise job starts again", async () => {
+    const body = `await new Promise<void>((resolve) => {\n    setTimeout(resolve, 2);\n  });\n  add("x");\n  ${AGAIN}`;
+    expect(await getOrders(6, getCall("A", body).replace("= ()", "= async ()"))).toContain(
+      "Axpqwv",
+    );
+  });
+
+  it("no timer before the time that an earlier one leaves it", async () => {
+    expect(
+      await getOrders(
+        5,
+        `${getCall("A", 'setTimeout(add, 5, "x");\n  setTimeout(() => {\n    add("y");\n    setTimeout(add, 3, "z");\n  }, 3);')}\n${getCall("C", "")}`,
+      ),
+    ).toEqual("ACxyz ACyxz AxCyz AxyCz AxyzC AyCxz AyxCz AyxzC CAxyz CAyxz".split(" "));
+  });
+
+  it("a timer after a round of immediates that a call clears one of", async () => {
+    const orders = await getOrders(
+      6,
+      `let last: NodeJS.Immediate | undefined;\n${getCall("A", 'setTimeout(add, 1, "x");\n  setTimeout(add, 3, "y");\n  setImmediate(add, "i");')}\n${getCall("B", 'last = setImmediate(add, "j");')}\n${getCall("C", "clearImmediate(last);")}`,
+    );
+    expect(orders).toContain("ABxiCy");
+    expect(orders).not.toContain("ABxiyC");
+  });
+
+  it.each([
+    ["an immediate settles a promise", "resolve();", "ACij AiCj AijC CAij"],
+    ["it settles none", "", "ACij AijC CAij"],
+  ])("a call right after %s", async (_name, end, orders) => {
+    const body = `return new Promise<void>((resolve) => {
+    if (store.log === "") resolve();
+    setImmediate(() => {
+      add("i");
+      ${end}
+    });
+    setImmediate(add, "j");
+  });`;
+    expect(await getOrders(4, `${getCall("A", body)}\n${getCall("C", "")}`)).toEqual(
+      orders.split(" "),
+    );
+  });
+
+  it.each([
+    ["a timer settles a promise", "resolve();", true],
+    ["it settles none", "", false],
+  ])("a call before the next timer of its line where %s", async (_name, end, isPossible) => {
+    const body = `setImmediate(add, "k");
+  return new Promise<void>((resolve) => {
+    if (store.log === "") resolve();
+    setTimeout(() => {
+      add("x");
+      ${end}
+    }, 1);
+    setTimeout(add, 1, "y");
+  });`;
+    const orders = await getOrders(5, `${getCall("A", body)}\n${getCall("C", "")}`);
+    expect(orders.includes("AxCyk")).toBe(isPossible);
+    expect(orders).toContain("AxCky");
   });
 
   it("no call between two immediates of one call", async () => {
@@ -305,6 +452,26 @@ describe("keeps two states apart only by what a waiting task holds", () => {
     expect(await countWaiting(getStart(body))).toEqual(counts);
   });
 
+  it("and not by whether a timer or an immediate was set first", async () => {
+    const counts = await countWaiting(`const store = { ran: 0, isLate: false, isSoon: false };
+const run = () => {
+  store.ran += 1;
+};
+export const late = () => {
+  if (store.isLate) return;
+  store.isLate = true;
+  setTimeout(run, 5);
+};
+export const soon = () => {
+  if (store.isSoon) return;
+  store.isSoon = true;
+  setImmediate(run);
+};
+export const isFew = () => store.ran < 3;
+`);
+    expect(counts[1]).toBe(11);
+  });
+
   it("its context of AsyncLocalStorage: 2 wait", async () => {
     const counts = await countWaiting(
       getStart(
@@ -370,10 +537,28 @@ describe("says what the second search leaves out", () => {
     const checked = run(TOAST.replace("LIMIT", "2"), args);
     expect(checked.stdout).toContain(UNFINISHED);
     expect(checked.stdout).toContain(
-      `It found no error in 3 distinct states, but it isn't complete. ${CALLS_LINE} The counts, the coverage and the dump describe the first search only.`,
+      `It found no error in 4 distinct states, but it isn't complete. ${CALLS_LINE} The counts, the coverage and the dump describe the first search only.`,
     );
     expect(checked.stdout).not.toContain("Model checking completed");
     expect(checked.status).toBe(0);
+  });
+
+  it("and keeps the dump of the first search", () => {
+    const checked = run(TOAST.replace("LIMIT", "2"), ["-workers", "1", "-dump", "states.dump"]);
+    expect(checked.stdout).toContain("It found no error in 4 distinct states");
+    expect(readFileSync(join(directory, "states.dump"), "utf8").match(/^State /gm)).toHaveLength(1);
+  });
+
+  it("and doesn't run after a violation in the first search", () => {
+    const checked = run(
+      `${getDoor("setTimeout(write, 100);")}export const smash = () => {
+  store.isBroken = true;
+};
+`,
+    );
+    expect(checked.steps).toEqual(["smash"]);
+    expect(checked.stdout).not.toContain("second search");
+    expect(checked.status).toBe(12);
   });
 
   it("and finds with -calls 3 a violation that needs a third waiting call", () => {
@@ -388,6 +573,28 @@ describe("says what the second search leaves out", () => {
       `const store = { log: "" };\nconst add = (name: string) => {\n  store.log += name;\n};\n${calls.join("\n")}\nexport const isShort = () => store.log.length < 99;\n`,
     );
     expect(checked.stdout).toContain("It kept at most 2 calls waiting at once");
+  });
+
+  it("and nothing where 2 calls and the module's own timer wait", () => {
+    const checked = run(`const store = { ran: 0, isFirst: false, isSecond: false };
+const count = () => {
+  store.ran += 1;
+};
+setTimeout(count, 10);
+export const first = () => {
+  if (store.isFirst) return;
+  store.isFirst = true;
+  setTimeout(count, 10);
+};
+export const second = () => {
+  if (store.isSecond) return;
+  store.isSecond = true;
+  setTimeout(count, 10);
+};
+export const isFew = () => store.ran < 4;
+`);
+    expect(checked.stdout).toContain("Model checking completed. No error has been found.");
+    expect(checked.waited).toBe("21");
   });
 
   it("at the same 1,000 states with 1 worker and with 4", () => {
@@ -435,7 +642,7 @@ export const finishes = TLA.leadsTo(
     const result = await check({ ...spec, workers, onPrint: () => {} });
     expect([result.status, result.distinctStates]).toEqual(["success", 1]);
     expect(result.waiting).toEqual({
-      distinctStates: 3,
+      distinctStates: 4,
       limits: [{ kind: "calls", most: 2, names: ["show"] }],
     });
   });
@@ -471,8 +678,9 @@ describe("checks what a waiting task does", () => {
     const checked =
       run(`const store = { user: { name: "Ada" } as { name: string } | undefined, name: "" };
 export const load = async (id: 1) => {
+  if (store.user === undefined) return;
   await new Promise((resolve) => setTimeout(resolve, 5));
-  store.name = store.user!.name;
+  store.name = store.user.name;
 };
 export const leave = () => {
   store.user = undefined;
@@ -482,6 +690,7 @@ export const isKnown = () => store.name.length < 9;
     expect(checked.stdout).toContain(
       "\"load rejects: TypeError: Cannot read properties of undefined (reading 'name') (arguments <<1>>, at spec.ts:2)\"",
     );
+    expect(checked.stdout).toContain("It found the error above.");
     expect(checked.status).toBe(14);
   });
 
