@@ -99,15 +99,11 @@ export const isConstantShape = (shape: Shape): boolean =>
   (shape.kind === "choice" && shape.members.length === 1) ||
   (shape.kind === "record" && shape.fields.every((field) => isConstantShape(field.shape)));
 
-/** Whether a place may hold an object in some state. */
-export const isObjectShape = (shape: Shape): boolean => {
-  if (shape.kind === "constant") return isMaybeObject(shape.value);
-  if (shape.kind === "choice") return shape.members.some((member) => isMaybeObject(member.value));
-  return (
-    shape.kind === "record" ||
-    (shape.kind === "unknown" && (shape.type === "opaque" || shape.constants.some(isMaybeObject)))
-  );
-};
+/** Whether a place that starts with a primitive may hold an object in a later state. */
+export const isMaybeObjectShape = (shape: Shape) =>
+  shape.kind === "choice"
+    ? shape.members.some((member) => isMaybeObject(member.value))
+    : shape.kind === "unknown" && (shape.type === "opaque" || shape.constants.some(isMaybeObject));
 
 const getKeptFields = (shape: RecordShape) =>
   shape.fields.filter((field) => !isConstantShape(field.shape));

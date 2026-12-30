@@ -63,7 +63,7 @@ import {
   countShapeMembers,
   createShapes,
   isConstantShape,
-  isObjectShape,
+  isMaybeObjectShape,
   listScalars,
   Overflow,
   type Origin,
@@ -1408,7 +1408,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const places = proof.places;
   for (const [declaration, known] of moduleValues) {
     const place = proof.findPlace({ kind: "binding", binding: known.binding });
-    if (place !== undefined && isObjectShape(place.shape)) {
+    if (place !== undefined && isMaybeObjectShape(place.shape)) {
       moduleValues.set(declaration, { binding: known.binding, value: { kind: "other" } });
     }
   }

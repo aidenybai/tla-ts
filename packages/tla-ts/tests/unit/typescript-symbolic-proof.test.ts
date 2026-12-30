@@ -2937,6 +2937,12 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "(held as any).size < 4",
     ],
     [
+      "a frozen Map",
+      '(held as any).set("a", 9);',
+      'const held = Object.freeze(new Map([["a", 1]]));',
+      'held.get("a") === 1',
+    ],
+    [
       "an object that code from a text can name",
       'eval("limits.top = 9");',
       "const limits = { top: 3 };",

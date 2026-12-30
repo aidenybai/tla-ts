@@ -6,6 +6,7 @@ import {
   isMaybeObject,
   JsObject,
   type MemberKey,
+  type ObjectClass,
   type Property,
   type Stored,
 } from "./values";
@@ -35,19 +36,14 @@ interface ModuleVariable {
 /** What each variable of the program's modules holds, by its declaration. */
 export type ModuleValues = Map<ts.Node, ModuleVariable>;
 
+const PLAIN_CLASSES = new Set<ObjectClass>(["Array", "Object"]);
+
 const isFixedField = (property: Property) =>
   property.kind === "data" && !property.isWritable && !property.isConfigurable;
 
-const isPlain = (object: JsObject) =>
-  (object.className === "Object" || object.className === "Array") &&
-  object.proxy === undefined &&
-  object.host === undefined &&
-  object.term === undefined &&
-  object.base === undefined;
-
 const readValue = (value: Stored): ModuleVariable["value"] => {
   if (!isMaybeObject(value)) return { kind: "primitive" };
-  if (!(value instanceof JsObject) || !isPlain(value)) return { kind: "other" };
+  if (!(value instanceof JsObject) || !PLAIN_CLASSES.has(value.className)) return { kind: "other" };
   const fields = [...value.properties];
   const keys = fields.flatMap((field) =>
     field[1].kind === "data" && !isMaybeObject(field[1].value) ? [field[0]] : [],

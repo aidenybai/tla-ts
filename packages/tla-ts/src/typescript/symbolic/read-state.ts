@@ -206,7 +206,6 @@ export const readStateUse = (
     const value = getInitializer(declaration);
     if (
       held?.kind !== "plain" ||
-      !isConst(declaration) ||
       name === undefined ||
       !ts.isIdentifier(name) ||
       !(
