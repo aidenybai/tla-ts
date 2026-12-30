@@ -2518,6 +2518,44 @@ export const isShared = () => first === second;
 `,
       "invariant-violation",
     ],
+    [
+      "a shared list that a step moves to a third variable",
+      `let first: number[] | undefined;
+let second: number[] | undefined;
+let third: number[] | undefined;
+export const share = () => {
+  first = second = [];
+};
+export const move = () => {
+  third = first;
+  first = undefined;
+};
+export const grow = () => {
+  if (third !== undefined && third.length < 2) third.push(1);
+};
+export const isSecondEmpty = () => second === undefined || second.length === 0;
+`,
+      "invariant-violation",
+    ],
+    [
+      "the length of a shared list that a step moves to a third variable",
+      `let first: number[] | undefined;
+let second: number[] | undefined;
+let third: number[] | undefined;
+export const share = () => {
+  first = second = [];
+};
+export const move = () => {
+  third = first;
+  first = undefined;
+};
+export const grow = () => {
+  if (third !== undefined && third.length < 2) third.push(1);
+};
+export const isSecondSmall = () => second === undefined || second.length <= 2;
+`,
+      "success",
+    ],
   ])("follows %s", async (_name, source, status) => {
     const result = await checkModule(compileProgram(source));
     expect(result.failure).toBeUndefined();

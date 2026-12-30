@@ -41,7 +41,7 @@ import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
-import { createHeap, Thrown, type ObjectState } from "./heap";
+import { createHeap, Thrown, type Changes, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
@@ -601,6 +601,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   let isStale = false;
   let joined: PartCell[] | undefined;
   let unshared: TlaTypeScriptError | undefined;
+  let isSharing = false;
 
   const addListed = (origin: Origin) => {
     const paths = listed.get(origin.owner) ?? new Set();
@@ -916,12 +917,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const joint = opened.find((inner) => inner.cell.kind === "joint");
       const isTouched =
         others.length < changes.length ||
-        opened.some(
-          (inner) =>
-            isPart(inner.cell) &&
-            inner.cell.kind !== "contents" &&
-            (readCell(inner.cell) !== inner.value || inner.choices.some((choice) => choice.member)),
-        );
+        (isSharing &&
+          opened.some(
+            (inner) =>
+              isPart(inner.cell) &&
+              inner.cell.kind !== "contents" &&
+              (readCell(inner.cell) !== inner.value ||
+                inner.choices.some((choice) => choice.member)),
+          ));
       if (joint === undefined || !isTouched) return others;
       const value = createJoint(
         parts.map((part, index) => {
@@ -933,6 +936,37 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return joint.value instanceof Choice && joint.value.member?.text === value.member?.text
         ? others
         : [...others, { cell: joint.cell, value }];
+    };
+
+    const listOwn = (cell: PartCell): object[] => {
+      if (cell.kind === "contents") return [...snapshots.listContents(cell.object)];
+      const own: Held = { whole: [], records: [] };
+      shapes.listHeld(readCell(cell), getOrigin(cell), own);
+      return [...own.whole, ...own.records];
+    };
+
+    const listSharing = (changed: Changes): PartCell[] | undefined => {
+      const cells = [
+        ...[...changed.bindings.keys()].map((binding): PartCell => ({ kind: "binding", binding })),
+        ...[...changed.objects.keys()].flatMap((object): PartCell[] =>
+          isWhole(object)
+            ? [{ kind: "contents", object }]
+            : [...object.properties]
+                .filter((property) => property[1].kind === "data")
+                .map((property) => ({ kind: "property", object, key: property[0] })),
+        ),
+      ];
+      const holders = new Map<object, PartCell>();
+      const sharing = new Set<PartCell>();
+      for (const cell of cells) {
+        for (const object of listOwn(cell)) {
+          const holder = holders.get(object);
+          if (holder === cell) return undefined;
+          if (holder === undefined) holders.set(object, cell);
+          else sharing.add(holder).add(cell);
+        }
+      }
+      return [...sharing];
     };
 
     const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
@@ -982,37 +1016,18 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         }
       }
       const held: Held = { whole: [], records: [] };
-      const holders = new Map<object, PartCell>();
-      const sharing = new Set<PartCell>();
-      let isJoinable = true;
-      const listHolder = (cell: PartCell, listOwn: () => void) => {
-        const wholeCount = held.whole.length;
-        const recordCount = held.records.length;
-        listOwn();
-        const own = [...held.whole.slice(wholeCount), ...held.records.slice(recordCount)];
-        if (new Set(own).size < own.length) isJoinable = false;
-        for (const object of own) {
-          const holder = holders.get(object);
-          if (holder === undefined) holders.set(object, cell);
-          else if (holder !== cell) sharing.add(holder).add(cell);
-        }
-      };
       for (const binding of changed.bindings.keys()) {
-        const cell: PartCell = { kind: "binding", binding };
-        listHolder(cell, () => shapes.listHeld(binding.value, getOrigin(cell), held));
+        shapes.listHeld(binding.value, getOrigin({ kind: "binding", binding }), held);
       }
       for (const object of changed.objects.keys()) {
         if (isWhole(object)) {
-          listHolder({ kind: "contents", object }, () =>
-            held.whole.push(...snapshots.listContents(object)),
-          );
+          held.whole.push(...snapshots.listContents(object));
           continue;
         }
         const count = held.whole.length;
         for (const [key, property] of object.properties) {
           if (property.kind === "data") {
-            const cell: PartCell = { kind: "property", object, key };
-            listHolder(cell, () => shapes.listHeld(property.value, getOrigin(cell), held));
+            shapes.listHeld(property.value, getOrigin({ kind: "property", object, key }), held);
           }
         }
         const own = held.whole.slice(count);
@@ -1026,8 +1041,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         const refusal = heap.refuse(
           "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
         );
-        const apart = [...sharing].filter((cell) => !isPart(cell));
-        if (!isJoinable || [...sharing].some((cell) => cell.kind === "contents")) throw refusal;
+        const sharing = listSharing(changed);
+        if (sharing === undefined || sharing.some((cell) => cell.kind === "contents")) {
+          throw refusal;
+        }
+        isSharing = true;
+        const apart = sharing.filter((cell) => !isPart(cell));
         if (apart.length > 0) {
           unshared ??= refusal;
           joined = [...(joined ?? []), ...apart];
@@ -1051,6 +1070,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         let joint: JsValue;
         for (const [index, cell] of parts.entries()) {
           const part = new Choice(() => {
+            if (!isSharing) return snapshots.copyValue(getPart(value, index));
             joint ??= snapshots.copyValue(heap.resolve(value)).value;
             const held = getPart(joint, index);
             return { text: snapshots.copyValue(held).text, value: held };
