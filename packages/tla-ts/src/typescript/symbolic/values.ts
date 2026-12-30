@@ -255,12 +255,12 @@ export const getIdentity = (value: Symbolic) =>
 export const hasSameKey = (left: JsValue, right: JsValue) =>
   isOpaque(left) && isOpaque(right) && left.key === right.key;
 
-const STORED_KEY = " as a key";
+const getStoredText = (key: string) => `?the key ${key.slice(1)}`;
 
-export const isStoredKey = (value: Symbolic) => value.value.text === `${value.key}${STORED_KEY}`;
+export const isStoredKey = (value: Symbolic) => value.value.text === getStoredText(value.key);
 
 export const createStoredKey = (value: JsValue): JsValue =>
-  isOpaque(value) ? new Symbolic("opaque", simple(`${value.key}${STORED_KEY}`), value.key) : value;
+  isOpaque(value) ? new Symbolic("opaque", simple(getStoredText(value.key)), value.key) : value;
 
 /** What typeof gives a value. */
 export const getTypeName = (value: JsValue) =>
