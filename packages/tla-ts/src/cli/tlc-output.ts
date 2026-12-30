@@ -629,7 +629,11 @@ export const printDepthFirst = (
   }
 };
 
-const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
+const printFailure = (
+  failure: EvaluationFailure,
+  printer: MessagePrinter,
+  additionalViolation?: Violation,
+) => {
   const print = printer.print;
   const message = printer.isTool ? failure.toolMessage : failure.message;
   const printCallStack = () => {
@@ -668,6 +672,7 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
   printTraceOutput(printer, failure.traceOutput);
   printPostcondition(printer, failure.postcondition);
   printTraceOutput(printer, failure.trailingOutput);
+  if (additionalViolation) printViolation("property-violation", additionalViolation, printer);
   printCallStack();
 };
 
@@ -714,7 +719,7 @@ export const printResult = (
       result.failure.code !== MESSAGE_CODE.outOfMemoryTooManyInit &&
       result.failure.statistics !== "first"
     ) {
-      printFailure(result.failure, printer);
+      printFailure(result.failure, printer, result.additionalViolation);
     }
   } else if (result.violation) {
     if (!printViolation(result.status, result.violation, printer, "final-lasso")) return;
