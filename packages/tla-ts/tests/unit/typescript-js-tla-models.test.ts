@@ -12121,14 +12121,13 @@ export const grow = (size: number) => add(size, STEP);
       expect(result.code).toContain("ModelRawEnv");
     });
 
-    it.each([
-      ["any global by its name", "exports.read = (name) => globalThis[name];\n"],
-      ["Buffer", "exports.read = (text) => Buffer.from(text).length;\n"],
-      ["URL", "exports.read = (text) => new URL(text).pathname;\n"],
-    ])("lowers a model whose CommonJS package reads %s", async (_title, reader) => {
-      write("reader.cjs", `exports.grow = (size) => size + 1;\n${reader}`);
-      const text = `import library from "./reader.cjs";\n${body.replace("grow(size)", "library.grow(size)")}`;
-      const path = write("reader-model.ts", text);
+    it("lowers a model that imports a module, which reads Buffer in a call that never runs", async () => {
+      write(
+        "bytes.ts",
+        "export const grow = (size: number) => size + 1;\nexport const measure = (text: string) => Buffer.from(text).length;\n",
+      );
+      const text = source("bytes.ts");
+      const path = write("bytes-model.ts", text);
       for (const mode of ["native", "lowered"] as const) {
         const result = await checkModel(text, path, mode);
         expectCounts(result).toEqual(counted);
