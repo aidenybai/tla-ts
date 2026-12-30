@@ -36,7 +36,7 @@ import {
 import { findCallActions, type SpecAction } from "./spec-description";
 import { isEnabledUnlikeSteps, isMembershipStep } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
-import type { TimedAction } from "./stored-times";
+import { hasChoice, type TimedAction } from "./stored-times";
 import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
 import { hasLazyPart, isEqualLikeTlc, isSameValue, setTrace, type Value } from "./values";
@@ -433,7 +433,16 @@ export const getFairActions = (
   return [...atoms].flatMap((atom) => {
     if (atom.kind !== "Action" || atom.enabled === undefined) return [];
     const called = findCallActions(atom.expression, atom.scope, actions, environment);
-    return { expression: atom.expression, scope: atom.scope, name: called[0]?.name };
+    const isOneCall =
+      called.length === 1 &&
+      !hasChoice(atom.expression) &&
+      !isEnabledUnlikeSteps(called[0].expression, environment);
+    return {
+      expression: atom.expression,
+      scope: atom.scope,
+      name: called[0]?.name,
+      step: isOneCall ? called[0] : undefined,
+    };
   });
 };
 

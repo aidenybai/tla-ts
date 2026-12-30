@@ -3,7 +3,8 @@ import { hasStoredTime } from "./clock-cover";
 import { closeLimits, LATE_TIMES, LOWEST_LIMITS, readLimit } from "./endless-clock";
 import { getField, getPathName, isFunction } from "./endless-counter";
 import { TlaMissingStepError, TlaStoredTimeError } from "./errors";
-import type { Environment, Scope } from "./evaluate";
+import { type Environment, evaluate, type Scope } from "./evaluate";
+import type { SpecAction } from "./spec-description";
 import { forEachSuccessor, type Successor } from "./successors";
 import { findKeyPosition, type FunctionValue, isSameValue, type Value } from "./values";
 
@@ -13,6 +14,33 @@ export interface TimedAction {
   name: string | undefined;
   expression: Expression;
   scope: Scope | undefined;
+  step?: SpecAction;
+}
+
+export type StepChanges = ReadonlyMap<SpecAction, "none" | "some" | "every">;
+
+interface TakenStep {
+  index: number;
+  action?: SpecAction;
+}
+
+export const readStepChanges = (
+  index: number,
+  successors: readonly TakenStep[],
+): StepChanges | undefined => {
+  const changes = new Map<SpecAction, "none" | "some" | "every">();
+  for (const successor of successors) {
+    if (successor.action === undefined) return undefined;
+    const change = successor.index === index ? "none" : "every";
+    const earlier = changes.get(successor.action) ?? change;
+    changes.set(successor.action, earlier === change ? change : "some");
+  }
+  return changes;
+};
+
+export interface StepRunner {
+  environment: Environment;
+  getEnd: (run: Value, state: Value[]) => Value;
 }
 
 interface Zone {
@@ -21,34 +49,40 @@ interface Zone {
   limits: (bigint | undefined)[][];
 }
 
-export const createRunEnvironment = (environment: Environment): Environment => {
+export const createStepRunner = (environment: Environment): StepRunner => {
   const stepEnd = environment.definitions.get(STEP_END);
   if (stepEnd?.kind !== "Operator") throw new TlaMissingStepError(STEP_END);
   const location = stepEnd.location;
-  const run: Expression = { kind: "Identifier", name: stepEnd.params[0].name, location };
+  const name = stepEnd.params[0].name;
   const definition: Definition = {
     ...stepEnd,
     body: {
       kind: "Record",
-      fields: [
-        { name: "state", value: stepEnd.body, location },
-        {
-          name: "time",
-          value: { kind: "FieldAccess", record: run, field: "time", location },
-          location,
-        },
-      ],
+      fields: [{ name: "run", value: { kind: "Identifier", name, location }, location }],
       location,
     },
   };
   return {
-    ...environment,
-    definitions: new Map(environment.definitions).set(STEP_END, definition),
-    evaluators: new WeakMap(),
-    entryEvaluators: new WeakMap(),
-    operatorCodes: new WeakMap(),
-    definitionEvaluators: new WeakMap(),
-    nextRunners: new WeakMap(),
+    environment: {
+      ...environment,
+      definitions: new Map(environment.definitions).set(STEP_END, definition),
+      evaluators: new WeakMap(),
+      entryEvaluators: new WeakMap(),
+      operatorCodes: new WeakMap(),
+      definitionEvaluators: new WeakMap(),
+      nextRunners: new WeakMap(),
+    },
+    getEnd: (run, state) =>
+      evaluate(stepEnd.body, {
+        environment,
+        scope: {
+          name,
+          binding: { kind: "Value", value: run, argument: undefined, isSelf: false },
+          parent: undefined,
+        },
+        state,
+        next: undefined,
+      }),
   };
 };
 
@@ -89,7 +123,7 @@ interface TimedRun {
   taken: readonly Value[];
 }
 
-const hasChoice = (expression: Expression): boolean =>
+export const hasChoice = (expression: Expression): boolean =>
   expression.kind === "Exists" || someChild(expression, hasChoice);
 
 const coverEveryTime = (runs: readonly TimedRun[], depth = 0): boolean => {
@@ -191,24 +225,31 @@ export const findStoredTimeError = (
   state: Value[],
   actions: readonly TimedAction[],
   isFair: boolean,
-  runEnvironment: Environment,
+  runner: StepRunner,
+  changes?: StepChanges,
 ): TlaStoredTimeError | undefined => {
   const heap = state[0];
   const reached = hasStoredTime(state) ? readZone(getField(heap, "time")) : undefined;
   if (reached === undefined || !limitToReachedTimes(reached)) return undefined;
   let unsure: { name: string | undefined; times: Value[] } | undefined;
   for (const action of actions) {
+    const change =
+      changes === undefined || action.step === undefined
+        ? "some"
+        : (changes.get(action.step) ?? "none");
+    if (change === "none") continue;
     let isSafe = false;
     let times: Value[] | undefined;
     const runs: TimedRun[] = [];
     const visit = (successor: Successor) => {
-      const ended = getField(successor.state[0], "state");
-      const time = getField(successor.state[0], "time");
+      const ended = getField(successor.state[0], "run");
+      const time = getField(ended, "time");
       const zone = readZone(time);
       const taken = getField(time, "taken");
       if (ended === undefined || zone === undefined || !isFunction(taken))
         throw new TlaMissingStepError(STEP_END);
-      if (isFair && isSameValue(heap, ended)) return false;
+      const isChanged = !isFair || change === "every";
+      if (!isChanged && isSameValue(heap, runner.getEnd(ended, state))) return false;
       const run = { zone, taken: taken.range };
       runs.push(run);
       const tighter = findTighterPair(reached, zone);
@@ -216,7 +257,7 @@ export const findStoredTimeError = (
       times ??= tighter ?? reached.nodes;
       return isSafe;
     };
-    forEachSuccessor(action.expression, state, runEnvironment, visit, action.scope);
+    forEachSuccessor(action.expression, state, runner.environment, visit, action.scope);
     isSafe ||= !hasChoice(action.expression) && coverEveryTime(runs);
     if (isSafe && !isFair) return undefined;
     if (!isSafe && times !== undefined) unsure ??= { name: action.name, times };

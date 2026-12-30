@@ -19,7 +19,6 @@ import {
 } from "./errors";
 import {
   createTracingEnvironment,
-  type Environment,
   getUnassignedVariables,
   isComplete,
   type State,
@@ -39,7 +38,7 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { createLivenessDump, createStateWriter } from "./state-graph";
-import { createRunEnvironment, findStoredTimeError } from "./stored-times";
+import { createStepRunner, findStoredTimeError, type StepRunner } from "./stored-times";
 import { findMatchingSuccessor, forEachSuccessor, type Successor } from "./successors";
 import {
   formatNestedMessage,
@@ -523,7 +522,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     if (traceSpec !== undefined) output({ kind: "trace-spec", text: traceSpec });
   };
   let timeError: TlaStoredTimeError | undefined;
-  let runEnvironment: Environment | undefined;
+  let stepRunner: StepRunner | undefined;
   const expandState = (depth: number, isLeaf: boolean, successors: StateEntry[]) => {
     const entry = stack[depth];
     const state = entry.state;
@@ -599,8 +598,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         return report(MESSAGE_CODE.deadlockReached, "Deadlock reached.", false);
       }
       if (config.checkDeadlock && options.natives !== undefined && hasStoredTime(state)) {
-        runEnvironment ??= createRunEnvironment(environment);
-        timeError ??= findStoredTimeError(state, nextActions, false, runEnvironment);
+        stepRunner ??= createStepRunner(environment);
+        timeError ??= findStoredTimeError(state, nextActions, false, stepRunner);
       }
       if (isAllDone || (isLeaf && isNoLeaf)) setStatus(entry.fingerprint, DONE);
       return isNoLeaf;

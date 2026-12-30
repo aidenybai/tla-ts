@@ -73,6 +73,11 @@ describe("stops where a fair action may need only some of the stored times", () 
     ["the clock must go back for another step", "runs = Date.now() < 1e13 ? 1 : 2", "runs !== 0"],
     ["the time to run is one moment", "if (Date.now() === first) runs = 1", "runs === 1"],
     [
+      "the program ends the other way",
+      "if (second - first < 100) process.exit(); runs = 1",
+      "runs === 1",
+    ],
+    [
       "a run writes a time each time and a number only sometimes",
       "if (second - first < 100) return; first = Date.now(); runs = 1",
       "runs === 1",
@@ -140,6 +145,23 @@ export const hasPassed = TLA.eventually(() => isLater);
   it("because the time to run comes back again and again", async () => {
     const body = "if (Math.floor(Date.now() / 1000) % 2 === 0) runs = 1";
     expect((await checkModel(getModel({ body }))).status).toBe("error");
+  });
+
+  it.each([
+    ["is the largest one", "if (Math.max(first, second) === first) runs = 1"],
+    ["is the smallest one", "if (Math.min(first, second) < second) runs = 1"],
+    ["is sorted", "if ([second, first].sort((left, right) => left - right)[1] === first) runs = 1"],
+    ["is rounded", "if (Math.floor(second / 1000) !== Math.floor(first / 1000)) runs = 1"],
+    ["becomes text", "if (String(first) < String(second)) runs = 1"],
+    ["becomes a key", "seen[first] = 1; runs = seen[second] ?? 0"],
+  ])("because a time %s", async (_name, body) => {
+    const source = getModel({ body }).replace(
+      "let runs = 0;",
+      "const seen: Record<number, number> = {};\nlet runs = 0;",
+    );
+    const result = await checkModel(source);
+    expect(result.status).toBe("error");
+    expect(result.message).toContain("tla-ts can't");
   });
 
   it("because a sum of times is below a limit", async () => {

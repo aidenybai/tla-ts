@@ -110,7 +110,12 @@ import {
   type LiveSuccessor,
   type PeriodicGraph,
 } from "./liveness-checker";
-import { createRunEnvironment, findStoredTimeError } from "./stored-times";
+import {
+  createStepRunner,
+  findStoredTimeError,
+  readStepChanges,
+  type StepChanges,
+} from "./stored-times";
 import {
   addActionCoverage,
   createCheckEnvironment,
@@ -1390,6 +1395,7 @@ const searchStates = (
   const stepActions: (SpecAction | undefined)[] = [];
   const depths: number[] = [];
   let hasExcludedState = false;
+  const stepChanges = new Map<Value[], StepChanges>();
   const seenStates = createStateTable(fingerprintStates);
   const stateKeeper = getStateKeeper(options, config, search);
   let unnotedKeeper = options.natives === undefined ? undefined : stateKeeper;
@@ -3016,6 +3022,12 @@ const searchStates = (
         ? { ...counted, liveCallStack: report.callStack }
         : counted;
     }
+    const isFairRun =
+      liveness !== undefined && spec.temporals.length > 0 && options.natives !== undefined;
+    if (isFairRun && visitTaken === undefined && hasStoredTime(state)) {
+      const changes = readStepChanges(index, liveSuccessors);
+      if (changes) stepChanges.set(state, changes);
+    }
     try {
       return addLiveState(index, liveSuccessors, sourceState, true);
     } catch (error) {
@@ -3311,12 +3323,19 @@ const searchStates = (
     if (!config.checkDeadlock && fairActions.length === 0) return undefined;
     const timedStates = [...states, ...provedStates].filter(hasStoredTime);
     if (timedStates.length === 0) return undefined;
-    const runEnvironment = createRunEnvironment(environment);
+    const runner = createStepRunner(environment);
     for (const state of timedStates) {
       const error =
         (config.checkDeadlock
-          ? findStoredTimeError(state, nextActions, false, runEnvironment)
-          : undefined) ?? findStoredTimeError(state, fairActions, true, runEnvironment);
+          ? findStoredTimeError(state, nextActions, false, runner)
+          : undefined) ??
+        findStoredTimeError(
+          state,
+          fairActions,
+          true,
+          runner,
+          hasExcludedState ? undefined : stepChanges.get(state),
+        );
       if (error) return createFailureResult(error, { trace: [] });
     }
     return undefined;
