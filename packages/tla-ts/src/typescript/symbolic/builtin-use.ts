@@ -73,6 +73,12 @@ const isTested = (node: ts.Node) =>
   ts.isPrefixUnaryExpression(node.parent) ||
   (ts.isBinaryExpression(node.parent) && TESTS.has(node.parent.operatorToken.kind));
 
+const isRead = (node: ts.Node) =>
+  ts.isVariableDeclaration(node.parent) &&
+  node.parent.initializer === node &&
+  ts.isObjectBindingPattern(node.parent.name) &&
+  node.parent.name.elements.every((element) => element.dotDotDotToken === undefined);
+
 const isWritten = (node: ts.Node): boolean => {
   const user = node.parent;
   if (
@@ -93,7 +99,6 @@ const isWritten = (node: ts.Node): boolean => {
 const isNew = (node: ts.Expression): boolean =>
   ts.isObjectLiteralExpression(node) ||
   ts.isArrayLiteralExpression(node) ||
-  ts.isFunctionLike(node) ||
   (ts.isCallExpression(node) && node.expression.getText() === "Object.create");
 
 const getLastMember = (node: ts.Node): ts.Node => {
@@ -112,20 +117,6 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
   let isHolding = false;
   let isWriting = false;
 
-  const isNewObject = (node: ts.Expression | undefined) => {
-    if (node === undefined) return false;
-    const held = withoutCasts(node);
-    if (!ts.isIdentifier(held)) return isNew(held);
-    const declaration = getValueSymbol(checker, held)?.valueDeclaration;
-    return (
-      declaration !== undefined &&
-      ts.isVariableDeclaration(declaration) &&
-      (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0 &&
-      declaration.initializer !== undefined &&
-      isNew(withoutCasts(declaration.initializer))
-    );
-  };
-
   const isProgramFunction = (node: ts.Node) => {
     if (ts.isFunctionLike(node)) return true;
     const declaration = ts.isIdentifier(node)
@@ -138,6 +129,26 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
       (ts.isVariableDeclaration(declaration) &&
         declaration.initializer !== undefined &&
         ts.isFunctionLike(withoutCasts(declaration.initializer)))
+    );
+  };
+
+  const isProgramPrototype = (node: ts.Node) =>
+    ts.isPropertyAccessExpression(node) &&
+    node.name.text === "prototype" &&
+    isProgramFunction(withoutCasts(node.expression));
+
+  const isNewObject = (node: ts.Expression | undefined) => {
+    if (node === undefined) return false;
+    const held = withoutCasts(node);
+    if (isProgramFunction(held) || isProgramPrototype(held)) return true;
+    if (!ts.isIdentifier(held)) return isNew(held);
+    const declaration = getValueSymbol(checker, held)?.valueDeclaration;
+    return (
+      declaration !== undefined &&
+      ts.isVariableDeclaration(declaration) &&
+      (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0 &&
+      declaration.initializer !== undefined &&
+      isNew(withoutCasts(declaration.initializer))
     );
   };
 
@@ -164,9 +175,11 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
     }
   };
 
-  const visitObject = (node: ts.Identifier) => {
-    const member = node.parent;
-    if (!isMember(member)) {
+  const visitObject = (node: ts.Node) => {
+    const held = getOutermostCast(isMemberName(node) ? node.parent : node);
+    if (isTested(held)) return;
+    const member = held.parent;
+    if (!isMember(member) || member.expression !== held) {
       isWriting = true;
       return;
     }
@@ -181,8 +194,9 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
   const visitPath = (start: ts.Node) => {
     const outer = getLastMember(start);
     const name = ts.isExpression(outer) ? getMemberName(withoutCasts(outer)) : undefined;
-    const isMethodCall = isCallee(outer) && name !== undefined && !LIST_WRITERS.has(name);
-    if (isTested(outer) || (name !== "constructor" && isMethodCall)) return;
+    const isMethodCall = isCallee(outer) && name !== undefined && name !== "constructor";
+    if (isMethodCall && OBJECT_WRITERS.has(name) && !FUNCTION_CALLERS.has(name)) isWriting = true;
+    if (isTested(outer) || (isMethodCall && !LIST_WRITERS.has(name))) return;
     if (name !== undefined && PLAIN_FIELDS.has(name) && !isWritten(outer)) return;
     isHolding = true;
     if (name === "constructor" && !isWritten(outer)) isWriting = true;
@@ -202,6 +216,7 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
       isWriting = true;
       return;
     }
+    if (node.text === "Object" || node.text === "Reflect") visitObject(node);
     if (!PATH_NAMES.has(node.text)) return;
     if (!isMemberName(node)) {
       isHolding = true;
@@ -209,8 +224,7 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
       return;
     }
     if (node.text !== "getPrototypeOf") {
-      const owner = isMember(node.parent) && withoutCasts(node.parent.expression);
-      if (node.text !== "prototype" || !owner || !isProgramFunction(owner)) visitPath(node.parent);
+      if (!isProgramPrototype(node.parent)) visitPath(node.parent);
       return;
     }
     const callee = getOutermostCast(node.parent);
@@ -227,13 +241,13 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
     ) {
       return;
     }
-    if (node.text === "Object" || node.text === "Reflect") visitObject(node);
     const outer = getLastMember(node);
     if (
       outer !== getOutermostCast(node)
         ? isWritten(outer)
         : !isCallee(outer) &&
           !isTested(outer) &&
+          !isRead(outer) &&
           !ts.isExpressionWithTypeArguments(outer.parent) &&
           !(ts.isCallExpression(outer.parent) && CONVERSIONS.has(node.text))
     ) {

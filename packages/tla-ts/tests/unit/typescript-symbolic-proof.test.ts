@@ -2953,6 +2953,43 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "const box: any = Object.create(Math); Object.getPrototypeOf(box).max = () => 9;",
       "",
     ],
+    [
+      "with a function's constructor that it calls",
+      '(keep as any).constructor("Math.max = () => 9")();',
+      "",
+    ],
+    ["with a computed method of a prototype", '(Array.prototype as any)["pu" + "sh"](7);', ""],
+    ["by setting a prototype's length", "(Array.prototype as any).length = 3;", ""],
+    ["through window", "(globalThis as any).window.Math.max = () => 9;", ""],
+    [
+      "through a list's prototype",
+      "(Object.getPrototypeOf([]) as any).includes = () => false;",
+      "",
+    ],
+    ["with a copied push", "const { push } = [] as any; push.call(Array.prototype, 7);", ""],
+    [
+      "with the Object of globalThis",
+      "(globalThis as any).Object.assign(Math, { max: () => 9 });",
+      "",
+    ],
+    ["with an object's constructor", "({} as any).constructor.assign(Math, { max: () => 9 });", ""],
+    [
+      "with an object's constructor and call",
+      "({} as any).constructor.assign.call(null, Math, { max: () => 9 });",
+      "",
+    ],
+    [
+      "with a stored computed method",
+      'const change = (Object as any)["ass" + "ign"]; change(Math, { max: () => 9 });',
+      "",
+    ],
+    ["in an object pattern", "({ most: (Math as any).max } = { most: () => 9 });", ""],
+    ["in the rest of a list pattern", "[...(Math as any).max] = [() => 9];", ""],
+    [
+      "through the rest of a pattern",
+      "const { ...host } = { host: Math } as any; host.host.max = () => 9;",
+      "",
+    ],
   ])("refuses a skipped export that replaces a builtin %s", (_title, skipped, code) => {
     expect(() =>
       compileBesideSkipped(skipped, `${code}\nexport const getMost = () => Math.max(1, 0);`),
@@ -2996,6 +3033,43 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
     [
       "fills a new list",
       "const list: number[] = []; list.push(1); Array.prototype.push.apply(list, [2]); return [list, Map];",
+    ],
+    [
+      "uses its names as keys",
+      "const item = (note as Map<string, any>).get('b'); item.table = { constructor: 1, prototype: 2 };",
+    ],
+    [
+      "tests for a function",
+      "const item = (note as Map<string, any>).get('b'); if (item instanceof Function || !item.constructor) item.a = 1;",
+    ],
+    ["changes its own class", "class Box {} (Box.prototype as any).extra = 1; return [Map];"],
+    [
+      "calls its own function",
+      "function read(this: any) { return 1; } read.call(note); return [Map];",
+    ],
+    [
+      "takes a method out of one",
+      "const item = (note as Map<string, any>).get('b'); const { max: most } = Math; item.most = most(1, 2);",
+    ],
+    [
+      "takes a method out of a value",
+      "const item = (note as Map<string, any>).get('b'); const { get: read } = new Map(); item.read = read;",
+    ],
+    [
+      "converts in place",
+      "const item = (note as Map<string, any>).get('b'); item.list = [\"1\"].map(Number);",
+    ],
+    [
+      "extends one",
+      "const item = (note as Map<string, any>).get('b'); class Wrong extends Error {} item.error = new Wrong();",
+    ],
+    [
+      "creates one",
+      "const item = (note as Map<string, any>).get('b'); item.map = new Map(); item.text = String(1);",
+    ],
+    [
+      "names a variable self",
+      "const item = (note as Map<string, any>).get('b'); const self = item; self.a = 1; return [self, 1];",
     ],
   ])("keeps a law beside a skipped export that writes an object and %s", (_title, skipped) => {
     expect(compileBesideSkipped(skipped, "").assumptions).toContain(
