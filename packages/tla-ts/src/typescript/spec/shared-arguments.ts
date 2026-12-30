@@ -335,14 +335,6 @@ const canSeeSharing = (called: SharingFunction, index: number): boolean => {
       if (!ts.isIdentifier(node) || node === parameter.node.name || getSymbol(node) !== symbol) {
         return ts.forEachChild(node, visit) ?? false;
       }
-      const owner = ts.findAncestor(
-        node,
-        (ancestor) =>
-          ancestor === parameter.node.parent ||
-          ts.isFunctionLike(ancestor) ||
-          ts.isClassLike(ancestor),
-      );
-      if (owner !== parameter.node.parent) return true;
       let path = getCastValue(node);
       let isNested = parameter.isNested;
       while (

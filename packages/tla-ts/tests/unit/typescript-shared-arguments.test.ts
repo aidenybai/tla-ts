@@ -675,6 +675,7 @@ TLA.contract(Key.prototype.isOther, ({ exit }) => exit.ok && exit.value === 1);`
 const NESTED_TYPES = `interface Key { id: 0 | 1 }
 interface Box { inner: Key }
 interface Pair { left: Key; right: Key }
+interface Group { list: Key[]; extra: Key }
 `;
 const NESTED_LINE = "tla-ts doesn't try one object in two places inside the arguments of ";
 
@@ -748,6 +749,46 @@ export const isRight = TLA.forall((pair: Pair) => isOther(pair.left, pair.right)
   const isOther = () => pair.left !== pair.right;
   return isOther();
 });`,
+    ],
+    [
+      "elements that a callback compares with a field",
+      `export const isRight = TLA.forall(
+  (group: Group) => !group.list.some((item) => item === group.extra));`,
+    ],
+    [
+      "elements that a callback looks up",
+      `export const isRight = TLA.forall((group: Group) =>
+  group.list.every((item, index) => group.list.indexOf(item) === index));`,
+    ],
+    [
+      "an element that a callback stores in a variable",
+      `export const isRight = TLA.forall((group: Group) => {
+  let found: Key | undefined;
+  group.list.forEach((item) => { found = item; });
+  return found !== group.extra;
+});`,
+    ],
+    [
+      "elements that a callback writes to",
+      `export const isRight = TLA.forall((group: Group) => {
+  const before = group.extra.id;
+  group.list.forEach((item) => { item.id = 1; });
+  return group.extra.id === before;
+});`,
+    ],
+    [
+      "a field that a closure writes to",
+      `export const isRight = TLA.forall((pair: Pair) => {
+  const before = pair.right.id;
+  const write = () => { pair.left.id = 1; };
+  write();
+  return pair.right.id === before;
+});`,
+    ],
+    [
+      "fields that a returned closure compares",
+      `const createCheck = (pair: Pair) => () => pair.left !== pair.right;
+export const isRight = TLA.forall((pair: Pair) => createCheck(pair)());`,
     ],
     [
       "fields that a function stores",
@@ -863,6 +904,11 @@ export const isRight = TLA.forall(
     [
       "it only reads numbers of the fields",
       `export const isRight = TLA.forall((pair: Pair) => pair.left.id + pair.right.id < 3);`,
+    ],
+    [
+      "a callback only reads a number of a field",
+      `export const isRight = TLA.forall(
+  (pair: Pair) => ([0, 1] as const).some((id) => pair.left.id === id));`,
     ],
     [
       "it only compares the whole arguments",
