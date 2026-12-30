@@ -35,8 +35,7 @@ import { recordRun } from "./scripts/record-run";
 import { MOST_START, placeStartCode } from "./src/hooks/use-start-scrub";
 import { type BugPoint, getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
-import { BUG_CATEGORIES } from "./scripts/bug-categories";
-import { ARCHIVED_NPM_BUGS, NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
+import { ARCHIVED_NPM_BUGS, NPM_BUGS, OPEN_NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
 import {
   drawBugMap,
@@ -293,16 +292,8 @@ const FEATURED_BUGS = [
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
 );
-const LISTED_NPM_BUGS = [
-  ...Map.groupBy(
-    [...NPM_BUGS].filter((entry) => !entry[1].isFixed),
-    (entry) =>
-      entry[1].proof || BUG_CATEGORIES.has(entry[0])
-        ? entry[0]
-        : `${entry[1].project}:${entry[1].file}`,
-  ),
-].flatMap((group) =>
-  FEATURED_FILES.has(group[0]) || WITHDRAWN_SLUGS.has(group[1][0][0]) ? [] : [group[1][0]],
+const LISTED_NPM_BUGS = [...OPEN_NPM_BUGS].flatMap((group) =>
+  FEATURED_FILES.has(group[0]) ? [] : [group[1][0]],
 );
 const PATCHES = new Map(
   LISTED_NPM_BUGS.flatMap((entry) => {
