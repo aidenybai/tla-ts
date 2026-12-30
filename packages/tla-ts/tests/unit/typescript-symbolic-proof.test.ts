@@ -6,6 +6,90 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const FEATURES: [string, string][] = [
   [
+    "reads the entries of Object.fromEntries one at a time",
+    `const log = [];
+let count = 0;
+const pair = {
+  get 0() { log.push("key"); return { toString: () => { log.push("text"); return "key" + count; } }; },
+  get 1() { log.push("value"); return count; },
+};
+const source = { [Symbol.iterator]: () => ({ next: () => { count += 1; log.push("next"); return { done: count > 2, value: pair }; } }) };
+const keys = Object.keys(Object.fromEntries(source)).join();
+return keys + " " + log.join() === "key1,key2 next,key,value,text,next,key,value,text,next";`,
+  ],
+  [
+    "passes one entry object to Object.fromEntries many times",
+    `const pair = ["", 0];
+let count = 0;
+const source = { [Symbol.iterator]: () => ({ next: () => {
+  count += 1;
+  pair[0] = "key" + count;
+  pair[1] = count;
+  return { done: count > 2, value: pair };
+} }) };
+const { key1, key2 } = Object.fromEntries(source);
+return key1 === 1 && key2 === 2;`,
+  ],
+  [
+    "gives a wrong entry of an endless iterator to a built-in",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => Object.fromEntries(source));
+describe(() => new Map(source));
+describe(() => Array.from(source, () => { throw new RangeError("mapped"); }));
+return log.join() === "closed,TypeError,closed,TypeError,closed,RangeError";`,
+  ],
+  [
+    "ends an iterator with any truthy done",
+    `const list = (done) => {
+  let count = 0;
+  const source = { [Symbol.iterator]: () => ({ next: () => { count += 1; return { done: count > 5 || (count > 2 && done), value: count }; } }) };
+  return [...source].length;
+};
+return [list(1), list("yes"), list({}), list(0), list(""), list(null)].join() === "2,2,2,5,5,5";`,
+  ],
+  [
+    "gets a primitive from an iterator's methods",
+    `const describe = (first, next, close) => {
+  const source = { [Symbol.iterator]: () => first ?? { next: () => next, return: close } };
+  try { for (const value of source) break; } catch (error) { return error.name; }
+  return "closed";
+};
+const result = { done: false, value: 1 };
+return [describe(5), describe(undefined, 5), describe(undefined, result, () => 5), describe(undefined, result, () => ({})),
+  describe(undefined, result, null), describe(undefined, result, 5)].join() === "TypeError,TypeError,TypeError,closed,closed,TypeError";`,
+  ],
+  [
+    "throws in a loop over an iterator that can't close",
+    `const describe = (run) => {
+  const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { throw new RangeError("close"); } }) };
+  try { run(source); } catch (error) { return error.name; }
+  return "none";
+};
+return [describe((source) => { for (const value of source) throw new TypeError("body"); }),
+  describe((source) => { for (const value of source) break; }),
+  describe((source) => { const [value = 1] = source; }),
+  describe((source) => { const [{ missing: { deep } }] = source; }),
+].join() === "TypeError,RangeError,RangeError,TypeError";`,
+  ],
+  [
+    "destructures an iterator with an empty pattern",
+    `const log = [];
+const source = { [Symbol.iterator]: () => { log.push("start"); return { next: () => { log.push("next"); return { done: true }; }, return: () => { log.push("close"); return {}; } }; } };
+const [] = source;
+const [first] = source;
+const [, second, ...rest] = source;
+return log.join() === "start,close,start,next,start,next";`,
+  ],
+  [
+    "gets an error from an iterator's next",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => { throw new RangeError("next"); }, return: () => { log.push("close"); return {}; } }) };
+try { for (const value of source) log.push("body"); } catch (error) { log.push(error.name); }
+return log.join() === "RangeError";`,
+  ],
+  [
     "writes an error's stack",
     `const error = new Error("failed");
 error.stack = undefined;

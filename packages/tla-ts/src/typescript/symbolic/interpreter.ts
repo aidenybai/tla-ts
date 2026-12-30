@@ -15,7 +15,7 @@ import {
 } from "./arithmetic";
 import type { createGlobals } from "./builtins";
 import { Thrown, type Heap } from "./heap";
-import { iterate } from "./iteration";
+import { closeAfter, iterate } from "./iteration";
 import { hasUseStrict } from "../spec/eval-code";
 import {
   createDataProperty,
@@ -472,7 +472,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     if (ts.isArrayBindingPattern(pattern) || ts.isArrayLiteralExpression(pattern)) {
       const values = iterate(heap, value);
-      try {
+      closeAfter(values, () => {
         for (const element of pattern.elements) {
           if (ts.isBindingElement(element) ? element.dotDotDotToken : ts.isSpreadElement(element)) {
             const target = ts.isBindingElement(element)
@@ -495,9 +495,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
             );
           } else destructure(element, part, scope, assign);
         }
-      } finally {
-        values.return();
-      }
+      });
       return;
     }
     if (ts.isBinaryExpression(pattern) && pattern.operatorToken.kind === Kind.EqualsToken) {
@@ -1731,12 +1729,12 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       throw heap.refuse("for await");
     }
     const source = evaluate(node.expression, outer);
-    const values: Iterator<JsValue, void> = ts.isForInStatement(node)
+    const values: Iterator<JsValue, unknown> = ts.isForInStatement(node)
       ? getLoopKeys(source)
       : iterate(heap, source);
     const initializer = node.initializer;
-    try {
-      return runLoop(node.statement, labels, () => {
+    return closeAfter(values, () =>
+      runLoop(node.statement, labels, () => {
         const next = values.next();
         if (next.done === true) return undefined;
         const scope = createScope(outer);
@@ -1750,10 +1748,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
           );
         }
         return scope;
-      });
-    } finally {
-      values.return?.();
-    }
+      }),
+    );
   };
 
   const createWriter = (list: ts.VariableDeclarationList, scope: Scope): Assign =>
