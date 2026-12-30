@@ -7,23 +7,26 @@ interface PartReads {
   readonly isInside: boolean;
 }
 
-interface TopLevelPart extends PartReads {
+interface TopLevelPart {
   readonly name: string | undefined;
+  readonly node: ts.Node;
   readonly isImport: boolean;
-  readonly isCode: boolean;
-  readonly isLiteral: boolean;
-  readonly isCalling: boolean;
 }
 
 export interface TopLevelReads {
   readonly parts: readonly TopLevelPart[];
   readonly functions: readonly string[];
-  readonly written: ReadonlySet<string>;
+  readonly isOpen: () => boolean;
+  readonly readPart: (part: TopLevelPart) => PartReads;
+  readonly readWritten: () => ReadonlySet<string>;
 }
 
 export interface ClosedParts {
   readonly held: readonly string[];
   readonly imported: readonly string[];
+  readonly names: readonly string[];
+  readonly functions: readonly string[];
+  readonly script: readonly string[];
 }
 
 const BUILT_INS = new Set([
@@ -201,13 +204,13 @@ export const getTopLevelName = (node: ts.Node, file: ts.SourceFile): string | un
     : undefined;
 };
 
-const IMPORTED_PART = {
-  names: new Set<string>(),
-  isInside: true,
-  isImport: true,
-  isCode: false,
-  isLiteral: false,
-  isCalling: false,
+export const createTaken = <Held>(value: Held) => {
+  let held: Held | undefined = value;
+  return (): Held | undefined => {
+    const taken = held;
+    held = undefined;
+    return taken;
+  };
 };
 
 const isWithin = (node: ts.Node, root: ts.Node): boolean => {
@@ -221,13 +224,7 @@ export const readTopLevel = (
   files: readonly ts.SourceFile[],
   checker: ts.TypeChecker,
   getSymbol: (node: ts.Node) => ts.Symbol | undefined,
-): TopLevelReads | undefined => {
-  if (
-    (CODE_TEXT.test(file.text) && isEvaluating(file)) ||
-    files.some((other) => !other.isDeclarationFile && isImporting(other, file, checker))
-  ) {
-    return undefined;
-  }
+): TopLevelReads => {
   const names = new Set<string>();
   const parts = file.statements.flatMap((statement): ts.Node[] =>
     ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [statement],
@@ -301,17 +298,14 @@ export const readTopLevel = (
         : [],
     ),
     parts: parts.flatMap((part): TopLevelPart[] => [
-      {
-        ...readNames(part),
-        name: getTopLevelName(part, file),
-        isImport: false,
-        isCode: isCode(part),
-        isLiteral: isLiteralConstant(part),
-        isCalling: isCallingAtLoad(part),
-      },
-      ...getImportedNames(part).map((name) => ({ ...IMPORTED_PART, name: name.text })),
+      { name: getTopLevelName(part, file), node: part, isImport: false },
+      ...getImportedNames(part).map((name) => ({ name: name.text, node: name, isImport: true })),
     ]),
-    written: getWritten(file),
+    isOpen: () =>
+      (CODE_TEXT.test(file.text) && isEvaluating(file)) ||
+      files.some((other) => !other.isDeclarationFile && isImporting(other, file, checker)),
+    readPart: (part) => readNames(part.node),
+    readWritten: () => getWritten(file),
   };
 };
 
@@ -319,12 +313,19 @@ export const findStateReaders = (
   topLevel: TopLevelReads,
   state: ReadonlySet<string>,
 ): ReadonlySet<string> | undefined => {
+  if (topLevel.isOpen()) return undefined;
   const reading = new Set(state);
-  const parts = topLevel.parts.filter((part) => !part.isImport);
-  for (const part of parts) {
-    if (part.name !== undefined && part.isLiteral) reading.delete(part.name);
+  const parts = topLevel.parts
+    .filter((part) => !part.isImport)
+    .map((part) => ({
+      name: part.name,
+      names: topLevel.readPart(part).names,
+      isCalling: isCallingAtLoad(part.node),
+    }));
+  for (const part of topLevel.parts) {
+    if (part.name !== undefined && isLiteralConstant(part.node)) reading.delete(part.name);
   }
-  const isReading = (part: TopLevelPart): boolean =>
+  const isReading = (part: (typeof parts)[number]): boolean =>
     part.names.values().some((name) => name !== part.name && reading.has(name));
   let count = 0;
   while (count !== reading.size) {
@@ -338,14 +339,16 @@ export const findStateReaders = (
     : reading;
 };
 
-export const findClosedParts = (
+const findClosedParts = (
   topLevel: TopLevelReads,
   roots: readonly string[],
+  written: ReadonlySet<string>,
 ): ClosedParts | undefined => {
   const reached = new Set(roots);
   const held: string[] = [];
   const imported: string[] = [];
   for (const name of reached) {
+    if (written.has(name)) return undefined;
     const named = topLevel.parts.filter((part) => part.name === name);
     if (named.length !== 1) return undefined;
     const part = named[0];
@@ -353,11 +356,31 @@ export const findClosedParts = (
       imported.push(name);
       continue;
     }
-    if (!part.isCode || !part.isInside) return undefined;
-    if (!part.isLiteral) held.push(name);
-    for (const readName of part.names) reached.add(readName);
+    if (!isCode(part.node)) return undefined;
+    const read = topLevel.readPart(part);
+    if (!read.isInside) return undefined;
+    if (!isLiteralConstant(part.node)) held.push(name);
+    for (const readName of read.names) reached.add(readName);
   }
-  return reached.values().some((name) => topLevel.written.has(name))
-    ? undefined
-    : { held, imported };
+  return {
+    held,
+    imported,
+    names: held.filter((name) => !topLevel.functions.includes(name)),
+    functions: held.filter((name) => topLevel.functions.includes(name)),
+    script: topLevel.functions,
+  };
+};
+
+export const findClosedChecks = (
+  topLevel: TopLevelReads,
+  roots: ReadonlyMap<string, readonly string[]>,
+): ReadonlyMap<string, ClosedParts> => {
+  const checks = new Map<string, ClosedParts>();
+  if (roots.size === 0 || topLevel.isOpen()) return checks;
+  const written = topLevel.readWritten();
+  for (const [name, checkRoots] of roots) {
+    const closed = findClosedParts(topLevel, checkRoots, written);
+    if (closed !== undefined) checks.set(name, closed);
+  }
+  return checks;
 };

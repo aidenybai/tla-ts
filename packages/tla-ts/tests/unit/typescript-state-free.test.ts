@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { frameModel } from "../../src/typescript/spec/frame";
-import { findClosedParts, findStateReaders } from "../../src/typescript/spec/state-reads";
+import { findClosedChecks, findStateReaders } from "../../src/typescript/spec/state-reads";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 const FAULT = "(undefined as unknown as { size: number }).size";
@@ -55,19 +55,20 @@ const frameProgram = (program: string) => {
 const findClosed = (program: string) => {
   const framed = frameProgram(program);
   const roots = framed.repeatedReads.get("check");
-  if (roots === undefined) throw new Error("nothing repeats");
-  return framed.topLevel === undefined ? undefined : findClosedParts(framed.topLevel, roots);
+  const topLevel = framed.takeTopLevel();
+  if (roots === undefined || topLevel === undefined) throw new Error("nothing repeats");
+  return findClosedChecks(topLevel, framed.repeatedReads).get("check");
 };
 
 const isSettled = (program: string) => {
   const framed = frameProgram(program);
   const roots = framed.repeatedReads.get("check");
-  if (roots === undefined) {
+  const topLevel = framed.takeTopLevel();
+  if (roots === undefined || topLevel === undefined) {
     expect(framed.config).toContain("INVARIANTS");
     return false;
   }
-  if (framed.topLevel === undefined) return false;
-  const readers = findStateReaders(framed.topLevel, new Set(["count"]));
+  const readers = findStateReaders(topLevel, new Set(["count"]));
   return readers !== undefined && !roots.some((name) => readers.has(name));
 };
 
@@ -116,7 +117,13 @@ describe("finds the checks that read what a step changes", () => {
 
 describe("finds the parts of a check that the start state settles", () => {
   it("names the functions and classes that a check reaches", () => {
-    expect(findClosed(getHeapProgram({}))).toEqual({ held: ["check", "Box"], imported: [] });
+    expect(findClosed(getHeapProgram({}))).toEqual({
+      held: ["check", "Box"],
+      imported: [],
+      names: ["check", "Box"],
+      functions: [],
+      script: [],
+    });
   });
 
   it.each([

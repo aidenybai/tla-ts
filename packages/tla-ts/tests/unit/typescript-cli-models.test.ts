@@ -1745,7 +1745,7 @@ export const check = (): number => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "model.ts"),
-        `const held = new Map([["count", 0]]);\nexport const grow = () => {\n  const count = held.get("count") ?? 0;\n  if (count < 3) held.set("count", count + 1);\n};\nexport const show = (flag: boolean) => String(flag && held.has("count"));\n`,
+        `const held = new Map([["count", 0]]);\nexport const grow = () => {\n  const count = held.get("count") ?? 0;\n  if (count < 3) held.set("count", count + 1);\n};\nexport const show = (flag: boolean) => String(flag).replace(/x/, "");\n`,
       );
       const result = runCli(directory, ["-coverage", "1", "model.ts"]);
       expect(result.stdout).toContain("4 distinct states found");
@@ -1758,7 +1758,7 @@ export const check = (): number => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "model.ts"),
-        `const held = new Map([["count", 0]]);\nexport const grow = () => {\n  const count = held.get("count") ?? 0;\n  if (count < 3) held.set("count", count + 1);\n};\nexport const show = (flag: boolean) => {\n  if (flag) throw new Error("no");\n  return String(held.has("count"));\n};\n`,
+        `const held = new Map([["count", 0]]);\nexport const grow = () => {\n  const count = held.get("count") ?? 0;\n  if (count < 3) held.set("count", count + 1);\n};\nexport const show = (flag: boolean) => {\n  if (flag) throw new Error("no");\n  return String(flag).replace(/x/, "");\n};\n`,
       );
       const result = runCli(directory, ["-coverage", "1", "model.ts"]);
       expect(result.stdout).toContain("4 distinct states found");

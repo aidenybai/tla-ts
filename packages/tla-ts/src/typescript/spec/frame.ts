@@ -38,7 +38,7 @@ import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
 import { createParameterLookups } from "./parameter-lookups";
 import { createPassedLookups, getMissedNote } from "./passed-values";
-import { getTopLevelName, readTopLevel } from "./state-reads";
+import { createTaken, getTopLevelName, readTopLevel } from "./state-reads";
 import { createStateWrites } from "./state-writes";
 import {
   getTags,
@@ -6730,10 +6730,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     repeated,
     unreached: new Set<string>(),
     repeatedReads,
-    topLevel:
+    takeTopLevel: createTaken(
       repeatedReads.size === 0
         ? undefined
         : readTopLevel(sourceFile, program.sourceFiles, checker, getSymbol),
+    ),
     awaited: new Set(
       called.flatMap((definition) =>
         isAwaited(definition.node)

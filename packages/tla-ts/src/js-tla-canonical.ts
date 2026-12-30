@@ -29,10 +29,10 @@ import {
   getEntryFingerprintOf,
   getFunctionKeyFingerprintMuls,
   getFunctionKeyHashMuls,
+  findKeyPosition,
   getKeyPosition,
   getPageHash,
   getPageRecord,
-  getNormalizedSetElements,
   getSequenceElements,
   getShape,
   ensureValueHashAndFingerprint,
@@ -6102,6 +6102,8 @@ const KEPT_CLASSES = new Set<Value>([
   "symbol",
 ]);
 
+const PROTOTYPE_UNITS = [112, 114, 111, 116, 111, 116, 121, 112, 101];
+
 const isPassedObject = (object: Value) => {
   const objectClass = get(object, FIELDS.class);
   if (objectClass !== "builtin") return KEPT_CLASSES.has(objectClass);
@@ -6109,15 +6111,66 @@ const isPassedObject = (object: Value) => {
   return !(id !== undefined && id.length === 2 && id[0] === "Module" && id[1] === "require");
 };
 
-export const getKeptRealmRefs = (state: Value, initial: Value, bounds: Value): Value => {
-  const realm: Realm = {
-    objects: getNumber(bounds, FIELDS.objects),
-    environments: getNumber(bounds, FIELDS.environments),
-    context: undefined,
-    isClockScan: false,
-    foundClock: false,
-  };
-  const path: Path = { steps: [], located: undefined };
+interface KeptHeap {
+  readonly state: Value;
+  readonly own: number;
+  readonly realm: Realm;
+  readonly path: Path;
+  readonly getObject: (index: number) => Value;
+  readonly getEnvironment: (index: number) => Value;
+  readonly modules: readonly Value[];
+}
+
+const pushImport = (heap: KeptHeap, value: Value, refs: number[]) => {
+  if (isAbsentOrEmpty(value) || get(value, FIELDS.type) !== "import") return;
+  const target = getNumber(heap.modules[getNumber(value, FIELDS.module) - 1], FIELDS.env);
+  refs.push(target === 0 ? heap.own : -target);
+};
+
+const getKeptNodes = (
+  heap: KeptHeap,
+  refs: number[],
+  seen: readonly number[],
+  isForeign: boolean,
+): number[] | undefined => {
+  const objects = new Uint8Array(getNumber(get(heap.state, FIELDS.objs), FIELDS.size) + 1);
+  const environments = new Uint8Array(getNumber(get(heap.state, FIELDS.envs), FIELDS.size) + 1);
+  const nodes = [...seen];
+  for (const node of seen) (node > 0 ? objects : environments)[Math.abs(node)] = 1;
+  for (let next = 0; next < refs.length; next++) {
+    const node = refs[next];
+    const marks = node > 0 ? objects : environments;
+    if (marks[Math.abs(node)] === 1) continue;
+    if (nodes.length === MAXIMUM_KEPT_NODES) return undefined;
+    marks[Math.abs(node)] = 1;
+    nodes.push(node);
+    if (node === heap.own) {
+      if (isForeign) return undefined;
+      continue;
+    }
+    if (node > 0) {
+      const object = heap.getObject(node);
+      if (isForeign && !isPassedObject(object)) return undefined;
+      objectRefs(object, heap.realm, refs, heap.path);
+      if (get(object, FIELDS.class) !== "weakMap") continue;
+      const data = toFiniteFunction(get(get(object, FIELDS.slots), FIELDS.weakMapData));
+      for (let position = 0; position < data.domain.length; position++) {
+        if (get(data.domain[position], FIELDS.type) !== "object") continue;
+        maybeRef(data.range[position], heap.realm, refs, heap.path);
+      }
+      continue;
+    }
+    const environment = heap.getEnvironment(-node);
+    environmentRefs(environment, heap.realm, refs, heap.path);
+    if (get(environment, FIELDS.kind) !== "module") continue;
+    for (const binding of toFiniteFunction(get(environment, FIELDS.b)).range) {
+      pushImport(heap, get(binding, FIELDS.value), refs);
+    }
+  }
+  return nodes;
+};
+
+const getChangedRealmObjects = (state: Value, initial: Value): number[] => {
   const heap = get(state, FIELDS.objs);
   const initialHeap = get(initial, FIELDS.objs);
   const pages = getList(get(heap, FIELDS.pages));
@@ -6125,88 +6178,191 @@ export const getKeptRealmRefs = (state: Value, initial: Value, bounds: Value): V
   const getObject = createHeapReader(heap);
   const getInitialObject = createHeapReader(initialHeap);
   const count = getNumber(initialHeap, FIELDS.size);
-  const refs: number[] = [];
-  for (let index = 0; index < count; index++) {
-    if (pages[index >> PAGE_BITS] === initialPages[index >> PAGE_BITS]) {
-      index |= PAGE_SIZE - 1;
-      continue;
+  const changed: number[] = [];
+  for (let first = 0; first < count; first += PAGE_SIZE) {
+    if (pages[first >> PAGE_BITS] === initialPages[first >> PAGE_BITS]) continue;
+    for (let index = first + 1; index <= Math.min(first + PAGE_SIZE, count); index++) {
+      const object = getObject(index);
+      const initialObject = getInitialObject(index);
+      if (object !== initialObject && !valuesEqual(object, initialObject)) changed.push(index);
     }
-    const object = getObject(index + 1);
-    const initialObject = getInitialObject(index + 1);
-    if (object === initialObject || valuesEqual(object, initialObject)) continue;
-    objectRefs(object, realm, refs, path);
   }
-  return createTuple(refs);
+  return changed;
 };
 
-export const getKeptNodes = (
-  state: Value,
-  queue: Value,
-  seen: Value,
-  own: Value,
-  bounds: Value,
-  isForeign: Value,
-): Value | undefined => {
-  const starts = getSequenceElements(queue);
-  const held = getNormalizedSetElements(seen, false);
-  if (starts === undefined || held === undefined || typeof own !== "number") return undefined;
-  const realm: Realm = {
-    objects: getNumber(bounds, FIELDS.objects),
-    environments: getNumber(bounds, FIELDS.environments),
-    context: undefined,
-    isClockScan: false,
-    foundClock: false,
-  };
-  const path: Path = { steps: [], located: undefined };
-  const getObject = createHeapReader(get(state, FIELDS.objs));
-  const getEnvironment = createHeapReader(get(state, FIELDS.envs));
-  const modules = getList(get(state, FIELDS.modules));
-  const objects = new Uint8Array(getNumber(get(state, FIELDS.objs), FIELDS.size) + 1);
-  const environments = new Uint8Array(getNumber(get(state, FIELDS.envs), FIELDS.size) + 1);
-  const nodes: number[] = [];
-  for (const node of held) {
-    if (typeof node !== "number") return undefined;
-    nodes.push(node);
-    if (node > 0) objects[node] = 1;
-    else environments[-node] = 1;
+const isListed = (values: readonly Value[], value: Value): boolean => {
+  for (const listed of values) {
+    if (listed === value || valuesEqual(listed, value)) return true;
   }
-  const refs: number[] = [];
-  for (const node of starts) {
-    if (typeof node !== "number") return undefined;
-    refs.push(node);
-  }
-  for (let next = 0; next < refs.length; next++) {
-    const node = refs[next];
-    const marks = node > 0 ? objects : environments;
-    if (marks[Math.abs(node)] === 1) continue;
-    if (nodes.length === MAXIMUM_KEPT_NODES) return createSortedSet([own]);
-    marks[Math.abs(node)] = 1;
-    nodes.push(node);
-    if (node === own) continue;
-    if (node > 0) {
-      const object = getObject(node);
-      if (isForeign === true && !isPassedObject(object)) return createSortedSet([own]);
-      objectRefs(object, realm, refs, path);
-      if (get(object, FIELDS.class) !== "weakMap") continue;
-      const data = toFiniteFunction(get(get(object, FIELDS.slots), FIELDS.weakMapData));
-      for (let position = 0; position < data.domain.length; position++) {
-        if (get(data.domain[position], FIELDS.type) !== "object") continue;
-        maybeRef(data.range[position], realm, refs, path);
+  return false;
+};
+
+const getNamedDescriptor = (object: Value, key: Value): Value | undefined => {
+  const named = toFiniteFunction(applyFunction(get(object, FIELDS.props), NAMED_BUCKET));
+  const position = findKeyPosition(named, key);
+  return position === -1 ? undefined : named.range[position];
+};
+
+const createKeyRecord = (units: Value) =>
+  createRecord([
+    ["type", "string"],
+    ["value", units],
+  ]);
+
+const isRealmKept = (
+  heap: KeptHeap,
+  initial: Value,
+  globalId: number,
+  functions: readonly Value[],
+): boolean => {
+  const getInitialObject = createHeapReader(get(initial, FIELDS.objs));
+  for (const index of getChangedRealmObjects(heap.state, initial)) {
+    const object = heap.getObject(index);
+    const initialObject = getInitialObject(index);
+    if (
+      !valuesEqual(get(object, FIELDS.proto), get(initialObject, FIELDS.proto)) ||
+      !valuesEqual(get(object, FIELDS.class), get(initialObject, FIELDS.class)) ||
+      !valuesEqual(get(object, FIELDS.slots), get(initialObject, FIELDS.slots))
+    ) {
+      return false;
+    }
+    const props = toFiniteFunction(get(object, FIELDS.props));
+    const initialProps = toFiniteFunction(get(initialObject, FIELDS.props));
+    for (let bucket = 0; bucket < props.domain.length; bucket++) {
+      const entries = toFiniteFunction(props.range[bucket]);
+      const initialBucket = findKeyPosition(initialProps, props.domain[bucket]);
+      const initialEntries =
+        initialBucket === -1 ? undefined : toFiniteFunction(initialProps.range[initialBucket]);
+      if (entries === initialEntries) continue;
+      for (let position = 0; position < entries.domain.length; position++) {
+        const key = entries.domain[position];
+        const descriptor = entries.range[position];
+        const initialPosition =
+          initialEntries === undefined ? -1 : findKeyPosition(initialEntries, key);
+        if (
+          initialPosition !== -1 &&
+          initialEntries !== undefined &&
+          valuesEqual(descriptor, initialEntries.range[initialPosition])
+        ) {
+          continue;
+        }
+        const value = get(descriptor, FIELDS.value);
+        if (isAbsentOrEmpty(value)) return false;
+        if (get(value, FIELDS.type) !== "object") continue;
+        if (
+          index !== globalId ||
+          get(key, FIELDS.type) !== "string" ||
+          !isListed(functions, get(key, FIELDS.value))
+        ) {
+          return false;
+        }
       }
-      continue;
-    }
-    const environment = getEnvironment(-node);
-    environmentRefs(environment, realm, refs, path);
-    if (get(environment, FIELDS.kind) !== "module") continue;
-    for (const binding of toFiniteFunction(get(environment, FIELDS.b)).range) {
-      const value = get(binding, FIELDS.value);
-      if (isAbsentOrEmpty(value) || get(value, FIELDS.type) !== "import") continue;
-      const target = get(modules[getNumber(value, FIELDS.module) - 1], FIELDS.env);
-      if (typeof target !== "number") return undefined;
-      refs.push(target === 0 ? own : -target);
     }
   }
-  return createSortedSet(nodes.sort((left, right) => left - right));
+  return true;
+};
+
+const getForeignNodes = (
+  heap: KeptHeap,
+  initial: Value,
+  bindings: FunctionValue,
+  imported: readonly Value[],
+): number[] | undefined => {
+  const realmRefs: number[] = [];
+  for (const index of getChangedRealmObjects(heap.state, initial)) {
+    objectRefs(heap.getObject(index), heap.realm, realmRefs, heap.path);
+  }
+  const held = getKeptNodes(heap, realmRefs, [], true);
+  if (held === undefined) return undefined;
+  const refs: number[] = [];
+  for (const name of imported) {
+    pushImport(heap, get(applyFunction(bindings, name), FIELDS.value), refs);
+  }
+  return getKeptNodes(heap, refs, held, true);
+};
+
+const areFunctionsHome = (
+  heap: KeptHeap,
+  roots: readonly number[],
+  reached: readonly number[],
+  foreign: readonly number[],
+): boolean => {
+  const homes: Value[] = [];
+  const skipped = new Uint8Array(getNumber(get(heap.state, FIELDS.objs), FIELDS.size) + 1);
+  for (const node of foreign) if (node > 0) skipped[node] = 1;
+  const prototypeKey = createKeyRecord(createTuple(PROTOTYPE_UNITS));
+  for (const root of roots) {
+    skipped[root] = 1;
+    homes.push(
+      createRecord([
+        ["type", "object"],
+        ["id", root],
+      ]),
+    );
+    const descriptor = getNamedDescriptor(heap.getObject(root), prototypeKey);
+    if (descriptor !== undefined) homes.push(get(descriptor, FIELDS.value));
+  }
+  for (const node of reached) {
+    if (node < 0 || skipped[node] === 1) continue;
+    const object = heap.getObject(node);
+    const objectClass = get(object, FIELDS.class);
+    if (objectClass === "ordinary" || objectClass === "array") continue;
+    if (objectClass !== "function") return false;
+    if (!isListed(homes, get(get(object, FIELDS.slots), FIELDS.home))) return false;
+  }
+  return true;
+};
+
+export const getKeptStart = (state: Value, initial: Value, own: Value, checked: Value): Value => {
+  if (typeof own !== "number") throw new TlaEvaluationError("An environment isn't a number");
+  const settled = createTuple([]);
+  const parts = getList(checked);
+  const isModule = parts[0] === true;
+  const objects = getNumber(get(initial, FIELDS.objs), FIELDS.size);
+  const environments = getNumber(get(initial, FIELDS.envs), FIELDS.size);
+  const heap: KeptHeap = {
+    state,
+    own,
+    realm: { objects, environments, context: undefined, isClockScan: false, foundClock: false },
+    path: { steps: [], located: undefined },
+    getObject: createHeapReader(get(state, FIELDS.objs)),
+    getEnvironment: createHeapReader(get(state, FIELDS.envs)),
+    modules: getList(get(state, FIELDS.modules)),
+  };
+  const bindings = toFiniteFunction(get(heap.getEnvironment(-own), FIELDS.b));
+  const globalId = applyFunction(get(state, FIELDS.realm), "GlobalObject");
+  if (typeof globalId !== "number") throw new TlaEvaluationError("An object isn't a number");
+  if (!isModule && !isRealmKept(heap, initial, globalId, getList(parts[4]))) return settled;
+  const foreign = isModule ? getForeignNodes(heap, initial, bindings, getList(parts[3])) : [];
+  if (foreign === undefined) return settled;
+  const roots: number[] = [];
+  const names: Value[] = [];
+  for (const name of getList(parts[1])) {
+    const position = getKeyPosition(bindings, name);
+    names.push(bindings.domain[position]);
+    roots.push(getNumber(get(bindings.range[position], FIELDS.value), FIELDS.id));
+  }
+  for (const units of getList(parts[2])) {
+    const descriptor = getNamedDescriptor(heap.getObject(globalId), createKeyRecord(units));
+    if (descriptor === undefined) throw new TlaEvaluationError("A script's function is missing");
+    roots.push(getNumber(get(descriptor, FIELDS.value), FIELDS.id));
+  }
+  const reached = getKeptNodes(heap, [...roots], [], false);
+  if (reached === undefined || (reached.length === 1 && reached[0] === own)) return settled;
+  if (!areFunctionsHome(heap, roots, reached, foreign)) return settled;
+  const held = reached.filter((node) => node !== own).concat(foreign);
+  for (let index = 1; foreign.length > 0 && index <= environments; index++) held.push(-index);
+  held.sort((left, right) => left - right);
+  return createTuple([
+    state,
+    get(get(state, FIELDS.objs), FIELDS.pages),
+    get(get(state, FIELDS.envs), FIELDS.pages),
+    createSortedSet(held.filter((node, index) => index === 0 || held[index - 1] !== node)),
+    -own,
+    objects,
+    createTuple(names),
+    foreign.length > 0,
+  ]);
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [

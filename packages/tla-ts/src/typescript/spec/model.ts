@@ -80,7 +80,7 @@ import {
 } from "./react";
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement, specHasLiveness } from "./refinement";
-import { findClosedParts, findStateReaders } from "./state-reads";
+import { type ClosedParts, findClosedChecks, findStateReaders } from "./state-reads";
 import { stripTypes } from "./strip-types";
 import {
   getTypeCheckSteps,
@@ -787,11 +787,6 @@ HeldValue(o) ==
 HeldValues ==
   [id \in {n \in Range(HeldIds) : HeapGet(ModelBase.objs, n).class \in {"ordinary", "array"}} |-> HeldValue(HeapGet(ModelBase.objs, id))]
 HeldOpen(v) == IF v.type # "object" THEN v ELSE IF v.id \in DOMAIN HeldValues THEN HeldValues[v.id] ELSE LBail`);
-
-const getKeptDefinitions = (isModule: boolean) => [
-  `KeptOwn == -${isModule ? "ModuleAt(ModelStartState, ModelStartState.moduleIds[<<ModelStartState.realmId, HostEntryFile>>]).env" : "E(ModelStartState, ModelStartState.globalEnv).declRec"}`,
-  ...(isModule ? ["KeptRealmHeld == KeptRealmWalk(ModelStartState, InitialState, KeptOwn)"] : []),
-];
 
 interface LoweredStepOptions {
   isModule: boolean;
@@ -2706,17 +2701,22 @@ const planModel = (
   });
   const variable = lowered === undefined ? "heap" : "model";
   const held = lowerable?.held ?? new Set<string>();
+  const topLevel = today.takeTopLevel();
   const stateReaders =
-    lowered === undefined || today.topLevel === undefined
+    lowered === undefined || topLevel === undefined
       ? undefined
       : findStateReaders(
-          today.topLevel,
+          topLevel,
           new Set([
             ...lowered,
             ...today.variables.map((stateVariable) => stateVariable.name),
             ...(instance === undefined ? [] : [instance.instance]),
           ]),
         );
+  const closedChecks =
+    lowered !== undefined || isCommonJs || topLevel === undefined
+      ? new Map<string, ClosedParts>()
+      : findClosedChecks(topLevel, today.repeatedReads);
   const isSettledAtStart = (name: string) =>
     stateReaders !== undefined &&
     today.repeatedReads.get(name)?.some((read) => stateReaders.has(read)) === false;
@@ -3242,27 +3242,22 @@ const planModel = (
   };
   const keptGuards = new Map<string, string>();
   const getKeptGuard = (name: string, startChanges: string) => {
-    const roots = today.repeatedReads.get(name);
-    if (lowered !== undefined || isCommonJs || today.topLevel === undefined || roots === undefined)
-      return undefined;
+    const closed = closedChecks.get(name);
+    if (closed === undefined) return undefined;
     const known = keptGuards.get(name);
     if (known !== undefined) return known;
-    const topLevel = today.topLevel;
-    const closed = findClosedParts(topLevel, roots);
-    if (closed === undefined) return undefined;
-    const isScriptFunction = (part: string) => !isModule && topLevel.functions.includes(part);
-    const printNames = (names: readonly string[]) => names.map(getUnitsOf).join(", ");
-    const checked = [
-      `isModule |-> ${isModule ? "TRUE" : "FALSE"}`,
-      `names |-> <<${printNames(closed.held.filter((part) => !isScriptFunction(part)))}>>`,
-      `functions |-> <<${printNames(closed.held.filter(isScriptFunction))}>>`,
-      `imported |-> <<${printNames(closed.imported)}>>`,
-      `script |-> {${isModule ? "" : printNames(topLevel.functions)}}`,
-    ].join(", ");
-    if (keptGuards.size === 0) laterSteps.push(...getKeptDefinitions(isModule));
+    const printNames = (names: readonly string[]) => `<<${names.map(getUnitsOf).join(", ")}>>`;
+    if (keptGuards.size === 0) {
+      laterSteps.push(
+        `KeptOwn == -${isModule ? "ModuleAt(ModelStartState, ModelStartState.moduleIds[<<ModelStartState.realmId, HostEntryFile>>]).env" : "E(ModelStartState, ModelStartState.globalEnv).declRec"}`,
+      );
+    }
     const kept = `KeptCheck${keptGuards.size}`;
+    const checked = isModule
+      ? `<<TRUE, ${printNames(closed.held)}, <<>>, ${printNames(closed.imported)}, <<>>>>`
+      : `<<FALSE, ${printNames(closed.names)}, ${printNames(closed.functions)}, <<>>, ${printNames(closed.script)}>>`;
     laterSteps.push(
-      `${kept} == IF InitialSet = {ModelStartState} /\\ ${startChanges} = {} THEN KeptStart(ModelStartState, InitialState, KeptOwn, ${isModule ? "KeptRealmHeld" : "{}"}, [${checked}]) ELSE <<>>`,
+      `${kept} == IF InitialSet = {ModelStartState} /\\ ${startChanges} = {} THEN KeptStart(ModelStartState, InitialState, KeptOwn, ${checked}) ELSE <<>>`,
       `${kept}Is == StartKept(${variable}, ${kept})`,
     );
     keptGuards.set(name, `${kept}Is`);

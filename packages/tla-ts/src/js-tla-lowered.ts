@@ -428,11 +428,12 @@ const getHeapPages = (state: Value, heap: Field): Value[] | undefined => {
   return pages === undefined ? undefined : getSequenceElements(pages);
 };
 
-const isBoundName = (bound: readonly Value[], key: Value): boolean => {
-  for (const name of bound) {
-    if (name === key || valuesEqual(name, key)) return true;
+const findHeldPosition = (bindings: FunctionValue, name: Value): number => {
+  const domain = bindings.domain;
+  for (let position = 0; position < domain.length; position++) {
+    if (domain[position] === name) return position;
   }
-  return false;
+  return findKeyPosition(bindings, name);
 };
 
 export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
@@ -536,21 +537,15 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
   const bindings = environment.range[bindingsIndex];
   const startBindings = startEnvironment.range[bindingsIndex];
   if (!isFunctionValue(bindings) || !isFunctionValue(startBindings)) return undefined;
-  if (bindings.domain === startBindings.domain) {
-    for (let position = 0; position < bindings.range.length; position++) {
-      const binding = bindings.range[position];
-      const startBinding = startBindings.range[position];
-      if (binding === startBinding || !isBoundName(bound, bindings.domain[position])) continue;
-      if (!valuesEqual(binding, startBinding)) return false;
-    }
-    return true;
-  }
   for (const name of bound) {
-    const startPosition = findKeyPosition(startBindings, name);
+    const startPosition = findHeldPosition(startBindings, name);
     if (startPosition === -1) return undefined;
-    const position = findKeyPosition(bindings, name);
+    const position =
+      bindings.domain === startBindings.domain ? startPosition : findHeldPosition(bindings, name);
     if (position === -1) return false;
-    if (!valuesEqual(bindings.range[position], startBindings.range[startPosition])) return false;
+    const binding = bindings.range[position];
+    const startBinding = startBindings.range[startPosition];
+    if (binding !== startBinding && !valuesEqual(binding, startBinding)) return false;
   }
   return true;
 };

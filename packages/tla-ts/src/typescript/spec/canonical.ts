@@ -301,15 +301,15 @@ KeptBounds(initial) == [objects |-> initial.objs.size, environments |-> initial.
 KeptRealmWalk(s, initial, own) ==
   KeptWalk(s, KeptRealmRefs(s, initial, KeptBounds(initial)), {}, own, KeptBounds(initial), TRUE)
 \* What a check that reads nothing a step writes needs from the start state s, and <<>> where s can't settle it.
-KeptStart(s, initial, own, realm, checked) ==
+KeptStart(s, initial, own, checked) ==
   LET bounds == KeptBounds(initial)
-      roots == KeptRoots(s, -own, checked.names, checked.functions)
-      foreign == IF checked.isModule THEN KeptWalk(s, KeptImports(s, own, checked.imported), realm, own, bounds, TRUE) ELSE {}
+      roots == KeptRoots(s, -own, checked[2], checked[3])
+      foreign == IF checked[1] THEN KeptWalk(s, KeptImports(s, own, checked[4]), KeptRealmWalk(s, initial, own), own, bounds, TRUE) ELSE {}
       reached == KeptWalk(s, roots, {}, own, bounds, FALSE)
       held == IF own \in foreign \/ reached = {own} THEN {own}
               ELSE (reached \ {own}) \cup (IF foreign = {} THEN {} ELSE foreign \cup {-i : i \in 1..initial.envs.size})
-  IN IF (checked.isModule \/ KeptRealm(s, initial, checked.script)) /\ KeptReady(s, own, roots, held, foreign)
-     THEN <<s, s.objs.pages, s.envs.pages, held, -own, initial.objs.size, KeptNames(s, -own, checked.names), foreign # {}>>
+  IN IF (checked[1] \/ KeptRealm(s, initial, Range(checked[5]))) /\ KeptReady(s, own, roots, held, foreign)
+     THEN <<s, s.objs.pages, s.envs.pages, held, -own, initial.objs.size, KeptNames(s, -own, checked[2]), foreign # {}>>
      ELSE <<>>
 StartKept(s, kept) ==
   kept # <<>> /\
