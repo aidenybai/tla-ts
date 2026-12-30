@@ -46,7 +46,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     throw heap.createError("TypeError", "a value is not an object");
   };
 
-  const requireComplete = (object: JsObject) => {
+  const requireComplete = (object: JsObject | null) => {
     for (
       let inner: JsObject | null = object;
       inner !== null;
