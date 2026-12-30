@@ -11568,6 +11568,7 @@ export const enumerateTypedFilter = (
 
 const PROGRESS_STATES = 64;
 const REBUILT_BYTES_PER_SEARCHED_STATE = 2;
+const SEARCHED_STATES_PER_REPLAYED_BYTE = 16;
 const CHUNK_STATES = 2048;
 const WORKER_HANDOFF_CHUNK = 512;
 const MAXIMUM_PENDING_CHUNKS = 4;
@@ -12178,12 +12179,10 @@ const search = (
     isEveryConstantEnumerated &&
     check.liveness === undefined &&
     check.workers === 1;
-  const queueEnd = { page: 0, position: 0, distinct: 0 };
-  const markGroupEnd = () => {
-    if (isPathKept) pushWord(groupOffsets, reader.position);
-    queueEnd.page = keys.pages.length - 1;
-    queueEnd.position = keys.size;
-    queueEnd.distinct = statistics.distinct;
+  const queueEnd = {
+    page: keys.pages.length - 1,
+    position: keys.size,
+    distinct: statistics.distinct,
   };
   const getFailure = (index: number, error: unknown) => {
     const isEvaluationFailure =
@@ -12195,8 +12194,9 @@ const search = (
     if (index < rebuildCost) throw error;
     const indexes = getPathIndexes(index, expanding.index);
     const released = indexes.filter((target) => target < pageStart);
+    const maximumReplayed = Math.ceil(index / (SEARCHED_STATES_PER_REPLAYED_BYTE * stateBytes));
     const path = [
-      ...(released.length === 0 ? [] : findPath(released, Math.ceil(index / stateBytes))),
+      ...(released.length === 0 ? [] : findPath(released, maximumReplayed)),
       ...readPath(indexes.slice(released.length)),
     ];
     statistics.generated -= expansion.successors;
@@ -12495,11 +12495,6 @@ const search = (
       },
     });
   };
-  Object.assign(queueEnd, {
-    page: keys.pages.length - 1,
-    position: keys.size,
-    distinct: statistics.distinct,
-  });
   if (useFastSuccessor) {
     const isDeadlockChecked = check.isDeadlockChecked;
     const decodeState = compiled.decode;
@@ -12567,7 +12562,10 @@ const search = (
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
       if (index % PROGRESS_STATES === PROGRESS_STATES - 1) {
-        markGroupEnd();
+        if (isPathKept) pushWord(groupOffsets, reader.position);
+        queueEnd.page = keys.pages.length - 1;
+        queueEnd.position = keys.size;
+        queueEnd.distinct = statistics.distinct;
         check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
@@ -12633,7 +12631,10 @@ const search = (
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
       if (index % PROGRESS_STATES === PROGRESS_STATES - 1) {
-        markGroupEnd();
+        if (isPathKept) pushWord(groupOffsets, reader.position);
+        queueEnd.page = keys.pages.length - 1;
+        queueEnd.position = keys.size;
+        queueEnd.distinct = statistics.distinct;
         const lasso = check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
