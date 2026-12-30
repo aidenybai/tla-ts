@@ -1023,7 +1023,7 @@ const hashFnv1a = (str: string): string => {
 };
 
 type ExportResolution =
-  | { readonly kind: "binding"; readonly key: string }
+  | { readonly kind: "binding"; readonly fileIdx: number; readonly localName: string }
   | { readonly kind: "null" }
   | { readonly kind: "ambiguous" }
   | { readonly kind: "unknown" };
@@ -1049,7 +1049,7 @@ const resolveExport = (
           ? exportName === "default"
           : undefined;
     if (isExported === undefined) return UNKNOWN_RESOLUTION;
-    return isExported ? { kind: "binding", key: `${fileIdx}:${exportName}` } : NULL_RESOLUTION;
+    return isExported ? { kind: "binding", fileIdx, localName: exportName } : NULL_RESOLUTION;
   }
   const key = `${fileIdx}\0${exportName}`;
   if (resolveSet.has(key)) return NULL_RESOLUTION;
@@ -1058,28 +1058,33 @@ const resolveExport = (
     const target = file.targets.get(specifier);
     if (target === undefined || target === 0) return UNKNOWN_RESOLUTION;
     return importedName === "*"
-      ? { kind: "binding", key: `${target - 1}:*namespace*` }
+      ? { kind: "binding", fileIdx: target - 1, localName: "*namespace*" }
       : resolveExport(files, asts, target - 1, importedName, resolveSet);
   };
   const local = ast.localExports.get(exportName);
   if (local !== undefined) {
     const imported = local.localName === undefined ? undefined : ast.imports.get(local.localName);
     return imported === undefined || imported.importedName === "*"
-      ? { kind: "binding", key: `${fileIdx}:${local.localName ?? "*default*"}` }
+      ? { kind: "binding", fileIdx, localName: local.localName ?? "*default*" }
       : resolveIn(imported.specifier, imported.importedName);
   }
   const reExport = ast.reExports.get(exportName);
   if (reExport !== undefined) return resolveIn(reExport.specifier, reExport.importedName);
   if (exportName === "default") return NULL_RESOLUTION;
-  let starKey: string | undefined;
+  let starResolution: ExportResolution = NULL_RESOLUTION;
   for (const starExport of ast.starExports) {
     const resolution = resolveIn(starExport.specifier, exportName);
     if (resolution.kind === "ambiguous" || resolution.kind === "unknown") return resolution;
     if (resolution.kind === "null") continue;
-    if (starKey === undefined) starKey = resolution.key;
-    else if (starKey !== resolution.key) return { kind: "ambiguous" };
+    if (starResolution.kind !== "binding") starResolution = resolution;
+    else if (
+      starResolution.fileIdx !== resolution.fileIdx ||
+      starResolution.localName !== resolution.localName
+    ) {
+      return { kind: "ambiguous" };
+    }
   }
-  return starKey === undefined ? NULL_RESOLUTION : { kind: "binding", key: starKey };
+  return starResolution;
 };
 
 const isLinkable = (
@@ -1218,87 +1223,34 @@ export const pruneModuleGraph = (
     for (const member of members) sccId[member] = group;
   }
 
-  // Helper: Resolve an export name on fileIdx to its defining (fileIdx, binding) across re-exports & export *.
   const resolveExportTarget = (
     fileIdx: number,
     exportName: string,
     visited: Set<string>,
-  ): { fileIdx: number; binding: TopLevelBinding; isHoisted: boolean } | undefined => {
-    const key = `${fileIdx}\0${exportName}`;
-    if (visited.has(key)) return undefined;
-    visited.add(key);
-
-    const ast = asts[fileIdx];
-    if (ast === undefined) return undefined;
-
-    const localExp = ast.localExports.get(exportName);
-    if (localExp !== undefined) {
-      if (localExp.localName !== undefined) {
-        const full = ast.isSummaryOnly ? ensureParsed(fileIdx)! : ast;
-        const b = full.bindings.get(localExp.localName);
-        if (b !== undefined) {
-          return { fileIdx, binding: b, isHoisted: full.hoistedFnNames.has(localExp.localName) };
-        }
-        // Local export of an imported binding: `import { x } from "./y"; export { x }`
-        const imp = ast.imports.get(localExp.localName);
-        if (imp !== undefined && imp.importedName !== "*") {
-          const t = files[fileIdx].targets.get(imp.specifier);
-          if (t !== undefined && t > 0) {
-            return resolveExportTarget(t - 1, imp.importedName, visited);
-          }
-        }
-      }
-      return undefined;
-    }
-
-    const reExp = ast.reExports.get(exportName);
-    if (reExp !== undefined && reExp.importedName !== "*") {
-      const t = files[fileIdx].targets.get(reExp.specifier);
-      if (t !== undefined && t > 0) {
-        return resolveExportTarget(t - 1, reExp.importedName, visited);
-      }
-      return undefined;
-    }
-
-    for (let i = 0; i < ast.starExports.length; i++) {
-      const t = files[fileIdx].targets.get(ast.starExports[i].specifier);
-      if (t !== undefined && t > 0) {
-        const found = resolveExportTarget(t - 1, exportName, visited);
-        if (found !== undefined) return found;
-      }
-    }
-    return undefined;
+  ):
+    | { fileIdx: number; localName: string; binding: TopLevelBinding; isHoisted: boolean }
+    | undefined => {
+    const resolution = resolveExport(files, asts, fileIdx, exportName, visited);
+    if (resolution.kind !== "binding") return undefined;
+    const ast = ensureParsed(resolution.fileIdx);
+    const binding = ast?.bindings.get(resolution.localName);
+    if (ast === undefined || binding === undefined) return undefined;
+    return {
+      fileIdx: resolution.fileIdx,
+      localName: resolution.localName,
+      binding,
+      isHoisted: ast.hoistedFnNames.has(resolution.localName),
+    };
   };
 
-  // Helper: Check if module fileIdx can export `exportName` (directly, via re-export, or via export *).
   const canExportCache = new Map<string, boolean>();
-  const moduleCanExport = (
-    fileIdx: number,
-    exportName: string,
-    visiting = new Set<number>(),
-  ): boolean => {
-    if (visiting.has(fileIdx)) return false;
+  const moduleCanExport = (fileIdx: number, exportName: string): boolean => {
     const key = `${fileIdx}\0${exportName}`;
     const cached = canExportCache.get(key);
     if (cached !== undefined) return cached;
-    const ast = asts[fileIdx];
-    if (ast === undefined) return true; // Non-module: conservative
-    if (ast.localExports.has(exportName) || ast.reExports.has(exportName)) {
-      canExportCache.set(key, true);
-      return true;
-    }
-    visiting.add(fileIdx);
-    let result = false;
-    for (let i = 0; i < ast.starExports.length; i++) {
-      const t = files[fileIdx].targets.get(ast.starExports[i].specifier);
-      if (t !== undefined && t > 0 && moduleCanExport(t - 1, exportName, visiting)) {
-        result = true;
-        break;
-      }
-    }
-    visiting.delete(fileIdx);
-    canExportCache.set(key, result);
-    return result;
+    const isExportable = resolveExport(files, asts, fileIdx, exportName, new Set()).kind !== "null";
+    canExportCache.set(key, isExportable);
+    return isExportable;
   };
 
   const resolveImport = (
@@ -1720,7 +1672,7 @@ export const pruneModuleGraph = (
             ) {
               return evalTopLevelBinding(
                 resolved.fileIdx,
-                imp.importedName,
+                resolved.localName,
                 resolved.binding,
                 depth + 1,
               );
@@ -2331,7 +2283,12 @@ export const pruneModuleGraph = (
                 !resolved.binding.isReassigned &&
                 resolved.binding.init !== undefined
               ) {
-                return evalTopLevelBinding(resolved.fileIdx, propName, resolved.binding, depth + 1);
+                return evalTopLevelBinding(
+                  resolved.fileIdx,
+                  resolved.localName,
+                  resolved.binding,
+                  depth + 1,
+                );
               }
             }
             return PURE_UNKNOWN;
