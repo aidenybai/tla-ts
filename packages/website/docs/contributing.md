@@ -20,15 +20,24 @@ pnpm dev
 
 `pnpm dev` starts the website in `packages/website`. The library is in `packages/tla-ts`, and its unit tests are in `packages/tla-ts/tests/unit`.
 
-## Run the checks before you finish
+## Run the tests that your change affects
 
-Run all three commands before you open a pull request:
+Run the test files that your change affects, then push. This command runs one file:
+
+```shell
+pnpm --filter tla test tests/unit/cli.test.ts
+```
+
+CI runs these commands on each pull request:
 
 ```shell
 pnpm check
 pnpm typecheck
+pnpm lint:changed
 pnpm test
 ```
+
+Fix every issue that CI reports. Run one of these commands locally only to reproduce a failure.
 
 ## Run the conformance suites
 
