@@ -1,9 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getAnyFunction, getBoundNames, getPassedParameters, skipCasts } from "../context";
 import { type Lookup, readLookups } from "./guards";
-import { formatFirst } from "./skipped-members";
-
-const MOST_NAMED = 3;
+import { nameSome } from "./skipped-members";
 
 const CHOICES = new Set([
   ts.SyntaxKind.AmpersandAmpersandToken,
@@ -177,7 +175,4 @@ export const createPassedLookups = (
 };
 
 export const getMissedNote = (missed: readonly MissedLookups[]) =>
-  `tla-ts may miss what these functions do with a value that the program holds in a collection or a variable: ${formatFirst(
-    missed.map((lookups) => `${lookups.name} (${lookups.collections.join(", ")})`),
-    MOST_NAMED,
-  )}`;
+  `tla-ts may miss what these functions do with a value that the program holds in a collection or a variable: ${nameSome(missed.map((lookups) => `${lookups.name} (${lookups.collections.join(", ")})`))}`;

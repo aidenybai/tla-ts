@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { SKIPPED_EXPORT } from "./export-lines";
 import { getReachedDeclarations, type ReachRoot } from "./reached-exports";
-import { formatFirst, MAX_LISTED, type ExportedValue } from "./skipped-members";
+import { MAX_LISTED, nameSome, type ExportedValue } from "./skipped-members";
 
 interface CalledFunction {
   name: string;
@@ -164,7 +164,7 @@ export const getSkippedExports = (
     printAll: (names: string) => string,
   ) =>
     names.length > MAX_LISTED
-      ? [printAll(names.length > MAX_NAMED ? formatFirst(names, MAX_LISTED) : names.join(", "))]
+      ? [printAll(names.length > MAX_NAMED ? nameSome(names, MAX_LISTED) : names.join(", "))]
       : names.map(printOne);
   return {
     notes: [

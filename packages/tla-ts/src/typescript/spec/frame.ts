@@ -58,9 +58,14 @@ import { findMemberNames, isOwnFile } from "./dom-names";
 import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
-import { findSharedArguments, type SharedArgument } from "./shared-arguments";
+import {
+  findAppliedFunction,
+  findSharedArguments,
+  findUnsharedValues,
+  type SharedArgument,
+} from "./shared-arguments";
 import { getSkippedExports } from "./skipped-exports";
-import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
+import { EITHER_FORMAT, getSkippedMemberNotes, nameSome } from "./skipped-members";
 import { getUnfiredEvents } from "./unfired-handlers";
 import {
   type CalledMember,
@@ -366,6 +371,7 @@ export interface TestedStep {
 
 export interface SharedCall extends SharedArgument {
   action: string;
+  node: ts.SignatureDeclaration;
   called: string;
 }
 
@@ -4160,15 +4166,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const keptCounts = new Map<Exported, number>();
   const keptProps = new Map<Exported, ReadonlySet<string>>();
+  const contractedTypes = new Map<Exported, readonly ts.Type[]>();
   const getParameters = (definition: Exported): Parameter[] =>
     getPassedParameters(definition.node)
       .slice(0, keptCounts.get(definition))
       .map((node, index) => {
         const symbol = definition.signature?.value.getParameters()[index];
         const type =
-          symbol === undefined
+          (node.dotDotDotToken === undefined
+            ? contractedTypes.get(definition)?.[index]
+            : undefined) ??
+          (symbol === undefined
             ? getType(node)
-            : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration);
+            : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration));
         return {
           node,
           name: node.name.getText(),
@@ -5884,26 +5894,62 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const sharedCalls = new Map<string, SharedCall>();
   const sharedCallTranslations: (() => void)[] = [];
+  const unsharedArguments: string[] = [];
   const addSharedCalls = (
     checked: Exported,
     action: Exported,
-    translate: (name: string, dropped: number) => void,
+    readFacts: () => ExportFacts,
+    translate: (name: string, dropped: number, facts: ExportFacts) => void,
   ) => {
     const parameters = getParameters(action);
-    for (const shared of findSharedArguments(parameters, action.body, checker, getSymbol)) {
-      const guarded = [...readStateGuards(action, parameters)].find(
-        (entry) =>
-          entry[1].isDependent ||
-          entry[0] === parameters[shared.kept] ||
-          entry[0] === parameters[shared.dropped],
+    const owner = action.method?.instance === undefined ? undefined : action.declaration.parent;
+    const found = findSharedArguments({
+      parameters,
+      receiver:
+        owner !== undefined && isClassLike(owner) ? checker.getTypeAtLocation(owner) : undefined,
+      body: action.body,
+      checker,
+      getSymbol,
+    });
+    const unsharedNames = [
+      ...found.receivers.map((index) => `this and ${parameters[index].name}`),
+      ...found.overlapping.map(
+        (pair) => `${parameters[pair.left].name} and ${parameters[pair.right].name}`,
+      ),
+    ];
+    const claim =
+      getTag(checked) === undefined
+        ? monitored.find((contract) => contract.method === action.declaration)?.name
+        : getShownName(checked);
+    if (claim !== undefined && unsharedNames.length > 0) {
+      unsharedArguments.push(`${claim} (${unsharedNames.join(", ")})`);
+    }
+    if (claim !== undefined && found.shared.length > 1) {
+      notes.push(
+        `tla-ts checks ${claim} with one object as two arguments, but not as three, and not with two such pairs`,
       );
-      const untried = isStarted(action)
+    }
+    if (found.shared.length === 0) return;
+    const facts = readFacts();
+    const unlisted = findUnlisted(facts)?.parameter;
+    for (const shared of found.shared) {
+      const guarded = steps.includes(action)
+        ? [...readStateGuards(action, parameters)].find(
+            (entry) =>
+              entry[1].isDependent ||
+              entry[0] === parameters[shared.kept] ||
+              entry[0] === parameters[shared.dropped],
+          )
+        : undefined;
+      const untried = isStarted(checked)
         ? "it doesn't try that for a function that waits in a service"
         : guarded !== undefined
           ? `the function chooses ${guarded[0].name} from the state`
           : (bindings.get(checked.name) ?? checked.name) === "*default*"
             ? "the export has no name in the file"
-            : undefined;
+            : unlisted !== undefined
+              ? `it can't choose every value of ${unlisted.name}`
+              : undefined;
       if (untried !== undefined) {
         notes.push(
           `tla-ts doesn't call ${getShownName(action)} with one object as both ${parameters[shared.kept].name} and ${parameters[shared.dropped].name}: ${untried}`,
@@ -5913,61 +5959,120 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const name = names.getFresh(`${checked.name}WithSame`);
       exportNames.set(name, getShownName(checked));
       bindings.set(name, `$tlaTsShared${sharedCalls.size}`);
-      sharedCalls.set(name, { ...shared, action: action.name, called: checked.name });
+      sharedCalls.set(name, {
+        ...shared,
+        action: action.name,
+        node: action.node,
+        called: checked.name,
+      });
       const sharedRung = rung;
       sharedCallTranslations.push(() => {
         boundIndexes.length = 0;
         rung = sharedRung;
-        translate(name, shared.dropped);
+        translate(name, shared.dropped, facts);
       });
     }
   };
-  const translateTestedContract = (definition: Exported) => {
-    const contracted =
-      isCallExpression(definition.body) && isIdentifier(definition.body.arguments[0])
-        ? getSymbol(definition.body.arguments[0])
-        : undefined;
-    if (contracted === undefined) return;
-    const action = called.find((candidate) => getSymbol(candidate.identifier) === contracted);
+  const listCheck = (
+    name: string,
+    action: Exported,
+    facts: ExportFacts,
+    picked?: ReadonlyMap<string, TestedCollection[]>,
+    dropped?: number,
+  ) => {
+    const bounds = declareParameters(action).flatMap((parameter) =>
+      parameter.index === dropped
+        ? []
+        : [
+            `${parameter.tla} \\in ${picked?.has(parameter.name) === true ? GUARDED : getDomain(facts, parameter, parameter.index)}`,
+          ],
+    );
+    predicates.push(`${name} == ${quantify("\\A", bounds, "TRUE")}`);
+    list("INVARIANTS", name);
+  };
+  const addSharedLaw = (definition: Exported, facts: ExportFacts) => {
+    const law = findAppliedFunction(definition.body);
+    addSharedCalls(
+      definition,
+      law === undefined ? definition : { ...definition, body: law.body },
+      () => facts,
+      (name, dropped) => listCheck(name, definition, facts, undefined, dropped),
+    );
+  };
+  const readContractedTypes = (definition: Exported) => {
+    const values = getParameters(definition)[0].type;
+    if (!isTypeReference(values) || !isTupleTarget(values.target)) return [];
+    const flags = values.target.elementFlags;
+    return checker
+      .getTypeArguments(values)
+      .map((type, index) =>
+        flags[index] === ts.ElementFlags.Optional
+          ? checker.getNullableType(type, ts.TypeFlags.Undefined)
+          : type,
+      );
+  };
+  const addSharedContract = (definition: Exported, subject: ts.Expression, contractRung: Rung) => {
+    const signature = checker.getTypeAtLocation(subject).getCallSignatures().at(-1);
+    const node = signature?.getDeclaration();
+    if (signature === undefined || node === undefined) return;
+    const body = "body" in node && node.body !== undefined ? node.body : undefined;
+    const action = {
+      ...definition,
+      node,
+      body: body ?? definition.body,
+      signature: { value: signature, note: "", isArityDispatched: false },
+    };
+    contractedTypes.set(action, readContractedTypes(definition));
+    const index = RUNGS.indexOf(contractRung);
+    addSharedCalls(
+      definition,
+      action,
+      () => getFacts(action, false, 1 << index)(index),
+      (name, dropped, facts) => listCheck(name, action, facts, undefined, dropped),
+    );
+  };
+  const translateTestedContract = (definition: Exported, contractFacts: ExportFacts) => {
+    if (!isCallExpression(definition.body)) return;
+    const subject = definition.body.arguments[0];
+    const contracted = isIdentifier(subject) ? getSymbol(subject) : undefined;
+    const action =
+      contracted === undefined
+        ? undefined
+        : called.find((candidate) => getSymbol(candidate.identifier) === contracted);
     const facts = action === undefined ? undefined : factsByExport.get(action);
     if (action === undefined || facts === undefined) {
-      const node = getAnyFunction(contracted.valueDeclaration);
+      const node = getAnyFunction(contracted?.valueDeclaration);
       const tests =
         node?.body === undefined
           ? []
           : readTests({ ...definition, node, body: node.body, signature: undefined }, true);
       for (const test of tests) {
         notes.push(
-          `tla-ts doesn't check the contract of ${contracted.name} with ${getHeldText(test.collection)} as ${test.parameter}: it tries them only for a function that the file itself exports`,
+          `tla-ts doesn't check the contract of ${contracted?.name} with ${getHeldText(test.collection)} as ${test.parameter}: it tries them only for a function that the file itself exports`,
         );
       }
-      if (node?.body === undefined) return;
-      const parameters = getParameters({ ...definition, node, signature: undefined });
-      for (const shared of findSharedArguments(parameters, node.body, checker, getSymbol)) {
-        notes.push(
-          `tla-ts doesn't check the contract of ${contracted.name} with one object as both ${parameters[shared.kept].name} and ${parameters[shared.dropped].name}: it tries that only for a function that the file itself exports`,
-        );
-      }
+      addSharedContract(definition, subject, contractFacts.rung);
       return;
     }
     rung = facts.rung;
-    const listCheck = (
-      name: string,
-      picked?: ReadonlyMap<string, TestedCollection[]>,
-      dropped?: number,
-    ) => {
-      const bounds = declareParameters(action).flatMap((parameter) =>
-        parameter.index === dropped
-          ? []
-          : [
-              `${parameter.tla} \\in ${picked?.has(parameter.name) === true ? GUARDED : getDomain(facts, parameter, parameter.index)}`,
-            ],
-      );
-      predicates.push(`${name} == ${quantify("\\A", bounds, "TRUE")}`);
-      list("INVARIANTS", name);
-    };
-    addTestedSteps(definition, action, readTests(action, true), listCheck);
-    addSharedCalls(definition, action, (name, dropped) => listCheck(name, undefined, dropped));
+    addTestedSteps(definition, action, readTests(action, true), (name, picked) =>
+      listCheck(name, action, facts, picked),
+    );
+    if (
+      facts.parameters.some((parameter, index) =>
+        isInfinite(getListedText(parameter.type, facts.domains[index])),
+      )
+    ) {
+      rung = contractFacts.rung;
+      addSharedContract(definition, subject, contractFacts.rung);
+      return;
+    }
+    addSharedCalls(
+      definition,
+      action,
+      () => facts,
+      (name, dropped) => listCheck(name, action, facts, undefined, dropped),
+    );
   };
   const translateCall = (
     definition: Exported,
@@ -6081,7 +6186,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isCallExpression(call) &&
       call.expression.getText() === MONITOR_NAME &&
       ts.isStringLiteral(call.arguments[0])
-      ? [call.arguments[0].text]
+      ? [{ name: call.arguments[0].text, method: getSymbol(call.arguments[1])?.valueDeclaration }]
       : [];
   });
   for (const statement of sourceFile.statements) {
@@ -6097,7 +6202,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   }
   if (monitored.length > 0) {
     notes.push(
-      `tla-ts checks these contracts of methods on every call that the model makes: ${monitored.join(", ")}`,
+      `tla-ts checks these contracts of methods on every call that the model makes: ${monitored.map((contract) => contract.name).join(", ")}`,
     );
   }
   const importedDefinitions = exported.filter(
@@ -6235,7 +6340,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         );
       }
       translateProperty(definition, tag, facts);
-      if (tag === "contract") translateTestedContract(definition);
+      if (tag === "contract") translateTestedContract(definition, facts);
+      if (tag === "law") addSharedLaw(definition, facts);
+      for (const pair of findUnsharedValues(definition.body, checker, getSymbol)) {
+        notes.push(
+          `tla-ts doesn't check ${getShownName(definition)} with one object as both ${pair[0]} and ${pair[1]}: each parameter gets its own objects from the values that TLA.forall lists`,
+        );
+      }
       continue;
     }
     const tests = readTests(definition);
@@ -6255,8 +6366,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       addTestedSteps(definition, definition, tests, (name, picked) =>
         translateStep(definition, facts, name, picked),
       );
-      addSharedCalls(definition, definition, (name, dropped) =>
-        translateStep(definition, facts, name, undefined, dropped),
+      addSharedCalls(
+        definition,
+        definition,
+        () => facts,
+        (name, dropped) => translateStep(definition, facts, name, undefined, dropped),
       );
       continue;
     }
@@ -6306,14 +6420,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       translateCall(definition, facts);
       if (!components.has(definition) && !callSites.has(definition.name)) {
-        addSharedCalls(definition, definition, (name, dropped) =>
-          translateCall(definition, facts, name, dropped),
+        addSharedCalls(
+          definition,
+          definition,
+          () => facts,
+          (name, dropped) => translateCall(definition, facts, name, dropped),
         );
       }
       continue;
     }
     predicates.push(`${definition.name} == TRUE`);
     list("INVARIANTS", definition.name);
+  }
+  if (unsharedArguments.length > 0) {
+    notes.push(
+      `tla-ts doesn't try one object as both of the values named here: ${nameSome(unsharedArguments)}`,
+    );
   }
   for (const translate of sharedCallTranslations) translate();
   rung = RUNGS[0];
