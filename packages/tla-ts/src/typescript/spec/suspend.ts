@@ -84,6 +84,13 @@ const apply = (operator: string, args: Expression[]): Expression => ({
   location: LOCATION,
 });
 
+const dropStatementValues = (expression: Expression): Expression => {
+  const inner = mapChildren(expression, dropStatementValues);
+  return inner.kind === "Apply" && inner.operator === "StatementResult"
+    ? { ...inner, args: [inner.args[0], identifier("Empty")] }
+    : inner;
+};
+
 const getLoopId = (value: Expression) =>
   value.kind === "Number"
     ? String(value.text ?? value.value)
@@ -647,7 +654,9 @@ export const suspendDefinitions = (
       text: printDefinition({
         ...parsed,
         body: transform(
-          suspendingCalls.size === 0 ? parsed.body : renameCalls(parsed.body, suspendingCalls),
+          dropStatementValues(
+            suspendingCalls.size === 0 ? parsed.body : renameCalls(parsed.body, suspendingCalls),
+          ),
           parsed.params.map((param) => ({
             name: param.name,
             kind: PARAMETER_KINDS.get(param.name) ?? "state",

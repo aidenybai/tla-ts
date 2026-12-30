@@ -2322,6 +2322,37 @@ export const isBit = () => ${bits};
     });
   });
 
+  it.each([
+    [
+      "an async function",
+      "async () => {",
+      "await new Promise((resolve) => {\n    held = resolve;\n  });",
+      "void pause();",
+    ],
+    [
+      "a generator",
+      "function* () {",
+      "yield;",
+      "const paused = pause();\n  paused.next();\n  held = paused;",
+    ],
+  ])(
+    "counts no state for the value of the statement before the pause of %s",
+    async (_name, head, wait, start) => {
+      const getSource = (statement: string) =>
+        `let held: unknown;\nlet isPaused = false;\nlet turn = 0;\nexport const flip = () => {\n  turn = 1 - turn;\n};\nconst pause = ${head}\n  ${statement}\n  ${wait}\n};\nexport const run = () => {\n  if (isPaused) return;\n  isPaused = true;\n  ${start}\n};\nexport const isBit = () => turn === 0 || turn === 1;\n`;
+      expectCounts(await checkModel(getSource("void turn;"), "spec.ts", "compared")).toEqual([
+        "success",
+        4,
+        7,
+      ]);
+      expectCounts(await checkModel(getSource("turn;"), "spec.ts", "compared")).toEqual([
+        "success",
+        4,
+        7,
+      ]);
+    },
+  );
+
   it("stops at a step whose timers poll for a change that only a later call makes", async () => {
     const result = await checkModel(`let isReady = false;
 let got = 0;
