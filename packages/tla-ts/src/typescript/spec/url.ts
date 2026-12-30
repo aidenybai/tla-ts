@@ -120,7 +120,10 @@ const internal = {
 ${getNodeModules(
   options.ids,
   parts.sources.map((source) =>
-    URL_CHANGES.reduce((text, change) => text.replace(change[0], change[1]), source),
+    URL_CHANGES.reduce((text, change) => text.replace(change[0], change[1]), source).replace(
+      /^class URLSearchParams \{[^]*?^\}/m,
+      (text) => text.replaceAll("#context", "#$tlaUrl"),
+    ),
   ),
 )}const internalUrl = requireInternal("internal/url");
 internalUrl.installObjectURLMethods();

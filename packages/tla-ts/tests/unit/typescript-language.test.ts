@@ -1080,6 +1080,66 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
   });
 
   it.each([
+    [
+      "private fields",
+      "class Box { #size: number; constructor(size: number) { this.#size = size; } get() { return this.#size; } }",
+      "new Box(size)",
+    ],
+    [
+      "private fields that form a cycle",
+      `class Ring {
+  #next: Ring = this;
+  size: number;
+  constructor(size: number) { this.size = size; }
+  add(next: Ring) { this.#next = next; next.#next = this; return this; }
+  next() { return this.#next; }
+}`,
+      "new Ring(0).add(new Ring(size))",
+    ],
+    [
+      "errors with private fields",
+      `class Refusal extends Error { #size: number; constructor(size: number) { super("no"); this.#size = size; } get() { return this.#size; } }`,
+      "new Refusal(size)",
+    ],
+    ["URLs", "", "new URL(`http://a/${size}`)"],
+  ])("tells apart %s with TLA.eq", async (_title, declarations, value) => {
+    const results = await runBoth({
+      "main.ts": `${declarations}
+const make = (size: 1 | 2) => ${value};
+export const isSame = TLA.forall(
+  (size: 1 | 2) => TLA.eq(make(1), make(size)) === (size === 1),
+);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["changes", "size === 1 ? 2 : 1", 12, 3],
+    ["keeps", "size", 0, 0],
+  ])("sees a call that %s a private field", async (_title, next, checked, proved) => {
+    const results = await runBoth({
+      "main.ts": `class Box {
+  #held = { size: 1 };
+  put(size: number) { this.#held = { size }; }
+  get() { return this.#held.size; }
+}
+const box = new Box();
+let isOpen = false;
+export const change = () => {
+  const size = box.get();
+  isOpen = !isOpen;
+  box.put(${next});
+};
+TLA.contract(change, ({ exit }) => exit.ok && TLA.unchanged(() => box));
+`,
+    });
+    expect(results.checked.status).toBe(checked);
+    expect(results.proved.status).toBe(proved);
+  });
+
+  it.each([
     ["errors that hold others", "new AggregateError([1])", "new AggregateError([size])"],
     ["the objects of numbers", "Object(1)", "Object(size)"],
     [

@@ -2332,6 +2332,11 @@ export class NativeHeap {
     return this.proto[id];
   }
 
+  getPrivs(id: number): Value {
+    this.checkObject(id);
+    return this.privs[id];
+  }
+
   getSlots(id: number): Value {
     return getSlotsTla(this.getStoredSlots(id));
   }

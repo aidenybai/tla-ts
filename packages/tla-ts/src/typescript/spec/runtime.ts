@@ -2926,6 +2926,7 @@ const HOST_PATCHES = [
     [] m = "getBuiltinModule" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:state") THEN MarkCall(list.s, UnitsText(Arg(Val(list), 2).value), SubSeq(Val(list), 3, Len(Val(list))))
          ELSE IF Arg(Val(list), 1) \\in {SV("node:process"), SV("process")} THEN Ok(list.s, data)
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:stop")
          THEN Assert(FALSE, "tla-ts can't run a function of Node's built-in module on an argument that Node rejects, as it formats the error with util.inspect")
@@ -2938,7 +2939,6 @@ const HOST_PATCHES = [
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN
            IF Len(Val(list)) = 2 THEN UnsafeArrayBuffer(list.s, Arg(Val(list), 2).value)
            ELSE PooledArrayBuffer(list.s, Arg(Val(list), 2).value, Arg(Val(list), 3), Arg(Val(list), 4)) ELSE IF Arg(Val(list), 1) = SV("tla-ts:object") THEN NodeObject(list.s, Arg(Val(list), 2), Arg(Val(list), 3))
-         ELSE IF Arg(Val(list), 1) = SV("tla-ts:state") THEN MarkCall(list.s, UnitsText(Arg(Val(list), 2).value), SubSeq(Val(list), 3, Len(Val(list))))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:align") THEN AlignedOffset(list.s, Arg(Val(list), 2), NumToSmallInt(Arg(Val(list), 3).value))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:view") THEN LibViewGet(list.s, Arg(Val(list), 2), Arg(Val(list), 3), Arg(Val(list), 4))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")

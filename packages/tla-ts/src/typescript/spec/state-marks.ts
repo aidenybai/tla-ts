@@ -56,12 +56,49 @@ ReplaceCall(s, f, g) ==
   IF ~IsCallable(s, f) THEN Assert(FALSE, "TLA.assumes takes a function") ELSE
   LET a == Alloc(s, O(s, f)) IN Ok(SetO(a.s, f, [O(s, f) EXCEPT !.class = "function", !.slots = O(s, g).slots]), a.v)
 MetCall(s, name) == Ok(s, Undefined)
+PrivateData(o) == SelectSeq(o.privs, LAMBDA e : e.key.id # HeadersListName.id /\ e.key.description # N("#$tlaUrl"))
+SameBufferData(a, b) ==
+  /\ <<a.data.size, a.max, a.shared, a.detached, a.immutable>> = <<b.data.size, b.max, b.shared, b.detached, b.immutable>>
+  /\ \A p \in DOMAIN a.data.pages : \/ a.data.pages[p] = b.data.pages[p]
+                                    \/ \A i \in DOMAIN a.data.pages[p] : LET bytes == {a.data.pages[p][i], b.data.pages[p][i]}
+                                                                         IN UnwrittenByte \in bytes \/ Cardinality(bytes) = 1
+  /\ IF \E p \in DOMAIN a.data.pages : HasUnwrittenByte(a.data.pages[p] \o b.data.pages[p]) THEN UnwrittenByteStop ELSE TRUE
+SameSlotData(s, left, right) ==
+  LET a == O(s, left)
+      b == O(s, right)
+  IN CASE IsHeaders(s, left) /\ IsHeaders(s, right) -> HeadersSorted(s, left) = HeadersSorted(s, right)
+       [] {a.class, b.class} \cap {"arrayBuffer", "dataView"} = {} -> TRUE
+       [] a.class # b.class -> FALSE
+       [] a.class = "arrayBuffer" -> SameBufferData(a.slots, b.slots)
+       [] OTHER -> <<a.slots.byteOffset, a.slots.byteLength>> = <<b.slots.byteOffset, b.slots.byteLength>>
+StatePairs(s, left, right) ==
+  LET a == O(s, left)
+      data == PrivateData(a)
+      others == PrivateData(O(s, right))
+      pairs == [i \in DOMAIN data |-> <<data[i].value, PrivateElementFind(s, right, data[i].key).value>>]
+      buffers == IF a.class = "dataView" THEN <<a.slots.buffer, O(s, right).slots.buffer>> ELSE <<>>
+  IN IF {data[i].key.id : i \in DOMAIN data} # {others[i].key.id : i \in DOMAIN others} \/ ~SameSlotData(s, left, right) THEN Ok(s, False)
+     ELSE IF pairs = <<>> /\ buffers = <<>> THEN Ok(s, True)
+     ELSE CreateArrayFromList(s, FoldLeftSeq(SelectSeq(pairs, LAMBDA pair : ~ClockIn(pair))) \o buffers \o FoldLeftSeq(SelectSeq(pairs, ClockIn)))
+StateParts(s, v) ==
+  LET o == O(s, v)
+  IN CreateArrayFromList(s, [i \in DOMAIN o.privs |-> o.privs[i].value] \o (IF o.class \in {"dataView", "typedArray"} THEN <<o.slots.buffer>> ELSE <<>>))
+StateFill(s, copy, v, list) ==
+  LET o == O(s, v)
+      parts == Val(CreateListFromArrayLike(s, list, "all"))
+      filled == [O(s, copy) EXCEPT !.proto = o.proto, !.privs = [i \in DOMAIN o.privs |-> [o.privs[i] EXCEPT !.value = parts[i]]]]
+  IN Ok(SetO(s, copy, CASE o.class \in {"dataView", "typedArray"} -> [filled EXCEPT !.class = o.class, !.slots = [o.slots EXCEPT !.buffer = parts[Len(parts)]]]
+                        [] o.class \in {"arrayBuffer", "ordinary"} -> [filled EXCEPT !.class = o.class, !.slots = o.slots]
+                        [] OTHER -> filled), Undefined)
 MarkCall(s, m, args) ==
   CASE m = "mark" -> StateMark(s)
     [] m = "at" -> StateAt(s, Arg(args, 1), Arg(args, 2))
     [] m = "changed" -> Ok(s, Bool(StateChanged(s, Arg(args, 1), Arg(args, 2))))
     [] m = "frame" -> Ok(s, Bool(StateFrame(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))))
     [] m = "replace" -> ReplaceCall(s, Arg(args, 1), Arg(args, 2))
+    [] m = "pairs" -> StatePairs(s, Arg(args, 1), Arg(args, 2))
+    [] m = "parts" -> StateParts(s, Arg(args, 1))
+    [] m = "fill" -> StateFill(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
     [] m = "met" -> MetCall(s, Arg(args, 1))
     [] m = "fail" -> Assert(FALSE, UnitsText(Arg(args, 1).value))`;
 

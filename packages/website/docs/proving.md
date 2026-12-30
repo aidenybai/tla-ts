@@ -235,7 +235,7 @@ These functions belong inside a contract:
 | ------------------------------ | --------------------------------------------------------------------- |
 | `TLA.modifies(() => [a, b.c])` | The call changes nothing but these variables and properties           |
 | `TLA.unchanged(() => a)`       | `a` is the same before and after the call                             |
-| `TLA.eq(left, right)`          | The two values are equal, compared field by field                     |
+| `TLA.eq(left, right)`          | The two values are equal, compared field by field, private ones too   |
 | `TLA.assumes(callback, rule)`  | Each call of the callback follows the rule. Returns the calls it made |
 | `TLA.assume(() => fact)`       | The proof takes the fact for granted and prints it                    |
 
