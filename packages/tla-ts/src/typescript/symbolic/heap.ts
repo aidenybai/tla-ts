@@ -1219,12 +1219,12 @@ export const createHeap = (
   const test = (value: JsValue) => (value instanceof Symbolic ? decide(value) : value === true);
 
   const hasDefaultInstanceTest = (constructor: JsObject) => {
+    if (constructor.call === undefined) return false;
     let tested: JsObject | undefined = constructor;
     while (tested !== undefined) {
       let object: JsObject | null = tested;
-      while (object !== functionPrototype) {
-        if (object === null || object.proxy !== undefined) return false;
-        if (object.properties.has(Symbol.hasInstance)) return false;
+      while (object !== null && object !== functionPrototype) {
+        if (object.proxy !== undefined || object.properties.has(Symbol.hasInstance)) return false;
         object = object.prototype;
       }
       tested = tested.boundTarget;

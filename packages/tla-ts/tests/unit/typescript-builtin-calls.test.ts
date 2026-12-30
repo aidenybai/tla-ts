@@ -813,9 +813,10 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     expect(compileContract(body, "args[0] === RegExp || exit.value === 1")).toMatch(PROVED);
   });
 
-  it("trusts a bound class whose target has the usual instanceof", () => {
-    const body =
-      "class Item {} const Bound = Item.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);";
+  it.each([
+    "class Item {} const Bound = Item.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);",
+    "const Bare = Object.setPrototypeOf(function () {}, null); if (note instanceof Bare) new WeakSet().add(note);",
+  ])("trusts a class with the usual instanceof: %s", (body) => {
     expect(runWithNote(body, 5)).toBe(1);
     expect(compileContract(body, "exit.ok")).toMatch(PROVED);
   });
@@ -824,6 +825,7 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     "class Odd { static [Symbol.hasInstance]() { return true; } } const Bound = Odd.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);",
     "class Item {} if (note instanceof Item) return 1; Object.defineProperty(Item, Symbol.hasInstance, { value: () => true }); if (note instanceof Item) new WeakSet().add(note);",
     "class Item {} const isItem = note instanceof Item; Object.defineProperty(Item, Symbol.hasInstance, { value: () => true }); if (note instanceof Item) new WeakSet().add(note as object); if (isItem) return 1;",
+    "const plain = {} as never; if (note instanceof plain) new WeakSet().add(note as object);",
   ])("doesn't take a class's own instanceof for the usual one: %s", (body) => {
     expect(() => runWithNote(body, 5)).toThrow(TypeError);
     expect(compileContract(body, "exit.ok")).not.toMatch(PROVED);
