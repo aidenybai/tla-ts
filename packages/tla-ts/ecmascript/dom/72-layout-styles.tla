@@ -33,7 +33,7 @@ LayoutShownAs(s, cx, target, values) ==
       before == SelectSeq(LayoutLegendsOf(s, cx, holder), LAMBDA one : one = target.node \/ (IF LayoutTarget(one) \in DOMAIN cx.known THEN LayoutIsTitle(cx.known[LayoutTarget(one)].values) ELSE FALSE))
       block == CssBlockOf(display)
       isInline == display \in {N("inline"), N("inline-block"), N("inline-table"), N("ruby"), N("inline list-item"), N("inline flow-root list-item")} \cup RubyInner
-  IN IF display \in LegacyBoxes THEN IF display = N("-webkit-box") THEN N("flex") ELSE N("inline-flex") ELSE IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
+  IN IF target.pseudo = N("::view-transition") THEN block ELSE IF display \in LegacyBoxes THEN IF display = N("-webkit-box") THEN N("flex") ELSE N("inline-flex") ELSE IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
      ELSE IF WebIsHtml(s, target.node, {N("fieldset"), N("button")}) THEN IF isInline THEN N("inline-block") ELSE N("flow-root")
      ELSE IF ~WebIsHtml(s, target.node, {N("legend")}) \/ ~LayoutIsTitle(values) \/ holder = Null THEN display
      ELSE IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN display
@@ -285,7 +285,7 @@ LayoutDepthAt(v, x, y, w, h) ==
 LayoutFlat(turn) == IF turn.is2D THEN turn ELSE [turn EXCEPT !.m = [k \in 1..16 |-> IF k \in {3, 7, 9, 10, 12, 15} THEN PosZero ELSE IF k = 11 THEN OneNum ELSE @[k]] \o <<>>]
 \* Whether a box keeps the depth of what is in it (CSS Transforms 2 §7.1).
 LayoutIsDeep(v) ==
-  /\ v[N("transform-style")] = N("preserve-3d") /\ ~LayoutScrolls(v) /\ v[N("opacity")] = <<49>> /\ v[N("filter")] = N("none") /\ v[N("clip-path")] = N("none") /\ v[N("isolation")] # N("isolate")
+  /\ v[N("transform-style")] = N("preserve-3d") /\ ~LayoutScrolls(v) /\ v[N("opacity")] = <<49>> /\ v[N("filter")] = N("none") /\ v[N("clip-path")] = N("none") /\ v[N("isolation")] # N("isolate") /\ v[N("view-transition-name")] = N("none")
   /\ v[N("mix-blend-mode")] = N("normal") /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} = {}
   /\ v[N("backdrop-filter")] = N("none") /\ v[N("mask-image")] = N("none") /\ v[N("mask-border-source")] = N("none") /\ (v[N("clip")] = N("auto") \/ v[N("position")] \notin {N("absolute"), N("fixed")})
 \* The nodes whose boxes move or deepen what is in them.

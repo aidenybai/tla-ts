@@ -128,12 +128,16 @@ MorphCuts(got, slots, node) ==
       isPaint == Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} # {}
   IN IF slots.isWhole \/ node # slots.root THEN <<FALSE, FALSE>> ELSE <<isPaint \/ v[N("overflow-x")] # N("visible"), isPaint \/ v[N("overflow-y")] # N("visible")>>
 \* The used values that a transition changes on its element, which contains its layout, and its size too while its callback runs (§scoped-view-transition-layout).
+MorphTaken(s, node) ==
+  \E i \in DOMAIN WebState(s).morphs : LET named == O(s, WebState(s).morphs[i]).slots.named IN \E k \in DOMAIN named : node \in {named[k].fresh, named[k].was}
 MorphUsed(s, target, values) ==
   LET own == IF WebState(s).morphs = <<>> \/ target.pseudo # <<>> THEN Null ELSE MorphOn(s, target.node)
       inner == O(s, own).slots.inner
       given == IF values[N("contain")] = N("none") THEN <<>> ELSE values[N("contain")] \o <<32>>
       Pixels(i) == CssNumberText(LayoutNum(inner[i])) \o N("px")
-  IN IF own = Null THEN <<>> ELSE IF O(s, own).slots.isWhole THEN <<>> ELSE IF inner = Absent THEN N("contain") :> given \o N("layout")
+      \* A captured element is a stacking context whose content is flat (§named-and-transitioning).
+      taken == IF WebState(s).morphs = <<>> \/ target.pseudo # <<>> THEN <<>> ELSE IF MorphTaken(s, target.node) THEN N("isolation") :> N("isolate") ELSE <<>>
+  IN taken @@ IF own = Null THEN <<>> ELSE IF O(s, own).slots.isWhole THEN <<>> ELSE IF inner = Absent THEN N("contain") :> given \o N("layout")
      ELSE (N("contain") :> given \o N("layout size")) @@ (N("contain-intrinsic-width") :> Pixels(1)) @@ (N("contain-intrinsic-height") :> Pixels(2))
 \* The captured elements once the new ones, each [name, node, classes, within, cuts], join them. A name that two elements have at once stays out of
 \* the transition (https://github.com/w3c/csswg-drafts/issues/13438), and a group whose name is gone lets go of those in it.

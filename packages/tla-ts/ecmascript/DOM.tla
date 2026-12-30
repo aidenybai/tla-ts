@@ -9612,6 +9612,7 @@ RECURSIVE MorphGroup(_, _, _)
 RECURSIVE MorphIsScope(_, _)
 RECURSIVE MorphTaking(_, _, _)
 RECURSIVE MorphCuts(_, _, _)
+RECURSIVE MorphTaken(_, _)
 RECURSIVE MorphUsed(_, _, _)
 RECURSIVE MorphPaired(_, _)
 RECURSIVE MorphRivals(_, _, _)
@@ -77126,7 +77127,7 @@ LayoutShownAs(s, cx, target, values) ==
       before == SelectSeq(LayoutLegendsOf(s, cx, holder), LAMBDA one : one = target.node \/ (IF LayoutTarget(one) \in DOMAIN cx.known THEN LayoutIsTitle(cx.known[LayoutTarget(one)].values) ELSE FALSE))
       block == CssBlockOf(display)
       isInline == display \in {N("inline"), N("inline-block"), N("inline-table"), N("ruby"), N("inline list-item"), N("inline flow-root list-item")} \cup RubyInner
-  IN IF display \in LegacyBoxes THEN IF display = N("-webkit-box") THEN N("flex") ELSE N("inline-flex") ELSE IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
+  IN IF target.pseudo = N("::view-transition") THEN block ELSE IF display \in LegacyBoxes THEN IF display = N("-webkit-box") THEN N("flex") ELSE N("inline-flex") ELSE IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
      ELSE IF WebIsHtml(s, target.node, {N("fieldset"), N("button")}) THEN IF isInline THEN N("inline-block") ELSE N("flow-root")
      ELSE IF ~WebIsHtml(s, target.node, {N("legend")}) \/ ~LayoutIsTitle(values) \/ holder = Null THEN display
      ELSE IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN display
@@ -77326,7 +77327,7 @@ LayoutDepthAt(v, x, y, w, h) ==
   IN MatrixTimes(MatrixTimes(MatrixMove(ox, oy, PosZero), [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]), MatrixMove(NumNeg(ox), NumNeg(oy), PosZero))
 LayoutFlat(turn) == IF turn.is2D THEN turn ELSE [turn EXCEPT !.m = [k \in 1..16 |-> IF k \in {3, 7, 9, 10, 12, 15} THEN PosZero ELSE IF k = 11 THEN OneNum ELSE @[k]] \o <<>>]
 LayoutIsDeep(v) ==
-  /\ v[N("transform-style")] = N("preserve-3d") /\ ~LayoutScrolls(v) /\ v[N("opacity")] = <<49>> /\ v[N("filter")] = N("none") /\ v[N("clip-path")] = N("none") /\ v[N("isolation")] # N("isolate")
+  /\ v[N("transform-style")] = N("preserve-3d") /\ ~LayoutScrolls(v) /\ v[N("opacity")] = <<49>> /\ v[N("filter")] = N("none") /\ v[N("clip-path")] = N("none") /\ v[N("isolation")] # N("isolate") /\ v[N("view-transition-name")] = N("none")
   /\ v[N("mix-blend-mode")] = N("normal") /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} = {}
   /\ v[N("backdrop-filter")] = N("none") /\ v[N("mask-image")] = N("none") /\ v[N("mask-border-source")] = N("none") /\ (v[N("clip")] = N("auto") \/ v[N("position")] \notin {N("absolute"), N("fixed")})
 LayoutTurners(s, cx) == {target \in DOMAIN cx.known : LET v == cx.known[target].used IN ShapeLocal(s, target.node) = N("foreignObject") \/ LayoutIsTurned(v) \/ v[N("perspective")] # N("none")}
@@ -81800,7 +81801,7 @@ ViewHitFrags(got, x, y) ==
                      ELSE LET own == RimFrags(got, up)[1] IN IF ~RimIsDrawn(s, up) THEN RimIsClipped(got, up, At(up), RimSize(RimEdge(own)), {}) ELSE RimIsClipped(got, up, ShapePointAt(own, At(up)), ShapeSpace(got, up).view, {})
       Holds(frag) == ~IsLetter(frag) /\ IsIn(frag, At(frag.node)) /\ (\A i \in DOMAIN frag.clip : RimKeeps(got, frag.clip[i], At(frag.clip[i][1]))) /\ LET ups == LayoutUps(s, frag.node) IN \A i \in DOMAIN ups : IsShown(ups[i])
       Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible") /\ v[N("display")] \notin {N("table-column"), N("table-column-group"), N("table-row")} \cup TableGroups
-      Found(all) == SelectSeq(all, LAMBDA one : SkipAt(got, one.frag.node) = "none" /\ Holds(one.frag) /\ Takes(one.frag) /\ ~ViewIsAway(got, one.frag.node) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
+      Found(all) == SelectSeq(all, LAMBDA one : SkipAt(got, one.frag.node) = "none" /\ Holds(one.frag) /\ Takes(one.frag) /\ ~ViewIsAway(got, one.frag.node) /\ ~MorphHides(got, one.frag) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
       hit == Found([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>)
       Stand(node) == ViewDeepened(got, node, ViewKey(s, got, node).own, At)
       Covered(i) == LET covers == ViewCovers(got, got.frags[i]) IN IF covers = <<>> THEN <<>> ELSE Found([k \in DOMAIN covers |-> [frag |-> covers[k], key |-> Stand(covers[k].node) \o <<0, -3, i - 1, k>>]] \o <<>>)
@@ -93435,12 +93436,16 @@ MorphCuts(got, slots, node) ==
   LET v == LayoutValues(got, node)
       isPaint == Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} # {}
   IN IF slots.isWhole \/ node # slots.root THEN <<FALSE, FALSE>> ELSE <<isPaint \/ v[N("overflow-x")] # N("visible"), isPaint \/ v[N("overflow-y")] # N("visible")>>
+MorphTaken(s, node) ==
+  \E i \in DOMAIN WebState(s).morphs : LET named == O(s, WebState(s).morphs[i]).slots.named IN \E k \in DOMAIN named : node \in {named[k].fresh, named[k].was}
 MorphUsed(s, target, values) ==
   LET own == IF WebState(s).morphs = <<>> \/ target.pseudo # <<>> THEN Null ELSE MorphOn(s, target.node)
       inner == O(s, own).slots.inner
       given == IF values[N("contain")] = N("none") THEN <<>> ELSE values[N("contain")] \o <<32>>
       Pixels(i) == CssNumberText(LayoutNum(inner[i])) \o N("px")
-  IN IF own = Null THEN <<>> ELSE IF O(s, own).slots.isWhole THEN <<>> ELSE IF inner = Absent THEN N("contain") :> given \o N("layout")
+      \* A captured element is a stacking context whose content is flat (§named-and-transitioning).
+      taken == IF WebState(s).morphs = <<>> \/ target.pseudo # <<>> THEN <<>> ELSE IF MorphTaken(s, target.node) THEN N("isolation") :> N("isolate") ELSE <<>>
+  IN taken @@ IF own = Null THEN <<>> ELSE IF O(s, own).slots.isWhole THEN <<>> ELSE IF inner = Absent THEN N("contain") :> given \o N("layout")
      ELSE (N("contain") :> given \o N("layout size")) @@ (N("contain-intrinsic-width") :> Pixels(1)) @@ (N("contain-intrinsic-height") :> Pixels(2))
 MorphPaired(named, taken) ==
   LET Add(acc, one) ==
