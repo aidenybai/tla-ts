@@ -456,6 +456,10 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
     if (!isRecordValue(start) || !isRecordValue(state)) return undefined;
     if (!areStateFieldsKept(start, state)) return false;
   }
+  let lastPage: Value | undefined;
+  let lastStart: Value | undefined;
+  let canonicalPage: CanonicalPage | undefined;
+  let canonicalStart: CanonicalPage | undefined;
   for (let at = 0; at < ids.length; at++) {
     const id = ids[at];
     if (typeof id !== "number") return undefined;
@@ -473,9 +477,15 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
         at++;
       }
     }
+    if (page !== lastPage || startPage !== lastStart) {
+      lastPage = page;
+      lastStart = startPage;
+      canonicalPage = isCanonicalPage(page) ? page : undefined;
+      canonicalStart = isCanonicalPage(startPage) ? startPage : undefined;
+    }
     if (
-      isCanonicalPage(page) && isCanonicalPage(startPage)
-        ? !isCanonicalRangeKept(page, startPage, slot, slot + count)
+      canonicalPage !== undefined && canonicalStart !== undefined
+        ? !isCanonicalRangeKept(canonicalPage, canonicalStart, slot, slot + count)
         : !isPlainRangeKept(page, startPage, slot, slot + count)
     ) {
       return false;
@@ -502,23 +512,27 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
   const startEnvironment = getPageSlot(startEnvironments[index], slot);
   if (environment === undefined) return false;
   if (environment === startEnvironment) return true;
-  const bindings = getRecordField(environment, FIELDS.b);
-  const startBindings = getRecordField(startEnvironment, FIELDS.b);
-  const kind = getRecordField(startEnvironment, FIELDS.kind);
-  if (bindings === undefined || startBindings === undefined || kind === undefined) return undefined;
-  if (getRecordField(environment, FIELDS.kind) !== kind) return false;
-  if (
-    kind === "module" &&
-    getRecordField(environment, FIELDS.module) !== getRecordField(startEnvironment, FIELDS.module)
-  ) {
-    return false;
+  if (!isFunctionValue(environment) || !isFunctionValue(startEnvironment)) return undefined;
+  const kindIndex = getFieldIndex(startEnvironment, FIELDS.kind);
+  const bindingsIndex = getFieldIndex(startEnvironment, FIELDS.b);
+  const kind = startEnvironment.range[kindIndex];
+  if (kindIndex === -1 || bindingsIndex === -1) return undefined;
+  const shape = getShape(environment);
+  if (shape <= 0 || shape !== startEnvironment.shape) return undefined;
+  if (environment.range[kindIndex] !== kind) return false;
+  if (kind === "module") {
+    const moduleIndex = getFieldIndex(startEnvironment, FIELDS.module);
+    if (environment.range[moduleIndex] !== startEnvironment.range[moduleIndex]) return false;
   }
+  const bindings = environment.range[bindingsIndex];
+  const startBindings = startEnvironment.range[bindingsIndex];
   if (!isFunctionValue(bindings) || !isFunctionValue(startBindings)) return undefined;
   for (const name of bound) {
-    const startPosition = findKeyPosition(startBindings, name);
+    const known = startBindings.domain.indexOf(name);
+    const startPosition = known === -1 ? findKeyPosition(startBindings, name) : known;
+    if (startPosition === -1) return undefined;
     const position =
       bindings.domain === startBindings.domain ? startPosition : findKeyPosition(bindings, name);
-    if (startPosition === -1) return undefined;
     if (position === -1) return false;
     const binding = bindings.range[position];
     const startBinding = startBindings.range[startPosition];

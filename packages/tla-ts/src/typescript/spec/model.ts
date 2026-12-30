@@ -795,6 +795,9 @@ KeptRoots(names, functions) ==
   LET env == E(ModelStartState, KeptEnvironment(ModelStartState))
       object == O(ModelStartState, Intrinsic(ModelStartState, "GlobalObject"))
   IN [i \in DOMAIN names |-> env.b[names[i]].value.id] \o [i \in DOMAIN functions |-> KeptData(object, Str(functions[i])).id]
+KeptNames(names) ==
+  LET known == DOMAIN E(ModelStartState, KeptEnvironment(ModelStartState)).b
+  IN [i \in DOMAIN names |-> CHOOSE name \in known : name = names[i]]
 KeptBounds == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, tag |-> ""]
 KeptOwn == -KeptEnvironment(ModelStartState)
 KeptImport(s, v, own) ==
@@ -3344,7 +3347,7 @@ const planModel = (
       `${kept}Reached == KeptWalk(ModelStartState, ${kept}Roots, {}, KeptOwn, KeptBounds, FALSE)`,
       `${kept}Held == IF KeptOwn \\in ${kept}Foreign \\/ ${kept}Reached = {KeptOwn} THEN {KeptOwn} ELSE (${kept}Reached \\ {KeptOwn}) \\cup (IF ${kept}Foreign = {} THEN {} ELSE ${kept}Foreign \\cup {-i : i \\in 1..InitialState.envs.size})`,
       `${kept}Ready == InitialSet = {ModelStartState} /\\ ${startChanges} = {} /\\ ${isModule ? "" : "KeptRealm /\\ "}KeptReady(${kept}Roots, ${kept}Held, ${kept}Foreign)`,
-      `${kept}Start == <<ModelStartState, ModelStartState.objs.pages, ModelStartState.envs.pages, ${kept}Held, KeptEnvironment(ModelStartState), InitialState.objs.size, ${names}, ${kept}Foreign # {}>>`,
+      `${kept}Start == <<ModelStartState, ModelStartState.objs.pages, ModelStartState.envs.pages, ${kept}Held, KeptEnvironment(ModelStartState), InitialState.objs.size, KeptNames(${names}), ${kept}Foreign # {}>>`,
       `${kept}Is == ${kept}Ready /\\ StartKept(${variable}, ${kept}Start)`,
     );
     keptGuards.set(name, `${kept}Is`);
