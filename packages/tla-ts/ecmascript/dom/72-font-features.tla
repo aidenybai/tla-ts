@@ -114,6 +114,24 @@ FontAsks(s, cx, target, face) ==
       kerned == CASE Value(N("font-kerning")) = N("auto") -> <<>> [] Value(N("font-kerning")) = N("none") -> FontEach({N("kern"), N("vkrn")}, 0) [] OTHER -> kern :> 1
   IN FontSettings(Value(N("font-feature-settings"))) @@ (IF isSpaced THEN FontEach(FontOptional, 0) ELSE <<>>) @@ kerned @@ own @@ FontSettings(FontValue(s, face.face, "featureSettings")) @@ (kern :> 1) @@ FontUsual
 
+\* How the letters of a face from a file look: the weight and slope of the file, the face's place on its axes, and what the host adds where the
+\* face lacks what the text asks for (https://drafts.csswg.org/css-fonts-4/#font-synthesis-intro).
+FontLook(s, face, Value(_)) ==
+  LET font == face.font
+      axes == {axis.axisTag : axis \in Range(FontAxes(font))}
+      weight == IF N("OS/2") \in DOMAIN font.tables THEN FontShort(font.bytes, font.tables[N("OS/2")].at + 4) ELSE 400
+      isItalic == (FontShort(font.bytes, font.tables[N("head")].at + 44) \div 2) % 2 = 1
+      bold == NumFromInt(600)
+      steep == NumFromInt(14)
+      slope == FontSlope(Value(N("font-style")))
+      own == FontSlope(FontPickedBy(s, face.face, "style"))
+      isBolder == Value(N("font-synthesis-weight")) = N("auto") /\ weight < 600 /\ N("wght") \notin axes /\ ~NumLess(FontWeightOf(Value(N("font-weight"))), bold)
+                  /\ NumLess(FontSpan(FontPickedBy(s, face.face, "weight"), FontWeightIn)[2], bold)
+      isLeaning == ~isItalic /\ (Value(N("font-synthesis-style")) = N("auto") \/ (Value(N("font-synthesis-style")) = N("oblique-only") /\ slope.kind = "oblique")) /\ axes \cap {N("slnt"), N("ital")} = {}
+                   /\ (slope.kind = "italic" \/ ~NumLess(slope.span[1], steep)) /\ own.kind = "oblique" /\ NumLess(own.span[2], steep)
+      spot == IF "spot" \in DOMAIN font THEN font.spot ELSE <<>>
+  IN IntUnits(weight) \o (IF isBolder THEN N("+") ELSE <<>>) \o (IF isItalic \/ isLeaning THEN N(" italic") ELSE N(" normal")) \o (IF \A i \in DOMAIN spot : NumIsZero(spot[i]) THEN <<>> ELSE SketchNumbers(spot))
+
 \* The outlines of a font's glyphs, by which glyphs that look the same are known. A Compact Font Format table's items count from 0, and the
 \* place of one past the last is where they end.
 FontIndexed(bytes, at, i) ==

@@ -122,3 +122,42 @@ it("reads the numbers that a family's rules give the names of alternates", async
     ]),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE"]);
 });
+
+// https://drafts.csswg.org/css-fonts-4/#font-synthesis-intro
+it("makes letters bolder or slanted only where neither the face nor the styles speak against it", async () => {
+  const getLook = (look: { weight: number; face: string; style: string }) => {
+    const bytes = getSequence(
+      Uint8Array.from([...getShorts(0, 0, look.weight), ...Array(46).fill(0)]),
+    );
+    const font = `[bytes |-> ${bytes}, tables |-> (N("OS/2") :> [at |-> 0]) @@ (N("head") :> [at |-> 6])]`;
+    const state = `[objs |-> PackHeap(<<[slots |-> [rule |-> Null, values |-> (${look.face}) @@ FontDefaults]]>>)]`;
+    const usual = `(N("font-weight") :> N("400")) @@ (N("font-style") :> N("normal")) @@ (N("font-synthesis-weight") :> N("auto")) @@ (N("font-synthesis-style") :> N("auto"))`;
+    return `LET style == ${look.style} @@ ${usual} IN FontLook(${state}, [font |-> ${font}, face |-> [type |-> "object", id |-> 1]], LAMBDA name : style[name])`;
+  };
+  const light = { weight: 400, face: "<<>>" };
+  const bold = 'N("font-weight") :> N("700")';
+  const italic = 'N("font-style") :> N("italic")';
+  const looks = [
+    { ...light, style: "<<>>" },
+    { ...light, style: `(${bold}) @@ (${italic})` },
+    { ...light, style: `(${bold}) @@ (N("font-synthesis-weight") :> N("none"))` },
+    { ...light, style: `(${italic}) @@ (N("font-synthesis-style") :> N("oblique-only"))` },
+    { ...light, style: `(N("font-style") :> N("oblique 20deg"))` },
+    { weight: 700, face: "<<>>", style: `(${bold})` },
+    { weight: 400, face: '[weight |-> N("400 900")]', style: `(${bold})` },
+    { weight: 400, face: '[style |-> N("italic")]', style: `(${italic})` },
+  ];
+  const expected = [
+    "400 normal",
+    "400+ italic",
+    "400 normal",
+    "400 normal",
+    "400 italic",
+    "700 normal",
+    "400 normal",
+    "400 normal",
+  ];
+  expect(
+    await printAll(looks.map((look, index) => `(${getLook(look)}) = N("${expected[index]}")`)),
+  ).toEqual(looks.map(() => "TRUE"));
+});
