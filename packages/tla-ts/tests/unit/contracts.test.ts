@@ -14,7 +14,7 @@ describe("a contract file proves the TypeScript module next to it", () => {
       proved NonNegative
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran increment, reset through 38 states
+      JS.tla ran increment, reset through 49 states
       exit 0"
     `);
   });
@@ -29,7 +29,7 @@ describe("a contract file proves the TypeScript module next to it", () => {
       proved Backed
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran deposit, withdraw, transfer through 1156 states
+      JS.tla ran deposit, withdraw, transfer through 1261 states
       exit 0"
     `);
   });
@@ -40,7 +40,7 @@ describe("a contract file proves the TypeScript module next to it", () => {
       proved withLock
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran withLock through 197 states
+      JS.tla ran withLock through 295 states
       exit 0"
     `);
   });
@@ -75,7 +75,7 @@ describe("a contract file proves the TypeScript module next to it", () => {
       proved withLock
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran withLock through 197 states
+      JS.tla ran withLock through 295 states
       exit 0"
     `);
   });
@@ -93,7 +93,7 @@ describe("a contract file proves the TypeScript module next to it", () => {
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
       assumed: Something keeps calling finish while it can change the state
-      JS.tla ran start, finish through 6 states
+      JS.tla ran start, finish through 9 states
       exit 0"
     `);
   });
@@ -121,7 +121,7 @@ describe("a contract file proves the TypeScript module next to it", () => {
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
       assumed: Something keeps calling finish if it can change the state again and again
-      JS.tla ran start, finish through 6 states
+      JS.tla ran start, finish through 9 states
       exit 0"
     `);
   });
@@ -142,7 +142,7 @@ describe("a contract file proves the TypeScript module next to it", () => {
       proved NonNegative
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran increment through 36 states
+      JS.tla ran increment through 43 states
       JS.tla skipped reset, whose contracts it can't evaluate
       exit 0"
     `);

@@ -123,10 +123,11 @@ export const replayContracts = async (
   const harness = `import * as subject from "./${baseName}";
 let contractDepth = 0;
 let calls: readonly object[] = [];
-let contractCall: object = { name: "", args: [], exit: {}, calls: [] };
+const noCall: object = { name: "", args: [], exit: {}, calls: [] };
+let contractCall = noCall;
 const getErrorValue = (error: unknown) => (error instanceof Error ? error.constructor.name : error);
 const run = (name: string, args: readonly unknown[], body: () => unknown) => {
-  if (contractDepth === ${getCallLimit(replayed)}) return;
+  if (contractCall !== noCall) return;
   contractDepth += 1;
   let exit: object;
   try {
@@ -139,6 +140,11 @@ const run = (name: string, args: readonly unknown[], body: () => unknown) => {
   calls = [];
 };
 ${wrappers.join("\n")}
+export const forgetCall = () => {
+  if (contractCall !== noCall) contractCall = noCall;
+};
+/** @tla$constraint */
+export const contractLimit = () => contractDepth < ${getCallLimit(replayed)};
 /** @tla$refines ./TlaTsContract.tla ContractSpec */
 export const contract = () => ({ contractCall, contractDepth${variables.map((variable) => `, ${variable.name}: subject.${variable.exported}`).join("")} });
 `;
@@ -155,7 +161,8 @@ VARIABLES ${[...HARNESS_VARIABLES, ...variables.map((variable) => variable.name)
 ${specification.definitions}
 
 ContractInit == ${isInitChecked ? init.name : "TRUE"}
-ContractNext == CASE ${steps.join("\n  [] ")}
+ContractNext == CASE contractDepth' = contractDepth -> TRUE
+  [] ${steps.join("\n  [] ")}
 ContractSpec == ContractInit /\\ [][ContractNext]_contractDepth
 ====
 `;
@@ -173,7 +180,7 @@ ContractSpec == ContractInit /\\ [][ContractNext]_contractDepth
   return {
     names,
     skipped,
-    states: result.distinctStates,
+    states: result.generatedStates,
     counterexample:
       result.violation === undefined ? undefined : describeCounterexample(result.violation),
     problem: result.failure?.message,
