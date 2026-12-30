@@ -1053,6 +1053,7 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
       "new Map([[{ size: 1 }, 0], [{ size }, 0]])",
     ],
     ["errors with other messages", 'new RangeError("1")', "new RangeError(String(size))"],
+    ["errors with other causes", 'new Error("1", { cause: 1 })', 'new Error("1", { cause: size })'],
     ["patterns with other text", "/1/", "size === 1 ? /1/ : /2/"],
     ["patterns with other flags", "/1/g", "size === 1 ? /1/g : /1/"],
     ["patterns that start elsewhere", "/1/g", "Object.assign(/1/g, { lastIndex: size - 1 })"],
@@ -1073,8 +1074,14 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
   });
 
   it.each([
+    ["errors that hold others", "new AggregateError([1])", "new AggregateError([size])"],
     ["the objects of numbers", "Object(1)", "Object(size)"],
-    ["the objects of strings", 'Object("1")', "Object(String(size))"],
+    ["the objects of booleans", "Object(true)", "Object(size === 1)"],
+    [
+      "the objects of symbols",
+      "Object(Symbol.iterator)",
+      "Object(size === 1 ? Symbol.iterator : Symbol.match)",
+    ],
     ["the objects of BigInts", "Object(1n)", "Object(BigInt(size))"],
   ])("tells apart %s with TLA.eq in tla", async (_title, left, right) => {
     const folder = writeFiles({
