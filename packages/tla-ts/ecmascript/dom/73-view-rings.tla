@@ -35,23 +35,29 @@ SketchOutline(got, frag, at, common, Value(_)) ==
 SketchShadows(got, frag, common, Value(_), isInner) ==
   LET node == frag.node
       list == CssCommas(CssTokensOf(Value(N("box-shadow"))))
-      edge == RimEdge(frag)
+      cuts == IF LayoutValues(got, node)[N("box-decoration-break")] = N("clone") THEN {} ELSE RimCuts(got, frag)
       IsWord(part) == part.t = "ident" /\ WebLower(part.v) = N("inset")
       ins == IF isInner THEN frag.border ELSE <<0, 0, 0, 0>>
-      base == SketchSpread(frag, [i \in 1..4 |-> 0 - ins[i]] \o <<>>)
       Of(i) ==
         LET parts == CssNoSpace(list[Len(list) + 1 - i])
             lengths == SelectSeq(parts, LAMBDA part : part.t \in {"dimension", "number"})
             ink == SelectSeq(parts, LAMBDA part : part.t \notin {"dimension", "number"} /\ ~IsWord(part))
             Length(k) == IF k > Len(lengths) THEN 0 ELSE LayoutOr(LayoutLength(N("left"), CssRawText(<<lengths[k]>>), 0), 0)
             spread == IF isInner THEN 0 - Length(4) ELSE Length(4)
+            blur == Length(3)
+            far == 2 * blur + LayoutMax(LayoutMax(Length(1), 0 - Length(1)), LayoutMax(Length(2), 0 - Length(2)))
+            past == far + LayoutMax(spread, 0 - spread) + 64
+            \* The shadow of a whole box is cut where the box is.
+            whole == IF cuts = {} THEN frag ELSE SketchSpread(frag, [k \in 1..4 |-> IF k \in cuts THEN past ELSE 0] \o <<>>)
+            room == RimEdge(SketchSpread(frag, [k \in 1..4 |-> IF k \in cuts THEN 0 ELSE past] \o <<>>))
+            kept == IF cuts = {} THEN <<>> ELSE <<SketchList(<<InkArea(FALSE, FALSE, <<SketchLoop([k \in 1..4 |-> SketchTurned(got, node, <<room[<<1, 3, 3, 1>>[k]], room[<<2, 2, 4, 4>>[k]]>>)] \o <<>>)>>, <<>>)>>)>>
+            edge == RimEdge(whole)
+            base == SketchSpread(whole, [k \in 1..4 |-> 0 - ins[k]] \o <<>>)
             grown == SketchSpread(base, <<spread, spread, spread, spread>>)
             cast == [grown EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)]
-            moved == RimEdge([frag EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)])
+            moved == RimEdge([whole EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)])
             outs == [k \in 1..4 |-> LayoutNum(spread - ins[k])] \o <<>>
-            blur == Length(3)
             \* A blurred shadow within a box is what's around its cast, as far as the blur reaches.
-            far == 2 * blur + LayoutMax(LayoutMax(Length(1), 0 - Length(1)), LayoutMax(Length(2), 0 - Length(2)))
             shown == IF ~isInner THEN cast ELSE IF blur = 0 THEN base ELSE SketchSpread(base, <<far, far, far, far>>)
             corner == <<LayoutNum(shown.x), LayoutNum(shown.y)>>
             within == [k \in 1..4 |-> LayoutNum(0 - ins[k])] \o <<>>
@@ -64,11 +70,11 @@ SketchShadows(got, frag, common, Value(_), isInner) ==
             place == <<i, IF isInner THEN 1 ELSE 0, frag.x, frag.y>>
             own == LET subpaths == PathSubpaths(RimContour(got, node, edge, IF isInner THEN within ELSE RimFlat)) IN
                    SketchList(<<InkArea(FALSE, ~isInner, [k \in DOMAIN subpaths |-> SketchLoop([m \in DOMAIN subpaths[k].points |-> SketchTurned(got, node, subpaths[k].points[m])] \o <<>>)] \o <<>>, <<>>)>>)
-            hazy == SketchHazy(got, node, common, place, blur, SketchList(Append(SketchMasks(got, frag), own)))
+            hazy == SketchHazy(got, node, common, place, blur, SketchList(Append(SketchMasks(got, frag), own) \o kept))
             paint == (N("fill") :> fields[N("fill")]) @@ (N("rest") :> fields[N("rest")])
         IN IF (\E k \in DOMAIN parts : IsWord(parts[k])) # isInner THEN <<>>
            ELSE IF isShaped THEN ShapedShadow(got, frag, common, SketchMasks(got, frag), isInner, <<LayoutNum(Length(1)), LayoutNum(Length(2))>>, LayoutNum(Length(4)), blur, place, paint)
-           ELSE IF shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, hazy, shown, IF blur = 0 THEN fields ELSE (N("clips") :> N("[]")) @@ fields)>>
+           ELSE IF shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, hazy, shown, IF blur = 0 THEN IF kept = <<>> THEN fields ELSE (N("masks") :> SketchList(SketchMasks(got, frag) \o kept)) @@ fields ELSE (N("clips") :> N("[]")) @@ fields)>>
   IN IF Value(N("box-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 
 \* An image of a style as [text, request], where the text is for the painter and only a file that has arrived has a request.

@@ -111,15 +111,9 @@ const getGradientShade = (paint: GradientPaint, pointX: number, pointY: number) 
   return { value: getValue(mixed.slice(1, 4)), alpha: mixed[4] };
 };
 
-// https://drafts.csswg.org/css-color-4/#serializing-alpha-values reads a byte back as the hundredth it came from.
-const getByteAlpha = (byte: number) => {
-  const hundredth = Math.round((byte / 255) * 100) / 100;
-  return Math.round(hundredth * 255) === byte ? hundredth : byte / 255;
-};
-
 export const getPaintShade = (paint: Paint, pointX: number, pointY: number): Shade | undefined => {
   if (paint.kind === "color") {
-    return { value: getValue(paint.color.slice(0, 3)), alpha: getByteAlpha(paint.color[3]) };
+    return { value: getValue(paint.color.slice(0, 3)), alpha: paint.color[3] / 255 };
   }
   if (paint.kind === "unknown") return undefined;
   if (paint.kind !== "image") return getGradientShade(paint, pointX, pointY);

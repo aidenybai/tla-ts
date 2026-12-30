@@ -105,7 +105,7 @@ SketchPiece(got, at, frag) ==
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}
       cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
       \* A fragment that a line break or the order of its text cut off has no border on that side.
-      IsCut(i) == LET way == Value(N("writing-mode")) IN i \in {IF ~frag.ends[1] THEN IF way = N("horizontal-tb") THEN 4 ELSE IF way = N("sideways-lr") THEN 3 ELSE 1 ELSE 0, IF ~frag.ends[2] THEN IF way = N("horizontal-tb") THEN 2 ELSE IF way = N("sideways-lr") THEN 1 ELSE 3 ELSE 0}
+      IsCut(i) == i \in RimCuts(got, frag)
       Rims == [i \in 1..4 |-> LET Of(part) == Value(N("border-") \o LayoutSides[i] \o part) IN IF Of(N("-style")) \in {N("none"), N("hidden")} \/ IsCut(i) THEN PosZero ELSE CssPixelsOf(Of(N("-width")))] \o <<>>
       Insets == [i \in 1..4 |-> LET one == N("padding-") \o LayoutSides[i] IN CssPixelsOf(ViewUsed(got, frag.node, one, Value(one)))] \o <<>>
       \* A piece of an inline box with the edges that no line break cut off.

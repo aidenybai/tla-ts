@@ -67,10 +67,11 @@ export const addLetterInk = (canvas: Canvas, shape: string, color: number) => {
 
 export const getInkColor = (canvas: Canvas, ink: number) => canvas.letters.get(ink)?.color ?? ink;
 
-const mixChannel = (top: number, below: number, share: number, unit: number) =>
-  Math.round(
-    (Math.floor(top / unit) % 256) * share + (Math.floor(below / unit) % 256) * (1 - share),
-  ) * unit;
+const mixChannel = (top: number, below: number, share: number, unit: number) => {
+  const channel = Math.floor(below / unit) % 256;
+  const added = Math.round((Math.floor(top / unit) % 256) * share);
+  return (channel - Math.round(channel * share) + added) * unit;
+};
 
 const mixColors = (top: number, below: number, share: number) =>
   mixChannel(top, below, share, 65_536) +

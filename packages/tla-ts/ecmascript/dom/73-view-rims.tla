@@ -176,6 +176,17 @@ RimContour(g, node, border, outs) ==
 \* The boxes that a shape can refer to. A node's own fragments are those of its box, or of an inline box on each line.
 RimFrags(g, node) == SelectSeq(g.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
 RimEdge(frag) == <<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.x + frag.w), LayoutNum(frag.y + frag.h)>>
+\* The sides where a fragment goes on in another one (CSS Fragmentation 3 §5.4).
+RimCuts(got, frag) ==
+  LET v == LayoutValues(got, frag.node)
+      way == v[N("writing-mode")]
+      isAcross == way = N("horizontal-tb")
+      size == IF isAcross THEN frag.h ELSE frag.w
+      Cut(isCut, side) == IF isCut THEN {side} ELSE {}
+  IN CASE frag.k = "inline" -> Cut(~frag.ends[1], IF isAcross THEN 4 ELSE IF way = N("sideways-lr") THEN 3 ELSE 1) \cup Cut(~frag.ends[2], IF isAcross THEN 2 ELSE IF way = N("sideways-lr") THEN 1 ELSE 3)
+       [] "piece" \notin DOMAIN frag -> {}
+       [] v[N("box-decoration-break")] = N("clone") -> {}
+       [] OTHER -> LET isLeft == way \in {N("vertical-lr"), N("sideways-lr")} IN Cut(frag.piece[1] > 0, IF isAcross THEN 1 ELSE IF isLeft THEN 4 ELSE 2) \cup Cut(frag.piece[1] + size < frag.piece[2], IF isAcross THEN 3 ELSE IF isLeft THEN 2 ELSE 4)
 RimIsDrawn(s, node) == IF node.type = "pseudo" THEN FALSE ELSE ShapeLocal(s, node) \notin {<<>>, N("foreignObject")} /\ ~ShapeIsOuter(s, node)
 RimOuts(frag, word) ==
   LET Side(i) == CASE frag.k = "inline" -> 0

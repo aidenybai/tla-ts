@@ -7252,6 +7252,7 @@ RECURSIVE RimIsRound(_, _)
 RECURSIVE RimContour(_, _, _, _)
 RECURSIVE RimFrags(_, _)
 RECURSIVE RimEdge(_)
+RECURSIVE RimCuts(_, _)
 RECURSIVE RimIsDrawn(_, _)
 RECURSIVE RimOuts(_, _)
 RECURSIVE RimBox(_, _, _, _)
@@ -39996,23 +39997,29 @@ SketchOutline(got, frag, at, common, Value(_)) ==
 SketchShadows(got, frag, common, Value(_), isInner) ==
   LET node == frag.node
       list == CssCommas(CssTokensOf(Value(N("box-shadow"))))
-      edge == RimEdge(frag)
+      cuts == IF LayoutValues(got, node)[N("box-decoration-break")] = N("clone") THEN {} ELSE RimCuts(got, frag)
       IsWord(part) == part.t = "ident" /\ WebLower(part.v) = N("inset")
       ins == IF isInner THEN frag.border ELSE <<0, 0, 0, 0>>
-      base == SketchSpread(frag, [i \in 1..4 |-> 0 - ins[i]] \o <<>>)
       Of(i) ==
         LET parts == CssNoSpace(list[Len(list) + 1 - i])
             lengths == SelectSeq(parts, LAMBDA part : part.t \in {"dimension", "number"})
             ink == SelectSeq(parts, LAMBDA part : part.t \notin {"dimension", "number"} /\ ~IsWord(part))
             Length(k) == IF k > Len(lengths) THEN 0 ELSE LayoutOr(LayoutLength(N("left"), CssRawText(<<lengths[k]>>), 0), 0)
             spread == IF isInner THEN 0 - Length(4) ELSE Length(4)
+            blur == Length(3)
+            far == 2 * blur + LayoutMax(LayoutMax(Length(1), 0 - Length(1)), LayoutMax(Length(2), 0 - Length(2)))
+            past == far + LayoutMax(spread, 0 - spread) + 64
+            \* The shadow of a whole box is cut where the box is.
+            whole == IF cuts = {} THEN frag ELSE SketchSpread(frag, [k \in 1..4 |-> IF k \in cuts THEN past ELSE 0] \o <<>>)
+            room == RimEdge(SketchSpread(frag, [k \in 1..4 |-> IF k \in cuts THEN 0 ELSE past] \o <<>>))
+            kept == IF cuts = {} THEN <<>> ELSE <<SketchList(<<InkArea(FALSE, FALSE, <<SketchLoop([k \in 1..4 |-> SketchTurned(got, node, <<room[<<1, 3, 3, 1>>[k]], room[<<2, 2, 4, 4>>[k]]>>)] \o <<>>)>>, <<>>)>>)>>
+            edge == RimEdge(whole)
+            base == SketchSpread(whole, [k \in 1..4 |-> 0 - ins[k]] \o <<>>)
             grown == SketchSpread(base, <<spread, spread, spread, spread>>)
             cast == [grown EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)]
-            moved == RimEdge([frag EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)])
+            moved == RimEdge([whole EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)])
             outs == [k \in 1..4 |-> LayoutNum(spread - ins[k])] \o <<>>
-            blur == Length(3)
             \* A blurred shadow within a box is what's around its cast, as far as the blur reaches.
-            far == 2 * blur + LayoutMax(LayoutMax(Length(1), 0 - Length(1)), LayoutMax(Length(2), 0 - Length(2)))
             shown == IF ~isInner THEN cast ELSE IF blur = 0 THEN base ELSE SketchSpread(base, <<far, far, far, far>>)
             corner == <<LayoutNum(shown.x), LayoutNum(shown.y)>>
             within == [k \in 1..4 |-> LayoutNum(0 - ins[k])] \o <<>>
@@ -40025,11 +40032,11 @@ SketchShadows(got, frag, common, Value(_), isInner) ==
             place == <<i, IF isInner THEN 1 ELSE 0, frag.x, frag.y>>
             own == LET subpaths == PathSubpaths(RimContour(got, node, edge, IF isInner THEN within ELSE RimFlat)) IN
                    SketchList(<<InkArea(FALSE, ~isInner, [k \in DOMAIN subpaths |-> SketchLoop([m \in DOMAIN subpaths[k].points |-> SketchTurned(got, node, subpaths[k].points[m])] \o <<>>)] \o <<>>, <<>>)>>)
-            hazy == SketchHazy(got, node, common, place, blur, SketchList(Append(SketchMasks(got, frag), own)))
+            hazy == SketchHazy(got, node, common, place, blur, SketchList(Append(SketchMasks(got, frag), own) \o kept))
             paint == (N("fill") :> fields[N("fill")]) @@ (N("rest") :> fields[N("rest")])
         IN IF (\E k \in DOMAIN parts : IsWord(parts[k])) # isInner THEN <<>>
            ELSE IF isShaped THEN ShapedShadow(got, frag, common, SketchMasks(got, frag), isInner, <<LayoutNum(Length(1)), LayoutNum(Length(2))>>, LayoutNum(Length(4)), blur, place, paint)
-           ELSE IF shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, hazy, shown, IF blur = 0 THEN fields ELSE (N("clips") :> N("[]")) @@ fields)>>
+           ELSE IF shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, hazy, shown, IF blur = 0 THEN IF kept = <<>> THEN fields ELSE (N("masks") :> SketchList(SketchMasks(got, frag) \o kept)) @@ fields ELSE (N("clips") :> N("[]")) @@ fields)>>
   IN IF Value(N("box-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 SketchFrame(got, frag, element, common, Value(_)) ==
   LET source == SketchSource(got, <<LayoutTarget(frag.node), N("border-image-source"), 1>>, CssTokensOf(Value(N("border-image-source"))))
@@ -82781,6 +82788,16 @@ RimContour(g, node, border, outs) ==
                 ELSE <<RimMove(points[Len(points)])>> \o [i \in DOMAIN points |-> RimLine(points[i])] \o <<RimClose>>)
 RimFrags(g, node) == SelectSeq(g.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
 RimEdge(frag) == <<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.x + frag.w), LayoutNum(frag.y + frag.h)>>
+RimCuts(got, frag) ==
+  LET v == LayoutValues(got, frag.node)
+      way == v[N("writing-mode")]
+      isAcross == way = N("horizontal-tb")
+      size == IF isAcross THEN frag.h ELSE frag.w
+      Cut(isCut, side) == IF isCut THEN {side} ELSE {}
+  IN CASE frag.k = "inline" -> Cut(~frag.ends[1], IF isAcross THEN 4 ELSE IF way = N("sideways-lr") THEN 3 ELSE 1) \cup Cut(~frag.ends[2], IF isAcross THEN 2 ELSE IF way = N("sideways-lr") THEN 1 ELSE 3)
+       [] "piece" \notin DOMAIN frag -> {}
+       [] v[N("box-decoration-break")] = N("clone") -> {}
+       [] OTHER -> LET isLeft == way \in {N("vertical-lr"), N("sideways-lr")} IN Cut(frag.piece[1] > 0, IF isAcross THEN 1 ELSE IF isLeft THEN 4 ELSE 2) \cup Cut(frag.piece[1] + size < frag.piece[2], IF isAcross THEN 3 ELSE IF isLeft THEN 2 ELSE 4)
 RimIsDrawn(s, node) == IF node.type = "pseudo" THEN FALSE ELSE ShapeLocal(s, node) \notin {<<>>, N("foreignObject")} /\ ~ShapeIsOuter(s, node)
 RimOuts(frag, word) ==
   LET Side(i) == CASE frag.k = "inline" -> 0
@@ -83717,7 +83734,7 @@ SketchPiece(got, at, frag) ==
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}
       cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
       \* A fragment that a line break or the order of its text cut off has no border on that side.
-      IsCut(i) == LET way == Value(N("writing-mode")) IN i \in {IF ~frag.ends[1] THEN IF way = N("horizontal-tb") THEN 4 ELSE IF way = N("sideways-lr") THEN 3 ELSE 1 ELSE 0, IF ~frag.ends[2] THEN IF way = N("horizontal-tb") THEN 2 ELSE IF way = N("sideways-lr") THEN 1 ELSE 3 ELSE 0}
+      IsCut(i) == i \in RimCuts(got, frag)
       Rims == [i \in 1..4 |-> LET Of(part) == Value(N("border-") \o LayoutSides[i] \o part) IN IF Of(N("-style")) \in {N("none"), N("hidden")} \/ IsCut(i) THEN PosZero ELSE CssPixelsOf(Of(N("-width")))] \o <<>>
       Insets == [i \in 1..4 |-> LET one == N("padding-") \o LayoutSides[i] IN CssPixelsOf(ViewUsed(got, frag.node, one, Value(one)))] \o <<>>
       \* A piece of an inline box with the edges that no line break cut off.
@@ -93614,7 +93631,7 @@ MorphLook(got, root, node) ==
       moved == MatrixMove(LayoutNum(Least(1)), LayoutNum(Least(2)), PosZero)
       placed == IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)
       Told(names) == [i \in DOMAIN names |-> CssComputed(got.s, got.cx, LayoutTarget(node), names[i])] \o <<>>
-      rims == IF own = <<>> THEN <<0, 0, 0, 0>> ELSE own[1].border
+      rims == IF own = <<>> THEN <<0, 0, 0, 0>> ELSE IF own[1].k = "box" THEN own[1].border ELSE LayoutEdges(LayoutValues(got, node), 0).border
       told == [values |-> Told(MorphStyles), rims |-> [i \in 1..4 |-> CssNumberText(LayoutNum(rims[i])) \o N("px")] \o SubSeq(Told(MorphRims), 5, Len(MorphRims))]
   IN IF isWhole THEN [isWhole |-> TRUE, w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity, corner |-> <<0, 0>>] @@ told
      ELSE [isWhole |-> FALSE, corner |-> <<Least(1) % 64, Least(2) % 64>>, w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> MatrixTimes(MatrixMove(LayoutNum(0 - base[1]), LayoutNum(0 - base[2]), PosZero), placed)] @@ told

@@ -87,7 +87,7 @@ describe("painted groups", () => {
   it("fades boxes of a group together", () => {
     const groups = [{ ...GROUP, alpha: 0.5 }];
     const boxes = [getBox("box", 10, RED, groups), getBox("box", 30, BLUE, groups)];
-    expect(getInks(boxes, 20, 40, 60)).toEqual(["ff8080", "8080ff", "8080ff"]);
+    expect(getInks(boxes, 20, 40, 60)).toEqual(["ff7f7f", "7f7fff", "7f7fff"]);
   });
 
   it("blends with what the same context has below", () => {

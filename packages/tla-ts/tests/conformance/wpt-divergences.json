@@ -18593,5 +18593,40 @@
     "test": "css/css-masking/mask-svg-content/mask-invalid-reference.svg",
     "subtest": "looks like its reference",
     "reason": "A mask reference that names another element than a mask is a layer of transparent black, see https://drafts.fxtf.org/css-masking-1/#the-mask-image."
+  },
+  {
+    "test": "css/CSS2/margin-padding-clear/margin-em-inherit-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/CSS2/margin-padding-clear/margin-percentage-inherit-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/CSS2/margin-padding-clear/padding-em-inherit-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "html/rendering/widgets/button-layout/anonymous-button-content-box.html",
+    "subtest": "looks like its reference",
+    "reason": "The style sheet of the HTML standard gives buttons align-content: center (https://html.spec.whatwg.org/multipage/rendering.html#form-controls), which centers the row of a grid button. The reference has it at the top."
+  },
+  {
+    "test": "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/align.html",
+    "subtest": "align=bottom on replaced elements",
+    "reason": "The style sheet of the HTML standard maps align=bottom to vertical-align: bottom (https://html.spec.whatwg.org/multipage/rendering.html#attributes-for-embedded-content-and-images). The test expects baseline."
+  },
+  {
+    "test": "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/align.html",
+    "subtest": "align=absbottom on replaced elements",
+    "reason": "The HTML standard has no absbottom value for align (https://html.spec.whatwg.org/multipage/rendering.html#attributes-for-embedded-content-and-images)."
+  },
+  {
+    "test": "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/embedded-and-images-presentational-hints-ascii-case-insensitive.html",
+    "subtest": "keyword absbottom",
+    "reason": "The HTML standard has no absbottom value for align (https://html.spec.whatwg.org/multipage/rendering.html#attributes-for-embedded-content-and-images)."
   }
 ]

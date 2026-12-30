@@ -1,7 +1,8 @@
 import { expect, it } from "vite-plus/test";
 import { print } from "./web-harness";
 
-const STYLE = '(N("text-overflow") :> N("clip")) @@ (N("white-space-collapse") :> N("collapse"))';
+const STYLE =
+  '(N("text-overflow") :> N("clip")) @@ (N("white-space-collapse") :> N("collapse")) @@ (N("unicode-bidi") :> N("normal"))';
 
 const getText = (text: string, node = "Null") =>
   `[k |-> "text", node |-> ${node}, v |-> ${STYLE}, start |-> 1, units |-> N("${text}")]`;

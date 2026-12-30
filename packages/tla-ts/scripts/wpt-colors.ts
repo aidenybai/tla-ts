@@ -393,8 +393,11 @@ const getShade = (space: ColorSpace, parts: Triple, alpha: number): Shade => {
   };
 };
 
+// https://drafts.csswg.org/css-color-4/#color-syntax-legacy
+export const getByteAlpha = (alpha: number) => getByte(alpha) / 255;
+
 export const getColorShade = (color: SpacedColor) =>
-  getShade(color.space, fillParts(color.parts), color.alpha ?? 0);
+  getShade(color.space, fillParts(color.parts), getByteAlpha(color.alpha ?? 0));
 
 export const readBlend = (
   space: string | undefined,

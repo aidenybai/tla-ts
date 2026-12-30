@@ -13,7 +13,7 @@ import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
 import { getContentLayer, getLayers, getPictureLayer, getSpan } from "./wpt-images";
 import type { Backdrop, Content, ImageLayer, Layer, ReadPicture } from "./wpt-images";
-import { getColorShade, readColor } from "./wpt-colors";
+import { getByteAlpha, getColorShade, readColor } from "./wpt-colors";
 import { splitTop } from "./wpt-gradients";
 import { getPaintShade } from "./wpt-paints";
 import type { Paint } from "./wpt-paints";
@@ -228,7 +228,8 @@ const getPoint = (canvas: Canvas, spot: number) => [
 const getInk = (canvas: Canvas, color: Color, row: Row) =>
   color.kind === "plain" ? color.value : getUnknownInk(canvas, color.what, row);
 
-const getAlpha = (color: Color, row: Row) => (color.kind === "plain" ? color.alpha : 1) * row.alpha;
+const getAlpha = (color: Color, row: Row) =>
+  getByteAlpha((color.kind === "plain" ? color.alpha : 1) * row.alpha);
 
 const NO_INK_RE = /[\p{Zs}\u200b\u00ad\n\t\r]/u;
 
@@ -790,6 +791,7 @@ const paintBox = (
 
 const paintShape = (canvas: Canvas, row: ShapeRow, getVeil: GetVeil) => {
   const paint = row.paint;
+  const share = paint.kind === "color" ? getByteAlpha(row.alpha) : row.alpha;
   if (paint.kind === "unknown") {
     const ink = getUnknownInk(canvas, paint.what, row);
     visitPixels(canvas, row, getVeil, (spot) => putInk(canvas, spot, ink, 1));
@@ -798,7 +800,7 @@ const paintShape = (canvas: Canvas, row: ShapeRow, getVeil: GetVeil) => {
   visitPixels(canvas, row, getVeil, (spot, _across, _down, veil) => {
     const [pointX, pointY] = getPoint(canvas, spot);
     const shade = getPaintShade(paint, pointX, pointY);
-    if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha * veil);
+    if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * share * veil);
   });
 };
 

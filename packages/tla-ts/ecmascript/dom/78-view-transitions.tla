@@ -83,7 +83,7 @@ MorphLook(got, root, node) ==
       moved == MatrixMove(LayoutNum(Least(1)), LayoutNum(Least(2)), PosZero)
       placed == IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)
       Told(names) == [i \in DOMAIN names |-> CssComputed(got.s, got.cx, LayoutTarget(node), names[i])] \o <<>>
-      rims == IF own = <<>> THEN <<0, 0, 0, 0>> ELSE own[1].border
+      rims == IF own = <<>> THEN <<0, 0, 0, 0>> ELSE IF own[1].k = "box" THEN own[1].border ELSE LayoutEdges(LayoutValues(got, node), 0).border
       told == [values |-> Told(MorphStyles), rims |-> [i \in 1..4 |-> CssNumberText(LayoutNum(rims[i])) \o N("px")] \o SubSeq(Told(MorphRims), 5, Len(MorphRims))]
   IN IF isWhole THEN [isWhole |-> TRUE, w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity, corner |-> <<0, 0>>] @@ told
      ELSE [isWhole |-> FALSE, corner |-> <<Least(1) % 64, Least(2) % 64>>, w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> MatrixTimes(MatrixMove(LayoutNum(0 - base[1]), LayoutNum(0 - base[2]), PosZero), placed)] @@ told
