@@ -789,6 +789,10 @@ interface FairnessRegion {
   models: FairnessModel[];
 }
 
+// TLC's rerun for a call stack fails an assertion, without a call stack, on a branch that has every edge of the state.
+const createRerunError = () =>
+  new TlaEvaluationError("The behavior graph holds every edge of the state already.");
+
 const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   const solution = behavior.solution;
   const nodeCount = behavior.nodeStates.length;
@@ -1584,6 +1588,7 @@ export const createLiveGraph = <State>(
     rows: Int8Array,
     actionResults: Uint8Array,
     source: LiveSource<State>,
+    isRerun?: boolean,
   ) => {
     const index = source.index;
     const atomCount = stateAtoms.size;
@@ -1604,6 +1609,10 @@ export const createLiveGraph = <State>(
     setPoolValue(behavior.isDone, index, 1);
     // TLC expands the nodes recorded before the loop, not the ones the loop records.
     for (const node of getStateNodes(behavior, index)) {
+      if (isRerun && behavior.edgeCounts.data[node] > 0) {
+        for (const successor of set) fingerprintSuccessor(source, successor.state);
+        throw createRerunError();
+      }
       setStateResults(behavior, node);
       const successors: number[] = [];
       const actions: number[] = [];
@@ -2083,16 +2092,10 @@ export const createLiveGraph = <State>(
         }
         checkState(behavior, source, rows, offset, behavior.stateResults, 0);
         const tableau = behavior.solution.tableau;
-        // TLC's rerun for a call stack fails an assertion, without a call stack, on a branch that has every edge of the state.
-        if (
-          isRerun &&
-          (tableau
-            ? getStateNodes(behavior, index).some((node) => behavior.edgeCounts.data[node] > 0)
-            : set.every((successor) => isWritten(behavior, successor.index)))
-        ) {
-          throw new TlaEvaluationError("The behavior graph holds every edge of the state already.");
-        }
         if (!tableau) {
+          if (isRerun && set.every((successor) => isWritten(behavior, successor.index))) {
+            throw createRerunError();
+          }
           if (behavior.writer) {
             setSource(source);
             try {
@@ -2121,7 +2124,15 @@ export const createLiveGraph = <State>(
           addPlainState(behavior, set, actionResults, index);
           continue;
         }
-        const accepted = addTableauState(behavior, tableau, set, rows, actionResults, source);
+        const accepted = addTableauState(
+          behavior,
+          tableau,
+          set,
+          rows,
+          actionResults,
+          source,
+          isRerun,
+        );
         if (accepted) return accepted;
       }
       // TLC's Worker#doNextCheckLiveness grows the next SetOfStates only once LiveCheck#addNextState returns, so its rerun for a call stack sees the same order.

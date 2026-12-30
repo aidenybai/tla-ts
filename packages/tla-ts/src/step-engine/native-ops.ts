@@ -3665,7 +3665,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   );
   const runJobsKey =
     program.context.environment.substitutions.get("RunJobs@ESRuntime") ?? "RunJobs@ESRuntime";
-  define("RunJobs", ["state"], "result", () => {
+  const runJobs = (): Result => {
     for (;;) {
       if (
         !isEmptyModel(heap().getField(FIELDS.exitCode)) ||
@@ -3695,7 +3695,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       heap().setField("task", task);
       heap().setField("contextFrame", contextFrame);
     }
-  });
+  };
+  define("RunJobs", ["state"], "result", runJobs);
   define("RunTasks", ["state"], "result", () =>
     getList(heap().getField(FIELDS.tasks)).length === 0
       ? undefined
@@ -9440,6 +9441,8 @@ export const createNativePorts = (program: Program): NativePorts => {
           return hooksProxy;
         }
         if (modName === "tla-ts:dom") {
+          if (getDomTables() === null) return undefined;
+          if (values[1] === "jobs") return runJobs();
           const kindVal = toTla(values.length > 1 ? values[1] : undefined);
           const targetId = heap().allocObject(
             intrinsic("ObjectPrototype"),
