@@ -335685,4 +335685,179 @@ index 37fc3ee..57d55de 100644
      return slash === -1 ? spec : spec.slice(slash + 1).split('@')[0];
 `,
   },
+  {
+    name: "pathe",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.0.3",
+    slug: "pathe-format-root-ignored-with-dir",
+    file: "src/_path.ts",
+    line: 263,
+    project: "pathe",
+    finder: "ayush-khatode",
+    title: "format did not ignore root when dir was set and resolved .. segments in base",
+    summary:
+      '`format({ root: "/", dir: "home/user/dir", base: "file.txt" })` returned `"/home/user/dir/file.txt"` instead of `"home/user/dir/file.txt"`, and `format({ root: "/", dir: "/home/user/dir", base: "../c.txt" })` collapsed `..` to `"/home/user/c.txt"` instead of `"/home/user/dir/../c.txt"` because `format` passed `[p.root, p.dir, base]` to `resolve()` whenever `p.root` was truthy.',
+    example:
+      'Node.js `path.posix.format` (which `pathe` documents as a drop-in universal replacement for) specifies that `pathObject.root` is ignored if `pathObject.dir` is provided, and joins `dir` and `base` without normalizing `..` segments. Passing `{ root: "/", dir: "home/user/dir", base: "file.txt" }` or `{ root: "/", dir: "/home/user/dir", base: "../c.txt" }` diverges from `path.posix.format` because `pathe` runs `resolve(p.root, p.dir, base)`. Tracked upstream in unjs/pathe#293.',
+    cause:
+      "`format` filtered `[p.root, p.dir, base]` and passed all segments to `resolve(...)` whenever `p.root` was truthy, instead of choosing `dir = p.dir || p.root` and joining `dir` and `base` directly (omitting the `/` separator only when `dir === root`).",
+    action: 'formatPath("/", "home/user/dir", "file.txt")',
+    observation: "actual",
+    actual: "/home/user/dir/file.txt",
+    expected: "home/user/dir/file.txt",
+    invariant: "matchesPosixFormatSpec",
+    property:
+      '`formatPath` explores all 12 combinations of `root` (`""`, `"/"`), `dir` (`""`, `"/home/user/dir"`, `"home/user/dir"`), and `base` (`"file.txt"`, `"../c.txt"`), comparing `format({ root, dir, base })` against the Node.js `path.posix.format` specification (`dir` overrides `root`; `dir` and `base` are concatenated with `/` unless `dir === root`, without resolving `..`).',
+    trace: String.raw`State 1: <Initial predicate>
+/\ root = ""
+/\ dir = ""
+/\ base = "file.txt"
+/\ actual = ""
+/\ expected = ""
+
+State 2: <formatPath("/","home/user/dir","file.txt")>
+/\ root = "/"
+/\ dir = "home/user/dir"
+/\ base = "file.txt"
+/\ actual = "/home/user/dir/file.txt"
+/\ expected = "home/user/dir/file.txt"`,
+    states: 13,
+    model: `import { format } from "./module.js";
+
+type Root = "" | "/";
+type Dir = "" | "/home/user/dir" | "home/user/dir";
+type Base = "file.txt" | "../c.txt";
+
+let root: Root = "";
+let dir: Dir = "";
+let base: Base = "file.txt";
+let actual = "";
+let expected = "";
+
+export function formatPath(r: Root, d: Dir, b: Base): void {
+  root = r;
+  dir = d;
+  base = b;
+  actual = format({ root: r || undefined, dir: d || undefined, base: b });
+  const effectiveDir = d || r;
+  expected = !effectiveDir
+    ? b
+    : effectiveDir === r
+      ? effectiveDir + b
+      : effectiveDir + "/" + b;
+}
+
+export function matchesPosixFormatSpec(): boolean {
+  return actual === "" || actual === expected;
+}`,
+    patch: `diff --git a/src/_path.ts b/src/_path.ts
+index 4151425..d0e6ef8 100644
+--- a/src/_path.ts
++++ b/src/_path.ts
+@@ -262,8 +262,13 @@ export const dirname: typeof path.dirname = function (p) {
+ 
+ export const format: typeof path.format = function (p) {
+   const ext = p.ext ? (p.ext.startsWith(".") ? p.ext : \`.\${p.ext}\`) : "";
+-  const segments = [p.root, p.dir, p.base ?? (p.name ?? "") + ext].filter(Boolean) as string[];
+-  return normalizeWindowsPath(p.root ? resolve(...segments) : segments.join("/"));
++  const root = p.root ? normalizeWindowsPath(p.root) : "";
++  const dir = p.dir ? normalizeWindowsPath(p.dir) : root;
++  const base = normalizeWindowsPath(p.base || (p.name || "") + ext);
++  if (!dir) {
++    return base;
++  }
++  return dir === root ? \`\${dir}\${base}\` : \`\${dir}/\${base}\`;
+ };
+ 
+ export const basename: typeof path.basename = function (p, extension) {
+`,
+  },
+  {
+    name: "pathe",
+    bundle: "node",
+    entry: "src/utils.ts",
+    version: "2.0.3",
+    slug: "pathe-normalize-aliases-shared-prefix",
+    file: "src/utils.ts",
+    line: 31,
+    project: "pathe",
+    finder: "ayush-khatode",
+    title:
+      "normalizeAliases skipped resolving aliases that shared a string prefix with another alias",
+    summary:
+      '`normalizeAliases({ "@": "/root", "@components": "@/components" })` left `"@components"` unresolved as `"@/components"` instead of `"/root/components"`, so `resolveAlias("@components/Button.vue", aliases)` returned `"@/components/Button.vue"` instead of `"/root/components/Button.vue"`.',
+    example:
+      'In `src/utils.ts`, `normalizeAliases` resolves alias targets that reference other aliases (for example, `test/utils.test.ts` verifies `bingpot: "@/bingpot"` resolves against `"@": "/root"`), while skipping more specific subpath aliases such as `"@foo/bar/utils"` relative to `"@foo/bar"`. When a distinct alias shares the same prefix without a path separator—like `"@components"` with `"@"` or `"~assets"` with `"~"`—`normalizeAliases` skips it and leaves the nested alias unexpanded. Tracked upstream in unjs/pathe#266.',
+    cause:
+      "`normalizeAliases` guarded recursive resolution with `if (alias === key || key.startsWith(alias))` without checking that the character after `alias` in `key` is a path separator (`pathSeparators.has(key[alias.length])`), treating unrelated aliases with a common prefix as more specific subpaths.",
+    action: 'checkAlias("@components")',
+    observation: "resolved",
+    actual: "@/components/Button.vue",
+    expected: "/root/components/Button.vue",
+    invariant: "aliasesResolveNestedTargets",
+    property:
+      "`checkAlias` normalizes an alias map containing nested aliases with distinct prefixes (`bingpot`), shared non-separator prefixes (`@components`, `~assets`), and true subpath prefixes (`@foo/bar/utils`), then resolves one path for each key. `aliasesResolveNestedTargets` requires every resolved path to expand nested alias targets while preserving more specific subpath aliases.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ selected = ""
+/\ resolved = ""
+/\ expected = ""
+
+State 2: <checkAlias("@components")>
+/\ selected = "@components"
+/\ resolved = "@/components/Button.vue"
+/\ expected = "/root/components/Button.vue"`,
+    states: 5,
+    model: `import { normalizeAliases, resolveAlias } from "./module.js";
+
+type AliasKey = "bingpot" | "@components" | "~assets" | "@foo/bar/utils";
+
+let selected: AliasKey | "" = "";
+let resolved = "";
+let expected = "";
+
+export function checkAlias(key: AliasKey): void {
+  selected = key;
+  const aliases = normalizeAliases({
+    "@": "/root",
+    "~": "/home",
+    "@foo/bar": "@foo/bar/dist/index.mjs",
+    "@foo/bar/utils": "@foo/bar/dist/utils.mjs",
+    bingpot: "@/bingpot",
+    "@components": "@/components",
+    "~assets": "~/assets",
+  });
+  if (key === "bingpot") {
+    resolved = resolveAlias("bingpot/a.ts", aliases);
+    expected = "/root/bingpot/a.ts";
+  } else if (key === "@components") {
+    resolved = resolveAlias("@components/Button.vue", aliases);
+    expected = "/root/components/Button.vue";
+  } else if (key === "~assets") {
+    resolved = resolveAlias("~assets/logo.png", aliases);
+    expected = "/home/assets/logo.png";
+  } else {
+    resolved = resolveAlias("@foo/bar/utils", aliases);
+    expected = "@foo/bar/dist/utils.mjs";
+  }
+}
+
+export function aliasesResolveNestedTargets(): boolean {
+  return selected === "" || resolved === expected;
+}`,
+    patch: `diff --git a/src/utils.ts b/src/utils.ts
+index e467b0e..d74eaf3 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -28,7 +28,7 @@ export function normalizeAliases(_aliases: Record<string, string>) {
+   for (const key in aliases) {
+     for (const alias in aliases) {
+       // don't resolve a more specific alias with regard to a less specific one
+-      if (alias === key || key.startsWith(alias)) {
++      if (alias === key || (key.startsWith(alias) && pathSeparators.has(key[alias.length]))) {
+         continue;
+       }
+ 
+`,
+  },
 ];

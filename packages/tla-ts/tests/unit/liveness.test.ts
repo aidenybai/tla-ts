@@ -637,6 +637,105 @@ Live == []<>(token = 1)
     ]).toEqual(["Act", [1, 0], "Prop", [1, 0]]);
   });
 
+  it.each<[string, string, string, number, string[]]>([
+    [
+      "leaves a variable unassigned",
+      "x = 2 /\\ n' = 1",
+      "",
+      75,
+      [
+        "Successor state is not completely specified by action Bad of the next-state relation. The following variable is not defined: x.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The depth of the complete state graph search is 3.",
+      ],
+    ],
+    [
+      "fails to evaluate",
+      "x = 2 /\\ x' = 3 /\\ n' = Head(<<>>)",
+      "",
+      255,
+      [
+        "Attempted to apply Head to the empty sequence.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The error occurred when TLC was evaluating the nested",
+        "The depth of the complete state graph search is 3.",
+      ],
+    ],
+    [
+      "overflows the stack",
+      "x = 2 /\\ x' = Rec(x) /\\ n' = n",
+      "",
+      255,
+      [
+        "This was a Java StackOverflowError. It was probably the result",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The depth of the complete state graph search is 3.",
+      ],
+    ],
+    [
+      "fails an invariant's evaluation",
+      "x = 2 /\\ x' = 3 /\\ n' = n",
+      "INVARIANT Inv",
+      76,
+      [
+        "Evaluating invariant Inv failed.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The depth of the complete state graph search is 4.",
+        "The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 1 and the 95th percentile is 1).",
+      ],
+    ],
+    [
+      "fails a constraint's evaluation",
+      "x = 2 /\\ x' = 3 /\\ n' = n",
+      "CONSTRAINT Inv",
+      255,
+      [
+        "Attempted to apply Head to the empty sequence.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The error occurred when TLC was evaluating the nested",
+        "The depth of the complete state graph search is 3.",
+      ],
+    ],
+    [
+      "fails an action property's evaluation",
+      "x = 2 /\\ x' = 3 /\\ n' = n",
+      "PROPERTY Act",
+      255,
+      [
+        "Evaluating action property Act failed.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The error occurred when TLC was evaluating the nested",
+        "The depth of the complete state graph search is 4.",
+      ],
+    ],
+  ])(
+    "reports a temporal property that a state violates after a step from it %s",
+    async (_name, step, config, exitCode, headlines) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, n\nRECURSIVE Rec(_)\nRec(i) == 1 + Rec(i + 1)\nInit == x = 0 /\\ n = 0\nGood == x < 2 /\\ x' = x + 1 /\\ n' = n\nBad == ${step}\nSpec == Init /\\ [][Good \\/ Bad]_<<x, n>>\nProp == [](x = 1 => [](x # 2))\nInv == x = 3 => Head(<<>>) = 1\nAct == [][x' = 3 => Head(<<>>) = 1]_x\n====`,
+        config: `SPECIFICATION Spec\nPROPERTY Prop\n${config}`,
+      });
+      const printed = getPrintedResult(result).map((text) => text.split("\n")[0]);
+      expect([
+        result.failure?.exitCode,
+        result.additionalViolation?.trace.map((traced) => traced.state.x),
+        printed.filter((line) => !/^(State )?\d/.test(line)),
+      ]).toEqual([exitCode, [0, 1, 2], headlines]);
+    },
+  );
+
   // Deviation from TLC: under -continue, TLC also reports an InvariantViolatedException and exits with 255.
   it("stops at a temporal property that fails as its state joins the behavior graph under -continue", async () => {
     const result = await check({
