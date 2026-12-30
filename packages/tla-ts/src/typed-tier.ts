@@ -77,7 +77,7 @@ import {
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
 import { createInitialChecks } from "./initial-checks";
-import { getHelperThreads } from "./second-thread";
+import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
 import type { HashPlan, HashStep } from "./state-hasher";
@@ -10734,10 +10734,26 @@ const growBytes = (bytes: Bytes) => {
 };
 
 const FINGERPRINT_PAGE_SIZE = 1 << 18;
+
+const copyPairs = (
+  lows: Int32Array,
+  highs: Int32Array,
+  count: number,
+  target: Int32Array,
+  start: number,
+) => {
+  let place = start | 0;
+  for (let index = 0; index < count; index++) {
+    target[place] = lows[index] | 0;
+    target[place + 1] = highs[index] | 0;
+    place = (place + 2) | 0;
+  }
+};
 const FINGERPRINT_RUNS = 256;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
 const EMPTY_PAGE = new Uint8Array(0);
+const NO_STATE: Plain[] = [];
 
 const writeScalar = (bytes: Bytes, scalar: number) => {
   if (bytes.size + MAXIMUM_SCALAR_BYTES > bytes.data.length) growBytes(bytes);
@@ -10994,32 +11010,57 @@ const getPlainReader = (
   }
 };
 
-const pushFinds = (bits: Words, count: number) => {
-  const start = bits.size;
-  const end = start + count + 1;
-  while (end > bits.data.length * 32) growWords(bits);
-  if (count > 0) {
-    const data = bits.data;
-    let word = start >> 5;
-    const offset = start & 31;
-    let remaining = count;
-    if (offset !== 0) {
-      const take = 32 - offset;
-      if (remaining <= take) {
-        data[word] |= (remaining === 32 ? -1 : (1 << remaining) - 1) << offset;
-        bits.size = end;
-        return;
-      }
-      data[word++] |= -1 << offset;
-      remaining -= take;
-    }
-    while (remaining >= 32) {
-      data[word++] = -1;
-      remaining -= 32;
-    }
-    if (remaining > 0) data[word] |= (1 << remaining) - 1;
+const setBits = (data: Int32Array, start: number, count: number) => {
+  let word = start >>> 5;
+  let offset = start & 31;
+  let remaining = count | 0;
+  while (remaining > 0) {
+    const space = (32 - offset) | 0;
+    const taken = remaining < space ? remaining : space;
+    data[word] = data[word] | ((-1 >>> (32 - taken)) << offset);
+    remaining = (remaining - taken) | 0;
+    word = (word + 1) | 0;
+    offset = 0;
   }
+};
+
+const pushFinds = (bits: Words, count: number) => {
+  const end = bits.size + count + 1;
+  while (end > bits.data.length * 32) growWords(bits);
+  setBits(bits.data, bits.size, count);
   bits.size = end;
+};
+
+const pushAllFinds = (bits: Words, freshEnds: Int32Array, parents: number) => {
+  const total = bits.size + freshEnds[parents - 1] + parents;
+  while (total > bits.data.length * 32) growWords(bits);
+  const data = bits.data;
+  let start = bits.size | 0;
+  let first = 0;
+  for (let parent = 0; parent < parents; parent++) {
+    const end = freshEnds[parent] | 0;
+    const count = (end - first) | 0;
+    const offset = start & 31;
+    if (count + offset < 32) {
+      const word = start >>> 5;
+      data[word] = data[word] | (((1 << count) - 1) << offset);
+    } else {
+      setBits(data, start, count);
+    }
+    start = (start + count + 1) | 0;
+    first = end;
+  }
+  bits.size = total;
+};
+
+const countOutDegrees = (outDegrees: number[], freshEnds: Int32Array, parents: number) => {
+  let first = 0;
+  for (let parent = 0; parent < parents; parent++) {
+    const end = freshEnds[parent] | 0;
+    const count = (end - first) | 0;
+    outDegrees[count < OUT_DEGREE_BUCKETS ? count : OUT_DEGREE_BUCKETS - 1]++;
+    first = end;
+  }
 };
 
 const pushWord = (words: Words, word: number) => {
@@ -13066,7 +13107,7 @@ const compileSpec = (
           if (_ch !== undefined && a !== 0 && b !== 0) {
             const _cm = _ctx.coordMask;
             const _cm2 = (_cm << 1) | 1;
-            for (let _cb = (a & _cm) << 1; ; _cb = (_cb + 2) & _cm2) {
+            for (let _cb = (a & _cm) << 1, _step = 2; ; _cb = (_cb + _step) & _cm2, _step = (_step + 2) | 0) {
               const _cl = _ch[_cb] | 0;
               const _chv = _ch[_cb + 1] | 0;
               if (_cl === a && _chv === b) return;
@@ -13186,7 +13227,7 @@ const compileSpec = (
         }
         const _slots = _hashes;
         const _wrap = _mask2;
-        for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _wrap) {
+        for (let _base = (a & _mask) << 1, _step = 2; ; _base = (_base + _step) & _wrap, _step = (_step + 2) | 0) {
           const _storedLow = _slots[_base] | 0;
           const _storedHigh = _slots[_base + 1] | 0;
           if (_storedLow === a && _storedHigh === b) return;
@@ -13398,7 +13439,12 @@ const compileSpec = (
   const createFastNext = unit.createFastNext;
   const engine = areRulesUsed(getSpecUnit(code)) ? check.engine : undefined;
   const isInterpreted = engine !== undefined;
-  const isRuled = createFastNext !== undefined && isScalarEmit && isAllScalarHash && isInterpreted;
+  const isRuled =
+    createFastNext !== undefined &&
+    isScalarEmit &&
+    isAllScalarHash &&
+    isInterpreted &&
+    !nextCode.includes("G[0]");
   const plans = new Map<Type, StatePlan>();
   const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
   const isCodecGenerated = isAllScalarHash && !isAllScalarWords;
@@ -13467,7 +13513,8 @@ const compileSpec = (
       ? engine.createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit, level)
       : unit),
     ...(isRuled && {
-      createFastNext: (context: FastEmitContext) =>
+      createFastNext,
+      createWordNext: (context: FastEmitContext) =>
         engine?.createRuleNext(
           rules,
           code.inputs,
@@ -13475,7 +13522,7 @@ const compileSpec = (
           unit,
           level,
           context,
-        ) ?? createFastNext(context),
+        ),
     }),
     liveBindings,
     code,
@@ -13623,7 +13670,9 @@ const growTable = (table: StateTable) => {
     const high = oldHashes[position + 1];
     if (low === 0 && high === 0) continue;
     let base = (low & mask) << 1;
-    while (hashes[base] !== 0 || hashes[base + 1] !== 0) base = (base + 2) & mask2;
+    for (let step = 2; hashes[base] !== 0 || hashes[base + 1] !== 0; step += 2) {
+      base = (base + step) & mask2;
+    }
     hashes[base] = low;
     hashes[base + 1] = high;
     if (oldIndices && indices) indices[base >> 1] = oldIndices[position >> 1];
@@ -13633,6 +13682,38 @@ const growTable = (table: StateTable) => {
 };
 
 const SUMMARY_WORDS = 4;
+
+const findFreeSlot = (
+  hashes: Int32Array,
+  low: number,
+  high: number,
+  first: number,
+  wrap: number,
+): number => {
+  let base = first | 0;
+  for (let step = 2; ; step = (step + 2) | 0) {
+    const storedLow = hashes[base] | 0;
+    const storedHigh = hashes[(base + 1) | 0] | 0;
+    if (storedLow === low && storedHigh === high) return -1;
+    if ((storedLow | storedHigh) === 0) return base;
+    base = (base + step) & wrap;
+  }
+};
+
+const countRecords = (records: Int32Array, count: number, stepWords: number): number => {
+  let total = 0;
+  let record = 0;
+  for (let index = 0; index < count; index = (index + 1) | 0) {
+    const steps = records[(record + 3) | 0] | 0;
+    total = (total + steps) | 0;
+    record = (record + 4 + Math.imul(steps, stepWords)) | 0;
+  }
+  return total;
+};
+
+const reserveWords = (words: Words, count: number) => {
+  while (words.size + count > words.data.length) growWords(words);
+};
 
 const mergeStates = (
   records: Int32Array,
@@ -13645,80 +13726,70 @@ const mergeStates = (
   known: number,
   summaries: Int32Array,
 ) => {
+  const total = countRecords(records, count, 3) | 0;
+  reserveWords(starts, total);
+  reserveWords(pageIndexes, total);
+  const startData = starts.data;
+  const pageData = pageIndexes.data;
+  const limit = (keys.data.length - RESERVED_BYTES) >> 2;
   let hashes = table.hashes;
   let mask = table.mask | 0;
   let wrap = (mask << 1) | 1;
-  let capacity = table.capacity;
+  let capacity = table.capacity | 0;
   let target = keys.words;
-  const limit = (keys.data.length - RESERVED_BYTES) >> 2;
   let size = keys.size >> 2;
-  let page = keys.pages.length - 1;
-  let startData = starts.data;
-  let pageData = pageIndexes.data;
+  let page = (keys.pages.length - 1) | 0;
   let stored = starts.size | 0;
-  let distinct = known;
+  let distinct = known | 0;
   let record = 0;
   let position = 0;
-  for (let index = 0; index < count; index++) {
+  for (let index = 0; index < count; index = (index + 1) | 0) {
     const summary = index << 2;
     const before = distinct;
-    summaries[summary + 1] = records[record + 2];
-    summaries[summary + 2] = records[record];
-    summaries[summary + 3] = records[record + 1];
-    const end = record + 4 + Math.imul(records[record + 3], 3);
-    for (record += 4; record < end; record += 3) {
-      const low = records[record + 1] | 0;
-      const high = records[record + 2] | 0;
+    summaries[(summary + 1) | 0] = records[(record + 2) | 0];
+    summaries[(summary + 2) | 0] = records[record];
+    summaries[(summary + 3) | 0] = records[(record + 1) | 0];
+    const end = (record + 4 + Math.imul(records[(record + 3) | 0], 3)) | 0;
+    for (record = (record + 4) | 0; record < end; record = (record + 3) | 0) {
+      const low = records[(record + 1) | 0] | 0;
+      const high = records[(record + 2) | 0] | 0;
       const length = records[record] >> 2;
       const from = position;
-      position += length;
+      position = (position + length) | 0;
       if ((low | high) === 0) {
         if (table.zeroIndex !== -1) continue;
         table.zeroIndex = distinct;
       } else {
-        let base = (low & mask) << 1;
-        let storedLow = hashes[base] | 0;
-        let storedHigh = hashes[base + 1] | 0;
-        while ((storedLow !== low || storedHigh !== high) && (storedLow | storedHigh) !== 0) {
-          base = (base + 2) & wrap;
-          storedLow = hashes[base] | 0;
-          storedHigh = hashes[base + 1] | 0;
-        }
-        if ((storedLow | storedHigh) !== 0) continue;
+        const base = findFreeSlot(hashes, low, high, (low & mask) << 1, wrap) | 0;
+        if (base === -1) continue;
         hashes[base] = low;
-        hashes[base + 1] = high;
+        hashes[(base + 1) | 0] = high;
       }
-      distinct++;
+      distinct = (distinct + 1) | 0;
       if (distinct > capacity) {
         growTable(table);
         hashes = table.hashes;
         mask = table.mask | 0;
         wrap = (mask << 1) | 1;
-        capacity = table.capacity;
+        capacity = table.capacity | 0;
       }
-      if (size + length > limit) {
+      if (((size + length) | 0) > limit) {
         keys.size = size << 2;
         keys.start = keys.size;
         addPage(keys);
         target = keys.words;
         size = 0;
-        page++;
-      }
-      if (stored === startData.length) {
-        starts.size = stored;
-        pageIndexes.size = stored;
-        growWords(starts);
-        growWords(pageIndexes);
-        startData = starts.data;
-        pageData = pageIndexes.data;
+        page = (page + 1) | 0;
       }
       startData[stored] = size << 2;
       pageData[stored] = page;
-      stored++;
-      for (let word = 0; word < length; word++) target[size + word] = source[from + word];
-      size += length;
+      stored = (stored + 1) | 0;
+      for (let word = 0; word < length; word = (word + 1) | 0) {
+        target[(size + word) | 0] = source[(from + word) | 0];
+      }
+      size = (size + length) | 0;
     }
-    summaries[summary] = distinct - before;
+    summaries[summary] = (distinct - before) | 0;
   }
   keys.size = size << 2;
   starts.size = stored;
@@ -13908,7 +13979,8 @@ export const runTypedSearch = (
   check: TypedCheck,
 ): TypedResult | TlaError | undefined => {
   const lazyFunctions = getLazyFunctions(environment);
-  const threads = check.workers === 1 || check.liveness ? getHelperThreads() : check.workers;
+  const threads =
+    check.workers === 1 || check.liveness ? getLiveHelperThreads(check.workers) : check.workers;
   const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
     const result = runPasses(environment, (plains) =>
@@ -14532,6 +14604,7 @@ export const enumerateTypedFilter = (
 
 const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
+const MINIMUM_MERGING_WORKERS = 4;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
@@ -14544,6 +14617,8 @@ const GROWTH_STEPS = 2;
 const MINIMUM_PREPARED_WORKERS = 3;
 const MINIMUM_CHUNK_STATES = 8;
 const MINIMUM_CHUNK_MS = 0.1;
+const WAITING_CHUNK_MS = 1;
+const WAITING_EXPANDER_MS = 10;
 const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
@@ -14693,7 +14768,9 @@ const search = (
   const isMainExpanding =
     check.workers === 1 ||
     check.liveness !== undefined ||
-    (compiled.rules !== undefined && getHelperThreads() > 0);
+    (compiled.rules !== undefined &&
+      getHelperThreads() > 0 &&
+      check.workers < MINIMUM_MERGING_WORKERS);
   const livePlan =
     check.liveness && startedWorkers
       ? getLivePlan(
@@ -14750,7 +14827,7 @@ const search = (
     }
     const hashes = table.hashes;
     const mask = table.mask;
-    for (let slot = low & mask; ; slot = (slot + 1) & mask) {
+    for (let slot = low & mask, step = 1; ; slot = (slot + step) & mask, step = (step + 1) | 0) {
       const base = slot << 1;
       const storedLow = hashes[base];
       if (storedLow === low && hashes[base + 1] === high) {
@@ -14820,8 +14897,52 @@ const search = (
     keys.spares.push(keys.pages[page]);
     keys.pages[page] = EMPTY_PAGE;
   };
+  const fingerprinterCode = stateFingerprinter.code;
+  const wordFingerprinter =
+    compiled.createWordNext !== undefined &&
+    fingerprinterCode?.steps !== undefined &&
+    !isRepresented
+      ? check.engine?.createWordFingerprinter(
+          fingerprinterCode.steps,
+          fingerprinterCode,
+          program.variableTypes.length,
+        )
+      : undefined;
+  let wordPage = keys.data;
+  let pageWords = keys.words;
+  const readWords = () => {
+    if (wordPage !== reader.data) {
+      wordPage = reader.data;
+      pageWords = new Int32Array(wordPage.buffer, wordPage.byteOffset, wordPage.byteLength >>> 2);
+    }
+    return pageWords;
+  };
+  const addWordFingerprints = (states: Int32Array, start: number, count: number) => {
+    if (wordFingerprinter === undefined) return;
+    wordFingerprinter.fingerprint(states, start, count);
+    const lows = wordFingerprinter.lows;
+    const highs = wordFingerprinter.highs;
+    const offset = fingerprints.size & (FINGERPRINT_PAGE_SIZE - 1);
+    if (offset === 0 || offset + 2 * count > FINGERPRINT_PAGE_SIZE) {
+      for (let lane = 0; lane < count; lane++) addFingerprintWords(lows[lane], highs[lane]);
+      return;
+    }
+    copyPairs(lows, highs, count, fingerprints.current, offset);
+    fingerprints.size += 2 * count;
+  };
   const addFingerprints = (start: number, end: number) => {
     reader.position = start;
+    if (wordFingerprinter !== undefined) {
+      const states = readWords();
+      const length = program.variableTypes.length;
+      while (reader.position < end) {
+        const place = reader.position >>> 2;
+        const count = Math.min(((end >>> 2) - place) / length, 64);
+        addWordFingerprints(states, place, count);
+        reader.position += (count * length) << 2;
+      }
+      return;
+    }
     while (reader.position < end) addFingerprint(compiled.decode(reader));
   };
   const liveFingerprints = { data: new Int32Array(check.liveness ? 1024 : 0), size: 0 };
@@ -15172,7 +15293,7 @@ const search = (
     } else {
       const hashes = table.hashes;
       const mask = table.mask;
-      for (let slot = low & mask; ; slot = (slot + 1) & mask) {
+      for (let slot = low & mask, step = 1; ; slot = (slot + step) & mask, step = (step + 1) | 0) {
         const base = slot << 1;
         const storedLow = hashes[base];
         const storedHigh = hashes[base + 1];
@@ -15212,8 +15333,10 @@ const search = (
           growTable,
         }
       : undefined;
+  const wordExpander = fastEmitCtx && compiled.createWordNext?.(fastEmitCtx);
+  const stateWords = program.variableTypes.length;
   const fastNext =
-    fastEmitCtx !== undefined && compiled.createFastNext !== undefined
+    wordExpander === undefined && fastEmitCtx !== undefined && compiled.createFastNext !== undefined
       ? compiled.createFastNext(fastEmitCtx)
       : undefined;
   const stepEmit = useFastSuccessor
@@ -15413,12 +15536,13 @@ const search = (
     const fasterRules = compiled.rules?.fasterRules.slice(sentRules) ?? [];
     sentRules += fasterRules.length;
     if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
-    return recPools;
+    return { recPools, fasterRules };
   };
   const createAhead = (
     first: number,
     active: TypedWorkers,
     mainExpander: ReturnType<typeof createChunkExpander> | undefined,
+    createWaitExpander: () => ReturnType<typeof createChunkExpander>,
   ) => {
     const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
     const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
@@ -15441,6 +15565,8 @@ const search = (
     let ownFirst = -1;
     let ownStartedAt = 0;
     let waits = 0;
+    let waitedMs = 0;
+    let waitExpander: ReturnType<typeof createChunkExpander> | undefined;
     const addStart = () => {
       pushWord(starts, keys.start);
       pushWord(pageIndexes, keys.pages.length - 1);
@@ -15679,7 +15805,11 @@ const search = (
               isNew = true;
             }
           } else {
-            for (let slotBase = (low & mask) << 1; ; slotBase = (slotBase + 2) & mask2) {
+            for (
+              let slotBase = (low & mask) << 1, step = 2;
+              ;
+              slotBase = (slotBase + step) & mask2, step = (step + 2) | 0
+            ) {
               const storedLow = hashes[slotBase] | 0;
               const storedHigh = hashes[slotBase + 1] | 0;
               if (storedLow === low && storedHigh === high) break;
@@ -15783,12 +15913,20 @@ const search = (
         active.send(worker, chunk);
       }
     };
-    const countWait = () => {
-      waits++;
-      return false;
-    };
     const mergeAhead = (from: number) => {
       let merged = from;
+      const helpWhileWaiting = () => {
+        waits++;
+        dispatchAhead(merged);
+        if (waitExpander === undefined) return false;
+        const chunk = takeChunk(
+          Math.max(MINIMUM_CHUNK_STATES, getStatesIn(WAITING_CHUNK_MS)),
+          true,
+        );
+        if (chunk === undefined) return false;
+        active.keep(waitExpander.expand(chunk));
+        return true;
+      };
       readStarts();
       if (merged > ownFirst && ownFirst !== -1) {
         stateMs = (stateMs + (performance.now() - ownStartedAt) / (merged - ownFirst)) / 2;
@@ -15796,7 +15934,8 @@ const search = (
       while (merged < statistics.distinct) {
         if (getRecordCount() !== recordCount) {
           recordCount = getRecordCount();
-          sendRecords(active);
+          const sent = sendRecords(active);
+          waitExpander?.loadRecords(structuredClone(sent.recPools), sent.fasterRules);
         }
         dispatched = Math.max(dispatched, merged);
         moveReader(merged);
@@ -15809,7 +15948,12 @@ const search = (
           return merged;
         }
         waits = 0;
-        const chunkEnd = mergeChunk(merged, countWait);
+        const waitedFrom = performance.now();
+        const chunkEnd = mergeChunk(merged, helpWhileWaiting);
+        if (waits > 0 && waitExpander === undefined) {
+          waitedMs += performance.now() - waitedFrom;
+          if (waitedMs > WAITING_EXPANDER_MS) waitExpander = createWaitExpander();
+        }
         if (chunks.has(merged)) break;
         merged = chunkEnd;
         if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
@@ -15851,7 +15995,19 @@ const search = (
     }
     if (!active.isReady()) return index;
     if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
-    const recPools = sendRecords(active);
+    const recPools = sendRecords(active).recPools;
+    const loadedProgram = workerProgram;
+    const createWaitExpander = () => {
+      sendRecords(active);
+      const expander = createChunkExpander(
+        structuredClone(loadedProgram),
+        check.engine?.replaceSearch,
+      );
+      expander.loadRecords(
+        structuredClone(program.plains.recPoolList.map((recPool) => recPool.getWorkerData())),
+      );
+      return expander;
+    };
     const mainExpander =
       isMainExpanding && live
         ? createChunkExpander(workerProgram, check.engine?.replaceSearch)
@@ -15863,7 +16019,7 @@ const search = (
       isPageKept = check.liveness?.some((solution) => solution.tableau !== undefined) === true;
     }
     isHandoffRetried = false;
-    ahead = createAhead(index + 1, active, mainExpander);
+    ahead = createAhead(index + 1, active, mainExpander, createWaitExpander);
     return isMainExpanding && !live ? skipMerged(index) : finishAhead(ahead.mergeAll());
   };
   const getLassoResult = (lasso: Lasso, queued: number) => {
@@ -15910,6 +16066,19 @@ const search = (
     });
   };
   if (useFastSuccessor) {
+    const finishExpansion = (last: number) => {
+      let index = last;
+      if ((index & 63) === 63) {
+        check.reportProgress?.(
+          statistics.generated,
+          statistics.distinct,
+          Math.max(statistics.distinct - index - 2, 0),
+          statistics.depth,
+        );
+        if (pool) index = expandInWorkers(index, pool);
+      }
+      return index + 1 === mergeAt ? skipMerged(index) : index;
+    };
     const isDeadlockChecked = check.isDeadlockChecked;
     const decodeState = compiled.decode;
     const nextState = compiled.next;
@@ -15937,19 +16106,50 @@ const search = (
         addFingerprints(0, reader.position);
         isFingerprintedOnRead = true;
       }
-      const state = decodeState(reader);
+      const position = reader.position;
+      program.level.value = level.depth + 1;
+      let following = 0;
+      if (wordExpander !== undefined) {
+        const pageEnd = keys.ends[reader.page] ?? keys.size;
+        const inPage = ((pageEnd - position) >>> 2) / stateWords;
+        const last = mergeAt > index ? Math.min(level.end, mergeAt) : level.end;
+        following = Math.min(last - index, inPage, 64 - (index & 63));
+        const states = readWords();
+        const start = position >>> 2;
+        const shouldExpandAll = !isFingerprintedOnRead || wordFingerprinter !== undefined;
+        const expanded = shouldExpandAll
+          ? wordExpander.expandAll(states, start, index, following, isDeadlockChecked)
+          : 0;
+        if (expanded > 0) {
+          if (isFingerprintedOnRead) addWordFingerprints(states, start, expanded);
+          reader.position = position + ((expanded * stateWords) << 2);
+          const freshEnds = wordExpander.freshEnds;
+          countOutDegrees(outDegrees, freshEnds, expanded);
+          if (isPathKept) pushAllFinds(finds, freshEnds, expanded);
+          index = finishExpansion(index + expanded - 1);
+          continue;
+        }
+      }
+      const isExpandedAsWords = wordExpander !== undefined;
+      const state = isExpandedAsWords ? NO_STATE : decodeState(reader);
+      if (isExpandedAsWords) reader.position = position + (stateWords << 2);
       if (isFingerprintedOnRead) {
-        fpFn(state);
-        addFingerprintWords(fpWords[0], fpWords[1]);
+        if (isExpandedAsWords && wordFingerprinter !== undefined) {
+          addWordFingerprints(readWords(), position >>> 2, 1);
+        } else {
+          fpFn(isExpandedAsWords ? decodeState({ data: reader.data, position }) : state);
+          addFingerprintWords(fpWords[0], fpWords[1]);
+        }
       }
       expanding.state = state;
       expanding.index = index;
-      program.level.value = level.depth + 1;
       expansion.successors = 0;
       expansion.newStates = 0;
       compiled.composed[0] = 0;
       try {
-        if (fastNext !== undefined) fastNext(state);
+        if (wordExpander !== undefined) {
+          wordExpander.expandOne(readWords(), position >>> 2, index, following);
+        } else if (fastNext !== undefined) fastNext(state);
         else nextState(state, stepEmit);
       } catch (error) {
         if (error !== STOP) throw error;
@@ -15979,16 +16179,7 @@ const search = (
       statistics.generated += compiled.composed[0];
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
-      if ((index & 63) === 63) {
-        check.reportProgress?.(
-          statistics.generated,
-          statistics.distinct,
-          Math.max(statistics.distinct - index - 2, 0),
-          statistics.depth,
-        );
-        if (pool) index = expandInWorkers(index, pool);
-      }
-      if (index + 1 === mergeAt) index = skipMerged(index);
+      index = finishExpansion(index);
     }
   } else {
     for (let index = 0; index < statistics.distinct; index++) {
