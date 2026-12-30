@@ -38,7 +38,7 @@ A pass means no violation exists within the values TLA-ts tried. [Types and boun
 
 A proof has no such range. `npx tla tlapm level.ts` proves an invariant for every integer, or shows the step it can't prove. [Proving TLA+ and TypeScript](/docs/proving) covers what it needs and which code it can't handle.
 
-TLA-ts also calls a function with the values of a `Set`, a `Map` or an array that the function looks its parameter up in, such as `known.has(id)`. If the function looks up part of the parameter, such as `known.has(item.id)`, a line names the function and the collection instead. A value that the function computes first, such as `known.has(hash(id))`, gets neither the calls nor a line.
+TLA-ts also calls a function with the values of a `Set`, a `Map` or an array that the function looks its parameter up in, such as `known.has(id)`. If the function looks up part of the parameter, such as `known.has(item.id)`, a line names the function and the collection instead. It does the same for a parameter that a constructor looks up, or that the function stores in a variable of the file for a later lookup. These lookups get no line: one in a constructor that `super(...)` calls, one of a class field, such as `known.has(this.id)`, and one of a stored property that the program writes as `state["id"]` or reads as `const { id } = state`. A value that the function computes first, such as `known.has(hash(id))`, gets neither the calls nor a line.
 
 ## The state count grows with every type you widen
 
