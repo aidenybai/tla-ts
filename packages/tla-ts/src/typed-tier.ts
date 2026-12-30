@@ -77,7 +77,7 @@ import {
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
 import { createInitialChecks } from "./initial-checks";
-import { getHelperThreads } from "./second-thread";
+import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
 import type { HashPlan, HashStep } from "./state-hasher";
@@ -10738,6 +10738,7 @@ const FINGERPRINT_RUNS = 256;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
 const EMPTY_PAGE = new Uint8Array(0);
+const NO_STATE: Plain[] = [];
 
 const writeScalar = (bytes: Bytes, scalar: number) => {
   if (bytes.size + MAXIMUM_SCALAR_BYTES > bytes.data.length) growBytes(bytes);
@@ -13398,7 +13399,13 @@ const compileSpec = (
   const createFastNext = unit.createFastNext;
   const engine = areRulesUsed(getSpecUnit(code)) ? check.engine : undefined;
   const isInterpreted = engine !== undefined;
-  const isRuled = createFastNext !== undefined && isScalarEmit && isAllScalarHash && isInterpreted;
+  const isRuled =
+    createFastNext !== undefined &&
+    isScalarEmit &&
+    isAllScalarHash &&
+    isInterpreted &&
+    // The states between two steps are counted as each successor is found, and not after a batch.
+    !nextCode.includes("G[0]");
   const plans = new Map<Type, StatePlan>();
   const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
   const isCodecGenerated = isAllScalarHash && !isAllScalarWords;
@@ -13467,7 +13474,8 @@ const compileSpec = (
       ? engine.createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit, level)
       : unit),
     ...(isRuled && {
-      createFastNext: (context: FastEmitContext) =>
+      createFastNext,
+      createWordNext: (context: FastEmitContext) =>
         engine?.createRuleNext(
           rules,
           code.inputs,
@@ -13475,7 +13483,7 @@ const compileSpec = (
           unit,
           level,
           context,
-        ) ?? createFastNext(context),
+        ),
     }),
     liveBindings,
     code,
@@ -13908,7 +13916,8 @@ export const runTypedSearch = (
   check: TypedCheck,
 ): TypedResult | TlaError | undefined => {
   const lazyFunctions = getLazyFunctions(environment);
-  const threads = check.workers === 1 || check.liveness ? getHelperThreads() : check.workers;
+  const threads =
+    check.workers === 1 || check.liveness ? getLiveHelperThreads(check.workers) : check.workers;
   const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
     const result = runPasses(environment, (plains) =>
@@ -14532,6 +14541,7 @@ export const enumerateTypedFilter = (
 
 const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
+const MINIMUM_MERGING_WORKERS = 4;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
@@ -14544,6 +14554,8 @@ const GROWTH_STEPS = 2;
 const MINIMUM_PREPARED_WORKERS = 3;
 const MINIMUM_CHUNK_STATES = 8;
 const MINIMUM_CHUNK_MS = 0.1;
+const WAITING_CHUNK_MS = 1;
+const WAITING_EXPANDER_MS = 10;
 const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
@@ -14693,7 +14705,9 @@ const search = (
   const isMainExpanding =
     check.workers === 1 ||
     check.liveness !== undefined ||
-    (compiled.rules !== undefined && getHelperThreads() > 0);
+    (compiled.rules !== undefined &&
+      getHelperThreads() > 0 &&
+      check.workers < MINIMUM_MERGING_WORKERS);
   const livePlan =
     check.liveness && startedWorkers
       ? getLivePlan(
@@ -14820,8 +14834,45 @@ const search = (
     keys.spares.push(keys.pages[page]);
     keys.pages[page] = EMPTY_PAGE;
   };
+  const fingerprinterCode = stateFingerprinter.code;
+  const wordFingerprinter =
+    compiled.createWordNext !== undefined &&
+    fingerprinterCode?.steps !== undefined &&
+    !isRepresented
+      ? check.engine?.createWordFingerprinter(
+          fingerprinterCode.steps,
+          fingerprinterCode,
+          program.variableTypes.length,
+        )
+      : undefined;
+  let wordPage = keys.data;
+  let pageWords = keys.words;
+  const readWords = () => {
+    if (wordPage !== reader.data) {
+      wordPage = reader.data;
+      pageWords = new Int32Array(wordPage.buffer, wordPage.byteOffset, wordPage.byteLength >>> 2);
+    }
+    return pageWords;
+  };
+  const addWordFingerprints = (states: Int32Array, start: number, count: number) => {
+    if (wordFingerprinter === undefined) return;
+    wordFingerprinter.fingerprint(states, start, count);
+    const { lows, highs } = wordFingerprinter;
+    for (let lane = 0; lane < count; lane++) addFingerprintWords(lows[lane], highs[lane]);
+  };
   const addFingerprints = (start: number, end: number) => {
     reader.position = start;
+    if (wordFingerprinter !== undefined) {
+      const states = readWords();
+      const length = program.variableTypes.length;
+      while (reader.position < end) {
+        const place = reader.position >>> 2;
+        const count = Math.min(((end >>> 2) - place) / length, 64);
+        addWordFingerprints(states, place, count);
+        reader.position += (count * length) << 2;
+      }
+      return;
+    }
     while (reader.position < end) addFingerprint(compiled.decode(reader));
   };
   const liveFingerprints = { data: new Int32Array(check.liveness ? 1024 : 0), size: 0 };
@@ -15212,8 +15263,10 @@ const search = (
           growTable,
         }
       : undefined;
+  const wordExpander = fastEmitCtx && compiled.createWordNext?.(fastEmitCtx);
+  const stateWords = program.variableTypes.length;
   const fastNext =
-    fastEmitCtx !== undefined && compiled.createFastNext !== undefined
+    wordExpander === undefined && fastEmitCtx !== undefined && compiled.createFastNext !== undefined
       ? compiled.createFastNext(fastEmitCtx)
       : undefined;
   const stepEmit = useFastSuccessor
@@ -15413,12 +15466,13 @@ const search = (
     const fasterRules = compiled.rules?.fasterRules.slice(sentRules) ?? [];
     sentRules += fasterRules.length;
     if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
-    return recPools;
+    return { recPools, fasterRules };
   };
   const createAhead = (
     first: number,
     active: TypedWorkers,
     mainExpander: ReturnType<typeof createChunkExpander> | undefined,
+    createWaitExpander: () => ReturnType<typeof createChunkExpander>,
   ) => {
     const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
     const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
@@ -15441,6 +15495,8 @@ const search = (
     let ownFirst = -1;
     let ownStartedAt = 0;
     let waits = 0;
+    let waitedMs = 0;
+    let waitExpander: ReturnType<typeof createChunkExpander> | undefined;
     const addStart = () => {
       pushWord(starts, keys.start);
       pushWord(pageIndexes, keys.pages.length - 1);
@@ -15783,12 +15839,20 @@ const search = (
         active.send(worker, chunk);
       }
     };
-    const countWait = () => {
-      waits++;
-      return false;
-    };
     const mergeAhead = (from: number) => {
       let merged = from;
+      const helpWhileWaiting = () => {
+        waits++;
+        dispatchAhead(merged);
+        if (waitExpander === undefined) return false;
+        const chunk = takeChunk(
+          Math.max(MINIMUM_CHUNK_STATES, getStatesIn(WAITING_CHUNK_MS)),
+          true,
+        );
+        if (chunk === undefined) return false;
+        active.keep(waitExpander.expand(chunk));
+        return true;
+      };
       readStarts();
       if (merged > ownFirst && ownFirst !== -1) {
         stateMs = (stateMs + (performance.now() - ownStartedAt) / (merged - ownFirst)) / 2;
@@ -15796,7 +15860,8 @@ const search = (
       while (merged < statistics.distinct) {
         if (getRecordCount() !== recordCount) {
           recordCount = getRecordCount();
-          sendRecords(active);
+          const sent = sendRecords(active);
+          waitExpander?.loadRecords(structuredClone(sent.recPools), sent.fasterRules);
         }
         dispatched = Math.max(dispatched, merged);
         moveReader(merged);
@@ -15809,7 +15874,12 @@ const search = (
           return merged;
         }
         waits = 0;
-        const chunkEnd = mergeChunk(merged, countWait);
+        const waitedFrom = performance.now();
+        const chunkEnd = mergeChunk(merged, helpWhileWaiting);
+        if (waits > 0 && waitExpander === undefined) {
+          waitedMs += performance.now() - waitedFrom;
+          if (waitedMs > WAITING_EXPANDER_MS) waitExpander = createWaitExpander();
+        }
         if (chunks.has(merged)) break;
         merged = chunkEnd;
         if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
@@ -15851,7 +15921,19 @@ const search = (
     }
     if (!active.isReady()) return index;
     if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
-    const recPools = sendRecords(active);
+    const { recPools } = sendRecords(active);
+    const loadedProgram = workerProgram;
+    const createWaitExpander = () => {
+      sendRecords(active);
+      const expander = createChunkExpander(
+        structuredClone(loadedProgram),
+        check.engine?.replaceSearch,
+      );
+      expander.loadRecords(
+        structuredClone(program.plains.recPoolList.map((recPool) => recPool.getWorkerData())),
+      );
+      return expander;
+    };
     const mainExpander =
       isMainExpanding && live
         ? createChunkExpander(workerProgram, check.engine?.replaceSearch)
@@ -15863,7 +15945,7 @@ const search = (
       isPageKept = check.liveness?.some((solution) => solution.tableau !== undefined) === true;
     }
     isHandoffRetried = false;
-    ahead = createAhead(index + 1, active, mainExpander);
+    ahead = createAhead(index + 1, active, mainExpander, createWaitExpander);
     return isMainExpanding && !live ? skipMerged(index) : finishAhead(ahead.mergeAll());
   };
   const getLassoResult = (lasso: Lasso, queued: number) => {
@@ -15910,6 +15992,19 @@ const search = (
     });
   };
   if (useFastSuccessor) {
+    const finishExpansion = (last: number) => {
+      let index = last;
+      if ((index & 63) === 63) {
+        check.reportProgress?.(
+          statistics.generated,
+          statistics.distinct,
+          Math.max(statistics.distinct - index - 2, 0),
+          statistics.depth,
+        );
+        if (pool) index = expandInWorkers(index, pool);
+      }
+      return index + 1 === mergeAt ? skipMerged(index) : index;
+    };
     const isDeadlockChecked = check.isDeadlockChecked;
     const decodeState = compiled.decode;
     const nextState = compiled.next;
@@ -15937,19 +16032,55 @@ const search = (
         addFingerprints(0, reader.position);
         isFingerprintedOnRead = true;
       }
-      const state = decodeState(reader);
+      const position = reader.position;
+      program.level.value = level.depth + 1;
+      let following = 0;
+      if (wordExpander !== undefined) {
+        const pageEnd = keys.ends[reader.page] ?? keys.size;
+        const inPage = ((pageEnd - position) >>> 2) / stateWords;
+        const last = mergeAt > index ? Math.min(level.end, mergeAt) : level.end;
+        following = Math.min(last - index, inPage, 64 - (index & 63));
+        const states = readWords();
+        const start = position >>> 2;
+        const canExpandAll = !isFingerprintedOnRead || wordFingerprinter !== undefined;
+        const expanded = canExpandAll
+          ? wordExpander.expandAll(states, start, index, following, isDeadlockChecked)
+          : 0;
+        if (expanded > 0) {
+          if (isFingerprintedOnRead) addWordFingerprints(states, start, expanded);
+          reader.position = position + ((expanded * stateWords) << 2);
+          const freshEnds = wordExpander.freshEnds;
+          let firstFresh = 0;
+          for (let parent = 0; parent < expanded; parent++) {
+            const found = freshEnds[parent] - firstFresh;
+            firstFresh = freshEnds[parent];
+            outDegrees[Math.min(found, OUT_DEGREE_BUCKETS - 1)]++;
+            if (isPathKept) pushFinds(finds, found);
+          }
+          index = finishExpansion(index + expanded - 1);
+          continue;
+        }
+      }
+      const isExpandedAsWords = wordExpander !== undefined;
+      const state = isExpandedAsWords ? NO_STATE : decodeState(reader);
+      if (isExpandedAsWords) reader.position = position + (stateWords << 2);
       if (isFingerprintedOnRead) {
-        fpFn(state);
-        addFingerprintWords(fpWords[0], fpWords[1]);
+        if (isExpandedAsWords && wordFingerprinter !== undefined) {
+          addWordFingerprints(readWords(), position >>> 2, 1);
+        } else {
+          fpFn(isExpandedAsWords ? decodeState({ data: reader.data, position }) : state);
+          addFingerprintWords(fpWords[0], fpWords[1]);
+        }
       }
       expanding.state = state;
       expanding.index = index;
-      program.level.value = level.depth + 1;
       expansion.successors = 0;
       expansion.newStates = 0;
       compiled.composed[0] = 0;
       try {
-        if (fastNext !== undefined) fastNext(state);
+        if (wordExpander !== undefined) {
+          wordExpander.expandOne(readWords(), position >>> 2, index, following);
+        } else if (fastNext !== undefined) fastNext(state);
         else nextState(state, stepEmit);
       } catch (error) {
         if (error !== STOP) throw error;
@@ -15979,16 +16110,7 @@ const search = (
       statistics.generated += compiled.composed[0];
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
-      if ((index & 63) === 63) {
-        check.reportProgress?.(
-          statistics.generated,
-          statistics.distinct,
-          Math.max(statistics.distinct - index - 2, 0),
-          statistics.depth,
-        );
-        if (pool) index = expandInWorkers(index, pool);
-      }
-      if (index + 1 === mergeAt) index = skipMerged(index);
+      index = finishExpansion(index);
     }
   } else {
     for (let index = 0; index < statistics.distinct; index++) {
