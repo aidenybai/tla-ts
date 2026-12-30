@@ -260,18 +260,52 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
     },
   );
 
-  it("refuses to take an object that a caller passes for one without a primitive", async () => {
+  it.each([
+    ["Reflect.apply(Number.prototype.valueOf, box, []) === 0", "the primitive that box may hold"],
+    [
+      'JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ box }, "box")]) === "{}"',
+      "the primitive that box may hold",
+    ],
+    [
+      'JSON.stringify([1], null, Reflect.get({ box }, "box")) === "[1]"',
+      "the primitive that box may hold",
+    ],
+    ['Reflect.get(RegExp.prototype, "source", box) === "a"', "whether box is a RegExp"],
+  ])("refuses %s of an object that a caller passes", async (claim, refused) => {
     const folder = writeFiles({
-      "main.ts": `let count = 0;
-export const read = (box: { size: number }) => {
-  count = Number(Reflect.apply(Number.prototype.valueOf, box, []));
-};
-TLA.contract(read, ({ exit }) => !exit.ok);
+      "main.ts": `export const read = (box: { size: number }) => ${claim};
+TLA.contract(read, ({ exit }) => !exit.ok || !exit.value);
 `,
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
-    expect(result.output).toContain("tla-ts can't prove the primitive that box may hold");
-    expect(result.status).not.toBe(0);
+    expect(result.output).toContain(`tla-ts can't prove ${refused}`);
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses to leave an item of unknown type out of JSON.stringify's list", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const read = (box: unknown) =>
+  JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ box }, "box")]) === "{}";
+TLA.contract(read, ({ exit }) => exit.ok && exit.value);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "tla-ts can't prove a use of box, whose type says nothing about it",
+    );
+    expect(result.status).toBe(255);
+  });
+
+  it("proves that a function which a caller passes holds no primitive", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const read = (run: () => void) =>
+  JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ run }, "run")]) === "{}" &&
+  JSON.stringify([1], null, Reflect.get({ run }, "run")) === "[1]";
+TLA.contract(read, ({ exit }) => exit.ok && exit.value);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
   });
 
   it("refuses a contract of a class that nothing makes", async () => {
