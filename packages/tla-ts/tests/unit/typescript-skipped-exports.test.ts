@@ -106,6 +106,12 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       "book",
     ],
     ["a default Effect", "export default sync(() => 1);", "default"],
+    [
+      "an Effect behind a written type",
+      "export const reserve: unknown = sync(() => 1);",
+      "reserve",
+    ],
+    ["an Effect behind a cast", "export const reserve = sync(() => 1) as unknown;", "reserve"],
   ])("says that it doesn't run %s", (_title, source, name) => {
     expect(getLines(source)).toEqual([
       `tla-ts runs no ${name}: it is an Effect`,
@@ -155,8 +161,27 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       "export let reserve = debounce(() => {});\nreserve = debounce(() => {});",
       "reserve: the program can change it",
     ],
+    [
+      "a function behind a written type",
+      "export const reserve: unknown = debounce(() => {});",
+      "reserve: its type doesn't show that it's a function",
+    ],
+    [
+      "a function that a typed list holds",
+      "type Handler = () => void;\nexport const reserve = debounce(() => {});\nexport const all: Handler[] = [reserve];",
+      `reserve: ${NO_CODE}`,
+    ],
+    [
+      "a function that an object holds",
+      "export const reserve = debounce(() => {});\nexport const all = { reserve };",
+      `reserve: ${NO_CODE}`,
+    ],
   ])("says why it doesn't call %s", (_title, source, line) => {
     expect(getLines(source)).toEqual([`tla-ts calls no ${line}`, getSummary("2 functions")]);
+  });
+
+  it("calls a function behind a written type", () => {
+    expect(getLines("export const reserve: unknown = () => 1;")).toEqual([undefined]);
   });
 
   it("says that it doesn't run the Effect that a called function returns", () => {
@@ -210,6 +235,14 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       "export const reserve = fn((count) => count);\nexport const run = () => runSync(reserve(1));",
     ],
     [
+      "a function of a list that another export calls",
+      "export const reserve = debounce(() => {});\nconst all = [reserve];\nexport const run = () => all[0]();",
+    ],
+    [
+      "an Effect that a listed call runs",
+      "export const reserve = sync(() => 1);\nexport const all = [runSync(reserve)];",
+    ],
+    [
       "an Effect that another export runs",
       "export const reserve = sync(() => 1);\nexport const run = () => runSync(reserve);",
     ],
@@ -240,6 +273,15 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       "export const both = () => gen(function* () { return yield* [reserve]; });",
     ],
     ["a Layer", "export const live = layer(reserve);"],
+    [
+      "an Effect behind a written type",
+      "export const both: unknown = gen(function* () { return yield* [reserve]; });",
+    ],
+    ["a list", "export const all: unknown[] = [reserve];"],
+    [
+      "an Effect in an object",
+      "export const desk = { both: gen(function* () { return yield* [reserve]; }) };",
+    ],
   ])("names an Effect that only %s uses", (_title, source) => {
     expect(getLines(`export const reserve = sync(() => 1);\n${source}`)).toContain(
       "tla-ts runs no reserve: it is an Effect",

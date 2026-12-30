@@ -32,9 +32,10 @@ export const getReachedDeclarations = (
   getSymbol: (node: ts.Node) => ts.Symbol | undefined,
   files: ReadonlySet<ts.SourceFile>,
   roots: readonly ReachRoot[],
+  found: ReadonlySet<ts.Node>,
 ): ReadonlySet<ts.Node> => {
   const names = new Set([...files].flatMap(getTopLevelNames));
-  const reached = new Set<ts.Node>();
+  const reached = new Set(found);
   const pending = [...roots];
   const getDeclarations = (name: ts.Identifier) => {
     const symbol = getSymbol(name);
