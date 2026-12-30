@@ -1,4 +1,4 @@
-import type { Definition, Expression } from "./ast";
+import { type Definition, type Expression, someChild } from "./ast";
 import { hasStoredTime } from "./clock-cover";
 import { closeLimits, LATE_TIMES, LOWEST_LIMITS, readLimit } from "./endless-clock";
 import { getField, getPathName, isFunction } from "./endless-counter";
@@ -89,53 +89,23 @@ interface TimedRun {
   taken: readonly Value[];
 }
 
-const isSameField = (first: Value | undefined, second: Value | undefined, name: string) => {
-  const left = getField(first, name);
-  const right = getField(second, name);
-  return left === undefined || right === undefined ? left === right : isSameValue(left, right);
-};
+const hasChoice = (expression: Expression): boolean =>
+  expression.kind === "Exists" || someChild(expression, hasChoice);
 
-const isSameNode = (node: Value | undefined, first: Zone, second: Zone): boolean => {
-  if (node === undefined || node === 0) return true;
-  const part = getPart(first, node);
-  const other = getPart(second, node);
-  if (part === undefined || other === undefined || !isSameValue(part, other)) return false;
-  const terms = getField(part, "terms");
-  return [part, ...(isFunction(terms) ? terms.range : [])].every((term) =>
-    ["p", "n"].every((side) => isSameNode(getField(term, side), first, second)),
-  );
-};
-
-const isSameComparison = (first: TimedRun, second: TimedRun, depth: number) => {
-  const left = getField(first.taken[depth], "fact");
-  const right = getField(second.taken[depth], "fact");
+const coverEveryTime = (runs: readonly TimedRun[], depth = 0): boolean => {
+  if (runs.length === 0) return false;
+  if (runs[0].taken.length === depth) return true;
+  const count = getField(runs[0].taken[depth], "count");
   return (
-    right !== undefined &&
-    isSameField(first.taken[depth], second.taken[depth], "count") &&
-    ["u", "v", "c", "k"].every((name) => isSameField(left, right, name)) &&
-    ["u", "v"].every((side) => isSameNode(getField(left, side), first.zone, second.zone))
+    typeof count === "number" &&
+    Array.from({ length: count }, (_value, index) => index + 1).every((choice) =>
+      coverEveryTime(
+        runs.filter((run) => getField(run.taken[depth], "choice") === choice),
+        depth + 1,
+      ),
+    )
   );
 };
-
-const coverEveryTime = (runs: readonly TimedRun[], depth = 0): boolean =>
-  runs.some((run) => run.taken.length === depth) ||
-  runs.some((run) => {
-    const alike = runs.filter((other) => isSameComparison(run, other, depth));
-    if (alike[0] !== run) return false;
-    const covered = alike.filter((outcome) => {
-      const same = alike.filter((other) => isSameValue(other.taken[depth], outcome.taken[depth]));
-      return same[0] === outcome && coverEveryTime(same, depth + 1);
-    });
-    const choices = new Set(covered.map((outcome) => getField(outcome.taken[depth], "choice")));
-    const orders = new Set(
-      covered.flatMap((outcome) => {
-        const order = getField(getField(outcome.taken[depth], "fact"), "run");
-        return typeof order === "object" && order.kind === "Set" ? order.elements : [];
-      }),
-    );
-    const isEqualLeftOut = orders.has("lt") && orders.has("gt") && !orders.has("eq");
-    return choices.size === getField(run.taken[depth], "count") && !isEqualLeftOut;
-  });
 
 const isNew = (node: Value, reached: Zone) => !reached.nodes.includes(node);
 
@@ -247,7 +217,7 @@ export const findStoredTimeError = (
       return isSafe;
     };
     forEachSuccessor(action.expression, state, runEnvironment, visit, action.scope);
-    isSafe ||= coverEveryTime(runs);
+    isSafe ||= !hasChoice(action.expression) && coverEveryTime(runs);
     if (isSafe && !isFair) return undefined;
     if (!isSafe && times !== undefined) unsure ??= { name: action.name, times };
   }

@@ -30,6 +30,7 @@ const getModel = (model: TimedModel) => {
 let first = 0;
 let second = 0;
 let runs = 0;
+let drawn = 0;
 export const store = () => {
   if (isStored) return;
   ${model.store ?? `first = ${clock};\n  second = ${clock};`}
@@ -69,6 +70,7 @@ describe("stops where a fair action may need only some of the stored times", () 
     ],
     ["the time to run never comes", "if (Date.now() > 4e15) runs = 1", "runs === 1"],
     ["the step itself is fast", "if (Date.now() - Date.now() === 0) runs = 1", "runs === 1"],
+    ["the clock must go back for another step", "runs = Date.now() < 1e13 ? 1 : 2", "runs !== 0"],
     ["the time to run is one moment", "if (Date.now() === first) runs = 1", "runs === 1"],
     [
       "a run writes a time each time and a number only sometimes",
@@ -83,14 +85,56 @@ describe("stops where a fair action may need only some of the stored times", () 
   });
 
   it.each([
-    ["at one difference", "isFirst ? second - first < 100 : second - first > 100"],
     ["between two differences", "isFirst ? second - first < 100 : second - first >= 200"],
-    ["past two limits", "isFirst ? Date.now() < 1e13 : performance.now() >= 1e13"],
+    ["on two clocks", "isFirst ? Date.now() < 1e13 : performance.now() >= 1e13"],
+    ["at every difference of its own reads", "(Date.now() - Date.now() < -5) === isFirst"],
   ])("because no argument lets it run %s", async (_time, test) => {
     const source = getModel({ body: `if (${test}) runs = 1` });
     const result = await checkModel(source.replace("go = ()", "go = (isFirst: boolean)"));
     expect(result.status).toBe("error");
     expect(result.message).toContain(UNSURE);
+  });
+
+  it.each(["Date.now()", "performance.now()"])(
+    "because %s may stand still for a fair action that only stores it",
+    async (clock) => {
+      const model = `let isStored = false;
+let start = 0;
+let last = 0;
+let isLater = false;
+export const begin = () => {
+  if (isStored) return;
+  start = ${clock};
+  last = start;
+  isStored = true;
+};
+export const go = () => {
+  if (isStored && !isLater) last = ${clock};
+};
+TLA.fair(begin);
+TLA.fair(go);
+`;
+      const compared = await checkModel(`${model}export const compare = () => {
+  if (last > start) isLater = true;
+};
+TLA.fair(compare);
+export const hasPassed = TLA.eventually(() => isLater);
+`);
+      expect(compared.status).toBe("error");
+      expect(compared.message).toContain("can't tell whether compare can always run");
+      const read =
+        await checkModel(`${model}export const hasPassed = TLA.eventually(() => last > start);
+`);
+      expect(read.status).toBe("error");
+      expect(read.message).toContain("can't tell which way a comparison of times");
+    },
+  );
+
+  it("because a draw decides whether it runs", async () => {
+    const body = "if (second - first >= 100 || Math.random() < 0.5) runs = 1";
+    const result = await checkModel(getModel({ body }));
+    expect(result.status).toBe("error");
+    expect(result.message).toContain("Math.random");
   });
 
   it("because the time to run comes back again and again", async () => {
@@ -204,7 +248,8 @@ describe("still decides a fair action", () => {
   it.each([
     ["one comparison", "runs = second - first >= 100 ? 1 : 2"],
     ["two comparisons", "runs = second - first < 100 ? 1 : second - first > 200 ? 2 : 3"],
-    ["a comparison of the clock", "runs = Date.now() < 1e13 ? 1 : 2"],
+    ["a comparison of the clock", "runs = (runs % 2) + (Date.now() < 1e13 ? 1 : 3)"],
+    ["one comparison beside a draw", "runs = second - first >= 100 ? 1 : 2; drawn = Math.random()"],
   ])("that runs whichever way %s goes", async (_way, body) => {
     const property = "export const hasRun = TLA.eventually(() => runs !== 0)";
     const result = await checkModel(getModel({ body, property }));
@@ -271,6 +316,31 @@ describe("rules out a deadlock", () => {
       `can't rule out a deadlock, because it can't tell whether go can always run: it depends on the stored times first and second`,
     );
     expect((await checkModel(unfair + other, true)).status).toBe("success");
+  });
+
+  it("because an argument that the state offers lets it run only at some times", async () => {
+    const result = await checkModel(
+      `const names = new Set(["early", "late"]);
+let isStored = false;
+let first = 0;
+let second = 0;
+let runs = 0;
+export const store = () => {
+  if (isStored) return;
+  first = Date.now();
+  second = Date.now();
+  isStored = true;
+};
+export const go = (name: string) => {
+  if (!names.has(name)) return;
+  if (!isStored) return;
+  if (name === "early" ? second - first < 100 : second - first >= 200) runs = 1 - runs;
+};
+`,
+      true,
+    );
+    expect(result.status).toBe("error");
+    expect(result.message).toContain("can't rule out a deadlock");
   });
 
   it.each([
