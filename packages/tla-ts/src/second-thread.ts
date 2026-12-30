@@ -19,7 +19,9 @@ export const getHelperThreads = () => {
 export const getLiveHelperThreads = (workers: number) => {
   const helpers = getHelperThreads();
   if (helpers === 0 || (workers === 1 && SECOND_THREAD !== undefined)) return helpers;
-  return Math.max(helpers, Math.min(Math.max(workers, MAXIMUM_HELPERS), getCores() - 2));
+  const cores = getCores();
+  const free = cores > 3 ? cores - 2 : cores - 1;
+  return Math.max(helpers, Math.min(Math.max(workers, MAXIMUM_HELPERS), free));
 };
 
 /** Whether a check with one worker hands part of its search to a second thread. */
