@@ -144,7 +144,7 @@ EmbedFilling(s, root) ==
 \* The size of the document in an element's content box, which object-fit gives an SVG one.
 EmbedFitted(got, element, room) ==
   LET sides == IF WebIsHtml(got.s, element, WebLoaders) THEN EmbedSides(got.s, element) ELSE Absent
-  IN IF sides = Absent \/ NumIsZero(room[1]) \/ NumIsZero(room[2]) THEN room ELSE SketchFitted([data |-> sides, density |-> OneNum], room, CssComputed(got.s, got.cx, LayoutTarget(element), N("object-fit")))
+  IN IF sides = Absent \/ NumIsZero(room[1]) \/ NumIsZero(room[2]) THEN room ELSE SketchSpanned([data |-> sides, density |-> OneNum], room, CssComputed(got.s, got.cx, LayoutTarget(element), N("object-fit")), LayoutViewOf(got, element, Absent))
 EmbedVector(s, this) ==
   LET doc == Val(WebFrameDocument(s, this)) IN Ok(s, IF doc = Null THEN Null ELSE IF O(s, doc).slots.contentType = N("image/svg+xml") THEN doc ELSE Null)
 HTMLObjectElement_get_contentDocument(s, this) == WebFrameDocument(s, this)

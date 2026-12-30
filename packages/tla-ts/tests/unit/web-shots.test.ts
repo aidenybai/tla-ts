@@ -2,7 +2,14 @@ import { expect, it } from "vite-plus/test";
 import { paintSketch, WIDTH } from "../../scripts/wpt-painter";
 import { getBox } from "./web-boxes";
 
-const SHOT = { size: [20, 20], fit: "fill", position: "50% 50%", isClipped: false, isWhole: false };
+const SHOT = {
+  size: [20, 20],
+  fit: "fill",
+  position: "50% 50%",
+  view: [0, 0, 1, 1],
+  isClipped: false,
+  isWhole: false,
+};
 
 const getInks = (given: Partial<typeof SHOT>, points: number[][]) => {
   const rows = [getBox(0, 0, 20, "rgb(255, 0, 0)"), getBox(-10, 5, 5, "rgb(0, 0, 255)")];
@@ -50,4 +57,18 @@ it("places a picture that keeps its size", () => {
 
 it("leaves out what is outside of a page", () => {
   expect(getInks({ isWhole: true }, [[81, 111]])).toEqual([WHITE]);
+});
+
+// https://drafts.csswg.org/css-images-5/#propdef-object-view-box
+it("fits the part of a picture that object-view-box gives", () => {
+  const points = [
+    [101, 139],
+    [101, 61],
+    [101, 59],
+    [85, 81],
+    [85, 101],
+  ];
+  const lower = { view: [0, 0.5, 1, 0.5] };
+  expect(getInks(lower, points)).toEqual([RED, RED, WHITE, BLUE, WHITE]);
+  expect(getInks({ ...lower, isClipped: true }, points)).toEqual([RED, WHITE, WHITE, WHITE, WHITE]);
 });

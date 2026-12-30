@@ -415,7 +415,7 @@ ImageSizeOf(data, density) ==
        [] data.ratio = Absent -> [width |-> NumFromInt(300), height |-> NumFromInt(150)]
        [] isWide -> [width |-> NumFromInt(300), height |-> NumDivide(NumFromInt(300), data.ratio)]
        [] OTHER -> [width |-> NumMul(NumFromInt(150), data.ratio), height |-> NumFromInt(150)]
-  IN [isScaled |-> data.ratio # Absent, isFilling |-> data.ratio # Absent /\ width = Absent /\ height = Absent, ratio |-> data.ratio] @@ size
+  IN [isScaled |-> data.ratio # Absent, isSized |-> width # Absent /\ height # Absent, isFilling |-> data.ratio # Absent /\ width = Absent /\ height = Absent, ratio |-> data.ratio] @@ size
 \* Whether an image that won't come represents its alternative text (§4.8.3), and is no replaced element then (§15.4.2).
 ImageIsText(s, element) ==
   IF ~WebIsHtml(s, element, {N("img")}) THEN FALSE ELSE

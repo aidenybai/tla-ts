@@ -12,6 +12,8 @@ export interface Content {
   paint: string;
   fit: string;
   position: string;
+  /** The part that stands for all of it, as left, top, width and height in shares of its size. */
+  view: number[];
   drawing: Drawing | null;
 }
 
@@ -73,7 +75,7 @@ const getOffset = (position: string, room: number) => {
   return side === "right" || side === "bottom" ? room - length : length;
 };
 
-export const getOffsets = (positions: readonly string[], area: Area, tile: Area) => {
+const getOffsets = (positions: readonly string[], area: Area, tile: Area) => {
   const across = getOffset(positions[0], area.width - tile.width);
   const down = getOffset(positions[1] ?? "50%", area.height - tile.height);
   return across === undefined || down === undefined ? undefined : { across, down };
@@ -185,52 +187,57 @@ export const getLayers = (
   return layers;
 };
 
-/** What a sized thing shows where "object-position" puts it in a content box. */
-export const getPlaced = (
-  size: Area,
-  position: string,
-  getOwnShade: (across: number, down: number) => Shade | undefined,
-): Layer | undefined => {
-  const positions = splitTop(position, " ");
-  if (getOffsets(positions, size, size) === undefined) return undefined;
-  return {
-    origin: "content-box",
-    mooring: null,
-    getShade: (area, across, down) => {
-      const offsets = getOffsets(positions, area, size);
-      if (offsets === undefined) return undefined;
-      const inX = across - offsets.across;
-      const inY = down - offsets.down;
-      return inX < 0 || inX >= size.width || inY < 0 || inY >= size.height
-        ? undefined
-        : getOwnShade(inX, inY);
-    },
-  };
-};
-
-/** The size that something of its own size is shown at in a content box, as "object-fit" says. */
-export const getFitted = (fit: string, area: Area, natural: Area): Area => {
+const getFitted = (fit: string, area: Area, natural: Area): Area => {
   if (fit === "fill") return area;
   const small = getTile("contain", area, natural) ?? area;
   if (fit === "contain" || (fit === "scale-down" && small.width < natural.width)) return small;
   return fit === "cover" ? (getTile("cover", area, natural) ?? area) : natural;
 };
 
-const getContent = (picture: Picture, fit: string, position: string): Layer | undefined => {
-  const positions = splitTop(position, " ");
-  if (getOffsets(positions, picture, picture) === undefined) return undefined;
+/** Where all of some content is, when only the part of it that "object-view-box" gives is fitted. */
+export const getSpan = (
+  area: Area,
+  natural: Area,
+  fit: string,
+  position: string,
+  view: readonly number[],
+) => {
+  const left = view[0];
+  const top = view[1];
+  const width = view[2];
+  const height = view[3];
+  const part = { width: natural.width * width, height: natural.height * height };
+  const shown = getFitted(fit, area, part);
+  const offsets = getOffsets(splitTop(position, " "), area, shown);
+  const size = { width: shown.width / width, height: shown.height / height };
+  return (
+    offsets && {
+      size,
+      across: offsets.across - left * size.width,
+      down: offsets.down - top * size.height,
+    }
+  );
+};
+
+export const getContentLayer = (
+  natural: Area,
+  fit: string,
+  position: string,
+  view: readonly number[],
+  getOwnShade: (size: Area, across: number, down: number) => Shade | undefined,
+): Layer | undefined => {
+  if (getSpan(natural, natural, fit, position, view) === undefined) return undefined;
   return {
     origin: "content-box",
     mooring: null,
     getShade: (area, across, down) => {
-      const size = getFitted(fit, area, picture);
-      const offsets = getOffsets(positions, area, size);
-      if (offsets === undefined) return undefined;
-      const inX = across - offsets.across;
-      const inY = down - offsets.down;
-      return inX < 0 || inX >= size.width || inY < 0 || inY >= size.height
+      const span = getSpan(area, natural, fit, position, view);
+      if (span === undefined) return undefined;
+      const inX = across - span.across;
+      const inY = down - span.down;
+      return inX < 0 || inX >= span.size.width || inY < 0 || inY >= span.size.height
         ? undefined
-        : getPictureShade(picture, size, inX, inY);
+        : getOwnShade(span.size, inX, inY);
     },
   };
 };
@@ -239,10 +246,19 @@ export const getPictureLayer = (content: Content, readPicture: ReadPicture) => {
   const drawing = content.drawing;
   if (drawing !== null) {
     const [width, height] = drawing.size;
-    return getPlaced({ width, height }, content.position, (across, down) =>
-      getDrawingShade(drawing, across, down),
+    return getContentLayer(
+      { width, height },
+      "none",
+      content.position,
+      content.view,
+      (_size, across, down) => getDrawingShade(drawing, across, down),
     );
   }
   const picture = readPicture(content.source);
-  return picture && getContent(picture, content.fit, content.position);
+  return (
+    picture &&
+    getContentLayer(picture, content.fit, content.position, content.view, (size, across, down) =>
+      getPictureShade(picture, size, across, down),
+    )
+  );
 };

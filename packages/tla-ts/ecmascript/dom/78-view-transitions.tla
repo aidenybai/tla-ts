@@ -211,9 +211,9 @@ MorphRows(got, node, others) ==
       IsShown(shown, frag) == LET ups == MorphAbove(shown, frag) IN ~MorphIsApart(ups) /\ (isWhole \/ node \in Range(ups)) /\ Range(ups) \cap (others \ {node}) = {}
       base == IF isWhole THEN got ELSE cut
   IN SketchRows(base, {at \in DOMAIN base.frags : IsShown(base, base.frags[at])})
-MorphShot(got, stands, fit, spot, v) ==
+MorphShot(got, stands, fit, spot, view, v) ==
   LET isClipped == v[N("overflow-x")] # N("visible") \/ v[N("overflow-y")] # N("visible")
-  IN SketchObject(<<<<N("size"), SketchNumbers(<<stands.w, stands.h>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("isClipped"), SketchTruth(isClipped)>>, <<N("isWhole"), SketchTruth(stands.isWhole)>>,
+  IN SketchObject(<<<<N("size"), SketchNumbers(<<stands.w, stands.h>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("view"), SketchNumbers(view)>>, <<N("isClipped"), SketchTruth(isClipped)>>, <<N("isWhole"), SketchTruth(stands.isWhole)>>,
                     <<N("rows"), IF stands.node = Null THEN stands.rows ELSE MorphRows(got, stands.node, MorphShown(got))>>>>)
 
 \* The dynamic view transition style sheet (§setup-transition-pseudo-elements-algorithm and §style-transition-pseudo-elements-algorithm).

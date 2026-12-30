@@ -235,7 +235,8 @@ RimCorners(box, pairs) ==
   IN <<RimMove(Point(NumAdd(box[1], pairs[1][1]), box[2])), RimLine(Point(NumSub(box[3], pairs[2][1]), box[2])), Round(2, Point(box[3], NumAdd(box[2], pairs[2][2]))),
        RimLine(Point(box[3], NumSub(box[4], pairs[3][2]))), Round(3, Point(NumSub(box[3], pairs[3][1]), box[4])), RimLine(Point(NumAdd(box[1], pairs[4][1]), box[4])),
        Round(4, Point(box[1], NumSub(box[4], pairs[4][2]))), RimLine(Point(box[1], NumAdd(box[2], pairs[1][2]))), Round(1, Point(NumAdd(box[1], pairs[1][1]), box[2])), RimClose>>
-RimRectangular(name, tokens, size) ==
+\* The left, top, right and bottom edges of a rectangular shape in a box of a size.
+RimEdges(name, tokens, size) ==
   LET cut == RimAt(tokens, N("round"))
       given == SubSeq(tokens, 1, cut - 1)
       Of(i) == given[IF i <= Len(given) THEN i ELSE IF i = 4 /\ Len(given) >= 2 THEN 2 ELSE 1]
@@ -245,10 +246,10 @@ RimRectangular(name, tokens, size) ==
       Edge(i, axis, default) == IF CssIsWord(given, i, N("auto")) THEN default ELSE RimLength(given[i], size[axis])
       left == Edge(4, 1, PosZero)
       top == Edge(1, 2, PosZero)
-      box == CASE name = N("inset") -> <<Inset(4, 1), Inset(1, 2), NumSub(size[1], Inset(2, 1)), NumSub(size[2], Inset(3, 2))>>
-               [] name = N("xywh") -> LET x == RimLength(given[1], size[1]) y == RimLength(given[2], size[2]) IN <<x, y, NumAdd(x, RimLength(given[3], size[1])), NumAdd(y, RimLength(given[4], size[2]))>>
-               [] OTHER -> <<left, top, MathMax2(left, Edge(2, 1, size[1])), MathMax2(top, Edge(3, 2, size[2]))>>
-  IN RimRectangle(SubSeq(tokens, cut + 1, Len(tokens)), box, size)
+  IN CASE name = N("inset") -> <<Inset(4, 1), Inset(1, 2), NumSub(size[1], Inset(2, 1)), NumSub(size[2], Inset(3, 2))>>
+       [] name = N("xywh") -> LET x == RimLength(given[1], size[1]) y == RimLength(given[2], size[2]) IN <<x, y, NumAdd(x, RimLength(given[3], size[1])), NumAdd(y, RimLength(given[4], size[2]))>>
+       [] OTHER -> <<left, top, MathMax2(left, Edge(2, 1, size[1])), MathMax2(top, Edge(3, 2, size[2]))>>
+RimRectangular(name, tokens, size) == RimRectangle(SubSeq(tokens, RimAt(tokens, N("round")) + 1, Len(tokens)), RimEdges(name, tokens, size), size)
 RimReach(asked, isCircle, center, size, i) ==
   LET Near(k) == MathMin2(NumAbs(center[k]), NumAbs(NumSub(size[k], center[k])))
       Far(k) == MathMax2(NumAbs(center[k]), NumAbs(NumSub(size[k], center[k])))

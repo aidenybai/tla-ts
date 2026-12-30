@@ -4,9 +4,8 @@ import { filterLayer, getReach, getRegions, readFilter } from "./wpt-filters";
 import type { Reference } from "./wpt-filters";
 import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
-import { getFitted, getLayers, getOffsets, getPictureLayer, getPlaced } from "./wpt-images";
+import { getContentLayer, getLayers, getPictureLayer, getSpan } from "./wpt-images";
 import type { Backdrop, Content, Layer, ReadPicture } from "./wpt-images";
-import { splitTop } from "./wpt-gradients";
 import { getColorShade, readColor } from "./wpt-colors";
 import { getPaintShade } from "./wpt-paints";
 import type { Paint } from "./wpt-paints";
@@ -109,6 +108,7 @@ interface FramePage {
   size: number[];
   scale: number;
   position: string;
+  view: number[];
   rows: Row[];
 }
 
@@ -116,6 +116,7 @@ interface Shot {
   size: number[];
   fit: string;
   position: string;
+  view: number[];
   /** Whether nothing shows outside of the content box. */
   isClipped: boolean;
   /** Whether it's of a whole page, which has no ink outside of its size. */
@@ -357,7 +358,7 @@ const getPageLayer = (
   };
   paintRows(inner, page.rows, readPicture, hasBoxLetters);
   const size = { width: page.size[0] * page.scale, height: page.size[1] * page.scale };
-  return getPlaced(size, page.position, (across, down) => {
+  return getContentLayer(size, "none", page.position, page.view, (_size, across, down) => {
     const spot = Math.floor(down / page.scale) * width + Math.floor(across / page.scale);
     const alpha = inner.alphas?.[spot] ?? 1;
     return alpha === 0 ? undefined : { value: inner.pixels[spot], alpha };
@@ -396,17 +397,18 @@ const getShotPlace = (row: BoxRow, shot: Shot) => {
     height: row.size[1] - insets[0] - insets[2],
   };
   const natural = { width: shot.size[0], height: shot.size[1] };
-  const size = getFitted(shot.fit, area, natural);
-  const offsets = getOffsets(splitTop(shot.position, " "), area, size);
+  const span = getSpan(area, natural, shot.fit, shot.position, shot.view);
+  if (span === undefined) return undefined;
+  const size = span.size;
   const isEmpty = [area, natural, size].some((one) => one.width <= 0 || one.height <= 0);
-  if (offsets === undefined || isEmpty) return undefined;
+  if (isEmpty) return undefined;
   const scale = [size.width / natural.width, size.height / natural.height];
   const isHazy = shot.rows.some((one) => one.groups.some((group) => group.filter !== "none"));
   const whole = [0, 0, natural.width, 0, natural.width, natural.height, 0, natural.height];
   const bounds = shot.isWhole
     ? getBounds([whole], 0)
     : getBounds([whole, ...shot.rows.map((one) => one.quad)], isHazy ? MOST_HAZE : 0);
-  const corner = [insets[3] + offsets.across, insets[0] + offsets.down];
+  const corner = [insets[3] + span.across, insets[0] + span.down];
   const part = shot.isClipped
     ? getPart(row, [insets[3], insets[0]], [area.width, area.height])
     : getPart(
@@ -418,7 +420,7 @@ const getShotPlace = (row: BoxRow, shot: Shot) => {
     bounds,
     scale,
     start: shot.isClipped
-      ? [-offsets.across / scale[0], -offsets.down / scale[1]]
+      ? [-span.across / scale[0], -span.down / scale[1]]
       : [bounds.left, bounds.top],
     row: { ...row, ...part },
   };

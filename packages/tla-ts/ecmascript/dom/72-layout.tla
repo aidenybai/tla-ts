@@ -849,6 +849,24 @@ LayoutCharacters(font, count) == LET Whole(units) == ((units + 32) \div 64) * 64
 LayoutSizedTypes == {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password")}
 \* Natural sizes. HTML leaves those of controls to the host.
 LayoutNatural(g, kid) ==
+  LET own == LayoutOwnNatural(g, kid)
+      view == LayoutView(kid.v, own)
+  IN IF view = LayoutWholeView THEN own ELSE [own EXCEPT !.w = LayoutUnits(NumMul(LayoutNum(@), view[3])), !.h = LayoutUnits(NumMul(LayoutNum(@), view[4]))]
+\* The part of an element's content that stands for all of it, as its left, top, width and height in shares of the natural size (CSS Images 5 §5.1).
+\* A part without an area changes nothing, as in browsers.
+LayoutWholeView == <<PosZero, PosZero, OneNum, OneNum>>
+LayoutView(v, own) ==
+  LET size == <<LayoutNum(own.w), LayoutNum(own.h)>>
+      shape == CssNoSpace(CssTokensOf(v[N("object-view-box")]))[1]
+      box == RimEdges(WebLower(shape.v), CssNoSpace(shape.args), size)
+  IN IF v[N("object-view-box")] = N("none") \/ ~WebFieldOr(own, "isSized", FALSE) \/ own.w <= 0 \/ own.h <= 0 THEN LayoutWholeView
+     ELSE IF ~NumLess(box[1], box[3]) \/ ~NumLess(box[2], box[4]) THEN LayoutWholeView
+     ELSE <<NumDiv(box[1], size[1]), NumDiv(box[2], size[2]), NumDiv(NumSub(box[3], box[1]), size[1]), NumDiv(NumSub(box[4], box[2]), size[2])>>
+LayoutViewOf(g, node, stands) ==
+  LET v == LayoutValues(g, node)
+      kid == [node |-> node, v |-> v]
+  IN IF v[N("object-view-box")] = N("none") THEN LayoutWholeView ELSE LayoutView(v, LayoutOwnNatural(g, IF stands = Absent THEN kid ELSE [stands |-> stands] @@ kid))
+LayoutOwnNatural(g, kid) ==
   LET node == kid.node
       font == LayoutFont(kid.v)
       image == ImageNatural(g.s, node)
@@ -866,7 +884,7 @@ LayoutNatural(g, kid) ==
       Beside(side, other) == IF side = Absent \/ other = Absent \/ ~hasRatio THEN side ELSE IF NumIsZero(side) /\ NumLess(PosZero, other) THEN Absent ELSE side
       sides == LET wide == Beside(Given(N("width")), Given(N("height"))) high == Beside(Given(N("height")), Given(N("width"))) IN [width |-> wide, height |-> high, ratio |-> IF wide # Absent /\ high # Absent THEN NumDiv(wide, high) ELSE IF hasRatio THEN NumDiv(box[3], box[4]) ELSE Absent]
       Pictured(own) ==
-        IF own = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~own.isScaled THEN <<>> ELSE IF NumIsZero(own.width) \/ NumIsZero(own.height) THEN [shares |-> <<LayoutUnits(NumMul(own.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> own.isFilling] @@ Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), own.isScaled)
+        IF own = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~own.isScaled THEN <<>> ELSE IF NumIsZero(own.width) \/ NumIsZero(own.height) THEN [shares |-> <<LayoutUnits(NumMul(own.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> own.isFilling, isSized |-> own.isSized] @@ Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), own.isScaled)
   IN CASE "stands" \in DOMAIN kid -> Pictured(StandSize(g, kid.stands))
        [] FieldIsFree(g, node) -> Sized(LayoutMax(LayoutSpan(g, FieldBox(g, kid))[2], 64), font.line, FALSE)
        [] ShapeLocal(g.s, node) = N("svg") ->
@@ -879,8 +897,8 @@ LayoutNatural(g, kid) ==
        [] WebIsHtml(g.s, node, {N("frameset")}) -> Sized(g.view[1], g.view[2], FALSE)
        [] WebIsHtml(g.s, node, {N("img")}) -> Pictured(image)
        [] WebIsHtml(g.s, node, {N("canvas")}) -> LET own == WebSlotOr(g.s, node, "canvas", Absent) IN
-            IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
-       [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
+            IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN [isSized |-> TRUE] @@ Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE [isSized |-> TRUE] @@ Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
+       [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE [isSized |-> TRUE] @@ Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
        [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Pictured(own)
        [] WebIsHtml(g.s, node, {N("iframe"), N("portal")}) -> LET size == FitNatural(g, node) IN Zoomed(size[1], size[2], FALSE)
        [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized((Side(N("cols"), 20) \div 64) * (((font.advance + 32) \div 64) * 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
@@ -888,7 +906,7 @@ LayoutNatural(g, kid) ==
        [] WebIsHtml(g.s, node, GateNames \cup CaptureButtons) -> Sized(LayoutMax(12 * font.advance, 64), font.line, FALSE)
        [] WebIsHtml(g.s, node, {N("progress")}) -> Sized(10 * font.size, font.size, FALSE)
        [] WebIsHtml(g.s, node, {N("audio")}) -> Zoomed(64 * 300, 64 * 54, FALSE)
-       [] type = N("image") /\ image # Absent -> Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
+       [] type = N("image") /\ image # Absent -> [isSized |-> image.isSized] @@ Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
        [] type \in {N("checkbox"), N("radio")} -> Zoomed(64 * 13, 64 * 13, FALSE)
        [] WebIsHtml(g.s, node, {N("select")}) -> Sized(PickWide(g, node, font), font.line, FALSE)
        [] type \in LayoutSizedTypes -> LET size == Side(N("size"), 20) \div 64 IN Sized(LayoutCharacters(font, IF size = 0 THEN 20 ELSE size), font.line, FALSE)

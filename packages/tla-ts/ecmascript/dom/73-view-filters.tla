@@ -219,7 +219,7 @@ FilterImage(got, element, space, own) ==
       size == RimSize(own)
       hasSize == NumLess(PosZero, size[1]) /\ NumLess(PosZero, size[2])
       drawing == SketchDrawing(got.s, element, request, SketchFitted(request, size, aspect[1]))
-      content == SketchObject(<<<<N("source"), QuoteJSONString(SketchUrl(request))>>, <<N("paint"), N("\"\"")>>, <<N("fit"), QuoteJSONString(aspect[1])>>, <<N("position"), QuoteJSONString(aspect[2])>>, <<N("drawing"), drawing>>>>)
+      content == SketchObject(<<<<N("source"), QuoteJSONString(SketchUrl(request))>>, <<N("paint"), N("\"\"")>>, <<N("fit"), QuoteJSONString(aspect[1])>>, <<N("position"), QuoteJSONString(aspect[2])>>, <<N("view"), SketchNumbers(LayoutWholeView)>>, <<N("drawing"), drawing>>>>)
   IN IF of = Absent THEN IF request.data = Absent \/ ~hasSize THEN clear ELSE <<FilterKind(N("picture")), <<N("content"), content>>, <<N("area"), SketchNumbers(own)>>>>
      ELSE IF ShapeLocal(got.s, of) \notin ShapeDrawn THEN clear
      ELSE IF ~VectorIsKnown(got, of) THEN <<FilterKind(N("unknown")), <<N("what"), N("\"feImage of text or images\"")>>>>
