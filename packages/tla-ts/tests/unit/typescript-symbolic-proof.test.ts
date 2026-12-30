@@ -2274,6 +2274,7 @@ export const isCounted = () => store.getState().count >= 0;
     expect(() => compileProofSpec(program)).toThrow();
     expect(await getProgramProof(program)).toEqual({
       ...compileSymbolicProofSpec(program),
+      assumptions: ["Numbers are integers, and no result passes 2^53"],
       modules: new Map(),
       isCompiled: false,
     });
