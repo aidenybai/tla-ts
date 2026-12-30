@@ -2757,7 +2757,7 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
   ])("keeps a law on %s beside a skipped export", (_title, code, claim) => {
     expect(
       compileBesideSkipped(
-        "return Object.keys(Object(note));",
+        '(note as Map<string, number>).set("a", 1); return note;',
         `${code}\nexport const isLow = (one: number): boolean => ${claim} || one !== one;`,
       ).assumptions,
     ).toContain("keep changes nothing that the laws and the contracts read");
@@ -2788,6 +2788,24 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "limits = Object.freeze({ top: 9 });",
       "let limits = Object.freeze({ top: 3 });",
       "limits.top < 4",
+    ],
+    [
+      "an object from a replaced Object.freeze",
+      "(limits as any).top = 9;",
+      "(Object as any).freeze = (item: unknown) => item;\nconst limits = Object.freeze({ top: 3 });",
+      "limits.top < 4",
+    ],
+    [
+      "a list from the program's own Object",
+      "(note as number[]).push(9);",
+      "const Object = { freeze: (item: number[]) => item };\nconst limits = Object.freeze([1]);",
+      "limits.length < 2",
+    ],
+    [
+      "what a frozen object inherits",
+      "(Object.prototype as any).extra = 9;",
+      "const limits: any = Object.freeze({ top: 3 });",
+      "limits.extra === undefined",
     ],
   ])("refuses a law on %s that a skipped export changes", (_title, skipped, code, claim) => {
     expect(() =>
