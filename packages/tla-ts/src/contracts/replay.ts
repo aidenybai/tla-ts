@@ -121,8 +121,8 @@ export const replayContracts = async (
 };`;
   });
   const callLimit = getCallLimit(replayed);
-  const canCallAgain = callLimit > 1;
-  const mergeCalls = canCallAgain
+  const hasSecondCall = callLimit > 1;
+  const mergeCalls = hasSecondCall
     ? `const forgetCall = () => {
   contractCall = {};
 };
@@ -181,7 +181,7 @@ ContractSpec == ContractInit /\\ [][ContractNext]_contractDepth
         [`${directory}/TlaTsContract.tla`, abstract],
       ]),
     },
-    { isLowerable: !canCallAgain },
+    { isLowerable: !hasSecondCall },
   );
   const result = await check({ ...compiled, workers: 1 });
   return {
