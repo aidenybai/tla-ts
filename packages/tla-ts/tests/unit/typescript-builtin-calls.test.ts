@@ -862,6 +862,9 @@ export const isRight = () => ${claim} && count < 3;
     "Symbol.prototype.toString.call(1)",
     "`${Array.prototype.concat.call(Symbol.iterator)[0]}`",
     "Symbol.prototype.valueOf.call(1)",
+    "Number.prototype.toFixed.call(Object.create(Array.prototype.concat.call(5)[0]), 1)",
+    "Object.create(Array.prototype.concat.call(true)[0]) + 1",
+    "String.prototype.valueOf.call(Object.create(Object.create(Array.prototype.concat.call('ab')[0])))",
     "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { [Symbol.toPrimitive]: () => 1 })",
     "Object.assign(new Date(0), { [Symbol.toPrimitive]: () => 1 })",
     "Boolean.prototype.toString.call(1 as never)",
@@ -908,10 +911,6 @@ export const isRight = () => ${claim} && count < 3;
     ["Symbol.prototype.toString.call({}) === 'a'", "the primitive that an object may hold"],
     [
       "Reflect.get(Symbol.prototype, 'description') === 'a'",
-      "the primitive that an object may hold",
-    ],
-    [
-      "Object.create(Array.prototype.concat.call(true)[0]) + 1 === 2",
       "the primitive that an object may hold",
     ],
     [

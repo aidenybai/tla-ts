@@ -4,6 +4,7 @@ import { getTruth } from "./arithmetic";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import {
   createDataProperty,
+  isFromCaller,
   isUnknown,
   JsObject,
   Quotient,
@@ -166,8 +167,16 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   const getHeld = (value: JsValue) => {
     if (!(value instanceof JsObject)) return value;
-    if (value.primitive === undefined) throw heap.refuse("the primitive that an object may hold");
-    return value.primitive;
+    if (value.primitive !== undefined) return value.primitive;
+    let holder = value.prototype;
+    while (holder !== null && holder.primitive === undefined) holder = holder.prototype;
+    if (holder === null || isFromCaller(value)) {
+      throw heap.refuse("the primitive that an object may hold");
+    }
+    throw heap.createError(
+      "TypeError",
+      "a method of a primitive called on an object that holds none",
+    );
   };
 
   const addHostMethods = (
