@@ -8,7 +8,8 @@ const TIMESTAMP = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/g;
 const BUILD_VERSION = /\bVersion \d{4}\.\d{2}\.\d{2}\.\d{6}\b/g;
 const DURATION = /\b(in) (\d+h )?(\d+min )?\d+(s|ms)\b/g;
 const OBJECT_IDENTITY = /\b([\w.$]+)@[0-9a-f]{5,8}\b/g;
-const GENERATED_NAME = /\b(__DebuggerExpr__|__DebuggerModule__|_PossibleModule_|neg_prop_)\d+/g;
+const GENERATED_NAME =
+  /\b(__DebuggerExpr__|__DebuggerModule__|_PossibleModule_|_PossibleAC_\w+_|neg_prop_)\d+/g;
 const INSTALL_FIELD = /install \|->\s+"[^"]*"/g;
 const GENERATION_DATE = /^(\\\* Generated on ).+$/;
 
