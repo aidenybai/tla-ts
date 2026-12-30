@@ -434,6 +434,10 @@ export const run = () => take(all);`,
     ],
     ["a Layer", "export const live = layer(reserve);"],
     [
+      "a function that returns an Effect from a library",
+      "export const both = fn(() => runSync(reserve));",
+    ],
+    [
       "an Effect behind a written type",
       "export const both: unknown = gen(function* () { return yield* [reserve]; });",
     ],
