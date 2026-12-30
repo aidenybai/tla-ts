@@ -6,8 +6,6 @@ import { shareNumbers } from "../../dependencies";
 import { splitLimbs } from "../../step-engine/limbs";
 import { decodeCodeUnits, isTlcInteger } from "../../values";
 
-export { CODE_KINDS };
-
 export type CodeNode = number;
 
 export type Operand = CodeNode | string;
