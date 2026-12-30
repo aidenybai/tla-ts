@@ -718,6 +718,14 @@ export const isRight = () => ${claim} && count < 3;
       'Object.prototype.toString.call(count / 2) === "[object Object]"',
     ],
     [
+      "typeof Object.prototype.valueOf.call(1) === 'object'",
+      "typeof Object.prototype.valueOf.call(1) === 'number'",
+    ],
+    [
+      "(Object.prototype.valueOf.call(1) as never) == 1",
+      "(Object.prototype.valueOf.call(1) as never) == 2",
+    ],
+    [
       'Reflect.get(RegExp.prototype, "source") === "(?:)"',
       'Reflect.get(RegExp.prototype, "source") === undefined',
     ],
@@ -754,6 +762,8 @@ export const isRight = () => ${claim} && count < 3;
     'Array.prototype.forEach.call("a", () => { throw new RangeError("a"); })',
     'RegExp.prototype.exec.call({} as never, "a")',
     'RegExp.prototype.test.call({} as never, "a")',
+    'Object.create(/a/).test("a")',
+    "Object.prototype.valueOf.call(undefined)",
     'Reflect.get(RegExp.prototype, "source", {})',
     'Reflect.get(RegExp.prototype, "global", {})',
     "new (BigInt as never as new (value: number) => bigint)(1)",
@@ -784,6 +794,10 @@ export const isRight = () => ${claim} && count < 3;
     [
       "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
       "a concat of an object with Symbol.isConcatSpreadable",
+    ],
+    [
+      "RegExp.prototype.test.call({ exec: () => null } as never, 'a') === false",
+      "RegExp.prototype.test of an object that is not a RegExp",
     ],
     [
       "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",

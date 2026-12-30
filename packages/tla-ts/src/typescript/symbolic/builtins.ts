@@ -166,6 +166,29 @@ export const createGlobals = (
     );
   };
 
+  const toObject = (value: JsValue, what: string) => {
+    const prototype = heap.getObject(value);
+    if (value instanceof JsObject) return value;
+    const wrapper = heap.createObject("Wrapper", prototype);
+    wrapper.primitive = heap.isText(value) ? heap.toConcrete(value, what) : value;
+    const text = wrapper.primitive;
+    if (typeof text !== "string") return wrapper;
+    for (let index = 0; index < text.length; index++) {
+      wrapper.properties.set(String(index), {
+        ...createDataProperty(text[index]),
+        isWritable: false,
+        isConfigurable: false,
+      });
+    }
+    wrapper.properties.set("length", {
+      ...createDataProperty(text.length),
+      isWritable: false,
+      isEnumerable: false,
+      isConfigurable: false,
+    });
+    return wrapper;
+  };
+
   const objects = tools.addConstructor(
     "Object",
     1,
@@ -258,11 +281,8 @@ export const createGlobals = (
       while (object !== null && object !== receiver) object = heap.getPrototypeOf(object);
       return object !== null;
     },
-    valueOf: (receiver: JsValue) => {
-      heap.getObject(receiver);
-      if (receiver instanceof JsObject) return receiver;
-      throw heap.refuse("a primitive's object");
-    },
+    valueOf: (receiver: JsValue) =>
+      toObject(receiver, "the object of a string that depends on the state"),
     toString: (receiver: JsValue) => {
       if (receiver === undefined) return "[object Undefined]";
       if (receiver === null) return "[object Null]";
@@ -746,36 +766,18 @@ export const createGlobals = (
     values: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "values")),
     entries: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "entries")),
   };
-  const toArrayLike = (receiver: JsValue, name: string) => {
-    const prototype = heap.getObject(receiver);
-    if (receiver instanceof JsObject) return receiver;
-    const wrapper = heap.createObject("Wrapper", prototype);
-    wrapper.primitive = heap.isText(receiver)
-      ? heap.toConcrete(receiver, `Array's ${name} on a string that depends on the state`)
-      : receiver;
-    const text = wrapper.primitive;
-    if (typeof text !== "string") return wrapper;
-    for (let index = 0; index < text.length; index++) {
-      wrapper.properties.set(String(index), {
-        ...createDataProperty(text[index]),
-        isWritable: false,
-        isConfigurable: false,
-      });
-    }
-    wrapper.properties.set("length", {
-      ...createDataProperty(text.length),
-      isWritable: false,
-      isEnumerable: false,
-      isConfigurable: false,
-    });
-    return wrapper;
-  };
   tools.addMethods(
     arrays.prototype,
     Object.fromEntries(
       Object.entries(arrayMethods).map((entry): [string, Method] => [
         entry[0],
-        (receiver, args) => entry[1](toArrayLike(receiver, entry[0]), args),
+        (receiver, args) =>
+          entry[1](
+            receiver instanceof JsObject
+              ? receiver
+              : toObject(receiver, `Array's ${entry[0]} on a string that depends on the state`),
+            args,
+          ),
       ]),
     ),
   );

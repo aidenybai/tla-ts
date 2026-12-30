@@ -143,7 +143,8 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     test: (receiver, args) => {
       if (!(receiver instanceof JsObject)) getPattern(receiver);
       const text = heap.toText(args[0]);
-      if (heap.get(receiver, "exec") !== undefined) refuseGeneric(receiver, "test");
+      const run = heap.get(receiver, "exec");
+      if (run !== undefined && run !== execute) refuseGeneric(receiver, "test");
       return runPattern(receiver, (pattern) => pattern.test(text));
     },
     toString: (receiver: JsValue) => {
