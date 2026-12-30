@@ -4,6 +4,7 @@ import {
   TlaStepEngineDifferenceError,
   TlaStepEngineFallback,
 } from "../errors";
+import { isErrorNamed } from "../realm-checks";
 import {
   CODE_KINDS,
   findStoredTreeByName,
@@ -6789,7 +6790,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     try {
       value = JSON.parse(text);
     } catch (error) {
-      if (error instanceof SyntaxError) return NONE;
+      if (isErrorNamed(error, "SyntaxError")) return NONE;
       throw error;
     }
     if (isPrimitive(value)) return value;

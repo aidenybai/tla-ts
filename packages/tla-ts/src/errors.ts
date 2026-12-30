@@ -31,6 +31,12 @@ export const isStackOverflow = (error: unknown) =>
   (isErrorNamed(error, "SyntaxError") &&
     (error.message.endsWith(": Stack overflow") || error.message.endsWith(`: ${ENGINE_OVERFLOW}`)));
 
+export const isMissingRequire = (error: Error, specifier: string, containingFile: string) =>
+  error.message === `Cannot find module '${specifier}'\nRequire stack:\n- ${containingFile}`;
+
+export const isImportSuggested = (error: Error) =>
+  /\nDid you mean to import [^\n]*\?$/.test(error.message);
+
 export const getErrorCode = (error: unknown) =>
   isError(error) && "code" in error ? String(error.code) : undefined;
 
@@ -472,7 +478,7 @@ export const isTraceStateFailure = (error: unknown): error is TlaEvaluationError
 export const getTracePrintFailure = (error: unknown) => {
   // Deviation from TLC: it reports an overflow while it prints a trace as "TLC threw an unexpected exception" with a Java stack trace.
   if (isStackOverflow(error)) return STACK_OVERFLOW_MESSAGE;
-  if (error instanceof RangeError && error.message === "Invalid string length") {
+  if (isErrorNamed(error, "RangeError") && error.message === "Invalid string length") {
     return "tla-ts can't print the rest of the trace: the text of its next state passes V8's maximum string length of 2^29 - 24 characters";
   }
   if (!(error instanceof TlaAliasFormatError)) throw error;

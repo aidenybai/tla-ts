@@ -66,6 +66,7 @@ import {
 import { CONSTANT_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getLevel } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
+import { isErrorNamed } from "./realm-checks";
 import { getBoundNames } from "./resolve";
 import {
   createLiveGraph,
@@ -11447,7 +11448,7 @@ const runPasses = <Result>(
       error instanceof NewString ||
       (error instanceof TlaError && !(error instanceof TlaStoreLimitError)) ||
       isStackOverflow(error) ||
-      error instanceof EvalError
+      isErrorNamed(error, "EvalError")
     ) {
       return undefined;
     }

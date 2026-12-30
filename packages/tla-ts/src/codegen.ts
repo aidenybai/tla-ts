@@ -1,3 +1,4 @@
+import { isErrorNamed } from "./realm-checks";
 import {
   forEachChild,
   getChildren,
@@ -262,7 +263,7 @@ export const getIsCodeGenerationAllowed = () => {
   try {
     return Boolean(new Function(""));
   } catch (error) {
-    if (error instanceof EvalError) return false;
+    if (isErrorNamed(error, "EvalError")) return false;
     throw error;
   }
 };
