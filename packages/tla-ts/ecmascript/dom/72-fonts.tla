@@ -1,5 +1,5 @@
 \* CSS Font Loading 3, https://drafts.csswg.org/css-font-loading-3, with what layout needs of a font file: its glyphs' widths and
-\* its ascent and descent. Glyphs aren't shaped, so a font's kerning and ligatures have no effect.
+\* its ascent and descent. A font's kerning by distances (OpenType's GPOS table) has no effect.
 
 \* Font files (OpenType 1.9). A font is [bytes, tables, units, ascent, descent, gap, metrics, glyphs, map], whose map is the
 \* place and format of the character map that it uses. Places in a file count from 0.
@@ -27,7 +27,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("CPAL")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("CPAL"), N("GSUB")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -136,31 +136,10 @@ FontRanges(text) ==
 FontCovers(ranges, code) == ranges = <<>> \/ \E i \in DOMAIN ranges : code \in ranges[i][1]..ranges[i][2]
 FontTakes(face, code) == (face.font = Absent /\ FontCovers(face.ranges, code)) \/ (FontCovers(face.ranges, code) /\ (IF face.font = Absent THEN FALSE ELSE FontGlyph(face.font, code) # 0))
 FontHidden == {173, 8288, 65279} \cup 8203..8207 \cup 8234..8238 \cup 8294..8297
-\* The glyph that a font has in place of one for a feature. Only single substitutions are read (OpenType GSUB, lookup type 1).
-FontSwapped(font, feature, glyph) ==
-  LET all == font.bytes
-      base == font.tables[N("GSUB")].at
-      Under(at, offset) == at + FontShort(all, at + offset)
-      features == Under(base, 6)
-      lookups == Under(base, 8)
-      Listed(at) == [i \in 1..FontShort(all, at) |-> FontShort(all, at + 2 * i)] \o <<>>
-      own == SelectSeq([i \in 1..FontShort(all, features) |-> features + 6 * i - 4] \o <<>>, LAMBDA at : FontTag(all, at) = feature)
-      tables == ConcatMap(IF own = <<>> THEN <<>> ELSE Listed(features + FontShort(all, own[1] + 4) + 2), LAMBDA index :
-                  LET lookup == Under(lookups, 2 + 2 * index) IN IF FontShort(all, lookup) # 1 THEN <<>> ELSE ConcatMap(Listed(lookup + 4), LAMBDA offset : <<lookup + offset>>))
-      \* The place of the glyph among those that a table covers, or -1.
-      Place(table) ==
-        LET cover == Under(table, 2)
-            isRanged == FontShort(all, cover) = 2
-            Covers(i) == LET at == cover + 6 * i - 2 IN glyph >= FontShort(all, at) /\ glyph <= FontShort(all, at + 2)
-            found == {i \in 1..FontShort(all, cover + 2) : IF isRanged THEN Covers(i) ELSE FontShort(all, cover + 2 + 2 * i) = glyph}
-            first == CHOOSE i \in found : \A other \in found : i <= other
-        IN IF found = {} THEN -1 ELSE IF isRanged THEN LET at == cover + 6 * first - 2 IN FontShort(all, at + 4) + glyph - FontShort(all, at) ELSE first - 1
-      covering == IF N("GSUB") \notin DOMAIN font.tables THEN <<>> ELSE SelectSeq(tables, LAMBDA table : Place(table) >= 0)
-  IN IF covering = <<>> THEN glyph ELSE IF FontShort(all, covering[1]) = 1 THEN (glyph + FontShort(all, covering[1] + 4)) % 65536 ELSE FontShort(all, covering[1] + 6 + 2 * Place(covering[1]))
 \* The first face with a letter for a code point, or the host's own.
 FontFaceFor(faces, code) ==
   LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
-      last == [font |-> Absent, isAhem |-> FALSE, scale |-> OneNum]
+      last == [face |-> Null, font |-> Absent, isAhem |-> FALSE, scale |-> OneNum, lookups |-> <<>>]
   IN IF able # {} THEN faces[CHOOSE i \in able : \A other \in able : i <= other] ELSE IF faces = <<>> THEN last ELSE IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last
 \* How far upright letters go down a line: what their font tells for vertical text, or the height of a line's content.
 FontDeep(font, codes) ==
@@ -181,11 +160,12 @@ FontStroke(font) ==
   IN IF ~isTold THEN Absent ELSE [down |-> 0 - Of(8, N("undo")), thick |-> Of(10, N("unds"))]
 \* How wide the code points of a text are at a size, in units of layout.
 FontWide(faces, size, codes) ==
-  LET One(code) ==
-        LET face == FontFaceFor(faces, code)
-        IN IF code \in FontHidden THEN 0 ELSE IF face.font = Absent THEN LayoutUnits(NumMul(LayoutNum(IF face.isAhem \/ LayoutIsWide(code) \/ code \in 131072..262143 THEN size ELSE size \div 2), face.scale))
-           ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(size), face.scale), NumFromInt(FontWidth(face.font, FontGlyph(face.font, code)))), NumFromInt(face.font.units)))
-  IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
+  LET Of(face, code, glyph) ==
+        IF code \in FontHidden THEN 0 ELSE IF face.font = Absent THEN LayoutUnits(NumMul(LayoutNum(IF face.isAhem \/ LayoutIsWide(code) \/ code \in 131072..262143 THEN size ELSE size \div 2), face.scale))
+           ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(size), face.scale), NumFromInt(FontWidth(face.font, glyph))), NumFromInt(face.font.units)))
+      Plain(code) == LET face == FontFaceFor(faces, code) IN Of(face, code, IF face.font = Absent THEN 0 ELSE FontGlyph(face.font, code))
+      items == FontShaped(faces, codes)
+  IN LayoutSum(IF \A i \in DOMAIN faces : faces[i].lookups = <<>> THEN [i \in DOMAIN codes |-> Plain(codes[i])] ELSE [i \in DOMAIN items |-> Of(items[i].face, items[i].code, items[i].glyph)])
 FontRunWidth(font, units, first, end) ==
   LET Point(i) == IF units[i] \in 55296..56319 /\ i + 1 < end THEN (units[i] - 55296) * 1024 + units[i + 1] + 9216 ELSE units[i]
       Rises(i) == ~(units[i] \in 56320..57343 \/ units[i] \in FontHidden \/ units[i] = 173) /\ (font.up = "all" \/ (units[i] > 166 /\ WebClassOf(UprightClasses, Point(i), "R") = "U"))
@@ -548,7 +528,8 @@ FontPages(s) == SelectSeq([i \in DOMAIN s.realms |-> i], LAMBDA id : ~WebPageAt(
 FontFacesFor(s, cx, target, families) ==
   LET faces == FontOrdered(s, cx, O(s, cx.doc).slots.fonts)
       used == FontFacesOf(s, faces, families, FontWish(s, cx, target))
-  IN IF \A i \in DOMAIN faces : O(s, faces[i]).slots.status # "loaded" THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE used
+      Featured(face) == IF face.font = Absent THEN face ELSE IF N("GSUB") \notin DOMAIN face.font.tables THEN face ELSE [face EXCEPT !.lookups = FontLookups(face.font, FontAsks(s, cx, target, face))]
+  IN IF \A i \in DOMAIN faces : O(s, faces[i]).slots.status # "loaded" THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE [i \in DOMAIN used |-> Featured(used[i])] \o <<>>
 \* How much of the font's size a unit is (CSS Values 4 §6.1.1), by the first font that has a space.
 FontShare(s, cx, target, unit) ==
   LET families == IF target = Absent THEN <<>> ELSE FontFamilies(CssComputed(s, cx, target, N("font-family")))
@@ -568,14 +549,14 @@ FontShare(s, cx, target, unit) ==
 \* The faces that a text in some families uses in order, up to the host's own.
 FontFacesOf(s, faces, families, wish) ==
   LET Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))
-      Host(isAhem) == [name |-> IF isAhem THEN N("Ahem") ELSE N("sans-serif"), font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, high |-> Tenths(IF isAhem THEN 8 ELSE 5), cap |-> Tenths(IF isAhem THEN 8 ELSE 9), ascent |-> Tenths(IF isAhem THEN 8 ELSE 9), descent |-> Tenths(2), gap |-> PosZero]
+      Host(isAhem) == [face |-> Null, lookups |-> <<>>, name |-> IF isAhem THEN N("Ahem") ELSE N("sans-serif"), font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, high |-> Tenths(IF isAhem THEN 8 ELSE 5), cap |-> Tenths(IF isAhem THEN 8 ELSE 9), ascent |-> Tenths(IF isAhem THEN 8 ELSE 9), descent |-> Tenths(2), gap |-> PosZero]
       Share(text, default) == IF text = N("normal") THEN default ELSE NumDiv(StrToNum(CssTokensOf(text)[1].raw), NumFromInt(100))
       Shown(face) ==
         LET bare == O(s, face).slots.font
             font == IF bare.units = 0 THEN bare ELSE FontVaried(bare, FontSpot(s, face, bare, wish))
             isAhem == font.units = 0
             Em(name) == IF isAhem THEN Host(TRUE)[name] ELSE NumDiv(NumFromInt(font[name]), NumFromInt(font.units))
-        IN [face |-> face, name |-> FontName(FontValue(s, face, "family")), font |-> IF isAhem THEN Absent ELSE font, isAhem |-> isAhem, isOwn |-> TRUE, ranges |-> FontRanges(FontValue(s, face, "unicodeRange")), scale |-> Share(FontValue(s, face, "sizeAdjust"), OneNum), high |-> IF isAhem THEN Tenths(8) ELSE IF font.units = 0 THEN Tenths(5) ELSE IF font.high <= 0 THEN Tenths(5) ELSE NumDiv(NumFromInt(font.high), NumFromInt(font.units)), cap |-> IF isAhem THEN Tenths(8) ELSE NumDiv(NumFromInt(IF font.cap <= 0 THEN font.ascent ELSE font.cap), NumFromInt(font.units)), ascent |-> Share(FontValue(s, face, "ascentOverride"), Em("ascent")),
+        IN [face |-> face, lookups |-> <<>>, name |-> FontName(FontValue(s, face, "family")), font |-> IF isAhem THEN Absent ELSE font, isAhem |-> isAhem, isOwn |-> TRUE, ranges |-> FontRanges(FontValue(s, face, "unicodeRange")), scale |-> Share(FontValue(s, face, "sizeAdjust"), OneNum), high |-> IF isAhem THEN Tenths(8) ELSE IF font.units = 0 THEN Tenths(5) ELSE IF font.high <= 0 THEN Tenths(5) ELSE NumDiv(NumFromInt(font.high), NumFromInt(font.units)), cap |-> IF isAhem THEN Tenths(8) ELSE NumDiv(NumFromInt(IF font.cap <= 0 THEN font.ascent ELSE font.cap), NumFromInt(font.units)), ascent |-> Share(FontValue(s, face, "ascentOverride"), Em("ascent")),
                  descent |-> Share(FontValue(s, face, "descentOverride"), Em("descent")), gap |-> Share(FontValue(s, face, "lineGapOverride"), Em("gap"))]
       Of(family) ==
         LET picked == SelectSeq(FontPicked(s, faces, family.name, wish), LAMBDA face : O(s, face).slots.status = "loaded")

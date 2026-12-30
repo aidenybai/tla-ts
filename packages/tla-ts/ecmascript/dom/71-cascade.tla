@@ -55,7 +55,7 @@ CssLaid(st, rule, ctx) ==
        [] rule.k = "scope" -> CssLaidEach(next, rule.rules, Under(rule, ctx))
        [] rule.k = "import" -> IF ~CssIsMet(rule, ctx.view) \/ ~CssMediaMetIn(rule.queries, ctx.view) THEN next
             ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, LET inner == [ctx EXCEPT !.layer = under, !.base = rule.base] IN IF rule.scope = Absent THEN inner ELSE Under(rule.scope, inner))
-       [] rule.k \in {"property", "keyframes", "font-face", "counter-style", "position-try", "view-transition"} -> Fact
+       [] rule.k \in {"property", "keyframes", "font-face", "font-feature-values", "counter-style", "position-try", "view-transition"} -> Fact
        [] rule.k \in {"function", "mixin"} -> [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base, at |-> order])]
        [] OTHER -> next
 \* The entries of the default style sheets by the type of the element, with the ones that name none under <<>>.
