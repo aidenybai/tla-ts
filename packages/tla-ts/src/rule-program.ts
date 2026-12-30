@@ -337,7 +337,6 @@ const CHECKED_HELPERS = new Map([
 ]);
 const COMPARISONS = new Set(["===", "!==", "<", "<=", ">", ">="]);
 const PLAIN_OPERATORS = new Set([...COMPARISONS, "|", "&", "^", "<<", ">>", ">>>"]);
-const EQUALITY_NAME = /^same\d+$/;
 
 /** Whether evaluating an expression can't fail or change anything. */
 const isPlain = (expression: RuleExpression): boolean => {
@@ -353,14 +352,12 @@ const isPlain = (expression: RuleExpression): boolean => {
       );
     case "index":
       return isPlain(expression.object) && isPlain(expression.index);
-    case "call": {
-      const callee = expression.callee;
-      const isEquality =
-        callee.kind === "name"
-          ? EQUALITY_NAME.test(callee.name)
-          : callee.kind === "member" && callee.property === "sameScalars";
-      return isEquality && expression.inputs.every(isPlain);
-    }
+    case "call":
+      return (
+        expression.callee.kind === "member" &&
+        expression.callee.property === "sameScalars" &&
+        expression.inputs.every(isPlain)
+      );
     default:
       return false;
   }
