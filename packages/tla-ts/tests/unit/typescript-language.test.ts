@@ -685,6 +685,10 @@ TLA.contract(read${index}, ({ exit }) => ${claim});
       'return !Number.isInteger(note) || (typeof note === "number" && Number.isFinite(note));',
       'return note !== "a" || (typeof note === "string" && !!note && note !== "b");',
       "return note !== 0 || (!note && Number.isSafeInteger(note));",
+      "return note !== note || [...new Set([note])][0] === note;",
+      "return !Object.is([...new Set([note])][0], -0);",
+      "return Object.is([...new Map([[1, note]]).values()][0], note);",
+      "return ([note].indexOf(note) === 0 || (note ?? 1) === 0) === (note === note);",
     ];
     const notes = [
       undefined,
@@ -739,6 +743,13 @@ TLA.contract(read${index}, ({ exit }) => ${claim});
     ["return !(note !== note);", NaN],
     ["return [note].indexOf(note) === 0;", NaN],
     ["switch (note) { case note: return true; } return false;", NaN],
+    ["return Object.is([...new Set([note])][0], note);", -0],
+    ["return Object.is([...new Map([[note, 1]]).keys()][0], note);", -0],
+    ["return Object.is([...new Map([[note, 1]])][0][0], note);", -0],
+    [
+      "let isKept = true; new Set([note]).forEach((item) => { isKept = Object.is(item, note); }); return isKept;",
+      -0,
+    ],
     ["return !!note === true;", 0],
     ["return !!note === (note !== undefined);", 0],
     ['return typeof note === "undefined" || typeof note === "string";', 1n],
@@ -767,6 +778,7 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === true);
     "return note !== other || [note].includes(other);",
     "return (note === other) === ([other].indexOf(note) === 0);",
     "return (note === other || (note !== note && other !== other)) === [note].includes(other);",
+    "const notes = new Set([note]); notes.add(other); notes.delete(note); return !notes.has(note);",
   ])("proves what holds of every two unknown values: %s", async (body) => {
     const evaluatePair = Function("note", "other", body);
     for (const note of [undefined, 0, -0, NaN, "a"]) {

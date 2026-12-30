@@ -248,6 +248,17 @@ export const createUnknown = (id: number | string, type: SymbolicType) =>
 export const isOpaque = (value: Stored): value is Symbolic =>
   value instanceof Symbolic && value.type === "opaque";
 
+/** Whether two values of unknown type are equal by ===, unless they are NaN. */
+export const hasSameKey = (left: JsValue, right: JsValue) =>
+  isOpaque(left) && isOpaque(right) && left.key === right.key;
+
+const STORED_KEY = " as a key";
+
+export const isStoredKey = (value: Symbolic) => value.value.text === `${value.key}${STORED_KEY}`;
+
+export const createStoredKey = (value: JsValue): JsValue =>
+  isOpaque(value) ? new Symbolic("opaque", simple(`${value.key}${STORED_KEY}`), value.key) : value;
+
 /** What typeof gives a value. */
 export const getTypeName = (value: JsValue) =>
   value instanceof Symbolic

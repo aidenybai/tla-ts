@@ -1,7 +1,7 @@
 import { getPresent } from "../../get-present";
 import { getTruth } from "./arithmetic";
 import { listNothing, Thrown, type Heap } from "./heap";
-import { JsObject, type JsValue } from "./values";
+import { createStoredKey, JsObject, type JsValue } from "./values";
 
 type IterationKind = "keys" | "values" | "entries";
 
@@ -22,8 +22,15 @@ const iterateArray = function* (heap: Heap, array: JsValue, kind: IterationKind)
   }
 };
 
-const iterateEntries = function* (heap: Heap, map: JsObject, kind: IterationKind) {
+export const readEntries = function* (map: JsObject): Iterable<[JsValue, JsValue]> {
   for (const [key, value] of getPresent(map.entries)) {
+    const known = createStoredKey(key);
+    yield [known, map.className === "Set" ? known : value];
+  }
+};
+
+const iterateEntries = function* (heap: Heap, map: JsObject, kind: IterationKind) {
+  for (const [key, value] of readEntries(map)) {
     yield kind === "keys" ? key : kind === "values" ? value : heap.createArray([key, value]);
   }
 };

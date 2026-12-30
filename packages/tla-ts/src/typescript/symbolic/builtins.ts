@@ -9,16 +9,26 @@ import {
   getRelation,
   getRounded,
   getTruth,
+  negate,
   type Rounding,
 } from "./arithmetic";
 import { listNothing, Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
-import { addIterator, closeAfter, iterate, iterateBuiltin, visitValues } from "./iteration";
+import {
+  addIterator,
+  closeAfter,
+  iterate,
+  iterateBuiltin,
+  readEntries,
+  visitValues,
+} from "./iteration";
 import {
   createDataProperty,
   getIntegerTerm,
   getTypeName,
+  hasSameKey,
   isOpaque,
+  isStoredKey,
   isPrimitive,
   isSame,
   isUnknown,
@@ -166,7 +176,7 @@ export const createGlobals = (
 
   const askIdentity = (value: JsValue, compared: JsValue) =>
     isOpaque(value) && isPrimitive(compared)
-      ? [ask(value.value.text, (held) => Object.is(held, compared))]
+      ? [ask(value.key, (held) => Object.is(isStoredKey(value) && held === 0 ? 0 : held, compared))]
       : [];
 
   const mayBeZeroOrNaN = (value: JsValue) =>
@@ -175,9 +185,18 @@ export const createGlobals = (
   const isSameValue = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return Object.is(left, right);
     if (isSame(left, right)) return true;
+    if (hasSameKey(left, right)) {
+      return negate(askUnknown("is -0", left, (value) => Object.is(value, -0)));
+    }
     if ((isOpaque(left) || isOpaque(right)) && mayBeZeroOrNaN(left) && mayBeZeroOrNaN(right)) {
       const names = [left, right]
-        .map((value) => (Object.is(value, -0) ? "number -0" : heap.getLabel(value)))
+        .map((value) =>
+          Object.is(value, -0)
+            ? "number -0"
+            : isOpaque(value)
+              ? value.value.text
+              : heap.getLabel(value),
+        )
         .sort();
       return heap.getUnknown(names.join(" is the same value as "), "isSame", [
         ...askIdentity(left, right),
@@ -587,9 +606,7 @@ export const createGlobals = (
       if (!isOpaque(args[0])) return isArray(args[0]);
       const revoked = `${heap.getLabel(args[0])} is a revoked proxy`;
       if (
-        heap.test(
-          heap.getUnknown(revoked, "isRevokedProxy", [ask(args[0].value.text, isRevokedProxy)]),
-        )
+        heap.test(heap.getUnknown(revoked, "isRevokedProxy", [ask(args[0].key, isRevokedProxy)]))
       ) {
         throw heap.createError(
           "TypeError",
@@ -881,7 +898,7 @@ export const createGlobals = (
     forEach: (receiver, args) => {
       const map = requireEntries(receiver);
       const callback = tools.requireFunction(args[0]);
-      for (const [key, value] of getPresent(map.entries)) {
+      for (const [key, value] of readEntries(map)) {
         heap.call(callback, args[1], [value, key, receiver]);
       }
       return undefined;

@@ -19,6 +19,7 @@ import {
   isPrimitive,
   isSame,
   getTypeName,
+  hasSameKey,
   isOpaque,
   isUnknown,
   JsObject,
@@ -197,7 +198,7 @@ const HOST_STACK = Symbol("stack");
 
 const askEquality = (value: JsValue, compared: JsValue): Question[] => {
   if (!isOpaque(value)) return [];
-  const subject = value.value.text;
+  const subject = value.key;
   if (isPrimitive(compared)) return Number.isNaN(compared) ? [] : [askLiteral(subject, compared)];
   if (isOpaque(compared)) return [askSame(subject)];
   return [
@@ -245,7 +246,7 @@ export const createHeap = (
   let baseDefinitions = new Map<number, ArrayBase>();
 
   const getLabel = (value: JsValue): string => {
-    if (value instanceof Symbolic) return value.value.text;
+    if (value instanceof Symbolic) return isOpaque(value) ? value.key : value.value.text;
     if (value instanceof Quotient) return getQuotientText(value);
     if (!(value instanceof JsObject || typeof value === "symbol")) {
       return `${typeof value} ${String(value)}`;
@@ -1227,7 +1228,11 @@ export const createHeap = (
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
     if (isUnknown(left) || isUnknown(right)) {
-      return getBooleanEquality(left, right) ?? createUnknownTest("===", left, right);
+      const isEqual = getBooleanEquality(left, right);
+      if (isEqual !== undefined) return isEqual;
+      return [left, right].some((value) => value instanceof Symbolic && value.questions.length > 0)
+        ? test(left) === test(right)
+        : createUnknownTest("===", left, right);
     }
     if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
       return false;
@@ -1265,12 +1270,13 @@ export const createHeap = (
       : Number.isNaN(value);
 
   const equalsStrictly = (left: JsValue, right: JsValue) => {
-    if (isOpaque(left) && isSame(left, right)) return negate(isNaNValue(left));
+    if (hasSameKey(left, right)) return negate(isNaNValue(left));
     return !Number.isNaN(left) && !Number.isNaN(right) && equals(left, right);
   };
 
   const isSameKey = (left: JsValue, right: JsValue) => {
-    if (isSame(left, right) || test(equalsStrictly(left, right))) return true;
+    if (isSame(left, right) || hasSameKey(left, right)) return true;
+    if (test(equalsStrictly(left, right))) return true;
     if (!isOpaque(left) && !isOpaque(right)) return false;
     const tests = [left, right].map(isNaNValue);
     return !tests.includes(false) && tests.every(test);

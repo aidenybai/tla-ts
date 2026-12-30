@@ -1497,7 +1497,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         : (TYPE_NAMES.find((name) =>
             heap.test(
               heap.getUnknown(`${heap.getLabel(value)} is a ${name}`, "isType", [
-                ask(value.value.text, (held) => typeof held === name),
+                ask(value.key, (held) => typeof held === name),
               ]),
             ),
           ) ?? "bigint")

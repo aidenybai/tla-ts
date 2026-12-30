@@ -67,7 +67,9 @@ const createNumber = (value: Value) => new Symbolic("number", value);
 
 const getText = (value: JsValue) =>
   value instanceof Symbolic
-    ? value.value.text
+    ? isOpaque(value)
+      ? value.key
+      : value.value.text
     : value instanceof Quotient
       ? value.dividend.text
       : String(value instanceof JsObject ? value.id : value);
@@ -106,7 +108,7 @@ export const createUnknownTest = (name: string, left: JsValue, right: JsValue) =
 export const askUnknown = (name: string, value: JsValue, holds: (value: unknown) => boolean) => {
   const test = createUnknownTest(name, value, undefined);
   return test instanceof Symbolic && isOpaque(value)
-    ? new Symbolic("boolean", test.value, test.key, false, [ask(value.value.text, holds)])
+    ? new Symbolic("boolean", test.value, test.key, false, [ask(value.key, holds)])
     : test;
 };
 
