@@ -352,7 +352,9 @@ describe.each([
     writeFileSync(join(DIRECTORY, "M.cfg"), "SPECIFICATION Fair\nPROPERTY Property\n");
     const expected = run(0);
     const result = run(helpers, "M.tla", workers);
-    const added = Math.max(helpers, Math.min(workers, availableParallelism() - 2));
+    const cores = availableParallelism();
+    const free = cores > 3 ? cores - 2 : cores - 1;
+    const added = Math.max(helpers, Math.min(workers, free));
     expect(result.threads).toBeGreaterThanOrEqual(expected.threads + added);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);

@@ -338,7 +338,6 @@ const CHECKED_HELPERS = new Map([
 const COMPARISONS = new Set(["===", "!==", "<", "<=", ">", ">="]);
 const PLAIN_OPERATORS = new Set([...COMPARISONS, "|", "&", "^", "<<", ">>", ">>>"]);
 
-/** Whether evaluating an expression can't fail or change anything. */
 const isPlain = (expression: RuleExpression): boolean => {
   switch (expression.kind) {
     case "constant":
@@ -363,7 +362,6 @@ const isPlain = (expression: RuleExpression): boolean => {
   }
 };
 
-/** The tests of `(1 & first & second) === 1`, if stopping at the first that fails makes no difference. */
 const getJoinedTests = (expression: RuleExpression): RuleExpression[] | undefined => {
   const tests: RuleExpression[] = [];
   let rest = expression;
