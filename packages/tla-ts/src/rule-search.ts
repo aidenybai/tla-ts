@@ -1,19 +1,18 @@
-import { claimState, isClaimed, MERGED } from "./state-claims";
 import { attempt, FINGERPRINT_BODY, RuleLevel } from "./rule-plans";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
 
 export { createPlanFingerprinter } from "./state-fingerprint";
-import { createCodec, hashStateWords, type CodecPlan } from "./state-codec";
+import { createCodec, type CodecPlan } from "./state-codec";
 import { createKeyHasher, createViewHasher, type StateKeyPlan } from "./state-key";
 import { createRepresentative, type StateImagePlan } from "./state-image";
 import {
-  addPage,
   type Arena,
-  DEOPT,
   HELPERS,
   type CodeInputs,
   type CompiledSpec,
+  type ExpandWords,
+  type WordExpander,
   type FastEmitContext,
   type FingerprinterCode,
   type Plain,
@@ -24,6 +23,14 @@ import {
 import { compileRule, type RuleScope, type RuleShape, type RuleOperator } from "./rule-program";
 import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engine";
 import { toRule } from "./rule-markers";
+import {
+  createWordFingerprinter,
+  createWordNext,
+  createWordWorkerNext,
+  type WordSearch,
+} from "./word-search";
+
+export { createWordFingerprinter } from "./word-search";
 
 /** The rules of a specification, as data that a worker can receive. */
 export interface SpecRules {
@@ -322,6 +329,9 @@ const createRuleSteps = (
       try {
         input.load(state);
         runner.run();
+      } catch (error) {
+        runner.flush();
+        throw error;
       } finally {
         isRunning = false;
       }
@@ -433,7 +443,7 @@ const compileWordSearch = (
   recPools: RecPool[],
   compiled: CompiledSpec,
   ruleLevel: RuleLevel,
-) => {
+): WordSearch | undefined => {
   const shapes = rules.areWordsBooleans.map((isBoolean): RuleShape =>
     isBoolean ? { kind: "boolean" } : { kind: "word" },
   );
@@ -459,7 +469,37 @@ const compileWordSearch = (
       ),
     ),
   );
-  return { next, invariants };
+  return {
+    next,
+    invariants,
+    originals: compiled.invariants,
+    areWordsBooleans: rules.areWordsBooleans,
+    fasterRules: rules.fasterRules,
+  };
+};
+
+export const createRuleNext = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+  ruleLevel: RuleLevel,
+  context: FastEmitContext,
+): WordExpander | undefined => {
+  const search = compileWordSearch(rules, inputs, recPools, compiled, ruleLevel);
+  return search && createWordNext(search, context);
+};
+
+const createRuleWorkerNext = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+  ruleLevel: RuleLevel,
+  context: WorkerEmitContext,
+): ExpandWords | undefined => {
+  const search = compileWordSearch(rules, inputs, recPools, compiled, ruleLevel);
+  return search && createWordWorkerNext(search, context);
 };
 
 /** Evaluates a constant predicate, or returns undefined if the engine can't. */
@@ -486,217 +526,6 @@ export const evaluateRule = (
   return runner && runner.run() !== 0;
 };
 
-/** Expands a state in a worker as `createRuleNext` does in a search of one thread. */
-export const createRuleWorkerNext = (
-  rules: SpecRules,
-  inputs: CodeInputs,
-  recPools: RecPool[],
-  compiled: CompiledSpec,
-  ruleLevel: RuleLevel,
-  context: WorkerEmitContext,
-): ((state: Plain[]) => void) | undefined => {
-  const search = compileWordSearch(rules, inputs, recPools, compiled, ruleLevel);
-  if (search === undefined) return undefined;
-  const areWordsBooleans = rules.areWordsBooleans;
-  const width = areWordsBooleans.length;
-  const byteLength = width * 4;
-  const invariants = search.invariants;
-  const invariantCount = invariants.length;
-  const sent = context.sent;
-  const records = context.records;
-  const bytes = context.bytes;
-  const emitted = new Int32Array(width);
-  const current = new Int32Array(width);
-  const hash = new Int32Array(2);
-  let page = bytes.data;
-  let pageWords = new Int32Array(page.buffer);
-  let claims = context.claims;
-  let first = 0;
-  let merged: Int32Array = new Int32Array(0);
-  let mergedMask = -1;
-  const getState = () =>
-    Array.from(emitted, (word, index): Plain => (areWordsBooleans[index] ? word !== 0 : word));
-  const holds = (index: number) => {
-    const invariant = invariants[index];
-    if (invariant === undefined) return compiled.invariants[index](getState(), context.parent);
-    const inputWords = invariant.registers;
-    for (let word = 0; word < width; word++) {
-      inputWords[word] = emitted[word] | 0;
-      inputWords[width + word] = current[word] | 0;
-    }
-    return invariant.run() !== 0;
-  };
-  const sendState = (low: number, high: number) => {
-    for (let index = 0; index < invariantCount; index++) {
-      if (!holds(index)) throw DEOPT;
-    }
-    while (bytes.size + byteLength > bytes.data.length) context.growBytes(bytes);
-    if (bytes.data !== page) {
-      page = bytes.data;
-      pageWords = new Int32Array(page.buffer);
-    }
-    const start = bytes.size >>> 2;
-    for (let word = 0; word < width; word++) pageWords[start + word] = emitted[word] | 0;
-    bytes.size = (start + width) << 2;
-    if (records.size + 3 > records.data.length) context.growRecords(records);
-    const data = records.data;
-    const size = records.size;
-    data[size] = byteLength;
-    data[size + 1] = low;
-    data[size + 2] = high;
-    records.size = size + 3;
-  };
-  const emit = () => {
-    context.successors++;
-    let changes = 0;
-    for (let word = 0; word < width; word++) changes |= emitted[word] ^ current[word];
-    if (changes === 0) return;
-    hashStateWords(emitted, width, hash);
-    const low = hash[0] | 0;
-    const high = hash[1] | 0;
-    if ((low | high) === 0) {
-      if (sent.hasZero) return;
-      sent.hasZero = true;
-      sendState(low, high);
-      return;
-    }
-    if (isClaimed(claims, low, high, first)) return;
-    if (mergedMask !== -1 && low !== 0 && high !== 0) {
-      const mergedWrap = (mergedMask << 1) | 1;
-      for (let base = (low & mergedMask) << 1; ; base = (base + 2) & mergedWrap) {
-        const storedLow = merged[base] | 0;
-        const storedHigh = merged[base + 1] | 0;
-        if (storedLow === low && storedHigh === high) {
-          context.found++;
-          claimState(claims, low, high, MERGED);
-          return;
-        }
-        if (storedLow === 0 && storedHigh === 0) break;
-      }
-    }
-    claimState(claims, low, high, first);
-    sendState(low, high);
-  };
-  const runner = createRuleRunner(search.next, emitted, emit, emit, rules.fasterRules);
-  const registers = runner.registers;
-  return (state) => {
-    const hashes = context.coordHashes;
-    mergedMask = hashes === undefined ? -1 : context.coordMask;
-    if (hashes !== undefined) merged = hashes;
-    claims = context.claims;
-    first = context.first;
-    for (let word = 0; word < width; word++) {
-      const value = Number(state[word]) | 0;
-      registers[word] = value;
-      current[word] = value;
-    }
-    runner.run();
-  };
-};
-
-export const createRuleNext = (
-  rules: SpecRules,
-  inputs: CodeInputs,
-  recPools: RecPool[],
-  compiled: CompiledSpec,
-  ruleLevel: RuleLevel,
-  context: FastEmitContext,
-): ((state: Plain[]) => void) | undefined => {
-  const search = compileWordSearch(rules, inputs, recPools, compiled, ruleLevel);
-  if (search === undefined) return undefined;
-  const areWordsBooleans = rules.areWordsBooleans;
-  const width = areWordsBooleans.length;
-  const byteLength = width * 4;
-  const invariants = search.invariants;
-  const invariantCount = invariants.length;
-  const table = context.table;
-  const keys = context.keys;
-  const statistics = context.statistics;
-  const expansion = context.expansion;
-  const level = context.level;
-  const expanding = context.expanding;
-  const emitted = new Int32Array(width);
-  const current = new Int32Array(width);
-  const hash = new Int32Array(2);
-  let hashes = table.hashes;
-  let mask = table.mask;
-  let page = keys.data;
-  let pageWords = keys.words;
-  const getState = () =>
-    Array.from(emitted, (word, index): Plain => (areWordsBooleans[index] ? word !== 0 : word));
-  const holds = (index: number) => {
-    const invariant = invariants[index];
-    if (invariant === undefined) return compiled.invariants[index](getState(), expanding.state);
-    const inputWords = invariant.registers;
-    for (let word = 0; word < width; word++) {
-      inputWords[word] = emitted[word] | 0;
-      inputWords[width + word] = current[word] | 0;
-    }
-    return invariant.run() !== 0;
-  };
-  const addState = () => {
-    const distinct = statistics.distinct;
-    if (++statistics.distinct > table.capacity) {
-      context.growTable(table);
-      hashes = table.hashes;
-      mask = table.mask;
-    }
-    expansion.newStates++;
-    if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
-    keys.start = keys.size;
-    if (keys.size + byteLength > keys.data.length) addPage(keys);
-    if (keys.data !== page) {
-      page = keys.data;
-      pageWords = keys.words;
-    }
-    const start = keys.size >>> 2;
-    for (let word = 0; word < width; word++) pageWords[start + word] = emitted[word] | 0;
-    keys.size = (start + width) << 2;
-    for (let index = 0; index < invariantCount; index++) {
-      if (!holds(index)) context.stopOnViolation(getState(), distinct);
-    }
-  };
-  const emit = () => {
-    expansion.successors++;
-    let changes = 0;
-    for (let word = 0; word < width; word++) changes |= emitted[word] ^ current[word];
-    if (changes === 0) return;
-    hashStateWords(emitted, width, hash);
-    const low = hash[0] | 0;
-    const high = hash[1] | 0;
-    if ((low | high) === 0) {
-      if (table.zeroIndex !== -1) return;
-      table.zeroIndex = statistics.distinct;
-      addState();
-      return;
-    }
-    const wrap = (mask << 1) | 1;
-    for (let base = (low & mask) << 1; ; base = (base + 2) & wrap) {
-      const storedLow = hashes[base] | 0;
-      const storedHigh = hashes[base + 1] | 0;
-      if (storedLow === low && storedHigh === high) return;
-      if ((storedLow | storedHigh) === 0) {
-        hashes[base] = low;
-        hashes[base + 1] = high;
-        addState();
-        return;
-      }
-    }
-  };
-  const runner = createRuleRunner(search.next, emitted, emit, emit, rules.fasterRules);
-  const registers = runner.registers;
-  return (state) => {
-    hashes = table.hashes;
-    mask = table.mask;
-    for (let word = 0; word < width; word++) {
-      const value = Number(state[word]) | 0;
-      registers[word] = value;
-      current[word] = value;
-    }
-    runner.run();
-  };
-};
-
 /** Gives a worker the rule engine when the main thread uses it. */
 export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, level) => {
   const rules = worker.rules;
@@ -708,10 +537,14 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
   return {
     compiled: {
       ...createRuledSpec(rules, inputs, recPools, compiled, ruleLevel),
-      createWorkerNext: isWordSearch
+      createWordWorkerNext: isWordSearch
         ? (context) => createRuleWorkerNext(rules, inputs, recPools, compiled, ruleLevel, context)
         : undefined,
     },
     fingerprint: code && createInterpretedFingerprinter(code, words, recPools),
+    wordFingerprinter:
+      isWordSearch && code?.steps !== undefined && !worker.isRepresented
+        ? createWordFingerprinter(code.steps, code, rules.areWordsBooleans.length)
+        : undefined,
   };
 };
