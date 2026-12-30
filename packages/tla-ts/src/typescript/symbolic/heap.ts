@@ -3,7 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
-import { createUnknownTest, getEquality, getRelation } from "./arithmetic";
+import { createUnknownTest, getBooleanEquality, getEquality, getRelation } from "./arithmetic";
 import {
   createDataProperty,
   getElements,
@@ -169,6 +169,13 @@ const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
   "includes",
   "indexOf",
   "getBuiltinModule",
+  "Boolean",
+  "is",
+  "isArray",
+  "isFinite",
+  "isInteger",
+  "isNaN",
+  "isSafeInteger",
 ]);
 
 const HOST_STACK = Symbol("stack");
@@ -1176,7 +1183,9 @@ export const createHeap = (
       return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
-    if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
+    if (isUnknown(left) || isUnknown(right)) {
+      return getBooleanEquality(left, right) ?? createUnknownTest("===", left, right);
+    }
     if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
       return false;
     }

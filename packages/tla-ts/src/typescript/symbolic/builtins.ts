@@ -16,6 +16,8 @@ import { addIterator, closeAfter, iterate, iterateBuiltin, visitValues } from ".
 import {
   createDataProperty,
   getIntegerTerm,
+  getTypeName,
+  isOpaque,
   isPrimitive,
   isSame,
   isUnknown,
@@ -160,9 +162,16 @@ export const createGlobals = (
     return value;
   };
 
+  const mayBeZeroOrNaN = (value: JsValue) =>
+    isOpaque(value) || (getTypeName(value) === "number" && (!isPrimitive(value) || !value));
+
   const isSameValue = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return Object.is(left, right);
     if (isSame(left, right)) return true;
+    if ((isOpaque(left) || isOpaque(right)) && mayBeZeroOrNaN(left) && mayBeZeroOrNaN(right)) {
+      const names = [heap.getLabel(left), heap.getLabel(right)].sort();
+      return heap.getUnknown(names.join(" is the same value as "), "isSame");
+    }
     const isEqual = heap.equals(left, right);
     const term = getIntegerTerm(left);
     if (term === undefined || getIntegerTerm(right) === undefined || !heap.test(isEqual)) {
@@ -564,7 +573,8 @@ export const createGlobals = (
     isConfigurable: false,
   });
   tools.addMethods(arrays.constructor, {
-    isArray: (_receiver, args) => isArray(args[0]),
+    isArray: (_receiver, args) =>
+      isOpaque(args[0]) ? createUnknownTest("is an array", args[0], undefined) : isArray(args[0]),
     of: (receiver, args) => {
       requireOwnTarget(receiver instanceof JsObject ? receiver : undefined, arrays.constructor);
       return heap.createArray(args);
@@ -1067,7 +1077,7 @@ export const createGlobals = (
   });
 
   const isInteger: Method = (_receiver, args) =>
-    args[0] instanceof Quotient
+    args[0] instanceof Quotient || isOpaque(args[0])
       ? createUnknownTest("is an integer", args[0], undefined)
       : args[0] instanceof Symbolic
         ? args[0].type === "number"
@@ -1106,19 +1116,19 @@ export const createGlobals = (
   tools.addMethods(numbers.constructor, {
     isInteger: refuseQuotient(isInteger),
     isFinite: refuseQuotient((_receiver, args) =>
-      args[0] instanceof Quotient
+      args[0] instanceof Quotient || isOpaque(args[0])
         ? createUnknownTest("is finite", args[0], undefined)
         : args[0] instanceof Symbolic
           ? args[0].type === "number"
           : Number.isFinite(args[0]),
     ),
     isNaN: refuseQuotient((_receiver, args) =>
-      args[0] instanceof Quotient
+      args[0] instanceof Quotient || isOpaque(args[0])
         ? createUnknownTest("is NaN", args[0], undefined)
         : Number.isNaN(args[0]),
     ),
     isSafeInteger: refuseQuotient((receiver, args) => {
-      if (args[0] instanceof Quotient) {
+      if (args[0] instanceof Quotient || isOpaque(args[0])) {
         return createUnknownTest("is a safe integer", args[0], undefined);
       }
       if (!(args[0] instanceof Symbolic)) return Number.isSafeInteger(args[0]);

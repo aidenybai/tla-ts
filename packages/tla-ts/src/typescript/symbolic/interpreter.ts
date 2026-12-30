@@ -186,15 +186,7 @@ const NUMERIC = new Map<ts.SyntaxKind, NumericOperation>([
   [Kind.GreaterThanGreaterThanGreaterThanToken, (left, right) => left >>> right],
 ]);
 
-const TYPE_NAMES = [
-  "object",
-  "function",
-  "string",
-  "number",
-  "boolean",
-  "symbol",
-  "bigint",
-] as const;
+const TYPE_NAMES = ["object", "function", "string", "number", "boolean", "symbol"] as const;
 
 const COERCED: ReadonlySet<string> = new Set(["string", "number", "boolean"]);
 
@@ -1497,9 +1489,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   const readTypeName = (value: JsValue) =>
     isOpaque(value)
-      ? (TYPE_NAMES.find((name) =>
-          heap.test(heap.getUnknown(`${heap.getLabel(value)} is a ${name}`, "isType")),
-        ) ?? "undefined")
+      ? heap.test(heap.equals(value, undefined))
+        ? "undefined"
+        : (TYPE_NAMES.find((name) =>
+            heap.test(heap.getUnknown(`${heap.getLabel(value)} is a ${name}`, "isType")),
+          ) ?? "bigint")
       : getTypeName(value);
 
   const evaluateTypeOf = (node: ts.TypeOfExpression, scope: Scope): JsValue => {

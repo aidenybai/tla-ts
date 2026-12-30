@@ -101,6 +101,18 @@ export const negate = (value: JsValue): JsValue =>
 export const createUnknownTest = (name: string, left: JsValue, right: JsValue) =>
   createUnknown([left, right].map(getText).join(` ${name} `), "boolean");
 
+/** What === gives two booleans that the same test or a literal decides. */
+export const getBooleanEquality = (left: JsValue, right: JsValue): JsValue => {
+  if (typeof left === "boolean") return left ? right : negate(right);
+  if (typeof right === "boolean") return right ? left : negate(left);
+  return left instanceof Symbolic &&
+    right instanceof Symbolic &&
+    left.type === "boolean" &&
+    left.key === right.key
+    ? left.isNegated === right.isNegated
+    : undefined;
+};
+
 const createEquality = (left: Value, right: Value) =>
   createTest(relate(EQUAL, left, right), [left.text, right.text].sort().join(" = "), false);
 

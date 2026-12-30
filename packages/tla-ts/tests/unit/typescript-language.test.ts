@@ -642,6 +642,88 @@ TLA.contract(change, ({ exit, pre }) => {
     },
   );
 
+  const runWithNote = (body: string, note: unknown): unknown =>
+    Function("held", `"use strict"; const note = held.note; ${body}`)({ note });
+
+  const proveWithNote = (bodies: readonly string[]) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+${bodies
+  .map(
+    (body, index) => `const isRight${index} = (held: { note: unknown }) => {
+  const note = held.note;
+  ${body}
+};
+export const read${index} = (held: { note: unknown }) => (isRight${index}(held) ? 1 : 2);
+TLA.contract(read${index}, ({ exit }) => exit.ok && exit.value === 1);
+`,
+  )
+  .join("")}`,
+    });
+    return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+  };
+
+  it("proves what holds of every value that a caller passes as unknown", async () => {
+    const bodies = [
+      'return (typeof note === "undefined") === (note === undefined);',
+      'return note === undefined || typeof note !== "undefined";',
+      "return !!note === true || !!note === false;",
+      "return Boolean(note) === !!note;",
+      "const isList = Array.isArray(note); return (isList ? 1 : 2) === (Array.isArray(note) ? 1 : 2);",
+      "return Number.isInteger(note) || !Number.isInteger(note);",
+      "return Number.isFinite(note) === Number.isFinite(note);",
+      "return Number.isNaN(note) === Number.isNaN(note);",
+      "return Number.isSafeInteger(note) === Number.isSafeInteger(note);",
+      "return Object.is(note, note);",
+      "return Object.is(note, undefined) === (note === undefined);",
+      'return Object.is(note, "a") === (note === "a");',
+    ];
+    const notes = [
+      undefined,
+      null,
+      0,
+      -0,
+      NaN,
+      1,
+      1.5,
+      "",
+      "a",
+      true,
+      false,
+      Symbol("a"),
+      1n,
+      [],
+      {},
+      () => 1,
+    ];
+    for (const body of bodies) {
+      for (const note of notes) expect(runWithNote(body, note)).toBe(true);
+    }
+    const result = await proveWithNote(bodies);
+    expect(result.status, result.output).toBe(0);
+  });
+
+  it.each([
+    ["return !Array.isArray(note);", []],
+    ["return Array.isArray(note);", 1],
+    ["return !Number.isInteger(note);", 1],
+    ['return Number.isInteger(note) || typeof note !== "number";', 1.5],
+    ["return Number.isFinite(note) === Number.isInteger(note);", 1.5],
+    ["return !Number.isNaN(note);", NaN],
+    ["return !Number.isSafeInteger(note);", 1],
+    ["return Object.is(note, 0) === (note === 0);", -0],
+    ["return Object.is(note, NaN) === (note === NaN);", NaN],
+    ["return !!note === true;", 0],
+    ["return !!note === (note !== undefined);", 0],
+    ['return typeof note === "undefined" || typeof note === "string";', 1n],
+  ])("doesn't prove what one unknown value breaks: %s", async (body, note) => {
+    expect(runWithNote(body, note)).toBe(false);
+    expect((await proveWithNote([body])).status).toBe(3);
+  });
+
   it("doesn't prove that a function keeps an argument that it freezes", async () => {
     const results = await runBoth({
       "main.ts": `export const lock = (held: { total: 0 | 1 }) => {
