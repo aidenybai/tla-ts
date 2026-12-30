@@ -730,6 +730,31 @@ type Shape = { kind: "circle"; radius: number } | { kind: "square"; side: number
 interface Marked {
   [Symbol.isConcatSpreadable]: boolean;
 }
+const isConcatSpreadable: unique symbol = Symbol("own");
+class Keys {
+  static readonly isConcatSpreadable: unique symbol = Symbol("own");
+}
+const flag: typeof Symbol.isConcatSpreadable = Symbol.isConcatSpreadable;
+interface Own {
+  [isConcatSpreadable]: true;
+  length: 0;
+}
+interface OwnField {
+  [Keys.isConcatSpreadable]: true;
+  length: 0;
+}
+interface Renamed {
+  [flag](): void;
+  length: 0;
+}
+interface Hidden {
+  get [Symbol.isConcatSpreadable](): boolean;
+  length: 0;
+}
+interface Indexed {
+  [key: symbol]: boolean;
+  length: 0;
+}
 let count = 0;
 export const step = () => {
   count = 1 - count;
@@ -832,6 +857,22 @@ TLA.contract(read, ({ args, exit }) => ${claim});
   ])("takes an object for one element of a concat: %s", (reader, right, wrong) => {
     expect(compileReader(reader, right)).toMatch(PROVED);
     expect(compileReader(reader, wrong)).not.toMatch(PROVED);
+  });
+
+  it.each([
+    ["Own", 2, 1],
+    ["OwnField", 2, 1],
+    ["Renamed", 1, 2],
+  ])("tells the symbol of a concat from the program's own: %s", (type, right, wrong) => {
+    const reader = `(item: ${type}) => [1].concat(item as never).length`;
+    expect(compileReader(reader, `exit.value === ${right}`)).toMatch(PROVED);
+    expect(compileReader(reader, `exit.value === ${wrong}`)).not.toMatch(PROVED);
+  });
+
+  it.each(["Hidden", "Indexed"])("doesn't guess the symbol of a concat for %s", (type) => {
+    const reader = `(item: ${type}) => [1].concat(item as never).length`;
+    expect(compileReader(reader, "exit.value === 1")).not.toMatch(PROVED);
+    expect(compileReader(reader, "exit.value === 2")).not.toMatch(PROVED);
   });
 
   it("asks the symbol of a concat if the type names it", () => {
