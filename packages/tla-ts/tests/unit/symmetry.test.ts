@@ -94,6 +94,17 @@ describe("symmetry", () => {
     );
   });
 
+  // Deviation from TLC: FcnRcdValue#sort names c, the value that it moved over the repeated b.
+  it("names the value that a permutation repeats in the domain of a function", async () => {
+    const result = await checkSymmetry(
+      "{[v \\in {a, b, c, d} |-> IF v = d THEN b ELSE v]}",
+      "x = [v \\in {a, b, c, d} |-> 0]",
+    );
+    expect(result.failure?.message).toBe(
+      "The value\nb\noccurs multiple times in the function domain.",
+    );
+  });
+
   it.each([
     [
       "{(A1 :> U1 @@ U1 :> A1 @@ A2 :> U2 @@ U2 :> A2), (C1 :> U1 @@ U1 :> C1 @@ C2 :> U2 @@ U2 :> C2)}",
