@@ -107,7 +107,7 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
     ],
     [
       "a WeakMap key that no caller gets for certain",
-      "const notes = new WeakMap<Item, number>();\nconst lookUp = (item: Item) => notes.get(item);\nexport const read = (item: Item) => mark(lookUp(item) === 1);",
+      "const notes = new WeakMap<Item, number>([[{ id: 'zebra-7' }, 1]]);\nconst lookUp = (item: Item) => notes.get(item);\nexport const read = (item: Item) => mark(lookUp(item) === 1);",
       "notes",
     ],
     [
@@ -135,6 +135,56 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
 
   it.each([
     [
+      "a parameter that a constructor looks up",
+      "class Entry { isIn: boolean; constructor(id: string) { this.isIn = known.has(id); } }\nexport const read = (id: string) => mark(new Entry(id).isIn);",
+      "read (known)",
+    ],
+    [
+      "a parameter that an inherited constructor looks up",
+      "class Entry { isIn: boolean; constructor(id: string) { this.isIn = known.has(id); } }\nconst Middle = class extends Entry {};\nclass Last extends Middle {}\nexport const read = (id: string) => mark(new Last(id).isIn);",
+      "read (known)",
+    ],
+    [
+      "a parameter property that the constructor looks up",
+      "class Entry { isIn: boolean; constructor(readonly id: string) { this.isIn = known.has(id); } }\nexport const read = (id: string) => mark(new Entry(id).isIn);",
+      "read (known)",
+    ],
+    [
+      "a parameter that another function looks up",
+      'let current = "";\nexport const check = () => mark(known.has(current));\nexport const choose = (id: string) => { current = id; };',
+      "choose (known)",
+    ],
+    [
+      "a parameter that a helper stores and another helper looks up",
+      'let current = "";\nconst store = (id: string) => { current = id; };\nexport const choose = (id: string) => store(id);\nexport const check = () => mark(isOther(current));',
+      "choose (others)",
+    ],
+    [
+      "a parameter in a property of a variable",
+      'const state = { inner: { current: "" } };\nexport const choose = (id: string) => { state.inner.current = id; };\nexport const check = () => mark(known.has(state.inner.current));',
+      "choose (known)",
+    ],
+    [
+      "a parameter in an object that a variable holds",
+      'let state = { current: "" };\nexport const choose = (id: string) => { state = { current: id }; };\nexport const check = () => mark(known.has(state.current));',
+      "choose (known)",
+    ],
+    [
+      "a collection that a function fills",
+      'const filled = new Set<string>();\nconst holder = { filled };\nlet current = "";\nexport const fill = () => { holder.filled.add("zebra-7"); };\nexport const choose = (id: string) => { current = id; };\nexport const check = () => mark(filled.has(current));',
+      "choose (filled)",
+    ],
+    [
+      "a collection that a caller can fill",
+      'const open = new Set<string>();\nlet current = "";\nexport { open };\nexport const choose = (id: string) => { current = id; };\nexport const check = () => mark(open.has(current));',
+      "choose (open)",
+    ],
+  ])("follows %s", (_title, source, names) => {
+    expect(getLines(source)).toEqual([getLine(names)]);
+  });
+
+  it.each([
+    [
       "the result of a call",
       "const hash = (id: string) => `${id}!`;\nexport const read = (id: string) => mark(known.has(hash(id)));",
     ],
@@ -157,8 +207,24 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
       "const open = new Set<string>();\nexport const add = (id: string) => { open.add(id); };\nexport const close = (id: string) => { if (!open.has(id)) return; mark(isOther(id)); };",
     ],
     [
-      "a parameter that it stores for another function",
-      'let current = "";\nexport const check = (count: number) => mark(count > 0 && known.has(current));\nexport const choose = (id: string) => { current = id; };',
+      "a stored parameter that nothing looks up",
+      'let current = "";\nexport const check = () => mark(known.has("a") && current === "a");\nexport const choose = (id: string) => { current = id; };',
+    ],
+    [
+      "a parameter that is stored in another property",
+      'const state = { current: "", other: "" };\nexport const check = () => mark(known.has(state.current));\nexport const choose = (id: string) => { state.other = id; };',
+    ],
+    [
+      "a stored parameter that is looked up in a collection that stays empty",
+      'const empty = new Set<string>();\nlet current = "";\nexport const check = () => mark(empty.has(current) && empty.size === 0);\nexport const choose = (id: string) => { current = id; };',
+    ],
+    [
+      "a stored parameter whose type lists the values of the collection",
+      'const pair = new Set(["a", "b"]);\nlet current = "a";\nexport const check = () => mark(pair.has(current));\nexport const choose = (id: "a" | "b") => { current = id; };',
+    ],
+    [
+      "a constructor that looks up another argument",
+      'class Entry { isIn: boolean; constructor(id: string, count: number) { this.isIn = known.has(id) && count > 0; } }\nexport const read = (count: number) => mark(new Entry("a", count).isIn);',
     ],
     [
       "a global",
