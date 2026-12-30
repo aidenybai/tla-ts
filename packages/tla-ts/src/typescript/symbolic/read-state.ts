@@ -140,6 +140,34 @@ export const readStateUse = (
         isPrimitiveType(checker.getTypeAtLocation(property.initializer)),
     );
 
+  const isPlainList = (node: ts.Expression) =>
+    ts.isArrayLiteralExpression(node) &&
+    node.elements.every(
+      (element) =>
+        !ts.isSpreadElement(element) &&
+        !ts.isOmittedExpression(element) &&
+        isPrimitiveType(checker.getTypeAtLocation(element)),
+    );
+
+  const isFrozen = (node: ts.Expression | undefined) => {
+    if (
+      node === undefined ||
+      !ts.isCallExpression(node) ||
+      !ts.isPropertyAccessExpression(node.expression) ||
+      node.expression.name.text !== "freeze" ||
+      !ts.isIdentifier(node.expression.expression) ||
+      node.expression.expression.text !== "Object" ||
+      getValueSymbol(checker, node.expression.expression)?.declarations?.every(isLibraryNode) !==
+        true
+    ) {
+      return false;
+    }
+    const argument = node.arguments[0];
+    const held =
+      argument !== undefined && ts.isAsExpression(argument) ? argument.expression : argument;
+    return held !== undefined && (isPlainObject(held) || isPlainList(held));
+  };
+
   const getKind = (declaration: ts.Declaration): StateKind => {
     if (isPrimitiveType(checker.getTypeAtLocation(declaration))) return "primitive";
     return ts.isVariableDeclaration(declaration) &&
@@ -161,6 +189,14 @@ export const readStateUse = (
     isWritten: boolean,
   ) => {
     if (isLibraryNode(declaration)) return;
+    if (ts.isExportAssignment(declaration)) return visit(declaration.expression);
+    if (
+      ts.isVariableDeclaration(declaration) &&
+      isConst(declaration) &&
+      isFrozen(declaration.initializer)
+    ) {
+      return;
+    }
     if (declaration.getSourceFile().isDeclarationFile) {
       use.states.push({ name, kind: "object", isAssigned, isWritten });
     } else if (ts.isPropertyDeclaration(declaration) && isStatic(declaration)) {

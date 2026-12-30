@@ -2736,6 +2736,62 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
     );
   });
 
+  it.each([
+    ["a frozen object", "const limits = Object.freeze({ top: 3 });", "limits.top < 4"],
+    ["a frozen list", "const limits = Object.freeze([3, 4] as const);", "limits[0] < 4"],
+  ])("keeps a law on %s beside a skipped export", (_title, code, claim) => {
+    expect(
+      compileBesideSkipped(
+        "return Object.keys(Object(note));",
+        `${code}\nexport const isLow = (one: number): boolean => ${claim} || one !== one;`,
+      ).assumptions,
+    ).toContain("keep changes nothing that the laws and the contracts read");
+  });
+
+  it("keeps a law without state that is the default export", () => {
+    expect(
+      compileBesideSkipped("count = 2;", "export default (one: number): boolean => one === one;")
+        .assumptions,
+    ).toContain("keep changes nothing that the laws and the contracts read");
+  });
+
+  it.each([
+    [
+      "an object in a frozen object",
+      "limits.box.top = 9;",
+      "const box = { top: 3 };\nconst limits = Object.freeze({ box });",
+      "limits.box.top < 4",
+    ],
+    [
+      "a list in a frozen object",
+      "limits.list.push(9);",
+      "const limits = Object.freeze({ list: [1] });",
+      "limits.list.length < 2",
+    ],
+    [
+      "a variable that holds a frozen object",
+      "limits = Object.freeze({ top: 9 });",
+      "let limits = Object.freeze({ top: 3 });",
+      "limits.top < 4",
+    ],
+  ])("refuses a law on %s that a skipped export changes", (_title, skipped, code, claim) => {
+    expect(() =>
+      compileBesideSkipped(
+        skipped,
+        `${code}\nexport const isLow = (one: number): boolean => ${claim} || one !== one;`,
+      ),
+    ).toThrow("tla-ts can't prove that keep leaves");
+  });
+
+  it("refuses a default export on state that a skipped export writes", () => {
+    expect(() =>
+      compileBesideSkipped(
+        "count = 2;",
+        "export default (one: number): boolean => count < 2 || one !== one;",
+      ),
+    ).toThrow("tla-ts can't prove that keep leaves count alone");
+  });
+
   it("takes over where the translation of the TypeScript rejects a program", async () => {
     const program = {
       source: `import { createStore } from "store";
