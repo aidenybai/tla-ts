@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.0.37
+
+### Patch Changes
+
+- [#3826](https://github.com/aidenybai/tla-ts/pull/3826) [`dc43dff`](https://github.com/aidenybai/tla-ts/commit/dc43dff0c9c04b5e70bfdc29939d429bf2d23914) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs a CommonJS file that copies `node:worker_threads` or `node:http2` with the helper of esbuild or TypeScript, where the check stopped before.
+
+- [#3854](https://github.com/aidenybai/tla-ts/pull/3854) [`4959106`](https://github.com/aidenybai/tla-ts/commit/49591066e7ffedb7af9b29e70ea07fa62154b294) Thanks [@aidenybai](https://github.com/aidenybai)! - With two or more workers, a check whose arguments hold a regular expression again expands states while it waits for a worker. Before, one such argument could turn this off for the whole check. Effect's `Schema.ts` was affected.
+
+- [#3819](https://github.com/aidenybai/tla-ts/pull/3819) [`6255013`](https://github.com/aidenybai/tla-ts/commit/6255013d70a96a0b255ad7fd0bc7ab4ee40ce1ea) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` calls a function with the values of a `Set`, a `Map`, an array, a `WeakMap` or a `WeakSet` when a helper of the file looks the parameter up in it. Before, it did so only when the function itself made the lookup, and it found no violation that needs such a value.
+
+- [#3832](https://github.com/aidenybai/tla-ts/pull/3832) [`2340e36`](https://github.com/aidenybai/tla-ts/commit/2340e3616589c14429bb8893d6d4568ba29fa8e3) Thanks [@aidenybai](https://github.com/aidenybai)! - A check with two or more workers no longer hangs when a state late in the queue runs a loop of many rounds. While the search waited for a worker, it expanded that state early and didn't stop, even after the worker answered. It now leaves the state once the worker answers, and expands it at its turn.
+
+- [#3858](https://github.com/aidenybai/tla-ts/pull/3858) [`4f91ed3`](https://github.com/aidenybai/tla-ts/commit/4f91ed3e142cda6e32ba900ca8696be00e026405) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` now names the constructors that it leaves out when it calls a function on an object, because their arguments mix values that TLC can't compare. A throw or a violation that needs an object from such a constructor stays unseen.
+
+- [#3821](https://github.com/aidenybai/tla-ts/pull/3821) [`1a2e247`](https://github.com/aidenybai/tla-ts/commit/1a2e24702cb443867503ac5a30c705364fcbe393) Thanks [@aidenybai](https://github.com/aidenybai)! - A check of a React component now runs the listeners from `addEventListener` as a browser does. A listener with `once: true` runs once, one whose `signal` is aborted no longer runs, one added twice runs once for each event, and one that an earlier listener removes doesn't run. A passive listener can no longer prevent the default, and a listener can be an object with `handleEvent`.
+
+- [#3815](https://github.com/aidenybai/tla-ts/pull/3815) [`aa1b93e`](https://github.com/aidenybai/tla-ts/commit/aa1b93eec2d8ee4a191ebe9714c47f59e4261bc0) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a file in less time where its functions take objects that tla-ts builds. tla-ts now runs each factory function or constructor in the step engine's native code.
+
+- [#3823](https://github.com/aidenybai/tla-ts/pull/3823) [`af81f2c`](https://github.com/aidenybai/tla-ts/commit/af81f2c70b5efac173c2b74da98f627bcd574b00) Thanks [@aidenybai](https://github.com/aidenybai)! - When the constructor of an argument throws, the error's list of nested expressions goes on into the constructor's call. Before, the list could stop just before it.
+
+- [#3767](https://github.com/aidenybai/tla-ts/pull/3767) [`96688ff`](https://github.com/aidenybai/tla-ts/commit/96688ff6b9ef41bb9bb382fb8b56f4cbf46390b9) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a value inside an interface or a class that appears inside itself with other type arguments, such as the inner `Box` of `Box<Box<number>>`. tla-ts accepted any value there before, and printed no line. An interface that grows, such as `interface Chain<T> { next?: Chain<T[]> }`, is checked 8 levels deep, and a line says so. A type that grows in many places, such as six properties, is checked fewer levels deep, and the line names the number. Such an alias ran out of memory before.
+
+- [#3828](https://github.com/aidenybai/tla-ts/pull/3828) [`42b36ee`](https://github.com/aidenybai/tla-ts/commit/42b36eea33b96b125c9ed8ee723e9b5aae1a7a15) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` prints a line that names the functions that look up part of a parameter, or a parameter that they pass on, in a collection of the program, such as `known.has(item.id)`. It doesn't call them with the values that the collection holds, and before it didn't say so.
+
+- [#3817](https://github.com/aidenybai/tla-ts/pull/3817) [`ce9f944`](https://github.com/aidenybai/tla-ts/commit/ce9f944ff89fe403c083137ffb6d374643f7ce61) Thanks [@aidenybai](https://github.com/aidenybai)! - Lets a model whose functions call `Math.random()` end. Each state counted every draw made so far, so two equal states looked different.
+
+- [#3867](https://github.com/aidenybai/tla-ts/pull/3867) [`1c3931e`](https://github.com/aidenybai/tla-ts/commit/1c3931ece571eb32b5c7611041510792a5bf8a6c) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a law, and a contract of a function that the file doesn't export, with one object as two arguments. Before, `TLA.forall((left: Key, right: Key) => left !== right)` passed without a line, though it is false for `(key, key)`. Where tla-ts doesn't pass one object as two values that a law or contract takes, a line names both.
+
 ## 0.0.36
 
 ### Patch Changes
