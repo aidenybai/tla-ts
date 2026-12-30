@@ -90,18 +90,18 @@ The full RQ1 run checks 23 harnesses and 439 faults, each with a 60 s limit. On 
 
 ## What each command reproduces
 
-| Paper result | Command | Recorded file |
-| --- | --- | --- |
-| Section 7.1, 23 harnesses, 13 packages, 439 faults, 427 decided, 181 fail, 246 pass | `run-all.sh` runs `study/study.ts` for each line of `study/harnesses.txt` | `study/data/study.jsonl` |
-| Section 7.1, fast-check counts 179 and 2 | recorded in the same file. `study/tables.ts` prints the macros | `study/data/study.jsonl` |
-| Section 7.2, 13 services, violation counts, 30 service faults | `study/service/study.ts` | `study/data/services.jsonl` |
-| Section 7.2, state growth with overlapping calls | `study/service/scale.ts` | `study/data/scale.jsonl` |
-| Section 7.3, step engine on, off and differential | `study/modes.ts` | `study/data/modes.jsonl` |
-| Section 7.3, test262 51,538 of 53,755 on December 7, 2026 | `pnpm --filter tla conformance:test262` after `pnpm --filter tla conformance:fetch` | `packages/tla-ts/tests/conformance/test262-runs.json` |
-| Section 7.5, contract faults | `study/contracts/study.ts` | `study/data/contracts.jsonl` |
-| Section 7.5, npm proofs and proof faults | `study/prove.ts` and `study/prove-faults.ts` | `study/data/proofs.jsonl`, `study/data/proof-faults.jsonl` |
-| Section 7.6, SolidJS, 34 distinct states | `study/solid/run.ts` | `study/solid/output.txt` |
-| Numbers printed in the paper | `node packages/paper/study/tables.ts` | `packages/paper/generated.tex` |
+| Paper result                                                                        | Command                                                                             | Recorded file                                              |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Section 7.1, 23 harnesses, 13 packages, 439 faults, 427 decided, 181 fail, 246 pass | `run-all.sh` runs `study/study.ts` for each line of `study/harnesses.txt`           | `study/data/study.jsonl`                                   |
+| Section 7.1, fast-check counts 179 and 2                                            | recorded in the same file. `study/tables.ts` prints the macros                      | `study/data/study.jsonl`                                   |
+| Section 7.2, 13 services, violation counts, 30 service faults                       | `study/service/study.ts`                                                            | `study/data/services.jsonl`                                |
+| Section 7.2, state growth with overlapping calls                                    | `study/service/scale.ts`                                                            | `study/data/scale.jsonl`                                   |
+| Section 7.3, step engine on, off and differential                                   | `study/modes.ts`                                                                    | `study/data/modes.jsonl`                                   |
+| Section 7.3, test262 51,538 of 53,755 on December 7, 2026                           | `pnpm --filter tla conformance:test262` after `pnpm --filter tla conformance:fetch` | `packages/tla-ts/tests/conformance/test262-runs.json`      |
+| Section 7.5, contract faults                                                        | `study/contracts/study.ts`                                                          | `study/data/contracts.jsonl`                               |
+| Section 7.5, npm proofs and proof faults                                            | `study/prove.ts` and `study/prove-faults.ts`                                        | `study/data/proofs.jsonl`, `study/data/proof-faults.jsonl` |
+| Section 7.6, SolidJS, 34 distinct states                                            | `study/solid/run.ts`                                                                | `study/solid/output.txt`                                   |
+| Numbers printed in the paper                                                        | `node packages/paper/study/tables.ts`                                               | `packages/paper/generated.tex`                             |
 
 Section 7.4 compares TLA-ts with TLC and other checkers. Those conformance counts and benchmark times are not produced by `packages/paper/study`. The overview replay checks the traces in Section 2.
 
