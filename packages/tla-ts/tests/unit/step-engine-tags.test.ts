@@ -154,16 +154,18 @@ export const read = () => {
     expect(getCounts(native)).toEqual(getCounts(interpreted));
   });
 
-  it("reads a tag that an earlier step put on Object.prototype", async () => {
+  it("reads a tag that an earlier step put on a prototype", async () => {
     const source = `// @ts-nocheck
+const parent = {};
+const child = Object.create(parent);
 let phase = 0;
 export const patch = () => {
   if (phase !== 0) return;
-  Object.prototype[Symbol.toStringTag] = "Patched";
+  parent[Symbol.toStringTag] = "Patched";
   phase = 1;
 };
 export const isTagged = (): boolean =>
-  Object.prototype.toString.call({}) === (phase === 0 ? "[object Object]" : "[object Patched]");
+  Object.prototype.toString.call(child) === (phase === 0 ? "[object Object]" : "[object Patched]");
 `;
     const native = await checkModel(source, "differential");
     expect(native.message).toBeUndefined();
