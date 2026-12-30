@@ -319,9 +319,9 @@ export const getSkippedMemberNotes = (
         uncalled.filter((member) => member.kind === kind),
         (member) => member.owner,
       ),
-    ].map(([owner, members]) => ({
-      owner,
-      labels: [...new Set(members.map((member) => member.label))],
+    ].map((entry) => ({
+      owner: entry[0],
+      labels: [...new Set(entry[1].map((member) => member.label))],
     }));
     return isLongList(owners)
       ? [

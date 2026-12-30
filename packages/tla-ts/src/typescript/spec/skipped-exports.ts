@@ -110,12 +110,12 @@ export const getSkippedExports = (
         (names) =>
           `tla-ts calls none of these ${effectFunctions.length} exports, which return Effects that it doesn't run: ${names}`,
       ),
-      ...[...others].flatMap(([reason, names]) =>
+      ...[...others].flatMap((entry) =>
         listNames(
-          names,
-          (name) => `${SKIPPED_EXPORT}${name}: ${reason}`,
+          entry[1],
+          (name) => `${SKIPPED_EXPORT}${name}: ${entry[0]}`,
           (all) =>
-            `tla-ts calls none of these ${names.length} exports: ${all}. For each, ${reason}`,
+            `tla-ts calls none of these ${entry[1].length} exports: ${all}. For each, ${entry[0]}`,
         ),
       ),
       ...getPackageLines(packages),
