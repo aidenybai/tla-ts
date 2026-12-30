@@ -765,6 +765,7 @@ const ExampleTour = () => {
     ];
     return [
       {
+        chapter: "The maze",
         note: "a little maze game",
         sticker: {
           src: TOUR_STICKER_SRC,
@@ -778,6 +779,7 @@ const ExampleTour = () => {
         getTargets: getPreview,
       },
       {
+        chapter: "A test",
         note: "a test can’t check for every bug",
         startsAt: 6,
         place: "below",
@@ -785,6 +787,7 @@ const ExampleTour = () => {
         getTargets: (root) => getTourLines(root, testLines.first, testLines.last),
       },
       {
+        chapter: "Every state",
         note: "TLA-ts maps out every single state and checks all of them",
         startsAt: 9.96,
         place: "inside",
@@ -792,6 +795,7 @@ const ExampleTour = () => {
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
+        chapter: "The bug",
         note: "a bug! the robot can reach the heart",
         startsAt: 16.98,
         place: isWide ? "before" : "below",
@@ -799,6 +803,7 @@ const ExampleTour = () => {
         getTargets: getPreview,
       },
       {
+        chapter: "In TLA+",
         note: "TLA-ts compiles my code to TLA+, a formal verification language",
         startsAt: 19.88,
         place: "below",
@@ -806,6 +811,7 @@ const ExampleTour = () => {
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
+        chapter: "The fix",
         note: "My coding agent fixes the bug and checks it again.",
         panel: (
           <AgentSession.Root title="Claude Code" directory="~/maze">
@@ -834,6 +840,7 @@ const ExampleTour = () => {
         getTargets: (root) => [root],
       },
       {
+        chapter: "Bugs found",
         note: "it’s already found 1000+ bugs",
         scene: (
           <Suspense>
@@ -846,6 +853,7 @@ const ExampleTour = () => {
         getTargets: (root) => [root],
       },
       {
+        chapter: "Get started",
         title: <Lockup />,
         note: "Formally verified TypeScript",
         summary: (
