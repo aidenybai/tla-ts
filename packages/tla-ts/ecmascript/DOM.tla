@@ -9580,6 +9580,8 @@ RECURSIVE MorphRules(_)
 RECURSIVE MorphRestyled(_, _, _)
 RECURSIVE MorphLater(_, _, _, _)
 RECURSIVE MorphQualifies(_, _)
+RECURSIVE MorphNew(_, _, _, _)
+RECURSIVE MorphBegun(_, _)
 RECURSIVE MorphStart(_, _, _, _)
 RECURSIVE MorphSkip(_, _, _)
 RECURSIVE MorphSkipFor(_, _, _)
@@ -9587,6 +9589,11 @@ RECURSIVE MorphCleared(_, _)
 RECURSIVE MorphQueue(_, _)
 RECURSIVE MorphFlush(_, _)
 RECURSIVE MorphCall(_, _)
+RECURSIVE MorphRule(_, _)
+RECURSIVE MorphMayLeave(_, _)
+RECURSIVE MorphLeave(_, _, _)
+RECURSIVE MorphGo(_, _)
+RECURSIVE MorphArrive(_)
 RECURSIVE MorphSetUp(_, _)
 RECURSIVE MorphSeen(_, _, _)
 RECURSIVE MorphActivate(_, _)
@@ -10690,7 +10697,7 @@ RECURSIVE Navigation_back(_, _, _)
 RECURSIVE Navigation_forward(_, _, _)
 RECURSIVE Navigation_traverseTo(_, _, _)
 RECURSIVE SwapHears(_, _)
-RECURSIVE SwapFire(_, _)
+RECURSIVE SwapFire(_, _, _)
 RECURSIVE SwapLeave(_, _, _)
 RECURSIVE SwapReveal(_)
 RECURSIVE SwapAwait(_)
@@ -36423,7 +36430,7 @@ NetPolicyStart == N("strict-origin-when-cross-origin")
 SoundStart == [type |-> N("auto"), applied |-> N("auto"), state |-> N("inactive"), isApplying |-> FALSE, count |-> 0, object |-> Null]
 CaptureStart == [canSeeCamera |-> FALSE, canSeeMicrophone |-> FALSE, outputs |-> {}, groups |-> <<>>, sources |-> <<>>, guests |-> <<>>, handle |-> Absent, actions |-> <<>>, hasActions |-> FALSE, controllers |-> <<>>]
 WebPageStart ==
-  [served |-> WebServedStart, isRevealed |-> FALSE, ceiling |-> <<>>, payer |-> Absent, preloads |-> <<>>, passage |-> PassageStart, hasAccess |-> FALSE, creases |-> <<>>, embedder |-> SealNone, severing |-> SealNone, shadow |-> 0, initial |-> Absent, maker |-> Absent, isSealed |-> FALSE, isIsolated |-> FALSE, nonce |-> <<>>, fitting |-> "unset", icb |-> Absent, fitted |-> Absent, portalled |-> "none", porter |-> Null, dock |-> Null, isDocked |-> FALSE, lent |-> <<>>, gates |-> <<>>, isInstalling |-> FALSE, isProfiled |-> FALSE, delegated |-> <<>>, paying |-> Null, asking |-> {}, isClipDue |-> FALSE, group |-> 0, isKeyed |-> FALSE, arrived |-> Absent, ancestors |-> <<>>, focusedAt |-> 0, declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
+  [served |-> WebServedStart, isRevealed |-> FALSE, inbound |-> Absent, ceiling |-> <<>>, payer |-> Absent, preloads |-> <<>>, passage |-> PassageStart, hasAccess |-> FALSE, creases |-> <<>>, embedder |-> SealNone, severing |-> SealNone, shadow |-> 0, initial |-> Absent, maker |-> Absent, isSealed |-> FALSE, isIsolated |-> FALSE, nonce |-> <<>>, fitting |-> "unset", icb |-> Absent, fitted |-> Absent, portalled |-> "none", porter |-> Null, dock |-> Null, isDocked |-> FALSE, lent |-> <<>>, gates |-> <<>>, isInstalling |-> FALSE, isProfiled |-> FALSE, delegated |-> <<>>, paying |-> Null, asking |-> {}, isClipDue |-> FALSE, group |-> 0, isKeyed |-> FALSE, arrived |-> Absent, ancestors |-> <<>>, focusedAt |-> 0, declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
    worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, composed |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
    fontSets |-> <<>>, drawn |-> {}, pictures |-> <<>>, sights |-> SightStart, deeds |-> DeedStart, shifts |-> ShiftStart, loaf |-> Absent, regions |-> RegionStart, trails |-> TrailStart, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, redirects |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
@@ -70061,7 +70068,7 @@ CssLaid(st, rule, ctx) ==
        [] rule.k = "scope" -> CssLaidEach(next, rule.rules, Under(rule, ctx))
        [] rule.k = "import" -> IF ~CssIsMet(rule, ctx.view) \/ ~CssMediaMetIn(rule.queries, ctx.view) THEN next
             ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, LET inner == [ctx EXCEPT !.layer = under, !.base = rule.base] IN IF rule.scope = Absent THEN inner ELSE Under(rule.scope, inner))
-       [] rule.k \in {"property", "keyframes", "font-face", "counter-style", "position-try"} -> Fact
+       [] rule.k \in {"property", "keyframes", "font-face", "counter-style", "position-try", "view-transition"} -> Fact
        [] rule.k \in {"function", "mixin"} -> [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base, at |-> order])]
        [] OTHER -> next
 CssTypeIn(entry) ==
@@ -93097,27 +93104,27 @@ MorphQualifies(s, root) ==
       display == LayoutValues(got, root)[N("display")]
   IN IF root = Null THEN FALSE ELSE IF ~WebIsConnected(s, root) \/ ~WebIsActive(s, O(s, root).slots.doc) THEN FALSE ELSE IF got.cx = Absent THEN FALSE
      ELSE IF ~\E i \in DOMAIN got.own : got.own[i].k = "box" THEN FALSE ELSE SkipAt(got, root) = "none" /\ display \notin (TableParts \ {N("table-cell")}) \cup RubyInner
-MorphStart(s, root, doc, given) ==
-  LET options == IF "update" \in DOMAIN given THEN given ELSE [update |-> given, types |-> Null, shadowRoots |-> <<>>]
-      ready == StreamNewPromise(s)
+MorphNew(s, root, doc, options) ==
+  LET ready == StreamNewPromise(s)
       called == StreamNewPromise(ready.s)
       finished == StreamNewPromise(called.s)
       types == WebAlloc(StreamHandled(finished.s, finished.v), "ViewTransitionTypeSet", [none |-> TRUE])
       filled == IF options["types"] = Null THEN types.s ELSE WebFold(LAMBDA acc, type : WebLikeCall(acc, types.v, FALSE, "add", <<type>>).s, types.s, options["types"])
-      isWhole == root = WebDocumentElement(s, doc)
       trees == <<IF root = Null THEN doc ELSE WebRoot(s, root)>> \o options["shadowRoots"]
-      made == WebAlloc(filled, "ViewTransition", [doc |-> doc, root |-> root, isWhole |-> isWhole, phase |-> "capture", update |-> options["update"], ready |-> ready.v, called |-> called.v, finished |-> finished.v, types |-> types.v, waits |-> 0,
+  IN WebAlloc(filled, "ViewTransition", [doc |-> doc, root |-> root, isWhole |-> root = WebDocumentElement(s, doc), leaves |-> Absent, phase |-> "capture", update |-> options["update"], ready |-> ready.v, called |-> called.v, finished |-> finished.v, types |-> types.v, waits |-> 0,
                                                   size |-> Absent, named |-> <<>>, trees |-> trees, isHolding |-> FALSE, inner |-> Absent, held |-> Absent, text |-> <<>>, entries |-> <<>>, facts |-> <<>>])
+MorphBegun(s, morph) == WebFrameLater(WebUnstyled(SetWebState(s, [morphs |-> Append(WebState(s).morphs, morph)])))
+MorphStart(s, root, doc, given) ==
+  LET made == MorphNew(s, root, doc, IF "update" \in DOMAIN given THEN given ELSE [update |-> given, types |-> Null, shadowRoots |-> <<>>])
       past == IF root = Null THEN Null ELSE MorphOn(s, root)
       ups == IF root = Null THEN <<>> ELSE LayoutUps(s, root)
       isBarred == ~MorphQualifies(s, root) \/ Val(Document_get_hidden(s, doc)) = True \/ \E i \in 2..Len(ups) : MorphOn(s, ups[i]) # Null
       cleared == IF past = Null THEN made.s ELSE MorphSkip(made.s, past, "AbortError")
-      begun == WebUnstyled(SetWebState(cleared, [morphs |-> Append(WebState(cleared).morphs, made.v)]))
-  IN Ok(IF isBarred THEN MorphSkip(made.s, made.v, "InvalidStateError") ELSE WebFrameLater(begun), made.v)
+  IN Ok(IF isBarred THEN MorphSkip(made.s, made.v, "InvalidStateError") ELSE MorphBegun(cleared, made.v), made.v)
 MorphSkip(s, morph, name) == MorphInPage(s, morph, LAMBDA t : LET e == WebException(t, name, WebExceptionNames[name]) IN MorphSkipFor(e.s, morph, e.v))
 MorphSkipFor(s, morph, reason) ==
   LET slots == O(s, morph).slots
-      queued == IF slots.phase = "capture" THEN MorphQueue(s, morph) ELSE s
+      queued == IF slots.leaves # Absent THEN MorphLater(s, morph, "leave", 0) ELSE IF slots.phase = "capture" THEN MorphQueue(s, morph) ELSE s
       over == SetSlots(MorphCleared(queued, morph), morph, [phase |-> "done", isHolding |-> FALSE, inner |-> Absent, held |-> Absent])
   IN IF slots.phase = "done" THEN s ELSE StreamUpon(StreamReject(IF slots.isHolding THEN WebFrameLater(over) ELSE over, slots.ready, reason), slots.called, "morphKept", "morphLost", morph)
 MorphCleared(s, morph) ==
@@ -93137,6 +93144,39 @@ MorphCall(s, morph) ==
       isOpen == StreamIsPending(promise.s, promise.v) /\ slots.phase # "done" /\ ~TourIsOn(s)
       upon == StreamUpon(promise.s, promise.v, "morphCalled", "morphFailed", morph)
   IN IF isOpen THEN MorphLater(upon, morph, "late", MorphPatience) ELSE upon
+MorphRule(s, doc) ==
+  LET ready == CssReady(s, WebDocumentElement(s, doc))
+      rules == SelectSeq(CssFactsOf(ready.cx.laid[doc]), LAMBDA fact : fact.k = "view-transition")
+      Told(name) == LET one == WebStyleFind(rules[Len(rules)].block, name) IN IF one = Absent THEN N("none") ELSE one.value
+      types == Told(N("types"))
+      words == IF types = N("none") THEN <<>> ELSE CssNoSpace(CssTokensOf(types))
+  IN IF WebDocumentElement(s, doc) = Null THEN Absent ELSE IF rules = <<>> THEN Absent ELSE IF Told(N("navigation")) # N("auto") THEN Absent ELSE [i \in DOMAIN words |-> Str(words[i].v)] \o <<>>
+MorphMayLeave(s, swap) ==
+  LET page == WebPage(s) IN
+  swap.isNear /\ swap.type # "reload" /\ (page.isRevealed \/ page.isLoaded) /\ Val(Document_get_hidden(s, page.document)) = False /\ MorphRule(s, page.document) # Absent
+MorphLeave(s, swap, leaves) ==
+  LET doc == WebPage(s).document
+      past == MorphOf(s, doc)
+      free == IF past = Null THEN s ELSE MorphSkip(s, past, "AbortError")
+      made == MorphNew(free, WebDocumentElement(s, doc), doc, [update |-> Null, types |-> MorphRule(s, doc), shadowRoots |-> <<>>])
+  IN SwapFire(MorphBegun(SetSlots(made.s, made.v, [leaves |-> leaves]), made.v), swap, made.v)
+MorphGo(s, morph) ==
+  LET slots == O(s, morph).slots
+      isKept == slots.phase = "capture"
+      task == slots.leaves.task
+      freed == SetSlots(s, morph, [leaves |-> Absent])
+      over == IF isKept THEN MorphSkip(freed, morph, IF WebPage(s).navigation = task.navigation THEN "InvalidStateError" ELSE "AbortError") ELSE freed
+      params == IF isKept /\ slots.isHolding THEN [named |-> slots.named, size |-> slots.size] ELSE Absent
+  IN IF slots.leaves = Absent THEN s ELSE IF WebPage(s).navigation # task.navigation THEN over ELSE NavShow(over, [morphs |-> params] @@ task, slots.leaves.url, slots.leaves.source)
+MorphArrive(s) ==
+  LET inbound == WebPage(s).inbound
+      doc == WebPage(s).document
+      types == MorphRule(s, doc)
+      freed == NoteWebPage(s, [inbound |-> Absent])
+      made == MorphNew(freed, WebDocumentElement(s, doc), doc, [update |-> Null, types |-> types, shadowRoots |-> <<>>])
+      shown == MorphBegun(SetSlots(made.s, made.v, [phase |-> "called", named |-> inbound.named, size |-> inbound.size]), made.v)
+      isBarred == types = Absent \/ MorphOf(s, doc) # Null \/ Val(Document_get_hidden(s, doc)) = True
+  IN IF inbound = Absent THEN [s |-> s, v |-> Null] ELSE IF isBarred THEN [s |-> freed, v |-> Null] ELSE [s |-> StreamResolve(shown, O(shown, made.v).slots.called, Undefined), v |-> made.v]
 MorphSetUp(s, morph) ==
   LET slots == O(s, morph).slots
       got == ViewOf(MotionStyled(s, slots.doc), slots.doc)
@@ -93148,7 +93188,7 @@ MorphSetUp(s, morph) ==
       room == <<box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4], box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3]>>
       whole == IF Len(taking) = 1 /\ (IF Len(taking) = 1 THEN taking[1].node = WebDocumentElement(got.s, slots.doc) ELSE FALSE) THEN MorphRows(pictured, taking[1].node, nodes) ELSE SketchRows(pictured, DOMAIN pictured.frags)
       held == SetSlots(got.s, morph, [inner |-> IF slots.isWhole THEN Absent ELSE room, held |-> whole, named |-> [i \in DOMAIN taking |-> Old(taking[i])] \o <<>>, size |-> CssViewSize(got.s, slots.doc), isHolding |-> TRUE])
-  IN IF ~MorphQualifies(s, slots.root) \/ MorphIsTwice(taking) THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphLater(WebUnstyled(held), morph, "call", 0)
+  IN IF slots.isHolding THEN s ELSE IF ~MorphQualifies(s, slots.root) \/ MorphIsTwice(taking) THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphLater(WebUnstyled(held), morph, IF slots.leaves = Absent THEN "call" ELSE "leave", 0)
 MorphSeen(got, root, named) ==
   LET IsGone(one) == one.fresh # Null /\ (MorphFrags(got, one.fresh) = <<>> \/ SkipAt(got, one.fresh) # "none" \/ Len(SelectSeq(MorphFrags(got, one.fresh), LAMBDA frag : frag.k = "box")) > 1)
       isBroken == \E i \in DOMAIN named : IF named[i].fresh = Null THEN FALSE ELSE got.cx = Absent \/ (IF got.cx = Absent THEN TRUE ELSE IsGone(named[i]))
@@ -93191,6 +93231,7 @@ MorphRunTask(s, task) ==
   CASE task.step = "flush" -> MorphFlush(s, slots.doc)
     [] task.step = "call" -> IF slots.phase = "done" THEN s ELSE MorphFlush(MorphQueue(s, task.morph), slots.doc)
     [] task.step = "late" -> IF slots.phase # "called" \/ ~StreamIsPending(s, slots.called) THEN s ELSE MorphSkip(s, task.morph, "TimeoutError")
+    [] task.step = "leave" -> MorphGo(s, task.morph)
     [] task.step = "finish" -> MorphFinish(s, task.morph)
     [] task.step = "hide" -> IF Val(Document_get_hidden(s, slots.doc)) = True THEN MorphSkip(s, task.morph, "InvalidStateError") ELSE s
 MorphStep(s, m, morph, args) ==
@@ -93212,7 +93253,7 @@ MorphRun(s) ==
   IN IF state.morphs = <<>> /\ state.morphCalls = <<>> THEN s ELSE WebCheckpoint(WebFold(Each, flushed, WebState(flushed).morphs))
 MorphIsDue(s) ==
   LET morphs == WebState(s).morphs
-      IsDue(morph) == LET slots == O(s, morph).slots IN MorphIsLive(s, morph) /\ (slots.phase = "capture" \/ (slots.phase = "animating" /\ slots.waits = 0 /\ ~MorphMoves(s, morph, {"running", "paused"})))
+      IsDue(morph) == LET slots == O(s, morph).slots IN MorphIsLive(s, morph) /\ ((slots.phase = "capture" /\ ~slots.isHolding) \/ (slots.phase = "animating" /\ slots.waits = 0 /\ ~MorphMoves(s, morph, {"running", "paused"})))
   IN \E i \in DOMAIN morphs : IsDue(morphs[i])
 MorphHolds(s, page) == \E i \in DOMAIN WebState(s).morphs : LET slots == O(s, WebState(s).morphs[i]).slots IN slots.isHolding /\ WebPageOf(s, slots.doc) = page
 MorphRemoved(s, nodes) == WebFold(LAMBDA acc, morph : IF O(acc, morph).slots.root \in Range(nodes) THEN MorphSkip(acc, morph, "InvalidStateError") ELSE acc, s, WebState(s).morphs)
@@ -96726,8 +96767,10 @@ NavShow(state, task, url, source) ==
       hasKey == isReplacing /\ (page.isInitial \/ NavSameOrigin(NavEntry(s).origin, origin))
       entry == [url |-> units, state |-> Absent, doc |-> Null, step |-> 0, how |-> how, key |-> IF hasKey THEN NavEntry(s).key ELSE named.v, id |-> named.v, saved |-> how.saved, origin |-> origin, place |-> Absent, mode |-> SV("auto")]
       isDirect == \A i \in 1..(Len(urls) - 1) : NavSameOrigin(urls[i], urls[i + 1])
-      swap == [entry |-> IF how.at # 0 THEN WebHistoryOf(s)[how.at] ELSE entry, type |-> type, isNear |-> NavSameOrigin(WebOriginUrl(s), origin) /\ isDirect]
-      left == IF page.isInitial THEN IF isReused THEN SwapFire(named.s, swap) ELSE WebClosePage(SwapFire(named.s, swap), s.realmId) ELSE SwapLeave(named.s, s.realmId, swap)
+      swap == [entry |-> IF how.at # 0 THEN WebHistoryOf(s)[how.at] ELSE entry, type |-> type, isNear |-> NavSameOrigin(WebOriginUrl(s), origin) /\ isDirect, isTold |-> "morphs" \in DOMAIN task]
+      \* A view transition shows the old page until its elements are captured (CSS View Transitions 2 §setup-outbound-transition).
+      isMorphing == ~swap.isTold /\ ~page.isInitial /\ MorphMayLeave(s, swap)
+      left == IF page.isInitial THEN IF isReused THEN SwapFire(named.s, swap, Null) ELSE WebClosePage(SwapFire(named.s, swap, Null), s.realmId) ELSE SwapLeave(named.s, s.realmId, swap)
       swapped == IF isReused THEN [s |-> left, v |-> s.realmId] ELSE NavReplace(IF isTop /\ isSwitched /\ enforced.v.policy.value = SealPlus THEN SetWebState(left, [sealed |-> WebState(left).sealed \cup {Len(left.realms) + 1}]) ELSE left, s.realmId, isSwitched)
       t == EnterRealm(swapped.s, swapped.v)
       secured == IF isReused THEN t ELSE SetWebPage(UserGiven(SealBuffers(IF isSecure THEN t ELSE WebHideSecure(t))), [isSecure |-> isSecure])
@@ -96748,13 +96791,13 @@ NavShow(state, task, url, source) ==
       \* A document's entries keep the name that its page had.
       past == WebHistoryOf(keyed.s)
       titled == WebWhole([i \in DOMAIN past |-> IF past[i].doc = NavEntry(keyed.s).doc THEN [name |-> WebPage(keyed.s).name] @@ past[i] ELSE past[i]])
-      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, isRevealed |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls) \/ (IF "list" \in DOMAIN task.r THEN AccessIsLoaded(task.r) ELSE FALSE), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), ceiling |-> TroveCeiling(WebFieldOr(task.r, "list", <<>>)), payer |-> IF WebFieldOr(how.from, "isActed", TRUE) THEN StorageSite(origin) ELSE WebFieldOr(how.from, "payer", Absent), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
+      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, isRevealed |-> FALSE, inbound |-> WebFieldOr(task, "morphs", Absent), nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls) \/ (IF "list" \in DOMAIN task.r THEN AccessIsLoaded(task.r) ELSE FALSE), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), ceiling |-> TroveCeiling(WebFieldOr(task.r, "list", <<>>)), payer |-> IF WebFieldOr(how.from, "isActed", TRUE) THEN StorageSite(origin) ELSE WebFieldOr(how.from, "payer", Absent), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
                             created |-> IF isAbout THEN Absent ELSE units, ancestors |-> WebAncestorsOf(s, page.container, task.aim.policy, origin), arrived |-> WebFieldOr(task.r, "timing", Absent), served |-> NavServedBy(s, task, isReused, isAbout \/ url.scheme = N("blob"), origin.scheme = N("opaque"))] 
                             @@ [entries |-> titled, name |-> CASE how.at # 0 -> WebFieldOr(titled[how.at], "name", EmptyStr) [] isAway -> EmptyStr [] OTHER -> WebPage(keyed.s).name])
       settled == [entry EXCEPT !.doc = doc.v, !.how = [how EXCEPT !.demand = demand, !.tracker = 0, !.isFar = @ \/ isFar]]
       gated == SealGated(s2)
       s3 == CASE how.at # 0 -> NavReturn(gated, how.at, doc.v) [] how.isReload -> NavReturn(gated, WebEntryAt(s), doc.v) [] OTHER -> NavPutAs(gated, settled, named.v, isReplacing)
-  IN IF WebPage(left).isClosed /\ ~page.isInitial /\ page.container # Null /\ WebPageAt(left, s.realmId).container = Null /\ ~WebIsConnected(left, page.container) THEN left
+  IN IF isMorphing THEN MorphLeave(named.s, swap, [task |-> task, url |-> url, source |-> source]) ELSE IF WebPage(left).isClosed /\ ~page.isInitial /\ page.container # Null /\ WebPageAt(left, s.realmId).container = Null /\ ~WebIsConnected(left, page.container) THEN left
      ELSE WebParsePage(PrimeSent(TongueSent(RefreshSent(PassageShown(NavLook(IF isReused THEN NaviRenew(s3) ELSE s3), how, WebFieldOr(source, "type", <<>>), page.passage.isActed, PolicyIsSet(WebFieldOr(task.r, "list", <<>>), N("force-load-at-top"))), doc.v, WebFieldOr(task.r, "list", <<>>)), doc.v, WebFieldOr(task.r, "list", <<>>)), WebFieldOr(task.r, "list", <<>>)), doc.v, source)
 NavAsksKeyed(list) == LET given == FetchGet(list, N("origin-agent-cluster")) IN IF given = Absent THEN FALSE ELSE LET words == WebSplitOn(WebStrip(given), 59) IN WebStrip(words[1]) = N("?1")
 NavKeyed(s, group, origin, isAsked) ==
@@ -98040,7 +98083,7 @@ Navigation_traverseTo(s, this, a) ==
       found == {i \in DOMAIN list : NaviUuid(NaviGet(s, list[i], "entry").key) = a[1].value}
   IN IF found = {} THEN NaviError(s, "InvalidStateError") ELSE NaviTraverse(s, this, NaviGet(s, list[CHOOSE i \in found : TRUE], "entry").key, a[2])
 SwapHears(s, type) == \E i \in DOMAIN WebListeners(s, Intrinsic(s, "GlobalObject")) : WebListeners(s, Intrinsic(s, "GlobalObject"))[i].type = type
-SwapFire(s, swap) ==
+SwapFire(s, swap, morph) ==
   LET window == Intrinsic(s, "GlobalObject")
       nav == Window_get_navigation(s, window)
       current == NaviCurrent(nav.s, Val(nav))
@@ -98048,16 +98091,19 @@ SwapFire(s, swap) ==
       made == CASE swap.type = "reload" -> [s |-> nav.s, v |-> current] [] swap.type = "traverse" /\ known # {} -> [s |-> nav.s, v |-> NaviGet(nav.s, Val(nav), "list")[CHOOSE i \in known : TRUE]]
                 [] OTHER -> NaviEntryObject(nav.s, swap.entry)
       activation == WebAlloc(made.s, "NavigationActivation", [from |-> current, entry |-> made.v, type |-> swap.type])
-      Fired(t, value) == WebFireWith(t, window, "PageSwapEvent", N("pageswap"), [activation |-> value]).s
+      Fired(t, value) == WebFireWith(t, window, "PageSwapEvent", N("pageswap"), [activation |-> value, viewTransition |-> morph]).s
   IN IF ~SwapHears(s, N("pageswap")) THEN s ELSE IF ~swap.isNear THEN Fired(s, Null) ELSE Fired(activation.s, activation.v)
 SwapLeave(s, id, swap) ==
   LET freed == IF WebPageAt(s, id).container = Null THEN TurnFree(s, id) ELSE s
       s1 == NavTellFrames(freed, id)
-  IN WebClosePage(WebInPage(s1, id, LAMBDA t : [s |-> NavHide(SwapFire(t, swap))]).s, id)
+  IN WebClosePage(WebInPage(s1, id, LAMBDA t : [s |-> NavHide(IF swap.isTold THEN t ELSE SwapFire(t, swap, Null))]).s, id)
 SwapReveal(s) ==
   LET Is(id) == LET page == WebPageAt(s, id) IN ~page.isRevealed /\ ~page.isClosed /\ page.worker = Absent
       Reveal(t, id) ==
-        LET Shown(u) == IF SwapHears(u, N("pagereveal")) THEN WebFireWith(u, Intrinsic(u, "GlobalObject"), "PageRevealEvent", N("pagereveal"), <<>>) ELSE [s |-> u]
+        LET Shown(u) ==
+              LET begun == MorphArrive(u)
+                  fired == IF SwapHears(u, N("pagereveal")) THEN WebFireWith(begun.s, Intrinsic(u, "GlobalObject"), "PageRevealEvent", N("pagereveal"), [viewTransition |-> begun.v]).s ELSE begun.s
+              IN [s |-> IF begun.v = Null THEN fired ELSE WebCheckpoint(MorphActivate(fired, begun.v))]
         IN IF WebPageAt(t, id).isClosed THEN t ELSE WebInPage(NoteWebPageAt(t, id, [isRevealed |-> TRUE]), id, Shown).s
   IN WebFold(Reveal, s, SelectSeq([id \in 1..Len(s.realms) |-> id], Is))
 SwapAwait(s) == IF WebPage(s).isRevealed THEN s ELSE IF WebPage(s).isLoaded THEN NoteWebPage(s, [isRevealed |-> TRUE]) ELSE WebFrameLater(s)
