@@ -26,6 +26,7 @@ export default defineConfig({
       "packages/tla-ts/tests/conformance/proofs.json",
       "packages/conformance/test",
       "packages/conformance/baselines",
+      "packages/website/src/examples/maze.ts",
     ],
   },
   lint: {
