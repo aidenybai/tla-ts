@@ -136,6 +136,16 @@ export const read = (item: symbol) => user!.n;
       "const lib = { Base: class { add() {} } };\nexport class Counter extends lib.Base {}",
       "add of Counter",
     ],
+    [
+      "a class that inherits from a class of the file",
+      "class Base { add() {} }\nexport abstract class Counter extends Base {}",
+      "add of Counter: it's abstract",
+    ],
+    [
+      "a class expression with a static method",
+      "export const Counter = class { static add() {} };",
+      "static add of Counter: it's a class expression",
+    ],
     ["an object", "export const counter = { add() {} };", "add of counter"],
     [
       "an object that holds a function by its name",

@@ -459,19 +459,12 @@ const hasMemberCode = (sourceFile: ts.SourceFile, written: ts.Node | undefined) 
   }
   return (
     ts.isClassLike(value) &&
-    (mayHoldMethods(sourceFile, value) ||
+    (getClassMembers(value).length > 0 ||
+      mayHoldMethods(sourceFile, value) ||
       (value.heritageClauses ?? []).some(
         (clause) =>
           clause.token === ts.SyntaxKind.ExtendsKeyword &&
           !ts.isIdentifier(clause.types[0].expression),
-      ) ||
-      value.members.some(
-        (member) =>
-          !ts.isConstructorDeclaration(member) &&
-          (ts.isFunctionLike(member) ||
-            (ts.isPropertyDeclaration(member) &&
-              member.initializer !== undefined &&
-              getAnyFunction(skipCasts(member.initializer)) !== undefined)),
       ))
   );
 };
