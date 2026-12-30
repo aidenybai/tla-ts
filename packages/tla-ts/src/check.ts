@@ -68,6 +68,7 @@ import {
   proveCounter,
 } from "./endless-counter";
 import { isEndlessAnytime } from "./endless-clock";
+import type { RuntimeInvariant } from "./environment";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -203,6 +204,7 @@ import {
   forgetConversions,
   getLazySets,
   getRankedCount,
+  getUnorderedString,
   isEqualLikeTlc,
   isSameValue,
   KeptValues,
@@ -574,13 +576,23 @@ export interface Clock {
   now: () => number;
 }
 
-type ParallelCheck = (
-  search: Search,
-  description: SpecDescription,
-) => Promise<CheckResult> | undefined;
+export interface WaitingLevel {
+  search: Search;
+  runtimeInvariants: RuntimeInvariant[];
+  states: Value[][];
+  fingerprintStates: Value[][];
+  start: number;
+  depth: number;
+  generatedStates: number;
+  initialStates: InitialStates;
+  outDegrees: number[];
+  progressDelay: number;
+}
+
+type StartParallel = (level: WaitingLevel) => Promise<CheckResult> | undefined;
 
 interface SequentialCheck {
-  checkInParallel?: ParallelCheck;
+  checkInParallel?: (search: Search, description: SpecDescription) => StartParallel | undefined;
   isTypedTierSkipped?: boolean;
 }
 
@@ -712,7 +724,7 @@ const searchStates = (
   const created = createCheckEnvironment(
     config,
     getWorkerProgram === undefined
-      ? options
+      ? { ...options, isStringOrderFrozen: sequential.checkInParallel !== undefined }
       : {
           ...options,
           loadModule: (name) => {
@@ -904,6 +916,7 @@ const searchStates = (
     specification.moduleOperators,
     specification.linkTraceOperator,
   );
+  const loadTime = loadedFrom === undefined ? undefined : clock.now() - loadedFrom;
   const findViolatedAssumption = () =>
     findAssumptionViolation(
       specification.assumptions,
@@ -2297,12 +2310,8 @@ const searchStates = (
       : searched;
   const typedSearch = isTierDeferred ? undefined : runTypedSearch();
   const typed = getAcceptedSearch(typedSearch);
-  const parallel =
+  let startParallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
-  if (parallel) {
-    options.onLongSearch?.();
-    return parallel;
-  }
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
   const finishTypedSearch = (searched: TypedResult): CheckResult => {
     const statistics = {
@@ -2483,13 +2492,21 @@ const searchStates = (
     }
   }
   if (outcome) return outcome;
-  computedInitialStates = {
+  const stayForUnorderedString = () => {
+    const unorderedString = getUnorderedString();
+    if (startParallel === undefined || unorderedString === undefined) return;
+    startParallel = undefined;
+    options.onProgress?.({ kind: "sequential-fallback", string: unorderedString });
+  };
+  stayForUnorderedString();
+  const initialStates: InitialStates = {
     generated: runtime.initialStates,
     distinct: runtime.distinctStates,
   };
+  computedInitialStates = initialStates;
   onInitialProgress?.({
     kind: "initial-states-computed",
-    initialStates: computedInitialStates,
+    initialStates,
   });
 
   const next = spec.next;
@@ -3519,6 +3536,39 @@ const searchStates = (
       ? reportLasso(liveness, typedLasso)
       : undefined;
   };
+  const parallelDueAt = loadTime === undefined ? undefined : clock.now() + loadTime;
+  let level = { start: 0, end: 0, generatedStates: 0, outDegrees };
+  const searchLevelInParallel = (index: number) => {
+    if (index === level.end) {
+      stayForUnorderedString();
+      level = {
+        start: index,
+        end: states.length,
+        generatedStates: runtime.generatedStates,
+        outDegrees: [...outDegrees],
+      };
+    }
+    if (
+      startParallel === undefined ||
+      level.end - level.start < 2 ||
+      (parallelDueAt !== undefined && clock.now() < parallelDueAt)
+    ) {
+      return undefined;
+    }
+    options.onLongSearch?.();
+    const started = startParallel({
+      ...level,
+      depth: depths[level.start],
+      states: states.slice(0, level.end),
+      fingerprintStates: fingerprintStates.slice(0, level.end),
+      initialStates,
+      progressDelay: Math.max(periodic.at - clock.now(), 0),
+      search,
+      runtimeInvariants: specification.runtimeInvariants,
+    });
+    startParallel = undefined;
+    return started;
+  };
   const searchQueue = () => {
     for (
       let index = typedLasso ? states.length : 0;
@@ -3530,6 +3580,8 @@ const searchStates = (
         const finished = searchRestOnTier();
         if (finished || typedLasso) return finished;
       }
+      const parallel = startParallel && searchLevelInParallel(index);
+      if (parallel) return parallel;
       if (
         isWorkerStartDue &&
         states.length - index > 1 &&
@@ -3632,6 +3684,7 @@ const searchStates = (
     }
   })();
   if (searched) return searched;
+  stayForUnorderedString();
 
   current.index = -1;
   current.candidate = undefined;

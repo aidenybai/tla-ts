@@ -1,10 +1,15 @@
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
 import { scheduler } from "node:timers/promises";
 import type { Worker } from "node:worker_threads";
-import { expect, it, onTestFinished } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 
 const DIST = join(import.meta.dirname, "../../dist/index.js");
+const DIST_CLI = join(import.meta.dirname, "../../dist/cli.js");
+const FIXTURES = join(import.meta.dirname, "../fixtures");
+const REPORT_WORKERS =
+  "data:text/javascript,let count = 0; process.on('worker', () => count++); process.on('exit', () => console.error(`${count} workers`));";
 const tlaTs: typeof import("../../src") = await import(DIST);
 
 const watchWorkers = () => {
@@ -31,7 +36,7 @@ it("stops the checker workers if the start message cannot be sent", async () => 
   const config = { ...tlaTs.parseConfig("INIT Init\nNEXT Next"), uncloneable: () => {} };
   await expect(
     tlaTs.check({
-      source: "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====",
+      source: "---- MODULE M ----\nVARIABLE x\nInit == x \\in {0, 1}\nNext == x' = x\n====",
       config,
       maxSetSize: 1_000_000,
       workers: 2,
@@ -46,7 +51,7 @@ it("stops the checker workers and rejects with the progress callback error", asy
   await expect(
     tlaTs.check({
       source:
-        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x + 1\n====",
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 0..1\nNext == x' = x + 2\n====",
       config: "INIT Init\nNEXT Next",
       maxSetSize: 1_000_000,
       workers: 2,
@@ -56,4 +61,99 @@ it("stops the checker workers and rejects with the progress callback error", asy
     }),
   ).rejects.toBe(failure);
   await waitForExit(2);
+});
+
+describe("the workers of a search", () => {
+  const checkWithWorkers = async (
+    source: string,
+    workers: number,
+    settings?: Partial<Parameters<typeof tlaTs.check>[0]>,
+  ) => {
+    let startedWorkers = 0;
+    const count = () => startedWorkers++;
+    process.on("worker", count);
+    try {
+      const result = await tlaTs.check({
+        source,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        maxSetSize: 1_000_000,
+        workers,
+        ...settings,
+      });
+      await scheduler.yield();
+      return {
+        startedWorkers,
+        counts: [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+        outDegrees: result.outDegrees,
+      };
+    } finally {
+      process.off("worker", count);
+    }
+  };
+  const loadFor = (milliseconds: number) => ({
+    shouldDeferWorkers: true,
+    loadModule: (name: string) => {
+      if (name !== "Load") return undefined;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+      return "---- MODULE Load ----\n====";
+    },
+  });
+
+  // Each count is what TLC reports.
+  it.each([
+    ["one state that waits at a time", "x = 0", "x < 50 /\\ x' = x + 1", 0, [51, 51, 0, 51]],
+    ["two states that wait at a time", "x \\in 0..1", "x < 50 /\\ x' = x + 2", 4, [52, 52, 0, 26]],
+    [
+      "a chain that widens and returns to its start",
+      "x = 0",
+      "\\/ x < 40 /\\ x' = x + 1\n        \\/ x \\in 40..200 /\\ x' \\in {0, 2 * x, 2 * x + 1}",
+      4,
+      [62, 55, 0, 44],
+    ],
+  ])("are started for %s", async (_title, init, next, startedWorkers, counts) => {
+    const source = `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == ${init}\nNext == ${next}\n====`;
+    const sequential = await checkWithWorkers(source, 1);
+    expect([sequential.startedWorkers, sequential.counts]).toEqual([0, counts]);
+    expect(await checkWithWorkers(source, 4)).toEqual({ ...sequential, startedWorkers });
+  });
+
+  it("aren't started by the CLI for a small search with the -workers option", () => {
+    const run = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        REPORT_WORKERS,
+        DIST_CLI,
+        "Mutex.tla",
+        "-workers",
+        "4",
+        "-maxSetSize",
+        "1000000",
+        "-noGenerateSpecTE",
+      ],
+      { cwd: join(FIXTURES, "mutex"), encoding: "utf8" },
+    );
+    expect(run.stdout).toContain("18 states generated, 10 distinct states found, 0 states left");
+    expect(run.stderr).toBe("0 workers\n");
+  });
+
+  it("aren't started for a search that ends sooner than its spec took to load", async () => {
+    const checked = await checkWithWorkers(
+      "---- MODULE M ----\nEXTENDS Naturals, Load\nVARIABLE x\nInit == x \\in 1..10\nNext == x < 90 /\\ x' = x + 10\n====",
+      4,
+      loadFor(500),
+    );
+    expect([checked.startedWorkers, checked.counts]).toEqual([0, [99, 99, 0, 10]]);
+  });
+
+  it("expand the whole level again that the search has expanded part of", async () => {
+    const source =
+      "---- MODULE M ----\nEXTENDS Naturals, Load\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == \\/ y = 0 /\\ x' = x /\\ y' \\in 1..200\n        \\/ y > 0 /\\ x < 2 /\\ (\\A i \\in 1..5000 : i > 0) /\\ x' = x + 1 /\\ y' = y\n====";
+    const sequential = await checkWithWorkers(source, 1, loadFor(20));
+    expect([sequential.startedWorkers, sequential.counts]).toEqual([0, [601, 601, 0, 4]]);
+    expect(await checkWithWorkers(source, 2, loadFor(20))).toEqual({
+      ...sequential,
+      startedWorkers: 2,
+    });
+  });
 });

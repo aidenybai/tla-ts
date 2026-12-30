@@ -1,14 +1,13 @@
-import type { Expression } from "./ast";
 import {
   checkSequentially,
   type Clock,
-  PERIODIC_START,
   PROGRESS_INTERVAL,
   type CheckOptions,
   type CheckProgress,
   type CheckResult,
   type InitialStates,
   type SearchStatistics,
+  type WaitingLevel,
 } from "./check";
 import { getAcceptedCompiledSpec } from "./compile";
 import type { ModelConfig } from "./config";
@@ -26,24 +25,13 @@ import {
   type SharedFingerprintBuffers,
 } from "./fingerprints";
 import { compileTraced, createLearner } from "./learning";
-import {
-  type CliSettings,
-  createCheckEnvironment,
-  createSearch,
-  findAssumptionViolation,
-  getModelConfig,
-  reportInitialStatesProgress,
-  reportStartup,
-} from "./search";
-import { getSpecDescription } from "./spec-description";
-import { forEachInitialState } from "./successors";
+import { type CliSettings, getModelConfig } from "./search";
 import { getFailureMessage } from "./tlc/messages";
-import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
+import { getFingerprintDistance } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
 import { getExportLines, SKIPPED_EXPORT } from "./typescript/spec/export-lines";
-import { createCanonicalizer, getSequenceElements, getUnorderedString, type Value } from "./values";
+import { getSequenceElements, type Value } from "./values";
 import { spawnWorkers } from "./worker";
-import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
 export const WORKER_INT_STRIDE = 32;
 export const WORKER_COUNT_STRIDE = 16;
@@ -95,7 +83,7 @@ export type CoordinatorMessage =
   | { type: "resize"; fingerprints: SharedFingerprintBuffers };
 
 interface LevelStatistics extends SearchStatistics {
-  initialStates: InitialStates | undefined;
+  initialStates: InitialStates;
   outDegrees: number[];
 }
 
@@ -234,27 +222,64 @@ export const checkWithClock = async (
       }
       return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock);
     }
-    return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock, {
-      checkInParallel: (search, description) => {
-        if (
-          search.spec.init === undefined ||
-          search.spec.next === undefined ||
-          search.properties.liveness.length > 0 ||
-          description.isNextOverlapping ||
-          search.isImpure()
-        ) {
-          attempt.onProgress({ kind: "one-worker" });
-          return undefined;
-        }
-        return checkWithWorkers(
-          config,
-          attemptOptions,
-          createAttempt(hostKeys),
-          fallBack,
-          transfer.createStateEncoder,
-        );
+    const modules = new Map<string, string | undefined>();
+    const classes = new Map<string, Uint8Array | undefined>();
+    return checkSequentially(
+      {
+        ...attemptOptions,
+        config,
+        ...attempt,
+        loadModule: (name) => {
+          const source = attemptOptions.loadModule?.(name);
+          modules.set(name, source);
+          return source;
+        },
+        loadClass: (name) => {
+          const bytes = attemptOptions.loadClass?.(name);
+          classes.set(name, bytes);
+          return bytes;
+        },
       },
-    });
+      startedAt,
+      clock,
+      {
+        checkInParallel: (search, description) => {
+          if (
+            search.spec.init === undefined ||
+            search.spec.next === undefined ||
+            search.properties.liveness.length > 0 ||
+            description.isNextOverlapping ||
+            search.isImpure()
+          ) {
+            attempt.onProgress({ kind: "one-worker" });
+            return undefined;
+          }
+          return (level) => {
+            const frontiers = Array.from(
+              { length: attemptOptions.workers ?? 1 },
+              transfer.createStateEncoder,
+            );
+            for (let index = level.start; index < level.states.length; index++) {
+              if (!frontiers[index % frontiers.length].encode(level.states[index]))
+                return undefined;
+            }
+            return checkWithWorkers(
+              config,
+              attemptOptions,
+              {
+                runtimeInvariants: level.runtimeInvariants,
+                modules: [...modules],
+                classes: [...classes],
+              },
+              startLevel(level),
+              frontiers,
+              attempt.onProgress,
+              fallBack,
+            );
+          };
+        },
+      },
+    );
   };
   const checkLearning = async (
     learnedOptions: CheckOptions & CliSettings,
@@ -365,58 +390,45 @@ export const checkWithClock = async (
   };
 };
 
+const startLevel = (level: WaitingLevel) => {
+  let sharedFingerprints = createSharedFingerprints();
+  const fingerprint = new Int32Array(2);
+  for (const state of level.fingerprintStates) {
+    writeStateFingerprint(state, fingerprint);
+    if (isSharedFingerprintsFull(sharedFingerprints)) {
+      sharedFingerprints = growSharedFingerprints(sharedFingerprints);
+    }
+    insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1]);
+  }
+  const statistics: LevelStatistics = {
+    generatedStates: level.generatedStates,
+    distinctStates: level.states.length,
+    queuedStates: level.states.length - level.start,
+    depth: level.depth,
+    initialStates: level.initialStates,
+    outDegrees: level.outDegrees,
+  };
+  return {
+    sharedFingerprints,
+    statistics,
+    progressDelay: level.progressDelay,
+    tlcFingerprints: [level.search.getStoredFingerprints(level.states, level.fingerprintStates)],
+  };
+};
+
 const checkWithWorkers = async (
   config: ModelConfig,
   options: CheckOptions & Pick<CliSettings, "natives">,
-  attempt: Attempt,
+  sources: Pick<StartMessage, "runtimeInvariants" | "modules" | "classes">,
+  started: ReturnType<typeof startLevel>,
+  frontiers: StateEncoder[],
+  report: Attempt["onProgress"],
   fallBack: (createdString?: string) => CheckResult | Promise<CheckResult>,
-  createStateEncoder: () => StateEncoder,
 ): Promise<CheckResult> => {
-  const workerCount = options.workers ?? 1;
-  const report = attempt.onProgress;
-  const modules = new Map<string, string | undefined>();
-  const loadModule = (name: string) => {
-    const source = options.loadModule?.(name);
-    modules.set(name, source);
-    return source;
-  };
-  const classes = new Map<string, Uint8Array | undefined>();
-  const loadClass = (name: string) => {
-    const bytes = options.loadClass?.(name);
-    classes.set(name, bytes);
-    return bytes;
-  };
-  const created = createCheckEnvironment(
-    config,
-    { ...options, loadModule, loadClass, moduleOperators: undefined, isStringOrderFrozen: true },
-    attempt.onPrint,
-  );
-  const specification = created.specification;
-  reportStartup(specification, config, report);
-  const environment = specification.environment;
-  const search = createSearch(config, environment, created, report, []);
-  // Tool's constructor describes the specification before TLC creates the checker.
-  getSpecDescription(
-    config,
-    environment,
-    specification.instanceActions,
-    getCheckerConfigStrings(environment.runtime.seed),
-  );
-  if (findAssumptionViolation(specification.assumptions, environment)) return fallBack();
-  if (search.spec.init === undefined) return fallBack();
-
-  let sharedFingerprints = createSharedFingerprints();
-  const fingerprint = new Int32Array(2);
-  const frontiers = Array.from({ length: workerCount }, createStateEncoder);
-  const statistics: LevelStatistics = {
-    generatedStates: 0,
-    distinctStates: 0,
-    queuedStates: 0,
-    depth: 0,
-    initialStates: undefined,
-    outDegrees: Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0),
-  };
-  const tlcFingerprints: BigInt64Array[] = [];
+  const workerCount = frontiers.length;
+  const statistics = started.statistics;
+  const tlcFingerprints = started.tlcFingerprints;
+  let sharedFingerprints = started.sharedFingerprints;
   const createSuccess = (): CheckResult => ({
     status: "success",
     violation: undefined,
@@ -435,63 +447,6 @@ const checkWithWorkers = async (
       },
     ),
   });
-  const seedInitialStates = (init: Expression) => {
-    const canonicalize = createCanonicalizer();
-    const seeded: Value[][] = [];
-    let isSeeded = true;
-    forEachInitialState(
-      init,
-      environment,
-      (state) => {
-        reportInitialStatesProgress(statistics.generatedStates, report);
-        statistics.generatedStates++;
-        const isInModel = search.satisfiesConstraints(state);
-        if (isInModel) {
-          if (!search.isFingerprintedFirst) canonicalize(state);
-          writeStateFingerprint(search.getFingerprintState(state), fingerprint);
-          if (search.isFingerprintedFirst) canonicalize(state);
-          if (isSharedFingerprintsFull(sharedFingerprints)) {
-            sharedFingerprints = growSharedFingerprints(sharedFingerprints);
-          }
-          if (!insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1])) {
-            return false;
-          }
-        }
-        isSeeded =
-          !search.findViolatedInvariant(state) &&
-          !search.findFailedInitialPredicate(state) &&
-          (!isInModel || frontiers[seeded.length % workerCount].encode(state));
-        if (!isSeeded || !isInModel) return !isSeeded;
-        seeded.push(state);
-        statistics.distinctStates++;
-        return false;
-      },
-      search.spec.scope,
-      search.spec.initPredicates,
-    );
-    tlcFingerprints.push(
-      BigInt64Array.from(seeded, (state) => environment.runtime.getFingerprint(state)),
-    );
-    return isSeeded;
-  };
-  report({ kind: "initial-states-started" });
-  try {
-    if (!seedInitialStates(search.spec.init)) return fallBack();
-  } catch (error) {
-    if (!(error instanceof TlaEvaluationError)) throw error;
-    return fallBack();
-  }
-  const unorderedString = getUnorderedString();
-  if (unorderedString !== undefined) return fallBack(unorderedString);
-  statistics.depth = statistics.generatedStates === 0 ? 0 : 1;
-  statistics.initialStates = {
-    generated: statistics.generatedStates,
-    distinct: statistics.distinctStates,
-  };
-  report({ kind: "initial-states-computed", initialStates: statistics.initialStates });
-  if (statistics.distinctStates === 0) return createSuccess();
-  statistics.queuedStates = statistics.distinctStates;
-
   const levels: LevelMessage[] = [];
   let pendingCount: number;
   let resolvePending: (abort?: AbortMessage) => void;
@@ -571,9 +526,7 @@ const checkWithWorkers = async (
           type: "start",
           source: options.source,
           config,
-          runtimeInvariants: specification.runtimeInvariants,
-          modules: [...modules],
-          classes: [...classes],
+          ...sources,
           index,
           ports,
           frontier,
@@ -611,7 +564,7 @@ const checkWithWorkers = async (
   let abort: AbortMessage | undefined;
   try {
     // HACK: TLC's first progress report can fall before any worker finishes its level.
-    if (options.onProgress) progressTimer = setTimeout(reportProgress, PERIODIC_START);
+    if (options.onProgress) progressTimer = setTimeout(reportProgress, started.progressDelay);
     startWorkers();
     abort = await ready;
     while (!abort) {
