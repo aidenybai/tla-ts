@@ -18208,5 +18208,20 @@
     "test": "css/css-link-params/link-parameters-invalid.html",
     "subtest": "e.style['link-parameters'] = \"param(--)\" should not set the property value",
     "reason": "https://drafts.csswg.org/css-link-params/#funcdef-param A param() without a colon takes its value from the element, and <css-type> can be any identifier (https://drafts.csswg.org/css-values-5/#typedef-syntax-single-component). The test expects neither."
+  },
+  {
+    "test": "css/css-viewport/zoom/parsing/zoom-computed.html",
+    "subtest": "Property zoom value 'normal'",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/zoom/parsing/zoom-valid.html",
+    "subtest": "e.style['zoom'] = \"normal\" should set the property value",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-paint-api/paint2d-paths.https.html",
+    "subtest": "looks like its reference",
+    "reason": "The page makes a Path2D in a paint worklet, and HTML exposes that interface only to windows and workers: https://html.spec.whatwg.org/multipage/canvas.html#path2d."
   }
 ]

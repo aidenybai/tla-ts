@@ -80,7 +80,7 @@ LayoutKnown(s, cx, target) ==
       isPart == values[N("display")] \in (TableParts \ {N("table-cell"), N("table-caption")}) \cup {N("contents")}
       modes == (IF isPart /\ above # Absent THEN N("writing-mode") :> above.used[N("writing-mode")] ELSE <<>>)
                @@ (IF values[N("text-orientation")] = N("upright") /\ values[N("writing-mode")] \in {N("vertical-rl"), N("vertical-lr")} THEN N("direction") :> N("ltr") ELSE <<>>)
-      used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
+      used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 /\ ~(name = N("transform") /\ FetchFind(values[name], N("matrix"), 1) # 0) THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
       \* An animation of a property acts as if will-change named it (Web Animations 1 §5.6).
       moved == IF cx.moves = Absent THEN {} ELSE MotionAimed(cx.moves.from, target)
       announced == IF moved = {} THEN <<>> ELSE N("will-change") :> (IF values[N("will-change")] = N("auto") THEN <<>> ELSE values[N("will-change")] \o <<44>>) \o SvgJoin(SetToSeqFrom(moved, <<>>), <<44>>)
@@ -112,9 +112,18 @@ LayoutZoomOf(text) ==
       n == StrToNum(first.raw)
       share == IF first.t = "percentage" THEN NumDiv(n, NumFromInt(100)) ELSE n
   IN IF first.t = "ident" THEN OneNum ELSE IF NumIsZero(share) THEN OneNum ELSE share
+\* The translation of a matrix is in pixels and its perspective in their inverse, which browsers zoom too.
+LayoutZoomedMatrix(args, zoom) ==
+  LET Count(i) == Cardinality({k \in 1..i : args[k].t = "number"})
+      is2D == Count(Len(args)) = 6
+      Zoomed(i) == LET n == StrToNum(args[i].raw) IN
+        IF Count(i) \in (IF is2D THEN {5, 6} ELSE {13, 14, 15}) THEN CssTokensOf(CssNumberText(NumMul(n, zoom)))
+        ELSE IF ~is2D /\ Count(i) \in {4, 8, 12} THEN CssTokensOf(CssNumberText(NumDiv(n, zoom))) ELSE <<args[i]>>
+  IN ConcatMap([i \in DOMAIN args |-> i] \o <<>>, LAMBDA i : IF args[i].t = "number" THEN Zoomed(i) ELSE <<args[i]>>)
 LayoutZoomed(text, zoom) == CssRawText(LayoutZoomedIn(CssTokensOf(text), zoom))
 LayoutZoomedIn(tokens, zoom) ==
   ConcatMap(tokens, LAMBDA token : IF token.t = "dimension" /\ WebLower(token.v) = N("px") THEN CssTokensOf(CssNumberText(NumMul(StrToNum(token.raw), zoom)) \o N("px"))
+                                   ELSE IF token.t = "function" /\ (IF token.t = "function" THEN WebLower(token.v) \in {N("matrix"), N("matrix3d")} ELSE FALSE) THEN <<[token EXCEPT !.args = LayoutZoomedMatrix(@, zoom)]>>
                                    ELSE IF token.t \in {"function", "block"} THEN <<[token EXCEPT !.args = LayoutZoomedIn(@, zoom)]>> ELSE <<token>>)
 \* A pseudo-element's box has a node that stands for it, which is [type, of, name]. One without a name stands for text that a box adds to its lines.
 LayoutPseudo(node, name) == [type |-> "pseudo", of |-> node, name |-> name]

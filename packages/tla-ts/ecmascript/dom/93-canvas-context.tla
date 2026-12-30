@@ -223,7 +223,7 @@ CanvasPaintOf(s, style, matrix, image) ==
       size == <<slots.image.width, slots.image.height>>
   IN IF style.k = "color" THEN [k |-> "color", c |-> CanvasPixelOf(style.color, image)]
      ELSE IF WebIs(s, style.v, "CanvasGradient")
-     THEN [k |-> slots.k, from |-> slots.from, to |-> slots.to, start |-> slots.start, end |-> slots.end, inverse |-> MatrixInverse(matrix),
+     THEN [k |-> slots.k, from |-> slots.from, to |-> slots.to, start |-> slots.start, end |-> slots.end, inverse |-> MatrixInverse(matrix), spread |-> slots.spread,
            stops |-> [i \in DOMAIN slots.stops |-> [at |-> slots.stops[i].at, c |-> CanvasChannels(slots.stops[i].color, image.space), alpha |-> CanvasAlphaOf(slots.stops[i].color)]] \o <<>>]
      ELSE IF CanvasIsFlat(slots.matrix) THEN Absent
      ELSE [k |-> "image", image |-> slots.image, inverse |-> inverse, repeats |-> slots.repeats, frame |-> <<PosZero, PosZero, NumFromInt(size[1]), NumFromInt(size[2])>>, isCut |-> TRUE]

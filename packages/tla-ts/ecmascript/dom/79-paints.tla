@@ -50,7 +50,7 @@ PaintWorkletGlobalScope_registerPaint(s, this, a) ==
 WebSlots_PaintSize == {"width", "height"}
 
 \* Drawing a paint image (§7). Each frame asks for the images whose sizes, styles or arguments have changed since the
-\* last one, which the document's slot painted keeps. Nothing shows them, since this host has no screen.
+\* last one, which the document's slot painted keeps as [look, holder], where holder is the canvas of an image or Null for an invalid one.
 PaintNames == {N("background-image"), N("border-image-source"), N("mask-image")}
 PaintIsIn(units) == LET text == WebLower(units) IN FetchFind(text, N("paint("), 1) # 0 \/ FetchFind(text, N("var("), 1) # 0
 PaintIsNamed(block) == \E i \in DOMAIN block : block[i].name \in PaintNames /\ PaintIsIn(block[i].value)
@@ -73,7 +73,9 @@ PaintPage(s, worklet) ==
 \* The paint functions of a target that has a box, as [target, key, name, args, sides], with sides in units of the layout.
 PaintAsks(got, target) ==
   LET boxes == SelectSeq(got.frags, LAMBDA one : one.node # Null /\ one.k # "marker" /\ (IF one.node = Null THEN FALSE ELSE LayoutTarget(one.node) = target))
-      box == ViewPlain(boxes)
+      plain == ViewPlain(boxes)
+      edges == LayoutOwnEdges(LayoutValues(got, plain.node), 0)
+      box == [border |-> edges.border, padding |-> edges.padding] @@ plain
       Text(name) == CssComputed(got.s, got.cx, target, name)
       Layers(name) == LET layers == CssCommas(CssTokensOf(Text(name))) IN [i \in DOMAIN layers |-> CssNoSpace(layers[i])] \o <<>>
       Layer(name, i) == LET layers == Layers(name) IN layers[((i - 1) % Len(layers)) + 1]
@@ -100,6 +102,15 @@ PaintSides(box, name, origin, size) ==
           [] token.t = "ident" -> area[i]
           [] OTHER -> WebStopWhere("a painted image of a computed size")
   IN <<Side(1), Side(2)>>
+\* The image of a CSSImageValue, which a worklet's page has from the one that it paints for (§6.1).
+PaintPicture(s, text) ==
+  LET owners == SelectSeq(WebState(s).painters, LAMBDA one : Slots(s, one).scope = s.realmId)
+      home == IF owners = <<>> THEN s.realmId ELSE Slots(s, owners[1]).home
+      image == StandImage(CssNoSpace(CssTokensOf(text))[1])
+      isFile == IF image = Absent THEN FALSE ELSE image.k = "image"
+      page == WebPageAt(s, home)
+      request == StandRequest([s |-> s, cx |-> [doc |-> page.document]], image) @@ ImageRequest
+  IN IF ~isFile THEN ImageRequest ELSE IF request.data = Absent THEN ImageRequest ELSE [request EXCEPT !.data = [isShared |-> page.pictures[request.url].r.kind # "opaque"] @@ @]
 PaintPixels(units) == NumDivide(NumFromInt(units), NumFromInt(64))
 PaintDraw(s, worklet, cx, ask) ==
   LET doc == WebPage(s).document
@@ -114,12 +125,13 @@ PaintDraw(s, worklet, cx, ask) ==
       styles == SelectSeq([i \in DOMAIN names |-> Held(names[i])], LAMBDA one : one.value # Absent)
       look == [name |-> ask.name, sides |-> ask.sides, args |-> [i \in DOMAIN ask.args |-> CssRawText(ask.args[i])], styles |-> styles]
       painted == WebSlotOr(s, doc, "painted", <<>>)
-      isKnown == IF ask.key \in DOMAIN painted THEN painted[ask.key] = look ELSE FALSE
-      noted == SetSlots(s, doc, [painted |-> (ask.key :> look) @@ painted])
-  IN IF ask.name \notin DOMAIN known THEN s ELSE IF ~isFit \/ isKnown THEN s ELSE WebInPage(noted, id, LAMBDA t : [s |-> PaintCall(t, scope, ask.name, look)]).s
+      isKnown == IF ask.key \in DOMAIN painted THEN painted[ask.key].look = look ELSE FALSE
+      Noted(seen) == SetSlots(s, doc, [painted |-> (ask.key :> [look |-> seen, holder |-> Null]) @@ painted])
+  IN IF ask.name \notin DOMAIN known THEN s ELSE IF ~isFit THEN Noted(Absent) ELSE IF isKnown THEN s ELSE WebInPage(Noted(look), id, LAMBDA t : [s |-> PaintCall(t, scope, doc, ask.key, look)]).s
 \* Invokes a paint callback, whose exceptions make the image invalid without a report.
-PaintCall(s, scope, name, look) ==
-  LET definition == WorkletDefinitions(s, scope)[name]
+PaintCall(s, scope, doc, key, look) ==
+  LET name == look.name
+      definition == WorkletDefinitions(s, scope)[name]
       begun == WebEnterScript(s)
       built == IF definition.instance # Null THEN Ok(begun, definition.instance) ELSE Construct(begun, definition.class, <<>>, definition.class)
       kept == WorkletDefine(built.s, scope, name, IF IsAbrupt(built) THEN [definition EXCEPT !.isBroken = TRUE] ELSE [definition EXCEPT !.instance = Val(built)]).s
@@ -133,4 +145,5 @@ PaintCall(s, scope, name, look) ==
       given == TypedEach(map.s, look.args, LAMBDA t, text : TypedOf(t, N("--argument"), text, TRUE, FALSE))
       args == CreateArrayFromList(given.s, given.v)
       called == Call(args.s, definition.paint, Val(built), <<context.v, size.v, map.v, Val(args)>>)
-  IN IF definition.isBroken THEN s ELSE WebLeaveScript(Ok(IF IsAbrupt(built) THEN kept ELSE called.s, Undefined)).s
+      shown == IF IsAbrupt(called) THEN called.s ELSE SetSlots(called.s, doc, [painted |-> [Slots(called.s, doc).painted EXCEPT ![key].holder = holder.v]])
+  IN IF definition.isBroken THEN s ELSE WebLeaveScript(Ok(IF IsAbrupt(built) THEN kept ELSE shown, Undefined)).s

@@ -88,7 +88,7 @@ SketchPiece(got, at, frag) ==
       isText == frag.k = "text"
       worn == IF "worn" \in DOMAIN frag THEN frag.worn ELSE Absent
       Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE RimValue(got, node, prop)
-      ups == LayoutUps(s, node)
+      ups == ViewLetters(frag) \o LayoutUps(s, node)
       \* Letters that are painted as shapes are.
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}
       cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))

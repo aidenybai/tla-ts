@@ -206,6 +206,11 @@ export const readWebIdl = (directory: string) => {
           /\(double\? or sequence<double\?>\)(?= +offset = \[\];)/,
           "(double? or CSSNumericValue or TimelineRangeOffset or DOMString or sequence<(double or CSSNumericValue or TimelineRangeOffset or DOMString)?>)",
         )
+        // https://drafts.css-houdini.org/css-paint-api-1/#drawing-a-cssimagevalue
+        .replace(
+          /(?<=typedef \()(?=HTMLOrSVGImageElement\s+or\s+HTMLVideoElement)/,
+          "CSSImageValue or ",
+        )
         // Deviation from Web Animations 2: the extracted IDL lacks these attributes, which the draft has.
         .replace(
           /(?<=attribute AnimationTrigger\? +trigger;)/,

@@ -202,13 +202,13 @@ ImageConnected(s, element) ==
      ELSE WebInPage(s, page, LAMBDA t : [s |-> ViewLazy(t, element)]).s
 
 \* Source sets (§4.8.4.3.7 to §4.8.4.3.12). An image source is [url, width, density], with Absent for a descriptor that it doesn't have.
-ImageSelect(s, element) == ImageBest(ImageSources(s, element))
-ImageBest(set) ==
+ImageSelect(s, element) == ImageBest(ImageSources(s, element), CssDensity(s, O(s, element).slots.doc))
+ImageBest(set, dense) ==
   LET IsBetter(i, j) ==
         LET x == set[i].density
             y == set[j].density
-            isEnough == ~NumLess(x, OneNum)
-        IN IF isEnough # ~NumLess(y, OneNum) THEN isEnough ELSE IF x = y THEN i < j ELSE NumLess(x, y) = isEnough
+            isEnough == ~NumLess(x, dense)
+        IN IF isEnough # ~NumLess(y, dense) THEN isEnough ELSE IF x = y THEN i < j ELSE NumLess(x, y) = isEnough
   IN IF set = <<>> THEN Absent ELSE set[CHOOSE i \in DOMAIN set : \A j \in DOMAIN set \ {i} : IsBetter(i, j)]
 ImageSources(s, element) ==
   LET sizes == WebAttrOrAbsent(s, element, N("sizes"))

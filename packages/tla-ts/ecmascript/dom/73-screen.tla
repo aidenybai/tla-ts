@@ -18,7 +18,7 @@ Window_get_innerHeight(s, this) == Ok(s, WebViewNumber(WebViewSide(s, 2)))
 WebBounds(s) == LET bounds == WebPageAt(s, WebTopPage(s, s.realmId)).bounds IN IF bounds = Absent THEN LET size == TurnSize(s) IN <<0, 0, NumToInt(size[1]), NumToInt(size[2])>> ELSE bounds
 Window_get_outerWidth(s, this) == Ok(s, IntV(WebBounds(s)[3]))
 Window_get_outerHeight(s, this) == Ok(s, IntV(WebBounds(s)[4]))
-Window_get_devicePixelRatio(s, this) == Ok(s, IntV(1))
+Window_get_devicePixelRatio(s, this) == Ok(s, Num(CssDensity(s, WebPage(s).document)))
 Window_get_screenX(s, this) == Ok(s, IntV(WebBounds(s)[1]))
 Window_get_screenY(s, this) == Ok(s, IntV(WebBounds(s)[2]))
 Window_get_screenLeft(s, this) == Ok(s, IntV(WebBounds(s)[1]))

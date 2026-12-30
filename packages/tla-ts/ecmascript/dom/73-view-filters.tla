@@ -12,9 +12,9 @@ FilterIsAway(got, node, url) ==
   LET doc == O(got.s, LayoutElement(node)).slots.doc
       read == WebEncodingParse(got.s, doc, url)
   IN IF url = <<>> THEN FALSE ELSE IF url[1] = 35 \/ ~read.ok THEN FALSE ELSE WebWriteUrlWithout(read.url) # WebWriteUrlWithout(WebDocumentUrl(got.s, doc))
-\* A filter that refers to no filter element does nothing at all (§5.1).
+\* A filter that refers to no filter element does nothing at all (§5.1). Its lengths aren't zoomed, since the axes of its group are.
 FilterSeen(got, node, name) ==
-  LET text == RimValue(got, node, name)
+  LET text == RimPlain(got, node, name)
       urls == FilterUrls(text)
   IN IF \E i \in DOMAIN urls : ~FilterIsAway(got, node, urls[i]) /\ FilterElement(got, node, urls[i]) = Null THEN N("none") ELSE text
 FilterList(got, node, text) ==

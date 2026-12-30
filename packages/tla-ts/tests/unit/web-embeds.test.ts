@@ -76,3 +76,21 @@ it("writes the link parameters that it can read", async () => {
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE", '"none"', '"none"', '"none"']);
 });
+
+it("zooms the translation of a matrix and undoes its perspective", async () => {
+  const getZoomed = (text: string, zoomed: string) =>
+    `LayoutZoomed(N("${text}"), NumFromInt(2)) = N("${zoomed}")`;
+  expect(
+    await print(
+      [
+        getZoomed("matrix(1, 0, 0, -1, 100, 50)", "matrix(1, 0, 0, -1, 200, 100)"),
+        getZoomed(
+          "matrix3d(1, 0, 0, 4, 0, 1, 0, 0, 0, 0, 1, 0, 25, 0, 15, 1)",
+          "matrix3d(1, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 0, 50, 0, 30, 1)",
+        ),
+        getZoomed("translate(5px, 10%) scale(3)", "translate(10px, 10%) scale(3)"),
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE"]);
+});

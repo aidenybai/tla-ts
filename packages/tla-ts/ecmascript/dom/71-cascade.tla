@@ -138,8 +138,20 @@ CssOwnView(s, doc) ==
       posture == IF WebState(s).posture = N("continuous") THEN <<>> ELSE <<N("device-posture:") \o WebState(s).posture>>
       top == WebPageAt(s, WebTopPage(s, WebPageOf(s, doc)))
       isActive == WebIsActive(s, doc)
-  IN size \o posture \o CreaseWords(s, doc) \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
+      dense == CssDensity(s, doc)
+  IN size \o posture \o (IF dense = OneNum THEN <<>> ELSE <<N("resolution:") \o CssNumberText(dense)>>) \o CreaseWords(s, doc) \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
      \o (IF isActive THEN TasteWords(s, WebPageOf(s, doc)) \o CssSchemeWords(s, doc) ELSE <<>>)
+\* The device pixels in a pixel of a document, which the zoom of the elements around its frame multiplies (CSS Viewport 1 §4.1).
+CssDensity(s, doc) ==
+  LET page == WebPageAt(s, WebPageOf(s, doc))
+      container == IF WebIsActive(s, doc) THEN page.container ELSE Null
+      outer == O(s, container).slots.doc
+      HasZoom(node) == IF WebIs(s, node, "Element") THEN FetchFind(WebLower(WebAttrOr(s, node, N("style"), <<>>)), N("zoom"), 1) # 0 ELSE FALSE
+      isPlain == CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ ~\E up \in Range(CssAncestors(s, container)) : HasZoom(up)
+      laid == ViewOf(s, container)
+      known == laid.cx.known
+      target == [node |-> container, pseudo |-> <<>>]
+  IN IF container = Null THEN OneNum ELSE IF isPlain THEN CssDensity(s, outer) ELSE IF target \notin DOMAIN known THEN CssDensity(s, outer) ELSE NumMul(known[target].used[N("-zoom")], CssDensity(s, outer))
 \* A document that an image shows has its size as sides, and its link parameters as params.
 CssViewSize(s, doc) ==
   LET sides == WebSlotOr(s, doc, "sides", Absent)
@@ -881,6 +893,9 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name \in {N("box-shadow"), N("text-shadow")} /\ ~isWord -> CssEachLayer(parts, LAMBDA layer : CssShadowOf(layer, IF name = N("box-shadow") THEN 4 ELSE 3))
        [] name \in {N("line-height"), N("tab-size")} -> Percented(CssFontSize(s, cx, target))
        [] name = N("font-width") \/ name = N("font-stretch") -> IF isWord THEN <<CssNumberOf(StrToNum(CssWidths[first.v]), <<37>>)>> ELSE parts
+       \* A zoom of 0 is one of 1 (CSS Viewport 1 §4).
+       [] name = N("zoom") /\ first.t = "number" ->
+            LET n == IF first.unit = <<37>> THEN NumDiv(first.n, NumFromInt(100)) ELSE first.n IN <<CssNumberOf(IF NumIsZero(n) THEN OneNum ELSE n, <<>>)>>
        [] name \in CssOpacities /\ first.t = "number" ->
             LET n == IF first.unit = <<37>> THEN NumDiv(first.n, NumFromInt(100)) ELSE first.n IN <<CssNumberOf(CssClamp(n, 0, 1), <<>>)>>
        [] name = <<100>> -> CssPathWith(parts, PathAbsolute)
@@ -972,7 +987,10 @@ CssResolved(s, cx, target, given, got) ==
       box == IF name = N("transform") /\ text # N("none") /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> THEN got.own ELSE <<>>
       isInner == target.pseudo = <<>> /\ (IF target.pseudo # <<>> THEN FALSE ELSE IF ShapeLocal(s, target.node) = <<>> THEN FALSE ELSE ShapeOuter(s, target.node) # target.node)
       Around(i) == LET around == ShapeTurnBox(got, target.node, ShapeSpace(got, target.node).view) IN LayoutUnits(NumSub(around[i + 2], around[i]))
-      Side(i) == IF isInner THEN Around(i) ELSE IF i = 1 THEN got.own[1].w ELSE got.own[1].h
+      \* What percentages are of without the zoom (CSS Viewport 1 §4.1).
+      Side(i) == IF isInner THEN Around(i) ELSE LET zoom == LayoutValues(got, target.node)[N("-zoom")]
+                                                    size == IF i = 1 THEN got.own[1].w ELSE got.own[1].h
+                                                IN IF zoom = OneNum THEN size ELSE LayoutUnits(NumDiv(LayoutNum(size), zoom))
   IN CASE name = N("transform") /\ text # N("none") -> MatrixShown(IF box = <<>> THEN LayoutMatrix(text, 0, 0) ELSE LayoutMatrix(text, Side(1), Side(2)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
        [] CssNeedsInk(name, text) -> CssInkSettled(name, text, PseudoInk(s, cx, IF name = N("color") THEN CssParentOf(s, target) ELSE target))

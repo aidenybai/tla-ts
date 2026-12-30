@@ -28,7 +28,7 @@ PrimeFits(type, as) ==
 PrimeStart(s, given, element) ==
   LET doc == WebPage(s).document
       hasSet == given.as = N("image") /\ given.set # <<>>
-      chosen == IF hasSet THEN ImageBest(ImageSourced(s, Null, ImageWith(ImageSrcset(given.set, 1, <<>>), given.href), given.sizes, CssViewOf(s, doc))) ELSE Absent
+      chosen == IF hasSet THEN ImageBest(ImageSourced(s, Null, ImageWith(ImageSrcset(given.set, 1, <<>>), given.href), given.sizes, CssViewOf(s, doc)), CssDensity(s, doc)) ELSE Absent
       href == IF ~hasSet THEN given.href ELSE IF chosen = Absent THEN <<>> ELSE chosen.url
       url == WebEncodingParse(s, doc, href)
       isShared == given.shared # Absent

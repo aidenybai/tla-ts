@@ -9,28 +9,33 @@ LetterDashes == LetterCategory(N("Pd"))
 LetterSpaces == LetterCategory(N("Zs"))
 LetterCombiners == LetterCategory(N("M"))
 LetterSeparators == {32, 160, 4961, 65792, 65793, 66463, 67871}
+\* What joins one consonant to the next in some Indian scripts (Unicode's Indic_Conjunct_Break).
+LetterLinkers == {2381, 2509, 2765, 2893, 3149, 3405}
+LetterConsonants == <<2325, 2361, 2392, 2399, 2424, 2431, 2453, 2472, 2474, 2480, 2482, 2482, 2486, 2489, 2524, 2525, 2527, 2527, 2544, 2545, 2709, 2728, 2730, 2736, 2738, 2739, 2741, 2745, 2809, 2809, 2837, 2856, 2858, 2864, 2866, 2867, 2869, 2873, 2908, 2909, 2911, 2911, 2929, 2929, 3093, 3112, 3114, 3129, 3160, 3162, 3349, 3386>>
 LetterCode(units, i) == IF units[i] \in 55296..56319 /\ i < Len(units) THEN 65536 + (units[i] - 55296) * 1024 + (units[i + 1] - 56320) ELSE units[i]
 LetterNext(units, i) == IF units[i] \in 55296..56319 /\ i < Len(units) THEN i + 2 ELSE i + 1
 LetterIsMark(cp) == RxInRanges(LetterMarks, cp)
 LetterIsSpace(cp) == cp \in {9, 10, 13} \/ (cp # 12288 /\ RxInRanges(LetterSpaces, cp))
-LetterBegin(units, i) == IF i > Len(units) THEN i ELSE LET cp == LetterCode(units, i) IN IF LetterIsMark(cp) \/ LetterIsSpace(cp) THEN LetterBegin(units, LetterNext(units, i)) ELSE i
-\* What belongs to a letter: what combines with it, what a joiner joins to it, and the second half of a flag.
+LetterBegin(units, i) == IF i > Len(units) THEN i ELSE LET cp == LetterCode(units, i) IN IF LetterIsMark(cp) \/ LetterIsSpace(cp) THEN LetterBegin(units, LetterTail(units, LetterNext(units, i), FALSE)) ELSE i
+\* What belongs to a letter: what combines with it, what a joiner or linker joins to it, and the second half of a flag.
 LetterTail(units, i, isFlag) ==
   IF i > Len(units) THEN i ELSE
   LET cp == LetterCode(units, i)
       next == LetterNext(units, i)
   IN CASE cp = 8205 -> LetterTail(units, IF next > Len(units) THEN next ELSE LetterNext(units, next), FALSE)
        [] isFlag /\ cp \in 127462..127487 -> LetterTail(units, next, FALSE)
+       [] cp \in LetterLinkers /\ next <= Len(units) /\ RxInRanges(LetterConsonants, LetterCode(units, next)) -> LetterTail(units, LetterNext(units, next), FALSE)
        [] cp \in 127995..127999 \/ RxInRanges(LetterCombiners, cp) -> LetterTail(units, next, FALSE)
        [] OTHER -> i
 \* Where the punctuation after a letter ends, given where the last of it did.
 LetterClose(units, i, end) ==
   IF i > Len(units) THEN end ELSE
   LET cp == LetterCode(units, i)
-      next == LetterNext(units, i)
+      next == LetterTail(units, LetterNext(units, i), FALSE)
   IN IF LetterIsMark(cp) /\ ~RxInRanges(LetterOpeners, cp) /\ ~RxInRanges(LetterDashes, cp) THEN LetterClose(units, next, next)
      ELSE IF LetterIsSpace(cp) /\ cp \notin LetterSeparators \cup {9, 10, 13} THEN LetterClose(units, next, end) ELSE end
-\* The units of a text that are its first letter, as <<first, after the last>>, or Absent (§2.2.1).
+\* The units of a text that are its first letter, as <<first, after the last>>, or Absent (§2.2.1). Punctuation whose letter is in another
+\* element is one of its own, as in browsers (§2.2.3).
 LetterSpan(box, isDutch) ==
   LET units == box.units
       first == LayoutSpacesEnd(units, box.start, ~LayoutCollapses(box.v), FALSE)
@@ -39,7 +44,8 @@ LetterSpan(box, isDutch) ==
       next == LetterNext(units, at)
       isDigraph == IF ~isDutch \/ next > Len(units) THEN FALSE ELSE cp \in {73, 105} /\ units[next] \in {74, 106}
       end == LetterTail(units, IF isDigraph THEN next + 1 ELSE next, cp \in 127462..127487)
-  IN IF at > Len(units) THEN Absent ELSE IF LayoutIsSpace(cp) \/ RxInRanges(LetterSpaces, cp) THEN Absent ELSE <<first, LetterClose(units, end, end)>>
+      marks == {i \in first..Len(units) : LetterIsMark(LetterCode(units, i))}
+  IN IF at > Len(units) THEN IF marks = {} THEN Absent ELSE <<first, LetterNext(units, CHOOSE i \in marks : \A k \in marks : k <= i)>> ELSE IF LayoutIsSpace(cp) \/ RxInRanges(LetterSpaces, cp) THEN Absent ELSE <<first, LetterClose(units, end, end)>>
 \* The style of a target whose parent has another one than the page's.
 LetterUnder(g, target, above) == LayoutKnown(g.s, [g.cx EXCEPT !.known = (CssParentOf(g.s, target) :> above) @@ @], target).known[target]
 LetterTurned(v) == ModeValues(ModeWay(N("horizontal-tb"), v[N("writing-mode")]), v)
@@ -51,7 +57,7 @@ LetterMade(g, owners, holder, text) ==
             v == LetterTurned(styles[i + 1].used)
             made == [node |-> LayoutPseudo(owners[i], N("::first-letter")), v |-> v, kids |-> <<kid>>, letter |-> [owners |-> owners, holder |-> holder, text |-> text]]
         IN made @@ (IF LayoutFlow(v) = "flow" THEN [k |-> "inline", isFirst |-> TRUE, isLast |-> TRUE] ELSE [k |-> "block", flow |-> LayoutFlow(v), display |-> N("block")])
-  IN WebFold(Wrapped, [text EXCEPT !.v = styles[Len(styles)].used], [i \in DOMAIN owners |-> i] \o <<>>)
+  IN WebFold(Wrapped, [text EXCEPT !.v = (N("-letters") :> Reverse([i \in DOMAIN owners |-> LayoutPseudo(owners[i], N("::first-letter"))] \o <<>>)) @@ styles[Len(styles)].used], [i \in DOMAIN owners |-> i] \o <<>>)
 LetterIsBullet(box) == IF box.k # "inline" THEN FALSE ELSE IF box.node = Null THEN FALSE ELSE IF box.node.type # "pseudo" THEN FALSE ELSE PseudoLast(box.node.name) = N("marker")
 LetterIsPlain(box) == IF ModeIsTurned(box) \/ ~LayoutIsBlock(box) THEN FALSE ELSE box.display \in LetterBlocks \cup {N("anonymous")}
 LetterHolder(box, holder) == IF box.node = Null THEN holder ELSE LayoutTarget(box.node)
@@ -66,7 +72,8 @@ LetterCut(g, owner, kids, holder) ==
              [] kid.k = "text" -> IF LayoutIsBlank(kid) THEN kept ELSE IF span = Absent THEN [kept EXCEPT !.isDone = TRUE]
                                   ELSE [out |-> acc.out \o Piece(kid.start, span[1] - 1) \o <<LetterMade(g, <<owner>>, holder, Piece(span[1], span[2] - 1)[1])>> \o Piece(span[2], Len(kid.units)), isDone |-> TRUE]
              [] "letter" \in DOMAIN kid -> [out |-> Append(acc.out, LetterMade(g, <<owner>> \o kid.letter.owners, kid.letter.holder, kid.letter.text)), isDone |-> TRUE]
-             [] kid.k = "inline" \/ LetterIsPlain(kid) -> [out |-> Append(acc.out, [kid EXCEPT !.kids = inner.out]), isDone |-> inner.isDone]
+             \* Where the first block has no line, nothing after it is on a first formatted line (§2.1.1).
+             [] kid.k = "inline" \/ LetterIsPlain(kid) -> [out |-> Append(acc.out, [kid EXCEPT !.kids = inner.out]), isDone |-> inner.isDone \/ (kid.k # "inline" /\ kid.node # Null)]
              [] LayoutIsLoose(kid) -> kept
              [] OTHER -> [kept EXCEPT !.isDone = TRUE]
   IN WebFold(Step, [out |-> <<>>, isDone |-> FALSE], kids)

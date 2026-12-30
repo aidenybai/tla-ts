@@ -1,7 +1,8 @@
 \* Images on canvases. What a script draws from (HTML §4.12.5.1.14, "check the usability of the image argument") is [image, sides, isClean], whose sides are the size
 \* in pixels of CSS, or Absent for an image that isn't usable yet.
-CanvasUsable(s, v, room) ==
-  LET slots == Slots(s, v)
+CanvasUsable(given, v, room) ==
+  LET slots == Slots(given, v)
+      s == IF slots.iface = "CSSImageValue" THEN ImagePut(given, v, [current |-> PaintPicture(given, slots.value)]) ELSE given
       Whole(image, isClean) == [image |-> image, sides |-> <<NumFromInt(image.width), NumFromInt(image.height)>>, isClean |-> isClean]
       own == CanvasOf(s, v)
       request == ImageOf(s, v).current
@@ -16,7 +17,7 @@ CanvasUsable(s, v, room) ==
        [] slots.iface \in {"HTMLCanvasElement", "OffscreenCanvas"} -> IF own.image.width = 0 \/ own.image.height = 0 \/ CanvasIsGone(s, v) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(own.image, own.isClean))
        [] slots.iface = "HTMLVideoElement" ->
             Ok(s, IF media.ready < 2 THEN Absent ELSE IF media.isStream THEN Whole(CapturePicture(s, v), TRUE) ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
-       [] slots.iface \notin {"HTMLImageElement", "SVGImageElement"} -> Ok(s, Absent)
+       [] slots.iface \notin {"HTMLImageElement", "SVGImageElement", "CSSImageValue"} -> Ok(s, Absent)
        [] request.state = "broken" -> WebThrow(s, "InvalidStateError")
        [] request.data = Absent \/ request.state = "partial" -> Ok(s, Absent)
        [] NumIsZero(natural.width) \/ NumIsZero(natural.height) -> Ok(s, Absent)

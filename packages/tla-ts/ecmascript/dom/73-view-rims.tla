@@ -7,10 +7,12 @@ RimCornerNames == <<N("corner-top-left-shape"), N("corner-top-right-shape"), N("
 RimNames == Range(RimRadiusNames) \cup {N("border-start-start-radius"), N("border-start-end-radius"), N("border-end-start-radius"), N("border-end-end-radius"), N("border-shape")}
 RimNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasRims THEN s ELSE SetWebState(s, [hasRims |-> TRUE])
 RimIsInText(units) == \E part \in {N("-radius"), N("corner"), N("border-shape")} : FetchFind(units, part, 1) # 0
-RimValue(g, node, name) ==
+RimPlain(g, node, name) ==
   LET target == LayoutTarget(node)
       raw == CssComputed(g.s, g.cx, target, name)
-      text == IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, PseudoInk(g.s, g.cx, IF name = N("color") THEN CssParentOf(g.s, target) ELSE target)) ELSE raw
+  IN IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, PseudoInk(g.s, g.cx, IF name = N("color") THEN CssParentOf(g.s, target) ELSE target)) ELSE raw
+RimValue(g, node, name) ==
+  LET text == RimPlain(g, node, name)
       zoom == LayoutValues(g, node)[N("-zoom")]
   IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
 RimLength(token, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<token>>), LayoutUnits(base)), 0))

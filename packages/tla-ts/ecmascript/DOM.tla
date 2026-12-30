@@ -5110,6 +5110,7 @@ RECURSIVE CssRegistry(_)
 RECURSIVE CssReadyFor(_, _, _)
 RECURSIVE CssViewOf(_, _)
 RECURSIVE CssOwnView(_, _)
+RECURSIVE CssDensity(_, _)
 RECURSIVE CssViewSize(_, _)
 RECURSIVE CssPixels(_)
 RECURSIVE CssInlineOf(_, _)
@@ -6219,6 +6220,7 @@ RECURSIVE RecallFormer(_, _, _)
 RECURSIVE LayoutKnown(_, _, _)
 RECURSIVE LegacyStyles(_, _, _, _, _)
 RECURSIVE LayoutZoomOf(_)
+RECURSIVE LayoutZoomedMatrix(_, _)
 RECURSIVE LayoutZoomed(_, _)
 RECURSIVE LayoutZoomedIn(_, _)
 RECURSIVE LayoutPseudo(_, _)
@@ -6983,6 +6985,7 @@ RECURSIVE ViewKey(_, _, _)
 RECURSIVE ViewStartsLayer(_, _)
 RECURSIVE ViewTaker(_, _)
 RECURSIVE ViewElementBefore(_, _)
+RECURSIVE ViewLetters(_)
 RECURSIVE ViewHitFrags(_, _, _)
 RECURSIVE ViewIsOut(_, _, _)
 RECURSIVE ViewHits(_, _, _, _)
@@ -7114,6 +7117,7 @@ RECURSIVE ViewLoad(_, _)
 RECURSIVE ViewObserved(_)
 RECURSIVE RimNoticed(_, _)
 RECURSIVE RimIsInText(_)
+RECURSIVE RimPlain(_, _, _)
 RECURSIVE RimValue(_, _, _)
 RECURSIVE RimLength(_, _)
 RECURSIVE RimSize(_)
@@ -7175,7 +7179,7 @@ RECURSIVE RimKeeps(_, _, _)
 RECURSIVE SketchBare(_, _, _, _, _)
 RECURSIVE SketchFour(_)
 RECURSIVE SketchSpread(_, _)
-RECURSIVE SketchSource(_, _)
+RECURSIVE SketchSource(_, _, _)
 RECURSIVE SketchVector(_, _, _, _)
 RECURSIVE SketchIsLocal(_, _, _)
 RECURSIVE SketchMooring(_, _, _, _, _)
@@ -9596,9 +9600,10 @@ RECURSIVE PaintPage(_, _)
 RECURSIVE PaintAsks(_, _)
 RECURSIVE PaintBeside(_, _)
 RECURSIVE PaintSides(_, _, _, _)
+RECURSIVE PaintPicture(_, _)
 RECURSIVE PaintPixels(_)
 RECURSIVE PaintDraw(_, _, _, _)
-RECURSIVE PaintCall(_, _, _, _)
+RECURSIVE PaintCall(_, _, _, _, _)
 RECURSIVE PayIsPart(_)
 RECURSIVE PayMethodOf(_)
 RECURSIVE PayIsDecimal(_)
@@ -11356,7 +11361,7 @@ RECURSIVE ImageButton(_, _)
 RECURSIVE ImagePlaced(_, _, _)
 RECURSIVE ImageConnected(_, _)
 RECURSIVE ImageSelect(_, _)
-RECURSIVE ImageBest(_)
+RECURSIVE ImageBest(_, _)
 RECURSIVE ImageSources(_, _)
 RECURSIVE ImageSourced(_, _, _, _, _)
 RECURSIVE ImageWith(_, _)
@@ -30518,7 +30523,7 @@ WebDictionaries ==
    LanguageModelCloneOptions |-> <<[name |-> "signal", key |-> SV("signal"), t |-> [k |-> "interface", name |-> "AbortSignal"], required |-> FALSE, default |-> Absent]>>,
    LanguageModelExpected |-> <<[name |-> "languages", key |-> SV("languages"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "LanguageModelMessageType"], required |-> TRUE, default |-> Absent]>>,
    LanguageModelMessage |-> <<[name |-> "content", key |-> SV("content"), t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "LanguageModelMessageContent"]]>>], required |-> TRUE, default |-> Absent], [name |-> "prefix", key |-> SV("prefix"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "role", key |-> SV("role"), t |-> [k |-> "enum", name |-> "LanguageModelMessageRole"], required |-> TRUE, default |-> Absent]>>,
-   LanguageModelMessageContent |-> <<[name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "LanguageModelMessageType"], required |-> TRUE, default |-> Absent], [name |-> "value", key |-> SV("value"), t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], [k |-> "interface", name |-> "AudioBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "LanguageModelToolCall"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "LanguageModelToolSuccess"], [k |-> "interface", name |-> "LanguageModelToolError"]>>]>>], required |-> TRUE, default |-> Absent]>>,
+   LanguageModelMessageContent |-> <<[name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "LanguageModelMessageType"], required |-> TRUE, default |-> Absent], [name |-> "value", key |-> SV("value"), t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], [k |-> "interface", name |-> "AudioBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "LanguageModelToolCall"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "LanguageModelToolSuccess"], [k |-> "interface", name |-> "LanguageModelToolError"]>>]>>], required |-> TRUE, default |-> Absent]>>,
    LanguageModelToolResultContent |-> <<[name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "LanguageModelToolResultType"], required |-> TRUE, default |-> Absent], [name |-> "value", key |-> SV("value"), t |-> [k |-> "any"], required |-> TRUE, default |-> Absent]>>,
    LanguageModelToolCallInit |-> <<[name |-> "arguments", key |-> SV("arguments"), t |-> [k |-> "object"], required |-> FALSE, default |-> Absent], [name |-> "callId", key |-> SV("callId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    LanguageModelToolSuccessInit |-> <<[name |-> "callId", key |-> SV("callId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "result", key |-> SV("result"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "LanguageModelToolResultContent"]], required |-> TRUE, default |-> Absent]>>,
@@ -39225,6 +39230,8 @@ LetterDashes == LetterCategory(N("Pd"))
 LetterSpaces == LetterCategory(N("Zs"))
 LetterCombiners == LetterCategory(N("M"))
 LetterSeparators == {32, 160, 4961, 65792, 65793, 66463, 67871}
+LetterLinkers == {2381, 2509, 2765, 2893, 3149, 3405}
+LetterConsonants == <<2325, 2361, 2392, 2399, 2424, 2431, 2453, 2472, 2474, 2480, 2482, 2482, 2486, 2489, 2524, 2525, 2527, 2527, 2544, 2545, 2709, 2728, 2730, 2736, 2738, 2739, 2741, 2745, 2809, 2809, 2837, 2856, 2858, 2864, 2866, 2867, 2869, 2873, 2908, 2909, 2911, 2911, 2929, 2929, 3093, 3112, 3114, 3129, 3160, 3162, 3349, 3386>>
 ModeStraight == [isCrossed |-> FALSE, a |-> 1, b |-> 1]
 ModePlaces ==
   <<<<N("width"), N("height")>>, <<N("min-width"), N("min-height")>>, <<N("max-width"), N("max-height")>>, <<N("contain-intrinsic-width"), N("contain-intrinsic-height")>>, <<N("overflow-x"), N("overflow-y")>>>>
@@ -39509,16 +39516,21 @@ DecorRects(decor, Value(_)) ==
 MaxOrder == 2147483647
 ViewOrder(got, frag, at, Stand(_)) ==
   LET s == got.s
-      TextPlace ==
-        LET before == IF frag.node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, frag.node)
-            own == ViewPlace(s, got, ViewTaker(s, frag))
+      TextPlace(text) ==
+        LET before == IF text.node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, text.node)
+            own == ViewPlace(s, got, ViewTaker(s, text))
             isAfter == IF before = Null THEN FALSE ELSE IF LayoutTarget(before) \notin DOMAIN got.cx.known THEN FALSE ELSE LexLess(own, ViewPlace(s, got, before))
         \* What a line ends with where a box is clamped is over its other text.
-        IN IF (IF frag.node.type = "pseudo" THEN frag.node.name = <<>> ELSE FALSE) THEN <<LayoutLimit>> ELSE IF isAfter THEN ViewPlace(s, got, before) ELSE own
+        IN IF (IF text.node.type = "pseudo" THEN text.node.name = <<>> ELSE FALSE) THEN <<LayoutLimit>> ELSE IF isAfter THEN ViewPlace(s, got, before) ELSE own
       \* The box of a first line is under all of the text in it.
       isLine == IF frag.node.type = "pseudo" THEN PseudoLast(frag.node.name) = N("first-line") ELSE FALSE
-      taker == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
-  IN Stand(taker) \o (IF RimIsDrawn(s, taker) THEN <<0, -3, at>> ELSE IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
+      \* The box of a first letter, whose fragment follows the one of its text, is right under it.
+      isLetter == IF frag.node.type = "pseudo" /\ at > 1 THEN PseudoLast(frag.node.name) = N("first-letter") /\ got.frags[at - 1].k = "text" ELSE FALSE
+      BoxPlace == IF isLetter THEN TextPlace(got.frags[at - 1]) \o <<0, LayoutLimit>> ELSE ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>>
+      letters == ViewLetters(frag)
+      isLayered == IF letters = <<>> THEN FALSE ELSE ViewStartsLayer(got, letters[1])
+      taker == IF isLayered THEN letters[1] ELSE IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
+  IN Stand(taker) \o (IF RimIsDrawn(s, taker) THEN <<0, -3, at>> ELSE IF frag.k = "text" THEN <<0, -1>> \o TextPlace(frag) \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o BoxPlace ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
 CanvasPlain == [space |-> N("srgb"), isRounded |-> TRUE, isOpaque |-> FALSE]
 InkImage == CanvasImage(1, 1, CanvasPlain)
 InkSheet == [InkImage EXCEPT !.width = 16384, !.height = 16384]
@@ -39611,7 +39623,7 @@ SketchShadows(got, frag, common, Value(_), isInner) ==
            ELSE IF shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, hazy, shown, IF blur = 0 THEN fields ELSE (N("clips") :> N("[]")) @@ fields)>>
   IN IF Value(N("box-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 SketchFrame(got, frag, element, common, Value(_)) ==
-  LET source == SketchSource(got, CssTokensOf(Value(N("border-image-source"))))
+  LET source == SketchSource(got, <<LayoutTarget(frag.node), N("border-image-source"), 1>>, CssTokensOf(Value(N("border-image-source"))))
       words == WebSplit(Value(N("border-image-outset")), 1, 1, <<>>)
       Word(side) == words[CASE Len(words) = 1 -> 1 [] Len(words) = 4 -> side [] side = 3 -> IF Len(words) = 3 THEN 3 ELSE 1 [] side = 1 -> 1 [] OTHER -> 2]
       Out(side) == LET token == CssTokensOf(Word(side))[1] IN IF token.t = "number" THEN LayoutUnits(NumMul(StrToNum(token.raw), LayoutNum(frag.border[side]))) ELSE LayoutOr(LayoutLength(N("left"), Word(side), 0), 0)
@@ -39631,7 +39643,7 @@ SketchBackdrop(got, frag, element, kind, Value(_)) ==
         LET word == Nth(kind \o N("origin"), i)
             Side(k) == IF word = N("border-box") THEN 0 ELSE frag.border[k] + (IF word = N("content-box") THEN frag.padding[k] ELSE 0)
         IN IF moorings[i] # Absent THEN <<LayoutNum(moorings[i][3]), LayoutNum(moorings[i][4])>> ELSE <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
-      sources == [i \in DOMAIN layers |-> SketchSource(got, layers[i])] \o <<>>
+      sources == [i \in DOMAIN layers |-> SketchSource(got, <<LayoutTarget(frag.node), kind \o N("image"), i>>, layers[i])] \o <<>>
       tiles == [i \in DOMAIN layers |-> IF sources[i].request = Absent THEN Absent ELSE SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i))] \o <<>>
       \* An image without a width or a height isn't shown (CSS Backgrounds 3 §2.9).
       Shown(i) == IF tiles[i] = Absent THEN sources[i].text ELSE IF NumIsZero(tiles[i][1]) \/ NumIsZero(tiles[i][2]) THEN N("none") ELSE sources[i].text
@@ -41689,7 +41701,7 @@ WebBarPropBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"BarProp", m>>)
 WebBarcodeDetectorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "BarcodeDetector", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "BarcodeDetectorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BarcodeDetector_new(r.s, Val(r).this, Val(r).args)
-    [] m = "detect" -> WebPromise(LET r == WebOperation(s, "BarcodeDetector", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BarcodeDetector_detect(r.s, Val(r).this, Val(r).args))
+    [] m = "detect" -> WebPromise(LET r == WebOperation(s, "BarcodeDetector", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BarcodeDetector_detect(r.s, Val(r).this, Val(r).args))
     [] m = "static getSupportedFormats" -> WebPromise(LET r == WebOperation(s, "BarcodeDetector", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BarcodeDetector_getSupportedFormats(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"BarcodeDetector", m>>)
 WebBaselineBuiltin(s, f, m, this, args, nt) ==
@@ -43050,7 +43062,7 @@ WebCanvasRenderingContext2DBuiltin(s, f, m, this, args, nt) ==
     [] m = "createLinearGradient" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createLinearGradient(r.s, Val(r).this, Val(r).args)
     [] m = "createRadialGradient" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createRadialGradient(r.s, Val(r).this, Val(r).args)
     [] m = "createConicGradient" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createConicGradient(r.s, Val(r).this, Val(r).args)
-    [] m = "createPattern" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createPattern(r.s, Val(r).this, Val(r).args)
+    [] m = "createPattern" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createPattern(r.s, Val(r).this, Val(r).args)
     [] m = "clearRect" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_clearRect(r.s, Val(r).this, Val(r).args)
     [] m = "fillRect" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_fillRect(r.s, Val(r).this, Val(r).args)
     [] m = "strokeRect" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_strokeRect(r.s, Val(r).this, Val(r).args)
@@ -43064,7 +43076,7 @@ WebCanvasRenderingContext2DBuiltin(s, f, m, this, args, nt) ==
     [] m = "fillText" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_fillText(r.s, Val(r).this, Val(r).args)
     [] m = "strokeText" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_strokeText(r.s, Val(r).this, Val(r).args)
     [] m = "measureText" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_measureText(r.s, Val(r).this, Val(r).args)
-    [] m = "drawImage" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawImage_drawImage(r.s, Val(r).this, Val(r).args)
+    [] m = "drawImage" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawImage_drawImage(r.s, Val(r).this, Val(r).args)
     [] m = "createImageData" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_createImageData(r.s, Val(r).this, Val(r).args)
     [] m = "getImageData" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_getImageData(r.s, Val(r).this, Val(r).args)
     [] m = "putImageData" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_putImageData(r.s, Val(r).this, Val(r).args)
@@ -44643,7 +44655,7 @@ WebEyeDropperBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"EyeDropper", m>>)
 WebFaceDetectorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FaceDetector", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "FaceDetectorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FaceDetector_new(r.s, Val(r).this, Val(r).args)
-    [] m = "detect" -> WebPromise(LET r == WebOperation(s, "FaceDetector", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FaceDetector_detect(r.s, Val(r).this, Val(r).args))
+    [] m = "detect" -> WebPromise(LET r == WebOperation(s, "FaceDetector", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FaceDetector_detect(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"FaceDetector", m>>)
 WebFederatedCredentialBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FederatedCredential", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "FederatedCredentialInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FederatedCredential_new(r.s, Val(r).this, Val(r).args)
@@ -48926,7 +48938,7 @@ WebOffscreenCanvasRenderingContext2DBuiltin(s, f, m, this, args, nt) ==
     [] m = "createLinearGradient" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createLinearGradient(r.s, Val(r).this, Val(r).args)
     [] m = "createRadialGradient" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createRadialGradient(r.s, Val(r).this, Val(r).args)
     [] m = "createConicGradient" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createConicGradient(r.s, Val(r).this, Val(r).args)
-    [] m = "createPattern" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createPattern(r.s, Val(r).this, Val(r).args)
+    [] m = "createPattern" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createPattern(r.s, Val(r).this, Val(r).args)
     [] m = "clearRect" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_clearRect(r.s, Val(r).this, Val(r).args)
     [] m = "fillRect" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_fillRect(r.s, Val(r).this, Val(r).args)
     [] m = "strokeRect" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_strokeRect(r.s, Val(r).this, Val(r).args)
@@ -48939,7 +48951,7 @@ WebOffscreenCanvasRenderingContext2DBuiltin(s, f, m, this, args, nt) ==
     [] m = "fillText" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_fillText(r.s, Val(r).this, Val(r).args)
     [] m = "strokeText" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_strokeText(r.s, Val(r).this, Val(r).args)
     [] m = "measureText" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_measureText(r.s, Val(r).this, Val(r).args)
-    [] m = "drawImage" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawImage_drawImage(r.s, Val(r).this, Val(r).args)
+    [] m = "drawImage" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawImage_drawImage(r.s, Val(r).this, Val(r).args)
     [] m = "createImageData" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_createImageData(r.s, Val(r).this, Val(r).args)
     [] m = "getImageData" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_getImageData(r.s, Val(r).this, Val(r).args)
     [] m = "putImageData" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_putImageData(r.s, Val(r).this, Val(r).args)
@@ -51727,7 +51739,7 @@ WebTextDecoderStreamBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"TextDecoderStream", m>>)
 WebTextDetectorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TextDetector", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDetector_new(r.s, Val(r).this, Val(r).args)
-    [] m = "detect" -> WebPromise(LET r == WebOperation(s, "TextDetector", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDetector_detect(r.s, Val(r).this, Val(r).args))
+    [] m = "detect" -> WebPromise(LET r == WebOperation(s, "TextDetector", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDetector_detect(r.s, Val(r).this, Val(r).args))
     [] m = "static availability" -> WebPromise(LET r == WebOperation(s, "TextDetector", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "TextDetectorOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDetector_availability(r.s, Val(r).this, Val(r).args))
     [] m = "static create" -> WebPromise(LET r == WebOperation(s, "TextDetector", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "TextDetectorCreateOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDetector_create(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"TextDetector", m>>)
@@ -52275,7 +52287,7 @@ WebVideoEncoderBuiltin(s, f, m, this, args, nt) ==
     [] m = "static isConfigSupported" -> WebPromise(LET r == WebOperation(s, "VideoEncoder", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "VideoEncoderConfig"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoEncoder_isConfigSupported(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"VideoEncoder", m>>)
 WebVideoFrameBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "VideoFrame", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "VideoFrameInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "VideoFrameBufferInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoFrame_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "VideoFrame", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "VideoFrameInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "VideoFrameBufferInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoFrame_new(r.s, Val(r).this, Val(r).args)
     [] m = "get format" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_format(s, this)
     [] m = "get codedWidth" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_codedWidth(s, this)
     [] m = "get codedHeight" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_codedHeight(s, this)
@@ -53490,7 +53502,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "setInterval" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "interface", name |-> "TrustedScript"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_setInterval(r.s, Val(r).this, Val(r).args)
     [] m = "clearInterval" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_clearInterval(r.s, Val(r).this, Val(r).args)
     [] m = "queueMicrotask" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_queueMicrotask(r.s, Val(r).this, Val(r).args)
-    [] m = "createImageBitmap" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageBitmapOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageBitmapOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WindowOrWorkerGlobalScope_createImageBitmap(r.s, Val(r).this, Val(r).args))
+    [] m = "createImageBitmap" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageBitmapOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSImageValue"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageBitmapOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WindowOrWorkerGlobalScope_createImageBitmap(r.s, Val(r).this, Val(r).args))
     [] m = "structuredClone" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StructuredSerializeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_structuredClone(r.s, Val(r).this, Val(r).args)
     [] m = "requestAnimationFrame" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnimationFrameProvider_requestAnimationFrame(r.s, Val(r).this, Val(r).args)
     [] m = "cancelAnimationFrame" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnimationFrameProvider_cancelAnimationFrame(r.s, Val(r).this, Val(r).args)
@@ -69169,7 +69181,7 @@ CSS_escape(s, this, a) == Ok(s, Str(CssIdentText(a[1].value)))
 CssSizesOf(view) == IF view = CssViewport THEN CssMediaSizes ELSE CssMediaSizesIn(view)
 CssMediaSizesIn(view) ==
   (N("width") :> <<"length", view[1]>>) @@ (N("height") :> <<"length", view[2]>>) @@ (N("device-width") :> <<"length", view[1]>>) @@ (N("device-height") :> <<"length", view[2]>>)
-  @@ (N("aspect-ratio") :> <<"ratio", NumDiv(view[1], view[2])>>) @@ (N("device-aspect-ratio") :> <<"ratio", NumDiv(view[1], view[2])>>) @@ (N("resolution") :> <<"resolution", OneNum>>)
+  @@ (N("aspect-ratio") :> <<"ratio", NumDiv(view[1], view[2])>>) @@ (N("device-aspect-ratio") :> <<"ratio", NumDiv(view[1], view[2])>>) @@ (N("resolution") :> <<"resolution", CreaseCount(view, N("resolution"))>>)
   @@ (N("color") :> <<"integer", NumFromInt(8)>>) @@ (N("color-index") :> <<"integer", PosZero>>) @@ (N("monochrome") :> <<"integer", PosZero>>) @@ (N("grid") :> <<"integer", PosZero>>)
   @@ (N("horizontal-viewport-segments") :> <<"integer", CreaseCount(view, N("horizontal-viewport-segments"))>>) @@ (N("vertical-viewport-segments") :> <<"integer", CreaseCount(view, N("vertical-viewport-segments"))>>)
 CssCensored(n, unit) == IF NumIsNaN(n) THEN PosZero ELSE IF NumIsFinite(n) THEN n ELSE IF NumLess(n, PosZero) THEN NumNeg(CssFarthest(unit)) ELSE CssFarthest(unit)
@@ -69914,8 +69926,19 @@ CssOwnView(s, doc) ==
       posture == IF WebState(s).posture = N("continuous") THEN <<>> ELSE <<N("device-posture:") \o WebState(s).posture>>
       top == WebPageAt(s, WebTopPage(s, WebPageOf(s, doc)))
       isActive == WebIsActive(s, doc)
-  IN size \o posture \o CreaseWords(s, doc) \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
+      dense == CssDensity(s, doc)
+  IN size \o posture \o (IF dense = OneNum THEN <<>> ELSE <<N("resolution:") \o CssNumberText(dense)>>) \o CreaseWords(s, doc) \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
      \o (IF isActive THEN TasteWords(s, WebPageOf(s, doc)) \o CssSchemeWords(s, doc) ELSE <<>>)
+CssDensity(s, doc) ==
+  LET page == WebPageAt(s, WebPageOf(s, doc))
+      container == IF WebIsActive(s, doc) THEN page.container ELSE Null
+      outer == O(s, container).slots.doc
+      HasZoom(node) == IF WebIs(s, node, "Element") THEN FetchFind(WebLower(WebAttrOr(s, node, N("style"), <<>>)), N("zoom"), 1) # 0 ELSE FALSE
+      isPlain == CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ ~\E up \in Range(CssAncestors(s, container)) : HasZoom(up)
+      laid == ViewOf(s, container)
+      known == laid.cx.known
+      target == [node |-> container, pseudo |-> <<>>]
+  IN IF container = Null THEN OneNum ELSE IF isPlain THEN CssDensity(s, outer) ELSE IF target \notin DOMAIN known THEN CssDensity(s, outer) ELSE NumMul(known[target].used[N("-zoom")], CssDensity(s, outer))
 CssViewSize(s, doc) ==
   LET sides == WebSlotOr(s, doc, "sides", Absent)
       page == WebPageAt(s, WebPageOf(s, doc))
@@ -70567,6 +70590,9 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name \in {N("box-shadow"), N("text-shadow")} /\ ~isWord -> CssEachLayer(parts, LAMBDA layer : CssShadowOf(layer, IF name = N("box-shadow") THEN 4 ELSE 3))
        [] name \in {N("line-height"), N("tab-size")} -> Percented(CssFontSize(s, cx, target))
        [] name = N("font-width") \/ name = N("font-stretch") -> IF isWord THEN <<CssNumberOf(StrToNum(CssWidths[first.v]), <<37>>)>> ELSE parts
+       \* A zoom of 0 is one of 1 (CSS Viewport 1 §4).
+       [] name = N("zoom") /\ first.t = "number" ->
+            LET n == IF first.unit = <<37>> THEN NumDiv(first.n, NumFromInt(100)) ELSE first.n IN <<CssNumberOf(IF NumIsZero(n) THEN OneNum ELSE n, <<>>)>>
        [] name \in CssOpacities /\ first.t = "number" ->
             LET n == IF first.unit = <<37>> THEN NumDiv(first.n, NumFromInt(100)) ELSE first.n IN <<CssNumberOf(CssClamp(n, 0, 1), <<>>)>>
        [] name = <<100>> -> CssPathWith(parts, PathAbsolute)
@@ -70645,7 +70671,10 @@ CssResolved(s, cx, target, given, got) ==
       box == IF name = N("transform") /\ text # N("none") /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> THEN got.own ELSE <<>>
       isInner == target.pseudo = <<>> /\ (IF target.pseudo # <<>> THEN FALSE ELSE IF ShapeLocal(s, target.node) = <<>> THEN FALSE ELSE ShapeOuter(s, target.node) # target.node)
       Around(i) == LET around == ShapeTurnBox(got, target.node, ShapeSpace(got, target.node).view) IN LayoutUnits(NumSub(around[i + 2], around[i]))
-      Side(i) == IF isInner THEN Around(i) ELSE IF i = 1 THEN got.own[1].w ELSE got.own[1].h
+      \* What percentages are of without the zoom (CSS Viewport 1 §4.1).
+      Side(i) == IF isInner THEN Around(i) ELSE LET zoom == LayoutValues(got, target.node)[N("-zoom")]
+                                                    size == IF i = 1 THEN got.own[1].w ELSE got.own[1].h
+                                                IN IF zoom = OneNum THEN size ELSE LayoutUnits(NumDiv(LayoutNum(size), zoom))
   IN CASE name = N("transform") /\ text # N("none") -> MatrixShown(IF box = <<>> THEN LayoutMatrix(text, 0, 0) ELSE LayoutMatrix(text, Side(1), Side(2)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
        [] CssNeedsInk(name, text) -> CssInkSettled(name, text, PseudoInk(s, cx, IF name = N("color") THEN CssParentOf(s, target) ELSE target))
@@ -75811,19 +75840,20 @@ LetterCode(units, i) == IF units[i] \in 55296..56319 /\ i < Len(units) THEN 6553
 LetterNext(units, i) == IF units[i] \in 55296..56319 /\ i < Len(units) THEN i + 2 ELSE i + 1
 LetterIsMark(cp) == RxInRanges(LetterMarks, cp)
 LetterIsSpace(cp) == cp \in {9, 10, 13} \/ (cp # 12288 /\ RxInRanges(LetterSpaces, cp))
-LetterBegin(units, i) == IF i > Len(units) THEN i ELSE LET cp == LetterCode(units, i) IN IF LetterIsMark(cp) \/ LetterIsSpace(cp) THEN LetterBegin(units, LetterNext(units, i)) ELSE i
+LetterBegin(units, i) == IF i > Len(units) THEN i ELSE LET cp == LetterCode(units, i) IN IF LetterIsMark(cp) \/ LetterIsSpace(cp) THEN LetterBegin(units, LetterTail(units, LetterNext(units, i), FALSE)) ELSE i
 LetterTail(units, i, isFlag) ==
   IF i > Len(units) THEN i ELSE
   LET cp == LetterCode(units, i)
       next == LetterNext(units, i)
   IN CASE cp = 8205 -> LetterTail(units, IF next > Len(units) THEN next ELSE LetterNext(units, next), FALSE)
        [] isFlag /\ cp \in 127462..127487 -> LetterTail(units, next, FALSE)
+       [] cp \in LetterLinkers /\ next <= Len(units) /\ RxInRanges(LetterConsonants, LetterCode(units, next)) -> LetterTail(units, LetterNext(units, next), FALSE)
        [] cp \in 127995..127999 \/ RxInRanges(LetterCombiners, cp) -> LetterTail(units, next, FALSE)
        [] OTHER -> i
 LetterClose(units, i, end) ==
   IF i > Len(units) THEN end ELSE
   LET cp == LetterCode(units, i)
-      next == LetterNext(units, i)
+      next == LetterTail(units, LetterNext(units, i), FALSE)
   IN IF LetterIsMark(cp) /\ ~RxInRanges(LetterOpeners, cp) /\ ~RxInRanges(LetterDashes, cp) THEN LetterClose(units, next, next)
      ELSE IF LetterIsSpace(cp) /\ cp \notin LetterSeparators \cup {9, 10, 13} THEN LetterClose(units, next, end) ELSE end
 LetterSpan(box, isDutch) ==
@@ -75834,7 +75864,8 @@ LetterSpan(box, isDutch) ==
       next == LetterNext(units, at)
       isDigraph == IF ~isDutch \/ next > Len(units) THEN FALSE ELSE cp \in {73, 105} /\ units[next] \in {74, 106}
       end == LetterTail(units, IF isDigraph THEN next + 1 ELSE next, cp \in 127462..127487)
-  IN IF at > Len(units) THEN Absent ELSE IF LayoutIsSpace(cp) \/ RxInRanges(LetterSpaces, cp) THEN Absent ELSE <<first, LetterClose(units, end, end)>>
+      marks == {i \in first..Len(units) : LetterIsMark(LetterCode(units, i))}
+  IN IF at > Len(units) THEN IF marks = {} THEN Absent ELSE <<first, LetterNext(units, CHOOSE i \in marks : \A k \in marks : k <= i)>> ELSE IF LayoutIsSpace(cp) \/ RxInRanges(LetterSpaces, cp) THEN Absent ELSE <<first, LetterClose(units, end, end)>>
 LetterUnder(g, target, above) == LayoutKnown(g.s, [g.cx EXCEPT !.known = (CssParentOf(g.s, target) :> above) @@ @], target).known[target]
 LetterTurned(v) == ModeValues(ModeWay(N("horizontal-tb"), v[N("writing-mode")]), v)
 LetterMade(g, owners, holder, text) ==
@@ -75845,7 +75876,7 @@ LetterMade(g, owners, holder, text) ==
             v == LetterTurned(styles[i + 1].used)
             made == [node |-> LayoutPseudo(owners[i], N("::first-letter")), v |-> v, kids |-> <<kid>>, letter |-> [owners |-> owners, holder |-> holder, text |-> text]]
         IN made @@ (IF LayoutFlow(v) = "flow" THEN [k |-> "inline", isFirst |-> TRUE, isLast |-> TRUE] ELSE [k |-> "block", flow |-> LayoutFlow(v), display |-> N("block")])
-  IN WebFold(Wrapped, [text EXCEPT !.v = styles[Len(styles)].used], [i \in DOMAIN owners |-> i] \o <<>>)
+  IN WebFold(Wrapped, [text EXCEPT !.v = (N("-letters") :> Reverse([i \in DOMAIN owners |-> LayoutPseudo(owners[i], N("::first-letter"))] \o <<>>)) @@ styles[Len(styles)].used], [i \in DOMAIN owners |-> i] \o <<>>)
 LetterIsBullet(box) == IF box.k # "inline" THEN FALSE ELSE IF box.node = Null THEN FALSE ELSE IF box.node.type # "pseudo" THEN FALSE ELSE PseudoLast(box.node.name) = N("marker")
 LetterIsPlain(box) == IF ModeIsTurned(box) \/ ~LayoutIsBlock(box) THEN FALSE ELSE box.display \in LetterBlocks \cup {N("anonymous")}
 LetterHolder(box, holder) == IF box.node = Null THEN holder ELSE LayoutTarget(box.node)
@@ -75859,7 +75890,8 @@ LetterCut(g, owner, kids, holder) ==
              [] kid.k = "text" -> IF LayoutIsBlank(kid) THEN kept ELSE IF span = Absent THEN [kept EXCEPT !.isDone = TRUE]
                                   ELSE [out |-> acc.out \o Piece(kid.start, span[1] - 1) \o <<LetterMade(g, <<owner>>, holder, Piece(span[1], span[2] - 1)[1])>> \o Piece(span[2], Len(kid.units)), isDone |-> TRUE]
              [] "letter" \in DOMAIN kid -> [out |-> Append(acc.out, LetterMade(g, <<owner>> \o kid.letter.owners, kid.letter.holder, kid.letter.text)), isDone |-> TRUE]
-             [] kid.k = "inline" \/ LetterIsPlain(kid) -> [out |-> Append(acc.out, [kid EXCEPT !.kids = inner.out]), isDone |-> inner.isDone]
+             \* Where the first block has no line, nothing after it is on a first formatted line (§2.1.1).
+             [] kid.k = "inline" \/ LetterIsPlain(kid) -> [out |-> Append(acc.out, [kid EXCEPT !.kids = inner.out]), isDone |-> inner.isDone \/ (kid.k # "inline" /\ kid.node # Null)]
              [] LayoutIsLoose(kid) -> kept
              [] OTHER -> [kept EXCEPT !.isDone = TRUE]
   IN WebFold(Step, [out |-> <<>>, isDone |-> FALSE], kids)
@@ -76526,7 +76558,7 @@ LayoutKnown(s, cx, target) ==
       isPart == values[N("display")] \in (TableParts \ {N("table-cell"), N("table-caption")}) \cup {N("contents")}
       modes == (IF isPart /\ above # Absent THEN N("writing-mode") :> above.used[N("writing-mode")] ELSE <<>>)
                @@ (IF values[N("text-orientation")] = N("upright") /\ values[N("writing-mode")] \in {N("vertical-rl"), N("vertical-lr")} THEN N("direction") :> N("ltr") ELSE <<>>)
-      used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
+      used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 /\ ~(name = N("transform") /\ FetchFind(values[name], N("matrix"), 1) # 0) THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
       \* An animation of a property acts as if will-change named it (Web Animations 1 §5.6).
       moved == IF cx.moves = Absent THEN {} ELSE MotionAimed(cx.moves.from, target)
       announced == IF moved = {} THEN <<>> ELSE N("will-change") :> (IF values[N("will-change")] = N("auto") THEN <<>> ELSE values[N("will-change")] \o <<44>>) \o SvgJoin(SetToSeqFrom(moved, <<>>), <<44>>)
@@ -76556,9 +76588,17 @@ LayoutZoomOf(text) ==
       n == StrToNum(first.raw)
       share == IF first.t = "percentage" THEN NumDiv(n, NumFromInt(100)) ELSE n
   IN IF first.t = "ident" THEN OneNum ELSE IF NumIsZero(share) THEN OneNum ELSE share
+LayoutZoomedMatrix(args, zoom) ==
+  LET Count(i) == Cardinality({k \in 1..i : args[k].t = "number"})
+      is2D == Count(Len(args)) = 6
+      Zoomed(i) == LET n == StrToNum(args[i].raw) IN
+        IF Count(i) \in (IF is2D THEN {5, 6} ELSE {13, 14, 15}) THEN CssTokensOf(CssNumberText(NumMul(n, zoom)))
+        ELSE IF ~is2D /\ Count(i) \in {4, 8, 12} THEN CssTokensOf(CssNumberText(NumDiv(n, zoom))) ELSE <<args[i]>>
+  IN ConcatMap([i \in DOMAIN args |-> i] \o <<>>, LAMBDA i : IF args[i].t = "number" THEN Zoomed(i) ELSE <<args[i]>>)
 LayoutZoomed(text, zoom) == CssRawText(LayoutZoomedIn(CssTokensOf(text), zoom))
 LayoutZoomedIn(tokens, zoom) ==
   ConcatMap(tokens, LAMBDA token : IF token.t = "dimension" /\ WebLower(token.v) = N("px") THEN CssTokensOf(CssNumberText(NumMul(StrToNum(token.raw), zoom)) \o N("px"))
+                                   ELSE IF token.t = "function" /\ (IF token.t = "function" THEN WebLower(token.v) \in {N("matrix"), N("matrix3d")} ELSE FALSE) THEN <<[token EXCEPT !.args = LayoutZoomedMatrix(@, zoom)]>>
                                    ELSE IF token.t \in {"function", "block"} THEN <<[token EXCEPT !.args = LayoutZoomedIn(@, zoom)]>> ELSE <<token>>)
 LayoutPseudo(node, name) == [type |-> "pseudo", of |-> node, name |-> name]
 LayoutIsPseudo(node) == node.type = "pseudo"
@@ -80024,7 +80064,7 @@ Window_get_innerHeight(s, this) == Ok(s, WebViewNumber(WebViewSide(s, 2)))
 WebBounds(s) == LET bounds == WebPageAt(s, WebTopPage(s, s.realmId)).bounds IN IF bounds = Absent THEN LET size == TurnSize(s) IN <<0, 0, NumToInt(size[1]), NumToInt(size[2])>> ELSE bounds
 Window_get_outerWidth(s, this) == Ok(s, IntV(WebBounds(s)[3]))
 Window_get_outerHeight(s, this) == Ok(s, IntV(WebBounds(s)[4]))
-Window_get_devicePixelRatio(s, this) == Ok(s, IntV(1))
+Window_get_devicePixelRatio(s, this) == Ok(s, Num(CssDensity(s, WebPage(s).document)))
 Window_get_screenX(s, this) == Ok(s, IntV(WebBounds(s)[1]))
 Window_get_screenY(s, this) == Ok(s, IntV(WebBounds(s)[2]))
 Window_get_screenLeft(s, this) == Ok(s, IntV(WebBounds(s)[1]))
@@ -80579,7 +80619,7 @@ FilterIsAway(got, node, url) ==
       read == WebEncodingParse(got.s, doc, url)
   IN IF url = <<>> THEN FALSE ELSE IF url[1] = 35 \/ ~read.ok THEN FALSE ELSE WebWriteUrlWithout(read.url) # WebWriteUrlWithout(WebDocumentUrl(got.s, doc))
 FilterSeen(got, node, name) ==
-  LET text == RimValue(got, node, name)
+  LET text == RimPlain(got, node, name)
       urls == FilterUrls(text)
   IN IF \E i \in DOMAIN urls : ~FilterIsAway(got, node, urls[i]) /\ FilterElement(got, node, urls[i]) = Null THEN N("none") ELSE text
 FilterList(got, node, text) ==
@@ -80941,6 +80981,7 @@ ViewElementBefore(s, node) ==
       elements == SelectSeq(SubSeq(prev, 1, at - 1), LAMBDA one : WebIs(s, one, "Element"))
       Deepest(one) == LET inner == SelectSeq(WebDescendants(s, one), LAMBDA x : WebIs(s, x, "Element")) IN IF inner = <<>> THEN one ELSE inner[Len(inner)]
   IN IF elements = <<>> THEN Null ELSE Deepest(elements[Len(elements)])
+ViewLetters(frag) == IF "worn" \notin DOMAIN frag THEN <<>> ELSE IF frag.worn = Absent THEN <<>> ELSE WebFieldOr(frag.worn, N("-letters"), <<>>)
 ViewHitFrags(got, x, y) ==
   LET s == got.s
       At(node) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN <<x, y>> ELSE LET point == LayoutPointAt(MatrixInverse(turn), x, y) IN <<CssSixPlaces(point[1]), CssSixPlaces(point[2])>>
@@ -81306,7 +81347,7 @@ MoorNote(laid, doc) ==
 ViewWatch(s) == WebFrameLater(SetWebState(ViewNote(s), [isWatching |-> TRUE]))
 ViewFramePages(s) == SelectSeq([i \in 1..Len(s.realms) |-> i] \o <<>>, LAMBDA id : ViewIsFrame(WebPageAt(s, id)))
 ViewIsFrame(page) == IF page.worker # Absent \/ page.isClosed THEN FALSE ELSE page.container # Null \/ page.viewed # Absent
-ViewSizeAt(s, id) == LET size == CssViewOf(s, WebPageAt(s, id).document) IN <<size[1], size[2]>>
+ViewSizeAt(s, id) == LET size == CssViewOf(s, WebPageAt(s, id).document) IN <<size[1], size[2], CreaseCount(size, N("resolution"))>>
 ViewNote(s) == WebFold(LAMBDA acc, id : IF WebPageAt(acc, id).viewed = Absent THEN SetWebPageAt(acc, id, [viewed |-> ViewSizeAt(acc, id)]) ELSE acc, s, ViewFramePages(s))
 ViewIsUntold(s) == \E id \in Range(ViewFramePages(s)) : WebPageAt(s, id).viewed \notin {Absent, ViewSizeAt(s, id)}
 ViewResized(s) ==
@@ -81571,10 +81612,12 @@ ViewObserved(s) ==
   LET pages == WebUnique(ConcatMap(WebState(s).resizers, LAMBDA one : IF O(s, one).slots.targets = <<>> THEN <<>> ELSE <<WebHomeOf(s, one)>>), 1, <<>>) IN ViewIntersecting(WebFold(LAMBDA t, page : ViewResizing(t, page, 0), s, pages))
 RimNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasRims THEN s ELSE SetWebState(s, [hasRims |-> TRUE])
 RimIsInText(units) == \E part \in {N("-radius"), N("corner"), N("border-shape")} : FetchFind(units, part, 1) # 0
-RimValue(g, node, name) ==
+RimPlain(g, node, name) ==
   LET target == LayoutTarget(node)
       raw == CssComputed(g.s, g.cx, target, name)
-      text == IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, PseudoInk(g.s, g.cx, IF name = N("color") THEN CssParentOf(g.s, target) ELSE target)) ELSE raw
+  IN IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, PseudoInk(g.s, g.cx, IF name = N("color") THEN CssParentOf(g.s, target) ELSE target)) ELSE raw
+RimValue(g, node, name) ==
+  LET text == RimPlain(g, node, name)
       zoom == LayoutValues(g, node)[N("-zoom")]
   IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
 RimLength(token, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<token>>), LayoutUnits(base)), 0))
@@ -82010,11 +82053,15 @@ SketchBare(got, node, common, own, fields) ==
   IN SketchObject([i \in DOMAIN all |-> Placed(all[i])] \o <<>>)
 SketchFour(text) == SketchList(<<text, text, text, text>>)
 SketchSpread(frag, outs) == [frag EXCEPT !.x = @ - outs[4], !.y = @ - outs[1], !.w = @ + outs[2] + outs[4], !.h = @ + outs[1] + outs[3]]
-SketchSource(got, tokens) ==
+SketchSource(got, key, tokens) ==
   LET parts == CssNoSpace(tokens)
       image == IF Len(parts) # 1 THEN Absent ELSE StandImage(parts[1])
       request == StandRequest(got, image)
-  IN IF image = Absent THEN [text |-> CssRawText(tokens), request |-> Absent] ELSE IF image.k # "image" THEN [text |-> image.paint, request |-> Absent]
+      isPaint == IF Len(parts) # 1 THEN FALSE ELSE parts[1].t = "function" /\ WebLower(parts[1].v) = N("paint")
+      painted == WebSlotOr(got.s, got.doc, "painted", <<>>)
+      holder == IF key \in DOMAIN painted THEN painted[key].holder ELSE Null
+  IN IF isPaint THEN [text |-> IF holder = Null THEN N("none") ELSE N("url(\"") \o CanvasUrl(got.s, holder) \o N("\")"), request |-> Absent]
+     ELSE IF image = Absent THEN [text |-> CssRawText(tokens), request |-> Absent] ELSE IF image.k # "image" THEN [text |-> image.paint, request |-> Absent]
      ELSE IF request.data = Absent THEN [text |-> N("none"), request |-> Absent] ELSE [text |-> N("url(\"") \o SketchUrl(request) \o N("\")"), request |-> request]
 SketchVector(got, element, source, size) == IF ~source.request.data.isVector THEN N("null") ELSE SketchDrawing(got.s, element, source.request, size)
 SketchIsLocal(got, frag, word) == word = N("local") /\ frag.k = "box" /\ ViewIsScroller(got, frag.node)
@@ -82623,7 +82670,7 @@ SketchPiece(got, at, frag) ==
       isText == frag.k = "text"
       worn == IF "worn" \in DOMAIN frag THEN frag.worn ELSE Absent
       Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE RimValue(got, node, prop)
-      ups == LayoutUps(s, node)
+      ups == ViewLetters(frag) \o LayoutUps(s, node)
       \* Letters that are painted as shapes are.
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}
       cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
@@ -92768,7 +92815,9 @@ PaintPage(s, worklet) ==
   IN IF root = Null THEN s ELSE IF targets = <<>> THEN ready.s ELSE WebFold(LAMBDA t, ask : PaintDraw(t, worklet, got.cx, ask), kept, asks)
 PaintAsks(got, target) ==
   LET boxes == SelectSeq(got.frags, LAMBDA one : one.node # Null /\ one.k # "marker" /\ (IF one.node = Null THEN FALSE ELSE LayoutTarget(one.node) = target))
-      box == ViewPlain(boxes)
+      plain == ViewPlain(boxes)
+      edges == LayoutOwnEdges(LayoutValues(got, plain.node), 0)
+      box == [border |-> edges.border, padding |-> edges.padding] @@ plain
       Text(name) == CssComputed(got.s, got.cx, target, name)
       Layers(name) == LET layers == CssCommas(CssTokensOf(Text(name))) IN [i \in DOMAIN layers |-> CssNoSpace(layers[i])] \o <<>>
       Layer(name, i) == LET layers == Layers(name) IN layers[((i - 1) % Len(layers)) + 1]
@@ -92794,6 +92843,14 @@ PaintSides(box, name, origin, size) ==
           [] token.t = "ident" -> area[i]
           [] OTHER -> WebStopWhere("a painted image of a computed size")
   IN <<Side(1), Side(2)>>
+PaintPicture(s, text) ==
+  LET owners == SelectSeq(WebState(s).painters, LAMBDA one : Slots(s, one).scope = s.realmId)
+      home == IF owners = <<>> THEN s.realmId ELSE Slots(s, owners[1]).home
+      image == StandImage(CssNoSpace(CssTokensOf(text))[1])
+      isFile == IF image = Absent THEN FALSE ELSE image.k = "image"
+      page == WebPageAt(s, home)
+      request == StandRequest([s |-> s, cx |-> [doc |-> page.document]], image) @@ ImageRequest
+  IN IF ~isFile THEN ImageRequest ELSE IF request.data = Absent THEN ImageRequest ELSE [request EXCEPT !.data = [isShared |-> page.pictures[request.url].r.kind # "opaque"] @@ @]
 PaintPixels(units) == NumDivide(NumFromInt(units), NumFromInt(64))
 PaintDraw(s, worklet, cx, ask) ==
   LET doc == WebPage(s).document
@@ -92808,11 +92865,12 @@ PaintDraw(s, worklet, cx, ask) ==
       styles == SelectSeq([i \in DOMAIN names |-> Held(names[i])], LAMBDA one : one.value # Absent)
       look == [name |-> ask.name, sides |-> ask.sides, args |-> [i \in DOMAIN ask.args |-> CssRawText(ask.args[i])], styles |-> styles]
       painted == WebSlotOr(s, doc, "painted", <<>>)
-      isKnown == IF ask.key \in DOMAIN painted THEN painted[ask.key] = look ELSE FALSE
-      noted == SetSlots(s, doc, [painted |-> (ask.key :> look) @@ painted])
-  IN IF ask.name \notin DOMAIN known THEN s ELSE IF ~isFit \/ isKnown THEN s ELSE WebInPage(noted, id, LAMBDA t : [s |-> PaintCall(t, scope, ask.name, look)]).s
-PaintCall(s, scope, name, look) ==
-  LET definition == WorkletDefinitions(s, scope)[name]
+      isKnown == IF ask.key \in DOMAIN painted THEN painted[ask.key].look = look ELSE FALSE
+      Noted(seen) == SetSlots(s, doc, [painted |-> (ask.key :> [look |-> seen, holder |-> Null]) @@ painted])
+  IN IF ask.name \notin DOMAIN known THEN s ELSE IF ~isFit THEN Noted(Absent) ELSE IF isKnown THEN s ELSE WebInPage(Noted(look), id, LAMBDA t : [s |-> PaintCall(t, scope, doc, ask.key, look)]).s
+PaintCall(s, scope, doc, key, look) ==
+  LET name == look.name
+      definition == WorkletDefinitions(s, scope)[name]
       begun == WebEnterScript(s)
       built == IF definition.instance # Null THEN Ok(begun, definition.instance) ELSE Construct(begun, definition.class, <<>>, definition.class)
       kept == WorkletDefine(built.s, scope, name, IF IsAbrupt(built) THEN [definition EXCEPT !.isBroken = TRUE] ELSE [definition EXCEPT !.instance = Val(built)]).s
@@ -92826,7 +92884,8 @@ PaintCall(s, scope, name, look) ==
       given == TypedEach(map.s, look.args, LAMBDA t, text : TypedOf(t, N("--argument"), text, TRUE, FALSE))
       args == CreateArrayFromList(given.s, given.v)
       called == Call(args.s, definition.paint, Val(built), <<context.v, size.v, map.v, Val(args)>>)
-  IN IF definition.isBroken THEN s ELSE WebLeaveScript(Ok(IF IsAbrupt(built) THEN kept ELSE called.s, Undefined)).s
+      shown == IF IsAbrupt(called) THEN called.s ELSE SetSlots(called.s, doc, [painted |-> [Slots(called.s, doc).painted EXCEPT ![key].holder = holder.v]])
+  IN IF definition.isBroken THEN s ELSE WebLeaveScript(Ok(IF IsAbrupt(built) THEN kept ELSE shown, Undefined)).s
 PayIsPart(units) == IF units = <<>> THEN FALSE ELSE units[1] \in 97..122 /\ Range(units) \subseteq (97..122) \cup WebAsciiDigits
 PayMethodOf(units) ==
   LET parsed == WebParseUrl(units, Empty)
@@ -97582,7 +97641,7 @@ PrimeFits(type, as) ==
 PrimeStart(s, given, element) ==
   LET doc == WebPage(s).document
       hasSet == given.as = N("image") /\ given.set # <<>>
-      chosen == IF hasSet THEN ImageBest(ImageSourced(s, Null, ImageWith(ImageSrcset(given.set, 1, <<>>), given.href), given.sizes, CssViewOf(s, doc))) ELSE Absent
+      chosen == IF hasSet THEN ImageBest(ImageSourced(s, Null, ImageWith(ImageSrcset(given.set, 1, <<>>), given.href), given.sizes, CssViewOf(s, doc)), CssDensity(s, doc)) ELSE Absent
       href == IF ~hasSet THEN given.href ELSE IF chosen = Absent THEN <<>> ELSE chosen.url
       url == WebEncodingParse(s, doc, href)
       isShared == given.shared # Absent
@@ -98748,8 +98807,9 @@ WebMayCompileFunction(s, kind, strings, body, args) ==
       isTrusted == args # <<>> /\ \A i \in DOMAIN args : TrustIs(s, args[i], "TrustedScript") /\ TrustUnits(s, args[i]) = texts[i]
       start == CASE kind = "normal" -> N("function") [] kind = "generator" -> N("function*") [] kind = "async" -> N("async function") [] OTHER -> N("async function*")
   IN TrustCompile(s, start \o N(" anonymous(") \o JoinWithCommas(strings) \o <<10>> \o N(") {") \o <<10>> \o body \o <<10, 125>>, N("Function"), isTrusted)
-CanvasUsable(s, v, room) ==
-  LET slots == Slots(s, v)
+CanvasUsable(given, v, room) ==
+  LET slots == Slots(given, v)
+      s == IF slots.iface = "CSSImageValue" THEN ImagePut(given, v, [current |-> PaintPicture(given, slots.value)]) ELSE given
       Whole(image, isClean) == [image |-> image, sides |-> <<NumFromInt(image.width), NumFromInt(image.height)>>, isClean |-> isClean]
       own == CanvasOf(s, v)
       request == ImageOf(s, v).current
@@ -98764,7 +98824,7 @@ CanvasUsable(s, v, room) ==
        [] slots.iface \in {"HTMLCanvasElement", "OffscreenCanvas"} -> IF own.image.width = 0 \/ own.image.height = 0 \/ CanvasIsGone(s, v) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(own.image, own.isClean))
        [] slots.iface = "HTMLVideoElement" ->
             Ok(s, IF media.ready < 2 THEN Absent ELSE IF media.isStream THEN Whole(CapturePicture(s, v), TRUE) ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
-       [] slots.iface \notin {"HTMLImageElement", "SVGImageElement"} -> Ok(s, Absent)
+       [] slots.iface \notin {"HTMLImageElement", "SVGImageElement", "CSSImageValue"} -> Ok(s, Absent)
        [] request.state = "broken" -> WebThrow(s, "InvalidStateError")
        [] request.data = Absent \/ request.state = "partial" -> Ok(s, Absent)
        [] NumIsZero(natural.width) \/ NumIsZero(natural.height) -> Ok(s, Absent)
@@ -99190,7 +99250,7 @@ CanvasPaintOf(s, style, matrix, image) ==
       size == <<slots.image.width, slots.image.height>>
   IN IF style.k = "color" THEN [k |-> "color", c |-> CanvasPixelOf(style.color, image)]
      ELSE IF WebIs(s, style.v, "CanvasGradient")
-     THEN [k |-> slots.k, from |-> slots.from, to |-> slots.to, start |-> slots.start, end |-> slots.end, inverse |-> MatrixInverse(matrix),
+     THEN [k |-> slots.k, from |-> slots.from, to |-> slots.to, start |-> slots.start, end |-> slots.end, inverse |-> MatrixInverse(matrix), spread |-> slots.spread,
            stops |-> [i \in DOMAIN slots.stops |-> [at |-> slots.stops[i].at, c |-> CanvasChannels(slots.stops[i].color, image.space), alpha |-> CanvasAlphaOf(slots.stops[i].color)]] \o <<>>]
      ELSE IF CanvasIsFlat(slots.matrix) THEN Absent
      ELSE [k |-> "image", image |-> slots.image, inverse |-> inverse, repeats |-> slots.repeats, frame |-> <<PosZero, PosZero, NumFromInt(size[1]), NumFromInt(size[2])>>, isCut |-> TRUE]
@@ -101040,13 +101100,13 @@ ImageConnected(s, element) ==
      ELSE IF ImageIsAuto(s, element) /\ page # 0 /\ element \notin WebState(s).autos THEN ImageConnected(ViewWatch(SetWebState(s, [autos |-> WebState(s).autos \cup {element}])), element)
      ELSE IF image.resume = Absent \/ page = 0 THEN s
      ELSE WebInPage(s, page, LAMBDA t : [s |-> ViewLazy(t, element)]).s
-ImageSelect(s, element) == ImageBest(ImageSources(s, element))
-ImageBest(set) ==
+ImageSelect(s, element) == ImageBest(ImageSources(s, element), CssDensity(s, O(s, element).slots.doc))
+ImageBest(set, dense) ==
   LET IsBetter(i, j) ==
         LET x == set[i].density
             y == set[j].density
-            isEnough == ~NumLess(x, OneNum)
-        IN IF isEnough # ~NumLess(y, OneNum) THEN isEnough ELSE IF x = y THEN i < j ELSE NumLess(x, y) = isEnough
+            isEnough == ~NumLess(x, dense)
+        IN IF isEnough # ~NumLess(y, dense) THEN isEnough ELSE IF x = y THEN i < j ELSE NumLess(x, y) = isEnough
   IN IF set = <<>> THEN Absent ELSE set[CHOOSE i \in DOMAIN set : \A j \in DOMAIN set \ {i} : IsBetter(i, j)]
 ImageSources(s, element) ==
   LET sizes == WebAttrOrAbsent(s, element, N("sizes"))

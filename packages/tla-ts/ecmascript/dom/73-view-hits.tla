@@ -58,19 +58,26 @@ ViewElementBefore(s, node) ==
       elements == SelectSeq(SubSeq(prev, 1, at - 1), LAMBDA one : WebIs(s, one, "Element"))
       Deepest(one) == LET inner == SelectSeq(WebDescendants(s, one), LAMBDA x : WebIs(s, x, "Element")) IN IF inner = <<>> THEN one ELSE inner[Len(inner)]
   IN IF elements = <<>> THEN Null ELSE Deepest(elements[Len(elements)])
+\* The first letters that a text is in, the innermost first.
+ViewLetters(frag) == IF "worn" \notin DOMAIN frag THEN <<>> ELSE IF frag.worn = Absent THEN <<>> ELSE WebFieldOr(frag.worn, N("-letters"), <<>>)
 \* Where the fragment at an index paints, as a sequence of numbers that sorts.
 ViewOrder(got, frag, at, Stand(_)) ==
   LET s == got.s
-      TextPlace ==
-        LET before == IF frag.node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, frag.node)
-            own == ViewPlace(s, got, ViewTaker(s, frag))
+      TextPlace(text) ==
+        LET before == IF text.node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, text.node)
+            own == ViewPlace(s, got, ViewTaker(s, text))
             isAfter == IF before = Null THEN FALSE ELSE IF LayoutTarget(before) \notin DOMAIN got.cx.known THEN FALSE ELSE LexLess(own, ViewPlace(s, got, before))
         \* What a line ends with where a box is clamped is over its other text.
-        IN IF (IF frag.node.type = "pseudo" THEN frag.node.name = <<>> ELSE FALSE) THEN <<LayoutLimit>> ELSE IF isAfter THEN ViewPlace(s, got, before) ELSE own
+        IN IF (IF text.node.type = "pseudo" THEN text.node.name = <<>> ELSE FALSE) THEN <<LayoutLimit>> ELSE IF isAfter THEN ViewPlace(s, got, before) ELSE own
       \* The box of a first line is under all of the text in it.
       isLine == IF frag.node.type = "pseudo" THEN PseudoLast(frag.node.name) = N("first-line") ELSE FALSE
-      taker == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
-  IN Stand(taker) \o (IF RimIsDrawn(s, taker) THEN <<0, -3, at>> ELSE IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
+      \* The box of a first letter, whose fragment follows the one of its text, is right under it.
+      isLetter == IF frag.node.type = "pseudo" /\ at > 1 THEN PseudoLast(frag.node.name) = N("first-letter") /\ got.frags[at - 1].k = "text" ELSE FALSE
+      BoxPlace == IF isLetter THEN TextPlace(got.frags[at - 1]) \o <<0, LayoutLimit>> ELSE ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>>
+      letters == ViewLetters(frag)
+      isLayered == IF letters = <<>> THEN FALSE ELSE ViewStartsLayer(got, letters[1])
+      taker == IF isLayered THEN letters[1] ELSE IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
+  IN Stand(taker) \o (IF RimIsDrawn(s, taker) THEN <<0, -3, at>> ELSE IF frag.k = "text" THEN <<0, -1>> \o TextPlace(frag) \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o BoxPlace ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
 \* The fragments at a point of a viewport, the topmost first.
 ViewHitFrags(got, x, y) ==
   LET s == got.s

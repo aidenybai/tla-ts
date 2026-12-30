@@ -71,16 +71,21 @@ SketchShadows(got, frag, common, Value(_), isInner) ==
   IN IF Value(N("box-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 
 \* An image of a style as [text, request], where the text is for the painter and only a file that has arrived has a request.
-SketchSource(got, tokens) ==
+\* The key names a layer of a target for a paint worklet's image (CSS Painting API 1 §7).
+SketchSource(got, key, tokens) ==
   LET parts == CssNoSpace(tokens)
       image == IF Len(parts) # 1 THEN Absent ELSE StandImage(parts[1])
       request == StandRequest(got, image)
-  IN IF image = Absent THEN [text |-> CssRawText(tokens), request |-> Absent] ELSE IF image.k # "image" THEN [text |-> image.paint, request |-> Absent]
+      isPaint == IF Len(parts) # 1 THEN FALSE ELSE parts[1].t = "function" /\ WebLower(parts[1].v) = N("paint")
+      painted == WebSlotOr(got.s, got.doc, "painted", <<>>)
+      holder == IF key \in DOMAIN painted THEN painted[key].holder ELSE Null
+  IN IF isPaint THEN [text |-> IF holder = Null THEN N("none") ELSE N("url(\"") \o CanvasUrl(got.s, holder) \o N("\")"), request |-> Absent]
+     ELSE IF image = Absent THEN [text |-> CssRawText(tokens), request |-> Absent] ELSE IF image.k # "image" THEN [text |-> image.paint, request |-> Absent]
      ELSE IF request.data = Absent THEN [text |-> N("none"), request |-> Absent] ELSE [text |-> N("url(\"") \o SketchUrl(request) \o N("\")"), request |-> request]
 SketchVector(got, element, source, size) == IF ~source.request.data.isVector THEN N("null") ELSE SketchDrawing(got.s, element, source.request, size)
 \* The image that a box has in place of its borders (CSS Backgrounds 3 §5), as a box of its own that the outset has grown.
 SketchFrame(got, frag, element, common, Value(_)) ==
-  LET source == SketchSource(got, CssTokensOf(Value(N("border-image-source"))))
+  LET source == SketchSource(got, <<LayoutTarget(frag.node), N("border-image-source"), 1>>, CssTokensOf(Value(N("border-image-source"))))
       words == WebSplit(Value(N("border-image-outset")), 1, 1, <<>>)
       Word(side) == words[CASE Len(words) = 1 -> 1 [] Len(words) = 4 -> side [] side = 3 -> IF Len(words) = 3 THEN 3 ELSE 1 [] side = 1 -> 1 [] OTHER -> 2]
       Out(side) == LET token == CssTokensOf(Word(side))[1] IN IF token.t = "number" THEN LayoutUnits(NumMul(StrToNum(token.raw), LayoutNum(frag.border[side]))) ELSE LayoutOr(LayoutLength(N("left"), Word(side), 0), 0)
@@ -121,7 +126,7 @@ SketchBackdrop(got, frag, element, kind, Value(_)) ==
         LET word == Nth(kind \o N("origin"), i)
             Side(k) == IF word = N("border-box") THEN 0 ELSE frag.border[k] + (IF word = N("content-box") THEN frag.padding[k] ELSE 0)
         IN IF moorings[i] # Absent THEN <<LayoutNum(moorings[i][3]), LayoutNum(moorings[i][4])>> ELSE <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
-      sources == [i \in DOMAIN layers |-> SketchSource(got, layers[i])] \o <<>>
+      sources == [i \in DOMAIN layers |-> SketchSource(got, <<LayoutTarget(frag.node), kind \o N("image"), i>>, layers[i])] \o <<>>
       tiles == [i \in DOMAIN layers |-> IF sources[i].request = Absent THEN Absent ELSE SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i))] \o <<>>
       \* An image without a width or a height isn't shown (CSS Backgrounds 3 §2.9).
       Shown(i) == IF tiles[i] = Absent THEN sources[i].text ELSE IF NumIsZero(tiles[i][1]) \/ NumIsZero(tiles[i][2]) THEN N("none") ELSE sources[i].text
