@@ -273,6 +273,19 @@ describe("tlapm proves with tla-ts's provers and prints what tlapm prints", () =
     expect(result.stderr).toBe("Error: tla tlapm does not support the tlapm option -C.\n");
   });
 
+  it("proves a string with an escape again after 0.0.37 saved a wrong result", () => {
+    const directory = copyFixtures("tlapm-cli");
+    mkdirSync(join(directory, ".tlacache/Escapes.tlaps"), { recursive: true });
+    cpSync(
+      join(directory, "Escapes.fingerprints"),
+      join(directory, ".tlacache/Escapes.tlaps/fingerprints"),
+    );
+    const result = runTlapmIn(directory, ["Escapes.tla"]);
+    expect(result.stderr).toContain('File "./Escapes.tla", line 4, characters');
+    expect(result.stderr).not.toContain('File "./Escapes.tla", line 6, characters');
+    expect(result.stderr).toContain("[ERROR]: 1/2 obligations failed.");
+  });
+
   it("reports a --debug without its flags", () => {
     const result = runTlapm("obligations", ["Proofs.tla", "--debug"]);
     expect(result.status).toBe(2);
