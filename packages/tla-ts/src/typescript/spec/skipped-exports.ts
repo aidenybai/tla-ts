@@ -120,9 +120,9 @@ export const getSkippedExports = (
       ...getPackageLines(packages),
       ...listNames(
         untyped,
-        (name) => `tla-ts can't tell whether ${name} is a function: its type is any`,
+        (name) => `tla-ts can't tell from its type whether ${name} is a function`,
         (names) =>
-          `tla-ts can't tell which of these ${untyped.length} exports are functions, as their type is any: ${names}`,
+          `tla-ts can't tell from their types which of these ${untyped.length} exports are functions: ${names}`,
       ),
       ...listNames(
         returningEffects,

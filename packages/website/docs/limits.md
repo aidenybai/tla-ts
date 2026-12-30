@@ -153,7 +153,7 @@ The members of an exported object get the same lines. TLA-ts also names a Layer,
 tla-ts runs no reserve of desk: it is an Effect
 tla-ts builds no live: it is a Layer
 tla-ts calls no debounce: its code is in a package
-tla-ts can't tell whether handler is a function: its type is any
+tla-ts can't tell from its type whether handler is a function
 ```
 
 When you export an object that a package makes, such as `new Queue(…)`, TLA-ts calls none of its methods. A line says so only if your code gives the object a function, as in `new Queue({ run: save })`, or as in `queue.on("done", save)` at the top level of a module. An object without such a function gets no line.

@@ -538,7 +538,12 @@ export const run = () => take(all);`,
     [
       "a value of type any",
       "export const loose = readAny(() => {});",
-      "tla-ts can't tell whether loose is a function: its type is any",
+      "tla-ts can't tell from its type whether loose is a function",
+    ],
+    [
+      "a value of type any behind the written type unknown",
+      "export const loose: unknown = readAny(() => {});",
+      "tla-ts can't tell from its type whether loose is a function",
     ],
   ])("says that it doesn't check %s", (_title, source, line) => {
     expect(getLines(source)).toContain(line);
@@ -610,6 +615,8 @@ export const run = () => take(all);`,
       "export class Desk { reserve = sync(size); }\nexport const run = () => runSync(new Desk().reserve);",
     ],
     ["constructors in an object", "export const desk = { reserve: String, cancel: Number };"],
+    ["a value with a written type", "export const reserve: { seats: number } = readAny();"],
+    ["a class with a written type", "export const reserve: new () => Date = readAny();"],
   ])("names nothing for %s", (_title, source) => {
     expect(getLines(source).filter((line) => line?.includes("reserve") === true)).toEqual([]);
   });
@@ -651,7 +658,7 @@ export const run = () => take(all);`,
     [
       "values of type any",
       "readAny()",
-      `tla-ts can't tell which of these 11 exports are functions, as their type is any: ${NAMES.join(", ")}`,
+      `tla-ts can't tell from their types which of these 11 exports are functions: ${NAMES.join(", ")}`,
     ],
     [
       "objects with Effects",

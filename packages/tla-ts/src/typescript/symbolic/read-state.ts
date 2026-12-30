@@ -1,7 +1,6 @@
 import ts from "@typescript/typescript6";
 import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
-import { isAssignmentTarget } from "../context";
-import { isLibraryNode } from "./class-members";
+import { isAssignmentTarget, isLibraryNode } from "../context";
 
 const HELPER_PREFIX = "$tla";
 

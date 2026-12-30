@@ -11,6 +11,8 @@ const DATA_PROPERTY = /^(stack|~effect\/Context\/Service|__@TagTypeId@\d+)$/;
 
 const RESULT_TAG = /^(None|Some|Left|Right|Success|Failure)$/;
 
+const UNTYPED = ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.NonPrimitive;
+
 export const isInProgram = (node: ts.Node) => !node.getSourceFile().isDeclarationFile;
 
 const isInPackage = (node: ts.Node) => !isInProgram(node) && !isLibraryNode(node);
@@ -110,14 +112,16 @@ export const createKindReader = (
   const isGivenAtLoad = (declaration: ts.Node) =>
     declaration.getSourceFile().statements.some((statement) => {
       if (!ts.isExpressionStatement(statement)) return false;
-      let call = skipCasts(statement.expression);
+      const written = skipCasts(statement.expression);
+      if (!ts.isCallExpression(written)) return false;
+      let call: ts.Expression = written;
       while (ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression)) {
         const receiver = call.expression.expression;
         if (
           ts.isIdentifier(receiver) &&
-          getSymbol(receiver)?.declarations?.includes(declaration) === true
+          getSymbol(receiver)?.declarations?.some((found) => found === declaration) === true
         ) {
-          return isGivenFunction(skipCasts(statement.expression));
+          return isGivenFunction(written);
         }
         call = receiver;
       }
@@ -154,7 +158,7 @@ export const createKindReader = (
     const kind = readKind(declared, declaration);
     const hidden = kind === undefined || kind === "any" ? getHiddenType(declaration) : undefined;
     const hiddenKind = hidden && readKind(hidden, declaration);
-    return hiddenKind !== undefined
+    return hiddenKind !== undefined && (hiddenKind !== "any" || declared.flags & UNTYPED)
       ? { kind: hiddenKind, isHidden: true }
       : kind && { kind, isHidden: false };
   };
