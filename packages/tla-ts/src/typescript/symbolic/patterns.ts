@@ -165,7 +165,10 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     }
     const own = value.properties.get("constructor");
     if (own === undefined || symbol === "match" || symbol === "replace") return;
-    if (own.kind !== "data" || !heap.test(heap.equals(own.value, constructor.constructor))) {
+    if (
+      own.kind !== "data" ||
+      !heap.test(heap.equals(heap.resolve(own.value), constructor.constructor))
+    ) {
       throw heap.refuse("a RegExp with a constructor of its own");
     }
   };
