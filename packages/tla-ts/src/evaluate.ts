@@ -1,5 +1,4 @@
-import { getBodyModule, getLazyStoredBody } from "./lazy-body";
-import { CODE_KINDS } from "./typescript/spec/code-store";
+import { CODE_KINDS, getBodyModule, getLazyStoredBody } from "./lazy-body";
 import {
   getChildren,
   getExceptAtExpression,
