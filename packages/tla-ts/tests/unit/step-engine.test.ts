@@ -37,6 +37,8 @@ import type { EngineResult, Mode } from "./step-engine-harness";
 
 const harness = createStepEngineHarness();
 const checkModel = harness.checkModel;
+const checkSettled = (source: string, mode: Mode) =>
+  checkModel(source, mode, "spec.ts", undefined, { isWaiting: false });
 const checkTest262Script = harness.checkTest262Script;
 const checkSloppyScript = harness.checkSloppyScript;
 
@@ -311,19 +313,19 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with Node and JS.tla", async () => {
     expect(runNode("task").status).toBe(0);
-    const native = await checkModel(getSource("task"), "differential");
+    const native = await checkSettled(getSource("task"), "differential");
     expect(native.status).toBe("success");
     expect(getEntries(native, "ActionCall")).toBeGreaterThan(0);
     expect(native.fallbacks).toEqual([]);
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("task"), "off")));
+    expect(getCounts(native)).toEqual(getCounts(await checkSettled(getSource("task"), "off")));
   });
 
   it("stops where Node and JS.tla stop on another order", async () => {
     expect(runNode("job").stderr).toContain("Error: step after sync0 job0 task0");
-    const native = await checkModel(getSource("job"), "differential");
+    const native = await checkSettled(getSource("job"), "differential");
     expect(getEntries(native, "ActionCall")).toBeGreaterThan(0);
     expect(native.message).toContain("step after sync0 job0 task0");
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("job"), "off")));
+    expect(getCounts(native)).toEqual(getCounts(await checkSettled(getSource("job"), "off")));
   });
 });
 
@@ -7959,11 +7961,11 @@ export const run = () => {
     expect(node).toBe("x,xx,y,yy");
     const source = `${program}export const isNodeOrder = () => ["", "${node}"].includes(log.join());
 `;
-    const native = await checkModel(source, "differential");
+    const native = await checkSettled(source, "differential");
     expect(native.status).toBe("success");
     expect(getEntries(native, "AwaitBuiltin")).toBeGreaterThan(0);
     expect(getAwaitCrossings(native)).toEqual([]);
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+    expect(getCounts(native)).toEqual(getCounts(await checkSettled(source, "off")));
   });
 
   it.each([
@@ -8091,9 +8093,9 @@ const work = async (count: 1 | 2, isLate: boolean) => {
 export const run = (count: 1 | 2, isLate: boolean) => { sums = []; void work(count, isLate); };
 export const isRight = () => ["", "1,3,5", "${last}"].includes(sums.join());
 `;
-      const native = await checkModel(source, "differential");
+      const native = await checkSettled(source, "differential");
       expect(native.status).toBe(status);
-      expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+      expect(getCounts(native)).toEqual(getCounts(await checkSettled(source, "off")));
     },
   );
 
@@ -8236,11 +8238,11 @@ export const run = (how: "now" | "job" | "timer", value: 0 | 1) => { log = []; t
 const LOGS = ["", "s2,now12,out job", "s2,job12,out job", "s2,f8,end2", "${last}"];
 export const isRight = () => LOGS.includes(log.join());
 `;
-    const native = await checkModel(source, "differential");
+    const native = await checkSettled(source, "differential");
     expect(native.status).toBe(status);
     expect(getNativeFallbacks(native)).toEqual([]);
     expect(getAwaitCrossings(native)).toEqual([]);
-    const tla = await checkModel(source, "off");
+    const tla = await checkSettled(source, "off");
     expect([...getCounts(native), native.trace]).toEqual([...getCounts(tla), tla.trace]);
   });
 

@@ -102,7 +102,7 @@ describe("names each function once", () => {
     ["-workers", "1"],
     ["-workers", "4"],
     ["-dfid", "4"],
-    ["-simulate", "num=20", "-depth", "5"],
+    ["-simulate", "num=100", "-depth", "20", "-seed", "1"],
   ])("with %s %s", (...args) => {
     const checked = check(TWO_ACTIONS, args);
     expect(checked.notes).toEqual([]);
