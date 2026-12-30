@@ -7,7 +7,6 @@ export interface Picture {
 }
 
 const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
-/** The part of a picture that has every so many of its columns and rows. */
 interface Pass {
   left: number;
   top: number;
@@ -181,7 +180,6 @@ const GIF_ROWS: readonly Pass[] = [
   { left: 0, top: 1, across: 1, down: 2 },
 ];
 
-/** Reads a GIF, or nothing for one that moves. */
 const decodeGif = (gif: Buffer): Picture | undefined => {
   if (gif.toString("latin1", 0, 4) !== "GIF8") return undefined;
   const width = gif.readUInt16LE(6);
