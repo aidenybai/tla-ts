@@ -12189,11 +12189,11 @@ const search = (
     const isEvaluationFailure =
       error === DEOPT || (error instanceof TlaError && !(error instanceof TlaStoreLimitError));
     if (!isFailureKept || !isEvaluationFailure || program.isUnreadFallible) throw error;
-    const indexes = getPathIndexes(index, expanding.index);
-    const rebuiltStates = indexes.length + expansion.successors;
+    const rebuiltStates = level.depth + expansion.successors;
     const stateBytes = reader.position / (index + 1 - pageStart);
     const rebuildCost = rebuiltStates * (1 + stateBytes / REBUILT_BYTES_PER_SEARCHED_STATE);
     if (index < rebuildCost) throw error;
+    const indexes = getPathIndexes(index, expanding.index);
     const released = indexes.filter((target) => target < pageStart);
     const path = [
       ...(released.length === 0 ? [] : findPath(released, Math.ceil(index / stateBytes))),
