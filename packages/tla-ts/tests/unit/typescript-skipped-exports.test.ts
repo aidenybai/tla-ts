@@ -243,6 +243,10 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       "export const reserve = sync(() => 1);\nexport const all = [runSync(reserve)];",
     ],
     [
+      "a function of a module that only a called function's Effect passes",
+      'import * as all from "./entry";\nexport const reserve = debounce(() => {});\nconst take = (module: typeof all) => module.reserve();\nexport const run = () => take(undefined as never);\nexport const book = () => sync(() => take(all));',
+    ],
+    [
       "an Effect that another export runs",
       "export const reserve = sync(() => 1);\nexport const run = () => runSync(reserve);",
     ],
