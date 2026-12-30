@@ -164,5 +164,10 @@ it("reads the older values that browsers keep", async () => {
     ["text-orientation", "Sideways-Right", "sideways-right"],
     ["alignment-baseline", "-webkit-baseline-middle", "-webkit-baseline-middle"],
     ["text-orientation", "sideways-left"],
+    ["width", "-WebKit-Fill-Available", "-webkit-fill-available"],
+    ["max-height", "-webkit-fit-content", "-webkit-fit-content"],
+    ["min-inline-size", "-webkit-max-content", "-webkit-max-content"],
+    ["flex-basis", "-webkit-fill-available"],
+    ["width", "-moz-available"],
   ]);
 });

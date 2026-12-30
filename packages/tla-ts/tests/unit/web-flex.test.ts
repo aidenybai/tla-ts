@@ -49,3 +49,40 @@ it("expands the flex shorthand", async () => {
     ),
   ).toEqual(EXPANDED.map((one) => one[1]));
 });
+
+const EDGES =
+  "[margin |-> <<0, 64, 0, 128>>, border |-> <<64, 64, 64, 64>>, padding |-> LayoutFlush]";
+
+// https://github.com/w3c/csswg-drafts/issues/11784
+it("stretches an item to its line", async () => {
+  const getLined = (sizing: string, name: string) =>
+    `LET item == [node |-> [type |-> "object", id |-> 7],
+                  v |-> (N("width") :> N("stretch")) @@ (N("min-width") :> N("0px")) @@ (N("max-width") :> N("stretch")) @@ (N("box-sizing") :> N("${sizing}"))]
+     IN FlexLined(item, FlexReaching(item, 1), ${EDGES}, 1, 6400).v[N("${name}")]`;
+  expect(
+    await print(
+      [
+        `${getLined("content-box", "width")} = N("95px")`,
+        `${getLined("border-box", "max-width")} = N("97px")`,
+        `${getLined("border-box", "min-width")} = N("0px")`,
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE"]);
+});
+
+it("makes a line as wide as its widest item, or as what shares a baseline needs", async () => {
+  const getItem = (side: string, cross: number, rise: number, fall: number) =>
+    `[cross |-> ${cross}, side |-> "${side}", rise |-> ${rise}, fall |-> ${fall}, edges |-> [margin |-> LayoutFlush, border |-> LayoutFlush, padding |-> LayoutFlush]]`;
+  const getTall = (items: readonly string[]) => `FlexLineTall(<<${items.join(", ")}>>, 1)`;
+  expect(
+    await print(
+      [
+        getTall([getItem("none", 30, 0, 30), getItem("none", 20, 0, 20)]),
+        getTall([getItem("low", 30, 20, 10), getItem("low", 30, 0, 30)]),
+        getTall([getItem("low", 30, 20, 10), getItem("high", 30, 0, 30)]),
+      ],
+      false,
+    ),
+  ).toEqual(["30", "50", "30"]);
+});

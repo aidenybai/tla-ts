@@ -139,7 +139,7 @@ TableCellMeasure(g, box, grid, cell, isFixed) ==
       pad == IF ~isFixed \/ percent = 0 THEN 0 ELSE IF v[N("box-sizing")] = N("content-box") THEN extra ELSE 0
   IN [min |-> IF isFixed THEN 0 ELSE low + extra, max |-> IF isFixed /\ size = Absent THEN pad ELSE LayoutMax(low, Bounded(LayoutOr(size, span[2]))) + extra, percent |-> percent, pad |-> pad, isFixed |-> size # Absent]
 TableShare(total, part, whole) == IF whole = 0 THEN 0 ELSE LayoutUnits(NumDiv(NumMul(LayoutNum(total), NumFromInt(part)), NumFromInt(whole)))
-TableIsFixed(box) == box.v[N("table-layout")] = N("fixed") /\ box.node # Null /\ (IF box.node = Null THEN FALSE ELSE box.v[N("width")] \notin {N("auto"), N("max-content")})
+TableIsFixed(box) == box.v[N("table-layout")] = N("fixed") /\ box.node # Null /\ (IF box.node = Null THEN FALSE ELSE box.v[N("width")] \notin {N("auto"), N("max-content")} \/ N("width") \in DOMAIN box.v[N("-calcs")])
 TableMeasures(g, box, grid) ==
   LET isFixed == TableIsFixed(box)
       gap == TableSpacing(box)[1]

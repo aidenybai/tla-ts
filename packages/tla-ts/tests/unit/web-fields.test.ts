@@ -132,6 +132,23 @@ it("scrolls a text field along its line, and clips a drop-down box", async () =>
   expect(printed).toEqual(OVERFLOWS.map(() => "TRUE"));
 });
 
+// https://drafts.csswg.org/css-sizing-3/#min-content-zero
+it("shrinks fields with a percentage for their width, but not buttons", async () => {
+  const getShrinking = (type: string) => `FieldShrinks(${getControl("input", { type })}, ${FIELD})`;
+  expect(
+    await print(
+      [
+        getShrinking("text"),
+        getShrinking("range"),
+        getShrinking("submit"),
+        getShrinking("color"),
+        `FieldShrinks(${getControl("select", {})}, ${FIELD})`,
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "TRUE"]);
+});
+
 // https://drafts.csswg.org/css-position-3/#abspos-auto-size
 it("stretches a positioned form control, but not an image button", async () => {
   const getStretched = (type: string, node: string) =>

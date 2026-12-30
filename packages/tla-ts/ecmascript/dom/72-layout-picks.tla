@@ -95,6 +95,10 @@ FieldIsBox(s, box) ==
 FieldUsed(s, target, values) ==
   IF target.pseudo # <<>> THEN <<>> ELSE IF WebIsHtml(s, target.node, {N("select")}) THEN (IF PickIsList(s, target.node) THEN <<>> ELSE (N("overflow-x") :> N("clip")) @@ (N("overflow-y") :> N("clip"))) ELSE IF ~ViewIsField(s, target.node) THEN <<>>
   ELSE (IF ModeIsTall(values[N("writing-mode")]) THEN N("overflow-y") ELSE N("overflow-x")) :> N("hidden")
+\* Whether a control can shrink below its content where its size is a percentage, which buttons can't (CSS Sizing 3 §5.2.2).
+FieldShrinks(s, node) ==
+  WebIsHtml(s, node, {N("select"), N("textarea"), N("progress"), N("meter")})
+  \/ (IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \notin {N("button"), N("reset"), N("submit"), N("color"), N("image")} ELSE FALSE)
 \* The parts of an input whose padding comes after them where it scrolls.
 FieldScrolled(s, box) == IF "isField" \notin DOMAIN box THEN {} ELSE IF ~WebIsHtml(s, box.node, {N("input")}) \/ FieldIsHinted(s, box.node) THEN {} ELSE {LayoutPseudo(box.node, name) : name \in Range(FieldParts(s, box.node))}
 \* The text of a field in its content box, with the arrow of a drop-down box at the end.

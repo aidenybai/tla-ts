@@ -214,7 +214,16 @@ const GIVEN_INITIALS = new Map([
 const LENGTH_PATTERN =
   /^(?!.*<number)(?=.*<(?:length|border-radius|line-width|inset-value|'(?:margin|padding)))/;
 
+const WORN_SIZE =
+  "<box-size> | <anchor-size()> | -webkit-fill-available | -webkit-min-content | -webkit-max-content | -webkit-fit-content";
+
 const GIVEN_STYLES = new Map([
+  ...["width", "height", "inline-size", "block-size"].flatMap((name): [string, string][] => [
+    [name, `auto | ${WORN_SIZE}`],
+    [`min-${name}`, `auto | ${WORN_SIZE}`],
+    [`max-${name}`, `none | ${WORN_SIZE}`],
+  ]),
+  ["flex-basis", "content | auto | <box-size> | <anchor-size()>"],
   ["link-parameters", "none | <link-parameter>#"],
   [
     "alignment-baseline",

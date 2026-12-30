@@ -6019,6 +6019,8 @@ RECURSIVE FlexIsSafe(_, _)
 RECURSIVE FlexIsStretched(_, _, _, _, _)
 RECURSIVE FlexWide(_, _, _, _, _)
 RECURSIVE FlexAcross(_, _, _, _, _)
+RECURSIVE FlexReaching(_, _)
+RECURSIVE FlexLined(_, _, _, _, _)
 RECURSIVE FlexTold(_, _, _, _)
 RECURSIVE FlexItem(_, _, _, _, _)
 RECURSIVE FlexBound(_, _, _, _, _)
@@ -6027,6 +6029,10 @@ RECURSIVE FlexResolve(_, _, _, _, _, _)
 RECURSIVE FlexLoop(_, _, _, _, _, _, _, _)
 RECURSIVE FlexSpread(_, _, _, _)
 RECURSIVE FlexNth(_, _, _, _)
+RECURSIVE FlexCross(_, _, _, _, _, _)
+RECURSIVE FlexSized(_, _, _, _, _, _)
+RECURSIVE FlexEdge(_, _, _)
+RECURSIVE FlexLineTall(_, _)
 RECURSIVE LayoutFlex(_, _, _, _, _, _, _)
 RECURSIVE FlexIsWrapping(_)
 RECURSIVE FlexLeast(_, _, _)
@@ -6219,6 +6225,7 @@ RECURSIVE FieldBox(_, _)
 RECURSIVE FieldIsHinted(_, _)
 RECURSIVE FieldIsBox(_, _)
 RECURSIVE FieldUsed(_, _, _)
+RECURSIVE FieldShrinks(_, _)
 RECURSIVE FieldScrolled(_, _)
 RECURSIVE FieldFilled(_, _, _, _, _, _)
 RECURSIVE FieldTall(_, _, _)
@@ -32014,7 +32021,7 @@ WebStyleList ==
      <<N("baseline-shift"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("sub"), N("super"), N("top"), N("center"), N("bottom")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("0px"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("vertical-align")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("baseline-source"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("first"), N("last")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("vertical-align")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("block-ellipsis"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("no-ellipsis"), N("ellipsis")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("no-ellipsis"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("line-clamp"), N("-webkit-line-clamp")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE, motion |-> "discrete"]>>,
-     <<N("block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("size"), isLogical |-> TRUE, motion |-> "value"]>>,
+     <<N("block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("size"), isLogical |-> TRUE, motion |-> "value"]>>,
      <<N("block-step"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("block-step-size")], [k |-> "property", name |-> N("block-step-insert")], [k |-> "property", name |-> N("block-step-align")], [k |-> "property", name |-> N("block-step-round")]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("block-step-size"), N("block-step-insert"), N("block-step-align"), N("block-step-round")>>, longhands |-> <<N("block-step-size"), N("block-step-insert"), N("block-step-align"), N("block-step-round")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE, motion |-> "value"]>>,
      <<N("block-step-align"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("center"), N("start"), N("end")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("block-step")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE, motion |-> "discrete"]>>,
      <<N("block-step-insert"), [syntax |-> [k |-> "words", words |-> {N("margin-box"), N("padding-box"), N("content-box")}], initial |-> N("margin-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("block-step")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE, motion |-> "discrete"]>>,
@@ -32235,7 +32242,7 @@ WebStyleList ==
      <<N("filter"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "filter-value-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("fit-tolerance"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("infinite")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("flex"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "sequence", items |-> <<[k |-> "property", name |-> N("flex-grow")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("flex-shrink")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "property", name |-> N("flex-basis")]>>]>>], initial |-> N("0 1 auto"), isInherited |-> FALSE, subs |-> <<N("flex-grow"), N("flex-shrink"), N("flex-basis")>>, longhands |-> <<N("flex-grow"), N("flex-shrink"), N("flex-basis")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("flex-basis"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("content")}], [k |-> "property", name |-> N("width")]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("flex")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
+     <<N("flex-basis"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("content"), N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("flex")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("flex-direction"), [syntax |-> [k |-> "words", words |-> {N("row"), N("row-reverse"), N("column"), N("column-reverse")}], initial |-> N("row"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("flex-flow")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("flex-flow"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("flex-direction")], [k |-> "property", name |-> N("flex-wrap")]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("flex-direction"), N("flex-wrap")>>, longhands |-> <<N("flex-direction"), N("flex-wrap")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("flex-grow"), [syntax |-> [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("flex")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
@@ -32303,7 +32310,7 @@ WebStyleList ==
      <<N("grid-template-columns"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "track-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-track-list", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("subgrid")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "line-name-list", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid"), N("grid-template")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("grid-template-rows"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "track-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-track-list", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("subgrid")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "line-name-list", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid"), N("grid-template")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("hanging-punctuation"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("first")}], [k |-> "words", words |-> {N("force-end"), N("allow-end")}], [k |-> "words", words |-> {N("last")}]>>]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
-     <<N("height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("size"), isLogical |-> FALSE, motion |-> "value"]>>,
+     <<N("height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("size"), isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("hyphenate-character"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("hyphenate-limit-chars"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "integer", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 3, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("hyphenate-limit-last"), [syntax |-> [k |-> "words", words |-> {N("none"), N("always"), N("column"), N("page"), N("spread")}], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
@@ -32317,7 +32324,7 @@ WebStyleList ==
      <<N("initial-letter"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "number", least |-> N("1"), most |-> Absent], [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent]>>], [k |-> "all", items |-> <<[k |-> "type", name |-> "number", least |-> N("1"), most |-> Absent], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("drop"), N("raise")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("initial-letter-align"), [syntax |-> [k |-> "required", item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("border-box")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("alphabetic"), N("ideographic"), N("hanging"), N("leading")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]], initial |-> N("alphabetic"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("initial-letter-wrap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("first"), N("all"), N("grid")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("size"), isLogical |-> TRUE, motion |-> "value"]>>,
+     <<N("inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("size"), isLogical |-> TRUE, motion |-> "value"]>>,
      <<N("inline-sizing"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("stretch")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE, motion |-> "discrete"]>>,
      <<N("input-security"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("inset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "repeat", item |-> [k |-> "property", name |-> N("top")], least |-> 1, most |-> 4, isComma |-> FALSE], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "property", name |-> N("top")], least |-> 1, most |-> 4, isComma |-> FALSE], [k |-> "char", v |-> 47], [k |-> "property", name |-> N("inset-back")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("inset-front")], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("top"), N("right"), N("bottom"), N("left")>>, longhands |-> <<N("top"), N("right"), N("bottom"), N("left")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
@@ -32396,18 +32403,18 @@ WebStyleList ==
      <<N("math-depth"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto-add")}], [k |-> "function", name |-> N("add"), shown |-> N("add"), item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent]], [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("math-shift"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("compact")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("math-style"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("compact")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("max-block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> TRUE, motion |-> "value"]>>,
-     <<N("max-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("max-size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("max-inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> TRUE, motion |-> "value"]>>,
+     <<N("max-block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> TRUE, motion |-> "value"]>>,
+     <<N("max-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("max-size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> FALSE, motion |-> "value"]>>,
+     <<N("max-inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> TRUE, motion |-> "value"]>>,
      <<N("max-lines"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent], [k |-> "words", words |-> {N("auto")}]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("line-clamp"), N("-webkit-line-clamp")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("max-size"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("max-width")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("max-height")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<N("max-width"), N("max-height")>>, longhands |-> <<N("max-width"), N("max-height")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("max-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("max-size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("min-block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> TRUE, motion |-> "value"]>>,
-     <<N("min-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("min-size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("min-inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> TRUE, motion |-> "value"]>>,
+     <<N("max-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("max-size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> FALSE, motion |-> "value"]>>,
+     <<N("min-block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> TRUE, motion |-> "value"]>>,
+     <<N("min-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("min-size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> FALSE, motion |-> "value"]>>,
+     <<N("min-inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> TRUE, motion |-> "value"]>>,
      <<N("min-intrinsic-sizing"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("legacy")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("zero-if-scroll")}], [k |-> "words", words |-> {N("zero-if-extrinsic")}]>>]>>], initial |-> N("legacy"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("min-size"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("min-width")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("min-height")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("min-width"), N("min-height")>>, longhands |-> <<N("min-width"), N("min-height")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("min-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("min-size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> FALSE, motion |-> "value"]>>,
+     <<N("min-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("min-size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("mix-blend-mode"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("plus-lighter")}], [k |-> "type", name |-> "blend-mode", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("nav-down"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "id", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("current"), N("root")}], [k |-> "type", name |-> "target-name", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("nav-left"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "id", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("current"), N("root")}], [k |-> "type", name |-> "target-name", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
@@ -32710,7 +32717,7 @@ WebStyleList ==
      <<N("white-space-collapse"), [syntax |-> [k |-> "words", words |-> {N("collapse"), N("discard"), N("preserve"), N("preserve-breaks"), N("preserve-spaces"), N("break-spaces")}], initial |-> N("collapse"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("white-space")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("white-space-trim"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("discard-before")}], [k |-> "words", words |-> {N("discard-after")}], [k |-> "words", words |-> {N("discard-inner")}]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("white-space")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("widows"), [syntax |-> [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent], initial |-> N("2"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("size"), isLogical |-> FALSE, motion |-> "value"]>>,
+     <<N("width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("-webkit-fill-available"), N("-webkit-min-content"), N("-webkit-max-content"), N("-webkit-fit-content")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("size")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> N("size"), isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("will-change"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("scroll-position"), N("contents")}], [k |-> "type", name |-> "change-ident", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "none"]>>,
      <<N("window-drag"), [syntax |-> [k |-> "words", words |-> {N("none"), N("move")}], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("word-break"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("break-all"), N("keep-all"), N("keep-hangul"), N("manual"), N("auto-phrase"), N("break-word")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
@@ -39648,6 +39655,7 @@ LayoutFolded(g, node, v, Boxes(_)) ==
       slot == LayoutPseudo(node, DetailsContent)
       told == [k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> <<IF isOpen THEN 9662 ELSE 9656, 32>> \o N("Details")]
   IN (IF summary = Null THEN Block(<<told>>) ELSE Boxes(summary)) \o LayoutBoxesOf(g, slot, LayoutValues(g, slot), v[N("writing-mode")], rest)
+LayoutBlockLevel == {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item"), N("flex"), N("grid"), N("grid-lanes"), N("table"), N("block ruby")}
 LayoutPlainBoxes(g, node, v, raw, kids, isElement, embedded, Made(_), Part(_)) ==
   LET display == v[N("display")]
       isEmbedded == embedded # Absent
@@ -39659,7 +39667,7 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, embedded, Made(_), Part(_)) =
        [] display = N("contents") /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded \cup {N("br"), N("wbr")}) ELSE FALSE) -> <<>>
        [] (IF isElement THEN WebIsHtml(g.s, node, {N("br")}) ELSE FALSE) -> <<[k |-> "break", node |-> node, v |-> v]>>
        [] display = N("contents") -> LayoutDressed(kids, v)
-       [] isEmbedded -> <<[Made(IF display = N("block") \/ flow # "flow" \/ WebIsHtml(g.s, node, {N("frame"), N("frameset")}) THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")] @@ (IF embedded = <<>> /\ LayoutFills(g, node) THEN [isFilling |-> TRUE] ELSE embedded) @@ (IF ~isElement \/ embedded # <<>> THEN <<>> ELSE IF FieldName(g.s, node) = Absent THEN <<>> ELSE [isField |-> TRUE])>>
+       [] isEmbedded -> <<[Made(IF display \in LayoutBlockLevel \/ flow # "flow" \/ WebIsHtml(g.s, node, {N("frame"), N("frameset")}) THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")] @@ (IF embedded = <<>> /\ LayoutFills(g, node) THEN [isFilling |-> TRUE] ELSE embedded) @@ (IF ~isElement \/ embedded # <<>> THEN <<>> ELSE IF FieldName(g.s, node) = Absent THEN <<>> ELSE [isField |-> TRUE])>>
        [] (IF isElement THEN O(g.s, node).slots.ns = WebSvgNamespace ELSE FALSE) -> <<>>
        [] isInline -> LayoutSplit([k |-> "inline", node |-> node, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE])
        [] display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item")} -> <<Made("block")>>
@@ -39727,8 +39735,10 @@ LayoutBeside(g, box, kid, edges, given, y, x, w, h, whole, Placed(_, _)) ==
       width == LayoutLength(N("width"), kid.v[N("width")], w)
       own == IF ~isShare \/ width = Absent THEN kid ELSE [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(width)) \o N("px")) @@ @]
       Left(margin, taken) == IF margin = Absent \/ taken = 0 THEN margin ELSE LayoutMax(margin - taken, 0)
-      Wide(from, to) == LayoutBlockWidth(g, box, own, [edges EXCEPT !.margin[4] = Left(@, from - x), !.margin[2] = Left(@, x + w - to)], to - from, h)
-      least == LayoutLeast(g, box, own, edges, w, h)
+      reaching == IF kid.display # N("embedded") THEN {} ELSE FlexReaching([node |-> kid.node, v |-> LayoutValues(g, kid.node)], 1)
+      Reached(sides, space) == IF reaching = {} THEN own ELSE FlexLined(own, reaching, sides, 1, space)
+      Wide(from, to) == LET sides == [edges EXCEPT !.margin[4] = Left(@, from - x), !.margin[2] = Left(@, x + w - to)] IN LayoutBlockWidth(g, box, Reached(sides, to - from), sides, to - from, h)
+      least == LayoutLeast(g, box, Reached(edges, 0), edges, w, h)
       Fitted(tall) == LET spot == LayoutFit(floats, y, least, tall, x + Room(edges.margin[4], isBack), x + w - Room(edges.margin[2], ~isBack))
                           band == LayoutBand(floats, spot.y, tall, x, x + w)
                           fit == [y |-> spot.y, left |-> band[1], right |-> band[2]]
@@ -71103,6 +71113,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        \* The values of SVG 1.1 (CSS Writing Modes 4 §3.2.1.1).
        [] name = N("writing-mode") -> IF first.v \in {N("tb"), N("tb-rl")} THEN Word(N("vertical-rl")) ELSE IF first.v \in {N("lr"), N("lr-tb"), N("rl"), N("rl-tb")} THEN Word(N("horizontal-tb")) ELSE parts
        [] name = N("text-orientation") /\ first = CssWord(N("sideways-right")) -> Word(N("sideways"))
+       [] name \in CssSizeNames /\ isWord /\ (IF isWord THEN FetchStarts(first.v, N("-webkit-")) ELSE FALSE) -> Word(IF first.v = N("-webkit-fill-available") THEN N("stretch") ELSE WebFrom(first.v, 9))
        [] name = N("text-size-adjust") /\ first = CssWord(N("none")) -> <<CssNumberOf(NumFromInt(100), <<37>>)>>
        [] name = N("scroll-marker-group") /\ isWord /\ first.v \in {N("before"), N("after")} -> Append(parts, CssWord(N("links")))
        [] name = N("offset-rotate") /\ first = CssWord(N("reverse")) ->
@@ -75368,6 +75379,9 @@ FlexWide(g, box, item, edges, room) ==
 FlexAcross(g, box, item, main, room) ==
   LET isScaled == IF item.box.node = Null THEN FALSE ELSE (item.box.display = N("embedded") \/ AspectOf(item.box) # Absent \/ room[2] # Absent) /\ AspectIsLoose(item.box, N("width"))
   IN FlexWide(g, box, IF isScaled THEN AspectWith(item.box, N("height"), main, FlexExtra(item.edges)[2]) ELSE item.box, item.edges, room)
+FlexReaching(item, c) == IF item.node = Null THEN {} ELSE {name \in {FlexSideNames[c], N("min-") \o FlexSideNames[c], N("max-") \o FlexSideNames[c]} : item.v[name] = N("stretch")}
+FlexLined(item, names, edges, c, tall) ==
+  LET free == LayoutMax(tall - FlexExtra(edges)[c] - FlexSpace(FlexMargins(edges, c)), 0) IN [item EXCEPT !.v = [name \in names |-> GridSizeText(item, edges, c, free)] @@ @]
 FlexTold(box, item, edges, room) ==
   IF item.node = Null \/ item.display = N("embedded") \/ room[2] = Absent \/ box.v[N("flex-wrap")] # N("nowrap") THEN item
   ELSE IF AspectOf(item) # Absent \/ ~FlexIsStretched(box, item, edges, 2, room) THEN item
@@ -75377,8 +75391,8 @@ FlexItem(g, box, item, m, room) ==
       bare == IF item.node = Null THEN [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>] ELSE edges
       extra == FlexExtra(bare)
       basis == IF item.node = Null THEN N("auto") ELSE item.v[N("flex-basis")]
-      asked == FlexAsked(g, item, bare, m, room)
       told == IF m = 1 THEN FlexTold(box, item, bare, room) ELSE item
+      asked == FlexAsked(g, told, bare, m, room)
       \* The lines of a box that crosses a column run along it.
       lined == LET inner == ModeInner(item) IN LayoutSpan(ModeInto(g, item), inner)
       given == IF basis \in {N("auto"), N("content")} THEN Absent ELSE IF m = 2 /\ ModeIsCrossed(item) /\ basis \in {N("min-content"), N("max-content")} THEN lined[IF basis = N("min-content") THEN 1 ELSE 2] ELSE IF m = 1 THEN LayoutWide(g, told, N("flex-basis"), room[1], extra[1], FlexFree(bare, room))
@@ -75411,11 +75425,12 @@ FlexItem(g, box, item, m, room) ==
       base == LET size == IF basis = N("auto") /\ asked # Absent /\ ~(isLoose /\ crossed # Absent) THEN Titled(asked) ELSE natural IN
               IF given # Absent THEN Titled(given) ELSE IF item.node = Null THEN size ELSE LayoutCalced(item.v, N("flex-basis"), size, room[m], extra[m])
       \* The automatic minimum size (§4.5).
-      isAuto == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[N("min-") \o FlexSideNames[m]] = N("auto") /\ ~LayoutScrollsOn(item.v, m))
+      isAuto == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[N("min-") \o FlexSideNames[m]] = N("auto") /\ ~LayoutScrollsOn(IF isPlaced THEN g.cx.known[LayoutTarget(item.node)].values ELSE item.v, m))
       most == IF item.node = Null THEN Absent ELSE IF m = 1 THEN LayoutWide(g, item, N("max-width"), room[1], extra[1], FlexFree(bare, room)) ELSE LayoutSize(item.v, N("max-height"), room[2], extra[2])
+      share == IF ~isPlaced THEN <<>> ELSE IF FieldShrinks(g.s, item.node) THEN LayoutValues(g, item.node)[FlexSideNames[m]] ELSE <<>>
       content == IF isPlaced THEN Shown(freed) ELSE IF ~hasRatio THEN IF m = 1 THEN span[1] ELSE natural
                  ELSE LayoutMax(LayoutOr(crossed, 0), AspectWithin(item, IF m = 1 THEN span[1] ELSE FlexTall(g, AspectBare(item), bare, wide, room), m, room, extra))
-      least == IF isTable THEN content ELSE IF ~isAuto THEN 0 ELSE LET low == IF asked = Absent \/ isLoose THEN content ELSE LayoutMin(asked, content)
+      least == IF isTable THEN content ELSE IF ~isAuto THEN 0 ELSE LET low == IF asked = Absent \/ isLoose THEN content ELSE IF FetchFind(share, <<37>>, 1) # 0 THEN LayoutSize((FlexSideNames[m] :> share) @@ item.v, FlexSideNames[m], 0, extra[m]) ELSE LayoutMin(asked, content)
                                             own == IF item.node = Null THEN low ELSE LayoutCalced(item.v, N("min-") \o FlexSideNames[m], low, room[m], extra[m])
                                         IN IF most = Absent THEN own ELSE LayoutMin(own, most)
       Bound(size) == LayoutMax(FlexHeld(g, item, bare, m, room, size, content), least)
@@ -75474,6 +75489,31 @@ FlexNth(word, free, count, i) ==
   LET shared == LayoutMax(free, 0)
       parts == CASE word = N("space-between") -> count - 1 [] word = N("space-around") -> count [] word = N("space-evenly") -> count + 1 [] OTHER -> 0
   IN IF parts < 1 THEN 0 ELSE (shared * i) \div parts - (shared * (i - 1)) \div parts
+FlexCross(g, box, item, main, m, room) ==
+  IF m = 2 THEN FlexAcross(g, box, item, main, room)
+  ELSE LET shown == IF item.box.display = N("embedded") THEN AspectWith(item.box, N("width"), main, FlexExtra(item.edges)[1]) ELSE item.box
+           asked == FlexAsked(g, item.box, item.edges, 2, room)
+           natural == IF asked = Absent \/ FlexHasWords(item.box) THEN FlexTall(g, shown, item.edges, main, room) ELSE 0
+       IN FlexHeld(g, item.box, item.edges, 2, room, IF asked # Absent THEN asked ELSE natural, natural)
+FlexSized(g, box, line, mains, m, room) ==
+  LET c == 3 - m
+      Each(i) ==
+        LET item == line[i]
+            across == FlexCross(g, box, item, mains[i], m, room)
+            group == IF FlexAuto(FlexMargins(item.edges, c)) # 0 THEN "none" ELSE FlexGroup(box, item.box)
+            sizes == IF m = 1 THEN <<mains[i], across>> ELSE <<across, mains[i]>>
+            placed == LayoutPlace(g, [item.box EXCEPT !.flow = "item"], 0, 0, sizes[1], sizes[2], <<>>, LayoutOr(room[1], 0))
+            deep == across + FlexExtra(item.edges)[c]
+            whole == deep + FlexSpace(FlexMargins(item.edges, c))
+            lean == IF group = "none" THEN GridUpright ELSE GridLean(box, item.box, c, group, item.edges, placed, deep)
+            rise == IF lean.side = "high" THEN whole - lean.reach ELSE lean.reach
+        IN item @@ [main |-> mains[i], cross |-> across, group |-> group, side |-> lean.side, rise |-> rise, fall |-> whole - rise]
+  IN [i \in DOMAIN line |-> Each(i)] \o <<>>
+FlexEdge(line, side, name) == LET own == SelectSeq(line, LAMBDA item : item.side = side) IN IF own = <<>> THEN 0 ELSE WebFold(LAMBDA acc, item : LayoutMax(acc, item[name]), own[1][name], own)
+FlexLineTall(line, c) ==
+  LET Outer(item) == item.cross + FlexExtra(item.edges)[c] + FlexSpace(FlexMargins(item.edges, c))
+      Shared(side) == FlexEdge(line, side, "rise") + FlexEdge(line, side, "fall")
+  IN LayoutMax(WebFold(LAMBDA acc, item : LayoutMax(acc, Outer(item)), 0, line), LayoutMax(Shared("low"), Shared("high")))
 LayoutFlex(strips, box, x, y, w, h, floats) ==
   LET g == LayoutTabled(StripFree(strips))
       isPaged == strips.strip # Absent
@@ -75492,38 +75532,15 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
       room == <<w, IF ~isRow /\ "isLoose" \in DOMAIN box THEN Absent ELSE h>>
       given == IF isRow THEN w ELSE h
       kids == FlexKids(box)
-      items == [i \in DOMAIN kids.items |-> FlexItem(g, box, IF ~isWrapped THEN AspectHeld(box, LayoutSettled(kids.items[i], w, room[2]), room, c) ELSE LayoutSettled(kids.items[i], w, room[2]), m, room)] \o <<>>
+      items == [i \in DOMAIN kids.items |-> FlexItem(g, box, IF ~isWrapped THEN AspectHeld(box, LayoutSettled(kids.items[i], w, room[2]), room, c) ELSE LayoutSettled(kids.items[i], w, room[2]), m, room) @@ [reaching |-> FlexReaching(kids.items[i], c)]] \o <<>>
       extra == LayoutEdges(v, 0)
       \* What limits the lines of a column that has no height of its own.
       most == IF isRow \/ h # Absent THEN given ELSE LayoutClamp(v, LayoutLimit, N("height"), Absent, FlexExtra(extra)[2])
       lines == FlexLines(items, isWrapped, most, gaps[m])
       Natural(line) == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + gaps[m] * (Len(line) - 1)
       size == IF given # Absent THEN given ELSE LayoutClamp(v, WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines), N("height"), Absent, FlexExtra(extra)[2])
-      \* Steps 6 and 7: each item's main size, hypothetical cross size and baseline.
-      Sized(line) ==
-        LET mains == FlexResolve(g, line, m, room, size, gaps[m])
-            Each(i) ==
-              LET item == line[i]
-                  wide == IF isRow THEN mains[i] ELSE FlexAcross(g, box, item, mains[i], room)
-                  shown == IF isRow /\ item.box.display = N("embedded") THEN AspectWith(item.box, N("width"), wide, FlexExtra(item.edges)[1]) ELSE item.box
-                  asked == FlexAsked(g, item.box, item.edges, 2, room)
-                  natural == IF asked = Absent \/ FlexHasWords(item.box) THEN FlexTall(g, shown, item.edges, wide, room) ELSE 0
-                  tall == IF isRow THEN FlexHeld(g, item.box, item.edges, 2, room, IF asked # Absent THEN asked ELSE natural, natural) ELSE mains[i]
-                  across == IF isRow THEN tall ELSE wide
-                  group == IF FlexAuto(FlexMargins(item.edges, c)) # 0 THEN "none" ELSE FlexGroup(box, item.box)
-                  placed == IF isRow THEN LayoutPlace(g, [item.box EXCEPT !.flow = "item"], 0, 0, mains[i], across, <<>>, w) ELSE LayoutPlace(g, [item.box EXCEPT !.flow = "item"], 0, 0, across, mains[i], <<>>, w)
-                  deep == across + FlexExtra(item.edges)[c]
-                  whole == deep + FlexSpace(FlexMargins(item.edges, c))
-                  lean == IF group = "none" THEN GridUpright ELSE GridLean(box, item.box, c, group, item.edges, placed, deep)
-                  rise == IF lean.side = "high" THEN whole - lean.reach ELSE lean.reach
-              IN item @@ [main |-> mains[i], cross |-> across, group |-> group, side |-> lean.side, rise |-> rise, fall |-> whole - rise]
-        IN [i \in DOMAIN line |-> Each(i)] \o <<>>
-      sized == [i \in DOMAIN lines |-> Sized(lines[i])] \o <<>>
-      Outer(item) == item.cross + FlexExtra(item.edges)[c] + FlexSpace(FlexMargins(item.edges, c))
-      Above(line, side) == LET own == SelectSeq(line, LAMBDA item : item.side = side) IN IF own = <<>> THEN 0 ELSE WebFold(LAMBDA acc, item : LayoutMax(acc, item.rise), own[1].rise, own)
-      Below(line, side) == LET own == SelectSeq(line, LAMBDA item : item.side = side) IN IF own = <<>> THEN 0 ELSE WebFold(LAMBDA acc, item : LayoutMax(acc, item.fall), own[1].fall, own)
-      Tall(line) == LayoutMax(WebFold(LAMBDA acc, item : LayoutMax(acc, Outer(item)), 0, line), LayoutMax(Above(line, "low") + Below(line, "low"), Above(line, "high") + Below(line, "high")))
-      crosses == IF ~isWrapped /\ room[c] # Absent THEN <<room[c]>> ELSE [i \in DOMAIN sized |-> IF isWrapped \/ isRow = FALSE THEN Tall(sized[i]) ELSE LayoutClamp(v, Tall(sized[i]), N("height"), Absent, FlexExtra(extra)[2])] \o <<>>
+      sized == [i \in DOMAIN lines |-> FlexSized(g, box, lines[i], FlexResolve(g, lines[i], m, room, size, gaps[m]), m, room)] \o <<>>
+      crosses == IF ~isWrapped /\ room[c] # Absent THEN <<room[c]>> ELSE [i \in DOMAIN sized |-> IF isWrapped \/ isRow = FALSE THEN FlexLineTall(sized[i], c) ELSE LayoutClamp(v, FlexLineTall(sized[i], c), N("height"), Absent, FlexExtra(extra)[2])] \o <<>>
       used == LayoutSum(crosses) + gaps[c] * LayoutMax(Len(lines) - 1, 0)
       cross == IF room[c] # Absent THEN room[c] ELSE IF isRow THEN LayoutClamp(v, used, N("height"), Absent, FlexExtra(extra)[2]) ELSE used
       content == LayoutWord(v, N("align-content"))
@@ -75553,13 +75570,15 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
                   beyond == FlexNth(word, free, Len(line), Len(state.marks[i]) + 1)
                   isHigh == (item.side = "high") # (v[N("flex-wrap")] = N("wrap-reverse"))
                   isWhole == FlexIsStretched(box, item.box, item.edges, c, room)
-                  deep == IF isWhole THEN FlexClamp(g, item.box, item.edges, c, room, FlexCalced(item.box, item.edges, c, room, LayoutMax(tall - own[c] - FlexSpace(ends), 0))) ELSE item.cross
+                  isLined == item.reaching # {} /\ tall # room[c]
+                  lined == IF isLined THEN FlexLined(item.box, item.reaching, item.edges, c, tall) ELSE item.box
+                  deep == IF isWhole THEN FlexClamp(g, lined, item.edges, c, room, FlexCalced(item.box, item.edges, c, room, LayoutMax(tall - own[c] - FlexSpace(ends), 0))) ELSE IF isLined THEN FlexCross(g, box, [item EXCEPT !.box = lined], item.main, m, room) ELSE item.cross
                   spare == tall - deep - own[c] - FlexSpace(ends)
                   align == IF spare < 0 /\ FlexIsSafe(box, item.box) THEN N("flow-start") ELSE FlexAlign(box, item.box)
                   isSwapped == align \in {N("self-start"), N("self-end")} /\ (ModeStartsLow(box, item.box, c) = isTurned)
                   isStart == align \in {N("flow-start"), N("normal"), N("stretch"), N("baseline")}
                   offset == CASE FlexAuto(ends) = 2 -> LayoutMax(spare, 0) \div 2 [] FlexAuto(ends) = 1 -> IF ends[1] = Absent THEN LayoutMax(spare, 0) ELSE 0
-                              [] align = N("center") -> spare \div 2 [] item.side # "none" -> IF isHigh THEN spare - Below(line, item.side) + item.fall ELSE Above(line, item.side) - item.rise
+                              [] align = N("center") -> spare \div 2 [] item.side # "none" -> IF isHigh THEN spare - FlexEdge(line, item.side, "fall") + item.fall ELSE FlexEdge(line, item.side, "rise") - item.rise
                               [] align = N("flow-end") -> IF isCrossBack THEN 0 ELSE spare [] align \in {N("end"), N("self-end")} -> IF isTurned # isSwapped THEN 0 ELSE spare
                               [] align \in {N("start"), N("self-start")} -> IF isTurned # isSwapped THEN spare ELSE 0 [] isStart /\ isCrossBack -> spare [] OTHER -> 0
                   at == state.at + before
@@ -75642,23 +75661,22 @@ FlexSpan(g, box) ==
       gaps == gap * LayoutMax(Len(items) - 1, 0)
       Most(k) == WebFold(LAMBDA acc, span : LayoutMax(acc, span[k]), 0, spans)
       Whole(k) == LayoutSum([i \in DOMAIN spans |-> spans[i][k]] \o <<>>) + gaps
-      \* Columns that wrap are laid out to add up their widths, where the box has a height of its own (§9.9.2).
+      \* Columns that wrap are laid out to add up their widths (§9.9.2).
       edges == LayoutEdges(box.v, 0)
       extra == FlexExtra(edges)[2]
       asked == LayoutSize(box.v, N("height"), Absent, extra)
       limit == LayoutSize(box.v, N("max-height"), Absent, extra)
       tall == IF asked = Absent THEN limit ELSE IF limit = Absent THEN asked ELSE LayoutMin(asked, limit)
-      Across(room) ==
+      most == LayoutOr(tall, LayoutLimit)
+      across ==
         LET below == LayoutGap(box.v, N("row-gap"), tall)
-            lines == FlexLines([i \in DOMAIN items |-> FlexItem(g, box, items[i], 2, <<room, tall>>)] \o <<>>, TRUE, tall, below)
+            lines == FlexLines([i \in DOMAIN items |-> FlexItem(g, box, items[i], 2, <<Absent, tall>>)] \o <<>>, TRUE, most, below)
             Natural(line) == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + below * (Len(line) - 1)
-            size == IF asked # Absent THEN tall ELSE LayoutMin(tall, WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines))
+            size == IF asked # Absent THEN tall ELSE LayoutMin(most, WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines))
             Wide(line) ==
-              LET mains == FlexResolve(g, line, 2, <<room, tall>>, size, below)
-                  Each(i) == FlexAcross(g, box, line[i], mains[i], <<room, tall>>) + FlexExtra(line[i].edges)[1] + FlexSpace(FlexMargins(line[i].edges, 1))
-              IN WebFold(LAMBDA acc, i : LayoutMax(acc, Each(i)), 0, [i \in DOMAIN line |-> i] \o <<>>)
+              FlexLineTall(FlexSized(g, box, line, FlexResolve(g, line, 2, <<Absent, tall>>, size, below), 2, <<Absent, tall>>), 1)
         IN LayoutSum([i \in DOMAIN lines |-> Wide(lines[i])] \o <<>>) + gap * LayoutMax(Len(lines) - 1, 0)
-  IN IF ~isRow THEN IF isWrapped /\ tall # Absent THEN <<Across(0), Across(Absent)>> ELSE <<Most(1), Most(2)>> ELSE <<IF isWrapped THEN Most(1) ELSE Whole(1), Whole(2)>>
+  IN IF ~isRow THEN IF isWrapped THEN <<Most(1), across>> ELSE <<Most(1), Most(2)>> ELSE <<IF isWrapped THEN Most(1) ELSE Whole(1), Whole(2)>>
 GapsShow(box) == IF box.node = Null THEN FALSE ELSE box.v[N("column-rule-style")] # N("none") \/ box.v[N("row-rule-style")] # N("none")
 GapsNone(kind, box) == [kind |-> kind, isRight |-> box.v[N("direction")] = N("rtl"), way |-> ModeStraight, axis |-> 0, room |-> 0, gaps |-> <<>>, items |-> <<>>]
 GapsBetween(axis, one, other, along, n, of) ==
@@ -76879,6 +76897,9 @@ FieldIsBox(s, box) ==
 FieldUsed(s, target, values) ==
   IF target.pseudo # <<>> THEN <<>> ELSE IF WebIsHtml(s, target.node, {N("select")}) THEN (IF PickIsList(s, target.node) THEN <<>> ELSE (N("overflow-x") :> N("clip")) @@ (N("overflow-y") :> N("clip"))) ELSE IF ~ViewIsField(s, target.node) THEN <<>>
   ELSE (IF ModeIsTall(values[N("writing-mode")]) THEN N("overflow-y") ELSE N("overflow-x")) :> N("hidden")
+FieldShrinks(s, node) ==
+  WebIsHtml(s, node, {N("select"), N("textarea"), N("progress"), N("meter")})
+  \/ (IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \notin {N("button"), N("reset"), N("submit"), N("color"), N("image")} ELSE FALSE)
 FieldScrolled(s, box) == IF "isField" \notin DOMAIN box THEN {} ELSE IF ~WebIsHtml(s, box.node, {N("input")}) \/ FieldIsHinted(s, box.node) THEN {} ELSE {LayoutPseudo(box.node, name) : name \in Range(FieldParts(s, box.node))}
 FieldFilled(g, box, x, y, w, floats) ==
   LET free == StripFree(g)
@@ -77807,7 +77828,7 @@ TableCellMeasure(g, box, grid, cell, isFixed) ==
       pad == IF ~isFixed \/ percent = 0 THEN 0 ELSE IF v[N("box-sizing")] = N("content-box") THEN extra ELSE 0
   IN [min |-> IF isFixed THEN 0 ELSE low + extra, max |-> IF isFixed /\ size = Absent THEN pad ELSE LayoutMax(low, Bounded(LayoutOr(size, span[2]))) + extra, percent |-> percent, pad |-> pad, isFixed |-> size # Absent]
 TableShare(total, part, whole) == IF whole = 0 THEN 0 ELSE LayoutUnits(NumDiv(NumMul(LayoutNum(total), NumFromInt(part)), NumFromInt(whole)))
-TableIsFixed(box) == box.v[N("table-layout")] = N("fixed") /\ box.node # Null /\ (IF box.node = Null THEN FALSE ELSE box.v[N("width")] \notin {N("auto"), N("max-content")})
+TableIsFixed(box) == box.v[N("table-layout")] = N("fixed") /\ box.node # Null /\ (IF box.node = Null THEN FALSE ELSE box.v[N("width")] \notin {N("auto"), N("max-content")} \/ N("width") \in DOMAIN box.v[N("-calcs")])
 TableMeasures(g, box, grid) ==
   LET isFixed == TableIsFixed(box)
       gap == TableSpacing(box)[1]
@@ -79021,9 +79042,12 @@ LayoutOuterSpan(g, kid) ==
       \* What fits its content is as wide as the content that's measured.
       Fitting(k) == LET Of(name) == IF kid.v[name] # N("fit-content") THEN <<>> ELSE name :> (IF k = 1 THEN N("min-content") ELSE N("max-content")) IN [kid EXCEPT !.v = Of(N("min-width")) @@ Of(N("max-width")) @@ @]
       Bound(size, k) == IF kid.node = Null THEN size ELSE LayoutClampWide(g, Fitting(k), size, Absent, extra, Absent) + extra + margins
-      \* A replaced box whose percentage limits its width can shrink to nothing (CSS Sizing 3 §5.2.2).
-      isShrinking == kid.display = N("embedded") /\ (FetchFind(kid.v[N("width")], <<37>>, 1) # 0 \/ FetchFind(kid.v[N("max-width")], <<37>>, 1) # 0)
-  IN <<Bound(IF isShrinking THEN 0 ELSE span[1], 1), Bound(span[2], 2)>>
+      \* A percentage of a replaced box's inline size is of zero here (CSS Sizing 3 §5.2.1, csswg issue 12133).
+      isOpen == IF kid.display # N("embedded") THEN FALSE ELSE IF ModeIsTall(LayoutValues(g, kid.node)[N("writing-mode")]) # ModeIsTall(g.mode) THEN FALSE
+                ELSE ~WebIsHtml(g.s, kid.node, {N("input")}) \/ FieldShrinks(g.s, kid.node) \/ WebInputType(g.s, kid.node) = N("image")
+      IsShare(name) == isOpen /\ FetchFind(kid.v[name], <<37>>, 1) # 0
+      least == IF IsShare(N("width")) THEN LayoutSize(kid.v, N("width"), 0, extra) ELSE span[1]
+  IN <<Bound(IF IsShare(N("max-width")) THEN LayoutMin(least, LayoutSize(kid.v, N("max-width"), 0, extra)) ELSE least, 1), Bound(span[2], 2)>>
 LayoutShrunk(g, box, edges, room, base) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       free == LayoutMax(room - extra - LayoutOr(edges.margin[2], 0) - LayoutOr(edges.margin[4], 0), 0)
@@ -79034,7 +79058,9 @@ LayoutShrunk(g, box, edges, room, base) ==
 LayoutAlone(g, given, w, h) == LayoutAloneIn(LayoutTabled(StripFree(g)), given, w, h)
 LayoutTabled(g) == IF g.isUntabled THEN [g EXCEPT !.isUntabled = FALSE] ELSE g
 LayoutAloneIn(g, given, w, h) ==
-  LET box == LayoutSettled(given, w, h)
+  LET \* In quirks mode, a body fills the page, so what's in its lines can stretch to its height (Quirks Mode §3.7).
+      isInBody == IF h # Absent \/ g.tall = Absent \/ ~LayoutReaches(given) THEN FALSE ELSE WebFlatParent(g.s, given.node) = g.body
+      box == LayoutSettled(given, w, IF isInBody THEN g.tall ELSE h)
       edges == LayoutEdges(box.v, w)
       size == LayoutShrunk(g, box, edges, w, w)
       left == LayoutOr(edges.margin[4], 0)

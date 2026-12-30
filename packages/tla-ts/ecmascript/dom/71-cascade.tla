@@ -896,6 +896,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        \* The values of SVG 1.1 (CSS Writing Modes 4 §3.2.1.1).
        [] name = N("writing-mode") -> IF first.v \in {N("tb"), N("tb-rl")} THEN Word(N("vertical-rl")) ELSE IF first.v \in {N("lr"), N("lr-tb"), N("rl"), N("rl-tb")} THEN Word(N("horizontal-tb")) ELSE parts
        [] name = N("text-orientation") /\ first = CssWord(N("sideways-right")) -> Word(N("sideways"))
+       [] name \in CssSizeNames /\ isWord /\ (IF isWord THEN FetchStarts(first.v, N("-webkit-")) ELSE FALSE) -> Word(IF first.v = N("-webkit-fill-available") THEN N("stretch") ELSE WebFrom(first.v, 9))
        [] name = N("text-size-adjust") /\ first = CssWord(N("none")) -> <<CssNumberOf(NumFromInt(100), <<37>>)>>
        [] name = N("scroll-marker-group") /\ isWord /\ first.v \in {N("before"), N("after")} -> Append(parts, CssWord(N("links")))
        [] name = N("offset-rotate") /\ first = CssWord(N("reverse")) ->
