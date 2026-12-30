@@ -36,6 +36,7 @@ export interface GraphAction {
 export interface StateGraph {
   addInitialState: (state: GraphState) => void;
   addStep: (state: GraphState, successor: GraphState, action: GraphAction | undefined) => void;
+  addExcludedStep?: (state: GraphState, successor: GraphState) => void;
 }
 
 export interface StateWriter {

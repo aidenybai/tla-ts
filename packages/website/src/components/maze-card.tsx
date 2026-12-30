@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChartCard } from "@/hooks/use-statechart-state";
 import { getPath, getStatesById, type Search, type SearchState } from "@/lib/search";
-import { createMazeScene, getStateSquare } from "./maze-scene";
+import { createMazeScene, getStateSquare, type MazeMap } from "./maze-scene";
 
 const INSET_PX = 4;
 const BOARD_WIDTH_PX = 120;
 const BOARD_HEIGHT_PX = 114;
 const DRAW_BUDGET_MS = 8;
 
-export const useMazeCard = (search: Search | undefined): ChartCard => {
+export const useMazeCard = (search: Search | undefined, map: MazeMap): ChartCard => {
   const [drawn, setDrawn] = useState({ search, images: new Map<string, string>() });
   if (drawn.search !== search) setDrawn({ search, images: new Map() });
   const images = drawn.images;
@@ -43,6 +43,7 @@ export const useMazeCard = (search: Search | undefined): ChartCard => {
         const cameFrom = trail.at(-2) ?? player;
         scene.draw(
           {
+            map,
             player,
             cameFrom: undefined,
             yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
@@ -68,7 +69,7 @@ export const useMazeCard = (search: Search | undefined): ChartCard => {
       cancelAnimationFrame(frame);
       release();
     };
-  }, [search]);
+  }, [search, map]);
   return useMemo(
     () => ({
       width: BOARD_WIDTH_PX + INSET_PX * 2,
