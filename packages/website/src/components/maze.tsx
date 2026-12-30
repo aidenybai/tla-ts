@@ -5,9 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { useInView } from "@/hooks/use-in-view";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { Search } from "@/lib/search";
 import { MazeBoard } from "./maze-board";
-import { useMazeReplay } from "./maze-replay";
+import type { MazeReplay } from "./maze-replay";
 import {
   DIRECTIONS,
   type Direction,
@@ -22,17 +21,14 @@ const isSame = (first: Square, second: Square) => first.x === second.x && first.
 export interface MazeCall {
   player: Square;
   isMoved: boolean;
+  trail: Square[];
 }
 
 interface MazeProps {
   map: MazeMap;
   start: Square;
-  /** A finished check, whose moves the board replays in place of the reader's. */
-  search: Search | undefined;
-  /** Holds the replay of the search on the path it is showing. */
-  isPaused: boolean;
-  /** Stops the replay on the last path that keeps the rule, before it shows the bug. */
-  isBugHeld: boolean;
+  /** The moves of a finished check, which the board shows in place of the reader's. */
+  replay: MazeReplay | undefined;
   /** Hides what invites the reader to play, while the tour moves the robot. */
   isIntroHidden: boolean;
   /** On a phone, the board grows to the full width, over what's below it. */
@@ -59,11 +55,7 @@ export const Maze = (props: MazeProps) => {
   const player = trail[trail.length - 1];
   const cameFrom = trail.at(-2);
   const hasBug = isSame(player, MAZE_HEART);
-  const replay = useMazeReplay(props.search, {
-    map: props.map,
-    isPaused: props.isPaused,
-    isBugHeld: props.isBugHeld,
-  });
+  const replay = props.replay;
   const isBugShown = replay ? replay.isBugShown : hasBug;
   const rootRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -75,8 +67,10 @@ export const Maze = (props: MazeProps) => {
     setHasPlayed(true);
     const from = hasBug ? start : player;
     const next = getNextSquare(props.map, from, direction);
-    setTrail(hasBug ? [start, next] : isSame(next, from) ? trail : [...trail, next]);
-    props.onCall({ player: next, isMoved: !isSame(next, from) });
+    const isMoved = !isSame(next, from);
+    const nextTrail = hasBug ? [start, next] : isMoved ? [...trail, next] : trail;
+    setTrail(nextTrail);
+    props.onCall({ player: next, isMoved, trail: nextTrail });
     if (isSame(next, MAZE_HEART)) props.onBugFound();
   };
   useEffect(() => {
@@ -169,7 +163,7 @@ export const Maze = (props: MazeProps) => {
                 <p
                   className={cn(
                     "absolute -top-0.5 left-1/2 flex origin-top -translate-x-1/2 scale-[calc(1/var(--size))] items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-background shadow-raised motion-safe:animate-drop-in",
-                    props.search && "max-sm:hidden",
+                    replay && "max-sm:hidden",
                   )}
                 >
                   <IconBug className="size-3" />
