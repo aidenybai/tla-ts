@@ -343,6 +343,7 @@ export const createContracts = (options: ContractsOptions) => {
       );
       throw new Refuted();
     }
+    heap.share();
     const applied = applySpecification(
       { ...assumption, subjectType: values.getType(callee) },
       name.replace(/\W+/g, "_"),
@@ -494,6 +495,9 @@ export const createContracts = (options: ContractsOptions) => {
     item.id < counts[position] || item.opened !== undefined;
 
   const isFramed = (before: number, after: number, getCells: JsValue) => {
+    if (heap.isInterrupted() || heap.hasAddedToHosts()) {
+      throw heap.refuse("TLA.modifies of a call that changes more than the program's objects");
+    }
     if (freezeCounts[before] !== freezeCounts[after]) {
       throw heap.refuse("TLA.modifies of a call that freezes an object that it didn't make");
     }

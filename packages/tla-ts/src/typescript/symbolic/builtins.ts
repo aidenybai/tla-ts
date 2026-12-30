@@ -275,7 +275,10 @@ export const createGlobals = (
       for (const source of args.slice(1)) copyProperties(target, source);
       return target;
     },
-    keys: (_receiver, args) => heap.createArray(getEnumerable(args[0]).map((entry) => entry[0])),
+    keys: (_receiver, args) =>
+      heap.hasUnknownHostKeys(args[0]) && heap.createUnknownList !== undefined
+        ? heap.createUnknownList("the keys of one of JavaScript's own objects")
+        : heap.createArray(getEnumerable(args[0]).map((entry) => entry[0])),
     values: (_receiver, args) => heap.createArray(getEnumerable(args[0]).map((entry) => entry[1])),
     entries: (_receiver, args) =>
       heap.createArray(getEnumerable(args[0]).map((entry) => heap.createArray(entry))),
@@ -504,7 +507,7 @@ export const createGlobals = (
   const truncate = getRounding("trunc");
 
   const getFirst = (length: number, from: JsValue) => {
-    const converted = heap.toPrimitive(from, "number");
+    const converted = isOpaque(from) ? heap.convertUnknown() : heap.toPrimitive(from, "number");
     const start =
       converted instanceof Symbolic && converted.type === "string"
         ? heap.createUnknown("number")

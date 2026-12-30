@@ -22,6 +22,7 @@ import {
   getTypeName,
   getIdentity,
   hasSameKey,
+  isFromCaller,
   isOpaque,
   isUnknown,
   JsObject,
@@ -166,6 +167,7 @@ interface Hooks {
   pending: Symbolic | undefined;
   runStateMethod: StateMethod | undefined;
   unread: Unread | undefined;
+  createUnknownList: ((path: string) => JsObject) | undefined;
 }
 
 interface Visit {
@@ -258,6 +260,10 @@ export const createHeap = (
   let objects = new Map<JsObject, ObjectState>();
   const frozen = new Set<JsObject>();
   let freezeCount = 0;
+  const addedToHosts = new Set<string>();
+  const missingFromHosts = new Set<string>();
+  let isShared = false;
+  let interruption: number | undefined;
 
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
@@ -357,9 +363,12 @@ export const createHeap = (
     }
     visits.push({ start: firstEpoch, hidden });
     epochs.push(createEpoch());
+    const interrupted = interruption;
+    if (interrupted !== undefined && position < interrupted) interruption = undefined;
     try {
       return run();
     } finally {
+      interruption = interrupted;
       for (const epoch of epochs.slice(firstEpoch).reverse()) {
         for (const [object, state] of epoch.objects) {
           if (object.id < firstNew || object.opened !== undefined) writeState(object, state);
@@ -444,6 +453,7 @@ export const createHeap = (
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
       throw refuse("a write into one of JavaScript's own objects");
     recordObject(object);
+    isShared ||= isOld(object) || isFromCaller(object);
     if (!isOld(object)) return;
     written.add(object);
     if (!objects.has(object)) objects.set(object, copyState(object));
@@ -611,7 +621,11 @@ export const createHeap = (
         throw refuse(`${text || "a call"} of a value whose type says nothing about it`);
       }
     }
-    if (heap.unread !== undefined && callee.id < builtinCount && args[0] !== STATE_MODULE) {
+    if (
+      (heap.unread !== undefined || interruption !== undefined) &&
+      callee.id < builtinCount &&
+      args[0] !== STATE_MODULE
+    ) {
       for (const value of [receiver, ...args]) {
         if (value instanceof JsObject && value.call === undefined) requireRead(value);
       }
@@ -641,13 +655,34 @@ export const createHeap = (
   };
 
   const isUnread = (item: { id: number }) =>
-    heap.unread !== undefined && item.id < heap.unread.count && item.id >= builtinCount;
+    item.id >= builtinCount &&
+    ((heap.unread !== undefined && item.id < heap.unread.count) ||
+      (interruption !== undefined && isOld(item)));
+
+  const createUnread = () =>
+    heap.unread === undefined
+      ? refuse("a read of what a caller's code may have changed")
+      : new Pending();
 
   const requireUnchanged = (value: JsValue) => {
     if (!(value instanceof JsObject)) return;
-    if (value.opened === undefined ? isUnread(value) : heap.unread?.hasFixedArguments === false) {
-      throw new Pending();
+    const isChanged =
+      value.opened === undefined
+        ? isUnread(value)
+        : interruption !== undefined || heap.unread?.hasFixedArguments === false;
+    if (isChanged) throw createUnread();
+  };
+
+  /** Converts an unknown value to a number, for which a caller's object runs code of its own. */
+  const convertUnknown = (): JsValue => {
+    if (heap.unread !== undefined) throw new Pending();
+    if (isShared || bindings.size > 0) {
+      throw refuse("a conversion of a caller's object after a write that its code may see");
     }
+    interruption = epochs.length;
+    if (test(createUnknown(unknownCount++, "boolean")))
+      return createUnknown(unknownCount++, "number");
+    throw new Thrown(createOpaque("what a conversion throws"), heap.node);
   };
 
   const requireRead = (value: JsValue) => {
@@ -887,6 +922,23 @@ export const createHeap = (
     return property?.kind !== "data" || property.isWritable || property.isConfigurable;
   };
 
+  const getAddedLabel = (object: JsObject, key: Key) =>
+    boundary > 0 &&
+    typeof key === "string" &&
+    typeof object.host === "function" &&
+    object.host.prototype !== undefined &&
+    object.isExtensible &&
+    !(key in object.host) &&
+    !object.properties.has(key)
+      ? `${object.host.name}.${key}`
+      : undefined;
+
+  const requireSeparate = (label: string) => {
+    if (addedToHosts.has(label) && missingFromHosts.has(label)) {
+      throw refuse(`a read of ${label}, which the program adds`);
+    }
+  };
+
   const getOwn = (object: JsObject, key: Key): Property | undefined => {
     const trap = getTrap(object, "getOwnPropertyDescriptor");
     if (trap !== undefined) {
@@ -917,7 +969,12 @@ export const createHeap = (
     const mapped = object.mapped?.get(key);
     const own = object.properties.get(key);
     if (mapped !== undefined && own?.kind === "data") return { ...own, value: mapped.value };
-    return own ?? (object.host && readHost(object.host, key));
+    if (own !== undefined || object.host === undefined) return own;
+    const label = getAddedLabel(object, key);
+    if (label === undefined) return readHost(object.host, key);
+    missingFromHosts.add(label);
+    requireSeparate(label);
+    return undefined;
   };
 
   const addOffset = (value: Value, offset: number) =>
@@ -1094,16 +1151,18 @@ export const createHeap = (
   const getCopiedKeys = (object: JsObject) =>
     object.unknownKeys === undefined ? getKeys(object) : getOrderedKeys(object);
 
-  const getHostKeys = (object: JsObject, host: object): Key[] => {
+  const getHostKeys = (object: JsObject, host: object): Key[] | undefined => {
     const constructor: unknown = Object.getOwnPropertyDescriptor(host, "constructor")?.value;
     const isPrototype = typeof constructor === "function" && constructor.prototype === host;
     const keys = Reflect.ownKeys(host);
     const known = new Set(keys);
-    if (!isPrototype || getOrderedKeys(object).some((key) => !known.has(key))) {
-      throw refuse("the keys of one of JavaScript's own objects");
-    }
-    return keys;
+    return isPrototype && getOrderedKeys(object).every((key) => known.has(key)) ? keys : undefined;
   };
+
+  const hasUnknownHostKeys = (value: JsValue) =>
+    value instanceof JsObject &&
+    value.host !== undefined &&
+    getHostKeys(value, value.host) === undefined;
 
   const getKeys = (object: JsObject): Key[] => {
     const trap = getTrap(object, "ownKeys");
@@ -1116,7 +1175,11 @@ export const createHeap = (
         : [];
     }
     if (object.proxy !== undefined) return getKeys(object.proxy.target);
-    if (object.host !== undefined) return getHostKeys(object, object.host);
+    if (object.host !== undefined) {
+      const keys = getHostKeys(object, object.host);
+      if (keys === undefined) throw refuse("the keys of one of JavaScript's own objects");
+      return keys;
+    }
     requireListed(object);
     return getOrderedKeys(object);
   };
@@ -1214,6 +1277,12 @@ export const createHeap = (
     if (object === receiver && isUncertain(object, key)) {
       requireInheritedWritable(object, key);
       return define(object, key, createDataProperty(value));
+    }
+    const label = object === receiver ? getAddedLabel(object, key) : undefined;
+    if (label !== undefined && isPrimitive(value)) {
+      addedToHosts.add(label);
+      requireSeparate(label);
+      return true;
     }
     const own = getOwn(object, key);
     if (own === undefined) {
@@ -1552,6 +1621,7 @@ export const createHeap = (
     pending: undefined,
     runStateMethod: undefined,
     unread: undefined,
+    createUnknownList: undefined,
   };
 
   const heap = {
@@ -1637,6 +1707,14 @@ export const createHeap = (
     getOwn,
     getTrap,
     getKeys,
+    hasUnknownHostKeys,
+    hasAddedToHosts: () => addedToHosts.size > 0,
+    isInterrupted: () => interruption !== undefined,
+    createUnread,
+    convertUnknown,
+    share: () => {
+      isShared = true;
+    },
     getObject,
     get,
     getWithReceiver,
@@ -1684,6 +1762,8 @@ export const createHeap = (
       labels = new Map();
       possible = new Map();
       baseDefinitions = new Map();
+      isShared = false;
+      interruption = undefined;
       bindings = new Map();
       objects = new Map();
     },

@@ -368,7 +368,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     requireInitialized(binding);
     const value = heap.resolve(binding.value);
     if (binding.kind === "variable" && heap.isUnread(binding) && !isDeclaration(value, binding)) {
-      throw new Pending();
+      throw heap.createUnread();
     }
     return value;
   };
