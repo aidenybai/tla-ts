@@ -5,11 +5,13 @@ let source: typeof import("../../src");
 let config: typeof import("../../src/config");
 let search: typeof import("../../src/search");
 let native: typeof import("../../src/js-tla-native");
+let evaluation: typeof import("../../src/evaluate");
 beforeAll(async () => {
   source = await import("../../src");
   config = await import("../../src/config");
   search = await import("../../src/search");
   native = await import("../../src/js-tla-native");
+  evaluation = await import("../../src/evaluate");
 });
 
 const RUNTIME = `---- MODULE Runtime ----
@@ -163,6 +165,46 @@ describe("JS.tla's operators evaluated natively", () => {
     const outcome = await checkCall("Pick(0, 1 \\div 0)");
     expect(outcome[0]).toBe("error");
     expect(outcome[1]).toContain("The second argument of \\div is 0.");
+  });
+
+  it("evaluates each environment's own definitions", () => {
+    const environment = search.createCheckEnvironment(
+      config.parseConfig("INIT Init\nNEXT Next\nCONSTANT Empty = Empty"),
+      {
+        source: `---- MODULE Spec ----
+EXTENDS Runtime
+VARIABLE v
+Shown == Result(v)
+Init == v = 4
+Next == UNCHANGED v
+====`,
+        preparedModules: [{ ...PREPARED_RUNTIME, module: source.parseModule(RUNTIME) }],
+        natives: native.natives,
+      },
+      () => {},
+    ).specification.environment;
+    const evaluateShown = (inner: typeof environment) => {
+      const shown = inner.definitions.get("Shown@Spec");
+      if (shown?.kind !== "Operator") throw new Error("no definition of Shown");
+      return evaluation.evaluate(shown.body, {
+        environment: inner,
+        scope: undefined,
+        state: [4],
+        next: undefined,
+      });
+    };
+    expect(evaluateShown(environment)).toBe(5);
+    const isAbrupt = environment.definitions.get("IsAbrupt@Runtime");
+    if (isAbrupt === undefined) throw new Error("no definition of IsAbrupt");
+    const copy: typeof environment = {
+      ...environment,
+      definitions: new Map(environment.definitions).set("Val@Runtime", isAbrupt),
+      evaluators: new WeakMap(),
+      entryEvaluators: new WeakMap(),
+      operatorCodes: new WeakMap(),
+      definitionEvaluators: new WeakMap(),
+    };
+    expect(evaluateShown(copy)).toBe(false);
   });
 
   it("evaluates the runtime's constant operators natively as the check starts", () => {
