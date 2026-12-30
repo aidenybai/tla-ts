@@ -136,6 +136,29 @@ if (before) {
 return before === "undefined" && late === 1;`,
   ],
   [
+    "hoists var out of every statement",
+    `const hoisted = [block, then, otherwise, first, counted, key, element, looped, repeated, one, other, tried, caught, last, labelled];
+if (hoisted.length === 0) {
+    { var block = 1; }
+    if (hoisted) var then = 1;
+    else var otherwise = 1;
+    for (var first = 1; first < 1;) var counted = 1;
+    for (var key in hoisted);
+    for (var element of hoisted);
+    while (hoisted.length) var looped = 1;
+    do var repeated = 1; while (hoisted.length);
+    switch (hoisted.length) {
+        case 1: var one = 1;
+        default: var other = 1;
+    }
+    try { var tried = 1; }
+    catch { var caught = 1; }
+    finally { var last = 1; }
+    label: var labelled = 1;
+}
+return hoisted.length === 15 && hoisted.every((value) => value === undefined);`,
+  ],
+  [
     "hoists functions",
     `return early() === 3;
 function early() {
@@ -1675,6 +1698,18 @@ export const isOther = (): boolean => platform === "none";
     expect(compileProgram(source)).toMatch(/\nholds ==\n  TRUE\n[^]*\nisOther ==\n  FALSE\n/);
   });
 
+  it.each([
+    ["declare var", "declare var limit: number | undefined;"],
+    ["declare global", "declare global { var limit: number | undefined; }"],
+  ])("reads a variable of a %s from globalThis", (_name, declaration) => {
+    const source = `${COUNTER}${declaration}
+Object.assign(globalThis, { limit: 1 });
+export const holds = (): boolean => limit === 1;
+export const isUnset = (): boolean => limit === undefined;
+`;
+    expect(compileProgram(source)).toMatch(/\nholds ==\n  TRUE\n[^]*\nisUnset ==\n  FALSE\n/);
+  });
+
   it.each(FORMULAS)("translates %s to what Node computes", async (_name, expression) => {
     const compute = new Function("left", "right", `return ${expression};`);
     const numbers = Array.from({ length: 13 }, (_value, index) => index - 6);
@@ -1832,6 +1867,25 @@ export const isAlwaysOpen = () => isOpen;
     });
     expect(result.failure).toBeUndefined();
     expect(result.violation?.name).toBe("isAlwaysOpen");
+  });
+
+  it("hoists var out of a with statement", () => {
+    const files = {
+      "/node_modules/loose/package.json":
+        '{"name":"loose","exports":"./index.js","types":"index.d.ts"}',
+      "/node_modules/loose/index.js": `exports.isHoisted = function () {
+  if (hidden !== undefined) with ({}) { var hidden = 1; }
+  return hidden === undefined;
+};
+`,
+      "/node_modules/loose/index.d.ts": "export declare const isHoisted: () => boolean;\n",
+    };
+    const proof = compileSymbolicProofSpec({
+      source: `import { isHoisted } from "loose";\n${COUNTER}export const holds = () => isHoisted();\n`,
+      fileName: "/spec.ts",
+      files: new Map(Object.entries(files)),
+    });
+    expect(proof.source).toContain("\nholds ==\n  TRUE\n");
   });
 
   it("runs CommonJS packages, whose modules import each other", async () => {
