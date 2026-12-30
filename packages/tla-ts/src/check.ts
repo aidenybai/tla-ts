@@ -2234,12 +2234,14 @@ const searchStates = (
   let isTypedInitialReported = false;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
-  const isTierDeferred = search.isViewed && liveness !== undefined;
+  const hasViewedLiveness = search.isViewed && liveness !== undefined;
+  const isTierDeferred = hasViewedLiveness || options.dump !== undefined;
+  let writtenStates = 0;
   let isTypedLassoPeriodic = false;
   const isTierSearchable =
     !(config.checkDeadlock && isStepless) &&
     typedTier !== undefined &&
-    options.dump === undefined &&
+    (options.dump === undefined || (!options.dump.dot && !search.isViewed)) &&
     options.stateGraph === undefined &&
     isTypedSearchable &&
     !getDescription().isNextOverlapping;
@@ -2252,7 +2254,8 @@ const searchStates = (
       isDeadlockChecked: config.checkDeadlock,
       isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
-      isHandedOver: isTierDeferred,
+      isHandedOver: hasViewedLiveness,
+      isDumped: options.dump !== undefined,
       workers: options.workers ?? 1,
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
@@ -2304,7 +2307,14 @@ const searchStates = (
     return parallel;
   }
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
+  const writeTypedStates = (searched: TypedResult) => {
+    if (stateWriter === undefined) return;
+    searched.forEachDumpedState(writtenStates, (state) => {
+      stateWriter.writeInitialState(search.getGraphState(state, 0, 0n));
+    });
+  };
   const finishTypedSearch = (searched: TypedResult): CheckResult => {
+    writeTypedStates(searched);
     const statistics = {
       ...createResult("success"),
       generatedStates: searched.generatedStates,
@@ -3141,6 +3151,7 @@ const searchStates = (
     return createResult("periodic-violation", { name, trace: [] });
   };
   const adoptTypedSearch = (searched: TypedResult) => {
+    writeTypedStates(searched);
     runtime.generatedStates = searched.generatedStates;
     runtime.distinctStates = searched.distinctStates;
     runtime.queueSize = searched.queuedStates;
@@ -3191,6 +3202,9 @@ const searchStates = (
     adoptTypedSearch(searched);
     Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
     if (violating && violated) {
+      if (liveness && !is174) {
+        stateWriter?.writeStuttering(search.getGraphState(states[parentIndex], 0, 0n));
+      }
       const found = lookUpSuccessor(states[parentIndex], violating.successor);
       unstoredFingerprint = found.isInModel ? found.fingerprintState : undefined;
       current.candidate = violating.successor.state;
@@ -3502,7 +3516,8 @@ const searchStates = (
     index > 0 &&
     runtime.generatedStates >= MINIMUM_INTERPRETED_STATES &&
     ((states.length - index) * runtime.generatedStates) / index >= MINIMUM_REMAINING_STATES;
-  const searchRestOnTier = (): CheckResult | undefined => {
+  const searchRestOnTier = (index: number): CheckResult | undefined => {
+    writtenStates = states.length + (liveness ? index : 0);
     Object.assign(current, { index: -1, candidate: undefined, isExpanding: false });
     isTypedInitialReported = true;
     typedPeriodic = periodic;
@@ -3527,7 +3542,7 @@ const searchStates = (
     ) {
       if (isTierDue && isTierWorthwhile(index)) {
         isTierDue = false;
-        const finished = searchRestOnTier();
+        const finished = searchRestOnTier(index);
         if (finished || typedLasso) return finished;
       }
       if (

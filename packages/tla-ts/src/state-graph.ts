@@ -24,6 +24,7 @@ export interface GraphState {
   level: number;
   getRecord: () => Record<string, Value>;
   getAlias: () => Record<string, Value> | undefined;
+  getText: () => string;
   getView?: () => Value | undefined;
 }
 
@@ -123,7 +124,7 @@ const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter =
   let stateCount = 0;
   const writeState = (state: GraphState) => {
     stateCount++;
-    text.append(`State ${stateCount}:\n${formatState(state.getRecord())}\n`);
+    text.append(`State ${stateCount}:\n${state.getText()}\n`);
   };
   const writeSuccessor = (_state: GraphState, successor: GraphState, isSeen: boolean) => {
     if (!isSeen) writeState(successor);

@@ -8138,7 +8138,7 @@ export const createUnsortedCopy = (set: SetValue, added: Value[]): SetValue => {
   return copy;
 };
 
-const isSequenceDomain = (keys: Value[]) =>
+export const isSequenceDomain = (keys: Value[]) =>
   (keys instanceof IntervalElements && keys.interval.low === 1) ||
   keys.every((key, index) => key === index + 1);
 
@@ -11112,7 +11112,7 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
   }
 };
 
-const isFieldName = (name: string) =>
+export const isFieldName = (name: string) =>
   /^[\p{L}\p{Nd}_]*$/u.test(name) &&
   /\p{L}/u.test(name) &&
   (name.length < 4 || !/^[WS]F_/.test(name));

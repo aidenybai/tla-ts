@@ -336,6 +336,7 @@ interface TypedCheck {
   actions: SpecAction[] | undefined;
   livenessCheck: "default" | "final" | "off";
   isHandedOver: boolean;
+  isDumped: boolean;
   workers: number;
   reportInitialStates: (
     initialStates: TypedResult["initialStates"],
@@ -357,6 +358,8 @@ export interface TypedResult {
   deadlock: TypedPath | undefined;
   violation: TypedViolation | undefined;
   lasso: TypedLasso | undefined;
+  // TLC's -dump lists each state again as a liveness check expands it.
+  forEachDumpedState: (skipped: number, visit: (state: Value[]) => void) => void;
   // TLC's fingerprints of the states, in runs each below the next.
   forEachFingerprintRun: (visit: (run: BigInt64Array) => void) => void;
 }
@@ -787,6 +790,28 @@ const rejectMixedKeys = (type: Type) => {
   visit(type);
 };
 
+const isSameForm = (left: Type, right: Type): boolean => {
+  const leftType = resolveType(left);
+  const rightType = resolveType(right);
+  return leftType.kind === "Set" && rightType.kind === "Set"
+    ? isSameForm(leftType.element, rightType.element)
+    : leftType === rightType;
+};
+
+const hasPrintedForm = (type: Type, forms: Type[], visited = new Set<Type>()): boolean => {
+  const resolved = resolveType(type);
+  if (visited.has(resolved)) return false;
+  visited.add(resolved);
+  if (forms.some((form) => isSameForm(form, resolved))) return true;
+  const inner =
+    resolved.kind === "Map"
+      ? [resolved.keys.element, resolved.values.element]
+      : resolved.kind === "Fn"
+        ? [resolved.key, resolved.range]
+        : getInnerTypes(resolved);
+  return inner.some((innerType) => hasPrintedForm(innerType, forms, visited));
+};
+
 const MAXIMUM_TYPE_DEPTH = 100;
 
 const closeType = (type: Type, path: Type[] = []): Type => {
@@ -862,6 +887,21 @@ const isKindHidden = (value: Value): boolean => {
   return getSetParts(value).some(isKindHidden) || (!isReducibleSet(value) && getSize(value) === 0);
 };
 
+// TLC prints 1..3, SUBSET S and a record without fields as they were built, which the tier forgets.
+const addPrintedForm = <Printed extends Type>(plains: Plains, type: Printed) => {
+  plains.printedForms.push(type);
+  return type;
+};
+
+const createLazySet = (plains: Plains, element: Type) =>
+  addPrintedForm<SetType>(plains, { kind: "Set", element });
+
+const isLazySet = (value: Value) =>
+  typeof value === "object" &&
+  value.kind !== "Function" &&
+  value.kind !== "Set" &&
+  value.kind !== "MixedSet";
+
 const getValueType = (value: Value, plains: Plains): Type => {
   if (typeof value === "number") return createInt();
   if (typeof value === "boolean") return createBool();
@@ -871,12 +911,21 @@ const getValueType = (value: Value, plains: Plains): Type => {
     return type;
   }
   if (value.kind === "LazyFunction") return getValueType(toFiniteFunction(value), plains);
-  if (value.kind === "Interval") return { kind: "Set", element: createInt() };
+  if (value.kind === "Interval") return createLazySet(plains, createInt());
   if (value.kind !== "Function") {
     const element: Type = createVar();
+    if (isLazySet(value)) createLazySet(plains, element);
     if (isKindHidden(value)) throw UNSUPPORTED;
     for (const inner of getElements(value)) unify(element, getValueType(inner, plains));
     return { kind: "Set", element };
+  }
+  if (value.domain.length === 0 && value.functionClass === "record") {
+    return addPrintedForm<Type>(
+      plains,
+      plains.isSparse
+        ? { kind: "Empty", target: undefined }
+        : { kind: "Seq", element: createVar() },
+    );
   }
   if (value.domain.length === 0 && plains.isSparse) return { kind: "Empty", target: undefined };
   if (value.functionClass === "tuple" || value.domain.length === 0) {
@@ -914,6 +963,7 @@ const unifyValue = (type: Type, value: Value, plains: Plains): void => {
     (resolved.kind === "Mix" && typeof value === "number");
   if (isMatch) return;
   if (resolved.kind === "Set" && typeof value === "object" && value.kind !== "Function") {
+    if (isLazySet(value)) createLazySet(plains, resolved.element);
     const elements = getElements(value);
     for (let index = 0; index < elements.length; index++)
       unifyValue(resolved.element, elements[index], plains);
@@ -942,6 +992,7 @@ const unifyValue = (type: Type, value: Value, plains: Plains): void => {
     value.functionClass !== "record" &&
     isSameDomain(resolved.domain, value.domain);
   if (!isSameFunction) return unify(resolved, getValueType(value, plains));
+  for (const key of value.domain) unifyValue(resolved.key, key, plains);
   for (const inner of value.range) unifyValue(resolved.range, inner, plains);
 };
 
@@ -982,6 +1033,7 @@ interface Plains {
   isVaried: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
+  printedForms: Type[];
 }
 
 const createRecComparator = (
@@ -1595,6 +1647,7 @@ const createValueReader = (type: Type, plains: Plains): ((plain: Plain) => Value
     const shape = shapes[isTagged ? Number(items[0]) : 0];
     const fields = isTagged ? items.slice(1) : items;
     if (shape.isNull) return plains.values[Number(fields[0])];
+    if (shape.names.length === 0) return createTuple([]);
     return createSortedRecord(
       shape.names,
       shape.order.map((field, index) => shape.readers[index](fields[field])),
@@ -4429,7 +4482,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   }
   if (setExpression.kind === "Apply" && setExpression.operator === "DOMAIN") {
     const target = compileValue(program, setExpression.args[0], frame);
-    const keys = compileKeys(target);
+    const keys = compileKeys(program, target);
     if (keys) return getSetBound(program, keys, false);
     const type = resolveType(target.type);
     if (type.kind === "Var") {
@@ -4676,8 +4729,9 @@ const getInnerSetsHeader = (program: Program, inner: readonly SetLoop[]) => {
   return `for (let ${pass} = (${codes.join(", ")}, true); ${pass}; ${pass} = false) `;
 };
 
-const compileKeys = (target: Compiled): Compiled | undefined => {
+const compileKeys = (program: Program, target: Compiled): Compiled | undefined => {
   const map = expectMap(target.type);
+  if (map) createLazySet(program.plains, map.keys.element);
   return map && { type: map.keys, emit: () => `(${target.emit()})[0]` };
 };
 
@@ -5595,7 +5649,7 @@ const compileMembership = (
     }
     if (isInnerBuiltin && operator === "DOMAIN") {
       const target = compileValue(program, setExpression.args[0], frame);
-      const keys = compileKeys(target);
+      const keys = compileKeys(program, target);
       if (keys)
         return compileSetMembership(
           program,
@@ -6776,14 +6830,14 @@ const compileBuiltin = (
   }
   if (operator === "DOMAIN" && args.length === 1) {
     const target = compileValue(program, args[0], frame);
-    const keys = compileKeys(target);
+    const keys = compileKeys(program, target);
     if (keys) return keys;
     const resolved = resolveType(target.type);
     if (resolved.kind !== "Seq" && resolved.kind !== "Fn") throw UNSUPPORTED;
-    const type: SetType = {
-      kind: "Set",
-      element: resolved.kind === "Fn" ? resolved.key : createInt(true),
-    };
+    const type = createLazySet(
+      program.plains,
+      resolved.kind === "Fn" ? resolved.key : createInt(true),
+    );
     return {
       type,
       emit: () => {
@@ -7198,7 +7252,7 @@ const compileBuiltin = (
       return compileSubset(program, left, right);
     }
     if (operator === "..") {
-      const type: SetType = { kind: "Set", element: createInt() };
+      const type = createLazySet(program.plains, createInt());
       return binary(expectInt(left), expectInt(right), type, (leftCode, rightCode) =>
         isMask(type, program.plains)
           ? `H.range(${leftCode}, ${rightCode})`
@@ -7282,7 +7336,7 @@ const compileBuiltin = (
     if (operator === "SUBSET") {
       getSetElement(operand);
       return {
-        type: { kind: "Set", element: operand.type },
+        type: createLazySet(program.plains, operand.type),
         emit: () => getSubsetsCode(program, operand),
       };
     }
@@ -7559,7 +7613,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         : { kind: "Seq", element };
       const result = getName(program, "r");
       return {
-        type: { kind: "Set", element: tuple },
+        type: createLazySet(program.plains, tuple),
         emit: () => {
           const headers = `${getInnerSetsHeader(program, loops.slice(1))}${loops.map((loop) => loop.header(loop.name)).join(" ")}`;
           const code = writeSequence(
@@ -7859,7 +7913,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     case "RecordSet": {
       rejectHiddenKind(program, expression, frame);
       const loop = compileBound(program, expression, frame);
-      const type: Type = { kind: "Set", element: loop.element };
+      const type = createLazySet(program.plains, loop.element);
       const result = getName(program, "r");
       const element = getName(program, "e");
       return {
@@ -10290,6 +10344,7 @@ const compileSpec = (
       "Next",
     ),
   );
+  const printedForms = program.plains.printedForms.slice();
   const compilePredicate = (expression: Expression, scope: TierScope = new Map()): Compiled[] => {
     const frame = {
       scope,
@@ -10446,6 +10501,9 @@ const compileSpec = (
       })
     : [];
   for (const type of program.variableTypes) closeType(type);
+  if (check.isDumped && program.variableTypes.some((type) => hasPrintedForm(type, printedForms))) {
+    throw DEOPT;
+  }
   for (const type of program.enabledTypes) closeType(type);
   const liveBindings: LiveBinding[] = [];
   for (let index = 0; index < stepPositions.length; index++) {
@@ -11395,6 +11453,7 @@ const runPasses = <Result>(
           values: [],
           recPools: new Map(),
           recPoolList: [],
+          printedForms: [],
           isInitCompiled: false,
           statistics: createSearchCounts(),
           ...flags,
@@ -11439,6 +11498,7 @@ const runPasses = <Result>(
       isVaried: false,
       isGuessed: false,
       isInitCompiled: true,
+      printedForms: [],
     });
   } catch (error) {
     if (
@@ -11614,7 +11674,7 @@ const search = (
     check.isDeadlockChecked ||
     check.invariants.length > 0 ||
     check.actionProperties.length > 0 ||
-    (check.liveness !== undefined && check.livenessCheck !== "off");
+    (check.liveness !== undefined && (check.livenessCheck !== "off" || check.isDumped));
   const isFingerprinted = check.isFingerprintDistanceTaken || isPathKept;
   const compiled = compileSpec(
     program,
@@ -11776,11 +11836,15 @@ const search = (
     compiled.encode(state, keys);
     return statistics.distinct - 1;
   };
+  const releasePage = (page: number) => {
+    if (check.isDumped) return;
+    keys.spares.push(keys.pages[page]);
+    keys.pages[page] = EMPTY_PAGE;
+  };
   const readState = () => {
     if (reader.position === keys.ends[reader.page]) {
       if (isFingerprinted && !isFingerprintedOnRead) addFingerprints(0, reader.position);
-      keys.spares.push(keys.pages[reader.page]);
-      keys.pages[reader.page] = EMPTY_PAGE;
+      releasePage(reader.page);
       reader.page++;
       reader.data = keys.pages[reader.page];
       reader.position = 0;
@@ -12059,6 +12123,30 @@ const search = (
     outDegrees,
     graphStates: live?.getStateCounts().reduce((sum, count) => sum + count, 0) ?? 0,
     ...paths,
+    forEachDumpedState: (skipped, innerVisit) => {
+      const dumpReaders = program.variableTypes.map((type) =>
+        createValueReader(type, program.plains),
+      );
+      const createDumpCursor = () => ({ page: 0, data: keys.pages[0], position: 0, count: 0 });
+      const found = createDumpCursor();
+      const expanded = createDumpCursor();
+      const visitNext = (cursor: typeof found) => {
+        if (cursor.position === keys.ends[cursor.page]) {
+          cursor.page++;
+          cursor.data = keys.pages[cursor.page];
+          cursor.position = 0;
+        }
+        const state = compiled.decode(cursor);
+        cursor.count++;
+        if (found.count + expanded.count <= skipped) return;
+        innerVisit(state.map((plain, index) => dumpReaders[index](plain)));
+      };
+      while (found.count < initialStates.distinct) visitNext(found);
+      for (let bit = 0; live !== undefined && bit < finds.size; bit++) {
+        visitNext(((finds.data[bit >> 5] >>> (bit & 31)) & 1) === 1 ? found : expanded);
+      }
+      while (found.count < statistics.distinct) visitNext(found);
+    },
     forEachFingerprintRun: (innerVisit) => {
       for (let page = reader.page; page < keys.pages.length; page++) {
         const start = page === reader.page && isFingerprintedOnRead ? reader.position : 0;
@@ -12289,8 +12377,7 @@ const search = (
       const mergedPage =
         merged < statistics.distinct ? pageIndexes.data[merged - base] : keys.pages.length - 1;
       for (; recycled < mergedPage; recycled++) {
-        keys.spares.push(keys.pages[recycled]);
-        keys.pages[recycled] = EMPTY_PAGE;
+        releasePage(recycled);
       }
     }
     active.stop();
@@ -12380,8 +12467,7 @@ const search = (
       }
       if (reader.position === keys.ends[reader.page]) {
         if (isFingerprinted && !isFingerprintedOnRead) addFingerprints(0, reader.position);
-        keys.spares.push(keys.pages[reader.page]);
-        keys.pages[reader.page] = EMPTY_PAGE;
+        releasePage(reader.page);
         reader.page++;
         reader.data = keys.pages[reader.page];
         reader.position = 0;

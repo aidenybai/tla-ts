@@ -104,6 +104,7 @@ import {
 } from "./liveness";
 import { getLiveExpressions } from "./liveness-checker";
 import { prettyPrint, prettyPrintT } from "./pretty-print";
+import { prettyFormat } from "./pretty-value";
 import type { LiteralCalls } from "./literals";
 import { parenthesizedRanges } from "./parser";
 import {
@@ -165,6 +166,7 @@ import type { GraphState } from "./state-graph";
 import {
   ALIAS_EVAL_ERROR,
   createModelValue,
+  formatState,
   formatValue,
   freezeStringOrder,
   getModelValues,
@@ -2181,6 +2183,14 @@ export const createSearch = (
       : setViewText(record, (level) => getViewText(view.expression, state, level));
   };
   runtime.toRecord = toRecord;
+  const formatPlainState = (state: Value[]) => {
+    if (view !== undefined) return formatState(toRecord(state));
+    const order = getTlcOrder();
+    const bullet = order.length === 1 ? "" : "/\\ ";
+    return order
+      .map((index) => `${bullet}${environment.variables[index]} = ${prettyFormat(state[index])}\n`)
+      .join("");
+  };
   const getAliasRecord = (
     alias: string,
     state: State,
@@ -2221,6 +2231,7 @@ export const createSearch = (
       getRecord: () => toRecord(state),
       getAlias: () =>
         config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
+      getText: () => formatPlainState(state),
       getView: () => (view === undefined ? undefined : getViewValue(view.expression, state)),
     }),
     isSymmetric: symmetryGroup !== undefined,
