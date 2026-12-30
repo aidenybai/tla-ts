@@ -1715,6 +1715,7 @@ export const walkCoveredSuccessors = (
     throw createIncompleteSuccessorError(partial, name, environment);
   },
   generator?: SuccessorGenerator,
+  onGenerated?: (count: number) => void,
 ) =>
   walkSuccessors(
     action,
@@ -1731,6 +1732,7 @@ export const walkCoveredSuccessors = (
       return true;
     },
     generator,
+    onGenerated,
   );
 
 export const reportAssumptionViolation = (
