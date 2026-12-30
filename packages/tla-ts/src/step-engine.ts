@@ -109,7 +109,12 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
   const found = stepEngine.programs.get(context.environment);
   if (found !== undefined) return found;
   const program: Program = {
-    context: { ...context, scope: undefined },
+    context: {
+      environment: context.environment,
+      scope: undefined,
+      state: context.state,
+      next: context.next,
+    },
     inferred: new Map(),
   };
   const getValue = (key: string) => {

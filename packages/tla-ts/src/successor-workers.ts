@@ -184,6 +184,7 @@ export type ExpandHere = (
   level: number,
   seen: Int32Array,
   isRepeatSkipped: boolean,
+  shouldLeave: () => boolean,
 ) => StateExpansion | undefined;
 
 type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
@@ -278,7 +279,8 @@ const launchSuccessorWorkers = (
         leastWaiting,
         reportedEvents,
         expandHere &&
-          ((state, level) => expandHere(state, level, seen.slots, startup.isRepeatSkipped)),
+          ((state, level, shouldLeave) =>
+            expandHere(state, level, seen.slots, startup.isRepeatSkipped, shouldLeave)),
       );
     },
     stop,
@@ -381,7 +383,9 @@ export const startSuccessorWorkers = (
   first: number,
   leastWaiting: number,
   reportedEvents: ReadonlySet<string>,
-  expandHere: ((state: Value[], level: number) => StateExpansion | undefined) | undefined,
+  expandHere:
+    | ((state: Value[], level: number, shouldLeave: () => boolean) => StateExpansion | undefined)
+    | undefined,
 ): SuccessorWorkers => {
   const control = launched.control;
   const window = launched.window;
@@ -458,7 +462,11 @@ export const startSuccessorWorkers = (
     }
     return -1;
   };
-  const expandLastWaiting = () => {
+  const isAnswered = (index: number) => {
+    const owner = findOwner(index);
+    return owner === -1 || Atomics.load(control, getStatusWord(owner)) === WORKER_GONE;
+  };
+  const expandLastWaiting = (awaited: number) => {
     if (expandLast === undefined) return false;
     const least = Atomics.load(control, CLAIM) + count;
     let position = Math.min(published, Atomics.load(control, LIMIT)) - 1;
@@ -466,7 +474,7 @@ export const startSuccessorWorkers = (
     if (position < least) return false;
     const startedAt = performance.now();
     markExpandedBySearch(control, window, position);
-    const expansion = expandLast(states[position], levels[position]);
+    const expansion = expandLast(states[position], levels[position], () => isAnswered(awaited));
     if (expansion?.isThrown !== false) expandLast = undefined;
     expandedHere.set(position, expansion?.isKept === true ? expansion : undefined);
     timeHere += performance.now() - startedAt;
@@ -490,7 +498,7 @@ export const startSuccessorWorkers = (
         results.delete(index);
         return sent;
       }
-      if (!expandLastWaiting()) Atomics.wait(control, RESULTS, resultCount);
+      if (!expandLastWaiting(index)) Atomics.wait(control, RESULTS, resultCount);
     }
   };
   return {

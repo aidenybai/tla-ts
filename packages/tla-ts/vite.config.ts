@@ -97,6 +97,7 @@ const SLOW_TESTS = [
   "typescript-prove-parameters",
   "typescript-prove-sets",
   "typescript-prove-tags",
+  "typescript-random-draws",
   "typescript-react",
   "typescript-react-components",
   "typescript-react-cookies",
@@ -115,6 +116,7 @@ const SLOW_TESTS = [
   "typescript-same-cli",
   "typescript-same-faults",
   "typescript-same-mutants",
+  "typescript-zlib-counter",
   "vm-context",
   "website-recorded-runs",
 ].map((innerName) => `tests/unit/${innerName}.test.ts`);

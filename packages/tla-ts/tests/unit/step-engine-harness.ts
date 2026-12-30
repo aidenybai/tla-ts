@@ -70,6 +70,7 @@ const createWorker = (
   countedSuccessors: number,
   countedStates: number,
   countedClockStates: number,
+  countedOrderStates: number,
 ) => {
   const worker = new Worker(
     `const { register } = require("node:module");
@@ -90,7 +91,7 @@ const createWorker = (
       return { ...loaded, source: source.replaceAll(overflow, overflow + "globalThis.overflow();\\\\n") };
     }
     if (!url.endsWith("/src/endless-counter.ts")) return loaded;
-    return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`).replace("COUNTED_STATES = 500_000", "COUNTED_STATES = " + \` + workerData.countedStates + \`).replace("COUNTED_CLOCK_STATES = 100_000", "COUNTED_CLOCK_STATES = " + \` + workerData.countedClockStates + \`) };
+    return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`).replace("COUNTED_STATES = 500_000", "COUNTED_STATES = " + \` + workerData.countedStates + \`).replace("COUNTED_CLOCK_STATES = 100_000", "COUNTED_CLOCK_STATES = " + \` + workerData.countedClockStates + \`).replace("COUNTED_ORDER_STATES = 100", "COUNTED_ORDER_STATES = " + \` + workerData.countedOrderStates + \`) };
   };\`));
   const loading = Promise.all([
     import(workerData.source + "/parallel.ts"),
@@ -145,6 +146,7 @@ const createWorker = (
     const loaded = await loading;
     const counts = loaded.counts;
     let overflowPoints = 0;
+    let prints = [];
     globalThis.overflow = () => {
       overflowPoints += 1;
       if (overflowPoints === spec.settings?.overflowAt) throw new RangeError("Maximum call stack size exceeded");
@@ -158,23 +160,25 @@ const createWorker = (
         ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
         : loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false, limitedInstances });
       const code = compiled.loadModule("ProgramCode");
-      const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
-      if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
+      if (spec.change !== undefined && !code.includes(spec.change[0])) throw new Error("ProgramCode has no " + spec.change[0]);
       let counter;
-      const prints = [];
+      prints = [];
       const metLaws = [];
       const notes = new Set();
       const offers = [];
+      const change = (given) => (spec.change === undefined ? {} : {
+        preparedModules: given.preparedModules.filter((prepared) => prepared.name !== "ProgramCode"),
+        loadModule: (name) => (name === "ProgramCode" ? given.loadModule(name).replace(spec.change[0], spec.change[1]) : given.loadModule(name)),
+      });
       const configure = (given) => ({
         ...given,
+        ...change(given),
         config: [given.config, spec.settings?.config ?? ""].join("\\n"),
         learnKeys: (keys) => configure(given.learnKeys(keys)),
       });
       const result = await loaded.check({
         ...spec.settings,
         ...configure(compiled),
-        preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
-        loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
         ...(spec.settings?.workers === undefined
           ? { workers: 1 }
           : {
@@ -232,7 +236,7 @@ const createWorker = (
     try {
       await run();
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], notes: [], overflowPoints, metLaws: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints, notes: [], overflowPoints, metLaws: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }
   });`,
     {
@@ -249,6 +253,7 @@ const createWorker = (
         countedSuccessors,
         countedStates,
         countedClockStates,
+        countedOrderStates,
       },
       resourceLimits: { stackSizeMb: 256 },
     },
@@ -283,13 +288,15 @@ export const createStepEngineHarness = (
   countedSuccessors = 10_000,
   countedStates = 500_000,
   countedClockStates = 100_000,
+  countedOrderStates = 100,
 ): StepEngineHarness => {
   const workers = new Map<Mode, ReturnType<typeof createWorker>>();
   afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
 
   const getWorker = (mode: Mode) => {
     const worker =
-      workers.get(mode) ?? createWorker(mode, countedSuccessors, countedStates, countedClockStates);
+      workers.get(mode) ??
+      createWorker(mode, countedSuccessors, countedStates, countedClockStates, countedOrderStates);
     workers.set(mode, worker);
     return worker;
   };

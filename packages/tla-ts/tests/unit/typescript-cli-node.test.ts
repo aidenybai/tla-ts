@@ -27,6 +27,69 @@ const writeFacts = (file: string, getText: (check: string) => string, isWrong: b
   return directory;
 };
 
+const getUnmodeledStop = (member: string) =>
+  `tla-ts can't run Node's ${member}, which it doesn't model yet`;
+
+const ESBUILD_0_28_2_HELPERS = `var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+`;
+const TYPESCRIPT_6_0_3_HELPERS = `"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+`;
+
 describe("the CLI with TypeScript files", () => {
   describe("reports the syntax that Node's stripping rejects as Node does", () => {
     const getRun = (files: Record<string, string>) => {
@@ -697,6 +760,143 @@ describe("the CLI with TypeScript files", () => {
       );
     });
 
+    // https://github.com/aidenybai/tla-ts/issues/3676
+    describe("into a CommonJS file", () => {
+      const COPIES = [
+        { id: "worker_threads", modelled: "MessageChannel", unmodelled: "isMainThread" },
+        { id: "http2", modelled: "connect", unmodelled: "sensitiveHeaders" },
+      ].flatMap((source) => [
+        {
+          ...source,
+          helper: "esbuild",
+          text: `${ESBUILD_0_28_2_HELPERS}var copy = __toESM(require("node:${source.id}"));\n`,
+        },
+        {
+          ...source,
+          helper: "TypeScript",
+          text: `${TYPESCRIPT_6_0_3_HELPERS}const copy = __importStar(require("node:${source.id}"));\n`,
+        },
+      ]);
+
+      it.each(COPIES)("copies node:$id with the helper of $helper", (copy) => {
+        const directory = writeFiles({
+          "copy.cjs": `${copy.text}if (typeof copy.${copy.modelled} !== "function" || typeof copy.default.${copy.modelled} !== "function") throw new Error("copy");\n`,
+        });
+        expect(getExit(runNode(directory, "copy.cjs"))).toEqual([0, ""]);
+        expect(getExit(runCli(directory, ["copy.cjs"]))).toEqual([0, ""]);
+      });
+
+      it.each(COPIES)("stops where a copy of node:$id by $helper reads $unmodelled", (copy) => {
+        const directory = writeFiles({
+          "copy.cjs": `${copy.text}if (copy.${copy.unmodelled}) throw new Error("read");\n`,
+        });
+        expect(runNode(directory, "copy.cjs").status).toBe(1);
+        const result = runCli(directory, ["copy.cjs"]);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(getUnmodeledStop(`${copy.id}.${copy.unmodelled}`));
+      });
+
+      it.each([false, true])(
+        "describes a member without a model but its value, wrongly: %s",
+        (isWrong) => {
+          const directory = writeFacts(
+            "describe.cjs",
+            (check) => `const threads = require("node:worker_threads");
+const key = "isMainThread";
+const getFacts = (desc) => [Object.keys(desc), Reflect.ownKeys(desc).length, "value" in desc, "get" in desc, "set" in desc, desc.get, desc.writable, desc.enumerable, desc.configurable, Object.hasOwn(desc, "value"), desc.propertyIsEnumerable("value"), desc.__lookupGetter__("value"), desc.__lookupSetter__("value"), Object.isFrozen(desc), Object.isSealed(desc), Object.isExtensible(desc)];
+const desc = Object.getOwnPropertyDescriptor(threads, key);
+const listed = [];
+for (const field in desc) listed.push(field);
+const nested = Object.getOwnPropertyDescriptor(desc, "value");
+const all = Object.getOwnPropertyDescriptors(threads);
+const closed = Object.preventExtensions(Reflect.getOwnPropertyDescriptor(threads, key));
+const facts = [
+  getFacts(desc), listed, getFacts(nested), getFacts(Reflect.getOwnPropertyDescriptor(threads, key)), getFacts(all[key]), Object.keys(all),
+  Object.isFrozen(closed), Object.isSealed(closed), Object.hasOwn(threads, key), threads.propertyIsEnumerable(key), threads.__lookupGetter__(key), threads.__lookupSetter__(key),
+  Object.getOwnPropertyDescriptor(threads, "missing"), delete desc.value, Object.keys(desc), desc.value, Object.keys(Object.assign(desc, { value: 2 })), desc.value,
+].map(String).join("|");
+${check}
+`,
+            isWrong,
+          );
+          const node = getExit(runNode(directory, "describe.cjs"));
+          expect(node[0]).toBe(isWrong ? 1 : 0);
+          expect(getExit(runCli(directory, ["describe.cjs"]))).toEqual(node);
+        },
+      );
+
+      it.each([
+        ["reads value", "desc.value;"],
+        ["takes value out in a pattern", "const { value } = desc;"],
+        ["spreads it", "({ ...desc });"],
+        ["lists its entries", "Object.entries(desc);"],
+        ["lists its values", "Object.values(desc);"],
+        ["assigns from it", "Object.assign({}, desc);"],
+        ["writes it as JSON", "JSON.stringify(desc);"],
+        ["clones it", "structuredClone(desc);"],
+        ["inspects it", 'require("node:util").inspect(desc);'],
+        ["defines a property with it", "Object.defineProperty({}, key, desc);"],
+        ["defines a property with it by Reflect", "Reflect.defineProperty({}, key, desc);"],
+        ["creates an object with it", "Object.create(null, { [key]: desc });"],
+        ["reads value through a proxy", "new Proxy(desc, {}).value;"],
+        ["reads value from an object that inherits it", "Object.create(desc).value;"],
+        ["reads value of its descriptor", 'Object.getOwnPropertyDescriptor(desc, "value").value;'],
+        ["writes value", "desc.value = 1;"],
+        ["writes value by Reflect", 'Reflect.set(desc, "value", 1);'],
+        ["redefines value", 'Object.defineProperty(desc, "value", { value: 1 });'],
+        ["hides value", 'Object.defineProperty(desc, "value", { enumerable: false });'],
+        [
+          "defines value as a class field",
+          "class Base { constructor() { return desc; } }\nnew (class extends Base { value = 1; })();",
+        ],
+        ["freezes it", "Object.freeze(desc);"],
+        ["seals it", "Object.seal(desc);"],
+      ])("stops where a program %s", (_name, use) => {
+        const directory = writeFiles({
+          "read.cjs": `const key = "isMainThread";\nconst desc = Object.getOwnPropertyDescriptor(require("node:worker_threads"), key);\n${use}\n`,
+        });
+        expect(runNode(directory, "read.cjs").status).toBe(0);
+        const result = runCli(directory, ["read.cjs"]);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(getUnmodeledStop("worker_threads.isMainThread"));
+      });
+
+      it("stops where a program defines every property of it on another object", () => {
+        const directory = writeFiles({
+          "read.cjs":
+            'Object.defineProperties({}, Object.getOwnPropertyDescriptors(require("node:worker_threads")));\n',
+        });
+        expect(runNode(directory, "read.cjs").status).toBe(0);
+        const result = runCli(directory, ["read.cjs"]);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(getUnmodeledStop("worker_threads.isInternalThread"));
+      });
+
+      it.each(["isFrozen", "isSealed", "freeze", "seal", "preventExtensions"])(
+        "stops where a program calls Object.%s on it",
+        (method) => {
+          const directory = writeFiles({
+            "read.cjs": `Object.${method}(require("node:worker_threads"));\n`,
+          });
+          expect(runNode(directory, "read.cjs").status).toBe(0);
+          const result = runCli(directory, ["read.cjs"]);
+          expect(result.status).toBe(75);
+          expect(result.stdout).toContain(
+            "tla-ts can't run Node's worker_threads, which reads or changes the host",
+          );
+        },
+      );
+
+      it("runs where a program prints a description, which needs no value", () => {
+        const directory = writeFiles({
+          "print.cjs":
+            'console.log(Object.getOwnPropertyDescriptor(require("node:worker_threads"), "isMainThread"));\n',
+        });
+        expect(runNode(directory, "print.cjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["print.cjs"]))).toEqual([0, ""]);
+      });
+    });
+
     describe.each(["worker_threads", "process", "async_hooks"])("of node:%s", (id) => {
       const getText = (check: string) =>
         `import * as all from "node:${id}";
@@ -1143,6 +1343,26 @@ if (facts !== "true,${kind},true") throw new Error(facts);
       writeFileSync(join(directory, "hooks.cjs"), getScript("==="));
       const result = runCli(directory, ["hooks.cjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(directory, "hooks.cjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
+  describe("gives no module for the name of the DOM model without React components", () => {
+    const getScript = (expected: string) =>
+      `let isRun = false;\nPromise.resolve().then(() => { isRun = true; });\nconst found = [[], ["node"], ["window"], ["jobs"]].map((args) => process.getBuiltinModule("tla-ts:dom", ...args));\nif (found.length !== 4 || found.some((value) => value !== ${expected}) || isRun) throw new Error("dom");\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dom.cjs"), getScript("undefined"));
+      expect(runNode(directory, "dom.cjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["dom.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dom.cjs"), getScript("null"));
+      const result = runCli(directory, ["dom.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "dom.cjs")));
       expect(result.status).toBe(1);
     });
   });
