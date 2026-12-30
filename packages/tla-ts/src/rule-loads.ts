@@ -177,6 +177,9 @@ const isComputed = (operation: number) =>
   operation === Operation.Add ||
   operation === Operation.Subtract ||
   operation === Operation.Multiply ||
+  operation === Operation.Modulo ||
+  operation === Operation.Divide ||
+  operation === Operation.CountBits ||
   operation === Operation.Field ||
   operation === Operation.ShiftLeft ||
   operation === Operation.ShiftRight ||
