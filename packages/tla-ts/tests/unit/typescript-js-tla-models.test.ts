@@ -2175,8 +2175,19 @@ console.log(JSON.stringify([value, seen]));`),
 
     it("merges the states that differ only in the state a paused statement list left behind", async () => {
       const source = getSource("const [_sent = yield n] = [];");
-      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
+      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 6, 11]);
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
+    });
+
+    it("merges the states that differ only in the state a paused declaration left behind", async () => {
+      const source = getSource("const _held = String(n) + (yield n), [_sent = yield n] = [];");
+      const path = join(directory, "held.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["start", "bump", "next", "next", "next"])).toEqual(
+        Array.from({ length: 6 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 10, 18]);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 8, 15]);
     });
   });
 
