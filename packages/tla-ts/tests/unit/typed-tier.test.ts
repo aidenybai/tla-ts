@@ -665,31 +665,31 @@ CONSTANTS IsReordered = ${isReordered} Limit = 3 Order = "${order}"`,
   it.each([
     [
       "is an integer",
-      "2",
+      "IF 2 THEN level + 1 ELSE CHOOSE user \\in Users : user > level",
       [1, 1, 1],
       "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: A non-boolean expression (an integer) was used as the condition of an IF.\nline 8, col 31 to line 8, col 91 of module Access",
     ],
     [
       "compares a string with an integer",
-      '"u1" = 1',
+      'IF "u1" = 1 THEN CHOOSE user \\in Users : user > level ELSE level + 1',
       [1, 1, 1],
       'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of string "u1" with non-string:\n1',
     ],
     [
       "reads the level",
-      'TLCGet("level") < 3',
+      'IF TLCGet("level") < 3 THEN level + 1 ELSE CHOOSE user \\in Users : user > level',
       [3, 3, 3],
       'The first argument of > should be an integer, but instead it is:\n"u1"',
     ],
   ])(
     "reports TLC's error where the condition of an IF %s",
-    async (_title, condition, counts, message) => {
+    async (_title, choice, counts, message) => {
       expect(
         await checkOnTier({
           source: getAccessModule(
             "level",
             `Init == level = 0
-Next == level < 3 /\\ level' = IF ${condition} THEN level + 1 ELSE CHOOSE user \\in Users : user > level`,
+Next == level < 3 /\\ level' = ${choice}`,
           ),
           config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
         }),

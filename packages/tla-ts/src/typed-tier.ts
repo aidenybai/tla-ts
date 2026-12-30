@@ -983,7 +983,7 @@ interface Plains {
   isVaried: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
-  hasFixedCondition: boolean;
+  isPrunable: boolean;
   isPruned: boolean;
 }
 
@@ -3269,24 +3269,36 @@ const isScalarConstant = (program: Program, expression: Expression, frame: Frame
   );
 };
 
-const getTakenBranch = (
+const compileIf = <Branch>(
   program: Program,
   expression: Expression & { kind: "If" },
   frame: Frame,
-) => {
-  const plains = program.plains;
-  if (!isCheapConstant(program, expression.condition, frame)) return undefined;
-  if (!plains.isPruned) {
-    plains.hasFixedCondition = true;
-    return undefined;
+  compileBranch: (branch: Expression) => Branch,
+  join: (condition: Compiled, consequent: Branch, alternative: Branch) => Branch,
+): Branch => {
+  const compileBoth = () =>
+    join(
+      expectBool(compileValue(program, expression.condition, frame)),
+      compileBranch(expression.consequent),
+      compileBranch(expression.alternative),
+    );
+  if (!isCheapConstant(program, expression.condition, frame)) return compileBoth();
+  const taken = program.plains.isPruned
+    ? foldConstant(program, expression.condition, frame, isScalarConstant, (value) =>
+        typeof value === "boolean"
+          ? value
+            ? expression.consequent
+            : expression.alternative
+          : undefined,
+      )
+    : undefined;
+  if (taken) return compileBranch(taken);
+  try {
+    return compileBoth();
+  } catch (error) {
+    if (error === UNSUPPORTED) program.plains.isPrunable = true;
+    throw error;
   }
-  return foldConstant(program, expression.condition, frame, isScalarConstant, (value) =>
-    typeof value === "boolean"
-      ? value
-        ? expression.consequent
-        : expression.alternative
-      : undefined,
-  );
 };
 
 interface Frame {
@@ -5266,16 +5278,16 @@ const compileMembership = (
   }
   // TLC tests membership in the set an IF chooses.
   if (setExpression.kind === "If" && !hoisted) {
-    const taken = getTakenBranch(program, setExpression, frame);
-    if (taken) return compileMembership(program, element, taken, frame);
-    const condition = expectBool(compileValue(program, setExpression.condition, frame));
-    const [consequent, alternative] = [setExpression.consequent, setExpression.alternative].map(
+    return compileIf(
+      program,
+      setExpression,
+      frame,
       (branch) => compileMembership(program, element, branch, frame),
+      (condition, consequent, alternative) => ({
+        type: createBool(),
+        emit: () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
+      }),
     );
-    return {
-      type: createBool(),
-      emit: () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
-    };
   }
   if (
     setExpression.kind === "Apply" &&
@@ -7471,20 +7483,21 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () => `(${operands.map((operand) => `(${operand.emit()})`).join(joiner)})`,
       };
     }
-    case "If": {
-      const taken = getTakenBranch(program, expression, frame);
-      if (taken) return compileValue(program, taken, frame);
-      const condition = expectBool(compileValue(program, expression.condition, frame));
-      const consequent = compileValue(program, expression.consequent, frame);
-      const alternative = expectType(
-        compileValue(program, expression.alternative, frame),
-        consequent.type,
+    case "If":
+      return compileIf(
+        program,
+        expression,
+        frame,
+        (branch) => compileValue(program, branch, frame),
+        (condition, consequent, alternative) => {
+          expectType(alternative, consequent.type);
+          return {
+            type: consequent.type,
+            emit: () =>
+              `((${condition.emit()}) ? (${consequent.emit()}) : (${alternative.emit()}))`,
+          };
+        },
       );
-      return {
-        type: consequent.type,
-        emit: () => `((${condition.emit()}) ? (${consequent.emit()}) : (${alternative.emit()}))`,
-      };
-    }
     // TLC takes the first arm whose condition holds, then OTHER, and fails when there is neither.
     case "Case": {
       const type: Type = createVar();
@@ -8348,17 +8361,18 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
         () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
       );
     }
-    case "If": {
-      const taken = getTakenBranch(program, expression, frame);
-      if (taken) return getWays(taken, frame.scope);
-      const condition = expectBool(compileValue(program, expression.condition, frame));
-      const consequent = getWays(expression.consequent, frame.scope);
-      const alternative = getWays(expression.alternative, frame.scope);
-      return combine(
-        [consequent, alternative],
-        () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
+    case "If":
+      return compileIf(
+        program,
+        expression,
+        frame,
+        (branch) => getWays(branch, frame.scope),
+        (condition, consequent, alternative) =>
+          combine(
+            [consequent, alternative],
+            () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
+          ),
       );
-    }
     case "Identifier": {
       const binding = frame.scope.get(expression.name);
       if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
@@ -8594,14 +8608,15 @@ const compileStep = (
       const body = continueWith(bounds.scope, [expression.body], first.inlining, bounds.frame.loop);
       return () => `${bounds.getHeaders()} { ${body()} }`;
     }
-    case "If": {
-      const taken = getTakenBranch(program, expression, frame);
-      if (taken) return continueWith(first.scope, [taken]);
-      const condition = expectBool(compileValue(program, expression.condition, frame));
-      const consequent = continueWith(first.scope, [expression.consequent]);
-      const alternative = continueWith(first.scope, [expression.alternative]);
-      return () => `if (${condition.emit()}) { ${consequent()} } else { ${alternative()} }`;
-    }
+    case "If":
+      return compileIf(
+        program,
+        expression,
+        frame,
+        (branch) => continueWith(first.scope, [branch]),
+        (condition, consequent, alternative) => () =>
+          `if (${condition.emit()}) { ${consequent()} } else { ${alternative()} }`,
+      );
     case "Case": {
       const arms = expression.arms.map((arm) => ({
         condition: expectBool(compileValue(program, arm.condition, frame)),
@@ -11472,7 +11487,7 @@ const runPasses = <Result>(
       if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
-      if (error === UNSUPPORTED && plains.hasFixedCondition && !plains.isPruned) {
+      if (error === UNSUPPORTED && plains.isPrunable && !plains.isPruned) {
         return retry({ isPruned: true });
       }
       if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
@@ -11499,7 +11514,7 @@ const runPasses = <Result>(
       isVaried: false,
       isGuessed: false,
       isInitCompiled: true,
-      hasFixedCondition: false,
+      isPrunable: false,
       isPruned: false,
     });
   } catch (error) {
