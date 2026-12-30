@@ -77,7 +77,7 @@ import {
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
 import { createInitialChecks } from "./initial-checks";
-import { getHelperThreads } from "./second-thread";
+import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
 import type { HashPlan, HashStep } from "./state-hasher";
@@ -13916,13 +13916,8 @@ export const runTypedSearch = (
   check: TypedCheck,
 ): TypedResult | TlaError | undefined => {
   const lazyFunctions = getLazyFunctions(environment);
-  const helpers = getHelperThreads();
   const threads =
-    check.workers === 1 || (check.liveness && process.env.X_LIVE === undefined)
-      ? helpers
-      : check.liveness
-        ? helpers && Math.max(helpers, check.workers - Number(process.env.X_LIVE))
-        : check.workers - Number(process.env.X_FEWER ?? 0);
+    check.workers === 1 || check.liveness ? getLiveHelperThreads(check.workers) : check.workers;
   const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
     const result = runPasses(environment, (plains) =>
@@ -14546,6 +14541,7 @@ export const enumerateTypedFilter = (
 
 const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
+const MINIMUM_MERGING_WORKERS = 4;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
@@ -14711,7 +14707,7 @@ const search = (
     check.liveness !== undefined ||
     (compiled.rules !== undefined &&
       getHelperThreads() > 0 &&
-      check.workers < Number(process.env.X_MERGING ?? 3));
+      check.workers < MINIMUM_MERGING_WORKERS);
   const livePlan =
     check.liveness && startedWorkers
       ? getLivePlan(
