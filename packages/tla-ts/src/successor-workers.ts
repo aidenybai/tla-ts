@@ -556,12 +556,15 @@ export const startSuccessorWorkers = (
       const resultCount = Atomics.load(control, RESULTS);
       drain();
       const result = results.get(task);
+      results.delete(task);
       if (result || claimHere(task)) return result;
       const owner = findOwner(task);
       if (owner === -1) continue;
       if (Atomics.load(control, getStatusWord(owner)) === WORKER_GONE) {
         drain();
-        return results.get(task);
+        const sent = results.get(task);
+        results.delete(task);
+        return sent;
       }
       if (!expandLastWaiting(task)) Atomics.wait(control, RESULTS, resultCount);
     }
@@ -569,6 +572,8 @@ export const startSuccessorWorkers = (
   const takeTask = (task: number, handedOverAt: number | undefined): ExpandedState | undefined => {
     if (expandedHere.has(task)) {
       const expansion = expandedHere.get(task);
+      expandedHere.delete(task);
+      Atomics.compareExchange(control, CLAIM, task, task + 1);
       return expansion && getExpandedHere(expansion);
     }
     timeHere = 0;
@@ -595,47 +600,67 @@ export const startSuccessorWorkers = (
       },
     };
   };
+  const offer = (index: number, stateCount: number, parts: number) => {
+    const firstTask = getTask(index);
+    publish(index, index + stateCount, parts);
+    Atomics.store(control, LIMIT, firstTask + stateCount * parts);
+    notify(control, SIGNAL);
+  };
+  const visitTask = (
+    task: number,
+    handedOverAt: number | undefined,
+    visitor: SuccessorVisitor,
+    range: ActionRange | undefined,
+  ) => {
+    const expanded = takeTask(task, handedOverAt);
+    return (
+      (expanded && visitExpanded(expanded, reportedEvents, visitor)) ??
+      visitor.expand(visitor.onSuccessor, range)
+    );
+  };
+  const visitParts = (firstTask: number, parts: number, visitor: SuccessorVisitor) => {
+    let isVisitStopped = false;
+    let successorCount = 0;
+    const visited: SuccessorVisitor = {
+      ...visitor,
+      onSuccessor: (successor) => {
+        isVisitStopped = visitor.onSuccessor(successor);
+        return isVisitStopped;
+      },
+    };
+    for (let part = 0; part < parts && !isVisitStopped; part++) {
+      successorCount += visitTask(
+        firstTask + parts - 1 - part,
+        undefined,
+        visited,
+        getActionRange(part, parts, actionCount),
+      );
+    }
+    releaseTasks(control, firstTask + parts);
+    for (let task = firstTask; task < firstTask + parts; task++) {
+      results.delete(task);
+      expandedHere.delete(task);
+    }
+    return successorCount;
+  };
   return {
     visit: (index, visitor) => {
       if (isStopped) return visitor.expand(visitor.onSuccessor, undefined);
       const startedAt = performance.now();
       const waitingStates = states.length - index;
-      const isSplit =
-        index >= publishedStates &&
-        isStateSplit(actionCount, stateTime, waitingStates, count, launched.splitLimits);
-      const parts = isSplit ? Math.min(window, actionCount) : 1;
       const firstTask = getTask(index);
       nextTaken = firstTask;
-      if (isSplit || pace.isDue(startedAt, waitingStates)) {
-        publish(index, isSplit ? index + 1 : index + window, parts);
-        Atomics.store(control, LIMIT, firstTask + (isSplit ? parts : window));
-        notify(control, SIGNAL);
+      if (
+        index >= publishedStates &&
+        isStateSplit(actionCount, stateTime, waitingStates, count, launched.splitLimits)
+      ) {
+        const parts = Math.min(window, actionCount);
+        offer(index, 1, parts);
+        return visitParts(firstTask, parts, visitor);
       }
-      const handedOverAt = !isSplit && index < publishedStates ? startedAt : undefined;
-      let isVisitStopped = false;
-      const visited = {
-        ...visitor,
-        onSuccessor: (successor: Successor) => {
-          isVisitStopped = visitor.onSuccessor(successor);
-          return isVisitStopped;
-        },
-      };
-      let successorCount = 0;
-      for (let part = 0; part < parts && !isVisitStopped; part++) {
-        const expanded = takeTask(firstTask + parts - 1 - part, handedOverAt);
-        successorCount +=
-          (expanded && visitExpanded(expanded, reportedEvents, visited)) ??
-          visitor.expand(
-            visited.onSuccessor,
-            isSplit ? getActionRange(part, parts, actionCount) : undefined,
-          );
-      }
-      releaseTasks(control, firstTask + parts);
-      for (let task = firstTask; task < firstTask + parts; task++) {
-        results.delete(task);
-        expandedHere.delete(task);
-      }
-      return successorCount;
+      if (pace.isDue(startedAt, waitingStates)) offer(index, window, 1);
+      const handedOverAt = index < publishedStates ? startedAt : undefined;
+      return visitTask(firstTask, handedOverAt, visitor, undefined);
     },
     addSeen: (hash, firstWord, secondWord) => addSeenFingerprint(seen, hash, firstWord, secondWord),
     stop: () => {
