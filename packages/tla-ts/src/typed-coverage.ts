@@ -1,11 +1,4 @@
-import {
-  hasSameSetAsPrevious,
-  type Bound,
-  type Definition,
-  type Expression,
-  type LetExpression,
-  type OperatorDefinition,
-} from "./ast";
+import type { Bound, Definition, Expression, LetExpression, OperatorDefinition } from "./ast";
 import {
   countCoverage,
   countFingerprint,
@@ -34,7 +27,6 @@ import {
 import type { CoveredAction, CoveredCheck } from "./search";
 import {
   bindCode,
-  bindLet,
   bindOperator,
   compileBound,
   compileBounds,
@@ -46,9 +38,9 @@ import {
   getConstantStatement,
   getDeclarations,
   getInnerTypes,
+  getLazyCode,
   getName,
   getNextFrame,
-  getOperatorArgument,
   getPrimedVariable,
   getSizeCode,
   getUsedNames,
@@ -68,21 +60,18 @@ import {
   type Frame,
   type LazyDefinition,
   type Loop,
-  type OperatorBinding,
   type Program,
   type TierScope,
   type Type,
 } from "./typed-tier";
 import { BUILT_IN_OPERATORS } from "./tlc/replay";
-import { UNSUPPORTED } from "./typed-tier-runtime";
+import { UNCOUNTED } from "./typed-tier-runtime";
 import { isReducibleSet, type Value } from "./values";
 
-// What a run of a piece of generated code counts and charges, which one counter stands for.
 interface Block {
   index: number | undefined;
   counts: number[];
   costs: number[];
-  flags: SubstituteFlag[];
 }
 
 // The cost model that a set's enumeration charges, as TLC's CostModel of a value.
@@ -93,7 +82,6 @@ type Origin =
   | { kind: "Unknown" };
 
 interface Covered {
-  // The tier's own code counts exactly where this is undefined.
   compiled: Compiled | undefined;
   origin: Origin;
   isBuilt: boolean;
@@ -104,27 +92,13 @@ interface Site {
   block: Block;
   branches: (string | undefined)[][];
   entries: InstanceEntry[];
-  // The sets that UNION S draws to test an element, where the expression is such a test's set.
-  draws?: number[];
 }
 
 // TLC evaluates the substitutes of an instance once for each entry into an expression of it, but at each use in an action.
 interface InstanceEntry {
   frame: Expression;
   block: Block | undefined;
-  flags: Map<Substitution, SubstituteFlag>;
-}
-
-interface SubstituteFlag {
-  name: string;
-  block: Block;
-  isStatic: boolean;
-}
-
-// A LET definition above the point where TLC split the next-state relation, which caches its value for a state.
-interface SplitThunk {
-  name: string;
-  actions: Set<CoveredAction>;
+  counted: Set<Substitution>;
 }
 
 interface LazyInfo extends Covered {
@@ -137,11 +111,8 @@ interface Cover {
   blocks: Block[];
   lazies: Map<Binding, LazyInfo>;
   scopes: Map<Scope, TierScope>;
-  thunks: Map<Binding, SplitThunk>;
-  names: string[];
 }
 
-// Stands in for the code of a binding that is compiled where the tier evaluates it.
 const UNCOMPILED: Compiled = { type: { kind: "Bool", target: undefined }, emit: () => "" };
 const NONE: Origin = { kind: "None" };
 const LAZY: Origin = { kind: "Lazy" };
@@ -159,30 +130,16 @@ const createCover = (program: Program, coverage: Coverage): Cover => ({
   blocks: [],
   lazies: new Map(),
   scopes: new Map(),
-  thunks: new Map(),
-  names: [],
 });
 
-const openBlock = (): Block => ({ index: undefined, counts: [], costs: [], flags: [] });
+const openBlock = (): Block => ({ index: undefined, counts: [], costs: [] });
 
-const isEmptyBlock = (block: Block) =>
-  block.counts.length === 0 && block.costs.length === 0 && block.flags.length === 0;
+const isEmptyBlock = (block: Block) => block.counts.length === 0 && block.costs.length === 0;
 
-const addBlock = (block: Block, added: Block) => {
-  block.counts.push(...added.counts);
-  block.costs.push(...added.costs);
-  block.flags.push(...added.flags);
-};
-
-const getCounter = (cover: Cover, block: Block): string => {
-  const counters = block.flags.flatMap((flag) =>
-    flag.isStatic ? [] : [`${flag.name} || (${flag.name} = 1, ${getCounter(cover, flag.block)})`],
-  );
-  if (block.counts.length > 0 || block.costs.length > 0) {
-    block.index ??= cover.blocks.push(block) - 1;
-    counters.push(`CB[${block.index}]++`);
-  }
-  return counters.join(", ");
+const getCounter = (cover: Cover, block: Block) => {
+  if (isEmptyBlock(block)) return "";
+  block.index ??= cover.blocks.push(block) - 1;
+  return `CB[${block.index}]++`;
 };
 
 const countIn = (cover: Cover, block: Block, compiled: Compiled): Compiled => ({
@@ -269,7 +226,6 @@ interface Atoms {
   codes: Compiled[];
 }
 
-// Binds the code that counts to a name, so that the tier compiles its parent as it does without coverage.
 const bindAtom = (
   cover: Cover,
   atoms: Atoms,
@@ -295,8 +251,11 @@ const wrapAtoms = (atoms: Atoms, compiled: Compiled): Compiled =>
           `((${atoms.names.join(", ")}) => (${compiled.emit()}))(${atoms.codes.map((code) => code.emit()).join(", ")})`,
       };
 
+const getAtomStatements = (atoms: Atoms) =>
+  atoms.names.map((name, index) => getConstantStatement(name, atoms.codes[index].emit())).join(" ");
+
 const rejectLazy = (parts: Covered[]) => {
-  if (parts.some((part) => part.origin.kind === "Lazy")) throw UNSUPPORTED;
+  if (parts.some((part) => part.origin.kind === "Lazy")) throw UNCOUNTED;
 };
 
 const visitStrict = (
@@ -348,7 +307,7 @@ const visitJunction = (
   joiner: string,
   frame: Frame,
   site: Site,
-  negated = false,
+  isFirstNegated = false,
 ): Covered => {
   const first = visitBranch(cover, operands[0], frame, site, site.block);
   const rest = operands.slice(1).map((operand) => visitBranch(cover, operand, frame, site));
@@ -364,7 +323,7 @@ const visitJunction = (
     compiled: {
       type: codes[0].type,
       emit: () =>
-        `(${codes.map((code, index) => `${negated && index === 0 ? "!" : ""}(${code.emit()})`).join(joiner)})`,
+        `(${codes.map((code, index) => `${isFirstNegated && index === 0 ? "!" : ""}(${code.emit()})`).join(joiner)})`,
     },
     ...result,
   };
@@ -411,53 +370,43 @@ const visitChoice = (
   };
 };
 
-interface CoveredBounds {
-  bounds: Bound[];
+interface CoveredSets {
+  replaced: Map<Expression, Expression>;
   atoms: Atoms;
   costs: number[];
 }
 
 // TLC's enumerator charges the set it draws from for each element, and once more for the draw that starts it.
-const visitBounds = (
-  cover: Cover,
-  bounds: Bound[],
-  frame: Frame,
-  site: Site,
-  isReducible: boolean,
-): CoveredBounds => {
+const visitSets = (cover: Cover, sets: Expression[], frame: Frame, site: Site): CoveredSets => {
   const atoms: Atoms = { scope: frame.scope, names: [], codes: [] };
   const costs: number[] = [];
-  const mapped: Bound[] = [];
-  for (let index = 0; index < bounds.length; index++) {
-    const bound = bounds[index];
-    if (hasSameSetAsPrevious(bounds, index)) {
-      mapped.push({ ...bound, set: mapped[index - 1].set });
-      continue;
-    }
-    const covered = visit(cover, bound.set, frame, site);
+  const replaced = new Map<Expression, Expression>();
+  // TLC evaluates S once in x, y \in S.
+  for (const set of new Set(sets)) {
+    const covered = visit(cover, set, frame, site);
     const origin = covered.origin;
     if (
       origin.kind === "Unknown" ||
-      (origin.kind === "Lazy" && (isReducible || !isUnchargedConstant(cover, bound.set, frame))) ||
-      (origin.kind === "Node" && bounds.length > 1)
+      origin.kind === "Lazy" ||
+      (origin.kind === "Node" && sets.length > 1)
     ) {
-      throw UNSUPPORTED;
+      throw UNCOUNTED;
     }
     if (origin.kind === "Node") costs.push(origin.node);
-    mapped.push({ ...bound, set: bindPart(cover, atoms, bound.set, covered) });
+    replaced.set(set, bindPart(cover, atoms, set, covered));
   }
-  return { bounds: mapped, atoms, costs };
+  return { replaced, atoms, costs };
 };
 
-const isUnchargedConstant = (cover: Cover, expression: Expression, frame: Frame) => {
-  if (expression.kind !== "Identifier" || frame.scope.has(expression.name)) return false;
-  const environment = cover.program.environment;
-  const global = findGlobalName(expression.name, environment);
-  return (
-    global?.kind === "Value" ||
-    (global?.kind === "Definition" && getStartupValue(global.definition, environment) !== undefined)
+const compileCoveredBounds = (cover: Cover, bounds: Bound[], covered: CoveredSets, frame: Frame) =>
+  compileBounds(
+    cover.program,
+    bounds.map((bound) => ({ ...bound, set: covered.replaced.get(bound.set) ?? bound.set })),
+    { ...frame, scope: covered.atoms.scope },
+    true,
   );
-};
+
+const getSets = (bounds: Bound[]) => bounds.map((bound) => bound.set);
 
 const visitQuantifier = (
   cover: Cover,
@@ -465,15 +414,9 @@ const visitQuantifier = (
   frame: Frame,
   site: Site,
 ): Covered => {
-  const program = cover.program;
-  const covered = visitBounds(cover, expression.bounds, frame, site, false);
+  const covered = visitSets(cover, getSets(expression.bounds), frame, site);
   site.block.costs.push(...covered.costs);
-  const bounds = compileBounds(
-    program,
-    covered.bounds,
-    { ...frame, scope: covered.atoms.scope },
-    true,
-  );
+  const bounds = compileCoveredBounds(cover, expression.bounds, covered, frame);
   const block = { ...openBlock(), costs: covered.costs.slice() };
   const body = visitBranch(cover, expression.body, bounds.frame, site, block);
   const code = expectBool(compileBranch(cover, body, bounds.frame));
@@ -495,66 +438,65 @@ const visitLoop = (
   frame: Frame,
   site: Site,
 ): Covered => {
-  const written =
-    expression.kind === "SetFilter"
-      ? [expression.bound]
-      : expression.kind === "Choose"
-        ? expression.set
-          ? [{ pattern: expression.pattern, set: expression.set }]
-          : []
-        : expression.bounds;
-  if (written.length === 0) throw UNSUPPORTED;
   const isBuilt = expression.kind === "FunctionConstruction";
-  const covered = visitBounds(
-    cover,
-    written,
-    frame,
-    site,
-    isBuilt || expression.kind === "SetFilter",
-  );
+  if (expression.kind === "Choose" && expression.set === undefined) throw UNCOUNTED;
+  const [body, sets] =
+    expression.kind === "SetFilter"
+      ? [expression.predicate, [expression.bound.set]]
+      : expression.kind === "Choose"
+        ? [expression.body, expression.set ? [expression.set] : []]
+        : [
+            expression.kind === "SetMap" ? expression.expression : expression.body,
+            getSets(expression.bounds),
+          ];
+  const covered = visitSets(cover, sets, frame, site);
   if (expression.kind !== "Choose") site.block.costs.push(...covered.costs);
   const isNode = cover.coverage.expressions[site.node] === expression;
-  const loopCosts = isBuilt && isNode ? [...covered.costs, site.node] : covered.costs;
-  const body =
-    expression.kind === "SetFilter"
-      ? expression.predicate
-      : expression.kind === "SetMap"
-        ? expression.expression
-        : expression.body;
-  const name = `$${getName(cover.program, "u")}`;
-  const scope = withBinding(covered.atoms.scope, name, {
-    kind: "Code",
-    compiled: UNCOMPILED,
-    source: undefined,
-    compile: (inner) => {
-      const block = { ...openBlock(), costs: loopCosts.slice() };
-      const branch = visitBranch(cover, body, inner, site, block);
-      if (branch.origin.kind === "Lazy") throw UNSUPPORTED;
-      return compileBranch(cover, branch, inner);
-    },
-  });
-  const atom = getAtom(name, body);
-  const rewritten: Expression =
-    expression.kind === "SetFilter"
-      ? { ...expression, bound: covered.bounds[0], predicate: atom }
-      : expression.kind === "SetMap"
-        ? { ...expression, bounds: covered.bounds, expression: atom }
-        : expression.kind === "Choose"
-          ? { ...expression, set: covered.bounds[0].set, body: atom }
-          : { ...expression, bounds: covered.bounds, body: atom };
-  const compiled = compileValue(cover.program, rewritten, { ...frame, scope });
+  const block = {
+    ...openBlock(),
+    costs: isBuilt && isNode ? [...covered.costs, site.node] : covered.costs,
+  };
+  const atoms = covered.atoms;
+  const inner = bindInner(cover, atoms, body, block, site);
+  const mapped = mapChildren(expression, (child) =>
+    child === body ? inner : (covered.replaced.get(child) ?? child),
+  );
+  const compiled = compileValue(cover.program, mapped, { ...frame, scope: atoms.scope });
   return {
-    compiled: wrapAtoms(covered.atoms, compiled),
+    compiled: wrapAtoms(atoms, compiled),
     origin:
-      isBuilt || expression.kind === "Choose" || !isNode
-        ? getLoopOrigin(expression)
-        : { kind: "Node", node: site.node },
+      isBuilt || expression.kind === "Choose"
+        ? UNKNOWN_ORIGIN
+        : isNode
+          ? { kind: "Node", node: site.node }
+          : NONE,
     isBuilt,
   };
 };
 
-const getLoopOrigin = (expression: Expression): Origin =>
-  expression.kind === "SetFilter" || expression.kind === "SetMap" ? NONE : UNKNOWN_ORIGIN;
+const bindInner = (
+  cover: Cover,
+  atoms: Atoms,
+  expression: Expression,
+  block: Block,
+  site: Site,
+): Expression => {
+  const name = `$${getName(cover.program, "u")}`;
+  atoms.scope = withBinding(atoms.scope, name, {
+    kind: "Code",
+    compiled: UNCOMPILED,
+    source: undefined,
+    compile: (inner) => {
+      const branch = visitBranch(cover, expression, inner, site, {
+        ...openBlock(),
+        costs: block.costs.slice(),
+      });
+      rejectLazy([branch]);
+      return compileBranch(cover, branch, inner);
+    },
+  });
+  return getAtom(name, expression);
+};
 
 const visitExcept = (
   cover: Cover,
@@ -567,28 +509,17 @@ const visitExcept = (
       update.path.some((step) => step.kind === "Index" && step.args.length > 1),
     )
   ) {
-    throw UNSUPPORTED;
+    throw UNCOUNTED;
   }
   const atoms: Atoms = { scope: frame.scope, names: [], codes: [] };
   const values = new Set(expression.updates.map((update) => update.value));
   const mapped = mapChildren(expression, (child) => {
-    if (!values.has(child) || isNameOrLiteral(child)) {
-      const covered = visit(cover, child, frame, site);
-      if (covered.origin.kind === "Lazy") throw UNSUPPORTED;
-      return bindPart(cover, atoms, child, covered);
+    if (values.has(child) && !isNameOrLiteral(child)) {
+      return bindInner(cover, atoms, child, openBlock(), site);
     }
-    const name = `$${getName(cover.program, "u")}`;
-    atoms.scope = withBinding(atoms.scope, name, {
-      kind: "Code",
-      compiled: UNCOMPILED,
-      source: undefined,
-      compile: (inner) => {
-        const covered = visitBranch(cover, child, inner, site);
-        if (covered.origin.kind === "Lazy") throw UNSUPPORTED;
-        return compileBranch(cover, covered, inner);
-      },
-    });
-    return getAtom(name, child);
+    const covered = visit(cover, child, frame, site);
+    rejectLazy([covered]);
+    return bindPart(cover, atoms, child, covered);
   });
   const isStatic = atoms.scope === frame.scope;
   return {
@@ -600,47 +531,51 @@ const visitExcept = (
   };
 };
 
-const bindLazy = (
+// TLC evaluates an argument or a LET value once, where the body first uses it.
+const bindBranch = (
   cover: Cover,
-  scope: TierScope,
-  name: string,
+  bindings: Pick<Expansion, "scope" | "names">,
+  definition: OperatorDefinition,
   branch: Branch,
   frame: Frame,
   site: Site,
-  names: LazyDefinition[],
 ) => {
+  const isBranchCounted = isCounted(branch);
   const value = compileBranch(cover, branch, frame);
-  const variable = getName(cover.program, "l");
-  names.push({ name: variable, value });
-  const compiled = { type: value.type, emit: () => `(${variable} ??= ${variable}f())` };
-  const binding: Binding = { kind: "Code", compiled, source: undefined };
-  cover.lazies.set(binding, {
+  const name = getName(cover.program, "l");
+  const isInlined = !isBranchCounted && isNameOrLiteral(branch.expression);
+  if (!isInlined) bindings.names.push({ name, value });
+  const compiled = isInlined ? value : { type: value.type, emit: () => getLazyCode(name) };
+  const binding: Binding = {
+    kind: "Code",
     compiled,
+    source:
+      isBranchCounted || frame.isNext
+        ? undefined
+        : { kind: "Operator", definition, scope: frame.scope },
+  };
+  cover.lazies.set(binding, {
+    compiled: isBranchCounted ? compiled : undefined,
     origin: branch.origin,
     isBuilt: branch.isBuilt,
     depth: site.branches.length,
   });
-  return withBinding(scope, name, binding);
+  bindings.scope = withBinding(bindings.scope, definition.name, binding);
 };
 
-const setUncounted = (
-  cover: Cover,
-  scope: TierScope,
+const createDefinition = (
   name: string,
-  covered: Covered,
-  site: Site,
-) => {
-  const binding = scope.get(name);
-  if (binding) {
-    cover.lazies.set(binding, {
-      compiled: undefined,
-      origin: covered.origin,
-      isBuilt: covered.isBuilt,
-      depth: site.branches.length,
-    });
-  }
-  return scope;
-};
+  body: Expression,
+  params: OperatorDefinition["params"] = [],
+): OperatorDefinition => ({
+  kind: "Operator",
+  name,
+  params,
+  body,
+  isLocal: true,
+  isRecursive: false,
+  location: body.location,
+});
 
 interface Expansion {
   definition: OperatorDefinition;
@@ -648,7 +583,6 @@ interface Expansion {
   names: LazyDefinition[];
 }
 
-// TLC evaluates an argument once, where the body first uses it, and counts it at the call's node.
 const expand = (
   cover: Cover,
   expression: Expression & { kind: "Apply" },
@@ -657,7 +591,7 @@ const expand = (
 ): Expansion | undefined => {
   const program = cover.program;
   const binding = frame.scope.get(expression.operator);
-  if (binding?.kind === "Code") throw UNSUPPORTED;
+  if (binding?.kind === "Code") throw UNCOUNTED;
   const definition = binding?.definition ?? resolveDefinition(program, expression.operator);
   if (definition === undefined) {
     const environment = program.environment;
@@ -665,90 +599,44 @@ const expand = (
       environment.definitions.has(expression.operator) &&
       !environment.substitutions.has(expression.operator)
     ) {
-      throw UNSUPPORTED;
+      throw UNCOUNTED;
     }
     return undefined;
   }
-  if (definition.isRecursive) throw UNSUPPORTED;
-  const names: LazyDefinition[] = [];
-  const scope = definition.params.reduce<TierScope>((current, param, index) => {
+  if (definition.isRecursive) throw UNCOUNTED;
+  const expansion: Expansion = { definition, scope: binding?.scope ?? new Map(), names: [] };
+  for (let index = 0; index < definition.params.length; index++) {
+    const param = definition.params[index];
     const argument = expression.args[index];
-    if (param.arity > 0) {
-      return withBinding(
-        current,
-        param.name,
-        getOperatorArgument(program, argument, frame, param.arity),
-      );
-    }
-    const source: OperatorBinding = {
-      kind: "Operator",
-      definition: {
-        kind: "Operator",
-        name: param.name,
-        params: [],
-        body: argument,
-        isLocal: true,
-        isRecursive: false,
-        location: argument.location,
-      },
-      scope: frame.scope,
-    };
-    if (hasUnassignedPrime(program, argument, frame)) throw UNSUPPORTED;
+    if (param.arity > 0 || hasUnassignedPrime(program, argument, frame)) throw UNCOUNTED;
     const branch = visitBranch(cover, argument, frame, site);
-    if (isCounted(branch)) {
-      return bindLazy(cover, current, param.name, branch, frame, site, names);
-    }
-    const value = compileValue(program, argument, frame);
-    const bind = (compiled: Compiled) =>
-      setUncounted(
-        cover,
-        withBinding(current, param.name, {
-          kind: "Code",
-          compiled,
-          source: frame.isNext ? undefined : source,
-        }),
-        param.name,
-        branch,
-        site,
-      );
-    if (isNameOrLiteral(argument)) return bind(value);
-    const name = getName(program, "l");
-    names.push({ name, value });
-    return bind({ type: value.type, emit: () => `(${name} ??= ${name}f())` });
-  }, binding?.scope ?? new Map());
-  return { definition, scope, names };
+    bindBranch(cover, expansion, createDefinition(param.name, argument), branch, frame, site);
+  }
+  return expansion;
 };
 
 const bindDefinitions = (cover: Cover, expression: LetExpression, frame: Frame, site: Site) => {
   const usedNames = getUsedNames(expression);
-  const names: LazyDefinition[] = [];
-  const scope = expression.definitions.reduce<TierScope>((current, definition) => {
+  const bindings: Pick<Expansion, "scope" | "names"> = { scope: frame.scope, names: [] };
+  for (const definition of expression.definitions) {
     if (definition.kind === "Function" || definition.isRecursive || isCalledCopy(definition)) {
-      throw UNSUPPORTED;
+      throw UNCOUNTED;
     }
     if (definition.params.length > 0 || !usedNames.has(definition.name)) {
-      return bindOperator(current, definition);
+      bindings.scope = bindOperator(bindings.scope, definition);
+      continue;
     }
     const node = getLazyValueNode(cover.coverage, site.node, definition.body);
-    const inner = { ...frame, scope: current };
+    const inner = { ...frame, scope: bindings.scope };
     const branch = visitBranch(cover, definition.body, inner, { ...site, node });
-    if (isCounted(branch)) {
-      return bindLazy(cover, current, definition.name, branch, inner, site, names);
-    }
-    const bound = bindLet(
-      cover.program,
-      { ...expression, definitions: [definition], body: getAtom(definition.name, expression) },
-      inner,
-    );
-    names.push(...bound.names);
-    return setUncounted(cover, bound.scope, definition.name, branch, site);
-  }, frame.scope);
-  return { scope, names };
+    bindBranch(cover, bindings, definition, branch, inner, site);
+  }
+  return bindings;
 };
 
 const bindOperators = (expression: LetExpression, scope: TierScope) =>
   expression.definitions.reduce<TierScope>((current, definition) => {
-    if (definition.kind === "Function" || definition.isRecursive) throw UNSUPPORTED;
+    if (definition.kind === "Function" || definition.isRecursive) throw UNCOUNTED;
     return bindOperator(current, definition);
   }, scope);
 
@@ -777,30 +665,15 @@ const visitIdentifier = (
     const lazy = cover.lazies.get(binding);
     if (lazy === undefined) return createUncounted(UNKNOWN_ORIGIN);
     if (lazy.compiled === undefined) return lazy;
-    if (frame.isNext || isReevaluated(frame, site.branches.slice(lazy.depth))) throw UNSUPPORTED;
+    if (frame.isNext || isReevaluated(frame, site.branches.slice(lazy.depth))) throw UNCOUNTED;
     return lazy;
   }
   const environment = program.environment;
-  const visitBody = (definition: Definition, scope: TierScope, inner: Site) =>
-    inline(program, definition, () => visit(cover, definition.body, { ...frame, scope }, inner));
+  const visitBody = (definition: Definition, scope: TierScope) =>
+    inline(program, definition, () => visit(cover, definition.body, { ...frame, scope }, site));
   if (binding) {
-    if (binding.definition.params.length > 0) throw UNSUPPORTED;
-    const thunk = cover.thunks.get(binding);
-    if (thunk === undefined) return visitBody(binding.definition, binding.scope, site);
-    const starts = thunk.actions.size > 1 ? [frame.primed.map(() => undefined)] : [];
-    if (frame.isNext || isReevaluated(frame, [...starts, ...site.branches])) throw UNSUPPORTED;
-    const block = openBlock();
-    const covered = visitBody(binding.definition, binding.scope, { ...site, block });
-    if (covered.compiled === undefined && isEmptyBlock(block)) return covered;
-    const value = countIn(
-      cover,
-      block,
-      resolve(cover, covered, binding.definition.body, { ...frame, scope: binding.scope }),
-    );
-    return {
-      ...covered,
-      compiled: { type: value.type, emit: () => `(${thunk.name} ??= ${value.emit()})` },
-    };
+    if (binding.definition.params.length > 0) throw UNCOUNTED;
+    return visitBody(binding.definition, binding.scope);
   }
   const global = findGlobalName(name, environment);
   if (global?.kind === "Variable") return createUncounted(UNKNOWN_ORIGIN);
@@ -809,8 +682,8 @@ const visitIdentifier = (
     const definition = global.definition;
     const startup = getStartupValue(definition, environment);
     if (startup !== undefined) return createUncounted(getValueOrigin(startup));
-    if (definition.kind === "Function" || definition.params.length > 0) throw UNSUPPORTED;
-    return visitBody(definition, new Map(), site);
+    if (definition.kind === "Function" || definition.params.length > 0) throw UNCOUNTED;
+    return visitBody(definition, new Map());
   }
   return createUncounted(name === "BOOLEAN" ? NONE : LAZY);
 };
@@ -822,8 +695,6 @@ const isDrawnMember = (cover: Cover, expression: Expression, scope: TierScope): 
       return isDrawnMember(cover, expression.range, scope);
     case "RecordSet":
       return expression.fields.some((field) => isDrawnMember(cover, field.value, scope));
-    case "Product":
-      return expression.factors.some((factor) => isDrawnMember(cover, factor, scope));
     case "SetEnumeration":
     case "SetFilter":
     case "SetMap":
@@ -833,15 +704,9 @@ const isDrawnMember = (cover: Cover, expression: Expression, scope: TierScope): 
       if (scope.has(expression.operator) || resolveDefinition(cover.program, expression.operator)) {
         return true;
       }
-      if (operator === "..") return false;
-      if (operator === "UNION") {
-        const [sets] = expression.args;
-        return !isSingleton(sets) || isDrawnMember(cover, sets.elements[0], scope);
-      }
-      if (operator === "Seq" || operator === "\\cup") {
-        return expression.args.some((argument) => isDrawnMember(cover, argument, scope));
-      }
-      return true;
+      return operator === "Seq"
+        ? isDrawnMember(cover, expression.args[0], scope)
+        : operator !== "..";
     }
     case "Identifier": {
       const binding = scope.get(expression.name);
@@ -892,7 +757,7 @@ const visitUnion = (
   const [receiver, other] = expression.args;
   const [left, right] = expression.args.map((argument) => visit(cover, argument, frame, site));
   const isLazy = left.origin.kind === "Lazy" || right.origin.kind === "Lazy";
-  if (!isLazy && right.origin.kind === "Unknown") throw UNSUPPORTED;
+  if (!isLazy && right.origin.kind === "Unknown") throw UNCOUNTED;
   const node = !isLazy && right.origin.kind === "Node" ? right.origin.node : undefined;
   const isSingle = right.compiled === undefined && isSingleton(other);
   const atoms: Atoms = { scope: frame.scope, names: [], codes: [] };
@@ -931,58 +796,22 @@ const isSingleton = (
 ): expression is Expression & { kind: "SetEnumeration" } =>
   expression?.kind === "SetEnumeration" && expression.elements.length === 1;
 
-const visitDrawnUnion = (
-  cover: Cover,
-  sets: Expression & { kind: "SetEnumeration" },
-  frame: Frame,
-  outer: Site,
-  draws: number[],
-): Covered => {
-  const site = countOwn(cover, sets, outer);
-  const covered = visit(cover, sets.elements[0], frame, site);
-  if (covered.compiled || covered.origin.kind !== "Lazy") throw UNSUPPORTED;
-  draws.push(site.node);
-  return covered;
-};
-
-// A step whose value isn't in the set gives up, because TLC stops drawing the sets of UNION S at the one that has the element.
 const visitMembership = (
   cover: Cover,
   expression: Expression & { kind: "Apply" },
   frame: Frame,
   site: Site,
-): Covered => {
-  const draws: number[] = [];
-  const atoms: Atoms = { scope: frame.scope, names: [], codes: [] };
-  const [element, set] = expression.args;
-  const member = visit(cover, element, frame, site);
-  const tested = visit(cover, set, frame, { ...site, draws });
-  if (
-    member.origin.kind === "Lazy" ||
-    (tested.origin.kind === "Lazy" && (tested.compiled || isDrawnMember(cover, set, frame.scope)))
-  ) {
-    throw UNSUPPORTED;
-  }
-  const args = [bindPart(cover, atoms, element, member), bindPart(cover, atoms, set, tested)];
-  if (atoms.names.length === 0 && draws.length === 0) {
-    return createUncounted(NONE);
-  }
-  const test = compileValue(
-    cover.program,
-    { ...expression, args },
-    { ...frame, scope: atoms.scope },
-  );
-  if (draws.length > 0 && expression.operator !== "\\in") throw UNSUPPORTED;
-  site.block.costs.push(...draws);
-  return {
-    compiled: wrapAtoms(atoms, {
-      type: test.type,
-      emit: () => (draws.length === 0 ? test.emit() : `(${test.emit()} || H.deopt())`),
-    }),
-    origin: NONE,
-    isBuilt: false,
-  };
-};
+): Covered =>
+  visitStrict(cover, expression, frame, site, (parts) => {
+    if (
+      parts[0].origin.kind === "Lazy" ||
+      (parts[1].origin.kind === "Lazy" &&
+        (parts[1].compiled || isDrawnMember(cover, expression.args[1], frame.scope)))
+    ) {
+      throw UNCOUNTED;
+    }
+    return NONE;
+  });
 
 const visitApply = (
   cover: Cover,
@@ -1005,7 +834,7 @@ const visitApply = (
   const global = environment.substitutions.has(expression.operator)
     ? findGlobalName(expression.operator, environment)
     : undefined;
-  if (global !== undefined) throw UNSUPPORTED;
+  if (global !== undefined) throw UNCOUNTED;
   const operator = getBuiltinName(expression.operator, environment);
   if (args.length === 2) {
     if (operator === "=>") return visitJunction(cover, args, " || ", frame, site, true);
@@ -1021,28 +850,20 @@ const visitApply = (
       return visitStrict(cover, expression, frame, site, (parts) => {
         const [left, right] = parts.map((part) => part.origin);
         if (left.kind === "Lazy") return LAZY;
-        if (right.kind === "Lazy" && isDrawnMember(cover, args[1], frame.scope)) throw UNSUPPORTED;
+        if (right.kind === "Lazy" && isDrawnMember(cover, args[1], frame.scope)) throw UNCOUNTED;
         return left;
       });
     }
     if (operator === "\\subseteq") {
       return visitStrict(cover, expression, frame, site, (parts) => {
         rejectLazy(parts);
-        if (parts[0].origin.kind !== "None") throw UNSUPPORTED;
+        if (parts[0].origin.kind !== "None") throw UNCOUNTED;
         return NONE;
       });
     }
   }
-  if (args.length === 1 && (operator === "SUBSET" || operator === "Seq")) {
-    return visitStrict(cover, expression, frame, site, () => LAZY);
-  }
-  if (args.length === 1 && operator === "UNION") {
-    return visitStrict(cover, expression, frame, site, (parts) => {
-      rejectLazy(parts);
-      return parts[0].origin;
-    });
-  }
-  if (!STRICT_BUILTINS.has(operator)) throw UNSUPPORTED;
+  if (operator === "Seq") return visitStrict(cover, expression, frame, site, () => LAZY);
+  if (!STRICT_BUILTINS.has(operator)) throw UNCOUNTED;
   return visitStrict(cover, expression, frame, site, getListed(NONE));
 };
 
@@ -1050,29 +871,17 @@ const enterInstances = (expression: Expression, entries: InstanceEntry[], block?
   const entered = (substitutionFrames.get(expression) ?? []).filter(
     (frame) => frameSubstitutions.has(frame) && !entries.some((entry) => entry.frame === frame),
   );
-  return entered.map((frame): InstanceEntry => ({ frame, block, flags: new Map() }));
+  return entered.map((frame): InstanceEntry => ({ frame, block, counted: new Set() }));
 };
 
 const visit = (cover: Cover, expression: Expression, frame: Frame, site: Site): Covered => {
-  if (isBoundSubstitute(cover.program.environment, expression)) throw UNSUPPORTED;
+  if (isBoundSubstitute(cover.program.environment, expression)) throw UNCOUNTED;
   const entered = enterInstances(expression, site.entries, site.block);
   if (entered.length > 0) {
-    const covered = visitCounted(cover, expression, frame, {
+    return visitCounted(cover, expression, frame, {
       ...site,
       entries: [...site.entries, ...entered],
     });
-    const compiled = covered.compiled;
-    if (compiled === undefined) return covered;
-    const emit = () => {
-      const code = compiled.emit();
-      const names = entered.flatMap((entry) =>
-        [...entry.flags.values()].flatMap((flag) => (flag.isStatic ? [] : [flag.name])),
-      );
-      return names.length === 0
-        ? code
-        : `(() => { let ${names.map((name) => `${name} = 0`).join(", ")}; return ${code}; })()`;
-    };
-    return { ...covered, compiled: { type: compiled.type, emit } };
   }
   const substitution = substitutedExpressions.get(expression);
   if (
@@ -1110,27 +919,18 @@ const visitSubstitutes = (
     const inner = countOwn(cover, substitution.replacement, { ...site, node, block });
     if (substitution === substitutions[substitutions.length - 1]) {
       covered = visitUncounted(cover, expression, frame, inner);
-      if (covered.compiled || covered.origin.kind === "Node") throw UNSUPPORTED;
+      if (covered.compiled || covered.origin.kind === "Node") throw UNCOUNTED;
     }
     if (entry === undefined || node === -1 || isEmptyBlock(block)) continue;
-    if (block.flags.length > 0) throw UNSUPPORTED;
-    if (entry.block === undefined || frame.isNext) {
-      addBlock(site.block, block);
-      continue;
+    if (entry.block !== undefined && !frame.isNext) {
+      if (entry.counted.has(substitution)) continue;
+      if (entry.block !== site.block) throw UNCOUNTED;
+      entry.counted.add(substitution);
     }
-    const flag = entry.flags.get(substitution) ?? {
-      name: getName(cover.program, "u"),
-      block,
-      isStatic: false,
-    };
-    entry.flags.set(substitution, flag);
-    if (entry.block === site.block && !flag.isStatic) {
-      flag.isStatic = true;
-      addBlock(site.block, block);
-    }
-    if (!flag.isStatic) site.block.flags.push(flag);
+    site.block.counts.push(...block.counts);
+    site.block.costs.push(...block.costs);
   }
-  if (covered === undefined) throw UNSUPPORTED;
+  if (covered === undefined) throw UNCOUNTED;
   return covered;
 };
 
@@ -1148,9 +948,8 @@ const visitUncounted = (
   cover: Cover,
   expression: Expression,
   frame: Frame,
-  outer: Site,
+  site: Site,
 ): Covered => {
-  const site = { ...outer, draws: undefined };
   const program = cover.program;
   const coverage = cover.coverage;
   const known = program.environment.bodyValues.get(expression);
@@ -1165,12 +964,8 @@ const visitUncounted = (
       return createUncounted(UNKNOWN_ORIGIN);
     case "Identifier":
       return visitIdentifier(cover, expression, frame, site);
-    case "Apply": {
-      const [sets] = expression.args;
-      return outer.draws && expression.operator === "UNION" && isSingleton(sets)
-        ? visitDrawnUnion(cover, sets, frame, outer, outer.draws)
-        : visitApply(cover, expression, frame, site);
-    }
+    case "Apply":
+      return visitApply(cover, expression, frame, site);
     case "And":
       return visitJunction(cover, expression.operands, " && ", frame, site);
     case "Or":
@@ -1229,14 +1024,12 @@ const visitUncounted = (
       }
       return visitStrict(cover, expression, frame, site, (parts) => {
         rejectLazy(parts);
-        if (parts[0].isBuilt) throw UNSUPPORTED;
+        if (parts[0].isBuilt) throw UNCOUNTED;
         return UNKNOWN_ORIGIN;
       });
     }
     case "RecordSet":
-      return visitStrict(cover, expression, frame, outer, () => LAZY);
     case "FunctionSet":
-    case "Product":
       return visitStrict(cover, expression, frame, site, () => LAZY);
     case "Prime":
       return visit(
@@ -1248,19 +1041,14 @@ const visitUncounted = (
           : getNextFrame(frame),
         site,
       );
-    case "Selection":
-      return visit(cover, expression.expression, frame, site);
-    case "Label":
-      return visit(cover, expression.body, frame, site);
     default:
-      throw UNSUPPORTED;
+      throw UNCOUNTED;
   }
 };
 
 const compileCovered = (cover: Cover, expression: Expression, frame: Frame, site: Site) =>
   resolve(cover, visit(cover, expression, frame, site), expression, frame);
 
-// The rest of a step, and the block that runs once when it reaches a successor.
 interface Tail {
   emit: () => string;
   getProduced: () => Block;
@@ -1356,7 +1144,7 @@ const compileItems = (cover: Cover, walk: Walk): Tail => {
 const compileUnchanged = (cover: Cover, item: Item, walk: Walk): Tail => {
   const program = cover.program;
   const expression = item.expression;
-  if (isBoundSubstitute(program.environment, expression)) throw UNSUPPORTED;
+  if (isBoundSubstitute(program.environment, expression)) throw UNCOUNTED;
   const node = getCoverageNode(cover.coverage, item.node, expression);
   const index = getVariable(program, expression, item.scope);
   if (index !== undefined) {
@@ -1386,14 +1174,14 @@ const compileUnchanged = (cover: Cover, item: Item, walk: Walk): Tail => {
     const tail = compileItems(cover, { ...walk, rest: [...elements, ...walk.rest] });
     return elements.length === 0 ? countProduced(tail, node) : tail;
   }
-  if (expression.kind !== "Identifier" || item.scope.has(expression.name)) throw UNSUPPORTED;
+  if (expression.kind !== "Identifier" || item.scope.has(expression.name)) throw UNCOUNTED;
   const definition = resolveDefinition(program, expression.name);
   if (
     definition === undefined ||
     definition.params.length > 0 ||
     getStartupValue(definition, program.environment) !== undefined
   ) {
-    throw UNSUPPORTED;
+    throw UNCOUNTED;
   }
   return compileUnchanged(
     cover,
@@ -1412,15 +1200,15 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
   const coverage = cover.coverage;
   const expression = item.expression;
   if (isBoundSubstitute(environment, expression) || substitutedExpressions.has(expression)) {
-    throw UNSUPPORTED;
+    throw UNCOUNTED;
   }
   const node = getCoverageNode(coverage, item.node, expression);
   const frame = getItemFrame(cover, item, walk.primed);
   const site = { node, block: walk.block, branches: walk.branches, entries: item.entries };
-  const goOn = (inner: Expression, changes: Partial<Item> = {}, innerWalk = walk) =>
+  const goOn = (inner: Expression, changes: Partial<Item>, innerWalk = walk) =>
     compileItem(cover, { ...item, node, expression: inner, ...changes }, innerWalk);
   const enterDefinition = (definition: Definition, scope: TierScope) => {
-    if (item.inlining.includes(definition)) throw UNSUPPORTED;
+    if (item.inlining.includes(definition)) throw UNCOUNTED;
     return goOn(definition.body, {
       scope,
       inlining: [...item.inlining, definition],
@@ -1442,9 +1230,8 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
     condition: Expression,
     consequent: (inner: Walk) => Tail,
     alternative: (inner: Walk) => Tail,
-    testSite = site,
   ): Tail => {
-    const test = expectBool(compileCovered(cover, condition, frame, testSite));
+    const test = expectBool(compileCovered(cover, condition, frame, site));
     const blocks = [openBlock(), openBlock()];
     const tails = [
       consequent({ ...walk, block: blocks[0] }),
@@ -1469,10 +1256,6 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
     return operandNode;
   };
   switch (expression.kind) {
-    case "Label":
-      return goOn(expression.body);
-    case "Selection":
-      return goOn(expression.expression);
     case "Let":
       return goOn(expression.body, { scope: bindOperators(expression, item.scope) });
     case "And": {
@@ -1487,7 +1270,7 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
     case "Or": {
       const operands = expression.operands;
       const branches = [...walk.branches, walk.primed];
-      // A violation in one operand stops the search before the next.
+      // TLC stops at a violation in one operand before it counts the next.
       const blocks = operands.map(openBlock);
       const tails = operands.map((operand, index) =>
         goOn(
@@ -1501,14 +1284,9 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
       );
     }
     case "Exists": {
-      const covered = visitBounds(cover, expression.bounds, frame, site, false);
+      const covered = visitSets(cover, getSets(expression.bounds), frame, site);
       walk.block.costs.push(...covered.costs);
-      const bounds = compileBounds(
-        program,
-        covered.bounds,
-        { ...frame, scope: covered.atoms.scope },
-        true,
-      );
+      const bounds = compileCoveredBounds(cover, expression.bounds, covered, frame);
       const block = { ...openBlock(), costs: covered.costs.slice() };
       const tail = goOn(
         expression.body,
@@ -1516,11 +1294,9 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
         { ...walk, block, branches: [...walk.branches, walk.primed] },
       );
       return trackProduced(cover, () => {
-        const consts = covered.atoms.names.map((name, index) =>
-          getConstantStatement(name, covered.atoms.codes[index].emit()),
-        );
+        const consts = getAtomStatements(covered.atoms);
         const body = tail.emit();
-        return `{ ${consts.join(" ")} ${bounds.getHeaders()} { ${enter(cover, block, body)} } }`;
+        return `{ ${consts} ${bounds.getHeaders()} { ${enter(cover, block, body)} } }`;
       });
     }
     case "If":
@@ -1529,29 +1305,6 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
         (inner) => goOn(expression.consequent, {}, inner),
         (inner) => goOn(expression.alternative, {}, inner),
       );
-    case "Case": {
-      const compileArms = (index: number, inner: Walk): Tail => {
-        const arm = expression.arms[index];
-        if (arm === undefined) {
-          if (expression.other === undefined) {
-            return { emit: () => "H.deopt();", getProduced: openBlock };
-          }
-          return goOn(expression.other, {}, inner);
-        }
-        const test = expectBool(
-          compileCovered(cover, arm.condition, frame, { ...site, block: inner.block }),
-        );
-        const blocks = [openBlock(), openBlock()];
-        const body = goOn(arm.body, {}, { ...inner, block: blocks[0] });
-        const others = compileArms(index + 1, { ...inner, block: blocks[1] });
-        return trackProduced(
-          cover,
-          () =>
-            `if (${test.emit()}) { ${enter(cover, blocks[0], body.emit())} } else { ${enter(cover, blocks[1], others.emit())} }`,
-        );
-      };
-      return compileArms(0, walk);
-    }
     case "Unchanged":
       return compileUnchanged(
         cover,
@@ -1563,11 +1316,11 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
     case "Identifier": {
       const binding = item.scope.get(expression.name);
       if (binding?.kind === "Code") {
-        if (cover.lazies.has(binding)) throw UNSUPPORTED;
+        if (cover.lazies.has(binding)) throw UNCOUNTED;
         return holdUncounted();
       }
       if (binding) {
-        if (binding.definition.params.length > 0) throw UNSUPPORTED;
+        if (binding.definition.params.length > 0) throw UNCOUNTED;
         return enterDefinition(binding.definition, binding.scope);
       }
       const definition = resolveDefinition(program, expression.name);
@@ -1603,7 +1356,7 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
       };
     }
     default:
-      throw UNSUPPORTED;
+      throw UNCOUNTED;
   }
 };
 
@@ -1618,9 +1371,9 @@ const compileAssignment = (
   const program = cover.program;
   const source = expression.args[1];
   const covered = visit(cover, source, frame, site);
-  if (covered.origin.kind === "Lazy" && expression.operator === "=") throw UNSUPPORTED;
+  if (covered.origin.kind === "Lazy" && expression.operator === "=") throw UNCOUNTED;
   if (walk.primed[index] !== undefined) {
-    if (expression.operator !== "=") throw UNSUPPORTED;
+    if (expression.operator !== "=") throw UNCOUNTED;
     const atoms: Atoms = { scope: frame.scope, names: [], codes: [] };
     const value = bindPart(cover, atoms, source, covered);
     const guard = compileValue(
@@ -1641,7 +1394,7 @@ const compileAssignment = (
       getProduced: tail.getProduced,
     };
   }
-  if (covered.origin.kind !== "None" && covered.origin.kind !== "Node") throw UNSUPPORTED;
+  if (covered.origin.kind !== "None" && covered.origin.kind !== "Node") throw UNCOUNTED;
   const costs = covered.origin.kind === "Node" ? [covered.origin.node] : [];
   const atoms: Atoms = { scope: frame.scope, names: [], codes: [] };
   const set = bindPart(cover, atoms, source, covered);
@@ -1655,10 +1408,7 @@ const compileAssignment = (
     site.node,
   );
   return trackProduced(cover, () => {
-    const consts = atoms.names.map((atom, position) =>
-      getConstantStatement(atom, atoms.codes[position].emit()),
-    );
-    return `{ ${consts.join(" ")} ${loop.header(name)} { ${enter(cover, block, tail.emit())} } ${enter(cover, exhausted, "")} }`;
+    return `{ ${getAtomStatements(atoms)} ${loop.header(name)} { ${enter(cover, block, tail.emit())} } ${enter(cover, exhausted, "")} }`;
   });
 };
 
@@ -1710,73 +1460,39 @@ const compileCoveredCheck = (cover: Cover, check: CoveredCheck): Compiled => {
   return countIn(cover, block, expectBool(compiled));
 };
 
-const getActionScope = (
-  cover: Cover,
-  action: CoveredAction,
-  scope: Scope | undefined,
-): TierScope => {
+const getActionScope = (cover: Cover, scope: Scope | undefined): TierScope => {
   if (scope === undefined) return new Map();
   const known = cover.scopes.get(scope);
-  const outer = getActionScope(cover, action, scope.parent);
-  const binding = scope.binding;
-  const addAction = (bound: TierScope) => {
-    const thunk = bound.get(scope.name);
-    if (thunk) cover.thunks.get(thunk)?.actions.add(action);
-    if (binding.kind === "Thunk") getActionScope(cover, action, binding.scope);
-    return bound;
-  };
-  if (known) return addAction(known);
-  const bindBody = (body: Expression, params: OperatorDefinition["params"], inner: TierScope) =>
-    bindOperatorIn(outer, inner, {
-      kind: "Operator",
-      name: scope.name,
-      params,
-      body,
-      isLocal: true,
-      isRecursive: false,
-      location: body.location,
-    });
-  const bind = () => {
-    if (binding.kind === "Operator") {
-      const operator = binding.operator;
-      if (operator.kind !== "Closure") throw UNSUPPORTED;
-      return bindBody(
-        operator.body,
-        operator.params,
-        getActionScope(cover, action, operator.scope),
-      );
-    }
-    const value = binding.kind === "Value" ? binding.value : binding.cache;
-    if (value !== undefined && (binding.kind === "Value" || binding.isReleased)) {
-      const constant: Binding = {
-        kind: "Code",
-        compiled: compileConstant(cover.program, value),
-        source: undefined,
-        constant: value,
-      };
-      cover.lazies.set(constant, { ...createUncounted(getValueOrigin(value)), depth: 0 });
-      return withBinding(outer, scope.name, constant);
-    }
-    if (binding.kind === "Value") throw UNSUPPORTED;
-    const bound = bindBody(binding.expression, [], getActionScope(cover, action, binding.scope));
-    const thunk = bound.get(scope.name);
-    if (thunk) {
-      const name = getName(cover.program, "l");
-      cover.names.push(name);
-      cover.thunks.set(thunk, { name, actions: new Set() });
-    }
-    return bound;
-  };
-  const bound = bind();
+  if (known) return known;
+  const outer = getActionScope(cover, scope.parent);
+  const bound = withBinding(outer, scope.name, getActionBinding(cover, scope));
   cover.scopes.set(scope, bound);
-  return addAction(bound);
+  return bound;
 };
 
-const bindOperatorIn = (
-  scope: TierScope,
-  inner: TierScope,
-  definition: OperatorDefinition,
-): TierScope => withBinding(scope, definition.name, { kind: "Operator", definition, scope: inner });
+const getActionBinding = (cover: Cover, scope: Scope): Binding => {
+  const binding = scope.binding;
+  if (binding.kind === "Operator") {
+    const operator = binding.operator;
+    if (operator.kind !== "Closure") throw UNCOUNTED;
+    return {
+      kind: "Operator",
+      definition: createDefinition(scope.name, operator.body, operator.params),
+      scope: getActionScope(cover, operator.scope),
+    };
+  }
+  const value =
+    binding.kind === "Value" ? binding.value : binding.isReleased ? binding.cache : undefined;
+  if (value === undefined) throw UNCOUNTED;
+  const constant: Binding = {
+    kind: "Code",
+    compiled: compileConstant(cover.program, value),
+    source: undefined,
+    constant: value,
+  };
+  cover.lazies.set(constant, { ...createUncounted(getValueOrigin(value)), depth: 0 });
+  return constant;
+};
 
 // TLC charges a tuple, a record or a function that it converts to compare it with a value of another of these classes.
 const isConverted = (constructed: Constructed) => {
@@ -1821,16 +1537,15 @@ export const createStepCounter = (
       const constructed: Constructed[] = [];
       program.constructed = constructed;
       blocks = cover.blocks;
-      const scopes = actions.map((action) => getActionScope(cover, action, action.scope));
+      const scopes = actions.map((action) => getActionScope(cover, action.scope));
       return {
-        names: cover.names,
         next: actions.map((action, index) => compileCoveredAction(cover, action, scopes[index])),
         invariants: invariants.map((invariant) => compileCoveredCheck(cover, invariant)),
         constraints: constraints.map((constraint) => compileConstraint(cover, constraint)),
         getSize: () => {
-          if (constructed.some(isConverted)) throw UNSUPPORTED;
-          // A liveness check charges the elements that it draws from a state's sets to the expressions that built them.
-          if (isLive && program.variableTypes.some((type) => canHoldSet(type))) throw UNSUPPORTED;
+          if (constructed.some(isConverted)) throw UNCOUNTED;
+          // TLC's liveness check charges what it draws from a state's sets to the expressions that built them.
+          if (isLive && program.variableTypes.some((type) => canHoldSet(type))) throw UNCOUNTED;
           return blocks.length;
         },
       };

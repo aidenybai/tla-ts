@@ -194,6 +194,7 @@ export interface HashSetTable {
 }
 
 export const UNSUPPORTED = { reason: "unsupported" };
+export const UNCOUNTED = { reason: "uncounted" };
 export const DEOPT = { reason: "deopt" };
 export const WIDE = { reason: "wide" };
 export const REC_WIDE = { reason: "rec-wide" };

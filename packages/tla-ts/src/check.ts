@@ -651,6 +651,7 @@ export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
 const MINIMUM_INTERPRETED_STATES = 1000;
 const MINIMUM_REMAINING_STATES = 2000;
+const MINIMUM_COVERED_STATES = 10_000;
 const LIVENESS_RATIO = 0.2;
 
 interface PeriodicWork {
@@ -3474,7 +3475,8 @@ const searchStates = (
   const isTierWorthwhile = (index: number) =>
     index > 0 &&
     runtime.generatedStates >= MINIMUM_INTERPRETED_STATES &&
-    ((states.length - index) * runtime.generatedStates) / index >= MINIMUM_REMAINING_STATES;
+    ((states.length - index) * runtime.generatedStates) / index >=
+      (coverage ? MINIMUM_COVERED_STATES : MINIMUM_REMAINING_STATES);
   const searchRestOnTier = (): CheckResult | undefined => {
     Object.assign(current, { index: -1, candidate: undefined, isExpanding: false });
     isTypedInitialReported = true;

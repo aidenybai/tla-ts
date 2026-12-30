@@ -43,6 +43,7 @@ import {
   runFingerprinter,
   runSource,
   SPARSE,
+  UNCOUNTED,
   UNSUPPORTED,
   WIDE,
   writeVarint,
@@ -352,7 +353,6 @@ interface TypedCheck {
 }
 
 interface CountedCode {
-  names: string[];
   next: (() => string)[];
   invariants: Compiled[];
   constraints: Compiled[];
@@ -3345,7 +3345,7 @@ export const getNextFrame = (frame: Frame): Frame => ({
 export const withBinding = (scope: TierScope, name: string, binding: Binding): TierScope =>
   new Map(scope).set(name, binding);
 
-const getLazyCode = (name: string) => `(${name} ??= ${name}f())`;
+export const getLazyCode = (name: string) => `(${name} ??= ${name}f())`;
 
 export interface LazyDefinition {
   name: string;
@@ -3750,7 +3750,7 @@ const bindArguments = (
 };
 
 // TLC applies an operator argument by name, in the scope of the caller.
-export const getOperatorArgument = (
+const getOperatorArgument = (
   program: Program,
   argument: Expression,
   frame: Frame,
@@ -8040,7 +8040,7 @@ export const bindOperator = (scope: TierScope, definition: OperatorDefinition): 
   });
 };
 
-export const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
+const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   const names: LazyDefinition[] = [];
   const usedNames = getUsedNames(expression);
   const owner = program.environment.boundSubstitutions.lets.get(expression);
@@ -10327,6 +10327,7 @@ const compileSpec = (
   temporalAtoms: LiveAtom[],
   stepPositions: number[],
   actions: SpecAction[] | undefined,
+  counted: CountedCode | undefined,
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
   const init = program.plains.isInitCompiled ? compileInit(program, check, unprimed) : undefined;
@@ -10335,7 +10336,6 @@ const compileSpec = (
     names: [],
     bindings: new Map(),
   };
-  const counted = check.counter?.compile(program, check.liveness !== undefined);
   const next =
     counted?.next ??
     (actions ?? [{ expression: check.next, scope: check.scope }]).map((action) =>
@@ -10905,8 +10905,7 @@ const compileSpec = (
       : `_lw[_i + ${index}]`;
   const initCode = init?.();
   const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
-  const countedNames = counted?.names.length ? `let ${counted.names.join(", ")};` : "";
-  const nextCode = `${countedNames}${getDeclarations(nextFunctions.names)} ${stepCode}`;
+  const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
   const liveStep = getName(program, "s");
@@ -11513,6 +11512,7 @@ const runPasses = <Result>(
   } catch (error) {
     if (
       error === UNSUPPORTED ||
+      error === UNCOUNTED ||
       error === UNKNOWN ||
       error === SPARSE ||
       error === DEOPT ||
@@ -11632,6 +11632,7 @@ const search = (
   // Every variable of such a spec is assigned before TLC branches on the next-state relation.
   if (environment.variables.length === 0) throw UNSUPPORTED;
   if (isStreamedFirst(check.next, environment)) throw UNSUPPORTED;
+  const counted = check.counter?.compile(program, check.liveness !== undefined);
   const initialBytes: Bytes = { data: new Uint8Array(1 << 16), size: 0 };
   const initialStarts = { data: new Int32Array(1 << 10), size: 0 };
   if (!plains.isInitCompiled) {
@@ -11692,6 +11693,7 @@ const search = (
     atoms,
     stepPositions,
     isTakingSteps ? actions : undefined,
+    counted,
   );
   const stepTakers = actions.map((action) =>
     (enabledTakers.get(action) ?? []).map((taker) => ({
