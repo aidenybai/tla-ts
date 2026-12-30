@@ -60,7 +60,7 @@ Developers can also write contracts in TypeScript, which can be proved for all i
 To support existing JavaScript packages, we modeled the semantics of ECMAScript in TLA+.
 We also reimplemented the TLA+ tools in TypeScript, so TLA-ts does not need a Java virtual machine.
 When compared with Node.js, the model checker gave the same result for \numHarnesses{} harnesses that use \numPackages{} npm packages, and for all \numDecided{} injected faults where both tools reached a result.
-For services with overlapping asynchronous calls, it gave the same result as Node.js on \numServiceCases{} services that use \numServicePackages{} npm packages.
+For \numServiceCases{} services with overlapping asynchronous calls, it found a violation in all \numServiceWrong{} that fail in Node.js, but also reported \numServiceFlagged{} of the \numServiceRight{} correct ones.
 We also ran the proofs on faulty programs, and none of the \numWrongTotal{} programs that failed in Node.js were proved.
 Lastly, TLA-ts was used to find a stale error in SolidJS, where an old error is still shown while new data is being fetched.
 
@@ -99,14 +99,13 @@ As such, TLA-ts can check the source code of existing npm packages through a har
 The paper makes the following contributions:
 \begin{itemize}
 \item an approach to model checking existing JavaScript, where the program is executed by \code{JS.tla}, a semantics of ECMAScript in 21,926 lines of TLA+, and states are compared using a canonical form of the heap (Sections~\ref{sec:reading} and~\ref{sec:execution}).
-\item a check for overlapping asynchronous calls that does not require a sequential specification, and that ignores differences in hidden state which no later call can detect (Section~\ref{sec:services}).
+\item a check for overlapping asynchronous calls that does not require a sequential specification, and that also compares the final state (Section~\ref{sec:services}).
 \item a contract language in TypeScript, where the same contract can be checked within a limit or proved (Section~\ref{sec:contracts}).
 \item an evaluation that compares TLA-ts with Node.js on synchronous harnesses, asynchronous services and faulty programs, and with the original TLA+ tools (Section~\ref{sec:evaluation}).
 \end{itemize}
 
 TLA-ts is released as open-source software under the MIT license~\cite{bai2026}.
 This paper describes version 0.0.36 at revision \code{13806bb}.
-The study of asynchronous services (Section~\ref{sec:rqservices}) uses the later revision \code{aa61bc4}, which changes how final states are compared.
 
 \section{Overview}
 \label{sec:overview}
@@ -263,25 +262,23 @@ TLA-ts then traverses the graph breadth first.
 For each path, it keeps a list of the possible sequential orders of the calls so far.
 Each entry in the list contains the program state after the calls that have been placed in the order, and the calls that still need to be placed.
 When a call returns a result, the entries that can't explain the result are removed.
-The path is a violation if there are no entries left, or if it reaches an idle state that is not equivalent to the program state of any entry.
+The path is a violation if there are no entries left, or if it reaches an idle state that is different from the program state of every entry.
 Because the traversal is breadth first, the first violation encountered is also a shortest one.
 
-\paragraph{Equivalent states.}
+\paragraph{Final states.}
 Linearizability only considers results, but TLA-ts also compares the final state.
 This is because some bugs, such as the one in Figure~\ref{fig:orders}, are not visible in any result.
-However, comparing the whole heap is too strict.
+It does this by comparing the whole heap, which includes data that the service hides, such as the contents of a cache.
+
+This check is stricter than linearizability, so it can report a service that is correct.
 For example, if a value is loaded while another call clears the cache, the cache can end up empty, whereas it would be filled if the two calls ran one at a time.
-Both states are correct, since the next call will load the same value again.
+Both states are correct, since the next call will load the same value again, but TLA-ts reports a violation.
+We tried to ignore these differences if no later call returns a different result.
+However, this missed real bugs, because a service can also give out data in ways that TLA-ts does not compare.
+For example, TLA-ts does not call the methods of an exported class, and it does not compare what a call logs.
+As such, TLA-ts still compares the whole heap, and developers need to check if the difference matters.
 
-To address this, two idle states are equivalent if the variables of the service and its stand-ins have the same values, and every sequence of later calls gives the same results when the calls run one at a time.
-TLA-ts finds these states using partition refinement.
-First, the idle states are grouped by the values of their variables.
-Then, a group is split if a call has different results in two of its states, or ends in different groups.
-This is repeated until no group can be split.
-
-The check can still be too strict for some programs.
-For example, a save might return early because another save is already running.
-This can be intentional, but TLA-ts still reports it.
+TLA-ts also reports a save that returns early because another save is already running, which can be intentional.
 
 \section{Execution of JavaScript}
 \label{sec:execution}
@@ -587,8 +584,10 @@ Since it can't read the hidden state of a package, it instead makes up to two mo
 
 \paragraph{Results.}
 Both tools find a violation in the same \numServiceWrong{} services, and their shortest counterexamples have the same length.
-Neither tool finds one in the other \numServiceRight{} services.
-TLA-ts takes at most \numServiceLongest{}~s for each service.
+The explorer does not find one in the other \numServiceRight{} services, but TLA-ts reports \numServiceFlagged{} of them.
+In each of these, the overlapping calls leave different data inside a cache or a store than the sequential orders do, but no later call that the explorer makes returns a different result (see Section~\ref{sec:services}).
+As such, a violation in a service with a cache has to be checked by the developer.
+TLA-ts 0.0.36 takes at most \numServiceLongest{}~s for each service.
 
 Some of these mistakes are easy to make.
 For example, \code{invalidateQueries} in TanStack Query marks a query as outdated, but if the query is still being fetched, the mark is removed when the fetch finishes.
@@ -598,14 +597,12 @@ In Zustand, a setting that the user changes while the stored settings are loadin
 This can be avoided with a custom \code{merge} function.
 We have not reported these to the maintainers, and the behavior may be intended.
 
-Version 0.0.36 compared the whole heap (see Section~\ref{sec:services}), and it reported four of the \numServiceRight{} correct services because of data inside a cache.
-
 \paragraph{Faults.}
-We then injected \numServiceFaults{} faults into the correct services and their packages, using the method from RQ1.
+We then injected \numServiceFaults{} faults into the two correct services that TLA-ts accepts and their packages, using the method from RQ1.
 Both tools reached a verdict on \numServiceDecided{} of these, and they agree on all of them (\numServiceFailing{} fail and \numServicePassing{} pass).
-For the \numServiceTraced{} faults where both tools print an order of calls and requests, the orders have the same length.
+For the one fault where both tools print an order of calls and requests, the orders have the same length.
 The other failing faults throw an error or cause a call to never return.
-For one of the \numServiceUndecided{} undecided faults, the explorer finds a violation, but TLA-ts runs until the time limit.
+For one of the two undecided faults, the explorer finds a violation, but TLA-ts runs until the time limit.
 This is because the fault makes the number of states infinite, and TLA-ts only looks for sequential orders after the search is over.
 
 \paragraph{Scalability.}
@@ -790,8 +787,8 @@ They can be applied to larger programs, but they can't show that there are no vi
 
 We presented TLA-ts, a model checker and proof system for TypeScript.
 TLA-ts reads a TypeScript module as a TLA+ specification, so developers do not need to maintain a separate specification.
-In our studies, the model checker agrees with Node.js on every harness, service and fault where both tools reached a verdict.
-However, most of the proofs for npm packages do not cover more than model checking does, and service mode is limited to a few overlapping calls.
+In our studies, the model checker agrees with Node.js on every harness and fault where both tools reached a verdict.
+However, most of the proofs for npm packages do not cover more than model checking does, and service mode is limited to a few overlapping calls and reports correct services that use a cache.
 In the future, we would like to study contracts on larger modules and service mode on services that are used in production.
 
 \section*{Data Availability}
@@ -851,7 +848,7 @@ Types, stand-ins, properties & Describe the wrong thing & Trusted, from the deve
 
 \begin{table}[h]
 \centering
-\caption{Number of distinct states and time in seconds for four correct services, for different limits on the overlapping calls of each function. A dash means that the check did not finish within 120~s.}
+\caption{Number of distinct states and time in seconds for four correct services, for different limits on the overlapping calls of each function. A dash means that the check did not finish within 120~s. TLA-ts reports the last two services because of their caches.}
 \label{tab:scale}
 \footnotesize
 \setlength{\tabcolsep}{5pt}

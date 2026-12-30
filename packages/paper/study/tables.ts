@@ -233,6 +233,10 @@ Object.assign(macros, {
   ServiceAgreed: count(cases, isServiceAgreed),
   ServiceWrong: count(cases, (row) => getServiceExplored(row) === "fail"),
   ServiceRight: count(cases, (row) => getServiceExplored(row) === "pass"),
+  ServiceFlagged: count(
+    cases,
+    (row) => getServiceExplored(row) === "pass" && getServiceChecked(row) === "fail",
+  ),
   ServiceFaults: serviceFaults.length,
   ServiceDecided: serviceDecided.length,
   ServiceDecidedAgreed: count(serviceDecided, isServiceAgreed),

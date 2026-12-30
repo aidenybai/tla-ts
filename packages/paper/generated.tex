@@ -53,18 +53,19 @@
 \newcommand{\numContractStarts}{7}
 \newcommand{\numServiceCases}{13}
 \newcommand{\numServicePackages}{7}
-\newcommand{\numServiceAgreed}{13}
+\newcommand{\numServiceAgreed}{9}
 \newcommand{\numServiceWrong}{7}
 \newcommand{\numServiceRight}{6}
-\newcommand{\numServiceFaults}{90}
-\newcommand{\numServiceDecided}{86}
-\newcommand{\numServiceDecidedAgreed}{86}
-\newcommand{\numServiceUndecided}{4}
-\newcommand{\numServiceFailing}{31}
-\newcommand{\numServicePassing}{55}
-\newcommand{\numServiceTraced}{4}
-\newcommand{\numServiceSameLength}{4}
-\newcommand{\numServiceLongest}{10.2}
+\newcommand{\numServiceFlagged}{4}
+\newcommand{\numServiceFaults}{30}
+\newcommand{\numServiceDecided}{28}
+\newcommand{\numServiceDecidedAgreed}{28}
+\newcommand{\numServiceUndecided}{2}
+\newcommand{\numServiceFailing}{14}
+\newcommand{\numServicePassing}{14}
+\newcommand{\numServiceTraced}{1}
+\newcommand{\numServiceSameLength}{1}
+\newcommand{\numServiceLongest}{9.0}
 \newcommand{\numWrongTotal}{210}
 \newcommand{\agreementRows}{%
 \code{date-fns-months} & 2 & 2 & 10 & 10 & 6 & 15 & 5 & 0 \\
@@ -105,18 +106,18 @@ None & Withdraw from an account without a lock & Final state & 7 & 7 \\
 \code{p-limit} & Save a draft, two requests at a time & Final state & 6 & 6 \\
 \code{p-limit} & The same, one request at a time & -- & -- & -- \\
 \code{dataloader} & Clear the cache, then write & Later result & 6 & 6 \\
-\code{dataloader} & Write, then clear the cache & -- & -- & -- \\
-\code{p-memoize} & Write, then clear the cache & -- & -- & -- \\
+\code{dataloader} & Write, then clear the cache & -- & -- & 6 \\
+\code{p-memoize} & Write, then clear the cache & -- & -- & 6 \\
 \code{lru-cache} & Write, then delete the entry & Result & 4 & 4 \\
-\code{lru-cache} & The same, with \code{ignoreFetchAbort} & -- & -- & -- \\
+\code{lru-cache} & The same, with \code{ignoreFetchAbort} & -- & -- & 6 \\
 \code{query-core} & Write, then remove the query & Result & 4 & 4 \\
 \code{query-core} & Write, then invalidate the query & Later result & 6 & 6 \\
 \code{zustand} & Change a setting while it is loading & Invariant & 5 & 5 \\
-\code{zustand} & The same, with a custom \code{merge} & -- & -- & -- \\
+\code{zustand} & The same, with a custom \code{merge} & -- & -- & 6 \\
 }
 \newcommand{\scaleRows}{%
-\code{async-mutex} & 16 & 0.8 & 69 & 1.2 & 362 & 2.4 & 2{,}667 & 10.7 \\
-\code{p-limit} & 45 & 1.1 & 134 & 1.6 & 484 & 4.0 & 2{,}040 & 20.2 \\
-\code{dataloader} & 50 & 1.1 & 737 & 4.3 & 8{,}409 & 42.2 & -- & -- \\
-\code{lru-cache} & 53 & 1.7 & 717 & 5.5 & 8{,}210 & 46.5 & -- & -- \\
+\code{async-mutex} & 16 & 0.7 & 69 & 0.9 & 362 & 2.0 & 2{,}667 & 8.5 \\
+\code{p-limit} & 45 & 1.3 & 134 & 1.4 & 484 & 3.2 & 2{,}040 & 18.1 \\
+\code{dataloader} & 50 & 0.9 & 737 & 3.4 & 8{,}409 & 28.7 & -- & -- \\
+\code{lru-cache} & 53 & 1.1 & 717 & 3.5 & 8{,}210 & 27.7 & -- & -- \\
 }
