@@ -381,17 +381,18 @@ MediaPosterGet(s, element) ==
       now == WebState(s).time
       asked == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
       got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("video"), now, FALSE)
-      data == IF got.r = Absent THEN Absent ELSE ImageData(got.s, ImageParted(got.r))
+      data == IF got.r = Absent THEN Absent ELSE ImageData(got.s, ImageParted(got.r), WebWriteUrl(url.url))
       poster == IF data = Absent THEN Absent ELSE [url |-> WebWriteUrl(url.url)] @@ data
       s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {[poster |-> element]}])
   IN IF src = <<>> \/ ~url.ok THEN SetSlots(s, element, [poster |-> Absent])
      ELSE WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "media", element |-> element, step |-> "poster", poster |-> poster]).s
+\* The poster that a video element shows, or Absent.
+MediaPosterShown(s, element) == LET m == MediaOf(s, element) IN IF m.hasPoster \/ m.ready < 2 THEN WebSlotOr(s, element, "poster", Absent) ELSE Absent
 \* A video element's natural dimensions, or Absent.
 MediaNatural(s, element) ==
   LET m == MediaOf(s, element)
-      poster == WebSlotOr(s, element, "poster", Absent)
-      isShown == poster # Absent /\ (m.hasPoster \/ m.ready < 2)
-  IN IF isShown THEN IF poster.width = Absent \/ poster.height = Absent THEN Absent ELSE [width |-> poster.width, height |-> poster.height]
+      poster == MediaPosterShown(s, element)
+  IN IF poster # Absent THEN IF poster.width = Absent \/ poster.height = Absent THEN Absent ELSE [width |-> poster.width, height |-> poster.height]
      ELSE IF m.ready = 0 THEN Absent ELSE IF m.file.width = 0 THEN Absent ELSE [width |-> NumFromInt(m.file.width), height |-> NumFromInt(m.file.height)]
 
 HTMLMediaElement_get_error(s, this) == Ok(s, MediaOf(s, this).error)

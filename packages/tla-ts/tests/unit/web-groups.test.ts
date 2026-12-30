@@ -63,6 +63,26 @@ const getInks = (boxes: object[], ...points: number[]) => {
 const RED = "rgb(255, 0, 0)";
 const BLUE = "rgb(0, 0, 255)";
 
+describe("painted frames", () => {
+  it("shows a page in the content box of its element, as large as its zoom makes it", () => {
+    const rows = [
+      getBox("root", 0, "transparent", []),
+      { ...getBox("box", 5, BLUE, []), ...getClip(5, 5, 5) },
+    ];
+    const page = { size: [20, 20], scale: 2, position: "50% 50%", rows };
+    const frame = { ...getBox("box", 10, RED, []), page };
+    expect(getInks([frame], 5, 15, 21, 29, 31, 45, 55)).toEqual([
+      "ffffff",
+      "ff0000",
+      "0000ff",
+      "0000ff",
+      "ff0000",
+      "ff0000",
+      "ffffff",
+    ]);
+  });
+});
+
 describe("painted groups", () => {
   it("fades boxes of a group together", () => {
     const groups = [{ ...GROUP, alpha: 0.5 }];

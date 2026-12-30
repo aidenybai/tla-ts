@@ -4,7 +4,7 @@ import { filterLayer, getReach, getRegions, readFilter } from "./wpt-filters";
 import type { Reference } from "./wpt-filters";
 import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
-import { getLayers, getPictureLayer } from "./wpt-images";
+import { getLayers, getPictureLayer, getPlaced } from "./wpt-images";
 import type { Backdrop, Content, Layer, ReadPicture } from "./wpt-images";
 import { getColorShade, readColor } from "./wpt-colors";
 import { getPaintShade } from "./wpt-paints";
@@ -86,6 +86,10 @@ interface BoxRow extends SketchRow {
   backdrop: Backdrop | null;
   frame: Frame | null;
   content: Content | null;
+  /** What a frame shows. */
+  page?: FramePage;
+  /** The color under a root whose page isn't on a transparent canvas, or nothing. */
+  surface?: string;
   rest: string;
 }
 
@@ -96,6 +100,13 @@ interface ShapeRow extends SketchRow {
 }
 
 type Row = TextRow | BoxRow | ShapeRow;
+
+interface FramePage {
+  size: number[];
+  scale: number;
+  position: string;
+  rows: Row[];
+}
 
 type Color = { kind: "plain"; value: number; alpha: number } | { kind: "unknown"; what: string };
 
@@ -239,7 +250,9 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil
     return [0, 1]
       .map((axis) => {
         const near = row.quad[start * 2 + axis];
-        return Math.round(near + ((row.quad[end * 2 + axis] - near) * along) / length);
+        return Math.round(
+          canvas.origin[axis] + near + ((row.quad[end * 2 + axis] - near) * along) / length,
+        );
       })
       .join(" ");
   };
@@ -302,6 +315,31 @@ const getImages = (row: BoxRow, readPicture: ReadPicture): Layer[] | string => {
         );
   if (layers === undefined) return `background-image:${row.backdrop?.images}`;
   return layers;
+};
+
+const getPageLayer = (
+  canvas: Canvas,
+  row: BoxRow,
+  page: FramePage,
+  readPicture: ReadPicture,
+  hasBoxLetters: boolean,
+): Layer | undefined => {
+  const [width, height] = page.size.map(Math.ceil);
+  const insets = getInsets(row, "content-box");
+  const inner = {
+    ...createLayer(canvas, { left: 0, top: 0, width, height }),
+    origin: [
+      canvas.origin[0] + row.quad[0] + insets[3],
+      canvas.origin[1] + row.quad[1] + insets[0],
+    ],
+  };
+  paintRows(inner, page.rows, readPicture, hasBoxLetters);
+  const size = { width: page.size[0] * page.scale, height: page.size[1] * page.scale };
+  return getPlaced(size, page.position, (across, down) => {
+    const spot = Math.floor(down / page.scale) * width + Math.floor(across / page.scale);
+    const alpha = inner.alphas?.[spot] ?? 1;
+    return alpha === 0 ? undefined : { value: inner.pixels[spot], alpha };
+  });
 };
 
 const getOwnContent = (row: BoxRow, readPicture: ReadPicture): Layer | string | undefined => {
@@ -438,6 +476,7 @@ const paintBox = (
   hasGround: boolean,
   readPicture: ReadPicture,
   getVeil: GetVeil,
+  page: Layer | undefined,
 ) => {
   const fill = parseColor(row.fill, row.color);
   const fillInk = getInk(canvas, fill, row);
@@ -445,7 +484,7 @@ const paintBox = (
   const insets = getInsets(row, row.area);
   const inner = getInsets(row, "content-box");
   const images = getImages(row, readPicture);
-  const content = getOwnContent(row, readPicture);
+  const content = page ?? getOwnContent(row, readPicture);
   const areaRadii = getInnerRadii(row.radii, insets);
   const innerRadii = getInnerRadii(row.radii, inner);
   const paddingRadii = getInnerRadii(row.radii, row.borders);
@@ -720,26 +759,20 @@ const paintGround = (
   }
 };
 
-export const paintSketch = (
-  sketch: string,
+const paintRows = (
+  page: Canvas,
+  rows: readonly Row[],
   readPicture: ReadPicture,
-  hasBoxLetters = false,
-  sample = MIDDLE,
-): Canvas => {
-  const rows: Row[] = JSON.parse(sketch);
-  const page: Canvas = {
-    left: 0,
-    top: 0,
-    width: WIDTH,
-    height: HEIGHT,
-    pixels: new Float64Array(WIDTH * HEIGHT).fill(WHITE),
-    alphas: null,
-    unknown: new Map(),
-    letters: new Map(),
-    sample,
-  };
+  hasBoxLetters: boolean,
+) => {
   const boxes = rows.filter((row) => row.kind !== "text" && row.kind !== "shape");
   const root = boxes.find((row) => row.kind === "root");
+  const surface = parseColor(root?.surface ?? "");
+  if (surface.kind === "plain" && surface.alpha > 0) {
+    for (let spot = 0; spot < page.pixels.length; spot += 1) {
+      putInk(page, spot, surface.value, surface.alpha);
+    }
+  }
   const holder =
     root === undefined || !isClear(root) ? root : boxes.find((row) => row.kind === "body");
   const paintRow = (canvas: Canvas, row: Row) => {
@@ -749,14 +782,19 @@ export const paintSketch = (
       visitPixels(canvas, row, getFullVeil, (spot) => putInk(canvas, spot, ink, 1));
     } else if (row.kind === "text") paintText(canvas, row, hasBoxLetters, getVeil);
     else if (row.kind === "shape") paintShape(canvas, row, getVeil);
-    else paintBox(canvas, row, row !== holder, readPicture, getVeil);
+    else {
+      const layer = row.page && getPageLayer(canvas, row, row.page, readPicture, hasBoxLetters);
+      paintBox(canvas, row, row !== holder, readPicture, getVeil, layer);
+    }
   };
+  const width = page.width;
+  const height = page.height;
   const grounds: Item[] =
     holder === undefined
       ? []
       : [
           {
-            quad: [-WIDTH, -HEIGHT, 2 * WIDTH, -HEIGHT, 2 * WIDTH, 2 * HEIGHT, -WIDTH, 2 * HEIGHT],
+            quad: [-width, -height, 2 * width, -height, 2 * width, 2 * height, -width, 2 * height],
             groups: root?.groups ?? [],
             paint: (canvas) => paintGround(canvas, holder, root, readPicture),
           },
@@ -770,6 +808,27 @@ export const paintSketch = (
   const canvas = isMixed ? createLayer(page, page) : page;
   paintItems(canvas, [...grounds, ...items], 0, readPicture);
   if (isMixed) putLayer(page, canvas, getFullVeil, "normal");
+};
+
+export const paintSketch = (
+  sketch: string,
+  readPicture: ReadPicture,
+  hasBoxLetters = false,
+  sample = MIDDLE,
+): Canvas => {
+  const page: Canvas = {
+    left: 0,
+    top: 0,
+    width: WIDTH,
+    height: HEIGHT,
+    pixels: new Float64Array(WIDTH * HEIGHT).fill(WHITE),
+    alphas: null,
+    unknown: new Map(),
+    letters: new Map(),
+    sample,
+    origin: [0, 0],
+  };
+  paintRows(page, JSON.parse(sketch), readPicture, hasBoxLetters);
   return page;
 };
 

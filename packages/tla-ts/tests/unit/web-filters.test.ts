@@ -24,6 +24,7 @@ const getInks = (primitives: Primitive[], color: number, ...points: number[]) =>
   const layer = {
     left: 0,
     top: 0,
+    origin: [0, 0],
     width: SIZE,
     height: SIZE,
     pixels: new Float64Array(SIZE * SIZE),

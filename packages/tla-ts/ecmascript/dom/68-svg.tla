@@ -305,8 +305,18 @@ SvgAxisOf(name) ==
 SvgViewportOf(s, element) ==
   LET parent == O(s, element).slots.parent IN IF parent = Null THEN Null ELSE IF SvgIs(s, parent, {N("svg")}) THEN parent ELSE SvgViewportOf(s, parent)
 SvgIs(s, node, names) == WebIs(s, node, "SVGElement") /\ O(s, node).slots.local \in names
-SvgBoxOf(s, element) ==
-  LET box == SvgParseNumbers(SmilSeenOr(s, element, N("viewBox"), <<>>)) IN
+\* What the address of an SVG document says after its hash about its root, or nothing.
+SvgAimed(s, element) ==
+  LET doc == O(s, element).slots.doc
+      isRoot == IF ~WebIsActive(s, doc) THEN FALSE ELSE O(s, doc).slots.contentType = N("image/svg+xml") /\ WebDocumentElement(s, doc) = element
+  IN IF isRoot THEN VectorAim(O(s, doc).slots.url).view ELSE <<>>
+SvgLinked(s, element, name) ==
+  LET text == SvgAimed(s, element)
+      told == IF text = <<>> THEN Absent ELSE VectorLink(s, element, text)[name]
+  IN IF told # Absent THEN told ELSE SmilSeenOr(s, element, name, <<>>)
+SvgBoxOf(s, element) == SvgBoxRead(SvgLinked(s, element, N("viewBox")))
+SvgBoxRead(text) ==
+  LET box == SvgParseNumbers(text) IN
   IF box = Absent THEN Absent ELSE IF Len(box) # 4 THEN Absent ELSE IF NumLess(box[3], PosZero) \/ NumLess(box[4], PosZero) THEN Absent ELSE box
 SvgSideOf(s, element, local, name) ==
   LET own == SvgLengthOf(s, [element |-> element, local |-> local, name |-> name], WebAttrOrAbsent(s, element, local)) IN SvgUserUnits(s, element, name, own.n, own.unit)
@@ -466,7 +476,7 @@ SvgAligns ==
   <<N("none"), N("xMinYMin"), N("xMidYMin"), N("xMaxYMin"), N("xMinYMid"), N("xMidYMid"), N("xMaxYMid"), N("xMinYMax"), N("xMidYMax"), N("xMaxYMax")>>
 SvgFits == <<N("meet"), N("slice")>>
 SvgAspect(s, element) == SvgAspectOf(WebAttrOf(s, element, N("preserveAspectRatio")))
-SvgAspectSeen(s, element) == SvgAspectOf(SmilSeenOr(s, element, N("preserveAspectRatio"), <<>>))
+SvgAspectSeen(s, element) == SvgAspectOf(SvgLinked(s, element, N("preserveAspectRatio")))
 SvgAspectOf(text) ==
   LET words == WebSplit(text, 1, 1, <<>>)
       align == IF words = <<>> THEN 0 ELSE SvgUnitNumber(SvgAligns, words[1])

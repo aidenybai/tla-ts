@@ -5,8 +5,10 @@ EmbedOf(s, element) == WebSlotOr(s, element, "embed", EmbedStart)
 EmbedPut(s, element, fields) == SetSlots(s, element, [embed |-> fields @@ EmbedOf(s, element)])
 EmbedIsObject(s, element) == WebIsHtml(s, element, {N("object")})
 EmbedAddress(s, element) == WebAttrOrAbsent(s, element, IF EmbedIsObject(s, element) THEN N("data") ELSE N("src"))
+\* An embed element that represents nothing (HTML §4.8.6).
+EmbedIsVoid(s, element) == WebIsHtml(s, element, {N("embed")}) /\ (IF WebIsHtml(s, element, {N("embed")}) THEN ~WebHasAttr(s, element, N("src")) /\ ~WebHasAttr(s, element, N("type")) ELSE FALSE)
 \* Whether an object element, or an image with only its alternative text, is laid out as any other element is (HTML §15.4.1, §15.4.2).
-EmbedIsPlain(s, element) == ImageIsText(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s)) \/ PickIsList(s, element)
+EmbedIsPlain(s, element) == ImageIsText(s, element) \/ EmbedIsVoid(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s)) \/ PickIsList(s, element)
 \* What the elements above say: "hidden" in a media element or an object that shows its resource, "waiting" where that isn't known yet.
 EmbedAbove(s, element) ==
   LET above == WebAncestor(s, element, {N("object"), N("video"), N("audio")})
@@ -125,12 +127,24 @@ EmbedPicture(s, element) ==
       isImage == FetchStarts(O(s, doc).slots.contentType, N("image/")) /\ O(s, doc).slots.contentType # N("image/svg+xml")
   IN IF EmbedOf(s, element).shows = "image" THEN element ELSE IF page = 0 THEN Null ELSE IF isImage /\ images # <<>> THEN images[1] ELSE Null
 EmbedNatural(s, element) ==
-  LET shows == EmbedOf(s, element).shows
-      doc == WebPageAt(s, WebFrameOf(s, element)).document
+  LET sides == EmbedSides(s, element)
+  IN IF EmbedPicture(s, element) # Null THEN ImageNatural(s, EmbedPicture(s, element)) ELSE IF sides = Absent THEN Absent ELSE ImageSizeOf(sides, OneNum)
+\* The sides and the ratio of the SVG document that an object or embed element shows.
+EmbedSides(s, element) ==
+  LET doc == WebPageAt(s, WebFrameOf(s, element)).document
       root == WebDocumentElement(s, doc)
-      isVector == IF shows # "page" \/ WebFrameOf(s, element) = 0 THEN FALSE ELSE O(s, doc).slots.contentType = N("image/svg+xml") /\ root # Null
-      sides == ImageVectorSides(s, root)
-  IN IF EmbedPicture(s, element) # Null THEN ImageNatural(s, EmbedPicture(s, element)) ELSE IF ~isVector THEN Absent ELSE IF sides = Absent THEN Absent ELSE ImageSizeOf(sides, OneNum)
+      isVector == IF EmbedOf(s, element).shows # "page" \/ WebFrameOf(s, element) = 0 THEN FALSE ELSE O(s, doc).slots.contentType = N("image/svg+xml") /\ root # Null
+  IN IF isVector THEN ImageVectorSides(s, root, SvgAimed(s, root)) ELSE Absent
+\* The root of an SVG document that an object or embed element shows is as large as its frame (SVG 2 §8.12).
+EmbedFilling(s, root) ==
+  LET page == WebPageOfNode(s, root)
+      container == IF page = 0 THEN Null ELSE WebPageAt(s, page).container
+      isShown == IF container = Null THEN FALSE ELSE IF WebIsHtml(s, container, WebLoaders) THEN EmbedSides(s, container) # Absent ELSE FALSE
+  IN IF isShown THEN (N("width") :> N("100%")) @@ (N("height") :> N("100%")) ELSE <<>>
+\* The size of the document in an element's content box, which object-fit gives an SVG one.
+EmbedFitted(got, element, room) ==
+  LET sides == IF WebIsHtml(got.s, element, WebLoaders) THEN EmbedSides(got.s, element) ELSE Absent
+  IN IF sides = Absent \/ NumIsZero(room[1]) \/ NumIsZero(room[2]) THEN room ELSE SketchFitted([data |-> sides, density |-> OneNum], room, CssComputed(got.s, got.cx, LayoutTarget(element), N("object-fit")))
 EmbedVector(s, this) ==
   LET doc == Val(WebFrameDocument(s, this)) IN Ok(s, IF doc = Null THEN Null ELSE IF O(s, doc).slots.contentType = N("image/svg+xml") THEN doc ELSE Null)
 HTMLObjectElement_get_contentDocument(s, this) == WebFrameDocument(s, this)

@@ -118,7 +118,7 @@ ImageFetch(s, element, url, job, isDelaying) ==
       now == WebState(s).time
       got == ScriptGet(s, url, asked, now)
       shown == ImageParted(got.r)
-      own == IF got.r = Absent THEN Absent ELSE ImageData(got.s, shown)
+      own == IF got.r = Absent THEN Absent ELSE ImageData(got.s, shown, WebWriteUrl(url))
       data == IF own = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque", url |-> IF got.r.urls = <<>> THEN WebWriteUrl(url) ELSE WebWriteUrl(got.r.urls[Len(got.r.urls)])] @@ own
       delay == [element |-> element, image |-> job.run]
       doc == O(s, element).slots.doc
@@ -127,13 +127,13 @@ ImageFetch(s, element, url, job, isDelaying) ==
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
                ELSE [url |-> WebWriteUrl(url), initiator |-> O(s, element).slots.local, start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
       begun == WebFieldOr(got, "begun", Absent)
-      early == IF got.r = Absent \/ begun = Absent THEN Absent ELSE ImageData(got.s, [bytes |-> begun.bytes, list |-> got.r.list])
+      early == IF got.r = Absent \/ begun = Absent THEN Absent ELSE ImageData(got.s, [bytes |-> begun.bytes, list |-> got.r.list], WebWriteUrl(url))
       s2 == IF early = Absent THEN s1
             ELSE WebAddTimer(s1, NumFromInt(begun.at - now), [kind |-> "image", element |-> element, step |-> "begun", id |-> job.run, data |-> [isShared |-> got.r.kind # "opaque"] @@ early]).s
   IN WebAddTimer(s2, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
                                                    isWanted |-> ImageIsTold(job, WebWriteUrl(url))]).s
 \* An image's data with its bytes, or Absent if it can't be read.
-ImageData(s, shown) == LET decoded == ImageDecode(s, shown.bytes, shown.list) IN IF decoded = Absent THEN Absent ELSE [bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
+ImageData(s, shown, url) == LET decoded == IF ImageIsVector(shown.list) THEN ImageVector(s, shown.bytes, VectorAim(url).view) ELSE ImageDecode(s, shown.bytes, shown.list) IN IF decoded = Absent THEN Absent ELSE [bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
 \* When an image came to an element that was in its document then, or Absent (Paint Timing §4.1.3).
 ImageCame(s, element) == IF WebRoot(s, element) = O(s, element).slots.doc THEN WebNowNumber(s) ELSE Absent
 \* An image whose size is known before the rest of it came is partially available.
@@ -332,7 +332,7 @@ ImageDecode(s, bytes, list) ==
       Side(n) == IF n = 0 THEN 256 ELSE n
       height == ImageLittle(bytes, 23, 3)
       box == FetchFind(SubSeq(bytes, 1, IF size > 600 THEN 600 ELSE size), N("ispe"), 1)
-  IN CASE ImageIsVector(list) -> ImageVector(s, bytes)
+  IN CASE ImageIsVector(list) -> ImageVector(s, bytes, <<>>)
        [] Starts(33, <<137, 80, 78, 71, 13, 10, 26, 10>>) -> IF chunk = N("IHDR") THEN ImageSided(ImageBig(bytes, 18, 3), ImageBig(bytes, 22, 3)) ELSE Absent
        [] Starts(13, N("GIF87a")) \/ Starts(13, N("GIF89a")) -> ImageSided(ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2))
        [] Starts(26, N("BM")) -> ImageSided(ImageLittle(bytes, 19, 3), IF bytes[26] = 255 THEN 16777216 - height ELSE height)
@@ -376,12 +376,12 @@ ImageTags(bytes, base, tags) ==
       more == base + Value(link, 0)
   IN [turn |-> Value(Read(main, 274), 1), unit |-> Value(Read(main, 296), 2), resX |-> Ratio(Read(main, 282)), resY |-> Ratio(Read(main, 283)),
       dimX |-> IF link = 0 THEN 0 ELSE Value(Read(more, 40962), 0), dimY |-> IF link = 0 THEN 0 ELSE Value(Read(more, 40963), 0)]
-\* An SVG image's natural dimensions (SVG 2 §7.12).
-ImageVector(s, bytes) ==
+\* An SVG image's natural dimensions (SVG 2 §8.12), whose ratio is that of the view that its address names.
+ImageVector(s, bytes, aim) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(bytes), N("image/svg+xml"), <<>>)
       roots == SelectSeq(WebChildren(read.s, read.v), LAMBDA x : WebIs(read.s, x, "Element"))
-  IN IF ~read.ok \/ roots = <<>> THEN Absent ELSE ImageVectorSides(read.s, roots[1])
-ImageVectorSides(s, element) ==
+  IN IF ~read.ok \/ roots = <<>> THEN Absent ELSE ImageVectorSides(read.s, roots[1], aim)
+ImageVectorSides(s, element, aim) ==
   LET root == O(s, element).slots
       Given(name) == LET text == WebAttrOrAbsent(s, element, name)
                         ts == CssNoSpace(CssTokensOf(text))
@@ -391,7 +391,9 @@ ImageVectorSides(s, element) ==
       Side(name) == LET n == Given(name) IN IF n = Absent THEN Absent ELSE IF NumLess(n, PosZero) THEN Absent ELSE n
       width == Side(N("width"))
       height == Side(N("height"))
-      words == WebSplit([i \in DOMAIN WebAttrOr(s, element, N("viewBox"), <<>>) |-> LET unit == WebAttrOf(s, element, N("viewBox"))[i] IN IF unit = 44 THEN 32 ELSE unit], 1, 1, <<>>)
+      named == IF aim = <<>> THEN Absent ELSE VectorLink(s, element, aim)[N("viewBox")]
+      viewed == IF named # Absent THEN named ELSE WebAttrOr(s, element, N("viewBox"), <<>>)
+      words == WebSplit([i \in DOMAIN viewed |-> IF viewed[i] = 44 THEN 32 ELSE viewed[i]] \o <<>>, 1, 1, <<>>)
       sides == IF Len(words) # 4 THEN <<Absent, Absent>> ELSE <<WebParseFloat(words[3]), WebParseFloat(words[4])>>
       IsPositive(n) == IF n = Absent THEN FALSE ELSE NumLess(PosZero, n)
       ratio == IF IsPositive(width) /\ IsPositive(height) THEN NumDivide(width, height) ELSE IF IsPositive(sides[1]) /\ IsPositive(sides[2]) THEN NumDivide(sides[1], sides[2]) ELSE Absent

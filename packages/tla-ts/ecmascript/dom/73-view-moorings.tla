@@ -58,12 +58,12 @@ MoorPicked(got, node, at) ==
       isPrior == IF path \in {Absent, <<>>} THEN FALSE ELSE priors[1] \in look.seen /\ \A i \in DOMAIN path : ~MoorIsBarred(got, path[i])
   IN IF MoorIsOff(got, IF node = Null THEN got.root ELSE node) THEN Null ELSE IF isPrior THEN MoorExamined(look, priors[1])
      ELSE MoorFirst(look, (IF node = Null THEN <<got.root>> ELSE LayoutKids(s, node)) \o MoorLoose(look, node), 1)
-\* Where a node starts in a container's content along its block axis, or Absent without a box.
+\* How far a node's start is from its container's along the block axis, or Absent without a box.
 MoorEdge(got, node, anchor) ==
   LET own == SelectSeq(got.frags, LAMBDA one : one.node = anchor /\ one.k \in {"box", "text"})
       axis == MoorAxis(got, node)
       isBack == SnapIsBack(LayoutValues(got, IF node = Null THEN got.root ELSE node), axis)
-      Side(one) == LET rect == MoorRect(got, node, one) IN IF isBack THEN rect[axis + 2] ELSE rect[axis]
+      Side(one) == LET rect == MoorRect(got, node, one) IN IF ~isBack THEN rect[axis] ELSE rect[axis + 2] - (IF node = Null THEN got.view[axis] ELSE ViewFrameOf(got, node).w)
   IN IF own = <<>> THEN Absent ELSE WebFold(LAMBDA acc, one : IF isBack THEN LayoutMax(acc, Side(one)) ELSE LayoutMin(acc, Side(one)), Side(own[1]), own)
 \* What suppresses an adjustment when it changes: the sizes and places of what the anchor is in, and which elements are out of the flow.
 MoorFacts(got, node, anchor) ==

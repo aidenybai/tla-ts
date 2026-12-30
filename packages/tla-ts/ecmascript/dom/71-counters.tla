@@ -263,7 +263,7 @@ TallyPicture(g, url) ==
   IN IF ~parsed.ok THEN Absent ELSE IF key \notin DOMAIN pictures THEN Absent ELSE ImageParted(pictures[key].r)
 TallySize(g, url) ==
   LET answer == TallyPicture(g, url)
-      data == ImageData(g.s, answer)
+      data == ImageData(g.s, answer, url)
   IN IF answer = Absent THEN Absent ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
 TallyBoxes(g, node, v, pieces) ==
   LET Join(acc, piece) == IF piece.k # "text" \/ acc = <<>> THEN Append(acc, piece) ELSE IF acc[Len(acc)].k # "text" THEN Append(acc, piece) ELSE [acc EXCEPT ![Len(acc)].units = @ \o piece.units]

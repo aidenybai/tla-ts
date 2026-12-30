@@ -130,8 +130,8 @@ CssReadyFor(s, node, trees) ==
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
-     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, heirs |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
-\* The viewport of a document: a frame's is its element's box.
+     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, heirs |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid), schemes |-> IF page = 0 THEN <<>> ELSE CssSchemesTold(made, doc, page), isDark |-> IF page = 0 THEN FALSE ELSE CssIsDarkAsked(made, doc)])]
+\* The viewport of a document: a frame's is its element's box, whose zoom enlarges the whole page (CSS Viewport 1 §4).
 CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
 CssOwnView(s, doc) ==
   LET size == CssViewSize(s, doc)
@@ -139,7 +139,7 @@ CssOwnView(s, doc) ==
       top == WebPageAt(s, WebTopPage(s, WebPageOf(s, doc)))
       isActive == WebIsActive(s, doc)
   IN size \o posture \o CreaseWords(s, doc) \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
-     \o (IF isActive THEN TasteWords(s, WebPageOf(s, doc)) ELSE <<>>)
+     \o (IF isActive THEN TasteWords(s, WebPageOf(s, doc)) \o CssSchemeWords(s, doc) ELSE <<>>)
 \* A document that an image shows has its size as sides, and its link parameters as params.
 CssViewSize(s, doc) ==
   LET sides == WebSlotOr(s, doc, "sides", Absent)
@@ -153,12 +153,14 @@ CssViewSize(s, doc) ==
       bounds == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).bounds ELSE Absent
       inline == CssInlineOf(s, container)
       outer == O(s, container).slots.doc
-      isPlain == CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ \A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent
+      isPlain == ~WebIsHtml(s, container, WebLoaders) /\ CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ \A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent
       laid == ViewOf(s, container)
       box == laid.own[1]
+      zoom == LayoutValues(laid, container)[N("-zoom")]
+      Room(units) == NumDiv(LayoutNum(units), zoom)
   IN IF sides # Absent THEN sides ELSE IF container = Null THEN IF bounds = Absent THEN TurnSize(s) ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>>
      ELSE IF isPlain THEN <<Side(N("width"), 300), Side(N("height"), 150)>> ELSE IF laid.own = <<>> THEN <<PosZero, PosZero>>
-     ELSE <<LayoutNum(box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4]), LayoutNum(box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3])>>
+     ELSE EmbedFitted(laid, container, <<Room(box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4]), Room(box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3])>>)
 CssPixels(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "dimension" /\ WebLower(ts[1].v) = N("px") THEN StrToNum(ts[1].raw) ELSE Absent
 CssInlineOf(s, node) == LET text == WebAttrOrAbsent(s, node, N("style")) IN IF text = Absent THEN <<>> ELSE CssInlineBlock(s, node, text)
 
@@ -711,8 +713,34 @@ CssTreeCounts(s, target) ==
       list == IF parent = Null THEN <<target.node>> ELSE WebElementChildren(s, parent)
   IN
   (CssChannelKey(N("sibling-index()")) :> NumFromInt(CHOOSE i \in DOMAIN list : list[i] = target.node)) @@ (CssChannelKey(N("sibling-count()")) :> NumFromInt(Len(list)))
+\* The color schemes that a page's meta elements tell (HTML, the color-scheme metadata name), as words.
+CssSchemesTold(s, doc, page) ==
+  LET seen == WebPageAt(s, page).schemers
+      Parts(element) == IF WebLower(WebAttrOr(s, element, N("name"), <<>>)) # N("color-scheme") THEN Absent ELSE CssAll(WebStyles[N("color-scheme")].syntax, CssNoSpace(CssTokensOf(WebAttrOr(s, element, N("content"), <<>>))))
+      told == IF seen = {} THEN <<>> ELSE SelectSeq(WebDescendants(s, doc), LAMBDA node : IF node \in seen THEN Parts(node) # Absent ELSE FALSE)
+  IN IF told = <<>> THEN <<>> ELSE WebSplit(CssText(Parts(told[1])), 1, 1, <<>>)
+\* The used color scheme of a list of schemes (CSS Color Adjustment 1 §2.2).
+CssIsDarkUsed(schemes, isDark) == N("dark") \in Range(schemes) /\ (isDark \/ N("light") \notin Range(schemes))
+\* Whether a document is asked to be dark: by an override of the user's preference, or in a frame by the frame's element. An element and a page
+\* that tell no scheme pass on what they are asked for (https://github.com/w3c/csswg-drafts/issues/7493).
+CssIsDarkAsked(s, doc) ==
+  LET page == WebPageOf(s, doc)
+      taste == IF WebState(s).tastes = <<>> THEN Absent ELSE TasteAt(s, page, "colorScheme")
+      container == IF WebIsActive(s, doc) THEN WebPageAt(s, page).container ELSE Null
+      ready == CssReadyFor(s, container, {})
+      target == [node |-> container, pseudo |-> <<>>]
+      isPassed == ready.cx.schemes \in {<<>>, <<N("normal")>>} /\ CssComputed(ready.s, ready.cx, target, N("color-scheme")) = N("normal")
+  IN IF taste # Absent THEN taste = N("dark") ELSE IF container = Null THEN FALSE ELSE IF isPassed THEN ready.cx.isDark ELSE CssSchemeOf(ready.s, ready.cx, target) = 2
+\* What prefers-color-scheme has: the page's own scheme where the page tells which ones it has.
+CssSchemeWords(s, doc) ==
+  LET told == CssSchemesTold(s, doc, WebPageOf(s, doc))
+      isDark == CssIsDarkAsked(s, doc)
+      isShown == IF told \in {<<>>, <<N("normal")>>} THEN isDark ELSE CssIsDarkUsed(told, isDark)
+  IN IF isShown THEN <<N("prefers-color-scheme:dark")>> ELSE <<>>
 \* Which color of light-dark() an element uses.
-CssSchemeOf(s, cx, target) == LET schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>) IN IF N("dark") \in Range(schemes) /\ (N("light") \notin Range(schemes) \/ N("prefers-color-scheme:dark") \in {cx.view[i] : i \in 3..Len(cx.view)}) THEN 2 ELSE 1
+CssSchemeOf(s, cx, target) ==
+  LET own == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>)
+  IN IF CssIsDarkUsed(IF own = <<N("normal")>> THEN WebFieldOr(cx, "schemes", <<>>) ELSE own, WebFieldOr(cx, "isDark", FALSE)) THEN 2 ELSE 1
 CssPartsComputed(s, cx, target, name, parts, base) ==
   LET all == CssPartUnits(parts)
       used == all \cap CssRelativeUnits

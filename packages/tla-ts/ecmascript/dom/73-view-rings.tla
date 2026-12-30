@@ -122,10 +122,11 @@ SketchBackdrop(got, frag, element, kind, Value(_)) ==
             Side(k) == IF word = N("border-box") THEN 0 ELSE frag.border[k] + (IF word = N("content-box") THEN frag.padding[k] ELSE 0)
         IN IF moorings[i] # Absent THEN <<LayoutNum(moorings[i][3]), LayoutNum(moorings[i][4])>> ELSE <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
       sources == [i \in DOMAIN layers |-> SketchSource(got, layers[i])] \o <<>>
-      Drawing(i) ==
-        IF sources[i].request = Absent \/ FetchFind(Nth(kind \o N("repeat"), i), N("round"), 1) # 0 THEN N("null")
-        ELSE SketchVector(got, element, sources[i], SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i)))
-  IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> sources[i].text] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
+      tiles == [i \in DOMAIN layers |-> IF sources[i].request = Absent THEN Absent ELSE SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i))] \o <<>>
+      \* An image without a width or a height isn't shown (CSS Backgrounds 3 §2.9).
+      Shown(i) == IF tiles[i] = Absent THEN sources[i].text ELSE IF NumIsZero(tiles[i][1]) \/ NumIsZero(tiles[i][2]) THEN N("none") ELSE sources[i].text
+      Drawing(i) == IF tiles[i] = Absent \/ FetchFind(Nth(kind \o N("repeat"), i), N("round"), 1) # 0 THEN N("null") ELSE SketchVector(got, element, sources[i], tiles[i])
+  IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Shown(i)] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
        <<N("sizes"), QuoteJSONString(Value(kind \o N("size")))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
 \* What masks an element with images, or nothing where a mask needs an SVG element, which SketchMaskUrl tells.
 SketchVeil(got, node) ==

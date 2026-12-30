@@ -5,9 +5,9 @@ TasteFeature(name) ==
 TasteNames == <<"colorScheme", "contrast", "reducedMotion", "reducedTransparency", "reducedData">>
 TasteOrigin(s, id) == WebUrlOrigin(NavOriginAt(s, id))
 TasteAt(s, id, name) == LET key == <<TasteOrigin(s, id), name>> IN IF key \in DOMAIN WebState(s).tastes THEN WebState(s).tastes[key] ELSE Absent
-\* What media features have in a page by its overrides.
+\* What media features have in a page by its overrides, but for the color scheme (CssSchemeWords).
 TasteWords(s, id) ==
-  LET set == SelectSeq(TasteNames, LAMBDA name : TasteAt(s, id, name) # Absent)
+  LET set == SelectSeq(TasteNames, LAMBDA name : name # "colorScheme" /\ TasteAt(s, id, name) # Absent)
   IN IF WebState(s).tastes = <<>> THEN <<>> ELSE [i \in DOMAIN set |-> TasteFeature(set[i]) \o <<58>> \o TasteAt(s, id, set[i])] \o <<>>
 TasteOwn(s, this) == TasteAt(s, WebHomeOf(s, this), O(s, this).slots.name)
 TasteValue(s, this) == LET own == TasteOwn(s, this) IN IF own # Absent THEN own ELSE CHOOSE word \in CssMediaWords[TasteFeature(O(s, this).slots.name)][2] : TRUE

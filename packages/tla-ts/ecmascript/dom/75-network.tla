@@ -37,7 +37,9 @@ NetPolicyStart == N("strict-origin-when-cross-origin")
 NetMetaSeen(s, element) ==
   LET policy == NetMetaPolicy(WebAttrOr(s, element, N("content"), <<>>))
       page == WebPageOfNode(s, element)
-  IN IF WebLower(WebAttrOr(s, element, N("name"), <<>>)) # N("referrer") \/ policy = <<>> \/ page = 0 THEN s
+      name == WebLower(WebAttrOr(s, element, N("name"), <<>>))
+  IN IF name = N("color-scheme") /\ page # 0 THEN SetWebPageAt(s, page, [schemers |-> WebPageAt(s, page).schemers \cup {element}])
+     ELSE IF name # N("referrer") \/ policy = <<>> \/ page = 0 THEN s
      ELSE IF WebRoot(s, element) # WebPageAt(s, page).document THEN s ELSE SetWebPageAt(s, page, [referring |-> policy])
 \* The URL that a page's requests come from (Referrer Policy §8.3), <<>> for none.
 NetSource(s) ==

@@ -820,7 +820,7 @@ LayoutNatural(g, kid) ==
       box == SvgBoxOf(g.s, node)
       hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspectSeen(g.s, node)[1] # 1
       \* Only absolute lengths give an svg element a natural size (csswg issue 14117).
-      Given(name) == LET ts == CssNoSpace(CssTokensOf(WebAttrOr(g.s, node, name, <<>>))) IN IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t = "number" \/ (IF ts[1].t = "dimension" THEN WebLower(ts[1].v) \in DOMAIN CssAbsolute ELSE FALSE) THEN ImageVectorSides(g.s, node)[IF name = N("width") THEN "width" ELSE "height"] ELSE Absent
+      Given(name) == LET ts == CssNoSpace(CssTokensOf(WebAttrOr(g.s, node, name, <<>>))) IN IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t = "number" \/ (IF ts[1].t = "dimension" THEN WebLower(ts[1].v) \in DOMAIN CssAbsolute ELSE FALSE) THEN ImageVectorSides(g.s, node, <<>>)[IF name = N("width") THEN "width" ELSE "height"] ELSE Absent
       \* A side of nothing beside one of something comes from the ratio.
       Beside(side, other) == IF side = Absent \/ other = Absent \/ ~hasRatio THEN side ELSE IF NumIsZero(side) /\ NumLess(PosZero, other) THEN Absent ELSE side
       sides == LET wide == Beside(Given(N("width")), Given(N("height"))) high == Beside(Given(N("height")), Given(N("width"))) IN [width |-> wide, height |-> high, ratio |-> IF wide # Absent /\ high # Absent THEN NumDiv(wide, high) ELSE IF hasRatio THEN NumDiv(box[3], box[4]) ELSE Absent]
@@ -840,7 +840,7 @@ LayoutNatural(g, kid) ==
        [] WebIsHtml(g.s, node, {N("canvas")}) -> LET own == WebSlotOr(g.s, node, "canvas", Absent) IN
             IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
-       [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), TRUE)
+       [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Pictured(own)
        [] WebIsHtml(g.s, node, {N("iframe"), N("portal")}) -> LET size == FitNatural(g, node) IN Zoomed(size[1], size[2], FALSE)
        [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized((Side(N("cols"), 20) \div 64) * (((font.advance + 32) \div 64) * 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
        [] WebIsHtml(g.s, node, {N("meter")}) -> Sized(5 * font.size, font.size, FALSE)
@@ -1531,7 +1531,9 @@ LayoutSized(s, doc, sizes, found) ==
       \* Containment keeps what the body has to itself (CSS Containment 2 §2).
       isKept == top[N("contain")] # N("none") \/ (IF isBodied THEN cx.known[LayoutTarget(body)].used[N("contain")] # N("none") ELSE FALSE)
       spread == {root} \cup (IF ~isBodied \/ isKept THEN {} ELSE IF top[N("overflow-x")] = N("visible") THEN {body} ELSE {})
-      IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known
+      \* What a replaced element holds has no box.
+      IsInside(node) == \E up \in Range(Tail(CssAncestors(ready.s, node))) : WebIsHtml(ready.s, up, LayoutEmbedded) /\ ~EmbedIsPlain(ready.s, up)
+      IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known /\ ~IsInside(node)
       tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
       bare == [s |-> ready.s, cx |-> cx, inward |-> Absent, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), inks |-> LayoutInkers(cx), tops |-> Range(tops), strip |-> Absent, clamp |-> Absent, isUntabled |-> FALSE, mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
       g == [tallies |-> TallyAll(bare)] @@ bare

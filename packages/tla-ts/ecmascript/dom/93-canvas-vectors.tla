@@ -1,14 +1,17 @@
 \* SVG images on canvases (SVG 2 §3 and §13). A vector image is [k "vector", width, height, bytes, view, params] until it's drawn, when its shapes become the operations of
 \* a picture with as many pixels as it takes there. g is a layout of the image's own document, m the matrix to that picture, and image the picture.
+\* What an address says after its hash, and the directive after that.
+VectorAim(url) ==
+  LET fragment == WebFrom(url, WebFirstOf(url, {35}, 1) + 1)
+      at == FetchFind(fragment, N(":~:"), 1)
+      Read(text) == WebUtf8Decode(WebPercentDecode(WebUtf8Encode(text)))
+  IN IF at = 0 THEN [view |-> Read(fragment), rest |-> <<>>] ELSE [view |-> Read(SubSeq(fragment, 1, at - 1)), rest |-> Read(WebFrom(fragment, at + 3))]
 CanvasVector(s, element, request, size) ==
-  LET url == WebFieldOr(request.data, "url", request.url)
-      fragment == WebFrom(url, WebFirstOf(url, {35}, 1) + 1)
-      text == WebUtf8Decode(WebPercentDecode(WebUtf8Encode(fragment)))
-      at == FetchFind(text, N(":~:"), 1)
+  LET aim == VectorAim(WebFieldOr(request.data, "url", request.url))
       ready == CssReady(s, element)
       own == IF WebIsConnected(s, element) THEN CssTokensOf(CssComputed(ready.s, ready.cx, LayoutTarget(element), N("link-parameters"))) ELSE <<>>
-  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> IF at = 0 THEN text ELSE SubSeq(text, 1, at - 1),
-      params |-> VectorParams(own \o (IF at = 0 THEN <<>> ELSE CssTokensOf(WebFrom(text, at + 3))))]
+  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view,
+      params |-> VectorParams(own \o CssTokensOf(aim.rest))]
 \* The concrete object size of an image (CSS Images 3 §4.3), where room is the default one, or Absent for none.
 CanvasSize(request, room) ==
   LET data == request.data
@@ -38,20 +41,50 @@ VectorParams(tokens) ==
            ELSE IF colon = 0 \/ Len(before) # 1 THEN WebStopWhere("a link parameter with a type or without a value")
            ELSE (before[1].v :> CssTrim(WebFrom(token.args, colon + 1))) @@ acc
   IN WebFold(Add, <<>>, tokens)
-\* The attributes that a fragment sets on the root element (SVG 2 §16.5).
+\* The attributes that an SVG view specification or the name of a view sets on the root element (SVG 2 §16.3.2). Each is Absent where it says nothing.
+VectorNamed(s, root, text) ==
+  LET isSpec == FetchStarts(text, N("svgView("))
+      views == IF isSpec THEN <<>> ELSE SelectSeq(WebDescendants(s, root), LAMBDA one : SvgIs(s, one, {N("view")}) /\ WebAttrOf(s, one, N("id")) = text)
+      given == IF isSpec THEN VectorSpec(text) ELSE [name \in {N("viewBox"), N("preserveAspectRatio")} |-> IF views = <<>> THEN Absent ELSE WebAttrOrAbsent(s, views[1], name)]
+      box == WebFieldOr(given, N("viewBox"), Absent)
+  IN [name \in {N("viewBox"), N("preserveAspectRatio"), N("transform")} |-> IF name # N("viewBox") THEN WebFieldOr(given, name, Absent) ELSE IF box = Absent THEN Absent ELSE IF SvgBoxRead(box) = Absent THEN Absent ELSE box]
+\* The attributes of a view specification, none for one with a space between them or with one of them twice.
+VectorSpec(text) ==
+  LET parts == IF text[Len(text)] # 41 THEN <<>> ELSE WebSplitOn(SubSeq(text, 9, Len(text) - 1), 59)
+      Name(part) == SubSeq(part, 1, WebFirstOf(part, {40}, 1) - 1)
+      names == [i \in DOMAIN parts |-> Name(parts[i])] \o <<>>
+      isFit == \A i \in DOMAIN parts : names[i] \in {N("viewBox"), N("preserveAspectRatio"), N("transform"), N("zoomAndPan"), N("viewTarget")} /\ (IF parts[i] = <<>> THEN FALSE ELSE parts[i][Len(parts[i])] = 41) /\ \A k \in 1..(i - 1) : names[k] # names[i]
+  IN IF ~isFit THEN <<>> ELSE WebFold(LAMBDA acc, part : (Name(part) :> SubSeq(part, Len(Name(part)) + 2, Len(part) - 1)) @@ acc, <<>>, parts)
+\* The view box of a space segment (Media Fragments URI 1.0 §4.2.2), which is clipped to the image, or Absent for one that isn't valid.
+VectorSpace(s, root, segment) ==
+  LET sides == ImageVectorSides(s, root, <<>>)
+      size == CanvasSize([data |-> sides, density |-> OneNum], <<NumFromInt(300), NumFromInt(150)>>)
+      isShare == FetchStarts(segment, N("percent:"))
+      words == WebSplitOn(IF isShare THEN WebFrom(segment, 9) ELSE IF FetchStarts(segment, N("pixel:")) THEN WebFrom(segment, 7) ELSE segment, 44)
+      isWritten == Len(words) = 4 /\ \A i \in DOMAIN words : words[i] # <<>> /\ Range(words[i]) \subseteq 48..57
+      n == [i \in 1..4 |-> StrToNum(words[i])] \o <<>>
+      Sum(i) == NumAdd(n[i], n[i + 2])
+      Told(i) == IF isShare THEN NumDiv(NumMul(n[i], size[IF i % 2 = 1 THEN 1 ELSE 2]), NumFromInt(100)) ELSE n[i]
+      Limit(i) == IF i = 1 THEN sides.width ELSE sides.height
+      IsPast(i) == IF isShare THEN NumLess(NumFromInt(100), Sum(i)) ELSE IF Limit(i) = Absent THEN FALSE ELSE ~NumLess(n[i], Limit(i))
+      Clipped(i) == IF isShare THEN Told(i + 2) ELSE IF Limit(i) = Absent THEN n[i + 2] ELSE MathMin2(n[i + 2], NumSub(Limit(i), n[i]))
+  IN IF ~isWritten \/ sides = Absent THEN Absent ELSE IF NumIsZero(n[3]) \/ NumIsZero(n[4]) \/ IsPast(1) \/ IsPast(2) THEN Absent
+     ELSE SvgJoin([i \in 1..4 |-> CssNumberText(IF i < 3 THEN Told(i) ELSE Clipped(i - 2))] \o <<>>, <<32>>)
+VectorLink(s, root, text) ==
+  LET parts == WebSplitOn(text, 38)
+      IsTime(part) == FetchStarts(part, N("t="))
+      IsSpace(part) == FetchStarts(part, N("xywh="))
+      isMedia == \A i \in DOMAIN parts : IsTime(parts[i]) \/ IsSpace(parts[i])
+      Latest(acc, part) == LET box == IF IsSpace(part) THEN VectorSpace(s, root, WebFrom(part, 6)) ELSE Absent IN IF box = Absent THEN acc ELSE box
+      named == VectorNamed(s, root, parts[1])
+  IN IF isMedia THEN [named EXCEPT ![N("viewBox")] = WebFold(Latest, Absent, parts)] ELSE IF \A i \in 2..Len(parts) : IsTime(parts[i]) THEN named ELSE VectorNamed(s, root, text)
 VectorViewed(s, root, text) ==
-  LET ts == CssNoSpace(CssTokensOf(text))
-      isView == IF Len(ts) # 1 THEN FALSE ELSE ts[1].t = "function" /\ (IF ts[1].t = "function" THEN ts[1].v = N("svgView") ELSE FALSE)
-      calls == SelectSeq(ts[1].args, LAMBDA one : one.t = "function")
-      views == SelectSeq(WebDescendants(s, root), LAMBDA one : SvgIs(s, one, {N("view")}) /\ WebAttrOf(s, one, N("id")) = text)
-      names == <<N("viewBox"), N("preserveAspectRatio")>>
-      Called(name) == LET found == SelectSeq(calls, LAMBDA one : one.v = name) IN IF found = <<>> THEN Absent ELSE CssRawText(found[1].args)
-      Taken(state, name) ==
-        LET value == IF isView THEN Called(name) ELSE IF views = <<>> THEN Absent ELSE WebAttrOrAbsent(s, views[1], name) IN IF value = Absent THEN state ELSE WebSetText(state, root, name, value).s
-  IN IF text = <<>> THEN s ELSE WebFold(Taken, s, names)
+  LET link == VectorLink(s, root, text)
+      Taken(state, name) == IF link[name] = Absent THEN state ELSE WebSetText(state, root, name, link[name]).s
+  IN IF text = <<>> THEN s ELSE WebFold(Taken, s, <<N("viewBox"), N("preserveAspectRatio")>>)
 \* An image without a view box has one made from its sides (SVG 2 §8.13).
 VectorBoxed(s, root) ==
-  LET sides == ImageVectorSides(s, root)
+  LET sides == ImageVectorSides(s, root, <<>>)
       isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
   IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
 \* The picture of a vector image for a viewport of some size, whose media queries and viewport units are of that.
@@ -65,7 +98,10 @@ VectorPicture(s, vector, size, width, height, space) ==
       s1 == SetSlots(placed, read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
       ready == CssReadyFor(s1, root, {})
       g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
-      port == ShapeViewport(g.s, root, size)
+      turns == IF vector.view = <<>> THEN Absent ELSE VectorLink(viewed, root, vector.view)[N("transform")]
+      turned == IF turns = Absent THEN Absent ELSE SvgParseTransforms(turns)
+      shown == ShapeViewport(g.s, root, size)
+      port == IF turned = Absent \/ shown.m = Absent THEN shown ELSE [shown EXCEPT !.m = WebFold(LAMBDA m, one : MatrixTimes(m, one.matrix), @, turned)]
       scale == MatrixScale(NumDiv(NumFromInt(width), size[1]), NumDiv(NumFromInt(height), size[2]), OneNum)
       image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space])
       Ground(name) == CssComputed(g.s, g.cx, LayoutTarget(root), name)

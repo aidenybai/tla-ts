@@ -278,8 +278,12 @@ export const getLayers = (
   return layers;
 };
 
-const getDrawn = (drawing: Drawing, position: string): Layer | undefined => {
-  const size = { width: drawing.size[0], height: drawing.size[1] };
+/** What a sized thing shows where "object-position" puts it in a content box. */
+export const getPlaced = (
+  size: Area,
+  position: string,
+  getOwnShade: (across: number, down: number) => Shade | undefined,
+): Layer | undefined => {
   const positions = splitTop(position, " ");
   if (getOffsets(positions, size, size) === undefined) return undefined;
   return {
@@ -292,7 +296,7 @@ const getDrawn = (drawing: Drawing, position: string): Layer | undefined => {
       const inY = down - offsets.down;
       return inX < 0 || inX >= size.width || inY < 0 || inY >= size.height
         ? undefined
-        : getDrawingShade(drawing, inX, inY);
+        : getOwnShade(inX, inY);
     },
   };
 };
@@ -323,7 +327,13 @@ const getContent = (picture: Picture, fit: string, position: string): Layer | un
 };
 
 export const getPictureLayer = (content: Content, readPicture: ReadPicture) => {
-  if (content.drawing !== null) return getDrawn(content.drawing, content.position);
+  const drawing = content.drawing;
+  if (drawing !== null) {
+    const [width, height] = drawing.size;
+    return getPlaced({ width, height }, content.position, (across, down) =>
+      getDrawingShade(drawing, across, down),
+    );
+  }
   const picture = readPicture(content.source);
   return picture && getContent(picture, content.fit, content.position);
 };

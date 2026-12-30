@@ -100,7 +100,7 @@ ContourRuns(count, Span(_)) ==
 ContourSeek(row, i, step, least) == IF i < 1 \/ i > Len(row) THEN 0 ELSE IF row[i] > least THEN i ELSE ContourSeek(row, i + step, step, least)
 ContourPicture(g, url, size, axis, threshold) ==
   LET answer == TallyPicture(g, url)
-      data == ImageData(g.s, answer)
+      data == ImageData(g.s, answer, url)
       Side(i) == IntegerMax(1, CanvasCeil(size[i]))
       picture == IF data.isVector THEN VectorPicture(g.s, [k |-> "vector", width |-> Side(1), height |-> Side(2), bytes |-> data.bytes, view |-> <<>>, params |-> <<>>], size, Side(1), Side(2), N("srgb")) ELSE PictureDecode(data.bytes)
       wide == picture.width

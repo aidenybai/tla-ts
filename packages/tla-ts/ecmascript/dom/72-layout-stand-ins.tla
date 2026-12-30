@@ -28,4 +28,4 @@ StandBoxes(g, node, image) ==
 \* The image as an img element would have it, whose data is Absent where it isn't there.
 StandRequest(g, image) ==
   LET answer == TallyPicture(g, image.url)
-  IN [url |-> WebWriteUrl(WebParseUrl(image.url, WebBaseUrl(g.s, g.cx.doc)).url), density |-> OneNum, state |-> "available", data |-> IF answer = Absent THEN Absent ELSE ImageData(g.s, answer)]
+  IN [url |-> WebWriteUrl(WebParseUrl(image.url, WebBaseUrl(g.s, g.cx.doc)).url), density |-> OneNum, state |-> "available", data |-> IF answer = Absent THEN Absent ELSE ImageData(g.s, answer, image.url)]

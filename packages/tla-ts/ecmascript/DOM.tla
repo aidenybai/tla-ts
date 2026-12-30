@@ -4661,7 +4661,10 @@ RECURSIVE SVGNumber_set_value(_, _, _)
 RECURSIVE SvgAxisOf(_)
 RECURSIVE SvgViewportOf(_, _)
 RECURSIVE SvgIs(_, _, _)
+RECURSIVE SvgAimed(_, _)
+RECURSIVE SvgLinked(_, _, _)
 RECURSIVE SvgBoxOf(_, _)
+RECURSIVE SvgBoxRead(_)
 RECURSIVE SvgSideOf(_, _, _, _)
 RECURSIVE SvgViewportSize(_, _)
 RECURSIVE SvgPercentBase(_, _, _)
@@ -5192,6 +5195,10 @@ RECURSIVE CssFontSize(_, _, _)
 RECURSIVE CssLineHeight(_, _, _)
 RECURSIVE CssUnitSize(_, _, _, _, _)
 RECURSIVE CssTreeCounts(_, _)
+RECURSIVE CssSchemesTold(_, _, _)
+RECURSIVE CssIsDarkUsed(_, _)
+RECURSIVE CssIsDarkAsked(_, _)
+RECURSIVE CssSchemeWords(_, _)
 RECURSIVE CssSchemeOf(_, _, _)
 RECURSIVE CssPartsComputed(_, _, _, _, _, _)
 RECURSIVE CssIsLength(_)
@@ -6223,6 +6230,7 @@ RECURSIVE LayoutOver(_, _)
 RECURSIVE LayoutUps(_, _)
 RECURSIVE LayoutKids(_, _)
 RECURSIVE LayoutShadows(_, _, _)
+RECURSIVE LayoutIsReplaced(_, _)
 RECURSIVE LayoutCanContain(_, _, _)
 RECURSIVE LayoutContained(_, _, _, _, _)
 RECURSIVE LayoutIsTold(_, _)
@@ -6967,6 +6975,8 @@ RECURSIVE LayoutWhole(_)
 RECURSIVE ViewIsItem(_, _, _)
 RECURSIVE ViewPlaces(_, _, _)
 RECURSIVE ViewPlace(_, _, _)
+RECURSIVE ViewIsAtom(_, _, _)
+RECURSIVE ViewWithLines(_, _, _, _)
 RECURSIVE ViewKey(_, _, _)
 RECURSIVE ViewStartsLayer(_, _)
 RECURSIVE ViewTaker(_, _)
@@ -7262,9 +7272,12 @@ RECURSIVE SketchLoop(_)
 RECURSIVE SketchLoops(_)
 RECURSIVE SketchClip(_, _)
 RECURSIVE SketchTruth(_)
+RECURSIVE SketchKey(_)
 RECURSIVE SketchFrag(_, _)
 RECURSIVE SketchPiece(_, _, _)
 RECURSIVE SketchAspect(_)
+RECURSIVE SketchFramed(_, _, _, _)
+RECURSIVE SketchSurface(_, _)
 RECURSIVE SketchFitted(_, _, _)
 RECURSIVE SketchDrawing(_, _, _, _)
 RECURSIVE SketchObject(_)
@@ -11268,10 +11281,15 @@ RECURSIVE CanvasDrawText(_, _, _, _)
 RECURSIVE CanvasText_fillText(_, _, _)
 RECURSIVE CanvasText_strokeText(_, _, _)
 RECURSIVE CanvasText_measureText(_, _, _)
+RECURSIVE VectorAim(_)
 RECURSIVE CanvasVector(_, _, _, _)
 RECURSIVE CanvasSize(_, _)
 RECURSIVE CanvasSolid(_, _, _, _)
 RECURSIVE VectorParams(_)
+RECURSIVE VectorNamed(_, _, _)
+RECURSIVE VectorSpec(_)
+RECURSIVE VectorSpace(_, _, _)
+RECURSIVE VectorLink(_, _, _)
 RECURSIVE VectorViewed(_, _, _)
 RECURSIVE VectorBoxed(_, _)
 RECURSIVE VectorPicture(_, _, _, _, _, _)
@@ -11323,7 +11341,7 @@ RECURSIVE ImageResume(_, _)
 RECURSIVE ImageParted(_)
 RECURSIVE ImageMarks(_, _, _, _)
 RECURSIVE ImageFetch(_, _, _, _, _)
-RECURSIVE ImageData(_, _)
+RECURSIVE ImageData(_, _, _)
 RECURSIVE ImageCame(_, _)
 RECURSIVE ImageBegun(_, _)
 RECURSIVE ImageLoaded(_, _)
@@ -11361,8 +11379,8 @@ RECURSIVE ImageDecode(_, _, _)
 RECURSIVE ImageJpeg(_, _, _)
 RECURSIVE ImageTurned(_, _, _)
 RECURSIVE ImageTags(_, _, _)
-RECURSIVE ImageVector(_, _)
-RECURSIVE ImageVectorSides(_, _)
+RECURSIVE ImageVector(_, _, _)
+RECURSIVE ImageVectorSides(_, _, _)
 RECURSIVE ImageNatural(_, _)
 RECURSIVE ImageSizeOf(_, _)
 RECURSIVE ImageIsText(_, _)
@@ -11493,6 +11511,7 @@ RECURSIVE EmbedOf(_, _)
 RECURSIVE EmbedPut(_, _, _)
 RECURSIVE EmbedIsObject(_, _)
 RECURSIVE EmbedAddress(_, _)
+RECURSIVE EmbedIsVoid(_, _)
 RECURSIVE EmbedIsPlain(_, _)
 RECURSIVE EmbedAbove(_, _)
 RECURSIVE EmbedIsRendered(_, _)
@@ -11517,6 +11536,9 @@ RECURSIVE EmbedObjectGot(_, _)
 RECURSIVE EmbedWatched(_)
 RECURSIVE EmbedPicture(_, _)
 RECURSIVE EmbedNatural(_, _)
+RECURSIVE EmbedSides(_, _)
+RECURSIVE EmbedFilling(_, _)
+RECURSIVE EmbedFitted(_, _, _)
 RECURSIVE EmbedVector(_, _)
 RECURSIVE HTMLObjectElement_get_contentDocument(_, _)
 RECURSIVE HTMLObjectElement_get_contentWindow(_, _)
@@ -11698,6 +11720,7 @@ RECURSIVE MediaGone(_, _)
 RECURSIVE MediaParsed(_, _)
 RECURSIVE MediaPoster(_, _)
 RECURSIVE MediaPosterGet(_, _)
+RECURSIVE MediaPosterShown(_, _)
 RECURSIVE MediaNatural(_, _)
 RECURSIVE HTMLMediaElement_get_error(_, _)
 RECURSIVE HTMLMediaElement_get_srcObject(_, _)
@@ -36275,7 +36298,7 @@ WebPageStart ==
    fontSets |-> <<>>, drawn |-> {}, pictures |-> <<>>, sights |-> SightStart, deeds |-> DeedStart, shifts |-> ShiftStart, loaf |-> Absent, regions |-> RegionStart, trails |-> TrailStart, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, redirects |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
    isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, unfull |-> Empty, policy |-> Absent, viewed |-> Absent, flags |-> {}, given |-> {}, permitted |-> Null, origin |-> Absent, tuple |-> 0, isSecure |-> FALSE,
-   csp |-> CspNone, demand |-> Absent, outside |-> 0, referring |-> NetPolicyStart, markup |-> <<>>, unloaded |-> <<PosZero, PosZero>>, status |-> 200, endpoints |-> <<>>, reports |-> <<>>, outbox |-> <<>>, observers |-> <<>>, sound |-> SoundStart, capture |-> CaptureStart]
+   csp |-> CspNone, demand |-> Absent, outside |-> 0, schemers |-> {}, referring |-> NetPolicyStart, markup |-> <<>>, unloaded |-> <<PosZero, PosZero>>, status |-> 200, endpoints |-> <<>>, reports |-> <<>>, outbox |-> <<>>, observers |-> <<>>, sound |-> SoundStart, capture |-> CaptureStart]
 WebRealmState == WebRealm(InitialState, "Window")
 WebInitialState == WebStartDocument(WebRealmState)
 WebUnseenIfaces ==
@@ -39611,10 +39634,11 @@ SketchBackdrop(got, frag, element, kind, Value(_)) ==
             Side(k) == IF word = N("border-box") THEN 0 ELSE frag.border[k] + (IF word = N("content-box") THEN frag.padding[k] ELSE 0)
         IN IF moorings[i] # Absent THEN <<LayoutNum(moorings[i][3]), LayoutNum(moorings[i][4])>> ELSE <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
       sources == [i \in DOMAIN layers |-> SketchSource(got, layers[i])] \o <<>>
-      Drawing(i) ==
-        IF sources[i].request = Absent \/ FetchFind(Nth(kind \o N("repeat"), i), N("round"), 1) # 0 THEN N("null")
-        ELSE SketchVector(got, element, sources[i], SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i)))
-  IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> sources[i].text] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
+      tiles == [i \in DOMAIN layers |-> IF sources[i].request = Absent THEN Absent ELSE SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i))] \o <<>>
+      \* An image without a width or a height isn't shown (CSS Backgrounds 3 §2.9).
+      Shown(i) == IF tiles[i] = Absent THEN sources[i].text ELSE IF NumIsZero(tiles[i][1]) \/ NumIsZero(tiles[i][2]) THEN N("none") ELSE sources[i].text
+      Drawing(i) == IF tiles[i] = Absent \/ FetchFind(Nth(kind \o N("repeat"), i), N("round"), 1) # 0 THEN N("null") ELSE SketchVector(got, element, sources[i], tiles[i])
+  IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Shown(i)] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
        <<N("sizes"), QuoteJSONString(Value(kind \o N("size")))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
 SketchDots(got, frag, row, letters, tint, Value(_)) ==
   LET isCombined == "upright" \in DOMAIN frag
@@ -68316,8 +68340,17 @@ SvgAxisOf(name) ==
 SvgViewportOf(s, element) ==
   LET parent == O(s, element).slots.parent IN IF parent = Null THEN Null ELSE IF SvgIs(s, parent, {N("svg")}) THEN parent ELSE SvgViewportOf(s, parent)
 SvgIs(s, node, names) == WebIs(s, node, "SVGElement") /\ O(s, node).slots.local \in names
-SvgBoxOf(s, element) ==
-  LET box == SvgParseNumbers(SmilSeenOr(s, element, N("viewBox"), <<>>)) IN
+SvgAimed(s, element) ==
+  LET doc == O(s, element).slots.doc
+      isRoot == IF ~WebIsActive(s, doc) THEN FALSE ELSE O(s, doc).slots.contentType = N("image/svg+xml") /\ WebDocumentElement(s, doc) = element
+  IN IF isRoot THEN VectorAim(O(s, doc).slots.url).view ELSE <<>>
+SvgLinked(s, element, name) ==
+  LET text == SvgAimed(s, element)
+      told == IF text = <<>> THEN Absent ELSE VectorLink(s, element, text)[name]
+  IN IF told # Absent THEN told ELSE SmilSeenOr(s, element, name, <<>>)
+SvgBoxOf(s, element) == SvgBoxRead(SvgLinked(s, element, N("viewBox")))
+SvgBoxRead(text) ==
+  LET box == SvgParseNumbers(text) IN
   IF box = Absent THEN Absent ELSE IF Len(box) # 4 THEN Absent ELSE IF NumLess(box[3], PosZero) \/ NumLess(box[4], PosZero) THEN Absent ELSE box
 SvgSideOf(s, element, local, name) ==
   LET own == SvgLengthOf(s, [element |-> element, local |-> local, name |-> name], WebAttrOrAbsent(s, element, local)) IN SvgUserUnits(s, element, name, own.n, own.unit)
@@ -68462,7 +68495,7 @@ SVGTransformList_consolidate(s, this, a) ==
       made == SvgMakeItem(SvgDetachAll(s, items), this, SvgMatrixFields(product))
   IN IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF items = <<>> THEN Ok(s, Null) ELSE SvgListSet(made.s, this, <<made.v>>, made.v)
 SvgAspect(s, element) == SvgAspectOf(WebAttrOf(s, element, N("preserveAspectRatio")))
-SvgAspectSeen(s, element) == SvgAspectOf(SmilSeenOr(s, element, N("preserveAspectRatio"), <<>>))
+SvgAspectSeen(s, element) == SvgAspectOf(SvgLinked(s, element, N("preserveAspectRatio")))
 SvgAspectOf(text) ==
   LET words == WebSplit(text, 1, 1, <<>>)
       align == IF words = <<>> THEN 0 ELSE SvgUnitNumber(SvgAligns, words[1])
@@ -69865,7 +69898,7 @@ CssReadyFor(s, node, trees) ==
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
-     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, heirs |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
+     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, heirs |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid), schemes |-> IF page = 0 THEN <<>> ELSE CssSchemesTold(made, doc, page), isDark |-> IF page = 0 THEN FALSE ELSE CssIsDarkAsked(made, doc)])]
 CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
 CssOwnView(s, doc) ==
   LET size == CssViewSize(s, doc)
@@ -69873,7 +69906,7 @@ CssOwnView(s, doc) ==
       top == WebPageAt(s, WebTopPage(s, WebPageOf(s, doc)))
       isActive == WebIsActive(s, doc)
   IN size \o posture \o CreaseWords(s, doc) \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
-     \o (IF isActive THEN TasteWords(s, WebPageOf(s, doc)) ELSE <<>>)
+     \o (IF isActive THEN TasteWords(s, WebPageOf(s, doc)) \o CssSchemeWords(s, doc) ELSE <<>>)
 CssViewSize(s, doc) ==
   LET sides == WebSlotOr(s, doc, "sides", Absent)
       page == WebPageAt(s, WebPageOf(s, doc))
@@ -69886,12 +69919,14 @@ CssViewSize(s, doc) ==
       bounds == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).bounds ELSE Absent
       inline == CssInlineOf(s, container)
       outer == O(s, container).slots.doc
-      isPlain == CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ \A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent
+      isPlain == ~WebIsHtml(s, container, WebLoaders) /\ CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ \A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent
       laid == ViewOf(s, container)
       box == laid.own[1]
+      zoom == LayoutValues(laid, container)[N("-zoom")]
+      Room(units) == NumDiv(LayoutNum(units), zoom)
   IN IF sides # Absent THEN sides ELSE IF container = Null THEN IF bounds = Absent THEN TurnSize(s) ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>>
      ELSE IF isPlain THEN <<Side(N("width"), 300), Side(N("height"), 150)>> ELSE IF laid.own = <<>> THEN <<PosZero, PosZero>>
-     ELSE <<LayoutNum(box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4]), LayoutNum(box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3])>>
+     ELSE EmbedFitted(laid, container, <<Room(box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4]), Room(box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3])>>)
 CssPixels(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "dimension" /\ WebLower(ts[1].v) = N("px") THEN StrToNum(ts[1].raw) ELSE Absent
 CssInlineOf(s, node) == LET text == WebAttrOrAbsent(s, node, N("style")) IN IF text = Absent THEN <<>> ELSE CssInlineBlock(s, node, text)
 CssNamesHost(simple) == \E i \in DOMAIN simple : (simple[i].k = "pseudo" /\ simple[i].name \in {"host", "host()", "host-context()"}) \/ (simple[i].k \in {"is", "not", "has"} /\ \E j \in DOMAIN simple[i].list : CssNamesHost(simple[i].list[j][Len(simple[i].list[j])].simple))
@@ -70376,7 +70411,28 @@ CssTreeCounts(s, target) ==
       list == IF parent = Null THEN <<target.node>> ELSE WebElementChildren(s, parent)
   IN
   (CssChannelKey(N("sibling-index()")) :> NumFromInt(CHOOSE i \in DOMAIN list : list[i] = target.node)) @@ (CssChannelKey(N("sibling-count()")) :> NumFromInt(Len(list)))
-CssSchemeOf(s, cx, target) == LET schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>) IN IF N("dark") \in Range(schemes) /\ (N("light") \notin Range(schemes) \/ N("prefers-color-scheme:dark") \in {cx.view[i] : i \in 3..Len(cx.view)}) THEN 2 ELSE 1
+CssSchemesTold(s, doc, page) ==
+  LET seen == WebPageAt(s, page).schemers
+      Parts(element) == IF WebLower(WebAttrOr(s, element, N("name"), <<>>)) # N("color-scheme") THEN Absent ELSE CssAll(WebStyles[N("color-scheme")].syntax, CssNoSpace(CssTokensOf(WebAttrOr(s, element, N("content"), <<>>))))
+      told == IF seen = {} THEN <<>> ELSE SelectSeq(WebDescendants(s, doc), LAMBDA node : IF node \in seen THEN Parts(node) # Absent ELSE FALSE)
+  IN IF told = <<>> THEN <<>> ELSE WebSplit(CssText(Parts(told[1])), 1, 1, <<>>)
+CssIsDarkUsed(schemes, isDark) == N("dark") \in Range(schemes) /\ (isDark \/ N("light") \notin Range(schemes))
+CssIsDarkAsked(s, doc) ==
+  LET page == WebPageOf(s, doc)
+      taste == IF WebState(s).tastes = <<>> THEN Absent ELSE TasteAt(s, page, "colorScheme")
+      container == IF WebIsActive(s, doc) THEN WebPageAt(s, page).container ELSE Null
+      ready == CssReadyFor(s, container, {})
+      target == [node |-> container, pseudo |-> <<>>]
+      isPassed == ready.cx.schemes \in {<<>>, <<N("normal")>>} /\ CssComputed(ready.s, ready.cx, target, N("color-scheme")) = N("normal")
+  IN IF taste # Absent THEN taste = N("dark") ELSE IF container = Null THEN FALSE ELSE IF isPassed THEN ready.cx.isDark ELSE CssSchemeOf(ready.s, ready.cx, target) = 2
+CssSchemeWords(s, doc) ==
+  LET told == CssSchemesTold(s, doc, WebPageOf(s, doc))
+      isDark == CssIsDarkAsked(s, doc)
+      isShown == IF told \in {<<>>, <<N("normal")>>} THEN isDark ELSE CssIsDarkUsed(told, isDark)
+  IN IF isShown THEN <<N("prefers-color-scheme:dark")>> ELSE <<>>
+CssSchemeOf(s, cx, target) ==
+  LET own == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>)
+  IN IF CssIsDarkUsed(IF own = <<N("normal")>> THEN WebFieldOr(cx, "schemes", <<>>) ELSE own, WebFieldOr(cx, "isDark", FALSE)) THEN 2 ELSE 1
 CssPartsComputed(s, cx, target, name, parts, base) ==
   LET all == CssPartUnits(parts)
       used == all \cap CssRelativeUnits
@@ -71124,7 +71180,7 @@ TallyPicture(g, url) ==
   IN IF ~parsed.ok THEN Absent ELSE IF key \notin DOMAIN pictures THEN Absent ELSE ImageParted(pictures[key].r)
 TallySize(g, url) ==
   LET answer == TallyPicture(g, url)
-      data == ImageData(g.s, answer)
+      data == ImageData(g.s, answer, url)
   IN IF answer = Absent THEN Absent ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
 TallyBoxes(g, node, v, pieces) ==
   LET Join(acc, piece) == IF piece.k # "text" \/ acc = <<>> THEN Append(acc, piece) ELSE IF acc[Len(acc)].k # "text" THEN Append(acc, piece) ELSE [acc EXCEPT ![Len(acc)].units = @ \o piece.units]
@@ -74192,7 +74248,7 @@ ContourImage(g, node, token, name, box, axis) ==
 ContourSeek(row, i, step, least) == IF i < 1 \/ i > Len(row) THEN 0 ELSE IF row[i] > least THEN i ELSE ContourSeek(row, i + step, step, least)
 ContourPicture(g, url, size, axis, threshold) ==
   LET answer == TallyPicture(g, url)
-      data == ImageData(g.s, answer)
+      data == ImageData(g.s, answer, url)
       Side(i) == IntegerMax(1, CanvasCeil(size[i]))
       picture == IF data.isVector THEN VectorPicture(g.s, [k |-> "vector", width |-> Side(1), height |-> Side(2), bytes |-> data.bytes, view |-> <<>>, params |-> <<>>], size, Side(1), Side(2), N("srgb")) ELSE PictureDecode(data.bytes)
       wide == picture.width
@@ -76392,7 +76448,7 @@ StandBoxes(g, node, image) ==
   IN IF StandSize(g, image) = Absent THEN <<>> ELSE <<ModeSeen(box, ModeWay(N("horizontal-tb"), v[N("writing-mode")]))>>
 StandRequest(g, image) ==
   LET answer == TallyPicture(g, image.url)
-  IN [url |-> WebWriteUrl(WebParseUrl(image.url, WebBaseUrl(g.s, g.cx.doc)).url), density |-> OneNum, state |-> "available", data |-> IF answer = Absent THEN Absent ELSE ImageData(g.s, answer)]
+  IN [url |-> WebWriteUrl(WebParseUrl(image.url, WebBaseUrl(g.s, g.cx.doc)).url), density |-> OneNum, state |-> "available", data |-> IF answer = Absent THEN Absent ELSE ImageData(g.s, answer, image.url)]
 LayoutLegendsOf(s, cx, up) ==
   LET Of(kid) ==
         IF ~WebIs(s, kid, "Element") THEN <<>>
@@ -76462,7 +76518,7 @@ LayoutKnown(s, cx, target) ==
       shown == LayoutShownAs(s, cx, target, values)
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> above.used[N("direction")] ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN Unfiltered(announced @@ values) ELSE announced) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ CombineStyle(values) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN EmbedFilling(s, target.node) @@ Unfiltered(announced @@ values) ELSE announced) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ CombineStyle(values) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
          !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
          !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
 LegacyStyles(s, cx, target, values, above) ==
@@ -76505,11 +76561,12 @@ LayoutShadows(s, node, acc) ==
       outer == IF WebIs(s, node, "SVGUseElement") THEN OuterOf(s, node).document ELSE Null
       kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
   IN WebFold(LAMBDA found, kid : LayoutShadows(s, kid, found), (IF shadow = Null THEN acc ELSE acc \cup {shadow}) \cup (IF outer = Null THEN {} ELSE {outer}), kids)
+LayoutIsReplaced(s, node) == ShapeIsOuter(s, node) \/ (WebIsHtml(s, node, LayoutEmbedded) /\ ~EmbedIsPlain(s, node))
 LayoutCanContain(s, node, display) ==
-  LET isReplaced == ShapeIsOuter(s, node) \/ (WebIsHtml(s, node, LayoutEmbedded) /\ ~EmbedIsPlain(s, node)) IN
+  LET isReplaced == LayoutIsReplaced(s, node) IN
   display \notin TableParts \cup RubyInner \cup {N("table"), N("inline-table"), N("contents"), N("ruby"), N("inline list-item")} /\ (display # N("inline") \/ isReplaced) /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
 LayoutContained(s, node, isPseudo, contain, display) ==
-  LET isReplaced == ~isPseudo /\ (ShapeIsOuter(s, node) \/ (WebIsHtml(s, node, LayoutEmbedded) /\ ~EmbedIsPlain(s, node)))
+  LET isReplaced == ~isPseudo /\ LayoutIsReplaced(s, node)
       isOutside == display \in (TableParts \ {N("table-cell"), N("table-caption")}) \cup RubyInner \/ (display \in {N("inline"), N("inline list-item"), N("ruby")} /\ ~isReplaced)
       words == Range(WebSplit(contain, 1, 1, <<>>))
   IN IF contain = N("none") \/ ~isOutside THEN <<>> ELSE N("contain") :> IF words \cap {N("style"), N("strict"), N("content")} = {} THEN N("none") ELSE N("style")
@@ -77999,7 +78056,7 @@ LayoutNatural(g, kid) ==
       box == SvgBoxOf(g.s, node)
       hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspectSeen(g.s, node)[1] # 1
       \* Only absolute lengths give an svg element a natural size (csswg issue 14117).
-      Given(name) == LET ts == CssNoSpace(CssTokensOf(WebAttrOr(g.s, node, name, <<>>))) IN IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t = "number" \/ (IF ts[1].t = "dimension" THEN WebLower(ts[1].v) \in DOMAIN CssAbsolute ELSE FALSE) THEN ImageVectorSides(g.s, node)[IF name = N("width") THEN "width" ELSE "height"] ELSE Absent
+      Given(name) == LET ts == CssNoSpace(CssTokensOf(WebAttrOr(g.s, node, name, <<>>))) IN IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t = "number" \/ (IF ts[1].t = "dimension" THEN WebLower(ts[1].v) \in DOMAIN CssAbsolute ELSE FALSE) THEN ImageVectorSides(g.s, node, <<>>)[IF name = N("width") THEN "width" ELSE "height"] ELSE Absent
       \* A side of nothing beside one of something comes from the ratio.
       Beside(side, other) == IF side = Absent \/ other = Absent \/ ~hasRatio THEN side ELSE IF NumIsZero(side) /\ NumLess(PosZero, other) THEN Absent ELSE side
       sides == LET wide == Beside(Given(N("width")), Given(N("height"))) high == Beside(Given(N("height")), Given(N("width"))) IN [width |-> wide, height |-> high, ratio |-> IF wide # Absent /\ high # Absent THEN NumDiv(wide, high) ELSE IF hasRatio THEN NumDiv(box[3], box[4]) ELSE Absent]
@@ -78019,7 +78076,7 @@ LayoutNatural(g, kid) ==
        [] WebIsHtml(g.s, node, {N("canvas")}) -> LET own == WebSlotOr(g.s, node, "canvas", Absent) IN
             IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
-       [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), TRUE)
+       [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Pictured(own)
        [] WebIsHtml(g.s, node, {N("iframe"), N("portal")}) -> LET size == FitNatural(g, node) IN Zoomed(size[1], size[2], FALSE)
        [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized((Side(N("cols"), 20) \div 64) * (((font.advance + 32) \div 64) * 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
        [] WebIsHtml(g.s, node, {N("meter")}) -> Sized(5 * font.size, font.size, FALSE)
@@ -78661,7 +78718,9 @@ LayoutSized(s, doc, sizes, found) ==
       \* Containment keeps what the body has to itself (CSS Containment 2 §2).
       isKept == top[N("contain")] # N("none") \/ (IF isBodied THEN cx.known[LayoutTarget(body)].used[N("contain")] # N("none") ELSE FALSE)
       spread == {root} \cup (IF ~isBodied \/ isKept THEN {} ELSE IF top[N("overflow-x")] = N("visible") THEN {body} ELSE {})
-      IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known
+      \* What a replaced element holds has no box.
+      IsInside(node) == \E up \in Range(Tail(CssAncestors(ready.s, node))) : WebIsHtml(ready.s, up, LayoutEmbedded) /\ ~EmbedIsPlain(ready.s, up)
+      IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known /\ ~IsInside(node)
       tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
       bare == [s |-> ready.s, cx |-> cx, inward |-> Absent, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), inks |-> LayoutInkers(cx), tops |-> Range(tops), strip |-> Absent, clamp |-> Absent, isUntabled |-> FALSE, mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
       g == [tallies |-> TallyAll(bare)] @@ bare
@@ -80827,15 +80886,19 @@ ViewPlaces(s, got, node) ==
       isApart == own.used[N("position")] \in {N("absolute"), N("fixed")}
   IN IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN above ELSE above \o <<IF ~isApart /\ ViewIsItem(s, got, node) THEN LayoutWhole(own.used[N("order")]) ELSE 0, own.order>>
 ViewPlace(s, got, node) == IF got.isReordered THEN ViewPlaces(s, got, node) \o <<0 - MaxOrder - 1>> ELSE <<got.cx.known[LayoutTarget(node)].order>>
+ViewIsAtom(s, node, v) == v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ (IF v[N("display")] = N("inline") /\ node.type # "pseudo" THEN LayoutIsReplaced(s, node) ELSE FALSE)
+ViewWithLines(s, got, node, key) == key \o <<0, -1>> \o ViewPlace(s, got, node)
 ViewKey(s, got, node) ==
   LET order == ViewPlace(s, got, node)
       v == LayoutValues(got, node)
       up == LayoutUp(s, node)
-      above == IF up = Null THEN [context |-> <<>>, own |-> <<>>] ELSE ViewKey(s, got, up)
+      around == IF up = Null THEN [context |-> <<>>, own |-> <<>>] ELSE ViewKey(s, got, up)
+      isContent == IF up = Null \/ ShapeLocal(s, node) = <<>> THEN FALSE ELSE IF ShapeIsOuter(s, node) \/ ~ShapeIsOuter(s, up) THEN FALSE ELSE ~ViewStartsLayer(got, up)
+      above == IF isContent THEN [around EXCEPT !.own = ViewWithLines(s, got, up, @)] ELSE around
       isPlaced == v[N("position")] # N("static")
       isItem == ~isPlaced /\ ViewIsItem(s, got, node)
       z == IF v[N("z-index")] = N("auto") \/ ~(isPlaced \/ isItem) THEN 0 ELSE LayoutWhole(v[N("z-index")])
-      isAtom == isItem \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")}
+      isAtom == isItem \/ ViewIsAtom(s, node, v)
   IN IF node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE ~WebIs(s, node, "Element")) THEN above
      ELSE IF LayoutIsTop(s, node) THEN
        LET list == WebTopLayer(s, got.doc)
@@ -80850,7 +80913,7 @@ ViewKey(s, got, node) ==
      ELSE IF LayoutIsStacked(v) \/ (isItem /\ (v[N("z-index")] # N("auto") \/ LayoutWillChange(v, {N("z-index")}))) THEN LET inner == above.context \o <<z, 1>> \o order IN [context |-> inner, own |-> inner]
      ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1>> \o order]
      ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2>> \o order] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1>> \o order] ELSE above
-ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN IF RimIsDrawn(got.s, node) THEN FALSE ELSE node = WebDocumentElement(got.s, got.doc) \/ LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ ViewIsItem(got.s, got, node)
+ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN IF RimIsDrawn(got.s, node) THEN FALSE ELSE node = WebDocumentElement(got.s, got.doc) \/ LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ ViewIsAtom(got.s, node, v) \/ ViewIsItem(got.s, got, node)
 ViewTaker(s, frag) == IF frag.node.type = "pseudo" THEN frag.node.of ELSE IF frag.k = "text" THEN LET up == WebFlatParent(s, frag.node) IN IF WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up ELSE frag.node
 ViewElementBefore(s, node) ==
   LET prev == WebChildren(s, O(s, node).slots.parent)
@@ -81152,7 +81215,7 @@ MoorEdge(got, node, anchor) ==
   LET own == SelectSeq(got.frags, LAMBDA one : one.node = anchor /\ one.k \in {"box", "text"})
       axis == MoorAxis(got, node)
       isBack == SnapIsBack(LayoutValues(got, IF node = Null THEN got.root ELSE node), axis)
-      Side(one) == LET rect == MoorRect(got, node, one) IN IF isBack THEN rect[axis + 2] ELSE rect[axis]
+      Side(one) == LET rect == MoorRect(got, node, one) IN IF ~isBack THEN rect[axis] ELSE rect[axis + 2] - (IF node = Null THEN got.view[axis] ELSE ViewFrameOf(got, node).w)
   IN IF own = <<>> THEN Absent ELSE WebFold(LAMBDA acc, one : IF isBack THEN LayoutMax(acc, Side(one)) ELSE LayoutMin(acc, Side(one)), Side(own[1]), own)
 MoorFacts(got, node, anchor) ==
   LET ups == LayoutUps(got.s, anchor)
@@ -82518,6 +82581,7 @@ SketchClip(got, clip) ==
       contours == IF isRound THEN SketchContours(got, clip[1], edge, <<outs>>, <<LayoutNum(clip[2]), LayoutNum(clip[3])>>) ELSE Absent
   IN N("{\"contour\":") \o (IF contours = Absent THEN N("null") ELSE SketchLoop(contours[1])) \o N(",\"quad\":") \o SketchPlace(got, clip[1], box) \o N(",\"size\":") \o SketchNumbers(<<LayoutNum(box.w), LayoutNum(box.h)>>) \o N(",\"radii\":") \o (IF isRound THEN SketchRadii(got, clip[1], edge, outs) ELSE N("[0,0,0,0,0,0,0,0]")) \o <<125>>
 SketchTruth(isSo) == IF isSo THEN N("true") ELSE N("false")
+SketchKey(order) == SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)
 SketchFrag(got, at) ==
   LET frag == got.frags[at]
       ground == frag.ground
@@ -82558,16 +82622,21 @@ SketchPiece(got, at, frag) ==
       stands == IF "stands" \in DOMAIN frag THEN frag.stands ELSE Absent
       isPainted == IF stands = Absent THEN FALSE ELSE stands.k = "paint"
       shown == IF node.type # "pseudo" /\ WebIsHtml(s, element, WebLoaders) THEN EmbedPicture(s, element) ELSE Null
-      request == IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
-      hasRequest == ~isPainted /\ (stands # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
+      isVideo == IF node.type = "pseudo" THEN FALSE ELSE WebIsHtml(s, element, {N("video")})
+      poster == IF isVideo THEN MediaPosterShown(s, element) ELSE Absent
+      \* A video without a frame or a poster shows nothing.
+      isIdle == isVideo /\ poster = Absent /\ (IF isVideo THEN MediaOf(s, element).ready < 2 ELSE FALSE)
+      request == IF poster # Absent THEN [url |-> poster.url, density |-> OneNum, state |-> "available", data |-> poster] ELSE IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
+      hasRequest == ~isPainted /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
       source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
       aspect == SketchAspect(SvgAspectSeen(s, element))
       fit == IF name = N("image") THEN aspect[1] ELSE Value(N("object-fit"))
       spot == IF name # N("image") THEN Value(N("object-position")) ELSE aspect[2]
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
-      isPicture == ~isBare /\ (stands # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
+      frame == IF node.type = "pseudo" \/ stands # Absent \/ shown # Null THEN 0 ELSE WebFrameOf(s, element)
+      isPicture == ~isBare /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
-                 [] local \in SketchKinds /\ ~isPicture -> local \o <<58>> \o source [] OTHER -> <<>>
+                 [] local \in SketchKinds /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       Room(i, one, other) == LayoutNum(LayoutMax((IF i = 1 THEN frag.w ELSE frag.h) - frag.border[one] - frag.border[other] - frag.padding[one] - frag.padding[other], 0))
       drawing == IF ~hasRequest \/ frag.k # "box" THEN N("null") ELSE LET box == <<Room(1, 2, 4), Room(2, 1, 3)>> IN IF request.data = Absent \/ NumIsZero(box[1]) \/ NumIsZero(box[2]) THEN N("null") ELSE SketchDrawing(s, element, request, SketchFitted(request, box, fit))
@@ -82596,15 +82665,20 @@ SketchPiece(got, at, frag) ==
       radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, node, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
       contours == IF isShape \/ isText THEN N("null") ELSE LET corner == <<LayoutNum(frag.x), LayoutNum(frag.y)>> IN SketchLoops(SketchContours(got, node, RimEdge(frag), [i \in 1..3 |-> RimOuts(edged, <<N("border-box"), N("padding-box"), N("content-box")>>[i])] \o <<>>, corner))
       order == ViewOrder(got, frag, at, LAMBDA one : ViewStand(got, one))
-      bare == <<<<N("key"), SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchSize(frag)>>,
+      bare == <<<<N("key"), SketchKey(order)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchSize(frag)>>,
                   <<N("groups"), SketchGroups(got, ups)>>, <<N("clips"), SketchClips(got, SketchNear(got, ups, frag.clip))>>, <<N("masks"), SketchList(IF ~isShaped \/ ~isPicture THEN masks ELSE masks \o ShapedMasks(got, node, ShapedEdges(got, frag).inner, FALSE, PathOrigin))>>, <<N("veils"), SketchList(ConcatMap(SketchInner(got, ups), LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(IF ~isInk THEN Value(N("color")) ELSE IF Value(N("fill")) = N("none") THEN N("transparent") ELSE IF Value(N("fill")) = N("currentcolor") THEN Value(N("color")) ELSE Value(N("fill")))>>>>
+      paged == IF frame = 0 \/ isBare \/ frag.k # "box" THEN <<>> ELSE <<<<N("page"), SketchFramed(s, frame, spot, LayoutValues(got, node)[N("-zoom")])>>>>
+      isApart == IF frag.k # "box" \/ isShape \/ isShaped \/ node.type = "pseudo" \/ (picture = N("null") /\ paged = <<>> /\ drawn = <<>>) THEN FALSE ELSE ~ViewStartsLayer(got, node)
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
       told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> THEN Value(N("font-size")) ELSE CssNumberText(NumMul(CssPixelsOf(Value(N("font-size"))), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
               ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("corner"), SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y)>>)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("contours"), contours>>, <<N("hole"), N("null")>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"solid\"")) ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE IF isCollapsed \/ isShaped \/ framed # <<>> THEN SketchFour(N("\"transparent\"")) ELSE Sides(N("border-"), N("-color"))>>,
-                <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), picture>>,
-                <<N("rest"), QuoteJSONString((IF isShape \/ isShaped THEN <<>> ELSE IF ShapedIs(got, frag) THEN N("border-shape;") ELSE <<>>) \o drawn)>>>>
+                <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), IF isApart THEN N("null") ELSE picture>>>> \o (IF isApart THEN <<>> ELSE paged) \o (IF side = N("root") THEN <<<<N("surface"), QuoteJSONString(SketchSurface(got, element))>>>> ELSE <<>>) \o <<
+                <<N("rest"), QuoteJSONString((IF isShape \/ isShaped THEN <<>> ELSE IF ShapedIs(got, frag) THEN N("border-shape;") ELSE <<>>) \o IF isApart THEN <<>> ELSE drawn)>>>>
+      inside == IF ~isApart THEN <<>> ELSE <<SketchBare(got, node, common \o paged, frag,
+                  (N("key") :> SketchKey(ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>>)) @@ (N("borders") :> place[1]) @@ (N("paddings") :> place[2])
+                    @@ (N("radii") :> radii) @@ (N("contours") :> contours) @@ (N("content") :> picture) @@ (N("rest") :> QuoteJSONString(drawn)))>>
       solids == IF isAhem THEN letters ELSE <<>>
       lines == SketchLines(got, frag, common, Absent, <<0, 0>>, solids)
       row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(common \o told)>> \o SketchDots(got, frag, common \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
@@ -82620,10 +82694,17 @@ SketchPiece(got, at, frag) ==
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
      ELSE IF isText THEN shades \o (IF isAhem THEN lines[1] \o row \o lines[2] ELSE row \o lines[1] \o lines[2])
      ELSE IF isShaped THEN SketchShadows(got, frag, common, Value, FALSE) \o ShapedGround(got, frag, element, common, masks, Value) \o SketchShadows(got, frag, common, Value, TRUE) \o <<SketchObject(common \o told)>> \o SketchOutline(got, frag, at, common, Value)
-     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>)
+     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o inside
 SketchAspect(aspect) ==
   <<IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain"),
     IF aspect[1] < 2 THEN N("0% 0%") ELSE CssNumberText(NumFromInt(50 * ((aspect[1] - 2) % 3))) \o N("% ") \o CssNumberText(NumFromInt(50 * ((aspect[1] - 2) \div 3))) \o <<37>>>>
+SketchFramed(s, id, spot, zoom) == N("{\"size\":") \o SketchNumbers(CssViewSize(s, WebPageAt(s, id).document)) \o N(",\"scale\":") \o CssNumberText(zoom) \o N(",\"position\":") \o QuoteJSONString(spot) \o N(",\"rows\":") \o Val(SketchOf(s, id)).value \o <<125>>
+SketchSurface(got, root) ==
+  LET container == IF WebIsActive(got.s, got.doc) THEN WebPageAt(got.s, WebPageOf(got.s, got.doc)).container ELSE Null
+      outer == CssReadyFor(got.s, container, {})
+      own == CssSchemeOf(got.s, got.cx, LayoutTarget(root))
+      around == IF container = Null THEN 1 ELSE CssSchemeOf(outer.s, outer.cx, LayoutTarget(container))
+  IN IF (IF container = Null THEN FALSE ELSE WebPageAt(got.s, WebPageOf(got.s, got.doc)).isInitial) THEN <<>> ELSE IF own = around THEN <<>> ELSE CssColorText(IF own = 2 THEN CssDarkColors[N("canvas")] ELSE CssNamedColors[N("canvas")])
 SketchFitted(request, box, fit) ==
   LET ratio == request.data.ratio
       natural == CanvasSize(request, box)
@@ -86002,7 +86083,9 @@ NetListPolicy(list, policy) == LET tokens == NetTokens(list, N("referrer-policy"
 NetMetaSeen(s, element) ==
   LET policy == NetMetaPolicy(WebAttrOr(s, element, N("content"), <<>>))
       page == WebPageOfNode(s, element)
-  IN IF WebLower(WebAttrOr(s, element, N("name"), <<>>)) # N("referrer") \/ policy = <<>> \/ page = 0 THEN s
+      name == WebLower(WebAttrOr(s, element, N("name"), <<>>))
+  IN IF name = N("color-scheme") /\ page # 0 THEN SetWebPageAt(s, page, [schemers |-> WebPageAt(s, page).schemers \cup {element}])
+     ELSE IF name # N("referrer") \/ policy = <<>> \/ page = 0 THEN s
      ELSE IF WebRoot(s, element) # WebPageAt(s, page).document THEN s ELSE SetWebPageAt(s, page, [referring |-> policy])
 NetSource(s) ==
   LET page == WebPage(s) IN
@@ -89238,7 +89321,7 @@ TasteFeature(name) ==
 TasteOrigin(s, id) == WebUrlOrigin(NavOriginAt(s, id))
 TasteAt(s, id, name) == LET key == <<TasteOrigin(s, id), name>> IN IF key \in DOMAIN WebState(s).tastes THEN WebState(s).tastes[key] ELSE Absent
 TasteWords(s, id) ==
-  LET set == SelectSeq(TasteNames, LAMBDA name : TasteAt(s, id, name) # Absent)
+  LET set == SelectSeq(TasteNames, LAMBDA name : name # "colorScheme" /\ TasteAt(s, id, name) # Absent)
   IN IF WebState(s).tastes = <<>> THEN <<>> ELSE [i \in DOMAIN set |-> TasteFeature(set[i]) \o <<58>> \o TasteAt(s, id, set[i])] \o <<>>
 TasteOwn(s, this) == TasteAt(s, WebHomeOf(s, this), O(s, this).slots.name)
 TasteValue(s, this) == LET own == TasteOwn(s, this) IN IF own # Absent THEN own ELSE CHOOSE word \in CssMediaWords[TasteFeature(O(s, this).slots.name)][2] : TRUE
@@ -92023,7 +92106,7 @@ SightGrounds(got, node, box) ==
             url == WebParseUrl(parts[1].url, WebBaseUrl(got.s, got.doc))
             text == WebWriteUrl(url.url)
             picture == pictures[text]
-            data == ImageData(got.s, ImageParted(picture.r))
+            data == ImageData(got.s, ImageParted(picture.r), text)
             area == SightInner(box, Layer(N("background-origin"), i)[1].v = N("content-box"))
             sides == SightTile(Layer(N("background-size"), i), ImageSizeOf(data, OneNum), <<LayoutNum(area[3]), LayoutNum(area[4])>>)
         IN IF parts = <<>> \/ pictures = <<>> THEN <<>> ELSE IF ~url.ok THEN <<>> ELSE IF text \notin DOMAIN pictures THEN <<>> ELSE IF data = Absent THEN <<>> ELSE IF NumIsZero(sides[1]) \/ NumIsZero(sides[2]) THEN <<>>
@@ -100493,15 +100576,17 @@ CanvasText_measureText(s, this, a) ==
                  fontBoundingBoxAscent |-> Above(line.ascent), fontBoundingBoxDescent |-> Below(line.descent), emHeightAscent |-> Above(line.top), emHeightDescent |-> Below(NumNeg(line.bottom)),
                  hangingBaseline |-> Above(line.hanging), alphabeticBaseline |-> Above(PosZero), ideographicBaseline |-> Above(line.low)])
   IN Ok(made.s, made.v)
+VectorAim(url) ==
+  LET fragment == WebFrom(url, WebFirstOf(url, {35}, 1) + 1)
+      at == FetchFind(fragment, N(":~:"), 1)
+      Read(text) == WebUtf8Decode(WebPercentDecode(WebUtf8Encode(text)))
+  IN IF at = 0 THEN [view |-> Read(fragment), rest |-> <<>>] ELSE [view |-> Read(SubSeq(fragment, 1, at - 1)), rest |-> Read(WebFrom(fragment, at + 3))]
 CanvasVector(s, element, request, size) ==
-  LET url == WebFieldOr(request.data, "url", request.url)
-      fragment == WebFrom(url, WebFirstOf(url, {35}, 1) + 1)
-      text == WebUtf8Decode(WebPercentDecode(WebUtf8Encode(fragment)))
-      at == FetchFind(text, N(":~:"), 1)
+  LET aim == VectorAim(WebFieldOr(request.data, "url", request.url))
       ready == CssReady(s, element)
       own == IF WebIsConnected(s, element) THEN CssTokensOf(CssComputed(ready.s, ready.cx, LayoutTarget(element), N("link-parameters"))) ELSE <<>>
-  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> IF at = 0 THEN text ELSE SubSeq(text, 1, at - 1),
-      params |-> VectorParams(own \o (IF at = 0 THEN <<>> ELSE CssTokensOf(WebFrom(text, at + 3))))]
+  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view,
+      params |-> VectorParams(own \o CssTokensOf(aim.rest))]
 CanvasSize(request, room) ==
   LET data == request.data
       Dense(side) == IF side = Absent THEN Absent ELSE NumDiv(side, request.density)
@@ -100528,18 +100613,46 @@ VectorParams(tokens) ==
            ELSE IF colon = 0 \/ Len(before) # 1 THEN WebStopWhere("a link parameter with a type or without a value")
            ELSE (before[1].v :> CssTrim(WebFrom(token.args, colon + 1))) @@ acc
   IN WebFold(Add, <<>>, tokens)
+VectorNamed(s, root, text) ==
+  LET isSpec == FetchStarts(text, N("svgView("))
+      views == IF isSpec THEN <<>> ELSE SelectSeq(WebDescendants(s, root), LAMBDA one : SvgIs(s, one, {N("view")}) /\ WebAttrOf(s, one, N("id")) = text)
+      given == IF isSpec THEN VectorSpec(text) ELSE [name \in {N("viewBox"), N("preserveAspectRatio")} |-> IF views = <<>> THEN Absent ELSE WebAttrOrAbsent(s, views[1], name)]
+      box == WebFieldOr(given, N("viewBox"), Absent)
+  IN [name \in {N("viewBox"), N("preserveAspectRatio"), N("transform")} |-> IF name # N("viewBox") THEN WebFieldOr(given, name, Absent) ELSE IF box = Absent THEN Absent ELSE IF SvgBoxRead(box) = Absent THEN Absent ELSE box]
+VectorSpec(text) ==
+  LET parts == IF text[Len(text)] # 41 THEN <<>> ELSE WebSplitOn(SubSeq(text, 9, Len(text) - 1), 59)
+      Name(part) == SubSeq(part, 1, WebFirstOf(part, {40}, 1) - 1)
+      names == [i \in DOMAIN parts |-> Name(parts[i])] \o <<>>
+      isFit == \A i \in DOMAIN parts : names[i] \in {N("viewBox"), N("preserveAspectRatio"), N("transform"), N("zoomAndPan"), N("viewTarget")} /\ (IF parts[i] = <<>> THEN FALSE ELSE parts[i][Len(parts[i])] = 41) /\ \A k \in 1..(i - 1) : names[k] # names[i]
+  IN IF ~isFit THEN <<>> ELSE WebFold(LAMBDA acc, part : (Name(part) :> SubSeq(part, Len(Name(part)) + 2, Len(part) - 1)) @@ acc, <<>>, parts)
+VectorSpace(s, root, segment) ==
+  LET sides == ImageVectorSides(s, root, <<>>)
+      size == CanvasSize([data |-> sides, density |-> OneNum], <<NumFromInt(300), NumFromInt(150)>>)
+      isShare == FetchStarts(segment, N("percent:"))
+      words == WebSplitOn(IF isShare THEN WebFrom(segment, 9) ELSE IF FetchStarts(segment, N("pixel:")) THEN WebFrom(segment, 7) ELSE segment, 44)
+      isWritten == Len(words) = 4 /\ \A i \in DOMAIN words : words[i] # <<>> /\ Range(words[i]) \subseteq 48..57
+      n == [i \in 1..4 |-> StrToNum(words[i])] \o <<>>
+      Sum(i) == NumAdd(n[i], n[i + 2])
+      Told(i) == IF isShare THEN NumDiv(NumMul(n[i], size[IF i % 2 = 1 THEN 1 ELSE 2]), NumFromInt(100)) ELSE n[i]
+      Limit(i) == IF i = 1 THEN sides.width ELSE sides.height
+      IsPast(i) == IF isShare THEN NumLess(NumFromInt(100), Sum(i)) ELSE IF Limit(i) = Absent THEN FALSE ELSE ~NumLess(n[i], Limit(i))
+      Clipped(i) == IF isShare THEN Told(i + 2) ELSE IF Limit(i) = Absent THEN n[i + 2] ELSE MathMin2(n[i + 2], NumSub(Limit(i), n[i]))
+  IN IF ~isWritten \/ sides = Absent THEN Absent ELSE IF NumIsZero(n[3]) \/ NumIsZero(n[4]) \/ IsPast(1) \/ IsPast(2) THEN Absent
+     ELSE SvgJoin([i \in 1..4 |-> CssNumberText(IF i < 3 THEN Told(i) ELSE Clipped(i - 2))] \o <<>>, <<32>>)
+VectorLink(s, root, text) ==
+  LET parts == WebSplitOn(text, 38)
+      IsTime(part) == FetchStarts(part, N("t="))
+      IsSpace(part) == FetchStarts(part, N("xywh="))
+      isMedia == \A i \in DOMAIN parts : IsTime(parts[i]) \/ IsSpace(parts[i])
+      Latest(acc, part) == LET box == IF IsSpace(part) THEN VectorSpace(s, root, WebFrom(part, 6)) ELSE Absent IN IF box = Absent THEN acc ELSE box
+      named == VectorNamed(s, root, parts[1])
+  IN IF isMedia THEN [named EXCEPT ![N("viewBox")] = WebFold(Latest, Absent, parts)] ELSE IF \A i \in 2..Len(parts) : IsTime(parts[i]) THEN named ELSE VectorNamed(s, root, text)
 VectorViewed(s, root, text) ==
-  LET ts == CssNoSpace(CssTokensOf(text))
-      isView == IF Len(ts) # 1 THEN FALSE ELSE ts[1].t = "function" /\ (IF ts[1].t = "function" THEN ts[1].v = N("svgView") ELSE FALSE)
-      calls == SelectSeq(ts[1].args, LAMBDA one : one.t = "function")
-      views == SelectSeq(WebDescendants(s, root), LAMBDA one : SvgIs(s, one, {N("view")}) /\ WebAttrOf(s, one, N("id")) = text)
-      names == <<N("viewBox"), N("preserveAspectRatio")>>
-      Called(name) == LET found == SelectSeq(calls, LAMBDA one : one.v = name) IN IF found = <<>> THEN Absent ELSE CssRawText(found[1].args)
-      Taken(state, name) ==
-        LET value == IF isView THEN Called(name) ELSE IF views = <<>> THEN Absent ELSE WebAttrOrAbsent(s, views[1], name) IN IF value = Absent THEN state ELSE WebSetText(state, root, name, value).s
-  IN IF text = <<>> THEN s ELSE WebFold(Taken, s, names)
+  LET link == VectorLink(s, root, text)
+      Taken(state, name) == IF link[name] = Absent THEN state ELSE WebSetText(state, root, name, link[name]).s
+  IN IF text = <<>> THEN s ELSE WebFold(Taken, s, <<N("viewBox"), N("preserveAspectRatio")>>)
 VectorBoxed(s, root) ==
-  LET sides == ImageVectorSides(s, root)
+  LET sides == ImageVectorSides(s, root, <<>>)
       isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
   IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
 VectorPicture(s, vector, size, width, height, space) ==
@@ -100552,7 +100665,10 @@ VectorPicture(s, vector, size, width, height, space) ==
       s1 == SetSlots(placed, read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
       ready == CssReadyFor(s1, root, {})
       g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
-      port == ShapeViewport(g.s, root, size)
+      turns == IF vector.view = <<>> THEN Absent ELSE VectorLink(viewed, root, vector.view)[N("transform")]
+      turned == IF turns = Absent THEN Absent ELSE SvgParseTransforms(turns)
+      shown == ShapeViewport(g.s, root, size)
+      port == IF turned = Absent \/ shown.m = Absent THEN shown ELSE [shown EXCEPT !.m = WebFold(LAMBDA m, one : MatrixTimes(m, one.matrix), @, turned)]
       scale == MatrixScale(NumDiv(NumFromInt(width), size[1]), NumDiv(NumFromInt(height), size[2]), OneNum)
       image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space])
       Ground(name) == CssComputed(g.s, g.cx, LayoutTarget(root), name)
@@ -100834,7 +100950,7 @@ ImageFetch(s, element, url, job, isDelaying) ==
       now == WebState(s).time
       got == ScriptGet(s, url, asked, now)
       shown == ImageParted(got.r)
-      own == IF got.r = Absent THEN Absent ELSE ImageData(got.s, shown)
+      own == IF got.r = Absent THEN Absent ELSE ImageData(got.s, shown, WebWriteUrl(url))
       data == IF own = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque", url |-> IF got.r.urls = <<>> THEN WebWriteUrl(url) ELSE WebWriteUrl(got.r.urls[Len(got.r.urls)])] @@ own
       delay == [element |-> element, image |-> job.run]
       doc == O(s, element).slots.doc
@@ -100843,12 +100959,12 @@ ImageFetch(s, element, url, job, isDelaying) ==
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
                ELSE [url |-> WebWriteUrl(url), initiator |-> O(s, element).slots.local, start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
       begun == WebFieldOr(got, "begun", Absent)
-      early == IF got.r = Absent \/ begun = Absent THEN Absent ELSE ImageData(got.s, [bytes |-> begun.bytes, list |-> got.r.list])
+      early == IF got.r = Absent \/ begun = Absent THEN Absent ELSE ImageData(got.s, [bytes |-> begun.bytes, list |-> got.r.list], WebWriteUrl(url))
       s2 == IF early = Absent THEN s1
             ELSE WebAddTimer(s1, NumFromInt(begun.at - now), [kind |-> "image", element |-> element, step |-> "begun", id |-> job.run, data |-> [isShared |-> got.r.kind # "opaque"] @@ early]).s
   IN WebAddTimer(s2, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
                                                    isWanted |-> ImageIsTold(job, WebWriteUrl(url))]).s
-ImageData(s, shown) == LET decoded == ImageDecode(s, shown.bytes, shown.list) IN IF decoded = Absent THEN Absent ELSE [bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
+ImageData(s, shown, url) == LET decoded == IF ImageIsVector(shown.list) THEN ImageVector(s, shown.bytes, VectorAim(url).view) ELSE ImageDecode(s, shown.bytes, shown.list) IN IF decoded = Absent THEN Absent ELSE [bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
 ImageCame(s, element) == IF WebRoot(s, element) = O(s, element).slots.doc THEN WebNowNumber(s) ELSE Absent
 ImageBegun(s, task) ==
   LET image == ImageOf(s, task.element)
@@ -101028,7 +101144,7 @@ ImageDecode(s, bytes, list) ==
       Side(n) == IF n = 0 THEN 256 ELSE n
       height == ImageLittle(bytes, 23, 3)
       box == FetchFind(SubSeq(bytes, 1, IF size > 600 THEN 600 ELSE size), N("ispe"), 1)
-  IN CASE ImageIsVector(list) -> ImageVector(s, bytes)
+  IN CASE ImageIsVector(list) -> ImageVector(s, bytes, <<>>)
        [] Starts(33, <<137, 80, 78, 71, 13, 10, 26, 10>>) -> IF chunk = N("IHDR") THEN ImageSided(ImageBig(bytes, 18, 3), ImageBig(bytes, 22, 3)) ELSE Absent
        [] Starts(13, N("GIF87a")) \/ Starts(13, N("GIF89a")) -> ImageSided(ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2))
        [] Starts(26, N("BM")) -> ImageSided(ImageLittle(bytes, 19, 3), IF bytes[26] = 255 THEN 16777216 - height ELSE height)
@@ -101069,11 +101185,11 @@ ImageTags(bytes, base, tags) ==
       more == base + Value(link, 0)
   IN [turn |-> Value(Read(main, 274), 1), unit |-> Value(Read(main, 296), 2), resX |-> Ratio(Read(main, 282)), resY |-> Ratio(Read(main, 283)),
       dimX |-> IF link = 0 THEN 0 ELSE Value(Read(more, 40962), 0), dimY |-> IF link = 0 THEN 0 ELSE Value(Read(more, 40963), 0)]
-ImageVector(s, bytes) ==
+ImageVector(s, bytes, aim) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(bytes), N("image/svg+xml"), <<>>)
       roots == SelectSeq(WebChildren(read.s, read.v), LAMBDA x : WebIs(read.s, x, "Element"))
-  IN IF ~read.ok \/ roots = <<>> THEN Absent ELSE ImageVectorSides(read.s, roots[1])
-ImageVectorSides(s, element) ==
+  IN IF ~read.ok \/ roots = <<>> THEN Absent ELSE ImageVectorSides(read.s, roots[1], aim)
+ImageVectorSides(s, element, aim) ==
   LET root == O(s, element).slots
       Given(name) == LET text == WebAttrOrAbsent(s, element, name)
                         ts == CssNoSpace(CssTokensOf(text))
@@ -101083,7 +101199,9 @@ ImageVectorSides(s, element) ==
       Side(name) == LET n == Given(name) IN IF n = Absent THEN Absent ELSE IF NumLess(n, PosZero) THEN Absent ELSE n
       width == Side(N("width"))
       height == Side(N("height"))
-      words == WebSplit([i \in DOMAIN WebAttrOr(s, element, N("viewBox"), <<>>) |-> LET unit == WebAttrOf(s, element, N("viewBox"))[i] IN IF unit = 44 THEN 32 ELSE unit], 1, 1, <<>>)
+      named == IF aim = <<>> THEN Absent ELSE VectorLink(s, element, aim)[N("viewBox")]
+      viewed == IF named # Absent THEN named ELSE WebAttrOr(s, element, N("viewBox"), <<>>)
+      words == WebSplit([i \in DOMAIN viewed |-> IF viewed[i] = 44 THEN 32 ELSE viewed[i]] \o <<>>, 1, 1, <<>>)
       sides == IF Len(words) # 4 THEN <<Absent, Absent>> ELSE <<WebParseFloat(words[3]), WebParseFloat(words[4])>>
       IsPositive(n) == IF n = Absent THEN FALSE ELSE NumLess(PosZero, n)
       ratio == IF IsPositive(width) /\ IsPositive(height) THEN NumDivide(width, height) ELSE IF IsPositive(sides[1]) /\ IsPositive(sides[2]) THEN NumDivide(sides[1], sides[2]) ELSE Absent
@@ -101558,7 +101676,8 @@ EmbedOf(s, element) == WebSlotOr(s, element, "embed", EmbedStart)
 EmbedPut(s, element, fields) == SetSlots(s, element, [embed |-> fields @@ EmbedOf(s, element)])
 EmbedIsObject(s, element) == WebIsHtml(s, element, {N("object")})
 EmbedAddress(s, element) == WebAttrOrAbsent(s, element, IF EmbedIsObject(s, element) THEN N("data") ELSE N("src"))
-EmbedIsPlain(s, element) == ImageIsText(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s)) \/ PickIsList(s, element)
+EmbedIsVoid(s, element) == WebIsHtml(s, element, {N("embed")}) /\ (IF WebIsHtml(s, element, {N("embed")}) THEN ~WebHasAttr(s, element, N("src")) /\ ~WebHasAttr(s, element, N("type")) ELSE FALSE)
+EmbedIsPlain(s, element) == ImageIsText(s, element) \/ EmbedIsVoid(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s)) \/ PickIsList(s, element)
 EmbedAbove(s, element) ==
   LET above == WebAncestor(s, element, {N("object"), N("video"), N("audio")})
       shows == EmbedOf(s, above).shows
@@ -101667,12 +101786,21 @@ EmbedPicture(s, element) ==
       isImage == FetchStarts(O(s, doc).slots.contentType, N("image/")) /\ O(s, doc).slots.contentType # N("image/svg+xml")
   IN IF EmbedOf(s, element).shows = "image" THEN element ELSE IF page = 0 THEN Null ELSE IF isImage /\ images # <<>> THEN images[1] ELSE Null
 EmbedNatural(s, element) ==
-  LET shows == EmbedOf(s, element).shows
-      doc == WebPageAt(s, WebFrameOf(s, element)).document
+  LET sides == EmbedSides(s, element)
+  IN IF EmbedPicture(s, element) # Null THEN ImageNatural(s, EmbedPicture(s, element)) ELSE IF sides = Absent THEN Absent ELSE ImageSizeOf(sides, OneNum)
+EmbedSides(s, element) ==
+  LET doc == WebPageAt(s, WebFrameOf(s, element)).document
       root == WebDocumentElement(s, doc)
-      isVector == IF shows # "page" \/ WebFrameOf(s, element) = 0 THEN FALSE ELSE O(s, doc).slots.contentType = N("image/svg+xml") /\ root # Null
-      sides == ImageVectorSides(s, root)
-  IN IF EmbedPicture(s, element) # Null THEN ImageNatural(s, EmbedPicture(s, element)) ELSE IF ~isVector THEN Absent ELSE IF sides = Absent THEN Absent ELSE ImageSizeOf(sides, OneNum)
+      isVector == IF EmbedOf(s, element).shows # "page" \/ WebFrameOf(s, element) = 0 THEN FALSE ELSE O(s, doc).slots.contentType = N("image/svg+xml") /\ root # Null
+  IN IF isVector THEN ImageVectorSides(s, root, SvgAimed(s, root)) ELSE Absent
+EmbedFilling(s, root) ==
+  LET page == WebPageOfNode(s, root)
+      container == IF page = 0 THEN Null ELSE WebPageAt(s, page).container
+      isShown == IF container = Null THEN FALSE ELSE IF WebIsHtml(s, container, WebLoaders) THEN EmbedSides(s, container) # Absent ELSE FALSE
+  IN IF isShown THEN (N("width") :> N("100%")) @@ (N("height") :> N("100%")) ELSE <<>>
+EmbedFitted(got, element, room) ==
+  LET sides == IF WebIsHtml(got.s, element, WebLoaders) THEN EmbedSides(got.s, element) ELSE Absent
+  IN IF sides = Absent \/ NumIsZero(room[1]) \/ NumIsZero(room[2]) THEN room ELSE SketchFitted([data |-> sides, density |-> OneNum], room, CssComputed(got.s, got.cx, LayoutTarget(element), N("object-fit")))
 EmbedVector(s, this) ==
   LET doc == Val(WebFrameDocument(s, this)) IN Ok(s, IF doc = Null THEN Null ELSE IF O(s, doc).slots.contentType = N("image/svg+xml") THEN doc ELSE Null)
 HTMLObjectElement_get_contentDocument(s, this) == WebFrameDocument(s, this)
@@ -102660,16 +102788,16 @@ MediaPosterGet(s, element) ==
       now == WebState(s).time
       asked == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
       got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("video"), now, FALSE)
-      data == IF got.r = Absent THEN Absent ELSE ImageData(got.s, ImageParted(got.r))
+      data == IF got.r = Absent THEN Absent ELSE ImageData(got.s, ImageParted(got.r), WebWriteUrl(url.url))
       poster == IF data = Absent THEN Absent ELSE [url |-> WebWriteUrl(url.url)] @@ data
       s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {[poster |-> element]}])
   IN IF src = <<>> \/ ~url.ok THEN SetSlots(s, element, [poster |-> Absent])
      ELSE WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "media", element |-> element, step |-> "poster", poster |-> poster]).s
+MediaPosterShown(s, element) == LET m == MediaOf(s, element) IN IF m.hasPoster \/ m.ready < 2 THEN WebSlotOr(s, element, "poster", Absent) ELSE Absent
 MediaNatural(s, element) ==
   LET m == MediaOf(s, element)
-      poster == WebSlotOr(s, element, "poster", Absent)
-      isShown == poster # Absent /\ (m.hasPoster \/ m.ready < 2)
-  IN IF isShown THEN IF poster.width = Absent \/ poster.height = Absent THEN Absent ELSE [width |-> poster.width, height |-> poster.height]
+      poster == MediaPosterShown(s, element)
+  IN IF poster # Absent THEN IF poster.width = Absent \/ poster.height = Absent THEN Absent ELSE [width |-> poster.width, height |-> poster.height]
      ELSE IF m.ready = 0 THEN Absent ELSE IF m.file.width = 0 THEN Absent ELSE [width |-> NumFromInt(m.file.width), height |-> NumFromInt(m.file.height)]
 HTMLMediaElement_get_error(s, this) == Ok(s, MediaOf(s, this).error)
 HTMLMediaElement_get_srcObject(s, this) == Ok(s, MediaOf(s, this).provider)

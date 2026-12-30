@@ -127,7 +127,7 @@ SightGrounds(got, node, box) ==
             url == WebParseUrl(parts[1].url, WebBaseUrl(got.s, got.doc))
             text == WebWriteUrl(url.url)
             picture == pictures[text]
-            data == ImageData(got.s, ImageParted(picture.r))
+            data == ImageData(got.s, ImageParted(picture.r), text)
             area == SightInner(box, Layer(N("background-origin"), i)[1].v = N("content-box"))
             sides == SightTile(Layer(N("background-size"), i), ImageSizeOf(data, OneNum), <<LayoutNum(area[3]), LayoutNum(area[4])>>)
         IN IF parts = <<>> \/ pictures = <<>> THEN <<>> ELSE IF ~url.ok THEN <<>> ELSE IF text \notin DOMAIN pictures THEN <<>> ELSE IF data = Absent THEN <<>> ELSE IF NumIsZero(sides[1]) \/ NumIsZero(sides[2]) THEN <<>>
