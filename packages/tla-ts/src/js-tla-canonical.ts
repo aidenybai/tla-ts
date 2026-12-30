@@ -1415,6 +1415,8 @@ const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], pat
     case "index":
     case "plain":
     case "node":
+    case "key":
+    case "keys":
       return;
   }
 };
@@ -2882,6 +2884,8 @@ const createSuspendedChanges = (
       case "class":
       case "plain":
       case "node":
+      case "key":
+      case "keys":
         return value;
     }
   };
