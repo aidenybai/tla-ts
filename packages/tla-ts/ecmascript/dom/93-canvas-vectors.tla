@@ -8,10 +8,14 @@ VectorAim(url) ==
   IN IF at = 0 THEN [view |-> Read(fragment), rest |-> <<>>] ELSE [view |-> Read(SubSeq(fragment, 1, at - 1)), rest |-> Read(WebFrom(fragment, at + 3))]
 CanvasVector(s, element, request, size) ==
   LET aim == VectorAim(WebFieldOr(request.data, "url", request.url))
-      ready == CssReady(s, element)
-      own == IF WebIsConnected(s, element) THEN CssTokensOf(CssComputed(ready.s, ready.cx, LayoutTarget(element), N("link-parameters"))) ELSE <<>>
-  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view,
-      params |-> VectorParams(own \o CssTokensOf(aim.rest))]
+      own == IF WebIsConnected(s, element) THEN VectorOwn(s, element) ELSE <<>>
+  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view, params |-> VectorParams(CssTokensOf(aim.rest), LAMBDA name : Absent) @@ own]
+\* The link parameters of an element, whose own properties have the values that they don't tell.
+VectorOwn(s, element) ==
+  LET ready == CssReady(s, element)
+      Of(name) == CssComputed(ready.s, ready.cx, LayoutTarget(element), name)
+      text == Of(N("link-parameters"))
+  IN IF text = N("none") THEN <<>> ELSE VectorParams(CssTokensOf(text), LAMBDA name : CssTokensOf(Of(name)))
 \* The concrete object size of an image (CSS Images 3 §4.3), where room is the default one, or Absent for none.
 CanvasSize(request, room) ==
   LET data == request.data
@@ -33,13 +37,12 @@ CanvasSolid(s, source, scale, space) ==
   LET Side(i) == IntegerMax(1, IntegerMin(16384, CanvasCeil(NumSub(NumMul(source.sides[i], scale[i]), PathSlack)))) IN
   IF source.image.k # "vector" THEN source ELSE [source EXCEPT !.image = VectorPicture(s, source.image, source.sides, Side(1), Side(2), space)]
 \* The values that param() functions give to names (CSS Linked Parameters 1 §2), of which the last one counts.
-VectorParams(tokens) ==
+VectorParams(tokens, Own(_)) ==
   LET Add(acc, token) ==
-        LET colon == WebFold(LAMBDA found, i : IF found # 0 THEN found ELSE IF token.args[i].t = "char" THEN IF token.args[i].v = 58 THEN i ELSE 0 ELSE 0, 0, [i \in DOMAIN token.args |-> i])
-            before == CssNoSpace(SubSeq(token.args, 1, colon - 1))
-        IN IF token.t # "function" THEN acc ELSE IF WebLower(token.v) # N("param") THEN acc
-           ELSE IF colon = 0 \/ Len(before) # 1 THEN WebStopWhere("a link parameter with a type or without a value")
-           ELSE (before[1].v :> CssTrim(WebFrom(token.args, colon + 1))) @@ acc
+        LET read == IF token.t # "function" THEN Absent ELSE IF WebLower(token.v) # N("param") THEN Absent ELSE CssParamRead(token.args)
+            value == IF read.value = Absent THEN Own(read.name) ELSE read.value
+        IN IF read = Absent THEN acc ELSE IF value = Absent THEN acc
+           ELSE IF (IF read.type.node = Empty THEN FALSE ELSE CssAll(read.type.node, CssNoSpace(value)) = Absent) THEN acc ELSE (read.name :> value) @@ acc
   IN WebFold(Add, <<>>, tokens)
 \* The attributes that an SVG view specification or the name of a view sets on the root element (SVG 2 §16.3.2). Each is Absent where it says nothing.
 VectorNamed(s, root, text) ==
@@ -139,12 +142,12 @@ VectorOps(g, node, view, m, users, image) ==
       layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
       isPlain == \A name \in {N("filter"), N("mask-image")} : ShapeValue(g, node, name) = N("none")
   IN IF ops = <<>> THEN <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
-\* What a use element shows, which inherits from it (SVG 2 §5.6.2). A symbol and an svg element clip what is out of their viewport.
-VectorHeirs == {name \in CssSvgPresentation : IF name \in DOMAIN WebStyles THEN WebStyles[name].isInherited ELSE FALSE}
+\* What a use element shows, which inherits from it (SVG 2 §5.5.3). A symbol and an svg element clip what is out of their viewport.
+\* Rules see no element above the one it shows, whose document they are of (SVG 2 §5.5.3).
 VectorInstance(g, node, of) ==
   LET inner == Range(WebInclusiveDescendants(g.s, of))
-      heirs == LayoutTarget(of) :> [name \in VectorHeirs |-> ShapeValue(g, node, name)]
-  IN [g EXCEPT !.cx.known = [target \in {one \in DOMAIN g.cx.known : one.node \notin inner} |-> g.cx.known[target]] @@ <<>>, !.cx.heirs = heirs @@ @]
+      borne == WebRemember(g.s, of, [parent |-> O(g.s, of).slots.doc, borne |-> node])
+  IN [g EXCEPT !.s = borne, !.cx.known = [target \in {one \in DOMAIN g.cx.known : one.node \notin inner} |-> g.cx.known[target]] @@ <<>>]
 VectorUse(g, node, view, m, users, image) ==
   LET use == ShapeUse(g, node, view, users)
       inside == [context |-> [g |-> g, node |-> node, view |-> view, m |-> m]] @@ VectorInstance(g, node, use.of)

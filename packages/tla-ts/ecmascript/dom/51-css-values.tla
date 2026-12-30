@@ -126,6 +126,9 @@ CssMatchType(g, ts, i) ==
        [] name = "timeline-range-name" ->
             IF token.t = "ident" /\ WebLower(token.v) \in TimelineNames THEN CssOnly(CssWord(WebLower(token.v)), i) ELSE <<>>
        [] name \in {"top", "right", "bottom", "left"} -> CssMatchNumber([g EXCEPT !.name = "length"], ts, i) \o (IF CssIsWord(ts, i, N("auto")) THEN CssOnly(CssWord(N("auto")), i) ELSE <<>>)
+       [] name = "link-parameter" ->
+            LET param == IF token.t = "function" /\ WebLower(token.v) = N("param") THEN CssParamRead(token.args) ELSE Absent
+            IN IF param = Absent THEN <<>> ELSE CssOnly([t |-> "raw", v |-> N("param(") \o CssParamText(param) \o <<41>>], i)
        [] name = "try-tactic" -> CssMatchTactics(ts, i, {})
        [] name = "unicode-range-token" -> CssMatchRange(ts, i)
        [] name \in DOMAIN CssTypes -> CssMatch(CssTypes[name], ts, i)
@@ -556,14 +559,16 @@ CssModifier(token) ==
       args == IF token.t = "function" THEN CssNoSpace(token.args) ELSE <<>>
       isString == Len(args) = 1 /\ CssIsType(args, 1, "string")
       word == IF Len(args) = 1 /\ CssIsType(args, 1, "ident") THEN WebLower(args[1].v) ELSE <<>>
+      param == IF name = N("param") THEN CssParamRead(token.args) ELSE Absent
   IN CASE name = N("integrity") /\ isString -> <<name, args[1].v>>
+       [] param # Absent -> <<name, CssParamText(param)>>
        [] (name = N("cross-origin") /\ word \in {N("anonymous"), N("use-credentials")}) \/ (name = N("referrer-policy") /\ word \in CssUrlPolicies) -> <<name, word>>
        [] OTHER -> Absent
 CssUrlPart(token) ==
   LET args == IF token.t = "function" THEN CssNoSpace(token.args) ELSE <<>>
       given == [i \in 1..(Len(args) - 1) |-> CssModifier(args[i + 1])] \o <<>>
-      mods == ConcatMap(<<N("cross-origin"), N("integrity"), N("referrer-policy")>>, LAMBDA name : SelectSeq(given, LAMBDA one : one[1] = name))
-      isWell == (\A i \in DOMAIN given : given[i] # Absent) /\ Cardinality({given[i][1] : i \in DOMAIN given}) = Len(given)
+      mods == ConcatMap(<<N("cross-origin"), N("integrity"), N("referrer-policy"), N("param")>>, LAMBDA name : SelectSeq(given, LAMBDA one : one[1] = name))
+      isWell == (\A i \in DOMAIN given : given[i] # Absent) /\ \A i, j \in DOMAIN given : i # j /\ given[i][1] = given[j][1] => given[i][1] = N("param")
   IN CASE token.t = "url" -> [t |-> "url", v |-> token.v]
        [] args = <<>> -> Absent
        [] WebLower(token.v) \notin {N("url"), N("src")} \/ args[1].t # "string" \/ ~isWell -> Absent

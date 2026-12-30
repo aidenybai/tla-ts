@@ -512,7 +512,7 @@ CssMatchesPseudo(s, name, node, scope) ==
         CssMatchesNth(s, [k |-> "nth", a |-> 0, b |-> 1, isLast |-> isLast, isOfType |-> isOfType, hasList |-> FALSE, list |-> <<>>], node, scope)
       canRequire == WebIsHtml(s, node, {N("input"), N("select"), N("textarea")})
       isRequired == WebAttrAt(s, node, Null, N("required")) # 0
-  IN CASE name = "root" -> slots.parent # Null /\ WebIs(s, slots.parent, "Document")
+  IN CASE name = "root" -> slots.parent # Null /\ WebIs(s, slots.parent, "Document") /\ "borne" \notin DOMAIN slots
        [] name = "scope" -> node = scope
        [] name = "empty" -> \A child \in Range(WebChildren(s, node)) : ~WebIs(s, child, "Element") /\ (WebIs(s, child, "Text") => O(s, child).slots.data = <<>>)
        [] name = "first-child" -> CssBefore(s, node) = Null

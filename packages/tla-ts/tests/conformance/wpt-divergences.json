@@ -18183,5 +18183,30 @@
     "test": "css/css-position/multicol/vrl-rtl-ltr-in-multicols.tentative.html",
     "subtest": "looks like its reference",
     "reason": "An inline box forms the containing block in its own writing mode, whose direction differs from the block's (https://drafts.csswg.org/css-position-3/#absolute-cb)."
+  },
+  {
+    "test": "css/css-link-params/link-parameters-invalid.html",
+    "subtest": "e.style['link-parameters'] = \"param(--a red)\" should not set the property value",
+    "reason": "https://drafts.csswg.org/css-link-params/#funcdef-param A param() without a colon takes its value from the element, and <css-type> can be any identifier (https://drafts.csswg.org/css-values-5/#typedef-syntax-single-component). The test expects neither."
+  },
+  {
+    "test": "css/css-link-params/link-parameters-invalid.html",
+    "subtest": "e.style['link-parameters'] = \"param(--a)\" should not set the property value",
+    "reason": "https://drafts.csswg.org/css-link-params/#funcdef-param A param() without a colon takes its value from the element, and <css-type> can be any identifier (https://drafts.csswg.org/css-values-5/#typedef-syntax-single-component). The test expects neither."
+  },
+  {
+    "test": "css/css-link-params/link-parameters-invalid.html",
+    "subtest": "e.style['link-parameters'] = \"param(--a), param(--b)\" should not set the property value",
+    "reason": "https://drafts.csswg.org/css-link-params/#funcdef-param A param() without a colon takes its value from the element, and <css-type> can be any identifier (https://drafts.csswg.org/css-values-5/#typedef-syntax-single-component). The test expects neither."
+  },
+  {
+    "test": "css/css-link-params/link-parameters-invalid.html",
+    "subtest": "e.style['link-parameters'] = \"param(--a\" should not set the property value",
+    "reason": "https://drafts.csswg.org/css-link-params/#funcdef-param A param() without a colon takes its value from the element, and <css-type> can be any identifier (https://drafts.csswg.org/css-values-5/#typedef-syntax-single-component). The test expects neither."
+  },
+  {
+    "test": "css/css-link-params/link-parameters-invalid.html",
+    "subtest": "e.style['link-parameters'] = \"param(--)\" should not set the property value",
+    "reason": "https://drafts.csswg.org/css-link-params/#funcdef-param A param() without a colon takes its value from the element, and <css-type> can be any identifier (https://drafts.csswg.org/css-values-5/#typedef-syntax-single-component). The test expects neither."
   }
 ]

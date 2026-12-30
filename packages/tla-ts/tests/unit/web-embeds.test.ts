@@ -54,3 +54,25 @@ it("fits a document into the box of its element", async () => {
     await print(["fill", "contain", "cover", "none", "scale-down"].map(getSize), false),
   ).toEqual(["<<48, 32>>", "<<48, 24>>", "<<64, 32>>", "<<16, 8>>", "<<16, 8>>"]);
 });
+
+it("writes the link parameters that it can read", async () => {
+  const getWritten = (inner: string, written: string) =>
+    `LET read == CssParamRead(CssTokensOf(N("${inner}"))) IN IF read = Absent THEN "none" ELSE CssParamText(read) = N("${written}")`;
+  expect(
+    await print(
+      [
+        getWritten("--a:orange", "--a: orange"),
+        getWritten(" --a : ", "--a: "),
+        getWritten("--a", "--a"),
+        getWritten("COLOR: blue", "color: blue"),
+        getWritten("--a <color>: orange", "--a <color>: orange"),
+        getWritten("--a type(<color>): orange", "--a <color>: orange"),
+        getWritten("--a type(<color> | <length>): orange", "--a type(<color> | <length>): orange"),
+        getWritten("--a <notatype>: orange", ""),
+        getWritten("<color>: orange", ""),
+        getWritten("color <color>: orange", ""),
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE", '"none"', '"none"', '"none"']);
+});

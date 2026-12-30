@@ -5340,6 +5340,8 @@ RECURSIVE CssAbove(_, _, _, _, _)
 RECURSIVE CssIsLocal(_, _)
 RECURSIVE CssLocalOf(_, _, _, _, _)
 RECURSIVE CssRegisteredAt(_, _)
+RECURSIVE CssParamRead(_)
+RECURSIVE CssParamText(_)
 RECURSIVE CssTypeText(_)
 RECURSIVE CssParameterText(_)
 RECURSIVE CssParametersText(_)
@@ -11283,9 +11285,9 @@ RECURSIVE CanvasText_strokeText(_, _, _)
 RECURSIVE CanvasText_measureText(_, _, _)
 RECURSIVE VectorAim(_)
 RECURSIVE CanvasVector(_, _, _, _)
+RECURSIVE VectorOwn(_, _)
 RECURSIVE CanvasSize(_, _)
 RECURSIVE CanvasSolid(_, _, _, _)
-RECURSIVE VectorParams(_)
 RECURSIVE VectorNamed(_, _, _)
 RECURSIVE VectorSpec(_)
 RECURSIVE VectorSpace(_, _, _)
@@ -32109,7 +32111,7 @@ WebStyleList ==
      <<N("line-height-step"), [syntax |-> [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent], initial |-> N("0px"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("line-padding"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0px"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("line-snap"), [syntax |-> [k |-> "words", words |-> {N("none"), N("baseline"), N("contain")}], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
-     <<N("link-parameters"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "param()", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
+     <<N("link-parameters"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "link-parameter", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("list-style"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("list-style-position")], [k |-> "property", name |-> N("list-style-image")], [k |-> "property", name |-> N("list-style-type")]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("list-style-type"), N("list-style-position"), N("list-style-image")>>, longhands |-> <<N("list-style-type"), N("list-style-position"), N("list-style-image")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("list-style-image"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("list-style")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("list-style-position"), [syntax |-> [k |-> "words", words |-> {N("inside"), N("outside")}], initial |-> N("outside"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("list-style")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
@@ -36047,8 +36049,6 @@ CssTypeList ==
      <<"name-repeat", [k |-> "function", name |-> N("repeat"), shown |-> N("repeat"), item |-> [k |-> "sequence", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto-fill")}], [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent]>>], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "type", name |-> "line-names", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>]]>>,
      <<"isolation-mode", [k |-> "words", words |-> {N("auto"), N("isolate")}]>>,
      <<"text-edge", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("alphabetic")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("text"), N("ideographic"), N("ideographic-ink"), N("cap"), N("ex")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("text"), N("ideographic"), N("ideographic-ink"), N("alphabetic")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>]>>,
-     <<"param-spec", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("color"), N("accent-color")}], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "dashed-ident", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "css-type", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>]>>,
-     <<"css-type", [k |-> "one", items |-> <<[k |-> "type", name |-> "syntax-component", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "type()", least |-> Absent, most |-> Absent]>>]>>,
      <<"marker-ref", [k |-> "type", name |-> "url", least |-> Absent, most |-> Absent]>>,
      <<"blend-mode", [k |-> "words", words |-> {N("normal"), N("darken"), N("multiply"), N("color-burn"), N("lighten"), N("screen"), N("color-dodge"), N("overlay"), N("soft-light"), N("hard-light"), N("difference"), N("exclusion"), N("hue"), N("saturation"), N("color"), N("luminosity")}]>>,
      <<"offset-path", [k |-> "one", items |-> <<[k |-> "type", name |-> "ray()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "url", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "basic-shape", least |-> Absent, most |-> Absent]>>]>>,
@@ -36229,8 +36229,6 @@ CssFunctionList ==
      <<"snap-block()", [k |-> "function", name |-> N("snap-block"), shown |-> N("snap-block"), item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("start"), N("end"), N("near")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"snap-inline()", [k |-> "function", name |-> N("snap-inline"), shown |-> N("snap-inline"), item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("left"), N("right"), N("near")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"palette-mix()", [k |-> "function", name |-> N("palette-mix"), shown |-> N("palette-mix"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "color-interpolation-method", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "all", items |-> <<[k |-> "property", name |-> N("font-palette")], [k |-> "repeat", item |-> [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> N("100")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>]]>>,
-     <<"param()", [k |-> "function", name |-> N("param"), shown |-> N("param"), item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "param-spec", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 58], [k |-> "repeat", item |-> [k |-> "type", name |-> "declaration-value", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
-     <<"type()", [k |-> "function", name |-> N("type"), shown |-> N("type"), item |-> [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]]>>,
      <<"ray()", [k |-> "function", name |-> N("ray"), shown |-> N("ray"), item |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "ray-size", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("contain")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("at")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"running()", [k |-> "function", name |-> N("running"), shown |-> N("running"), item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]]>>,
      <<"fade()", [k |-> "function", name |-> N("fade"), shown |-> N("fade"), item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]]>> >>
@@ -40334,7 +40332,13 @@ IccBetween(count, most, x, Entry(_)) ==
       part == NumSub(place, NumFromInt(low))
       Value(i) == NumDiv(NumFromInt(Entry(i)), NumFromInt(most))
   IN IF low >= count - 1 THEN Value(count - 1) ELSE NumAdd(NumMul(Value(low), NumSub(OneNum, part)), NumMul(Value(low + 1), part))
-VectorHeirs == {name \in CssSvgPresentation : IF name \in DOMAIN WebStyles THEN WebStyles[name].isInherited ELSE FALSE}
+VectorParams(tokens, Own(_)) ==
+  LET Add(acc, token) ==
+        LET read == IF token.t # "function" THEN Absent ELSE IF WebLower(token.v) # N("param") THEN Absent ELSE CssParamRead(token.args)
+            value == IF read.value = Absent THEN Own(read.name) ELSE read.value
+        IN IF read = Absent THEN acc ELSE IF value = Absent THEN acc
+           ELSE IF (IF read.type.node = Empty THEN FALSE ELSE CssAll(read.type.node, CssNoSpace(value)) = Absent) THEN acc ELSE (read.name :> value) @@ acc
+  IN WebFold(Add, <<>>, tokens)
 VectorGradients == {N("linearGradient"), N("radialGradient")}
 MeasureNames == {N("font-style"), N("font-weight"), N("font-size"), N("font-family"), N("font-width"), N("font-variant-caps"), N("letter-spacing"), N("word-spacing"), N("direction"), N("text-align")}
 ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent, at |-> Absent]
@@ -58502,7 +58506,7 @@ CssMatchesPseudo(s, name, node, scope) ==
         CssMatchesNth(s, [k |-> "nth", a |-> 0, b |-> 1, isLast |-> isLast, isOfType |-> isOfType, hasList |-> FALSE, list |-> <<>>], node, scope)
       canRequire == WebIsHtml(s, node, {N("input"), N("select"), N("textarea")})
       isRequired == WebAttrAt(s, node, Null, N("required")) # 0
-  IN CASE name = "root" -> slots.parent # Null /\ WebIs(s, slots.parent, "Document")
+  IN CASE name = "root" -> slots.parent # Null /\ WebIs(s, slots.parent, "Document") /\ "borne" \notin DOMAIN slots
        [] name = "scope" -> node = scope
        [] name = "empty" -> \A child \in Range(WebChildren(s, node)) : ~WebIs(s, child, "Element") /\ (WebIs(s, child, "Text") => O(s, child).slots.data = <<>>)
        [] name = "first-child" -> CssBefore(s, node) = Null
@@ -62898,6 +62902,9 @@ CssMatchType(g, ts, i) ==
        [] name = "timeline-range-name" ->
             IF token.t = "ident" /\ WebLower(token.v) \in TimelineNames THEN CssOnly(CssWord(WebLower(token.v)), i) ELSE <<>>
        [] name \in {"top", "right", "bottom", "left"} -> CssMatchNumber([g EXCEPT !.name = "length"], ts, i) \o (IF CssIsWord(ts, i, N("auto")) THEN CssOnly(CssWord(N("auto")), i) ELSE <<>>)
+       [] name = "link-parameter" ->
+            LET param == IF token.t = "function" /\ WebLower(token.v) = N("param") THEN CssParamRead(token.args) ELSE Absent
+            IN IF param = Absent THEN <<>> ELSE CssOnly([t |-> "raw", v |-> N("param(") \o CssParamText(param) \o <<41>>], i)
        [] name = "try-tactic" -> CssMatchTactics(ts, i, {})
        [] name = "unicode-range-token" -> CssMatchRange(ts, i)
        [] name \in DOMAIN CssTypes -> CssMatch(CssTypes[name], ts, i)
@@ -63289,14 +63296,16 @@ CssModifier(token) ==
       args == IF token.t = "function" THEN CssNoSpace(token.args) ELSE <<>>
       isString == Len(args) = 1 /\ CssIsType(args, 1, "string")
       word == IF Len(args) = 1 /\ CssIsType(args, 1, "ident") THEN WebLower(args[1].v) ELSE <<>>
+      param == IF name = N("param") THEN CssParamRead(token.args) ELSE Absent
   IN CASE name = N("integrity") /\ isString -> <<name, args[1].v>>
+       [] param # Absent -> <<name, CssParamText(param)>>
        [] (name = N("cross-origin") /\ word \in {N("anonymous"), N("use-credentials")}) \/ (name = N("referrer-policy") /\ word \in CssUrlPolicies) -> <<name, word>>
        [] OTHER -> Absent
 CssUrlPart(token) ==
   LET args == IF token.t = "function" THEN CssNoSpace(token.args) ELSE <<>>
       given == [i \in 1..(Len(args) - 1) |-> CssModifier(args[i + 1])] \o <<>>
-      mods == ConcatMap(<<N("cross-origin"), N("integrity"), N("referrer-policy")>>, LAMBDA name : SelectSeq(given, LAMBDA one : one[1] = name))
-      isWell == (\A i \in DOMAIN given : given[i] # Absent) /\ Cardinality({given[i][1] : i \in DOMAIN given}) = Len(given)
+      mods == ConcatMap(<<N("cross-origin"), N("integrity"), N("referrer-policy"), N("param")>>, LAMBDA name : SelectSeq(given, LAMBDA one : one[1] = name))
+      isWell == (\A i \in DOMAIN given : given[i] # Absent) /\ \A i, j \in DOMAIN given : i # j /\ given[i][1] = given[j][1] => given[i][1] = N("param")
   IN CASE token.t = "url" -> [t |-> "url", v |-> token.v]
        [] args = <<>> -> Absent
        [] WebLower(token.v) \notin {N("url"), N("src")} \/ args[1].t # "string" \/ ~isWell -> Absent
@@ -69898,7 +69907,7 @@ CssReadyFor(s, node, trees) ==
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
-     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, heirs |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid), schemes |-> IF page = 0 THEN <<>> ELSE CssSchemesTold(made, doc, page), isDark |-> IF page = 0 THEN FALSE ELSE CssIsDarkAsked(made, doc)])]
+     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid), schemes |-> IF page = 0 THEN <<>> ELSE CssSchemesTold(made, doc, page), isDark |-> IF page = 0 THEN FALSE ELSE CssIsDarkAsked(made, doc)])]
 CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
 CssOwnView(s, doc) ==
   LET size == CssViewSize(s, doc)
@@ -70337,7 +70346,7 @@ CssIsCyclic(matches, name) == LET refs == CssRefsOf(matches, name) IN refs # {} 
 CssParentOf(s, target) ==
   LET up == WebFlatParent(s, target.node)
       parent == IF up # Null /\ WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up
-  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> IF SkipIsSlotted(s, parent, target.node) THEN DetailsContent ELSE <<>>] ELSE Absent
+  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> IF SkipIsSlotted(s, parent, target.node) THEN DetailsContent ELSE <<>>] ELSE IF "borne" \in DOMAIN O(s, target.node).slots THEN [node |-> O(s, target.node).slots.borne, pseudo |-> <<>>] ELSE Absent
 CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
 CssComputed(s, cx, target, given) ==
   LET name == CssPhysicalName(s, cx, target, given)
@@ -70357,7 +70366,6 @@ CssValued(s, cx, target, name, won) ==
       isOfBody == name = N("color") /\ (IF name = N("color") /\ target.pseudo = <<>> THEN WebMode(s, cx.doc) = "quirks" /\ WebIsHtml(s, target.node, {N("table")}) /\ WebBody(s, cx.doc) # Null ELSE FALSE)
       Initial == IF isOfBody THEN CssComputed(s, cx, [node |-> WebBody(s, cx.doc), pseudo |-> <<>>], name) ELSE CssComputedText(s, cx, target, name, CssInitialOf(name), base)
       Inherited == IF parent = Absent THEN IF isPassed /\ name = N("color") THEN N("currentcolor") ELSE Initial
-                   ELSE IF (IF target \in DOMAIN cx.heirs THEN name \in DOMAIN cx.heirs[target] ELSE FALSE) THEN cx.heirs[target][name]
                    ELSE IF (IF parent \in DOMAIN cx.ties THEN name \in DOMAIN cx.ties[parent] ELSE FALSE) THEN cx.ties[parent][name] ELSE CssComputed(s, cx, parent, name)
       Unset == IF isPassed \/ WebStyles[name].isInherited THEN Inherited ELSE Initial
   IN CASE won = Absent -> Unset
@@ -71325,6 +71333,18 @@ CssRegisteredAt(cx, name) ==
   IF cx.env = Absent THEN CssRegistration(cx, name) ELSE IF ~CssIsLocal(cx.env, name) THEN CssRegisteredAt([cx EXCEPT !.env = cx.env.up], name)
   ELSE IF name \notin DOMAIN cx.env.nodes THEN Absent ELSE IF cx.env.nodes[name] = Empty THEN Absent
   ELSE [syntax |-> <<42>>, node |-> cx.env.nodes[name], inherits |-> TRUE, initial |-> Absent, base |-> Absent]
+CssParamRead(args) ==
+  LET ts == CssTrim(args)
+      colons == {i \in DOMAIN ts : CssIsChar(ts, i, 58)}
+      colon == IF colons = {} THEN Len(ts) + 1 ELSE CHOOSE i \in colons : \A j \in colons : i <= j
+      head == CssTrim(SubSeq(ts, 1, colon - 1))
+      name == head[1].v
+      isOwn == Len(name) > 1 /\ (IF Len(name) > 1 THEN name[1] = 45 /\ name[2] = 45 ELSE FALSE)
+      type == CssTypeRead(CssTrim(Tail(head)))
+      value == CssTrim(SubSeq(ts, colon + 1, Len(ts)))
+  IN IF ~CssIsType(head, 1, "ident") THEN Absent ELSE IF ~isOwn /\ (Len(head) > 1 \/ WebLower(name) \notin {N("color"), N("accent-color")}) THEN Absent
+     ELSE IF type = Absent \/ CssIsBroken(value) THEN Absent ELSE [name |-> IF isOwn THEN name ELSE WebLower(name), type |-> type, value |-> IF colons = {} THEN Absent ELSE value]
+CssParamText(one) == CssIdentText(one.name) \o (IF one.type.node = Empty THEN <<>> ELSE <<32>> \o CssTypeText(one.type)) \o (IF one.value = Absent THEN <<>> ELSE N(": ") \o CssRawText(one.value))
 CssTypeText(type) == IF Len(WebSplitOn(type.text, 124)) = 1 THEN type.text ELSE N("type(") \o type.text \o <<41>>
 CssParameterText(one) == CssIdentText(one.name) \o (IF one.node = Empty THEN <<>> ELSE <<32>> \o CssTypeText(one)) \o (IF one.default = Absent THEN <<>> ELSE N(": ") \o one.default)
 CssParametersText(params) == <<40>> \o SvgJoin([i \in DOMAIN params |-> CssParameterText(params[i])], N(", ")) \o <<41>>
@@ -100583,10 +100603,13 @@ VectorAim(url) ==
   IN IF at = 0 THEN [view |-> Read(fragment), rest |-> <<>>] ELSE [view |-> Read(SubSeq(fragment, 1, at - 1)), rest |-> Read(WebFrom(fragment, at + 3))]
 CanvasVector(s, element, request, size) ==
   LET aim == VectorAim(WebFieldOr(request.data, "url", request.url))
-      ready == CssReady(s, element)
-      own == IF WebIsConnected(s, element) THEN CssTokensOf(CssComputed(ready.s, ready.cx, LayoutTarget(element), N("link-parameters"))) ELSE <<>>
-  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view,
-      params |-> VectorParams(own \o CssTokensOf(aim.rest))]
+      own == IF WebIsConnected(s, element) THEN VectorOwn(s, element) ELSE <<>>
+  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view, params |-> VectorParams(CssTokensOf(aim.rest), LAMBDA name : Absent) @@ own]
+VectorOwn(s, element) ==
+  LET ready == CssReady(s, element)
+      Of(name) == CssComputed(ready.s, ready.cx, LayoutTarget(element), name)
+      text == Of(N("link-parameters"))
+  IN IF text = N("none") THEN <<>> ELSE VectorParams(CssTokensOf(text), LAMBDA name : CssTokensOf(Of(name)))
 CanvasSize(request, room) ==
   LET data == request.data
       Dense(side) == IF side = Absent THEN Absent ELSE NumDiv(side, request.density)
@@ -100605,14 +100628,6 @@ CanvasSize(request, room) ==
 CanvasSolid(s, source, scale, space) ==
   LET Side(i) == IntegerMax(1, IntegerMin(16384, CanvasCeil(NumSub(NumMul(source.sides[i], scale[i]), PathSlack)))) IN
   IF source.image.k # "vector" THEN source ELSE [source EXCEPT !.image = VectorPicture(s, source.image, source.sides, Side(1), Side(2), space)]
-VectorParams(tokens) ==
-  LET Add(acc, token) ==
-        LET colon == WebFold(LAMBDA found, i : IF found # 0 THEN found ELSE IF token.args[i].t = "char" THEN IF token.args[i].v = 58 THEN i ELSE 0 ELSE 0, 0, [i \in DOMAIN token.args |-> i])
-            before == CssNoSpace(SubSeq(token.args, 1, colon - 1))
-        IN IF token.t # "function" THEN acc ELSE IF WebLower(token.v) # N("param") THEN acc
-           ELSE IF colon = 0 \/ Len(before) # 1 THEN WebStopWhere("a link parameter with a type or without a value")
-           ELSE (before[1].v :> CssTrim(WebFrom(token.args, colon + 1))) @@ acc
-  IN WebFold(Add, <<>>, tokens)
 VectorNamed(s, root, text) ==
   LET isSpec == FetchStarts(text, N("svgView("))
       views == IF isSpec THEN <<>> ELSE SelectSeq(WebDescendants(s, root), LAMBDA one : SvgIs(s, one, {N("view")}) /\ WebAttrOf(s, one, N("id")) = text)
@@ -100707,8 +100722,8 @@ VectorOps(g, node, view, m, users, image) ==
   IN IF ops = <<>> THEN <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
 VectorInstance(g, node, of) ==
   LET inner == Range(WebInclusiveDescendants(g.s, of))
-      heirs == LayoutTarget(of) :> [name \in VectorHeirs |-> ShapeValue(g, node, name)]
-  IN [g EXCEPT !.cx.known = [target \in {one \in DOMAIN g.cx.known : one.node \notin inner} |-> g.cx.known[target]] @@ <<>>, !.cx.heirs = heirs @@ @]
+      borne == WebRemember(g.s, of, [parent |-> O(g.s, of).slots.doc, borne |-> node])
+  IN [g EXCEPT !.s = borne, !.cx.known = [target \in {one \in DOMAIN g.cx.known : one.node \notin inner} |-> g.cx.known[target]] @@ <<>>]
 VectorUse(g, node, view, m, users, image) ==
   LET use == ShapeUse(g, node, view, users)
       inside == [context |-> [g |-> g, node |-> node, view |-> view, m |-> m]] @@ VectorInstance(g, node, use.of)

@@ -130,7 +130,7 @@ CssReadyFor(s, node, trees) ==
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
-     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, heirs |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid), schemes |-> IF page = 0 THEN <<>> ELSE CssSchemesTold(made, doc, page), isDark |-> IF page = 0 THEN FALSE ELSE CssIsDarkAsked(made, doc)])]
+     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid), schemes |-> IF page = 0 THEN <<>> ELSE CssSchemesTold(made, doc, page), isDark |-> IF page = 0 THEN FALSE ELSE CssIsDarkAsked(made, doc)])]
 \* The viewport of a document: a frame's is its element's box, whose zoom enlarges the whole page (CSS Viewport 1 §4).
 CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
 CssOwnView(s, doc) ==
@@ -633,7 +633,7 @@ CssIsCyclic(matches, name) == LET refs == CssRefsOf(matches, name) IN refs # {} 
 CssParentOf(s, target) ==
   LET up == WebFlatParent(s, target.node)
       parent == IF up # Null /\ WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up
-  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> IF SkipIsSlotted(s, parent, target.node) THEN DetailsContent ELSE <<>>] ELSE Absent
+  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> IF SkipIsSlotted(s, parent, target.node) THEN DetailsContent ELSE <<>>] ELSE IF "borne" \in DOMAIN O(s, target.node).slots THEN [node |-> O(s, target.node).slots.borne, pseudo |-> <<>>] ELSE Absent
 CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
 CssComputed(s, cx, target, given) ==
   LET name == CssPhysicalName(s, cx, target, given)
@@ -654,7 +654,6 @@ CssValued(s, cx, target, name, won) ==
       isOfBody == name = N("color") /\ (IF name = N("color") /\ target.pseudo = <<>> THEN WebMode(s, cx.doc) = "quirks" /\ WebIsHtml(s, target.node, {N("table")}) /\ WebBody(s, cx.doc) # Null ELSE FALSE)
       Initial == IF isOfBody THEN CssComputed(s, cx, [node |-> WebBody(s, cx.doc), pseudo |-> <<>>], name) ELSE CssComputedText(s, cx, target, name, CssInitialOf(name), base)
       Inherited == IF parent = Absent THEN IF isPassed /\ name = N("color") THEN N("currentcolor") ELSE Initial
-                   ELSE IF (IF target \in DOMAIN cx.heirs THEN name \in DOMAIN cx.heirs[target] ELSE FALSE) THEN cx.heirs[target][name]
                    ELSE IF (IF parent \in DOMAIN cx.ties THEN name \in DOMAIN cx.ties[parent] ELSE FALSE) THEN cx.ties[parent][name] ELSE CssComputed(s, cx, parent, name)
       Unset == IF isPassed \/ WebStyles[name].isInherited THEN Inherited ELSE Initial
   IN CASE won = Absent -> Unset

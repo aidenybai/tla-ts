@@ -150,6 +150,19 @@ CssRegisteredAt(cx, name) ==
   ELSE [syntax |-> <<42>>, node |-> cx.env.nodes[name], inherits |-> TRUE, initial |-> Absent, base |-> Absent]
 
 \* The rules' objects (§6).
+\* What a param() says (CSS Linked Parameters 1 §2.1) as [name, type, value], or Absent for one that isn't valid. Its value is Absent without a colon.
+CssParamRead(args) ==
+  LET ts == CssTrim(args)
+      colons == {i \in DOMAIN ts : CssIsChar(ts, i, 58)}
+      colon == IF colons = {} THEN Len(ts) + 1 ELSE CHOOSE i \in colons : \A j \in colons : i <= j
+      head == CssTrim(SubSeq(ts, 1, colon - 1))
+      name == head[1].v
+      isOwn == Len(name) > 1 /\ (IF Len(name) > 1 THEN name[1] = 45 /\ name[2] = 45 ELSE FALSE)
+      type == CssTypeRead(CssTrim(Tail(head)))
+      value == CssTrim(SubSeq(ts, colon + 1, Len(ts)))
+  IN IF ~CssIsType(head, 1, "ident") THEN Absent ELSE IF ~isOwn /\ (Len(head) > 1 \/ WebLower(name) \notin {N("color"), N("accent-color")}) THEN Absent
+     ELSE IF type = Absent \/ CssIsBroken(value) THEN Absent ELSE [name |-> IF isOwn THEN name ELSE WebLower(name), type |-> type, value |-> IF colons = {} THEN Absent ELSE value]
+CssParamText(one) == CssIdentText(one.name) \o (IF one.type.node = Empty THEN <<>> ELSE <<32>> \o CssTypeText(one.type)) \o (IF one.value = Absent THEN <<>> ELSE N(": ") \o CssRawText(one.value))
 CssTypeText(type) == IF Len(WebSplitOn(type.text, 124)) = 1 THEN type.text ELSE N("type(") \o type.text \o <<41>>
 CssParameterText(one) == CssIdentText(one.name) \o (IF one.node = Empty THEN <<>> ELSE <<32>> \o CssTypeText(one)) \o (IF one.default = Absent THEN <<>> ELSE N(": ") \o one.default)
 CssParametersText(params) == <<40>> \o SvgJoin([i \in DOMAIN params |-> CssParameterText(params[i])], N(", ")) \o <<41>>
