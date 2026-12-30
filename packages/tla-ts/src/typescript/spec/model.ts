@@ -3307,6 +3307,13 @@ const planModel = (
         : getFair(step),
     );
   };
+  const getTaskPlaces = () =>
+    new Map(
+      [...actions.map((action) => action[0]), ...changingCalls].flatMap((name) => {
+        const location = getLocation(name);
+        return location === undefined ? [] : [[getShownName(name), location] as const];
+      }),
+    );
   const addTaskSteps = () => {
     const [timer, oldest, immediates] = ["Timer", "OldestTimer", "Immediates"].map(getFreeName);
     const origins = `{${[...new Set([...actions.map((action) => getShownName(action[0])), ...changingCalls.map(getShownName), MODULE_ORIGIN])].map((origin) => JSON.stringify(origin)).join(", ")}}`;
@@ -4336,7 +4343,10 @@ const planModel = (
                 ...(options.isWaiting === true
                   ? [
                       parseStaticBlocks(
-                        [getWaitingSteps(isStrict, callLimit), ...WAITING_CHECKS].join("\n"),
+                        [
+                          getWaitingSteps(isStrict, callLimit, getTaskPlaces()),
+                          ...WAITING_CHECKS,
+                        ].join("\n"),
                       ),
                     ]
                   : []),

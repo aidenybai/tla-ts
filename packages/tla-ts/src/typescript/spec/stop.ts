@@ -210,7 +210,6 @@ export const getStopGoal = (message: string): StopGoal | undefined => {
   return text === ENVIRONMENT_STOP ? "environment" : getStoppedLibrary(text);
 };
 
-/** Whether a model that can keep the tasks of these calls waiting would run past the stop. */
 export const isWaitingLearnable = (message: string, calls: ReadonlySet<string>) => {
   const binding = getWaitingBinding(getAssertText(message) ?? "");
   return binding === undefined || calls.has(binding);

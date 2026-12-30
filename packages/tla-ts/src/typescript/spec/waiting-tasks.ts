@@ -11,7 +11,7 @@ export const WAITING_BUILTINS: ReadonlyMap<string, string> = new Map([
 
 export const isWaitingKey = (key: Value | undefined) => getField(key, "goal") === "waiting";
 
-export const MODULE_ORIGIN = "module";
+export const MODULE_ORIGIN = "module load";
 
 export const WAITING_DEFINITIONS = String.raw`WaitDelay(args) ==
   LET delay == Arg(args, 2) IN
@@ -96,7 +96,7 @@ WaitSetup(s) ==
       global == Intrinsic(s, "GlobalObject").id
       stamped == WaitStamped(cell.s, "${MODULE_ORIGIN}", 1)
   IN [stamped EXCEPT !.objs = HeapSet(@, global, [HeapGet(@, global) EXCEPT !.privs = Append(@, element)]),
-                     !.writeMark = [waits |-> "", isTimerStep |-> FALSE] @@ @]
+                     !.writeMark = [waits |-> "", isTimerStep |-> FALSE, opened |-> <<>>] @@ @]
 WaitValues(tasks) == ConcatMap(tasks, LAMBDA task : <<task.callback, task.this, task.contextFrame>> \o task.args)
 WaitPlain(task) ==
   [field \in (DOMAIN task \ WaitHeld) \cup {"count"} |-> IF field = "count" THEN Len(task.args) ELSE task[field]]
@@ -109,16 +109,17 @@ WaitTask(key, values, at) ==
        [] field = "args" -> SubSeq(values, at + 4, at + 3 + key.count)
        [] OTHER -> key[field]]
 WaitOpened(s) ==
-  LET slots == Slots(s, WaitCell(s)) IN
-  [s EXCEPT !.tasks = [i \in DOMAIN slots.keys |-> WaitTask(slots.keys[i], slots.values, WaitOffset(slots.keys, i))],
-            !.writeMark = [waits |-> "", isTimerStep |-> FALSE] @@ @]
+  LET slots == Slots(s, WaitCell(s))
+      tasks == [i \in DOMAIN slots.keys |-> WaitTask(slots.keys[i], slots.values, WaitOffset(slots.keys, i))]
+  IN [s EXCEPT !.tasks = tasks, !.writeMark = [waits |-> "", isTimerStep |-> FALSE, opened |-> tasks] @@ @]
 WaitNumbered(tasks) ==
   LET IsSame(i, j) == tasks[j].origin = tasks[i].origin /\ tasks[j].call = tasks[i].call
       first == [i \in DOMAIN tasks |-> CHOOSE j \in 1..i : IsSame(i, j) /\ \A k \in 1..(j - 1) : ~IsSame(i, k)]
   IN [i \in DOMAIN tasks |->
         [tasks[i] EXCEPT !.call = Cardinality({first[j] : j \in {k \in DOMAIN tasks : tasks[k].origin = tasks[i].origin /\ first[k] <= first[i]}})]]
 WaitClosed(s) ==
-  IF ~WaitIsOpen(s) THEN s ELSE
+  IF ~WaitIsOpen(s) THEN s
+  ELSE IF s.tasks = s.writeMark.opened THEN [s EXCEPT !.tasks = <<>>] ELSE
   LET cell == WaitCell(s)
       tasks == WaitNumbered(WaitNormal(WaitSorted(WaitPlaced(s.tasks, s.writeMark.isTimerStep))))
       slots == [values |-> <<Slots(s, cell).values[1]>> \o WaitValues(tasks), keys |-> [i \in DOMAIN tasks |-> WaitPlain(tasks[i])], remaining |-> 0]
@@ -170,19 +171,22 @@ export const getWaitingRun = (runs: string) =>
 export const getWaitingSteps = (
   isStrict: boolean,
   mostCalls: number,
+  places: ReadonlyMap<string, string>,
 ) => String.raw`WaitText(r) == ${isStrict ? "CheckText" : "OutcomeText"}(r)
 WaitData(s) == Slots(s, Slots(s, WaitCell(s)).values[1]).weakMapData
 WaitWithData(s, data) ==
   LET calls == Slots(s, WaitCell(s)).values[1] IN
   [s EXCEPT !.objs = HeapSet(@, calls.id, [HeapGet(@, calls.id) EXCEPT !.slots.weakMapData = data])]
 WaitRecorded(r, call) ==
-  IF r.c.type = "throw" \/ ~IsPromise(r.s, Val(r)) \/ Slots(r.s, Val(r)).state # "pending" THEN r.s ELSE
+  IF ~WaitIsPending(r) THEN r.s ELSE
   LET data == WaitData(r.s)
       known == IF Val(r) \in DOMAIN data THEN data[Val(r)].calls ELSE {}
   IN IF call \in known THEN r.s ELSE WaitWithData(r.s, (Val(r) :> [type |-> "calls", calls |-> known \cup {call}]) @@ data)
+WaitSettledCalls(s) == LET data == WaitData(s) IN {promise \in DOMAIN data : Slots(s, promise).state # "pending"}
+WaitIsPending(r) == r.c.type # "throw" /\ IsPromise(r.s, Val(r)) /\ Slots(r.s, Val(r)).state = "pending"
 WaitLate(s) ==
   LET data == WaitData(s)
-      settled == {promise \in DOMAIN data : Slots(s, promise).state # "pending"}
+      settled == WaitSettledCalls(s)
       Rejection(promise) == ThrowValue(s, Slots(s, promise).result)
       Faults(promise) == IF Slots(s, promise).state # "rejected" THEN {} ELSE {call \in data[promise].calls : WaitIsFault(call.name, Rejection(promise), call.documented)}
       isFalse == \E promise \in settled : IsFulfilledFalse(Ok(s, promise)) /\ \E call \in data[promise].calls : call.isAwaited
@@ -196,6 +200,7 @@ WaitLate(s) ==
 WaitIsFault(name, r, documented) == IsFault(r, documented)
 WaitLimit(name, calls) == TRUE
 WaitStepOf(s, r, call, isChanged) ==
+  IF ~isChanged /\ r.s.tasks = s.tasks /\ ~WaitIsPending(r) /\ WaitSettledCalls(r.s) = {} THEN {} ELSE
   LET origin == s.writeMark.waits
       t == WaitLate(WaitStamped(WaitRecorded(r, call), origin, 0))
       calls == {t.tasks[i].call : i \in {i \in DOMAIN t.tasks : t.tasks[i].origin = origin}}
@@ -210,27 +215,30 @@ WaitActionOf(s, name, converted, documented, a, shown, at) ==
          ELSE IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, shown \o WaitText(r) \o place)
          ELSE WaitStepOf(converted.s, r, [shown |-> shown, at |-> place, name |-> name, documented |-> documented, isAwaited |-> FALSE], r.s.written) : r \in ModelRuns(converted.s, name, converted.args)}
 WaitStart(s, origin) == [WaitOpened(StepStart(s)) EXCEPT !.writeMark.waits = origin]
+WaitPlace(origin) == CASE ${Array.from(places.keys(), (origin) => `origin = ${JSON.stringify(origin)} -> ${JSON.stringify(` (at ${places.get(origin)})`)} [] `).join("")}OTHER -> ""
 WaitTaskText(task) ==
   (IF task.task = "immediate" THEN "an immediate" ELSE "a timer") \o (IF task.origin = "${MODULE_ORIGIN}" THEN " that the module's load sets" ELSE " that " \o task.origin \o " sets")
 WaitTaskOf(s, i) ==
   UNION {IF IsExiting(r.s) THEN ExitStep(s, r.s)
-         ELSE IF r.c.type = "throw" THEN Assert(FALSE, WaitTaskText(r.c.target) \o " throws: " \o WaitText(r))
+         ELSE IF r.c.type = "throw" THEN Assert(FALSE, WaitTaskText(r.c.target) \o " throws: " \o WaitText(r) \o WaitPlace(r.c.target.origin))
          ELSE {StepEnd(WaitLate(r.s))} : r \in ClockRuns([task |-> i], s)}
+WaitHasTask(s, isTimer, origin) ==
+  LET keys == Slots(s, WaitCell(s)).keys IN \E i \in DOMAIN keys : WaitIsTimer(keys[i]) = isTimer /\ (isTimer => keys[i].origin = origin)
 WaitTimerOf(a) ==
+  IF ~WaitHasTask(a[1], TRUE, a[2]) THEN {} ELSE
   LET s == WaitOpened(StepStart(a[1])) IN
   UNION {WaitTaskOf(s, i) : i \in {i \in DOMAIN s.tasks : s.tasks[i].origin = a[2] /\ WaitCanRun(s.tasks, i)}}
 WaitOldestTimerOf(a) ==
+  IF ~WaitHasTask(a[1], TRUE, a[2]) THEN {} ELSE
   LET s == WaitOpened(StepStart(a[1]))
       timers == {i \in DOMAIN s.tasks : s.tasks[i].origin = a[2] /\ WaitIsTimer(s.tasks[i])}
       oldest == CHOOSE i \in timers : \A j \in timers : i <= j
-  IN IF timers = {} \/ ~WaitCanRun(s.tasks, oldest) THEN {} ELSE WaitTaskOf(s, oldest)
+  IN IF ~WaitCanRun(s.tasks, oldest) THEN {} ELSE WaitTaskOf(s, oldest)
 WaitImmediatesOf(state) ==
-  LET s == WaitOpened(StepStart(state)) IN
-  IF \E i \in DOMAIN s.tasks : s.tasks[i].kind = "immediate" THEN WaitTaskOf(s, 0) ELSE {}`;
+  IF WaitHasTask(state, FALSE, "") THEN WaitTaskOf(WaitOpened(StepStart(state)), 0) ELSE {}`;
 
 const CHECK_STEP = /^(\w+StepOf)\(s, name, args/;
 
-/** A step of a check, which also leaves the timers and immediates of its call waiting. */
 export const getWaitingCheck = (text: string) => {
   const name = CHECK_STEP.exec(text)?.[1];
   if (name === undefined) return "";

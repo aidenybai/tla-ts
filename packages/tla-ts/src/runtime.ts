@@ -30,7 +30,6 @@ export const MODULE_LOAD = "";
 
 export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
 
-/** Receives the binding of a call that a search leaves out and the most calls of it that wait at once. */
 export type CallLimitListener = (binding: string, limit: number) => void;
 
 /** Receives the binding that a call names, or MODULE_LOAD for the code of the module, the first task that it left, and whether it ran in a state of the search. */
@@ -118,7 +117,6 @@ const WAITING_STOP = "tla-ts can't yet keep the timers and immediates of ";
 const ASSERTION_START =
   "The first argument of Assert evaluated to FALSE; the second argument was:\n";
 
-/** The binding whose call left a timer or an immediate, where a stop asks for a model that keeps it waiting. */
 export const getWaitingBinding = (text: string) =>
   text.startsWith(WAITING_STOP) ? text.slice(WAITING_STOP.length) : undefined;
 

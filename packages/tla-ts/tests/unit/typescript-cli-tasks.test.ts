@@ -10,6 +10,9 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 const UNCHECKED =
   "tla-ts runs the callback before the next action, so it doesn't check what happens when another action runs first";
 
+const getLimitLine = (call: string) =>
+  `tla-ts keeps at most 2 calls of ${call} waiting for a timer or an immediate at once, so it doesn't check one more. -calls 3 raises the limit`;
+
 const check = (source: string, args: string[] = ["-workers", "1"], file = "spec.ts") => {
   writeFileSync(join(directory, file), source);
   const result = runCli(directory, [...args, file]);
@@ -17,6 +20,7 @@ const check = (source: string, args: string[] = ["-workers", "1"], file = "spec.
     status: result.status,
     stdout: result.stdout,
     notes: result.stdout.split("\n").filter((line) => line.endsWith(UNCHECKED)),
+    limits: result.stdout.split("\n").filter((line) => line.startsWith("tla-ts keeps at most")),
   };
 };
 
@@ -38,11 +42,6 @@ export const isNeverBroken = () => !store.isBroken;
 
 describe("says which action leaves a task that tla-ts runs before the next action", () => {
   it.each([
-    ["setTimeout(write, 100);", "sets a timer", ""],
-    ["setTimeout(write, 0);", "sets a timer", ""],
-    ["setTimeout(() => setTimeout(write, 100), 100);", "sets a timer", ""],
-    ["await new Promise((resolve) => setTimeout(resolve, 100));\n  write();", "sets a timer", ""],
-    ["setImmediate(write);", "calls setImmediate", ""],
     [
       "const { port1, port2 } = new MessageChannel();\n  port1.onmessage = write;\n  port2.postMessage(1);",
       "sends a message to a MessagePort",
@@ -61,6 +60,19 @@ describe("says which action leaves a task that tla-ts runs before the next actio
     expect(checked.stdout).toContain(
       "6 states generated, 4 distinct states found, 0 states left on queue.",
     );
+  });
+
+  it.each([
+    "setTimeout(write, 100);",
+    "setTimeout(write, 0);",
+    "setTimeout(() => setTimeout(write, 100), 100);",
+    "await new Promise((resolve) => setTimeout(resolve, 100));\n  write();",
+    "setImmediate(write);",
+  ])("but checks close before %s", (delayed) => {
+    const checked = check(getStore(delayed));
+    expect(checked.notes).toEqual([]);
+    expect(checked.stdout).toContain("Error: Invariant isNeverBroken is violated.");
+    expect(checked.status).toBe(12);
   });
 
   it.each([
@@ -93,36 +105,47 @@ describe("names each function once", () => {
     ["-simulate", "num=20", "-depth", "5"],
   ])("with %s %s", (...args) => {
     const checked = check(TWO_ACTIONS, args);
-    expect(checked.notes.toSorted()).toEqual([
-      `both at spec.ts:8 sets a timer. ${UNCHECKED}`,
-      `lift at spec.ts:5 calls setImmediate. ${UNCHECKED}`,
-      `turn at spec.ts:2 sets a timer. ${UNCHECKED}`,
-    ]);
+    expect(checked.notes).toEqual([]);
+    expect(checked.limits.toSorted()).toEqual(
+      ["both at spec.ts:8", "lift at spec.ts:5", "turn at spec.ts:2"].map(getLimitLine),
+    );
     expect(checked.status).toBe(0);
   });
 
   it("in the same order with 4 workers, which are the first to run some", () => {
     const source = `export const store = { count: 0, isDone: false };
 const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+const setDone = () => {
+  store.isDone = true;
+};
+const sendDone = () => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = setDone;
+  port2.postMessage(1);
+};
 export const add = (step: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) => {
   store.count = (store.count + step) % 2000;
 };
 export const finish = () => {
-  if (store.count === 1500) setTimeout(() => (store.isDone = true), 10);
+  if (store.count === 1500) sendDone();
 };
 export const wake = () => {
-  if (store.count > 700) setImmediate(() => (store.isDone = true));
+  if (store.count <= 700) return;
+  const cell = new Int32Array(new SharedArrayBuffer(4));
+  const wait = Atomics.waitAsync(cell, 0, 0);
+  if (wait.async) void wait.value.then(setDone);
+  Atomics.notify(cell, 0);
 };
 export const poll = () => {
-  if (store.count === 1500 || store.count === 400) setTimeout(() => (store.isDone = true), 10);
+  if (store.count === 1500 || store.count === 400) sendDone();
 };
 export const isFine = () => parts.length === 1;
 `;
     const several = check(source, ["-workers", "4"]);
     expect(several.notes).toEqual([
-      `poll at spec.ts:12 sets a timer. ${UNCHECKED}`,
-      `wake at spec.ts:9 calls setImmediate. ${UNCHECKED}`,
-      `finish at spec.ts:6 sets a timer. ${UNCHECKED}`,
+      `poll at spec.ts:24 sends a message to a MessagePort. ${UNCHECKED}`,
+      `wake at spec.ts:17 wakes a wait of Atomics.waitAsync. ${UNCHECKED}`,
+      `finish at spec.ts:14 sends a message to a MessagePort. ${UNCHECKED}`,
     ]);
     expect(several.notes).toEqual(check(source).notes);
     expect(several.stdout).toContain("4000 distinct states found");
@@ -140,7 +163,7 @@ describe("says so for other code that leaves a task", () => {
 export const door = new Door();
 export const isFine = () => true;
 `);
-    expect(checked.notes).toEqual([`Door.open at spec.ts:3 sets a timer. ${UNCHECKED}`]);
+    expect(checked.limits).toEqual([getLimitLine("Door.open at spec.ts:3")]);
   });
 
   it("such as an export of a CommonJS module", () => {
@@ -154,7 +177,7 @@ module.exports.isFine = () => true;
       ["-workers", "1"],
       "spec.cjs",
     );
-    expect(checked.notes).toEqual([`turn at spec.cjs:2 sets a timer. ${UNCHECKED}`]);
+    expect(checked.limits).toEqual([getLimitLine("turn at spec.cjs:2")]);
   });
 
   it("such as an invariant that waits", () => {
@@ -168,7 +191,11 @@ export const isSteady = async () => {
   return store.count === before;
 };
 `);
-    expect(checked.notes).toEqual([`isSteady at spec.ts:5 sets a timer. ${UNCHECKED}`]);
+    expect(checked.notes).toEqual([]);
+    expect(checked.stdout).toContain(
+      "tla-ts can't tell whether isSteady is an invariant: it resolves to false",
+    );
+    expect(checked.status).toBe(75);
   });
 
   it("such as the module itself", () => {
@@ -179,7 +206,8 @@ export const use = () => {
 };
 export const isNeverEarly = () => !store.isEarly;
 `);
-    expect(checked.notes).toEqual([`spec.ts sets a timer. ${UNCHECKED}`]);
+    expect(checked.notes).toEqual([]);
+    expect(checked.stdout).toContain("Error: Invariant isNeverEarly is violated.");
   });
 });
 
@@ -198,8 +226,8 @@ describe("says so in a module whose functions are its only checks", () => {
   setTimeout(() => total.bump(by), 10);
 };
 `);
-    expect(checked.notes).toEqual([`later at spec.ts:8 sets a timer. ${UNCHECKED}`]);
-    expect(checked.stdout).toContain("4 distinct states found");
+    expect(checked.limits).toEqual([getLimitLine("later at spec.ts:8")]);
+    expect(checked.stdout).toContain("28 distinct states found");
   });
 
   it("such as for a function that takes what another one makes", () => {
@@ -215,15 +243,16 @@ export const later = (item: Box) => {
 };
 export const add = (by: 1 | 2) => total.bump(by);
 `);
-    expect(checked.notes).toEqual([`later at spec.ts:15 sets a timer. ${UNCHECKED}`]);
-    expect(checked.stdout).toContain("4 distinct states found");
+    expect(checked.limits).toEqual([getLimitLine("later at spec.ts:15")]);
+    expect(checked.stdout).toContain("28 distinct states found");
   });
 
   it("such as for the module itself, whose functions Node may call first", () => {
     const checked = check(`${COUNTER}setTimeout(() => total.bump(1), 10);
 export const getCount = () => total.count;
 `);
-    expect(checked.notes).toEqual([`spec.ts sets a timer. ${UNCHECKED}`]);
+    expect(checked.notes).toEqual([]);
+    expect(checked.stdout).toContain("2 distinct states found");
   });
 });
 
@@ -260,7 +289,7 @@ export const ${name} = (${parameter}) => {
   ${end}
 };
 `);
-    expect(checked.notes).toEqual([`${name} at spec.ts:5 sets a timer. ${UNCHECKED}`]);
+    expect(checked.limits).toEqual([getLimitLine(`${name} at spec.ts:5`)]);
     expect(checked.stdout).toContain("tla-ts can't run the host's fetch");
     expect(checked.status).toBe(75);
   });
@@ -282,7 +311,7 @@ export const isFine = () => !isLate;
 `,
       ["-workers", workers],
     );
-    expect(checked.notes).toEqual([`wait at spec.ts:7 sets a timer. ${UNCHECKED}`]);
+    expect(checked.limits).toEqual([getLimitLine("wait at spec.ts:7")]);
     expect(checked.status).toBe(12);
   });
 });
