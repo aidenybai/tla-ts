@@ -1,12 +1,11 @@
 import { HashPlanKind } from "./rule-plans";
 import { hashRun, hashZeros } from "./rule-hash";
-import type { HashNode, HashStep, StateHasher } from "./state-hasher";
+import { WIDE_INTEGER_COUNT, type HashNode, type HashStep, type StateHasher } from "./state-hasher";
 import { ATOM_BASE, countBits, type Plain } from "./typed-tier-runtime";
 
 const HIGH = 1;
 const LOW = 0;
 const FIRST_INTEGER = -16;
-const INTEGER_COUNT = 128;
 const MAXIMUM_ENTRIES = 1024;
 const MAXIMUM_LENGTH = 64;
 const MAXIMUM_MASK = 256;
@@ -23,7 +22,9 @@ const BIT_COUNT = 64;
 
 type Extension = [length: number, high: number, low: number];
 
-const LeafKind = { Scalar: 0, Bits: 1, Length: 2, Joined: 3 } as const;
+const LeafKind = { Scalar: 0, Bits: 1, Length: 2, Joined: 3, Integer: 4 } as const;
+const BYTE_VALUES = 256;
+const BYTE_WORDS = 2 * BYTE_VALUES;
 const LEAF_STRIDE = 8;
 
 const PartKind = { Fixed: 0, Varying: 1, Value: 2, Items: 3, List: 4, Group: 5 } as const;
@@ -132,10 +133,12 @@ class ProgramBuilder {
   readonly runStarts: Map<number, number>;
   readonly nodes: HashNode[];
   readonly elementTables: Map<HashNode, Map<number, ElementTable>>;
+  readonly integerCount: number;
   isSupported: boolean;
 
-  constructor(hasher: StateHasher, state: Plain[]) {
+  constructor(hasher: StateHasher, state: Plain[], integerCount: number) {
     this.hasher = hasher;
+    this.integerCount = integerCount;
     this.state = state;
     this.parents = [-1];
     this.holderItems = [0];
@@ -173,10 +176,21 @@ class ProgramBuilder {
   }
 
   getIntegers(): Extension[] {
-    return Array.from({ length: INTEGER_COUNT }, (_entry, place) => [
+    return Array.from({ length: this.integerCount }, (_entry, place) => [
       5,
       ...this.measure((hasher) => hasher.addInteger(place + FIRST_INTEGER)),
     ]);
+  }
+
+  /** What each byte of an integer adds to a hash: the first byte with the tag, the others without. */
+  getIntegerBytes(): Extension[] {
+    const zero = this.measure((hasher) => hasher.addInteger(0));
+    return Array.from({ length: 4 * BYTE_VALUES }, (_entry, place) => {
+      const byte = place >>> 8;
+      const word = (place & 255) << (byte << 3);
+      const [high, low] = this.measure((hasher) => hasher.addInteger(word));
+      return [5, byte === 0 ? high : high ^ zero[0], byte === 0 ? low : low ^ zero[1]];
+    });
   }
 
   getTexts(table: Int32Array, first = 0, count = table.length / 3): Extension[] {
@@ -214,13 +228,19 @@ class ProgramBuilder {
         if (!isSmall) break;
         return getEntries(this.getTexts(node.table), { count: texts });
       case HashPlanKind.Integer:
-        return getEntries(this.getIntegers(), { first: FIRST_INTEGER, count: INTEGER_COUNT });
+        if (this.integerCount === WIDE_INTEGER_COUNT) {
+          return getEntries(this.getIntegerBytes(), {
+            kind: LeafKind.Integer,
+            count: BYTE_VALUES,
+          });
+        }
+        return getEntries(this.getIntegers(), { first: FIRST_INTEGER, count: this.integerCount });
       case HashPlanKind.Mixed: {
         if (!isSmall) break;
         const entries = [...this.getIntegers(), ...this.getTexts(node.table)];
         return getEntries(entries, {
           first: FIRST_INTEGER,
-          count: INTEGER_COUNT,
+          count: this.integerCount,
           textCount: texts,
         });
       }
@@ -431,7 +451,12 @@ class ProgramBuilder {
     const isSimple =
       fixed.length === pieces.length &&
       fixed.every(isFixed) &&
-      fixed.every((inner) => inner.leaf === undefined || inner.leaf.kind <= LeafKind.Bits) &&
+      fixed.every(
+        (inner) =>
+          inner.leaf === undefined ||
+          inner.leaf.kind <= LeafKind.Bits ||
+          inner.leaf.kind === LeafKind.Integer,
+      ) &&
       this.parents.length === known + (isRecord ? 1 : 0);
     this.parents.length = count;
     this.holderItems.length = count;
@@ -830,6 +855,8 @@ export class FingerprintProgram {
   isKnown: boolean;
   high: number;
   low: number;
+  bytesHigh: number;
+  bytesLow: number;
 
   constructor(builder: ProgramBuilder) {
     this.parts = createParts(builder);
@@ -844,6 +871,8 @@ export class FingerprintProgram {
     this.isKnown = false;
     this.high = 0;
     this.low = 0;
+    this.bytesHigh = 0;
+    this.bytesLow = 0;
   }
 
   findEntry(leaf: ProgramLeaf, index: number): number {
@@ -877,6 +906,24 @@ export class FingerprintProgram {
     return place >= 0 && place < count ? place : -1;
   }
 
+  /** Adds the bytes of an integer after the first, which it returns. */
+  gatherBytes(first: number, value: Plain | undefined): number {
+    if (typeof value !== "number") return -1;
+    const words = this.words;
+    let high = 0;
+    let low = 0;
+    let table = first | 0;
+    for (let rest = (value | 0) >>> 8; rest !== 0; rest >>>= 8) {
+      table = (table + BYTE_WORDS) | 0;
+      const place = (table + ((rest & 255) << 1)) | 0;
+      high ^= words[place];
+      low ^= words[place + 1];
+    }
+    this.bytesHigh = high;
+    this.bytesLow = low;
+    return value & 255;
+  }
+
   gather(part: ProgramPart, index: number): boolean {
     const leaves = part.leaves;
     const words = this.words;
@@ -885,8 +932,16 @@ export class FingerprintProgram {
     let low = part.startLow;
     for (let position = 0; position < length; position = (position + 1) | 0) {
       const leaf = leaves[position];
-      const entry = this.findEntry(leaf, index) | 0;
-      if (entry < 0) return false;
+      let entry = this.findEntry(leaf, index) | 0;
+      if (entry < 0) {
+        if (leaf.kind !== LeafKind.Integer) return false;
+        const item = leaf.item;
+        entry =
+          this.gatherBytes(leaf.table, this.holders[leaf.holder][item < 0 ? index : item]) | 0;
+        if (entry < 0) return false;
+        high ^= this.bytesHigh;
+        low ^= this.bytesLow;
+      }
       const place = (leaf.table + (entry << 1)) | 0;
       high ^= words[place];
       low ^= words[place + 1];
@@ -939,7 +994,12 @@ export class FingerprintProgram {
           entry = (word >>> leaf.first) & count;
         } else if (value < ATOM_BASE) {
           entry = (word - leaf.first) | 0;
-          if (entry < 0 || entry >= count) return false;
+          if (entry < 0 || entry >= count) {
+            if (leaf.kind !== LeafKind.Integer) return false;
+            entry = this.gatherBytes((table + leaf.table) | 0, value) | 0;
+            high ^= this.bytesHigh;
+            low ^= this.bytesLow;
+          }
         } else {
           entry = (value - ATOM_BASE) | 0;
           if (entry >= leaf.textCount) return false;
@@ -1121,8 +1181,9 @@ export const createFingerprintProgram = (
   steps: HashStep[],
   plans: (HashNode | undefined)[],
   state: Plain[],
+  integerCount: number,
 ) => {
-  const builder = new ProgramBuilder(hasher, state);
+  const builder = new ProgramBuilder(hasher, state, integerCount);
   const pieces: Piece[] = [];
   for (let index = 0; index < steps.length; index++) {
     const step = steps[index];

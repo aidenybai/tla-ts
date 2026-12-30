@@ -803,9 +803,7 @@ const compareRanges = (leftRange: Value[], rightRange: Value[], isEquality: bool
     }
     let comparison: number;
     if (leftValue instanceof SortedFunction && rightValue instanceof SortedFunction) {
-      comparison = areAligned(leftValue, rightValue)
-        ? compareAligned(leftValue, rightValue, isEquality)
-        : compareFunctions(leftValue, rightValue, isEquality);
+      comparison = compareFunctions(leftValue, rightValue, isEquality);
     } else if (
       isEquality &&
       isCanonicalPage(leftValue) &&

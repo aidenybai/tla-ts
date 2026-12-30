@@ -18,7 +18,7 @@ export const getHelperThreads = () => {
 /** How many more threads a liveness check hands parts of its search to, on which its own thread works too. */
 export const getLiveHelperThreads = (workers: number) => {
   const helpers = getHelperThreads();
-  if (helpers === 0 || SECOND_THREAD !== undefined) return helpers;
+  if (helpers === 0 || (workers === 1 && SECOND_THREAD !== undefined)) return helpers;
   return Math.max(helpers, Math.min(Math.max(workers, MAXIMUM_HELPERS), getCores() - 2));
 };
 
