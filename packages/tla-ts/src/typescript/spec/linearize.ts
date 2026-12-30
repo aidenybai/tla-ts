@@ -26,6 +26,7 @@ interface CallNode {
   running: RunningCall[];
   returned: Returned[];
   steps: CallStep[];
+  excluded: CallNode[];
 }
 
 interface CallStep {
@@ -116,6 +117,7 @@ export const createCallGraph = (variables: ServiceVariables) => {
   const initialNodes: CallNode[] = [];
   const heaps: Value[] = [];
   const heapIds = new Map<number, number[]>();
+  const isExcludedHeap: boolean[] = [];
   const getHeapId = (heap: Value) => {
     const hash = getValueHash(heap);
     const ids = heapIds.get(hash) ?? [];
@@ -126,13 +128,10 @@ export const createCallGraph = (variables: ServiceVariables) => {
     heaps.push(heap);
     return heaps.length - 1;
   };
-  const getNode = (state: GraphState) => {
-    const fingerprint = state.getFingerprint();
-    const known = nodes.get(fingerprint);
-    if (known !== undefined) return known;
+  const createNode = (state: GraphState): CallNode => {
     const record = state.getRecord();
     const calls = record[variables.calls];
-    const node: CallNode = {
+    return {
       state,
       heap: getHeapId(variables.hasView ? getFieldOf(calls, FIELDS.view) : record[variables.heap]),
       isIdle: getFieldOf(calls, FIELDS.isIdle) === true,
@@ -142,7 +141,14 @@ export const createCallGraph = (variables: ServiceVariables) => {
         result: getString(getFieldOf(returned, FIELDS.result)),
       })),
       steps: [],
+      excluded: [],
     };
+  };
+  const getNode = (state: GraphState) => {
+    const fingerprint = state.getFingerprint();
+    const known = nodes.get(fingerprint);
+    if (known !== undefined) return known;
+    const node = createNode(state);
     nodes.set(fingerprint, node);
     return node;
   };
@@ -153,8 +159,11 @@ export const createCallGraph = (variables: ServiceVariables) => {
     addStep: (state, successor, action) => {
       getNode(state).steps.push({ node: getNode(successor), action });
     },
+    addExcludedStep: (state, successor) => {
+      getNode(state).excluded.push(createNode(successor));
+    },
   };
-  const getAloneOutcomes = (start: CallNode, call: string) => {
+  const getAloneOutcomes = (startHeap: number, start: CallNode, call: string) => {
     const heapsByResult = new Map<string, Set<number>>();
     const seen = new Map<CallNode, Set<string | undefined>>();
     const predecessors = new Map<CallNode, CallNode[]>();
@@ -198,6 +207,11 @@ export const createCallGraph = (variables: ServiceVariables) => {
         `tla-ts can't compare ${call} with a run of it alone: run alone, it leaves work running that never finishes`,
       );
     }
+    const isExcluded = [...seen.keys()].some(
+      (node) =>
+        !node.isIdle && node.excluded.some((excluded) => getStarted(node, excluded).length === 0),
+    );
+    if (isExcluded) isExcludedHeap[startHeap] = true;
     const outcomes: Outcome[] = [];
     for (const [result, ends] of heapsByResult) {
       for (const heap of ends) outcomes.push({ heap, result });
@@ -207,13 +221,14 @@ export const createCallGraph = (variables: ServiceVariables) => {
   const getSequentialOutcomes = () => {
     const sequential = new Map<number, Map<string, Outcome[]>>();
     for (const node of nodes.values()) {
+      if (node.isIdle && node.excluded.length > 0) isExcludedHeap[node.heap] = true;
       if (!node.isIdle || sequential.has(node.heap)) continue;
       const calls = new Map<string, Outcome[]>();
       for (const step of node.steps) {
         for (const started of getStarted(node, step.node)) {
           calls.set(started.call, [
             ...(calls.get(started.call) ?? []),
-            ...getAloneOutcomes(step.node, started.call),
+            ...getAloneOutcomes(node.heap, step.node, started.call),
           ]);
         }
       }
@@ -225,7 +240,8 @@ export const createCallGraph = (variables: ServiceVariables) => {
     const shown = new Map<number, string | number>();
     for (const node of nodes.values()) {
       if (!node.isIdle || shown.has(node.heap)) continue;
-      shown.set(node.heap, variables.hasView ? node.heap : (getShown(node.state) ?? node.heap));
+      const isComparedWhole = variables.hasView || isExcludedHeap[node.heap];
+      shown.set(node.heap, isComparedWhole ? node.heap : (getShown(node.state) ?? node.heap));
     }
     let classes = new Map<number, number>();
     let count = 0;

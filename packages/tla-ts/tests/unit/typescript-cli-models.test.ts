@@ -3880,6 +3880,41 @@ export const rename = async () => {
       it("reports a cache that keeps the old name", () => {
         expect(checkUsers(getCachedName("cache.clear(); await write();"))).toEqual([12, true]);
       });
+
+      it("reports a cache that keeps the old name where a constraint leaves out the later calls", () => {
+        const source = `import { TLA } from "tla";
+let name = "a";
+let steps = 0;
+const createCache = () => {
+  let value: string | undefined;
+  return {
+    get: () => value,
+    set: (next: string | undefined) => {
+      value = next;
+    },
+  };
+};
+const cache = createCache();
+export const getName = async () => {
+  steps = Math.min(steps + 1, 4);
+  const known = cache.get();
+  if (known !== undefined) return known;
+  const read = await request("read", () => name);
+  await request("respond", () => {});
+  cache.set(read);
+  return read;
+};
+export const rename = async () => {
+  steps = Math.min(steps + 1, 4);
+  cache.set(undefined);
+  await request("write", () => {
+    name = "b";
+  });
+};
+export const isShort = TLA.constraint(() => steps < 3);
+`;
+        expect(checkUsers(source)).toEqual([12, true]);
+      });
     });
 
     describe("limits how many calls of each function run at once", () => {
