@@ -600,10 +600,7 @@ const isBuiltinCall = (expression: Expression & { kind: "Apply" }, environment: 
 
 const isLevelOrConstant = (expression: Expression, environment: Environment) => {
   if (expression.kind === "Identifier") {
-    return (
-      !isLocallyResolved(expression) &&
-      typeof environment.constants.get(expression.name) === "number"
-    );
+    return !isLocallyResolved(expression) && environment.constants.has(expression.name);
   }
   if (expression.kind !== "Apply" || expression.operator !== "TLCGet") return false;
   const key = expression.args[0];

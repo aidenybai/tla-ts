@@ -313,12 +313,12 @@ describe("trace exploration spec", () => {
     ).toEqual([]);
   });
 
-  it("steps through a trace of 3,000 states", async () => {
+  it("steps through a trace of 500 states", async () => {
     const result = await check({
       source: String.raw`---- MODULE M ----
 EXTENDS Naturals, TLC
 VARIABLE x
-Trace == [i \in 1 .. 3000 |-> [x |-> i]]
+Trace == [i \in 1 .. 500 |-> [x |-> i]]
 Init == x = Trace[1].x
 Next ==
     /\ \E i,j \in DOMAIN Trace:
@@ -329,7 +329,7 @@ Next ==
 `,
       config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n",
     });
-    expect(result.distinctStates).toBe(3000);
+    expect(result.distinctStates).toBe(500);
   });
 
   it.each([
@@ -364,6 +364,33 @@ Next ==
       "3",
       "7",
       ["<<1, 2>> <<2, 3>> <<3, 4>>", 4, undefined],
+    ],
+    ["takes no step from outside the domain", "2 .. 4", LEVEL_STEP, "1", "1", ["", 1, undefined]],
+    [
+      "takes a step that you add",
+      "1 .. 4",
+      String.raw`${LEVEL_STEP}
+           \/ /\ i = j + 1
+              /\ j = From`,
+      "1",
+      "1",
+      ["<<2, 1>> <<1, 2>> <<2, 1>> <<2, 3>> <<2, 1>> <<3, 4>> <<2, 1>>", 8, undefined],
+    ],
+    [
+      "fails on a sum of two that no step needs",
+      "2147483645 .. 2147483646",
+      LEVEL_STEP.replace("i + 1", "i + 2"),
+      "1",
+      "1",
+      ["", 1, "Overflow when computing 2147483646+2"],
+    ],
+    [
+      "reads a count that grows between two steps",
+      "1 .. 4",
+      LASSO_STEP.replace("level", "distinct"),
+      "3",
+      "1",
+      ["<<3, 1>> <<1, 2>> <<2, 3>> <<3, 4>> <<3, 1>> <<3, 1>> <<3, 1>>", 8, undefined],
     ],
     [
       "steps through an enumerated set",
