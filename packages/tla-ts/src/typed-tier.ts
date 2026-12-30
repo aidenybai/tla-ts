@@ -11541,14 +11541,7 @@ const createSearchProgram = (environment: Environment, plains: Plains) =>
 const isCountable = (environment: Environment, check: TypedCheck) =>
   check.counter === undefined ||
   runPasses(environment, (plains) => {
-    try {
-      check.counter?.compile(
-        createSearchProgram(environment, plains),
-        check.liveness !== undefined,
-      );
-    } catch (error) {
-      if (error === UNCOUNTED) throw error;
-    }
+    check.counter?.compile(createSearchProgram(environment, plains), check.liveness !== undefined);
     return true;
   }) !== undefined;
 
