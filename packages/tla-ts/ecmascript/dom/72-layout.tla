@@ -63,7 +63,7 @@ LayoutFont(v) ==
   LET size == LayoutUnits(CssPixelsOf(v[N("font-size")]))
       isAhem == FetchFind(WebLower(v[N("font-family")]), N("ahem"), 1) # 0
       faces == IF N("-faces") \in DOMAIN v THEN v[N("-faces")] ELSE <<>>
-      main == faces[1]
+      main == FontMain(faces)
       Of(share) == LayoutUnits(NumMul(NumMul(LayoutNum(size), main.scale), share))
       Whole(units) == ((units + 32) \div 64) * 64
       ascent == Whole(IF faces # <<>> THEN Of(main.ascent) ELSE IF isAhem THEN (size * 4) \div 5 ELSE (size * 9) \div 10)

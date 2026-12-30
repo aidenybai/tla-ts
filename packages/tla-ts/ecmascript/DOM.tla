@@ -5605,6 +5605,7 @@ RECURSIVE FontRanges(_)
 RECURSIVE FontCovers(_, _)
 RECURSIVE FontTakes(_, _)
 RECURSIVE FontFaceFor(_, _)
+RECURSIVE FontMain(_)
 RECURSIVE FontDeep(_, _)
 RECURSIVE FontStroke(_)
 RECURSIVE FontWide(_, _, _)
@@ -72630,6 +72631,7 @@ FontFaceFor(faces, code) ==
   LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
       last == [face |-> Null, font |-> Absent, isAhem |-> FALSE, scale |-> OneNum, lookups |-> <<>>]
   IN IF able # {} THEN faces[CHOOSE i \in able : \A other \in able : i <= other] ELSE IF faces = <<>> THEN last ELSE IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last
+FontMain(faces) == faces[CHOOSE i \in DOMAIN faces : FontCovers(faces[i].ranges, 32) /\ \A other \in 1..(i - 1) : ~FontCovers(faces[other].ranges, 32)]
 FontDeep(font, codes) ==
   LET One(code) ==
         LET face == FontFaceFor(font.faces, code)
@@ -72641,7 +72643,7 @@ FontDeep(font, codes) ==
            ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(font.size), face.scale), NumFromInt(FontShort(own.bytes, own.tables[N("vmtx")].at + 4 * (IF glyph < count THEN glyph ELSE count - 1)))), NumFromInt(own.units)))
   IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
 FontStroke(font) ==
-  LET main == font.faces[1]
+  LET main == FontMain(font.faces)
       Of(at, tag) == LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(font.size), main.scale), NumFromInt(FontSigned(main.font.bytes, main.font.tables[N("post")].at + at) + FontShifted(main.font, tag))), NumFromInt(main.font.units)))
       isTold == IF font.faces = <<>> THEN FALSE ELSE IF main.font = Absent THEN FALSE ELSE N("post") \in DOMAIN main.font.tables
   IN IF ~isTold THEN Absent ELSE [down |-> 0 - Of(8, N("undo")), thick |-> Of(10, N("unds"))]
@@ -72982,7 +72984,7 @@ FontAdjusted(face, text) ==
 FontUsed(s, cx, target, families) ==
   LET set == WebSlotOr(s, cx.doc, "fonts", Absent)
   IN FontFacesOf(s, IF set = Absent \/ ~WebFieldOr(cx, "hasFonts", TRUE) THEN <<>> ELSE FontOrdered(s, cx, set), families, FontWish(s, cx, target))
-FontMeant(s, cx, target, basis) == FontMetric(SelectSeq(FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family")))), LAMBDA face : FontCovers(face.ranges, 32))[1], basis)
+FontMeant(s, cx, target, basis) == FontMetric(FontMain(FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family"))))), basis)
 FontFacesFor(s, cx, target, families) ==
   LET used == FontUsed(s, cx, target, families)
       hasFonts == WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent)
@@ -72991,19 +72993,20 @@ FontFacesFor(s, cx, target, families) ==
   IN IF asked = N("none") /\ (~hasFonts \/ (IF hasFonts THEN ~used[1].isOwn ELSE FALSE)) THEN <<>> ELSE [i \in DOMAIN used |-> Featured(FontAdjusted(used[i], asked))] \o <<>>
 FontShare(s, cx, target, unit) ==
   LET families == IF target = Absent THEN <<>> ELSE FontFamilies(CssComputed(s, cx, target, N("font-family")))
-      own == IF target = Absent THEN <<>> ELSE SelectSeq(FontFacesFor(s, cx, target, families), LAMBDA face : FontCovers(face.ranges, 32))
+      faces == IF target = Absent THEN <<>> ELSE FontFacesFor(s, cx, target, families)
+      main == FontMain(faces)
       hosted == SelectSeq(families, FontIsHosted)
-      isAhem == IF own # <<>> THEN own[1].isAhem ELSE IF hosted = <<>> THEN FALSE ELSE ~hosted[1].isGeneric
-      font == IF own = <<>> THEN Absent ELSE own[1].font
-      scale == IF own = <<>> THEN OneNum ELSE own[1].scale
+      isAhem == IF faces # <<>> THEN main.isAhem ELSE IF hosted = <<>> THEN FALSE ELSE ~hosted[1].isGeneric
+      font == IF faces = <<>> THEN Absent ELSE main.font
+      scale == IF faces = <<>> THEN OneNum ELSE main.scale
       Em(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(font.units)))
       Tenths(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(10)))
       zero == FontGlyph(font, 48)
   IN CASE isAhem -> Tenths(IF unit = N("ch") THEN 10 ELSE 8)
        [] font = Absent -> Tenths(IF unit = N("cap") THEN 9 ELSE 5)
        [] unit = N("ch") -> IF zero = 0 THEN Tenths(5) ELSE Em(FontWidth(font, zero))
-       [] unit = N("ex") -> NumMul(scale, own[1].high)
-       [] OTHER -> NumMul(scale, own[1].cap)
+       [] unit = N("ex") -> NumMul(scale, main.high)
+       [] OTHER -> NumMul(scale, main.cap)
 FontFacesOf(s, faces, families, wish) ==
   LET Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))
       Host(isAhem) == [face |-> Null, lookups |-> <<>>, name |-> IF isAhem THEN N("Ahem") ELSE N("sans-serif"), font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, high |-> Tenths(IF isAhem THEN 8 ELSE 5), cap |-> Tenths(IF isAhem THEN 8 ELSE 9), ascent |-> Tenths(IF isAhem THEN 8 ELSE 9), descent |-> Tenths(2), gap |-> PosZero]
@@ -73533,7 +73536,7 @@ BalanceBegun(g, box, items, i, x, w, h, acc) ==
   IN IF "lean" \notin DOMAIN acc \/ i > Len(items) THEN acc
      ELSE [acc EXCEPT !.lean = IF isLone THEN 0 ELSE IF low >= w THEN 0 ELSE w - BalanceHalved(low, w, IsKept), !.row = acc.count + last, !.mark = IF hasMark /\ ~isLone THEN wide ELSE 0]
 BaselineAt(v, font, word) ==
-  LET face == IF font.faces = <<>> THEN Absent ELSE font.faces[1]
+  LET face == IF font.faces = <<>> THEN Absent ELSE FontMain(font.faces)
       bases == IF face = Absent THEN <<>> ELSE IF face.font = Absent THEN <<>> ELSE face.font.bases
       \* The middle of upright text is on that line.
       rise == IF font.up = "none" THEN 0 ELSE font.ascent - LayoutFont([v EXCEPT ![N("text-orientation")] = N("sideways")]).ascent
@@ -78033,7 +78036,7 @@ TrimReach(v, own, isStart) ==
       \* The baseline of upright text is in its middle.
       rise == IF font.up = "none" THEN 0 ELSE font.ascent - LayoutFont([v EXCEPT ![N("text-orientation")] = N("sideways")]).ascent
   IN CASE word = N("alphabetic") -> 0 - rise [] word = N("ex") -> font.high + rise
-       [] word = N("cap") -> IF font.faces = <<>> THEN font.ascent ELSE LayoutUnits(NumMul(NumMul(LayoutNum(font.size), font.faces[1].scale), font.faces[1].cap)) + rise
+       [] word = N("cap") -> IF font.faces = <<>> THEN font.ascent ELSE LET main == FontMain(font.faces) IN LayoutUnits(NumMul(NumMul(LayoutNum(font.size), main.scale), main.cap)) + rise
        [] word \in {N("ideographic"), N("ideographic-ink")} -> IF isUnder THEN 0 - BaselineAt(v, font, word) ELSE BaselineAt(v, font, word \o N("-over"))
        [] OTHER -> IF isUnder THEN font.descent ELSE font.ascent
 TrimInline(v, font) ==
@@ -78117,7 +78120,7 @@ LayoutFont(v) ==
   LET size == LayoutUnits(CssPixelsOf(v[N("font-size")]))
       isAhem == FetchFind(WebLower(v[N("font-family")]), N("ahem"), 1) # 0
       faces == IF N("-faces") \in DOMAIN v THEN v[N("-faces")] ELSE <<>>
-      main == faces[1]
+      main == FontMain(faces)
       Of(share) == LayoutUnits(NumMul(NumMul(LayoutNum(size), main.scale), share))
       Whole(units) == ((units + 32) \div 64) * 64
       ascent == Whole(IF faces # <<>> THEN Of(main.ascent) ELSE IF isAhem THEN (size * 4) \div 5 ELSE (size * 9) \div 10)
@@ -101937,7 +101940,7 @@ CanvasTextLine(s, canvas, pen, given) ==
       placed == WebFold(Place, [x |-> PosZero, list |-> <<>>], shown)
       direction == CanvasDirection(s, canvas, pen)
       align == CASE pen.align = N("start") -> IF direction = N("rtl") THEN N("right") ELSE N("left") [] pen.align = N("end") -> IF direction = N("rtl") THEN N("left") ELSE N("right") [] OTHER -> pen.align
-      main == fonts.faces[1]
+      main == FontMain(fonts.faces)
       Em(n) == NumMul(NumMul(n, main.scale), size)
       high == NumDiv(main.ascent, NumAdd(main.ascent, main.descent))
       Based(tag, default) == LET own == IF main.font = Absent THEN Absent ELSE GlyphBaseline(main.font, tag) IN IF own = Absent THEN Em(default) ELSE Em(NumDiv(own, NumFromInt(main.font.units)))

@@ -141,6 +141,8 @@ FontFaceFor(faces, code) ==
   LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
       last == [face |-> Null, font |-> Absent, isAhem |-> FALSE, scale |-> OneNum, lookups |-> <<>>]
   IN IF able # {} THEN faces[CHOOSE i \in able : \A other \in able : i <= other] ELSE IF faces = <<>> THEN last ELSE IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last
+\* The first available font: the first that a space may come from (CSS Fonts 4 §5.2).
+FontMain(faces) == faces[CHOOSE i \in DOMAIN faces : FontCovers(faces[i].ranges, 32) /\ \A other \in 1..(i - 1) : ~FontCovers(faces[other].ranges, 32)]
 \* How far upright letters go down a line: what their font tells for vertical text, or the height of a line's content.
 FontDeep(font, codes) ==
   LET One(code) ==
@@ -154,7 +156,7 @@ FontDeep(font, codes) ==
   IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
 \* How far below the baseline a font's own underline is and how thick, or Absent where the font doesn't tell.
 FontStroke(font) ==
-  LET main == font.faces[1]
+  LET main == FontMain(font.faces)
       Of(at, tag) == LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(font.size), main.scale), NumFromInt(FontSigned(main.font.bytes, main.font.tables[N("post")].at + at) + FontShifted(main.font, tag))), NumFromInt(main.font.units)))
       isTold == IF font.faces = <<>> THEN FALSE ELSE IF main.font = Absent THEN FALSE ELSE N("post") \in DOMAIN main.font.tables
   IN IF ~isTold THEN Absent ELSE [down |-> 0 - Of(8, N("undo")), thick |-> Of(10, N("unds"))]
@@ -541,7 +543,7 @@ FontUsed(s, cx, target, families) ==
   LET set == WebSlotOr(s, cx.doc, "fonts", Absent)
   IN FontFacesOf(s, IF set = Absent \/ ~WebFieldOr(cx, "hasFonts", TRUE) THEN <<>> ELSE FontOrdered(s, cx, set), families, FontWish(s, cx, target))
 \* What from-font stands for.
-FontMeant(s, cx, target, basis) == FontMetric(SelectSeq(FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family")))), LAMBDA face : FontCovers(face.ranges, 32))[1], basis)
+FontMeant(s, cx, target, basis) == FontMetric(FontMain(FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family"))))), basis)
 \* The fonts of a layout's text, or none where they are the host's own.
 FontFacesFor(s, cx, target, families) ==
   LET used == FontUsed(s, cx, target, families)
@@ -552,19 +554,20 @@ FontFacesFor(s, cx, target, families) ==
 \* How much of the font's size a unit is (CSS Values 4 §6.1.1), by the first font that has a space.
 FontShare(s, cx, target, unit) ==
   LET families == IF target = Absent THEN <<>> ELSE FontFamilies(CssComputed(s, cx, target, N("font-family")))
-      own == IF target = Absent THEN <<>> ELSE SelectSeq(FontFacesFor(s, cx, target, families), LAMBDA face : FontCovers(face.ranges, 32))
+      faces == IF target = Absent THEN <<>> ELSE FontFacesFor(s, cx, target, families)
+      main == FontMain(faces)
       hosted == SelectSeq(families, FontIsHosted)
-      isAhem == IF own # <<>> THEN own[1].isAhem ELSE IF hosted = <<>> THEN FALSE ELSE ~hosted[1].isGeneric
-      font == IF own = <<>> THEN Absent ELSE own[1].font
-      scale == IF own = <<>> THEN OneNum ELSE own[1].scale
+      isAhem == IF faces # <<>> THEN main.isAhem ELSE IF hosted = <<>> THEN FALSE ELSE ~hosted[1].isGeneric
+      font == IF faces = <<>> THEN Absent ELSE main.font
+      scale == IF faces = <<>> THEN OneNum ELSE main.scale
       Em(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(font.units)))
       Tenths(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(10)))
       zero == FontGlyph(font, 48)
   IN CASE isAhem -> Tenths(IF unit = N("ch") THEN 10 ELSE 8)
        [] font = Absent -> Tenths(IF unit = N("cap") THEN 9 ELSE 5)
        [] unit = N("ch") -> IF zero = 0 THEN Tenths(5) ELSE Em(FontWidth(font, zero))
-       [] unit = N("ex") -> NumMul(scale, own[1].high)
-       [] OTHER -> NumMul(scale, own[1].cap)
+       [] unit = N("ex") -> NumMul(scale, main.high)
+       [] OTHER -> NumMul(scale, main.cap)
 \* The faces that a text in some families uses in order, up to the host's own.
 FontFacesOf(s, faces, families, wish) ==
   LET Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))

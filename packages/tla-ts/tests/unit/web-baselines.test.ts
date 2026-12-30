@@ -43,7 +43,7 @@ it("places the baselines of text and of boxes without text", async () => {
 
 it("places ideographic baselines from a font's table, or an em apart, or at the edges of its text", async () => {
   const getPlaces = (bases: string) =>
-    `LET font == [faces |-> <<[scale |-> OneNum, font |-> [units |-> 1000, bases |-> ${bases}]]>>, size |-> 6400, up |-> "none", ascent |-> 5120, descent |-> 1280, high |-> 3200]
+    `LET font == [faces |-> <<[ranges |-> <<>>, scale |-> OneNum, font |-> [units |-> 1000, bases |-> ${bases}]]>>, size |-> 6400, up |-> "none", ascent |-> 5120, descent |-> 1280, high |-> 3200]
      IN [i \\in 1..4 |-> BaselineAt(Empty, font, <<N("ideographic-over"), N("ideographic"), N("ideographic-ink-over"), N("ideographic-ink")>>[i]) \\div 64] \\o <<>>`;
   const printed = await print(
     [

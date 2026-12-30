@@ -1,6 +1,6 @@
 \* Baselines (CSS Inline 3 §4), each as how far it's over the line that a font's ascent and descent are measured from.
 BaselineAt(v, font, word) ==
-  LET face == IF font.faces = <<>> THEN Absent ELSE font.faces[1]
+  LET face == IF font.faces = <<>> THEN Absent ELSE FontMain(font.faces)
       bases == IF face = Absent THEN <<>> ELSE IF face.font = Absent THEN <<>> ELSE face.font.bases
       \* The middle of upright text is on that line.
       rise == IF font.up = "none" THEN 0 ELSE font.ascent - LayoutFont([v EXCEPT ![N("text-orientation")] = N("sideways")]).ascent

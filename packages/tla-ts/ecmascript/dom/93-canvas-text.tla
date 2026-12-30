@@ -178,7 +178,7 @@ CanvasTextLine(s, canvas, pen, given) ==
       placed == WebFold(Place, [x |-> PosZero, list |-> <<>>], shown)
       direction == CanvasDirection(s, canvas, pen)
       align == CASE pen.align = N("start") -> IF direction = N("rtl") THEN N("right") ELSE N("left") [] pen.align = N("end") -> IF direction = N("rtl") THEN N("left") ELSE N("right") [] OTHER -> pen.align
-      main == fonts.faces[1]
+      main == FontMain(fonts.faces)
       Em(n) == NumMul(NumMul(n, main.scale), size)
       high == NumDiv(main.ascent, NumAdd(main.ascent, main.descent))
       Based(tag, default) == LET own == IF main.font = Absent THEN Absent ELSE GlyphBaseline(main.font, tag) IN IF own = Absent THEN Em(default) ELSE Em(NumDiv(own, NumFromInt(main.font.units)))
