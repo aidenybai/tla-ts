@@ -3,7 +3,7 @@ import { desugar } from "../../src/contracts/desugar";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const PROVED = /\nputContract ==\n {2}TRUE\n/;
-const VALUES = [
+const VALUES: unknown[] = [
   undefined,
   null,
   3,
