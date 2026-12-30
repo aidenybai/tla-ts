@@ -267,6 +267,48 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
   });
 
   it.each([
+    ["by its name in quotes", 'new Desk()["reserve"]()'],
+    ["through a destructuring", "take(new Desk())"],
+    ["through a destructuring that renames it", "takeAs(new Desk())"],
+    ["of a class with another name", "new Table().reserve()"],
+  ])("names nothing for a method that another export calls %s", (_title, call) => {
+    expect(
+      getLines(
+        `export class Desk { reserve() { return sync(() => 1); } }
+const Table = Desk;
+const take = ({ reserve }: Desk) => reserve();
+const takeAs = ({ reserve: book }: Desk) => book();
+export const run = () => runSync(${call});`,
+      ).filter((line) => line?.includes("Desk.reserve") === true),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["its name", "all.reserve"],
+    ["its name in quotes", 'all["reserve"]'],
+    ["the name of its export", "all.book"],
+    ["its default export", "all.default"],
+  ])("names nothing for an Effect that another export runs by %s in a module", (_title, effect) => {
+    expect(
+      getLines(
+        `import * as all from "./entry";
+export const reserve = sync(() => 1);
+export { reserve as book };
+export default reserve;
+export const run = () => runSync(${effect});`,
+      ).filter((line) => line?.includes("Effect") === true),
+    ).toEqual([]);
+  });
+
+  it("names an Effect that another export runs by a computed name", () => {
+    expect(
+      getLines(
+        'import * as all from "./entry";\nexport const reserve = sync(() => 1);\nconst name = "reserve";\nexport const run = () => runSync(all[name]);',
+      ),
+    ).toContain("tla-ts runs no reserve: it is an Effect");
+  });
+
+  it.each([
     ["another Effect", "export const both = gen(function* () { return yield* [reserve]; });"],
     [
       "the Effect that a function returns",

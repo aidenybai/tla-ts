@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { SKIPPED_EXPORT } from "./export-lines";
-import { getReachedDeclarations, type ReachRoot } from "./reached-exports";
+import { getReachedDeclarations, getTopLevelNames, type ReachRoot } from "./reached-exports";
 import { MAX_LISTED, nameSome, type ExportedValue } from "./skipped-members";
 
 interface CalledFunction {
@@ -118,6 +118,12 @@ export const getSkippedExports = (
       ? undefined
       : checker.getTypeAtLocation(written);
   };
+  const isBuilder = (node: ts.Node) => {
+    const type = checker.getTypeAtLocation(node);
+    if (buildsEffect(type)) return true;
+    const hidden = getSignatures(type).length === 0 ? getHiddenType(node) : undefined;
+    return hidden !== undefined && buildsEffect(hidden);
+  };
   const files = new Set<ts.SourceFile>();
   const skipped: SkippedValue[] = [];
   for (const value of exported) {
@@ -140,9 +146,9 @@ export const getSkippedExports = (
       skipped.push({ name: value.name, declarations, kind, isHidden: hidden !== undefined });
     }
   }
-  const isBuilder = (definition: CalledFunction) =>
+  const returnsEffect = (definition: CalledFunction) =>
     definition.returned !== undefined && isEffect(definition.returned);
-  const builders = known.called.filter(isBuilder);
+  const builders = known.called.filter(returnsEffect);
   if (skipped.length === 0 && builders.length === 0) return { notes: [], functions: 0, effects: 0 };
 
   const runners: ReachRoot[] = [];
@@ -150,7 +156,7 @@ export const getSkippedExports = (
   for (const definition of known.called) {
     const parent = definition.declaration.parent;
     const node = ts.isClassLike(parent) ? parent : definition.declaration;
-    if (isBuilder(definition)) callers.push({ node, isSkipped: isGeneratorExpression });
+    if (returnsEffect(definition)) callers.push({ node, isSkipped: isGeneratorExpression });
     else runners.push({ node, isSkipped: () => false });
   }
   for (const statement of [...files].flatMap((file) => [...file.statements])) {
@@ -173,11 +179,7 @@ export const getSkippedExports = (
           skipCasts(written) === node &&
           ts.isVariableDeclaration(declaration) &&
           ts.isIdentifier(declaration.name);
-        const hidden = isWhole ? getHiddenType(declaration) : undefined;
-        if (
-          buildsEffect(checker.getTypeAtLocation(isWhole ? declaration : node)) ||
-          (hidden !== undefined && buildsEffect(hidden))
-        ) {
+        if (isBuilder(isWhole ? declaration : node)) {
           callers.push({ node, isSkipped: ts.isFunctionLike });
         } else {
           runners.push({ node, isSkipped: isUncalledFunction });
@@ -185,8 +187,17 @@ export const getSkippedExports = (
       }
     }
   }
-  const run = getReachedDeclarations(checker, known.getSymbol, files, runners, new Set());
-  const reached = getReachedDeclarations(checker, known.getSymbol, files, callers, run);
+  const names = new Set([
+    ...[...files].flatMap(getTopLevelNames),
+    ...builders.flatMap((definition) => {
+      const name = ts.isClassElement(definition.declaration)
+        ? definition.declaration.name
+        : undefined;
+      return name !== undefined && "text" in name ? name.text : [];
+    }),
+  ]);
+  const run = getReachedDeclarations(checker, known.getSymbol, files, names, runners, new Set());
+  const reached = getReachedDeclarations(checker, known.getSymbol, files, names, callers, run);
   const isListed = (value: SkippedValue) =>
     !value.declarations.some((node) => (value.kind === "effect" ? run : reached).has(node));
 
