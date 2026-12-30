@@ -72,7 +72,7 @@ export default defineConfig({
         "tla-ts/no-alias-imports": "warn",
         "tla-ts/no-bare-catch": "error",
         "tla-ts/no-boxed-let": "error",
-        "tla-ts/no-chain-recursion": "warn",
+        "tla-ts/no-chain-recursion": "error",
         "tla-ts/no-comments": "warn",
         "tla-ts/no-destructuring": "warn",
         "tla-ts/no-forwarding-modules": "warn",
