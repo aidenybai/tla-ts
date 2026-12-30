@@ -1,0 +1,61 @@
+== Solid at 1d3594c, exit 12
+Finished computing initial states: 1 distinct state generated at 2026-12-29 22:27:59.
+Error: Invariant viewIsCurrent is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ createMemo = [function |-> "createMemo"]
+/\ createResource = [function |-> "createResource"]
+/\ createRoot = [function |-> "createRoot"]
+/\ createSignal = [function |-> "createSignal"]
+/\ requests = << [ reject |-> [function |-> ""],
+     resolve |-> [function |-> ""],
+     isSettled |-> FALSE ] >>
+/\ moves = 0
+/\ source = [function |-> "bound readSignal"]
+/\ setSource = [function |-> "setter"]
+
+State 2: <settle(0,TRUE) line 10373, col 27 to line 10373, col 76 of module ProgramCode>
+/\ createMemo = [function |-> "createMemo"]
+/\ createResource = [function |-> "createResource"]
+/\ createRoot = [function |-> "createRoot"]
+/\ createSignal = [function |-> "createSignal"]
+/\ requests = << [ reject |-> [function |-> ""],
+     resolve |-> [function |-> ""],
+     isSettled |-> TRUE ] >>
+/\ moves = 0
+/\ source = [function |-> "bound readSignal"]
+/\ setSource = [function |-> "setter"]
+
+State 3: <set(1) line 10361, col 15 to line 10361, col 55 of module ProgramCode>
+/\ createMemo = [function |-> "createMemo"]
+/\ createResource = [function |-> "createResource"]
+/\ createRoot = [function |-> "createRoot"]
+/\ createSignal = [function |-> "createSignal"]
+/\ requests = << [ reject |-> [function |-> ""],
+     resolve |-> [function |-> ""],
+     isSettled |-> TRUE ],
+   [ reject |-> [function |-> ""],
+     resolve |-> [function |-> ""],
+     isSettled |-> FALSE ] >>
+/\ moves = 1
+/\ source = [function |-> "bound readSignal"]
+/\ setSource = [function |-> "setter"]
+
+41 states generated, 34 distinct states found, 26 states left on queue.
+The depth of the complete state graph search is 3.
+Finished in 01s at (2026-12-29 22:27:59)
+
+In Node.js, viewIsCurrent() after settle(0, true) and set(1): false
+== Solid with fix.patch, exit 0
+Finished computing initial states: 1 distinct state generated at 2026-12-29 22:28:02.
+Progress(5) at 2026-12-29 22:28:05: 881 states generated (881 s/min), 518 distinct states found (518 ds/min), 395 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 3.2E-12
+16175 states generated, 5434 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 8 and the 95th percentile is 4).
+Finished in 20s at (2026-12-29 22:28:22)
+
+In Node.js, viewIsCurrent() after settle(0, true) and set(1): true

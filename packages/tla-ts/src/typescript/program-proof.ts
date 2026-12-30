@@ -8,6 +8,7 @@ import {
   TlaTypeScriptError,
   TlaUnsettledCheckError,
 } from "../errors";
+import { INTEGER_ASSUMPTION } from "./proof-domains";
 import { compileProofSpec, getUnmetMessage, type AssumingLaw, type ProofSpec } from "./proof";
 
 export interface ProgramProof extends ProofSpec {
@@ -72,8 +73,7 @@ export const requireMetAssumptions = async (proof: ProgramProof, workers: number
   }
 };
 
-/** Writes a proof of a program's invariants over a translation of its TypeScript, or through JS.tla where the translation doesn't cover the program. Throws the translation's error where neither covers it. */
-export const getProgramProof = async (written: CompileOptions): Promise<ProgramProof> => {
+const findProof = async (written: CompileOptions): Promise<ProgramProof> => {
   const program = {
     ...written,
     source: desugar(written.source, written.fileName ?? "spec.ts", "prove"),
@@ -95,4 +95,12 @@ export const getProgramProof = async (written: CompileOptions): Promise<ProgramP
   const proof = hasLaw ? undefined : await proveCompiled(program);
   if (proof === undefined) throw hasLaw ? symbolic : translation;
   return { ...proof, isCompiled: true };
+};
+
+/** Writes a proof of a program's invariants over a translation of its TypeScript, or through JS.tla where the translation doesn't cover the program. Throws the translation's error where neither covers it. */
+export const getProgramProof = async (written: CompileOptions): Promise<ProgramProof> => {
+  const proof = await findProof(written);
+  return /\bInt\b/u.test(proof.source)
+    ? { ...proof, assumptions: [INTEGER_ASSUMPTION, ...(proof.assumptions ?? [])] }
+    : proof;
 };

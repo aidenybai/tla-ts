@@ -7,7 +7,7 @@ import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
 import { BugIndex } from "@/components/bug-index";
-import { BugDetails, Contributors } from "@/components/found-bugs";
+import { BugDetails } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
 import { ProjectLinks } from "@/components/project-links";
 import { ScrollFade } from "@/components/scroll-fade";
@@ -56,7 +56,6 @@ const Page = (props: PageProps) => {
             </div>
             <div className="flex flex-col items-start gap-4 lg:mb-2">
               <ProjectLinks text="Read https://tla-ts.com/bugs.md, then help me find, audit or submit a bug." />
-              <Contributors bugs={listings} />
             </div>
           </div>
           <BugIndex.Map />
