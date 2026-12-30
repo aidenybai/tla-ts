@@ -143,6 +143,7 @@ import {
   isSettledValue,
   isUnenumeratedSet,
   rankString,
+  someStreamedElement,
   toFiniteFunction,
   toFiniteSet,
   truncateStringOrder,
@@ -1376,6 +1377,12 @@ const getStreamedSize = (value: Value): number => {
       );
     case "Union":
       return getElements(value.base).reduce<number>((size, set) => size + getStreamedSize(set), 0);
+    case "FunctionSet":
+      return getStreamedSize(value.range) ** getSize(value.domain);
+    case "RecordSet":
+      return value.sets.reduce((size: number, set) => size * getStreamedSize(set), 1);
+    case "ProductSet":
+      return value.factors.reduce((size: number, set) => size * getStreamedSize(set), 1);
     default:
       return getSize(value);
   }
@@ -2583,7 +2590,9 @@ const hasStreamedDuplicates = (value: Value): boolean => {
   if (typeof value === "object" && (value.kind === "Interval" || value.kind === "Subset")) {
     return false;
   }
-  return getStreamedElements(value).length !== getElements(value).length;
+  const size = getElements(value).length;
+  let streamed = 0;
+  return someStreamedElement(value, () => ++streamed > size);
 };
 
 const getConstantType = (program: Program, value: Value) => {
@@ -4226,6 +4235,7 @@ const getStreamedBound = (program: Program, value: Value): SetLoop => {
   if (typeof value !== "object") throw UNSUPPORTED;
   if (value.kind === "Interval") return getIntervalBound(program, value);
   if (getSize(value) <= MAXIMUM_CONSTANT_SET) {
+    if (getStreamedSize(value) > getMaximumListedValues()) throw UNSUPPORTED;
     return getConstantBound(program, getStreamedElements(value), false);
   }
   if (value.kind === "Subset") return getSubsetBound(program, compileConstant(program, value.base));
@@ -4996,12 +5006,12 @@ const isTableValue = (value: Value): boolean => {
   if (value.kind === "LazyFunction" || !isEnumerable(value)) return false;
   if (getSize(value) > MAXIMUM_CONSTANT_SET) return false;
   const elements = getElements(value);
-  const streamed = getStreamedElements(value);
-  return (
-    streamed.length === elements.length &&
-    streamed.every((element, index) => isSameValue(element, elements[index])) &&
-    elements.every(isTableValue)
+  let streamed = 0;
+  const isReordered = someStreamedElement(
+    value,
+    (element) => streamed === elements.length || !isSameValue(element, elements[streamed++]),
   );
+  return !isReordered && streamed === elements.length && elements.every(isTableValue);
 };
 
 const compileTable = (
