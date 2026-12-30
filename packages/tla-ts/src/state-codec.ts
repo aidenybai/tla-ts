@@ -349,10 +349,8 @@ const MAXIMUM_READ_PARTS = 256;
 class ReadPart {
   readonly plan: PlanNode;
   readonly parts: ReadPart[];
-  /** Where the bytes of the earlier value start in those of the array that holds it. */
   start: number;
   length: number;
-  /** Where the bytes of each item of the earlier list start in those of the list. */
   itemStarts: Int32Array;
   itemCount: number;
 
@@ -975,7 +973,6 @@ class CodecVariable {
   }
 }
 
-/** Writes and reads states in the format of the generated code, and hashes them. */
 class PlanCodec {
   readonly variables: CodecVariable[];
   readonly count: number;
