@@ -72,6 +72,21 @@ const CHOICE_OPERATORS = new Set([
   ts.SyntaxKind.QuestionQuestionToken,
 ]);
 
+const TESTING_KINDS = new Set([
+  ts.SyntaxKind.BinaryExpression,
+  ts.SyntaxKind.CallExpression,
+  ts.SyntaxKind.CaseClause,
+  ts.SyntaxKind.ConditionalExpression,
+  ts.SyntaxKind.DoStatement,
+  ts.SyntaxKind.ForStatement,
+  ts.SyntaxKind.IfStatement,
+  ts.SyntaxKind.ParenthesizedExpression,
+  ts.SyntaxKind.PrefixUnaryExpression,
+  ts.SyntaxKind.SwitchStatement,
+  ts.SyntaxKind.TypeOfExpression,
+  ts.SyntaxKind.WhileStatement,
+]);
+
 const isUndefined = (node: ts.Expression) => ts.isIdentifier(node) && node.text === "undefined";
 
 const isPossibleNumber = (node: ts.Expression) =>
@@ -112,31 +127,38 @@ const isTestingCall = (callee: ts.Expression) =>
           (callee.expression.text === "Object" && callee.name.text === "is")))
     : ts.isIdentifier(callee) && callee.text === "Boolean";
 
-const getTested = (node: ts.Node): readonly ts.Expression[] => {
-  if (ts.isIfStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)) {
-    return [node.expression];
+const isTestedBy = (parent: ts.Node, node: ts.Expression) => {
+  if (ts.isBinaryExpression(parent)) {
+    const operator = parent.operatorToken.kind;
+    return operator === ts.SyntaxKind.AmpersandAmpersandToken ||
+      operator === ts.SyntaxKind.BarBarToken
+      ? parent.left === node
+      : ORDER_OPERATORS.has(operator) ||
+          (EQUALITY_OPERATORS.has(operator) &&
+            !isNumberless(parent.left) &&
+            !isNumberless(parent.right));
   }
-  if (ts.isForStatement(node)) return node.condition === undefined ? [] : [node.condition];
-  if (ts.isConditionalExpression(node)) return [node.condition];
-  if (ts.isPrefixUnaryExpression(node)) {
-    return node.operator === ts.SyntaxKind.ExclamationToken ? [node.operand] : [];
+  if (ts.isCallExpression(parent)) {
+    return parent.expression !== node && isTestingCall(parent.expression);
   }
-  if (ts.isTypeOfExpression(node)) return isAskingForNumber(node) ? [node.expression] : [];
-  if (ts.isSwitchStatement(node)) {
-    const cases = node.caseBlock.clauses.flatMap((clause) =>
-      ts.isCaseClause(clause) && !isNumberless(clause.expression) ? [clause.expression] : [],
+  if (ts.isConditionalExpression(parent) || ts.isForStatement(parent)) {
+    return parent.condition === node;
+  }
+  if (ts.isPrefixUnaryExpression(parent)) {
+    return parent.operator === ts.SyntaxKind.ExclamationToken;
+  }
+  if (ts.isTypeOfExpression(parent)) return isAskingForNumber(parent);
+  if (ts.isSwitchStatement(parent)) {
+    return parent.caseBlock.clauses.some(
+      (clause) => ts.isCaseClause(clause) && !isNumberless(clause.expression),
     );
-    return cases.length === 0 ? [] : [node.expression, ...cases];
   }
-  if (ts.isCallExpression(node)) return isTestingCall(node.expression) ? node.arguments : [];
-  if (!ts.isBinaryExpression(node)) return [];
-  const operator = node.operatorToken.kind;
-  if (operator === ts.SyntaxKind.AmpersandAmpersandToken || operator === ts.SyntaxKind.BarBarToken)
-    return [node.left];
-  return ORDER_OPERATORS.has(operator) ||
-    (EQUALITY_OPERATORS.has(operator) && !isNumberless(node.left) && !isNumberless(node.right))
-    ? [node.left, node.right]
-    : [];
+  return (
+    ts.isIfStatement(parent) ||
+    ts.isWhileStatement(parent) ||
+    ts.isDoStatement(parent) ||
+    ts.isCaseClause(parent)
+  );
 };
 
 const isPassingOn = (parent: ts.Node, child: ts.Node) => {
@@ -153,12 +175,13 @@ const isPassingOn = (parent: ts.Node, child: ts.Node) => {
 const isTested = (node: ts.Expression): boolean => {
   const parent = node.parent;
   return (
-    getTested(ts.isCaseClause(parent) ? parent.parent.parent : parent).includes(node) ||
+    isTestedBy(parent, node) ||
     (isPassingOn(parent, node) && ts.isExpression(parent) && isTested(parent))
   );
 };
 
 export const isPlaceTested = (node: ts.Expression) =>
+  TESTING_KINDS.has(node.parent.kind) &&
   isPossibleNumber(node) &&
   isTested(node) &&
   ts.findAncestor(node, ts.isFunctionLike) !== undefined;
