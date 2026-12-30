@@ -4483,15 +4483,31 @@ const planModel = (
       "ALIAS ModelAlias",
       "",
     ];
+    const preparedModules = [
+      ...learnedSpec.preparedModules,
+      ...["ESCanonical", ...(lowered === undefined ? [] : ["ESNative"])].flatMap(
+        (name) => runtime.getExtension(name) ?? [],
+      ),
+    ];
+    const waitingCalls =
+      options.isWaiting === true ||
+      options.isService === true ||
+      options.isTraced === true ||
+      isDriven ||
+      actions.length + changingCalls.length === 0 ||
+      typeChecks !== undefined ||
+      preparedRefinements.length > 0 ||
+      learnedSpec.orderView !== undefined
+        ? undefined
+        : new Set([
+            MODULE_LOAD,
+            ...actions.map((action) => getBoundText(action[0])),
+            ...changingCalls.map(getBoundText),
+          ]);
     return {
       ...learnedSpec,
       config: configLines.join("\n"),
-      preparedModules: [
-        ...learnedSpec.preparedModules,
-        ...["ESCanonical", ...(lowered === undefined ? [] : ["ESNative"])].flatMap(
-          (name) => runtime.getExtension(name) ?? [],
-        ),
-      ],
+      preparedModules,
       loadModule: (name) => {
         if (name === "ESCanonical") return CANONICAL_MODULE;
         if (name === "ESNative" && lowered !== undefined) return NATIVE_MODULE;
@@ -4555,21 +4571,7 @@ const planModel = (
           ? { heap: variable, calls, hasView: serviceView !== undefined }
           : undefined,
       callLimit: options.isService === true ? callLimit : undefined,
-      waitingCalls:
-        options.isWaiting === true ||
-        options.isService === true ||
-        options.isTraced === true ||
-        isDriven ||
-        actions.length + changingCalls.length === 0 ||
-        typeChecks !== undefined ||
-        preparedRefinements.length > 0 ||
-        learnedSpec.orderView !== undefined
-          ? undefined
-          : new Set([
-              MODULE_LOAD,
-              ...actions.map((action) => getBoundText(action[0])),
-              ...changingCalls.map(getBoundText),
-            ]),
+      waitingCalls,
       limitedClasses,
       entryCache:
         preparedRefinements.length === 0 && today.classGrowths.size === 0

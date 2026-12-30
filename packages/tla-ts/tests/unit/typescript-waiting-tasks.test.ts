@@ -7,7 +7,11 @@ import { createRecord, formatState } from "../../src/values";
 import { runCli, runNode } from "./typescript-cli-harness";
 
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-waiting-tasks-"));
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
+process.env.TLA_TS_WAITING_SEARCH = "1";
+afterAll(() => {
+  delete process.env.TLA_TS_WAITING_SEARCH;
+  rmSync(directory, { recursive: true, force: true });
+});
 
 const run = (source: string, args: string[] = ["-workers", "1"]) => {
   writeFileSync(join(directory, "spec.ts"), source);
@@ -344,6 +348,18 @@ const CALLS_LINE =
   "It kept at most 2 calls waiting at once, and left out more calls of show at spec.ts:2. -calls 3 raises this limit.";
 
 describe("says what the second search leaves out", () => {
+  it("only where TLA_TS_WAITING_SEARCH turns that search on", () => {
+    delete process.env.TLA_TS_WAITING_SEARCH;
+    try {
+      const checked = run(getDoor("timer = setTimeout(write, 100);"));
+      expect(checked.stdout).toContain("Model checking completed. No error has been found.");
+      expect(checked.stdout).not.toContain("second search");
+      expect(checked.status).toBe(0);
+    } finally {
+      process.env.TLA_TS_WAITING_SEARCH = "1";
+    }
+  });
+
   it.each([
     ["-workers", "1"],
     ["-workers", "4"],

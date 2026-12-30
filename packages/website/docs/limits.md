@@ -71,8 +71,6 @@ The distinct state count for four versions of the file:
 
 The first row finished in 1.0 s and the last row in 1.5 s on a 4-core Linux machine. Each extra item value and each extra slot multiplies the count. Keep each type as narrow as the bug you are looking for allows.
 
-A timer that waits adds states too. A function that waits for 100 timers, one after another, gives 20,202 states, because 2 calls of it run side by side. With `-calls 1` it gives 202.
-
 ## State that never stops growing
 
 A model needs a finite number of states. This counter has no guard:

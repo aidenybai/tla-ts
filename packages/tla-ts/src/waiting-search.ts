@@ -9,8 +9,6 @@ type SearchOptions = CheckOptions & CliSettings;
 
 type Learner = Awaited<ReturnType<typeof createLearner>>;
 
-export const IS_WAITING_SEARCHED = true;
-
 const MOST_WAITING_STATES = 1000;
 
 const WAITING_KEY: Value = createRecord([["goal", "waiting"]]);

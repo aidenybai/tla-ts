@@ -400,13 +400,12 @@ export const checkWithClock = async (
     checked.learner === undefined ||
     result.status !== "success" ||
     options.trace !== undefined ||
-    options.stateGraph !== undefined
+    options.stateGraph !== undefined ||
+    globalThis.process?.env.TLA_TS_WAITING_SEARCH !== "1"
   ) {
     return result;
   }
-  const waitingSearch = await import("./waiting-search");
-  if (!waitingSearch.IS_WAITING_SEARCHED) return result;
-  return waitingSearch.searchWaiting(
+  return (await import("./waiting-search")).searchWaiting(
     result,
     checked.learner,
     async (waitingOptions) => (await runCheck(waitingOptions, clock)).result,

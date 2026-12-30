@@ -97,7 +97,6 @@ The first step of a trace is the initial state, so its `action` is `undefined`.
 | `distinctStates`    | The number of distinct states found                                                      |
 | `queuedStates`      | The number of states left on the queue                                                   |
 | `depth`             | The depth of the search                                                                  |
-| `callLimits`        | The functions whose further waiting calls a success left out, each with its limit        |
 
 `CheckStatus` is one of these strings:
 
