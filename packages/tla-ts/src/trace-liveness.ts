@@ -494,34 +494,42 @@ export const findTraceLasso = (
   fingerprintView: ((state: Value[]) => void) | undefined,
 ): TraceLasso | undefined => {
   const stateCache = new Map<LiveExpression, boolean>();
+  const recorded = isShared ? undefined : trace.map(() => new Map<LiveExpression, boolean>());
+  let isRepeating = false;
   const holds = (check: LiveExpression, position: number, next: number | undefined) => {
     stateCache.clear();
-    return evaluateLive(
+    const known = recorded?.[position];
+    const isHeld = evaluateLive(
       check,
       trace[position],
       next === undefined ? undefined : trace[next],
       atoms,
-      stateCache,
+      isRepeating && known ? known : stateCache,
     );
+    if (known) for (const [atom, value] of stateCache) known.set(atom, value);
+    return isHeld;
   };
   const statePositions = trace.map((_state, position) => position);
   const stepPositions = trace.map((_state, position) => position);
   const firstStates = new Map<bigint, number>();
   const firstSteps = new Map<number, number>();
   const fingerprints: bigint[] = [];
+  const sharePosition = (position: number) => {
+    const fingerprint = fingerprints[position];
+    const first = firstStates.get(fingerprint) ?? position;
+    firstStates.set(fingerprint, first);
+    if (isSameState(trace[first], trace[position])) statePositions[position] = first;
+    if (position === 0) return;
+    const key = statePositions[position - 1] * trace.length + statePositions[position];
+    stepPositions[position] = firstSteps.get(key) ?? position;
+    firstSteps.set(key, stepPositions[position]);
+  };
   // TLC's LiveCheck1#constructBEGraph fingerprints a state, which sorts its records, only after it checks the states before it.
   const getFingerprint = (position: number) => {
     if (position < fingerprints.length) return fingerprints[position];
     const fingerprint = getStateFingerprint(trace[position]);
     fingerprints.push(fingerprint);
-    if (!isShared) return fingerprint;
-    const first = firstStates.get(fingerprint) ?? position;
-    firstStates.set(fingerprint, first);
-    if (isSameState(trace[first], trace[position])) statePositions[position] = first;
-    if (position === 0) return fingerprint;
-    const key = statePositions[position - 1] * trace.length + statePositions[position];
-    stepPositions[position] = firstSteps.get(key) ?? position;
-    firstSteps.set(key, stepPositions[position]);
+    if (isShared) sharePosition(position);
     return fingerprint;
   };
   const solutionChecks = solutions.map((solution): TraceChecks => {
@@ -577,6 +585,15 @@ export const findTraceLasso = (
     const lasso = findLasso(solutions[index], graph.initial);
     if (lasso) return lasso;
     if (graph.isPartial) partial.push(index);
+  }
+  if (partial.length > 0 && recorded) {
+    isRepeating = true;
+    for (let position = 0; position < fingerprints.length; position++) {
+      sharePosition(position);
+      const first = statePositions[position];
+      if (first === position) continue;
+      for (const [atom, isHeld] of recorded[position]) recorded[first].set(atom, isHeld);
+    }
   }
   // Deviation from TLC: LiveCheck1#constructBEGraph gives the initial state no stuttering step to a tableau node that isn't initial and goes on from no node a revisited state reaches, so it misses a violation past them.
   for (const index of partial) {
