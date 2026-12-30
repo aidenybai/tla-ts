@@ -736,7 +736,8 @@ const isRecordDomain = (domain: Value[]) => {
   return true;
 };
 
-const isScalarValue = (value: Value) => typeof value !== "object" || value.kind === "ModelValue";
+export const isScalarValue = (value: Value) =>
+  typeof value !== "object" || value.kind === "ModelValue";
 
 const hasCompoundKeys = (domain: Value[]) => {
   if (domain.length === 0) return false;

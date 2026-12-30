@@ -137,6 +137,7 @@ import {
   getStreamedElements,
   isEnumerable,
   isSameValue,
+  isScalarValue,
   isOverriddenSet,
   isReducibleSet,
   isSetValue,
@@ -982,6 +983,8 @@ interface Plains {
   isVaried: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
+  hasFixedCondition: boolean;
+  isPruned: boolean;
 }
 
 const createRecComparator = (
@@ -3225,7 +3228,13 @@ const isCheapFold = (program: Program, expression: Expression, frame: Frame) => 
   );
 };
 
-const foldConstant = (program: Program, expression: Expression, frame: Frame) => {
+const foldConstant = <Folded>(
+  program: Program,
+  expression: Expression,
+  frame: Frame,
+  isCheap: (program: Program, expression: Expression, frame: Frame) => boolean,
+  fold: (value: Value) => Folded | undefined,
+) => {
   if (
     isExpressionImpure([expression], program.environment, "reevaluated") ||
     isExpressionImpure([expression], program.environment, "replayed")
@@ -3233,13 +3242,51 @@ const foldConstant = (program: Program, expression: Expression, frame: Frame) =>
     return undefined;
   }
   try {
-    if (!isCheapFold(program, expression, frame)) return undefined;
-    const value = evaluateConstant(program, expression, frame.scope);
-    return isTableValue(value) ? compileConstant(program, value) : undefined;
+    if (!isCheap(program, expression, frame)) return undefined;
+    return fold(evaluateConstant(program, expression, frame.scope));
   } catch (error) {
     if (error instanceof TlaError || error === UNSUPPORTED) return undefined;
     throw error;
   }
+};
+
+const CONNECTIVES = new Set(["~", "=>", "<=>"]);
+
+const isScalarConstant = (program: Program, expression: Expression, frame: Frame): boolean => {
+  if (expression.kind === "And" || expression.kind === "Or") {
+    return expression.operands.every((operand) => isScalarConstant(program, operand, frame));
+  }
+  if (expression.kind === "Apply" && expression.args.length > 0) {
+    const operator = getBuiltinName(expression.operator, program.environment);
+    return (
+      (CONNECTIVES.has(operator) || STRICT_OPERATORS.has(operator)) &&
+      expression.args.every((operand) => isScalarConstant(program, operand, frame))
+    );
+  }
+  return (
+    getChildren(expression).length === 0 &&
+    isScalarValue(evaluateConstant(program, expression, frame.scope))
+  );
+};
+
+const getTakenBranch = (
+  program: Program,
+  expression: Expression & { kind: "If" },
+  frame: Frame,
+) => {
+  const plains = program.plains;
+  if (!isCheapConstant(program, expression.condition, frame)) return undefined;
+  if (!plains.isPruned) {
+    plains.hasFixedCondition = true;
+    return undefined;
+  }
+  return foldConstant(program, expression.condition, frame, isScalarConstant, (value) =>
+    typeof value === "boolean"
+      ? value
+        ? expression.consequent
+        : expression.alternative
+      : undefined,
+  );
 };
 
 interface Frame {
@@ -5219,6 +5266,8 @@ const compileMembership = (
   }
   // TLC tests membership in the set an IF chooses.
   if (setExpression.kind === "If" && !hoisted) {
+    const taken = getTakenBranch(program, setExpression, frame);
+    if (taken) return compileMembership(program, element, taken, frame);
     const condition = expectBool(compileValue(program, setExpression.condition, frame));
     const [consequent, alternative] = [setExpression.consequent, setExpression.alternative].map(
       (branch) => compileMembership(program, element, branch, frame),
@@ -7323,7 +7372,9 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
   const bodyValue = program.environment.bodyValues.get(expression);
   if (bodyValue !== undefined) return compileConstant(program, bodyValue);
   const folded = isFoldedKind(program, expression, frame)
-    ? foldConstant(program, expression, frame)
+    ? foldConstant(program, expression, frame, isCheapFold, (value) =>
+        isTableValue(value) ? compileConstant(program, value) : undefined,
+      )
     : undefined;
   if (folded) return folded;
   switch (expression.kind) {
@@ -7421,6 +7472,8 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       };
     }
     case "If": {
+      const taken = getTakenBranch(program, expression, frame);
+      if (taken) return compileValue(program, taken, frame);
       const condition = expectBool(compileValue(program, expression.condition, frame));
       const consequent = compileValue(program, expression.consequent, frame);
       const alternative = expectType(
@@ -8296,6 +8349,8 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       );
     }
     case "If": {
+      const taken = getTakenBranch(program, expression, frame);
+      if (taken) return getWays(taken, frame.scope);
       const condition = expectBool(compileValue(program, expression.condition, frame));
       const consequent = getWays(expression.consequent, frame.scope);
       const alternative = getWays(expression.alternative, frame.scope);
@@ -8540,6 +8595,8 @@ const compileStep = (
       return () => `${bounds.getHeaders()} { ${body()} }`;
     }
     case "If": {
+      const taken = getTakenBranch(program, expression, frame);
+      if (taken) return continueWith(first.scope, [taken]);
       const condition = expectBool(compileValue(program, expression.condition, frame));
       const consequent = continueWith(first.scope, [expression.consequent]);
       const alternative = continueWith(first.scope, [expression.alternative]);
@@ -11415,6 +11472,9 @@ const runPasses = <Result>(
       if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
+      if (error === UNSUPPORTED && plains.hasFixedCondition && !plains.isPruned) {
+        return retry({ isPruned: true });
+      }
       if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
       if (error === UNSUPPORTED && !plains.isVaried) return retry({ isVaried: true });
       if (error === UNKNOWN && !plains.isGuessed) return retry({ isGuessed: true });
@@ -11439,6 +11499,8 @@ const runPasses = <Result>(
       isVaried: false,
       isGuessed: false,
       isInitCompiled: true,
+      hasFixedCondition: false,
+      isPruned: false,
     });
   } catch (error) {
     if (
