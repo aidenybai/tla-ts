@@ -1,12 +1,18 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { compileTypeScriptFile } from "../../src/cli/typescript";
 import { parseConfig } from "../../src/config";
 import { createTracingEnvironment } from "../../src/evaluate";
+import { natives } from "../../src/js-tla-native";
 import { check } from "../../src/parallel";
 import { parseModule } from "../../src/parser";
-import { createCheckEnvironment } from "../../src/search";
-import { listFinishedSuccessors } from "../../src/successors";
+import { createCheckEnvironment, createSearch, reportStartup } from "../../src/search";
+import { counts } from "../../src/step-engine/engine";
+import { forEachSuccessor, getInitialStates, listFinishedSuccessors } from "../../src/successors";
 import { type ListFinished, walkSuccessors } from "../../src/tlc/replay";
-import { formatValue } from "../../src/values";
+import { formatValue, type Value } from "../../src/values";
 
 const STATE = [0, 0];
 
@@ -139,5 +145,98 @@ describe("warns once for each evaluation of a step that stops after a successor"
     const outcome = await checkUntil(stop);
     expect(outcome.failure).toContain(message);
     expect(outcome.warnedLines).toEqual(["7", "10", "7", "10", "12"]);
+  });
+});
+
+const NATIVE_IN_REPLAY = ["ActionCall", "FaultActionOf", "ProgramCallCode"];
+
+const compileProgram = async (source: string) => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-finished-"));
+  try {
+    const file = join(directory, "program.ts");
+    writeFileSync(file, source);
+    return await compileTypeScriptFile(file);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+};
+
+describe("a replay that lists the finished calls of a TypeScript program", () => {
+  it("builds the arguments as the full trace does, through no native hook", async () => {
+    const compiled = await compileProgram(`let total = 0;
+class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+    if (total === 1) setImmediate(() => {});
+  }
+}
+export const put = (item: { inner: Box; flag: boolean }) => {
+  total = Math.min(total + item.inner.value, 3);
+};
+export const fill = (pair: [Box, 1 | 2]) => {
+  total = Math.min(total + pair[1], 3);
+};
+export const isSmall = (pair: [Box, 1 | 2]) => total + pair[1] < 9;
+export const box = (value: 1): Box => new Box(value);
+`);
+    const config = parseConfig(compiled.config);
+    const created = createCheckEnvironment(config, { ...compiled, natives }, () => {});
+    const specification = created.specification;
+    const environment = specification.environment;
+    reportStartup(specification, config, undefined);
+    const spec = createSearch(
+      config,
+      environment,
+      created,
+      undefined,
+      specification.moduleOperators,
+    ).spec;
+    const init = spec.init;
+    const next = spec.next;
+    if (init === undefined || next === undefined) throw new Error("the program has no step");
+    const run = (visit: (state: Value[]) => Value[][] | undefined, state: Value[]) => {
+      const tasks: string[] = [];
+      environment.runtime.onTaskLeft = (binding, task) => tasks.push(`${binding}: ${task}`);
+      counts.entries.clear();
+      const successors = visit(state)?.map((values) => values.map(formatValue));
+      return { successors, tasks, hooks: [...counts.entries.keys()] };
+    };
+    const search = (state: Value[]) => {
+      const successors: Value[][] = [];
+      forEachSuccessor(
+        next,
+        state,
+        environment,
+        (successor) => {
+          successors.push(successor.state);
+          return false;
+        },
+        spec.scope,
+      );
+      return successors;
+    };
+    const trace = (state: Value[]) => {
+      const successors: Value[][] = [];
+      walkSuccessors(
+        { expression: next, scope: spec.scope },
+        -1,
+        state,
+        createTracingEnvironment(environment),
+        (successor) => successors.push(successor),
+      );
+      return successors;
+    };
+    const state = search(getInitialStates(init, environment, spec.scope)[0])[0];
+    expect(run(search, state).hooks).toEqual(expect.arrayContaining(["Convert", "ConvertedStep"]));
+    const traced = run(trace, state);
+    const listed = run(
+      (from) => listFinishedSuccessors(next, from, environment, spec.scope),
+      state,
+    );
+    expect(traced.tasks).toContain("box: immediate");
+    expect(listed.tasks).toEqual(traced.tasks);
+    expect(listed.successors).toEqual(traced.successors);
+    expect(listed.hooks.filter((hook) => !NATIVE_IN_REPLAY.includes(hook))).toEqual([]);
   });
 });
