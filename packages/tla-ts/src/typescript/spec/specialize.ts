@@ -15,7 +15,7 @@ import {
   isReference,
   type Locals,
 } from "./locals";
-import { getModuleId, MODULE_ID_BASE } from "./module-order";
+import { getModuleId, getStrongGroups, MODULE_ID_BASE } from "./module-order";
 import { getGlobalKeyWord, isGlobalObject, readGlobalObject } from "./global-object";
 import { HOOKS } from "./library";
 import { UNNAMED_STOP } from "./stop";
@@ -1638,90 +1638,18 @@ const computeTopologicalBlitOrder = (
       heaviestLibConeEnd: files[1].path.includes("/node_modules/") ? 1 : 0,
     };
   }
-  const adj: number[][] = Array.from({ length: n });
-  const keyOrder = Array.from({ length: n }, (_unused, u) => u).sort((a, b) =>
-    moduleKeys[a + 1] < moduleKeys[b + 1] ? -1 : 1,
-  );
-  for (let u = 0; u < n; u++) {
-    const targets = files[u + 1].targets;
-    if (targets.size === 0) {
-      adj[u] = [];
-      continue;
-    }
-    const deps: number[] = [];
-    for (const target of targets.values()) {
-      const v = target - 2;
-      if (v >= 0 && v < n && v !== u) deps.push(v);
-    }
-    if (deps.length > 1) {
-      deps.sort((a, b) => (moduleKeys[a + 1] < moduleKeys[b + 1] ? -1 : 1));
-      let write = 1;
-      for (let i = 1; i < deps.length; i++) {
-        if (deps[i] !== deps[write - 1]) deps[write++] = deps[i];
-      }
-      deps.length = write;
-    }
-    adj[u] = deps;
-  }
-  // Iterative Tarjan SCC in deterministic moduleKey order (outputs SCCs dependencies-first).
-  const index = new Int32Array(n).fill(-1);
-  const lowlink = new Int32Array(n);
-  const onStack = new Uint8Array(n);
-  const sccOf = new Int32Array(n).fill(-1);
-  const tarjanStack: number[] = [];
-  const sccMembers: number[][] = [];
-  let nextIndex = 0;
-  const callNode: number[] = [];
-  const callEdge: number[] = [];
-  for (let ki = 0; ki < n; ki++) {
-    const start = keyOrder[ki];
-    if (index[start] !== -1) continue;
-    index[start] = lowlink[start] = nextIndex++;
-    onStack[start] = 1;
-    tarjanStack.push(start);
-    callNode.push(start);
-    callEdge.push(0);
-    while (callNode.length > 0) {
-      const top = callNode.length - 1;
-      const u = callNode[top];
-      const e = callEdge[top];
-      const deps = adj[u];
-      if (e < deps.length) {
-        callEdge[top] = e + 1;
-        const v = deps[e];
-        if (index[v] === -1) {
-          index[v] = lowlink[v] = nextIndex++;
-          onStack[v] = 1;
-          tarjanStack.push(v);
-          callNode.push(v);
-          callEdge.push(0);
-        } else if (onStack[v] === 1 && index[v] < lowlink[u]) {
-          lowlink[u] = index[v];
-        }
-      } else {
-        callNode.pop();
-        callEdge.pop();
-        if (callNode.length > 0) {
-          const parent = callNode[callNode.length - 1];
-          if (lowlink[u] < lowlink[parent]) lowlink[parent] = lowlink[u];
-        }
-        if (lowlink[u] === index[u]) {
-          const sccId = sccMembers.length;
-          const mems: number[] = [];
-          for (;;) {
-            const w = tarjanStack.pop()!;
-            onStack[w] = 0;
-            sccOf[w] = sccId;
-            mems.push(w);
-            if (w === u) break;
-          }
-          if (mems.length > 1) {
-            mems.sort((a, b) => (moduleKeys[a + 1] < moduleKeys[b + 1] ? -1 : 1));
-          }
-          sccMembers.push(mems);
-        }
-      }
-    }
+  const adj = files
+    .slice(1)
+    .map((file) =>
+      [...file.targets.values()]
+        .map((target) => target - 2)
+        .filter((node) => node >= 0 && node < n),
+    );
+  const sccMembers = getStrongGroups(adj);
+  const sccOf = new Int32Array(n);
+  for (const [group, members] of sccMembers.entries()) {
+    members.sort((left, right) => (moduleKeys[left + 1] < moduleKeys[right + 1] ? -1 : 1));
+    for (const member of members) sccOf[member] = group;
   }
   const sccCount = sccMembers.length;
   const sccIsLib = new Uint8Array(sccCount);
