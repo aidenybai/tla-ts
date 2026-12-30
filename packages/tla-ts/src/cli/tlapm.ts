@@ -279,7 +279,9 @@ const compilePrograms = async (files: readonly string[], isProving: boolean, wor
     }
     for (const claim of proof.refused ?? []) {
       hasRefusedClaim = true;
-      console.log(`not proved: ${claim.name}: ${claim.reason}`);
+      console.log(
+        `not proved: ${claim.name}: ${claim.reason}. An exported function that returns a boolean is a law. If ${claim.name} isn't one, don't export it, or give it a type guard as its return type`,
+      );
     }
     programs.set(path, { file: `${proof.name}.tla`, path, source: proof.source });
     for (const [name, source] of proof.modules)

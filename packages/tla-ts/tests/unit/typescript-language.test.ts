@@ -1389,7 +1389,7 @@ export const isFive = (size: number, note: unknown): boolean => size === 5;
     });
     const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
     expect(result.output).toContain(
-      "not proved: isFive: main.ts:3:38 tla-ts can't prove a value of type unknown\n",
+      "not proved: isFive: main.ts:3:38 tla-ts can't prove a value of type unknown. An exported function that returns a boolean is a law. If isFive isn't one, don't export it, or give it a type guard as its return type\n",
     );
     expect(result.output).toMatch(/All \d+ obligations? proved/);
     expect(result.status).toBe(3);

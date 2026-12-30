@@ -2,4 +2,6 @@
 "tla": patch
 ---
 
-Report a law that a proof leaves out. Beside a contract or `TLA.forall`, `tla tlapm` used to skip an exported function that returns a boolean and has a parameter that tla-ts can't state, such as `unknown`, a function, a `Map`, a `Date`, a default or a rest list. It printed only that it assumed the function changes nothing, and it exited with 0 even when the law was false. It now prints `not proved:` with the law and the reason, and it exits with 3. `prove()` counts the law in `missingProofCount`. A function with a written type guard, such as `note is string`, isn't a law.
+`tla tlapm` now exits with 3 when it leaves a law out of a proof. This also happens for a correct program that exports a helper such as `(value: unknown): boolean => typeof value === "string"` beside a contract or `TLA.forall`, because an exported function that returns a boolean is a law. To keep such a helper out of the proof, don't export it, or write a type guard such as `value is string` as its return type.
+
+Before, a law was skipped when tla-ts couldn't state one of its parameters, such as `unknown`, a function, a `Map`, a `Date`, a default or a rest list. The run exited with 0 even when the law was false. Now it prints `not proved:` with the law and the reason. `prove()` counts the law in `missingProofCount`.
