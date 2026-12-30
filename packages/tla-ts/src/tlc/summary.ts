@@ -84,37 +84,43 @@ const sortFingerprints = (run: BigInt64Array, sorted: Int32Array): Int32Array =>
     run.sort();
     return words;
   }
-  let least = words[1];
+  const size = words.length | 0;
+  let least = words[1] | 0;
   let greatest = least;
-  for (let index = 3; index < words.length; index += 2) {
-    const high = words[index];
+  for (let index = 3; index < size; index = (index + 2) | 0) {
+    const high = words[index] | 0;
     if (high < least) least = high;
     if (high > greatest) greatest = high;
   }
   const bits = 32 - Math.clz32(count / ITEMS_PER_BUCKET);
   const shift = Math.max(32 - Math.clz32(greatest - least) - bits, 0);
   const ends = new Int32Array(((greatest - least) >>> shift) + 2);
-  for (let index = 1; index < words.length; index += 2) {
-    ends[((words[index] - least) >>> shift) + 1]++;
+  for (let index = 1; index < size; index = (index + 2) | 0) {
+    const bucket = (((words[index] - least) >>> shift) + 1) | 0;
+    ends[bucket] = (ends[bucket] + 1) | 0;
   }
+  let end = 0;
   for (let bucket = 1; bucket < ends.length; bucket++) {
-    if (ends[bucket] > MAXIMUM_BUCKET) {
+    const items = ends[bucket] | 0;
+    if (items > MAXIMUM_BUCKET) {
       run.sort();
       return words;
     }
-    ends[bucket] += ends[bucket - 1];
+    end = (end + items) | 0;
+    ends[bucket] = end;
   }
-  for (let index = 0; index < words.length; index += 2) {
-    const low = words[index];
-    const high = words[index + 1];
+  for (let index = 0; index < size; index = (index + 2) | 0) {
+    const high = words[index + 1] | 0;
     const bucket = (high - least) >>> shift;
-    const position = ends[bucket]++;
-    sorted[2 * position] = low;
-    sorted[2 * position + 1] = high;
+    const position = ends[bucket] | 0;
+    ends[bucket] = (position + 1) | 0;
+    sorted[position << 1] = words[index] | 0;
+    sorted[(position << 1) | 1] = high;
   }
-  for (let index = 2; index < words.length; index += 2) {
-    const low = sorted[index];
-    const high = sorted[index + 1];
+  for (let index = 2; index < size; index = (index + 2) | 0) {
+    const low = sorted[index] | 0;
+    const high = sorted[index + 1] | 0;
+    if (sorted[index - 1] < high) continue;
     let place = index;
     while (
       place > 0 &&
@@ -123,7 +129,7 @@ const sortFingerprints = (run: BigInt64Array, sorted: Int32Array): Int32Array =>
     ) {
       sorted[place] = sorted[place - 2];
       sorted[place + 1] = sorted[place - 1];
-      place -= 2;
+      place = (place - 2) | 0;
     }
     if (place === index) continue;
     sorted[place] = low;
@@ -156,9 +162,9 @@ export const getFingerprintDistance = (
       if (gap < widest) widest = gap;
     }
     previous = getFingerprint(words, count - 1);
-    let previousHigh = words[1];
-    for (let index = 1; index < count; index++) {
-      const high = words[2 * index + 1];
+    let previousHigh = words[1] | 0;
+    for (let index = 1; index < count; index = (index + 1) | 0) {
+      const high = words[(index << 1) | 1] | 0;
       const highGap = high - previousHigh;
       const isSameHalf = (high ^ previousHigh) >= 0;
       previousHigh = high;

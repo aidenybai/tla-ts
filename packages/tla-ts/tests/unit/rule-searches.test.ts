@@ -89,6 +89,20 @@ const RECORD_TESTS = [
   [Operation.JumpItemNotEqual, ITEMS.item, WORDS.tag, 0, WORDS.wanted, Exit.Step],
 ];
 
+const FIELD_TESTS = [
+  ...RECORD_TESTS,
+  [Operation.JumpItemNotEqual, ITEMS.item, WORDS.zero, 1, WORDS.boxed, Exit.Step],
+  [Operation.JumpItemNotEqual, ITEMS.item, WORDS.tag, 2, WORDS.boxed, Exit.Step],
+];
+
+const SUM_TESTS = [
+  ...RECORD_TESTS,
+  [Operation.Add, WORDS.sum, WORDS.index, WORDS.step, 0, 0],
+  [Operation.JumpItemNotEqual, ITEMS.item, WORDS.zero, 1, WORDS.sum, Exit.Step],
+  [Operation.Add, WORDS.sum, WORDS.sum, WORDS.boxed, 0, 0],
+  [Operation.JumpItemNotEqual, ITEMS.item, WORDS.tag, 2, WORDS.boxed, Exit.Step],
+];
+
 const PAIR_TESTS = [
   LOAD,
   [Operation.LoadTagged, ITEMS.first, ITEMS.item, WORDS.tag, 0, 0],
@@ -106,6 +120,7 @@ const FIELD_COUNTS = new Map<number, number>([
   [Operation.JumpLess, 2],
   [Operation.JumpDifferentArray, 2],
   [Operation.JumpItemNotEqual, 4],
+  [Operation.Add, 3],
   [Operation.Box, 2],
 ]);
 
@@ -162,60 +177,98 @@ const getOutcome = (code: number[], list: Plain[], seed: number) => {
   return { words: [...runner.registers], items: runner.references };
 };
 
-describe("searches in loops", () => {
-  it("leave every register that something reads as the loop does, whichever registers its tests share", () => {
-    const forms = [RECORD_TESTS, PAIR_TESTS, PAIR_TESTS.slice(0, 3)];
-    for (const tests of [RECORD_TESTS, PAIR_TESTS]) {
-      for (let place = 0; place < tests.length; place++) {
-        for (const kind of [ItemKind.Number, ItemKind.Array])
-          forms.push(getBoxedTests(tests, place, kind));
-      }
-    }
-    const found = new Set<number>();
-    let compared = 0;
-    const endless = new Set([WORDS.index, WORDS.step]);
-    const otherTable = getVariants(PAIR_TESTS.with(3, PAIR_TESTS[3].with(4, 2)));
-    const variants = otherTable.filter((tests) => !endless.has(tests[3][1]));
-    const codes = [...variants, ...forms.flatMap(getVariants)].flatMap((tests) => [
-      createLoop(tests, false),
-      createLoop(tests, true),
-    ]);
-    for (const code of codes) {
-      for (const isBoxRead of [false, true]) {
-        const read = Array.from(
-          { length: WORD_COUNT + ITEM_COUNT },
-          (_value, register) => register,
-        );
-        if (!isBoxRead) read.splice(WORD_COUNT + ITEMS.box, 1);
-        const faster = testLoopsLast(code.slice(), {
-          words: WORD_COUNT,
-          size: WORD_COUNT + ITEM_COUNT,
-          constants: new Uint8Array(WORD_COUNT + ITEM_COUNT),
-          frames: [],
-          fixedTables: new Uint8Array(TABLES.length).fill(1),
-          throwingCalls: new Uint8Array(0),
-          sharedCalls: new Uint8Array(0),
-          getHiddenReads: (operations, offset) =>
-            operations[offset] === Operation.Return ? read : [],
-        });
-        for (let offset = 0; offset < faster.length; offset += OP_STRIDE) found.add(faster[offset]);
-        for (const list of LISTS) {
-          for (let seed = 0; seed < 4; seed++) {
-            const expected = getOutcome(code, list, seed);
-            const outcome = getOutcome(faster, list, seed);
-            if (expected !== undefined && outcome !== undefined && !isBoxRead) {
-              expected.items[ITEMS.box] = outcome.items[ITEMS.box];
-            }
-            const text = JSON.stringify(outcome);
-            if (text !== JSON.stringify(expected)) expect(outcome, String(code)).toEqual(expected);
-            if (expected !== undefined) compared++;
+const getFaster = (code: number[], isBoxRead: boolean) => {
+  const read = Array.from({ length: WORD_COUNT + ITEM_COUNT }, (_value, register) => register);
+  if (!isBoxRead) read.splice(WORD_COUNT + ITEMS.box, 1);
+  return testLoopsLast(code.slice(), {
+    words: WORD_COUNT,
+    size: WORD_COUNT + ITEM_COUNT,
+    constants: new Uint8Array(WORD_COUNT + ITEM_COUNT),
+    frames: [],
+    fixedTables: new Uint8Array(TABLES.length).fill(1),
+    throwingCalls: new Uint8Array(0),
+    sharedCalls: new Uint8Array(0),
+    getHiddenReads: (operations, offset) => (operations[offset] === Operation.Return ? read : []),
+  });
+};
+
+const compareLoops = (tests: number[][][]) => {
+  const found = new Set<number>();
+  let compared = 0;
+  const codes = tests.flatMap((form) => [createLoop(form, false), createLoop(form, true)]);
+  for (const code of codes) {
+    for (const isBoxRead of [false, true]) {
+      const faster = getFaster(code, isBoxRead);
+      for (let offset = 0; offset < faster.length; offset += OP_STRIDE) found.add(faster[offset]);
+      for (const list of LISTS) {
+        for (let seed = 0; seed < 4; seed++) {
+          const expected = getOutcome(code, list, seed);
+          const outcome = getOutcome(faster, list, seed);
+          if (expected !== undefined && outcome !== undefined && !isBoxRead) {
+            expected.items[ITEMS.box] = outcome.items[ITEMS.box];
           }
+          const text = JSON.stringify(outcome);
+          if (text !== JSON.stringify(expected)) expect(outcome, String(code)).toEqual(expected);
+          if (expected !== undefined) compared++;
         }
       }
     }
-    expect(compared).toBeGreaterThan(10000);
-    expect(found).toContain(Operation.FindRecord);
-    expect(found).toContain(Operation.FindTagged);
-    expect(found).toContain(Operation.FindTaggedPair);
+  }
+  return { compared, found };
+};
+
+const getForms = (tests: number[][]) => {
+  const forms = [tests];
+  for (let place = 0; place < tests.length; place++) {
+    for (const kind of [ItemKind.Number, ItemKind.Array])
+      forms.push(getBoxedTests(tests, place, kind));
+  }
+  return forms;
+};
+
+const getOtherTable = () => {
+  const endless = new Set([WORDS.index, WORDS.step]);
+  const variants = getVariants(PAIR_TESTS.with(3, PAIR_TESTS[3].with(4, 2)));
+  return variants.filter((tests) => !endless.has(tests[3][1]));
+};
+
+describe("searches in loops", () => {
+  it.each([
+    ["one field", getForms(RECORD_TESTS), Operation.FindRecord],
+    ["several fields", getForms(FIELD_TESTS), Operation.FindRecord],
+    ["sums between fields", [SUM_TESTS], Operation.FindRecord],
+    ["sums and a box before them", getForms(SUM_TESTS).slice(1, 5), Operation.FindRecord],
+    ["sums and a box among them", getForms(SUM_TESTS).slice(5), Operation.FindRecord],
+    ["a tag", [PAIR_TESTS.slice(0, 3)], Operation.FindTagged],
+    ["two tags", getForms(PAIR_TESTS), Operation.FindTaggedPair],
+  ])(
+    "leave every register that something reads as the loop does when they test %s",
+    (_name, forms, operation) => {
+      const result = compareLoops(forms.flatMap(getVariants));
+      expect(result.compared).toBeGreaterThan(1000);
+      expect(result.found).toContain(operation);
+    },
+  );
+
+  it.each([WORDS.index, WORDS.length, WORDS.step, WORDS.zero, WORDS.boxed])(
+    "leave sums to their own operations when the loop writes register %i later",
+    (register) => {
+      const tests = [
+        LOAD,
+        [Operation.JumpItemNotEqual, ITEMS.item, WORDS.zero, 0, WORDS.boxed, Exit.Step],
+        [Operation.Add, WORDS.sum, WORDS.sum, WORDS.boxed, 0, 0],
+        [Operation.Move, register, WORDS.sum, 0, 0, 0],
+      ];
+      const code = getFaster(createLoop(tests, true), true);
+      const searches = [];
+      for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+        if (code[offset] === Operation.FindRecord) searches.push(code[offset + 4]);
+      }
+      expect(searches).toEqual([0]);
+    },
+  );
+
+  it("leave every register as the loop does when a tag is in another table", () => {
+    expect(compareLoops(getOtherTable()).compared).toBeGreaterThan(1000);
   });
 });
