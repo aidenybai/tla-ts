@@ -136,6 +136,7 @@ const ARRAY_METHODS = new Map([
 ]);
 
 const HELPER_CODE = new Map([
+  ["isInInterval", "(item, low, high) => item >= low && item <= high"],
   [
     "lookupMask",
     "(map, key) => H.has(map[0], key) ? map[1][H.count(map[0] & ((1 << key) - 1))] : H.deopt()",

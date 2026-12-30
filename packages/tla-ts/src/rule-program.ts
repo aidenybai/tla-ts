@@ -3101,7 +3101,7 @@ class RuleCompiler {
       const registers = inputs
         .slice(0, this.scope.shapes.length)
         .map((input) => this.getInteger(this.getValue(input)));
-      this.add(Operation.Emit, this.emits.length);
+      this.add(Operation.Emit, this.emits.length, registers.length);
       this.emits.push(...registers);
       return { kind: "constant", value: undefined };
     }
