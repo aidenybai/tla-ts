@@ -138,6 +138,39 @@ importers:
         specifier: 1.11.0
         version: 1.11.0(@types/node@22.20.5)(@vitest/ui@5.1.2(vitest@5.1.2))(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(tsx@4.23.15)(typescript@7.1.2)
 
+  packages/paper:
+    devDependencies:
+      '@tanstack/query-core':
+        specifier: 5.109.0
+        version: 5.109.0
+      async-mutex:
+        specifier: 0.5.0
+        version: 0.5.0
+      dataloader:
+        specifier: 2.2.3
+        version: 2.2.3
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      fast-check:
+        specifier: 5.0.1
+        version: 5.0.1
+      lru-cache:
+        specifier: 11.6.8
+        version: 11.6.8
+      p-limit:
+        specifier: 7.3.3
+        version: 7.3.3
+      p-memoize:
+        specifier: 9.0.0
+        version: 9.0.0
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      zustand:
+        specifier: 5.1.1
+        version: 5.1.1(@types/react@19.3.3)(immer@11.2.26)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+
   packages/tla-ts:
     dependencies:
       '@typescript/typescript6':
@@ -265,6 +298,9 @@ importers:
       harfbuzzjs:
         specifier: 1.6.4
         version: 1.6.4
+      ot-builder:
+        specifier: ^1.8.1
+        version: 1.8.1
       satori:
         specifier: ^0.67.1
         version: 0.67.1
@@ -911,6 +947,108 @@ packages:
   '@nodelib/fs.walk@1.2.8':
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
+
+  '@ot-builder/bin-composite-types@1.8.1':
+    resolution: {integrity: sha512-AGiPcipJ9ozIeN/Vel212aTO1rbM/k9SOY3U+BVYxF1W7uoUApjtP8cSCbNsMQ7AhxERy7Ti26UU8S7eayTV9Q==}
+
+  '@ot-builder/bin-util@1.8.1':
+    resolution: {integrity: sha512-q0iUo4BtJ/FO6vw9fYXmucO0vKpPy+yecRGGobo8psHBaOGT/34Sdw8e6TerLXWQdrSvqHhi+MUCHumGmfVfJQ==}
+
+  '@ot-builder/cli-proc@1.8.1':
+    resolution: {integrity: sha512-4HRtfSlN+jQpCNvn/y1Pcld/5Jz+g477JbrBeETVNXblxVgmmwWzTJnjAo1pbDBJplJFqWAYMSiPEkgmtLspCQ==}
+
+  '@ot-builder/common-impl@1.8.1':
+    resolution: {integrity: sha512-qpPaKkEwNDt7L71bjJMA/BlgYszHtIwk90UkSRaRzKLTrQff798dOOp7V8UCQi8VJ3yxyghpZfPbubeg1yL2+Q==}
+
+  '@ot-builder/errors@1.8.1':
+    resolution: {integrity: sha512-OYe9Y35dNnI8Qd2cylo/EFF9QPT8r/soOZqPRuAJVj02SSsjInDB4BmuLy5YbMekJjFWHN4+JqUJFo0Wfqasuw==}
+
+  '@ot-builder/io-bin-cff@1.8.1':
+    resolution: {integrity: sha512-YfEbMIHq++g8ZCQtY0mWM9mla5FeLtFV3qZksHB3CWdUVaiqfUjV+IGuF+XIDVYWsAzjsfQvirnDj81zMKT2QQ==}
+
+  '@ot-builder/io-bin-encoding@1.8.1':
+    resolution: {integrity: sha512-dLIPpZiYd8ZiC79yRz5IOhAV+Z5BNrtOb7vMli0BD7B5IQv54euo41ZL7IiXATfgZSSfUCQ/x13FyTFZgMOp3A==}
+
+  '@ot-builder/io-bin-ext-private@1.8.1':
+    resolution: {integrity: sha512-9aOtHatoUAIMG50Xa+QmY2L35jVpY1ZX4Y/dFgeQCGD7Jo1ogUwTtA1Yvj1cY6cY8EpOMUNKTlYoZ59kIBOpXw==}
+
+  '@ot-builder/io-bin-font@1.8.1':
+    resolution: {integrity: sha512-uC/UBNOf9d5NDIlLZ/VA57DCrgbtoZEAjGvLtLbSBA9XVomIXQ8oWVJON1R4laHJhYOCC5vW8XooMbGHP9j+jg==}
+
+  '@ot-builder/io-bin-glyph-store@1.9.1':
+    resolution: {integrity: sha512-+cmnhBH1ltI+8IIW6y/eZ5CcMJYXi7bl//mQ5oFqjHb18Jv8TJ4kL6r6iMhdtc/Prw76ve2aY0NM+xf3jkrKDQ==}
+
+  '@ot-builder/io-bin-layout@1.8.1':
+    resolution: {integrity: sha512-ds+wXdVLaJl1psWErcQfn1IHx8MtoZjEQL8sqOwfzsIMVMNdjh+lHSNwyIiP3xU5emc+hZpHGejX2b7BlrSs4A==}
+
+  '@ot-builder/io-bin-metadata@1.8.1':
+    resolution: {integrity: sha512-vCpy+yXQoWXBiAch+HL6gHdbhOn2sMT+RxxdhtPA0L7gGBtKxUlCJL2BPV3h65VImimqrpZ7tZ3M/2mfguDfhA==}
+
+  '@ot-builder/io-bin-metric@1.8.1':
+    resolution: {integrity: sha512-PbdH55a84Bi+u+BJEfySssXz86Uyamg9AOzaKtg3K6vVEG5kEBfVe8clz2ybsO3aUU8y7QwvoKoBPxKqP0CDig==}
+
+  '@ot-builder/io-bin-name@1.8.1':
+    resolution: {integrity: sha512-shFOHB3MmzoDp+hMkLuCvQ87Lyo5S3pDIc+EGVOPtAqA+D9go+qyAvk0yGxQMSyt8e3eIdyb3XRdCu/Os6IpqA==}
+
+  '@ot-builder/io-bin-sfnt@1.8.1':
+    resolution: {integrity: sha512-+rvAMsIva3DEYzM4C51rpYK09TLLqhtNQ7IKArB5bqt9pa5AqpI2ud24GF7aqVPpuSvfMqS9JAup44dHhSi0yQ==}
+
+  '@ot-builder/io-bin-ttf@1.9.1':
+    resolution: {integrity: sha512-gPV7mkwSAF0tNsO1h4qmMR8ROuJQYcXacEBA8Q4FSxvVmw+c9gKZXzjmJN9S8OHa1L55f4P47C046MvPrTtzCA==}
+
+  '@ot-builder/io-bin-vtt-private@1.8.1':
+    resolution: {integrity: sha512-i6WuKKERvV24NLVblxNZQogiIubJgXBiRunwq6v8yorWnnpVi+d/ciwjvGI0hoOiBFGVgMMVZ4JL8IJut7Tpyg==}
+
+  '@ot-builder/ot-encoding@1.8.1':
+    resolution: {integrity: sha512-t64Li5YcXFe9jP3XTXHDDfvHI+oOa/sQDVNJi/IhB9JMf2rkyhCOSeOtok5ZO6gaIceyBBxU631rWjDzEYc4xQ==}
+
+  '@ot-builder/ot-ext-private@1.8.1':
+    resolution: {integrity: sha512-FKJ2vrkhAluRBfLJOOUhe8NdOTsU4mreipg0ISfZrSCtPEwSGYmv3bgvABpXNo+aDgMTXdNSwgJQAI3srvEpYQ==}
+
+  '@ot-builder/ot-glyphs@1.8.1':
+    resolution: {integrity: sha512-cPZ47IhUbgTmRbHz6TyeHK5UKu8HhIIifXKrKEdsAP0p/9zipkViPsDkk6JHs8W/ZAkBXypJ9jp229R0wFd6ag==}
+
+  '@ot-builder/ot-layout@1.8.1':
+    resolution: {integrity: sha512-o9upcUNOwyt4FLba8gYR1yLdK1JQnx9z8C3G/T5f9qRb1ncWuyRXo3rITvKDXz2seRdaGagtQbdEldBLXZ0N5A==}
+
+  '@ot-builder/ot-metadata@1.8.1':
+    resolution: {integrity: sha512-y53Xmo7LZUmxR5IQsu1HF8LzZ8chRhuQy6Noo8Lx0frXsR3BCWB2i8zcubz2tjebNx3wiigypS4x/8Xf3luwrA==}
+
+  '@ot-builder/ot-name@1.8.1':
+    resolution: {integrity: sha512-ToFlioY26w66AO4Kj7sLplwVFJcOH37J8hP6ZLQ7sy0zecudaj65JFOW8+JZwZ+a67jQzsXOrfKSa+7Ym+iIbA==}
+
+  '@ot-builder/ot-sfnt@1.8.1':
+    resolution: {integrity: sha512-TsXw4v17kpa3P4oW53dXXXlRL6Z3kTsSIHYkp7nrgq5NmWtQdDADzXASI/YEveBCtBwb7J87Mcb7yDqYhB66Zw==}
+
+  '@ot-builder/ot-standard-glyph-namer@1.8.1':
+    resolution: {integrity: sha512-y9lii0Oo0Bu5SfQQqhpbjlSPl99xpBt62/xRPsVlnUVctmwb6pUvsvF6CgEBPubDMUtPefyZ2/5cA0g/NQVz3A==}
+
+  '@ot-builder/ot-vtt-private@1.8.1':
+    resolution: {integrity: sha512-3SQnDbHZCsVoreZNAa8DkZDqpiwZUIQRIdr0LcC3fITv2TsWvDLVg4CjMwTvKxy+QMw83aCIqiYzKuZ0rCXNVA==}
+
+  '@ot-builder/ot@1.8.1':
+    resolution: {integrity: sha512-fHEVxoGXYofGx2DGsDl/nB/FNmZALPkl37A/nmgUlETKqwB7x6y+3SD2eyMLjyOLDsSFghSrMqeWudavPO2bHg==}
+
+  '@ot-builder/prelude@1.8.1':
+    resolution: {integrity: sha512-fz7tee5OVQ3W19swlppERdzWlNdGpNqkpcuZwS+0QP+7K0MA7OK36YLyGZybLTwoHSsnb47CD1mh074sAFCWKA==}
+
+  '@ot-builder/primitive@1.8.1':
+    resolution: {integrity: sha512-kb/BOpJCwsuk9s/9+jIdAvkL/JSGDEJv20TeT3cZcvs/06oHch9/7KEM+vJvXf/sjn0cbXd/4EIupaZbRBHeyw==}
+
+  '@ot-builder/rectify@1.8.1':
+    resolution: {integrity: sha512-Z5fwQ6cR5qDat5d8XajWzNIboCmF5/RqEdUJQMZ8FGwdWq6lGo+6uq/wl0L/9gXXp/3mdaQHWUKe4Jx47UyUuw==}
+
+  '@ot-builder/stat-glyphs@1.8.1':
+    resolution: {integrity: sha512-gBaxCVRHxgzurIM3yggmrCXwwT/MK6oRjNjWMmgVvzdvrYHNXtamJwYWdLtYhhjG9y9iBZzvqjz3GBfrGV92rg==}
+
+  '@ot-builder/trace@1.8.1':
+    resolution: {integrity: sha512-u+/Z2ry2lFIk+BlcqUe8z6ogqfh9cXA+1upu5yGYhEUDWvWqfKZphFiaDe3PkBJSrMyUE/WYox7J2t1XFTh7VQ==}
+
+  '@ot-builder/var-store@1.8.1':
+    resolution: {integrity: sha512-d7p4GXIz2gY/JI8U/4D4hmvo/6mCQv/iIC4PSnmryD1GJmdKrBkKusogcc5vCwIZjc5rWWyt0wWQBt0IgrpbVQ==}
+
+  '@ot-builder/variance@1.8.1':
+    resolution: {integrity: sha512-aMXPcffAxr18OIHTqRDvcuPQmhU/UsaYR6kod4LtcK/WGygVjPafw1hF5SJc3lVF7NdMxWjcylibHCOGErkHUw==}
 
   '@oxc-parser/binding-android-arm-eabi@0.148.0':
     resolution: {integrity: sha512-pHASv9g5pASxb7akHERZNSkrEqPhFaUix98o7d9hbTpolnnFWl7UiRrcMhCsV1+iVO4/cJwKsbKRJTFNs2tdBQ==}
@@ -1560,6 +1698,9 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
+  '@tanstack/query-core@5.109.0':
+    resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
+
   '@tanstack/react-virtual@3.14.26':
     resolution: {integrity: sha512-HUDlfsrYH6ko5xH56L62Mcl/uzT+AGVNMHFuDNqDJMdZWc1AQa2oeVKNUvZ/RWBZQ4TYtyQerFrNvLnp39h65A==}
     peerDependencies:
@@ -2024,6 +2165,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  aglfn@1.0.2:
+    resolution: {integrity: sha512-HUvXd7sNFa1aHtYgJnln2jPwzq7UAAOXhYH/+AY6BMdfXxprMxG8IrczlZn6MjjIWpYhpKR5mHwDWTgehZKO4g==}
+
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
 
@@ -2059,6 +2203,9 @@ packages:
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
     engines: {node: '>=12'}
+
+  async-mutex@0.5.0:
+    resolution: {integrity: sha512-1A94B18jkJ3DYq284ohPxoXbfTA5HsQ7/Mf4DEhcyLx3Bz27Rh59iScbB6EPiP+B+joue6YCxcMXSbFC1tZKwA==}
 
   base64-js@0.0.8:
     resolution: {integrity: sha512-3XSA2cR/h/73EzlXXdU6YNycmYI7+kicTxks4eJg2g39biHR84slg2+des+p7iHYhbRg/udIS4TD53WabcOUkw==}
@@ -2278,6 +2425,10 @@ packages:
 
   extendable-error@0.1.7:
     resolution: {integrity: sha512-UOiS2in6/Q0FK0R0q6UY9vYpQ21mr/Qn1KOnte7vsACuNJf514WvCCUHSRCPcgjPT2bAhNIJdlE6bVap1GKmeg==}
+
+  fast-check@5.0.1:
+    resolution: {integrity: sha512-QhqzI5HwDBlYie0+RelgFvb/M8vadSaq23nAGsVU8KDYrVAog+2xMJ7OOLLhQEsCR4hjQ+UMSNMXaBBnKjZ7fA==}
+    engines: {node: '>=22.12.0'}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -2647,6 +2798,10 @@ packages:
     resolution: {integrity: sha512-Heyr7jU6mBSH7OHibrSrq9YqnGbWmIoYpJgGwhht+5bKBRHK1yPNf/OFk+1MnWTewID1IoALBqctcte5zvu/Kw==}
     engines: {node: 20 || >=22}
 
+  lru-cache@11.6.8:
+    resolution: {integrity: sha512-i5hM0ZXY5JtjWdztpdosleuUR+K6aeGoSVFH/Z7lDjIqUnnBtE/2HtDUvlunLvWM1o/iGRUmjzV6mN1iDgtCyA==}
+    engines: {node: 20 || >=22}
+
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
@@ -2699,6 +2854,10 @@ packages:
   micromatch@4.0.8:
     resolution: {integrity: sha512-PXwfBhYu0hBCPw8Dn0E+WDYb7af3dSLVWKi3HGv84IdF4TyFoC0ysxFd0Goxw7nSv4T/PzEJQxsYsEiFCKo2BA==}
     engines: {node: '>=8.6'}
+
+  mimic-function@5.0.1:
+    resolution: {integrity: sha512-VP79XUPxV2CigYP3jWwAUFSku2aKqBH7uTAapFWCBqutsbmDo96KY5o8uh6U+/YSIn5OxJnXp73beVkpqMIGhA==}
+    engines: {node: '>=18'}
 
   ml-array-max@2.0.0:
     resolution: {integrity: sha512-QQZ4kENwpWmyNb98UXRDFXrmtIXuXtt1+bSbda/2KA85+F+rrJP8hZk6QOkCQXM2Th9mUDYdq/PNByPdT9ID4A==}
@@ -2775,6 +2934,9 @@ packages:
   oniguruma-to-es@4.3.6:
     resolution: {integrity: sha512-csuQ9x3Yr0cEIs/Zgx/OEt9iBw9vqIunAPQkx19R/fiMq2oGVTgcMqO/V3Ybqefr1TBvosI6jU539ksaBULJyA==}
 
+  ot-builder@1.8.1:
+    resolution: {integrity: sha512-csea6EsPzMEjCXuOPBVa6PZhUNmS0wOHgVA8PluGLxL/JeqkF3ChrMPCvilHAT5Gaq8NQ/iavzQ/hf2NAYepvQ==}
+
   outdent@0.5.0:
     resolution: {integrity: sha512-/jHxFIzoMXdqPzTaCpFzAAWhpkSjZPF4Vsn6jAfNpmbH/ymsmd7Qc6VE9BGn0L6YMj6uwpQLxCECpus4ukKS9Q==}
 
@@ -2823,6 +2985,10 @@ packages:
     resolution: {integrity: sha512-TYOanM3wGwNGsZN2cVTYPArw454xnXj5qmWF1bEoAc4+cU/ol7GVh7odevjp1FNHduHc3KZMcFduxU5Xc6uJRQ==}
     engines: {node: '>=10'}
 
+  p-limit@7.3.3:
+    resolution: {integrity: sha512-SKgVvDU5TNIxQ4r30U75BNLC6a+6GOEjngrk/ysM5+Zu3oJuk1SC5ApzIzY/7PjCEjoVPMWJ0zho/4QUiEB7TQ==}
+    engines: {node: '>=20'}
+
   p-locate@4.1.0:
     resolution: {integrity: sha512-R79ZZ/0wAxKGu3oYMlz8jy/kbhsNrS7SKZ7PxEHBgJ5+F2mtFW2fK2cOtBh1cHYkQsbzFV7I+EoRKe6Yt0oK7A==}
     engines: {node: '>=8'}
@@ -2830,6 +2996,10 @@ packages:
   p-map@2.1.0:
     resolution: {integrity: sha512-y3b8Kpd8OAN444hxfBbFfj1FY/RjtTd8tzYwhUqNYXx0fXx2iX4maP4Qr6qhIKbQXI02wTLAda4fYUbDagTUFw==}
     engines: {node: '>=6'}
+
+  p-memoize@9.0.0:
+    resolution: {integrity: sha512-CrDWMfDzkLVDM9qmPibiClRWbWbbLnQ7gfrvpY0F83az9zpZxtegV4SZvkYj0EeutirIK61YXLsIldlkGHORwA==}
+    engines: {node: '>=22'}
 
   p-try@2.2.0:
     resolution: {integrity: sha512-R4nPAVTAU0B9D35/Gk3uJf/7XYbQcyohSKdvAxIRSNghFl4e71hVoGnBNQz9cWaXxO2I10KTC+3jMdvvoKw6dQ==}
@@ -2926,6 +3096,9 @@ packages:
     resolution: {integrity: sha512-WMMbn/d7JqRlfXQL/JUI4n5skC8cJ5WVr8/wT5mmiYWkUdENkZr1I5rgs2+dQPVRgoJd+JRYtB46MTsuDylw9g==}
     engines: {node: '>=18'}
     hasBin: true
+
+  pure-rand@8.4.2:
+    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
   qs@6.17.2:
     resolution: {integrity: sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==}
@@ -3194,6 +3367,11 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
+  typescript@5.9.3:
+    resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
   typescript@6.0.3:
     resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
     engines: {node: '>=14.17'}
@@ -3400,6 +3578,10 @@ packages:
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
+
+  yocto-queue@1.2.2:
+    resolution: {integrity: sha512-4LCcse/U2MHZ63HAJVE+v71o7yOdIe4cZ70Wpf8D/IyjDKYQLV5GD46B+hSTjJsvV5PztjvHoU580EftxjDZFQ==}
+    engines: {node: '>=12.20'}
 
   yuku@0.30.1:
     resolution: {integrity: sha512-qOjSCZGybW2hHsUJCXIaPl7L9nzg1ZOhZ4aedL5AqvXNCHe1jlvqYdoOCajoKhDvUy92NE8p28bV+U99w0rk2A==}
@@ -4053,6 +4235,362 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
 
+  '@ot-builder/bin-composite-types@1.8.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/bin-util@1.8.1':
+    dependencies:
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/cli-proc@1.8.1':
+    dependencies:
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/io-bin-font': 1.8.1
+      '@ot-builder/ot': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/rectify': 1.8.1
+      '@ot-builder/trace': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/common-impl@1.8.1':
+    dependencies:
+      '@ot-builder/prelude': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/errors@1.8.1':
+    dependencies:
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-cff@1.8.1':
+    dependencies:
+      '@ot-builder/bin-composite-types': 1.8.1
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/stat-glyphs': 1.8.1
+      '@ot-builder/var-store': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-encoding@1.8.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/io-bin-sfnt': 1.8.1
+      '@ot-builder/ot-encoding': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-ext-private@1.8.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/io-bin-sfnt': 1.8.1
+      '@ot-builder/ot-ext-private': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-font@1.8.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/io-bin-encoding': 1.8.1
+      '@ot-builder/io-bin-ext-private': 1.8.1
+      '@ot-builder/io-bin-glyph-store': 1.9.1
+      '@ot-builder/io-bin-layout': 1.8.1
+      '@ot-builder/io-bin-metadata': 1.8.1
+      '@ot-builder/io-bin-name': 1.8.1
+      '@ot-builder/io-bin-sfnt': 1.8.1
+      '@ot-builder/io-bin-vtt-private': 1.8.1
+      '@ot-builder/ot': 1.8.1
+      '@ot-builder/ot-encoding': 1.8.1
+      '@ot-builder/ot-ext-private': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-layout': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/ot-name': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/ot-vtt-private': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-glyph-store@1.9.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/io-bin-cff': 1.8.1
+      '@ot-builder/io-bin-metric': 1.8.1
+      '@ot-builder/io-bin-sfnt': 1.8.1
+      '@ot-builder/io-bin-ttf': 1.9.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/stat-glyphs': 1.8.1
+      '@ot-builder/var-store': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-layout@1.8.1':
+    dependencies:
+      '@ot-builder/bin-composite-types': 1.8.1
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/io-bin-sfnt': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-layout': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/var-store': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-metadata@1.8.1':
+    dependencies:
+      '@ot-builder/bin-composite-types': 1.8.1
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/io-bin-sfnt': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/var-store': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-metric@1.8.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/var-store': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-name@1.8.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/io-bin-sfnt': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/ot-name': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      iconv-lite: 0.7.3
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-sfnt@1.8.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-ttf@1.9.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/stat-glyphs': 1.8.1
+      '@ot-builder/var-store': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/io-bin-vtt-private@1.8.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/io-bin-sfnt': 1.8.1
+      '@ot-builder/io-bin-ttf': 1.9.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/ot-vtt-private': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      iconv-lite: 0.7.3
+      tslib: 2.9.1
+
+  '@ot-builder/ot-encoding@1.8.1':
+    dependencies:
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/ot-ext-private@1.8.1':
+    dependencies:
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/ot-glyphs@1.8.1':
+    dependencies:
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/ot-layout@1.8.1':
+    dependencies:
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/ot-metadata@1.8.1':
+    dependencies:
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/ot-name@1.8.1':
+    dependencies:
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/ot-sfnt@1.8.1':
+    dependencies:
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/ot-standard-glyph-namer@1.8.1':
+    dependencies:
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      aglfn: 1.0.2
+      tslib: 2.9.1
+
+  '@ot-builder/ot-vtt-private@1.8.1':
+    dependencies:
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/ot@1.8.1':
+    dependencies:
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/ot-encoding': 1.8.1
+      '@ot-builder/ot-ext-private': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-layout': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/ot-name': 1.8.1
+      '@ot-builder/ot-sfnt': 1.8.1
+      '@ot-builder/ot-standard-glyph-namer': 1.8.1
+      '@ot-builder/ot-vtt-private': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/prelude@1.8.1':
+    dependencies:
+      tslib: 2.9.1
+
+  '@ot-builder/primitive@1.8.1':
+    dependencies:
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/rectify@1.8.1':
+    dependencies:
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/ot': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/stat-glyphs@1.8.1':
+    dependencies:
+      '@ot-builder/bin-composite-types': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/trace@1.8.1':
+    dependencies:
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/ot': 1.8.1
+      '@ot-builder/ot-glyphs': 1.8.1
+      '@ot-builder/ot-metadata': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/var-store@1.8.1':
+    dependencies:
+      '@ot-builder/bin-composite-types': 1.8.1
+      '@ot-builder/bin-util': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/errors': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/variance': 1.8.1
+      tslib: 2.9.1
+
+  '@ot-builder/variance@1.8.1':
+    dependencies:
+      '@ot-builder/bin-composite-types': 1.8.1
+      '@ot-builder/common-impl': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      tslib: 2.9.1
+
   '@oxc-parser/binding-android-arm-eabi@0.148.0':
     optional: true
 
@@ -4448,6 +4986,8 @@ snapshots:
       tailwindcss: 4.3.3
       vite: '@voidzero-dev/vite-plus-core@8.4.4000(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(tsx@4.23.15)(typescript@7.1.2)'
 
+  '@tanstack/query-core@5.109.0': {}
+
   '@tanstack/react-virtual@3.14.26(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@tanstack/virtual-core': 3.19.11
@@ -4839,6 +5379,8 @@ snapshots:
   '@yuku-toolchain/win32-x64@0.30.1':
     optional: true
 
+  aglfn@1.0.2: {}
+
   ajv@8.20.0:
     dependencies:
       fast-deep-equal: 3.1.3
@@ -4867,6 +5409,10 @@ snapshots:
   array-union@2.1.0: {}
 
   assertion-error@2.0.1: {}
+
+  async-mutex@0.5.0:
+    dependencies:
+      tslib: 2.9.1
 
   base64-js@0.0.8: {}
 
@@ -5045,7 +5591,6 @@ snapshots:
       '@esbuild/win32-arm64': 0.28.2
       '@esbuild/win32-ia32': 0.28.2
       '@esbuild/win32-x64': 0.28.2
-    optional: true
 
   escalade@3.2.0: {}
 
@@ -5062,6 +5607,10 @@ snapshots:
   expect-type@1.4.0: {}
 
   extendable-error@0.1.7: {}
+
+  fast-check@5.0.1:
+    dependencies:
+      pure-rand: 8.4.2
 
   fast-deep-equal@3.1.3: {}
 
@@ -5382,6 +5931,8 @@ snapshots:
 
   lru-cache@11.6.6: {}
 
+  lru-cache@11.6.8: {}
+
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
@@ -5439,6 +5990,8 @@ snapshots:
     dependencies:
       braces: 3.0.3
       picomatch: 2.3.2
+
+  mimic-function@5.0.1: {}
 
   ml-array-max@2.0.0:
     dependencies:
@@ -5502,6 +6055,17 @@ snapshots:
       oniguruma-parser: 0.12.2
       regex: 6.1.0
       regex-recursion: 6.0.2
+
+  ot-builder@1.8.1:
+    dependencies:
+      '@ot-builder/cli-proc': 1.8.1
+      '@ot-builder/io-bin-font': 1.8.1
+      '@ot-builder/ot': 1.8.1
+      '@ot-builder/prelude': 1.8.1
+      '@ot-builder/primitive': 1.8.1
+      '@ot-builder/rectify': 1.8.1
+      '@ot-builder/trace': 1.8.1
+      tslib: 2.9.1
 
   outdent@0.5.0: {}
 
@@ -5590,11 +6154,19 @@ snapshots:
     dependencies:
       yocto-queue: 0.1.0
 
+  p-limit@7.3.3:
+    dependencies:
+      yocto-queue: 1.2.2
+
   p-locate@4.1.0:
     dependencies:
       p-limit: 2.3.0
 
   p-map@2.1.0: {}
+
+  p-memoize@9.0.0:
+    dependencies:
+      mimic-function: 5.0.1
 
   p-try@2.2.0: {}
 
@@ -5663,6 +6235,8 @@ snapshots:
       package-manager-detector: 1.9.0
       picocolors: 1.1.1
       sade: 1.8.1
+
+  pure-rand@8.4.2: {}
 
   qs@6.17.2:
     dependencies:
@@ -5962,6 +6536,8 @@ snapshots:
       fsevents: 2.3.3
     optional: true
 
+  typescript@5.9.3: {}
+
   typescript@6.0.3: {}
 
   typescript@7.1.2:
@@ -6220,6 +6796,8 @@ snapshots:
   yallist@3.1.1: {}
 
   yocto-queue@0.1.0: {}
+
+  yocto-queue@1.2.2: {}
 
   yuku@0.30.1:
     optionalDependencies:

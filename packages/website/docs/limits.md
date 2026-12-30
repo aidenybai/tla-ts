@@ -38,7 +38,7 @@ A pass means no violation exists within the values TLA-ts tried. [Types and boun
 
 A proof has no such range. `npx tla tlapm level.ts` proves an invariant for every integer, or shows the step it can't prove. [Proving TLA+ and TypeScript](/docs/proving) covers what it needs and which code it can't handle.
 
-TLA-ts also calls a function with the values of a `Set`, a `Map` or an array that the function looks its parameter up in, such as `known.has(id)`. If the function looks up part of the parameter, such as `known.has(item.id)`, a line names the function and the collection instead. A value that the function computes first, such as `known.has(hash(id))`, gets neither the calls nor a line.
+TLA-ts also calls a function with the values of a `Set`, a `Map` or an array that the function looks its parameter up in, such as `known.has(id)`. If the function looks up part of the parameter, such as `known.has(item.id)`, a line names the function and the collection instead. It does the same for a parameter that a constructor looks up, or that the function stores in a variable of the file for a later lookup. These lookups get no line: one in a constructor that `super(...)` calls, one of a class field, such as `known.has(this.id)`, and one of a stored property that the program writes as `state["id"]` or reads as `const { id } = state`. A value that the function computes first, such as `known.has(hash(id))`, gets neither the calls nor a line.
 
 ## The state count grows with every type you widen
 
@@ -136,7 +136,7 @@ An exported class or object gets a line that names each member TLA-ts skips:
 tla-ts calls no set value or [Symbol.iterator] of Form
 ```
 
-TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never changes an object after the call that took it. It passes one object as two arguments, but not as three, and not as `this` and an argument.
+TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never changes an object after the call that took it. It passes one object as two arguments, but builds no object that has the fields of two types, and never passes a method its own object. A line names up to three laws and contracts where that could matter, but no function. No line tells you that it never passes one object as three arguments of a function, as two arguments of a rest parameter such as `...keys: Key[]`, twice in an array, as an argument and a field of another argument, as a field of two arguments, as two fields of one argument, or as a function and an object.
 
 On a React component, TLA-ts fires clicks, submits and changes of a field. It moves the focus only in a program that names it, such as with `onFocus`, `autoFocus`, `tabIndex`, `.focus()` or `document.activeElement`. There it also presses Tab and Shift+Tab, and no other key. A line names each other handler that the component renders, such as `onKeyDown`, and each event listener it adds that no event calls, such as `window.addEventListener("keydown", …)`.
 

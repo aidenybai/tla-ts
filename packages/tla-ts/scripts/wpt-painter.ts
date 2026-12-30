@@ -269,7 +269,11 @@ const getLetterRow = (row: TextRow): TextRow => {
     const share = (isOver ? start : height - end) / height;
     return place + (other - place) * share;
   });
-  return { ...row, quad, size: row.isTall ? [end - start, row.size[1]] : [row.size[0], end - start] };
+  return {
+    ...row,
+    quad,
+    size: row.isTall ? [end - start, row.size[1]] : [row.size[0], end - start],
+  };
 };
 
 const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
