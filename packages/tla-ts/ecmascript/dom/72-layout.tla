@@ -388,23 +388,25 @@ LayoutJoined(frags) ==
   IN [x |-> low(1), y |-> low(2), w |-> high(1) - low(1), h |-> high(2) - low(2)]
 \* Moves the sticky boxes of a scroll container so that they stay in view (CSS Positioned Layout 3 §3.4). A sticky
 \* box's stuck tells for each axis how far it's moved, the insets that move it, and how far they can to either side, or is Absent
-\* until the container that scrolls on the axis is laid out. A box moves after those that it's in.
-LayoutStuck(g, frags, view, area, axes) ==
+\* until the container that scrolls on the axis is laid out. A box moves after those that it's in. View gives the rectangle that a box
+\* keeps to, and pads are the paddings of the container.
+LayoutStuck(g, frags, View(_), area, pads, axes) ==
   LET Position(one) == IF one.k = "box" THEN one.v[N("position")] ELSE IF one.k = "inline" THEN LayoutValues(g, one.node)[N("position")] ELSE <<>>
       Owes(one) == [i \in 1..2 |-> axes[i] /\ (IF "stuck" \in DOMAIN one THEN one.stuck[i] = Absent ELSE TRUE)]
       found == WebUnique(ConcatMap(frags, LAMBDA one : IF TRUE \in Range(Owes(one)) /\ Position(one) = N("sticky") THEN <<one.node>> ELSE <<>>), 1, <<>>)
       Depth(node) == Len(LayoutUps(g.s, node))
       Sorted(acc, node) == LET before == SelectSeq(acc, LAMBDA one : Depth(one) <= Depth(node)) IN before \o <<node>> \o SelectSeq(acc, LAMBDA one : Depth(one) > Depth(node))
       nodes == WebFold(Sorted, <<>>, found)
-      Holder(node) == SelectSeq(Tail(LayoutUps(g.s, node)), LAMBDA up : LayoutValues(g, up)[N("display")] \notin TableParts)[1]
+      Holder(node) == SelectSeq(Tail(LayoutUps(g.s, node)), LAMBDA up : LayoutValues(g, up)[N("display")] \notin TableParts \cup {N("inline"), N("contents")})[1]
       Stick(acc, node) ==
-        LET At(of) == SelectSeq(acc, LAMBDA one : one.node = of /\ one.k = "box")
+        LET view == View(node)
+            At(of) == SelectSeq(acc, LAMBDA one : one.node = of /\ one.k = "box")
             own == IF At(node) # <<>> THEN At(node)[1] ELSE LayoutJoined(SelectSeq(acc, LAMBDA one : one.node = node /\ one.k = "inline"))
             v == ModeOwn(g, node)
             around == At(Holder(node))
             edges == LayoutEdges(v, view[3] - view[1])
-            \* A container that scrolls holds its boxes in all that it scrolls to.
-            room == IF around = <<>> THEN <<LayoutMin(view[1], area[1]), LayoutMin(view[2], area[2]), LayoutMax(view[3], area[3]), LayoutMax(view[4], area[4])>> ELSE LET box == around[1] IN <<box.x + box.border[4] + box.padding[4], box.y + box.border[1] + box.padding[1], box.x + box.w - box.border[2] - box.padding[2], box.y + box.h - box.border[3] - box.padding[3]>>
+            \* A container that scrolls holds its boxes in all that it scrolls to, without its paddings.
+            room == IF around = <<>> THEN <<LayoutMin(view[1], area[1]) + pads[4], LayoutMin(view[2], area[2]) + pads[1], LayoutMax(view[3], area[3]) - pads[2], LayoutMax(view[4], area[4]) - pads[3]>> ELSE LET box == around[1] IN <<box.x + box.border[4] + box.padding[4], box.y + box.border[1] + box.padding[1], box.x + box.w - box.border[2] - box.padding[2], box.y + box.h - box.border[3] - box.padding[3]>>
             Inset(name, base) == LayoutLength(name, v[name], base)
             isRight == IF around = <<>> THEN FALSE ELSE around[1].v[N("direction")] = N("rtl")
             \* Insets that leave less than the box's size yield at the end of its container.
@@ -429,11 +431,11 @@ LayoutStuck(g, frags, view, area, axes) ==
   IN WebFold(Stick, frags, nodes)
 
 \* A box's fragments with its sticky ones where they'll be as it scrolls, or as the page does for its root, in what is seen of it at first.
-LayoutStood(g, frags, box, seen, area) ==
+LayoutStood(g, frags, box, seen, area, pads) ==
   LET isRoot == box.node = g.root
       port == IF isRoot THEN <<0, 0, g.view[1], g.view[2]>> ELSE seen
       scroll == LayoutScrollOf(g, IF isRoot THEN g.cx.doc ELSE box.node, <<area[1] - port[1], area[2] - port[2], area[3] - port[3], area[4] - port[4]>>)
-  IN LayoutStuck(g, frags, <<port[1] + scroll[1], port[2] + scroll[2], port[3] + scroll[1], port[4] + scroll[2]>>, area, <<isRoot \/ LayoutScrollsOn(box.v, 1), isRoot \/ LayoutScrollsOn(box.v, 2)>>)
+  IN LayoutStuck(g, frags, LAMBDA node : <<port[1] + scroll[1], port[2] + scroll[2], port[3] + scroll[1], port[4] + scroll[2]>>, area, IF isRoot THEN LayoutFlush ELSE pads, <<isRoot \/ LayoutScrollsOn(box.v, 1), isRoot \/ LayoutScrollsOn(box.v, 2)>>)
 
 \* Floats, each [side, x, y, w, h, contour] with its margins (CSS 2 §9.5).
 LayoutBand(floats, y, h, left, right) ==
@@ -511,7 +513,7 @@ LayoutPorted(g, box, content, bounds, reach, spare, edges) ==
       clip == <<box.node, IF Hides(N("overflow-x")) THEN bounds[1] - Edge(4) ELSE 0 - LayoutLimit, IF Hides(N("overflow-y")) THEN bounds[2] - Edge(1) ELSE 0 - LayoutLimit, IF Hides(N("overflow-x")) THEN bounds[3] + Edge(2) ELSE LayoutLimit, IF Hides(N("overflow-y")) THEN bounds[4] + Edge(3) ELSE LayoutLimit>>
       out == IF isScroller \/ ~(Hides(N("overflow-x")) \/ Hides(N("overflow-y"))) THEN LayoutFlush ELSE
              <<LayoutMax(0, bounds[2] - edges.border[1] - LayoutMax(reach[2], clip[3])), LayoutMax(0, LayoutMin(reach[3], clip[4]) - bounds[3] - edges.border[2]), LayoutMax(0, LayoutMin(reach[4], clip[5]) - bounds[4] - edges.border[3]), LayoutMax(0, bounds[1] - edges.border[4] - LayoutMax(reach[1], clip[2]))>>
-      moved == IF isScroller THEN LayoutShift(LayoutStuck(g, content, <<bounds[1] + scroll[1], bounds[2] + scroll[2], bounds[3] + scroll[1], bounds[4] + scroll[2]>>, reach, <<LayoutScrollsOn(box.v, 1), LayoutScrollsOn(box.v, 2)>>), 0 - scroll[1], 0 - scroll[2]) ELSE content
+      moved == IF isScroller THEN LayoutShift(LayoutStuck(g, content, LAMBDA node : <<bounds[1] + scroll[1], bounds[2] + scroll[2], bounds[3] + scroll[1], bounds[4] + scroll[2]>>, reach, edges.padding, <<LayoutScrollsOn(box.v, 1), LayoutScrollsOn(box.v, 2)>>), 0 - scroll[1], 0 - scroll[2]) ELSE content
       shown == IF Hides(N("overflow-x")) \/ Hides(N("overflow-y")) THEN [k \in DOMAIN moved |-> [moved[k] EXCEPT !.clip = Append(@, clip)]] \o <<>> ELSE content
   IN [frags |-> shown, area |-> <<bounds[3] - bounds[1] + spare[3] - spare[1], bounds[4] - bounds[2] + spare[4] - spare[2]>>, range |-> range, scroll |-> IF isScroller THEN scroll ELSE <<0, 0>>, out |-> out]
 LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
@@ -578,7 +580,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
         ELSE IF box.node = g.root THEN <<LayoutMin(0, px), LayoutMin(0, py), LayoutMax(g.view[1], px + pw), LayoutMax(g.view[2], py + ph)>>
         ELSE LET range == LayoutRange(ModeReach(g, inner.frags, box.node, begun), bounds, isLeftward, isUpward)
              IN <<px + range[1], py + range[2], pw + range[3] - range[1], ph + range[4] - range[2]>>
-      held == IF isHolder THEN LayoutHeld(g, box, inner.pending, px, py, pw, ph, grid, [frags |-> IF scrollable = Absent THEN inner.frags ELSE LayoutStood(g, inner.frags, box, bounds, <<scrollable[1], scrollable[2], scrollable[1] + scrollable[3], scrollable[2] + scrollable[4]>>), port |-> scrollable]) ELSE [frags |-> <<>>, pending |-> inner.pending]
+      held == IF isHolder THEN LayoutHeld(g, box, inner.pending, px, py, pw, ph, grid, [frags |-> IF scrollable = Absent THEN inner.frags ELSE LayoutStood(g, inner.frags, box, bounds, <<scrollable[1], scrollable[2], scrollable[1] + scrollable[3], scrollable[2] + scrollable[4]>>, edges.padding), port |-> scrollable]) ELSE [frags |-> <<>>, pending |-> inner.pending]
       \* The legend is outside of what scrolls in the fieldset, and what it holds is placed in the fieldset's own padding box.
       title == IF legend = 0 THEN [frags |-> <<>>, pending |-> <<>>] ELSE LayoutTitled(box, titled, box.kids[legend], left, y + LayoutMax(plain.border[1] - titled.h, 0) \div 2, w)
       titles == IF isHolder THEN LayoutHeld(g, box, title.pending, px, y + plain.border[1], pw, ph + spill, Absent, [frags |-> inner.frags \o held.frags, port |-> Absent]) ELSE [frags |-> <<>>, pending |-> title.pending]
@@ -1655,7 +1657,7 @@ LayoutSized(s, doc, sizes, found) ==
       Topped(before, node) ==
         LET back == LayoutPseudo(node, N("::backdrop"))
             boxed == (IF LayoutValues(g, node)[N("display")] = N("none") THEN <<>> ELSE LayoutBoxesOf(inner, back, LayoutValues(g, back), mode, <<>>)) \o LayoutBoxes(inner, node, Absent)
-        IN WebFold(LAMBDA acc, one : acc \o Rooted(one, IF one.v[N("-anchored")] THEN LayoutStood(inner, acc, box, <<0, 0, port[1], port[2]>>, <<0 - LayoutLimit, 0 - LayoutLimit, LayoutLimit, LayoutLimit>>) ELSE acc), before, boxed)
+        IN WebFold(LAMBDA acc, one : acc \o Rooted(one, IF one.v[N("-anchored")] THEN LayoutStood(inner, acc, box, <<0, 0, port[1], port[2]>>, <<0 - LayoutLimit, 0 - LayoutLimit, LayoutLimit, LayoutLimit>>, LayoutFlush) ELSE acc), before, boxed)
       corner == ModeRect(way, 0, 0, port[1], port[2])
       \* A root that is positioned itself is placed in the initial containing block.
       begun == IF top[N("position")] \in {N("absolute"), N("fixed")} THEN Rooted([boxes[1] EXCEPT !.flow = "positioned"], <<>>) ELSE LayoutMoved(box, placed, port[1], port[2]).frags
@@ -1672,7 +1674,9 @@ LayoutSized(s, doc, sizes, found) ==
       reach == LayoutReach(g, moving, Null, <<LayoutMin(0, first.x - first.margin[4]), LayoutMin(0, first.y - first.margin[1]), LayoutMax(view[1], first.x + first.w + first.after[1]), LayoutMax(view[2], first.y + first.h + first.after[2])>>)
       range == LayoutRange(reach, <<0, 0, view[1], view[2]>>, isLeftward, isUpward)
       scroll == LayoutScrollOf(g, doc, range)
-      stuck == LayoutStuck(g, frags, <<scroll[1], scroll[2], view[1] + scroll[1], view[2] + scroll[2]>>, reach, <<TRUE, TRUE>>)
+      \* A box that is in a fixed one keeps to the viewport wherever the page is scrolled.
+      Seen(node) == LET at == IF fixed # {} /\ LayoutIsStill(g, node) THEN <<0, 0>> ELSE scroll IN <<at[1], at[2], view[1] + at[1], view[2] + at[2]>>
+      stuck == LayoutStuck(g, frags, Seen, reach, LayoutFlush, <<TRUE, TRUE>>)
       whole == IF scroll = <<0, 0>> THEN stuck ELSE ConcatMap([i \in DOMAIN stuck |-> i] \o <<>>, LAMBDA i : IF isStill[i] THEN <<stuck[i]>> ELSE LayoutShift(<<stuck[i]>>, 0 - scroll[1], 0 - scroll[2]))
       \* The pseudo-elements of an element's own transition, which its scrolling doesn't move.
       Scoped(node) ==
