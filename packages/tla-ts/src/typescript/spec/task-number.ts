@@ -14,6 +14,7 @@ const DEFINITIONS = [
   `TaskNumber(k) == TaskOf(<<k>>)`,
   `TaskName(v) == IF Len(v.id) = 1 THEN v.id[1] ELSE v.id[2]`,
   `IsHiddenNumber(v) == IsClock(v) \\/ IsTaskNumber(v)`,
+  `HiddenNumberText(v) == IF IsClock(v) THEN "a time the host's clock gives" ELSE "the number that React's scheduler gives a task"`,
   `TaskAfter(id) == IF Len(id) = 1 THEN <<id[1] + 1>> ELSE <<id[1] + 1, id[2] + 1, id[3]>>`,
   `NextTaskThen(r) ==
   IF IsAbrupt(r) THEN r ELSE
