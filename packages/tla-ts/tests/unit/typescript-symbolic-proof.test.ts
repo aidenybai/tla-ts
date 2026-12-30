@@ -6,6 +6,138 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const FEATURES: [string, string][] = [
   [
+    "takes a value after the target of an array pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", { done: true }) }) };
+[note("target", {}).first = note("default", 1)] = source;
+return log.join() === "target,next,default";`,
+  ],
+  [
+    "takes the rest after the target of an array pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", { done: true }) }) };
+[...note("target", {}).first] = source;
+return log.join() === "target,next";`,
+  ],
+  [
+    "reads a property after the target of an object pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+({ [note("key", "part")]: note("target", {}).part = note("default", 1) } = { get part() { return note("get"); } });
+return log.join() === "key,target,get,default";`,
+  ],
+  [
+    "copies the rest after the target of an object pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+({ ...note("target", {}).rest } = { get part() { return note("get"); } });
+return log.join() === "target,get";`,
+  ],
+  [
+    "takes a default before the targets of a nested pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", { done: true }) }) };
+[{ part: note("target", {}).part } = note("default", { get part() { return note("get"); } })] = source;
+return log.join() === "next,default,target,get";`,
+  ],
+  [
+    "assigns to a property in the head of a loop",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", { done: log.length > 3, value: 1 }) }) };
+for (note("target", {}).part of source) note("body");
+return log.join() === "next,target,body,next,target,body,next";`,
+  ],
+  [
+    "names the default functions of a declaration",
+    `const { first = () => 1, second: other = function () {}, third = class {} } = {};
+const [fourth = () => 1, fifth = (() => 1)] = [];
+return [first, other, third, fourth, fifth].map((made) => made.name).join() === "first,other,third,fourth,fifth";`,
+  ],
+  [
+    "names the default functions of an assignment",
+    `let first, other, third;
+const owner = {};
+({ first = () => 1, second: other = () => 1, part: owner.part = () => 1 } = {});
+[third = () => 1] = [];
+return [first, other, owner.part, third].map((made) => made.name).join() === "first,other,,third";`,
+  ],
+  [
+    "names the default functions of parameters",
+    `const describe = (first = () => 1, { second = () => 1 } = {}, [third = () => 1] = []) => [first.name, second.name, third.name].join();
+return describe() === "first,second,third";`,
+  ],
+  [
+    "converts the key of an assignment after the value",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const key = { toString: () => note("key", "part") };
+note("object", {})[key] = note("value", 1);
+return log.join() === "object,value,key";`,
+  ],
+  [
+    "converts the key of a pattern's target after the value",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const key = { toString: () => note("key", "part") };
+[note("object", {})[key]] = { [Symbol.iterator]: () => ({ next: () => note("next", { done: true }) }) };
+return log.join() === "object,next,key";`,
+  ],
+  [
+    "accesses null with a key that has a toString method",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const key = { toString: () => note("text", "part") };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => null[key]);
+describe(() => { null[key] = 1; });
+describe(() => { null[key]++; });
+return log.join() === "TypeError,TypeError,TypeError";`,
+  ],
+  [
+    "deletes with a key that has a toString method",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+const key = { toString: () => note("text", "part") };
+describe(() => delete null[key]);
+describe(() => delete ({})[key]);
+describe(() => key in note("right", {}));
+return log.join() === "TypeError,text,right,text";`,
+  ],
+  [
+    "names a function in parentheses, but not for a target in parentheses",
+    `let first, second, third;
+(first) = () => 1;
+second = ((() => 1));
+[(third) = () => 1] = [];
+const { fourth = (() => 1), fifth = class { static name = "own"; } } = {};
+return [first, second, third, fourth, fifth].map((made) => made.name).join() === ",second,,fourth,own";`,
+  ],
+  [
+    "names a function after a symbol",
+    `const key = Symbol("mark");
+const owner = { [key]: () => 1, plain: (() => 1) };
+return owner[key].name + owner.plain.name === "[mark]plain";`,
+  ],
+  [
+    "closes an iterator when a target throws",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", {}), return: () => note("close", {}) }) };
+const fail = () => { throw new RangeError("target"); };
+try { [fail().first] = source; } catch (error) { log.push(error.name); }
+return log.join() === "close,RangeError";`,
+  ],
+  [
+    "assigns to a private field in a pattern",
+    `class Counter { #count = 0; fill(list) { [this.#count] = list; ({ part: this.#count = this.#count + 5 } = {}); return this.#count; } }
+return new Counter().fill([3]) === 8;`,
+  ],
+  [
     "reads the entries of Object.fromEntries one at a time",
     `const log = [];
 let count = 0;
