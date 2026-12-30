@@ -2,7 +2,7 @@
 \* contents: "hidden", "auto" while they aren't relevant to the user, or "kept" where auto shows them; and -skipped, which is "hidden" or "auto" for
 \* what is in a box that skips its contents. The contents are laid out all the same, so that a script can measure them.
 DetailsContent == N("::details-content")
-\* Whether a kid of a details element is in the slot after its summary (HTML §15.5.4).
+\* Whether a kid of a details element is in the slot after its summary (HTML §15.5.5).
 SkipIsSlotted(s, up, node) == IF ~WebIsHtml(s, up, {N("details")}) THEN FALSE ELSE WebShadowOf(s, up) = Null /\ node # WebHtmlFrom(s, O(s, up).slots.first, {N("summary")})
 SkipWay(s, target, word, display) ==
   IF word = N("visible") \/ target.pseudo \notin {<<>>, DetailsContent} THEN "none"

@@ -129,7 +129,7 @@ LayoutGenerated(g, node, name) ==
   IN IF target \notin DOMAIN g.cx.known THEN <<>> ELSE IF v[N("content")] \in {N("none"), N("normal")} THEN <<>>
      ELSE LayoutBoxesOf(g, made, v, LayoutValues(g, node)[N("writing-mode")], (IF TallyIsInside(v) THEN TallyMark(g, made) ELSE <<>>) \o TallyBoxes(g, made, v, pieces))
 LayoutListForms == {N("list-item"), N("flow-root list-item"), N("inline list-item"), N("inline flow-root list-item")}
-\* What is in a details element: its first summary or a text that stands for it, and the rest in its slot (HTML §15.5.4).
+\* What is in a details element: its first summary or a text that stands for it, and the rest in its slot (HTML §15.5.5).
 LayoutIsUnsummed(s, node) == IF WebIsHtml(s, node, {N("details")}) THEN WebHtmlFrom(s, O(s, node).slots.first, {N("summary")}) = Null ELSE FALSE
 LayoutFolded(g, node, v, Boxes(_)) ==
   LET isOpen == WebHasAttr(g.s, node, N("open"))

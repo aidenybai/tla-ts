@@ -79484,7 +79484,7 @@ ShapeText(g, root, view) ==
           IN WebFold(LAMBDA inner, k : (at[k] :> list[LayoutMin(k, Len(list))]) @@ inner, acc, [k \in 1..n |-> k] \o <<>>), <<>>, spans)
       ways == WebFold(LAMBDA acc, one : (one :> ShapeWay(g, one, view)) @@ acc, <<>>, SelectSeq(spans, LAMBDA one : ShapeLocal(s, one) = N("textPath")))
       holders == [i \in DOMAIN raw |-> IF ways = <<>> THEN Null ELSE LET on == SelectSeq(LayoutUps(s, raw[i].up), LAMBDA up : up \in DOMAIN ways) IN IF on = <<>> THEN Null ELSE on[1]] \o <<>>
-      \* The text of each path starts at its start, and has no y of its own (§11.5.1).
+      \* The text of each path starts at its start, and has no y of its own (§11.5).
       firsts == {i \in DOMAIN raw : raw[i].isOpen /\ holders[i] # Null /\ \A k \in 1..(i - 1) : holders[k] # holders[i] \/ ~raw[k].isOpen}
       AtStart == [i \in firsts |-> PosZero]
       open == SelectSeq(all, LAMBDA i : raw[i].isOpen)

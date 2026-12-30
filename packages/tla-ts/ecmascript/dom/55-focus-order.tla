@@ -11,7 +11,7 @@ FocusInner(s, node) ==
       Whole(one) == <<one>> \o (IF WebShadowOf(s, one) # Null THEN <<>> ELSE FocusWalk(s, WebChildren(s, one)))
   IN (IF WebShadowOf(s, node) # Null THEN FocusFlat(s, FocusWalk(s, WebChildren(s, WebShadowOf(s, node)))) ELSE FocusFlat(s, FocusWalk(s, held)))
      \o ConcatMap(shown, LAMBDA one : FocusFlat(s, Whole(one)))
-\* Whether a details element has the summary that HTML makes for one without its own, whose focus is then its host's (§15.5.4).
+\* Whether a details element has the summary that HTML makes for one without its own, whose focus is then its host's (§15.5.5).
 FocusIsSummed(s, element) == IF WebIsHtml(s, element, {N("details")}) THEN WebIsRendered(s, element) /\ ~(\E kid \in Range(WebChildren(s, element)) : WebIsHtml(s, kid, {N("summary")})) ELSE FALSE
 FocusFlat(s, elements) ==
   LET index == [i \in DOMAIN elements |-> NumToInt(WebTabIndex(s, elements[i]))] \o <<>>
