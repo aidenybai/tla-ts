@@ -146,7 +146,7 @@ export const createGlobals = (
       key,
       heap.readDescriptor(
         tools.requireObject(descriptor),
-        object.proxy === undefined ? heap.getOwn(object, key) : undefined,
+        object.proxy === undefined ? heap.findOwn(object, key) : undefined,
       ),
     );
 
@@ -180,7 +180,7 @@ export const createGlobals = (
   const readDescriptor = (value: JsValue, key: JsValue) => {
     const object = requireOwner(value);
     heap.requireKnownLock(object);
-    const property = heap.getOwn(object, heap.toKey(key));
+    const property = heap.findOwn(object, heap.toKey(key));
     return property === undefined ? undefined : heap.createDescriptor(property);
   };
 
@@ -362,7 +362,7 @@ export const createGlobals = (
         heap.getKeys(requireOwner(args[0])).filter((key) => typeof key === "symbol"),
       ),
     hasOwn: (_receiver, args) =>
-      heap.getOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
+      heap.findOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
     is: (_receiver, args) => isSameValue(args[0], args[1]),
   });
   const defineAccessor = (
@@ -406,9 +406,9 @@ export const createGlobals = (
       findAccessor(receiver, args[0], "set"),
     toLocaleString: (receiver: JsValue) => heap.call(heap.get(receiver, "toString"), receiver, []),
     hasOwnProperty: (receiver: JsValue, args: readonly JsValue[]) =>
-      heap.getOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
+      heap.findOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
     propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) =>
-      heap.getOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true,
+      heap.findOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true,
     isPrototypeOf: (receiver: JsValue, args: readonly JsValue[]) => {
       if (!(args[0] instanceof JsObject)) return false;
       heap.getObject(receiver);
