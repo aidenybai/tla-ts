@@ -99,11 +99,34 @@ LayoutIsBlank(box) == box.k = "text" /\ LayoutCollapses(box.v) /\ \A i \in box.s
 LayoutIsAllSpace(box) == IF LayoutIsDress(box) THEN LayoutIsAllSpace(box.kids[1]) ELSE box.k = "text" /\ \A i \in box.start..Len(box.units) : LayoutIsSpace(box.units[i])
 LayoutIsDress(box) == box.k = "inline" /\ box.node = Null
 LayoutIsVoid(box) == LayoutIsBlank(box) \/ LayoutIsLoose(box)
+\* An anonymous block of some kids that comes after other boxes.
+LayoutAnonymous(out, run, v) ==
+  [k |-> "block", node |-> Null, v |-> IF v[N("text-overflow")] = N("clip") THEN LayoutBare @@ v ELSE (N("text-overflow") :> v[N("text-overflow")]) @@ LayoutBare @@ v, kids |-> run, flow |-> "flow", display |-> N("anonymous")] @@ (IF \E i \in DOMAIN out : LayoutIsBlock(out[i]) THEN [isLater |-> TRUE] ELSE <<>>)
 \* Runs of kids that a block interrupts, each as the kids of an anonymous block.
 LayoutRuns(kids, v) ==
-  LET Close(out, run) == IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) THEN SelectSeq(run, LayoutIsLoose) ELSE <<[k |-> "block", node |-> Null, v |-> IF v[N("text-overflow")] = N("clip") THEN LayoutBare @@ v ELSE (N("text-overflow") :> v[N("text-overflow")]) @@ LayoutBare @@ v, kids |-> run, flow |-> "flow", display |-> N("anonymous")] @@ (IF \E i \in DOMAIN out : LayoutIsBlock(out[i]) THEN [isLater |-> TRUE] ELSE <<>>)>>
+  LET Close(out, run) == IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) THEN SelectSeq(run, LayoutIsLoose) ELSE <<LayoutAnonymous(out, run, v)>>
       done == WebFold(LAMBDA acc, kid : IF LayoutIsBlock(kid) THEN [out |-> acc.out \o Close(acc.out, acc.run) \o <<kid>>, run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, kid)], [out |-> <<>>, run |-> <<>>], kids)
   IN IF \E i \in DOMAIN kids : LayoutIsBlock(kids[i]) THEN done.out \o Close(done.out, done.run) ELSE kids
+\* Run-in boxes go into the block after them, or start an anonymous one (https://drafts.csswg.org/css-display-4/#run-in-layout).
+LayoutRanInto(g, box, run) ==
+  LET isMarked == IF box.kids = <<>> THEN FALSE ELSE IF box.kids[1].node = Null THEN FALSE ELSE box.kids[1].node.type = "pseudo" /\ (IF box.kids[1].node.type = "pseudo" THEN box.kids[1].node.name = N("::marker") ELSE FALSE)
+      mark == IF isMarked THEN <<box.kids[1]>> ELSE <<>>
+      rest == SubSeq(box.kids, Len(mark) + 1, Len(box.kids))
+      solid == {i \in DOMAIN rest : ~LayoutIsVoid(rest[i])}
+      first == CHOOSE i \in solid : \A other \in solid : i <= other
+      isBlocky == \E i \in DOMAIN rest : LayoutIsBlock(rest[i])
+      isDeeper == isBlocky /\ (IF isBlocky THEN LayoutIsBlock(rest[first]) /\ ~LayoutIsRoot(g, rest[first]) ELSE FALSE)
+  IN [box EXCEPT !.kids = mark \o (IF isDeeper THEN <<LayoutRanInto(g, rest[first], run \o SelectSeq(SubSeq(rest, 1, first - 1), LayoutIsLoose))>> \o SubSeq(rest, first + 1, Len(rest))
+                                   ELSE (IF isBlocky THEN <<LayoutAnonymous(<<>>, run, box.v)>> ELSE run) \o rest)]
+LayoutRunIn(g, kids, v) ==
+  LET IsRunIn(kid) == "isRunIn" \in DOMAIN kid
+      Close(acc) == IF acc.run = <<>> THEN acc.out \o acc.rest ELSE Append(acc.out, LayoutAnonymous(acc.out, acc.run \o acc.rest, v))
+      Step(acc, kid) ==
+        LET isNext == acc.run # <<>> /\ \A i \in DOMAIN acc.rest : LayoutIsVoid(acc.rest[i])
+        IN CASE IsRunIn(kid) -> IF isNext THEN [acc EXCEPT !.run = @ \o acc.rest \o <<kid>>, !.rest = <<>>] ELSE [out |-> Close(acc), run |-> <<kid>>, rest |-> <<>>]
+             [] LayoutIsBlock(kid) -> [out |-> IF isNext /\ ~LayoutIsRoot(g, kid) THEN Append(acc.out, LayoutRanInto(g, kid, acc.run \o SelectSeq(acc.rest, LayoutIsLoose))) ELSE Append(Close(acc), kid), run |-> <<>>, rest |-> <<>>]
+             [] OTHER -> [acc EXCEPT !.rest = Append(@, kid)]
+  IN IF \E i \in DOMAIN kids : IsRunIn(kids[i]) THEN Close(WebFold(Step, [out |-> <<>>, run |-> <<>>, rest |-> <<>>], kids)) ELSE kids
 \* The texts of an element without a box keep its style in inline boxes of their own (CSS Display 3 §2.5).
 LayoutDressed(kids, v) == [i \in DOMAIN kids |-> IF kids[i].k = "text" /\ ~LayoutIsBlank(kids[i]) THEN [k |-> "inline", node |-> Null, v |-> LayoutBare @@ v, kids |-> <<kids[i]>>, isFirst |-> TRUE, isLast |-> TRUE] ELSE kids[i]] \o <<>>
 \* The inline boxes that contain what's absolute and what's fixed in an inline box, given those around it.
@@ -169,11 +192,12 @@ LayoutBoxesOf(g, node, given, space, raw) ==
         ELSE IF box.k \in {"block", "atom", "part"} THEN ModeSeen(box, way) ELSE box
       flow == LayoutFlow(v)
       marker == IF display \notin LayoutListForms \/ TallyIsInside(v) THEN <<>> ELSE LET mark == TallyMark(g, node) IN IF mark = <<>> THEN <<>> ELSE [mark |-> mark[1]]
-      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>) @@ (IF ~isElement THEN <<>> ELSE IF PickIsList(g.s, node) THEN [rows |-> NumToInt(WebDisplaySize(g.s, node))] ELSE <<>>)
+      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(LayoutRunIn(g, kids, v), v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>) @@ (IF ~isElement THEN <<>> ELSE IF PickIsList(g.s, node) THEN [rows |-> NumToInt(WebDisplaySize(g.s, node))] ELSE <<>>)
       Part(inside) == <<[Made("part") EXCEPT !.kids = inside]>>
       plain == LayoutPlainBoxes(g, node, v, held, kids, isElement, IF stands # Absent THEN [stands |-> stands] ELSE IF isEmbedded THEN <<>> ELSE Absent, Made, Part)
       lettered == IF ~isElement \/ g.cx.pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN plain ELSE [i \in DOMAIN plain |-> LetterFitted(g, node, plain[i])] \o <<>>
-      boxes == IF v[N("text-box-trim")] = N("none") THEN lettered ELSE [i \in DOMAIN lettered |-> TrimFitted(lettered[i])] \o <<>>
+      trimmed == IF v[N("text-box-trim")] = N("none") THEN lettered ELSE [i \in DOMAIN lettered |-> TrimFitted(lettered[i])] \o <<>>
+      boxes == IF N("-runs-in") \notin DOMAIN given THEN trimmed ELSE [i \in DOMAIN trimmed |-> [isRunIn |-> TRUE] @@ trimmed[i]] \o <<>>
   IN IF display = N("none") THEN <<>> ELSE IF mode = space \/ display = N("contents") THEN boxes ELSE [i \in DOMAIN boxes |-> Seen(boxes[i])] \o <<>>
 \* The boxes in a fieldset, of which the rendered legend comes first (HTML §15.3.12).
 LayoutLed(g, node, kids) ==

@@ -950,7 +950,7 @@ CssBoxDisplay(s, cx, target) ==
 CssIsInlinified(s, cx, target) ==
   LET parent == CssParentOf(s, target)
       up == IF parent = Absent THEN <<>> ELSE CssBoxDisplay(s, cx, parent)
-  IN up \in {N("ruby"), N("block ruby")} \cup RubyInner \/ (up \in {N("inline"), N("inline list-item")} /\ CssIsInlinified(s, cx, parent))
+  IN up \in {N("ruby"), N("block ruby"), N("run-in"), N("run-in list-item")} \cup RubyInner \/ (up \in {N("inline"), N("inline list-item")} /\ CssIsInlinified(s, cx, parent))
 CssLineOf(display) ==
   CASE display \in {N("block"), N("flow-root")} -> N("inline-block") [] display \in {N("list-item"), N("flow-root list-item")} -> N("inline flow-root list-item") [] display = N("block ruby") -> N("ruby") [] display = N("block math") -> N("math")
     [] display \in {N("table"), N("flex"), N("grid"), N("grid-lanes")} -> N("inline-") \o display [] OTHER -> display
@@ -960,8 +960,14 @@ CssUnboxedNames ==
 CssIsUnboxed(s, node) ==
   LET local == ShapeLocal(s, node) IN
   IF local = <<>> THEN WebIsHtml(s, node, CssUnboxedNames) ELSE ShapeIsOuter(s, node) \/ local \notin {N("svg"), N("g"), N("a"), N("switch"), N("use"), N("tspan"), N("textPath")}
+\* A run-in box is otherwise like some inline box (CSS Display 4 §7).
+CssRunsIn(display) == FetchStarts(display, N("run-in"))
+CssRunInAs(display) ==
+  LET inside == SubSeq(display, 8, Len(display))
+  IN CASE ~CssRunsIn(display) -> display [] inside = <<>> -> N("inline") [] inside = N("flow-root") -> N("inline-block") [] inside \in {N("list-item"), N("flow-root list-item")} -> N("inline ") \o inside [] inside \in {N("ruby"), N("math")} -> inside [] OTHER -> N("inline-") \o inside
 CssBlockOf(display) ==
-  CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
+  CASE CssRunsIn(display) -> LET inside == SubSeq(display, 8, Len(display)) IN IF inside = <<>> THEN N("block") ELSE IF inside \in {N("ruby"), N("math")} THEN N("block ") \o inside ELSE inside
+    [] display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
     [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("-webkit-inline-box") -> N("-webkit-box") [] display = N("inline-grid") -> N("grid") [] display = N("inline-grid-lanes") -> N("grid-lanes") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
 \* Resolved values (CSSOM §9), which getComputedStyle gives.
 CssColorProperties ==

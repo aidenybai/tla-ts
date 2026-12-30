@@ -5228,6 +5228,8 @@ RECURSIVE CssBoxDisplay(_, _, _)
 RECURSIVE CssIsInlinified(_, _, _)
 RECURSIVE CssLineOf(_)
 RECURSIVE CssIsUnboxed(_, _)
+RECURSIVE CssRunsIn(_)
+RECURSIVE CssRunInAs(_)
 RECURSIVE CssBlockOf(_)
 RECURSIVE CssNeedsInk(_, _)
 RECURSIVE CssInkSettled(_, _, _)
@@ -6388,7 +6390,10 @@ RECURSIVE LayoutIsBlank(_)
 RECURSIVE LayoutIsAllSpace(_)
 RECURSIVE LayoutIsDress(_)
 RECURSIVE LayoutIsVoid(_)
+RECURSIVE LayoutAnonymous(_, _, _)
 RECURSIVE LayoutRuns(_, _)
+RECURSIVE LayoutRanInto(_, _, _)
+RECURSIVE LayoutRunIn(_, _, _)
 RECURSIVE LayoutDressed(_, _)
 RECURSIVE LayoutWithins(_, _)
 RECURSIVE LayoutSplit(_)
@@ -70914,15 +70919,20 @@ CssBoxDisplay(s, cx, target) ==
 CssIsInlinified(s, cx, target) ==
   LET parent == CssParentOf(s, target)
       up == IF parent = Absent THEN <<>> ELSE CssBoxDisplay(s, cx, parent)
-  IN up \in {N("ruby"), N("block ruby")} \cup RubyInner \/ (up \in {N("inline"), N("inline list-item")} /\ CssIsInlinified(s, cx, parent))
+  IN up \in {N("ruby"), N("block ruby"), N("run-in"), N("run-in list-item")} \cup RubyInner \/ (up \in {N("inline"), N("inline list-item")} /\ CssIsInlinified(s, cx, parent))
 CssLineOf(display) ==
   CASE display \in {N("block"), N("flow-root")} -> N("inline-block") [] display \in {N("list-item"), N("flow-root list-item")} -> N("inline flow-root list-item") [] display = N("block ruby") -> N("ruby") [] display = N("block math") -> N("math")
     [] display \in {N("table"), N("flex"), N("grid"), N("grid-lanes")} -> N("inline-") \o display [] OTHER -> display
 CssIsUnboxed(s, node) ==
   LET local == ShapeLocal(s, node) IN
   IF local = <<>> THEN WebIsHtml(s, node, CssUnboxedNames) ELSE ShapeIsOuter(s, node) \/ local \notin {N("svg"), N("g"), N("a"), N("switch"), N("use"), N("tspan"), N("textPath")}
+CssRunsIn(display) == FetchStarts(display, N("run-in"))
+CssRunInAs(display) ==
+  LET inside == SubSeq(display, 8, Len(display))
+  IN CASE ~CssRunsIn(display) -> display [] inside = <<>> -> N("inline") [] inside = N("flow-root") -> N("inline-block") [] inside \in {N("list-item"), N("flow-root list-item")} -> N("inline ") \o inside [] inside \in {N("ruby"), N("math")} -> inside [] OTHER -> N("inline-") \o inside
 CssBlockOf(display) ==
-  CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
+  CASE CssRunsIn(display) -> LET inside == SubSeq(display, 8, Len(display)) IN IF inside = <<>> THEN N("block") ELSE IF inside \in {N("ruby"), N("math")} THEN N("block ") \o inside ELSE inside
+    [] display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
     [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("-webkit-inline-box") -> N("-webkit-box") [] display = N("inline-grid") -> N("grid") [] display = N("inline-grid-lanes") -> N("grid-lanes") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
 CssNeedsInk(name, text) == name \in CssColorProperties \cup CssInked /\ FetchFind(text, N("currentcolor"), 1) # 0
 CssInkSettled(name, text, color) ==
@@ -76930,7 +76940,7 @@ LayoutIsTitle(v) == v[N("float")] = N("none") /\ v[N("position")] \notin {N("abs
 LayoutHolderOf(s, cx, node) ==
   LET up == LayoutUp(s, node) IN IF up = Null THEN Null ELSE IF cx.known[LayoutTarget(up)].used[N("display")] = N("contents") THEN LayoutHolderOf(s, cx, up) ELSE up
 LayoutShownAs(s, cx, target, values) ==
-  LET display == values[N("display")]
+  LET display == CssRunInAs(values[N("display")])
       holder == LayoutHolderOf(s, cx, target.node)
       before == SelectSeq(LayoutLegendsOf(s, cx, holder), LAMBDA one : one = target.node \/ (IF LayoutTarget(one) \in DOMAIN cx.known THEN LayoutIsTitle(cx.known[LayoutTarget(one)].values) ELSE FALSE))
       block == CssBlockOf(display)
@@ -76989,7 +76999,7 @@ LayoutKnown(s, cx, target) ==
       shown == LayoutShownAs(s, cx, target, values)
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> above.used[N("direction")] ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN EmbedFilling(s, target.node) @@ Unfiltered(announced @@ values) ELSE announced) @@ MorphUsed(s, target, values) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ CombineStyle(values) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN EmbedFilling(s, target.node) @@ Unfiltered(announced @@ values) ELSE announced) @@ MorphUsed(s, target, values) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ CombineStyle(values) @@ (N("display") :> shown) @@ (IF CssRunsIn(values[N("display")]) THEN N("-runs-in") :> TRUE ELSE <<>>) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
          !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
          !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
 LegacyStyles(s, cx, target, values, above) ==
@@ -77041,8 +77051,10 @@ LayoutShadows(s, node, acc) ==
       kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
   IN WebFold(LAMBDA found, kid : LayoutShadows(s, kid, found), (IF shadow = Null THEN acc ELSE acc \cup {shadow}) \cup (IF outer = Null THEN {} ELSE {outer}), kids)
 LayoutIsReplaced(s, node) == ShapeIsOuter(s, node) \/ (WebIsHtml(s, node, LayoutEmbedded) /\ ~EmbedIsPlain(s, node))
-LayoutCanContain(s, node, display) ==
-  LET isReplaced == LayoutIsReplaced(s, node) IN
+LayoutCanContain(s, node, given) ==
+  LET isReplaced == LayoutIsReplaced(s, node)
+      display == CssRunInAs(given)
+  IN
   display \notin TableParts \cup RubyInner \cup {N("table"), N("inline-table"), N("contents"), N("ruby"), N("inline list-item")} /\ (display # N("inline") \/ isReplaced) /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
 LayoutContained(s, node, isPseudo, contain, display) ==
   LET isReplaced == ~isPseudo /\ LayoutIsReplaced(s, node)
@@ -77956,10 +77968,31 @@ LayoutIsBlank(box) == box.k = "text" /\ LayoutCollapses(box.v) /\ \A i \in box.s
 LayoutIsAllSpace(box) == IF LayoutIsDress(box) THEN LayoutIsAllSpace(box.kids[1]) ELSE box.k = "text" /\ \A i \in box.start..Len(box.units) : LayoutIsSpace(box.units[i])
 LayoutIsDress(box) == box.k = "inline" /\ box.node = Null
 LayoutIsVoid(box) == LayoutIsBlank(box) \/ LayoutIsLoose(box)
+LayoutAnonymous(out, run, v) ==
+  [k |-> "block", node |-> Null, v |-> IF v[N("text-overflow")] = N("clip") THEN LayoutBare @@ v ELSE (N("text-overflow") :> v[N("text-overflow")]) @@ LayoutBare @@ v, kids |-> run, flow |-> "flow", display |-> N("anonymous")] @@ (IF \E i \in DOMAIN out : LayoutIsBlock(out[i]) THEN [isLater |-> TRUE] ELSE <<>>)
 LayoutRuns(kids, v) ==
-  LET Close(out, run) == IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) THEN SelectSeq(run, LayoutIsLoose) ELSE <<[k |-> "block", node |-> Null, v |-> IF v[N("text-overflow")] = N("clip") THEN LayoutBare @@ v ELSE (N("text-overflow") :> v[N("text-overflow")]) @@ LayoutBare @@ v, kids |-> run, flow |-> "flow", display |-> N("anonymous")] @@ (IF \E i \in DOMAIN out : LayoutIsBlock(out[i]) THEN [isLater |-> TRUE] ELSE <<>>)>>
+  LET Close(out, run) == IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) THEN SelectSeq(run, LayoutIsLoose) ELSE <<LayoutAnonymous(out, run, v)>>
       done == WebFold(LAMBDA acc, kid : IF LayoutIsBlock(kid) THEN [out |-> acc.out \o Close(acc.out, acc.run) \o <<kid>>, run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, kid)], [out |-> <<>>, run |-> <<>>], kids)
   IN IF \E i \in DOMAIN kids : LayoutIsBlock(kids[i]) THEN done.out \o Close(done.out, done.run) ELSE kids
+LayoutRanInto(g, box, run) ==
+  LET isMarked == IF box.kids = <<>> THEN FALSE ELSE IF box.kids[1].node = Null THEN FALSE ELSE box.kids[1].node.type = "pseudo" /\ (IF box.kids[1].node.type = "pseudo" THEN box.kids[1].node.name = N("::marker") ELSE FALSE)
+      mark == IF isMarked THEN <<box.kids[1]>> ELSE <<>>
+      rest == SubSeq(box.kids, Len(mark) + 1, Len(box.kids))
+      solid == {i \in DOMAIN rest : ~LayoutIsVoid(rest[i])}
+      first == CHOOSE i \in solid : \A other \in solid : i <= other
+      isBlocky == \E i \in DOMAIN rest : LayoutIsBlock(rest[i])
+      isDeeper == isBlocky /\ (IF isBlocky THEN LayoutIsBlock(rest[first]) /\ ~LayoutIsRoot(g, rest[first]) ELSE FALSE)
+  IN [box EXCEPT !.kids = mark \o (IF isDeeper THEN <<LayoutRanInto(g, rest[first], run \o SelectSeq(SubSeq(rest, 1, first - 1), LayoutIsLoose))>> \o SubSeq(rest, first + 1, Len(rest))
+                                   ELSE (IF isBlocky THEN <<LayoutAnonymous(<<>>, run, box.v)>> ELSE run) \o rest)]
+LayoutRunIn(g, kids, v) ==
+  LET IsRunIn(kid) == "isRunIn" \in DOMAIN kid
+      Close(acc) == IF acc.run = <<>> THEN acc.out \o acc.rest ELSE Append(acc.out, LayoutAnonymous(acc.out, acc.run \o acc.rest, v))
+      Step(acc, kid) ==
+        LET isNext == acc.run # <<>> /\ \A i \in DOMAIN acc.rest : LayoutIsVoid(acc.rest[i])
+        IN CASE IsRunIn(kid) -> IF isNext THEN [acc EXCEPT !.run = @ \o acc.rest \o <<kid>>, !.rest = <<>>] ELSE [out |-> Close(acc), run |-> <<kid>>, rest |-> <<>>]
+             [] LayoutIsBlock(kid) -> [out |-> IF isNext /\ ~LayoutIsRoot(g, kid) THEN Append(acc.out, LayoutRanInto(g, kid, acc.run \o SelectSeq(acc.rest, LayoutIsLoose))) ELSE Append(Close(acc), kid), run |-> <<>>, rest |-> <<>>]
+             [] OTHER -> [acc EXCEPT !.rest = Append(@, kid)]
+  IN IF \E i \in DOMAIN kids : IsRunIn(kids[i]) THEN Close(WebFold(Step, [out |-> <<>>, run |-> <<>>, rest |-> <<>>], kids)) ELSE kids
 LayoutDressed(kids, v) == [i \in DOMAIN kids |-> IF kids[i].k = "text" /\ ~LayoutIsBlank(kids[i]) THEN [k |-> "inline", node |-> Null, v |-> LayoutBare @@ v, kids |-> <<kids[i]>>, isFirst |-> TRUE, isLast |-> TRUE] ELSE kids[i]] \o <<>>
 LayoutWithins(box, outer) ==
   LET v == box.v
@@ -78008,11 +78041,12 @@ LayoutBoxesOf(g, node, given, space, raw) ==
         ELSE IF box.k \in {"block", "atom", "part"} THEN ModeSeen(box, way) ELSE box
       flow == LayoutFlow(v)
       marker == IF display \notin LayoutListForms \/ TallyIsInside(v) THEN <<>> ELSE LET mark == TallyMark(g, node) IN IF mark = <<>> THEN <<>> ELSE [mark |-> mark[1]]
-      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>) @@ (IF ~isElement THEN <<>> ELSE IF PickIsList(g.s, node) THEN [rows |-> NumToInt(WebDisplaySize(g.s, node))] ELSE <<>>)
+      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(LayoutRunIn(g, kids, v), v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>) @@ (IF ~isElement THEN <<>> ELSE IF PickIsList(g.s, node) THEN [rows |-> NumToInt(WebDisplaySize(g.s, node))] ELSE <<>>)
       Part(inside) == <<[Made("part") EXCEPT !.kids = inside]>>
       plain == LayoutPlainBoxes(g, node, v, held, kids, isElement, IF stands # Absent THEN [stands |-> stands] ELSE IF isEmbedded THEN <<>> ELSE Absent, Made, Part)
       lettered == IF ~isElement \/ g.cx.pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN plain ELSE [i \in DOMAIN plain |-> LetterFitted(g, node, plain[i])] \o <<>>
-      boxes == IF v[N("text-box-trim")] = N("none") THEN lettered ELSE [i \in DOMAIN lettered |-> TrimFitted(lettered[i])] \o <<>>
+      trimmed == IF v[N("text-box-trim")] = N("none") THEN lettered ELSE [i \in DOMAIN lettered |-> TrimFitted(lettered[i])] \o <<>>
+      boxes == IF N("-runs-in") \notin DOMAIN given THEN trimmed ELSE [i \in DOMAIN trimmed |-> [isRunIn |-> TRUE] @@ trimmed[i]] \o <<>>
   IN IF display = N("none") THEN <<>> ELSE IF mode = space \/ display = N("contents") THEN boxes ELSE [i \in DOMAIN boxes |-> Seen(boxes[i])] \o <<>>
 LayoutLed(g, node, kids) ==
   LET i == LayoutLegend(g, [node |-> node, kids |-> kids]) IN IF i <= 1 THEN kids ELSE <<kids[i]>> \o SubSeq(kids, 1, i - 1) \o SubSeq(kids, i + 1, Len(kids))
