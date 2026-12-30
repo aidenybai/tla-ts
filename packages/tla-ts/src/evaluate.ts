@@ -989,6 +989,7 @@ export const getZeroArityBody = (name: string, environment: Environment) => {
   return definition?.kind === "Operator" && definition.params.length === 0 ? definition : undefined;
 };
 
+// Deviation from TLC: Spec#getPrimedVar and getVar call themselves for each definition, so a chain of thousands of definitions that ends in a variable overflows TLC's stack.
 export const getStaticVariableIndex = (
   givenExpression: Expression,
   environment: Environment,
