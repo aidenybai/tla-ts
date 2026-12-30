@@ -897,7 +897,7 @@ export const createHeap = (
     return getPrototype(typeof value === "symbol" ? "Symbol" : "BigInt");
   };
 
-  const get = (value: JsValue, key: Key, receiver = value): JsValue => {
+  const getWithReceiver = (value: JsValue, key: Key, receiver: JsValue): JsValue => {
     if (typeof value === "string" && typeof key === "string") {
       if (key === "length") return value.length;
       if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
@@ -926,6 +926,8 @@ export const createHeap = (
     }
     return undefined;
   };
+
+  const get = (value: JsValue, key: Key) => getWithReceiver(value, key, value);
 
   const requireListed = (object: JsObject) => {
     if (object.opened !== undefined || object.base !== undefined) {
@@ -1424,6 +1426,7 @@ export const createHeap = (
     getKeys,
     getObject,
     get,
+    getWithReceiver,
     has,
     set,
     trySet,

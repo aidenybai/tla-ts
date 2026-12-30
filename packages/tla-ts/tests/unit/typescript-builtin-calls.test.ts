@@ -662,6 +662,10 @@ export const isRight = () => ${claim} && count < 3;
       "[1].concat(Object.assign([2, 3], { [Symbol.isConcatSpreadable]: 0 }) as never).length === 3",
     ],
     [
+      "Reflect.get({ get a() { return this === undefined ? count : 9; } }, 'a', undefined) === count",
+      "Reflect.get({ get a() { return this === undefined ? count : 9; } }, 'a', undefined) === 9",
+    ],
+    [
       "[1].concat(new Proxy([2, 3], {})).length === 3",
       "[1].concat(new Proxy([2, 3], {})).length === 2",
     ],
@@ -698,6 +702,10 @@ export const isRight = () => ${claim} && count < 3;
       "Array's map on a primitive, other than a list of its characters",
     ],
     [
+      "[].concat({ length: 2 ** 53, [Symbol.isConcatSpreadable]: true } as never).length === 0",
+      "an array with a hole",
+    ],
+    [
       "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
       "RegExp.prototype.toString of an object that is not a RegExp",
     ],
@@ -710,19 +718,23 @@ export const isRight = () => ${claim} && count < 3;
     expect(() => compileClaim(guarded)).toThrow(reason);
   });
 
-  const compileContract = (body: string, claim: string) =>
+  const compileReader = (reader: string, claim: string) =>
     compileSymbolicProofSpec({
       source: desugar(
         `import { getBuiltinModule } from "node:process";
 import { TLA } from "tla";
+interface Item {
+  name: number;
+}
+type Shape = { kind: "circle"; radius: number } | { kind: "square"; side: number };
+interface Marked {
+  [Symbol.isConcatSpreadable]: boolean;
+}
 let count = 0;
 export const step = () => {
   count = 1 - count;
 };
-export const read = (note: unknown) => {
-  ${body}
-  return 1;
-};
+export const read = ${reader};
 TLA.contract(read, ({ args, exit }) => ${claim});
 `,
         "spec.ts",
@@ -730,6 +742,9 @@ TLA.contract(read, ({ args, exit }) => ${claim});
       ),
       fileName: "spec.ts",
     }).source;
+
+  const compileContract = (body: string, claim: string) =>
+    compileReader(`(note: unknown) => { ${body} return 1; }`, claim);
 
   const runWithNote = (body: string, note: unknown): unknown =>
     Function(
@@ -800,6 +815,29 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     );
     expect(compileContract(body, "exit.value === 1")).not.toMatch(PROVED);
     expect(compileContract(body, "exit.value === 2")).not.toMatch(PROVED);
+  });
+
+  it.each([
+    [
+      "(first: Item, second: Item) => [first].concat(second)[1] === second",
+      "exit.value",
+      "!exit.value",
+    ],
+    [
+      "(first: Item, second: Item) => [first, second].reduce<Item[]>((all, item) => all.concat(item), [])[1] === second",
+      "exit.value",
+      "!exit.value",
+    ],
+    ["(shape: Shape) => [shape].concat(shape).length", "exit.value === 2", "exit.value === 3"],
+  ])("takes an object for one element of a concat: %s", (reader, right, wrong) => {
+    expect(compileReader(reader, right)).toMatch(PROVED);
+    expect(compileReader(reader, wrong)).not.toMatch(PROVED);
+  });
+
+  it("asks the symbol of a concat if the type names it", () => {
+    expect(() =>
+      compileReader("(item: Marked) => [0].concat(item as never).length", "exit.value === 2"),
+    ).toThrow("tla-ts can't prove");
   });
 
   it("asks whether an unknown constructor of a pattern is RegExp", () => {

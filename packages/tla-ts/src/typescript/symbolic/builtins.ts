@@ -480,11 +480,25 @@ export const createGlobals = (
 
   const listFilled = (receiver: JsValue) => {
     const object = heap.getObject(receiver);
-    const values = tools.list(receiver);
-    if (values.some((_value, index) => !heap.has(object, String(index)))) {
-      throw heap.refuse("an array with a hole");
+    const length = tools.getLength(receiver);
+    const values: JsValue[] = [];
+    for (let index = 0; index < length; index++) {
+      if (!heap.has(object, String(index))) throw heap.refuse("an array with a hole");
+      values.push(heap.get(receiver, String(index)));
     }
     return values;
+  };
+
+  const readSpreadable = (value: JsObject): JsValue => {
+    let holder: JsObject | null = value;
+    while (
+      holder !== null &&
+      holder.proxy === undefined &&
+      heap.getOwn(holder, Symbol.isConcatSpreadable) === undefined
+    ) {
+      holder = heap.getPrototypeOf(holder);
+    }
+    return holder === null ? undefined : heap.get(value, Symbol.isConcatSpreadable);
   };
 
   const getRange = (length: number, start: JsValue, end: JsValue): [number, number] => {
@@ -643,7 +657,7 @@ export const createGlobals = (
       return heap.createArray(
         [receiver, ...args].flatMap((value) => {
           if (!(value instanceof JsObject)) return [value];
-          const spreadable = heap.get(value, Symbol.isConcatSpreadable);
+          const spreadable = readSpreadable(value);
           const isSpread = isEqual(spreadable, undefined) ? isArray(value) : isTruthy(spreadable);
           return isSpread ? listFilled(value) : [value];
         }),
@@ -1024,10 +1038,8 @@ export const createGlobals = (
     has: (_receiver, args) => heap.has(tools.requireObject(args[0]), heap.toKey(args[1])),
     get: (_receiver, args) => {
       const object = tools.requireObject(args[0]);
-      if (args.length > 2 && args[2] === undefined) {
-        throw heap.refuse("a Reflect.get with undefined as its receiver");
-      }
-      return heap.get(object, heap.toKey(args[1]), args.length > 2 ? args[2] : object);
+      const receiver = args.length > 2 ? args[2] : object;
+      return heap.getWithReceiver(object, heap.toKey(args[1]), receiver);
     },
     set: (_receiver, args) => {
       const object = tools.requireObject(args[0]);

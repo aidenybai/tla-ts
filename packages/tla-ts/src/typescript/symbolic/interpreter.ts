@@ -1244,7 +1244,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         const parent = getPresent(scope.frame.home).prototype;
         const key = readKey(node, scope);
         if (key instanceof PrivateName) throw heap.refuse(node.getText());
-        return { value: heap.get(parent, heap.toKey(key), receiver), receiver };
+        return { value: heap.getWithReceiver(parent, heap.toKey(key), receiver), receiver };
       }
       if (
         ts.isMetaProperty(node.expression) &&

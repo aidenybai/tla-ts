@@ -176,7 +176,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
           : undefined;
       const name =
         written !== undefined && ts.isPrivateIdentifier(written) ? written.text : property.name;
-      const key = keys.find((inner) => typeof inner === "object" && inner.text === name);
+      const key = name.startsWith("__@isConcatSpreadable@")
+        ? Symbol.isConcatSpreadable
+        : keys.find((inner) => typeof inner === "object" && inner.text === name);
       if (written !== undefined && ts.isPrivateIdentifier(written) && key === undefined) continue;
       if (key === undefined && name.startsWith("__@")) continue;
       const fieldType = checker.getTypeOfSymbol(property);
@@ -186,7 +188,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         createDataProperty(
           open(
             isOptional ? checker.getNullableType(fieldType, ts.TypeFlags.Undefined) : fieldType,
-            `${path}.${name}`,
+            `${path}.${typeof key === "symbol" ? String(key) : name}`,
           ),
         ),
       );
