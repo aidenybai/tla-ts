@@ -29,7 +29,7 @@ const withBody = (definition: Definition, body: Expression): Definition =>
 // Characters and operators whose presence in a definition changes how TLC fingerprints strings.
 const WIDE_TOKEN = /[\u0100-\uffff]|^(?:nd)?JsonDeserialize$/;
 
-export const getReadNames = (text: string) => text.match(/\b[A-Z]\w*\b/g) ?? [];
+const getReadNames = (text: string) => text.match(/\b[A-Z]\w*\b/g) ?? [];
 
 const getUnitNames = (unit: ModuleUnit) =>
   unit.kind === "Definition"

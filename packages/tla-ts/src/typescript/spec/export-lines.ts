@@ -12,13 +12,15 @@ const MAX_LISTED = 10;
 
 const MAX_NAMED = 30;
 
+const MOST_NAMED = 3;
+
 export const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
 
 export const BOTH_FORMAT = new Intl.ListFormat("en");
 
-export const formatFirst = (names: readonly string[], count: number) =>
+export const nameSome = (names: readonly string[], count = MOST_NAMED) =>
   BOTH_FORMAT.format(
-    names.length > count ? [...names.slice(0, count), `${names.length - count} more`] : names,
+    names.length <= count ? names : [...names.slice(0, count), `${names.length - count} more`],
   );
 
 export const SKIPPED_EXPORT = "tla-ts calls no ";
@@ -26,7 +28,7 @@ export const SKIPPED_EXPORT = "tla-ts calls no ";
 export const isLongList = (list: readonly unknown[]) => list.length > MAX_LISTED;
 
 export const joinNames = (names: readonly string[]) =>
-  names.length > MAX_NAMED ? formatFirst(names, MAX_LISTED) : names.join(", ");
+  names.length > MAX_NAMED ? nameSome(names, MAX_LISTED) : names.join(", ");
 
 export const listNames = (
   names: readonly string[],
