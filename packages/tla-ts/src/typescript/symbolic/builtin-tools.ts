@@ -258,6 +258,9 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     const prototype = heap.getPrototype(name);
     constructor.isConstructor = true;
     heap.bindHost(constructor, host);
+    if (Object.hasOwn(host, Symbol.species)) {
+      addAccessor(constructor, Symbol.species, (receiver) => receiver);
+    }
     constructor.properties.set("prototype", {
       kind: "data",
       value: prototype,

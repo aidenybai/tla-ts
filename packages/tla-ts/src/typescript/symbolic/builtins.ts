@@ -100,12 +100,32 @@ export const createGlobals = (
     });
   };
 
+  const isPlainTarget = (target: JsObject) =>
+    target.className === "Object" &&
+    target.call === undefined &&
+    target.proxy === undefined &&
+    target.opened === undefined &&
+    target.isExtensible &&
+    target.prototype === heap.getPrototype("Object") &&
+    [...target.properties.values()].every(
+      (one) => one.kind === "data" && one.isWritable && one.isEnumerable && one.isConfigurable,
+    );
+
   const copyProperties = (target: JsObject, source: JsValue) => {
     if (heap.isText(source)) {
       for (const [key, value] of getEnumerable(source)) heap.set(target, key, value);
     }
     if (!(source instanceof JsObject)) return;
-    for (const key of heap.getKeys(source)) {
+    if (source.unknownKeys !== undefined) {
+      if (!isPlainTarget(target)) {
+        throw heap.refuse(
+          `a copy of the keys of ${source.unknownKeys.source}, which may set a prototype or run a setter`,
+        );
+      }
+      heap.copyUnknownKeys(target, source);
+      target.unknownKeys = { ...getPresent(target.unknownKeys), isPrototypeUnknown: true };
+    }
+    for (const key of heap.getCopiedKeys(source)) {
       if (heap.getOwn(source, key)?.isEnumerable === true) {
         heap.set(target, key, heap.get(source, key));
       }
@@ -481,7 +501,11 @@ export const createGlobals = (
   const truncate = getRounding("trunc");
 
   const getFirst = (length: number, from: JsValue) => {
-    const start = truncate(undefined, [from]);
+    const converted = heap.toPrimitive(from, "number");
+    const start =
+      converted instanceof Symbolic && converted.type === "string"
+        ? heap.createUnknown("number")
+        : truncate(undefined, [converted]);
     if (typeof start === "number") return start < 0 ? Math.max(length + start, 0) : start || 0;
     const isNegative = heap.test(getRelation("<", start, 0, heap.node));
     let first = 0;
@@ -592,6 +616,11 @@ export const createGlobals = (
       holder = heap.getPrototypeOf(holder);
     }
     return holder === null ? undefined : heap.get(value, Symbol.isConcatSpreadable);
+  };
+
+  const isSpread = (value: JsObject) => {
+    const spreadable = readSpreadable(value);
+    return heap.test(heap.equals(spreadable, undefined)) ? isArray(value) : isTruthy(spreadable);
   };
 
   const getRange = (length: number, start: JsValue, end: JsValue): [number, number] => {
@@ -759,16 +788,18 @@ export const createGlobals = (
     },
     concat: (receiver, args) => {
       requirePlainArray(receiver);
-      return heap.createArray(
-        [receiver, ...args].flatMap((value) => {
-          if (!(value instanceof JsObject)) return [value];
-          const spreadable = readSpreadable(value);
-          const isSpread = heap.test(heap.equals(spreadable, undefined))
-            ? isArray(value)
-            : isTruthy(spreadable);
-          return isSpread ? listFilled(value) : [value];
-        }),
-      );
+      const joined: JsValue[] = [];
+      for (const value of [receiver, ...args]) {
+        if (!(value instanceof JsObject) || !isSpread(value)) {
+          joined.push(value);
+          continue;
+        }
+        if (joined.length + tools.getLength(value) > LARGEST_SAFE) {
+          throw heap.createError("TypeError", "Invalid array length");
+        }
+        joined.push(...listFilled(value));
+      }
+      return heap.createArray(joined);
     },
     reverse: (receiver) => {
       const values = listFilled(receiver);

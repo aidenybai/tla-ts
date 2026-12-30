@@ -81,7 +81,7 @@ const createRequireLiteral = (path: string, specifier: string) => {
   return getPresent(literal !== undefined && ts.isStringLiteral(literal) ? literal : undefined);
 };
 
-/** Runs a program's module and every module that it imports, and gives the entry's exports. */
+/** Runs a program's module and every module that it imports, and gives the entry's exports and each module's scope. */
 export const runModules = (
   entry: ts.SourceFile,
   sourceFiles: readonly ts.SourceFile[],
@@ -483,5 +483,12 @@ export const runModules = (
             held[1],
           ]);
     });
-  return new Map(listExports(main, [main]));
+  return {
+    exports: new Map(listExports(main, [main])),
+    scopes: new Map(
+      [...modules.values()].flatMap((module): [ts.SourceFile, Scope][] =>
+        module.kind === "module" ? [[module.file, module.scope]] : [],
+      ),
+    ),
+  };
 };

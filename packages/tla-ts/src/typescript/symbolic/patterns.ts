@@ -2,7 +2,7 @@ import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { addIterator } from "./iteration";
-import { createDataProperty, isFromCaller, JsObject, type JsValue } from "./values";
+import { createDataProperty, isMaybeBuiltin, JsObject, type JsValue } from "./values";
 
 const FLAGS = [
   { name: "hasIndices", letter: "d" },
@@ -53,7 +53,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
 
   const getPattern = (value: JsValue) => {
     if (value instanceof JsObject && value.pattern !== undefined) return value.pattern;
-    if (isFromCaller(value)) throw heap.refuse("whether an object from a caller is a RegExp");
+    if (isMaybeBuiltin(value)) throw heap.refuse("whether an object from a caller is a RegExp");
     throw heap.createError("TypeError", "a value is not a RegExp");
   };
 
@@ -158,19 +158,27 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
   });
   const execute = heap.get(prototype, "exec");
 
-  const requireOwnParts = (value: JsObject, symbol: PatternSymbol) => {
-    if (symbol === "search") return;
-    if (FLAG_KEYS.some((key) => value.properties.has(key))) {
-      throw heap.refuse("a RegExp with flags of its own");
+  const getSpecies = (value: JsObject): JsValue => {
+    const maker = heap.get(value, "constructor");
+    if (maker === undefined) return constructor.constructor;
+    heap.requireDescribed(maker);
+    if (!(maker instanceof JsObject)) {
+      throw heap.createError("TypeError", "The .constructor property is not an object");
     }
-    const own = value.properties.get("constructor");
-    if (own === undefined || symbol === "match" || symbol === "replace") return;
-    if (
-      own.kind !== "data" ||
-      !heap.test(heap.equals(heap.resolve(own.value), constructor.constructor))
-    ) {
-      throw heap.refuse("a RegExp with a constructor of its own");
-    }
+    return heap.get(maker, Symbol.species) ?? constructor.constructor;
+  };
+
+  const copyPattern = (value: JsObject, added: string) => {
+    const species = getSpecies(value);
+    const flags = heap.toText(heap.get(value, "flags"));
+    const wanted = flags.includes(added) ? flags : flags + added;
+    const copy = heap.construct(species, [value, wanted]);
+    const hasFlags =
+      copy instanceof JsObject &&
+      copy.pattern !== undefined &&
+      [...copy.pattern.flags].sort().join("") === [...wanted].sort().join("");
+    if (hasFlags) return copy;
+    throw heap.refuse("a RegExp with a constructor of its own");
   };
 
   const readPattern = (value: JsValue, symbol: PatternSymbol): JsObject | undefined => {
@@ -184,7 +192,12 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     ) {
       throw heap.refuse("an object that takes the place of a RegExp");
     }
-    requireOwnParts(value, symbol);
+    if (
+      (symbol === "match" || symbol === "replace") &&
+      FLAG_KEYS.some((key) => value.properties.has(key))
+    ) {
+      throw heap.refuse("a RegExp with flags of its own");
+    }
     return value;
   };
 
@@ -256,7 +269,9 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
         readPattern(args[0], "matchAll") ??
         createPattern(args[0] === undefined ? "" : heap.toText(args[0]), "g");
       const text = heap.toText(receiver);
-      const matches = runPattern(pattern, (search) => [...text.matchAll(search)]);
+      const copy = copyPattern(pattern, "");
+      heap.set(copy, "lastIndex", tools.toCount(heap.get(pattern, "lastIndex"), 0));
+      const matches = runPattern(copy, (search) => [...search[Symbol.matchAll](text)]);
       return createMatchIterator(matches.map(createMatch).values());
     },
     search: (receiver, args) => {
@@ -271,12 +286,13 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       requireText(receiver);
       const pattern = readPattern(args[0], "split");
       const text = heap.toText(receiver);
+      const splitter = pattern && copyPattern(pattern, "y");
       const limit =
         args[1] === undefined
           ? undefined
           : Number(heap.toText(heap.toPrimitive(args[1], "number"))) >>> 0;
-      if (pattern !== undefined) {
-        return tools.fromHost(runPattern(pattern, (search) => text.split(search, limit)));
+      if (splitter !== undefined) {
+        return tools.fromHost(runPattern(splitter, (search) => text.split(search, limit)));
       }
       return args[0] === undefined
         ? heap.createArray(limit === 0 ? [] : [text])

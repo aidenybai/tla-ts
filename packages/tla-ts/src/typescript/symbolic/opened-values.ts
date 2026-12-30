@@ -35,6 +35,8 @@ export interface OpenedValuesOptions {
 
 export type OpenedValues = ReturnType<typeof createOpenedValues>;
 
+const HIDDEN_FLAGS = ts.ModifierFlags.Private | ts.ModifierFlags.Protected;
+
 const UNKNOWN_FLAGS =
   ts.TypeFlags.Any |
   ts.TypeFlags.Unknown |
@@ -143,6 +145,17 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return type !== undefined && "escapedName" in type && type.escapedName === property.escapedName;
   };
 
+  const isHidden = (property: ts.Symbol) => {
+    const declared = property.valueDeclaration;
+    return (
+      declared !== undefined &&
+      (("name" in declared &&
+        ts.isPropertyName(declared.name) &&
+        ts.isPrivateIdentifier(declared.name)) ||
+        (ts.getCombinedModifierFlags(declared) & HIDDEN_FLAGS) !== 0)
+    );
+  };
+
   const openObject = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
     const declaration = type.getSymbol()?.declarations?.[0];
     const isAnonymous = declaration === undefined || !isLibraryNode(declaration);
@@ -165,6 +178,10 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const object = heap.createObject("Object", parent ?? heap.getPrototype("Object"));
     register(object, type, path);
     object.isKnownClass = found !== undefined;
+    object.isPlain =
+      found !== undefined &&
+      parent?.prototype === heap.getPrototype("Object") &&
+      type.getProperties().some(isHidden);
     options.addAssumption(
       "an object has the fields that its type declares, as plain properties, and no object of a module is an argument",
     );

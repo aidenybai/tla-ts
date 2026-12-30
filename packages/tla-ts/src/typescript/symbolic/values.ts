@@ -174,6 +174,12 @@ export interface CreatedClosure {
   setReceiver: (receiver: JsValue) => void;
 }
 
+interface UnknownKeys {
+  source: string;
+  missing: ReadonlySet<Key>;
+  isPrototypeUnknown: boolean;
+}
+
 export class JsObject {
   readonly id: number;
   readonly className: ObjectClass;
@@ -200,6 +206,8 @@ export class JsObject {
   opened: string | undefined = undefined;
   isOpenedTuple = false;
   isKnownClass = false;
+  isPlain = false;
+  unknownKeys: UnknownKeys | undefined = undefined;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
   isCopy = false;
@@ -213,6 +221,10 @@ export class JsObject {
 
 export const isFromCaller = (value: JsValue): value is JsObject =>
   value instanceof JsObject && (value.opened !== undefined || value.isOpenedTuple);
+
+/** Whether an object may be one of JavaScript's own, such as a RegExp or a Number object. */
+export const isMaybeBuiltin = (value: JsValue): value is JsObject =>
+  isFromCaller(value) && !value.isPlain;
 
 /** Whether an object may have more properties than the prover knows. */
 export const isIncomplete = (value: JsObject) =>
@@ -272,6 +284,10 @@ export const isStoredKey = (value: Symbolic) => value.value.text === getStoredTe
 
 export const createStoredKey = (value: JsValue): JsValue =>
   isOpaque(value) ? new Symbolic("opaque", simple(getStoredText(value.key)), value.key) : value;
+
+/** Whether a value may be an object. */
+export const isMaybeObject = (value: Stored) =>
+  value instanceof JsObject || value instanceof Choice || isOpaque(value);
 
 /** What typeof gives a value. */
 export const getTypeName = (value: JsValue) =>

@@ -1,6 +1,6 @@
 import { isNumber, type Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
-import { isFromCaller, JsObject, type JsValue } from "./values";
+import { isMaybeBuiltin, JsObject, type JsValue } from "./values";
 
 const MOST_NESTED = 400;
 
@@ -33,7 +33,7 @@ export const addJson = (
 
   const requireKnownPrimitive = (value: JsValue) => {
     heap.requireDescribed(value);
-    if (isFromCaller(value) && !isCallable(value)) {
+    if (isMaybeBuiltin(value) && !isCallable(value)) {
       throw heap.refuse("the primitive that an object from a caller may hold");
     }
   };

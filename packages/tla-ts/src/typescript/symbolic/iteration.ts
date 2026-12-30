@@ -70,10 +70,22 @@ export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
   );
   const common = heap.getHosted(Object.getPrototypeOf(hostPrototype), "Iterator's prototype");
   if (!common.properties.has(Symbol.iterator)) {
+    const getItself = heap.createFunction(
+      "[Symbol.iterator]",
+      0,
+      (receiver) => receiver,
+      listNothing,
+    );
+    heap.defineHidden(common, Symbol.iterator, getItself);
     heap.defineHidden(
       common,
-      Symbol.iterator,
-      heap.createFunction("[Symbol.iterator]", 0, (receiver) => receiver, listNothing),
+      "toArray",
+      heap.createFunction(
+        "toArray",
+        0,
+        (receiver) => heap.createArray([...iterate(heap, receiver, getItself)]),
+        listNothing,
+      ),
     );
   }
   return (values: Iterator<JsValue>) => {
