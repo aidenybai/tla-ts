@@ -43,7 +43,7 @@ export const getSymbol = (checker: ts.TypeChecker, node: ts.Identifier) =>
     ? checker.getShorthandAssignmentValueSymbol(node.parent)
     : checker.getSymbolAtLocation(node);
 
-const isInTarget = (node: ts.Node): boolean => {
+export const isInTarget = (node: ts.Node): boolean => {
   const parent = node.parent;
   if (ts.isBinaryExpression(parent) && isAssignment(parent.operatorToken.kind)) {
     if (parent.left === node) return true;

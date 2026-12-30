@@ -1,5 +1,6 @@
 import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
+import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
@@ -127,10 +128,16 @@ interface Epoch {
   objects: Map<JsObject, ObjectState>;
 }
 
+interface Unread {
+  count: number;
+  argumentList: JsValue;
+}
+
 interface Hooks {
   replaceCall: ReplaceCall | undefined;
   pending: Symbolic | undefined;
   runStateMethod: StateMethod | undefined;
+  unread: Unread | undefined;
 }
 
 interface Visit {
@@ -546,6 +553,11 @@ export const createHeap = (
         throw refuse(`${text || "a call"} of a value whose type says nothing about it`);
       }
     }
+    if (heap.unread !== undefined && callee.id < builtinCount && args[0] !== STATE_MODULE) {
+      for (const value of [receiver, ...args]) {
+        if (value instanceof JsObject && value.call === undefined) requireRead(value);
+      }
+    }
     const replaced = heap.replaceCall?.(callee, receiver, args);
     if (replaced !== undefined) return replaced.value;
     return enter(callee.call, receiver, args, undefined);
@@ -570,7 +582,22 @@ export const createHeap = (
     return enter(callee.call, undefined, args, newTarget);
   };
 
+  const isUnread = (item: { id: number }) =>
+    heap.unread !== undefined && item.id < heap.unread.count && item.id >= builtinCount;
+
+  const requireUnchanged = (value: JsValue) => {
+    if (!(value instanceof JsObject)) return;
+    if (isUnread(value) || (heap.unread !== undefined && value.opened !== undefined)) {
+      throw new Pending();
+    }
+  };
+
+  const requireRead = (value: JsValue) => {
+    if (value !== heap.unread?.argumentList) requireUnchanged(value);
+  };
+
   const getTrap = (object: JsObject, name: string) => {
+    requireRead(object);
     if (object.proxy === undefined) return undefined;
     if (object.isRevoked) {
       throw createError("TypeError", `Cannot perform '${name}' on a proxy that has been revoked`);
@@ -1319,6 +1346,7 @@ export const createHeap = (
   };
 
   const readPrivate = (value: JsValue, name: PrivateName): JsValue => {
+    requireRead(value);
     const property = getPrivate(value, name);
     if (property.kind === "data") return resolve(property.value);
     if (property.get === undefined) {
@@ -1347,7 +1375,12 @@ export const createHeap = (
     setProperty(object, name, property);
   };
 
-  const hooks: Hooks = { replaceCall: undefined, pending: undefined, runStateMethod: undefined };
+  const hooks: Hooks = {
+    replaceCall: undefined,
+    pending: undefined,
+    runStateMethod: undefined,
+    unread: undefined,
+  };
 
   const heap = {
     node: start,
@@ -1362,6 +1395,9 @@ export const createHeap = (
     getFreezeCount: () => freezeCount,
     createOpaque,
     requireDescribed,
+    isUnread,
+    requireRead,
+    requireUnchanged,
     isNullish,
     getUnknown,
     readElement,

@@ -1107,6 +1107,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return programFunction.member === undefined ? call() : runNamed(programFunction, call);
     };
 
+    const callClaim = (programFunction: ProgramFunction) => {
+      try {
+        return callFunction(programFunction);
+      } catch (error) {
+        if (!(error instanceof TlaTypeScriptError) || !contracts.holdsWithoutOutcome()) throw error;
+        return true;
+      }
+    };
+
     const callAction = (programFunction: ProgramFunction) => {
       given = programFunction.parameters.map((parameter, index) =>
         heap.resolve(
@@ -1149,7 +1158,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         let opened: ReturnType<typeof openPlaces> | undefined;
         try {
           opened = openPlaces(news);
-          const result = callFunction(programFunction);
+          const result = callClaim(programFunction);
           if (programFunction.isDropping) {
             const holds = !contracts.didBreak() && heap.test(getTruth(result));
             noteLoaded(programFunction);

@@ -51,8 +51,11 @@ interface LoopSpecification extends Formula {
   owner: ts.Node;
 }
 
-interface Activation {
+interface Activation extends Formula {
   subject: JsValue;
+  self: JsValue;
+  argumentList: JsValue;
+  before: JsValue;
   isEntered: boolean;
   isRunning: boolean;
   assumptions: Assumption[];
@@ -526,6 +529,7 @@ export const createContracts = (options: ContractsOptions) => {
   const readFrom = (from: number, now: number, reader: JsValue) => {
     const difference = heap.getDifference(from, now);
     const changed = new Set(difference.objects.map((change) => change.object));
+    const unread = heap.unread;
     const copies = new Map<JsObject, JsObject>();
 
     const isTouched = (value: JsObject) =>
@@ -585,7 +589,12 @@ export const createContracts = (options: ContractsOptions) => {
       }
       return copied;
     };
-    return heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
+    heap.unread = undefined;
+    try {
+      return heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
+    } finally {
+      heap.unread = unread;
+    }
   };
 
   const isPlainObject = (value: JsValue) =>
@@ -598,6 +607,8 @@ export const createContracts = (options: ContractsOptions) => {
   ): boolean => {
     const first = heap.resolve(left);
     const second = heap.resolve(right);
+    heap.requireUnchanged(first);
+    heap.requireUnchanged(second);
     if (first === second) return true;
     if (!(first instanceof JsObject) || !(second instanceof JsObject))
       return isEqual(first, second);
@@ -704,6 +715,11 @@ export const createContracts = (options: ContractsOptions) => {
     const holds = args[5];
     const activation: Activation = {
       subject,
+      self,
+      argumentList: list,
+      before,
+      spec,
+      holds,
       isEntered: false,
       isRunning: false,
       assumptions: [],
@@ -732,6 +748,38 @@ export const createContracts = (options: ContractsOptions) => {
     }
     activation.isRunning = true;
     return undefined;
+  };
+
+  const holdsWithoutOutcome = () => {
+    const activation = activations.at(-1);
+    if (activation?.isRunning !== true || loopSpecifications.size > 0) return false;
+    activation.isRunning = false;
+    const pending = heap.createOpaque("how a call ended");
+    heap.pending = pending;
+    heap.unread = { count: heap.getCount(), argumentList: activation.argumentList };
+    const call = heap.createPlain([
+      ["subject", activation.subject],
+      ["self", activation.self],
+      ["args", activation.argumentList],
+      ["exit", pending],
+      ["before", activation.before],
+      ["after", pending],
+    ]);
+    try {
+      return heap.runAt(mark(), () => heap.test(heap.equals(evaluate(activation, call), true)));
+    } catch (error) {
+      const isUnknown =
+        error instanceof Pending ||
+        error instanceof Thrown ||
+        error instanceof Refuted ||
+        error instanceof Unmet ||
+        error instanceof TlaTypeScriptError;
+      if (!isUnknown) throw error;
+      return false;
+    } finally {
+      heap.pending = undefined;
+      heap.unread = undefined;
+    }
   };
 
   const listCalls = (args: readonly JsValue[]) => {
@@ -977,6 +1025,8 @@ export const createContracts = (options: ContractsOptions) => {
         : undefined;
     }
     if (name === "one") {
+      heap.requireUnchanged(args[0]);
+      heap.requireUnchanged(args[1]);
       return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
     }
     if (name === "assume") return assume(args[0], args[1]);
@@ -1003,6 +1053,7 @@ export const createContracts = (options: ContractsOptions) => {
     getLoopRule,
     hasLoopRules: () => loopSpecifications.size > 0,
     didBreak: () => isBroken,
+    holdsWithoutOutcome,
     reset: () => {
       counts = [];
       freezeCounts = [];
