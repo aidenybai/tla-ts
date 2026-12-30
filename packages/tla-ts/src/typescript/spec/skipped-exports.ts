@@ -9,7 +9,7 @@ interface KnownExports {
   coveredDeclarations: ReadonlySet<ts.Node>;
   states: ReadonlySet<ts.Node>;
   called: readonly CalledFunction[];
-  createReachTest: () => ReachTest;
+  isReached: ReachTest;
 }
 
 interface SkippedExports {
@@ -70,11 +70,7 @@ export const getSkippedExports = (
       definition.returned !== undefined &&
       (kinds.isEffect(definition.returned) || kinds.isLayer(definition.returned)),
   );
-  if (skipped.length === 0 && builders.length === 0) {
-    return { notes: [], functions: 0, effects: 0, layers: 0 };
-  }
-
-  const isReached = known.createReachTest();
+  const isReached = known.isReached;
   const listed = skipped.filter((value) => !isReached(value.kind, value.declarations));
   const getNames = (kind: SkippedKind) =>
     listed.filter((value) => value.kind === kind).map((value) => value.name);

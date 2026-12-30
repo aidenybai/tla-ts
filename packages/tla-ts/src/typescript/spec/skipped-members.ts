@@ -22,7 +22,11 @@ interface CalledExports {
   members: ReadonlyMap<ts.Node, ReadonlySet<ts.Node>>;
   kinds: ExportKinds;
   getSymbol: (node: ts.Node) => ts.Symbol | undefined;
-  createReachTest: (memberNames: readonly string[]) => ReachTest;
+}
+
+interface FoundMembers {
+  names: readonly string[];
+  getNotes: (isReached: ReachTest) => string[];
 }
 
 interface Member {
@@ -79,11 +83,11 @@ const getUnbuiltReason = (node: ts.ClassLikeDeclaration, sourceFile: ts.SourceFi
   return ts.isClassDeclaration(node) ? "" : ": it's a class expression";
 };
 
-export const getSkippedMemberNotes = (
+export const findSkippedMembers = (
   checker: ts.TypeChecker,
   exported: readonly ExportedValue[],
   called: CalledExports,
-): string[] => {
+): FoundMembers => {
   const getFunctions = (type: ts.Type) => {
     const present = checker.getNonNullableType(type);
     return (present.isUnion() ? present.types : [present])
@@ -302,79 +306,76 @@ export const getSkippedMemberNotes = (
       unlisted.push(value.name);
     }
   }
-  const isReached =
-    outside.length === 0 && held.length === 0
-      ? undefined
-      : called.createReachTest(outside.map((member) => member.name));
-  const uncalled = outside.filter(
-    (member) => isReached?.(member.kind, member.declarations) !== true,
-  );
-  const listOutside = (
-    kind: OutsideKind,
-    printOne: (labels: string, owner: string, isSingle: boolean) => string,
-    printAll: (members: string, owners: number) => string,
-  ) => {
-    const owners = [
-      ...Map.groupBy(
-        uncalled.filter((member) => member.kind === kind),
-        (member) => member.owner,
+  const getNotes = (isReached: ReachTest) => {
+    const uncalled = outside.filter((member) => !isReached(member.kind, member.declarations));
+    const listOutside = (
+      kind: OutsideKind,
+      printOne: (labels: string, owner: string, isSingle: boolean) => string,
+      printAll: (members: string, owners: number) => string,
+    ) => {
+      const owners = [
+        ...Map.groupBy(
+          uncalled.filter((member) => member.kind === kind),
+          (member) => member.owner,
+        ),
+      ].map((entry) => ({
+        owner: entry[0],
+        labels: [...new Set(entry[1].map((member) => member.label))],
+      }));
+      return isLongList(owners)
+        ? [
+            printAll(
+              joinNames(owners.map((entry) => `${entry.owner} (${entry.labels.join(", ")})`)),
+              owners.length,
+            ),
+          ]
+        : owners.map((entry) =>
+            printOne(EITHER_FORMAT.format(entry.labels), entry.owner, entry.labels.length === 1),
+          );
+    };
+    return [
+      ...listOutside(
+        "effect",
+        (labels, owner, isSingle) =>
+          `tla-ts runs no ${labels} of ${owner}: ${isSingle ? "it is an Effect" : "they are Effects"}`,
+        (members, owners) => `tla-ts runs none of these Effects of ${owners} exports: ${members}`,
       ),
-    ].map((entry) => ({
-      owner: entry[0],
-      labels: [...new Set(entry[1].map((member) => member.label))],
-    }));
-    return isLongList(owners)
-      ? [
-          printAll(
-            joinNames(owners.map((entry) => `${entry.owner} (${entry.labels.join(", ")})`)),
-            owners.length,
-          ),
-        ]
-      : owners.map((entry) =>
-          printOne(EITHER_FORMAT.format(entry.labels), entry.owner, entry.labels.length === 1),
-        );
+      ...listOutside(
+        "layer",
+        (labels, owner, isSingle) =>
+          `tla-ts builds no ${labels} of ${owner}: ${isSingle ? "it is a Layer" : "they are Layers"}`,
+        (members, owners) => `tla-ts builds none of these Layers of ${owners} exports: ${members}`,
+      ),
+      ...listOutside(
+        "function",
+        (labels, owner, isSingle) =>
+          `${SKIPPED_EXPORT}${labels} of ${owner}: ${isSingle ? "its" : "their"} code is in a package`,
+        (members, owners) =>
+          `tla-ts calls none of these members of ${owners} exports, whose code is in a package: ${members}`,
+      ),
+      ...getPackageLines(
+        uncalled
+          .filter((member) => member.kind === "package")
+          .map((member) => `${member.owner}.${member.name}`),
+      ),
+      ...held
+        .filter((value) => !isReached(value.kind, [value.declaration]))
+        .map((value) => `${HELD_LINES[value.kind]}${value.name}`),
+      ...(isLongList(listed)
+        ? [
+            `tla-ts calls none of these members of ${listed.length} exports: ${listed.map((entry) => `${entry.owner} (${entry.members.join(", ")})`).join(", ")}`,
+          ]
+        : listed.map(
+            (entry) =>
+              `${SKIPPED_EXPORT}${EITHER_FORMAT.format(entry.members)} of ${entry.owner}${entry.reason}`,
+          )),
+      ...notes,
+      ...(unlisted.length === 0
+        ? []
+        : [
+            `${SKIPPED_EXPORT}method of ${isLongList(unlisted) ? `${unlisted.length} exported values, such as ${BOTH_FORMAT.format(unlisted.slice(0, 3))}` : EITHER_FORMAT.format(unlisted)}`,
+          ]),
+    ];
   };
-  return [
-    ...listOutside(
-      "effect",
-      (labels, owner, isSingle) =>
-        `tla-ts runs no ${labels} of ${owner}: ${isSingle ? "it is an Effect" : "they are Effects"}`,
-      (members, owners) => `tla-ts runs none of these Effects of ${owners} exports: ${members}`,
-    ),
-    ...listOutside(
-      "layer",
-      (labels, owner, isSingle) =>
-        `tla-ts builds no ${labels} of ${owner}: ${isSingle ? "it is a Layer" : "they are Layers"}`,
-      (members, owners) => `tla-ts builds none of these Layers of ${owners} exports: ${members}`,
-    ),
-    ...listOutside(
-      "function",
-      (labels, owner, isSingle) =>
-        `${SKIPPED_EXPORT}${labels} of ${owner}: ${isSingle ? "its" : "their"} code is in a package`,
-      (members, owners) =>
-        `tla-ts calls none of these members of ${owners} exports, whose code is in a package: ${members}`,
-    ),
-    ...getPackageLines(
-      uncalled
-        .filter((member) => member.kind === "package")
-        .map((member) => `${member.owner}.${member.name}`),
-    ),
-    ...held
-      .filter((value) => isReached?.(value.kind, [value.declaration]) !== true)
-      .map((value) => `${HELD_LINES[value.kind]}${value.name}`),
-    ...(isLongList(listed)
-      ? [
-          `tla-ts calls none of these members of ${listed.length} exports: ${listed.map((entry) => `${entry.owner} (${entry.members.join(", ")})`).join(", ")}`,
-        ]
-      : listed.map(
-          (entry) =>
-            `${SKIPPED_EXPORT}${EITHER_FORMAT.format(entry.members)} of ${entry.owner}${entry.reason}`,
-        )),
-    ...notes,
-    ...(unlisted.length === 0
-      ? []
-      : [
-          `${SKIPPED_EXPORT}method of ${isLongList(unlisted) ? `${unlisted.length} exported values, such as ${BOTH_FORMAT.format(unlisted.slice(0, 3))}` : EITHER_FORMAT.format(unlisted)}`,
-        ]),
-  ];
+  return { names: outside.map((member) => member.name), getNotes };
 };

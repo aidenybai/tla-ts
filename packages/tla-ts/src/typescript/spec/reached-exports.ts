@@ -240,77 +240,90 @@ export const createReachTest = (
   called: readonly CalledFunction[],
   memberNames: readonly string[],
 ): ReachTest => {
-  const files = new Set(
-    symbols
-      .flatMap((symbol) => symbol.declarations ?? [])
-      .map((declaration) => declaration.getSourceFile())
-      .filter((file) => !file.isDeclarationFile),
-  );
-  const isBuilt = (type: ts.Type) => kinds.isEffect(type) || kinds.isLayer(type);
-  const buildsEffect = (type: ts.Type) =>
-    isBuilt(type) || getSignatures(type).some((signature) => isBuilt(signature.getReturnType()));
-  const isBuilder = (node: ts.Node) => {
-    const type = checker.getTypeAtLocation(node);
-    if (buildsEffect(type)) return true;
-    const hidden = getSignatures(type).length === 0 ? kinds.getHiddenType(node) : undefined;
-    return hidden !== undefined && buildsEffect(hidden);
-  };
-  const methodNames = called.flatMap((definition) => {
-    const name = ts.isClassElement(definition.declaration)
-      ? definition.declaration.name
-      : undefined;
-    return name !== undefined &&
-      "text" in name &&
-      definition.returned !== undefined &&
-      isBuilt(definition.returned)
-      ? name.text
-      : [];
-  });
-  const program = { files, members: new Set([...memberNames, ...methodNames]) };
-  const runners: ReachRoot[] = [];
-  const callers: ReachRoot[] = [];
-  for (const definition of called) {
-    const parent = definition.declaration.parent;
-    const node = ts.isClassLike(parent) ? parent : definition.declaration;
-    if (definition.returned !== undefined && isBuilt(definition.returned)) {
-      callers.push({ node, isSkipped: isGeneratorExpression });
-    } else {
-      runners.push({ node, isSkipped: () => false });
-    }
-  }
-  const used = getReach(checker, getSymbol, program, runners);
-  for (const statement of [...files].flatMap((file) => [...file.statements])) {
-    if (!ts.isVariableStatement(statement) && !ts.isDeclarationStatement(statement)) {
-      runners.push({ node: statement, isSkipped: isUncalledFunction });
-      continue;
-    }
-    const declarations = ts.isVariableStatement(statement)
-      ? statement.declarationList.declarations
-      : ts.isExportAssignment(statement)
-        ? [statement]
+  const walk = () => {
+    const files = new Set(
+      symbols
+        .flatMap((symbol) => symbol.declarations ?? [])
+        .map((declaration) => declaration.getSourceFile())
+        .filter((file) => !file.isDeclarationFile),
+    );
+    const isBuilt = (type: ts.Type) => kinds.isEffect(type) || kinds.isLayer(type);
+    const buildsEffect = (type: ts.Type) =>
+      isBuilt(type) || getSignatures(type).some((signature) => isBuilt(signature.getReturnType()));
+    const isBuilder = (node: ts.Node) => {
+      const type = checker.getTypeAtLocation(node);
+      if (buildsEffect(type)) return true;
+      const hidden = getSignatures(type).length === 0 ? kinds.getHiddenType(node) : undefined;
+      return hidden !== undefined && buildsEffect(hidden);
+    };
+    const methodNames = called.flatMap((definition) => {
+      const name = ts.isClassElement(definition.declaration)
+        ? definition.declaration.name
+        : undefined;
+      return name !== undefined &&
+        "text" in name &&
+        definition.returned !== undefined &&
+        isBuilt(definition.returned)
+        ? name.text
         : [];
-    for (const declaration of declarations) {
-      const written = ts.isExportAssignment(declaration)
-        ? declaration.expression
-        : declaration.initializer;
-      if (written === undefined) continue;
-      for (const node of getLoadedValues(written)) {
-        const isWhole =
-          skipCasts(written) === node &&
-          ts.isVariableDeclaration(declaration) &&
-          ts.isIdentifier(declaration.name);
-        if (isBuilder(isWhole ? declaration : node)) {
-          callers.push({ node, isSkipped: ts.isFunctionLike });
-        } else {
-          runners.push({ node, isSkipped: isUncalledFunction });
+    });
+    const program = { files, members: new Set([...memberNames, ...methodNames]) };
+    const users: ReachRoot[] = [];
+    const runners: ReachRoot[] = [];
+    const callers: ReachRoot[] = [];
+    for (const definition of called) {
+      const parent = definition.declaration.parent;
+      const node = ts.isClassLike(parent) ? parent : definition.declaration;
+      if (definition.returned !== undefined && isBuilt(definition.returned)) {
+        callers.push({ node, isSkipped: isGeneratorExpression });
+      } else {
+        users.push({ node, isSkipped: () => false });
+      }
+    }
+    for (const statement of [...files].flatMap((file) => [...file.statements])) {
+      if (!ts.isVariableStatement(statement) && !ts.isDeclarationStatement(statement)) {
+        runners.push({ node: statement, isSkipped: isUncalledFunction });
+        continue;
+      }
+      const declarations = ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations
+        : ts.isExportAssignment(statement)
+          ? [statement]
+          : [];
+      for (const declaration of declarations) {
+        const written = ts.isExportAssignment(declaration)
+          ? declaration.expression
+          : declaration.initializer;
+        if (written === undefined) continue;
+        for (const node of getLoadedValues(written)) {
+          const isWhole =
+            skipCasts(written) === node &&
+            ts.isVariableDeclaration(declaration) &&
+            ts.isIdentifier(declaration.name);
+          if (isBuilder(isWhole ? declaration : node)) {
+            callers.push({ node, isSkipped: ts.isFunctionLike });
+          } else {
+            runners.push({ node, isSkipped: isUncalledFunction });
+          }
         }
       }
     }
-  }
-  const run = getReach(checker, getSymbol, program, runners);
-  const reached = getReach(checker, getSymbol, program, callers, run);
+    const used = getReach(checker, getSymbol, program, users);
+    const run = getReach(checker, getSymbol, program, runners, used);
+    const reached = getReach(checker, getSymbol, program, callers, run);
+    return {
+      package: used,
+      effect: run,
+      layer: run,
+      "effect function": reached,
+      function: reached,
+      any: reached,
+    };
+  };
+  let found: ReturnType<typeof walk> | undefined;
   return (kind, declarations) => {
-    const found = kind === "package" ? used : kind === "effect" || kind === "layer" ? run : reached;
-    return declarations.some((node) => found.declarations.has(node));
+    found ??= walk();
+    const declared = found[kind].declarations;
+    return declarations.some((node) => declared.has(node));
   };
 };

@@ -67,7 +67,7 @@ import {
 import { createKindReader, resolveAlias } from "./export-kinds";
 import { createReachTest } from "./reached-exports";
 import { getSkippedExports } from "./skipped-exports";
-import { getSkippedMemberNotes } from "./skipped-members";
+import { findSkippedMembers } from "./skipped-members";
 import { getUnfiredEvents } from "./unfired-handlers";
 import {
   type CalledMember,
@@ -6646,15 +6646,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     declaration: definition.declaration,
     returned: getReturnType(definition),
   }));
-  const getReachTest = (memberNames: readonly string[]) =>
-    createReachTest(
-      checker,
-      getSymbol,
-      kinds,
-      programExports.map((value) => resolveAlias(checker, value.symbol)),
-      calledFunctions,
-      memberNames,
-    );
+  const skippedMembers = findSkippedMembers(checker, exportedSymbols, {
+    sourceFile,
+    functions: new Set<ts.Node>(
+      [...boundExported, ...reexported, ...unplainExported].map((definition) => definition.node),
+    ),
+    members: memberNodes,
+    kinds,
+    getSymbol,
+  });
+  const isReached = createReachTest(
+    checker,
+    getSymbol,
+    kinds,
+    programExports.map((value) => resolveAlias(checker, value.symbol)),
+    calledFunctions,
+    skippedMembers.names,
+  );
   const skippedExports = getSkippedExports(checker, exportedSymbols, {
     kinds,
     coveredDeclarations: new Set(
@@ -6664,20 +6672,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ),
     states: new Set(declarations.filter(isLet).map((declared) => declared.declaration)),
     called: calledFunctions,
-    createReachTest: () => getReachTest([]),
+    isReached,
   });
   notes.push(
     ...skippedExports.notes,
-    ...getSkippedMemberNotes(checker, exportedSymbols, {
-      sourceFile,
-      functions: new Set<ts.Node>(
-        [...boundExported, ...reexported, ...unplainExported].map((definition) => definition.node),
-      ),
-      members: memberNodes,
-      kinds,
-      getSymbol,
-      createReachTest: getReachTest,
-    }),
+    ...skippedMembers.getNotes(isReached),
     ...called.flatMap((definition) => {
       if (!components.has(definition)) return [];
       const unfired = getUnfiredEvents(checker, definition.node, focusUse !== undefined);
