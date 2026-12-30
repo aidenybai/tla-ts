@@ -1,5 +1,5 @@
 import { useMemo, useRef, type KeyboardEvent, type PointerEvent } from "react";
-import type { Square } from "@/components/maze-scene";
+import type { MazeMap, Square } from "@/components/maze-scene";
 import type { Source } from "@/lib/site-data";
 
 const START_NAMES = ["x", "y"] as const;
@@ -39,6 +39,23 @@ export const placeStart = (source: Source, start: Square): Source => {
     }));
   }
   return { code: placeStartCode(source.code, start), lines };
+};
+
+const ROW = /[.#o]{7}/g;
+
+export const placeMap = (source: Source, map: MazeMap): Source => {
+  const getPlacer = () => {
+    let placedCount = 0;
+    return (row: string) => map[placedCount++] ?? row;
+  };
+  const placeCode = getPlacer();
+  const placeToken = getPlacer();
+  return {
+    code: source.code.replace(ROW, placeCode),
+    lines: source.lines.map((line) =>
+      line.map((token) => ({ ...token, content: token.content.replace(ROW, placeToken) })),
+    ),
+  };
 };
 
 export const useStartScrub = (

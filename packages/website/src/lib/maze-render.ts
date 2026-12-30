@@ -3,7 +3,7 @@ import { cross, type Frame, type Shape, type Vec3 } from "./sandbox-figure";
 export const KIND = { ground: 0, slab: 1, tile: 2, wall: 3, shell: 4, head: 5, heart: 6, glow: 7 };
 
 export const TILE_COUNT = 49;
-const WALL_COUNT = 7;
+export const MOST_WALLS = 24;
 const MAX_PIXEL_RATIO = 2;
 const NEAR = 1;
 const FAR = 60;
@@ -40,7 +40,8 @@ in vec3 vLocal;
 in vec3 vWorld;
 uniform int uKind;
 uniform vec4 uTiles[${TILE_COUNT}];
-uniform vec2 uWalls[${WALL_COUNT}];
+uniform vec2 uWalls[${MOST_WALLS}];
+uniform int uWallCount;
 uniform float uWallHeight;
 uniform vec3 uCamera;
 uniform vec2 uSize;
@@ -113,7 +114,7 @@ vec3 mirror(vec3 from, vec3 way) {
       seen = getTile(at) + 0.006;
     }
   }
-  for (int index = 0; index < ${WALL_COUNT}; index++) {
+  for (int index = 0; index < uWallCount; index++) {
     float reach = getWall(from, way, uWalls[index]);
     if (reach >= near) continue;
     near = reach;
@@ -136,7 +137,7 @@ float getLight(vec3 at) {
   float drop = uWallHeight - at.y;
   if (drop > 0.02) {
     vec2 sweep = way * drop;
-    for (int index = 0; index < ${WALL_COUNT}; index++) {
+    for (int index = 0; index < uWallCount; index++) {
       vec2 gap = at.xz - uWalls[index];
       float along = clamp(dot(gap, sweep) / dot(sweep, sweep), 0.0, 1.0);
       float soft = 0.03 + 0.2 * along;
@@ -154,7 +155,7 @@ float getLight(vec3 at) {
 float getOpenness(vec3 at) {
   float open = 1.0;
   float low = clamp(1.0 - at.y / uWallHeight, 0.0, 1.0);
-  for (int index = 0; index < ${WALL_COUNT}; index++) {
+  for (int index = 0; index < uWallCount; index++) {
     float gap = max(square(at.xz - uWalls[index], 0.48), 0.0);
     open *= 1.0 - 0.5 * low * exp(-gap * 5.0);
   }
@@ -167,7 +168,7 @@ vec3 getHeartLight(vec3 at, vec3 normal) {
   vec3 gap = uHeart.xyz - at;
   float reach = length(gap);
   vec3 way = gap / reach;
-  for (int index = 0; index < ${WALL_COUNT}; index++)
+  for (int index = 0; index < uWallCount; index++)
     if (getWall(at + normal * 0.02, way, uWalls[index]) < reach) return vec3(0.0);
   return HEART * uHeart.w * max(0.0, 0.25 + 0.75 * dot(normal, way)) * 0.5 / (0.12 + reach * reach);
 }
@@ -370,6 +371,7 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     kind: webgl.getUniformLocation(program, "uKind"),
     tiles: webgl.getUniformLocation(program, "uTiles"),
     walls: webgl.getUniformLocation(program, "uWalls"),
+    wallCount: webgl.getUniformLocation(program, "uWallCount"),
     wallHeight: webgl.getUniformLocation(program, "uWallHeight"),
     camera: webgl.getUniformLocation(program, "uCamera"),
     size: webgl.getUniformLocation(program, "uSize"),
@@ -409,7 +411,8 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     webgl.uniform3f(uniforms.camera, camera.eye.x, camera.eye.y, camera.eye.z);
     webgl.uniform2f(uniforms.size, width, height);
     webgl.uniform4fv(uniforms.tiles, lighting.tiles);
-    webgl.uniform2fv(uniforms.walls, lighting.walls);
+    if (lighting.walls.length > 0) webgl.uniform2fv(uniforms.walls, lighting.walls);
+    webgl.uniform1i(uniforms.wallCount, lighting.walls.length / 2);
     webgl.uniform1f(uniforms.wallHeight, lighting.wallHeight);
     webgl.uniform3f(uniforms.robot, lighting.robot.x, lighting.robot.y, lighting.robot.z);
     webgl.uniform4f(

@@ -92,7 +92,7 @@
     "publint": "publint",
     "self-check": "bun run build && bun scripts/run.ts self-check",
     "test": "vp test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@typescript/typescript6": "6.0.2"

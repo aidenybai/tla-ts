@@ -5,26 +5,30 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { useInView } from "@/hooks/use-in-view";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { Search } from "@/lib/search";
 import { MazeBoard } from "./maze-board";
-import { useMazeReplay } from "./maze-replay";
-import { DIRECTIONS, type Direction, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
+import type { MazeReplay } from "./maze-replay";
+import {
+  DIRECTIONS,
+  type Direction,
+  getNextSquare,
+  MAZE_HEART,
+  type MazeMap,
+  type Square,
+} from "./maze-scene";
 
 const isSame = (first: Square, second: Square) => first.x === second.x && first.y === second.y;
 
 export interface MazeCall {
   player: Square;
   isMoved: boolean;
+  trail: Square[];
 }
 
 interface MazeProps {
+  map: MazeMap;
   start: Square;
-  /** A finished check, whose moves the board replays in place of the reader's. */
-  search: Search | undefined;
-  /** Holds the replay of the search on the path it is showing. */
-  isPaused: boolean;
-  /** Stops the replay on the last path that keeps the rule, before it shows the bug. */
-  isBugHeld: boolean;
+  /** The moves of a finished check, which the board shows in place of the reader's. */
+  replay: MazeReplay | undefined;
   /** Hides what invites the reader to play, while the tour moves the robot. */
   isIntroHidden: boolean;
   /** On a phone, the board grows to the full width, over what's below it. */
@@ -34,14 +38,16 @@ interface MazeProps {
   /** Runs on each move the reader asks for, with where it left the robot. */
   onCall: (call: MazeCall) => void;
   onBugFound: () => void;
+  /** Runs when the reader clicks a square, unless the tour is on. */
+  onBuild: ((square: Square) => void) | undefined;
 }
 
 export const Maze = (props: MazeProps) => {
   const start = props.start;
   const [trail, setTrail] = useState<Square[]>([start]);
-  const [placed, setPlaced] = useState(start);
-  if (placed !== start) {
-    setPlaced(start);
+  const [placed, setPlaced] = useState({ start, map: props.map });
+  if (placed.start !== start || placed.map !== props.map) {
+    setPlaced({ start, map: props.map });
     setTrail([start]);
   }
   const [hasPlayed, setHasPlayed] = useState(false);
@@ -49,10 +55,7 @@ export const Maze = (props: MazeProps) => {
   const player = trail[trail.length - 1];
   const cameFrom = trail.at(-2);
   const hasBug = isSame(player, MAZE_HEART);
-  const replay = useMazeReplay(props.search, {
-    isPaused: props.isPaused,
-    isBugHeld: props.isBugHeld,
-  });
+  const replay = props.replay;
   const isBugShown = replay ? replay.isBugShown : hasBug;
   const rootRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -63,9 +66,11 @@ export const Maze = (props: MazeProps) => {
   const call = (direction: Direction) => {
     setHasPlayed(true);
     const from = hasBug ? start : player;
-    const next = getNextSquare(from, direction);
-    setTrail(hasBug ? [start, next] : isSame(next, from) ? trail : [...trail, next]);
-    props.onCall({ player: next, isMoved: !isSame(next, from) });
+    const next = getNextSquare(props.map, from, direction);
+    const isMoved = !isSame(next, from);
+    const nextTrail = hasBug ? [start, next] : isMoved ? [...trail, next] : trail;
+    setTrail(nextTrail);
+    props.onCall({ player: next, isMoved, trail: nextTrail });
     if (isSame(next, MAZE_HEART)) props.onBugFound();
   };
   useEffect(() => {
@@ -109,9 +114,10 @@ export const Maze = (props: MazeProps) => {
         >
           <MazeBoard
             isCovered={props.isCovered}
-            label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
+            label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot. Click a square to add or remove a wall."
             view={
               replay?.view ?? {
+                map: props.map,
                 player,
                 cameFrom,
                 yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
@@ -121,14 +127,7 @@ export const Maze = (props: MazeProps) => {
                 isStill: isReduced,
               }
             }
-            onPick={(square) => {
-              if (replay) return;
-              const direction = DIRECTIONS.find(
-                (found) =>
-                  square.x === player.x + found.move[0] && square.y === player.y + found.move[1],
-              );
-              if (direction) call(direction);
-            }}
+            onPick={props.onBuild}
             className={cn(isBugShown && "motion-safe:animate-shake")}
           >
             <button
@@ -140,7 +139,7 @@ export const Maze = (props: MazeProps) => {
                 boardRef.current?.focus();
               }}
               className={cn(
-                "absolute inset-0 flex cursor-pointer items-end justify-center rounded-[10px] pb-2 transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
+                "absolute bottom-2 left-1/2 -translate-x-1/2 cursor-pointer rounded-[10px] transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
                 "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 isStartHidden && "pointer-events-none opacity-0",
               )}
@@ -164,7 +163,7 @@ export const Maze = (props: MazeProps) => {
                 <p
                   className={cn(
                     "absolute -top-0.5 left-1/2 flex origin-top -translate-x-1/2 scale-[calc(1/var(--size))] items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-background shadow-raised motion-safe:animate-drop-in",
-                    props.search && "max-sm:hidden",
+                    replay && "max-sm:hidden",
                   )}
                 >
                   <IconBug className="size-3" />

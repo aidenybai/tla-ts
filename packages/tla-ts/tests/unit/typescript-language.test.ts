@@ -1053,10 +1053,72 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
       "new Map([[{ size: 1 }, 0], [{ size }, 0]])",
     ],
     ["errors with other messages", 'new RangeError("1")', "new RangeError(String(size))"],
+    ["errors with other causes", 'new Error("1", { cause: 1 })', 'new Error("1", { cause: size })'],
+    [
+      "errors with and without a cause",
+      'new Error("1")',
+      'size === 1 ? new Error("1") : new Error("1", { cause: undefined })',
+    ],
+    ["dates that hold no time", "new Date(NaN)", "new Date(size === 1 ? NaN : 0)"],
+    ["patterns with other text", "/1/", "size === 1 ? /1/ : /2/"],
+    ["patterns with other flags", "/1/g", "size === 1 ? /1/g : /1/"],
+    ["patterns that start elsewhere", "/1/g", "Object.assign(/1/g, { lastIndex: size - 1 })"],
+    [
+      "dates with other fields",
+      "Object.assign(new Date(0), { size: 1 })",
+      "Object.assign(new Date(0), { size })",
+    ],
   ])("tells apart %s with TLA.eq", async (_title, left, right) => {
     const results = await runBoth({
       "main.ts": `export const isSame = TLA.forall(
   (size: 1 | 2) => TLA.eq(${left}, ${right}) === (size === 1),
+);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["errors that hold others", "new AggregateError([1])", "new AggregateError([size])"],
+    ["the objects of numbers", "Object(1)", "Object(size)"],
+    [
+      "the objects of numbers with the same valueOf",
+      "Object.assign(Object(1), { valueOf: Math.abs })",
+      "Object.assign(Object(size), { valueOf: Math.abs })",
+    ],
+    ["the objects of booleans", "Object(true)", "Object(size === 1)"],
+    [
+      "the objects of symbols",
+      "Object(Symbol.iterator)",
+      "Object(size === 1 ? Symbol.iterator : Symbol.match)",
+    ],
+    ["the objects of BigInts", "Object(1n)", "Object(BigInt(size))"],
+  ])("tells apart %s with TLA.eq in tla", async (_title, left, right) => {
+    const folder = writeFiles({
+      "main.ts": `export const isSame = TLA.forall(
+  (size: 1 | 2) => TLA.eq(${left}, ${right}) === (size === 1),
+);
+`,
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["dates", "new Date(1)", "new Date(2)"],
+    ["patterns", "/1/", "/2/"],
+    ["typed arrays", "new Uint8Array([1])", "new Uint8Array([2])"],
+  ])("tells apart %s in lists of any length with TLA.eq", async (_title, left, right) => {
+    const results = await runBoth({
+      "main.ts": `const add = (list: readonly unknown[], item: unknown) => {
+  const copy = list.slice();
+  copy.push(item);
+  return copy;
+};
+export const isSame = TLA.forall((list: number[]) =>
+  list.length > 1 ||
+  TLA.eq(add(list, ${left}), add(list, ${left})) && !TLA.eq(add(list, ${left}), add(list, ${right})),
 );
 `,
     });
