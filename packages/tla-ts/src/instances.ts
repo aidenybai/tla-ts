@@ -60,8 +60,11 @@ export const substitutedExpressions = new WeakMap<Expression, Substitution>();
 
 const SUBSTITUTION_SUFFIX = "@SUBSTITUTION";
 
+export const isSubstitutionBinding = (definition: Definition) =>
+  definition.name.endsWith(SUBSTITUTION_SUFFIX);
+
 export const isSubstitutionDefinition = (definition: Definition) =>
-  definition.name.endsWith(SUBSTITUTION_SUFFIX) ||
+  isSubstitutionBinding(definition) ||
   (substitutedExpressions.has(definition.body) && !substitutionFrames.has(definition.body));
 
 export const isCalledCopy = (definition: Definition) => definition.name.includes(KEY_SEPARATOR);
