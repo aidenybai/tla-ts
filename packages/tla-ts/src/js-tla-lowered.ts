@@ -8,6 +8,7 @@ import {
   createSet,
   createSortedFunction,
   createTuple,
+  type CanonicalPage,
   EDGE_STARTS,
   findKeyPosition,
   getPageRecord,
@@ -373,17 +374,22 @@ export const isBaseKept = (
   return checkBaseStateFieldsAndHeaps(base, envId, state);
 };
 
-const isSlotRangeKept = (page: Value, start: Value, first: number, end: number): boolean => {
-  if (page === start) return true;
-  if (!isCanonicalPage(page) || !isCanonicalPage(start)) {
-    for (let slot = first; slot < end; slot++) {
-      const record = getPageSlot(page, slot);
-      const startRecord = getPageSlot(start, slot);
-      if (record === undefined || startRecord === undefined) return false;
-      if (record !== startRecord && !valuesEqual(record, startRecord)) return false;
-    }
-    return true;
+const isPlainRangeKept = (page: Value, start: Value, first: number, end: number): boolean => {
+  for (let slot = first; slot < end; slot++) {
+    const record = getPageSlot(page, slot);
+    const startRecord = getPageSlot(start, slot);
+    if (record === undefined || startRecord === undefined) return false;
+    if (record !== startRecord && !valuesEqual(record, startRecord)) return false;
   }
+  return true;
+};
+
+const isCanonicalRangeKept = (
+  page: CanonicalPage,
+  start: CanonicalPage,
+  first: number,
+  end: number,
+): boolean => {
   if (page.domain.length < end || start.domain.length < end) return false;
   const records = page.records;
   const startRecords = start.records;
@@ -422,46 +428,36 @@ const getHeapPages = (state: Value, heap: Field): Value[] | undefined => {
   return pages === undefined ? undefined : getSequenceElements(pages);
 };
 
-const KEPT_FIELDS = {
-  start: createField("start"),
-  held: createField("held"),
-  env: createField("env"),
-  size: createField("size"),
-  names: createField("names"),
-  isWhole: createField("isWhole"),
-};
-
 export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
-  if (!isRecordValue(kept)) return undefined;
-  const start = getRecordField(kept, KEPT_FIELDS.start);
-  const held = getRecordField(kept, KEPT_FIELDS.held);
-  const env = getRecordField(kept, KEPT_FIELDS.env);
-  const size = getRecordField(kept, KEPT_FIELDS.size);
-  const names = getRecordField(kept, KEPT_FIELDS.names);
-  if (start === undefined || held === undefined || names === undefined) return undefined;
-  if (getRecordField(kept, KEPT_FIELDS.isWhole) === true) {
-    if (!isRecordValue(start) || !isRecordValue(state)) return undefined;
-    if (!areStateFieldsKept(start, state)) return false;
-  }
+  const parts = getSequenceElements(kept);
+  if (parts === undefined || parts.length !== 8) return undefined;
+  const start = parts[0];
+  const startPages = getSequenceElements(parts[1]);
+  const startEnvironments = getSequenceElements(parts[2]);
+  const ids = getNormalizedSetElements(parts[3], false);
+  const env = parts[4];
+  const size = parts[5];
+  const bound = getSequenceElements(parts[6]);
   const pages = getHeapPages(state, FIELDS.objs);
-  const startPages = getHeapPages(start, FIELDS.objs);
   const environments = getHeapPages(state, FIELDS.envs);
-  const startEnvironments = getHeapPages(start, FIELDS.envs);
-  const ids = getNormalizedSetElements(held, false);
-  const bound = getSequenceElements(names);
   if (
-    pages === undefined ||
     startPages === undefined ||
-    environments === undefined ||
     startEnvironments === undefined ||
     ids === undefined ||
-    bound === undefined ||
     typeof env !== "number" ||
-    typeof size !== "number"
+    typeof size !== "number" ||
+    bound === undefined ||
+    pages === undefined ||
+    environments === undefined
   ) {
     return undefined;
   }
-  for (const id of ids) {
+  if (parts[7] === true) {
+    if (!isRecordValue(start) || !isRecordValue(state)) return undefined;
+    if (!areStateFieldsKept(start, state)) return false;
+  }
+  for (let at = 0; at < ids.length; at++) {
+    const id = ids[at];
     if (typeof id !== "number") return undefined;
     const position = Math.abs(id) - 1;
     const slot = position % PAGE_SIZE;
@@ -469,13 +465,35 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
     const page = id > 0 ? pages[index] : environments[index];
     const startPage = id > 0 ? startPages[index] : startEnvironments[index];
     if (page === startPage) continue;
-    if (page === undefined || !isSlotRangeKept(page, startPage, slot, slot + 1)) return false;
+    if (page === undefined) return false;
+    let count = 1;
+    if (id > 0) {
+      while (slot + count < PAGE_SIZE && ids[at + 1] === id + count) {
+        count++;
+        at++;
+      }
+    }
+    if (
+      isCanonicalPage(page) && isCanonicalPage(startPage)
+        ? !isCanonicalRangeKept(page, startPage, slot, slot + count)
+        : !isPlainRangeKept(page, startPage, slot, slot + count)
+    ) {
+      return false;
+    }
   }
   for (let index = 0; index * PAGE_SIZE < size; index++) {
     const page = pages[index];
-    if (page === startPages[index]) continue;
+    const startPage = startPages[index];
+    if (page === startPage) continue;
+    if (page === undefined) return false;
     const count = Math.min(PAGE_SIZE, size - index * PAGE_SIZE);
-    if (page === undefined || !isSlotRangeKept(page, startPages[index], 0, count)) return false;
+    if (
+      isCanonicalPage(page) && isCanonicalPage(startPage)
+        ? !isCanonicalRangeKept(page, startPage, 0, count)
+        : !isPlainRangeKept(page, startPage, 0, count)
+    ) {
+      return false;
+    }
   }
   const slot = (env - 1) % PAGE_SIZE;
   const index = (env - 1 - slot) / PAGE_SIZE;

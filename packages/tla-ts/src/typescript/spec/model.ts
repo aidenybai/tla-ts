@@ -846,23 +846,22 @@ KeptReady(roots, held, foreign) ==
          \/ o.class \in {"ordinary", "array"}
          \/ o.class = "function" /\ o.slots.home \in homes
 StartKept(s, kept) ==
-  LET start == kept.start
-      held == kept.held
-      before == E(start, kept.env)
-  IN /\ s.objs.size >= kept.size /\ s.envs.size >= kept.env
-     /\ kept.isWhole =>
+  LET start == kept[1]
+      env == E(s, kept[5])
+      before == E(start, kept[5])
+  IN /\ s.objs.size >= kept[6] /\ s.envs.size >= kept[5]
+     /\ kept[8] =>
           [s EXCEPT !.objs = start.objs, !.envs = start.envs, !.envsHeld = start.envsHeld,
                     !.written = start.written, !.writeMark = start.writeMark, !.out = start.out] = start
-     /\ \A p \in 1..((kept.size + HeapPageSize - 1) \div HeapPageSize) :
-          LET count == IF p * HeapPageSize < kept.size THEN HeapPageSize ELSE kept.size - (p - 1) * HeapPageSize IN
-          SubSeq(s.objs.pages[p], 1, count) = SubSeq(start.objs.pages[p], 1, count)
-     /\ \A i \in held :
+     /\ \A p \in 1..((kept[6] + HeapPageSize - 1) \div HeapPageSize) :
+          LET count == IF p * HeapPageSize < kept[6] THEN HeapPageSize ELSE kept[6] - (p - 1) * HeapPageSize IN
+          SubSeq(s.objs.pages[p], 1, count) = SubSeq(kept[2][p], 1, count)
+     /\ \A i \in kept[4] :
           IF i > 0 THEN i <= s.objs.size /\ HeapGet(s.objs, i) = HeapGet(start.objs, i)
           ELSE -i <= s.envs.size /\ HeapGet(s.envs, -i) = HeapGet(start.envs, -i)
-     /\ LET env == E(s, kept.env) IN
-        /\ env.kind = before.kind
-        /\ before.kind = "module" => env.module = before.module
-        /\ \A i \in DOMAIN kept.names : kept.names[i] \in DOMAIN env.b /\ env.b[kept.names[i]] = before.b[kept.names[i]]`),
+     /\ env.kind = before.kind
+     /\ before.kind = "module" => env.module = before.module
+     /\ \A i \in DOMAIN kept[7] : kept[7][i] \in DOMAIN env.b /\ env.b[kept[7][i]] = before.b[kept[7][i]]`),
 ];
 
 interface LoweredStepOptions {
@@ -3340,7 +3339,7 @@ const planModel = (
       `${kept}Reached == KeptWalk(ModelStartState, ${kept}Roots, {})`,
       `${kept}Held == IF KeptOwn \\in ${kept}Foreign \\/ ${kept}Reached = {KeptOwn} THEN {KeptOwn} ELSE (${kept}Reached \\ {KeptOwn}) \\cup (IF ${kept}Foreign = {} THEN {} ELSE ${kept}Foreign \\cup {-i : i \\in 1..InitialState.envs.size})`,
       `${kept}Ready == InitialSet = {ModelStartState} /\\ ${startChanges} = {} /\\ ${isModule ? "" : "KeptRealm /\\ "}KeptReady(${kept}Roots, ${kept}Held, ${kept}Foreign)`,
-      `${kept}Start == [start |-> ModelStartState, held |-> ${kept}Held, env |-> KeptEnvironment(ModelStartState), size |-> InitialState.objs.size, names |-> ${names}, isWhole |-> ${kept}Foreign # {}]`,
+      `${kept}Start == <<ModelStartState, ModelStartState.objs.pages, ModelStartState.envs.pages, ${kept}Held, KeptEnvironment(ModelStartState), InitialState.objs.size, ${names}, ${kept}Foreign # {}>>`,
       `${kept}Is == ${kept}Ready /\\ StartKept(${variable}, ${kept}Start)`,
     );
     keptGuards.set(name, `${kept}Is`);
