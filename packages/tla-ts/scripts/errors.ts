@@ -5,13 +5,6 @@ export class RecordingError extends Error {
   }
 }
 
-export class ScriptUsageError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ScriptUsageError";
-  }
-}
-
 export class SpecificationError extends Error {
   constructor(message: string) {
     super(message);

@@ -544,12 +544,6 @@ class Layout {
     };
   }
 
-  replayFrom(token: number) {
-    this.cursor = token;
-    this.line = this.positions.lines[token - 1];
-    this.column = this.positions.endColumns[token - 1] + 1;
-  }
-
   ensurePositionCapacity(needed: number) {
     const positions = this.positions;
     if (needed <= positions.lines.length) return;
@@ -2550,7 +2544,6 @@ interface StoredTextTracker {
   seenBits: Uint32Array;
   fixedTokIds: Int32Array;
   asciiTokIds: Int32Array;
-  fixedTextToIndex: Map<string, number>;
   stringPartUnindexed: Set<string>;
   emittedExtra: Set<string>;
   seenStrings: Set<string>;
@@ -3626,7 +3619,6 @@ interface LayoutPrefixSnapshot {
   readonly tokenCount: number;
   readonly lineSpan: number;
   readonly lengthDelta: number;
-  readonly chunkCount: number;
   readonly lines: Int32Array;
   readonly columns: Int32Array;
   readonly endColumns: Int32Array;
@@ -3911,7 +3903,6 @@ export const layOutStoredModule = (
     seenBits: new Uint32Array((asciiBase + 256 + 31) >>> 5),
     fixedTokIds,
     asciiTokIds,
-    fixedTextToIndex,
     stringPartUnindexed,
     emittedExtra: new Set<string>(),
     seenStrings: new Set<string>(),
@@ -4070,7 +4061,6 @@ export const layOutStoredModule = (
   let recStartToken = 0;
   let recStartTree = 0;
   let recStartLength = 0;
-  let recStartChunk = 0;
   let recStartTokensLen = 0;
   let recStartRecordFields = 0;
   let recStartParsedTexts = 0;
@@ -4225,7 +4215,6 @@ export const layOutStoredModule = (
         recStartToken = layout.tokenCount;
         recStartTree = nextTree;
         recStartLength = layout.length;
-        recStartChunk = nextChunk;
         recStartTokensLen = tokens.length;
         recStartRecordFields = layout.recordFields.length;
         recStartParsedTexts = tracker.parsedTexts.length;
@@ -4402,7 +4391,6 @@ export const layOutStoredModule = (
         tokenCount: tokCount,
         lineSpan: lineCount - recStartLine + 1,
         lengthDelta: layout.length - recStartLength,
-        chunkCount: nextChunk - recStartChunk,
         lines: relLines,
         columns: layout.positions.columns.slice(recStartToken, layout.tokenCount),
         endColumns: layout.positions.endColumns.slice(recStartToken, layout.tokenCount),

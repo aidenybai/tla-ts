@@ -4415,7 +4415,6 @@ export const createEnvironment = (
     initRunners: new WeakMap(),
     nextRunners: new WeakMap(),
     getOperatorLevels: analyzer.getOperatorLevels,
-    getPreparedLevels,
     sanyLevels: createLevelAnalyzer({
       constants: new Map(
         [...constants.keys()].filter((key) => !definitions.has(key)).map((key) => [key, 0]),
