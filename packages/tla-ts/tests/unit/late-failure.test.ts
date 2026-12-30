@@ -210,16 +210,23 @@ Next == \\/ Right
     ]);
   });
 
-  it("reports the error without a second search from the start", async () => {
-    const body = `${GRID}
-Next == Right \\/ Up \\/ (x = 6 /\\ y = 6 /\\ Assert(FALSE, "late") /\\ Stay)`;
-    const options = { maxStoredValues: 1930 };
-    await expect(
-      checkSpec(body, "", { ...options, maxSetSize: INTERPRETED_SET_SIZE }),
-    ).rejects.toThrow(TlaStoreLimitError);
-    expect(await checkSpec(body, "", options)).toMatchObject({
-      status: "error",
-      counts: [850, 490, 9, 13],
-    });
-  });
+  it.each([
+    ["a step", `x = 6 /\\ y = 6 /\\ Assert(FALSE, "late") /\\ Stay`, [850, 490, 9, 13]],
+    ["an invariant", "x = 6 /\\ y = 6 /\\ x' = 7 /\\ UNCHANGED <<y, copy>>", [851, 491, 9, 14]],
+  ])(
+    "reports an error in %s without a second search from the start",
+    async (_name, step, counts) => {
+      const body = `${GRID}
+Next == Right \\/ Up \\/ (${step})
+Late == x < 7 \\/ Assert(FALSE, "late")`;
+      const options = { maxStoredValues: 1930 };
+      await expect(
+        checkSpec(body, "INVARIANT Late", { ...options, maxSetSize: INTERPRETED_SET_SIZE }),
+      ).rejects.toThrow(TlaStoreLimitError);
+      expect(await checkSpec(body, "INVARIANT Late", options)).toMatchObject({
+        status: "error",
+        counts,
+      });
+    },
+  );
 });
