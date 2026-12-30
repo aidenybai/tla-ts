@@ -35,6 +35,7 @@ import { getMayReadArguments } from "./eval-code";
 import { hasIdentifier, type Lookup, readStepGuards, type StepGuard } from "./guards";
 import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
+import { getOriginalSymbol } from "./original-symbol";
 import { createParameterLookups } from "./parameter-lookups";
 import { createPassedLookups, getMissedNote } from "./passed-values";
 import { createStateWrites } from "./state-writes";
@@ -2977,6 +2978,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
   };
+  const getOriginal = (symbol: ts.Symbol | undefined) =>
+    symbol === undefined ? undefined : getOriginalSymbol(checker, symbol);
   const getConstruction = (type: ts.Type, mask: number): Construction => {
     const symbol = getTarget(type);
     readConstructedCut(symbol);
@@ -3109,24 +3112,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       addGroups(true);
     }
     for (const group of constructorGroups) {
-      const parameterless =
-        group
-          .get(symbol)
-          ?.filter(
-            (constructor) =>
-              constructor.parameters.length === 0 && constructor.runner === undefined,
-          ) ?? [];
-      if (isExtraAllowed) {
-        addParts(parameterless, mask);
-      } else if (
-        parameterless.some(
-          (constructor) =>
-            getRungMask(mask, (index) =>
-              found[index].every((part) => part.symbol !== constructor.symbol),
-            ) !== 0 && getInstantiation(constructor, type) !== undefined,
-        )
-      ) {
-        addSkipped();
+      for (const constructor of group.get(symbol) ?? []) {
+        if (constructor.parameters.length > 0 || constructor.runner !== undefined) continue;
+        const original = getOriginal(constructor.symbol);
+        const missing = getRungMask(mask, (index) =>
+          found[index].every((part) => getOriginal(part.symbol) !== original),
+        );
+        if (missing === 0) continue;
+        if (isExtraAllowed) {
+          addParts([constructor], missing);
+        } else if (getInstantiation(constructor, type) !== undefined) {
+          addSkipped();
+        }
       }
     }
     const getLabel = (constructor: Constructor) =>

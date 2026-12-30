@@ -4207,6 +4207,58 @@ export const getPrice = (box: Box): number => prices.get(box.size)!.cents;
       expect(result.status).toBe(10);
     });
 
+    it("but only once if two names stand for the same factory", () => {
+      const result = check(
+        {
+          "box.ts": smallBox,
+          "large.ts": `import * as boxes from "./box.ts";
+export const makeAgain = boxes.makeSmall;
+${largeBox}`,
+          "price.ts": `${boxImport}
+import { makeAgain, makeLarge } from "./large.ts";
+${prices}
+export const getTotal = (): number => makeSmall().size + makeAgain().size + makeLarge().size;
+export const getPrice = (box: Box): number => prices.get(box.size)!.cents;
+`,
+        },
+        "api.getPrice(large.makeLarge())",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls getPrice with Box := makeSmall(), makeLarge()\n",
+      );
+      expect(result.stdout).toContain(`"getPrice throws: ${fault}"`);
+      expect(result.status).toBe(10);
+    });
+
+    it("with both if two objects have a method of the same type", () => {
+      const result = check(
+        {
+          "box.ts": `${smallBox}export interface Maker {
+  make(): Box;
+}
+const maker: Maker = { make: makeSmall };
+export const makeFirst = maker.make;
+`,
+          "large.ts": `import type { Box, Maker } from "./box.ts";
+const maker: Maker = { make: () => ({ size: 9, open: () => "large" }) };
+export const makeLast = maker.make;
+`,
+          "price.ts": `import { makeFirst, type Box } from "./box.ts";
+import { makeLast } from "./large.ts";
+${prices}
+export const getTotal = (): number => makeFirst().size + makeLast().size;
+export const getPrice = (box: Box): number => prices.get(box.size)!.cents;
+`,
+        },
+        "api.getPrice(large.makeLast())",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls getPrice with Box := makeFirst(), makeLast()\n",
+      );
+      expect(result.stdout).toContain(`"getPrice throws: ${fault}"`);
+      expect(result.status).toBe(10);
+    });
+
     it("unless the function would then get smaller values", () => {
       const result = check(
         {
