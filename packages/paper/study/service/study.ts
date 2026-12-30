@@ -54,7 +54,6 @@ const check = async () => {
   return {
     exit: run.exit,
     ms: Math.round(run.ms),
-    states: Number(run.text.match(/([\d,]+) distinct states found/)?.[1].replaceAll(",", "") ?? 0),
     broken: run.text.match(/Invariant ([\w.]+) is violated/)?.[1] ?? null,
     length: [...run.text.matchAll(/^State \d+: </gm)].length,
     message:
