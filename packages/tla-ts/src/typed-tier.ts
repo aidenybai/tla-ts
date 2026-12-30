@@ -3253,19 +3253,19 @@ const foldConstant = <Folded>(
 const CONNECTIVES = new Set(["~", "=>", "<=>"]);
 
 const isScalarConstant = (program: Program, expression: Expression, frame: Frame): boolean => {
-  if (expression.kind === "And" || expression.kind === "Or") {
-    return expression.operands.every((operand) => isScalarConstant(program, operand, frame));
+  const operands = getChildren(expression);
+  if (operands.length === 0) {
+    return isScalarValue(evaluateConstant(program, expression, frame.scope));
   }
-  if (expression.kind === "Apply" && expression.args.length > 0) {
-    const operator = getBuiltinName(expression.operator, program.environment);
-    return (
-      (CONNECTIVES.has(operator) || STRICT_OPERATORS.has(operator)) &&
-      expression.args.every((operand) => isScalarConstant(program, operand, frame))
-    );
-  }
+  const operator =
+    expression.kind === "Apply"
+      ? getBuiltinName(expression.operator, program.environment)
+      : undefined;
   return (
-    getChildren(expression).length === 0 &&
-    isScalarValue(evaluateConstant(program, expression, frame.scope))
+    (expression.kind === "And" ||
+      expression.kind === "Or" ||
+      (operator !== undefined && (CONNECTIVES.has(operator) || STRICT_OPERATORS.has(operator)))) &&
+    operands.every((operand) => isScalarConstant(program, operand, frame))
   );
 };
 
