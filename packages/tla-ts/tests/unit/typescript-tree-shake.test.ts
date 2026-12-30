@@ -731,7 +731,10 @@ export const dead = [view, sym, desc];
   });
 
   it.each([
-    ["typeof of a string", `const value = typeof "A".toLowerCase() === "string" ? log.push("kept") : 0;`],
+    [
+      "typeof of a string",
+      `const value = typeof "A".toLowerCase() === "string" ? log.push("kept") : 0;`,
+    ],
     [
       "typeof of a number",
       `const value = typeof "A".charCodeAt("A".indexOf("A")) === "number" ? log.push("kept") : 0;`,
