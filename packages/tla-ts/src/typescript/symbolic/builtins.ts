@@ -397,8 +397,6 @@ export const createGlobals = (
     ),
   );
 
-  const isEqual = (left: JsValue, right: JsValue) => heap.test(heap.equals(left, right));
-
   const isElement = (array: JsValue, index: number, value: JsValue, searched: JsValue) =>
     heap.test(heap.equalsStrictly(value, searched)) &&
     (value !== undefined || heap.has(heap.getObject(array), String(index)));
@@ -687,9 +685,7 @@ export const createGlobals = (
       return (
         findPosition(
           receiver,
-          (value, index) =>
-            index >= first &&
-            (isEqual(value, args[0]) || (Number.isNaN(value) && Number.isNaN(args[0]))),
+          (value, index) => index >= first && heap.isSameKey(value, args[0]),
         ) >= 0
       );
     },

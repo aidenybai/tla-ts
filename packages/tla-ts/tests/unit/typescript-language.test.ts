@@ -740,6 +740,44 @@ TLA.contract(read${index}, ({ exit }) => ${claim});
     expect((await proveWithNote([body])).status).toBe(3);
   });
 
+  const proveWithNotes = (body: string) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const read = (note: unknown, other: unknown) => {
+  ${body}
+};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === true);
+`,
+    });
+    return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+  };
+
+  it.each([
+    "return (note === other) === (other === note);",
+    "return note !== other || [note].includes(other);",
+    "return (note === other) === ([other].indexOf(note) === 0);",
+    "return (note === other || (note !== note && other !== other)) === [note].includes(other);",
+  ])("proves what holds of every two unknown values: %s", async (body) => {
+    const evaluatePair = Function("note", "other", body);
+    for (const note of [undefined, 0, -0, NaN, "a"]) {
+      for (const other of [undefined, 0, -0, NaN, "a"])
+        expect(evaluatePair(note, other)).toBe(true);
+    }
+    const result = await proveWithNotes(body);
+    expect(result.status, result.output).toBe(0);
+  });
+
+  it.each([
+    "return (note === other) === [note].includes(other);",
+    "return (note === other) === new Set([note]).has(other);",
+  ])("doesn't prove what two NaN values break: %s", async (body) => {
+    expect(Function("note", "other", body)(NaN, NaN)).toBe(false);
+    expect((await proveWithNotes(body)).status).toBe(3);
+  });
+
   it.each([
     ["the numbers left / 2 and right / 3", "left / 2", "right / 3"],
     ["two symbols of one description", 'Symbol("a")', 'Symbol("a")'],

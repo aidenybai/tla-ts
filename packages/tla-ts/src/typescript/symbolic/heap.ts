@@ -1223,19 +1223,31 @@ export const createHeap = (
     return left === right;
   };
 
-  const equalsStrictly = (left: JsValue, right: JsValue) =>
-    isOpaque(left) && isSame(left, right)
-      ? negate(createUnknownTest("is NaN", left, undefined))
-      : equals(left, right);
-
   const test = (value: JsValue) => (value instanceof Symbolic ? decide(value) : value === true);
+
+  const isNaNValue = (value: JsValue): JsValue =>
+    isOpaque(value) || value instanceof Quotient
+      ? createUnknownTest("is NaN", value, undefined)
+      : Number.isNaN(value);
+
+  const equalsStrictly = (left: JsValue, right: JsValue) => {
+    if (isOpaque(left) && isSame(left, right)) return negate(isNaNValue(left));
+    return !Number.isNaN(left) && !Number.isNaN(right) && equals(left, right);
+  };
+
+  const isSameKey = (left: JsValue, right: JsValue) => {
+    if (isSame(left, right) || test(equalsStrictly(left, right))) return true;
+    if (!isOpaque(left) && !isOpaque(right)) return false;
+    const tests = [left, right].map(isNaNValue);
+    return !tests.includes(false) && tests.every(test);
+  };
 
   const findEntry = (map: JsObject, key: JsValue) => {
     const entries = getPresent(map.entries);
     if (isPrimitive(key) && [...entries.keys()].every(isPrimitive)) {
       return entries.has(key) ? { key } : undefined;
     }
-    for (const inner of entries.keys()) if (test(equals(inner, key))) return { key: inner };
+    for (const inner of entries.keys()) if (isSameKey(inner, key)) return { key: inner };
     return isPrimitive(key) && entries.has(key) ? { key } : undefined;
   };
 
@@ -1332,6 +1344,7 @@ export const createHeap = (
     getFreezeCount: () => freezeCount,
     createOpaque,
     equalsStrictly,
+    isSameKey,
     requireDescribed,
     isNullish,
     getUnknown,
