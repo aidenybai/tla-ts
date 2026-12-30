@@ -68,6 +68,33 @@ const searchDepthFirst = (source: string, config: string, module: string) => {
   return traceSpecs.map(stripDate);
 };
 
+const LEVEL_STEP = String.raw`\/ /\ j = i + 1
+              /\ i = TLCGet("level")`;
+const LASSO_STEP = String.raw`${LEVEL_STEP}
+           \/ /\ i = From
+              /\ j = To`;
+
+const exploreSteps = async (domain: string, steps: string, from: string, to: string) => {
+  const printed: string[] = [];
+  const result = await check({
+    source: String.raw`---- MODULE M ----
+EXTENDS Integers, TLC
+CONSTANTS From, To
+VARIABLE x
+Init == x = 1
+Next ==
+    /\ \E i,j \in ${domain}:
+        /\ ${steps}
+        /\ PrintT(<<i, j>>)
+        /\ x' = j
+====
+`,
+    config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nCONSTANTS\n  From = ${from}\n  To = ${to}\n`,
+    onPrint: (text) => printed.push(text),
+  });
+  return [printed.join(" "), result.generatedStates, result.failure?.message];
+};
+
 describe("trace exploration spec", () => {
   it.each([
     ["Safety", "te_out"],
@@ -284,5 +311,89 @@ describe("trace exploration spec", () => {
         "M_TTrace",
       ),
     ).toEqual([]);
+  });
+
+  it("steps through a trace of 3,000 states", async () => {
+    const result = await check({
+      source: String.raw`---- MODULE M ----
+EXTENDS Naturals, TLC
+VARIABLE x
+Trace == [i \in 1 .. 3000 |-> [x |-> i]]
+Init == x = Trace[1].x
+Next ==
+    /\ \E i,j \in DOMAIN Trace:
+        /\ ${LEVEL_STEP}
+        /\ x  = Trace[i].x
+        /\ x' = Trace[j].x
+====
+`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n",
+    });
+    expect(result.distinctStates).toBe(3000);
+  });
+
+  it.each([
+    [
+      "goes to the next state",
+      "1 .. 4",
+      LEVEL_STEP,
+      "1",
+      "1",
+      ["<<1, 2>> <<2, 3>> <<3, 4>>", 4, undefined],
+    ],
+    [
+      "goes back through a lasso before it goes to the next state",
+      "1 .. 4",
+      LASSO_STEP,
+      "3",
+      "1",
+      ["<<3, 1>> <<1, 2>> <<3, 1>> <<2, 3>> <<3, 1>> <<3, 4>> <<3, 1>>", 8, undefined],
+    ],
+    [
+      "takes a step of two disjuncts twice",
+      "1 .. 4",
+      LASSO_STEP,
+      "1",
+      "2",
+      ["<<1, 2>> <<1, 2>> <<1, 2>> <<2, 3>> <<1, 2>> <<3, 4>> <<1, 2>>", 8, undefined],
+    ],
+    [
+      "takes no step out of the domain",
+      "1 .. 4",
+      LASSO_STEP,
+      "3",
+      "7",
+      ["<<1, 2>> <<2, 3>> <<3, 4>>", 4, undefined],
+    ],
+    [
+      "steps through an enumerated set",
+      "{3, 1, 2}",
+      LASSO_STEP,
+      "3",
+      "1",
+      ["<<3, 1>> <<1, 2>> <<3, 1>> <<2, 3>> <<3, 1>>", 6, undefined],
+    ],
+    [
+      "fails on a sum that no step needs",
+      "2147483646 .. 2147483647",
+      LEVEL_STEP,
+      "1",
+      "1",
+      ["", 1, "Overflow when computing 2147483647+1"],
+    ],
+    [
+      "fails on a constant that isn't a number",
+      "1 .. 3",
+      LASSO_STEP,
+      '"a"',
+      "1",
+      [
+        "",
+        1,
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of integer 1 with non-integer:\n"a"',
+      ],
+    ],
+  ])("%s, as TLC does", async (_name, domain, steps, from, to, expected) => {
+    expect(await exploreSteps(domain, steps, from, to)).toEqual(expected);
   });
 });
