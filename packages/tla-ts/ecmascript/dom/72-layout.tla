@@ -77,7 +77,7 @@ LayoutFont(v) ==
       \* The exact width of a glyph of the host's fonts, where it isn't a whole number of units.
       share == IF isAhem THEN 1 ELSE 2
       isWhole == faces # <<>> \/ (size % share = 0 /\ LayoutNum(size) = CssPixelsOf(v[N("font-size")]))
-  IN [size |-> size, faces |-> faces, exact |-> IF isWhole THEN Absent ELSE NumDiv(CssPixelsOf(v[N("font-size")]), NumFromInt(share)), advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>) ELSE IF isAhem THEN size ELSE size \div 2, ascent |-> IF up = "none" THEN ascent ELSE whole - (whole \div 128) * 64, descent |-> IF up = "none" THEN descent ELSE (whole \div 128) * 64, line |-> height, up |-> up, high |-> IF faces # <<>> THEN Of(main.high) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size \div 2]
+  IN [size |-> size, faces |-> faces, exact |-> IF isWhole THEN Absent ELSE NumDiv(CssPixelsOf(v[N("font-size")]), NumFromInt(share)), advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>) ELSE IF isAhem THEN size ELSE size \div 2, rise |-> ascent, ascent |-> IF up = "none" THEN ascent ELSE whole - (whole \div 128) * 64, descent |-> IF up = "none" THEN descent ELSE (whole \div 128) * 64, line |-> height, up |-> up, high |-> IF faces # <<>> THEN Of(main.high) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size \div 2]
 \* Half of a line's leading, which goes above its text, and which the host rounds down so that baselines stay on whole pixels.
 LayoutHeadroom(font) == ((font.line - font.ascent - font.descent) \div 128) * 64
 

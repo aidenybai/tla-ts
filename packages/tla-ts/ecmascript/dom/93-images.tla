@@ -106,8 +106,8 @@ ImageParted(answer) ==
       part == Part(heads[Len(heads)])
       head == FetchFind(part, <<13, 10, 13, 10>>, 1)
       type == FetchFields(WebSplitOn(SelectSeq(SubSeq(part, 1, head - 1), LAMBDA c : c # 13), 10)).type
-  IN IF ~isParted THEN [bytes |-> answer.bytes, list |-> answer.list] ELSE IF heads = <<>> THEN [bytes |-> <<>>, list |-> <<>>]
-     ELSE [bytes |-> WebFrom(part, head + 4), list |-> IF type = Absent THEN <<>> ELSE <<<<N("content-type"), type>>>>]
+  IN IF ~isParted THEN [kind |-> answer.kind, bytes |-> answer.bytes, list |-> answer.list] ELSE IF heads = <<>> THEN [kind |-> answer.kind, bytes |-> <<>>, list |-> <<>>]
+     ELSE [kind |-> answer.kind, bytes |-> WebFrom(part, head + 4), list |-> IF type = Absent THEN <<>> ELSE <<<<N("content-type"), type>>>>]
 ImageMarks(bytes, mark, i, acc) ==
   LET at == FetchFind(bytes, mark, i) IN IF at = 0 THEN acc ELSE ImageMarks(bytes, mark, at + Len(mark), Append(acc, at))
 ImageFetch(s, element, url, job, isDelaying) ==

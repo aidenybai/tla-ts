@@ -30,6 +30,7 @@ const getText = (cutters: readonly string[]) => ({
   letters: "X",
   advances: [],
   font: "20px 400 normal",
+  rise: 16,
   isAhem: true,
   isTall: false,
   cutters,

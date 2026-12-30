@@ -18428,5 +18428,10 @@
     "test": "css/CSS2/syntax/characters-0080-009F-001.xht",
     "subtest": "looks like its reference",
     "reason": "The names of the counters are control characters from U+0081 to U+009F, which CSS Syntax 3 no longer allows in an identifier. https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point"
+  },
+  {
+    "test": "css/css-view-transitions/idlharness.html",
+    "subtest": "ViewTransitionTypeSet interface: setlike<DOMString>",
+    "reason": "Web IDL says that the keys property of a setlike holds the same function object as values, whose name is \"values\" (https://webidl.spec.whatwg.org/#js-set-keys). The harness wants the name \"keys\"."
   }
 ]

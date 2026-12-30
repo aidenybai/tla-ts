@@ -294,6 +294,7 @@ SketchDots(got, frag, row, letters, tint, Value(_)) ==
             Dotted(field) ==
               CASE field[1] = N("quad") -> <<field[1], SketchPlace(got, frag.node, own)>> [] field[1] = N("size") -> <<field[1], SketchSize(own)>>
                 [] field[1] = N("isTall") /\ isCombined -> <<field[1], N("true")>>
+                [] field[1] = N("rise") -> <<field[1], CssNumberText(LayoutNum(frag.dot.font.rise))>>
                 [] field[1] = N("color") -> <<field[1], tint>> [] field[1] = N("letters") -> <<field[1], QuoteJSONString(frag.dot.units)>>
                 [] field[1] = N("advances") -> <<field[1], SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>> [] field[1] = N("font") -> <<field[1], QuoteJSONString(frag.dot.size \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>> [] OTHER -> field
         IN SketchObject([i \in DOMAIN row |-> Dotted(row[i])] \o <<>>)

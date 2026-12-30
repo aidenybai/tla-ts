@@ -74,6 +74,8 @@ interface TextRow extends SketchRow {
   /** How wide each letter is in its font, or nothing where all are equally wide. */
   advances: number[];
   font: string;
+  /** How far the baseline is from the edge over the text. */
+  rise: number;
   isAhem: boolean;
   isTall: boolean;
 }
@@ -254,7 +256,24 @@ const getLengthened = (row: TextRow, added: number): TextRow => {
   return { ...row, quad, size: grown };
 };
 
-const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
+const getLetterRow = (row: TextRow): TextRow => {
+  const emSize = Number.parseFloat(row.font);
+  const height = row.isTall ? row.size[0] : row.size[1];
+  const start = Math.round(row.rise - emSize * 0.8);
+  const end = Math.round(row.rise + emSize * 0.2);
+  const quad = row.quad.map((place, index) => {
+    const axis = index % 2;
+    const corner = (index - axis) / 2;
+    const isOver = row.isTall ? corner === 1 || corner === 2 : corner < 2;
+    const other = row.quad[(row.isTall ? [1, 0, 3, 2][corner] : 3 - corner) * 2 + axis];
+    const share = (isOver ? start : height - end) / height;
+    return place + (other - place) * share;
+  });
+  return { ...row, quad, size: row.isTall ? [end - start, row.size[1]] : [row.size[0], end - start] };
+};
+
+const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
+  const row = hasBoxLetters && !given.isAhem ? given : getLetterRow(given);
   const isShown = (letter: string) => !HIDDEN_RE.test(letter);
   const isSquare = (letter: string) => row.isAhem && AHEM_RE.test(letter);
   const glyphs = row.letters.match(GLYPHS_RE) ?? [];
@@ -319,8 +338,6 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil
     while (NO_INK_RE.test(letters[index]) && isReaching()) index -= 1;
     const letter = letters[index];
     if (NO_INK_RE.test(letter)) return;
-    const isInEmBox = from >= emSize * 0.1 && from < emSize * 1.1;
-    if (!isSquare(letter) && !hasBoxLetters && !isInEmBox) return;
     if (isSquare(letter)) {
       if (along - starts[index] >= emSize) return;
       if (letter === "p" && from < emSize * 0.8) return;
