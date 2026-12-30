@@ -6648,17 +6648,42 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
-  it("sorts the ALIAS of an incomplete successor but not the ALIAS before it, like TLC", async () => {
+  it.each([
+    ["", undefined],
+    [" under -coverage", 1],
+  ])(
+    "sorts the ALIAS of an incomplete successor but not the ALIAS before it%s, like TLC",
+    async (_title, coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nVARIABLES x, r\nInit == x = 0 /\\ r = [a |-> 0, b |-> TRUE]\nNext == r' = [b |-> FALSE, a |-> 1]\nAlias == [r |-> r, n |-> r']\n====",
+        config: "INIT Init\nNEXT Next\nALIAS Alias",
+        coverage,
+      });
+      expect(
+        result.failure?.trace.map((step) => [formatValue(step.state.r), formatValue(step.state.n)]),
+      ).toEqual([
+        ["[a |-> 0, b |-> TRUE]", "[b |-> FALSE, a |-> 1]"],
+        ["[a |-> 1, b |-> FALSE]", "[a |-> 1, b |-> FALSE]"],
+      ]);
+    },
+  );
+
+  // Deviation from TLC: Tool#getState doesn't find a successor that it can't compare, so TLCTrace#printTrace throws a NullPointerException.
+  it("reports an incomplete successor whose values can't be compared", async () => {
     const result = await check({
       source:
-        "---- MODULE M ----\nVARIABLES x, r\nInit == x = 0 /\\ r = [a |-> 0, b |-> TRUE]\nNext == r' = [b |-> FALSE, a |-> 1]\nAlias == [r |-> r, n |-> r']\n====",
-      config: "INIT Init\nNEXT Next\nALIAS Alias",
+        "---- MODULE M ----\nVARIABLES x, r\nInit == x = 0 /\\ r = 0\nNext == r' = {1} \\X {1, {1}}\n====",
+      config: "INIT Init\nNEXT Next",
     });
-    expect(
-      result.failure?.trace.map((step) => [formatValue(step.state.r), formatValue(step.state.n)]),
-    ).toEqual([
-      ["[a |-> 0, b |-> TRUE]", "[b |-> FALSE, a |-> 1]"],
-      ["[a |-> 1, b |-> FALSE]", "[a |-> 1, b |-> FALSE]"],
+    expect([
+      result.failure?.message,
+      result.failure?.trace.map((step) => formatValue(step.state.x)),
+      result.failure?.exitCode,
+    ]).toEqual([
+      "Successor state is not completely specified by the next-state action. The following variable is not defined: x.\n",
+      ["0", "null"],
+      75,
     ]);
   });
 
