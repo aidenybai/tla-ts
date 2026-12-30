@@ -3170,22 +3170,48 @@ const searchStates = (
     visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
     return states.length - 1;
   };
+  const addTypedPath = (path: TypedFailure["path"], initialIndex: number) => {
+    for (let position = 1; position < path.length; position++) {
+      const stateCount = states.length;
+      const parentIndex = position === 1 ? initialIndex : stateCount - 1;
+      forEachActionSuccessor(states[parentIndex], undefined, (successor, action) => {
+        if (!path.isPathState(position, successor.state)) return false;
+        const found = lookUpSuccessor(states[parentIndex], successor);
+        if (!found.isInModel || found.isSeen) return true;
+        if (!isCanonicalizedFirst) canonicalizeState(successor.state);
+        markSeenState(seenStates, found.hash, stateCount);
+        addState(
+          successor.state,
+          found.fingerprintState,
+          parentIndex,
+          successor.action,
+          successor.fingerprint,
+          action,
+        );
+        return true;
+      });
+      if (states.length === stateCount) return false;
+    }
+    return true;
+  };
   const reportTypedFailure = (
     searched: TypedResult,
     failure: TypedFailure,
-    steps: TypedStep[],
     initialIndex: number,
   ) => {
     const before = { ...runtime };
     const wasStateExcluded = hasExcludedState;
     const lastFingerprint = unstoredFingerprint;
     const initialCount = states.length;
-    const parentIndex = steps.reduce(addTypedStep, initialIndex);
-    adoptTypedSearch(searched);
-    Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
-    isCompiledStored = failure.isStored;
-    compiledOnlyStateCount = searched.distinctStates - states.length;
-    const expanded = captureOutput(() => expandQueuedState(parentIndex, undefined));
+    const expanded = captureOutput(() => {
+      if (!addTypedPath(failure.path, initialIndex)) return undefined;
+      const index = failure.path.length === 1 ? initialIndex : states.length - 1;
+      adoptTypedSearch(searched);
+      Object.assign(current, { index, candidate: undefined, isExpanding: true });
+      isCompiledStored = failure.isStored;
+      compiledOnlyStateCount = searched.distinctStates - states.length;
+      return expandQueuedState(index, undefined);
+    });
     if (expanded.result) {
       printOutput(expanded.lines);
       return expanded.result;
@@ -3197,6 +3223,7 @@ const searchStates = (
     unstoredFingerprint = lastFingerprint;
     outDegrees.fill(0);
     newStateCount = 0;
+    kept.count -= (states.length - initialCount) * (environment.variables.length + 1);
     for (const list of [states, fingerprintStates, parents, actions, stepActions, depths]) {
       list.length = initialCount;
     }
@@ -3215,6 +3242,7 @@ const searchStates = (
     const stop = "path" in searched.outcome ? searched.outcome : undefined;
     const initialIndex = stop ? states.findIndex((state) => stop.path.isPathState(0, state)) : -1;
     if (!stop || initialIndex === -1) return undefined;
+    if (stop.kind === "failure") return reportTypedFailure(searched, stop, initialIndex);
     const path = stop.path;
     const steps: TypedStep[] = [];
     const getLastState = () => steps.at(-1)?.successor.state ?? states[initialIndex];
@@ -3239,9 +3267,6 @@ const searchStates = (
       !violatedInvariant &&
       search.findViolatedActionProperty(getLastState(), violating.successor.state);
     const violated = violatedInvariant || violatedProperty;
-    if (stop.kind === "failure") {
-      return isRebuilt ? reportTypedFailure(searched, stop, steps, initialIndex) : undefined;
-    }
     const isDeadlocked =
       stop.kind === "deadlock" &&
       isRebuilt &&

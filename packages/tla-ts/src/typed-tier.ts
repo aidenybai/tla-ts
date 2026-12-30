@@ -11825,10 +11825,9 @@ const search = (
     }
     return indexes.reverse();
   };
-  const isStateAt = (state: Plain[], index: number) => {
+  const isFingerprintAt = (index: number) => {
     const page = fingerprints.pages[Math.floor((2 * index) / FINGERPRINT_PAGE_SIZE)];
     const offset = (2 * index) & (FINGERPRINT_PAGE_SIZE - 1);
-    fingerprintState(state);
     return (
       page[offset] === stateFingerprinter.words[0] &&
       page[offset + 1] === stateFingerprinter.words[1]
@@ -11847,7 +11846,8 @@ const search = (
       const found: Plain[][] = [];
       states((state) => {
         if (found.length > 0 || !isInModel(compiled, state, parent)) return;
-        if (isStateAt(state, target)) found.push(state.slice());
+        fingerprintState(state);
+        if (isFingerprintAt(target)) found.push(state.slice());
       });
       return found[0];
     };
@@ -12104,15 +12104,23 @@ const search = (
       }
     },
   });
-  const toStorablePlains = (values: Value[]) => {
+  const storable: Plain[] = [];
+  const fingerprintStorable = (values: Value[]) => {
+    const atomCount = plains.values.length;
+    let count = 0;
     try {
-      return values.map((value, variable) =>
-        toPlain(value, program.variableTypes[variable], plains),
-      );
+      for (; count < values.length; count++) {
+        storable[count] = toPlain(values[count], program.variableTypes[count], plains);
+      }
     } catch (error) {
       if (error instanceof Error) throw error;
-      return undefined;
     }
+    if (count === values.length && plains.values.length === atomCount) {
+      fingerprintState(storable);
+      return true;
+    }
+    for (const atom of plains.values.splice(atomCount)) plains.ids.delete(atom);
+    return false;
   };
   const isFailureKept =
     isPathKept &&
@@ -12124,7 +12132,9 @@ const search = (
     const isEvaluationFailure =
       error === DEOPT || (error instanceof TlaError && !(error instanceof TlaStoreLimitError));
     if (!isFailureKept || !isEvaluationFailure) throw error;
-    const path = getTypedPath(getPath(getPathIndexes(index, expanding.index)));
+    const indexes = getPathIndexes(index, expanding.index);
+    if (!isFingerprintedOnRead) addFingerprints(0, reader.position);
+    isFingerprintedOnRead = true;
     while (fingerprints.size < 2 * before.distinct) readState();
     const storedFingerprints = new BigInt64Array(before.distinct);
     const words = new Int32Array(storedFingerprints.buffer);
@@ -12135,16 +12145,16 @@ const search = (
     storedFingerprints.sort();
     Object.assign(statistics, before);
     const sought = new BigInt64Array(stateFingerprinter.words.buffer);
-    const atomCount = plains.values.length;
-    const isStored = (values: Value[]) => {
-      const state = toStorablePlains(values);
-      const hasNewAtom = plains.values.length > atomCount;
-      for (const atom of plains.values.splice(atomCount)) plains.ids.delete(atom);
-      if (state === undefined || hasNewAtom) return false;
-      fingerprintState(state);
-      return hasSortedFingerprint(storedFingerprints, sought[0]);
-    };
-    return getResult(before.distinct - index - 1, { kind: "failure", path, isStored });
+    return getResult(before.distinct - index - 1, {
+      kind: "failure",
+      path: {
+        length: indexes.length,
+        isPathState: (position, values) =>
+          fingerprintStorable(values) && isFingerprintAt(indexes[position]),
+      },
+      isStored: (values) =>
+        fingerprintStorable(values) && hasSortedFingerprint(storedFingerprints, sought[0]),
+    });
   };
   const searchInWorkers = (first: number, active: TypedWorkers) => {
     if (isFingerprinted && !isFingerprintedOnRead) {
