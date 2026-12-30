@@ -6,7 +6,6 @@ import { getUnitsOf } from "./units";
 const MARK = "$tlaTsMarkPlaceTest";
 const FOUND = "$tlaTsPlaceTest";
 
-/** Has a DOM model record the first test that a package runs on where a click happened. */
 export const addPlaceTests = (model: string) =>
   applyEdits(model, [
     [
@@ -35,10 +34,8 @@ const CLICK = {`,
 const getGlobal = (state: string, name: string) =>
   `Get(${state}, Intrinsic(${state}, "GlobalObject"), Str(${getUnitsOf(name)}))`;
 
-/** The test that addPlaceTests records in the state s, or "". */
 export const READ_PLACE_TEST = `UnitsToString(Val(Get(s, Val(${getGlobal("s", FOUND)}), Str(${getUnitsOf("text")}))).value)`;
 
-/** PlaceTested hands a tested value, r, to the DOM model where it may be a click's position. */
 export const getPlaceTestDefinitions = (packages: readonly string[]) => [
   `PlacePackages == <<${packages.map(getUnitsOf).join(", ")}>>`,
   `PlaceTested(r, package) ==
@@ -155,18 +152,16 @@ const isPassingOn = (parent: ts.Node, child: ts.Node) => {
 const isTested = (node: ts.Expression): boolean => {
   const parent = node.parent;
   return (
-    getTested(parent).includes(node) ||
+    getTested(ts.isCaseClause(parent) ? parent.parent.parent : parent).includes(node) ||
     (isPassingOn(parent, node) && ts.isExpression(parent) && isTested(parent))
   );
 };
 
-/** Does a function test the value of an expression, which may be a number. */
 export const isPlaceTested = (node: ts.Expression) =>
   isPossibleNumber(node) &&
   isTested(node) &&
   ts.findAncestor(node, ts.isFunctionLike) !== undefined;
 
-/** The package whose tests are marked in a file, or undefined for the program's own files and React's. */
 export const getMarkedPackage = (path: string) => {
   const name = getPackageName(path);
   return name === undefined || UNMARKED_PACKAGES.has(name) ? undefined : name;

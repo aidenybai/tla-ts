@@ -3768,7 +3768,19 @@ export const specialize = (
         );
   };
 
+  const typeOf = (node: ts.TypeOfExpression, scope: Scope): Code => {
+    const operand = reference(node.expression, scope);
+    const mark = getMark(getUnwrapped(node.expression));
+    return defineCode(
+      "Typeof",
+      mark === undefined
+        ? apply("TypeofThen", [operand("s", "ctx")])
+        : apply("PlaceTypeof", [operand("s", "ctx"), mark]),
+    );
+  };
+
   const uncheckedValue = (node: ts.Expression, scope: Scope): Code => {
+    if (isTypeOfExpression(node)) return typeOf(node, scope);
     switch (node.kind) {
       case SK.Identifier: {
         const idNode = node as ts.Identifier;
@@ -3928,17 +3940,6 @@ export const specialize = (
           recordGlobalRead(node);
         }
         return (state, context) => apply("ResolveThisBinding", [state, context]);
-      case SK.TypeOfExpression: {
-        const typeOf = node as ts.TypeOfExpression;
-        const operand = reference(typeOf.expression, scope);
-        const mark = getMark(getUnwrapped(typeOf.expression));
-        return defineCode(
-          "Typeof",
-          mark === undefined
-            ? apply("TypeofThen", [operand("s", "ctx")])
-            : apply("PlaceTypeof", [operand("s", "ctx"), mark]),
-        );
-      }
       case SK.VoidExpression: {
         const operand = value((node as ts.VoidExpression).expression, scope);
         return defineCode("Void", apply("UnaryThen", [string("void"), operand("s", "ctx")]));

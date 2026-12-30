@@ -105,10 +105,29 @@ describe("a trace with a click whose place a package tests", () => {
       "(event) => { if (!Number.isFinite(event.clientX)) throw new TypeError('no place'); return 'open'; }",
       "clientX",
     ],
+    [
+      "a case",
+      "(event) => { switch (5) { case event.clientX: return 'failed'; default: return 'open'; } }",
+      "clientX",
+    ],
+    [
+      "a value that a generator resumes with",
+      "(event) => { const steps = (function* () { return (yield) ? 'open' : 'failed'; })(); steps.next(); return steps.next(event.clientX).value; }",
+      "clientX",
+    ],
   ])("stops where the package tests it with %s", (_name, code, property) => {
     expect(checkTrace(`export const getState = ${code};\n`, [{ dom: getPage("open", 0) }])).toEqual(
       getStop(1, property),
     );
+  });
+
+  it("passes where the package asks for the type of an undeclared name", () => {
+    expect(
+      checkTrace(
+        "export const getState = (event) => { const left = event.clientX; return typeof missing === 'object' ? 'failed' : 'open'; };\n",
+        [{ dom: getPage("open", 0) }],
+      ),
+    ).toEqual({ exitCode: 0, stop: undefined });
   });
 
   it.each([
