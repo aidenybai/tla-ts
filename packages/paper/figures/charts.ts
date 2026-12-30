@@ -84,9 +84,6 @@ const BENCHMARK_HEIGHT = 262;
 
 const getX = (seconds: number) => 116 + (Math.log10(seconds) + 2) * 93;
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
-const speedup =
-  sum(BENCHMARKS.map((benchmark) => benchmark.tlc ?? TLC_LIMIT)) /
-  sum(BENCHMARKS.map((benchmark) => benchmark.tlaTs));
 
 const getOther = (index: number, posX: number, posY: number) =>
   `<g transform="translate(${posX} ${posY})" fill="white" stroke="${COLORS.muted}" stroke-width="1">${OTHER_MARKS[index]}</g>`;
@@ -101,8 +98,7 @@ export const benchmarks: Figure = {
   height: BENCHMARK_HEIGHT,
   html: getSvg(BENCHMARK_HEIGHT, [
     `<defs><linearGradient id="gap"><stop offset="0" stop-color="#bdbdbd"/><stop offset="1" stop-color="#efefef"/></linearGradient></defs>`,
-    getText(1, 15, `Over ${Math.floor(speedup)}× faster`, { style: "title" }),
-    getText(117, 15, `than TLC on ${BENCHMARKS.length} models in total`, { style: "muted" }),
+    getText(1, 15, "Wall time with one worker", { style: "title" }),
     getTlaTsDot(7, 35),
     getText(18, 39, "TLA-ts", { style: "strong" }),
     getTlcDot(77, 35),

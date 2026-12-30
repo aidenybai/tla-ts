@@ -51,6 +51,20 @@
 \newcommand{\numContractWrong}{56}
 \newcommand{\numContractCalls}{48}
 \newcommand{\numContractStarts}{7}
+\newcommand{\numServiceCases}{13}
+\newcommand{\numServicePackages}{7}
+\newcommand{\numServiceAgreed}{13}
+\newcommand{\numServiceWrong}{7}
+\newcommand{\numServiceRight}{6}
+\newcommand{\numServiceFaults}{90}
+\newcommand{\numServiceDecided}{86}
+\newcommand{\numServiceDecidedAgreed}{86}
+\newcommand{\numServiceUndecided}{4}
+\newcommand{\numServiceFailing}{31}
+\newcommand{\numServicePassing}{55}
+\newcommand{\numServiceTraced}{4}
+\newcommand{\numServiceSameLength}{4}
+\newcommand{\numServiceLongest}{10.2}
 \newcommand{\numWrongTotal}{210}
 \newcommand{\agreementRows}{%
 \code{date-fns-months} & 2 & 2 & 10 & 10 & 6 & 15 & 5 & 0 \\
@@ -84,4 +98,25 @@
 \code{job} & Status changes and liveness & 9 & 0 & 9 & 0 & 0 & 0 \\
 \code{largest} & Loop, inferred invariant & 7 & 1 & 4 & 1 & 1 & 0 \\
 \code{triangle} & Loop, stated invariant & 6 & 0 & 5 & 0 & 1 & 0 \\
+}
+\newcommand{\serviceRows}{%
+None & Withdraw from an account without a lock & Final state & 7 & 7 \\
+\code{async-mutex} & The same, with a mutex & -- & -- & -- \\
+\code{p-limit} & Save a draft, two requests at a time & Final state & 6 & 6 \\
+\code{p-limit} & The same, one request at a time & -- & -- & -- \\
+\code{dataloader} & Clear the cache, then write & Later result & 6 & 6 \\
+\code{dataloader} & Write, then clear the cache & -- & -- & -- \\
+\code{p-memoize} & Write, then clear the cache & -- & -- & -- \\
+\code{lru-cache} & Write, then delete the entry & Result & 4 & 4 \\
+\code{lru-cache} & The same, with \code{ignoreFetchAbort} & -- & -- & -- \\
+\code{query-core} & Write, then remove the query & Result & 4 & 4 \\
+\code{query-core} & Write, then invalidate the query & Later result & 6 & 6 \\
+\code{zustand} & Change a setting while it is loading & Invariant & 5 & 5 \\
+\code{zustand} & The same, with a custom \code{merge} & -- & -- & -- \\
+}
+\newcommand{\scaleRows}{%
+\code{async-mutex} & 16 & 0.8 & 69 & 1.2 & 362 & 2.4 & 2{,}667 & 10.7 \\
+\code{p-limit} & 45 & 1.1 & 134 & 1.6 & 484 & 4.0 & 2{,}040 & 20.2 \\
+\code{dataloader} & 50 & 1.1 & 737 & 4.3 & 8{,}409 & 42.2 & -- & -- \\
+\code{lru-cache} & 53 & 1.7 & 717 & 5.5 & 8{,}210 & 46.5 & -- & -- \\
 }

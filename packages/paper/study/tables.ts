@@ -44,6 +44,62 @@ const byMode = [...modes.values()].map((list) =>
 );
 const slowdowns = byMode.map((run) => run.off.ms / run.on.ms);
 const format = (value) => value.toLocaleString("en-US").replaceAll(",", "{,}");
+const services = read("services.jsonl");
+const getServiceChecked = (row) => {
+  if (row.tla.exit === 0) return "pass";
+  return [12, 14].includes(row.tla.exit) ||
+    (row.tla.exit === 75 && isErrorText(row.tla.message)) ||
+    row.tla.message.includes("never finishes")
+    ? "fail"
+    : "none";
+};
+const getServiceExplored = (row) =>
+  ({ pass: "pass", violation: "fail", error: "fail", hang: "fail" })[row.node.verdict] ?? "none";
+const isServiceDecided = (row) =>
+  getServiceChecked(row) !== "none" && getServiceExplored(row) !== "none";
+const isServiceAgreed = (row) => getServiceChecked(row) === getServiceExplored(row);
+const cases = services.filter((row) => row.mutant === null);
+const serviceFaults = services.filter((row) => row.mutant !== null);
+const serviceDecided = serviceFaults.filter(isServiceDecided);
+const serviceFailing = serviceDecided.filter((row) => getServiceExplored(row) === "fail");
+const isTracedByBoth = (row) => row.tla.exit === 12 && row.node.verdict === "violation";
+const SERVICES = [
+  ["bank-unlocked", "Withdraw from an account without a lock"],
+  ["bank-mutex", "The same, with a mutex"],
+  ["save-limit-2", "Save a draft, two requests at a time"],
+  ["save-limit-1", "The same, one request at a time"],
+  ["loader-clear-before", "Clear the cache, then write"],
+  ["loader-clear-after", "Write, then clear the cache"],
+  ["memoize-clear-after", "Write, then clear the cache"],
+  ["lru-fetch", "Write, then delete the entry"],
+  ["lru-fetch-ignore", "The same, with \\code{ignoreFetchAbort}"],
+  ["query-remove", "Write, then remove the query"],
+  ["query-invalidate", "Write, then invalidate the query"],
+  ["persist-default", "Change a setting while it is loading"],
+  ["persist-merge", "The same, with a custom \\code{merge}"],
+];
+const REASONS = {
+  results: "Result",
+  state: "Final state",
+  "later calls": "Later result",
+  isChoiceKept: "Invariant",
+};
+const serviceRows = SERVICES.map((entry) => {
+  const row = cases.find((candidate) => candidate.name === entry[0]);
+  return `${row.library ? `\\code{${row.library.split("/").at(-1)}}` : "None"} & ${entry[1]} & ${row.node.verdict === "pass" ? "--" : `${REASONS[row.node.reason]} & ${row.node.depth}`}${row.node.verdict === "pass" ? " & --" : ""} & ${row.tla.exit === 0 ? "--" : row.tla.length} \\\\`;
+});
+const scale = read("scale.jsonl");
+const scaleRows = [...Map.groupBy(scale, (row) => row.name)].map(
+  (entry) =>
+    `\\code{${cases.find((row) => row.name === entry[0]).library}} & ${[1, 2, 3, 4]
+      .map((calls) => entry[1].find((row) => row.calls === calls))
+      .map((row) =>
+        row === undefined || row.exit === "timeout"
+          ? "-- & --"
+          : `${format(row.states)} & ${(row.ms / 1000).toFixed(1)}`,
+      )
+      .join(" & ")} \\\\`,
+);
 const macros = {
   Harnesses: plain.length,
   Packages: new Set(plain.map((row) => row.target)).size,
@@ -172,6 +228,23 @@ Object.assign(macros, {
     contractFaults,
     (row) => row.node.verdict === "fail" && row.proof.text.includes("breaks Init"),
   ),
+  ServiceCases: cases.length,
+  ServicePackages: new Set(cases.flatMap((row) => row.library ?? [])).size,
+  ServiceAgreed: count(cases, isServiceAgreed),
+  ServiceWrong: count(cases, (row) => getServiceExplored(row) === "fail"),
+  ServiceRight: count(cases, (row) => getServiceExplored(row) === "pass"),
+  ServiceFaults: serviceFaults.length,
+  ServiceDecided: serviceDecided.length,
+  ServiceDecidedAgreed: count(serviceDecided, isServiceAgreed),
+  ServiceUndecided: serviceFaults.length - serviceDecided.length,
+  ServiceFailing: serviceFailing.length,
+  ServicePassing: serviceDecided.length - serviceFailing.length,
+  ServiceTraced: count(serviceFailing, isTracedByBoth),
+  ServiceSameLength: count(
+    serviceFailing,
+    (row) => isTracedByBoth(row) && row.tla.length === row.node.depth,
+  ),
+  ServiceLongest: (Math.max(...cases.map((row) => row.tla.ms)) / 1000).toFixed(1),
   WrongTotal:
     count(proofFaults, (row) => row.explored === "fail") +
     count(contractFaults, (row) => row.node.verdict === "fail"),
@@ -182,7 +255,7 @@ const lines = Object.entries(macros).map(
 );
 writeFileSync(
   join(import.meta.dirname, "../generated.tex"),
-  `${lines.join("\n")}\n\\newcommand{\\agreementRows}{%\n${names.join("\n")}\n}\n\\newcommand{\\contractRows}{%\n${contractRows.join("\n")}\n}\n`,
+  `${lines.join("\n")}\n\\newcommand{\\agreementRows}{%\n${names.join("\n")}\n}\n\\newcommand{\\contractRows}{%\n${contractRows.join("\n")}\n}\n\\newcommand{\\serviceRows}{%\n${serviceRows.join("\n")}\n}\n\\newcommand{\\scaleRows}{%\n${scaleRows.join("\n")}\n}\n`,
 );
 console.log(lines.join("\n"));
 for (const row of faults.filter((fault) => !agreed.includes(fault)))

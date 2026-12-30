@@ -1,0 +1,6 @@
+{
+  "type": "module",
+  "imports": {
+    "#server": "./server.ts"
+  }
+}
