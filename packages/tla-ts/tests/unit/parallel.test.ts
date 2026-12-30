@@ -13,7 +13,13 @@ import {
 } from "../../src/fingerprints";
 import { checkWithClock } from "../../src/parallel";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
-import { formatValue } from "../../src/values";
+import {
+  ANY_SET,
+  createSortedRecord,
+  createTuple,
+  formatValue,
+  getRecordShape,
+} from "../../src/values";
 
 const FIXTURES = join(import.meta.dirname, "../fixtures");
 const DIST = join(import.meta.dirname, "../../dist/index.js");
@@ -624,6 +630,34 @@ Next ==
       isEncoded,
       decoded.map((innerValue) => [getJavaClassName(innerValue), formatValue(innerValue)]),
     ]).toEqual([true, [["FcnLambdaValue", "({} :> 0 @@ {1} :> 0 @@ {2} :> 0 @@ {1, 2} :> 0)"]]]);
+  });
+
+  it.each([
+    [[], [""]],
+    [["a", "b"], ["a\0b"]],
+  ])("hands a worker records with the fields %j and %j in one state", (first, second) => {
+    const state = [first, second].map((names) =>
+      createSortedRecord(
+        names,
+        names.map(() => 7),
+      ),
+    );
+    const encoder = createStateEncoder();
+    expect(encoder.encode([...state, 5])).toBe(true);
+    const decoded = createStateDecoder(1)(encoder.finish()).flat();
+    expect(decoded.map((innerValue) => formatValue(innerValue))).toEqual(
+      [...state, 5].map((innerValue) => formatValue(innerValue)),
+    );
+  });
+
+  it("hands a worker a record whose shape a value that can't be encoded used first", () => {
+    const shape = getRecordShape(["a"]);
+    const shaped = createSortedRecord(["a"], [1], shape);
+    const failing = createTuple([createSortedRecord(["a"], [1]), shaped, ANY_SET]);
+    const encoder = createStateEncoder();
+    expect(encoder.encodeEach([failing, shaped])).toEqual([1]);
+    const decoded = createStateDecoder(1)(encoder.finish()).flat();
+    expect(decoded.map((innerValue) => formatValue(innerValue))).toEqual(["[a |-> 1]"]);
   });
 });
 

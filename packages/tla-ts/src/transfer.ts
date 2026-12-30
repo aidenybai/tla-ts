@@ -88,6 +88,14 @@ const hasOnlyKnownFields = (value: object, expectedCount: number) => {
   return count === expectedCount || (count === expectedCount + 1 && "fpCache" in value);
 };
 
+const getDomainKey = (names: string[]) => {
+  let key = "";
+  for (let index = 0; index < names.length; index++) {
+    key += `${names[index].length}:${names[index]}`;
+  }
+  return key;
+};
+
 export const createStateEncoder = (): StateEncoder => {
   let words = new Int32Array(1024);
   let length = 0;
@@ -98,7 +106,7 @@ export const createStateEncoder = (): StateEncoder => {
   let objectList: object[] = [];
   let recordShapeIds = new Map<number, number>();
   let recordDomainKeyIds = new Map<string, number>();
-  let recordDomainEntries: (readonly [shape: number, key: string | undefined])[] = [];
+  let recordDomainCount = 0;
   let base: ObjectBase | undefined;
   const pushWord = (word: number) => {
     if (length === words.length) {
@@ -295,16 +303,14 @@ export const createStateEncoder = (): StateEncoder => {
           }
         }
         if (allStrings) {
-          domainKey =
-            len === 0 ? "" : len === 1 ? (domain[0] as string) : (domain as string[]).join("\0");
+          domainKey = getDomainKey(domain as string[]);
           domainId = recordDomainKeyIds.get(domainKey);
         }
       }
       if (allStrings) {
         if (domainId === undefined) {
           if (shape > 0) {
-            domainKey =
-              len === 0 ? "" : len === 1 ? (domain[0] as string) : (domain as string[]).join("\0");
+            domainKey = getDomainKey(domain as string[]);
             domainId = recordDomainKeyIds.get(domainKey);
             if (domainId !== undefined) {
               recordShapeIds.set(shape, domainId);
@@ -317,10 +323,9 @@ export const createStateEncoder = (): StateEncoder => {
           pushWord(domainId);
           return encodeValues(value.range) && encodeKeys(value.writtenKeys);
         }
-        const nextId = recordDomainEntries.length;
+        const nextId = recordDomainCount++;
         if (shape > 0) recordShapeIds.set(shape, nextId);
         if (domainKey !== undefined) recordDomainKeyIds.set(domainKey, nextId);
-        recordDomainEntries.push([shape, domainKey]);
         pushWord(SHARED_RECORD_DEF_TAG);
         pushHeader(value.flags, value.hash, value.fingerprint);
         pushWord(len);
@@ -367,7 +372,7 @@ export const createStateEncoder = (): StateEncoder => {
       objectList = [];
       recordShapeIds = new Map();
       recordDomainKeyIds = new Map();
-      recordDomainEntries = [];
+      recordDomainCount = 0;
       base = stateBase;
       for (let index = 0; index < state.length; index++) {
         if (!encodeValue(state[index])) {
@@ -383,13 +388,13 @@ export const createStateEncoder = (): StateEncoder => {
       objectList = [];
       recordShapeIds = new Map();
       recordDomainKeyIds = new Map();
-      recordDomainEntries = [];
+      recordDomainCount = 0;
       base = undefined;
       const kept: number[] = [];
       for (let index = 0; index < values.length; index++) {
         const start = length;
         const known = objectList.length;
-        const knownDomains = recordDomainEntries.length;
+        const knownDomains = recordDomainCount;
         if (encodeValue(values[index])) {
           kept.push(index);
           continue;
@@ -399,12 +404,15 @@ export const createStateEncoder = (): StateEncoder => {
           objects.delete(objectList[object]);
         }
         objectList.length = known;
-        for (let d = knownDomains; d < recordDomainEntries.length; d++) {
-          const entry = recordDomainEntries[d];
-          if (entry[0] > 0) recordShapeIds.delete(entry[0]);
-          if (entry[1] !== undefined) recordDomainKeyIds.delete(entry[1]);
+        if (recordDomainCount > knownDomains) {
+          for (const [shape, domain] of recordShapeIds) {
+            if (domain >= knownDomains) recordShapeIds.delete(shape);
+          }
+          for (const [key, domain] of recordDomainKeyIds) {
+            if (domain >= knownDomains) recordDomainKeyIds.delete(key);
+          }
+          recordDomainCount = knownDomains;
         }
-        recordDomainEntries.length = knownDomains;
       }
       count++;
       return kept;
