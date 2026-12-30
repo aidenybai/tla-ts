@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getPackageName } from "./dom-names";
 import { applyEdits } from "./dom-focus";
+import { PLACE_OPERATORS } from "./library";
 import { getUnitsOf } from "./units";
 
 const MARK = "$tlaTsMarkPlaceTest";
@@ -37,17 +38,17 @@ const getGlobal = (state: string, name: string) =>
 export const READ_PLACE_TEST = `UnitsToString(Val(Get(s, Val(${getGlobal("s", FOUND)}), Str(${getUnitsOf("text")}))).value)`;
 
 export const getPlaceTestDefinitions = (packages: readonly string[]) => [
-  `PlacePackages == <<${packages.map(getUnitsOf).join(", ")}>>`,
-  `PlaceTested(r, package) ==
+  `${PLACE_OPERATORS.packages} == <<${packages.map(getUnitsOf).join(", ")}>>`,
+  `${PLACE_OPERATORS.tested}(r, package) ==
   IF IsAbrupt(r) THEN r ELSE
   IF ~IsObject(Val(r)) THEN r ELSE
   IF O(r.s, Val(r)).class # "proxy" THEN r ELSE
   LET f == ${getGlobal("r.s", MARK)} IN
-  Call(f.s, Val(f), Undefined, <<Val(r), Str(PlacePackages[package])>>)`,
-  `PlaceTypeof(r, package) ==
+  Call(f.s, Val(f), Undefined, <<Val(r), Str(${PLACE_OPERATORS.packages}[package])>>)`,
+  `${PLACE_OPERATORS.typeOf}(r, package) ==
   IF IsAbrupt(r) THEN r ELSE
   IF Val(r).type = "reference" /\\ IsUnresolvableReference(Val(r)) THEN TypeofThen(r) ELSE
-  TypeofThen(PlaceTested(GetValue(r.s, Val(r)), package))`,
+  TypeofThen(${PLACE_OPERATORS.tested}(GetValue(r.s, Val(r)), package))`,
 ];
 
 const UNMARKED_PACKAGES = new Set(["react", "react-dom", "scheduler"]);

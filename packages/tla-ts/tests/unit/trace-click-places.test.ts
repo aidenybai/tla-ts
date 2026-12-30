@@ -61,6 +61,14 @@ describe("a trace with a click whose place a package tests", () => {
     expect(run.exitCode).toBe(75);
   });
 
+  it.each(["PlaceTested", "TlaTsPlacePackages", "TlaTsPlaceTested", "TlaTsPlaceTypeof"])(
+    "stops where the component exports a step named %s",
+    (name) => {
+      const menu = `${MENU}\nexport let place = "none";\nexport const ${name} = () => { place = "set"; };\n`;
+      expect(checkTrace(HANDS_ON, [{ dom: getPage("failed", 0) }], menu)).toEqual(getStop(1));
+    },
+  );
+
   it("names the step of that click", () => {
     expect(
       checkTrace(HANDS_ON, [{ dom: getPage("closed", 1) }, { dom: getPage("open", 1) }]),

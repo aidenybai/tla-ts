@@ -29,7 +29,7 @@ import {
 import { forEachInitialState, forEachSuccessor } from "./successors";
 import { getFailureMessage } from "./tlc/messages";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
-import { PLACE_TEST } from "./typescript/spec/library";
+import { PLACE_OPERATORS } from "./typescript/spec/library";
 import { formatValue, type Value } from "./values";
 
 /** The variables of a state where every key is a variable of the spec, and otherwise a state with the action that reached it. */
@@ -176,7 +176,7 @@ export const validateTrace = (
   const programAlias = isProgram ? prepared.config.alias : undefined;
   const typedAlias = programAlias && createTypedAlias(programAlias, environment);
   const placeTestBody = isProgram
-    ? environment.definitions.get(`${PLACE_TEST}@ProgramCode`)?.body
+    ? environment.definitions.get(`${PLACE_OPERATORS.found}@ProgramCode`)?.body
     : undefined;
   const order = search.getTlcOrder();
   const actions = prepared.getDescription().actions;

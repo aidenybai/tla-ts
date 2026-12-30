@@ -62,7 +62,7 @@ import {
   UNKNOWN_VALUES,
 } from "./frame";
 import { getFileGlobalUse, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
-import { foldNames, PLACE_TEST } from "./library";
+import { foldNames, PLACE_OPERATORS } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
@@ -3882,7 +3882,8 @@ const planModel = (
       options.isTraced === true
         ? define("PlaceTest", (name) => `${name}(s) == ${READ_PLACE_TEST}`)
         : undefined;
-    if (placeTest !== undefined) steps.push(`${PLACE_TEST} == ${placeTest}(${variable})`);
+    if (placeTest !== undefined)
+      steps.push(`${PLACE_OPERATORS.found} == ${placeTest}(${variable})`);
     const fire = define(
       "Fire",
       (operatorName) =>

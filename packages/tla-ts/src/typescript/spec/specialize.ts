@@ -16,7 +16,7 @@ import {
 } from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import { getGlobalKeyWord, isGlobalObject, readGlobalObject } from "./global-object";
-import { HOOKS } from "./library";
+import { HOOKS, PLACE_OPERATORS } from "./library";
 import { UNNAMED_STOP } from "./stop";
 import { UNREAD_PREFIX } from "./unread-exports";
 import {
@@ -3744,7 +3744,7 @@ export const specialize = (
     const code = castValue(node, scope);
     return mark === undefined || isTypeOfExpression(node.parent)
       ? code
-      : (state, context) => apply("PlaceTested", [code(state, context), mark]);
+      : (state, context) => apply(PLACE_OPERATORS.tested, [code(state, context), mark]);
   };
 
   const castValue = (node: ts.Expression, scope: Scope): Code => {
@@ -3775,7 +3775,7 @@ export const specialize = (
       "Typeof",
       mark === undefined
         ? apply("TypeofThen", [operand("s", "ctx")])
-        : apply("PlaceTypeof", [operand("s", "ctx"), mark]),
+        : apply(PLACE_OPERATORS.typeOf, [operand("s", "ctx"), mark]),
     );
   };
 
