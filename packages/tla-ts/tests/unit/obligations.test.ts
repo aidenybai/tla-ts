@@ -9,6 +9,7 @@ import {
 } from "../../src/obligations/expression";
 import { getExprLevel } from "../../src/obligations/levels";
 import { findMethods } from "../../src/prover/prep/methods";
+import { normalizeExpand } from "../../src/prover/prep/normalize";
 
 const getTexts = (body: string) =>
   getObligations(
@@ -555,6 +556,57 @@ describe("levels match tlapm", () => {
     };
     const scope = adjoinAll(undefined, [{ kind: "Flex", name: "v" }]);
     expect(getExprLevel(scope, expression)).toBe(levelCase.level);
+  });
+});
+
+describe("normalized sequents", () => {
+  const number: Expr = { kind: "Num", integer: "1", fraction: "" };
+  const getFact = (expression: Expr): Hyp => ({
+    kind: "Fact",
+    expression,
+    visibility: "Visible",
+    time: "Always",
+  });
+  const instanceFact = getFact({
+    kind: "Let",
+    definitions: [
+      { kind: "Instance", name: "I", instance: { args: [], module: "M", substitutions: [] } },
+    ],
+    body: number,
+  });
+  const normalize = (context: Hyp[]) =>
+    normalizeExpand(
+      { sequent: { context, active: number } },
+      { frontends: new Set(), provers: [], isEnabledAxiomsSound: true },
+      () => {},
+      true,
+    );
+
+  it("expands every hypothesis before it normalizes one, as tlapm does", () => {
+    const definition: Hyp = {
+      kind: "Defn",
+      definition: {
+        kind: "Operator",
+        name: "F",
+        body: { kind: "Lambda", params: [{ name: "a", shape: 0 }], body: { kind: "Ix", index: 1 } },
+      },
+      whereDefined: "User",
+      visibility: "Visible",
+      isLocal: false,
+    };
+    const wrongCall = getFact({
+      kind: "Apply",
+      operator: { kind: "Ix", index: 2 },
+      args: [number, number],
+    });
+    expect(() => normalize([definition, instanceFact, wrongCall])).toThrow("Arity mismatch");
+  });
+
+  it("keeps nothing from a sequent that it couldn't normalize", () => {
+    const facts = ["2", "3", "4"].map((integer) => getFact({ kind: "Num", integer, fraction: "" }));
+    normalize(facts);
+    expect(() => normalize([facts[0], getFact(number), instanceFact])).toThrow("INSTANCE");
+    expect(normalize(facts).context).toEqual(facts);
   });
 });
 

@@ -29,11 +29,11 @@ import { encodeIsabelle, encodeIsabelleTheory } from "./isabelle/encode";
 import { processObligation } from "./prep/action";
 import { getFingerprint, getIsabelleFingerprint } from "./prep/fingerprint";
 import {
-  expandDefs,
   flatten,
   isTrivial,
+  materializeSequent,
   normalizeExpand,
-  normalizeSequent,
+  normalizeReused,
 } from "./prep/normalize";
 import {
   FRONTENDS,
@@ -324,9 +324,11 @@ export const formatNormalized = (
   options: PrinterOptions,
 ) =>
   `${formatObligation(
-    attempt.kind === "reused" || FRONTENDS.has(attempt.method.prover)
-      ? normalizeSequent(expandDefs(obligation.sequent, attempt.kind !== "reused"))
-      : normalizeExpand(obligation, undefined, undefined, options.isShowingHidden),
+    attempt.kind === "reused"
+      ? normalizeReused(obligation.sequent)
+      : FRONTENDS.has(attempt.method.prover)
+        ? materializeSequent(obligation.sequent)
+        : normalizeExpand(obligation, undefined, undefined, options.isShowingHidden),
     options,
   )}\n`;
 
@@ -554,7 +556,7 @@ const proveWithBackends = async (
     });
     // tlapm's Prep.ship goes on with the obligation normalize_expand left, whose goal is FALSE.
     const falsified: Sequent = {
-      ...normalizeSequent(expandDefs(obligation.sequent)),
+      ...materializeSequent(obligation.sequent),
       active: { kind: "Internal", builtin: "FALSE" },
     };
     if (obligation.kind.kind === "Support" && isTrivial(falsified))
