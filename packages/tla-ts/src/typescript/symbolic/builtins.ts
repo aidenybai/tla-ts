@@ -1345,6 +1345,7 @@ export const createGlobals = (
       if (args[0] === STATE_MODULE && heap.runStateMethod !== undefined) {
         return heap.runStateMethod(heap.toText(args[1]), args.slice(2));
       }
+      heap.requireDescribed(args[0]);
       if (!heap.isText(args[0])) {
         throw heap.createError("TypeError", 'The "id" argument must be of type string');
       }

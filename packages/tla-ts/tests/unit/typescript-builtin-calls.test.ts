@@ -713,7 +713,8 @@ export const isRight = () => ${claim} && count < 3;
   const compileContract = (body: string, claim: string) =>
     compileSymbolicProofSpec({
       source: desugar(
-        `import { TLA } from "tla";
+        `import { getBuiltinModule } from "node:process";
+import { TLA } from "tla";
 let count = 0;
 export const step = () => {
   count = 1 - count;
@@ -733,8 +734,9 @@ TLA.contract(read, ({ args, exit }) => ${claim});
   const runWithNote = (body: string, note: unknown): unknown =>
     Function(
       "note",
+      "getBuiltinModule",
       ts.transpile(`"use strict"; ${body} return 1;`, { target: ts.ScriptTarget.ESNext }),
-    )(note);
+    )(note, process.getBuiltinModule);
 
   const PROVED = /\nreadContract ==\n {2}TRUE\n/;
 
@@ -800,6 +802,17 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     expect(compileContract(body, "exit.value === 2")).not.toMatch(PROVED);
   });
 
+  it("asks whether an unknown constructor of a pattern is RegExp", () => {
+    const body =
+      'const given = Object.defineProperty(/a/g, "constructor", { get: () => note }); if (RegExp(given) === given) return 2;';
+    expect(runWithNote(body, RegExp)).toBe(2);
+    expect(runWithNote(body, 1)).toBe(1);
+    expect(compileContract(body, "exit.ok")).toMatch(PROVED);
+    expect(compileContract(body, "exit.value === 1")).not.toMatch(PROVED);
+    expect(compileContract(body, "exit.value === 2")).not.toMatch(PROVED);
+    expect(compileContract(body, "args[0] === RegExp || exit.value === 1")).toMatch(PROVED);
+  });
+
   it("trusts a bound class whose target has the usual instanceof", () => {
     const body =
       "class Item {} const Bound = Item.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);";
@@ -822,6 +835,7 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     ["Object.fromEntries([note as never]);", ["a", 2]],
     ["(() => 1).apply(undefined, note as never);", []],
     ["Reflect.apply(() => 1, undefined, note as never);", []],
+    ["getBuiltinModule(note as never);", "ab"],
     ["(Object.assign([1], { join: note }) as unknown[]).toString();", () => 1],
     [
       "for (const _item of { [Symbol.iterator]: () => note } as never) break;",
