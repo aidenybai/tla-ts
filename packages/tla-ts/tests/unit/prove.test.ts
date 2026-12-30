@@ -117,6 +117,136 @@ THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] FALSE -> FALSE)
     expect(result.obligations[0].status).toBe(status);
   });
 
+  it.each([
+    ["ASSUME ASSUME FALSE PROVE FALSE PROVE FALSE"],
+    ["ASSUME ASSUME NEW c, c = 1 PROVE c = 1, NEW d PROVE d = 1"],
+    ["ASSUME ASSUME NEW c, c = 1 PROVE c = 1, NEW c PROVE c = 1"],
+    ["ASSUME ASSUME NEW c, c = 1 PROVE c = 1, NEW d, d = 0 PROVE d = 1"],
+    ["ASSUME ASSUME NEW c, c = 1, c = 2 PROVE c = 1, NEW d, d = 2 PROVE d = 1"],
+    ["ASSUME ASSUME NEW c, NEW e, e = c PROVE e = c, NEW d, NEW f PROVE f = d"],
+    [String.raw`ASSUME ASSUME NEW c \in {1} PROVE c = 1, NEW d PROVE d = 1`],
+    [String.raw`ASSUME ASSUME NEW c \in {1} PROVE c = 1, NEW d \in {0} PROVE d = 1`],
+    [String.raw`ASSUME ASSUME NEW c \in {1} PROVE c = 1, NEW e \in {1}, NEW d PROVE d = 1`],
+    [String.raw`ASSUME ASSUME NEW c \in {} PROVE FALSE PROVE FALSE`],
+    [
+      String.raw`ASSUME ASSUME NEW a, NEW c \in {a} PROVE c = a, NEW b, NEW e, NEW d \in {e} PROVE d = b`,
+    ],
+    ["ASSUME NEW c, NEW d, c = 1 PROVE d = 1"],
+    [String.raw`ASSUME \A c : c = c, NEW c PROVE \A d : c = d`],
+    [String.raw`ASSUME ASSUME NEW c PROVE \E y : y # c PROVE \E y : y # y`],
+    [
+      String.raw`ASSUME ASSUME NEW c PROVE {y \in {1, 2} : y = c} # {1, 2} PROVE {y \in {1, 2} : y = y} # {1, 2}`,
+    ],
+    ["ASSUME ASSUME NEW c, NEW e PROVE c = c, NEW d, NEW e PROVE d = e"],
+    ["ASSUME ASSUME STATE P PROVE P => P, ACTION A PROVE A => A"],
+  ])("rejects a LevelComparison step on %s", async (theorem) => {
+    const result = await prove({
+      cache: false,
+      backends: [{ name: "smt", timeLimitMs: 500 }],
+      source: `---- MODULE Levels ----
+EXTENDS TLAPS
+THEOREM ${theorem}
+  BY LevelComparison
+====`,
+    });
+    expect(result.obligations[0].status).toBe("failed");
+  });
+
+  it.each([
+    ["ASSUME ASSUME FALSE PROVE FALSE, FALSE PROVE FALSE"],
+    ["ASSUME ASSUME NEW c PROVE c = 1 => c = 1, NEW d PROVE d = 1 => d = 1"],
+    ["ASSUME ASSUME NEW c, c = 1 PROVE c = 1, NEW d, d = 1 PROVE d = 1"],
+    ["ASSUME ASSUME NEW c, c = 1 PROVE c = 1, NEW c, c = 1 PROVE c = 1"],
+    ["ASSUME ASSUME NEW c, c = 0, c = 1 PROVE c = 1, NEW d, d = 0, d = 1 PROVE d = 1"],
+    [
+      "ASSUME ASSUME NEW c, NEW e, c = 0, c = e PROVE e = 0, NEW d, NEW g, NEW f, d = 0, g = 0, g = f PROVE f = 0",
+    ],
+    [
+      "ASSUME ASSUME NEW c, NEW e, c = 0, c = e PROVE e = 0, NEW d, NEW g, NEW f, g = 0, d = 0, g = f PROVE f = 0",
+    ],
+    [
+      String.raw`ASSUME ASSUME NEW c \in {0}, NEW e, c = e PROVE e = 0, NEW d \in {0}, NEW g \in {0}, NEW f, g = f PROVE f = 0`,
+    ],
+    [String.raw`ASSUME ASSUME NEW c, c \in {1} PROVE c = 1, NEW d \in {1} PROVE d = 1`],
+    [String.raw`ASSUME ASSUME NEW c \in {1} PROVE c = 1, NEW d \in {1} PROVE d = 1`],
+    [String.raw`ASSUME ASSUME NEW c \in {1} PROVE c = 1, NEW d, d \in {1} PROVE d = 1`],
+    [String.raw`ASSUME ASSUME NEW a, NEW c \in {a} PROVE c = a, NEW b, NEW d \in {b} PROVE d = b`],
+    ["ASSUME ASSUME ACTION P, P => P PROVE P => P, STATE Q, Q => Q PROVE Q => Q"],
+    [String.raw`ASSUME ASSUME NEW c PROVE \E y : y = c, NEW d PROVE \E z : z = d`],
+  ])("proves a LevelComparison step on %s", async (theorem) => {
+    const result = await prove({
+      cache: false,
+      source: `---- MODULE Levels ----
+EXTENDS TLAPS
+THEOREM ${theorem}
+  BY LevelComparison
+====`,
+    });
+    expect(result.obligations[0].status).toBe("proved");
+  });
+
+  it.each([
+    [
+      String.raw`<1>1. ASSUME NEW c, c = 1 PROVE c = 1 BY <1>1
+<1>2. ASSUME NEW d, d = 1 PROVE d = 1 BY <1>1, <1>2, LevelComparison`,
+    ],
+    [
+      String.raw`<1>1. ASSUME NEW c, c = 1 PROVE c = 1 BY <1>1
+<1>2. ASSUME NEW d, d = 1 PROVE d = 1 BY <1>1, LevelComparison`,
+    ],
+    [
+      String.raw`<1>1. ASSUME NEW c, c \in Int /\ c > 1 PROVE c > 0 BY <1>1
+<1>2. ASSUME NEW d, d \in Int, d > 1 PROVE d > 0 BY <1>1, <1>2, LevelComparison`,
+    ],
+    [
+      String.raw`<1>1. ASSUME NEW c \in Nat PROVE c >= 0 OBVIOUS
+<1>2. ASSUME NEW d \in 1..3 PROVE d >= 0 BY <1>1, LevelComparison`,
+    ],
+    [
+      String.raw`<1>1. ASSUME NEW c \in Nat PROVE N >= 0 BY NType
+<1>2. N >= 0 BY <1>1, LevelComparison`,
+    ],
+    [
+      String.raw`<1>1. ASSUME NEW c PROVE c = 1 => c = 1 OBVIOUS
+<1>2. Zero = 1 BY NType, ZeroType, LevelComparison`,
+    ],
+  ])("proves a LevelComparison step whose premises need a prover: %s", async (steps) => {
+    const result = await prove({
+      cache: false,
+      backends: ["smt"],
+      source: `---- MODULE Premises ----
+EXTENDS Integers, TLAPS
+CONSTANTS N, Zero
+ASSUME NType == N = 1
+ASSUME ZeroType == Zero = N
+THEOREM TRUE
+${steps}
+<1> QED OBVIOUS
+====`,
+    });
+    expect(new Set(result.obligations.map((obligation) => obligation.status))).toEqual(
+      new Set(["proved", "trivial"]),
+    );
+  });
+
+  it.each([
+    ["THEOREM e = 1", "failed"],
+    ["THEOREM d = 1", "proved"],
+  ])("keeps a module constant fixed in a LevelComparison step on %s", async (theorem, status) => {
+    const result = await prove({
+      cache: false,
+      backends: [{ name: "smt", timeLimitMs: 500 }],
+      source: `---- MODULE Constants ----
+EXTENDS TLAPS
+CONSTANTS d, e
+ASSUME Fixed == d = 1
+${theorem}
+  BY Fixed, LevelComparison
+====`,
+    });
+    expect(result.obligations[0].status).toBe(status);
+  });
+
   it("numbers the defaults of incomplete CASE expressions across obligations", async () => {
     const source = String.raw`---- MODULE G ----
 EXTENDS Naturals, TLAPS

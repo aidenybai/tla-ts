@@ -2,13 +2,13 @@ import { TlapmBugError, TlaProverError } from "../../errors";
 import {
   adjoin,
   adjoinAll,
+  applyBuiltin,
   getBoundedFresh,
   getBoundFresh,
   getFresh,
   getLocalDefn,
   getParamFresh,
   getScopeAt,
-  getScopeHyps,
   type Bound,
   type Defn,
   type Expr,
@@ -19,6 +19,7 @@ import {
   type Sequent,
 } from "../../obligations/expression";
 import { getLevelInfo } from "../../obligations/levels";
+import { shiftExpr } from "../../obligations/substitution";
 
 interface Declaration {
   name: string;
@@ -53,9 +54,7 @@ const getSortedFields = (fields: { name: string; value: Expr }[]) =>
     (first, second) => (first[0] < second[0] ? -1 : 1),
   );
 
-const getDeclaration = (scope: Scope | undefined, index: number): Declaration => {
-  const hypScope = getScopeAt(scope, index - 1);
-  if (!hypScope) throw new TlapmBugError();
+const getDeclaration = (hypScope: Scope): Declaration => {
   const hyp = hypScope.hyp;
   if (hyp.kind === "Fresh")
     return { name: hyp.name, kind: hyp.level, level: RANKS[hyp.level] ?? -1 };
@@ -83,12 +82,16 @@ const bindFlexible = (scope: Scope | undefined, names: string[]) =>
   );
 
 const compare = (
+  renaming: Map<Scope, Scope>,
+  sharedScope: Scope | undefined,
   factScope: Scope | undefined,
   goalScope: Scope | undefined,
   fact: Expr,
   goal: Expr,
+  isExact = true,
 ) => {
-  const renaming = new Map<string, string>();
+  const sharedSize = sharedScope?.size ?? 0;
+  const factSize = factScope?.size ?? 0;
 
   const isSameIndex = (
     leftScope: Scope | undefined,
@@ -96,21 +99,26 @@ const compare = (
     leftIndex: number,
     rightIndex: number,
   ) => {
-    const left = getDeclaration(leftScope, leftIndex);
-    const right = getDeclaration(rightScope, rightIndex);
-    if (left.kind === "Unknown") return leftIndex === rightIndex;
-    if (left.kind === "Variable" || left.kind === "Definition") {
-      return left.name === right.name && right.kind === left.kind;
-    }
+    const binders = (leftScope?.size ?? 0) - factSize;
+    // Deviation from tlapm: LevelComparison can prove a false goal if it matches bound variables by name.
+    if (isExact && (leftIndex <= binders || rightIndex <= binders)) return leftIndex === rightIndex;
+    const source = getScopeAt(leftScope, leftIndex - 1);
+    const target = getScopeAt(rightScope, rightIndex - 1);
+    if (!source || !target) throw new TlapmBugError();
+    if (isExact && source.size <= sharedSize) return source === target;
+    const renamed = renaming.get(source);
+    if (renamed) return renamed === target;
+    const left = getDeclaration(source);
+    const right = getDeclaration(target);
     const rightRank = RANKS[right.kind];
-    const isLower =
-      (rightRank !== undefined && rightRank <= left.level) ||
-      (right.kind === "Definition" && right.level <= left.level);
-    if (!isLower) return false;
-    const renamed = renaming.get(left.name);
-    if (renamed !== undefined) return renamed === right.name;
-    renaming.set(left.name, right.name);
-    return true;
+    const isInstance =
+      left.kind === "Variable"
+        ? right.kind === "Variable" && left.name === right.name && target.size > sharedSize
+        : left.kind !== "Definition" &&
+          ((rightRank !== undefined && rightRank <= left.level) ||
+            (right.kind === "Definition" && right.level <= left.level));
+    if (isInstance) renaming.set(source, target);
+    return isInstance;
   };
 
   const isSameDefinition = (
@@ -351,7 +359,6 @@ const compare = (
           left.bullet === right.bullet &&
           recurseList(left.items, right.items)
         );
-      // tlapm binds the goal's bound names as the fact's.
       case "Quant":
         return (
           right.kind === "Quant" &&
@@ -359,7 +366,7 @@ const compare = (
           isSameBounds(leftScope, rightScope, left.bounds, right.bounds) &&
           isSame(
             bindBounds(leftScope, left.bounds),
-            bindBounds(rightScope, left.bounds),
+            bindBounds(rightScope, right.bounds),
             left.body,
             right.body,
           )
@@ -495,35 +502,91 @@ const compare = (
     }
   };
 
-  const isMatch = isSame(factScope, goalScope, fact, goal);
-  const factHyps = getScopeHyps(factScope);
-  const isDeclared = [...renaming].map(
-    (entry) =>
-      entry[0] === entry[1] ||
-      factHyps.reduce((isFound, hyp) => {
-        if (hyp.kind === "Fact") return isFound;
-        if (hyp.kind === "Defn" && hyp.definition.kind !== "Operator") throw new TlapmBugError();
-        return isFound || (hyp.kind === "Defn" ? hyp.definition.name : hyp.name) === entry[0];
-      }, false),
-  );
-  return isMatch && isDeclared.every(Boolean);
+  return isSame(factScope, goalScope, fact, goal);
 };
+
+interface ScopedFact {
+  scope: Scope | undefined;
+  expression: Expr;
+}
+
+const getConjuncts = (expression: Expr): Expr[] =>
+  expression.kind === "List" && expression.bullet !== "Or"
+    ? expression.items.flatMap(getConjuncts)
+    : [expression];
+
+const getScopedFacts = (scope: Scope | undefined, end: Scope | undefined) => {
+  const facts: ScopedFact[] = [];
+  for (let current = scope; current && current !== end; current = current.rest) {
+    const hyp = current.hyp;
+    if (hyp.kind === "Fact") {
+      for (const expression of getConjuncts(hyp.expression))
+        facts.push({ scope: current.rest, expression });
+    }
+    if (hyp.kind === "Fresh" && hyp.domain) {
+      facts.push({
+        scope: current,
+        expression: applyBuiltin(
+          "Mem",
+          [{ kind: "Ix", index: 1 }, shiftExpr(1, hyp.domain)],
+          hyp.domain,
+        ),
+      });
+    }
+  }
+  return facts;
+};
+
+// Deviation from tlapm: LevelComparison can prove a false goal if it ignores the premises of a cited sequent.
+const isDischarged = (
+  renaming: Map<Scope, Scope>,
+  sharedScope: Scope | undefined,
+  premises: ScopedFact[],
+  facts: ScopedFact[],
+): boolean =>
+  premises.length === 0 ||
+  facts.some((fact) => {
+    const extended = new Map(renaming);
+    return (
+      compare(
+        extended,
+        sharedScope,
+        premises[0].scope,
+        fact.scope,
+        premises[0].expression,
+        fact.expression,
+      ) && isDischarged(extended, sharedScope, premises.slice(1), facts)
+    );
+  });
 
 export const checkLevelChange = (sequent: Sequent): Sequent => {
   const goalScope = adjoinAll(undefined, sequent.context);
+  const knownFacts = getScopedFacts(goalScope, undefined);
+  let isLikely = false;
   const isProved = sequent.context.some((hyp, index) => {
     if (hyp.kind !== "Fact" || hyp.visibility !== "Visible") return false;
     const factScope = getScopeAt(goalScope, sequent.context.length - index);
     const fact = hyp.expression;
-    return fact.kind === "Sequent"
-      ? compare(
-          adjoinAll(factScope, fact.sequent.context),
-          goalScope,
-          fact.sequent.active,
-          sequent.active,
-        )
-      : compare(factScope, goalScope, fact, sequent.active);
+    const [scope, active] =
+      fact.kind === "Sequent"
+        ? [adjoinAll(factScope, fact.sequent.context), fact.sequent.active]
+        : [factScope, fact];
+    const renaming = new Map<Scope, Scope>();
+    if (
+      compare(renaming, factScope, scope, goalScope, active, sequent.active) &&
+      isDischarged(renaming, factScope, getScopedFacts(scope, factScope), knownFacts)
+    )
+      return true;
+    isLikely ||= compare(new Map(), factScope, scope, goalScope, active, sequent.active, false);
+    return false;
   });
-  if (!isProved) throw new TlaProverError("LevelComparison proof directive did not succeed.\n");
-  return { ...sequent, active: { kind: "Internal", builtin: "TRUE" } };
+  if (isProved) return { ...sequent, active: { kind: "Internal", builtin: "TRUE" } };
+  if (!isLikely) throw new TlaProverError("LevelComparison proof directive did not succeed.\n");
+  // Deviation from tlapm: the provers decide a step that LevelComparison would prove without a premise.
+  return {
+    ...sequent,
+    context: sequent.context.map((hyp) =>
+      hyp.kind === "Fact" ? { ...hyp, visibility: "Visible" } : hyp,
+    ),
+  };
 };

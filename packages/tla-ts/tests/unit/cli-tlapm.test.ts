@@ -286,6 +286,19 @@ describe("tlapm proves with tla-ts's provers and prints what tlapm prints", () =
     expect(result.stderr).toContain("[ERROR]: 1/2 obligations failed.");
   });
 
+  it("proves a LevelComparison step again after 0.0.37 saved a wrong result", () => {
+    const directory = copyFixtures("tlapm-cli");
+    const saved = join(directory, ".tlacache/LevelFacts.tlaps");
+    mkdirSync(saved, { recursive: true });
+    cpSync(join(directory, "LevelFacts.fingerprints"), join(saved, "fingerprints"));
+    const result = runTlapmIn(directory, ["--stretch", "0.01", "LevelFacts.tla"]);
+    expect(result.stderr).toMatch(
+      /File ".\/LevelFacts\.tla", line 4, characters [\d-]+ ?:\n\[ERROR\]/,
+    );
+    expect(result.stderr).not.toMatch(/line 6, characters [\d-]+ ?:\n\[ERROR\]/);
+    expect(result.stderr).toContain("[ERROR]: 1/4 obligations failed.");
+  });
+
   it("reports a --debug without its flags", () => {
     const result = runTlapm("obligations", ["Proofs.tla", "--debug"]);
     expect(result.status).toBe(2);
