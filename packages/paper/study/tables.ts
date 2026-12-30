@@ -100,6 +100,8 @@ const proofFaults = [
       faults.find((fault) => fault.file === row.file && fault.index === row.index),
     ),
   }));
+const countOutcome = (explored, exits) =>
+  count(proofFaults, (row) => row.explored === explored && exits.includes(row.exit));
 const contractFaults = read("contracts.jsonl").filter((row) => row.mutant !== null);
 const CONTRACT_MODULES = {
   counter: "Invariant",
@@ -149,6 +151,12 @@ Object.assign(macros, {
   ProofRight: count(proofFaults, (row) => row.explored === "pass"),
   ProofAccepted: count(proofFaults, (row) => row.explored === "pass" && row.isAccepted),
   ProofStricter: count(proofFaults, (row) => row.explored === "pass" && !row.isAccepted),
+  ProofRightFailed: countOutcome("pass", [3]),
+  ProofRightRefused: countOutcome("pass", [75, 255]),
+  ProofRightTimeouts: countOutcome("pass", ["timeout"]),
+  ProofUndecidedFailed: countOutcome("none", [3]),
+  ProofUndecidedRefused: countOutcome("none", [75, 255]),
+  ProofUndecidedTimeouts: countOutcome("none", ["timeout"]),
   ProofUndecided: count(proofFaults, (row) => row.explored === "none"),
   ProofUndecidedAccepted: count(proofFaults, (row) => row.explored === "none" && row.isAccepted),
   ContractFaults: contractFaults.length,
