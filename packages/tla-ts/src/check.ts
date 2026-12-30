@@ -3500,7 +3500,7 @@ const searchStates = (
     if (faulted === undefined) throw new TlaCounterProofError();
     return faulted;
   };
-  const searchStartedAt = clock.now();
+  const searchStartedAt = launchWorkers === undefined ? 0 : clock.now();
   const workersDueAt = loadedFrom === undefined ? undefined : 2 * searchStartedAt - loadedFrom;
   let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
   const isTierWorthwhile = (index: number) =>
