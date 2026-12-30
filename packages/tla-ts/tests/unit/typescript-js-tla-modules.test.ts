@@ -4645,13 +4645,13 @@ log.push("promise");`,
   });
 
   it.each([
-    ["gives", '{"value":null,"writable":true,"enumerable":true,"configurable":true}', 0],
-    ["rejects another", '{"writable":true,"enumerable":true,"configurable":true}', 1],
+    ["gives", "value,,writable,true,enumerable,true,configurable,true", 0],
+    ["rejects another", "writable,true,enumerable,true,configurable,true", 1],
   ])("%s descriptor", async (_name, expected, exit) => {
     const files = {
       "package.json": '{ "type": "module" }',
       "main.js": getMain(
-        `const log = [JSON.stringify(Object.getOwnPropertyDescriptor(process, "domain"))];`,
+        `const log = Object.entries(Object.getOwnPropertyDescriptor(process, "domain"));`,
         expected,
       ),
     };
