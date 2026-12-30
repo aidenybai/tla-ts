@@ -15806,9 +15806,9 @@ const search = (
             }
           } else {
             for (
-              let slotBase = (low & mask) << 1, step = 2;
+              let slotBase = (low & mask) << 1, stride = 2;
               ;
-              slotBase = (slotBase + step) & mask2, step = (step + 2) | 0
+              slotBase = (slotBase + stride) & mask2, stride = (stride + 2) | 0
             ) {
               const storedLow = hashes[slotBase] | 0;
               const storedHigh = hashes[slotBase + 1] | 0;

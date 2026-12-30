@@ -323,13 +323,13 @@ const createRuleSteps = (
       source,
       { states, isStateEmitted: true, emittedShapes },
       (state, isUnchanged) => onState(state, isUnchanged),
-      (states, unchanged, count) => {
+      (emitted, unchanged, count) => {
         if (onStates !== undefined) {
-          onStates(states, unchanged, count);
+          onStates(emitted, unchanged, count);
           return;
         }
         for (let index = 0; index < count; index = (index + 1) | 0) {
-          onState(states[index], unchanged[index] !== 0);
+          onState(emitted[index], unchanged[index] !== 0);
         }
       },
     );
