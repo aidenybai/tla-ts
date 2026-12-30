@@ -171,6 +171,11 @@ export const createSnapshots = (heap: Heap) => {
       target.time = object.time;
       parts.push(String(object.time));
     }
+    if (object.primitive !== undefined) {
+      const primitive = copy(object.primitive, depth + 1, copies);
+      target.primitive = primitive.value;
+      parts.push(primitive.text);
+    }
     if (object.pattern !== undefined) {
       target.pattern = object.pattern;
       parts.push(String(object.pattern));

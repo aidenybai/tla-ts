@@ -27,6 +27,8 @@ const STACK_OVERFLOW = "Maximum call stack size exceeded";
 
 const MOST_NESTED = 100;
 
+const CONVERSIONS = ["toString", "valueOf", Symbol.toPrimitive] as const;
+
 const VARYING = /^random$|locale/i;
 
 /** What the models of JavaScript's own objects share. */
@@ -157,6 +159,14 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     return matcher === undefined ? value.pattern !== undefined : heap.test(getTruth(matcher));
   };
 
+  const unwrap = (value: JsValue) =>
+    value instanceof JsObject &&
+    value.primitive !== undefined &&
+    value.prototype === heap.getObject(value.primitive) &&
+    !CONVERSIONS.some((key) => value.properties.has(key))
+      ? value.primitive
+      : value;
+
   const addHostMethods = (
     object: JsObject,
     host: object,
@@ -173,7 +183,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
         name,
         heap.createFunction(name, method.length, (receiver, args) => {
           const what = `${name} of a value that depends on the state`;
-          const source = isStatic ? host : heap.toConcrete(receiver, what);
+          const source = isStatic ? host : heap.toConcrete(unwrap(receiver), what);
           if (source instanceof JsObject) throw heap.refuse(`${name} of an object`);
           if (resultType !== undefined && args.some(isUnknown))
             return heap.createUnknown(resultType);
@@ -201,7 +211,8 @@ export const createTools = (heap: Heap, globals: JsObject) => {
   const addValueOf = (prototype: JsObject, isOwn: (value: JsValue) => boolean) =>
     addMethods(prototype, {
       valueOf: (receiver: JsValue) => {
-        if (isOwn(receiver)) return receiver;
+        const primitive = unwrap(receiver);
+        if (isOwn(primitive)) return primitive;
         if (receiver instanceof JsObject) throw heap.refuse("a primitive's valueOf of an object");
         throw heap.createError("TypeError", "valueOf called on an incompatible receiver");
       },
@@ -257,6 +268,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     fromHost,
     toHost,
     isPattern,
+    unwrap,
     addHostMethods,
     addValueOf,
     addConstructor,

@@ -32,6 +32,12 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
         if (isCallable(convert)) inner = heap.call(convert, inner, [key]);
       }
       if (isCallable(replacer)) inner = heap.call(replacer, holder, [key, inner]);
+      if (inner instanceof JsObject && typeof inner.primitive !== "symbol") {
+        inner = tools.unwrap(inner);
+        if (inner instanceof JsObject && inner.primitive !== undefined) {
+          throw heap.refuse("JSON of a primitive's object with a conversion of its own");
+        }
+      }
       if (!(inner instanceof JsObject)) {
         if (typeof inner === "bigint") {
           throw heap.createError("TypeError", "Do not know how to serialize a BigInt");
@@ -112,7 +118,7 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
       return isCallable(args[1]) ? revive(heap.createPlain([["", value]]), "", args[1]) : value;
     },
     stringify: (_receiver, args) => {
-      const space = args[2];
+      const space = tools.unwrap(args[2]);
       return stringify(
         args[0],
         args[1],

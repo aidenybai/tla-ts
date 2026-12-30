@@ -53,11 +53,10 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     throw heap.createError("TypeError", "a value is not a RegExp");
   };
 
-  const requirePattern = (value: JsValue, name: string) => {
+  const refuseGeneric = (value: JsValue, name: string) => {
     if (value instanceof JsObject && value.pattern === undefined) {
       throw heap.refuse(`RegExp.prototype.${name} of an object that is not a RegExp`);
     }
-    return getPattern(value);
   };
 
   const requireOwnParts = (value: JsValue) => {
@@ -122,27 +121,35 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     RegExp,
   );
   const prototype = constructor.prototype;
-  tools.addAccessor(prototype, "source", (receiver) => requirePattern(receiver, "source").source);
+  tools.addAccessor(prototype, "source", (receiver) =>
+    receiver === prototype ? "(?:)" : getPattern(receiver).source,
+  );
   tools.addAccessor(prototype, "flags", (receiver) => {
-    const pattern = requirePattern(receiver, "flags");
+    refuseGeneric(receiver, "flags");
     requireOwnParts(receiver);
-    return pattern.flags;
+    return getPattern(receiver).flags;
   });
   for (const flag of FLAGS) {
-    tools.addAccessor(prototype, flag, (receiver) => requirePattern(receiver, flag)[flag]);
+    tools.addAccessor(prototype, flag, (receiver) =>
+      receiver === prototype ? undefined : getPattern(receiver)[flag],
+    );
   }
   tools.addMethods(prototype, {
     exec: (receiver, args) => {
-      requirePattern(receiver, "exec");
+      getPattern(receiver);
       const text = heap.toText(args[0]);
       return createMatch(runPattern(receiver, (pattern) => pattern.exec(text)));
     },
     test: (receiver, args) => {
-      requirePattern(receiver, "test");
+      if (!(receiver instanceof JsObject)) getPattern(receiver);
       const text = heap.toText(args[0]);
+      if (heap.get(receiver, "exec") !== undefined) refuseGeneric(receiver, "test");
       return runPattern(receiver, (pattern) => pattern.test(text));
     },
-    toString: (receiver: JsValue) => String(requirePattern(receiver, "toString")),
+    toString: (receiver: JsValue) => {
+      refuseGeneric(receiver, "toString");
+      return String(getPattern(receiver));
+    },
   });
   const execute = heap.get(prototype, "exec");
 

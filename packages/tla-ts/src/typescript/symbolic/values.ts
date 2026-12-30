@@ -122,6 +122,7 @@ export type ObjectClass =
   | "RegExp"
   | "Date"
   | "TypedArray"
+  | "Wrapper"
   | "Proxy";
 
 export type TypedArray =
@@ -183,6 +184,7 @@ export class JsObject {
   pattern: RegExp | undefined = undefined;
   typed: TypedParts | undefined = undefined;
   time = NaN;
+  primitive: JsValue = undefined;
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
   term: string | undefined = undefined;

@@ -61,21 +61,6 @@ const TAGGED: ReadonlySet<ObjectClass> = new Set([
 
 const LARGEST_SAFE = Number.MAX_SAFE_INTEGER;
 
-const READING_METHODS = new Set([
-  "at",
-  "entries",
-  "flat",
-  "includes",
-  "indexOf",
-  "join",
-  "keys",
-  "lastIndexOf",
-  "slice",
-  "toReversed",
-  "toSorted",
-  "values",
-]);
-
 /** Makes JavaScript's global object, with what tla-ts models of the host's own. */
 export const createGlobals = (
   heap: Heap,
@@ -283,8 +268,14 @@ export const createGlobals = (
       if (receiver === null) return "[object Null]";
       const tag = heap.get(receiver, Symbol.toStringTag);
       if (typeof tag === "string") return `[object ${tag}]`;
-      if (!(receiver instanceof JsObject)) {
-        const type = receiver instanceof Symbolic ? receiver.type : typeof receiver;
+      const primitive = receiver instanceof JsObject ? receiver.primitive : receiver;
+      if (!(receiver instanceof JsObject) || primitive !== undefined) {
+        const type =
+          primitive instanceof Symbolic
+            ? primitive.type
+            : primitive instanceof Quotient
+              ? "number"
+              : typeof primitive;
         return `[object ${type[0].toUpperCase()}${type.slice(1)}]`;
       }
       const className = isArray(receiver) ? "Array" : receiver.className;
@@ -756,20 +747,28 @@ export const createGlobals = (
     entries: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "entries")),
   };
   const toArrayLike = (receiver: JsValue, name: string) => {
-    heap.getObject(receiver);
+    const prototype = heap.getObject(receiver);
     if (receiver instanceof JsObject) return receiver;
-    if (READING_METHODS.has(name)) {
-      if (typeof receiver === "string")
-        return heap.createArray(
-          Array.from({ length: receiver.length }, (_value, index) => receiver[index]),
-        );
-      if (isPrimitive(receiver) && heap.get(receiver, "length") === undefined) {
-        return heap.createArray([]);
-      }
+    const wrapper = heap.createObject("Wrapper", prototype);
+    wrapper.primitive = heap.isText(receiver)
+      ? heap.toConcrete(receiver, `Array's ${name} on a string that depends on the state`)
+      : receiver;
+    const text = wrapper.primitive;
+    if (typeof text !== "string") return wrapper;
+    for (let index = 0; index < text.length; index++) {
+      wrapper.properties.set(String(index), {
+        ...createDataProperty(text[index]),
+        isWritable: false,
+        isConfigurable: false,
+      });
     }
-    throw heap.refuse(
-      `Array's ${name} on a primitive, other than a list of its characters, as in [..."abc"].${name}(…)`,
-    );
+    wrapper.properties.set("length", {
+      ...createDataProperty(text.length),
+      isWritable: false,
+      isEnumerable: false,
+      isConfigurable: false,
+    });
+    return wrapper;
   };
   tools.addMethods(
     arrays.prototype,
@@ -1039,12 +1038,14 @@ export const createGlobals = (
   });
   tools.addMethods(symbols.prototype, {
     toString: (receiver: JsValue) => {
-      if (typeof receiver === "symbol") return String(receiver);
+      const primitive = tools.unwrap(receiver);
+      if (typeof primitive === "symbol") return String(primitive);
       throw heap.createError("TypeError", "toString called on a value that is not a symbol");
     },
   });
   tools.addAccessor(symbols.prototype, "description", (receiver) => {
-    if (typeof receiver === "symbol") return receiver.description;
+    const primitive = tools.unwrap(receiver);
+    if (typeof primitive === "symbol") return primitive.description;
     throw heap.refuse("a primitive's object");
   });
 

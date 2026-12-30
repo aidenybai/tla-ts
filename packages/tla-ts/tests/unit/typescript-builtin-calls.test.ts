@@ -644,6 +644,87 @@ export const isRight = () => ${claim} && count < 3;
     ],
     ['Array.prototype.includes.call("abc", "b")', '!Array.prototype.includes.call("abc", "b")'],
     ["Array.prototype.slice.call(5).length === 0", "Array.prototype.slice.call(5).length === 1"],
+    [
+      'Array.prototype.map.call("ab", () => 1).length === 2',
+      'Array.prototype.map.call("ab", () => 1).length === 0',
+    ],
+    [
+      "[...Array.prototype.keys.call(5)].length === 0",
+      "[...Array.prototype.keys.call(5)].length === 1",
+    ],
+    [
+      'Array.prototype.find.call("ab", (one) => one === "b") === "b"',
+      'Array.prototype.find.call("ab", (one) => one === "b") === undefined',
+    ],
+    [
+      'Array.prototype.concat.call("ab", "c").length === 2',
+      'Array.prototype.concat.call("ab", "c").length === 3',
+    ],
+    [
+      "Array.prototype.concat.call(1, 2).length === 2",
+      "Array.prototype.concat.call(1, 2).length === 1",
+    ],
+    ["Array.prototype.push.call(5, 1) === 1", "Array.prototype.push.call(5, 1) === undefined"],
+    [
+      'Array.prototype.map.call("ab", (_one, _at, all) => typeof all)[0] === "object"',
+      'Array.prototype.map.call("ab", (_one, _at, all) => typeof all)[0] === "string"',
+    ],
+    [
+      'Array.prototype.map.call("ab", (_one, _at, all) => all.toUpperCase())[0] === "AB"',
+      'Array.prototype.map.call("ab", (_one, _at, all) => all.toUpperCase())[0] === "A"',
+    ],
+    [
+      'Array.prototype.map.call("ab", (_one, _at, all) => all + "!")[0] === "ab!"',
+      'Array.prototype.map.call("ab", (_one, _at, all) => all + "!")[0] === "a!"',
+    ],
+    [
+      'Object.keys(Array.prototype.concat.call("ab")[0]).join() === "0,1"',
+      'Object.keys(Array.prototype.concat.call("ab")[0]).join() === "0,1,length"',
+    ],
+    [
+      'JSON.stringify(Array.prototype.concat.call("ab")) === \'["ab"]\'',
+      'JSON.stringify(Array.prototype.concat.call("ab")) === \'[{"0":"a","1":"b"}]\'',
+    ],
+    [
+      'JSON.stringify([1], null, Array.prototype.concat.call(1)[0]) === "[\\n 1\\n]"',
+      'JSON.stringify([1], null, Array.prototype.concat.call(1)[0]) === "[1]"',
+    ],
+    [
+      'JSON.stringify(Array.prototype.concat.call(Symbol.iterator)) === "[{}]"',
+      'JSON.stringify(Array.prototype.concat.call(Symbol.iterator)) === "[null]"',
+    ],
+    [
+      'Object.prototype.toString.call(Array.prototype.concat.call(5)[0]) === "[object Number]"',
+      'Object.prototype.toString.call(Array.prototype.concat.call(5)[0]) === "[object Object]"',
+    ],
+    [
+      'Array.prototype.concat.call(5)[0].toFixed(1) === "5.0"',
+      'Array.prototype.concat.call(5)[0].toFixed(1) === "5"',
+    ],
+    [
+      "Array.prototype.concat.call(5)[0] + 1 === 6",
+      'Array.prototype.concat.call(5)[0] + 1 === "51"',
+    ],
+    [
+      'Array.prototype.concat.call(Symbol.iterator)[0].description === "Symbol.iterator"',
+      "Array.prototype.concat.call(Symbol.iterator)[0].description === undefined",
+    ],
+    [
+      'Array.prototype.concat.call(Symbol.iterator)[0].toString() === "Symbol(Symbol.iterator)"',
+      'Array.prototype.concat.call(Symbol.iterator)[0].toString() === "Symbol()"',
+    ],
+    [
+      'Object.prototype.toString.call(count / 2) === "[object Number]"',
+      'Object.prototype.toString.call(count / 2) === "[object Object]"',
+    ],
+    [
+      'Reflect.get(RegExp.prototype, "source") === "(?:)"',
+      'Reflect.get(RegExp.prototype, "source") === undefined',
+    ],
+    [
+      'Reflect.get(RegExp.prototype, "global") === undefined',
+      'Reflect.get(RegExp.prototype, "global") === false',
+    ],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
     expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
@@ -663,6 +744,18 @@ export const isRight = () => ${claim} && count < 3;
     "String.raw(0 as never)",
     "Reflect.apply(Math.max, undefined, 1 as never)",
     "Symbol.prototype.toString.call(1)",
+    'Array.prototype.push.call("ab", "c")',
+    'Array.prototype.pop.call("ab")',
+    'Array.prototype.pop.call("")',
+    'Array.prototype.fill.call("ab", 1)',
+    'Array.prototype.sort.call("ab")',
+    'Array.prototype.map.call("ab", (_one, _at, all: any) => delete all[0])',
+    'Array.prototype.map.call("ab", (_one, _at, all: any) => (all.length = 0))',
+    'Array.prototype.forEach.call("a", () => { throw new RangeError("a"); })',
+    'RegExp.prototype.exec.call({} as never, "a")',
+    'RegExp.prototype.test.call({} as never, "a")',
+    'Reflect.get(RegExp.prototype, "source", {})',
+    'Reflect.get(RegExp.prototype, "global", {})',
     "new (BigInt as never as new (value: number) => bigint)(1)",
   ])("knows that %s throws", (call) => {
     const claim = `(() => { try { ${call}; return false; } catch { return true; } })()`;
@@ -673,8 +766,20 @@ export const isRight = () => ${claim} && count < 3;
     ["items.values().take(1).toArray().length === 1", "a call of the host's take"],
     ["Object.keys(Object.assign('a', {})).length === 1", "the own properties of a primitive"],
     [
-      "Array.prototype.map.call('ab', () => 1).length === 0",
-      "Array's map on a primitive, other than a list of its characters",
+      "Array.prototype.map.call('ab', (_one, _at, all) => { all.toString = () => 'a'; return all.at(0); }).length === 2",
+      "at of an object",
+    ],
+    [
+      "Array.prototype.map.call('ab', (_one, _at, all) => { Object.setPrototypeOf(all, { toString: () => 'a' }); return String.prototype.at.call(all, 0); }).length === 2",
+      "at of an object",
+    ],
+    [
+      "JSON.stringify(Array.prototype.map.call('ab', (_one, _at, all) => { all.toString = () => 'a'; return all; })) === '[]'",
+      "JSON of a primitive's object with a conversion of its own",
+    ],
+    [
+      "new Intl.NumberFormat('en', Array.prototype.concat.call('ab')[0]).format(1) === '1'",
+      "a call of one of JavaScript's own functions with an object",
     ],
     [
       "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
