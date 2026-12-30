@@ -447,7 +447,7 @@ ImageIsText(s, element) ==
      /\ state = "broken" \/ (state = "unavailable" /\ ImageSrc(s, element) = Absent /\ ~ImageUsesSet(s, element))
      /\ ~(O(s, O(s, element).slots.doc).slots.mode = "quirks" /\ IsSized(N("width")) /\ IsSized(N("height")))
 \* Whether an image that won't come has no alternative text, so that an icon stands for it.
-ImageIsLost(s, element) == WebIsHtml(s, element, {N("img")}) /\ ~WebHasAttr(s, element, N("alt")) /\ (IF WebIsHtml(s, element, {N("img")}) THEN ImageOf(s, element).current.state = "broken" ELSE FALSE)
+ImageIsLost(s, element) == WebIsHtml(s, element, {N("img")}) /\ ~WebHasAttr(s, element, N("alt")) /\ WebAttrOr(s, element, N("src"), <<>>) # <<>> /\ (IF WebIsHtml(s, element, {N("img")}) THEN ImageOf(s, element).current.state = "broken" ELSE FALSE)
 \* The size that an element's image is rendered with, or without that its attributes', its natural one or none (§4.8.3), as [s, width, height].
 ImageBox(s, element) ==
   LET got == ViewOf(s, element)

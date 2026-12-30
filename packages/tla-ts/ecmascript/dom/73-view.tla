@@ -39,8 +39,17 @@ ViewSplitters(got, node) ==
 \* The fragments of an element with those of the blocks in its inline box, which stand for the anonymous blocks around them (CSSOM View 1 §6).
 ViewPieces(got, node) ==
   LET splitters == IF got.own = <<>> THEN <<>> ELSE IF got.own[1].k # "inline" THEN <<>> ELSE ViewSplitters(got, node)
-      all == {node} \cup Range(splitters)
-  IN IF splitters = <<>> THEN got.own ELSE SelectSeq(got.frags, LAMBDA one : one.node \in all /\ one.k # "marker")
+      all == Range(splitters)
+      around == IF splitters = <<>> THEN <<>> ELSE LET ups == LayoutUps(got.s, node) IN SelectSeq(got.frags, LAMBDA one : one.k = "box" /\ one.node = SelectSeq(ups, LAMBDA up : LayoutValues(got, up)[N("display")] \notin {N("inline"), N("contents")})[1])
+      \* An anonymous block is as wide as its container, and stays where its own block moves from.
+      Piece(one) ==
+        IF one.node \notin all \/ Len(around) # 1 THEN <<one>>
+        ELSE LET box == around[1]
+                 by == LayoutNudge(LayoutValues(got, one.node), box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4], Absent)[2]
+                 stuck == IF "stuck" \notin DOMAIN one THEN 0 ELSE IF one.stuck[2] = Absent THEN 0 ELSE one.stuck[2].shift
+             IN IF LayoutValues(got, node)[N("writing-mode")] # N("horizontal-tb") THEN <<one>>
+                ELSE <<[one EXCEPT !.x = box.x + box.border[4] + box.padding[4] - box.scroll[1], !.w = box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4], !.y = @ - by - stuck]>>
+  IN IF splitters = <<>> THEN got.own ELSE ConcatMap(SelectSeq(got.frags, LAMBDA one : one.node \in all \cup {node} /\ one.k # "marker"), Piece)
 Element_getClientRects(s, this, a) == LET got == ViewOf(s, this) IN ViewRects(got.s, ViewBoxes(got, ViewPieces(got, this)))
 Element_getBoundingClientRect(s, this, a) == LET got == ViewOf(s, this) IN LET made == ViewRect(got.s, ViewBounds(ViewBoxes(got, ViewPieces(got, this)))) IN Ok(made.s, made.v)
 HTMLImageElement_get_x(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).x + got.scroll[1]))

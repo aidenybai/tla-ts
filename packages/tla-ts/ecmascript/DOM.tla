@@ -39722,7 +39722,7 @@ LayoutBeside(g, box, kid, edges, given, y, x, w, h, whole, Placed(_, _)) ==
       floats == SelectSeq(given, LAMBDA one : one.w > 0)
       isBack == box.v[N("direction")] = N("rtl")
       \* A margin at the end of the line may run past its container, and an automatic width takes up negative margins.
-      Room(margin, isEnd) == LET own == LayoutOr(margin, 0) IN IF own < 0 THEN IF kid.v[N("width")] = N("auto") THEN 0 ELSE own ELSE IF isEnd THEN 0 ELSE own
+      Room(margin, isEnd) == LET own == LayoutOr(margin, 0) IN IF own < 0 THEN IF kid.v[N("width")] \in {N("auto"), N("stretch")} THEN 0 ELSE own ELSE IF isEnd THEN 0 ELSE own
       isShare == FetchFind(kid.v[N("width")], <<37>>, 1) # 0
       width == LayoutLength(N("width"), kid.v[N("width")], w)
       own == IF ~isShare \/ width = Absent THEN kid ELSE [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(width)) \o N("px")) @@ @]
@@ -84362,8 +84362,17 @@ ViewSplitters(got, node) ==
   IN ConcatMap(LayoutKids(got.s, node), Of)
 ViewPieces(got, node) ==
   LET splitters == IF got.own = <<>> THEN <<>> ELSE IF got.own[1].k # "inline" THEN <<>> ELSE ViewSplitters(got, node)
-      all == {node} \cup Range(splitters)
-  IN IF splitters = <<>> THEN got.own ELSE SelectSeq(got.frags, LAMBDA one : one.node \in all /\ one.k # "marker")
+      all == Range(splitters)
+      around == IF splitters = <<>> THEN <<>> ELSE LET ups == LayoutUps(got.s, node) IN SelectSeq(got.frags, LAMBDA one : one.k = "box" /\ one.node = SelectSeq(ups, LAMBDA up : LayoutValues(got, up)[N("display")] \notin {N("inline"), N("contents")})[1])
+      \* An anonymous block is as wide as its container, and stays where its own block moves from.
+      Piece(one) ==
+        IF one.node \notin all \/ Len(around) # 1 THEN <<one>>
+        ELSE LET box == around[1]
+                 by == LayoutNudge(LayoutValues(got, one.node), box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4], Absent)[2]
+                 stuck == IF "stuck" \notin DOMAIN one THEN 0 ELSE IF one.stuck[2] = Absent THEN 0 ELSE one.stuck[2].shift
+             IN IF LayoutValues(got, node)[N("writing-mode")] # N("horizontal-tb") THEN <<one>>
+                ELSE <<[one EXCEPT !.x = box.x + box.border[4] + box.padding[4] - box.scroll[1], !.w = box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4], !.y = @ - by - stuck]>>
+  IN IF splitters = <<>> THEN got.own ELSE ConcatMap(SelectSeq(got.frags, LAMBDA one : one.node \in all \cup {node} /\ one.k # "marker"), Piece)
 Element_getClientRects(s, this, a) == LET got == ViewOf(s, this) IN ViewRects(got.s, ViewBoxes(got, ViewPieces(got, this)))
 Element_getBoundingClientRect(s, this, a) == LET got == ViewOf(s, this) IN LET made == ViewRect(got.s, ViewBounds(ViewBoxes(got, ViewPieces(got, this)))) IN Ok(made.s, made.v)
 HTMLImageElement_get_x(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).x + got.scroll[1]))
@@ -102908,7 +102917,7 @@ ImageIsText(s, element) ==
   IN /\ WebAttrOr(s, element, N("alt"), <<>>) # <<>>
      /\ state = "broken" \/ (state = "unavailable" /\ ImageSrc(s, element) = Absent /\ ~ImageUsesSet(s, element))
      /\ ~(O(s, O(s, element).slots.doc).slots.mode = "quirks" /\ IsSized(N("width")) /\ IsSized(N("height")))
-ImageIsLost(s, element) == WebIsHtml(s, element, {N("img")}) /\ ~WebHasAttr(s, element, N("alt")) /\ (IF WebIsHtml(s, element, {N("img")}) THEN ImageOf(s, element).current.state = "broken" ELSE FALSE)
+ImageIsLost(s, element) == WebIsHtml(s, element, {N("img")}) /\ ~WebHasAttr(s, element, N("alt")) /\ WebAttrOr(s, element, N("src"), <<>>) # <<>> /\ (IF WebIsHtml(s, element, {N("img")}) THEN ImageOf(s, element).current.state = "broken" ELSE FALSE)
 ImageBox(s, element) ==
   LET got == ViewOf(s, element)
       sizes == ViewSizes(got, element)
