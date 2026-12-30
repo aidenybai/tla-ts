@@ -7,6 +7,8 @@ import {
   createSet,
   createTuple,
   isElementOf,
+  isTupleElementOf,
+  normalizeShallowly,
   toFiniteSet,
   type MixedSetValue,
   type Value,
@@ -114,5 +116,82 @@ describe("a union under -coverage", () => {
 
   it("reads inside an element that it compares with another", () => {
     expect(countReads(() => [createTuple([createTuple([2])])])).toBeGreaterThan(0);
+  });
+});
+
+describe("membership of a tuple that isn't built", () => {
+  const PARTS: Value[] = [
+    0,
+    1,
+    2,
+    "a",
+    "b",
+    true,
+    createTuple([]),
+    createTuple([1]),
+    createTuple([0, 1]),
+    createSet([1, 2]),
+    createRecord([["a", 1]]),
+  ];
+  const NUMBERS = PARTS.slice(0, 3);
+  const getTuples = (parts: Value[]) => [
+    [],
+    ...parts.map((part) => [part]),
+    ...parts.flatMap((left) => parts.map((right) => [left, right])),
+  ];
+  const getAnswer = (isMember: () => boolean) => {
+    try {
+      return isMember();
+    } catch (error) {
+      return error instanceof Error ? error.message : "unknown";
+    }
+  };
+
+  const createSorted = (members: Value[]) => {
+    const set = createSet(members);
+    normalizeShallowly(set);
+    return set;
+  };
+
+  it.each([
+    ["no members", []],
+    ["pairs of numbers", getTuples(NUMBERS).filter((items) => items.length === 2)],
+    ["tuples of several lengths", getTuples(NUMBERS).filter((_item, index) => index % 3 !== 1)],
+    [
+      "pairs of a string and a tuple",
+      [
+        ["a", createTuple([1])],
+        ["b", createTuple([0, 1])],
+      ],
+    ],
+    ["pairs of a set and a record", [[createSet([1, 2]), createRecord([["a", 1]])]]],
+  ])("answers or fails as for the built tuple in a set of %s", (_name, members) => {
+    const set = createSorted(members.map((items) => createTuple(items)));
+    for (const items of getTuples(PARTS)) {
+      const expected = getAnswer(() => isElementOf(createTuple(items), set));
+      expect(
+        getAnswer(() => isTupleElementOf(items, set)),
+        JSON.stringify(items),
+      ).toBe(expected);
+    }
+    for (const items of members) expect(isTupleElementOf(items, set)).toBe(true);
+  });
+
+  it("answers or fails as for the built tuple in a set of other values", () => {
+    const others: Value[][] = [
+      [1, 2],
+      ["a"],
+      [createRecord([["a", 1]])],
+      [createSet([createTuple([1])])],
+    ];
+    for (const set of [...others.map(createSorted), createSet([createTuple([1, 2])])]) {
+      for (const items of getTuples(PARTS)) {
+        const expected = getAnswer(() => isElementOf(createTuple(items), set));
+        expect(
+          getAnswer(() => isTupleElementOf(items, set)),
+          JSON.stringify(items),
+        ).toBe(expected);
+      }
+    }
   });
 });

@@ -182,7 +182,6 @@ class ProgramBuilder {
     ]);
   }
 
-  /** What each byte of an integer adds to a hash: the first byte with the tag, the others without. */
   getIntegerBytes(): Extension[] {
     const zero = this.measure((hasher) => hasher.addInteger(0));
     return Array.from({ length: 4 * BYTE_VALUES }, (_entry, place) => {
@@ -906,7 +905,6 @@ export class FingerprintProgram {
     return place >= 0 && place < count ? place : -1;
   }
 
-  /** Adds the bytes of an integer after the first, which it returns. */
   gatherBytes(first: number, value: Plain | undefined): number {
     if (typeof value !== "number") return -1;
     const words = this.words;

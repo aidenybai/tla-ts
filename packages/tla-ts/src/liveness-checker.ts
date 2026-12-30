@@ -844,6 +844,9 @@ interface FairnessRegion {
   models: FairnessModel[];
 }
 
+const VISIT_WORDS = 2;
+const FRAME_WORDS = 3;
+
 const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   const solution = behavior.solution;
   const nodeCount = behavior.nodeStates.length;
@@ -854,11 +857,8 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   const edgeCounts = behavior.edgeCounts.data;
   const edgeActions = behavior.edgeActions.data;
   const targets = behavior.edgeTargets.data;
-  const components = new Int32Array(nodeCount);
-  const links = new Int32Array(nodeCount).fill(UNVISITED);
-  const lowLinks = new Int32Array(nodeCount);
-  const nextEdges = new Int32Array(nodeCount);
-  const path = new Int32Array(nodeCount);
+  const visits = new Int32Array(nodeCount * VISIT_WORDS);
+  const path = new Int32Array(nodeCount * FRAME_WORDS);
   const members = new Int32Array(nodeCount);
   const taken = new Int32Array(actionWords);
   const held = new Int32Array(stateWords);
@@ -876,9 +876,19 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
 
   const popComponent = (root: number, end: number) => {
     let start = end;
-    do components[members[--start]] = NO_NODE - 1 - root;
+    do visits[members[--start] * VISIT_WORDS] = NO_NODE - 1 - root;
     while (members[start] !== root);
     return start;
+  };
+
+  const areAllMet = (models: FairnessModel[]) => {
+    for (let position = 0; position < models.length; position++) {
+      const model = models[position];
+      if (!hasActions(taken, 0, model.actions) || !hasActions(held, 0, model.states)) {
+        return false;
+      }
+    }
+    return true;
   };
 
   const checkComponent = (
@@ -887,7 +897,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     allowed: Int32Array,
     models: FairnessModel[],
   ) => {
-    const component = components[members[start]];
+    const component = visits[members[start] * VISIT_WORDS];
     if (end - start === 1) {
       const edge = behavior.selfEdges.data[members[start]];
       if (edge === NO_NODE || !hasActions(edgeActions, edge * actionWords, allowed)) return;
@@ -898,6 +908,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     for (let word = 0; word < actionWords; word++) taken[word] = 0;
     for (let word = 0; word < stateWords; word++) held[word] = 0;
     for (let position = start; position < end; position++) {
+      if (((position - start) & 63) === 0 && areAllMet(models)) break;
       const node = members[position];
       for (let word = 0; word < stateWords; word++) {
         held[word] |= behavior.nodeResults.data[node * stateWords + word];
@@ -905,7 +916,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
       const lastEdge = edgeStarts[node] + edgeCounts[node];
       for (let edge = edgeStarts[node]; edge < lastEdge; edge++) {
         if (
-          components[targets[edge]] !== component ||
+          visits[targets[edge] * VISIT_WORDS] !== component ||
           !hasActions(edgeActions, edge * actionWords, allowed)
         ) {
           continue;
@@ -961,36 +972,61 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     allowed: Int32Array,
     models: FairnessModel[],
   ) => {
+    const isRestricted = allowed.some((word) => word !== 0);
     let nextLink = 0;
     let memberCount = 0;
     let depth = 0;
-    path[0] = start;
-    while (depth >= 0) {
-      const node = path[depth];
-      if (links[node] === UNVISITED) {
-        links[node] = nextLink;
-        lowLinks[node] = nextLink++;
-        nextEdges[node] = edgeStarts[node];
-        members[memberCount++] = node;
-      }
-      if (nextEdges[node] < edgeStarts[node] + edgeCounts[node]) {
-        const edge = nextEdges[node]++;
+    let node = start;
+    let link = nextLink;
+    let lowLink = link;
+    let edge = edgeStarts[node];
+    let lastEdge = edge + edgeCounts[node];
+    visits[node * VISIT_WORDS + 1] = nextLink++;
+    members[memberCount++] = node;
+    while (true) {
+      let child = NO_NODE;
+      while (edge < lastEdge && child === NO_NODE) {
         const next = targets[edge];
-        if (components[next] !== region || !hasActions(edgeActions, edge * actionWords, allowed)) {
-          continue;
+        const visit = next * VISIT_WORDS;
+        if (
+          visits[visit] === region &&
+          (!isRestricted || hasActions(edgeActions, edge * actionWords, allowed))
+        ) {
+          const nextNodeLink = visits[visit + 1];
+          if (nextNodeLink === UNVISITED) child = next;
+          else if (nextNodeLink < lowLink) lowLink = nextNodeLink;
         }
-        if (links[next] === UNVISITED) path[++depth] = next;
-        else lowLinks[node] = Math.min(lowLinks[node], links[next]);
+        edge++;
+      }
+      if (child !== NO_NODE) {
+        const frame = depth * FRAME_WORDS;
+        path[frame] = node;
+        path[frame + 1] = lowLink;
+        path[frame + 2] = edge;
+        depth++;
+        node = child;
+        link = nextLink;
+        lowLink = link;
+        edge = edgeStarts[node];
+        lastEdge = edge + edgeCounts[node];
+        visits[node * VISIT_WORDS + 1] = nextLink++;
+        members[memberCount++] = node;
         continue;
       }
-      if (lowLinks[node] === links[node]) {
+      if (lowLink === link) {
         const end = memberCount;
         memberCount = popComponent(node, end);
         checkComponent(memberCount, end, allowed, models);
         if (models[0].position >= firstModel) return;
       }
+      if (depth === 0) return;
       depth--;
-      if (depth >= 0) lowLinks[path[depth]] = Math.min(lowLinks[path[depth]], lowLinks[node]);
+      const frame = depth * FRAME_WORDS;
+      node = path[frame];
+      link = visits[node * VISIT_WORDS + 1];
+      lowLink = Math.min(path[frame + 1], lowLink);
+      edge = path[frame + 2];
+      lastEdge = edgeStarts[node] + edgeCounts[node];
     }
   };
 
@@ -1002,7 +1038,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   ) => {
     for (let position = 0; position < nodes.length; position++) {
       if (models[0].position >= firstModel) return;
-      if (components[nodes[position]] === region) {
+      if (visits[nodes[position] * VISIT_WORDS] === region) {
         searchFrom(nodes[position], region, allowed, models);
       }
     }
@@ -1016,7 +1052,8 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     states: createMask(stateWords, model.infinitelyOftenStates),
   }));
   for (let node = 0; node < nodeCount; node++) {
-    components[node] = isWritten(behavior, node) ? 0 : NO_NODE;
+    visits[node * VISIT_WORDS] = isWritten(behavior, node) ? 0 : NO_NODE;
+    visits[node * VISIT_WORDS + 1] = UNVISITED;
   }
   searchRegion(behavior.initial, 0, new Int32Array(actionWords), models);
   for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
@@ -1024,8 +1061,9 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     if (candidates.length === 0) continue;
     const region = ++lastRegion;
     for (let position = 0; position < item.nodes.length; position++) {
-      components[item.nodes[position]] = region;
-      links[item.nodes[position]] = UNVISITED;
+      const visit = item.nodes[position] * VISIT_WORDS;
+      visits[visit] = region;
+      visits[visit + 1] = UNVISITED;
     }
     const allowed = candidates[0].allowed.map((bits, word) =>
       candidates.reduce((common, model) => common & model.allowed[word], bits),
