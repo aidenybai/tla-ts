@@ -10,14 +10,16 @@ interface References {
   isEveryCaptureKnown: boolean;
 }
 
-const listLoadedParts = (holder: Holder, changes: Changes) => {
+const listLoadedParts = (heap: Heap, holder: Holder, changes: Changes) => {
   if (!(holder instanceof JsObject)) {
     return [changes.bindings.has(holder) ? changes.bindings.get(holder) : holder.value];
   }
   const before = changes.objects.get(holder);
-  return listParts(
-    before === undefined ? holder : { ...before, proxy: holder.proxy, typed: holder.typed },
-  );
+  return listParts({
+    ...(before ?? heap.getLoadedState(holder)),
+    proxy: holder.proxy,
+    typed: before === undefined ? heap.getLoadedState(holder).typed : holder.typed,
+  });
 };
 
 /** Finds the objects of the load that a step leaves without a reference, whose contents no later step reads. */
@@ -29,7 +31,7 @@ export const createReferences = (heap: Heap, snapshots: Snapshots) => {
     const captured = new Set<Stored>();
     let isEveryCaptureKnown = true;
     for (const holder of heap.loaded) {
-      for (const part of listLoadedParts(holder, changes)) {
+      for (const part of listLoadedParts(heap, holder, changes)) {
         if (!(part instanceof JsObject)) continue;
         const known = holders.get(part);
         if (known === undefined) holders.set(part, [holder]);
@@ -46,15 +48,20 @@ export const createReferences = (heap: Heap, snapshots: Snapshots) => {
 
   const isDropped = (object: JsObject, changes: Changes) => {
     references ??= readReferences(changes);
-    return (
-      references.isEveryCaptureKnown &&
-      !heap.isBuiltin(object) &&
-      !references.captured.has(object) &&
-      (references.holders.get(object) ?? []).every(
+    if (
+      !references.isEveryCaptureKnown ||
+      heap.isBuiltin(object) ||
+      references.captured.has(object) ||
+      !(references.holders.get(object) ?? []).every(
         (holder) =>
           holder === object ||
           (holder instanceof JsObject ? changes.objects.has(holder) : changes.bindings.has(holder)),
-      ) &&
+      )
+    ) {
+      return false;
+    }
+    heap.openEveryDeferred();
+    return (
       [...changes.bindings.keys()].every(
         (binding) => !snapshots.listNamed(binding.value).has(object),
       ) &&
