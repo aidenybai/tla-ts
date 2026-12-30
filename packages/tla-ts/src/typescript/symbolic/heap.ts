@@ -9,6 +9,7 @@ import {
   getElements,
   createUnknown,
   getOrderedKeys,
+  isFromCaller,
   isPrimitive,
   isSame,
   getTypeName,
@@ -40,6 +41,7 @@ export interface ObjectState {
   entries: Map<JsValue, JsValue> | undefined;
   elements: TypedArray | undefined;
   time: number;
+  deleted: ReadonlySet<Key>;
 }
 
 /** What a run changed of the objects and variables that the program's modules made. */
@@ -110,6 +112,7 @@ const copyState = (object: JsObject): ObjectState => ({
   entries: object.entries === undefined ? undefined : new Map(object.entries),
   elements: object.typed?.elements.slice(),
   time: object.time,
+  deleted: object.deleted,
 });
 
 const writeState = (object: JsObject, state: ObjectState) => {
@@ -119,6 +122,7 @@ const writeState = (object: JsObject, state: ObjectState) => {
   object.base = state.base;
   object.entries = state.entries;
   object.time = state.time;
+  object.deleted = state.deleted;
   if (state.elements !== undefined) object.typed?.elements.set(state.elements);
 };
 
@@ -154,6 +158,7 @@ export type StateMethod = (name: string, args: readonly JsValue[]) => JsValue;
 const createEpoch = (): Epoch => ({ bindings: new Map(), objects: new Map() });
 
 const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
+  "Boolean",
   "push",
   "unshift",
   "of",
@@ -179,6 +184,14 @@ export const listNothing = () => [];
 const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
 
 const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
+
+const MISSING = Symbol("missing");
+
+const mayHold = (object: JsObject, key: Key) =>
+  isFromCaller(object) &&
+  !object.isKnownClass &&
+  !object.deleted.has(key) &&
+  !(object.className === "Array" && typeof key === "string" && isNumericKey(key));
 
 /** Makes an empty heap. The caller sets node to what it evaluates, for an error to name. */
 export const createHeap = (
@@ -886,7 +899,7 @@ export const createHeap = (
     return getPrototype(typeof value === "symbol" ? "Symbol" : "BigInt");
   };
 
-  const get = (value: JsValue, key: Key, receiver = value): JsValue => {
+  const findValue = (value: JsValue, key: Key, receiver: JsValue): JsValue => {
     if (typeof value === "string" && typeof key === "string") {
       if (key === "length") return value.length;
       if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
@@ -894,7 +907,8 @@ export const createHeap = (
     if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
       const known = getPrototype("String").properties.get(key);
       if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
-      return get(toConcrete(value, `${key} of a string that depends on the state`), key);
+      const text = toConcrete(value, `${key} of a string that depends on the state`);
+      return findValue(text, key, text);
     }
     let object: JsObject | null = getObject(value);
     const opened = object.opened === undefined ? undefined : object;
@@ -908,12 +922,29 @@ export const createHeap = (
       }
       object = getPrototypeOf(object);
     }
-    if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
+    if (opened !== undefined && opened.className === "Object" && mayHold(opened, key)) {
       const added = createOpaque(`${opened.opened}.${String(key)}`);
       opened.properties.set(key, createDataProperty(added));
       return added;
     }
-    return undefined;
+    return MISSING;
+  };
+
+  const get = (value: JsValue, key: Key, receiver = value): JsValue => {
+    const found = findValue(value, key, receiver);
+    return found === MISSING ? undefined : found;
+  };
+
+  const readMember = (value: JsValue, key: Key, receiver = value): JsValue => {
+    const found = findValue(value, key, receiver);
+    if (found !== MISSING) return found;
+    let holder = value instanceof JsObject ? value : null;
+    while (holder !== null && !mayHold(holder, key)) {
+      holder = holder.proxy?.target ?? holder.prototype;
+    }
+    return holder === null
+      ? undefined
+      : createOpaque(`${holder.openedTuple ?? holder.opened}.${String(key)}`);
   };
 
   const requireListed = (object: JsObject) => {
@@ -1079,13 +1110,14 @@ export const createHeap = (
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
     if (object.proxy !== undefined) return remove(object.proxy.target, key);
     const own = getOwn(object, key);
-    if (own === undefined) return true;
-    if (!own.isConfigurable) return false;
+    if (own === undefined && !isFromCaller(object)) return true;
+    if (own?.isConfigurable === false) return false;
     if (object.host !== undefined) throw refuse(`a delete of the host's ${String(key)}`);
     if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) return false;
     touch(object);
     object.mapped?.delete(key);
-    return object.properties.delete(key);
+    if (isFromCaller(object)) object.deleted = new Set([...object.deleted, key]);
+    return object.properties.delete(key) || own === undefined;
   };
 
   const isSharable = (object: JsObject) => object.term !== undefined || isOld(object);
@@ -1373,6 +1405,7 @@ export const createHeap = (
     getKeys,
     getObject,
     get,
+    readMember,
     has,
     set,
     trySet,

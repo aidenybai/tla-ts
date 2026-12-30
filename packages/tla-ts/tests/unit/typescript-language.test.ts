@@ -424,6 +424,107 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value);
     expect(result.status).toBe(0);
   });
 
+  const proveRead = async (type: string, body: string) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+class Box {
+  size = 1;
+}
+const isRight = (held: ${type}) => {
+  ${body}
+};
+export const read = (held: ${type}) => (isRight(held) ? 1 : 2);
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
+`,
+    });
+    return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+  };
+
+  it.each([
+    ["number[]", "return (held as any).note === undefined;"],
+    ["readonly number[]", "const { note } = held as any; return note === undefined;"],
+    ["number[]", "let note; ({ note } = held as any); return note === undefined;"],
+    ["number[]", "let kept; ({ note: kept } = held as any); return kept === undefined;"],
+    ["number[]", 'return (held as any)[Symbol.for("note")] === undefined;'],
+    ["number[]", 'return Reflect.get(held, "note") === undefined;'],
+    ["number[]", "return Object.create(held).note === undefined;"],
+    ["number[]", "return (new Proxy(held, {}) as any).note === undefined;"],
+    ["[number, number]", "return (held as any).note === undefined;"],
+    ["() => number", "return (held as any).note === undefined;"],
+    ["() => number", "return (held as any)[7] === undefined;"],
+    ["{ list: number[] }", "return (held.list as any).note === undefined;"],
+    ["{ size: number }", "return Object.create(held).note === undefined;"],
+  ])("doesn't prove that a %s from a caller has no other property: %s", async (type, body) => {
+    expect((await proveRead(type, body)).status).toBe(3);
+  });
+
+  it.each([
+    [
+      "number[]",
+      'const note = (held as any).source; return RegExp.prototype.toString.call({ source: note, flags: "" } as never) === "/undefined/";',
+      "a use of held.source, whose type says nothing about it",
+    ],
+    [
+      "[number, number]",
+      "return `${(held as any).note}` === 'undefined';",
+      "a use of held.note, whose type says nothing about it",
+    ],
+    [
+      "number[]",
+      'const note = (held as any).note; return "note" in held || note === undefined;',
+      "the keys of held, which its type doesn't list",
+    ],
+  ])("refuses a %s from a caller in: %s", async (type, body, refused) => {
+    const result = await proveRead(type, body);
+    expect(result.output).toContain(`tla-ts can't prove ${refused}`);
+    expect(result.status).toBe(255);
+  });
+
+  it.each(["{ size: number }", "number[]", "[number, number]", "() => number"])(
+    "proves what a program knows about other properties of a %s from a caller",
+    async (type) => {
+      const result = await proveRead(
+        type,
+        `const any = held as any;
+  const isSteady = any.note === any.note && (Boolean(any.note) || true);
+  any.kept = 3;
+  const isKept = any.kept === 3;
+  delete any.note;
+  delete any.kept;
+  return isSteady && isKept && any.note === undefined && any.kept === undefined;`,
+      );
+      expect(result.status).toBe(0);
+    },
+  );
+
+  it.each([
+    ["number[]", "return held.length >= 0 && held[held.length] === undefined;"],
+    ["number[]", 'return typeof held.push === "function" && Array.isArray(held);'],
+    ["number[]", "const copy: any = held.slice(); return copy.note === undefined;"],
+    ["[number, number]", "const copy: any = [...held]; return copy.note === undefined;"],
+    ["[number, number]", "const [first] = held; return first === held[0] && held.length === 2;"],
+    ["[number, number]", "return (held as any)[2] === undefined;"],
+    ["Box", "return (held as any).note === undefined;"],
+  ])("still proves of a %s from a caller: %s", async (type, body) => {
+    expect((await proveRead(type, body)).status).toBe(0);
+  });
+
+  it("doesn't prove that a property a call deletes was missing before the call", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const read = (held: () => number) => {
+    delete (held as any).note;
+    return 1;
+  };
+  TLA.contract(read, ({ args, pre }) => pre(() => (args[0] as any).note === undefined));
+  `,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(3);
+  });
+
   it("refuses a contract of a class that nothing makes", async () => {
     const result = await check("counter", [
       ["export class Counter", "class Counter"],

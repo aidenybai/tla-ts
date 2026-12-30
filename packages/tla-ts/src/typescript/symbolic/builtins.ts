@@ -1016,7 +1016,7 @@ export const createGlobals = (
       if (args.length > 2 && args[2] === undefined) {
         throw heap.refuse("a Reflect.get with undefined as its receiver");
       }
-      return heap.get(object, heap.toKey(args[1]), args.length > 2 ? args[2] : object);
+      return heap.readMember(object, heap.toKey(args[1]), args.length > 2 ? args[2] : object);
     },
     set: (_receiver, args) => {
       const object = tools.requireObject(args[0]);

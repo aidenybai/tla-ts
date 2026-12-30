@@ -165,6 +165,8 @@ export interface CreatedClosure {
   setReceiver: (receiver: JsValue) => void;
 }
 
+const NOTHING_DELETED: ReadonlySet<Key> = new Set();
+
 export class JsObject {
   readonly id: number;
   readonly className: ObjectClass;
@@ -189,7 +191,8 @@ export class JsObject {
   host: object | undefined = undefined;
   term: string | undefined = undefined;
   opened: string | undefined = undefined;
-  isOpenedTuple = false;
+  openedTuple: string | undefined = undefined;
+  deleted: ReadonlySet<Key> = NOTHING_DELETED;
   isKnownClass = false;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
@@ -202,7 +205,7 @@ export class JsObject {
 }
 
 export const isFromCaller = (value: JsValue): value is JsObject =>
-  value instanceof JsObject && (value.opened !== undefined || value.isOpenedTuple);
+  value instanceof JsObject && (value.opened !== undefined || value.openedTuple !== undefined);
 
 /** Whether an object may have more properties than the prover knows. */
 export const isIncomplete = (value: JsObject) =>
