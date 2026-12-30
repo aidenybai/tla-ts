@@ -120,14 +120,21 @@ export const replayContracts = async (
   run("${name}", [${args.map((parameter) => parameter.name).join(", ")}], () => subject.${name}(${parameters.map((parameter) => parameter.name).join(", ")}));
 };`;
   });
+  const callLimit = getCallLimit(replayed);
+  const canMergeCalls =
+    callLimit > 1 && replayed.some((contract) => contract.subject.node.parameters.length > 0);
+  const forgetCall = canMergeCalls
+    ? `export const forgetCall = () => {
+  if (contractCall !== noCall) contractCall = noCall;
+};`
+    : "";
   const harness = `import * as subject from "./${baseName}";
 let contractDepth = 0;
 let calls: readonly object[] = [];
 const noCall: object = { name: "", args: [], exit: {}, calls: [] };
 let contractCall = noCall;
 const getErrorValue = (error: unknown) => (error instanceof Error ? error.constructor.name : error);
-const run = (name: string, args: readonly unknown[], body: () => unknown) => {
-  if (contractCall !== noCall) return;
+const run = (name: string, args: readonly unknown[], body: () => unknown) => {${canMergeCalls ? "\n  if (contractCall !== noCall) return;" : ""}
   contractDepth += 1;
   let exit: object;
   try {
@@ -140,11 +147,9 @@ const run = (name: string, args: readonly unknown[], body: () => unknown) => {
   calls = [];
 };
 ${wrappers.join("\n")}
-export const forgetCall = () => {
-  if (contractCall !== noCall) contractCall = noCall;
-};
+${forgetCall}
 /** @tla$constraint */
-export const contractLimit = () => contractDepth < ${getCallLimit(replayed)};
+export const contractLimit = () => contractDepth < ${callLimit};
 /** @tla$refines ./TlaTsContract.tla ContractSpec */
 export const contract = () => ({ contractCall, contractDepth${variables.map((variable) => `, ${variable.name}: subject.${variable.exported}`).join("")} });
 `;

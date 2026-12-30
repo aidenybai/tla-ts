@@ -93,7 +93,7 @@ describe("a contract file proves the TypeScript module next to it", () => {
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
       assumed: Something keeps calling finish while it can change the state
-      JS.tla ran start, finish through 9 states
+      JS.tla ran start, finish through 7 states
       exit 0"
     `);
   });
@@ -121,7 +121,7 @@ describe("a contract file proves the TypeScript module next to it", () => {
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
       assumed: Something keeps calling finish if it can change the state again and again
-      JS.tla ran start, finish through 9 states
+      JS.tla ran start, finish through 7 states
       exit 0"
     `);
   });

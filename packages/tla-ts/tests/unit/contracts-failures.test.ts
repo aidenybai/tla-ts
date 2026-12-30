@@ -309,7 +309,7 @@ export const`,
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
-      JS.tla ran start, finish through 9 states
+      JS.tla ran start, finish through 7 states
       exit 13"
     `);
   });
@@ -342,7 +342,7 @@ export const`,
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
       assumed: Something keeps calling finish while it can change the state
-      JS.tla ran start, finish through 9 states
+      JS.tla ran start, finish through 7 states
       exit 12"
     `);
   });
@@ -369,7 +369,7 @@ export const`,
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
       assumed: Something keeps calling finish while it can change the state
-      JS.tla ran start, finish through 9 states
+      JS.tla ran start, finish through 7 states
       exit 13"
     `);
   });
