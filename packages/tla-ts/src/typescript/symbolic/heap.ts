@@ -3,7 +3,13 @@ import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
-import { createUnknownTest, getBooleanEquality, getEquality, getRelation } from "./arithmetic";
+import {
+  createUnknownTest,
+  getBooleanEquality,
+  getEquality,
+  getRelation,
+  negate,
+} from "./arithmetic";
 import {
   createDataProperty,
   getElements,
@@ -180,6 +186,9 @@ const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
 
 const HOST_STACK = Symbol("stack");
 
+const getQuotientText = (value: Quotient) =>
+  `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`;
+
 /** What a function captures whose call reads only its arguments, or refuses. */
 export const listNothing = () => [];
 
@@ -209,16 +218,20 @@ export const createHeap = (
 
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
-  let labels = new Map<JsObject, string>();
+  let labels = new Map<JsObject | symbol, string>();
   let baseDefinitions = new Map<number, ArrayBase>();
 
   const getLabel = (value: JsValue): string => {
-    if (!(value instanceof JsObject)) {
-      return value instanceof Symbolic ? value.value.text : `${typeof value} ${String(value)}`;
+    if (value instanceof Symbolic) return value.value.text;
+    if (value instanceof Quotient) return getQuotientText(value);
+    if (!(value instanceof JsObject || typeof value === "symbol")) {
+      return `${typeof value} ${String(value)}`;
     }
-    if (value.opened !== undefined) return value.opened;
-    if (isOld(value)) return `object ${value.id}`;
-    const label = labels.get(value) ?? `new object ${labels.size}`;
+    if (value instanceof JsObject) {
+      if (value.opened !== undefined) return value.opened;
+      if (isOld(value)) return `object ${value.id}`;
+    }
+    const label = labels.get(value) ?? `new ${typeof value} ${labels.size}`;
     labels.set(value, label);
     return label;
   };
@@ -591,11 +604,7 @@ export const createHeap = (
     requireDescribed(value);
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
     requireKnown(value);
-    listPlaces(
-      value instanceof Symbolic
-        ? value.value.text
-        : `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`,
-    );
+    listPlaces(value instanceof Symbolic ? value.value.text : getQuotientText(value));
     throw refuse(what);
   };
 
@@ -1214,6 +1223,11 @@ export const createHeap = (
     return left === right;
   };
 
+  const equalsStrictly = (left: JsValue, right: JsValue) =>
+    isOpaque(left) && isSame(left, right)
+      ? negate(createUnknownTest("is NaN", left, undefined))
+      : equals(left, right);
+
   const test = (value: JsValue) => (value instanceof Symbolic ? decide(value) : value === true);
 
   const findEntry = (map: JsObject, key: JsValue) => {
@@ -1317,6 +1331,7 @@ export const createHeap = (
     getCount: () => count,
     getFreezeCount: () => freezeCount,
     createOpaque,
+    equalsStrictly,
     requireDescribed,
     isNullish,
     getUnknown,

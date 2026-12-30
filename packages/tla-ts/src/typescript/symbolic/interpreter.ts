@@ -1095,12 +1095,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       }
       throw heap.refuse("== of values of two types: compare them with ===");
     }
-    return heap.equals(leftPrimitive, rightPrimitive);
+    return heap.equalsStrictly(leftPrimitive, rightPrimitive);
   };
 
   const applyBinary = (kind: ts.SyntaxKind, left: JsValue, right: JsValue): JsValue => {
-    if (kind === Kind.EqualsEqualsEqualsToken) return heap.equals(left, right);
-    if (kind === Kind.ExclamationEqualsEqualsToken) return negate(heap.equals(left, right));
+    if (kind === Kind.EqualsEqualsEqualsToken) return heap.equalsStrictly(left, right);
+    if (kind === Kind.ExclamationEqualsEqualsToken) {
+      return negate(heap.equalsStrictly(left, right));
+    }
     if (kind === Kind.EqualsEqualsToken) return equalsLoosely(left, right);
     if (kind === Kind.ExclamationEqualsToken) return negate(equalsLoosely(left, right));
     if (kind === Kind.InKeyword) {
@@ -1851,7 +1853,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const matched = clauses.findIndex(
       (clause) =>
         ts.isCaseClause(clause) &&
-        heap.test(heap.equals(value, evaluate(clause.expression, scope))),
+        heap.test(heap.equalsStrictly(value, evaluate(clause.expression, scope))),
     );
     const start = matched === -1 ? clauses.findIndex(ts.isDefaultClause) : matched;
     if (start === -1) return undefined;

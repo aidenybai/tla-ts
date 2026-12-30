@@ -169,7 +169,9 @@ export const createGlobals = (
     if (isPrimitive(left) && isPrimitive(right)) return Object.is(left, right);
     if (isSame(left, right)) return true;
     if ((isOpaque(left) || isOpaque(right)) && mayBeZeroOrNaN(left) && mayBeZeroOrNaN(right)) {
-      const names = [heap.getLabel(left), heap.getLabel(right)].sort();
+      const names = [left, right]
+        .map((value) => (Object.is(value, -0) ? "number -0" : heap.getLabel(value)))
+        .sort();
       return heap.getUnknown(names.join(" is the same value as "), "isSame");
     }
     const isEqual = heap.equals(left, right);
@@ -398,7 +400,7 @@ export const createGlobals = (
   const isEqual = (left: JsValue, right: JsValue) => heap.test(heap.equals(left, right));
 
   const isElement = (array: JsValue, index: number, value: JsValue, searched: JsValue) =>
-    isEqual(value, searched) &&
+    heap.test(heap.equalsStrictly(value, searched)) &&
     (value !== undefined || heap.has(heap.getObject(array), String(index)));
 
   const findPosition = (array: JsValue, isFound: (value: JsValue, index: number) => boolean) => {
@@ -573,8 +575,17 @@ export const createGlobals = (
     isConfigurable: false,
   });
   tools.addMethods(arrays.constructor, {
-    isArray: (_receiver, args) =>
-      isOpaque(args[0]) ? createUnknownTest("is an array", args[0], undefined) : isArray(args[0]),
+    isArray: (_receiver, args) => {
+      if (!isOpaque(args[0])) return isArray(args[0]);
+      const revoked = `${heap.getLabel(args[0])} is a revoked proxy`;
+      if (heap.test(heap.getUnknown(revoked, "isRevokedProxy"))) {
+        throw heap.createError(
+          "TypeError",
+          "Cannot perform 'IsArray' on a proxy that has been revoked",
+        );
+      }
+      return createUnknownTest("is an array", args[0], undefined);
+    },
     of: (receiver, args) => {
       requireOwnTarget(receiver instanceof JsObject ? receiver : undefined, arrays.constructor);
       return heap.createArray(args);
