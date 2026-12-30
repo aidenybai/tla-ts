@@ -79,79 +79,57 @@ const mixSecond = (hash: number, word: number) => {
   return (Math.imul((next << 17) | (next >>> 15), 9) + 0x27d4eb2f) | 0;
 };
 
-class KeyNodes {
-  readonly nodes: number[];
-  readonly plains: PlanNode[];
-  readonly plainNodes: Map<StatePlan, PlanNode>;
-  readonly sources: number[];
-  readonly positions: Map<KeyPlan, number>;
+class KeyNode {
+  kind: number;
+  plain: PlanNode | undefined;
+  items: KeyNode[];
+  shapes: KeyNode[][];
+  /** The position that each item comes from, first in the state itself and then in each image. */
+  sources: Int32Array | undefined;
 
-  constructor() {
-    this.nodes = [];
-    this.plains = [];
-    this.plainNodes = new Map();
-    this.sources = [];
-    this.positions = new Map();
-  }
-
-  add(plan: KeyPlan): number {
-    const known = this.positions.get(plan);
-    if (known !== undefined) return known;
-    const nodes = this.nodes;
-    const node = nodes.length;
-    this.positions.set(plan, node);
-    switch (plan.kind) {
-      case KeyKind.Plain: {
-        if (plan.plain === undefined) throw DEOPT;
-        const isWord = plan.plain.kind === PlanKind.Scalar || plan.plain.kind === PlanKind.Boolean;
-        if (isWord) nodes.push(WORD);
-        else nodes.push(plan.kind, this.plains.push(getPlanNode(plan.plain, this.plainNodes)) - 1);
-        break;
-      }
-      case KeyKind.List:
-      case KeyKind.Set:
-      case KeyKind.Map:
-        nodes.push(plan.kind);
-        this.addParts(plan.items);
-        break;
-      case KeyKind.Fixed:
-        nodes.push(plan.kind, plan.items.length, this.addSources(plan));
-        this.addParts(plan.items);
-        break;
-      case KeyKind.Tagged: {
-        nodes.push(plan.kind, ...plan.shapes.map(() => 0));
-        for (const [tag, shape] of plan.shapes.entries()) {
-          nodes[node + 1 + tag] = nodes.length;
-          nodes.push(shape.length);
-          this.addParts(shape);
-        }
-        break;
-      }
-      default:
-        nodes.push(plan.kind);
-    }
-    return node;
-  }
-
-  addParts(plans: KeyPlan[]) {
-    const start = this.nodes.length;
-    for (let index = 0; index < plans.length; index++) this.nodes.push(0);
-    for (const [index, plan] of plans.entries()) this.nodes[start + index] = this.add(plan);
-  }
-
-  addSources(plan: KeyPlan) {
-    if (plan.sources === undefined) return -1;
-    const start = this.sources.length;
-    this.sources.push(...plan.items.keys());
-    for (const sources of plan.sources) this.sources.push(...sources);
-    return start;
+  constructor(kind: number) {
+    this.kind = kind | 0;
+    this.plain = undefined;
+    this.items = [];
+    this.shapes = [];
+    this.sources = undefined;
   }
 }
 
+const getKeySources = (plan: KeyPlan) => {
+  if (plan.sources === undefined) return undefined;
+  const count = plan.items.length;
+  const sources = new Int32Array(count * (plan.sources.length + 1));
+  for (let index = 0; index < count; index++) sources[index] = index;
+  for (const [image, positions] of plan.sources.entries()) {
+    sources.set(positions, count * (image + 1));
+  }
+  return sources;
+};
+
+const createKeyNode = (
+  plan: KeyPlan,
+  nodes: Map<KeyPlan, KeyNode>,
+  plains: Map<StatePlan, PlanNode>,
+): KeyNode => {
+  const known = nodes.get(plan);
+  if (known !== undefined) return known;
+  const node = new KeyNode(plan.kind);
+  nodes.set(plan, node);
+  if (plan.kind === KeyKind.Plain) {
+    if (plan.plain === undefined) throw DEOPT;
+    const isWord = plan.plain.kind === PlanKind.Scalar || plan.plain.kind === PlanKind.Boolean;
+    if (isWord) node.kind = WORD;
+    else node.plain = getPlanNode(plan.plain, plains);
+    return node;
+  }
+  node.items = plan.items.map((item) => createKeyNode(item, nodes, plains));
+  node.shapes = plan.shapes.map((shape) => shape.map((item) => createKeyNode(item, nodes, plains)));
+  if (plan.kind === KeyKind.Fixed) node.sources = getKeySources(plan);
+  return node;
+};
+
 class KeyHasher {
-  readonly nodes: Int32Array;
-  readonly plains: PlanNode[];
-  readonly sources: Int32Array;
   readonly atoms: Int32Array;
   readonly atomCount: number;
   readonly firstTerms: Int32Array;
@@ -160,30 +138,34 @@ class KeyHasher {
   readonly writer: StateWriter;
   arena: Arena;
   image: number;
+  atomStart: number;
   first: number;
   second: number;
 
-  constructor(arena: Arena, keyNodes: KeyNodes, atoms: Int32Array[], atomCount: number) {
-    this.nodes = new Int32Array(keyNodes.nodes);
-    this.plains = keyNodes.plains;
-    this.sources = new Int32Array(keyNodes.sources);
+  constructor(arena: Arena, atoms: Int32Array[], atomCount: number) {
     this.atoms = new Int32Array(atomCount * (atoms.length + 1));
     for (let atom = 0; atom < atomCount; atom++) this.atoms[atom] = atom;
     for (const [image, table] of atoms.entries()) this.atoms.set(table, atomCount * (image + 1));
-    this.atomCount = atomCount;
+    this.atomCount = atomCount | 0;
     this.firstTerms = this.atoms.map((atom) => mixHash(mixFirst(FIRST_SEED, atom)));
     this.secondTerms = this.atoms.map((atom) => mixHash(mixSecond(SECOND_SEED, atom)));
     this.hash = new Int32Array(2);
     this.writer = new StateWriter(arena);
     this.arena = arena;
     this.image = 0;
-    this.first = FIRST_SEED;
-    this.second = SECOND_SEED;
+    this.atomStart = 0;
+    this.first = FIRST_SEED | 0;
+    this.second = SECOND_SEED | 0;
+  }
+
+  select(image: number) {
+    this.image = image | 0;
+    this.atomStart = Math.imul(image, this.atomCount);
   }
 
   addWord(word: number) {
-    this.first = mixFirst(this.first, word);
-    this.second = mixSecond(this.second, word);
+    this.first = mixFirst(this.first, word | 0);
+    this.second = mixSecond(this.second, word | 0);
   }
 
   addPlain(plan: PlanNode, value: Plain) {
@@ -198,16 +180,16 @@ class KeyHasher {
     this.second = mixSecond(this.second, hash[1]);
   }
 
-  addSum(node: number, elements: Plain[], others: Plain[] | undefined) {
-    const elementNode = this.nodes[node + 1] | 0;
+  addSum(node: KeyNode, elements: Plain[], others: Plain[] | undefined) {
+    const element = node.items[0];
     const first = this.first;
     const second = this.second;
     const length = elements.length;
     let low = 0;
     let high = 0;
-    const isAtoms = others === undefined && this.nodes[elementNode] === KeyKind.Atom;
+    const isAtoms = others === undefined && element.kind === KeyKind.Atom;
     if (isAtoms) {
-      const start = Math.imul(this.image, this.atomCount);
+      const start = this.atomStart;
       const firstTerms = this.firstTerms;
       const secondTerms = this.secondTerms;
       for (let index = 0; index < length; index++) {
@@ -217,10 +199,10 @@ class KeyHasher {
       }
     }
     for (let index = isAtoms ? length : 0; index < length; index++) {
-      this.first = FIRST_SEED;
-      this.second = SECOND_SEED;
-      this.add(elementNode, elements[index]);
-      if (others !== undefined) this.add(this.nodes[node + 2] | 0, others[index]);
+      this.first = FIRST_SEED | 0;
+      this.second = SECOND_SEED | 0;
+      this.add(element, elements[index]);
+      if (others !== undefined) this.add(node.items[1], others[index]);
       low = (low + mixHash(this.first)) | 0;
       high = (high + mixHash(this.second)) | 0;
     }
@@ -228,35 +210,27 @@ class KeyHasher {
     this.second = mixSecond(mixSecond(second, length), high);
   }
 
-  add(node: number, value: Plain) {
-    const nodes = this.nodes;
-    switch (nodes[node] | 0) {
-      case 0 satisfies typeof KeyKind.Plain:
-        this.addPlain(this.plains[nodes[node + 1]], value);
-        return;
-      case 1 satisfies typeof KeyKind.Atom: {
-        const start = Math.imul(this.image, this.atomCount);
-        this.addWord(this.atoms[start + toWord(value)]);
+  add(node: KeyNode, value: Plain) {
+    switch (node.kind) {
+      case 0 satisfies typeof KeyKind.Plain: {
+        const plain = node.plain;
+        if (plain === undefined) throw DEOPT;
+        this.addPlain(plain, value);
         return;
       }
-      case 2 satisfies typeof KeyKind.Option: {
-        const start = Math.imul(this.image, this.atomCount);
-        this.addWord(typeof value === "number" ? this.atoms[start + value] + 2 : toWord(value));
+      case 1 satisfies typeof KeyKind.Atom:
+      case 2 satisfies typeof KeyKind.Option:
+        this.addWord(this.getWord(node.kind, value));
         return;
-      }
       case 3 satisfies typeof KeyKind.Mixed: {
-        const word = toWord(value);
-        if (word < ATOM_BASE) {
-          this.addWord(word);
-          return;
-        }
-        const atom = this.atoms[Math.imul(this.image, this.atomCount) + word - ATOM_BASE] | 0;
-        this.first = mixFirst(this.first, atom ^ FIRST_ATOM_MARK);
-        this.second = mixSecond(this.second, atom ^ SECOND_ATOM_MARK);
+        const word = this.getWord(KeyKind.Mixed, value) | 0;
+        const isAtom = typeof value === "number" && value >= ATOM_BASE;
+        this.first = mixFirst(this.first, isAtom ? word ^ FIRST_ATOM_MARK : word);
+        this.second = mixSecond(this.second, isAtom ? word ^ SECOND_ATOM_MARK : word);
         return;
       }
       case 4 satisfies typeof KeyKind.List:
-        this.addList(nodes[node + 1] | 0, getItems(value));
+        this.addList(node.items[0], getItems(value));
         return;
       case 5 satisfies typeof KeyKind.Set:
         this.addSum(node, getItems(value), undefined);
@@ -271,209 +245,214 @@ class KeyHasher {
         return;
       case 8 satisfies typeof KeyKind.Tagged: {
         const items = getItems(value);
-        const tag = toWord(items[0]);
-        const shape = nodes[node + 1 + tag] | 0;
-        const count = nodes[shape] | 0;
+        const tag = toWord(items[0]) | 0;
+        const shape = node.shapes[tag];
+        const count = shape.length;
         this.addWord(tag);
-        for (let index = 1; index <= count; index++) {
-          this.add(nodes[shape + index] | 0, items[index]);
+        for (let index = 0; index < count; index++) {
+          this.add(shape[index], items[(index + 1) | 0]);
         }
         return;
       }
       default:
-        this.addWord(toWord(value));
+        this.addWord(toWord(value) | 0);
     }
   }
 
-  addList(item: number, items: Plain[]) {
+  addList(item: KeyNode, items: Plain[]) {
     const length = items.length;
-    const kind = this.nodes[item] | 0;
+    const kind = item.kind;
     this.addWord(length);
-    if (kind !== WORD && kind !== KeyKind.Atom) {
+    if (kind !== WORD && !(kind >= KeyKind.Atom && kind <= KeyKind.Mixed)) {
       for (let index = 0; index < length; index++) this.add(item, items[index]);
       return;
     }
-    const atoms = this.atoms;
-    const atomStart = Math.imul(this.image, this.atomCount);
-    let first = this.first | 0;
-    let second = this.second | 0;
+    let first = this.first;
+    let second = this.second;
     for (let index = 0; index < length; index++) {
-      const scalar = toWord(items[index]) | 0;
-      const word = kind === WORD ? scalar : atoms[(atomStart + scalar) | 0] | 0;
-      first = mixFirst(first, word);
-      second = mixSecond(second, word);
+      const value = items[index];
+      let mark = 0;
+      let otherMark = 0;
+      if (kind === KeyKind.Mixed && typeof value === "number" && value >= ATOM_BASE) {
+        mark = FIRST_ATOM_MARK | 0;
+        otherMark = SECOND_ATOM_MARK | 0;
+      }
+      const word = this.getWord(kind, value) | 0;
+      first = mixFirst(first, (word ^ mark) | 0) | 0;
+      second = mixSecond(second, (word ^ otherMark) | 0) | 0;
     }
     this.first = first;
     this.second = second;
   }
 
-  addFixed(node: number, items: Plain[]) {
-    const nodes = this.nodes;
-    const sources = this.sources;
-    const atoms = this.atoms;
-    const count = nodes[node + 1] | 0;
-    const start = nodes[node + 2] | 0;
-    const base = (start + Math.imul(this.image, count)) | 0;
-    const atomStart = Math.imul(this.image, this.atomCount);
-    let first = this.first | 0;
-    let second = this.second | 0;
+  /** The word that a scalar adds to the hash, without the mark of a model value among other values. */
+  getWord(kind: number, value: Plain): number {
+    if (typeof value !== "number") return toWord(value) | 0;
+    if (kind === WORD) return value | 0;
+    if (kind === KeyKind.Mixed) {
+      if (value < ATOM_BASE) return value | 0;
+      return this.atoms[(this.atomStart + ((value - ATOM_BASE) | 0)) | 0] | 0;
+    }
+    const atom = this.atoms[(this.atomStart + (value | 0)) | 0] | 0;
+    return kind === KeyKind.Option ? (atom + 2) | 0 : atom;
+  }
+
+  addFixed(node: KeyNode, items: Plain[]) {
+    const children = node.items;
+    const sources = node.sources;
+    const count = children.length;
+    const base = Math.imul(this.image, count);
+    let first = this.first;
+    let second = this.second;
     for (let index = 0; index < count; index++) {
-      const child = nodes[node + 3 + index] | 0;
-      const kind = nodes[child] | 0;
-      const item = items[start === -1 ? index : sources[base + index]];
-      if (kind === WORD || kind === KeyKind.Atom) {
-        const scalar = typeof item === "number" ? item | 0 : toWord(item) | 0;
-        const word = kind === WORD ? scalar : atoms[(atomStart + scalar) | 0] | 0;
-        first = mixFirst(first, word);
-        second = mixSecond(second, word);
-        continue;
-      }
-      if (kind === KeyKind.Mixed) {
-        const word = toWord(item);
-        const isAtom = word >= ATOM_BASE;
-        const mixed = isAtom ? atoms[atomStart + word - ATOM_BASE] | 0 : word | 0;
-        first = mixFirst(first, isAtom ? mixed ^ FIRST_ATOM_MARK : mixed);
-        second = mixSecond(second, isAtom ? mixed ^ SECOND_ATOM_MARK : mixed);
+      const child = children[index];
+      const kind = child.kind;
+      const value = items[sources === undefined ? index : sources[(base + index) | 0] | 0];
+      if (kind === WORD || (kind >= KeyKind.Atom && kind <= KeyKind.Mixed)) {
+        let mark = 0;
+        let otherMark = 0;
+        if (kind === KeyKind.Mixed && typeof value === "number" && value >= ATOM_BASE) {
+          mark = FIRST_ATOM_MARK | 0;
+          otherMark = SECOND_ATOM_MARK | 0;
+        }
+        const word = this.getWord(kind, value) | 0;
+        first = mixFirst(first, (word ^ mark) | 0) | 0;
+        second = mixSecond(second, (word ^ otherMark) | 0) | 0;
         continue;
       }
       this.first = first;
       this.second = second;
-      if (kind === KeyKind.Fixed) this.addFixed(child, getItems(item));
-      else if (kind === KeyKind.List) this.addList(nodes[child + 1] | 0, getItems(item));
-      else this.add(child, item);
-      first = this.first | 0;
-      second = this.second | 0;
+      if (kind === KeyKind.Fixed) this.addFixed(child, getItems(value));
+      else if (kind === KeyKind.List) this.addList(child.items[0], getItems(value));
+      else this.add(child, value);
+      first = this.first;
+      second = this.second;
     }
     this.first = first;
     this.second = second;
   }
 }
 
-const addSignatureNode = (nodes: number[], plan: SignaturePlan): number => {
-  const node = nodes.length;
-  const addItems = (start: number, items: SignaturePlan[]) => {
-    for (const [index, item] of items.entries())
-      nodes[start + index] = addSignatureNode(nodes, item);
-  };
-  const reserve = (count: number) => {
-    const start = nodes.length;
-    for (let index = 0; index < count; index++) nodes.push(-1);
-    return start;
-  };
-  nodes.push(plan.kind, plan.weight);
-  switch (plan.kind) {
-    case SignatureKind.List:
-      addItems(reserve(1), plan.items);
-      break;
-    case SignatureKind.Record: {
-      nodes.push(plan.shapes.length);
-      const starts = reserve(plan.shapes.length);
-      for (const [tag, shape] of plan.shapes.entries()) {
-        nodes[starts + tag] = nodes.length;
-        nodes.push(shape.scalars.length, shape.positions.length);
-        nodes.push(...shape.scalars, ...shape.positions);
-        addItems(reserve(shape.items.length), shape.items);
-      }
-      break;
-    }
-    case SignatureKind.Function:
-      nodes.push(plan.atoms.length);
-      addItems(reserve(1), plan.items);
-      nodes.push(...plan.positions, ...plan.atoms);
-      break;
-    case SignatureKind.Map:
-      nodes.push(plan.items.length, ...plan.positions);
-      addItems(reserve(plan.items.length), plan.items);
-      break;
+class SignaturePart {
+  readonly position: number;
+  readonly atom: number;
+  readonly node: SignatureNode | undefined;
+
+  constructor(position: number, atom: number, node: SignatureNode | undefined) {
+    this.position = position | 0;
+    this.atom = atom | 0;
+    this.node = node;
   }
-  return node;
-};
+}
+
+interface SignatureRecord {
+  scalars: SignaturePart[];
+  parts: SignaturePart[];
+}
+
+class SignatureNode {
+  readonly kind: number;
+  readonly weight: number;
+  readonly item: SignatureNode | undefined;
+  readonly parts: SignaturePart[];
+  readonly records: SignatureRecord[];
+
+  constructor(plan: SignaturePlan) {
+    const items = plan.items.map((item) => new SignatureNode(item));
+    this.kind = plan.kind | 0;
+    this.weight = plan.weight | 0;
+    this.item = items[0];
+    this.parts = plan.positions.map(
+      (position, index) => new SignaturePart(position, plan.atoms[index] ?? 0, items[index]),
+    );
+    this.records = plan.shapes.map((shape) => ({
+      scalars: shape.scalars.map((position) => new SignaturePart(position, 0, undefined)),
+      parts: shape.positions.map(
+        (position, index) => new SignaturePart(position, 0, new SignatureNode(shape.items[index])),
+      ),
+    }));
+  }
+}
 
 const addScalar = (hash: number, value: Plain) => {
   const word = typeof value === "boolean" ? (value ? 2 : 1) : toWord(value) + 1;
   return Math.imul(hash ^ word, 16777619);
 };
 
-const addSignatures = (
-  nodes: Int32Array,
-  node: number,
-  items: Plain[],
-  scale: number,
-  sums: Int32Array,
-) => {
-  const length = items.length;
-  if ((nodes[node] | 0) !== SignatureKind.Atom) {
-    for (let index = 0; index < length; index++) {
-      addSignature(nodes, node, items[index], scale, sums);
-    }
-    return;
-  }
-  const weight = Math.imul(nodes[node + 1] | 0, scale);
-  for (let index = 0; index < length; index++) sums[toWord(items[index]) | 0] += weight;
+const addSum = (sums: Int32Array, atom: number, amount: number) => {
+  sums[atom] = (sums[atom] + amount) | 0;
 };
 
-const addSignature = (
-  nodes: Int32Array,
-  node: number,
-  value: Plain,
-  scale: number,
-  sums: Int32Array,
-) => {
-  const weight = nodes[node + 1] | 0;
-  switch (nodes[node] | 0) {
+const addSignatures = (node: SignatureNode, items: Plain[], scale: number, sums: Int32Array) => {
+  const length = items.length;
+  const kind = node.kind;
+  if (kind > SignatureKind.Mixed) {
+    for (let index = 0; index < length; index++) addSignature(node, items[index], scale, sums);
+    return;
+  }
+  const weight = Math.imul(node.weight, scale);
+  const base = kind === SignatureKind.Mixed ? ATOM_BASE : 0;
+  for (let index = 0; index < length; index++) {
+    const value = items[index];
+    if (typeof value !== "number" || value < base) continue;
+    const atom = (value - base) | 0;
+    sums[atom] = (sums[atom] + weight) | 0;
+  }
+};
+
+const addSignature = (node: SignatureNode, value: Plain, scale: number, sums: Int32Array) => {
+  switch (node.kind) {
     case 0 satisfies typeof SignatureKind.Atom:
-      sums[toWord(value)] += Math.imul(weight, scale);
+      addSum(sums, toWord(value) | 0, Math.imul(node.weight, scale));
       return;
     case 1 satisfies typeof SignatureKind.Option:
-      if (typeof value === "number") sums[value] += Math.imul(weight, scale);
+      if (typeof value === "number") addSum(sums, value | 0, Math.imul(node.weight, scale));
       return;
     case 2 satisfies typeof SignatureKind.Mixed: {
       const word = toWord(value);
-      if (word >= ATOM_BASE) sums[word - ATOM_BASE] += Math.imul(weight, scale);
+      if (word < ATOM_BASE) return;
+      addSum(sums, (word - ATOM_BASE) | 0, Math.imul(node.weight, scale));
       return;
     }
-    case 3 satisfies typeof SignatureKind.List: {
-      const items = getItems(value);
-      addSignatures(nodes, nodes[node + 2] | 0, items, scale, sums);
+    case 3 satisfies typeof SignatureKind.List:
+      if (node.item !== undefined) addSignatures(node.item, getItems(value), scale, sums);
       return;
-    }
     case 4 satisfies typeof SignatureKind.Record: {
       const items = getItems(value);
-      const shape = nodes[node + 3 + (nodes[node + 2] === 1 ? 0 : toWord(items[0]))] | 0;
-      const scalarCount = nodes[shape] | 0;
-      const count = nodes[shape + 1] | 0;
-      const scalars = (shape + 2) | 0;
-      const positions = (scalars + scalarCount) | 0;
+      const records = node.records;
+      const record = records[records.length === 1 ? 0 : toWord(items[0]) | 0];
+      const scalars = record.scalars;
+      const parts = record.parts;
+      if (parts.length === 0) return;
       let hash = scale;
-      if (count === 0) return;
-      for (let index = 0; index < scalarCount; index++) {
-        hash = addScalar(hash, items[nodes[scalars + index]]);
+      for (let index = 0; index < scalars.length; index++) {
+        hash = addScalar(hash, items[scalars[index].position]);
       }
-      for (let index = 0; index < count; index++) {
-        const item = nodes[positions + count + index] | 0;
-        addSignature(nodes, item, items[nodes[positions + index]], hash, sums);
+      for (let index = 0; index < parts.length; index++) {
+        const part = parts[index];
+        if (part.node !== undefined) addSignature(part.node, items[part.position], hash, sums);
       }
       return;
     }
     case 5 satisfies typeof SignatureKind.Function: {
       const items = getItems(value);
-      const count = nodes[node + 2] | 0;
-      const item = nodes[node + 3] | 0;
-      const scaled = Math.imul(weight, scale);
-      for (let index = 0; index < count; index++) {
-        const scalar = items[nodes[node + 4 + index]];
-        const word = typeof scalar === "boolean" ? (scalar ? 2 : 1) : toWord(scalar) + 1;
-        sums[nodes[node + 4 + count + index]] += Math.imul(scaled, word);
+      const parts = node.parts;
+      const scaled = Math.imul(node.weight, scale);
+      for (let index = 0; index < parts.length; index++) {
+        const part = parts[index];
+        const scalar = items[part.position];
+        const word = typeof scalar === "boolean" ? (scalar ? 2 : 1) : (toWord(scalar) + 1) | 0;
+        addSum(sums, part.atom, Math.imul(scaled, word));
       }
-      if (item !== -1) addSignatures(nodes, item, items, scale, sums);
+      if (node.item !== undefined) addSignatures(node.item, items, scale, sums);
       return;
     }
     case 6 satisfies typeof SignatureKind.Map: {
-      const parts = getItems(value);
-      const count = nodes[node + 2] | 0;
-      for (let index = 0; index < count; index++) {
-        const part = parts[nodes[node + 3 + index]];
-        addSignature(nodes, nodes[node + 3 + count + index] | 0, part, scale, sums);
+      const values = getItems(value);
+      const parts = node.parts;
+      for (let index = 0; index < parts.length; index++) {
+        const part = parts[index];
+        if (part.node !== undefined) addSignature(part.node, values[part.position], scale, sums);
       }
     }
   }
@@ -497,31 +476,41 @@ export const createViewHasher = (plan: StateKeyPlan) => {
   };
 };
 
+class KeySignature {
+  readonly variable: number;
+  readonly node: SignatureNode;
+  /** What the variable adds in the parent, for each model value. */
+  readonly sums: Int32Array;
+
+  constructor(variable: number, plan: SignaturePlan, atomCount: number) {
+    this.variable = variable | 0;
+    this.node = new SignatureNode(plan);
+    this.sums = new Int32Array(atomCount);
+  }
+}
+
 class ParentKeys {
   state: Plain[] | undefined;
-  readonly signatures: Int32Array;
-  readonly nodes: Int32Array;
+  readonly signatures: KeySignature[];
   readonly atomCount: number;
-  readonly sums: Int32Array;
+  readonly totals: Int32Array;
   isSummed: boolean;
   readonly width: number;
   readonly hashes: Int32Array;
   readonly known: Int32Array;
 
   constructor(
-    signatures: Int32Array,
-    nodes: Int32Array,
+    signatures: KeySignature[],
     atomCount: number,
     imageCount: number,
     variableCount: number,
   ) {
     this.state = undefined;
     this.signatures = signatures;
-    this.nodes = nodes;
-    this.atomCount = atomCount;
-    this.sums = new Int32Array((signatures.length + 1) * atomCount);
+    this.atomCount = atomCount | 0;
+    this.totals = new Int32Array(atomCount);
     this.isSummed = false;
-    this.width = variableCount * 2;
+    this.width = (variableCount * 2) | 0;
     this.hashes = new Int32Array(imageCount * this.width);
     this.known = new Int32Array(imageCount);
   }
@@ -532,23 +521,17 @@ class ParentKeys {
     this.known.fill(0);
   }
 
-  sumParent(parent: Plain[], added: Int32Array) {
+  sumParent(parent: Plain[]) {
     const signatures = this.signatures;
-    const atomCount = this.atomCount | 0;
-    const sums = this.sums;
-    const total = signatures.length * atomCount;
-    sums.fill(0);
+    const atomCount = this.atomCount;
+    const totals = this.totals;
+    totals.fill(0);
     for (let index = 0; index < signatures.length; index++) {
       const signature = signatures[index];
-      if (signature === -1) continue;
-      added.fill(0);
-      addSignature(this.nodes, signature, parent[index], 1, added);
-      const start = index * atomCount;
-      for (let atom = 0; atom < atomCount; atom++) {
-        const sum = added[atom] | 0;
-        sums[start + atom] = sum;
-        sums[total + atom] += sum;
-      }
+      const sums = signature.sums;
+      sums.fill(0);
+      addSignature(signature.node, parent[signature.variable], 1, sums);
+      for (let atom = 0; atom < atomCount; atom++) addSum(totals, atom, sums[atom]);
     }
     this.isSummed = true;
   }
@@ -560,33 +543,47 @@ class ParentKeys {
       added.fill(0);
       for (let index = 0; index < signatures.length; index++) {
         const signature = signatures[index];
-        if (signature !== -1) addSignature(this.nodes, signature, state[index], 1, added);
+        addSignature(signature.node, state[signature.variable], 1, added);
       }
       return;
     }
-    if (!this.isSummed) this.sumParent(parent, added);
-    const atomCount = this.atomCount | 0;
-    const sums = this.sums;
-    const total = signatures.length * atomCount;
-    for (let atom = 0; atom < atomCount; atom++) added[atom] = sums[total + atom];
+    if (!this.isSummed) this.sumParent(parent);
+    const atomCount = this.atomCount;
+    const totals = this.totals;
+    for (let atom = 0; atom < atomCount; atom++) added[atom] = totals[atom];
     for (let index = 0; index < signatures.length; index++) {
       const signature = signatures[index];
-      if (signature === -1 || state[index] === parent[index]) continue;
-      const start = index * atomCount;
-      for (let atom = 0; atom < atomCount; atom++) added[atom] -= sums[start + atom];
-      addSignature(this.nodes, signature, state[index], 1, added);
+      const value = state[signature.variable];
+      if (value === parent[signature.variable]) continue;
+      const sums = signature.sums;
+      for (let atom = 0; atom < atomCount; atom++) addSum(added, atom, -sums[atom] | 0);
+      addSignature(signature.node, value, 1, added);
     }
+  }
+}
+
+class KeyVariable {
+  readonly variable: number;
+  readonly root: KeyNode;
+  /** The hashes of the smallest image up to this variable. */
+  first: number;
+  second: number;
+
+  constructor(variable: number, root: KeyNode) {
+    this.variable = variable | 0;
+    this.root = root;
+    this.first = 0;
+    this.second = 0;
   }
 }
 
 /** Hashes the image that `SYMMETRY` gives a state, which is the one whose hashes are the smallest. */
 export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
-  const variables = plan.variables;
-  const keyNodes = new KeyNodes();
-  const roots = Int32Array.from(plan.plans, (key) => keyNodes.add(key));
-  const signatureList: number[] = [];
-  const signatures = Int32Array.from(plan.signatures, (signature) =>
-    signature === undefined ? -1 : addSignatureNode(signatureList, signature),
+  const keyNodes = new Map<KeyPlan, KeyNode>();
+  const plainNodes = new Map<StatePlan, PlanNode>();
+  const variables = plan.variables.map(
+    (variable, index) =>
+      new KeyVariable(variable, createKeyNode(plan.plans[index], keyNodes, plainNodes)),
   );
   const count = variables.length;
   const preimages = inputs.preimages;
@@ -594,15 +591,15 @@ export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
   const sums = new Int32Array(atomCount);
   const tied = new Int32Array(preimages.length);
   const orbits: Orbits | undefined = getFullOrbits(preimages);
-  const smallest = new Int32Array(2 * count);
   const imageCount = preimages.length;
   const movedCount = preimages[0]?.length ?? 0;
   const places = new Int32Array(imageCount * movedCount);
   for (const [image, preimage] of preimages.entries()) places.set(preimage, image * movedCount);
   const ordered = new Int32Array(movedCount);
   const parentKeys = new ParentKeys(
-    signatures,
-    new Int32Array(signatureList),
+    plan.signatures.flatMap((signature, variable) =>
+      signature === undefined ? [] : new KeySignature(variable, signature, atomCount),
+    ),
     atomCount,
     imageCount,
     count,
@@ -640,13 +637,17 @@ export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
     return ties;
   };
   const hashKey = (state: Plain[], arena: Arena, hash: Int32Array) => {
-    hasher ??= new KeyHasher(arena, keyNodes, inputs.atoms, inputs.texts.length);
+    hasher ??= new KeyHasher(arena, inputs.atoms, inputs.texts.length);
     const output = hasher;
     const ties = findImages(state);
     const parent = parentKeys.state;
     let shared = 0;
     if (parent !== undefined) {
-      while (shared < count && state[variables[shared]] === parent[variables[shared]]) shared++;
+      while (shared < count) {
+        const variable = variables[shared].variable;
+        if (state[variable] !== parent[variable]) break;
+        shared++;
+      }
     }
     const hashes = parentKeys.hashes;
     const known = parentKeys.known;
@@ -655,41 +656,46 @@ export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
     for (let tie = first === 0 ? -1 : 0; tie < ties; tie++) {
       let isSmaller = !isFound;
       isFound = true;
-      const image = tie === -1 ? 0 : tied[tie] + 1;
-      const start = image * parentKeys.width;
-      output.image = image;
+      const image = tie === -1 ? 0 : (tied[tie] + 1) | 0;
+      const start = Math.imul(image, parentKeys.width);
+      const keptCount = Math.min(shared, known[image]) | 0;
+      output.select(image);
       let low = FIRST_SEED | 0;
       let high = SECOND_SEED | 0;
       for (let index = 0; index < count; index++) {
-        const position = index << 1;
-        if (index < shared && index < known[image]) {
-          low = hashes[start + position] | 0;
-          high = hashes[start + position + 1] | 0;
+        const variable = variables[index];
+        const position = (start + (index << 1)) | 0;
+        if (index < keptCount) {
+          low = hashes[position] | 0;
+          high = hashes[(position + 1) | 0] | 0;
         } else {
           output.first = low;
           output.second = high;
-          output.add(roots[index], state[variables[index]]);
-          low = output.first | 0;
-          high = output.second | 0;
+          output.add(variable.root, state[variable.variable]);
+          low = output.first;
+          high = output.second;
           if (index < shared) {
-            hashes[start + position] = low;
-            hashes[start + position + 1] = high;
-            known[image] = index + 1;
+            hashes[position] = low;
+            hashes[(position + 1) | 0] = high;
+            known[image] = (index + 1) | 0;
           }
         }
         if (!isSmaller) {
-          const difference =
-            low === smallest[position] ? high - smallest[position + 1] : low - smallest[position];
-          if (difference > 0) break;
-          if (difference === 0) continue;
+          if (low === variable.first) {
+            if (high > variable.second) break;
+            if (high === variable.second) continue;
+          } else if (low > variable.first) {
+            break;
+          }
           isSmaller = true;
         }
-        smallest[position] = low;
-        smallest[position + 1] = high;
+        variable.first = low;
+        variable.second = high;
       }
     }
-    hash[0] = mixHash(smallest[2 * count - 2]);
-    hash[1] = mixHash(smallest[2 * count - 1]);
+    const last = variables[count - 1];
+    hash[0] = mixHash(last.first);
+    hash[1] = mixHash(last.second);
   };
   return { hashKey, startParent: (state: Plain[] | undefined) => parentKeys.start(state) };
 };
