@@ -13,8 +13,7 @@ const CODE_NAMES: ReadonlySet<string> = new Set([
   "globalThis",
 ]);
 
-/** Functions and modules of the host that run no code but what they're given. */
-const HOST_NAMES: ReadonlySet<string> = new Set([
+const CLOSED_HOST_NAMES: ReadonlySet<string> = new Set([
   "AbortController",
   "Buffer",
   "Headers",
@@ -29,7 +28,7 @@ const HOST_NAMES: ReadonlySet<string> = new Set([
   "structuredClone",
 ]);
 
-const HOST_MODULES: ReadonlySet<string> = new Set([
+const CLOSED_HOST_MODULES: ReadonlySet<string> = new Set([
   "node:assert",
   "node:buffer",
   "node:crypto",
@@ -101,7 +100,8 @@ export const isClosedToCallers = (
     if (ts.isImportDeclaration(node)) {
       const specifier = ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : "";
       return (
-        /^(?:\.|tla$)/.test(specifier) || HOST_MODULES.has(specifier.replace(/^(?!node:)/, "node:"))
+        /^(?:\.|tla$)/.test(specifier) ||
+        CLOSED_HOST_MODULES.has(specifier.replace(/^(?!node:)/, "node:"))
       );
     }
     if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && CODE_NAMES.has(node.text)) {
@@ -109,7 +109,7 @@ export const isClosedToCallers = (
     }
     if (
       ts.isIdentifier(node) &&
-      !HOST_NAMES.has(node.text) &&
+      !CLOSED_HOST_NAMES.has(node.text) &&
       !isImported(node) &&
       !ts.isPropertyAccessExpression(node.parent)
     ) {

@@ -690,9 +690,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   });
   heap.runStateMethod = contracts.runStateMethod;
   heap.createUnknownList = (path) => {
-    const list = heap.createArray([]);
-    list.base = values.createBase(undefined, `${path} ${list.id}`);
-    return list;
+    const unknownList = heap.createArray([]);
+    unknownList.base = values.createBase(undefined, `${path} ${unknownList.id}`);
+    return unknownList;
   };
   const loaded = (() => {
     try {

@@ -673,7 +673,6 @@ export const createHeap = (
     if (isChanged) throw createUnread();
   };
 
-  /** Converts an unknown value to a number, for which a caller's object runs code of its own. */
   const convertUnknown = (): JsValue => {
     if (heap.unread !== undefined) throw new Pending();
     if (isShared) {

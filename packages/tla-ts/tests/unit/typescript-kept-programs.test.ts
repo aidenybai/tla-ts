@@ -163,11 +163,11 @@ const listClaims = (): [string, Program, string, string][] => [
       "exit.value > 0",
       "exit.value === 1",
     ],
-  ].map(([body, right, wrong]): [string, Program, string, string] => [
-    body,
-    createStartProgram(body),
-    right,
-    wrong,
+  ].map((row): [string, Program, string, string] => [
+    row[0],
+    createStartProgram(row[0]),
+    row[1],
+    row[2],
   ]),
   ...[SPLIT, MATCH].flatMap((use) =>
     [
@@ -211,11 +211,11 @@ const listClaims = (): [string, Program, string, string][] => [
         use === SPLIT ? "exit.value === 2" : "exit.value === (args[0] ? 1 : 2)",
         use === SPLIT ? "exit.value === 1" : "exit.value === 2",
       ],
-    ].map(([body, right, wrong]): [string, Program, string, string] => [
-      body,
-      createChoiceProgram(body),
-      right,
-      wrong,
+    ].map((row): [string, Program, string, string] => [
+      row[0],
+      createChoiceProgram(row[0]),
+      row[1],
+      row[2],
     ]),
   ),
   ...[
@@ -287,11 +287,11 @@ const listClaims = (): [string, Program, string, string][] => [
       "exit.value === false",
       "exit.value === true",
     ],
-  ].map(([body, right, wrong]): [string, Program, string, string] => [
-    body,
-    createPlainProgram(body),
-    right,
-    wrong,
+  ].map((row): [string, Program, string, string] => [
+    row[0],
+    createPlainProgram(row[0]),
+    row[1],
+    row[2],
   ]),
   ...[
     [
@@ -304,11 +304,11 @@ const listClaims = (): [string, Program, string, string][] => [
       'typeof args[0] !== "string" || exit.ok',
       "exit.ok",
     ],
-  ].map(([body, right, wrong]): [string, Program, string, string] => [
-    body,
-    createNoteProgram(body),
-    right,
-    wrong,
+  ].map((row): [string, Program, string, string] => [
+    row[0],
+    createNoteProgram(row[0]),
+    row[1],
+    row[2],
   ]),
   ...[
     [
@@ -322,11 +322,11 @@ const listClaims = (): [string, Program, string, string][] => [
       "exit.ok && exit.value === 2",
       "exit.value === 1",
     ],
-  ].map(([body, right, wrong]): [string, Program, string, string] => [
-    body,
-    createCallProgram(body),
-    right,
-    wrong,
+  ].map((row): [string, Program, string, string] => [
+    row[0],
+    createCallProgram(row[0]),
+    row[1],
+    row[2],
   ]),
   ...[
     "[1, 2].values().flatMap(() => [1]);",
