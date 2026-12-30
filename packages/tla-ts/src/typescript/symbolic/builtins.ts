@@ -412,18 +412,61 @@ export const createGlobals = (
     isEqual(value, searched) &&
     (value !== undefined || heap.has(heap.getObject(array), String(index)));
 
-  const findPosition = (array: JsValue, isFound: (value: JsValue, index: number) => boolean) => {
+  const toNumber = (value: JsValue): JsValue => {
+    const primitive = heap.toPrimitive(value, "number");
+    if (typeof primitive === "symbol") {
+      throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
+    }
+    if (isPrimitive(primitive)) return Number(primitive);
+    if (heap.isText(primitive)) {
+      return Number(heap.toConcrete(primitive, "a string's conversion to a number"));
+    }
+    return primitive instanceof Quotient ||
+      (primitive instanceof Symbolic && primitive.type === "number")
+      ? primitive
+      : getArithmetic("+", primitive, 0, heap.node);
+  };
+
+  const getRounding =
+    (rounding: Rounding): Method =>
+    (_receiver, args) => {
+      const number = toNumber(args[0]);
+      if (isUnknown(number)) return heap.createUnknown("number");
+      const value =
+        number instanceof Quotient && typeof number.divisor !== "bigint"
+          ? heap.toConcrete(number, "a division by a number that the state or a parameter gives")
+          : number;
+      return value instanceof Symbolic || value instanceof Quotient
+        ? getRounded(rounding, value, heap.node)
+        : Math[rounding](Number(value));
+    };
+
+  const truncate = getRounding("trunc");
+
+  const getFirst = (length: number, from: JsValue) => {
+    const start = truncate(undefined, [from]);
+    if (typeof start === "number") return start < 0 ? Math.max(length + start, 0) : start || 0;
+    const isNegative = heap.test(getRelation("<", start, 0, heap.node));
+    let first = 0;
+    while (
+      first < length &&
+      !heap.test(getRelation("<=", start, isNegative ? first - length : first, heap.node))
+    ) {
+      first++;
+    }
+    return first;
+  };
+
+  const findPosition = (
+    array: JsValue,
+    from: JsValue,
+    isFound: (value: JsValue, index: number) => boolean,
+  ) => {
     const length = tools.getLength(array);
-    for (let index = 0; index < length; index++) {
+    for (let index = length === 0 ? 0 : getFirst(length, from); index < length; index++) {
       if (isFound(heap.get(array, String(index)), index)) return index;
     }
     return -1;
-  };
-
-  const getFirst = (array: JsValue, index: JsValue) => {
-    const length = tools.getLength(array);
-    const start = length === 0 ? 0 : tools.toCount(index, 0);
-    return start < 0 ? length + start : start;
   };
 
   const isTruthy = (value: JsValue) => heap.test(getTruth(value));
@@ -695,24 +738,14 @@ export const createGlobals = (
       const isCallable = join instanceof JsObject && join.call !== undefined;
       return heap.call(isCallable ? join : objectToString, receiver, []);
     },
-    includes: (receiver, args) => {
-      const first = getFirst(receiver, args[1]);
-      return (
-        findPosition(
-          receiver,
-          (value, index) =>
-            index >= first &&
-            (isEqual(value, args[0]) || (Number.isNaN(value) && Number.isNaN(args[0]))),
-        ) >= 0
-      );
-    },
-    indexOf: (receiver, args) => {
-      const first = getFirst(receiver, args[1]);
-      return findPosition(
+    includes: (receiver, args) =>
+      findPosition(
         receiver,
-        (value, index) => index >= first && isElement(receiver, index, value, args[0]),
-      );
-    },
+        args[1],
+        (value) => isEqual(value, args[0]) || (Number.isNaN(value) && Number.isNaN(args[0])),
+      ) >= 0,
+    indexOf: (receiver, args) =>
+      findPosition(receiver, args[1], (value, index) => isElement(receiver, index, value, args[0])),
     findIndex: (receiver, args) => findElement(receiver, args, false).index,
     find: (receiver, args) => findElement(receiver, args, false).value,
     forEach: (receiver, args) => {
@@ -1117,20 +1150,6 @@ export const createGlobals = (
     (run: Method): Method =>
     (receiver, args) =>
       run(receiver, args.map(toRounded));
-  const toNumber = (value: JsValue): JsValue => {
-    const primitive = heap.toPrimitive(value, "number");
-    if (typeof primitive === "symbol") {
-      throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
-    }
-    if (isPrimitive(primitive)) return Number(primitive);
-    if (heap.isText(primitive)) {
-      return Number(heap.toConcrete(primitive, "a string's conversion to a number"));
-    }
-    return primitive instanceof Quotient ||
-      (primitive instanceof Symbolic && primitive.type === "number")
-      ? primitive
-      : getArithmetic("+", primitive, 0, heap.node);
-  };
   const numbers = tools.addConstructor(
     "Number",
     1,
@@ -1289,23 +1308,10 @@ export const createGlobals = (
         );
       }, identity);
   };
-  const getRounding =
-    (rounding: Rounding): Method =>
-    (_receiver, args) => {
-      const number = toNumber(args[0]);
-      if (isUnknown(number)) return heap.createUnknown("number");
-      const value =
-        number instanceof Quotient && typeof number.divisor !== "bigint"
-          ? heap.toConcrete(number, "a division by a number that the state or a parameter gives")
-          : number;
-      return value instanceof Symbolic || value instanceof Quotient
-        ? getRounded(rounding, value, heap.node)
-        : Math[rounding](Number(value));
-    };
   tools.addMethods(math, {
     max: getExtremum("max"),
     min: getExtremum("min"),
-    trunc: getRounding("trunc"),
+    trunc: truncate,
     floor: getRounding("floor"),
     ceil: getRounding("ceil"),
     round: refuseQuotient((_receiver, args) => {
