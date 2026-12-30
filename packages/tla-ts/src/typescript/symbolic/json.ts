@@ -32,6 +32,7 @@ export const addJson = (
   };
 
   const isName = (value: JsValue) => {
+    if (isCallable(value)) return false;
     const held = tools.getHeld(value);
     return heap.isText(held) || isNumber(held);
   };
@@ -131,8 +132,9 @@ export const addJson = (
       return isCallable(args[1]) ? revive(heap.createPlain([["", value]]), "", args[1]) : value;
     },
     stringify: (_receiver, args) => {
-      tools.requireKnownPrimitive(args[2]);
-      const space = heap.toConcrete(unwrap(args[2]), "an indent that depends on the state");
+      const given = isCallable(args[2]) ? undefined : args[2];
+      tools.requireKnownPrimitive(given);
+      const space = heap.toConcrete(unwrap(given), "an indent that depends on the state");
       return stringify(
         args[0],
         args[1],

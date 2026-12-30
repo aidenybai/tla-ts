@@ -296,7 +296,26 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value);
     expect(result.status).toBe(255);
   });
 
-  it("proves that a function which a caller passes holds no primitive", async () => {
+  it.each([
+    ["number[]", 'JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ held }, "held")]) === "{}"'],
+    ["number[]", "Reflect.apply(Number.prototype.valueOf, held, []) === 0"],
+    ["() => void", "Reflect.apply(Number.prototype.valueOf, held, []) === 0"],
+  ])("refuses to say what a %s holds in %s", async (type, claim) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const read = (held: ${type}) => (${claim} ? 1 : 2);
+TLA.contract(read, ({ exit }) => !exit.ok || exit.value === 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove the primitive that held may hold");
+    expect(result.status).toBe(255);
+  });
+
+  it("proves that JSON.stringify ignores a function as a list item and as the indent", async () => {
     const folder = writeFiles({
       "main.ts": `export const read = (run: () => void) =>
   JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ run }, "run")]) === "{}" &&

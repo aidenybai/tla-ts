@@ -20,9 +20,6 @@ export interface Methods {
   readonly [name: string]: Method;
 }
 
-export const isOpenedObject = (value: JsValue): value is JsObject =>
-  value instanceof JsObject && value.opened !== undefined && value.className === "Object";
-
 export const isNumber = (value: JsValue) =>
   typeof value === "number" ||
   value instanceof Quotient ||
@@ -169,7 +166,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   const requireKnownPrimitive = (value: JsValue) => {
     heap.requireDescribed(value);
-    if (isOpenedObject(value)) {
+    if (value instanceof JsObject && value.opened !== undefined) {
       throw heap.refuse(`the primitive that ${value.opened} may hold`);
     }
   };
