@@ -170,7 +170,7 @@ export const Small = (state: State) => state.count < 5;
     expect(output).toContain("exit 255");
   });
 
-  it("rejects a value of another type than the module holds", () => {
+  describe("whose module holds a list, a bigint and a string", () => {
     const directory = join(contracts, "typed");
     mkdirSync(directory);
     writeFileSync(
@@ -201,20 +201,25 @@ export const Add = TLA.contract(typed.add, ([n], pre: State, post: State, exit) 
       const result = harness.runCliWith(directory, ["typed.tla.ts", "--trace", "trace.json"]);
       return `${result.stdout}${result.stderr}exit ${result.status}`;
     };
-    expect(run([start, call])).toBe(
-      "The contracts allow the trace: all of its 2 steps keep to them.\nexit 0",
-    );
-    for (const steps of [
-      [{ ...start, list: {} }],
-      [{ ...start, total: 0 }],
-      [{ ...start, text: 1 }],
-      [start, { ...call, args: [2] }],
-      [start, { ...call, returns: "undefined" }],
-      [start, { ...call, returns: null }],
-    ]) {
-      expect(run(steps)).toMatch(/exit (15|255)$/);
-      expect(run(steps)).not.toContain("allow the trace");
-    }
+
+    it("accepts values of the types that the module holds", () => {
+      expect(run([start, call])).toBe(
+        "The contracts allow the trace: all of its 2 steps keep to them.\nexit 0",
+      );
+    });
+
+    it.each([
+      { value: "an object for the list", steps: [{ ...start, list: {} }] },
+      { value: "a number for the bigint", steps: [{ ...start, total: 0 }] },
+      { value: "a number for the string", steps: [{ ...start, text: 1 }] },
+      { value: "a number as the argument", steps: [start, { ...call, args: [2] }] },
+      { value: "a string as the result", steps: [start, { ...call, returns: "undefined" }] },
+      { value: "null as the result", steps: [start, { ...call, returns: null }] },
+    ])("rejects a value of another type than the module holds: $value", (example) => {
+      const output = run(example.steps);
+      expect(output).toMatch(/exit (15|255)$/);
+      expect(output).not.toContain("allow the trace");
+    });
   });
 
   it("rejects a result of another type", () => {
