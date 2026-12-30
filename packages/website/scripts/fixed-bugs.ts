@@ -45,6 +45,8 @@ export const FIXED_PACKAGES = new Set([
 ]);
 
 export const ARCHIVED_SLUGS = new Set([
+  "effect-cluster-sql-reset-chunks",
+  "effect-stream-race-error-not-caught",
   "es-toolkit-xorby-nonadjacent-arrays",
   "node-html-parser-replace-with-attached-node",
   "primelocale-sorani-saturday-sunday",

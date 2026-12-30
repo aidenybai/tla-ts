@@ -31,6 +31,18 @@ const LIMITS_TITLE = "Limitations";
 const NEXT_TITLE = "What’s next";
 const CLOSING_TITLE = "It’s time to formalize all software!!";
 
+const CHAPTERS = [
+  { title: BACKGROUND_TITLE, startsAt: 99.5 },
+  { title: REASON_TITLE, startsAt: 210.1 },
+  { title: TODAY_TITLE, startsAt: 262.4 },
+  { title: WHY_TITLE, startsAt: 331.9 },
+  { title: EXAMPLE_TITLE, startsAt: 447.1 },
+  { title: SCALE_TITLE, startsAt: 482.7 },
+  { title: INTERNALS_TITLE, startsAt: 593.7 },
+  { title: LIMITS_TITLE, startsAt: 642.1 },
+  { title: NEXT_TITLE, startsAt: 680.8 },
+];
+
 const SHIFT_PARAGRAPHS = [
   "I think software engineering is broadly shifting toward “verification engineering.” Agents can generate more code than humans can review, so implementation is no longer the only bottleneck. You need an environment that tells the agent whether its code matches your intent. Types, tests, simulations, proofs, and production signals each check specific behavior and return failures the agent can act on.",
   "Since 2023/24, we have layered human review, adversarial review, agent-written end-to-end tests, adversarial agents, deterministic simulation testing, and formal verification. These methods have not replaced one another! Coding is becoming less about writing every line and more about defining what must remain “true”, then building the checks that separate correct behavior from plausible-looking code.",
@@ -134,7 +146,7 @@ const Page = () => (
       >
         December 6, 2026
       </Article.Byline>
-      <Article.Listen src="/blog.mp3" duration={709} />
+      <Article.Listen src="/blog.mp3" duration={709} chapters={CHAPTERS} />
       <Article.Body>
         <Article.Paragraph>
           Math is experiencing a renaissance as agents improve at formal verification. In just the

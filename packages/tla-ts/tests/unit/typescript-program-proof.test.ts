@@ -60,9 +60,30 @@ describe("getProgramProof picks the proof of a program", () => {
     const program = { source: COUNTER, fileName: "counter.ts" };
     expect(await getProgramProof(program)).toEqual({
       ...compileProofSpec(program),
+      assumptions: ["Numbers are integers, and no result passes 2^53"],
       modules: new Map(),
       isCompiled: false,
     });
+  });
+
+  it.each([
+    ["the translation", COUNTER],
+    ["the symbolic run", CELLS],
+    ["JS.tla", CLOSURE],
+  ])("says that a proof through %s takes numbers for integers", async (_name, source) => {
+    const proof = await getProgramProof({ source, fileName: "program.ts" });
+    expect(proof.assumptions).toContain("Numbers are integers, and no result passes 2^53");
+  });
+
+  it("assumes nothing about numbers for a program without any", async () => {
+    const source = `let isOpen = false;
+export const toggle = () => {
+  isOpen = !isOpen;
+};
+export const isKnown = () => isOpen || !isOpen;
+`;
+    const proof = await getProgramProof({ source, fileName: "door.ts" });
+    expect(proof.assumptions).toBeUndefined();
   });
 
   it.each([

@@ -268,6 +268,37 @@ describe("a state that the search expands before its turn", () => {
     }
   });
 
+  it("is expanded early in a model whose arguments hold a regular expression", async () => {
+    const file = join(directory, "patterns.ts");
+    writeFileSync(
+      file,
+      `let left = 0;
+let right = 0;
+class Rule {
+  readonly pattern = /^(?:a|b)$/;
+  readonly size: number;
+  constructor(size: number) {
+    this.size = size;
+  }
+}
+export const goLeft = (rule: Rule) => {
+  if (left < 6 && rule.pattern.test("a")) left += rule.size;
+};
+export const goRight = () => {
+  if (right < 6) right += 1;
+};
+export const createRule = (size: 1 | 2): Rule => new Rule(size);
+`,
+    );
+    const compiled = await compileTypeScriptFile(file);
+    const options = { ...compiled, natives };
+    const encodeValues = successorWorkerLauncher.encodeValues;
+    const expected = await run("none", options, encodeValues);
+    const expanded = await run("taken", options, encodeValues);
+    expect(expanded.outcome).toEqual(expected.outcome);
+    expect(expanded.counts.kept).toBeGreaterThan(0);
+  });
+
   it("converts an argument whose constructor leaves a task, then throws, and runs again at its turn", async () => {
     const file = join(directory, "leaving-constructor.ts");
     writeFileSync(

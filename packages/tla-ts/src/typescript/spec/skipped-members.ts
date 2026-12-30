@@ -6,7 +6,16 @@ const MAX_LISTED = 10;
 
 export const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
 
-export const BOTH_FORMAT = new Intl.ListFormat("en");
+const BOTH_FORMAT = new Intl.ListFormat("en");
+
+const MOST_NAMED = 3;
+
+export const nameSome = (names: readonly string[]) =>
+  BOTH_FORMAT.format(
+    names.length <= MOST_NAMED
+      ? names
+      : [...names.slice(0, MOST_NAMED), `${names.length - MOST_NAMED} more`],
+  );
 
 export interface ExportedValue {
   name: string;

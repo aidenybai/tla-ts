@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/dist
+**/.tlacache
+packages/conformance/test
+packages/paper/artifact/dist
+packages/paper/*.aux
+packages/paper/*.log
+packages/paper/*.out
+packages/paper/*.bbl
+packages/paper/*.blg
+packages/paper/*.fls
+packages/paper/*.fdb_latexmk

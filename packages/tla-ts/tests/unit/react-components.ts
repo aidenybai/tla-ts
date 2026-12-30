@@ -74,11 +74,24 @@ const useProgram = <Result>(
 };
 
 const runSteps = (directory: string, steps: ComponentStep[], nodeEnv: string) => {
-  const node = spawnSync(process.execPath, ["--input-type=module"], {
+  const node = spawnSync(process.execPath, ["--allow-natives-syntax", "--input-type=module"], {
     cwd: directory,
     encoding: "utf8",
     env: { ...process.env, NODE_ENV: nodeEnv },
-    input: `const driver = await import("./driver.mjs");
+    input: `const getBuiltinModule = process.getBuiltinModule;
+process.getBuiltinModule = (name, kind) =>
+  name === "${DOM_MODULE}" && kind === "jobs" ? %PerformMicrotaskCheckpoint() : getBuiltinModule(name);
+const runTask = (run) =>
+  new Promise((resolve, reject) =>
+    setImmediate(() => {
+      try {
+        resolve(run());
+      } catch (error) {
+        reject(error);
+      }
+    }),
+  );
+const driver = await import("./driver.mjs");
 const exported = await import("./component.mjs");
 for (const step of ${JSON.stringify(steps)}) {
 try {
@@ -94,7 +107,7 @@ try {
   }
   else {
     const [kind, label, value] = step.event.match(/^(\\w+) (\\w+ \\d+)(?: (.*))?$/).slice(1);
-    driver.${DRIVER.fire}(kind, label, value === undefined ? "" : JSON.parse(value));
+    await runTask(() => driver.${DRIVER.fire}(kind, label, value === undefined ? "" : JSON.parse(value)));
     if (step.holds !== undefined) console.log(\`\${step.event}: \${step.holds} is \${exported[step.holds]()}\`);
   }
 } catch (error) {
