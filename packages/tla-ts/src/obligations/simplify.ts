@@ -94,7 +94,13 @@ const getRemainingBounds = (first: Bound, rest: Bound[]): Bound[] => {
 };
 
 const getDomainFacts = (outer: Bound[], bound: Bound, domain: Expr, goalDomain: Expr): Expr[] => {
-  const lowered = substituteExpr(consAll(outer.map(() => AT_NOWHERE), shift(0)), goalDomain);
+  const lowered = substituteExpr(
+    consAll(
+      outer.map(() => AT_NOWHERE),
+      shift(0),
+    ),
+    goalDomain,
+  );
   const isFixed = isEqualExpr(shiftExpr(outer.length, lowered), goalDomain);
   if (isFixed && isEqualExpr(domain, lowered)) return [];
   const subset = applyBuiltin(
