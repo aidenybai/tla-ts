@@ -32,6 +32,7 @@ import {
   getKeyPosition,
   getPageHash,
   getPageRecord,
+  getNormalizedSetElements,
   getSequenceElements,
   getShape,
   ensureValueHashAndFingerprint,
@@ -6073,6 +6074,103 @@ const isLoadFound = (ends: Value, end: Value) => {
     }
   }
   return false;
+};
+
+const MAXIMUM_KEPT_NODES = 1024;
+
+const KEPT_CLASSES = new Set<Value>([
+  "array",
+  "arrayBuffer",
+  "cell",
+  "dataView",
+  "date",
+  "proxy",
+  "typedArray",
+  "weakMap",
+  "weakSet",
+  "bigint",
+  "boolean",
+  "bound",
+  "error",
+  "function",
+  "map",
+  "number",
+  "ordinary",
+  "regexp",
+  "set",
+  "string",
+  "symbol",
+]);
+
+const isPassedObject = (object: Value) => {
+  const objectClass = get(object, FIELDS.class);
+  if (objectClass !== "builtin") return KEPT_CLASSES.has(objectClass);
+  const id = getSequenceElements(get(get(object, FIELDS.slots), FIELDS.id));
+  return !(id !== undefined && id.length === 2 && id[0] === "Module" && id[1] === "require");
+};
+
+export const getKeptNodes = (
+  state: Value,
+  queue: Value,
+  seen: Value,
+  own: Value,
+  bounds: Value,
+  isForeign: Value,
+): Value | undefined => {
+  const starts = getSequenceElements(queue);
+  const held = getNormalizedSetElements(seen, false);
+  if (starts === undefined || held === undefined || typeof own !== "number") return undefined;
+  const realm: Realm = {
+    objects: getNumber(bounds, FIELDS.objects),
+    environments: getNumber(bounds, FIELDS.environments),
+    context: undefined,
+    isClockScan: false,
+    foundClock: false,
+  };
+  const path: Path = { steps: [], located: undefined };
+  const getObject = createHeapReader(get(state, FIELDS.objs));
+  const getEnvironment = createHeapReader(get(state, FIELDS.envs));
+  const modules = getList(get(state, FIELDS.modules));
+  const nodes = new Set<number>();
+  for (const node of held) {
+    if (typeof node !== "number") return undefined;
+    nodes.add(node);
+  }
+  const refs: number[] = [];
+  for (const node of starts) {
+    if (typeof node !== "number") return undefined;
+    refs.push(node);
+  }
+  for (let next = 0; next < refs.length; next++) {
+    const node = refs[next];
+    if (nodes.has(node)) continue;
+    if (nodes.size === MAXIMUM_KEPT_NODES) return createSortedSet([own]);
+    nodes.add(node);
+    if (node === own) continue;
+    if (node > 0) {
+      const object = getObject(node);
+      if (isForeign === true && !isPassedObject(object)) return createSortedSet([own]);
+      objectRefs(object, realm, refs, path);
+      if (get(object, FIELDS.class) !== "weakMap") continue;
+      const data = toFiniteFunction(get(get(object, FIELDS.slots), FIELDS.weakMapData));
+      for (let position = 0; position < data.domain.length; position++) {
+        if (get(data.domain[position], FIELDS.type) !== "object") continue;
+        maybeRef(data.range[position], realm, refs, path);
+      }
+      continue;
+    }
+    const environment = getEnvironment(-node);
+    environmentRefs(environment, realm, refs, path);
+    if (get(environment, FIELDS.kind) !== "module") continue;
+    for (const binding of toFiniteFunction(get(environment, FIELDS.b)).range) {
+      const value = get(binding, FIELDS.value);
+      if (isAbsentOrEmpty(value) || get(value, FIELDS.type) !== "import") continue;
+      const target = get(modules[getNumber(value, FIELDS.module) - 1], FIELDS.env);
+      if (typeof target !== "number") return undefined;
+      refs.push(target === 0 ? own : -target);
+    }
+  }
+  return createSortedSet([...nodes].sort((left, right) => left - right));
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [
