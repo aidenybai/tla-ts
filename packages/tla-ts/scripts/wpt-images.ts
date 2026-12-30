@@ -1,15 +1,9 @@
-import { inflateSync } from "node:zlib";
 import { createGradient, getLength, splitTop } from "./wpt-gradients";
 import type { Shade } from "./wpt-colors";
 import type { Area } from "./wpt-gradients";
 import { getDrawingShade } from "./wpt-paints";
 import type { Drawing } from "./wpt-paints";
-
-export interface Picture {
-  width: number;
-  height: number;
-  octets: Uint8Array;
-}
+import type { Picture } from "./wpt-pictures";
 
 export type ReadPicture = (url: string) => Picture | undefined;
 
@@ -39,93 +33,6 @@ export interface Layer {
   mooring: number[] | null;
   getShade: (area: Area, across: number, down: number) => Shade | undefined;
 }
-
-const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
-const PNG_CHANNELS = new Map([
-  [0, 1],
-  [2, 3],
-  [3, 1],
-  [4, 2],
-  [6, 4],
-]);
-
-const getPaeth = (left: number, above: number, corner: number) => {
-  const estimate = left + above - corner;
-  const offLeft = Math.abs(estimate - left);
-  const offAbove = Math.abs(estimate - above);
-  const offCorner = Math.abs(estimate - corner);
-  if (offLeft <= offAbove && offLeft <= offCorner) return left;
-  return offAbove <= offCorner ? above : corner;
-};
-
-export const decodePng = (png: Buffer): Picture | undefined => {
-  if (png.toString("latin1", 0, 8) !== PNG_SIGNATURE) return undefined;
-  const width = png.readUInt32BE(16);
-  const height = png.readUInt32BE(20);
-  const depth = png[24];
-  const kind = png[25];
-  const channels = PNG_CHANNELS.get(kind);
-  if (channels === undefined || png[28] !== 0) return undefined;
-  const parts: Buffer[] = [];
-  let palette: Buffer = Buffer.alloc(0);
-  let clearness: Buffer | undefined;
-  let offset = 8;
-  while (offset + 8 < png.length) {
-    const size = png.readUInt32BE(offset);
-    const name = png.toString("latin1", offset + 4, offset + 8);
-    const data = png.subarray(offset + 8, offset + 8 + size);
-    if (name === "IDAT") parts.push(data);
-    if (name === "PLTE") palette = data;
-    if (name === "tRNS") clearness = data;
-    offset += size + 12;
-  }
-  const raw = inflateSync(Buffer.concat(parts));
-  const step = Math.max(1, (channels * depth) >> 3);
-  const stride = Math.ceil((width * channels * depth) / 8);
-  const rows = new Uint8Array(stride * height);
-  for (let row = 0; row < height; row += 1) {
-    const filter = raw[row * (stride + 1)];
-    for (let index = 0; index < stride; index += 1) {
-      const spot = row * stride + index;
-      const left = index >= step ? rows[spot - step] : 0;
-      const above = row > 0 ? rows[spot - stride] : 0;
-      const corner = index >= step && row > 0 ? rows[spot - stride - step] : 0;
-      const guess = [0, left, above, (left + above) >> 1, getPaeth(left, above, corner)][filter];
-      rows[spot] = raw[row * (stride + 1) + 1 + index] + guess;
-    }
-  }
-  const most = 2 ** depth - 1;
-  const getSample = (row: number, index: number) => {
-    const bit = index * depth;
-    const spot = row * stride + (bit >> 3);
-    if (depth === 16) return rows[spot] * 256 + rows[spot + 1];
-    return (rows[spot] >> (8 - depth - (bit % 8))) & most;
-  };
-  const octets = new Uint8Array(width * height * 4);
-  for (let row = 0; row < height; row += 1) {
-    for (let column = 0; column < width; column += 1) {
-      const samples = Array.from({ length: channels }, (_value, index) =>
-        getSample(row, column * channels + index),
-      );
-      const spot = (row * width + column) * 4;
-      if (kind === 3) {
-        octets.set(palette.subarray(samples[0] * 3, samples[0] * 3 + 3), spot);
-        octets[spot + 3] = clearness?.[samples[0]] ?? 255;
-        continue;
-      }
-      const isGray = channels < 3;
-      const isClear =
-        clearness !== undefined &&
-        samples.every((sample, index) => sample === clearness.readUInt16BE(index * 2));
-      const levels = samples.map((sample) => Math.round((sample / most) * 255));
-      octets[spot] = levels[0];
-      octets[spot + 1] = isGray ? levels[0] : levels[1];
-      octets[spot + 2] = isGray ? levels[0] : levels[2];
-      octets[spot + 3] = isClear ? 0 : channels % 2 === 0 ? levels[channels - 1] : 255;
-    }
-  }
-  return { width, height, octets };
-};
 
 const getPictureShade = (picture: Picture, area: Area, across: number, down: number) => {
   const column = Math.min(picture.width - 1, Math.floor((across / area.width) * picture.width));

@@ -10,8 +10,9 @@ import { BINARY_TYPES, MIME_TYPES } from "../src/typescript/spec/media-types";
 import type { Page, PageResource } from "../src/typescript/spec/page";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, getOption } from "./corpora";
 import { ScriptUsageError } from "./errors";
-import { decodePng } from "./wpt-images";
-import type { Picture, ReadPicture } from "./wpt-images";
+import { decodePicture } from "./wpt-pictures";
+import type { Picture } from "./wpt-pictures";
+import type { ReadPicture } from "./wpt-images";
 
 export const getOrigin = (id: string) =>
   /\.https\.|\.any\.serviceworker/.test(id)
@@ -173,12 +174,14 @@ export const createPictureReader = (): ReadPicture => {
       return Buffer.from(body, data[1].endsWith(";base64") ? "base64" : "latin1");
     }
     const path = URL.canParse(url) ? decodeURIComponent(new URL(url).pathname.slice(1)) : "";
-    return path.endsWith(".png") && existsSync(getFilePath(path)) ? readBytes(path) : undefined;
+    return /\.(?:gif|png)$/.test(path) && existsSync(getFilePath(path))
+      ? readBytes(path)
+      : undefined;
   };
   return (url) => {
     if (!read.has(url)) {
       const bytes = getBytes(url);
-      read.set(url, bytes && decodePng(bytes));
+      read.set(url, bytes && decodePicture(bytes));
     }
     return read.get(url);
   };

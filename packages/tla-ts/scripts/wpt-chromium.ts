@@ -23,7 +23,7 @@ import {
 } from "./web-observer";
 import type { Canvas } from "./wpt-canvas";
 import { HEIGHT, paintSketch, WIDTH } from "./wpt-painter";
-import { decodePng } from "./wpt-images";
+import { decodePicture } from "./wpt-pictures";
 import { isReftest } from "./wpt-reftests";
 import { isRunnerWorker, runWorker, serveTests } from "./wpt-runner";
 
@@ -256,7 +256,7 @@ const viewInBrowser = async (page: Page, id: string): Promise<BrowserView> => {
   }`);
   await page.exposeFunction("tlaUser", async (act: { name?: string }) => {
     const png = await page.screenshot({ type: "png" });
-    const picture = decodePng(png);
+    const picture = decodePicture(png);
     if (picture !== undefined) screenshots.set(act.name ?? "", picture.octets);
     return "";
   });
