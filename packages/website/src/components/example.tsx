@@ -17,6 +17,7 @@ import { exampleRuns } from "virtual:example-runs";
 import { examples } from "virtual:site-data";
 import type { Precompiled } from "@/lib/compilation";
 import { getHighlightColors } from "@/lib/highlight-colors";
+import { clearCrashNote, type CompiledResponse, jsTlaWorkerContext } from "@/lib/js-tla-worker";
 import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-check";
@@ -26,17 +27,26 @@ import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { RunState } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
-import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
+import { placeMap, placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Lockup } from "./lockup";
 import { Maze, type MazeCall } from "./maze";
-import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
+import {
+  DIRECTIONS,
+  getNextSquare,
+  MAZE_HEART,
+  MAZE_MAP,
+  type MazeMap,
+  type Square,
+  toggleWall,
+} from "./maze-scene";
 import { Code, type ModelView } from "./code";
 import type { TourStep } from "./tour";
 import { Spinner } from "@/components/ui/spinner";
 import { Verdict } from "./verdict";
 
 const FLIGHT_MS = 520;
+const BUILD_PAUSE_MS = 250;
 const MAZE_START: Square = { x: 0, y: 6 };
 const TOUR_VIEWS: ModelView[] = [
   "typescript",
@@ -53,14 +63,14 @@ const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6, 7]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
 const UNLOADED_TITLE = "The result didn’t load. Try again.";
-const getHeartKeys = (start: Square) => {
+const getHeartKeys = (map: MazeMap, start: Square) => {
   const keysTo = new Map<string, string[]>([[`${start.x} ${start.y}`, []]]);
   const waiting = [start];
   for (const from of waiting) {
     const keys = keysTo.get(`${from.x} ${from.y}`) ?? [];
     if (from.x === MAZE_HEART.x && from.y === MAZE_HEART.y) return keys;
     for (const direction of DIRECTIONS) {
-      const next = getNextSquare(from, direction);
+      const next = getNextSquare(map, from, direction);
       if (keysTo.has(`${next.x} ${next.y}`)) continue;
       keysTo.set(`${next.x} ${next.y}`, [...keys, direction.key]);
       waiting.push(next);
@@ -109,6 +119,8 @@ const getTourLines = (root: HTMLElement, first: number, last: number) =>
 
 interface ExampleState {
   example: (typeof examples)[number];
+  map: MazeMap;
+  buildWall: (square: Square) => void;
   start: Square;
   setStart: (start: Square) => void;
   /** The reader's last move, until the start changes. */
@@ -143,10 +155,15 @@ interface RootProps {
 }
 
 const ExampleRoot = (props: RootProps) => {
+  const worker = jsTlaWorkerContext.useParts();
+  const [map, setMap] = useState<MazeMap>(MAZE_MAP);
   const [start, setStart] = useState<Square>(MAZE_START);
   const example = useMemo(
-    () => ({ ...examples[0], typescript: placeStart(examples[0].typescript, start) }),
-    [start],
+    () => ({
+      ...examples[0],
+      typescript: placeStart(placeMap(examples[0].typescript, map), start),
+    }),
+    [map, start],
   );
   const [call, setCall] = useState<MazeCall>();
   const [view, setView] = useState<ModelView>("typescript");
@@ -154,14 +171,25 @@ const ExampleRoot = (props: RootProps) => {
   const [isBugFound, setIsBugFound] = useState(false);
   const [isPreviewSmall, setIsPreviewSmall] = useState(false);
   const [compiled, setCompiled] = useState<Precompiled>();
-  const tla = useMemo(
-    () =>
-      compiled && {
-        code: compiled.compilation.tla,
-        lines: Object.values(compiled.tlaTokens),
-      },
-    [compiled],
-  );
+  const [edited, setEdited] = useState<CompiledResponse>();
+  const tla = useMemo((): Source | undefined => {
+    const shown = map === MAZE_MAP ? compiled : (edited ?? compiled);
+    if (!shown) return undefined;
+    const code = shown.compilation.tla;
+    const builtLines = compiled?.compilation.tla.split("\n") ?? [];
+    return {
+      code,
+      lines: code
+        .split("\n")
+        .map(
+          (content, index) =>
+            shown.tlaTokens[index + 1] ??
+            (builtLines[index] === content ? compiled?.tlaTokens[index + 1] : undefined) ?? [
+              { content, style: {} },
+            ],
+        ),
+    };
+  }, [compiled, edited, map]);
   const [isBusy, setIsBusy] = useState(false);
   const [recorded, setRecorded] = useState<RunResult>();
   const [tourStep, setTourStep] = useState<number>();
@@ -186,8 +214,33 @@ const ExampleRoot = (props: RootProps) => {
       setRecorded((current) => current ?? getErrorResult(UNLOADED_TITLE)),
     );
   }, [example.fileName, isCompileNeeded, isBusy]);
+  useEffect(
+    () =>
+      worker.listenToCompiles((response) => {
+        clearCrashNote("compile");
+        if (response.kind === "compiled") setEdited(response);
+      }),
+    [worker],
+  );
   useEffect(() => {
     if (!isBusy) return;
+    if (map !== MAZE_MAP) {
+      const typescript = { source: example.typescript.code, fileName: example.fileName };
+      const showResult = (checked: RunResult) => {
+        clearCrashNote("run");
+        setRecorded(checked);
+        setIsBusy(false);
+      };
+      // HACK: stopping a check throws its worker away, so a check waits for a pause in the clicks.
+      const checking = setTimeout(() => {
+        worker.run({ typescript }, showResult, undefined);
+        worker.compile(typescript);
+      }, BUILD_PAUSE_MS);
+      return () => {
+        clearTimeout(checking);
+        worker.stopRun();
+      };
+    }
     let isStale = false;
     void exampleRuns[`${start.x} ${start.y}`]()
       .catch(() => getErrorResult(UNLOADED_TITLE))
@@ -199,7 +252,7 @@ const ExampleRoot = (props: RootProps) => {
     return () => {
       isStale = true;
     };
-  }, [isBusy, start]);
+  }, [isBusy, map, start, example, worker]);
   const run = () => {
     setHasRun(true);
     setView((current) => (current === "statechart" ? current : "tla"));
@@ -232,6 +285,8 @@ const ExampleRoot = (props: RootProps) => {
     setHasRun(true);
     setView("typescript");
     setIsPreviewSmall(false);
+    setMap(MAZE_MAP);
+    if (map !== MAZE_MAP) setRecorded(undefined);
     setStart({ ...start });
     setCall(undefined);
     setIsBusy(true);
@@ -307,11 +362,23 @@ const ExampleRoot = (props: RootProps) => {
     <exampleContext.PartsContext
       value={{
         example,
+        map,
+        buildWall: (square) => {
+          const next = toggleWall(map, square, start);
+          if (next === map) return;
+          worker.start();
+          setMap(next.join() === MAZE_MAP.join() ? MAZE_MAP : next);
+          setCall(undefined);
+          setRecorded(undefined);
+          setHasRun(true);
+          setIsBusy(true);
+        },
         start,
         setStart: (next) => {
           setStart(next);
           setCall(undefined);
           setRecorded(undefined);
+          if (map !== MAZE_MAP) setIsBusy(true);
         },
         call,
         setCall,
@@ -460,12 +527,13 @@ const ExampleSource = (props: SourceProps) => {
   const player = call?.player ?? state.start;
   const isTested = (state.tourStep ?? 0) >= TEST_STEP;
   const start = state.start;
+  const map = state.map;
   const played = useMemo(() => {
     const placed = placeStart(example.typescript, player);
     return isTested
-      ? addTest(placed, example.test, getHeartKeys(start).slice(0, TEST_KEYS))
+      ? addTest(placed, example.test, getHeartKeys(map, start).slice(0, TEST_KEYS))
       : placed;
-  }, [example, player, isTested, start]);
+  }, [example, player, isTested, map, start]);
   const scrub = useStartScrub(example.typescript.code, player, state.setStart);
   const moveLines = useMemo(() => getMoveLines(example.typescript.code), [example]);
   useEffect(() => {
@@ -539,6 +607,11 @@ const ExampleSource = (props: SourceProps) => {
         <Code.Header>
           <output className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <Code.Views view={state.view} setView={state.setView} />
+            {state.map !== MAZE_MAP && state.runState === "running" && (
+              <span className="text-muted-foreground max-sm:absolute max-sm:inset-x-4 max-sm:top-full max-sm:mt-2 max-sm:text-center">
+                Checking…
+              </span>
+            )}
             {state.result && !state.isBugHeld && (
               <span className="min-w-0 sm:min-w-[min(100%,12rem)] sm:flex-1 max-sm:absolute max-sm:inset-x-4 max-sm:top-full max-sm:mt-2 max-sm:flex max-sm:justify-center max-sm:*:rounded-md max-sm:*:bg-card/90">
                 <Verdict result={state.result} />
@@ -580,6 +653,7 @@ const ExampleSource = (props: SourceProps) => {
             <Suspense>
               <ExampleChart
                 search={search}
+                map={state.map}
                 colors={colors}
                 shownCount={growth.count}
                 isBugFramed={state.view === "statechart" && (state.tourStep ?? 0) >= BUG_STEP}
@@ -629,6 +703,7 @@ const ExamplePreview = () => {
       )}
     >
       <Maze
+        map={state.map}
         start={state.start}
         search={state.result?.search}
         isPaused={state.isTourPaused}
@@ -638,6 +713,7 @@ const ExamplePreview = () => {
         isCovered={(state.tourStep ?? 0) >= AGENT_STEP}
         onCall={state.setCall}
         onBugFound={state.findBug}
+        onBuild={state.isFull ? undefined : state.buildWall}
       />
     </div>
   );
@@ -809,7 +885,7 @@ const ExampleTour = () => {
   const getIsPaused = useEffectEvent(() => state.isTourPaused);
   useEffect(() => {
     if (tourStep !== TEST_STEP) return;
-    const keys = getHeartKeys(start).slice(0, TEST_KEYS);
+    const keys = getHeartKeys(MAZE_MAP, start).slice(0, TEST_KEYS);
     let pressed = 0;
     const pressing = setInterval(() => {
       if (getIsPaused()) return;
