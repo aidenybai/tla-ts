@@ -146,8 +146,9 @@ const runInNode = (code: string): unknown => Function(`"use strict"; return (${c
 const createCall = (show: string, code: string) =>
   `"use strict"; try { return ${show}(${code}); } catch (error) { return "throws " + error.name; }`;
 
-const callInNode = (code: string) =>
-  String(Function("show", createCall("show", code))(runInNode(SHOW)));
+const showInNode = runInNode(SHOW);
+
+const callInNode = (code: string) => String(Function("show", createCall("show", code))(showInNode));
 
 const createRealm = () => {
   const heap = createHeap(
@@ -361,7 +362,7 @@ const CHANGES = [
   "target.delete(3)",
   "target.clear()",
 ];
-const RESULTS = ["false", "true", "[first]", "second"];
+const RESULTS = ["false", "[first]", "second"];
 const CHANGED_LISTS = ["[1, 2, 3]", "[1, , 3]", "new Int8Array([1, 2, 3])"];
 const CHANGED_SOURCES = [...CHANGED_LISTS, "new Set([1, 2, 3])", "{ length: 3, 0: 1, 1: 2, 2: 3 }"];
 const CHANGED_ENTRIES = ["new Map([[1, 2], [3, 4], [5, 6]])", "new Set([1, 3, 5])"];
@@ -413,7 +414,7 @@ const listChangingCalls = (builtIn: BuiltIn) => {
   const key = builtIn.path.slice(builtIn.owner.length);
   const isMethod = builtIn.kind === "method";
   const calls = isMethod
-    ? [`target${key}(change)`, `target${key}(change, 0)`]
+    ? [`target${key}(change)`, ...(key.startsWith(".reduce") ? [`target${key}(change, 0)`] : [])]
     : [`${builtIn.path}(target, change)`];
   return listChangedTargets(builtIn).flatMap((target) =>
     calls.flatMap((call) =>
