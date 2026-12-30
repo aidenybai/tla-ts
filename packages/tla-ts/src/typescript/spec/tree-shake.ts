@@ -4048,66 +4048,25 @@ export const pruneModuleGraph = (
   const anyTopLevelAwait = asts.some((a) => a?.hasTopLevelAwait === true);
   const canElidePureWrappers = !anyTopLevelAwait;
 
-  // Exact ECMAScript InnerModuleEvaluation DFS (without TLA): tracks Tarjan SCC stack so cyclic graphs
-  // evaluate modules in exact spec order (popping SCC members on root completion).
+  // https://tc39.es/ecma262/#sec-innermoduleevaluation
   const computeImpureEvalOrder = (
     edgeFilter?: (fromIdx: number, spec: string, toIdx: number) => boolean,
   ): number[] => {
-    const dfsIdx = new Int32Array(n).fill(-1);
-    const dfsLow = new Int32Array(n);
-    const onStack = new Uint8Array(n);
-    const stack: number[] = [];
+    const visited = new Uint8Array(n);
     const order: number[] = [];
-    let nextIdx = 0;
-    const dfs = (v: number) => {
-      dfsIdx[v] = nextIdx;
-      dfsLow[v] = nextIdx;
-      nextIdx++;
-      stack.push(v);
-      onStack[v] = 1;
-      const ast = asts[v];
-      if (ast !== undefined) {
-        const targets = files[v].targets;
-        for (let i = 0; i < ast.allStaticSpecifiers.length; i++) {
-          const spec = ast.allStaticSpecifiers[i];
-          const t = targets.get(spec);
-          if (t === undefined || t <= 0 || t > n) continue;
-          const w = t - 1;
-          if (edgeFilter !== undefined && !edgeFilter(v, spec, w)) continue;
-          if (dfsIdx[w] === -1) {
-            dfs(w);
-            if (dfsLow[w] < dfsLow[v]) dfsLow[v] = dfsLow[w];
-          } else if (onStack[w] !== 0) {
-            if (dfsIdx[w] < dfsLow[v]) dfsLow[v] = dfsIdx[w];
-          }
+    const visit = (fileIdx: number) => {
+      visited[fileIdx] = 1;
+      const targets = files[fileIdx].targets;
+      for (const specifier of asts[fileIdx]?.allStaticSpecifiers ?? targets.keys()) {
+        const target = targets.get(specifier);
+        if (target === undefined || target <= 0 || target > n || visited[target - 1] !== 0) {
+          continue;
         }
-      } else {
-        for (const t of files[v].targets.values()) {
-          if (t > 0 && t <= n) {
-            const w = t - 1;
-            if (dfsIdx[w] === -1) {
-              dfs(w);
-              if (dfsLow[w] < dfsLow[v]) dfsLow[v] = dfsLow[w];
-            } else if (onStack[w] !== 0) {
-              if (dfsIdx[w] < dfsLow[v]) dfsLow[v] = dfsIdx[w];
-            }
-          }
-        }
+        if (edgeFilter?.(fileIdx, specifier, target - 1) !== false) visit(target - 1);
       }
-      if (dfsLow[v] === dfsIdx[v]) {
-        // ES spec InnerModuleEvaluation executes synchronous SCC members in LIFO pop order
-        // (dependencies pushed later execute before the cycle root v).
-        let rootPos = stack.length - 1;
-        while (rootPos >= 0 && stack[rootPos] !== v) rootPos--;
-        for (let k = stack.length - 1; k >= rootPos; k--) {
-          const w = stack[k];
-          onStack[w] = 0;
-          if (hasOwnImpureStmt[w] !== 0) order.push(w);
-        }
-        stack.length = rootPos;
-      }
+      if (hasOwnImpureStmt[fileIdx] !== 0) order.push(fileIdx);
     };
-    dfs(0);
+    visit(0);
     return order;
   };
 
