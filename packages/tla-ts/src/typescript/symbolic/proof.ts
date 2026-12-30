@@ -985,10 +985,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const holders = new Map<object, PartCell>();
       const sharing = new Set<PartCell>();
       let isJoinable = true;
-      const listHolder = (cell: PartCell, list: () => void) => {
+      const listHolder = (cell: PartCell, listOwn: () => void) => {
         const wholeCount = held.whole.length;
         const recordCount = held.records.length;
-        list();
+        listOwn();
         const own = [...held.whole.slice(wholeCount), ...held.records.slice(recordCount)];
         if (new Set(own).size < own.length) isJoinable = false;
         for (const object of own) {
