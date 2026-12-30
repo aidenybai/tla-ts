@@ -222,6 +222,24 @@ const getLexicalNames = (node: ts.Node) => {
   );
 };
 
+const STATEMENT_HOLDERS: ReadonlySet<ts.SyntaxKind> = new Set([
+  Kind.Block,
+  Kind.IfStatement,
+  Kind.ForStatement,
+  Kind.ForOfStatement,
+  Kind.ForInStatement,
+  Kind.WhileStatement,
+  Kind.DoStatement,
+  Kind.SwitchStatement,
+  Kind.CaseBlock,
+  Kind.CaseClause,
+  Kind.DefaultClause,
+  Kind.TryStatement,
+  Kind.CatchClause,
+  Kind.LabeledStatement,
+  Kind.WithStatement,
+]);
+
 const findBlockFunctions = (
   node: ts.Node,
   hidden: readonly string[],
@@ -230,7 +248,7 @@ const findBlockFunctions = (
   if (ts.isFunctionDeclaration(node)) {
     return isNested && node.name !== undefined && !hidden.includes(node.name.text) ? [node] : [];
   }
-  if (ts.isFunctionLike(node) || ts.isClassLike(node) || ts.isExpression(node)) return [];
+  if (!STATEMENT_HOLDERS.has(node.kind)) return [];
   const names = [...hidden, ...getLexicalNames(node)];
   const found: ts.FunctionDeclaration[] = [];
   ts.forEachChild(node, (child) => {
@@ -240,13 +258,15 @@ const findBlockFunctions = (
 };
 
 const findVariables = (node: ts.Node, names: Set<string>) => {
-  if (ts.isFunctionLike(node) || ts.isClassLike(node) || ts.isExpression(node)) return;
-  if (ts.isVariableDeclarationList(node) && !isLexical(node)) {
-    for (const declaration of node.declarations) {
-      for (const name of getBoundNames(declaration.name)) names.add(name.text);
-    }
+  if (STATEMENT_HOLDERS.has(node.kind)) {
+    ts.forEachChild(node, (child) => findVariables(child, names));
+    return;
   }
-  ts.forEachChild(node, (child) => findVariables(child, names));
+  if (ts.isVariableStatement(node) && !isErased(node)) findVariables(node.declarationList, names);
+  if (!ts.isVariableDeclarationList(node) || isLexical(node)) return;
+  for (const declaration of node.declarations) {
+    for (const name of getBoundNames(declaration.name)) names.add(name.text);
+  }
 };
 
 const isPropertyName = (node: ts.Identifier) => {
@@ -262,11 +282,10 @@ const isPropertyName = (node: ts.Identifier) => {
 };
 
 const readUsage = (root: FunctionLike): Usage => {
-  const names = new Set<string>();
   let hasThis = false;
   let hasSuper = false;
   let isCallRead = false;
-  const visit = (node: ts.Node, isOwn: boolean) => {
+  const visit = (node: ts.Node, isOwn: boolean, names: Set<string>) => {
     if (ts.isIdentifier(node) && !isPropertyName(node)) names.add(node.text);
     if (node.kind === Kind.SuperKeyword) hasSuper = true;
     if (isOwn) {
@@ -277,9 +296,18 @@ const readUsage = (root: FunctionLike): Usage => {
     }
     const isInnerOwn =
       isOwn && (node === root || !ts.isFunctionLike(node) || ts.isArrowFunction(node));
-    ts.forEachChild(node, (child) => visit(child, isInnerOwn));
+    const isFunction =
+      ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
+    const inner = isFunction ? new Set<string>() : names;
+    ts.forEachChild(node, (child) => visit(child, isInnerOwn, inner));
+    if (!isFunction) return;
+    for (const parameter of node.parameters) {
+      for (const name of getBoundNames(parameter.name)) inner.delete(name.text);
+    }
+    for (const name of inner) names.add(name);
   };
-  visit(root, true);
+  const names = new Set<string>();
+  visit(root, true, names);
   return { names, hasThis, hasSuper, isCallRead };
 };
 
