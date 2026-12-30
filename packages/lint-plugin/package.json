@@ -7,10 +7,11 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vp test",
+    "test": "bun test",
     "typecheck": "bun check"
   },
   "devDependencies": {
+    "@types/bun": "1.5.0",
     "@types/node": "^22",
     "typescript": "^7.1.2",
     "vite-plus": "1.11.0"

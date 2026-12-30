@@ -1,5 +1,5 @@
 import { RuleTester } from "vite-plus/lint/plugins-dev";
-import { describe, it } from "vite-plus/test";
+import { describe, it } from "bun:test";
 import plugin from "../src/index";
 
 RuleTester.describe = describe;

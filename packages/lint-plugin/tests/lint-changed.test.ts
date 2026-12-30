@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vite-plus/test";
+import { expect, it } from "bun:test";
 
 const lintChange = (before: string, after: string) => {
   const fileSystem = process.getBuiltinModule("node:fs");
