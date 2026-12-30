@@ -76,7 +76,11 @@ const STYLE = `
 `;
 
 const escapeXml = (text: string) =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 
 export interface DetailStep {
   label: string;
@@ -119,7 +123,8 @@ export const startViewer = (
   const canvas = root.querySelector<HTMLElement>(".canvas");
   const chart = root.querySelector<SVGSVGElement>(".canvas > svg");
   const panel = root.querySelector<HTMLElement>(".detail");
-  if (canvas === null || chart === null || panel === null) return;
+  const body = root.querySelector<HTMLElement>(".detail-body");
+  if (canvas === null || chart === null || panel === null || body === null) return;
   const cells = [...chart.querySelectorAll<SVGGElement>("[data-cell]")];
   const links = [...chart.querySelectorAll<SVGGElement>("[data-from]")];
   const labels = [...chart.querySelectorAll<SVGGElement>(".step")];
@@ -403,7 +408,7 @@ export const startViewer = (
       box.title = text;
       return box;
     };
-    panel.querySelector(".detail-body")?.replaceChildren(
+    body.replaceChildren(
       getSection(detail.label, "", [
         make("p", "line", "", detail.phase === "" ? [] : [dot, make("span", "", detail.phase, [])]),
       ]),
@@ -413,9 +418,7 @@ export const startViewer = (
             getSection(
               "Issue",
               "",
-              detail.rules.map((rule) =>
-                make("p", "line broken", `✕ Invariant ${rule} violated`, []),
-              ),
+              detail.rules.map((rule) => make("p", "line broken", `✕ ${rule}`, [])),
             ),
             getSection("Steps to the failing state", String(detail.bugPath.length), [
               make(
@@ -467,7 +470,7 @@ export const startViewer = (
         ),
       ]),
     );
-    panel.scrollTop = 0;
+    body.scrollTop = 0;
   };
 
   const getBlock = (title: string, count: string, children: Node[]) =>
@@ -495,7 +498,7 @@ export const startViewer = (
       box.addEventListener("click", () => select([end]));
       return make("li", "", "", [box]);
     };
-    panel.querySelector(".detail-body")?.replaceChildren(
+    body.replaceChildren(
       getBlock(detail.label, "", [
         make(
           "p",
@@ -538,7 +541,7 @@ export const startViewer = (
         ),
       ]),
     );
-    panel.scrollTop = 0;
+    body.scrollTop = 0;
   };
 
   let dragged: SVGGElement | null = null;
