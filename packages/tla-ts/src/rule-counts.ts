@@ -44,7 +44,7 @@ const isEnteredAtTest = (code: number[], loop: CountedLoop) => {
   return true;
 };
 
-const IS_ENDING = new Uint8Array(129);
+const IS_ENDING = new Uint8Array(130);
 for (const operation of [
   Operation.Jump,
   Operation.Return,

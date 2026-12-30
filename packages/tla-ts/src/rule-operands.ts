@@ -76,7 +76,7 @@ ITEM_FIELDS[Operation.HasItem] = 3;
 ITEM_FIELDS[Operation.WithoutItem] = 3;
 ITEM_FIELDS[Operation.WithItem] = 3;
 
-const REFERENCE_FIELDS = new Uint8Array(128);
+const REFERENCE_FIELDS = new Uint8Array(130);
 for (const [operation, fields] of [
   [Operation.NewArray, 0b10],
   [Operation.PushItem, 0b10],
@@ -104,6 +104,7 @@ for (const [operation, fields] of [
   [Operation.PickItems, 0b1110],
   [Operation.AdvanceItems, 0b11110],
   [Operation.Same, 0b1100],
+  [Operation.CountShared, 0b1100],
   [Operation.LoadTagged, 0b110],
   [Operation.LoadTableItem, 0b100],
   [Operation.LoadItemNear, 0b100],
@@ -123,9 +124,10 @@ for (const [operation, fields] of [
   REFERENCE_FIELDS[operation] = fields;
 }
 
-const NUMBER_FIELDS = new Uint8Array(128);
+const NUMBER_FIELDS = new Uint8Array(130);
 for (const [operation, fields] of [
   [Operation.HashTagged, 0b1000],
+  [Operation.CountShared, 0b10000],
   [Operation.Store, 0b10],
   [Operation.Emit, 0b110],
   [Operation.EmitState, 0b10],

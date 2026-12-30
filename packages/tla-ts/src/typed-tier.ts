@@ -3842,19 +3842,47 @@ const findClosing = (code: string, start: number) => {
 
 const skipSameItems = (code: string, type: Type, parent: string, plains: Plains): string => {
   const resolved = resolveType(type);
-  const match = /^(\(*[a-z]\d+\.every\()\(([a-z]\d+)\) => (?!\{)/.exec(code);
-  if (match === null || resolved.kind !== "Fn" || getFnPack(resolved, plains)) return code;
+  const match = /^((\(*)([a-z]\d+)\.every\()\(([a-z]\d+)\) => (?!\{)/.exec(code);
+  if (match === null) return code;
   const end = findClosing(code, match[1].length);
   if (!/^\)*$/.test(code.slice(end + 1))) return code;
-  const item = match[2];
+  const item = match[4];
+  if (resolved.kind === "Seq") {
+    const check = code.slice(match[0].length, end);
+    if (!check.includes(`${item}[`)) return code;
+    const items = match[3];
+    const kept = `${item}k`;
+    const every = `${items}.every((${item}, ${item}i) => ${item}i < ${kept} || (${check}))`;
+    return `${match[2]}((${kept}) => ${kept} === ${items}.length || ${every})(H.countKept(${items}, ${parent}))${code.slice(end + 1)}`;
+  }
+  if (resolved.kind !== "Fn" || getFnPack(resolved, plains)) return code;
   const earlier = `${parent}[${item}i]`;
   const test = skipSameItems(code.slice(match[0].length, end), resolved.range, earlier, plains);
   return `${match[1]}(${item}, ${item}i) => ${item} === ${earlier} || (${test})${code.slice(end)}`;
 };
 
+const SINGLE_LOOP =
+  /^(\s*for \(let (q\d+) = )(\d+)(, (e\d+) = \((v(\d+))\)\.length; \2 <= \5; \2\+\+\) \{ if \()/;
+
+const skipFirstRows = (code: string): string => {
+  const match = SINGLE_LOOP.exec(code);
+  if (match === null) return code;
+  const end = findClosing(code, match[0].length);
+  if (code.slice(end).trim() !== ") return false; } return true;") return code;
+  const test = code.slice(match[0].length, end);
+  const [, start, , first, rest, , variable, index] = match;
+  const row = `(${variable})[(${match[2]}) - ${first}]`;
+  const rowCount = test.split(row).length - 1;
+  const isNested = test.split(`${row} ?? H.deopt()))[`).length - 1 === rowCount;
+  if (first !== "1" || rowCount === 0 || !isNested || /\bV\d/.test(test)) return code;
+  if (rowCount !== countMatches(test, /\bv\d/g)) return code;
+  const shared = `(parent === undefined ? 0 : H.countShared(state[${index}], parent[${index}]))`;
+  return `${start}${shared} + ${first}${rest}${code.slice(match[0].length)}`;
+};
+
 const skipSameRows = (code: string): string => {
   const match = /^\s*((?:for \(let q\d+ = [^;()]*; [^;()]*; [^;()]*\) )+)\{ if \(/.exec(code);
-  if (match === null) return code;
+  if (match === null) return skipFirstRows(code);
   const end = findClosing(code, match[0].length);
   if (code.slice(end).trim() !== ") return false; } return true;") return code;
   const test = code.slice(match[0].length, end);
