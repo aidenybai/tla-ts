@@ -60,7 +60,7 @@ for (const job of (process.env.PROFILES ?? "").split(" ").filter(Boolean)) {
 for (const job of (process.env.TIMELINES ?? "").split(" ").filter(Boolean)) {
   const [path = "", workers = "", ...extra] = job.split(":");
   const slash = path.lastIndexOf("/");
-  for (const [name, command, settings] of variants.filter(([name]) => name.includes("@") || name.includes(","))) {
+  for (const [name, command, settings] of variants) {
     const folder = mkdtempSync(join(tmpdir(), "notes-"));
     spawnSync(command[0]!, ["-workers", workers, "-fp", "0", "-seed", "0", "-noTE", ...extra, `${path.slice(slash + 1)}.tla`], { cwd: join(import.meta.dirname, "specs", path.slice(0, slash)), encoding: "utf8", env: { ...process.env, ...settings, X_NOTES: folder } });
     const files = readdirSync(folder).filter((file) => file !== "main.txt");
