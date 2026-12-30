@@ -28,6 +28,7 @@ import {
   getBoundScopes,
   getBodyLiteral,
   getCalledBody,
+  getLocalCalledBody,
   getLazyFunction,
   toKeepLazyContext,
   getDefinition,
@@ -1043,6 +1044,7 @@ const compileCall = (
       );
     };
   }
+  const isCalled = environment.boundSubstitutions.calls.has(expression);
   return (run, scope, partial, action, isFixed, onComplete) => {
     const context = getContext(run, scope, partial);
     const operator = resolveApplyOperator(expression, context);
@@ -1050,9 +1052,23 @@ const compileCall = (
       guard(run, scope, partial, action, isFixed, onComplete);
       return;
     }
-    getRunner(operator.body, environment, isInit)(
+    const called = isCalled ? getCalledBody(expression, operator.body, environment) : undefined;
+    getRunner(called ?? operator.body, environment, isInit)(
       run,
-      bindOperatorArguments(operator, expression.args, context),
+      bindOperatorArguments(
+        called === undefined
+          ? operator
+          : {
+              kind: "Closure",
+              name: operator.name,
+              params: operator.params,
+              body: called,
+              scope,
+              site: undefined,
+            },
+        expression.args,
+        context,
+      ),
       partial,
       isFixed ? action : name,
       isFixed,
@@ -1089,8 +1105,14 @@ const compileIdentifier = (
   let bodyRunner: Runner | undefined;
   let calledRunner: Runner | undefined;
   let functionRunner: Runner | undefined;
+  const isCalled = environment.boundSubstitutions.calls.has(expression);
   return (run, scope, partial, action, isFixed, onComplete) => {
     const binding = lookupScope(scope, expression.name);
+    const localBody = isCalled ? getLocalCalledBody(expression, binding, environment) : undefined;
+    if (localBody !== undefined) {
+      getRunner(localBody, environment, isInit)(run, scope, partial, action, isFixed, onComplete);
+      return;
+    }
     // TLC's getNextStates takes a LET definition's literal body and an argument's LazyValue#getCachedValue as a value, where enabled enters both.
     const isCached =
       binding?.kind === "Thunk" &&
