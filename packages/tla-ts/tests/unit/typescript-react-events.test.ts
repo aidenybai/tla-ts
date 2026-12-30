@@ -397,6 +397,16 @@ describe("checks the React components a file exports as React renders them in No
     expect(lines.map((line) => /<i>(.*)<\/i>/.exec(line)?.[1])).toEqual([pressing.text]);
   });
 
+  it("leaves the focus where a prevented pointerdown hides mousedown", () => {
+    expect(
+      runComponents("mouse-focus.tsx", [
+        { kind: "mount", name: "Prevented" },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+      ]),
+    ).toEqual(["<button><i>pointerdown </i></button>"]);
+  });
+
   it.each([
     { file: "mouse.tsx", removing: "Closed" },
     { file: "mouse-focus.tsx", removing: "Removed" },

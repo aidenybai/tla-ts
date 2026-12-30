@@ -3,10 +3,10 @@ import { type FocusEvent, useLayoutEffect, useRef, useState } from "react";
 const useLog = () => {
   const log = useRef<HTMLElement>(null);
   const [isPressed, setPressed] = useState(false);
+  const clear = () => {
+    if (log.current !== null) log.current.textContent = "";
+  };
   useLayoutEffect(() => {
-    const clear = () => {
-      if (log.current !== null) log.current.textContent = "";
-    };
     window.addEventListener("pointerdown", clear, true);
     return () => window.removeEventListener("pointerdown", clear, true);
   }, []);
@@ -20,7 +20,7 @@ const useLog = () => {
   const addFocus = (event: FocusEvent<HTMLElement>) => {
     if (event.target === event.currentTarget) add("focus-section");
   };
-  return { log, isPressed, add, press, addFocus };
+  return { log, isPressed, add, clear, press, addFocus };
 };
 
 export function Removed() {
@@ -47,7 +47,28 @@ export function Disabled() {
   );
 }
 
-export const logsAsInChrome = () =>
-  ["", "focus-section ", "pointerdown ", "pointerdown focus-section "].includes(
-    document.querySelector("i")?.textContent ?? "",
+export function Prevented() {
+  const pressing = useLog();
+  return (
+    <button
+      onPointerDown={(event) => {
+        event.preventDefault();
+        pressing.add(event.type);
+      }}
+      onFocus={() => pressing.add("focus-button")}
+      onBlur={pressing.clear}
+    >
+      <i ref={pressing.log} />
+    </button>
   );
+}
+
+export const logsAsInChrome = () =>
+  [
+    "",
+    "focus-section ",
+    "focus-button ",
+    "pointerdown ",
+    "pointerdown focus-section ",
+    "pointerdown focus-button ",
+  ].includes(document.querySelector("i")?.textContent ?? "");
