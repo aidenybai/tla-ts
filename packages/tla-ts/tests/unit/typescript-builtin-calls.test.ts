@@ -714,6 +714,31 @@ export const isRight = () => ${claim} && count < 3;
       'Array.prototype.concat.call(Symbol.iterator)[0].toString() === "Symbol()"',
     ],
     [
+      "`${Array.prototype.concat.call(true)[0]}` === 'true'",
+      "`${Array.prototype.concat.call(true)[0]}` === '[object Boolean]'",
+    ],
+    [
+      "'atrue'.indexOf(Array.prototype.concat.call(true)[0]) === 1",
+      "'atrue'.indexOf(Array.prototype.concat.call(true)[0]) === -1",
+    ],
+    ["true.toString() === 'true'", "true.toString() === '1'"],
+    [
+      "Array.prototype.concat.call(Symbol.iterator)[0] == Symbol.iterator",
+      "Array.prototype.concat.call(Symbol.iterator)[0] == Symbol.match",
+    ],
+    [
+      "typeof Reflect.get([1], Array.prototype.concat.call(Symbol.iterator)[0]) === 'function'",
+      "typeof Reflect.get([1], Array.prototype.concat.call(Symbol.iterator)[0]) === 'undefined'",
+    ],
+    [
+      "Array.prototype.concat.call(Symbol.iterator)[0].valueOf() === Symbol.iterator",
+      "Array.prototype.concat.call(Symbol.iterator)[0].valueOf() === Array.prototype.concat.call(Symbol.iterator)[0]",
+    ],
+    [
+      "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === Symbol.match",
+      "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === 'Symbol(Symbol.match)'",
+    ],
+    [
       'Object.prototype.toString.call(count / 2) === "[object Number]"',
       'Object.prototype.toString.call(count / 2) === "[object Object]"',
     ],
@@ -752,6 +777,9 @@ export const isRight = () => ${claim} && count < 3;
     "String.raw(0 as never)",
     "Reflect.apply(Math.max, undefined, 1 as never)",
     "Symbol.prototype.toString.call(1)",
+    "`${Array.prototype.concat.call(Symbol.iterator)[0]}`",
+    "Symbol.prototype.valueOf.call(1)",
+    "Boolean.prototype.toString.call(1 as never)",
     'Array.prototype.push.call("ab", "c")',
     'Array.prototype.pop.call("ab")',
     'Array.prototype.pop.call("")',

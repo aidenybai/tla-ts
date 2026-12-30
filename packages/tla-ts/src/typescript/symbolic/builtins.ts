@@ -1038,13 +1038,23 @@ export const createGlobals = (
   tools.addMethods(symbols.constructor, {
     for: (_receiver, args) => Symbol.for(heap.toText(args[0])),
   });
+  const getSymbol = (receiver: JsValue) => {
+    const primitive = tools.unwrap(receiver);
+    if (typeof primitive === "symbol") return primitive;
+    throw heap.createError(
+      "TypeError",
+      "a method of Symbol called on a value that is not a symbol",
+    );
+  };
   tools.addMethods(symbols.prototype, {
-    toString: (receiver: JsValue) => {
-      const primitive = tools.unwrap(receiver);
-      if (typeof primitive === "symbol") return String(primitive);
-      throw heap.createError("TypeError", "toString called on a value that is not a symbol");
-    },
+    toString: (receiver: JsValue) => String(getSymbol(receiver)),
+    valueOf: getSymbol,
   });
+  heap.defineHidden(
+    symbols.prototype,
+    Symbol.toPrimitive,
+    heap.createFunction("[Symbol.toPrimitive]", 1, getSymbol),
+  );
   tools.addAccessor(symbols.prototype, "description", (receiver) => {
     const primitive = tools.unwrap(receiver);
     if (typeof primitive === "symbol") return primitive.description;
@@ -1149,6 +1159,7 @@ export const createGlobals = (
     (value) =>
       typeof value === "boolean" || (value instanceof Symbolic && value.type === "boolean"),
   );
+  tools.addHostMethods(booleans.prototype, Boolean.prototype, false);
   const strings = tools.addConstructor(
     "String",
     1,
