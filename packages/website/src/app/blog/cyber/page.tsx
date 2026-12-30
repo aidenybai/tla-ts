@@ -9,6 +9,12 @@ const SOFTWARE_TITLE = "On the potential death of software and open source";
 const OPEN_SOURCE_TITLE = "The death of open source";
 const NEXT_TITLE = "So what do we do?";
 
+const CHAPTERS = [
+  { title: SOFTWARE_TITLE, startsAt: 12.7 },
+  { title: OPEN_SOURCE_TITLE, startsAt: 212.3 },
+  { title: NEXT_TITLE, startsAt: 314.6 },
+];
+
 const SoftwareSection = () => (
   <Section.Root>
     <Section.Title>{SOFTWARE_TITLE}</Section.Title>
@@ -256,7 +262,7 @@ const Page = () => (
       >
         December 19, 2026
       </Article.Byline>
-      <Article.Listen src="/cyber.mp3" duration={483} />
+      <Article.Listen src="/cyber.mp3" duration={483} chapters={CHAPTERS} />
       <Article.Body>
         <Article.Paragraph isItalic>
           Before we start, I tend to ramble. I’ve tried to clean it up for cohesion with Claude, but
