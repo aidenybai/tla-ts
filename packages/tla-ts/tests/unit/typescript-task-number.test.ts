@@ -83,11 +83,15 @@ describe("the number that React's scheduler gives a task", () => {
 
   const checkModel = (check: string, options: string[] = []) => {
     writeFileSync(join(directory, "model.ts"), MODEL + check);
-    const cli = spawnSync(process.execPath, [DIST_CLI, "-noGenerateSpecTE", ...options, "model.ts"], {
-      cwd: directory,
-      encoding: "utf8",
-      env: { ...process.env, NODE_ENV: "production" },
-    });
+    const cli = spawnSync(
+      process.execPath,
+      [DIST_CLI, "-noGenerateSpecTE", ...options, "model.ts"],
+      {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, NODE_ENV: "production" },
+      },
+    );
     return { status: cli.status, output: cli.stdout + cli.stderr };
   };
 
