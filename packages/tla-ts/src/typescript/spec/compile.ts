@@ -8296,7 +8296,7 @@ export const compileToJsTla = (
       : []),
     ...(model.domTables !== undefined
       ? buildDomDefinitions(model.domTables)
-      : [{ name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" }]),
+      : [{ name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == Empty" }]),
     {
       name: "SettleJobs",
       arity: 1,

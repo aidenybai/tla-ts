@@ -1,0 +1,16 @@
+tla-ts starts at most 2 calls of each function at once
+TLC2 Version 0.0.36 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 0 and seed 0 with 1 worker on 18 cores with 4288MB heap and 64MB offheap memory [pid: 0] (Darwin 27.2.0 arm64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file tla-ts-service.ts
+Starting... (2026-12-29 22:09:35)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-29 22:09:35.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 2.8E-15
+522 states generated, 136 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 4 and the 95th percentile is 3).
+Finished in 00s at (2026-12-29 22:09:36)
+exit 0
