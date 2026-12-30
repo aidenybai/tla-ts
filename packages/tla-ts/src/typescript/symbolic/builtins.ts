@@ -174,11 +174,13 @@ export const createGlobals = (
   };
 
   const isArray = (value: JsValue): boolean => {
-    heap.requireDescribed(value);
-    return (
-      value instanceof JsObject &&
-      (value.proxy === undefined ? value.className === "Array" : isArray(value.proxy.target))
-    );
+    let current = value;
+    for (;;) {
+      heap.requireDescribed(current);
+      if (!(current instanceof JsObject)) return false;
+      if (current.proxy === undefined) return current.className === "Array";
+      current = current.proxy.target;
+    }
   };
 
   const objects = tools.addConstructor(

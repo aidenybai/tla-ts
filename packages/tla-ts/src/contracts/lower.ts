@@ -177,17 +177,24 @@ const getUnchanged = (terms: readonly Term[]): Term => ({
 const isPrimeOf = (left: Term, right: Term) => left.text === `${right.text}'`;
 
 const getPlainEqual = (left: Term, right: Term): Term => {
-  if (left.text === right.text) return TRUE;
-  if (left.constant !== undefined && right.constant !== undefined) {
-    return left.constant === right.constant ? TRUE : FALSE;
+  let currentLeft = left;
+  let currentRight = right;
+  for (;;) {
+    if (currentLeft.text === currentRight.text) return TRUE;
+    if (currentLeft.constant !== undefined && currentRight.constant !== undefined) {
+      return currentLeft.constant === currentRight.constant ? TRUE : FALSE;
+    }
+    if (isPrimeOf(currentLeft, currentRight)) return getUnchanged([currentRight]);
+    if (isPrimeOf(currentRight, currentLeft)) return getUnchanged([currentLeft]);
+    // TLC reads an assignment to the next state only from the left side.
+    if (PRIMED_NAME.test(currentRight.text) && !PRIMED_NAME.test(currentLeft.text)) {
+      const nextLeft = currentRight;
+      currentRight = currentLeft;
+      currentLeft = nextLeft;
+      continue;
+    }
+    return getBinary(EQUAL, currentLeft, currentRight);
   }
-  if (isPrimeOf(left, right)) return getUnchanged([right]);
-  if (isPrimeOf(right, left)) return getUnchanged([left]);
-  // TLC reads an assignment to the next state only from the left side.
-  if (PRIMED_NAME.test(right.text) && !PRIMED_NAME.test(left.text)) {
-    return getPlainEqual(right, left);
-  }
-  return getBinary(EQUAL, left, right);
 };
 
 const getParts = (term: Term) =>

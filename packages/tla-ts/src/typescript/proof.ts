@@ -76,16 +76,23 @@ const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
     : undefined;
 };
 
-const getRootIdentifier = (node: ts.Expression): ts.Identifier | undefined =>
-  ts.isIdentifier(node)
-    ? node
-    : ts.isPropertyAccessExpression(node) ||
-        ts.isElementAccessExpression(node) ||
-        ts.isParenthesizedExpression(node) ||
-        ts.isNonNullExpression(node) ||
-        ts.isAsExpression(node)
-      ? getRootIdentifier(node.expression)
-      : undefined;
+const getRootIdentifier = (node: ts.Expression): ts.Identifier | undefined => {
+  let current = node;
+  for (;;) {
+    if (ts.isIdentifier(current)) return current;
+    if (
+      ts.isPropertyAccessExpression(current) ||
+      ts.isElementAccessExpression(current) ||
+      ts.isParenthesizedExpression(current) ||
+      ts.isNonNullExpression(current) ||
+      ts.isAsExpression(current)
+    ) {
+      current = current.expression;
+      continue;
+    }
+    return undefined;
+  }
+};
 
 const isLiteralObject = (node: ts.Expression) =>
   ts.isArrayLiteralExpression(node) ||

@@ -9,18 +9,26 @@ const isSameReference = (
   right: ts.Expression,
   getSymbol: SymbolReader,
 ): boolean => {
-  const first = skipCasts(left);
-  const second = skipCasts(right);
-  if (ts.isIdentifier(first) && ts.isIdentifier(second)) {
-    const symbol = getSymbol(first);
-    return symbol !== undefined && symbol === getSymbol(second);
+  let currentLeft = left;
+  let currentRight = right;
+  for (;;) {
+    const first = skipCasts(currentLeft);
+    const second = skipCasts(currentRight);
+    if (ts.isIdentifier(first) && ts.isIdentifier(second)) {
+      const symbol = getSymbol(first);
+      return symbol !== undefined && symbol === getSymbol(second);
+    }
+    if (
+      !(
+        ts.isPropertyAccessExpression(first) &&
+        ts.isPropertyAccessExpression(second) &&
+        first.name.text === second.name.text
+      )
+    )
+      return false;
+    currentLeft = first.expression;
+    currentRight = second.expression;
   }
-  return (
-    ts.isPropertyAccessExpression(first) &&
-    ts.isPropertyAccessExpression(second) &&
-    first.name.text === second.name.text &&
-    isSameReference(first.expression, second.expression, getSymbol)
-  );
 };
 
 const findReturned = (body: ts.ConciseBody): ts.Expression[] => {

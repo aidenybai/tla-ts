@@ -341,8 +341,12 @@ export const getClassInstances = (file: ts.SourceFile): ClassInstance[] => {
     ts.forEachChild(node, collect);
   };
   collect(file);
-  const getPrefix = (base: string): string =>
-    [...taken].some((name) => name.startsWith(base)) ? getPrefix(`${base}$`) : base;
+  const isPrefixTaken = (prefix: string) => [...taken].some((name) => name.startsWith(prefix));
+  const getPrefix = (base: string): string => {
+    let prefix = base;
+    while (isPrefixTaken(prefix)) prefix = `${prefix}$`;
+    return prefix;
+  };
   return classes.map((statement) => {
     const prefix = getPrefix(`${statement.name.text}$`);
     const constructor = statement.members.find(

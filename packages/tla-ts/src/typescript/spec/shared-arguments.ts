@@ -47,18 +47,27 @@ const mayBeObject = (type: ts.Type): boolean => {
   );
 };
 
-const getCastValue = (node: ts.Node): ts.Node =>
-  ts.isNonNullExpression(node.parent) ||
-  ts.isParenthesizedExpression(node.parent) ||
-  ts.isAsExpression(node.parent)
-    ? getCastValue(node.parent)
-    : node;
+const getCastValue = (node: ts.Node): ts.Node => {
+  let current = node;
+  while (
+    ts.isNonNullExpression(current.parent) ||
+    ts.isParenthesizedExpression(current.parent) ||
+    ts.isAsExpression(current.parent)
+  )
+    current = current.parent;
+  return current;
+};
 
-const getReadPath = (value: ts.Node): ts.Node =>
-  (ts.isPropertyAccessExpression(value.parent) || ts.isElementAccessExpression(value.parent)) &&
-  value.parent.expression === value
-    ? getReadPath(getCastValue(value.parent))
-    : value;
+const getReadPath = (value: ts.Node): ts.Node => {
+  let current = value;
+  while (
+    (ts.isPropertyAccessExpression(current.parent) ||
+      ts.isElementAccessExpression(current.parent)) &&
+    current.parent.expression === current
+  )
+    current = getCastValue(current.parent);
+  return current;
+};
 
 const getMembers = (type: ts.Type) => (type.isUnion() ? type.types : [type]);
 

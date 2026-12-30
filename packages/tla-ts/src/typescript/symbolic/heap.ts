@@ -598,12 +598,16 @@ export const createHeap = (
   };
 
   const getPrototypeOf = (object: JsObject): JsObject | null => {
-    const trap = getTrap(object, "getPrototypeOf");
-    if (trap !== undefined) {
-      const prototype = runTrap(object, trap, []);
-      return prototype instanceof JsObject ? prototype : null;
+    let current = object;
+    for (;;) {
+      const trap = getTrap(current, "getPrototypeOf");
+      if (trap !== undefined) {
+        const prototype = runTrap(current, trap, []);
+        return prototype instanceof JsObject ? prototype : null;
+      }
+      if (current.proxy === undefined) return current.prototype;
+      current = current.proxy.target;
     }
-    return object.proxy === undefined ? object.prototype : getPrototypeOf(object.proxy.target);
   };
 
   const readDescriptor = (descriptor: JsObject, known: Property | undefined): Property => {
@@ -744,32 +748,38 @@ export const createHeap = (
   };
 
   const getOwn = (object: JsObject, key: Key): Property | undefined => {
-    const trap = getTrap(object, "getOwnPropertyDescriptor");
-    if (trap !== undefined) {
-      const descriptor = runTrap(object, trap, [key]);
-      return descriptor instanceof JsObject ? readDescriptor(descriptor, undefined) : undefined;
-    }
-    if (object.proxy !== undefined) return getOwn(object.proxy.target, key);
-    if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
-      const element = Number.isInteger(Number(key))
-        ? object.typed.elements[Number(key)]
-        : undefined;
-      return element === undefined ? undefined : createDataProperty(element);
-    }
-    if (object.base !== undefined && typeof key === "string") {
-      if (key === "length") {
-        return {
-          ...createDataProperty(getBaseLength(object.base)),
-          isEnumerable: false,
-          isConfigurable: false,
-        };
+    let current = object;
+    for (;;) {
+      const trap = getTrap(current, "getOwnPropertyDescriptor");
+      if (trap !== undefined) {
+        const descriptor = runTrap(current, trap, [key]);
+        return descriptor instanceof JsObject ? readDescriptor(descriptor, undefined) : undefined;
       }
-      if (isNumericKey(key)) return readBase(object.base, Number(key));
+      if (current.proxy !== undefined) {
+        current = current.proxy.target;
+        continue;
+      }
+      if (current.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
+        const element = Number.isInteger(Number(key))
+          ? current.typed.elements[Number(key)]
+          : undefined;
+        return element === undefined ? undefined : createDataProperty(element);
+      }
+      if (current.base !== undefined && typeof key === "string") {
+        if (key === "length") {
+          return {
+            ...createDataProperty(getBaseLength(current.base)),
+            isEnumerable: false,
+            isConfigurable: false,
+          };
+        }
+        if (isNumericKey(key)) return readBase(current.base, Number(key));
+      }
+      const mapped = current.mapped?.get(key);
+      const own = current.properties.get(key);
+      if (mapped !== undefined && own?.kind === "data") return { ...own, value: mapped.value };
+      return own ?? (current.host && readHost(current.host, key));
     }
-    const mapped = object.mapped?.get(key);
-    const own = object.properties.get(key);
-    if (mapped !== undefined && own?.kind === "data") return { ...own, value: mapped.value };
-    return own ?? (object.host && readHost(object.host, key));
   };
 
   const addOffset = (value: Value, offset: number) =>
@@ -887,33 +897,44 @@ export const createHeap = (
   };
 
   const get = (value: JsValue, key: Key, receiver = value): JsValue => {
-    if (typeof value === "string" && typeof key === "string") {
-      if (key === "length") return value.length;
-      if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
-    }
-    if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
-      const known = getPrototype("String").properties.get(key);
-      if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
-      return get(toConcrete(value, `${key} of a string that depends on the state`), key);
-    }
-    let object: JsObject | null = getObject(value);
-    const opened = object.opened === undefined ? undefined : object;
-    while (object !== null) {
-      const trap = getTrap(object, "get");
-      if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
-      const own = getOwn(object, key);
-      if (own !== undefined) {
-        if (own.kind === "data") return resolve(own.value);
-        return own.get === undefined ? undefined : call(own.get, receiver, []);
+    let currentValue = value;
+    let currentReceiver = receiver;
+    for (;;) {
+      if (typeof currentValue === "string" && typeof key === "string") {
+        if (key === "length") return currentValue.length;
+        if (/^\d+$/.test(key) && Number(key) < currentValue.length)
+          return currentValue[Number(key)];
       }
-      object = getPrototypeOf(object);
+      if (
+        currentValue instanceof Symbolic &&
+        currentValue.type === "string" &&
+        typeof key === "string"
+      ) {
+        const known = getPrototype("String").properties.get(key);
+        if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
+        currentValue = toConcrete(currentValue, `${key} of a string that depends on the state`);
+        currentReceiver = currentValue;
+        continue;
+      }
+      let object: JsObject | null = getObject(currentValue);
+      const opened = object.opened === undefined ? undefined : object;
+      while (object !== null) {
+        const trap = getTrap(object, "get");
+        if (trap !== undefined) return runTrap(object, trap, [key, currentReceiver]);
+        const own = getOwn(object, key);
+        if (own !== undefined) {
+          if (own.kind === "data") return resolve(own.value);
+          return own.get === undefined ? undefined : call(own.get, currentReceiver, []);
+        }
+        object = getPrototypeOf(object);
+      }
+      if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
+        const added = createOpaque(`${opened.opened}.${String(key)}`);
+        opened.properties.set(key, createDataProperty(added));
+        return added;
+      }
+      return undefined;
     }
-    if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
-      const added = createOpaque(`${opened.opened}.${String(key)}`);
-      opened.properties.set(key, createDataProperty(added));
-      return added;
-    }
-    return undefined;
   };
 
   const requireListed = (object: JsObject) => {
@@ -925,12 +946,16 @@ export const createHeap = (
   };
 
   const has = (object: JsObject, key: Key): boolean => {
-    const trap = getTrap(object, "has");
-    if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
-    if (getOwn(object, key) !== undefined) return true;
-    if (object.opened !== undefined) requireListed(object);
-    const prototype = getPrototypeOf(object);
-    return prototype !== null && has(prototype, key);
+    let current = object;
+    for (;;) {
+      const trap = getTrap(current, "has");
+      if (trap !== undefined) return isTrue(runTrap(current, trap, [key]));
+      if (getOwn(current, key) !== undefined) return true;
+      if (current.opened !== undefined) requireListed(current);
+      const prototype = getPrototypeOf(current);
+      if (prototype === null) return false;
+      current = prototype;
+    }
   };
 
   const getHostKeys = (object: JsObject, host: object): Key[] => {
@@ -945,19 +970,25 @@ export const createHeap = (
   };
 
   const getKeys = (object: JsObject): Key[] => {
-    const trap = getTrap(object, "ownKeys");
-    if (trap !== undefined) {
-      const keys = runTrap(object, trap, []);
-      return keys instanceof JsObject
-        ? getElements(keys)
-            .map(resolve)
-            .filter((key) => typeof key === "string" || typeof key === "symbol")
-        : [];
+    let current = object;
+    for (;;) {
+      const trap = getTrap(current, "ownKeys");
+      if (trap !== undefined) {
+        const keys = runTrap(current, trap, []);
+        return keys instanceof JsObject
+          ? getElements(keys)
+              .map(resolve)
+              .filter((key) => typeof key === "string" || typeof key === "symbol")
+          : [];
+      }
+      if (current.proxy !== undefined) {
+        current = current.proxy.target;
+        continue;
+      }
+      if (current.host !== undefined) return getHostKeys(current, current.host);
+      requireListed(current);
+      return getOrderedKeys(current);
     }
-    if (object.proxy !== undefined) return getKeys(object.proxy.target);
-    if (object.host !== undefined) return getHostKeys(object, object.host);
-    requireListed(object);
-    return getOrderedKeys(object);
   };
 
   const shorten = (array: JsObject, length: number) => {
@@ -976,93 +1007,107 @@ export const createHeap = (
   };
 
   const define = (object: JsObject, key: Key, property: Property): boolean => {
-    if (object.proxy !== undefined) {
-      const trap = getTrap(object, "defineProperty");
-      return trap === undefined
-        ? define(object.proxy.target, key, property)
-        : isTrue(runTrap(object, trap, [key, createDescriptor(property)]));
-    }
-    if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
-      if (property.kind === "accessor" || getOwn(object, key) === undefined) return false;
-      setElement(object, Number(key), resolve(property.value));
+    let current = object;
+    for (;;) {
+      if (current.proxy !== undefined) {
+        const trap = getTrap(current, "defineProperty");
+        if (trap === undefined) {
+          current = current.proxy.target;
+          continue;
+        }
+        return isTrue(runTrap(current, trap, [key, createDescriptor(property)]));
+      }
+      if (current.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
+        if (property.kind === "accessor" || getOwn(current, key) === undefined) return false;
+        setElement(current, Number(key), resolve(property.value));
+        return true;
+      }
+      if (
+        current.base !== undefined &&
+        (key === "length" || (typeof key === "string" && isNumericKey(key)))
+      ) {
+        throw refuse("a write into an array of any length, other than a push or a pop");
+      }
+      const known = getOwn(current, key);
+      if (known === undefined && !current.isExtensible) return false;
+      if (known !== undefined && !known.isConfigurable) {
+        if (known.kind === "accessor" || property.kind === "accessor") return false;
+        if (property.isConfigurable || property.isEnumerable !== known.isEnumerable) return false;
+        if (!known.isWritable && (property.isWritable || !isSame(property.value, known.value)))
+          return false;
+      }
+      if (current.className === "Array" && typeof key === "string") {
+        const length = current.properties.get("length");
+        if (key === "length" && property.kind === "data") {
+          const next = toConcrete(resolve(property.value), "a length that depends on the state");
+          if (next instanceof JsObject) throw refuse("an array length that is an object");
+          if (!isPrimitive(next) || Number(next) >>> 0 !== Number(next)) {
+            throw createError("RangeError", "Invalid array length");
+          }
+          touch(current);
+          const kept = shorten(current, Number(next));
+          current.properties.set(key, { ...property, value: kept });
+          return kept === Number(next);
+        } else if (
+          /^\d+$/.test(key) &&
+          length?.kind === "data" &&
+          Number(key) >= Number(length.value)
+        ) {
+          if (!length.isWritable) return false;
+          setProperty(current, "length", { ...length, value: Number(key) + 1 });
+        }
+      }
+      const mapped = current.mapped?.get(key);
+      if (mapped !== undefined) {
+        if (property.kind === "data") setBinding(mapped, property.value);
+        if (property.kind === "accessor" || !property.isWritable) current.mapped?.delete(key);
+      }
+      setProperty(current, key, property);
       return true;
     }
-    if (
-      object.base !== undefined &&
-      (key === "length" || (typeof key === "string" && isNumericKey(key)))
-    ) {
-      throw refuse("a write into an array of any length, other than a push or a pop");
-    }
-    const known = getOwn(object, key);
-    if (known === undefined && !object.isExtensible) return false;
-    if (known !== undefined && !known.isConfigurable) {
-      if (known.kind === "accessor" || property.kind === "accessor") return false;
-      if (property.isConfigurable || property.isEnumerable !== known.isEnumerable) return false;
-      if (!known.isWritable && (property.isWritable || !isSame(property.value, known.value)))
-        return false;
-    }
-    if (object.className === "Array" && typeof key === "string") {
-      const length = object.properties.get("length");
-      if (key === "length" && property.kind === "data") {
-        const next = toConcrete(resolve(property.value), "a length that depends on the state");
-        if (next instanceof JsObject) throw refuse("an array length that is an object");
-        if (!isPrimitive(next) || Number(next) >>> 0 !== Number(next)) {
-          throw createError("RangeError", "Invalid array length");
-        }
-        touch(object);
-        const kept = shorten(object, Number(next));
-        object.properties.set(key, { ...property, value: kept });
-        return kept === Number(next);
-      } else if (
-        /^\d+$/.test(key) &&
-        length?.kind === "data" &&
-        Number(key) >= Number(length.value)
-      ) {
-        if (!length.isWritable) return false;
-        setProperty(object, "length", { ...length, value: Number(key) + 1 });
-      }
-    }
-    const mapped = object.mapped?.get(key);
-    if (mapped !== undefined) {
-      if (property.kind === "data") setBinding(mapped, property.value);
-      if (property.kind === "accessor" || !property.isWritable) object.mapped?.delete(key);
-    }
-    setProperty(object, key, property);
-    return true;
   };
 
   const trySet = (object: JsObject, key: Key, value: JsValue, receiver: JsObject): boolean => {
-    const trap = getTrap(object, "set");
-    if (trap !== undefined) return isTrue(runTrap(object, trap, [key, value, receiver]));
-    if (object.proxy !== undefined) return trySet(object.proxy.target, key, value, receiver);
-    if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
-      if (object !== receiver)
-        throw refuse("a write through an object that inherits a typed array");
-      setElement(object, Number(key), toPrimitive(value, "number"));
-      return true;
+    let current = object;
+    for (;;) {
+      const trap = getTrap(current, "set");
+      if (trap !== undefined) return isTrue(runTrap(current, trap, [key, value, receiver]));
+      if (current.proxy !== undefined) {
+        current = current.proxy.target;
+        continue;
+      }
+      if (current.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
+        if (current !== receiver)
+          throw refuse("a write through an object that inherits a typed array");
+        setElement(current, Number(key), toPrimitive(value, "number"));
+        return true;
+      }
+      const own = getOwn(current, key);
+      if (own === undefined) {
+        const prototype = getPrototypeOf(current);
+        if (prototype !== null) {
+          current = prototype;
+          continue;
+        }
+        const known = current === receiver ? undefined : getOwn(receiver, key);
+        return define(
+          receiver,
+          key,
+          known?.kind === "data" ? { ...known, value } : createDataProperty(value),
+        );
+      }
+      if (own.kind === "accessor") {
+        if (own.set === undefined) return false;
+        call(own.set, receiver, [value]);
+        return true;
+      }
+      if (!own.isWritable) return false;
+      if (current === receiver) return define(current, key, { ...own, value });
+      const known = getOwn(receiver, key);
+      return known === undefined
+        ? define(receiver, key, createDataProperty(value))
+        : known.kind === "data" && known.isWritable && define(receiver, key, { ...known, value });
     }
-    const own = getOwn(object, key);
-    if (own === undefined) {
-      const prototype = getPrototypeOf(object);
-      if (prototype !== null) return trySet(prototype, key, value, receiver);
-      const known = object === receiver ? undefined : getOwn(receiver, key);
-      return define(
-        receiver,
-        key,
-        known?.kind === "data" ? { ...known, value } : createDataProperty(value),
-      );
-    }
-    if (own.kind === "accessor") {
-      if (own.set === undefined) return false;
-      call(own.set, receiver, [value]);
-      return true;
-    }
-    if (!own.isWritable) return false;
-    if (object === receiver) return define(object, key, { ...own, value });
-    const known = getOwn(receiver, key);
-    return known === undefined
-      ? define(receiver, key, createDataProperty(value))
-      : known.kind === "data" && known.isWritable && define(receiver, key, { ...known, value });
   };
 
   const set = (object: JsValue, key: Key, value: JsValue) => {
@@ -1075,17 +1120,23 @@ export const createHeap = (
   };
 
   const remove = (object: JsObject, key: Key): boolean => {
-    const trap = getTrap(object, "deleteProperty");
-    if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
-    if (object.proxy !== undefined) return remove(object.proxy.target, key);
-    const own = getOwn(object, key);
-    if (own === undefined) return true;
-    if (!own.isConfigurable) return false;
-    if (object.host !== undefined) throw refuse(`a delete of the host's ${String(key)}`);
-    if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) return false;
-    touch(object);
-    object.mapped?.delete(key);
-    return object.properties.delete(key);
+    let current = object;
+    for (;;) {
+      const trap = getTrap(current, "deleteProperty");
+      if (trap !== undefined) return isTrue(runTrap(current, trap, [key]));
+      if (current.proxy !== undefined) {
+        current = current.proxy.target;
+        continue;
+      }
+      const own = getOwn(current, key);
+      if (own === undefined) return true;
+      if (!own.isConfigurable) return false;
+      if (current.host !== undefined) throw refuse(`a delete of the host's ${String(key)}`);
+      if (current.typed !== undefined && typeof key === "string" && isNumericKey(key)) return false;
+      touch(current);
+      current.mapped?.delete(key);
+      return current.properties.delete(key);
+    }
   };
 
   const isSharable = (object: JsObject) => object.term !== undefined || isOld(object);
@@ -1167,42 +1218,63 @@ export const createHeap = (
     (isOpaque(value) && (test(equals(value, undefined)) || test(equals(value, null))));
 
   const equals = (left: JsValue, right: JsValue): JsValue => {
-    if (isPrimitive(left) && isPrimitive(right)) return left === right;
-    if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
-      throw new Pending();
+    let currentLeft = left;
+    let currentRight = right;
+    for (;;) {
+      if (isPrimitive(currentLeft) && isPrimitive(currentRight))
+        return currentLeft === currentRight;
+      if (
+        heap.pending !== undefined &&
+        (currentLeft === heap.pending || currentRight === heap.pending)
+      ) {
+        throw new Pending();
+      }
+      if (
+        isOpaque(currentLeft) ||
+        isOpaque(currentRight) ||
+        areOpenedFunctions(currentLeft, currentRight)
+      ) {
+        const names = [getLabel(currentLeft), getLabel(currentRight)].sort();
+        return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
+      }
+      if (getTypeName(currentLeft) !== getTypeName(currentRight)) return false;
+      if (isUnknown(currentLeft) || isUnknown(currentRight))
+        return createUnknownTest("===", currentLeft, currentRight);
+      if (
+        [currentLeft, currentRight].some(
+          (value) => typeof value === "number" && !Number.isFinite(value),
+        )
+      ) {
+        return false;
+      }
+      if (currentLeft instanceof Quotient || currentRight instanceof Quotient) {
+        currentLeft = toConcrete(currentLeft, UNROUNDED);
+        currentRight = toConcrete(currentRight, UNROUNDED);
+        continue;
+      }
+      if (!(currentLeft instanceof JsObject || currentRight instanceof JsObject)) {
+        const texts = [currentLeft, currentRight].filter((value) => typeof value === "string");
+        if (texts.every(isTlaString)) return getEquality(currentLeft, currentRight, heap.node);
+        currentLeft = toConcrete(currentLeft);
+        currentRight = toConcrete(currentRight);
+        continue;
+      }
+      if (
+        currentLeft !== currentRight &&
+        currentLeft instanceof JsObject &&
+        currentRight instanceof JsObject &&
+        ((currentLeft.term !== undefined && (currentRight.isCopy || isSharable(currentRight))) ||
+          (currentRight.term !== undefined && (currentLeft.isCopy || isSharable(currentLeft))))
+      ) {
+        for (const object of [currentLeft, currentRight])
+          if (object.term !== undefined) listRecord(object.term);
+        throw refuse("a comparison by identity of an object that the state holds");
+      }
+      if (currentLeft instanceof JsObject && currentRight instanceof JsObject) {
+        return (currentLeft.origin ?? currentLeft) === (currentRight.origin ?? currentRight);
+      }
+      return currentLeft === currentRight;
     }
-    if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
-      const names = [getLabel(left), getLabel(right)].sort();
-      return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
-    }
-    if (getTypeName(left) !== getTypeName(right)) return false;
-    if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
-    if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
-      return false;
-    }
-    if (left instanceof Quotient || right instanceof Quotient) {
-      return equals(toConcrete(left, UNROUNDED), toConcrete(right, UNROUNDED));
-    }
-    if (!(left instanceof JsObject || right instanceof JsObject)) {
-      const texts = [left, right].filter((value) => typeof value === "string");
-      return texts.every(isTlaString)
-        ? getEquality(left, right, heap.node)
-        : equals(toConcrete(left), toConcrete(right));
-    }
-    if (
-      left !== right &&
-      left instanceof JsObject &&
-      right instanceof JsObject &&
-      ((left.term !== undefined && (right.isCopy || isSharable(right))) ||
-        (right.term !== undefined && (left.isCopy || isSharable(left))))
-    ) {
-      for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
-      throw refuse("a comparison by identity of an object that the state holds");
-    }
-    if (left instanceof JsObject && right instanceof JsObject) {
-      return (left.origin ?? left) === (right.origin ?? right);
-    }
-    return left === right;
   };
 
   const test = (value: JsValue) => (value instanceof Symbolic ? decide(value) : value === true);

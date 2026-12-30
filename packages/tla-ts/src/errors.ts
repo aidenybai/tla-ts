@@ -335,9 +335,16 @@ export class TlaJavaLimitError extends TlaEvaluationError {
 }
 
 export const findArrayLimit = (error: unknown): TlaArrayLimitError | undefined => {
-  if (error instanceof TlaArrayLimitError) return error;
-  if (error instanceof TlaJavaLimitError) return error.limit;
-  return error instanceof TlaHeadedError ? findArrayLimit(error.inner) : undefined;
+  let current = error;
+  for (;;) {
+    if (current instanceof TlaArrayLimitError) return current;
+    if (current instanceof TlaJavaLimitError) return current.limit;
+    if (current instanceof TlaHeadedError) {
+      current = current.inner;
+      continue;
+    }
+    return undefined;
+  }
 };
 
 export const toProgramError = <Caught>(

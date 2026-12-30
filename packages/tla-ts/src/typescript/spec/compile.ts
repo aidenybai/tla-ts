@@ -3243,44 +3243,46 @@ const parse = (
   isModule: boolean,
   isRespelled = false,
 ): ts.SourceFile => {
-  const name = fileName.replace(/\.[cm]?tsx?$/, ".js");
-  const options: ts.CreateSourceFileOptions = {
-    languageVersion: ts.ScriptTarget.ESNext,
-    impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-    // The code runs as Node runs it, which reads no JSDoc.
-    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-  };
-  const create = (text: string) => ts.createSourceFile(name, text, options, true, ts.ScriptKind.JS);
-  const read = (text: string) => {
-    if (!isRespelled) return create(text);
-    const getRead = (respelled: string) => {
-      const created = create(respelled);
-      return {
-        sourceFile: created,
-        errors: getErrors(
-          createParseProgram(name, isModule, () => created).getSyntacticDiagnostics(created),
-        ),
-      };
+  let current = code;
+  for (;;) {
+    const name = fileName.replace(/\.[cm]?tsx?$/, ".js");
+    const options: ts.CreateSourceFileOptions = {
+      languageVersion: ts.ScriptTarget.ESNext,
+      impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+      // The code runs as Node runs it, which reads no JSDoc.
+      jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
     };
-    const sourceFile = readJavaScript(getRead(text), !isModule, getRead);
-    if (sourceFile === undefined) throw new TlaTypeScriptError(`tla-ts can't read ${fileName}`);
-    return sourceFile;
-  };
-  const sourceFile = read(code);
-  const lets = findLineBrokenLets(sourceFile);
-  if (lets.length > 0) {
-    return parse(
-      lets.reduceRight(
+    const create = (text: string) =>
+      ts.createSourceFile(name, text, options, true, ts.ScriptKind.JS);
+    const read = (text: string) => {
+      if (!isRespelled) return create(text);
+      const getRead = (respelled: string) => {
+        const created = create(respelled);
+        return {
+          sourceFile: created,
+          errors: getErrors(
+            createParseProgram(name, isModule, () => created).getSyntacticDiagnostics(created),
+          ),
+        };
+      };
+      const sourceFile = readJavaScript(getRead(text), !isModule, getRead);
+      if (sourceFile === undefined) throw new TlaTypeScriptError(`tla-ts can't read ${fileName}`);
+      return sourceFile;
+    };
+    const sourceFile = read(current);
+    const lets = findLineBrokenLets(sourceFile);
+    if (lets.length > 0) {
+      current = lets.reduceRight(
         (text, end) =>
           `${text.slice(0, end)};${text.slice(/[ \t]/.test(text[end]) ? end + 1 : end)}`,
-        code,
-      ),
-      fileName,
-      isModule,
-      isRespelled,
-    );
+        current,
+      );
+      continue;
+    }
+    return !isModule || isExternalModule(sourceFile)
+      ? sourceFile
+      : read(`${current}\nexport {};\n`);
   }
-  return !isModule || isExternalModule(sourceFile) ? sourceFile : read(`${code}\nexport {};\n`);
 };
 
 export const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {

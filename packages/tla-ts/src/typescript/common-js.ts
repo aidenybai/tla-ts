@@ -187,23 +187,22 @@ const resolvePackage = (
   conditions: ReadonlySet<string>,
   load: (path: string) => string | undefined,
 ): string | undefined => {
-  const modules = directories.at(0);
-  if (modules === undefined) return undefined;
   const name = getPackageName(specifier);
-  const exports = readPackage(system, `${modules}/${name}`)?.exports;
-  if (exports === undefined) {
-    return (
-      load(`${modules}/${specifier}`) ??
-      resolvePackage(system, specifier, directories.slice(1), conditions, load)
-    );
+  for (const modules of directories) {
+    const exports = readPackage(system, `${modules}/${name}`)?.exports;
+    if (exports !== undefined) {
+      const target = resolveExports(
+        `${modules}/${name}`,
+        `.${specifier.slice(name.length)}`,
+        exports,
+        conditions,
+      );
+      return target !== undefined && system.fileExists(target) ? target : undefined;
+    }
+    const path = load(`${modules}/${specifier}`);
+    if (path !== undefined) return path;
   }
-  const target = resolveExports(
-    `${modules}/${name}`,
-    `.${specifier.slice(name.length)}`,
-    exports,
-    conditions,
-  );
-  return target !== undefined && system.fileExists(target) ? target : undefined;
+  return undefined;
 };
 
 // LOAD_AS_FILE and LOAD_AS_DIRECTORY of Node's require.
@@ -372,23 +371,27 @@ export const isDeadCode = (
   system: ProgramSystem,
   envReads?: Map<string, string | undefined>,
 ): boolean => {
-  const parent = node.parent;
-  if (parent === undefined) return false;
-  const getTruth = (condition: ts.Expression) => {
-    const constant = getConstant(condition, isInnerProcessDeclared, system, envReads);
-    return constant === undefined ? undefined : Boolean(constant.value);
-  };
-  const isSkipped =
-    ts.isIfStatement(parent) && node !== parent.expression
-      ? getTruth(parent.expression) === (node === parent.elseStatement)
-      : ts.isConditionalExpression(parent) && node !== parent.condition
-        ? getTruth(parent.condition) === (node === parent.whenFalse)
-        : ts.isBinaryExpression(parent) &&
-          node === parent.right &&
-          ((parent.operatorToken.kind === SK.AmpersandAmpersandToken &&
-            getTruth(parent.left) === false) ||
-            (parent.operatorToken.kind === SK.BarBarToken && getTruth(parent.left) === true));
-  return isSkipped || isDeadCode(parent, isInnerProcessDeclared, system, envReads);
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (parent === undefined) return false;
+    const getTruth = (condition: ts.Expression) => {
+      const constant = getConstant(condition, isInnerProcessDeclared, system, envReads);
+      return constant === undefined ? undefined : Boolean(constant.value);
+    };
+    const isSkipped =
+      ts.isIfStatement(parent) && current !== parent.expression
+        ? getTruth(parent.expression) === (current === parent.elseStatement)
+        : ts.isConditionalExpression(parent) && current !== parent.condition
+          ? getTruth(parent.condition) === (current === parent.whenFalse)
+          : ts.isBinaryExpression(parent) &&
+            current === parent.right &&
+            ((parent.operatorToken.kind === SK.AmpersandAmpersandToken &&
+              getTruth(parent.left) === false) ||
+              (parent.operatorToken.kind === SK.BarBarToken && getTruth(parent.left) === true));
+    if (isSkipped) return true;
+    current = parent;
+  }
 };
 
 export const resolveImport = (system: ProgramSystem, specifier: string, fileName: string) => {
@@ -432,11 +435,13 @@ export const resolveModule = (
 };
 
 const getPackageType = (system: ProgramSystem, directory: string): unknown => {
-  if (directory.endsWith("/node_modules")) return undefined;
-  const found = readPackage(system, directory);
-  return found !== undefined || isRootDirectory(directory)
-    ? found?.type
-    : getPackageType(system, getDirectory(system, directory));
+  let current = directory;
+  for (;;) {
+    if (current.endsWith("/node_modules")) return undefined;
+    const found = readPackage(system, current);
+    if (found !== undefined || isRootDirectory(current)) return found?.type;
+    current = getDirectory(system, current);
+  }
 };
 
 export const getDeclaredFormat = (system: ProgramSystem, path: string) => {
@@ -447,12 +452,13 @@ export const getDeclaredFormat = (system: ProgramSystem, path: string) => {
 };
 
 export const findPackageDirectory = (system: ProgramSystem, path: string): string | undefined => {
-  const directory = getDirectory(system, path);
-  return system.fileExists(`${directory}/package.json`)
-    ? directory
-    : isRootDirectory(directory)
-      ? undefined
-      : findPackageDirectory(system, directory);
+  let current = path;
+  for (;;) {
+    const directory = getDirectory(system, current);
+    if (system.fileExists(`${directory}/package.json`)) return directory;
+    if (isRootDirectory(directory)) return undefined;
+    current = directory;
+  }
 };
 
 const hasModuleSyntax = (node: ts.Node): boolean =>

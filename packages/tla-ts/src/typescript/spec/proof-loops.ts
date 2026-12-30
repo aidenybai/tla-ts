@@ -284,6 +284,11 @@ const findClosed = (
   return forms.length === fields.length && isExact ? { count, forms } : undefined;
 };
 
+interface LaterLoop {
+  kind: "later";
+  next: readonly Value[];
+}
+
 type LoopAttempt =
   | { kind: "none" }
   | { kind: "open"; start: Linear }
@@ -294,8 +299,20 @@ const summarizeLoop = (
   args: readonly Value[],
   index: number,
   parameters: readonly string[],
-  later: readonly Value[] = [],
 ): LoopAttempt => {
+  let attempt = summarizeLoopFrom(tracer, args, index, parameters, []);
+  while (attempt.kind === "later")
+    attempt = summarizeLoopFrom(tracer, args, index, parameters, attempt.next);
+  return attempt;
+};
+
+const summarizeLoopFrom = (
+  tracer: Tracer,
+  args: readonly Value[],
+  index: number,
+  parameters: readonly string[],
+  later: readonly Value[],
+): LoopAttempt | LaterLoop => {
   const symbols = tracer.symbols;
   const [context, loop] = [args[1], args[2]];
   const start = [args[0], args[3]];
@@ -413,7 +430,7 @@ const summarizeLoop = (
   const goings = paths.filter(isGoing);
   if (later.length === 0 && iterations.length === 0 && goings.length === 1) {
     const [next] = settle(getNextState(goings[0].result));
-    if (next !== undefined) return summarizeLoop(tracer, args, index, parameters, next);
+    if (next !== undefined) return { kind: "later", next };
   }
   const closed =
     later.length === 0 ? undefined : findClosed(symbols, places, iterations, parameter, bounds);
@@ -724,27 +741,29 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
   const summaries: LoopSummary[] = [];
   let attempts = 0;
   const findSummary = (tracer: Tracer, args: readonly Value[]): LoopSummary | undefined => {
-    const symbols = tracer.symbols;
-    const ranges = findRanges(symbols, args);
-    const known = summaries.find(
-      (summary) =>
-        summary.calls[0].every((value, index) => isSameValue(symbols, value, args[index])) &&
-        isWithinRanges(ranges, summary.ranges) &&
-        summary.reached.every((linear) =>
-          isAtLeastZero(symbols, substituteLinear(linear, summary.parameter, ZERO)),
-        ),
-    );
-    if (known !== undefined) return known;
-    attempts += 1;
-    const attempt = findLoop(tracer, args, attempts, parameters);
-    if (attempt.kind === "summary") {
-      summaries.push(attempt.summary);
-      return attempt.summary;
+    for (;;) {
+      const symbols = tracer.symbols;
+      const ranges = findRanges(symbols, args);
+      const known = summaries.find(
+        (summary) =>
+          summary.calls[0].every((value, index) => isSameValue(symbols, value, args[index])) &&
+          isWithinRanges(ranges, summary.ranges) &&
+          summary.reached.every((linear) =>
+            isAtLeastZero(symbols, substituteLinear(linear, summary.parameter, ZERO)),
+          ),
+      );
+      if (known !== undefined) return known;
+      attempts += 1;
+      const attempt = findLoop(tracer, args, attempts, parameters);
+      if (attempt.kind === "summary") {
+        summaries.push(attempt.summary);
+        return attempt.summary;
+      }
+      const isStarted =
+        attempt.kind === "open" &&
+        getTruth(symbols, createBound(symbols, [attempt.start]), "a loop's bound");
+      if (!isStarted) return undefined;
     }
-    const isStarted =
-      attempt.kind === "open" &&
-      getTruth(symbols, createBound(symbols, [attempt.start]), "a loop's bound");
-    return isStarted ? findSummary(tracer, args) : undefined;
   };
   const summarize: Summarize = (tracer, operator, args) => {
     if (operator !== "LoopFrom") return undefined;

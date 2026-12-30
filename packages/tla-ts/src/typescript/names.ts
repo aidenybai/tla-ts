@@ -151,11 +151,16 @@ export const createNames = (reserved: ReadonlySet<string>): Names => {
     );
   };
   const getIndex = (name: string, index: number): number => {
-    if (index > 0 && !numberedBases.has(name)) return index;
-    const candidate = getNumberedName(name, index);
-    return isUsed(candidate, index) || RESERVED.has(candidate) || reserved.has(candidate)
-      ? getIndex(name, index + 1)
-      : index;
+    let current = index;
+    for (;;) {
+      if (current > 0 && !numberedBases.has(name)) return current;
+      const candidate = getNumberedName(name, current);
+      if (isUsed(candidate, current) || RESERVED.has(candidate) || reserved.has(candidate)) {
+        current = current + 1;
+        continue;
+      }
+      return current;
+    }
   };
   const takeIndex = (name: string) => {
     const nextIndex = nextIndices.get(name);

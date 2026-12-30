@@ -292,13 +292,17 @@ const testFalsy = (text: string) => `LNot(${text})`;
 const testNullish = (text: string) => `LIsNullish(${text})`;
 const testUndefined = (text: string) => `LStrict(${text}, Undefined)`;
 
-const skipWrappers = (node: ts.Expression): ts.Expression =>
-  isParenthesizedExpression(node) ||
-  isAsExpression(node) ||
-  isNonNullExpression(node) ||
-  isSatisfiesExpression(node)
-    ? skipWrappers(node.expression)
-    : node;
+const skipWrappers = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    isParenthesizedExpression(current) ||
+    isAsExpression(current) ||
+    isNonNullExpression(current) ||
+    isSatisfiesExpression(current)
+  )
+    current = current.expression;
+  return current;
+};
 
 const COMPOUND = new Map([
   [SK.PlusEqualsToken, "+"],
@@ -854,54 +858,67 @@ export const getNativeFunctions = (
     return fields.length > 0 ? fields : undefined;
   };
   const isReadUse = (node: ts.Expression, visiting: Set<FunctionNode>): boolean => {
-    const parent = node.parent;
-    if (
-      isParenthesizedExpression(parent) ||
-      isAsExpression(parent) ||
-      isNonNullExpression(parent) ||
-      isSatisfiesExpression(parent)
-    ) {
-      return isReadUse(parent, visiting);
-    }
-    if (isPropertyAccessExpression(parent) && parent.expression === node) {
-      const call = parent.parent;
-      return isCallExpression(call) && call.expression === parent
-        ? READING_METHODS.has(parent.name.text) && isReadUse(call, visiting)
-        : isReadUse(parent, visiting);
-    }
-    if (isElementAccessExpression(parent)) {
-      return parent.argumentExpression === node || isReadUse(parent, visiting);
-    }
-    if (isCallExpression(parent) && parent.expression !== node) {
-      const callee = findFunction(parent.expression);
+    let current = node;
+    for (;;) {
+      const parent = current.parent;
+      if (
+        isParenthesizedExpression(parent) ||
+        isAsExpression(parent) ||
+        isNonNullExpression(parent) ||
+        isSatisfiesExpression(parent)
+      ) {
+        current = parent;
+        continue;
+      }
+      if (isPropertyAccessExpression(parent) && parent.expression === current) {
+        const call = parent.parent;
+        if (isCallExpression(call) && call.expression === parent) {
+          if (!READING_METHODS.has(parent.name.text)) return false;
+          current = call;
+          continue;
+        }
+        current = parent;
+        continue;
+      }
+      if (isElementAccessExpression(parent)) {
+        if (parent.argumentExpression === current) return true;
+        current = parent;
+        continue;
+      }
+      if (isCallExpression(parent) && parent.expression !== current) {
+        const callee = findFunction(parent.expression);
+        return (
+          callee !== undefined &&
+          isReadOnlyParameter(callee, parent.arguments.indexOf(current), visiting)
+        );
+      }
+      if (isBinaryExpression(parent)) {
+        const kind = parent.operatorToken.kind;
+        if (
+          kind === SK.AmpersandAmpersandToken ||
+          kind === SK.BarBarToken ||
+          kind === SK.QuestionQuestionToken
+        ) {
+          current = parent;
+          continue;
+        }
+        return READING_OPERATORS.has(kind);
+      }
+      if (isPrefixUnaryExpression(parent)) {
+        return parent.operator !== SK.PlusPlusToken && parent.operator !== SK.MinusMinusToken;
+      }
+      if (isConditionalExpression(parent)) {
+        if (parent.condition === current) return true;
+        current = parent;
+        continue;
+      }
       return (
-        callee !== undefined &&
-        isReadOnlyParameter(callee, parent.arguments.indexOf(node), visiting)
+        (isForOfStatement(parent) && parent.expression === current) ||
+        isTypeOfExpression(parent) ||
+        ((isIfStatement(parent) || isWhileStatement(parent) || isDoStatement(parent)) &&
+          parent.expression === current)
       );
     }
-    if (isBinaryExpression(parent)) {
-      const kind = parent.operatorToken.kind;
-      if (
-        kind === SK.AmpersandAmpersandToken ||
-        kind === SK.BarBarToken ||
-        kind === SK.QuestionQuestionToken
-      ) {
-        return isReadUse(parent, visiting);
-      }
-      return READING_OPERATORS.has(kind);
-    }
-    if (isPrefixUnaryExpression(parent)) {
-      return parent.operator !== SK.PlusPlusToken && parent.operator !== SK.MinusMinusToken;
-    }
-    if (isConditionalExpression(parent)) {
-      return parent.condition === node || isReadUse(parent, visiting);
-    }
-    return (
-      (isForOfStatement(parent) && parent.expression === node) ||
-      isTypeOfExpression(parent) ||
-      ((isIfStatement(parent) || isWhileStatement(parent) || isDoStatement(parent)) &&
-        parent.expression === node)
-    );
   };
   const constants = new Map<string, string>();
   const getConstant = (text: string) => {
@@ -1138,19 +1155,25 @@ export const getNativeFunctions = (
   };
 
   const isMemberRead = (node: ts.Expression): boolean => {
-    const parent = node.parent;
-    if (isParenthesizedExpression(parent) || isNonNullExpression(parent)) {
-      return isMemberRead(parent);
+    let current = node;
+    for (;;) {
+      const parent = current.parent;
+      if (isParenthesizedExpression(parent) || isNonNullExpression(parent)) {
+        current = parent;
+        continue;
+      }
+      if (isElementAccessExpression(parent)) return parent.expression === current;
+      if (!isPropertyAccessExpression(parent)) return false;
+      const call = parent.parent;
+      if (
+        !isCallExpression(call) ||
+        call.expression !== parent ||
+        PRIMITIVE_METHODS.has(parent.name.text)
+      )
+        return true;
+      if (!READING_METHODS.has(parent.name.text)) return false;
+      current = call;
     }
-    if (isElementAccessExpression(parent)) return parent.expression === node;
-    if (!isPropertyAccessExpression(parent)) return false;
-    const call = parent.parent;
-    return (
-      !isCallExpression(call) ||
-      call.expression !== parent ||
-      PRIMITIVE_METHODS.has(parent.name.text) ||
-      (READING_METHODS.has(parent.name.text) && isMemberRead(call))
-    );
   };
 
   const isOnlyRead = (
@@ -2032,24 +2055,37 @@ export const getNativeFunctions = (
         : undefined;
 
   const isAtPath = (node: ts.Expression, path: readonly string[], scope: Scope): boolean => {
-    if (isParenthesizedExpression(node) || isAsExpression(node) || isNonNullExpression(node)) {
-      return isAtPath(node.expression, path, scope);
+    let currentNode = node;
+    let currentPath = path;
+    for (;;) {
+      if (
+        isParenthesizedExpression(currentNode) ||
+        isAsExpression(currentNode) ||
+        isNonNullExpression(currentNode)
+      ) {
+        currentNode = currentNode.expression;
+        continue;
+      }
+      if (currentPath.length === 1) {
+        return (
+          isIdentifier(currentNode) &&
+          currentNode.text === currentPath[0] &&
+          (isBinding(currentNode, scope) ||
+            scope.movable === currentNode.text ||
+            isHolding(currentNode.text, scope) ||
+            getPlace(currentNode, scope) !== undefined)
+        );
+      }
+      if (
+        !(
+          (isPropertyAccessExpression(currentNode) || isElementAccessExpression(currentNode)) &&
+          getStep(currentNode) === currentPath.at(-1)
+        )
+      )
+        return false;
+      currentNode = currentNode.expression;
+      currentPath = currentPath.slice(0, -1);
     }
-    if (path.length === 1) {
-      return (
-        isIdentifier(node) &&
-        node.text === path[0] &&
-        (isBinding(node, scope) ||
-          scope.movable === node.text ||
-          isHolding(node.text, scope) ||
-          getPlace(node, scope) !== undefined)
-      );
-    }
-    return (
-      (isPropertyAccessExpression(node) || isElementAccessExpression(node)) &&
-      getStep(node) === path.at(-1) &&
-      isAtPath(node.expression, path.slice(0, -1), scope)
-    );
   };
 
   const getNamedPath = (node: ts.Expression): string[] | undefined => {
@@ -2622,12 +2658,20 @@ export const getNativeFunctions = (
   };
 
   const getCaught = (node: ts.Expression, scope: Scope): string | undefined => {
-    if (isParenthesizedExpression(node) || isAsExpression(node) || isNonNullExpression(node)) {
-      return getCaught(node.expression, scope);
+    let current = node;
+    for (;;) {
+      if (
+        isParenthesizedExpression(current) ||
+        isAsExpression(current) ||
+        isNonNullExpression(current)
+      ) {
+        current = current.expression;
+        continue;
+      }
+      return isIdentifier(current) && getCatchClause(current) !== undefined
+        ? scope.locals.get(current.text)
+        : undefined;
     }
-    return isIdentifier(node) && getCatchClause(node) !== undefined
-      ? scope.locals.get(node.text)
-      : undefined;
   };
 
   const getCatchClause = (node: ts.Identifier) => {
@@ -2636,30 +2680,43 @@ export const getNativeFunctions = (
     return binder !== undefined && isCatchClause(binder.parent) ? binder.parent : undefined;
   };
 
-  const isCallee = (node: ts.Expression): boolean =>
-    isParenthesizedExpression(node.parent) ||
-    isAsExpression(node.parent) ||
-    isNonNullExpression(node.parent)
-      ? isCallee(node.parent)
-      : isCallExpression(node.parent) && node.parent.expression === node;
+  const isCallee = (node: ts.Expression): boolean => {
+    let current = node;
+    while (
+      isParenthesizedExpression(current.parent) ||
+      isAsExpression(current.parent) ||
+      isNonNullExpression(current.parent)
+    )
+      current = current.parent;
+    return isCallExpression(current.parent) && current.parent.expression === current;
+  };
 
   const isCaughtUse = (node: ts.Expression): boolean => {
-    const parent = node.parent;
-    return isParenthesizedExpression(parent) ||
-      isAsExpression(parent) ||
-      isNonNullExpression(parent)
-      ? isCaughtUse(parent)
-      : isThrowStatement(parent) ||
-          (isPropertyAccessExpression(parent) &&
-            parent.questionDotToken === undefined &&
-            isIdentifier(parent.name) &&
-            /^\w+$/.test(parent.name.text) &&
-            !isCallee(parent) &&
-            getAssignedTarget(parent.parent) !== parent &&
-            !isDeleteExpression(parent.parent)) ||
-          (isBinaryExpression(parent) &&
-            parent.left === node &&
-            parent.operatorToken.kind === SK.InstanceOfKeyword);
+    let current = node;
+    for (;;) {
+      const parent = current.parent;
+      if (
+        isParenthesizedExpression(parent) ||
+        isAsExpression(parent) ||
+        isNonNullExpression(parent)
+      ) {
+        current = parent;
+        continue;
+      }
+      return (
+        isThrowStatement(parent) ||
+        (isPropertyAccessExpression(parent) &&
+          parent.questionDotToken === undefined &&
+          isIdentifier(parent.name) &&
+          /^\w+$/.test(parent.name.text) &&
+          !isCallee(parent) &&
+          getAssignedTarget(parent.parent) !== parent &&
+          !isDeleteExpression(parent.parent)) ||
+        (isBinaryExpression(parent) &&
+          parent.left === current &&
+          parent.operatorToken.kind === SK.InstanceOfKeyword)
+      );
+    }
   };
 
   const isTried = (node: ts.Node, body: ts.Node) => {
@@ -3286,11 +3343,20 @@ export const getNativeFunctions = (
     return stores;
   };
 
-  const isReturned = (node: ts.Node): boolean =>
-    isReturnStatement(node.parent) ||
-    ((isParenthesizedExpression(node.parent) ||
-      (isConditionalExpression(node.parent) && node.parent.condition !== node)) &&
-      isReturned(node.parent));
+  const isReturned = (node: ts.Node): boolean => {
+    let current = node;
+    for (;;) {
+      if (isReturnStatement(current.parent)) return true;
+      if (
+        !(
+          isParenthesizedExpression(current.parent) ||
+          (isConditionalExpression(current.parent) && current.parent.condition !== current)
+        )
+      )
+        return false;
+      current = current.parent;
+    }
+  };
 
   const compileNext = (
     target: ts.Identifier,
@@ -3333,11 +3399,18 @@ export const getNativeFunctions = (
       if (isFunctionLike(node) || isIterationStatement(node, false)) return false;
     }
     const names = getBoundNames(declaration.name);
-    const isShadowed = (name: string, node: ts.Node): boolean =>
-      !isContained(declaration, node) &&
-      ((isFunctionLike(node) &&
-        node.parameters.some((parameter) => getBoundNames(parameter.name).includes(name))) ||
-        isShadowed(name, node.parent));
+    const isShadowed = (name: string, node: ts.Node): boolean => {
+      let current = node;
+      for (;;) {
+        if (isContained(declaration, current)) return false;
+        if (
+          isFunctionLike(current) &&
+          current.parameters.some((parameter) => getBoundNames(parameter.name).includes(name))
+        )
+          return true;
+        current = current.parent;
+      }
+    };
     const isRead = (node: ts.Node): boolean =>
       (isIdentifier(node) &&
         node.pos >= change.end &&
@@ -3877,12 +3950,18 @@ export const getNativeFunctions = (
     const leave = leaveWith(type, assigned);
     const inner = { ...scope, exits: { ...scope.exits, onBreak: leave } };
     const compileClause = (index: number): string | undefined => {
-      const clause = clauses[index];
-      if (clause === undefined) return leave(scope.m, scope.w, scope.locals);
-      if (clause.statements.length === 0) return compileClause(index + 1);
-      return index === clauses.length - 1 || clause.statements.some(isExiting)
-        ? compileStatements(clause.statements, inner, leave, state)
-        : undefined;
+      let current = index;
+      for (;;) {
+        const clause = clauses[current];
+        if (clause === undefined) return leave(scope.m, scope.w, scope.locals);
+        if (clause.statements.length === 0) {
+          current = current + 1;
+          continue;
+        }
+        return current === clauses.length - 1 || clause.statements.some(isExiting)
+          ? compileStatements(clause.statements, inner, leave, state)
+          : undefined;
+      }
     };
     const defaultIndex = clauses.findIndex(isDefaultClause);
     const subject = fresh("v");
@@ -4191,25 +4270,31 @@ export const getNativeFunctions = (
   };
 
   const getStoredValue = (node: ts.Expression, entry: ts.Expression): ts.Expression | undefined => {
-    if (isParenthesizedExpression(node)) return getStoredValue(node.expression, entry);
-    if (!isCallExpression(entry)) {
-      return isBinaryExpression(node) &&
-        node.operatorToken.kind === SK.EqualsToken &&
-        node.left.getText() === entry.getText()
-        ? skipWrappers(node.right)
+    let current = node;
+    for (;;) {
+      if (isParenthesizedExpression(current)) {
+        current = current.expression;
+        continue;
+      }
+      if (!isCallExpression(entry)) {
+        return isBinaryExpression(current) &&
+          current.operatorToken.kind === SK.EqualsToken &&
+          current.left.getText() === entry.getText()
+          ? skipWrappers(current.right)
+          : undefined;
+      }
+      return isCallExpression(current) &&
+        current.questionDotToken === undefined &&
+        current.arguments.length === 2 &&
+        isPropertyAccessExpression(current.expression) &&
+        current.expression.questionDotToken === undefined &&
+        current.expression.name.text === "set" &&
+        isPropertyAccessExpression(entry.expression) &&
+        current.expression.expression.getText() === entry.expression.expression.getText() &&
+        current.arguments[0].getText() === entry.arguments[0].getText()
+        ? skipWrappers(current.arguments[1])
         : undefined;
     }
-    return isCallExpression(node) &&
-      node.questionDotToken === undefined &&
-      node.arguments.length === 2 &&
-      isPropertyAccessExpression(node.expression) &&
-      node.expression.questionDotToken === undefined &&
-      node.expression.name.text === "set" &&
-      isPropertyAccessExpression(entry.expression) &&
-      node.expression.expression.getText() === entry.expression.expression.getText() &&
-      node.arguments[0].getText() === entry.arguments[0].getText()
-      ? skipWrappers(node.arguments[1])
-      : undefined;
   };
 
   const isEntryRead = (node: ts.Expression) =>
@@ -4286,12 +4371,16 @@ export const getNativeFunctions = (
     const names = new Set<string>();
     const fields = new Set<string>();
     const readNames = (node: ts.Expression): boolean => {
-      if (isPropertyAccessExpression(node)) {
-        fields.add(node.name.text);
-        return readNames(node.expression);
+      let current = node;
+      for (;;) {
+        if (isPropertyAccessExpression(current)) {
+          fields.add(current.name.text);
+          current = current.expression;
+          continue;
+        }
+        if (isIdentifier(current)) names.add(current.text);
+        return isIdentifier(current) || isStringLiteral(current) || isNumericLiteral(current);
       }
-      if (isIdentifier(node)) names.add(node.text);
-      return isIdentifier(node) || isStringLiteral(node) || isNumericLiteral(node);
     };
     if (key !== undefined && !readNames(key)) return false;
     if (fields.has("length") || fields.has("size")) return false;
@@ -4741,26 +4830,36 @@ export const getNativeFunctions = (
         getThrowingForm(node.expression, scope) !== undefined;
 
   const getFirstCall = (node: ts.Expression, scope: Scope): ts.CallExpression | undefined => {
-    if (
-      isParenthesizedExpression(node) ||
-      isNonNullExpression(node) ||
-      isAsExpression(node) ||
-      isSatisfiesExpression(node) ||
-      isPropertyAccessExpression(node) ||
-      isElementAccessExpression(node)
-    ) {
-      return getFirstCall(node.expression, scope);
+    let current = node;
+    for (;;) {
+      if (
+        isParenthesizedExpression(current) ||
+        isNonNullExpression(current) ||
+        isAsExpression(current) ||
+        isSatisfiesExpression(current) ||
+        isPropertyAccessExpression(current) ||
+        isElementAccessExpression(current)
+      ) {
+        current = current.expression;
+        continue;
+      }
+      if (isPrefixUnaryExpression(current)) {
+        current = current.operand;
+        continue;
+      }
+      if (isConditionalExpression(current)) {
+        current = current.condition;
+        continue;
+      }
+      if (isBinaryExpression(current)) {
+        current = isNamedAssignment(current) ? current.right : current.left;
+        continue;
+      }
+      if (!isCallExpression(current) || current.questionDotToken !== undefined) return undefined;
+      if (isChangingCall(current, scope)) return current;
+      if (!isPropertyAccessExpression(current.expression)) return undefined;
+      current = current.expression.expression;
     }
-    if (isPrefixUnaryExpression(node)) return getFirstCall(node.operand, scope);
-    if (isConditionalExpression(node)) return getFirstCall(node.condition, scope);
-    if (isBinaryExpression(node)) {
-      return getFirstCall(isNamedAssignment(node) ? node.right : node.left, scope);
-    }
-    if (!isCallExpression(node) || node.questionDotToken !== undefined) return undefined;
-    if (isChangingCall(node, scope)) return node;
-    return isPropertyAccessExpression(node.expression)
-      ? getFirstCall(node.expression.expression, scope)
-      : undefined;
   };
 
   const getThrowingCall = (statement: ts.Statement, scope: Scope): ThrowingCall | undefined => {
@@ -4870,19 +4969,23 @@ export const getNativeFunctions = (
   };
 
   const isAlwaysRun = (node: ts.Node, area: ts.Node): boolean => {
-    if (node === area) return true;
-    const parent = node.parent;
-    const isSkippable =
-      (isConditionalExpression(parent) && node !== parent.condition) ||
-      (isBinaryExpression(parent) &&
-        node === parent.right &&
-        (LOGICAL.has(parent.operatorToken.kind) ||
-          [SK.AmpersandAmpersandToken, SK.BarBarToken, SK.QuestionQuestionToken].includes(
-            parent.operatorToken.kind,
-          ))) ||
-      ts.isOptionalChain(parent) ||
-      isBindingElement(parent);
-    return !isSkippable && isAlwaysRun(parent, area);
+    let current = node;
+    for (;;) {
+      if (current === area) return true;
+      const parent = current.parent;
+      const isSkippable =
+        (isConditionalExpression(parent) && current !== parent.condition) ||
+        (isBinaryExpression(parent) &&
+          current === parent.right &&
+          (LOGICAL.has(parent.operatorToken.kind) ||
+            [SK.AmpersandAmpersandToken, SK.BarBarToken, SK.QuestionQuestionToken].includes(
+              parent.operatorToken.kind,
+            ))) ||
+        ts.isOptionalChain(parent) ||
+        isBindingElement(parent);
+      if (isSkippable) return false;
+      current = parent;
+    }
   };
 
   const isSeparatePath = (node: ts.Expression, other: ts.Expression) => {
@@ -4901,11 +5004,15 @@ export const getNativeFunctions = (
     );
   };
 
-  const getWholePath = (node: ts.Expression): ts.Expression =>
-    (isPropertyAccessExpression(node.parent) || isElementAccessExpression(node.parent)) &&
-    node.parent.expression === node
-      ? getWholePath(node.parent)
-      : node;
+  const getWholePath = (node: ts.Expression): ts.Expression => {
+    let current = node;
+    while (
+      (isPropertyAccessExpression(current.parent) || isElementAccessExpression(current.parent)) &&
+      current.parent.expression === current
+    )
+      current = current.parent;
+    return current;
+  };
 
   const isCalledAfter = (callee: ts.Expression, target: ts.Expression) =>
     isCallExpression(callee.parent) &&
@@ -5036,15 +5143,19 @@ export const getNativeFunctions = (
     );
   };
 
-  const getAssigning = (node: ts.Expression): ts.BinaryExpression | undefined =>
-    isParenthesizedExpression(node) ||
-    isNonNullExpression(node) ||
-    isPropertyAccessExpression(node) ||
-    isElementAccessExpression(node)
-      ? getAssigning(node.expression)
-      : isBinaryExpression(node) && LOGICAL.has(node.operatorToken.kind)
-        ? node
-        : undefined;
+  const getAssigning = (node: ts.Expression): ts.BinaryExpression | undefined => {
+    let current = node;
+    while (
+      isParenthesizedExpression(current) ||
+      isNonNullExpression(current) ||
+      isPropertyAccessExpression(current) ||
+      isElementAccessExpression(current)
+    )
+      current = current.expression;
+    return isBinaryExpression(current) && LOGICAL.has(current.operatorToken.kind)
+      ? current
+      : undefined;
+  };
 
   const getReceiver = (node: ts.Expression) =>
     isCallExpression(node) && node.questionDotToken === undefined
@@ -5078,15 +5189,22 @@ export const getNativeFunctions = (
     );
   };
 
-  const getRootName = (node: ts.Expression): string | undefined =>
-    isIdentifier(node)
-      ? node.text
-      : isPropertyAccessExpression(node) ||
-          isElementAccessExpression(node) ||
-          isNonNullExpression(node) ||
-          isParenthesizedExpression(node)
-        ? getRootName(node.expression)
-        : undefined;
+  const getRootName = (node: ts.Expression): string | undefined => {
+    let current = node;
+    for (;;) {
+      if (isIdentifier(current)) return current.text;
+      if (
+        isPropertyAccessExpression(current) ||
+        isElementAccessExpression(current) ||
+        isNonNullExpression(current) ||
+        isParenthesizedExpression(current)
+      ) {
+        current = current.expression;
+        continue;
+      }
+      return undefined;
+    }
+  };
 
   const getKeyNodes = (node: ts.Expression): ts.Expression[] =>
     isElementAccessExpression(node)

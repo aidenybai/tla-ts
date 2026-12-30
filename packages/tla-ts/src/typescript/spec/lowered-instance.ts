@@ -48,33 +48,40 @@ const isBinding = (node: ts.Identifier) =>
   node.parent.name === node;
 
 export const isWritten = (node: ts.Node): boolean => {
-  const parent = node.parent;
-  if (ts.isBinaryExpression(parent)) {
-    return (
-      parent.left === node &&
-      parent.operatorToken.kind >= SyntaxKind.FirstAssignment &&
-      parent.operatorToken.kind <= SyntaxKind.LastAssignment
-    );
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (ts.isBinaryExpression(parent)) {
+      return (
+        parent.left === current &&
+        parent.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+        parent.operatorToken.kind <= SyntaxKind.LastAssignment
+      );
+    }
+    if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) {
+      return (
+        parent.operator === SyntaxKind.PlusPlusToken ||
+        parent.operator === SyntaxKind.MinusMinusToken
+      );
+    }
+    if (ts.isForInStatement(parent) || ts.isForOfStatement(parent))
+      return parent.initializer === current;
+    if (ts.isDeleteExpression(parent)) return true;
+    if (
+      !(
+        ts.isParenthesizedExpression(parent) ||
+        ts.isNonNullExpression(parent) ||
+        ts.isAsExpression(parent) ||
+        ts.isArrayLiteralExpression(parent) ||
+        ts.isObjectLiteralExpression(parent) ||
+        ts.isPropertyAssignment(parent) ||
+        ts.isSpreadElement(parent) ||
+        ts.isSpreadAssignment(parent)
+      )
+    )
+      return false;
+    current = parent;
   }
-  if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) {
-    return (
-      parent.operator === SyntaxKind.PlusPlusToken || parent.operator === SyntaxKind.MinusMinusToken
-    );
-  }
-  if (ts.isForInStatement(parent) || ts.isForOfStatement(parent))
-    return parent.initializer === node;
-  if (ts.isDeleteExpression(parent)) return true;
-  return (
-    (ts.isParenthesizedExpression(parent) ||
-      ts.isNonNullExpression(parent) ||
-      ts.isAsExpression(parent) ||
-      ts.isArrayLiteralExpression(parent) ||
-      ts.isObjectLiteralExpression(parent) ||
-      ts.isPropertyAssignment(parent) ||
-      ts.isSpreadElement(parent) ||
-      ts.isSpreadAssignment(parent)) &&
-    isWritten(parent)
-  );
 };
 
 const isOwningThis = (node: ts.Node) =>

@@ -283,25 +283,36 @@ const isWithin = (node: ts.Node, container: ts.Node) =>
   node.pos >= container.pos &&
   node.end <= container.end;
 
-export const skipOuter = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) ||
-  ts.isAsExpression(node) ||
-  ts.isNonNullExpression(node) ||
-  ts.isSatisfiesExpression(node) ||
-  ts.isTypeAssertionExpression(node)
-    ? skipOuter(node.expression)
-    : node;
+export const skipOuter = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isNonNullExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isTypeAssertionExpression(current)
+  )
+    current = current.expression;
+  return current;
+};
 
 const getUse = (node: ts.Node): ts.Node => {
-  const parent = node.parent;
-  return (ts.isParenthesizedExpression(parent) ||
-    ts.isAsExpression(parent) ||
-    ts.isNonNullExpression(parent) ||
-    ts.isSatisfiesExpression(parent) ||
-    ts.isTypeAssertionExpression(parent)) &&
-    parent.expression === node
-    ? getUse(parent)
-    : node;
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (
+      (ts.isParenthesizedExpression(parent) ||
+        ts.isAsExpression(parent) ||
+        ts.isNonNullExpression(parent) ||
+        ts.isSatisfiesExpression(parent) ||
+        ts.isTypeAssertionExpression(parent)) &&
+      parent.expression === current
+    ) {
+      current = parent;
+      continue;
+    }
+    return current;
+  }
 };
 
 const isEscaping = (node: ts.Node) => {
@@ -1145,32 +1156,39 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getStaticLength = (node: ts.Expression): number | undefined => {
-    const inner = skipOuter(node);
-    if (ts.isArrayLiteralExpression(inner)) {
-      return inner.elements.some(
-        (element) => ts.isSpreadElement(element) || ts.isOmittedExpression(element),
-      )
-        ? undefined
-        : inner.elements.length;
-    }
-    const type = getType(inner);
-    if (checker.isTupleType(type) && isTypeReference(type)) {
-      const target = type.target;
-      if ("hasRestElement" in target && target.hasRestElement === false) {
-        return checker.getTypeArguments(type).length;
+    let current = node;
+    for (;;) {
+      const inner = skipOuter(current);
+      if (ts.isArrayLiteralExpression(inner)) {
+        return inner.elements.some(
+          (element) => ts.isSpreadElement(element) || ts.isOmittedExpression(element),
+        )
+          ? undefined
+          : inner.elements.length;
       }
+      const type = getType(inner);
+      if (checker.isTupleType(type) && isTypeReference(type)) {
+        const target = type.target;
+        if ("hasRestElement" in target && target.hasRestElement === false) {
+          return checker.getTypeArguments(type).length;
+        }
+      }
+      if (!ts.isIdentifier(inner)) return undefined;
+      const symbol = getSymbol(inner);
+      const declaration = symbol?.valueDeclaration;
+      if (
+        symbol !== undefined &&
+        !module.written.has(symbol) &&
+        declaration !== undefined &&
+        ts.isVariableDeclaration(declaration) &&
+        (declaration.parent.flags & ts.NodeFlags.Const) !== 0 &&
+        declaration.initializer !== undefined
+      ) {
+        current = declaration.initializer;
+        continue;
+      }
+      return undefined;
     }
-    if (!ts.isIdentifier(inner)) return undefined;
-    const symbol = getSymbol(inner);
-    const declaration = symbol?.valueDeclaration;
-    return symbol !== undefined &&
-      !module.written.has(symbol) &&
-      declaration !== undefined &&
-      ts.isVariableDeclaration(declaration) &&
-      (declaration.parent.flags & ts.NodeFlags.Const) !== 0 &&
-      declaration.initializer !== undefined
-      ? getStaticLength(declaration.initializer)
-      : undefined;
   };
 
   const translateReduce = (
@@ -2599,11 +2617,12 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const runEffect = (
-    node: ts.Expression,
+    written: ts.Expression,
     scope: Scope,
     rest: (environment: Environment) => Tree,
   ): Tree => {
-    if (ts.isParenthesizedExpression(node)) return runEffect(node.expression, scope, rest);
+    let node = written;
+    while (ts.isParenthesizedExpression(node)) node = node.expression;
     if (ts.isBinaryExpression(node)) {
       const kind = node.operatorToken.kind;
       const compound = COMPOUND.get(kind);
@@ -2740,11 +2759,16 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getRootSymbol = (node: ts.Expression): ts.Symbol | undefined => {
-    const inner = skipOuter(node);
-    if (ts.isIdentifier(inner)) return getSymbol(inner);
-    return ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)
-      ? getRootSymbol(inner.expression)
-      : undefined;
+    let current = node;
+    for (;;) {
+      const inner = skipOuter(current);
+      if (ts.isIdentifier(inner)) return getSymbol(inner);
+      if (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)) {
+        current = inner.expression;
+        continue;
+      }
+      return undefined;
+    }
   };
 
   const getDependencies = (node: ts.Node) => {

@@ -700,13 +700,17 @@ const findClauseLabel = (
   return findLabel(clause, name);
 };
 
-const getLabelBody = (expression: Expression): Expression =>
-  expression.kind === "Label" ? getLabelBody(expression.body) : expression;
+const getLabelBody = (expression: Expression): Expression => {
+  let current = expression;
+  while (current.kind === "Label") current = current.body;
+  return current;
+};
 
-const getSelectedBody = (expression: Expression): Expression =>
-  expression.kind === "Let" && !expression.location.range
-    ? getSelectedBody(expression.body)
-    : getLabelBody(expression);
+const getSelectedBody = (expression: Expression): Expression => {
+  let current = expression;
+  while (current.kind === "Let" && !current.location.range) current = current.body;
+  return getLabelBody(current);
+};
 
 const getOperandName = (operand: number | "<<" | ">>") =>
   typeof operand === "number" ? `argument selector ${operand}` : operand;

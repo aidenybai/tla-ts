@@ -209,9 +209,16 @@ export const createScopedOverrides = (
     key: string,
     prefix: number,
   ): Pick<CopySource, "source" | "prefix"> | undefined => {
-    if (scopedKeys.has(key)) return { source: getCopyKey(key), prefix };
-    const copy = copySources.get(key);
-    return copy && getOverride(copy.source, prefix + copy.prefix);
+    let currentKey = key;
+    let currentPrefix = prefix;
+    for (;;) {
+      if (scopedKeys.has(currentKey))
+        return { source: getCopyKey(currentKey), prefix: currentPrefix };
+      const copy = copySources.get(currentKey);
+      if (!copy) return undefined;
+      currentKey = copy.source;
+      currentPrefix = currentPrefix + copy.prefix;
+    }
   };
   return getOverride;
 };

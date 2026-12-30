@@ -118,16 +118,22 @@ const resolveImport = (
 const getFolded = (name: string) => name.normalize("NFC").toUpperCase().toLowerCase();
 
 const isCaseDependent = (path: string): boolean => {
-  const fs = process.getBuiltinModule("node:fs");
-  const nodePath = process.getBuiltinModule("node:path");
-  const parent = nodePath.dirname(path);
-  if (parent === path || fs.existsSync(path)) return false;
-  if (!fs.existsSync(parent)) return isCaseDependent(parent);
-  const name = getFolded(nodePath.basename(path));
-  return (
-    fs.statSync(parent).isDirectory() &&
-    fs.readdirSync(parent).some((entry) => getFolded(entry) === name)
-  );
+  let current = path;
+  for (;;) {
+    const fs = process.getBuiltinModule("node:fs");
+    const nodePath = process.getBuiltinModule("node:path");
+    const parent = nodePath.dirname(current);
+    if (parent === current || fs.existsSync(current)) return false;
+    if (!fs.existsSync(parent)) {
+      current = parent;
+      continue;
+    }
+    const name = getFolded(nodePath.basename(current));
+    return (
+      fs.statSync(parent).isDirectory() &&
+      fs.readdirSync(parent).some((entry) => getFolded(entry) === name)
+    );
+  }
 };
 
 const isRequireCaseDependent = (path: string) => {
@@ -498,20 +504,29 @@ const resolveTarget = (
       index: number,
       last: Failure | null | undefined,
     ): URL | Failure | null | undefined => {
-      if (index === target.length) return last;
-      const found = resolveTarget(
-        packageUrl,
-        target[index],
-        subpath,
-        conditions,
-        isImports,
-        getStop,
-      );
-      return found === undefined
-        ? resolveFirst(index + 1, last)
-        : found === null || found === "invalid-target"
-          ? resolveFirst(index + 1, found)
-          : found;
+      let currentIndex = index;
+      let currentLast = last;
+      for (;;) {
+        if (currentIndex === target.length) return currentLast;
+        const found = resolveTarget(
+          packageUrl,
+          target[currentIndex],
+          subpath,
+          conditions,
+          isImports,
+          getStop,
+        );
+        if (found === undefined) {
+          currentIndex = currentIndex + 1;
+          continue;
+        }
+        if (found === null || found === "invalid-target") {
+          currentIndex = currentIndex + 1;
+          currentLast = found;
+          continue;
+        }
+        return found;
+      }
     };
     return target.length === 0 ? null : resolveFirst(0, undefined);
   }
@@ -899,12 +914,16 @@ export const resolveTypedModule = (
 };
 
 const getPackageManifest = (path: string, system: ProgramSystem): string | undefined => {
-  const directory = getParentDirectory(path);
-  if (directory.endsWith("/node_modules")) return undefined;
-  const isRoot = isRootDirectory(directory);
-  const manifest = `${directory}${isRoot ? "" : "/"}package.json`;
-  if (system.fileExists(manifest)) return manifest;
-  return isRoot ? undefined : getPackageManifest(directory, system);
+  let current = path;
+  for (;;) {
+    const directory = getParentDirectory(current);
+    if (directory.endsWith("/node_modules")) return undefined;
+    const isRoot = isRootDirectory(directory);
+    const manifest = `${directory}${isRoot ? "" : "/"}package.json`;
+    if (system.fileExists(manifest)) return manifest;
+    if (isRoot) return undefined;
+    current = directory;
+  }
 };
 
 export const isTypelessModule = (path: string, system = getHostSystem()) => {

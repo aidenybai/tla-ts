@@ -369,9 +369,12 @@ const selectSubexpression = (
     selection.lets.flat().findLast((definition) => definition.name === name) ?? lookup(name);
 
   const enterScopes = (node: Expression): Expression => {
-    if (node.kind !== "Let" || node.location.range) return node;
-    selection.lets.push(node.definitions);
-    return enterScopes(node.body);
+    let scoped = node;
+    while (scoped.kind === "Let" && !scoped.location.range) {
+      selection.lets.push(scoped.definitions);
+      scoped = scoped.body;
+    }
+    return scoped;
   };
 
   const findDefinition = (local: Definition[] | undefined) => {

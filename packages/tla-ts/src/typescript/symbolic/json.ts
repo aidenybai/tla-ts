@@ -10,8 +10,13 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
   const isCallable = (value: JsValue): value is JsObject =>
     value instanceof JsObject && value.call !== undefined;
 
-  const isList = (value: JsObject): boolean =>
-    value.proxy === undefined ? value.className === "Array" : isList(value.proxy.target);
+  const isList = (value: JsObject): boolean => {
+    let current = value;
+    for (;;) {
+      if (current.proxy === undefined) return current.className === "Array";
+      current = current.proxy.target;
+    }
+  };
 
   const listKeys = (object: JsObject) =>
     heap

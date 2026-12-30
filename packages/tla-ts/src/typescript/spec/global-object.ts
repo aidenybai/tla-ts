@@ -179,48 +179,53 @@ export const readGlobalObject = (
   expression: ts.Expression,
   isHostName: (name: string) => boolean,
 ): boolean | ImportedKey => {
-  let node: ts.Node = expression;
-  while (isWrapper(node.parent)) node = node.parent;
-  const parent = node.parent;
-  if (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) {
-    if (parent.expression !== node) return false;
-    const name = ts.isPropertyAccessExpression(parent)
-      ? parent.name.text
-      : getLiteral(parent.argumentExpression);
-    if (name !== undefined && isGlobalObjectName(name)) {
-      return readGlobalObject(parent, isHostName);
+  let current = expression;
+  for (;;) {
+    let node: ts.Node = current;
+    while (isWrapper(node.parent)) node = node.parent;
+    const parent = node.parent;
+    if (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) {
+      if (parent.expression !== node) return false;
+      const name = ts.isPropertyAccessExpression(parent)
+        ? parent.name.text
+        : getLiteral(parent.argumentExpression);
+      if (name !== undefined && isGlobalObjectName(name)) {
+        current = parent;
+        continue;
+      }
+      let member: ts.Node = parent;
+      while (isWrapper(member.parent)) member = member.parent;
+      const isCalled =
+        (ts.isCallExpression(member.parent) && member.parent.expression === member) ||
+        (ts.isTaggedTemplateExpression(member.parent) && member.parent.tag === member);
+      if (isCalled) return name !== undefined && isHostName(name);
+      return ts.isPropertyAccessExpression(parent) ? true : readKey(parent.argumentExpression);
     }
-    let member: ts.Node = parent;
-    while (isWrapper(member.parent)) member = member.parent;
-    const isCalled =
-      (ts.isCallExpression(member.parent) && member.parent.expression === member) ||
-      (ts.isTaggedTemplateExpression(member.parent) && member.parent.tag === member);
-    if (isCalled) return name !== undefined && isHostName(name);
-    return ts.isPropertyAccessExpression(parent) ? true : readKey(parent.argumentExpression);
-  }
-  if (ts.isBinaryExpression(parent)) {
-    const operator = parent.operatorToken.kind;
-    if (operator === ts.SyntaxKind.InKeyword) return parent.right === node && readKey(parent.left);
-    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return parent.left === node;
-    return COMPARISONS.has(operator);
-  }
-  if (ts.isVariableDeclaration(parent)) return isKeyedPattern(parent.name);
-  if (ts.isCallExpression(parent)) {
-    const callee = parent.expression;
+    if (ts.isBinaryExpression(parent)) {
+      const operator = parent.operatorToken.kind;
+      if (operator === ts.SyntaxKind.InKeyword)
+        return parent.right === node && readKey(parent.left);
+      if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return parent.left === node;
+      return COMPARISONS.has(operator);
+    }
+    if (ts.isVariableDeclaration(parent)) return isKeyedPattern(parent.name);
+    if (ts.isCallExpression(parent)) {
+      const callee = parent.expression;
+      return (
+        parent.arguments[0] === node &&
+        parent.arguments.length === 2 &&
+        ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        KEYED_CALLS.has(`${callee.expression.text}.${callee.name.text}`) &&
+        readKey(parent.arguments[1])
+      );
+    }
     return (
-      parent.arguments[0] === node &&
-      parent.arguments.length === 2 &&
-      ts.isPropertyAccessExpression(callee) &&
-      ts.isIdentifier(callee.expression) &&
-      KEYED_CALLS.has(`${callee.expression.text}.${callee.name.text}`) &&
-      readKey(parent.arguments[1])
+      ts.isTypeOfExpression(parent) ||
+      ts.isExpressionStatement(parent) ||
+      (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken)
     );
   }
-  return (
-    ts.isTypeOfExpression(parent) ||
-    ts.isExpressionStatement(parent) ||
-    (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken)
-  );
 };
 
 export const getGlobalKeyWord = (key: ModuleKey | undefined) =>

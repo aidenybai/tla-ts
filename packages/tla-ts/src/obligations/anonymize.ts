@@ -191,50 +191,56 @@ export const createAnonymizer = (
     isInstance: boolean,
     from: Expr,
   ): Expr => {
-    const found = findNamed(context.scope, prefix);
-    if (!found) {
-      const [selector, ...rest] = selectors;
-      if (selector?.kind === "Label") {
-        const labelArgs = selector.args.map((argument) => anonymizeExpr(context, argument));
-        return resolveBang(
-          context,
-          `${prefix}!${selector.label}`,
-          [...args, ...labelArgs],
-          rest,
-          true,
-          from,
-        );
+    let currentPrefix = prefix;
+    const currentArgs = [...args];
+    let currentSelectors = selectors;
+    let isCurrentInstance = isInstance;
+    for (;;) {
+      const found = findNamed(context.scope, currentPrefix);
+      if (!found) {
+        const [selector, ...rest] = currentSelectors;
+        if (selector?.kind === "Label") {
+          const labelArgs = selector.args.map((argument) => anonymizeExpr(context, argument));
+          currentPrefix = `${currentPrefix}!${selector.label}`;
+          currentArgs.push(...labelArgs);
+          currentSelectors = rest;
+          isCurrentInstance = true;
+          continue;
+        }
+        const message = `Operator "${currentPrefix}" not found`;
+        if (selector) onWarning(getErrorNote(from.location, message));
+        onWarning(getErrorSetting(from.location, message));
+        throw new TlaProofError(message, {
+          failure: `Expr.Anon: ${selector ? ANON_SELECTOR_FAILURES[selector.kind] : "1EMPTY"}`,
+        });
       }
-      const message = `Operator "${prefix}" not found`;
-      if (selector) onWarning(getErrorNote(from.location, message));
-      onWarning(getErrorSetting(from.location, message));
-      throw new TlaProofError(message, {
-        failure: `Expr.Anon: ${selector ? ANON_SELECTOR_FAILURES[selector.kind] : "1EMPTY"}`,
-      });
-    }
-    const hyp = found.hyp;
-    if (
-      hyp.kind !== "Defn" ||
-      (hyp.definition.kind !== "Operator" && hyp.definition.kind !== "Bpragma")
-    ) {
-      onWarning(
-        getErrorNote(
-          from.location,
-          `invalid subexpression reference in:  ${renderDoc(printExpression([], from))}`,
-        ),
+      const hyp = found.hyp;
+      if (
+        hyp.kind !== "Defn" ||
+        (hyp.definition.kind !== "Operator" && hyp.definition.kind !== "Bpragma")
+      ) {
+        onWarning(
+          getErrorNote(
+            from.location,
+            `invalid subexpression reference in:  ${renderDoc(printExpression([], from))}`,
+          ),
+        );
+        onWarning(getErrorSetting(from.location, "invalid subexpression reference"));
+        throw new TlaProofError("invalid subexpression reference", { failure: "Expr.Anon: 3" });
+      }
+      const index = found.depth + 1;
+      if (currentSelectors.length === 0 && isCurrentInstance) {
+        return currentArgs.length === 0
+          ? placeAt({ kind: "Ix", index }, from)
+          : createStandardForm(index, hyp.whereDefined, hyp.definition.body, currentArgs, from);
+      }
+      const body = withLocus(shiftExpr(index, hyp.definition.body), from);
+      const hyps = getScopeHyps(context.scope);
+      return withLocus(
+        resolveSubexpression(onWarning, hyps, body, currentArgs, currentSelectors),
+        from,
       );
-      onWarning(getErrorSetting(from.location, "invalid subexpression reference"));
-      throw new TlaProofError("invalid subexpression reference", { failure: "Expr.Anon: 3" });
     }
-    const index = found.depth + 1;
-    if (selectors.length === 0 && isInstance) {
-      return args.length === 0
-        ? placeAt({ kind: "Ix", index }, from)
-        : createStandardForm(index, hyp.whereDefined, hyp.definition.body, args, from);
-    }
-    const body = withLocus(shiftExpr(index, hyp.definition.body), from);
-    const hyps = getScopeHyps(context.scope);
-    return withLocus(resolveSubexpression(onWarning, hyps, body, args, selectors), from);
   };
 
   const anonymizeCore = (context: AnonContext, expression: Expr): Expr => {

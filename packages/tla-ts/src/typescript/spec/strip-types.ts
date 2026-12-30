@@ -482,17 +482,25 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   const getPreviousToken = (node: ts.Node): ts.Node | undefined => {
-    if (isSourceFile(node)) return undefined;
-    const siblings = node.parent
-      .getChildren(sourceFile)
-      .flatMap((child) =>
-        child.kind === SyntaxKind.SyntaxList ? child.getChildren(sourceFile) : [child],
-      )
-      .filter((child) => child.kind !== SyntaxKind.JSDoc && child.end > child.pos);
-    const index = siblings.indexOf(node);
-    if (index <= 0) return getPreviousToken(node.parent);
-    const previous = siblings[index - 1];
-    return previous.getChildCount(sourceFile) === 0 ? previous : previous.getLastToken(sourceFile);
+    let current = node;
+    for (;;) {
+      if (isSourceFile(current)) return undefined;
+      const siblings = current.parent
+        .getChildren(sourceFile)
+        .flatMap((child) =>
+          child.kind === SyntaxKind.SyntaxList ? child.getChildren(sourceFile) : [child],
+        )
+        .filter((child) => child.kind !== SyntaxKind.JSDoc && child.end > child.pos);
+      const index = siblings.indexOf(current);
+      if (index <= 0) {
+        current = current.parent;
+        continue;
+      }
+      const previous = siblings[index - 1];
+      return previous.getChildCount(sourceFile) === 0
+        ? previous
+        : previous.getLastToken(sourceFile);
+    }
   };
 
   const replace = (start: number, end: number) => {
@@ -601,12 +609,13 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     overwrites.set(less, "(");
   };
 
-  const getBaseOperator = (node: ts.Expression): ts.SyntaxKind | undefined =>
-    isAsExpression(node) || isSatisfiesExpression(node)
-      ? getBaseOperator(node.expression)
-      : isBinaryExpression(node) && PRECEDENCES.has(node.operatorToken.kind)
-        ? node.operatorToken.kind
-        : undefined;
+  const getBaseOperator = (node: ts.Expression): ts.SyntaxKind | undefined => {
+    let current = node;
+    while (isAsExpression(current) || isSatisfiesExpression(current)) current = current.expression;
+    return isBinaryExpression(current) && PRECEDENCES.has(current.operatorToken.kind)
+      ? current.operatorToken.kind
+      : undefined;
+  };
 
   const getRegroupingOperator = (node: ts.AsExpression | ts.SatisfiesExpression) => {
     const next = getNextToken(node.end);

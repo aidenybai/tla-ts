@@ -52,8 +52,13 @@ const CHOOSING_OPERATORS = new Set([
   ts.SyntaxKind.QuestionQuestionToken,
 ]);
 
-const findCall = (callee: ts.Node, call: Call | undefined): Call | undefined =>
-  call === undefined || call.callee === callee ? call : findCall(callee, call.caller);
+const findCall = (callee: ts.Node, call: Call | undefined): Call | undefined => {
+  let current = call;
+  for (;;) {
+    if (current === undefined || current.callee === callee) return current;
+    current = current.caller;
+  }
+};
 
 const isObjectCall = (node: ts.CallExpression, names: readonly string[]) =>
   ts.isPropertyAccessExpression(node.expression) &&
@@ -135,16 +140,18 @@ export const createStateWrites = (
     return declaration === undefined ? [] : findDeclared(declaration, isInside, trail);
   };
 
-  const findDeclared = (declaration: ts.Node, isInside: boolean, trail: Trail): Written[] => {
-    if (ts.isBindingElement(declaration) && declaration.dotDotDotToken !== undefined && !isInside) {
-      return [];
-    }
-    if (
+  const findDeclared = (written: ts.Node, isWithin: boolean, trail: Trail): Written[] => {
+    let declaration = written;
+    let isInside = isWithin;
+    while (
       ts.isBindingElement(declaration) ||
       ts.isObjectBindingPattern(declaration) ||
       ts.isArrayBindingPattern(declaration)
     ) {
-      return findDeclared(declaration.parent, true, trail);
+      if (ts.isBindingElement(declaration) && declaration.dotDotDotToken !== undefined && !isInside)
+        return [];
+      declaration = declaration.parent;
+      isInside = true;
     }
     const call = ts.isParameter(declaration) ? findCall(declaration.parent, trail.call) : undefined;
     if (call !== undefined && ts.isParameter(declaration)) {

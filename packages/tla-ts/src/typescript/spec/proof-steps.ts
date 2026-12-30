@@ -577,9 +577,13 @@ const emitStepFrame = (heap: NamedHeap, context: StepContext) =>
     : emitFrame(heap, heap.origin.before, getChangedIndices(heap), context);
 
 const getFixedStart = (heap: NamedHeap): NamedHeap | undefined => {
-  if (heap.size.terms.length === 0 || heap.origin.kind === "base") return undefined;
-  const before = heap.origin.before;
-  return before.size.terms.length === 0 ? before : getFixedStart(before);
+  let current = heap;
+  for (;;) {
+    if (current.size.terms.length === 0 || current.origin.kind === "base") return undefined;
+    const before = current.origin.before;
+    if (before.size.terms.length === 0) return before;
+    current = before;
+  }
 };
 
 const getRewritten = (

@@ -87,13 +87,16 @@ const toPath = (node: PathNode | undefined) => {
   return path.reverse();
 };
 
-const isBailTest = (condition: Expression): boolean =>
-  condition.kind === "Or"
-    ? isBailTest(condition.operands[0])
-    : condition.kind === "Apply" &&
-      condition.operator === "=" &&
-      condition.args[1].kind === "String" &&
-      condition.args[1].value === "bail";
+const isBailTest = (condition: Expression): boolean => {
+  let current = condition;
+  while (current.kind === "Or") current = current.operands[0];
+  return (
+    current.kind === "Apply" &&
+    current.operator === "=" &&
+    current.args[1].kind === "String" &&
+    current.args[1].value === "bail"
+  );
+};
 
 const getFullForm = (definition: Definition | undefined) => {
   if (definition?.kind !== "Operator" || definition.params.length !== 1) return undefined;

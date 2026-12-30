@@ -134,17 +134,29 @@ const getOperator = (node: ts.Node, languageName: string) =>
     ? node.expression.name.text
     : undefined;
 
-const skipParentheses = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) ? skipParentheses(node.expression) : node;
+const skipParentheses = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (ts.isParenthesizedExpression(current)) current = current.expression;
+  return current;
+};
 
-const isDiscarded = (node: ts.Node): boolean =>
-  ts.isExpressionStatement(node.parent) ||
-  ((ts.isParenthesizedExpression(node.parent) ||
-    ts.isPrefixUnaryExpression(node.parent) ||
-    ts.isVoidExpression(node.parent) ||
-    (ts.isBinaryExpression(node.parent) &&
-      node.parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken)) &&
-    isDiscarded(node.parent));
+const isDiscarded = (node: ts.Node): boolean => {
+  let current = node;
+  for (;;) {
+    if (ts.isExpressionStatement(current.parent)) return true;
+    if (
+      !(
+        ts.isParenthesizedExpression(current.parent) ||
+        ts.isPrefixUnaryExpression(current.parent) ||
+        ts.isVoidExpression(current.parent) ||
+        (ts.isBinaryExpression(current.parent) &&
+          current.parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken)
+      )
+    )
+      return false;
+    current = current.parent;
+  }
+};
 
 const getCallback = (node: ts.Expression | undefined) => {
   const callback = node === undefined ? undefined : skipParentheses(node);
@@ -243,8 +255,14 @@ const listLiteralTexts = (node: ts.TypeNode): string[] =>
         ? ["true", "false"]
         : [node.getText()];
 
-const isEntityName = (node: ts.Expression): boolean =>
-  ts.isIdentifier(node) || (ts.isPropertyAccessExpression(node) && isEntityName(node.expression));
+const isEntityName = (node: ts.Expression): boolean => {
+  let current = node;
+  for (;;) {
+    if (ts.isIdentifier(current)) return true;
+    if (!ts.isPropertyAccessExpression(current)) return false;
+    current = current.expression;
+  }
+};
 
 const listOwnLoops = (node: ts.Node): ts.IterationStatement[] => {
   const loops: ts.IterationStatement[] = [];
@@ -473,16 +491,26 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     `${MET_NAME}(${JSON.stringify(`${fileName.replace(/^.*[\\/]/, "")}:${name}`)}, ${holds})`;
 
   const isRequired = (node: ts.Node): boolean => {
-    const parent = node.parent;
-    if (ts.isParenthesizedExpression(parent)) return isRequired(parent);
-    if (ts.isConditionalExpression(parent)) return parent.condition !== node && isRequired(parent);
-    if (ts.isBinaryExpression(parent)) {
-      const kind = parent.operatorToken.kind;
-      return (
-        (kind === Kind.AmpersandAmpersandToken || kind === Kind.BarBarToken) && isRequired(parent)
-      );
+    let current = node;
+    for (;;) {
+      const parent = current.parent;
+      if (ts.isParenthesizedExpression(parent)) {
+        current = parent;
+        continue;
+      }
+      if (ts.isConditionalExpression(parent)) {
+        if (parent.condition === current) return false;
+        current = parent;
+        continue;
+      }
+      if (ts.isBinaryExpression(parent)) {
+        const kind = parent.operatorToken.kind;
+        if (!(kind === Kind.AmpersandAmpersandToken || kind === Kind.BarBarToken)) return false;
+        current = parent;
+        continue;
+      }
+      return ts.isArrowFunction(parent) || ts.isReturnStatement(parent);
     }
-    return ts.isArrowFunction(parent) || ts.isReturnStatement(parent);
   };
 
   const lowerQuantifier = (call: ts.CallExpression, operator: string, lawName?: string) => {

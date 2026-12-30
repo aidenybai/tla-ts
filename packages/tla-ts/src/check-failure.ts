@@ -99,9 +99,15 @@ const getInitialExitCode = (error: TlaEvaluationError) => {
 };
 
 const getReplayExitCode = (error: TlaEvaluationError): number => {
-  const inner = error.cause;
-  if (inner instanceof TlaEvaluationError) return getReplayExitCode(inner);
-  return error instanceof TlaModuleError ? error.exitCode : EXIT_STATUS.specEvaluationFailure;
+  let current = error;
+  for (;;) {
+    const inner = current.cause;
+    if (inner instanceof TlaEvaluationError) {
+      current = inner;
+      continue;
+    }
+    return current instanceof TlaModuleError ? current.exitCode : EXIT_STATUS.specEvaluationFailure;
+  }
 };
 
 const getCodeExitCode = (error: TlaEvaluationError) =>

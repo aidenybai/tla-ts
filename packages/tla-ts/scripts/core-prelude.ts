@@ -77,14 +77,18 @@ interface LibraryStatement {
   statement: ts.Statement;
 }
 
-const getFirstName = (name: ts.Node): string | undefined =>
-  ts.isIdentifier(name)
-    ? name.text
-    : ts.isQualifiedName(name)
-      ? getFirstName(name.left)
-      : ts.isPropertyAccessExpression(name)
-        ? getFirstName(name.expression)
-        : undefined;
+const getFirstName = (name: ts.Node): string | undefined => {
+  let current = name;
+  for (;;) {
+    if (ts.isIdentifier(current)) return current.text;
+    if (ts.isQualifiedName(current)) {
+      current = current.left;
+      continue;
+    }
+    if (!ts.isPropertyAccessExpression(current)) return undefined;
+    current = current.expression;
+  }
+};
 
 const getReferences = (node: ts.Node): string[] => {
   const name = ts.isTypeReferenceNode(node)

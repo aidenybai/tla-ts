@@ -211,16 +211,20 @@ const compare = (
     left: Hyp[],
     right: Hyp[],
   ): boolean => {
-    if (left.length === 0 || right.length === 0) return left.length === right.length;
-    return (
-      isSameHyp(leftScope, rightScope, left[0], right[0]) &&
-      isSameContext(
-        adjoin(leftScope, left[0]),
-        adjoin(rightScope, right[0]),
-        left.slice(1),
-        right.slice(1),
-      )
-    );
+    let currentLeftScope = leftScope;
+    let currentRightScope = rightScope;
+    let currentLeft = left;
+    let currentRight = right;
+    for (;;) {
+      if (currentLeft.length === 0 || currentRight.length === 0)
+        return currentLeft.length === currentRight.length;
+      if (!isSameHyp(currentLeftScope, currentRightScope, currentLeft[0], currentRight[0]))
+        return false;
+      currentLeftScope = adjoin(currentLeftScope, currentLeft[0]);
+      currentRightScope = adjoin(currentRightScope, currentRight[0]);
+      currentLeft = currentLeft.slice(1);
+      currentRight = currentRight.slice(1);
+    }
   };
 
   const isSameBinder = (

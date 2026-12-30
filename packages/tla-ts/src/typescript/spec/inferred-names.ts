@@ -82,28 +82,51 @@ const isTypeWrapper = (
   | ts.TypeAssertion
   | ts.ExpressionWithTypeArguments => TYPE_WRAPPERS.has(node.kind);
 
-const skipTypes = (node: ts.Expression): ts.Expression =>
-  isTypeWrapper(node) ? skipTypes(node.expression) : node;
+const skipTypes = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (isTypeWrapper(current)) current = current.expression;
+  return current;
+};
 
 const skipParentheses = (node: ts.Expression): ts.Expression => {
-  const inner = skipTypes(node);
-  return ts.isParenthesizedExpression(inner) ? skipParentheses(inner.expression) : inner;
+  let current = node;
+  for (;;) {
+    const inner = skipTypes(current);
+    if (!ts.isParenthesizedExpression(inner)) return inner;
+    current = inner.expression;
+  }
 };
 
 const getFirstNode = (node: ts.Expression): ts.Expression => {
-  if (ts.isBinaryExpression(node)) return getFirstNode(node.left);
-  if (
-    ts.isCallExpression(node) ||
-    ts.isPropertyAccessExpression(node) ||
-    ts.isElementAccessExpression(node) ||
-    isTypeWrapper(node)
-  ) {
-    return getFirstNode(node.expression);
+  let current = node;
+  for (;;) {
+    if (ts.isBinaryExpression(current)) {
+      current = current.left;
+      continue;
+    }
+    if (
+      ts.isCallExpression(current) ||
+      ts.isPropertyAccessExpression(current) ||
+      ts.isElementAccessExpression(current) ||
+      isTypeWrapper(current)
+    ) {
+      current = current.expression;
+      continue;
+    }
+    if (ts.isTaggedTemplateExpression(current)) {
+      current = current.tag;
+      continue;
+    }
+    if (ts.isConditionalExpression(current)) {
+      current = current.condition;
+      continue;
+    }
+    if (ts.isPostfixUnaryExpression(current)) {
+      current = current.operand;
+      continue;
+    }
+    return current;
   }
-  if (ts.isTaggedTemplateExpression(node)) return getFirstNode(node.tag);
-  if (ts.isConditionalExpression(node)) return getFirstNode(node.condition);
-  if (ts.isPostfixUnaryExpression(node)) return getFirstNode(node.operand);
-  return node;
 };
 
 const startsWithFunction = (node: ts.Expression) => {
