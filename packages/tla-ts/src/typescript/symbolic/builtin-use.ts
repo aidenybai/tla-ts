@@ -76,8 +76,7 @@ const isTested = (node: ts.Node) =>
 const isRead = (node: ts.Node) =>
   ts.isVariableDeclaration(node.parent) &&
   node.parent.initializer === node &&
-  ts.isObjectBindingPattern(node.parent.name) &&
-  node.parent.name.elements.every((element) => element.dotDotDotToken === undefined);
+  ts.isObjectBindingPattern(node.parent.name);
 
 const isWritten = (node: ts.Node): boolean => {
   const user = node.parent;

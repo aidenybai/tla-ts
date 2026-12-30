@@ -2959,7 +2959,7 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "",
     ],
     ["with a computed method of a prototype", '(Array.prototype as any)["pu" + "sh"](7);', ""],
-    ["by setting a prototype's length", "(Array.prototype as any).length = 3;", ""],
+    ["by setting a prototype's length", "([] as any).__proto__.length = 3;", ""],
     ["through window", "(globalThis as any).window.Math.max = () => 9;", ""],
     [
       "through a list's prototype",
@@ -3070,6 +3070,19 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
     [
       "names a variable self",
       "const item = (note as Map<string, any>).get('b'); const self = item; self.a = 1; return [self, 1];",
+    ],
+    [
+      "keeps the prototype of its own class",
+      "const item = (note as Map<string, any>).get('b'); class Box {} item.base = Box.prototype;",
+    ],
+    [
+      "sets a field of its own function",
+      "function read() {} (read as any).limit = 1; return [Map];",
+    ],
+    ["tests with Object", "return [note instanceof Object, Map];"],
+    [
+      "reads with the Object of globalThis",
+      "return [(globalThis as any).Object.keys(note as object), Map];",
     ],
   ])("keeps a law beside a skipped export that writes an object and %s", (_title, skipped) => {
     expect(compileBesideSkipped(skipped, "").assumptions).toContain(
