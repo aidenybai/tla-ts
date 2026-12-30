@@ -744,6 +744,11 @@ export const isRight = TLA.forall((pair: Pair) => isOther(pair));`,
 export const isRight = TLA.forall((pair: Pair) => isOther(pair.left, pair.right));`,
     ],
     [
+      "a field that goes to a function with only a rest parameter",
+      `const countAll = (...keys: Key[]) => keys.length;
+export const isRight = TLA.forall((pair: Pair) => countAll(pair.left) === 1);`,
+    ],
+    [
       "fields that a closure compares",
       `export const isRight = TLA.forall((pair: Pair) => {
   const isOther = () => pair.left !== pair.right;
