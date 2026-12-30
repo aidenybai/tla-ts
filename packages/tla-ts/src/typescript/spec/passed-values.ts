@@ -72,13 +72,6 @@ const getHolder = (node: ts.Expression): ts.Expression => {
   return ts.isPropertyAccessExpression(value) ? getHolder(value.expression) : value;
 };
 
-const isEmptyCollection = (node: ts.Expression) =>
-  ts.isNewExpression(node)
-    ? ts.isIdentifier(node.expression) &&
-      COLLECTIONS.has(node.expression.text) &&
-      (node.arguments ?? []).length === 0
-    : ts.isArrayLiteralExpression(node) && node.elements.length === 0;
-
 export const createPassedLookups = (
   getSymbol: (node: ts.Node) => ts.Symbol | undefined,
   getAliased: (symbol: ts.Symbol) => ts.Symbol,
@@ -107,6 +100,20 @@ export const createPassedLookups = (
       const declaration = ts.isIdentifier(source) ? getDeclaration(source) : undefined;
       return declaration !== undefined && isInFunction(declaration) ? [declaration] : [];
     });
+  const isEmptyCollection = (node: ts.Expression) => {
+    if (!ts.isNewExpression(node)) {
+      return ts.isArrayLiteralExpression(node) && node.elements.length === 0;
+    }
+    const constructed = getSymbol(node.expression);
+    return (
+      constructed !== undefined &&
+      COLLECTIONS.has(constructed.name) &&
+      (constructed.declarations ?? []).every(
+        (declaration) => declaration.getSourceFile().isDeclarationFile,
+      ) &&
+      (node.arguments ?? []).length === 0
+    );
+  };
   const isNeverFilled = (collection: ts.Expression) => {
     const declaration = ts.isIdentifier(collection) ? getDeclaration(collection) : undefined;
     if (

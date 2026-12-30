@@ -17,20 +17,27 @@ const mark = (isMarked: boolean) => { if (isMarked) last = 1; };
 
 const LIBRARY = `export const others = new Set(["zebra-7"]);
 export const isOther = (id: string) => others.has(id);
+class Filled extends Set<string> { constructor() { super(["zebra-7"]); } }
+export { Filled as Set };
 `;
 
-const writeProgram = (source: string) => {
+const OWN_SET = `let last = 0;
+const mark = (isMarked: boolean) => { if (isMarked) last = 1; };
+class Set extends globalThis.Set<string> { constructor() { super(["zebra-7"]); } }
+`;
+
+const writeProgram = (source: string, start = PROGRAM) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-passed-lookups-"));
   onTestFinished(() => rmSync(directory, { recursive: true }));
   writeFileSync(join(directory, "lib.ts"), LIBRARY);
   const fileName = join(directory, "model.ts");
-  const program = `${PROGRAM}${source}`;
+  const program = `${start}${source}`;
   writeFileSync(fileName, program);
   return { fileName, program };
 };
 
-const getLines = (source: string) => {
-  const written = writeProgram(source);
+const getLines = (source: string, start?: string) => {
+  const written = writeProgram(source, start);
   const instances = getClassInstances(
     ts.createSourceFile(written.fileName, written.program, ts.ScriptTarget.Latest, true),
   );
@@ -204,9 +211,22 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
       "choose (open)",
       ["choose", "check"],
     ],
-  ])("follows %s", async (_title, source, names, calls) => {
-    expect(getLines(source)).toEqual([getLine(names)]);
-    const written = writeProgram(`${source}\nexport const isOk = () => last === 0;`);
+    [
+      "a collection that an imported `Set` fills",
+      'import { Set } from "./lib.ts";\nconst own: ReadonlySet<string> = new Set();\nlet current = "";\nexport const choose = (id: string) => { current = id; };\nexport const check = () => mark(own.has(current));',
+      "choose (own)",
+      ["choose", "check"],
+    ],
+    [
+      "a collection that the program's own `Set` fills",
+      'const own: ReadonlySet<string> = new Set();\nlet current = "";\nexport const choose = (id: string) => { current = id; };\nexport const check = () => mark(own.has(current));',
+      "choose (own)",
+      ["choose", "check"],
+      OWN_SET,
+    ],
+  ])("follows %s", async (_title, source, names, calls, start?: string) => {
+    expect(getLines(source, start)).toEqual([getLine(names)]);
+    const written = writeProgram(`${source}\nexport const isOk = () => last === 0;`, start);
     const model = await import(pathToFileURL(written.fileName).href);
     model.open?.add("zebra-7");
     for (const call of calls) model[call]("zebra-7");
