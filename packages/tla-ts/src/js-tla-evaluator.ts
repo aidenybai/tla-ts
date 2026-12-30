@@ -17,6 +17,7 @@ import {
   TlaEvalSourceError,
   TlaError,
   TlaEvaluationError,
+  TlaLeftExpansionError,
   TlaNativeDifferenceError,
 } from "./errors";
 import {
@@ -1455,7 +1456,9 @@ const isSameOutcome = (native: Outcome, interpreted: Outcome, shapeChecked: Weak
       hasShapedNames(interpreted.value, shapeChecked);
 
 const isEvaluationStop = (error: unknown) =>
-  error instanceof TlaAssertionError || error instanceof TlaEvalSourceError;
+  error instanceof TlaAssertionError ||
+  error instanceof TlaEvalSourceError ||
+  error instanceof TlaLeftExpansionError;
 
 const isNativeFault = (error: unknown) =>
   error instanceof TlaNativeDifferenceError ||

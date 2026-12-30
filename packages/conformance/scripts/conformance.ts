@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { getDiff } from "./diff";
 import {
   CRASH_EXIT,
   createProgress,
@@ -178,7 +179,11 @@ if (isUpdatingBaseline) {
   process.exit(0);
 }
 
-for (const result of regressions.slice(0, 100)) console.log(`NEW ${result.verdict} ${result.id}`);
+for (const result of regressions.slice(0, 100)) {
+  console.log(`NEW ${result.verdict} ${result.id}`);
+  if (result.expected && !result.actual.exceeded)
+    process.stdout.write(getDiff(result.expected, result.actual));
+}
 for (const result of changed.slice(0, 100))
   console.log(`CHANGED ${baseline[result.id]} -> ${result.verdict} ${result.id}`);
 for (const result of fixed.slice(0, 100)) console.log(`FIXED ${result.id}`);

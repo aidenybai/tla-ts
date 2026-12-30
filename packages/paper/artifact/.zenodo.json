@@ -1,0 +1,20 @@
+{
+  "title": "TLA-ts artifact for CAV 2027",
+  "description": "Artifact for the CAV 2027 tool paper on TLA-ts. It contains the study scripts, recorded results, and commands that reproduce the numbers in Sections 7.1, 7.2, 7.3 and 7.5, and the SolidJS harness.",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Bai, Aiden",
+      "affiliation": "Million Software, Inc."
+    }
+  ],
+  "keywords": ["TLA+", "model checking", "TypeScript", "CAV 2027"],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/aidenybai/tla-ts",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

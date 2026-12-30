@@ -13,14 +13,7 @@ import {
   STATE_CODE,
 } from "./helper-code";
 import { LANGUAGE_MODULES } from "./language";
-import {
-  CALL_NAME,
-  HELPER_PREFIX,
-  LOWERED_TAG_PREFIX,
-  MET_NAME,
-  MONITOR_NAME,
-  NOTE_NAME,
-} from "./lowered-tags";
+import { CALL_NAME, LOWERED_TAG_PREFIX, MET_NAME, MONITOR_NAME, NOTE_NAME } from "./lowered-tags";
 
 const Kind = ts.SyntaxKind;
 
@@ -168,21 +161,6 @@ const isObjectCallback = (node: ts.Expression | undefined) => {
 
 const parse = (source: string, fileName: string) =>
   ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, true);
-
-/** Refuses a name that tla-ts gives to its own helpers, whose calls the prover doesn't read. */
-export const refuseHelperNames = (source: string, fileName: string) => {
-  if (!/\$tla|\$t?l?\\u|\\u(?:0024|\{0*24\})/.test(source)) return;
-  const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && node.text.startsWith(HELPER_PREFIX)) {
-      throw new TlaTypeScriptError(
-        `tla-ts can't check a program that uses the name ${node.text}: it keeps names that start with ${HELPER_PREFIX} for its own helpers`,
-        node,
-      );
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(parse(source, fileName));
-};
 
 /** Whether a file imports TLA from tla. */
 export const hasLanguageImport = (source: string, fileName: string) =>
@@ -347,7 +325,6 @@ const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadEl
 
 /** Lowers a file's TLA statements to exported functions that the checker and the prover read, and leaves every line where it is. */
 export const desugar = (source: string, fileName: string, purpose: DesugarPurpose): string => {
-  refuseHelperNames(source, fileName);
   if (!/\bTLA\b/.test(source)) return source;
   const mode = purpose === "check" ? "check" : "prove";
   const file = parse(source, fileName);

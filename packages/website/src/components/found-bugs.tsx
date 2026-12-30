@@ -90,30 +90,6 @@ const FinderLink = (props: FinderLinkProps) => (
   <Link href={`https://github.com/${props.finder}`}>@{props.finder}</Link>
 );
 
-const MAX_CONTRIBUTORS = 5;
-
-interface ContributorsProps {
-  bugs: BugListing[];
-}
-
-export const Contributors = (props: ContributorsProps) => {
-  const contributors = [...Map.groupBy(props.bugs, (bug) => bug.finder)]
-    .toSorted((first, second) => second[1].length - first[1].length)
-    .slice(0, MAX_CONTRIBUTORS);
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-faint">
-      <h2>Top contributors</h2>
-      <ol className="contents">
-        {contributors.map((contributor) => (
-          <li key={contributor[0]} className="tabular-nums">
-            <FinderLink finder={contributor[0]} /> {contributor[1].length.toLocaleString("en-US")}
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-};
-
 export const BugDetails = (props: BugProps) => (
   <div className="mt-6">
     <Table.Root>

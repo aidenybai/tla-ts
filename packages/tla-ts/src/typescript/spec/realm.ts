@@ -5,6 +5,7 @@ import type { Library, OwnedProperty } from "./library";
 import { getCanonicalLocales, isAnyLocaleSupported, LOCALE_SERVICES } from "./locale-names";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
+import { getUnitsOf } from "./units";
 
 // The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
 export const REFERENCE_NODE = "26";
@@ -56,6 +57,19 @@ export const getRuntimeRealmKey = (realm: RuntimeRealm) =>
     realm.missingProperties,
     realm.keyOrders,
   ]);
+
+export const getHostRealmText = (realm: RuntimeRealm) => {
+  const globals = realm.moduleGlobals.map((global) => getUnitsOf(global.name));
+  const keyOrders = realm.keyOrders.map(
+    (order) =>
+      `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
+  );
+  const missing = realm.missingProperties.map(
+    (property) => `<<"${property.owner}", Str(${getUnitsOf(property.key)})>>`,
+  );
+  return `HostRealm == [missingProperties |-> <<${missing.join(", ")}>>, keyOrders |-> <<${keyOrders.join(",\n  ")}>>, globals |-> {${globals.join(", ")}}]`;
+};
+
 const RECORDED_LOCALE_TAGS = [
   "en-US",
   "en",
@@ -518,7 +532,11 @@ export const recordHostRealm = (
     missingProperties: query.properties
       .filter((property) => {
         const object = getHostObject(property.owner);
-        return object !== undefined && !(property.key in object);
+        return (
+          object !== undefined &&
+          !(property.key in object) &&
+          (property.owner !== "ErrorPrototype" || property.key !== "stack")
+        );
       })
       .map((property) => ({ owner: property.owner, key: property.key })),
     keyOrders: query.owners.flatMap((owner) => {
