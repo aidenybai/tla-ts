@@ -25,7 +25,7 @@ export const defineViewValue = (define: Define, isSymmetric: boolean) => {
     (name) => String.raw`${name}(v) ==
   CASE v = Absent \/ v = Empty -> TRUE
     [] IsRandomValue(v) -> RandomShowStop(<<v>>)
-    [] IsClock(v) -> ClockStop
+    [] IsClock(v) -> ClockStop [] IsTaskNumber(v) -> TaskStop
     [] OTHER -> TRUE`,
   );
   const descriptorValues = define(
@@ -134,7 +134,7 @@ export const defineViewValue = (define: Define, isSymmetric: boolean) => {
        [] o.class = "cell" /\ "value" \in DOMAIN o.slots -> ${shows}(o.slots.value)
        [] o.class = "builtin" /\ o.slots.data = Empty -> TRUE
        [] OTHER ->
-            /\ ObjectRefs(o, TagRealm(s, "clock")) = <<>> \/ ClockStop
+            /\ (ObjectRefs(o, TagRealm(s, "clock")) = <<>> \/ ClockStop) /\ (ObjectRefs(o, TagRealm(s, "task")) = <<>> \/ TaskStop)
             /\ \/ "randoms" \notin DOMAIN O(s, Intrinsic(s, "Math")).slots
                \/ Assert(FALSE, "tla-ts can't show a suspended function in a TLA.view of a model that calls Math.random")`,
   );
@@ -198,7 +198,7 @@ ${name}(s, v, depth) ==
   LET text(units) == ${isSymmetric ? "LET sym == SymmetricOf(units) IN IF sym # Empty THEN sym ELSE units" : "units"}
       part(w) == ${name}(s, w, depth + 1)
   IN CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
-    [] IsClock(v) -> ClockStop
+    [] IsClock(v) -> ClockStop [] IsTaskNumber(v) -> TaskStop
     [] v.type \in {"undefined", "null"} -> <<v.type>>
     [] v.type = "string" -> <<"string", text(v.value)>>
     [] v.type \in {"boolean", "number", "bigint"} -> <<v.type, v.value>>

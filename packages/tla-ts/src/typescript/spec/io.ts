@@ -86,7 +86,7 @@ IoValueText(v) == CASE v = TsUndefined -> "undefined" [] v = TsNull -> "null" []
 IoIsText(units) == Range(units) \subseteq DOMAIN CharacterOf
 RECURSIVE IoTextKind(_, _, _)
 IoTextKind(s, v, depth) ==
-  CASE IsClock(v) \/ IsRandomValue(v) \/ depth > 64 -> "other"
+  CASE IsHiddenNumber(v) \/ IsRandomValue(v) \/ depth > 64 -> "other"
     [] v.type \in {"undefined", "null", "boolean", "number"} -> "plain"
     [] v.type = "string" -> IF IoIsText(v.value) THEN "plain" ELSE "escaped"
     [] v.type = "object" /\ O(s, v).class \in {"array", "ordinary"} ->
@@ -101,7 +101,7 @@ IoText(s, v) == IF IoTextKind(s, v, 0) = "escaped" THEN InspectedText(s, v, {}) 
 IoElements(s, list) ==
   [i \in 1..NumToInt(Val(Get(s, list, SV("length"))).value) |-> Val(Get(s, list, Str(NumToString(NumFromInt(i - 1)))))]
 IoResultText(s, v) ==
-  IF v.type # "number" \/ IsClock(v) \/ IsRandomValue(v) THEN IoText(s, v)
+  IF v.type # "number" \/ IsHiddenNumber(v) \/ IsRandomValue(v) THEN IoText(s, v)
   ELSE IF v.value = NegZero THEN "-0" ELSE UnitsToString(NumToString(v.value))
 RECURSIVE IoJoined(_)
 IoJoined(values) ==
@@ -112,7 +112,7 @@ IoIsCompared(o, k) ==
   /\ o.props[PropBucket(k)][k].enumerable = True
   /\ LET v == o.props[PropBucket(k)][k].value IN
      /\ v # Absent
-     /\ ~IsClock(v)
+     /\ ~IsHiddenNumber(v)
      /\ ~IsRandomValue(v)
      /\ \/ v.type \in {"undefined", "null", "boolean", "string"}
         \/ v.type = "number" /\ v.value # NegZero /\ NumIsIntegral(v.value) /\ NumFitsInt(v.value)

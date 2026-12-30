@@ -238,9 +238,9 @@ ${getClockRuns("IF call = <<>> THEN ApplyTo(RunProgram, t) ELSE ActionCall(t, ca
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
-IsFromHost(v) == "host" \in DOMAIN v /\ v.host \in {"clock", "random"}
+IsFromHost(v) == "host" \in DOMAIN v /\ v.host \in {"clock", "random", "task"}
 ThrownErrorName(r) == UnitsToString(ThrownNameUnits(ThrownName(r.s, r.c.value)))
-HostText(v) == IF ClockIn(<<v>>) THEN "a time from the host's clock" ELSE "a value from the host"
+HostText(v) == IF ClockIn(<<v>>) THEN "a time from the host's clock" ELSE IF TaskIn(<<v>>) THEN "the number that React's scheduler gives a task" ELSE "a value from the host"
 ThrownText(r) ==
   LET v == r.c.value
       m == IF IsObject(v) THEN Get(r.s, v, SV("message")) ELSE Ok(r.s, Undefined)
@@ -445,7 +445,7 @@ ShownKey(k) == IF IsArrayIndex(k) THEN NumToInt(StrToNum(k.value)) ELSE UnitsToS
 Shown(s, v, depth) ==
   IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
   CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
-    [] IsClock(v) -> ClockStop
+    [] IsClock(v) -> ClockStop [] IsTaskNumber(v) -> TaskStop
     [] v.type = "undefined" -> TsUndefined
     [] v.type = "null" -> TsNull
     [] v.type = "boolean" -> v.value

@@ -149,6 +149,7 @@ import {
   UNREAD_MEMBER_DEFINITIONS,
 } from "./unread-exports";
 import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
+import { getTaskNumberedSteps } from "./task-number";
 import { getOrderDefinitions, getOrderedSteps, getOrderView, ORDER_VIEW } from "./zlib-order";
 import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
@@ -8564,7 +8565,8 @@ export const compileToJsTla = (
   if (givenSteps === undefined) {
     throw new TlaTypeScriptError("tla-ts can't run test262's agents without their steps");
   }
-  const steps = isZlibLoaded ? getOrderedSteps(givenSteps, isCompressing) : givenSteps;
+  const orderedSteps = isZlibLoaded ? getOrderedSteps(givenSteps, isCompressing) : givenSteps;
+  const steps = program.hasTaskCounter ? getTaskNumberedSteps(orderedSteps) : orderedSteps;
   const textCount = store.texts.length;
   const seenDefBits = new Uint32Array((textCount + 31) >>> 5);
   let runtimeNameBits: Uint32Array | undefined;

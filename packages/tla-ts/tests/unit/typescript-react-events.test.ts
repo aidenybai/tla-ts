@@ -966,10 +966,27 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it("ends where that function sets an equal state on each call", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+      ["items[0].toUpperCase()", "items.length"],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const GROWN: [string, string] = [
+    "clear = () => setItems([])",
+    'clear = () => setItems((held) => [...held, "a"])',
+  ];
+
   it("names that function where the states its calls reach never end", () => {
     const outcome = checkComponents("crash.tsx", EMPTIED, [
       ["await Promise.resolve();", "return;"],
       ["items[0].toUpperCase()", "items.length"],
+      GROWN,
     ]);
     expect(outcome.node).toEqual([]);
     expect(outcome.stop).toBe(
@@ -1012,7 +1029,12 @@ describe("checks the React components a file exports as React renders them in No
     const outcome = checkComponents(
       "crash.tsx",
       [],
-      [["await Promise.resolve();", "return;"], ["items[0].toUpperCase()", "items.length"], HELD],
+      [
+        ["await Promise.resolve();", "return;"],
+        ["items[0].toUpperCase()", "items.length"],
+        GROWN,
+        HELD,
+      ],
     );
     expect(outcome.stop).toBe(
       ENDLESS.replace("within 10 events", "within 10 events, counting calls of empty"),
