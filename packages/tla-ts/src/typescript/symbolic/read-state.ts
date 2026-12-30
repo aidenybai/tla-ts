@@ -21,8 +21,6 @@ export interface StateUse {
   isWriting: boolean;
 }
 
-const isErased = (node: ts.Node) => ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node);
-
 const isFunctionValue = (node: ts.Expression | undefined) =>
   node !== undefined &&
   (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node));
