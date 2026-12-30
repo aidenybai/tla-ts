@@ -581,6 +581,8 @@ runRule(
     "const find = (node: Node): Node => { while (node.next) node = node.next; return node; };",
     "const read = async (path: string): Promise<string> => (path ? read(getParent(path)) : path);",
     "const isAny = (node: Node): boolean => node.parts.some((part) => isAny(part));",
+    "const isAny = (node: Node): boolean => (node.body ? isAny(node.body) : node.parts.some(isAny));",
+    "const run = (node: Node): boolean => { try { return run(node.next); } finally { leave(node); } };",
   ],
   {
     "const getRoot = (node: Node): Node => (node.parent ? getRoot(node.parent) : node);": ["chain"],

@@ -9,11 +9,18 @@ const getFunctionName = (node: FunctionNode) => {
     : null;
 };
 
+const isInTry = (statement: ESTree.Node, enclosing: FunctionNode) => {
+  for (let node = statement.parent; node && node !== enclosing; node = node.parent)
+    if (node.type === "TryStatement") return true;
+  return false;
+};
+
 const isTailPosition = (call: ESTree.Node, enclosing: FunctionNode) => {
   let child = call;
   for (let parent = call.parent; parent; parent = parent.parent) {
     if (parent === enclosing) return enclosing.body === child;
-    if (parent.type === "ReturnStatement") return getEnclosingFunction(parent) === enclosing;
+    if (parent.type === "ReturnStatement")
+      return getEnclosingFunction(parent) === enclosing && !isInTry(parent, enclosing);
     const isResult =
       parent.type === "ConditionalExpression"
         ? parent.test !== child
@@ -33,13 +40,23 @@ export const noChainRecursion = defineRule({
   },
   create: (context) => {
     const calls = new Map<FunctionNode, ESTree.CallExpression[]>();
+    const passedWalkers = new Set<FunctionNode>();
+    const findWalker = (node: ESTree.Node, name: string) => {
+      let enclosing = getEnclosingFunction(node);
+      while (enclosing !== null && getFunctionName(enclosing) !== name)
+        enclosing = getEnclosingFunction(enclosing);
+      return enclosing;
+    };
     return {
+      Identifier: (node) => {
+        const parent = node.parent;
+        if (parent.type !== "CallExpression" || parent.callee === node) return;
+        const walker = findWalker(node, node.name);
+        if (walker !== null) passedWalkers.add(walker);
+      },
       CallExpression: (node) => {
         if (node.callee.type !== "Identifier") return;
-        const name = node.callee.name;
-        let enclosing = getEnclosingFunction(node);
-        while (enclosing !== null && getFunctionName(enclosing) !== name)
-          enclosing = getEnclosingFunction(enclosing);
+        const enclosing = findWalker(node, node.callee.name);
         if (enclosing === null) return;
         const found = calls.get(enclosing);
         if (found === undefined) calls.set(enclosing, [node]);
@@ -47,7 +64,12 @@ export const noChainRecursion = defineRule({
       },
       "Program:exit": () => {
         for (const [walker, selfCalls] of calls) {
-          if (walker.async || !selfCalls.every((call) => isTailPosition(call, walker))) continue;
+          if (
+            walker.async ||
+            passedWalkers.has(walker) ||
+            !selfCalls.every((call) => isTailPosition(call, walker))
+          )
+            continue;
           context.report({
             node: selfCalls[0],
             messageId: "chain",
