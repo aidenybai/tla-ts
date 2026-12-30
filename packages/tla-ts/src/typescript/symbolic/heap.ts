@@ -676,7 +676,7 @@ export const createHeap = (
   /** Converts an unknown value to a number, for which a caller's object runs code of its own. */
   const convertUnknown = (): JsValue => {
     if (heap.unread !== undefined) throw new Pending();
-    if (isShared || bindings.size > 0) {
+    if (isShared) {
       throw refuse("a conversion of a caller's object after a write that its code may see");
     }
     interruption = epochs.length;
@@ -1572,6 +1572,7 @@ export const createHeap = (
   };
 
   const setBinding = (binding: Binding, value: Stored) => {
+    isShared ||= isOld(binding);
     if (isOld(binding) && !bindings.has(binding)) bindings.set(binding, binding.value);
     if (binding.isInitialized) recordBinding(binding);
     binding.value = value;
@@ -1715,6 +1716,14 @@ export const createHeap = (
     share: () => {
       isShared = true;
     },
+    runCall: <Result>(run: () => Result): Result => {
+      isShared = false;
+      try {
+        return run();
+      } finally {
+        interruption = undefined;
+      }
+    },
     getObject,
     get,
     getWithReceiver,
@@ -1762,8 +1771,6 @@ export const createHeap = (
       labels = new Map();
       possible = new Map();
       baseDefinitions = new Map();
-      isShared = false;
-      interruption = undefined;
       bindings = new Map();
       objects = new Map();
     },

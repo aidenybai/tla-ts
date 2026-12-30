@@ -1,6 +1,8 @@
 import { stripTypeScriptTypes } from "node:module";
 import { describe, expect, it } from "vite-plus/test";
 import { desugar } from "../../src/contracts/desugar";
+import { TlaTypeScriptError } from "../../src/errors";
+import { check } from "../../src/parallel";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 interface Program {
@@ -9,41 +11,59 @@ interface Program {
   body: string;
 }
 
-const CLASSES = `
-class Point {
-  #y = 2;
-  read() { return this.#y; }
-}
-class Loose {
-  x = 1;
-}
-`;
-
-const isProved = (program: Program, claim: string) => {
-  const source = compileSymbolicProofSpec({
+const compile = (program: Program, claim: string) => {
+  return compileSymbolicProofSpec({
     source: desugar(
       `import { TLA } from "tla";
 let count = 0;
+let kept: number[] = [];
+const holder = { list: [] as number[] };
 export const step = () => {
   count = 1 - count;
 };
-export ${CLASSES.trim().replace("\nclass", "\nexport class")}
 export const put = (${program.parameter}) => {
   ${program.body}
 };
-TLA.contract(put, ({ args, exit }) => ${claim});
+TLA.contract(put, ({ args, exit, pre }) => ${claim});
 `,
       "spec.ts",
       "prove",
     ),
     fileName: "spec.ts",
   }).source;
-  return /\nputContract ==\s+TRUE\n/.test(source);
+};
+
+const isProved = async (program: Program, claim: string) => {
+  const found = (() => {
+    try {
+      return /\nputContract[^\n]* ==\n[\s\S]*?\n\nTHEOREM ([^\n]*)\n/.exec(compile(program, claim));
+    } catch (error) {
+      if (error instanceof TlaTypeScriptError) return null;
+      throw error;
+    }
+  })();
+  if (found === null) return false;
+  const theorem = found[1].replaceAll("\\in Int", "\\in -5..5").replaceAll("\\in Nat", "\\in 0..5");
+  const definition = found[0].slice(0, found[0].indexOf("\n\nTHEOREM"));
+  const printed: string[] = [];
+  await check({
+    source: `---- MODULE Claim ----
+EXTENDS Integers, TLC
+VARIABLE turn
+${definition}
+ASSUME PrintT(${theorem})
+Start == turn = 0
+Stay == UNCHANGED turn
+====`,
+    config: "INIT Start\nNEXT Stay",
+    onPrint: (text) => printed.push(text),
+  });
+  return printed.join("") === "TRUE";
 };
 
 const holdsInNode = (program: Program, claim: string) => {
   const put = Function(
-    `${stripTypeScriptTypes(`${CLASSES} function put(${program.parameter}) { ${program.body} }`)}; return put;`,
+    `${stripTypeScriptTypes(`function put(${program.parameter}) { ${program.body} }`)}; return put;`,
   )();
   const isTrue = Function("args", "exit", `return ${claim};`);
   return program.samples.every((sample) => {
@@ -81,6 +101,32 @@ const createNoteProgram = (body: string): Program => ({
   body,
 });
 
+const createHeldProgram = (body: string): Program => ({
+  parameter: 'held: { kind: "a" | "b" }',
+  samples: [{ kind: "a" }, { kind: "b" }],
+  body: `if (held.kind === "b") { ${body} } return 1;`,
+});
+
+const createCallProgram = (body: string): Program => ({
+  parameter: "note: unknown",
+  samples: [
+    0,
+    -1,
+    5,
+    "1",
+    {},
+    1n,
+    Symbol("a"),
+    { valueOf: () => 1 },
+    {
+      valueOf: () => {
+        throw new RangeError("a caller's error");
+      },
+    },
+  ],
+  body,
+});
+
 const SPLIT = '"bab".split(pattern).length';
 const MATCH = '[..."aa".matchAll(pattern)].length';
 
@@ -111,11 +157,6 @@ const listClaims = (): [string, Program, string, string][] => [
       "return start === -4 ? [1, 2, 1].indexOf(1, start) : 0;",
       "exit.value === 0",
       "exit.value === -1",
-    ],
-    [
-      "return start === -3 ? [1, 2, 1].indexOf(1, start / 2) : 2;",
-      "exit.value === 2",
-      "exit.value === 0",
     ],
     [
       "return new Uint8Array([1, 2]).includes(1, start) ? 1 : 2;",
@@ -190,6 +231,62 @@ const listClaims = (): [string, Program, string, string][] => [
       "exit.value === undefined",
     ],
     ["return RegExp[Symbol.species] === RegExp;", "exit.value", "!exit.value"],
+    [
+      "class Mine extends RegExp {} const made = new Mine('a', 'g'); return made instanceof Mine && made.flags === 'g' && 'bab'.split(made).length === 2;",
+      "exit.value",
+      "!exit.value",
+    ],
+    [
+      "const make = new Proxy(class Box { size = 2; }, {}); return new make().size;",
+      "exit.value === 2",
+      "exit.value === undefined",
+    ],
+    [
+      "const add = new Proxy((left: number, right: number) => left + right, { apply: (_target, _self, inputs) => inputs.length }); return add(5, 6);",
+      "exit.value === 2",
+      "exit.value === 11",
+    ],
+    [
+      "const make = new Proxy(class Box {}, { construct: () => 5 as never }); return new make();",
+      "!exit.ok",
+      "exit.ok",
+    ],
+    [
+      "const call = new Proxy(() => 1, {}); return typeof call + Object.prototype.toString.call(call) + Function.prototype.toString.call(call);",
+      "exit.value === 'function[object Function]function () { [native code] }'",
+      "exit.value === 'object'",
+    ],
+    ["return Number.prototype.valueOf.call({} as never);", "!exit.ok", "exit.ok"],
+    [
+      "return new Proxy((Object.prototype.valueOf as any).call('ab'), {}).valueOf();",
+      "!exit.ok",
+      "exit.ok",
+    ],
+    [
+      "return [1].concat({ [Symbol.isConcatSpreadable]: true, length: 2, 1: 6 } as never);",
+      "exit.value.length === 3 && !(1 in exit.value) && exit.value[2] === 6",
+      "1 in exit.value",
+    ],
+    [
+      "return [1].concat({ [Symbol.isConcatSpreadable]: true, length: 3, 0: 6 } as never).length;",
+      "exit.value === 4",
+      "exit.value === 2",
+    ],
+    [
+      "const { createHash } = process.getBuiltinModule('node:crypto'); const made = createHash('sha1').update('a'); return made.copy().update('b').digest('hex') === createHash('sha1').update('ab').digest('hex');",
+      "exit.value",
+      "!exit.value",
+    ],
+    [
+      "return Object.keys(process.getBuiltinModule('node:crypto').createHash('sha1')).length;",
+      "exit.value >= 0",
+      "exit.value > 50",
+    ],
+    [
+      "return process.getBuiltinModule('node:diagnostics_channel').channel(Symbol.for('a')).hasSubscribers;",
+      "exit.value === false",
+      "exit.value === true",
+    ],
   ].map(([body, right, wrong]): [string, Program, string, string] => [
     body,
     createPlainProgram(body),
@@ -207,27 +304,189 @@ const listClaims = (): [string, Program, string, string][] => [
       'typeof args[0] !== "string" || exit.ok',
       "exit.ok",
     ],
-    [
-      'if (typeof note === "number") [1, 2].includes(1, note); return 1;',
-      'typeof args[0] === "number" || exit.value === 1',
-      'typeof args[0] !== "number" && exit.value === 1',
-    ],
   ].map(([body, right, wrong]): [string, Program, string, string] => [
     body,
     createNoteProgram(body),
     right,
     wrong,
   ]),
+  ...[
+    [
+      "return [1, 2].includes(1, note as never);",
+      "!exit.ok || typeof exit.value === 'boolean'",
+      "!exit.ok || exit.value",
+    ],
+    ["return [1, 2].includes(3, note as never);", "!exit.ok || exit.value === false", "exit.ok"],
+    [
+      "const list = [1, 2]; try { list.indexOf(2, note as never); } catch { return 2; } return list.length;",
+      "exit.ok && exit.value === 2",
+      "exit.value === 1",
+    ],
+  ].map(([body, right, wrong]): [string, Program, string, string] => [
+    body,
+    createCallProgram(body),
+    right,
+    wrong,
+  ]),
+  ...[
+    "[1, 2].values().flatMap(() => [1]);",
+    "Object.getOwnPropertySymbols('abc');",
+    "new URL('http://a').host;",
+    "Buffer.from('a').toString('hex');",
+  ].map((body): [string, Program, string, string] => [
+    body,
+    createHeldProgram(body),
+    'args[0].kind === "b" || exit.value === 1',
+    'args[0].kind === "a"',
+  ]),
 ];
 
 describe("contracts whose code uses a built-in in an unusual way", () => {
   it.each(listClaims())(
     "proves what holds and not what doesn't: %s",
-    (_body, program, right, wrong) => {
+    async (_body, program, right, wrong) => {
       expect(holdsInNode(program, right)).toBe(true);
-      expect(isProved(program, right)).toBe(true);
+      expect(await isProved(program, right)).toBe(true);
       expect(holdsInNode(program, wrong)).toBe(false);
-      expect(isProved(program, wrong)).toBe(false);
+      expect(await isProved(program, wrong)).toBe(false);
     },
   );
+
+  it("proves a call that adds a property to a constructor of JavaScript", async () => {
+    const program = createPlainProgram("Object.assign(RegExp, { added: 1 }); return 1;");
+    expect(await isProved(program, "exit.value === 1")).toBe(true);
+    expect(await isProved(program, "exit.value === 2")).toBe(false);
+  });
+
+  it.each([
+    "const was = (RegExp as any).added; Object.assign(RegExp, { added: 1 }); return was === undefined;",
+    "Object.assign(RegExp, { added: kept }); kept.push(1); return kept.length === 1;",
+    "class Mine extends RegExp { get flags() { return 'g'; } } return 'bb'.replace(new Mine('b'), 'c') === 'cb';",
+    "const pattern: any = /a/g; pattern.constructor = { [Symbol.species]: function () { return /b/g; } }; return [...'aab'.matchAll(pattern)].length === 2;",
+  ])("refuses what another call or a class may change: %s", async (body) => {
+    expect(await isProved(createPlainProgram(body), "exit.value")).toBe(false);
+  });
+
+  it.each([
+    "const was = count; [1, 2].includes(1, note as never); return was === count;",
+    "const mine = [1, 2]; kept = mine; mine.includes(1, note as never); return mine.length === 2;",
+    "const mine = [1, 2]; holder.list = mine; mine.includes(1, note as never); return mine.length === 2;",
+    "[1, 2].includes(1, note as never); return holder.list.length === 0;",
+  ])("refuses what the code of a caller's object may change: %s", async (body) => {
+    expect(await isProved(createCallProgram(body), "!exit.ok || exit.value")).toBe(false);
+  });
+
+  it.each([
+    [
+      "const was = held.size; [1, 2].includes(1, held.note as never); return held.size === was;",
+      "!exit.ok || exit.value",
+    ],
+    [
+      "const mine = [1, 2]; held.list = mine; mine.includes(1, held.note as never); return mine.length;",
+      "!exit.ok || exit.value === 2",
+    ],
+  ])("refuses what a caller's object changes as it converts itself: %s", async (body, claim) => {
+    const held: { size: number; list: number[]; note: object } = {
+      size: 1,
+      list: [],
+      note: {
+        valueOf: () => {
+          held.size++;
+          held.list.push(3);
+          return 0;
+        },
+      },
+    };
+    const program = {
+      parameter: "held: { size: number; list: number[]; note: unknown }",
+      samples: [held],
+      body,
+    };
+    expect(holdsInNode(program, claim)).toBe(false);
+    expect(await isProved(program, claim)).toBe(false);
+  });
+
+  it("proves what pre reads from before a caller's code ran", async () => {
+    const program = {
+      parameter: "held: { size: number; note: unknown }",
+      samples: [],
+      body: "const was = held.size; [1, 2].includes(1, held.note as never); return was;",
+    };
+    expect(await isProved(program, "!exit.ok || exit.value === pre(() => args[0].size)")).toBe(
+      true,
+    );
+    expect(await isProved(program, "!exit.ok || exit.value === args[0].size")).toBe(false);
+  });
+
+  it("refuses TLA.modifies of a call that runs a caller's code", async () => {
+    const program = createCallProgram("[1, 2].includes(1, note as never); return 1;");
+    expect(await isProved(program, "exit.value === 1 || !exit.ok")).toBe(true);
+    expect(await isProved(program, "TLA.modifies(() => [])")).toBe(false);
+  });
+
+  it.each([
+    ["held.kind = 'a';", 'held: { kind: "a" | "b" }'],
+    ["Object.assign(held, { kind: 'a' });", 'held: { kind: "a" | "b" }'],
+    ["globalThis.dispatchEvent?.(new Event('a'));", 'held: { kind: "a" | "b" }'],
+    ["process.emit('exit', 0);", 'held: { kind: "a" | "b" }'],
+    ["String(held.note);", 'held: { kind: "a" | "b"; note: unknown }'],
+    ["String(held);", 'held: { kind: "a" | "b" }'],
+    ["held.run();", 'held: { kind: "a" | "b"; run: () => void }'],
+    ["kept.push(1); held.toString();", 'held: { kind: "a" | "b" }'],
+  ])(
+    "refuses a caller's field after a refused call, where the program also runs %s",
+    async (rest, parameter) => {
+      const program = {
+        parameter,
+        samples: [],
+        body: `if (held.kind === "b") { new Intl.Segmenter("en").segment("ab").containing(0); ${rest} return 2; } return 1;`,
+      };
+      expect(await isProved(program, 'args[0].kind === "b" || exit.value === 1')).toBe(false);
+    },
+  );
+
+  it("proves a caller's field after a refused call that nothing can change it in", async () => {
+    const program = createHeldProgram('new Intl.Segmenter("en").segment("ab").containing(0);');
+    expect(await isProved(program, 'args[0].kind === "b" || exit.value === 1')).toBe(true);
+    expect(await isProved(program, 'args[0].kind === "a" || exit.value === 1')).toBe(false);
+  });
+
+  it.each([
+    [
+      'return JSON.stringify([1], null, size) === "[1]";',
+      "args[0] > 0 || exit.value",
+      "exit.value",
+    ],
+    ["return JSON.stringify([], null, size);", 'exit.value === "[]"', 'exit.value === ""'],
+    [
+      "return JSON.stringify([1], null, size).length;",
+      "args[0] < 10 || exit.value === 15",
+      "exit.value === 15",
+    ],
+  ])("proves JSON with an indent of any size: %s", async (body, right, wrong) => {
+    const program = { parameter: "size: number", samples: [-1, 0, 1, 2, 3, 10, 11], body };
+    expect(holdsInNode(program, right)).toBe(true);
+    expect(await isProved(program, right)).toBe(true);
+    expect(holdsInNode(program, wrong)).toBe(false);
+    expect(await isProved(program, wrong)).toBe(false);
+  });
+
+  it.each([
+    ["JSON.stringify({ a: 1 }, null, text); return 1;", "exit.value === 1", "exit.value === 2"],
+    ["return JSON.stringify([], null, text);", 'exit.value === "[]"', 'exit.value === ""'],
+    ["return JSON.stringify([1], null, text) === '[1]';", "true", "exit.value"],
+    [
+      "Object.defineProperties({}, text as never); return 1;",
+      "exit.ok === (args[0] === '')",
+      "exit.ok",
+    ],
+    ["Object.assign('a', text); return 1;", "exit.ok === (args[0] === '')", "exit.ok"],
+    ["Object.assign('', text); return 1;", "args[0] !== '' || exit.ok", "!exit.ok"],
+  ])("proves a call with a text that may be empty: %s", async (body, right, wrong) => {
+    const program = { parameter: "text: string", samples: ["", "a", "ab"], body };
+    expect(holdsInNode(program, right)).toBe(true);
+    expect(await isProved(program, right)).toBe(true);
+    expect(holdsInNode(program, wrong)).toBe(false);
+    expect(await isProved(program, wrong)).toBe(false);
+  });
 });

@@ -1,8 +1,11 @@
+import { getRelation } from "./arithmetic";
 import { isNumber, type Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
-import { isMaybeBuiltin, JsObject, type JsValue } from "./values";
+import { isMaybeBuiltin, JsObject, type JsValue, Quotient, Symbolic } from "./values";
 
 const MOST_NESTED = 400;
+
+const MOST_SPACES = 10;
 
 /** Adds JSON, over values that the state doesn't change. */
 export const addJson = (
@@ -36,6 +39,14 @@ export const addJson = (
     if (isMaybeBuiltin(value) && !isCallable(value)) {
       throw heap.refuse("the primitive that an object from a caller may hold");
     }
+  };
+
+  const countSpaces = (size: JsValue) => {
+    let spaces = 0;
+    while (spaces < MOST_SPACES && heap.test(getRelation(">=", size, spaces + 1, heap.node))) {
+      spaces++;
+    }
+    return spaces;
   };
 
   const isName = (value: JsValue) => {
@@ -140,14 +151,20 @@ export const addJson = (
     },
     stringify: (_receiver, args) => {
       requireKnownPrimitive(args[2]);
-      const space = heap.toConcrete(unwrap(args[2]), "an indent that depends on the state");
+      const given = unwrap(args[2]);
+      if (given instanceof Symbolic && heap.isText(given)) {
+        const text = stringify(args[0], args[1], " ");
+        return text?.includes("\n") === true ? heap.createUnknown("string") : text;
+      }
+      const space =
+        given instanceof Symbolic || given instanceof Quotient ? countSpaces(given) : given;
       return stringify(
         args[0],
         args[1],
         typeof space === "number"
-          ? " ".repeat(Math.max(0, Math.min(10, Math.trunc(space))))
+          ? " ".repeat(Math.max(0, Math.min(MOST_SPACES, Math.trunc(space))))
           : typeof space === "string"
-            ? space.slice(0, 10)
+            ? space.slice(0, MOST_SPACES)
             : "",
       );
     },

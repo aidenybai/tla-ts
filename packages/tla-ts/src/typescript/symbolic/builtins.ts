@@ -115,6 +115,11 @@ export const createGlobals = (
 
   const copyProperties = (target: JsObject, source: JsValue) => {
     if (heap.isText(source)) {
+      if (heap.test(heap.equals(source, ""))) return;
+      const first = source instanceof Symbolic ? heap.getOwn(target, "0") : undefined;
+      if (first?.kind === "data" && !first.isWritable) {
+        throw heap.createError("TypeError", "Cannot assign to read only property '0'");
+      }
       for (const [key, value] of getEnumerable(source)) heap.set(target, key, value);
     }
     if (!(source instanceof JsObject)) return;
@@ -149,6 +154,10 @@ export const createGlobals = (
   };
 
   const defineAll = (object: JsObject, descriptors: JsValue) => {
+    if (descriptors instanceof Symbolic && heap.isText(descriptors)) {
+      if (heap.test(heap.equals(descriptors, ""))) return object;
+      throw heap.createError("TypeError", "Property description must be an object");
+    }
     const source = requireOwner(descriptors);
     for (const key of heap.getKeys(source)) {
       if (heap.getOwn(source, key)?.isEnumerable !== true) continue;
@@ -163,10 +172,8 @@ export const createGlobals = (
   };
 
   const requireOwner = (value: JsValue): JsObject => {
-    if (value !== undefined && value !== null && !(value instanceof JsObject)) {
-      throw heap.refuse("the own properties of a primitive");
-    }
-    return tools.requireObject(value);
+    if (value === undefined || value === null || isOpaque(value)) return tools.requireObject(value);
+    return toObject(value, "the own properties of a string that depends on the state");
   };
 
   const readDescriptor = (value: JsValue, key: JsValue) => {

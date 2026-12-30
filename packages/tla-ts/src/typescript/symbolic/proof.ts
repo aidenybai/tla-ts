@@ -1150,7 +1150,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
     const callClaim = (programFunction: ProgramFunction) => {
       try {
-        return callFunction(programFunction);
+        return heap.runCall(() => callFunction(programFunction));
       } catch (error) {
         if (!(error instanceof TlaTypeScriptError) || !contracts.holdsWithoutOutcome()) throw error;
         return true;
@@ -1264,7 +1264,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           try {
             openPlaces();
             writeCell(link.cell, readScalar(link));
-            callFunction(programFunction);
+            heap.runCall(() => callFunction(programFunction));
             if (!isLinkHeld(link)) isKept = false;
           } catch (error) {
             if (error instanceof Vacuous || error instanceof Refuted) return undefined;
