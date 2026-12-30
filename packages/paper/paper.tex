@@ -1,7 +1,10 @@
 \documentclass[runningheads,a4paper]{llncs}
 
+\usepackage{amsmath}
+\usepackage[type1text]{newtxtext}
 \usepackage[T1]{fontenc}
-\usepackage{amsmath,amssymb}
+\usepackage{newtxmath}
+\usepackage[varqu,varl,scaled=0.95]{inconsolata}
 \usepackage{array}
 \usepackage{booktabs}
 \usepackage{listings}
@@ -9,6 +12,7 @@
 \usepackage{xcolor}
 \usepackage[colorlinks,allcolors=black,urlcolor=blue,breaklinks]{hyperref}
 \urlstyle{same}
+\emergencystretch=1em
 
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\zenodoDOI}{TODO}
@@ -104,7 +108,7 @@ This paper describes version 0.0.36 at revision \code{13806bb}.
 
 \begin{figure}[ht]
 \centering
-\includegraphics[page=1,width=0.80\textwidth]{figures/figures.pdf}
+\includegraphics[page=1,width=\textwidth]{figures/figures.pdf}
 \caption{Source code of the running example, and part of the output when it is checked. \code{server.ts} is a stand-in for the server. The notes show how TLA-ts reads each part.}
 \label{fig:editor}
 \end{figure}
@@ -117,13 +121,20 @@ The \code{request} function takes a label and a callback to describe what the se
 
 \paragraph{First bug.}
 When we run \code{npx tla src}, TLA-ts explores 20 distinct states and prints a trace with four states.
-Each step in the trace is either a call from the user or a request that finishes (see Figure~\ref{fig:graph} in the appendix).
+Each step in the trace is either a call from the user or a request that finishes (see Figure~\ref{fig:graph}).
 The bug is in \code{save}, which clears the flag when the request finishes.
 It does not check if the draft was changed after the request was sent, so the new text is marked as saved even though the server never received it.
 
 \begin{figure}[ht]
 \centering
-\includegraphics[page=3,width=0.82\textwidth]{figures/figures.pdf}
+\includegraphics[page=2,width=\textwidth]{figures/figures.pdf}
+\caption{All 20 states that TLA-ts finds before it stops at the lost change. Each arrow is a call or a request that finishes (calls that lead back to the same state are left out). The red path is the trace that is printed. In its last state, the editor is not dirty but the server has the old draft.}
+\label{fig:graph}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[page=3,width=\textwidth]{figures/figures.pdf}
 \caption{The second bug, which is found after the first one is fixed. The two saves overlap, and the older request finishes last. As a result, the server is left with 0 while the draft is 1.}
 \label{fig:orders}
 \end{figure}
@@ -131,7 +142,7 @@ It does not check if the draft was changed after the request was sent, so the ne
 \paragraph{Second bug.}
 The obvious fix is to compare the two values after the request finishes:
 \begin{lstlisting}
-  isDirty = getSaved() !== draft;
+isDirty = getSaved() !== draft;
 \end{lstlisting}
 This fix makes the invariant hold in all 270 reachable states, but the run still fails.
 TLA-ts prints the order in Figure~\ref{fig:orders}, together with this message:
@@ -274,7 +285,7 @@ TLA-ts also reports a save that returns early because another save is already ru
 
 \begin{figure}[ht]
 \centering
-\includegraphics[page=4,width=0.80\textwidth]{figures/figures.pdf}
+\includegraphics[page=4,width=\textwidth]{figures/figures.pdf}
 \caption{The parts of TLA-ts. The model checker and the proof manager start from the same module. The step engine replaces operators of \code{JS.tla} with native code during a check. The provers are installed separately.}
 \label{fig:architecture}
 \end{figure}
@@ -362,7 +373,7 @@ Both tools read the same file: \code{npx tla} checks the contracts for the state
 
 \begin{figure}[ht]
 \centering
-\includegraphics[page=6,width=0.80\textwidth]{figures/figures.pdf}
+\includegraphics[page=6,width=\textwidth]{figures/figures.pdf}
 \caption{Part of a module and of its contract file, without type annotations on the states. \code{held} is a ghost variable, which exists only in the contracts. The proof of \code{transfer} uses the contracts of \code{withdraw} and \code{deposit} instead of their code.}
 \label{fig:ledger}
 \end{figure}
@@ -767,25 +778,18 @@ The author reviewed and edited all output, checked the claims, the data and the 
 \section{Detailed results}
 \label{sec:harnesses}
 
-Figure~\ref{fig:graph} shows the 20 states of the running example. Figure~\ref{fig:heap} shows two heaps with the same canonical form. Figure~\ref{fig:solid} shows the SolidJS violation from Section~\ref{sec:solid}. Table~\ref{tab:agreement} lists the harnesses that we used in Section~\ref{sec:rq1}, together with the results for each one. Table~\ref{tab:services} lists the services from Section~\ref{sec:rqservices}. Table~\ref{tab:contracts} does the same for the modules under contract in Section~\ref{sec:rq4}, and Table~\ref{tab:proofs} lists the six proofs that cover every integer argument.
+Figure~\ref{fig:heap} shows two heaps with the same canonical form. Figure~\ref{fig:solid} shows the SolidJS violation from Section~\ref{sec:solid}. Table~\ref{tab:agreement} lists the harnesses that we used in Section~\ref{sec:rq1}, together with the results for each one. Table~\ref{tab:services} lists the services from Section~\ref{sec:rqservices}. Table~\ref{tab:contracts} does the same for the modules under contract in Section~\ref{sec:rq4}, and Table~\ref{tab:proofs} lists the six proofs that cover every integer argument.
 
 \begin{figure}[h]
 \centering
-\includegraphics[page=2,width=0.92\textwidth]{figures/figures.pdf}
-\caption{All 20 states that TLA-ts finds before it stops at the lost change. Each arrow is a call or a request that finishes (calls that lead back to the same state are left out). The red path is the trace that is printed. In its last state, the editor is not dirty but the server has the old draft.}
-\label{fig:graph}
-\end{figure}
-
-\begin{figure}[h]
-\centering
-\includegraphics[page=5,width=0.92\textwidth]{figures/figures.pdf}
+\includegraphics[page=5,width=\textwidth]{figures/figures.pdf}
 \caption{Two heaps that hold the same list of two objects at different addresses. Each dot marks the same object in every heap. The gray object can no longer be reached by the program. Both heaps have the same canonical form, so they are treated as one state.}
 \label{fig:heap}
 \end{figure}
 
 \begin{figure}[h]
 \centering
-\includegraphics[page=9,width=0.92\textwidth]{figures/figures.pdf}
+\includegraphics[page=9,width=\textwidth]{figures/figures.pdf}
 \caption{The violation in SolidJS. The second call starts a fetch and sets \code{pr}, but it does not change a signal that the memo has read. As a result, the memo still shows the old error.}
 \label{fig:solid}
 \end{figure}

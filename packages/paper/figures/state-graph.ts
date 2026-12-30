@@ -9,9 +9,9 @@ import {
   type Figure,
 } from "#figures/style";
 
-const HEIGHT = 236;
+const HEIGHT = 248;
 const CARD_WIDTH = 110;
-const CARD_HEIGHT = 72;
+const CARD_HEIGHT = 84;
 const CHIP_WIDTH = 24;
 const CHIP_HEIGHT = 11;
 const TRACE = [
@@ -86,8 +86,8 @@ const cards = TRACE.flatMap((state, depth) => {
       isFailing ? { fill: COLORS.redFill, stroke: COLORS.red } : {},
     ),
     ...rows.flatMap((row, index) => [
-      getText(posX + 9, 17.5 + index * 15.5, `${row[0]}`, { style: "mono muted" }),
-      getText(posX + CARD_WIDTH - 9, 17.5 + index * 15.5, `${row[1]}`, {
+      getText(posX + 6, 18 + index * 17, `${row[0]}`, { style: "mono muted" }),
+      getText(posX + CARD_WIDTH - 6, 18 + index * 17, `${row[1]}`, {
         style: "mono",
         anchor: "end",
         fill: isFailing ? COLORS.red : undefined,
