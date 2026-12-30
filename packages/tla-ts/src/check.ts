@@ -2603,10 +2603,19 @@ const searchStates = (
       try {
         for (const action of coverageActions) {
           coveredNode = action.node;
-          walkCoveredSuccessors(coverage, action, state, environment, (successor) => {
-            successorCount++;
-            if (onSuccessor({ state: successor, action: action.name }, action)) throw STOP_WALK;
-          });
+          walkCoveredSuccessors(
+            coverage,
+            action,
+            state,
+            environment,
+            (successor) => {
+              successorCount++;
+              if (onSuccessor({ state: successor, action: action.name }, action)) throw STOP_WALK;
+            },
+            undefined,
+            undefined,
+            addGenerated,
+          );
         }
       } catch (error) {
         if (error !== STOP_WALK) throw error;

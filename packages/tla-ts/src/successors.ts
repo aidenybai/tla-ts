@@ -84,6 +84,7 @@ import {
   getRelationMessage,
   holdsValue,
   isAssignedShortcut,
+  replayComposedStates,
   replayEnabled,
   warnChangedUnchanged,
 } from "./tlc/replay";
@@ -1759,13 +1760,22 @@ const compileComposition = (
 
 export const holdsComposition = (first: Expression, second: Expression, context: Context) => {
   const environment = context.environment;
-  const intermediates = getComposedStates(
-    getRunner(first, environment, false),
-    context.scope,
-    context.state,
-    getEmptyState(environment),
-    environment,
-  );
+  const intermediates =
+    environment.callStack || environment.coverage
+      ? replayComposedStates(
+          first,
+          context.scope,
+          context.state,
+          getEmptyState(environment),
+          environment,
+        )
+      : getComposedStates(
+          getRunner(first, environment, false),
+          context.scope,
+          context.state,
+          getEmptyState(environment),
+          environment,
+        );
   // Deviation from TLC: Tool#eval casts the value of B to a BoolValue, and the ClassCastException crashes TLC.
   return intermediates.some((intermediate) =>
     expectBooleanBody(evaluate(second, { ...context, state: intermediate }), second),
