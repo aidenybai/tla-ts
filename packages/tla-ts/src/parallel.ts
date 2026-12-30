@@ -7,7 +7,7 @@ import {
   type CheckResult,
   type InitialStates,
   type SearchStatistics,
-  type WaitingLevel,
+  type PartialSearch,
 } from "./check";
 import { getAcceptedCompiledSpec } from "./compile";
 import type { ModelConfig } from "./config";
@@ -56,6 +56,7 @@ export interface StartMessage extends Pick<
   index: number;
   ports: (MessagePort | undefined)[];
   frontier: EncodedStates;
+  nextFrontier: EncodedStates;
   fingerprints: SharedFingerprintBuffers;
   requests: Int32Array;
   remaining: Int32Array;
@@ -85,6 +86,11 @@ export type CoordinatorMessage =
 interface LevelStatistics extends SearchStatistics {
   initialStates: InitialStates;
   outDegrees: number[];
+}
+
+interface FrontierEncoders {
+  frontier: StateEncoder;
+  nextFrontier: StateEncoder;
 }
 
 interface Attempt {
@@ -254,25 +260,26 @@ export const checkWithClock = async (
             attempt.onProgress({ kind: "one-worker" });
             return undefined;
           }
-          return (level) => {
-            const frontiers = Array.from(
-              { length: attemptOptions.workers ?? 1 },
-              transfer.createStateEncoder,
-            );
-            for (let index = level.start; index < level.states.length; index++) {
-              if (!frontiers[index % frontiers.length].encode(level.states[index]))
-                return undefined;
+          return (partial) => {
+            const encoders = Array.from({ length: attemptOptions.workers ?? 1 }, () => ({
+              frontier: transfer.createStateEncoder(),
+              nextFrontier: transfer.createStateEncoder(),
+            }));
+            for (let index = partial.start; index < partial.states.length; index++) {
+              const encoder = encoders[index % encoders.length];
+              const target = index < partial.end ? encoder.frontier : encoder.nextFrontier;
+              if (!target.encode(partial.states[index])) return undefined;
             }
             return checkWithWorkers(
               config,
               attemptOptions,
               {
-                runtimeInvariants: level.runtimeInvariants,
+                runtimeInvariants: partial.runtimeInvariants,
                 modules: [...modules],
                 classes: [...classes],
               },
-              startLevel(level),
-              frontiers,
+              continueSearch(partial),
+              encoders,
               attempt.onProgress,
               fallBack,
             );
@@ -390,10 +397,10 @@ export const checkWithClock = async (
   };
 };
 
-const startLevel = (level: WaitingLevel) => {
+const continueSearch = (partial: PartialSearch) => {
   let sharedFingerprints = createSharedFingerprints();
   const fingerprint = new Int32Array(2);
-  for (const state of level.fingerprintStates) {
+  for (const state of partial.fingerprintStates) {
     writeStateFingerprint(state, fingerprint);
     if (isSharedFingerprintsFull(sharedFingerprints)) {
       sharedFingerprints = growSharedFingerprints(sharedFingerprints);
@@ -401,18 +408,21 @@ const startLevel = (level: WaitingLevel) => {
     insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1]);
   }
   const statistics: LevelStatistics = {
-    generatedStates: level.generatedStates,
-    distinctStates: level.states.length,
-    queuedStates: level.states.length - level.start,
-    depth: level.depth,
-    initialStates: level.initialStates,
-    outDegrees: level.outDegrees,
+    generatedStates: partial.generatedStates,
+    distinctStates: partial.states.length,
+    queuedStates: partial.states.length - partial.start,
+    depth: partial.depth,
+    initialStates: partial.initialStates,
+    outDegrees: partial.outDegrees,
   };
   return {
     sharedFingerprints,
     statistics,
-    progressDelay: level.progressDelay,
-    tlcFingerprints: [level.search.getStoredFingerprints(level.states, level.fingerprintStates)],
+    nextStates: partial.states.length - partial.end,
+    progressDelay: partial.progressDelay,
+    tlcFingerprints: [
+      partial.search.getStoredFingerprints(partial.states, partial.fingerprintStates),
+    ],
   };
 };
 
@@ -420,15 +430,16 @@ const checkWithWorkers = async (
   config: ModelConfig,
   options: CheckOptions & Pick<CliSettings, "natives">,
   sources: Pick<StartMessage, "runtimeInvariants" | "modules" | "classes">,
-  started: ReturnType<typeof startLevel>,
-  frontiers: StateEncoder[],
+  started: ReturnType<typeof continueSearch>,
+  encoders: FrontierEncoders[],
   report: Attempt["onProgress"],
   fallBack: (createdString?: string) => CheckResult | Promise<CheckResult>,
 ): Promise<CheckResult> => {
-  const workerCount = frontiers.length;
+  const workerCount = encoders.length;
   const statistics = started.statistics;
   const tlcFingerprints = started.tlcFingerprints;
   let sharedFingerprints = started.sharedFingerprints;
+  let nextStates = started.nextStates;
   const createSuccess = (): CheckResult => ({
     status: "success",
     violation: undefined,
@@ -468,7 +479,7 @@ const checkWithWorkers = async (
   const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * WORKER_COUNT_STRIDE * 8));
   const workers = await spawnWorkers(
     new URL("./parallel-worker.js", import.meta.url),
-    frontiers.map(() => onMessage),
+    encoders.map(() => onMessage),
     () => onMessage({ type: "abort" }),
   );
   const reportProgress = () => {
@@ -498,7 +509,7 @@ const checkWithWorkers = async (
           distinctStates: statistics.distinctStates + added,
           // TLC reports progress while each worker expands a state that has left the queue.
           queuedStates: Math.max(statistics.queuedStates + added - expanded - workerCount, 0),
-          depth: added > 0 ? statistics.depth + 1 : statistics.depth,
+          depth: added + nextStates > 0 ? statistics.depth + 1 : statistics.depth,
           coverage: undefined,
         },
       });
@@ -521,7 +532,8 @@ const checkWithWorkers = async (
           ports[peer] = channel.port1;
           pending[peer][index] = channel.port2;
         }
-        const frontier = frontiers[index].finish();
+        const frontier = encoders[index].frontier.finish();
+        const nextFrontier = encoders[index].nextFrontier.finish();
         const message: StartMessage = {
           type: "start",
           source: options.source,
@@ -530,6 +542,7 @@ const checkWithWorkers = async (
           index,
           ports,
           frontier,
+          nextFrontier,
           seed: options.seed,
           isTool: options.isTool,
           traceSpec: options.traceSpec,
@@ -547,6 +560,7 @@ const checkWithWorkers = async (
         workers[index].postMessage(message, [
           ...ports.filter((port) => port !== undefined),
           frontier.words.buffer,
+          nextFrontier.words.buffer,
         ]);
       }
     } finally {
@@ -597,8 +611,9 @@ const checkWithWorkers = async (
       levels.length = 0;
       statistics.generatedStates += generated;
       statistics.distinctStates += added;
-      statistics.queuedStates = added;
-      if (added === 0) break;
+      statistics.queuedStates = nextStates + added;
+      nextStates = 0;
+      if (statistics.queuedStates === 0) break;
       statistics.depth++;
     }
   } finally {

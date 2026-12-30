@@ -90,14 +90,6 @@ describe("the workers of a search", () => {
       process.off("worker", count);
     }
   };
-  const loadFor = (milliseconds: number) => ({
-    shouldDeferWorkers: true,
-    loadModule: (name: string) => {
-      if (name !== "Load") return undefined;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
-      return "---- MODULE Load ----\n====";
-    },
-  });
 
   // Each count is what TLC reports.
   it.each([
@@ -141,19 +133,64 @@ describe("the workers of a search", () => {
     const checked = await checkWithWorkers(
       "---- MODULE M ----\nEXTENDS Naturals, Load\nVARIABLE x\nInit == x \\in 1..10\nNext == x < 90 /\\ x' = x + 10\n====",
       4,
-      loadFor(500),
+      {
+        shouldDeferWorkers: true,
+        loadModule: (name) => {
+          if (name !== "Load") return undefined;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+          return "---- MODULE Load ----\n====";
+        },
+      },
     );
     expect([checked.startedWorkers, checked.counts]).toEqual([0, [99, 99, 0, 10]]);
   });
 
-  it("expand the whole level again that the search has expanded part of", async () => {
+  it("aren't started for a chain of expensive states, which V8 optimizes from its first state", async () => {
+    let longSearches = 0;
+    const settings = { onLongSearch: () => longSearches++ };
     const source =
-      "---- MODULE M ----\nEXTENDS Naturals, Load\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == \\/ y = 0 /\\ x' = x /\\ y' \\in 1..200\n        \\/ y > 0 /\\ x < 2 /\\ (\\A i \\in 1..5000 : i > 0) /\\ x' = x + 1 /\\ y' = y\n====";
-    const sequential = await checkWithWorkers(source, 1, loadFor(20));
-    expect([sequential.startedWorkers, sequential.counts]).toEqual([0, [601, 601, 0, 4]]);
-    expect(await checkWithWorkers(source, 2, loadFor(20))).toEqual({
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 5 /\\ x' = x + 1\n====";
+    const sequential = await checkWithWorkers(source, 1, settings);
+    expect([longSearches, sequential.counts]).toEqual([0, [6, 6, 0, 6]]);
+    expect(await checkWithWorkers(source, 4, settings)).toEqual(sequential);
+    expect(longSearches).toBe(1);
+  });
+
+  it.each([
+    [
+      "the search is in the middle of",
+      "x = 0 /\\ y = 0",
+      "\\/ y = 0 /\\ x' = x /\\ y' \\in 1..200\n        \\/ y > 0 /\\ x < 2 /\\ (\\A i \\in 1..5000 : i + x > 0) /\\ x' = x + 1 /\\ y' = y",
+      [601, 601, 0, 4],
+    ],
+    [
+      "has its only steps in the first state",
+      "x \\in 0..200 /\\ y = 0",
+      "y' = y /\\ x' \\in IF (\\A i \\in 1..5000 : i + x > 0) /\\ x = 0 THEN 201..218\n        ELSE IF x \\in 201..218 THEN {x + 18} ELSE {}",
+      [237, 237, 0, 3],
+    ],
+  ])("take over a level that %s", async (_title, init, next, counts) => {
+    const source = `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == ${init}\nNext == ${next}\n====`;
+    const sequential = await checkWithWorkers(source, 1, { shouldDeferWorkers: true });
+    expect([sequential.startedWorkers, sequential.counts]).toEqual([0, counts]);
+    expect(await checkWithWorkers(source, 2, { shouldDeferWorkers: true })).toEqual({
       ...sequential,
       startedWorkers: 2,
     });
+  });
+
+  it("aren't started once the search orders a string it created", async () => {
+    const ordered: string[] = [];
+    const checked = await checkWithWorkers(
+      '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, names\nInit == x \\in 0..3 /\\ names = {}\nNext == /\\ x < 8 /\\ x\' = x + 4\n        /\\ names\' = IF x = 0 /\\ (\\A i \\in 1..500000 : i + x > 0) THEN {"b" \\o ToString(x), "a" \\o ToString(x)} ELSE {}\n====',
+      2,
+      {
+        shouldDeferWorkers: true,
+        onProgress: (progress) => {
+          if (progress.kind === "sequential-fallback") ordered.push(progress.string);
+        },
+      },
+    );
+    expect([checked.startedWorkers, checked.counts, ordered]).toEqual([0, [12, 12, 0, 3], ["a0"]]);
   });
 });

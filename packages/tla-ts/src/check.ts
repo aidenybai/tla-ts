@@ -576,12 +576,13 @@ export interface Clock {
   now: () => number;
 }
 
-export interface WaitingLevel {
+export interface PartialSearch {
   search: Search;
   runtimeInvariants: RuntimeInvariant[];
   states: Value[][];
   fingerprintStates: Value[][];
   start: number;
+  end: number;
   depth: number;
   generatedStates: number;
   initialStates: InitialStates;
@@ -589,7 +590,7 @@ export interface WaitingLevel {
   progressDelay: number;
 }
 
-type StartParallel = (level: WaitingLevel) => Promise<CheckResult> | undefined;
+type StartParallel = (partial: PartialSearch) => Promise<CheckResult> | undefined;
 
 interface SequentialCheck {
   checkInParallel?: (search: Search, description: SpecDescription) => StartParallel | undefined;
@@ -916,7 +917,10 @@ const searchStates = (
     specification.moduleOperators,
     specification.linkTraceOperator,
   );
-  const loadTime = loadedFrom === undefined ? undefined : clock.now() - loadedFrom;
+  const loadTime =
+    loadedFrom === undefined || sequential.checkInParallel === undefined
+      ? undefined
+      : clock.now() - loadedFrom;
   const findViolatedAssumption = () =>
     findAssumptionViolation(
       specification.assumptions,
@@ -2312,6 +2316,9 @@ const searchStates = (
   const typed = getAcceptedSearch(typedSearch);
   let startParallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
+  if (startParallel) options.onLongSearch?.();
+  const parallelDueAt =
+    startParallel === undefined || loadTime === undefined ? undefined : clock.now() + loadTime;
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
   const finishTypedSearch = (searched: TypedResult): CheckResult => {
     const statistics = {
@@ -3536,35 +3543,32 @@ const searchStates = (
       ? reportLasso(liveness, typedLasso)
       : undefined;
   };
-  const parallelDueAt = loadTime === undefined ? undefined : clock.now() + loadTime;
-  let level = { start: 0, end: 0, generatedStates: 0, outDegrees };
-  const searchLevelInParallel = (index: number) => {
-    if (index === level.end) {
+  let levelEnd = 0;
+  const searchRestInParallel = (index: number) => {
+    if (index === levelEnd) {
       stayForUnorderedString();
-      level = {
-        start: index,
-        end: states.length,
-        generatedStates: runtime.generatedStates,
-        outDegrees: [...outDegrees],
-      };
+      levelEnd = states.length;
     }
     if (
       startParallel === undefined ||
-      level.end - level.start < 2 ||
-      (parallelDueAt !== undefined && clock.now() < parallelDueAt)
+      levelEnd - index < 2 ||
+      (parallelDueAt !== undefined && clock.now() < parallelDueAt) ||
+      getUnorderedString() !== undefined
     ) {
       return undefined;
     }
-    options.onLongSearch?.();
     const started = startParallel({
-      ...level,
-      depth: depths[level.start],
-      states: states.slice(0, level.end),
-      fingerprintStates: fingerprintStates.slice(0, level.end),
-      initialStates,
-      progressDelay: Math.max(periodic.at - clock.now(), 0),
       search,
       runtimeInvariants: specification.runtimeInvariants,
+      states,
+      fingerprintStates,
+      start: index,
+      end: levelEnd,
+      depth: depths[index],
+      generatedStates: runtime.generatedStates,
+      initialStates,
+      outDegrees,
+      progressDelay: Math.max(periodic.at - clock.now(), 0),
     });
     startParallel = undefined;
     return started;
@@ -3580,7 +3584,7 @@ const searchStates = (
         const finished = searchRestOnTier();
         if (finished || typedLasso) return finished;
       }
-      const parallel = startParallel && searchLevelInParallel(index);
+      const parallel = startParallel && searchRestInParallel(index);
       if (parallel) return parallel;
       if (
         isWorkerStartDue &&
