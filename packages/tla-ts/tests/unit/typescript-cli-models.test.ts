@@ -2781,28 +2781,28 @@ export const measure = (box: Box) => {
       "a timer",
       "setTimeout(() => {\n    ticks += 1;\n    THROW\n  }, 0);",
       "a timer that start sets throws: tick (at tick.ts:3)",
-      "false",
+      ["start", "start", 'Timer("start")', 'Timer("start")'],
     ],
     [
       "an immediate",
       "setImmediate(() => {\n    ticks += 1;\n    THROW\n  });",
       "an immediate that start sets throws: tick (at tick.ts:3)",
-      "false",
+      ["start", "start", "Immediates", "Immediates"],
     ],
     [
       "a microtask",
       "queueMicrotask(() => {\n    ticks += 1;\n    THROW\n  });",
       "start throws: tick (arguments <<>>, at tick.ts:3)",
-      "true",
+      [],
     ],
   ])(
     "agrees with Node where %s that an action queues throws",
-    (_value, queued, thrownText, counted) => {
-      const getRun = (thrown: string) => {
+    (_value, queued, thrownText, steps) => {
+      const getRun = (thrown: string, claim = "ticks <= 1") => {
         const directory = copyFixtures("passing");
         writeFileSync(
           join(directory, "tick.ts"),
-          `let ticks = 0;\n\nexport const start = () => {\n  if (ticks > 0) return;\n  ${queued.replace("THROW", thrown)}\n};\n\nexport const counted = () => ticks <= 1;\n`,
+          `let ticks = 0;\n\nexport const start = () => {\n  if (ticks > 0) return;\n  ${queued.replace("THROW", thrown)}\n};\n\nexport const counted = () => ${claim};\n`,
         );
         const node = spawnSync(
           process.execPath,
@@ -2826,13 +2826,27 @@ export const measure = (box: Box) => {
 
       it("checks both of two calls where the callback doesn't throw", () => {
         const result = getRun("");
-        expect([result.node.stdout, ...getExit(result.node)]).toEqual([`${counted}\n`, 0, ""]);
+        expect([result.node.stdout, ...getExit(result.node)]).toEqual([
+          `${steps.length === 0}\n`,
+          0,
+          "",
+        ]);
+        expect(
+          Array.from(result.cli.stdout.matchAll(/^State \d+: <(.+) line /gm), (match) => match[1]),
+        ).toEqual(steps);
         expect(result.cli.stdout).toContain(
-          counted === "true"
+          steps.length === 0
             ? "Model checking completed. No error has been found."
             : "Error: Invariant counted is violated.",
         );
-        expect(result.cli.status).toBe(counted === "true" ? 0 : 12);
+        expect(result.cli.status).toBe(steps.length === 0 ? 0 : 12);
+      });
+
+      it("passes where the claim holds after both calls", () => {
+        const result = getRun("", "ticks <= 2");
+        expect([result.node.stdout, ...getExit(result.node)]).toEqual(["true\n", 0, ""]);
+        expect(result.cli.stdout).toContain("No error has been found");
+        expect(result.cli.status).toBe(0);
       });
     },
   );
