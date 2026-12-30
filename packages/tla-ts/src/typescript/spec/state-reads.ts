@@ -99,8 +99,7 @@ const isImporting = (file: ts.SourceFile, entry: ts.SourceFile, checker: ts.Type
         ? statement.moduleSpecifier
         : undefined;
     return (
-      specifier !== undefined &&
-      checker.getSymbolAtLocation(specifier)?.valueDeclaration === entry
+      specifier !== undefined && checker.getSymbolAtLocation(specifier)?.valueDeclaration === entry
     );
   });
 
@@ -202,7 +201,8 @@ export const readTopLevel = (
         (declaration) =>
           declaration.getSourceFile() !== file ||
           getTopLevelName(declaration, file) !== node.text ||
-          (getTopLevel(declaration, file) !== declaration && !ts.isFunctionDeclaration(declaration)),
+          (getTopLevel(declaration, file) !== declaration &&
+            !ts.isFunctionDeclaration(declaration)),
       )
     );
   };
@@ -278,7 +278,9 @@ export const findStateReaders = (
       if (part.name !== undefined && isReading(part)) reading.add(part.name);
     }
   }
-  return topLevel.parts.some((part) => (part.name === undefined || part.isCalling) && isReading(part))
+  return topLevel.parts.some(
+    (part) => (part.name === undefined || part.isCalling) && isReading(part),
+  )
     ? undefined
     : reading;
 };

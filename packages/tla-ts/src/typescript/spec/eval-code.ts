@@ -1,6 +1,11 @@
 import ts from "@typescript/typescript6";
 import { TlaInvariantError } from "../../errors";
-import { applyFunction, getNormalizedSetElements, getSequenceElements, type Value } from "../../values";
+import {
+  applyFunction,
+  getNormalizedSetElements,
+  getSequenceElements,
+  type Value,
+} from "../../values";
 import type { LearnedLibrary } from "../system";
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";

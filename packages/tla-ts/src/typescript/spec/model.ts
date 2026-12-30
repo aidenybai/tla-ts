@@ -3298,14 +3298,14 @@ const planModel = (
     if (known !== undefined) return known;
     const isScriptFunction = (part: string) =>
       !isModule && today.topLevel?.functions.includes(part) === true;
-    const names = `<<${closed.filter((part) => !isScriptFunction(part)).map(getUnitsOf).join(", ")}>>`;
+    const names = `<<${closed
+      .filter((part) => !isScriptFunction(part))
+      .map(getUnitsOf)
+      .join(", ")}>>`;
     const globals = `<<${closed.filter(isScriptFunction).map(getUnitsOf).join(", ")}>>`;
     if (keptGuards.size === 0) {
       laterSteps.push(
-        ...getKeptDefinitions(
-          isModule,
-          isModule ? [] : today.topLevel.functions.map(getUnitsOf),
-        ),
+        ...getKeptDefinitions(isModule, isModule ? [] : today.topLevel.functions.map(getUnitsOf)),
       );
     }
     const kept = `KeptCheck${keptGuards.size}`;

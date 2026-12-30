@@ -8,7 +8,12 @@ import {
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
 import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
-import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept, isStartKept } from "./js-tla-lowered";
+import {
+  createLoweredEngine,
+  isArrayIndexUnitsValue,
+  isBaseKept,
+  isStartKept,
+} from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { MODULE_LOAD, reportLeftTask, type LeftTask } from "./runtime";
 import {
