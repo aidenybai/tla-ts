@@ -37,3 +37,23 @@ describe("stacking", () => {
     ).toEqual(["TRUE", "FALSE"]);
   });
 });
+
+// https://drafts.csswg.org/css-transforms-2/#grouping-property-values
+it("flattens the depth in a box with a mask, a clip or a backdrop filter", async () => {
+  const getDeep = (rows: Readonly<Record<string, string>>) =>
+    `LayoutIsDeep(${Object.entries(rows)
+      .map((row) => `(N("${row[0]}") :> N("${row[1]}")) @@ `)
+      .join("")}(N("transform-style") :> N("preserve-3d")) @@ LayoutBare)`;
+  expect(
+    await print(
+      [
+        getDeep({}),
+        getDeep({ clip: "rect(1px, 2px, 3px, 4px)" }),
+        getDeep({ clip: "rect(1px, 2px, 3px, 4px)", position: "absolute" }),
+        getDeep({ "mask-image": "url(a.png)" }),
+        getDeep({ "backdrop-filter": "invert(0)" }),
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
+});

@@ -280,10 +280,11 @@ LayoutDepthAt(v, x, y, w, h) ==
   IN MatrixTimes(MatrixTimes(MatrixMove(ox, oy, PosZero), [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]), MatrixMove(NumNeg(ox), NumNeg(oy), PosZero))
 \* A matrix whose result is on the plane of what holds it.
 LayoutFlat(turn) == IF turn.is2D THEN turn ELSE [turn EXCEPT !.m = [k \in 1..16 |-> IF k \in {3, 7, 9, 10, 12, 15} THEN PosZero ELSE IF k = 11 THEN OneNum ELSE @[k]] \o <<>>]
-\* Whether a box keeps the depth of what is in it (CSS Transforms 2 §5).
+\* Whether a box keeps the depth of what is in it (CSS Transforms 2 §7.1).
 LayoutIsDeep(v) ==
   /\ v[N("transform-style")] = N("preserve-3d") /\ ~LayoutScrolls(v) /\ v[N("opacity")] = <<49>> /\ v[N("filter")] = N("none") /\ v[N("clip-path")] = N("none") /\ v[N("isolation")] # N("isolate")
   /\ v[N("mix-blend-mode")] = N("normal") /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} = {}
+  /\ v[N("backdrop-filter")] = N("none") /\ v[N("mask-image")] = N("none") /\ v[N("mask-border-source")] = N("none") /\ (v[N("clip")] = N("auto") \/ v[N("position")] \notin {N("absolute"), N("fixed")})
 \* The nodes whose boxes move or deepen what is in them.
 LayoutTurners(s, cx) == {target \in DOMAIN cx.known : LET v == cx.known[target].used IN ShapeLocal(s, target.node) = N("foreignObject") \/ LayoutIsTurned(v) \/ v[N("perspective")] # N("none")}
 \* The nodes whose overflow only counts as ink, since they contain their layout (CSS Containment 2 §3.2).

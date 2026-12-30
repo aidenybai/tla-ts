@@ -18383,5 +18383,45 @@
     "test": "css/motion/parsing/offset-path-parsing-invalid.html",
     "subtest": "e.style['offset-path'] = \"path(evenodd, \\\"M 0 0 H 100\\\")\" should not set the property value",
     "reason": "The grammar of path() has a fill rule, and offset-path takes any basic shape. See https://drafts.csswg.org/css-shapes-1/#funcdef-basic-shape-path."
+  },
+  {
+    "test": "css/cssom/ttwf-cssom-doc-ext-load-count.html",
+    "subtest": "stylesheet.css should be loaded and styleSheets.length === 1",
+    "reason": "The page's style sheets don't exist, and only a sheet that loads is added to the document. See https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet."
+  },
+  {
+    "test": "css/cssom/ttwf-cssom-doc-ext-load-count.html",
+    "subtest": "stylesheet.css should be unloaded and styleSheets.length === 0",
+    "reason": "The page's style sheets don't exist, and only a sheet that loads is added to the document. See https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet."
+  },
+  {
+    "test": "css/cssom/ttwf-cssom-doc-ext-load-count.html",
+    "subtest": "stylesheet-1.css should be loaded and styleSheets.length === 1",
+    "reason": "The page's style sheets don't exist, and only a sheet that loads is added to the document. See https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet."
+  },
+  {
+    "test": "css/cssom/ttwf-cssom-doc-ext-load-tree-order.html",
+    "subtest": "styleSheets.length must be 5",
+    "reason": "The page's style sheets don't exist, and only a sheet that loads is added to the document. See https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet."
+  },
+  {
+    "test": "css/cssom/ttwf-cssom-doc-ext-load-tree-order.html",
+    "subtest": "styleSheets item 1 title must be zebra",
+    "reason": "The page's style sheets don't exist, and only a sheet that loads is added to the document. See https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet."
+  },
+  {
+    "test": "css/cssom/ttwf-cssom-doc-ext-load-tree-order.html",
+    "subtest": "styleSheets item 0 title must be kilo",
+    "reason": "The page's style sheets don't exist, and only a sheet that loads is added to the document. See https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet."
+  },
+  {
+    "test": "css/cssom/ttwf-cssom-doc-ext-load-tree-order.html",
+    "subtest": "styleSheets item 0 title must be alpha",
+    "reason": "The page's style sheets don't exist, and only a sheet that loads is added to the document. See https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet."
+  },
+  {
+    "test": "css/cssom/ttwf-cssom-doc-ext-load-tree-order.html",
+    "subtest": "styleSheets item 0 title must be zebra",
+    "reason": "The page's style sheets don't exist, and only a sheet that loads is added to the document. See https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet."
   }
 ]

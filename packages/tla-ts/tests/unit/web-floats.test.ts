@@ -38,3 +38,21 @@ it.each([true, false])("places blocks and text beside floats (native: %s)", asyn
   );
   expect(printed).toEqual(CASES.map((one) => one[1]));
 });
+
+// https://drafts.csswg.org/css-overflow-3/#scrollable
+it("scrolls to no box without an area that isn't in the flow", async () => {
+  const getNought = (position: string, width: number, height: number) =>
+    `LayoutIsNought([k |-> "box", w |-> ${width}, h |-> ${height}, v |-> N("position") :> N("${position}")])`;
+  expect(
+    await print(
+      [
+        getNought("relative", 0, 0),
+        getNought("absolute", 0, 64),
+        getNought("relative", 0, 64),
+        getNought("static", 0, 0),
+        getNought("absolute", 64, 64),
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
+});

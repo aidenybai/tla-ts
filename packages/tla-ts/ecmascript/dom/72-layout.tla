@@ -332,6 +332,9 @@ LayoutFrame(node, v, x, y, w, h, edges) ==
 LayoutFlush == <<0, 0, 0, 0>>
 \* Gives the first box of some fragments the margins that its container settled.
 LayoutMargined(frags, margin) == IF frags = <<>> THEN frags ELSE IF frags[1].k # "box" THEN frags ELSE [frags EXCEPT ![1].margin = margin]
+\* Whether a box has no area and isn't in the flow where it stands, so that nothing scrolls to it (CSS Overflow 3 §2.2).
+LayoutIsNought(one) ==
+  IF one.k # "box" \/ (one.w # 0 /\ one.h # 0) THEN FALSE ELSE one.v[N("position")] \in {N("absolute"), N("fixed")} \/ (one.v[N("position")] = N("relative") /\ one.w = 0 /\ one.h = 0)
 \* The rectangle that some fragments reach around a box, as [x, y, right, bottom], without what other boxes hide.
 LayoutReach(g, frags, node, box) ==
   LET framed == RouteFramed(g, frags, node, box)
@@ -340,7 +343,7 @@ LayoutReach(g, frags, node, box) ==
         LET turn == LayoutTurnOf(g, framed, one.node, node)
             whole == IF "out" \in DOMAIN one THEN LayoutOut(one) ELSE one
             around == LayoutAround(LayoutCorners(turn, whole))
-        IN IF one.clip # <<>> \/ one.k = "marker" THEN acc ELSE IF (IF g.inks = {} THEN FALSE ELSE LayoutIsWithin(g.s, LayoutUp(g.s, one.node), g.inks \ {node})) THEN acc ELSE IF turn = Absent THEN Join(acc, whole.x, whole.y, whole.x + whole.w, whole.y + whole.h)
+        IN IF one.clip # <<>> \/ one.k = "marker" \/ LayoutIsNought(one) THEN acc ELSE IF (IF g.inks = {} THEN FALSE ELSE LayoutIsWithin(g.s, LayoutUp(g.s, one.node), g.inks \ {node})) THEN acc ELSE IF turn = Absent THEN Join(acc, whole.x, whole.y, whole.x + whole.w, whole.y + whole.h)
            ELSE Join(acc, LayoutUnits(around[1]), LayoutUnits(around[2]), LayoutUnits(around[3]), LayoutUnits(around[4]))
   IN WebFold(Step, box, frags)
 \* A box with what it shows outside of its border box, though it clips on some side.
