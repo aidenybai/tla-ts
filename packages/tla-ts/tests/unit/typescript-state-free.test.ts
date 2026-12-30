@@ -277,6 +277,23 @@ ${getHeapProgram({ before: "put(box);", step: "bump();", check: "export const ch
     expect(result.status).toBe(14);
   });
 
+  it.each([
+    ["the search", []],
+    ["a search with workers", ["-workers", "2"]],
+    ["a simulation", ["-simulate", "num=20"]],
+  ])("names the check and its argument in a trace of %s", (_name, args) => {
+    const directory = copyFixtures("passing");
+    const parts = {
+      before: "const seen: number[] = [];",
+      step: "if (count === 2) Box.prototype.read = function () { if (seen.length === 0) seen.push(1); return this.size; };",
+      check: `${CHECK}export const isUnseen = () => seen.length === 0;\n`,
+    };
+    writeFileSync(join(directory, "model.ts"), getHeapProgram(parts));
+    const result = runCli(directory, [...args, "model.ts"]);
+    expect(result.stdout).toMatch(/^State 4: <check\([01]\) line/m);
+    expect(result.status).toBe(12);
+  });
+
   it("passes a fair check that a property needs", () => {
     const result = runProgram(`import { TLA } from "tla";
 ${getHeapProgram({})}TLA.fair(check);

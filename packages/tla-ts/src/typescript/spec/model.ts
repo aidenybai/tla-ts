@@ -3241,6 +3241,7 @@ const planModel = (
     return domain;
   };
   const keptGuards = new Map<string, string>();
+  const searchedSteps = new Map<Expression, string>();
   const getKeptGuard = (name: string, startChanges: string) => {
     const closed = closedChecks.get(name);
     if (closed === undefined) return undefined;
@@ -3288,11 +3289,11 @@ const planModel = (
       tags?.has("strongFair") !== true;
     const skipped =
       guard ?? `TLCGet("level") = 1 /\\ ${startChanges} = {} /\\ ${variable} = ${started}`;
-    const skipProved =
-      startChanges === undefined || isHoisted ? "" : `IF ${skipped} THEN FALSE ELSE `;
+    const skipProved = startChanges === undefined ? "" : `IF ${skipped} THEN FALSE ELSE `;
     const step = defineCheck(name, kind, bounds);
+    const taken = `${variable}' \\in ${step(variable, names)}`;
     (isUnreached ? laterSteps : steps).push(
-      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${skipProved}${variable}' \\in ${step(variable, names)}`,
+      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${skipProved}${taken}`,
     );
     const location = module.location;
     const applied: Expression =
@@ -3313,17 +3314,20 @@ const planModel = (
         location,
       },
     }));
-    if (!isHoisted) return { kind: "Exists", bounds: constantBounds, body: applied, location };
-    const domain = constantBounds[0].set.name;
-    const reached = `${guard ?? startChanges}${domain}`;
-    laterSteps.push(`${reached} == IF ${skipped} THEN {} ELSE ${domain}`);
-    const rest = constantBounds.slice(1);
-    return {
+    const exists: Expression = {
       kind: "Exists",
-      bounds: [{ ...constantBounds[0], set: { ...constantBounds[0].set, name: reached } }],
-      body: rest.length === 0 ? applied : { kind: "Exists", bounds: rest, body: applied, location },
+      bounds: constantBounds,
+      body: applied,
       location,
     };
+    if (isHoisted) {
+      const ranges = constantBounds.map(
+        (bound, index) =>
+          `\\E ${boundNames([bound]).join(", ")} \\in ${index === 0 ? `(IF ${skipped} THEN {} ELSE ${bound.set.name})` : bound.set.name} : `,
+      );
+      searchedSteps.set(exists, `${ranges.join("")}${getGrowthGuard(name)}${taken}`);
+    }
+    return exists;
   };
   const checkFairness: Expression[] = [];
   const addCheckStep = (name: string, step: Expression) => {
@@ -4048,6 +4052,12 @@ const planModel = (
               },
       }),
     );
+  }
+  if (rewrittenNext !== undefined && searchedSteps.size > 0) {
+    const searched = [rewrittenNext, ...checkSteps].map(
+      (step) => `(${searchedSteps.get(step) ?? printExpression(step)})`,
+    );
+    steps.push(`SearchedNext == ${searched.join(" \\/ ")}`);
   }
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
