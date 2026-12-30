@@ -16,7 +16,7 @@ import {
   TlaStepEngineFallback,
   TlaStepEngineSuspensionError,
 } from "../errors";
-import { EndlessPushWatch } from "./endless-push";
+import { createPushWatch, type EndlessPushWatch } from "./endless-push";
 import {
   CODE_KINDS,
   findStoredTreeByName,
@@ -11963,7 +11963,7 @@ const watchPushes = (
   const [state, context] = getList(after);
   if (before === undefined) {
     const pushing = natives.program.context.environment.pushingLoops?.get(loopId);
-    return pushing === undefined ? undefined : new EndlessPushWatch(pushing, state);
+    return pushing === undefined ? undefined : createPushWatch(pushing, { state, context }, loop);
   }
   watch?.checkHead({ state, context }, loop);
   return watch;
@@ -12052,7 +12052,7 @@ export const runLoop = (
       watch = watchPushes(natives, loopId, watch, before, after, loop);
       before = after;
       mark++;
-      remaining = 2 ** mark;
+      remaining = watch === undefined ? 2 ** mark : watch.getTurns(2 ** mark);
     }
   }
   if (fragment !== null) {
@@ -12092,7 +12092,7 @@ export const runLoop = (
       watch = watchPushes(natives, loopId, watch, before, after, loop);
       before = after;
       mark++;
-      remaining = 2 ** mark;
+      remaining = watch === undefined ? 2 ** mark : watch.getTurns(2 ** mark);
     }
   }
   const directKey = natives.iterationKeys[loopId];

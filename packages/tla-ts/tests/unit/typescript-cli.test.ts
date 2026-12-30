@@ -694,7 +694,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
 
   describe("a loop that only adds to an array, which fills Node's heap", () => {
     const note =
-      "tla-ts calls no fill: the loop on line 3 of lib.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory";
+      "tla-ts calls no fill: the loop in repeat on line 3 of lib.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory";
     const runHead = (items: string) => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -731,11 +731,24 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
         );
         const result = runCli(directory, [...flags, "step.ts"]);
         expect(result.stderr).toContain(
-          "TlaEndlessLoopError: tla-ts can't finish a call: the loop on line 4 of step.ts repeats the same turn and only adds to an array",
+          "TlaEndlessLoopError: tla-ts can't finish a call: the loop in fill on line 4 of step.ts repeats the same turn and only adds to an array",
         );
         expect(result.status).toBe(255);
       },
     );
+
+    it("stops the check where a step gives a function one array twice", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "step.ts"),
+        'import { TLA } from "tla";\nlet total = 0;\nexport const addAll = (from: 1[], to: 1[]) => {\n  for (const item of from) to.push(item);\n  total = to.length;\n};\nTLA.invariant(() => total < 9);\n',
+      );
+      const result = runCli(directory, ["step.ts"]);
+      expect(result.stderr).toContain(
+        "TlaEndlessLoopError: tla-ts can't finish a call: the loop in addAll on line 4 of step.ts repeats the same turn and only adds to an array",
+      );
+      expect(result.status).toBe(255);
+    });
 
     it("stops the check where an async function runs it after an await", () => {
       const directory = copyFixtures("passing");
@@ -745,7 +758,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       );
       const result = runCli(directory, ["step.ts"]);
       expect(result.stderr).toContain(
-        "TlaEndlessLoopError: tla-ts can't finish a call: the loop on line 5 of step.ts repeats the same turn and only adds to an array",
+        "TlaEndlessLoopError: tla-ts can't finish a call: the loop in fill on line 5 of step.ts repeats the same turn and only adds to an array",
       );
       expect(result.status).toBe(255);
     });
@@ -776,7 +789,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
         };
       };
       const getNote = (file: string) =>
-        `tla-ts calls no repeat: the loop on line 3 of ${file} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
+        `tla-ts calls no repeat: the loop in repeat on line 3 of ${file} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
       const SKIP = [
         "Checking skip.ts",
         getNote("skip.ts"),
