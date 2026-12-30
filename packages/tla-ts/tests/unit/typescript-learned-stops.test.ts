@@ -339,8 +339,16 @@ describe.each([
   });
 
   it("notes a timer that an action leaves before the stop once", () => {
-    const checked = run("timer", AFTER_A_TIMER);
+    const checked = run("timer", AFTER_A_TIMER, ["-checkTypes"]);
     expect(checked.stdout.split("sets a timer").length).toBe(2);
+    expect(checked.status).toBe(0);
+  });
+
+  it("keeps a timer that an action leaves before the stop waiting", () => {
+    const checked = run("timer", AFTER_A_TIMER);
+    expect(checked.stdout).not.toContain("sets a timer");
+    expect(checked.stdout).not.toContain("tla-ts can't");
+    expect(countLines(checked.stdout, "Starting... ")).toBe(1);
     expect(checked.status).toBe(0);
   });
 

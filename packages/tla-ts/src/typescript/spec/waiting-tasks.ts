@@ -177,13 +177,14 @@ WaitData(s) == Slots(s, Slots(s, WaitCell(s)).values[1]).weakMapData
 WaitWithData(s, data) ==
   LET calls == Slots(s, WaitCell(s)).values[1] IN
   [s EXCEPT !.objs = HeapSet(@, calls.id, [HeapGet(@, calls.id) EXCEPT !.slots.weakMapData = data])]
+WaitIsPending(r) == r.c.type # "throw" /\ IsPromise(r.s, Val(r)) /\ Slots(r.s, Val(r)).state = "pending"
 WaitRecorded(r, call) ==
   IF ~WaitIsPending(r) THEN r.s ELSE
   LET data == WaitData(r.s)
       known == IF Val(r) \in DOMAIN data THEN data[Val(r)].calls ELSE {}
   IN IF call \in known THEN r.s ELSE WaitWithData(r.s, (Val(r) :> [type |-> "calls", calls |-> known \cup {call}]) @@ data)
 WaitSettledCalls(s) == LET data == WaitData(s) IN {promise \in DOMAIN data : Slots(s, promise).state # "pending"}
-WaitIsPending(r) == r.c.type # "throw" /\ IsPromise(r.s, Val(r)) /\ Slots(r.s, Val(r)).state = "pending"
+WaitIsFault(name, r, documented) == IsFault(r, documented)
 WaitLate(s) ==
   LET data == WaitData(s)
       settled == WaitSettledCalls(s)
@@ -197,7 +198,6 @@ WaitLate(s) ==
      ELSE LET promise == CHOOSE promise \in faulty : TRUE
               call == CHOOSE call \in Faults(promise) : TRUE
           IN Assert(FALSE, call.shown \o WaitText(Rejection(promise)) \o call.at)
-WaitIsFault(name, r, documented) == IsFault(r, documented)
 WaitLimit(name, calls) == TRUE
 WaitStepOf(s, r, call, isChanged) ==
   IF ~isChanged /\ r.s.tasks = s.tasks /\ ~WaitIsPending(r) /\ WaitSettledCalls(r.s) = {} THEN {} ELSE

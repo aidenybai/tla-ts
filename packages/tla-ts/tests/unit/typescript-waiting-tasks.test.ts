@@ -17,7 +17,7 @@ const run = (source: string, args: string[] = ["-workers", "1"]) => {
     counts: /(\d+) states generated.*, (\d+) distinct states found/
       .exec(result.stdout)
       ?.slice(1, 3),
-    steps: Array.from(result.stdout.matchAll(/^State \d+: <(.+) line /gm), (match) => match[1]),
+    steps: Array.from(result.stdout.matchAll(/^State \d+: <(.+?) line \d/gm), (match) => match[1]),
   };
 };
 
@@ -78,12 +78,16 @@ export const isNeverEarly = () => !store.isEarly;
     expect(checked.status).toBe(12);
   });
 
-  it.each([
-    ["-workers", "4"],
-    ["-dfid", "6"],
-  ])("with %s %s", (...args) => {
-    const checked = run(getDoor("timer = setTimeout(write, 100);"), args);
+  it("with -workers 4", () => {
+    const checked = run(getDoor("timer = setTimeout(write, 100);"), ["-workers", "4"]);
     expect(checked.steps).toEqual(["start", "close", 'Timer("start")']);
+    expect(checked.status).toBe(12);
+  });
+
+  it("with -dfid 6, whose traces don't name the steps", () => {
+    const checked = run(getDoor("timer = setTimeout(write, 100);"), ["-dfid", "6"]);
+    expect(checked.stdout).toContain("Error: Invariant isNeverBroken is violated.");
+    expect(checked.stdout.match(/^State \d+: $/gm)).toHaveLength(4);
     expect(checked.status).toBe(12);
   });
 
@@ -344,9 +348,7 @@ describe("checks what a waiting task does", () => {
         'setTimeout(() => {\n    if (!store.isOpen) throw new TypeError("closed");\n  }, 5);',
       ),
     );
-    expect(checked.stdout).toContain(
-      '"a timer that start sets throws: TypeError: closed (at spec.ts:6)"',
-    );
+    expect(checked.stdout).toContain('"a timer that start sets throws: closed (at spec.ts:6)"');
     expect(checked.steps).toEqual(["start", "close"]);
     expect(checked.status).toBe(14);
   });
@@ -415,7 +417,7 @@ describe("fires a waiting timer in the end", () => {
   it("so a load finishes", () => {
     const checked = run(getLoader(""));
     expect(checked.stdout).toContain("Model checking completed. No error has been found.");
-    expect(checked.counts).toEqual(["4", "3"]);
+    expect(checked.counts).toEqual(["3", "3"]);
   });
 
   it("but not once another action clears it", () => {

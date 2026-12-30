@@ -2832,7 +2832,10 @@ export const measure = (box: Box) => {
           "",
         ]);
         expect(
-          Array.from(result.cli.stdout.matchAll(/^State \d+: <(.+) line /gm), (match) => match[1]),
+          Array.from(
+            result.cli.stdout.matchAll(/^State \d+: <(.+?) line \d/gm),
+            (match) => match[1],
+          ),
         ).toEqual(steps);
         expect(result.cli.stdout).toContain(
           steps.length === 0

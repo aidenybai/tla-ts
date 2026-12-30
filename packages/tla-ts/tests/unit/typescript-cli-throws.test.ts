@@ -216,7 +216,18 @@ export const isFine = () => parts.length === 1;
   });
 });
 
-describe("notes in the same order", () => {
+describe.each([
+  [
+    [],
+    "tla-ts keeps at most 2 calls of wake at spec.ts:9 waiting for a timer or an immediate at once, so it doesn't check one more. -calls 3 raises the limit",
+    "19201 states generated, 3600 distinct states found, 0 states left on queue.",
+  ],
+  [
+    ["-checkTypes"],
+    "wake at spec.ts:9 sets a timer. tla-ts runs the callback before the next action, so it doesn't check what happens when another action runs first",
+    "6001 states generated, 1200 distinct states found, 0 states left on queue.",
+  ],
+])("notes in the same order with the flags %j", (flags, timerNote, counts) => {
   it.each(["1", "4"])(
     "a throw in each state, a timer in each state and a throw in a late state, with -workers %s",
     (workers) => {
@@ -238,17 +249,19 @@ export const readLate = (page: 1): number => {
 };
 export const isFine = () => parts.length === 1;
 `,
-        ["-workers", workers],
+        [...flags, "-workers", workers],
       );
       expect(
         checked.stdout
           .split("\n")
-          .filter((line) => /not a violation|sets a timer|distinct states found, 0/.test(line)),
+          .filter((line) =>
+            /not a violation|sets a timer|tla-ts keeps|distinct states found, 0/.test(line),
+          ),
       ).toEqual([
         '"read throws (not a violation): any"',
-        "wake at spec.ts:9 sets a timer. tla-ts runs the callback before the next action, so it doesn't check what happens when another action runs first",
+        timerNote,
         '"readLate throws (not a violation): late"',
-        "6001 states generated, 1200 distinct states found, 0 states left on queue.",
+        counts,
       ]);
       expect(checked.status).toBe(0);
     },

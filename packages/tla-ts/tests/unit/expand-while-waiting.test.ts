@@ -87,6 +87,7 @@ const run = async (
       noteOnce(`${binding}: throw`);
       return undefined;
     },
+    onCallLimit: (binding) => noteOnce(`${binding}: limit`),
     onLawMet: noteOnce,
     workers: 2,
     getWorkerProgram: encodeWorkerModules([]),
@@ -248,19 +249,32 @@ describe("a state that the search expands before its turn", () => {
   it.each([
     [
       "leaves tasks and throws errors that a note names once, in the order of the states",
+      false,
       "late-notes.ts",
       ["swap: throw", "refuse: throw", "goLeft: immediate"],
       { kept: 14, dropped: 0 },
     ],
     [
+      "leaves tasks that wait for a later step",
+      true,
+      "late-notes.ts",
+      ["swap: throw", "refuse: throw", "goLeft: limit"],
+      { kept: 25, dropped: 4 },
+    ],
+    [
       "exits, one of them with a code that fails the check",
+      true,
       "exits.ts",
       [],
       { kept: 33, dropped: 1 },
     ],
-  ])("%s", async (_title, file, shown, counts) => {
+  ])("%s", async (_title, isWaiting, file, shown, counts) => {
     const compiled = await compileTypeScriptFile(join(WORKERS, file));
-    const options = { ...compiled, natives };
+    const options = {
+      ...compiled,
+      natives,
+      waitingCalls: isWaiting ? compiled.waitingCalls : undefined,
+    };
     const expected = await run("none", options);
     expect(expected.outcome.shown).toEqual(shown);
     for (const use of ["dropped", "taken"] as const) {
@@ -321,7 +335,7 @@ export const box = (value: 1 | 2): Box => new Box(value);
 `,
     );
     const compiled = await compileTypeScriptFile(file);
-    const options = { ...compiled, natives };
+    const options = { ...compiled, natives, waitingCalls: undefined };
     const expected = await run("none", options);
     expect(expected.outcome.shown).toEqual(["put: immediate", "box: immediate"]);
     expect(expected.outcome.failure).toContain("TypeError: Cannot set properties of null");
