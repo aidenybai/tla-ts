@@ -69,7 +69,9 @@ export const LOWERED_DEFINITIONS = [
   "Num",
   "O",
   "IsRandomValue",
+  "IsHiddenNumber",
   "IsClock",
+  "IsTaskNumber",
   "IsSymmetric",
   "SymmetricOf",
   "LowerValue",
@@ -313,7 +315,7 @@ export const writeLoweredListLemma = (set: string) => {
   <1> TAKE s, depth
   <1>1. ASSUME NEW x \in ${set} PROVE JsDomain_LowerValue(s, x, depth) /\ LowerValue(s, x, depth) = [v |-> x, ids |-> <<>>]
     <2>1. x.type \in {"number", "boolean"} /\ "host" \notin DOMAIN x BY SMT, ${set}Member
-    <2>2. ~IsRandomValue(x) /\ ~IsClock(x) /\ ~IsSymmetric(x) BY SMT, <2>1 DEF IsRandomValue, IsClock, IsSymmetric
+    <2>2. ~IsRandomValue(x) /\ ~IsHiddenNumber(x) /\ ~IsSymmetric(x) BY SMT, <2>1 DEF IsRandomValue, IsHiddenNumber, IsClock, IsTaskNumber, IsSymmetric
     <2>3. JsPremise_LowerValue(s, x, depth) BY SMT, <2>1, <2>2 DEF JsPremise_LowerValue
     <2>4. JsDomain_LowerValue(s, x, depth) BY <2>3, JsEnter_LowerValue
     <2>5. JsBody_LowerValue(s, x, depth) = [v |-> x, ids |-> <<>>] BY SMT, <2>1, <2>2 DEF JsBody_LowerValue
@@ -421,7 +423,7 @@ export const writeLoweredLemma = (set: string) => {
     <2>11. [AddIndexProps(q, e, 1) EXCEPT !.props[-1][l].value = IntV(Len(e))] = [q EXCEPT !.props = JsArrayProps(e, l :> y)]
       BY <2>6, <2>7, <2>10
     <2> QED BY <2>5, <2>11 DEF NamedBucket, JsArrayObject
-  <1>10. ~IsRandomValue(r) /\ ~IsClock(r) /\ ~IsSymmetric(r) BY DEF IsRandomValue, IsClock, IsSymmetric
+  <1>10. ~IsRandomValue(r) /\ ~IsHiddenNumber(r) /\ ~IsSymmetric(r) BY DEF IsRandomValue, IsHiddenNumber, IsClock, IsTaskNumber, IsSymmetric
   <1>11. JsDomain_LowerList(s, e, depth + 1) /\ LowerList(s, e, depth + 1) = [vs |-> e, ids |-> <<>>] BY ${LOWERED}List_${set}
   <1>12. <<r.id>> \o <<>> = <<r.id>>
     <2>1. <<r.id>> \in Seq({r.id}) /\ <<>> \in Seq({r.id}) OBVIOUS

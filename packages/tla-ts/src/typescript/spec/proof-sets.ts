@@ -42,7 +42,9 @@ export const LOWERED_SET_DEFINITIONS = [
   "Intrinsic",
   "O",
   "IsRandomValue",
+  "IsHiddenNumber",
   "IsClock",
+  "IsTaskNumber",
   "IsSymmetric",
   "SymmetricOf",
   "LowerValue",
@@ -177,7 +179,7 @@ LEMMA ${LOWERED_SET}Both_${set} == \A s, r, depth : \A e \in Seq(${set}) : ${giv
       BY <2>2 DEF NormalObject
     <2>5. NormalObject(o) = [o EXCEPT !.slots.setData = SelectSeq(@, LAMBDA x : x # Empty)] BY <2>2, <2>3, <2>4
     <2> QED BY <2>2, <2>5, ${LOWERED_SET}Kept_${set}
-  <1>3. ~IsRandomValue(r) /\ ~IsClock(r) /\ ~IsSymmetric(r) BY DEF IsRandomValue, IsClock, IsSymmetric
+  <1>3. ~IsRandomValue(r) /\ ~IsHiddenNumber(r) /\ ~IsSymmetric(r) BY DEF IsRandomValue, IsHiddenNumber, IsClock, IsTaskNumber, IsSymmetric
   <1>4. JsDomain_LowerList(s, e, depth + 1) /\ LowerList(s, e, depth + 1) = [vs |-> e, ids |-> <<>>] BY JsLowered_List_${set}
   <1>5. \A j \in DOMAIN e : ~IsSymmetric(e[j])
     <2> SUFFICES ASSUME NEW j \in DOMAIN e PROVE ~IsSymmetric(e[j]) OBVIOUS
