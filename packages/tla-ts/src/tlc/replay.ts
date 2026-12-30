@@ -37,6 +37,7 @@ import {
   bindDefinitions,
   bindLazyArguments,
   bindOperatorArguments,
+  createCompositionError,
   evaluate,
   forEachBinding,
   forEachRandomBinding,
@@ -1163,12 +1164,9 @@ const visitApplication = (
         if (condition) return visit(replay, expression.args[1], items, scope, partial, node);
         return proceed(replay, items, partial, node);
       }
-      if (
-        expression.operator === "\\cdot" &&
-        expression.args.length === 2 &&
-        !replay.isInit &&
-        isActionCompositionEnabled(replay.environment.runtime)
-      ) {
+      if (expression.operator === "\\cdot" && expression.args.length === 2 && !replay.isInit) {
+        const runtime = replay.environment.runtime;
+        if (!isActionCompositionEnabled(runtime)) throw createCompositionError(runtime);
         return visitComposition(replay, expression, items, scope, partial, node);
       }
       return visitDefined(replay, expression, items, scope, partial, node);

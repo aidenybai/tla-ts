@@ -201,6 +201,42 @@ describe("action composition with TLC's tlc2.tool.impl.Tool.cdot property", () =
 
   it.each([
     [
+      "an action",
+      "Next == A \\cdot B \\/ A",
+      "CHECK_DEADLOCK FALSE",
+      [
+        ["line 4, col 9 to line 4, col 13 of module M: 1"],
+        ["line 5, col 15 to line 5, col 24 of module M: 0"],
+        ["line 5, col 15 to line 5, col 24 of module M: 0"],
+      ],
+    ],
+    [
+      "ENABLED",
+      "Next == A\nInv == ENABLED (A \\cdot B)",
+      "INVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      [
+        ["line 4, col 9 to line 4, col 13 of module M: 2"],
+        ["line 5, col 15 to line 5, col 24 of module M: 0"],
+        [
+          "line 8, col 8 to line 8, col 26 of module M: 2",
+          "|line 5, col 15 to line 5, col 24 of module M: 0",
+        ],
+      ],
+    ],
+  ])(
+    "counts no evaluation of a disabled A \\cdot B in %s, as TLC fails before it counts one",
+    async (_title, definitions, config, lines) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 1\nA == x < 4 /\\ x' = x + 1\nB == x' = x - 1\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\n${config}`,
+        coverage: 1,
+      });
+      expect(formatCoverage(result)).toEqual(lines);
+    },
+  );
+
+  it.each([
+    [
       "the first part of A \\cdot B",
       "Next == (x' = x + 1 /\\ y' = 1 \\div x) \\cdot (x' = x /\\ y' = y)",
       [
