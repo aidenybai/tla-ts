@@ -38,7 +38,7 @@ import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
 import { createParameterLookups } from "./parameter-lookups";
 import { createPassedLookups, getMissedNote } from "./passed-values";
-import { createStateFreeReader, findOpening } from "./state-free";
+import { getTopLevelName, readTopLevel } from "./state-reads";
 import { createStateWrites } from "./state-writes";
 import {
   getTags,
@@ -6622,30 +6622,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : [[name, found && `${getShownName(found)} ${growths.get(found.node)}`] as const];
     }),
   );
-  const isStateFree = createStateFreeReader(checker, getSymbol);
   const findMaker = (field: string) => {
     const maker = constructors.get(field);
-    if (maker?.path.length !== 1 || maker.module !== undefined || maker.runner !== undefined) {
-      return undefined;
-    }
-    const made = sourceFile.statements
-      .flatMap((statement): ts.Node[] =>
-        isVariableStatement(statement) ? [...statement.declarationList.declarations] : [statement],
-      )
-      .find(
-        (declared) =>
-          ((isFunctionDeclaration(declared) && declared.body !== undefined) ||
-            isClassDeclaration(declared) ||
-            isVariableDeclaration(declared)) &&
-          declared.name !== undefined &&
-          isIdentifier(declared.name) &&
-          declared.name.text === maker.path[0],
-      );
-    return made !== undefined && isClassDeclaration(made) ? made : getAnyFunction(made);
+    return maker?.module !== undefined || maker?.runner !== undefined ? undefined : maker?.path[0];
   };
   const findMakers = (bounds: readonly string[]) => {
     const text = bounds.join("\n").replaceAll(/"(?:[^"\\]|\\.)*"/g, '""');
-    const makers: ts.Node[] = [];
+    const makers: string[] = [];
     for (const found of text.matchAll(/\[(\w+) \|->|\b([A-Z]\w*)/g)) {
       const maker =
         text.slice(0, found.index).endsWith("[constructed |-> ") && found[1] !== undefined
@@ -6656,20 +6639,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     return makers;
   };
-  const stateFree = repeatedChecks.filter((checked) => {
-    const makers = findMakers(checked.bounds.map(resolveFields));
-    return (
-      checked.definition.method === undefined &&
-      checked.definition.body.parent === checked.definition.node &&
-      makers !== undefined &&
-      isStateFree([checked.definition.node, ...makers])
-    );
-  });
-  const opening =
-    stateFree.length === 0 ? undefined : findOpening(program.sourceFiles, checker, getSymbol);
-  if (opening === undefined) {
-    for (const checked of stateFree) repeated.delete(checked.name);
-  }
+  const repeatedReads = new Map(
+    repeatedChecks.flatMap((checked) => {
+      const name = getTopLevelName(checked.definition.declaration, sourceFile);
+      const makers = findMakers(checked.bounds.map(resolveFields));
+      return name === undefined || makers === undefined
+        ? []
+        : [[checked.name, [name, ...makers]] as const];
+    }),
+  );
   return {
     kind: "framed" as const,
     isScript: called.length === 0,
@@ -6751,6 +6729,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     unsettled,
     repeated,
     unreached: new Set<string>(),
+    repeatedReads,
+    topLevel:
+      repeatedReads.size === 0
+        ? undefined
+        : readTopLevel(sourceFile, program.sourceFiles, checker, getSymbol),
     awaited: new Set(
       called.flatMap((definition) =>
         isAwaited(definition.node)

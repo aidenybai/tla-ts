@@ -45,7 +45,7 @@ import {
   getRuntimeAllGlobals,
   type JsTlaSpec,
 } from "./compile";
-import { hasEvalOrFunctionCalls } from "./eval-code";
+import { hasEvalOrFunctionCalls, isCodeKey } from "./eval-code";
 import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
@@ -80,6 +80,7 @@ import {
 } from "./react";
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement, specHasLiveness } from "./refinement";
+import { findStateReaders } from "./state-reads";
 import { stripTypes } from "./strip-types";
 import {
   getTypeCheckSteps,
@@ -792,6 +793,7 @@ interface LoweredStepOptions {
   isMatched: boolean;
   kept: readonly string[];
   isHolding: boolean;
+  isSettling: boolean;
 }
 
 const getLoweredSteps = (
@@ -801,7 +803,7 @@ const getLoweredSteps = (
   loweredText = LOWERED_DEFINITIONS,
 ) => {
   const isModule = options.isModule;
-  const isShared = isModule || options.kept.length > 0;
+  const isShared = isModule || options.kept.length > 0 || options.isSettling;
   const holder = options.kept.length > 0 ? "a constant or another module" : "another module";
   const fields = instance?.fields.map((field) => field.name) ?? [];
   const bound = names.filter((name) => !fields.includes(name));
@@ -2699,11 +2701,27 @@ const planModel = (
   });
   const variable = lowered === undefined ? "heap" : "model";
   const held = lowerable?.held ?? new Set<string>();
+  const stateReaders =
+    lowered === undefined || builtInstances.length > 0 || today.topLevel === undefined
+      ? undefined
+      : findStateReaders(
+          today.topLevel,
+          new Set([
+            ...lowered,
+            ...today.variables.map((stateVariable) => stateVariable.name),
+            ...(instance === undefined ? [] : [instance.instance]),
+          ]),
+        );
+  const isSettledAtStart = (name: string) =>
+    stateReaders !== undefined &&
+    today.repeatedReads.get(name)?.some((read) => stateReaders.has(read)) === false;
+  const isSettling = today.repeated.values().some(isSettledAtStart);
   const loweredOptions = {
     isModule,
     isMatched: isMatching(loweredFile),
     kept: lowerable?.kept ?? [],
     isHolding: held.size > 0,
+    isSettling,
   };
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
   const refiningStack = options.refiningStack ?? new Set([system.resolvePath(fileName)]);
@@ -3134,7 +3152,8 @@ const planModel = (
   const started = lowered === undefined ? "ModelStartState" : "ModelInitial";
   const defined = new Set<string>();
   const assumedNames = new Map<string, string>();
-  const isRepeated = (name: string) => isStateless || today.repeated.has(name);
+  const isRepeated = (name: string) =>
+    isStateless || (today.repeated.has(name) && !isSettledAtStart(name));
   const isStartSkipped = !isStateless && !isMounting && today.typeChecks === undefined;
   const defineAssumed = (name: string, body: string) => {
     if (!isRepeated(name)) {
@@ -3624,7 +3643,7 @@ const planModel = (
         name,
         isStateless || today.components.has(name) || today.hooks.has(name)
           ? printed
-          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${printed}`,
+          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${isSettledAtStart(name) ? `IF ${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed THEN LowerStop("a change that a check makes") ELSE ` : ""}${printed}`,
       );
       exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
       if (isSettled) {
@@ -4439,7 +4458,15 @@ const planModel = (
         return compiled.loadModule(name);
       },
       isScript: false,
-      learnKeys: (keys) => finish(compiled.learnKeys(keys)),
+      learnKeys: (keys) => {
+        const heap =
+          isSettling && keys.some(isCodeKey)
+            ? compileModelToJsTla(written, fileName, runtime, { ...options, isLowerable: false })
+            : undefined;
+        return heap === undefined || heap.isScript
+          ? finish(compiled.learnKeys(keys))
+          : heap.learnKeys(keys);
+      },
       answerHost: compiled.answerHost,
       orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
       notes: [

@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { TlaInvariantError } from "../../errors";
-import { applyFunction, getNormalizedSetElements, type Value } from "../../values";
+import { applyFunction, getNormalizedSetElements, getSequenceElements, type Value } from "../../values";
 import type { LearnedLibrary } from "../system";
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
@@ -354,6 +354,11 @@ const getKeyText = (key: EvalKey | FunctionKey) => JSON.stringify(key);
 const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async", "asyncGenerator"];
 
 const MOST_LEARNED_UNITS = 65_536;
+
+export const isCodeKey = (key: Value | undefined): boolean =>
+  key !== undefined &&
+  getSequenceElements(key) === undefined &&
+  ["eval", ...FUNCTION_GOALS].includes(String(applyFunction(key, "goal")));
 
 export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };
