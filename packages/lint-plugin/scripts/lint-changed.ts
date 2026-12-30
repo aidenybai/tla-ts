@@ -48,11 +48,15 @@ const getPath = (path: string) =>
 
 const lintFiles = (files: Map<string, ChangedFile>) => {
   const paths = Array.from(files.values(), (file) => file.path);
-  const lint = spawnSync("vp", ["lint", "--format", "json", "--", ...paths], {
-    encoding: "utf8",
-    maxBuffer: MAX_BUFFER,
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  const lint = spawnSync(
+    "bun",
+    ["lint", "--no-script", "--flavor=oxlint", "--format", "json", "--", ...paths],
+    {
+      encoding: "utf8",
+      maxBuffer: MAX_BUFFER,
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
   const report: LintReport = JSON.parse(lint.stdout);
   for (const diagnostic of report.diagnostics) {
     const line = diagnostic.labels[0].span.line;
@@ -68,6 +72,7 @@ const patches = runGit(
   "-c",
   "core.quotePath=false",
   "diff",
+  "--ignore-all-space",
   "--unified=0",
   "--inter-hunk-context=0",
   "--output-indicator-new=>",
