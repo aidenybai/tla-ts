@@ -268,7 +268,7 @@ export const readStateUse = (
       !ts.isEnumMember(declaration) &&
       !isInFunction(declaration)
     ) {
-      builtins.visitVariable(declaration);
+      builtins.visitVariableUses(declaration);
       use.states.push({ name, kind: getKind(declaration), isAssigned, isWritten });
     }
   };

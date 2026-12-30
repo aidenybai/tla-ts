@@ -300,8 +300,7 @@ export const createBuiltinUse = (checker: ts.TypeChecker, files: readonly ts.Sou
     ts.forEachChild(node, visitAll);
   };
 
-  /** Looks for a builtin in each statement of the program that names a variable, since it may put one there. */
-  const visitVariable = (declaration: ts.Declaration) => {
+  const visitVariableUses = (declaration: ts.Declaration) => {
     const name = ts.getNameOfDeclaration(declaration);
     if (name === undefined || !ts.isIdentifier(name)) return;
     const isWritingAlone = isWriting;
@@ -317,9 +316,9 @@ export const createBuiltinUse = (checker: ts.TypeChecker, files: readonly ts.Sou
       }
       ts.forEachChild(node, visitUses);
     };
-    files.forEach(visitUses);
+    for (const file of files) visitUses(file);
     isWriting = isWritingAlone;
   };
 
-  return { visit, visitVariable, isReplacing: () => isHolding && isWriting };
+  return { visit, visitVariableUses, isReplacing: () => isHolding && isWriting };
 };
