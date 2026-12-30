@@ -688,6 +688,29 @@ export const finishes = TLA.leadsTo(
     });
   });
 
+  it("and leaves the graph that a program asks for to the first search", async () => {
+    const spec = await compile({
+      source: getDoor("timer = setTimeout(write, 100);"),
+      fileName: "door.ts",
+    });
+    const steps: number[] = [];
+    let initialCount = 0;
+    const result = await check({
+      ...spec,
+      onPrint: () => {},
+      stateGraph: {
+        addInitialState: () => {
+          initialCount++;
+        },
+        addStep: (_state, next) => {
+          steps.push(next.level);
+        },
+      },
+    });
+    expect([result.status, result.waiting, initialCount]).toEqual(["success", undefined, 1]);
+    expect(steps).toHaveLength(result.generatedStates - 1);
+  });
+
   it("and nothing about a program without a timer", async () => {
     const source =
       "let count = 0;\nexport const add = () => {\n  count = 1;\n};\nexport const isSmall = () => count < 2;\n";
