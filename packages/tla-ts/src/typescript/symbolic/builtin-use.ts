@@ -81,6 +81,18 @@ const isRead = (node: ts.Node) =>
   node.parent.initializer === node &&
   ts.isObjectBindingPattern(node.parent.name);
 
+const isMethodRead = (prototype: ts.Node, outer: ts.Node) => {
+  if (getMemberName(prototype) !== "prototype") return false;
+  if (outer === getOutermostCast(prototype)) return isRead(outer);
+  const name = ts.isExpression(outer) ? getMemberName(skipCasts(outer)) : undefined;
+  return (
+    name !== undefined &&
+    !PATH_NAMES.has(name) &&
+    ts.isVariableDeclaration(outer.parent) &&
+    ts.isIdentifier(outer.parent.name)
+  );
+};
+
 const isWritten = (node: ts.Node): boolean => {
   const user = node.parent;
   if (
@@ -99,7 +111,7 @@ const isWritten = (node: ts.Node): boolean => {
   );
 };
 
-const isConst = (node: ts.VariableDeclaration) =>
+const isConst = (node: ts.Declaration) =>
   (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
 
 const isNew = (node: ts.Expression): boolean =>
@@ -148,6 +160,25 @@ export const createBuiltinUse = (checker: ts.TypeChecker, files: readonly ts.Sou
     );
   };
 
+  const getCalledName = (node: ts.Expression) => {
+    if (!ts.isIdentifier(node)) return getMemberName(node);
+    const declaration = getValueSymbol(checker, node)?.valueDeclaration;
+    if (declaration === undefined || !isConst(declaration)) return undefined;
+    if (ts.isVariableDeclaration(declaration)) {
+      return declaration.initializer && getMemberName(skipCasts(declaration.initializer));
+    }
+    if (
+      !ts.isBindingElement(declaration) ||
+      !ts.isObjectBindingPattern(declaration.parent) ||
+      declaration.dotDotDotToken !== undefined ||
+      declaration.initializer !== undefined
+    ) {
+      return undefined;
+    }
+    const name = declaration.propertyName ?? declaration.name;
+    return ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
+  };
+
   const isProgramPrototype = (node: ts.Node) =>
     ts.isPropertyAccessExpression(node) &&
     node.name.text === "prototype" &&
@@ -179,7 +210,7 @@ export const createBuiltinUse = (checker: ts.TypeChecker, files: readonly ts.Sou
     if (!isMember(callee)) return;
     const name = getMemberName(callee);
     const owner = skipCasts(callee.expression);
-    const called = getMemberName(owner);
+    const called = getCalledName(owner);
     if (
       name !== undefined && FUNCTION_CALLERS.has(name)
         ? !isProgramFunction(owner) &&
@@ -214,6 +245,7 @@ export const createBuiltinUse = (checker: ts.TypeChecker, files: readonly ts.Sou
     if (isMethodCall && OBJECT_WRITERS.has(name) && !FUNCTION_CALLERS.has(name)) isWriting = true;
     if (isTested(outer) || (isMethodCall && !LIST_WRITERS.has(name))) return;
     if (name !== undefined && PLAIN_FIELDS.has(name) && !isWritten(outer)) return;
+    if (isMethodRead(start, outer)) return;
     isHolding = true;
     if (name === "constructor" && !isWritten(outer)) isWriting = true;
   };

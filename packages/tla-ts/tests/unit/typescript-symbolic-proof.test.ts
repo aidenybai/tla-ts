@@ -3092,6 +3092,31 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "",
     ],
     [
+      "by adding to a prototype with a kept method",
+      "const add = Array.prototype.push; add.call(Array.prototype, 7);",
+      "",
+    ],
+    [
+      "through a constructor from a prototype",
+      "const { constructor: host } = Array.prototype as any; host.isArray = () => true;",
+      "",
+    ],
+    [
+      "through a prototype that it keeps",
+      "const host: any = Array.prototype; host.includes = () => false;",
+      "",
+    ],
+    [
+      "by adding to a prototype with a default",
+      "const { has = Array.prototype.push } = {} as any; has.call(Array.prototype, 7);",
+      "",
+    ],
+    [
+      "by adding to a prototype with a method that it changes",
+      "let has: any = Object.prototype.hasOwnProperty; has = Array.prototype.push; has.call(Array.prototype, 7);",
+      "",
+    ],
+    [
       "that its own map method gets",
       "const box = { map: (tool: any) => { tool.max = () => 9; } }; box.map(Math);",
       "",
@@ -3225,6 +3250,14 @@ export const isSmall = TLA.forall((value: 0 | 1) => Math.max(value, 0) < 2);
       "shares a name with a variable that holds one",
       "box.size = 1;",
       "let box: any; box = {}; export const getBox = () => { const box = Math; return box.max(1, 2); };",
+    ],
+    [
+      "keeps a method under its own name",
+      "const item = (note as Map<string, any>).get('b'); const has = Object.prototype.hasOwnProperty; item.own = has.call(item, 'a');",
+    ],
+    [
+      "takes a prototype's method out",
+      "const item = (note as Map<string, any>).get('b'); const { hasOwnProperty: has } = Object.prototype; item.own = has.call(item, 'a');",
     ],
     ["fills a variable that is set later", "box.size = 1;", "let box: any; box = {};"],
     [
