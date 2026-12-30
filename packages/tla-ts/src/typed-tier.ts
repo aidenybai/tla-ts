@@ -4318,6 +4318,9 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       : {
           ...loop,
           header: (name) => `${getDeclarationHeader(program, names)}${loop.header(name)}`,
+          getSizeCode:
+            loop.getSizeCode &&
+            (() => `(() => { ${getDeclarations(names)} return ${loop.getSizeCode?.()}; })()`),
           getSetCode: undefined,
         };
   }
