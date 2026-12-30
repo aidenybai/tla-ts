@@ -3507,12 +3507,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const effectStart = domainEffects.length;
     const expanded = listedMask === 0 ? NOT_LISTED : findListedDomain(type, listedMask, search);
     const unlistedMask = getRungMask(listedMask, (index) => isUnlisted(expanded[index]));
+    if (unlistedMask !== 0) dropAssumed(unlistedMask, takenCounts, effectStart);
     const retried =
       isConstructing || !isSampling || unlistedMask === 0
         ? NOT_CONSTRUCTED
         : getConstruction(type, unlistedMask);
     const partialMask = unlistedMask & (constructed.partialMask | retried.partialMask);
-    if (isConstructing && partialMask !== 0) dropAssumed(partialMask, takenCounts, effectStart);
     if (partialMask !== 0) addAssumed(partialMask, PARTIAL_NOTE);
     return mapRungs(mask, [constructed.domains, expanded, retried.domains], (index, group) => {
       const built = constructed.domains[index];
@@ -3842,6 +3842,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const first = callback.getParameters().at(0);
       const declaration = first?.valueDeclaration;
       const keyType = first === undefined ? undefined : checker.getTypeOfSymbol(first);
+      const takenCounts = assumed.map((notes) => notes.size);
+      const effectStart = domainEffects.length;
       const listedKeys =
         declaration !== undefined && isParameter(declaration) && declaration.dotDotDotToken
           ? getUniform(
@@ -3861,6 +3863,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ? keyDomain
           : getInfinite(type, "a callback's table takes only primitives as its first argument");
       });
+      const unkeyedMask = getRungMask(mask, (index) => isUnlisted(keys[index]));
+      if (unkeyedMask !== 0) dropAssumed(unkeyedMask, takenCounts, effectStart);
       const predicate = checker.getTypePredicateOfSignature(callback);
       if (predicate?.kind === ts.TypePredicateKind.Identifier && predicate.parameterIndex === 0) {
         const tested = getTypeTerm(getListed(predicate.type));

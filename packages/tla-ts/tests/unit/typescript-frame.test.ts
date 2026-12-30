@@ -358,6 +358,44 @@ export const run = () => { const counter = create(); counter.add(); return count
   });
 });
 
+describe("note the samples of the values that a check passes", () => {
+  it.each([
+    ["names no string keys where no argument has them", "()", "Doc := make()"],
+    [
+      "names the string keys of a constructor's argument",
+      "(keys: Record<string, 1>)",
+      'Doc := make(keys); string keys as {"", "a", "b"}',
+    ],
+  ])("%s", (_label, parameters, sampled) => {
+    const frame = frameModel(
+      `interface Tree { readonly inner: Tree }
+export interface Doc { readonly keys: Record<string, 1>; readonly tree: Tree }
+const tree: Tree = { get inner() { return tree; } };
+export const make = ${parameters}: Doc => ({ keys: {}, tree });
+export const read = (doc: Doc) => 0;
+`,
+      "/project/doc.ts",
+    );
+    expect(frame.kind === "framed" && frame.notes).toContain(`tla-ts calls read with ${sampled}`);
+  });
+
+  it.each([
+    [
+      "names no string keys where a callback takes them in an object",
+      "(use: (key: { readonly keys: Record<string, 1> }) => 1)",
+      "callbacks whose first argument no table keys as constants",
+    ],
+    [
+      "names the sample that a callback's table takes",
+      "<Key>(use: (key: Key) => 1)",
+      "Key := {0, 1, 2}; callbacks as tables of their first argument",
+    ],
+  ])("%s", (_label, parameters, sampled) => {
+    const frame = frameModel(`export const read = ${parameters} => 0;\n`, "/project/use.ts");
+    expect(frame.kind === "framed" && frame.notes).toEqual([`tla-ts calls read with ${sampled}`]);
+  });
+});
+
 describe("choose the arguments of an exported class's constructor", () => {
   const frameClass = (parameters: string) => {
     const path = "/project/form.ts";
