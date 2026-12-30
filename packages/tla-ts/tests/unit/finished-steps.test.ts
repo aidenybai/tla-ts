@@ -199,7 +199,7 @@ export const box = (value: 1): Box => new Box(value);
       const tasks: string[] = [];
       environment.runtime.onTaskLeft = (binding, task) => tasks.push(`${binding}: ${task}`);
       counts.entries.clear();
-      const successors = visit(state)?.map((values) => values.map(formatValue));
+      const successors = visit(state)?.map((values) => values.map((value) => formatValue(value)));
       return { successors, tasks, hooks: [...counts.entries.keys()] };
     };
     const search = (state: Value[]) => {
