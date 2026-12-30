@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm, ubuntu-24.04, macos-15]
-        part: [a, b, c, d]
+        os: [ubuntu-24.04]
+        part: [a, b, c, d, e, f]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -40,3 +40,4 @@ jobs:
       - run: |
           set -a; . bench/settings.sh; JOBS=$JOBS_${{ matrix.part }}; PROFILES=$PROFILES_${{ matrix.part }}; TIMELINES=$TIMELINES_${{ matrix.part }}; set +a
           bun bench/ab.ts
+      - run: bash bench/perf.sh
