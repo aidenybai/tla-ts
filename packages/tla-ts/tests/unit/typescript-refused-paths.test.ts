@@ -204,6 +204,18 @@ describe("a contract with a path that tla-ts can't model", () => {
     ).toThrow(REFUSAL);
   });
 
+  it("still reads the length of a text in the state", () => {
+    const source = `let mode = "on";
+export const toggle = () => {
+  mode = mode.length === 2 ? "off" : "on";
+};
+export const isShort = () => mode.length < 4;
+`;
+    expect(compileSymbolicProofSpec({ source, fileName: "spec.ts" }).source).toContain(
+      "isShort ==\n  TRUE\n",
+    );
+  });
+
   it("refuses a loop whose invariant it can't check", () => {
     const body = `let index = 0; while (index < size) { ${REFUSED} index += 1; }`;
     const law = "TLA.loopInvariant(read, ({ locals }) => locals.index === 0);";

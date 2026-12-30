@@ -993,7 +993,9 @@ export const createHeap = (
       if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
     }
     if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
-      const known = getOwn(getPrototype("String"), key);
+      const prototype = getPrototype("String");
+      if (key !== "length" && isMaybeReplaced(prototype, key)) throw new Pending();
+      const known = prototype.properties.get(key);
       if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }
