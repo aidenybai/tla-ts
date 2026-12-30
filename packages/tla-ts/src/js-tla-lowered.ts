@@ -428,10 +428,19 @@ const getHeapPages = (state: Value, heap: Field): Value[] | undefined => {
   return pages === undefined ? undefined : getSequenceElements(pages);
 };
 
-const findHeldPosition = (bindings: FunctionValue, name: Value): number => {
+const findNamePosition = (bindings: FunctionValue, name: Value): number => {
+  if (typeof name !== "object" || name.kind !== "Function") return findKeyPosition(bindings, name);
+  const units = name.range;
   const domain = bindings.domain;
   for (let position = 0; position < domain.length; position++) {
-    if (domain[position] === name) return position;
+    const key = domain[position];
+    if (key === name) return position;
+    if (typeof key !== "object" || key.kind !== "Function") continue;
+    const keyUnits = key.range;
+    if (keyUnits.length !== units.length) continue;
+    let index = 0;
+    while (index < units.length && keyUnits[index] === units[index]) index++;
+    if (index === units.length) return position;
   }
   return findKeyPosition(bindings, name);
 };
@@ -538,10 +547,10 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
   const startBindings = startEnvironment.range[bindingsIndex];
   if (!isFunctionValue(bindings) || !isFunctionValue(startBindings)) return undefined;
   for (const name of bound) {
-    const startPosition = findHeldPosition(startBindings, name);
+    const startPosition = findNamePosition(startBindings, name);
     if (startPosition === -1) return undefined;
     const position =
-      bindings.domain === startBindings.domain ? startPosition : findHeldPosition(bindings, name);
+      bindings.domain === startBindings.domain ? startPosition : findNamePosition(bindings, name);
     if (position === -1) return false;
     const binding = bindings.range[position];
     const startBinding = startBindings.range[startPosition];
