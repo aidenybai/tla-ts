@@ -109,7 +109,6 @@ import { layOutLazyProgramCode, layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { findPackageNames, getNamingPackage, hasClickHandler } from "./dom-names";
-import { type PlaceMarking, readMarked } from "./place-tests";
 import { buildDomDefinitions, COORDINATES, DOM_MODULE, type DomTables } from "./react";
 import { pruneModuleGraph } from "./tree-shake";
 import { IO_MODEL, IO_MODULE } from "./io";
@@ -6025,7 +6024,6 @@ const loadFiles = (
   system: ProgramSystem,
   realm: HostRealm,
   isPruned: boolean,
-  marking: PlaceMarking | undefined,
 ): { files: ProgramFile[]; isPruning: boolean } => {
   let isPruning = false;
   const unitsEnabled = areModuleUnitsEnabled();
@@ -6243,8 +6241,7 @@ const loadFiles = (
   const readCompiled = (path: string) => {
     const found = compiledTexts.get(path);
     if (found !== undefined) return found;
-    const compiled = getCompiledText(path, readFile(path), system);
-    const text = marking === undefined ? compiled : readMarked(marking, path, compiled);
+    const text = getCompiledText(path, readFile(path), system);
     compiledTexts.set(path, text);
     return text;
   };
@@ -7551,13 +7548,8 @@ export const compileToJsTla = (
   const compiled = atSourceLocations(fileName, system, (names) => {
     const loadProgram = (packageCoordinates: readonly string[]) => {
       const domModel = model.domModel?.(packageCoordinates);
-      const marking: PlaceMarking | undefined =
-        model.domModel !== undefined && model.isTraced === true
-          ? { isNeeded: false, hasUnmarked: false }
-          : undefined;
-      const load = (isPruned: boolean) => {
-        if (marking !== undefined) marking.hasUnmarked = false;
-        return loadFiles(
+      const load = (isPruned: boolean) =>
+        loadFiles(
           source.toWellFormed(),
           fileName,
           isModule,
@@ -7567,16 +7559,11 @@ export const compileToJsTla = (
           system,
           runtime.realm,
           isPruned,
-          marking,
         );
-      };
-      const isPartlyMarked = () => marking?.isNeeded === true && marking.hasUnmarked;
       const pruned = getOutcome(() => load(true));
-      const isPrunedEnough =
-        "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files));
-      if (isPrunedEnough && !isPartlyMarked()) return pruned.value.files;
-      const files = load(isPrunedEnough).files;
-      return isPartlyMarked() ? load(isPrunedEnough).files : files;
+      return "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
+        ? pruned.value.files
+        : load(false).files;
     };
     const loadedFirst = loadProgram([]);
     const shaken =
@@ -7585,8 +7572,9 @@ export const compileToJsTla = (
         ? pruneModuleGraph(loadedFirst, model.entries)
         : undefined;
     const coordinates = shaken === undefined ? undefined : findPackageNames(shaken, COORDINATES);
-    const isStopped =
-      model.isTraced !== true && coordinates !== undefined && coordinates.tested.length > 0;
+    const isMarked =
+      model.isTraced === true && coordinates !== undefined && coordinates.packages.size > 0;
+    const isStopped = !isMarked && coordinates !== undefined && coordinates.tested.length > 0;
     const loaded = isStopped ? loadProgram(coordinates.tested) : loadedFirst;
     if (
       coordinates !== undefined &&
@@ -7727,6 +7715,7 @@ export const compileToJsTla = (
         isClockCompared,
         getNativePath: system.getNativePath,
         typeChecks: model.typeChecks,
+        isMarked,
         scriptOffset: model.isStrict === true ? STRICT_WRAPPER[0].length : 0,
       },
     );

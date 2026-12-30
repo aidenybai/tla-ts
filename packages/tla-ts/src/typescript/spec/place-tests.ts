@@ -1,21 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getPackageName } from "./dom-names";
 import { applyEdits } from "./dom-focus";
-import { COORDINATES } from "./react";
-
-interface TextEdit {
-  position: number;
-  /** Puts what opens an outer expression before what opens an inner one, and closes them the other way round. */
-  order: number;
-  text: string;
-}
-
-export interface PlaceMarking {
-  /** Has a package's file named a coordinate of a click. */
-  isNeeded: boolean;
-  /** Was a package's file read before one named a coordinate. */
-  hasUnmarked: boolean;
-}
+import { getUnitsOf } from "./units";
 
 const MARK = "$tlaTsMarkPlaceTest";
 const FOUND = "$tlaTsPlaceTest";
@@ -50,6 +36,20 @@ const CLICK = {`,
 export const showPlaceTest = (driver: string) =>
   applyEdits(driver, [["$tlaTsDomHtml()];", `$tlaTsDomHtml(), globalThis.${FOUND}.text];`]]);
 
+/** PlaceTested hands a tested value, r, to the DOM model where it may be a click's position. */
+export const PLACE_TEST_DEFINITIONS = [
+  `PlaceTested(r, package) ==
+  IF IsAbrupt(r) THEN r ELSE
+  IF ~IsObject(Val(r)) THEN r ELSE
+  IF O(r.s, Val(r)).class # "proxy" THEN r ELSE
+  LET f == Get(r.s, Intrinsic(r.s, "GlobalObject"), Str(${getUnitsOf(MARK)})) IN
+  Call(f.s, Val(f), Undefined, <<Val(r), Str(package)>>)`,
+  `PlaceTypeof(r, package) ==
+  IF IsAbrupt(r) THEN r ELSE
+  IF Val(r).type = "reference" /\\ IsUnresolvableReference(Val(r)) THEN TypeofThen(r) ELSE
+  TypeofThen(PlaceTested(GetValue(r.s, Val(r)), package))`,
+];
+
 const UNMARKED_PACKAGES = new Set(["react", "react-dom", "scheduler"]);
 const NUMBER_TESTS = new Set(["isFinite", "isInteger", "isNaN", "isSafeInteger"]);
 const SEARCH_METHODS = new Set(["has", "includes", "indexOf", "lastIndexOf"]);
@@ -73,27 +73,14 @@ const CHOICE_OPERATORS = new Set([
 
 const isUndefined = (node: ts.Expression) => ts.isIdentifier(node) && node.text === "undefined";
 
-const getPossibleNumbers = (node: ts.Expression): ts.Expression[] => {
-  if (ts.isParenthesizedExpression(node)) return getPossibleNumbers(node.expression);
-  if (ts.isConditionalExpression(node)) {
-    return [...getPossibleNumbers(node.whenTrue), ...getPossibleNumbers(node.whenFalse)];
-  }
-  if (ts.isBinaryExpression(node)) {
-    const operator = node.operatorToken.kind;
-    if (CHOICE_OPERATORS.has(operator))
-      return [...getPossibleNumbers(node.left), ...getPossibleNumbers(node.right)];
-    if (operator === ts.SyntaxKind.CommaToken) return getPossibleNumbers(node.right);
-    return operator === ts.SyntaxKind.EqualsToken ? [node] : [];
-  }
-  return (ts.isIdentifier(node) && !isUndefined(node)) ||
-    ts.isPropertyAccessExpression(node) ||
-    ts.isElementAccessExpression(node) ||
-    ts.isCallExpression(node) ||
-    ts.isAwaitExpression(node) ||
-    ts.isYieldExpression(node)
-    ? [node]
-    : [];
-};
+const isPossibleNumber = (node: ts.Expression) =>
+  (ts.isIdentifier(node) && !isUndefined(node)) ||
+  ts.isPropertyAccessExpression(node) ||
+  ts.isElementAccessExpression(node) ||
+  ts.isCallExpression(node) ||
+  ts.isAwaitExpression(node) ||
+  ts.isYieldExpression(node) ||
+  (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken);
 
 const isNumberless = (node: ts.Expression): boolean =>
   ts.isParenthesizedExpression(node)
@@ -151,58 +138,33 @@ const getTested = (node: ts.Node): readonly ts.Expression[] => {
     : [];
 };
 
-const markPlaceTests = (packageName: string, path: string, text: string) => {
-  const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
-  const marked = new Set<ts.Expression>();
-  const edits: TextEdit[] = [];
-  const wrap = (node: ts.Node, opening: string, closing: string) => {
-    const order = edits.length + 1;
-    edits.push(
-      { position: node.getStart(sourceFile), order, text: opening },
-      { position: node.end, order: -order, text: closing },
-    );
-  };
-  const visit = (node: ts.Node) => {
-    for (const held of getTested(node).flatMap(getPossibleNumbers)) {
-      if (marked.has(held)) continue;
-      marked.add(held);
-      if (ts.isTypeOfExpression(node) && ts.isIdentifier(held)) {
-        const plain = `typeof ${held.text}`;
-        wrap(node, `(${plain} === "object" ? `, ` : ${plain})`);
-      }
-      wrap(held, `${MARK}(`, `, ${JSON.stringify(packageName)})`);
-    }
-  };
-  const functions: ts.Node[] = [];
-  const outside: ts.Node[] = [sourceFile];
-  for (let node = outside.pop(); node !== undefined; node = outside.pop()) {
-    if (ts.isFunctionLike(node)) functions.push(node);
-    else ts.forEachChild(node, (child) => void outside.push(child));
-  }
-  for (let node = functions.pop(); node !== undefined; node = functions.pop()) {
-    visit(node);
-    ts.forEachChild(node, (child) => void functions.push(child));
-  }
-  const sorted = edits.toSorted(
-    (left, right) => left.position - right.position || left.order - right.order,
+const isPassingOn = (parent: ts.Node, child: ts.Node) => {
+  if (ts.isParenthesizedExpression(parent)) return true;
+  if (ts.isConditionalExpression(parent)) return parent.condition !== child;
+  if (!ts.isBinaryExpression(parent)) return false;
+  const operator = parent.operatorToken.kind;
+  return (
+    CHOICE_OPERATORS.has(operator) ||
+    (operator === ts.SyntaxKind.CommaToken && parent.right === child)
   );
-  return sorted
-    .map(
-      (edit, index) =>
-        `${text.slice(index === 0 ? 0 : sorted[index - 1].position, edit.position)}${edit.text}`,
-    )
-    .concat(text.slice(sorted.at(-1)?.position ?? 0))
-    .join("");
 };
 
-/** The code of a package's file, which hands each value that a function of it tests to the DOM model once a package names a coordinate. */
-export const readMarked = (marking: PlaceMarking, path: string, text: string) => {
-  const packageName = getPackageName(path);
-  if (packageName === undefined || UNMARKED_PACKAGES.has(packageName) || path.endsWith(".json")) {
-    return text;
-  }
-  marking.isNeeded ||= COORDINATES.some((name) => text.includes(name));
-  if (marking.isNeeded) return markPlaceTests(packageName, path, text);
-  marking.hasUnmarked = true;
-  return text;
+const isTested = (node: ts.Expression): boolean => {
+  const parent = node.parent;
+  return (
+    getTested(parent).includes(node) ||
+    (isPassingOn(parent, node) && ts.isExpression(parent) && isTested(parent))
+  );
+};
+
+/** Does a function test the value of an expression, which may be a number. */
+export const isPlaceTested = (node: ts.Expression) =>
+  isPossibleNumber(node) &&
+  isTested(node) &&
+  ts.findAncestor(node, ts.isFunctionLike) !== undefined;
+
+/** The package whose tests are marked in a file, or undefined for the program's own files and React's. */
+export const getMarkedPackage = (path: string) => {
+  const name = getPackageName(path);
+  return name === undefined || UNMARKED_PACKAGES.has(name) ? undefined : name;
 };
