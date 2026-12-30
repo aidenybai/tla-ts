@@ -287,7 +287,7 @@ describe("tla tlapm proves a TypeScript file", () => {
       'File "counter.tla", line 1, character 1 to line 42, character 4:\n[INFO]: All 19 obligations proved.\n',
     );
     expect(result.stdout).toBe(
-      '(* created new ".tlacache/counter.tlaps/counter.thy" *)\n(* fingerprints written in ".tlacache/counter.tlaps/fingerprints" *)\n',
+      'assumed: Numbers are integers, and no result passes 2^53\n(* created new ".tlacache/counter.tlaps/counter.thy" *)\n(* fingerprints written in ".tlacache/counter.tlaps/fingerprints" *)\n',
     );
     expect(result.status).toBe(0);
   });
