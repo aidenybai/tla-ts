@@ -105,19 +105,21 @@ const copyBytes = (
   let place = offset | 0;
   let index = start | 0;
   const isAligned = ((place ^ index) & 3) === 0;
-  const head = isAligned ? Math.min(end, (index + 3) & ~3) | 0 : end | 0;
+  const aligned = (index + 3) & ~3;
+  const last = end | 0;
+  const head = isAligned && aligned < last ? aligned : last;
   while (index < head) {
     target[place] = source[index];
     index = (index + 1) | 0;
     place = (place + 1) | 0;
   }
-  if (index === end) return place;
-  const last = (end + 3) >> 2;
+  if (index === last) return place;
+  const lastWord = (last + 3) >> 2;
   const shift = (place - index) >> 2;
-  for (let word = index >> 2; word < last; word = (word + 1) | 0) {
+  for (let word = index >> 2; word < lastWord; word = (word + 1) | 0) {
     targetWords[word + shift] = sourceWords[word];
   }
-  return (place + end - index) | 0;
+  return (place + last - index) | 0;
 };
 
 const writeMixed = (data: Uint8Array, start: number, value: number): number => {
@@ -203,6 +205,12 @@ export class StateWriter {
     this.offset = this.arena.size | 0;
   }
 
+  writeByte(value: number) {
+    const offset = this.offset | 0;
+    this.data[offset] = value;
+    this.offset = (offset + 1) | 0;
+  }
+
   writeNumber(value: number) {
     const offset = this.offset | 0;
     if (value >= 0 && value < 128) {
@@ -215,7 +223,9 @@ export class StateWriter {
 
   copy(source: Uint8Array, sourceWords: Int32Array, start: number, end: number) {
     this.reserve((end - start) | 0);
-    this.offset = copyBytes(source, sourceWords, start, end, this.data, this.words, this.offset);
+    this.offset =
+      copyBytes(source, sourceWords, start | 0, end | 0, this.data, this.words, this.offset | 0) |
+      0;
   }
 
   write(plan: PlanNode, value: Plain) {
@@ -224,7 +234,7 @@ export class StateWriter {
         this.writeNumber(toWord(value));
         return;
       case 1 satisfies typeof PlanKind.Boolean:
-        this.data[this.offset++] = toWord(value);
+        this.writeByte(toWord(value));
         return;
       case 2 satisfies typeof PlanKind.Option:
         this.writeNumber(getWord(plan, value));
@@ -233,12 +243,12 @@ export class StateWriter {
         const word = toWord(value);
         const byteCount = plan.byteCount;
         for (let index = 0; index < byteCount; index++) {
-          this.data[this.offset++] = word >>> (index << 3);
+          this.writeByte(word >>> (index << 3));
         }
         return;
       }
       case 4 satisfies typeof PlanKind.Mixed:
-        this.offset = writeMixed(this.data, this.offset, toWord(value));
+        this.offset = writeMixed(this.data, this.offset | 0, toWord(value)) | 0;
         return;
       case 5 satisfies typeof PlanKind.List: {
         const items = getItems(value);
@@ -254,7 +264,7 @@ export class StateWriter {
       case 6 satisfies typeof PlanKind.Fixed: {
         const items = getItems(value);
         if (plan.fields.length > 0) {
-          this.offset = writeFields(this.data, this.offset, plan.fields, items);
+          this.offset = writeFields(this.data, this.offset | 0, plan.fields, items) | 0;
           return;
         }
         const plans = plan.items;
@@ -268,13 +278,13 @@ export class StateWriter {
         const tag = toWord(items[0]);
         const plans = plan.shapes[tag];
         const length = plans.length;
-        this.data[this.offset++] = tag;
+        this.writeByte(tag);
         for (let index = 0; index < length; index++) this.write(plans[index], items[index + 1]);
         return;
       }
       case 8 satisfies typeof PlanKind.Tuple: {
         if (typeof value === "number") {
-          this.data[this.offset++] = 0;
+          this.writeByte(0);
           this.writeNumber(value);
           return;
         }
@@ -319,7 +329,7 @@ export class StateWriter {
         source,
         sourceWords,
         (start + itemStarts[first]) | 0,
-        next < known ? (start + itemStarts[next]) | 0 : end,
+        next < known ? (start + itemStarts[next]) | 0 : end | 0,
       );
       index = (next - shift) | 0;
     }
@@ -382,14 +392,18 @@ const countSharedBytes = (
   earlier: Int32Array,
   length: number,
 ): number => {
-  const count = Math.min((length + 3) >> 2, words.length - first);
-  for (let index = 0; index < count; index++) {
-    const change = words[first + index] ^ earlier[index];
+  const most = (length + 3) >> 2;
+  const left = (words.length - first) | 0;
+  const count = most < left ? most : left;
+  let shared = count << 2;
+  for (let index = 0; index < count; index = (index + 1) | 0) {
+    const change = words[(first + index) | 0] ^ earlier[index];
     if (change !== 0) {
-      return Math.min((index << 2) + ((31 - Math.clz32(change & -change)) >> 3), length);
+      shared = ((index << 2) + ((31 - Math.clz32(change & -change)) >> 3)) | 0;
+      break;
     }
   }
-  return Math.min(count << 2, length);
+  return shared < length ? shared : length | 0;
 };
 
 class StateReader {
@@ -431,16 +445,19 @@ class StateReader {
   }
 
   keep(start: number, end: number) {
-    this.earlierLength = end - start;
+    const length = (end - start) | 0;
+    this.earlierLength = length;
     const first = start >> 2;
-    const count = (end - start + 3) >> 2;
+    const count = (length + 3) >> 2;
     if (count > this.earlierWords.length) {
       this.earlierWords = new Int32Array(2 * count);
       this.earlier = new Uint8Array(this.earlierWords.buffer);
     }
     const words = this.sourceWords;
     const kept = this.earlierWords;
-    for (let index = 0; index < count; index++) kept[index] = words[first + index];
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      kept[index] = words[(first + index) | 0];
+    }
   }
 
   isRepeated(start: number, length: number): boolean {
@@ -478,7 +495,7 @@ class StateReader {
       const inner = parts[index];
       const innerStart = (this.offset - start) | 0;
       items[index] = this.readPart(inner, (earlierStart + inner.start) | 0, values[index]);
-      inner.start = innerStart;
+      inner.start = innerStart | 0;
     }
     part.length = (this.offset - start) | 0;
     return items;
@@ -525,7 +542,7 @@ class StateReader {
       }
       earlierItem = earlierEnd;
     }
-    part.itemCount = count;
+    part.itemCount = count | 0;
     return items;
   }
 
@@ -557,11 +574,18 @@ class StateReader {
     let shift = 7;
     let byte: number;
     do {
-      byte = data[this.offset++];
+      byte = data[this.offset] | 0;
+      this.offset = (this.offset + 1) | 0;
       zigzag |= (byte & 127) << shift;
       shift += 7;
     } while (byte >= 128);
     return (zigzag >>> 1) ^ -(zigzag & 1);
+  }
+
+  readByte(): number {
+    const offset = this.offset | 0;
+    this.offset = (offset + 1) | 0;
+    return this.data[offset] | 0;
   }
 
   readMixed(): number {
@@ -584,7 +608,7 @@ class StateReader {
       case 0 satisfies typeof PlanKind.Scalar:
         return this.readNumber();
       case 1 satisfies typeof PlanKind.Boolean:
-        return this.data[this.offset++] !== 0;
+        return this.readByte() !== 0;
       case 2 satisfies typeof PlanKind.Option: {
         const word = this.readNumber();
         return word < 2 ? word === 1 : word - 2;
@@ -593,7 +617,7 @@ class StateReader {
         const byteCount = plan.byteCount;
         let word = 0;
         for (let index = 0; index < byteCount; index++) {
-          word |= this.data[this.offset++] << (index << 3);
+          word |= this.readByte() << (index << 3);
         }
         return word;
       }
@@ -613,7 +637,7 @@ class StateReader {
       case 6 satisfies typeof PlanKind.Fixed:
         return this.readItems(plan.items, plan.items.length);
       case 7 satisfies typeof PlanKind.Tagged: {
-        const tag = this.data[this.offset++];
+        const tag = this.readByte();
         const plans = plan.shapes[tag];
         const length = plans.length;
         const items: Plain[] = [];
@@ -874,7 +898,7 @@ class RowHasher {
     hash: Int32Array,
   ) {
     if (this.parentCount !== parentCount) {
-      this.parentCount = parentCount;
+      this.parentCount = parentCount | 0;
       this.hashedRows = 0;
     }
     const count = rows.length | 0;
@@ -1096,7 +1120,7 @@ class PlanCodec {
   /** Hashes what a variable has in the state that was read last. */
   hashValue(variable: CodecVariable) {
     const value = variable.value;
-    variable.hashedState = this.stateCount;
+    variable.hashedState = this.stateCount | 0;
     if (value === variable.hashedValue) return;
     this.hashVariable(variable, value);
     const part = this.part;
@@ -1187,18 +1211,18 @@ class PlanCodec {
       const variable = variables[index];
       const readPart = variable.readPart;
       const earlier = (variable.start - earlierStart) | 0;
-      variable.start = reader.offset;
+      variable.start = reader.offset | 0;
       let value: Plain = 0;
       if (readPart === undefined) value = reader.read(variable.plan);
       else if (isRepeating) value = reader.readPart(readPart, earlier, variable.value);
       else value = reader.readFirst(readPart);
-      variable.end = reader.offset;
+      variable.end = reader.offset | 0;
       variable.value = value;
       state[index] = value;
     }
-    const end = reader.offset;
+    const end = reader.offset | 0;
     reader.keep(position, end);
-    this.earlierStart = position;
+    this.earlierStart = position | 0;
     this.isRepeatable = true;
     cursor.position = (end + 3) & ~3;
     return state;

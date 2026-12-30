@@ -20,6 +20,7 @@ import {
 
 const HAS_PUSHED = 127 satisfies typeof Operation.HasPushed;
 const STORE_ITEM = 52 satisfies typeof Operation.StoreItem;
+const ADD = 25 satisfies typeof Operation.Add;
 const JUMP_ITEM_NOT_EQUAL = 76 satisfies typeof Operation.JumpItemNotEqual;
 const MAXIMUM_SHORT_SET = 8;
 const MAXIMUM_SCANNED_SET = 16;
@@ -43,27 +44,65 @@ const getFirstId = (
   return order[31 - Math.clz32(ranked & -ranked)] | 0;
 };
 
-/** Where the tests after a search end if a record passes them, or -1 if it fails one. */
-const getMatchEnd = (
-  item: Plain[],
+/** Finds a record that passes a test and those after it with the sums between them, and returns where to go on, or the same offset if it can't. */
+const findRecord = (
+  list: Plain[],
   code: Int32Array,
   registers: Int32Array,
-  start: number,
-  next: number,
-  target: number,
+  references: Plain[],
+  offset: number,
 ): number => {
-  let test = start | 0;
-  while (
-    code[test] === JUMP_ITEM_NOT_EQUAL &&
-    code[test + 1] === target &&
-    code[test + 5] === next
-  ) {
-    const value = item[((registers[code[test + 2]] | 0) + code[test + 3]) | 0];
-    if (typeof value !== "number" || value !== (value | 0)) return test;
-    if ((value | 0) !== (registers[code[test + 4]] | 0)) return -1;
-    test = (test + OP_STRIDE) | 0;
+  const target = code[offset + 1] | 0;
+  const place = code[offset + 3] | 0;
+  const next = code[offset + 5] | 0;
+  const counter = code[next + 2] | 0;
+  const isCounted = code[next] === (73 satisfies typeof Operation.NextWord);
+  const length = isCounted ? registers[counter] | 0 : list.length | 0;
+  const step = registers[code[next + 3]] | 0;
+  const position = ((registers[code[offset + 8]] | 0) + code[offset + 9]) | 0;
+  const wanted = registers[code[offset + 10]] | 0;
+  const check = (offset + 2 * OP_STRIDE) | 0;
+  let index = registers[place] | 0;
+  for (;;) {
+    const item = list[index];
+    if (!Array.isArray(item)) return offset;
+    const value = item[position];
+    if (typeof value !== "number" || value !== (value | 0)) return offset;
+    if ((value | 0) === wanted) {
+      registers[place] = index;
+      registers[counter] = length;
+      let end = check;
+      let isFound = true;
+      while (isFound) {
+        const operation = code[end] | 0;
+        if (operation === JUMP_ITEM_NOT_EQUAL) {
+          if (code[end + 1] !== target || code[end + 5] !== next) break;
+          const tested = item[((registers[code[end + 2]] | 0) + code[end + 3]) | 0];
+          if (typeof tested !== "number" || tested !== (tested | 0)) break;
+          isFound = (tested | 0) === (registers[code[end + 4]] | 0);
+        } else if (operation === ADD) {
+          const sum = (registers[code[end + 2]] | 0) + (registers[code[end + 3]] | 0);
+          if (sum !== (sum | 0)) break;
+          registers[code[end + 1]] = sum;
+        } else {
+          break;
+        }
+        end = (end + OP_STRIDE) | 0;
+      }
+      if (isFound) {
+        references[target] = item;
+        return end;
+      }
+    }
+    const following = index + step;
+    index = following | 0;
+    if (following !== index) return offset;
+    if (index < length) continue;
+    references[target] = item;
+    registers[place] = index;
+    registers[counter] = length;
+    return (next + OP_STRIDE) | 0;
   }
-  return test;
 };
 
 const getItem = (registers: Int32Array, references: Plain[], kind: number, index: number) => {
@@ -795,43 +834,9 @@ export const runWords = (
       case 83 satisfies typeof Operation.FindRecord: {
         const list = references[first];
         if (!Array.isArray(list)) return offset;
-        const next = code[offset + 5] | 0;
-        const isCounted = code[next] === (73 satisfies typeof Operation.NextWord);
-        const length = isCounted ? registers[code[next + 2]] | 0 : list.length;
-        const step = registers[code[next + 3]] | 0;
-        const position = ((registers[code[offset + 8]] | 0) + code[offset + 9]) | 0;
-        const wanted = registers[code[offset + 10]] | 0;
-        let index = registers[second] | 0;
-        const check = (offset + 2 * OP_STRIDE) | 0;
-        const isChecked =
-          code[check] === JUMP_ITEM_NOT_EQUAL &&
-          code[check + 1] === target &&
-          code[check + 5] === next;
-        let end = check;
-        let isFound = false;
-        for (;;) {
-          const item = list[index];
-          if (!Array.isArray(item)) return offset;
-          const value = item[position];
-          if (typeof value !== "number" || value !== (value | 0)) return offset;
-          isFound = (value | 0) === wanted;
-          if (isFound && isChecked) {
-            registers[second] = index;
-            registers[code[next + 2]] = length;
-            end = getMatchEnd(item, code, registers, check, next, target);
-            isFound = end !== -1;
-          }
-          if (!isFound) {
-            index += step;
-            if (index !== (index | 0)) return offset;
-            if (index < length) continue;
-          }
-          references[target] = item;
-          break;
-        }
-        registers[second] = index;
-        registers[code[next + 2]] = length;
-        offset = (isFound ? end : next + OP_STRIDE) | 0;
+        const end = findRecord(list, code, registers, references, offset) | 0;
+        if (end === offset) return offset;
+        offset = end;
         continue;
       }
       case 39 satisfies typeof Operation.HashByte:

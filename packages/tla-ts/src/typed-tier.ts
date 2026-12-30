@@ -13642,6 +13642,38 @@ const growTable = (table: StateTable) => {
 
 const SUMMARY_WORDS = 4;
 
+const findFreeSlot = (
+  hashes: Int32Array,
+  low: number,
+  high: number,
+  first: number,
+  wrap: number,
+): number => {
+  let base = first | 0;
+  for (;;) {
+    const storedLow = hashes[base] | 0;
+    const storedHigh = hashes[(base + 1) | 0] | 0;
+    if (storedLow === low && storedHigh === high) return -1;
+    if ((storedLow | storedHigh) === 0) return base;
+    base = (base + 2) & wrap;
+  }
+};
+
+const countRecords = (records: Int32Array, count: number, stepWords: number): number => {
+  let total = 0;
+  let record = 0;
+  for (let index = 0; index < count; index = (index + 1) | 0) {
+    const steps = records[(record + 3) | 0] | 0;
+    total = (total + steps) | 0;
+    record = (record + 4 + Math.imul(steps, stepWords)) | 0;
+  }
+  return total;
+};
+
+const reserveWords = (words: Words, count: number) => {
+  while (words.size + count > words.data.length) growWords(words);
+};
+
 const mergeStates = (
   records: Int32Array,
   count: number,
@@ -13653,80 +13685,70 @@ const mergeStates = (
   known: number,
   summaries: Int32Array,
 ) => {
+  const total = countRecords(records, count, 3) | 0;
+  reserveWords(starts, total);
+  reserveWords(pageIndexes, total);
+  const startData = starts.data;
+  const pageData = pageIndexes.data;
+  const limit = (keys.data.length - RESERVED_BYTES) >> 2;
   let hashes = table.hashes;
   let mask = table.mask | 0;
   let wrap = (mask << 1) | 1;
-  let capacity = table.capacity;
+  let capacity = table.capacity | 0;
   let target = keys.words;
-  const limit = (keys.data.length - RESERVED_BYTES) >> 2;
   let size = keys.size >> 2;
-  let page = keys.pages.length - 1;
-  let startData = starts.data;
-  let pageData = pageIndexes.data;
+  let page = (keys.pages.length - 1) | 0;
   let stored = starts.size | 0;
-  let distinct = known;
+  let distinct = known | 0;
   let record = 0;
   let position = 0;
-  for (let index = 0; index < count; index++) {
+  for (let index = 0; index < count; index = (index + 1) | 0) {
     const summary = index << 2;
     const before = distinct;
-    summaries[summary + 1] = records[record + 2];
-    summaries[summary + 2] = records[record];
-    summaries[summary + 3] = records[record + 1];
-    const end = record + 4 + Math.imul(records[record + 3], 3);
-    for (record += 4; record < end; record += 3) {
-      const low = records[record + 1] | 0;
-      const high = records[record + 2] | 0;
+    summaries[(summary + 1) | 0] = records[(record + 2) | 0];
+    summaries[(summary + 2) | 0] = records[record];
+    summaries[(summary + 3) | 0] = records[(record + 1) | 0];
+    const end = (record + 4 + Math.imul(records[(record + 3) | 0], 3)) | 0;
+    for (record = (record + 4) | 0; record < end; record = (record + 3) | 0) {
+      const low = records[(record + 1) | 0] | 0;
+      const high = records[(record + 2) | 0] | 0;
       const length = records[record] >> 2;
       const from = position;
-      position += length;
+      position = (position + length) | 0;
       if ((low | high) === 0) {
         if (table.zeroIndex !== -1) continue;
         table.zeroIndex = distinct;
       } else {
-        let base = (low & mask) << 1;
-        let storedLow = hashes[base] | 0;
-        let storedHigh = hashes[base + 1] | 0;
-        while ((storedLow !== low || storedHigh !== high) && (storedLow | storedHigh) !== 0) {
-          base = (base + 2) & wrap;
-          storedLow = hashes[base] | 0;
-          storedHigh = hashes[base + 1] | 0;
-        }
-        if ((storedLow | storedHigh) !== 0) continue;
+        const base = findFreeSlot(hashes, low, high, (low & mask) << 1, wrap) | 0;
+        if (base === -1) continue;
         hashes[base] = low;
-        hashes[base + 1] = high;
+        hashes[(base + 1) | 0] = high;
       }
-      distinct++;
+      distinct = (distinct + 1) | 0;
       if (distinct > capacity) {
         growTable(table);
         hashes = table.hashes;
         mask = table.mask | 0;
         wrap = (mask << 1) | 1;
-        capacity = table.capacity;
+        capacity = table.capacity | 0;
       }
-      if (size + length > limit) {
+      if (((size + length) | 0) > limit) {
         keys.size = size << 2;
         keys.start = keys.size;
         addPage(keys);
         target = keys.words;
         size = 0;
-        page++;
-      }
-      if (stored === startData.length) {
-        starts.size = stored;
-        pageIndexes.size = stored;
-        growWords(starts);
-        growWords(pageIndexes);
-        startData = starts.data;
-        pageData = pageIndexes.data;
+        page = (page + 1) | 0;
       }
       startData[stored] = size << 2;
       pageData[stored] = page;
-      stored++;
-      for (let word = 0; word < length; word++) target[size + word] = source[from + word];
-      size += length;
+      stored = (stored + 1) | 0;
+      for (let word = 0; word < length; word = (word + 1) | 0) {
+        target[(size + word) | 0] = source[(from + word) | 0];
+      }
+      size = (size + length) | 0;
     }
-    summaries[summary] = distinct - before;
+    summaries[summary] = (distinct - before) | 0;
   }
   keys.size = size << 2;
   starts.size = stored;

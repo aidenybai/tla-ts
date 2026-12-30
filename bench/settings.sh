@@ -1,8 +1,8 @@
-VARIANTS="07de2de 052c282"
+VARIANTS="052c282 323aee6"
 ROUNDS=11
 MINUTES=18
-JOBS_a="ps88/PS88:4:-lncheck:final ps88/PS88:2:-lncheck:final ps88/PS88:1:-lncheck:final n295/N295:4 m393/M393:4"
-JOBS_b="ps88/PS88:4:-lncheck:final bench/EWD840/EWD840:4 bench/MCLamportMutex/MCLamportMutex:4 bench/MCLamportMutex/MCLamportMutex:1 bench/GameOfLife/GameOfLife:1 narrow/W4:4 narrow/W1:1"
+JOBS_a="ps88/PS88:4:-lncheck:final ps88/PS88:2:-lncheck:final ps88/PS88:3:-lncheck:final n295/N295:4 n295/N295:1 m393/M393:4"
+JOBS_b="ps88/PS88:4:-lncheck:final bench/MCLamportMutex/MCLamportMutex:4 bench/EWD840/EWD840:1 bench/FastPaxos/FastPaxos:4 narrow/W4:4 narrow/W4:1 narrow/W16:4"
 TIMELINES_a=""
 TIMELINES_b=""
 PROFILES_a=""
