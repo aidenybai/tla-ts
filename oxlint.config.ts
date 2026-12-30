@@ -189,6 +189,7 @@ export default defineConfig({
         "packages/tla-ts/src/{codegen,coverage,dependencies,environment,evaluate,js-tla-*,plain-module,successors,typed-tier*,values}.ts",
         "packages/tla-ts/src/{obligations,pcal,prover,sany,step-engine}/**",
         "packages/tla-ts/src/typescript/v8-syntax/**",
+        "packages/conformance/tests/npm-packages/**",
       ],
       rules: { "tla-ts/no-positional-flags": "off" },
     },

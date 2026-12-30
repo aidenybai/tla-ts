@@ -78,9 +78,7 @@ const checkTexts = () =>
   isChanged(pipe(string(), normalize()), "e\u0301", "\u00e9");
 
 const checkConversions = () =>
-  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   isChanged(pipe(string(), parseBoolean()), "Yes", true) &&
-  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   isChanged(pipe(string(), parseBoolean()), "off", false) &&
   isRefused(pipe(string(), parseBoolean()), "maybe") &&
   isChanged(pipe(string(), parseJson()), '{"a":[1]}', { a: [1] }) &&
@@ -89,7 +87,6 @@ const checkConversions = () =>
   isRefused(pipe(unknown(), stringifyJson()), undefined) &&
   parse(pipe(string(), toBigint()), "12") === 12n &&
   isRefused(pipe(string(), toBigint()), "a") &&
-  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   isChanged(pipe(string(), toBoolean()), "", false) &&
   isChanged(pipe(string(), toDate()), "2024-02-29", "2024-02-29T00:00:00.000Z") &&
   isRefused(pipe(string(), toDate()), "a") &&
