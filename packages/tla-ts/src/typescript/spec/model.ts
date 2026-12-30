@@ -68,7 +68,7 @@ import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
 import { defineAbstractValues, defineRefinedSwap, defineRefinedValue } from "./refined-value";
 import { addFocus, getDriverCode } from "./dom-focus";
-import { addPlaceTests, showPlaceTest } from "./place-tests";
+import { addPlaceTests, READ_PLACE_TEST } from "./place-tests";
 import { defineViewValue } from "./view";
 import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
@@ -1595,13 +1595,7 @@ const planModel = (
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
-    ...(isDriven
-      ? [
-          options.isTraced === true
-            ? showPlaceTest(getDriverCode(today.focusUse))
-            : getDriverCode(today.focusUse),
-        ]
-      : []),
+    ...(isDriven ? [getDriverCode(today.focusUse)] : []),
     ...(options.isService === true
       ? [
           getIoDriverCode({
@@ -3886,11 +3880,7 @@ const planModel = (
     );
     const placeTest =
       options.isTraced === true
-        ? define(
-            "PlaceTest",
-            (name) =>
-              `${name}(s) == LET r == Completed(ModelCall(s, ${getUnitsOf(DRIVER.view)}, <<>>)) IN Shown(r.s, Val(r), 0)[3]`,
-          )
+        ? define("PlaceTest", (name) => `${name}(s) == ${READ_PLACE_TEST}`)
         : undefined;
     if (placeTest !== undefined) steps.push(`${PLACE_TEST} == ${placeTest}(${variable})`);
     const fire = define(

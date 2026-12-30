@@ -32,18 +32,21 @@ const CLICK = {`,
     ],
   ]);
 
-/** Has the driver's view hold the test that addPlaceTests records, after the event and the page. */
-export const showPlaceTest = (driver: string) =>
-  applyEdits(driver, [["$tlaTsDomHtml()];", `$tlaTsDomHtml(), globalThis.${FOUND}.text];`]]);
+const getGlobal = (state: string, name: string) =>
+  `Get(${state}, Intrinsic(${state}, "GlobalObject"), Str(${getUnitsOf(name)}))`;
+
+/** The test that addPlaceTests records in the state s, or "". */
+export const READ_PLACE_TEST = `UnitsToString(Val(Get(s, Val(${getGlobal("s", FOUND)}), Str(${getUnitsOf("text")}))).value)`;
 
 /** PlaceTested hands a tested value, r, to the DOM model where it may be a click's position. */
-export const PLACE_TEST_DEFINITIONS = [
+export const getPlaceTestDefinitions = (packages: readonly string[]) => [
+  `PlacePackages == <<${packages.map(getUnitsOf).join(", ")}>>`,
   `PlaceTested(r, package) ==
   IF IsAbrupt(r) THEN r ELSE
   IF ~IsObject(Val(r)) THEN r ELSE
   IF O(r.s, Val(r)).class # "proxy" THEN r ELSE
-  LET f == Get(r.s, Intrinsic(r.s, "GlobalObject"), Str(${getUnitsOf(MARK)})) IN
-  Call(f.s, Val(f), Undefined, <<Val(r), Str(package)>>)`,
+  LET f == ${getGlobal("r.s", MARK)} IN
+  Call(f.s, Val(f), Undefined, <<Val(r), Str(PlacePackages[package])>>)`,
   `PlaceTypeof(r, package) ==
   IF IsAbrupt(r) THEN r ELSE
   IF Val(r).type = "reference" /\\ IsUnresolvableReference(Val(r)) THEN TypeofThen(r) ELSE

@@ -88,7 +88,7 @@ import {
   tuple,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
-import { getMarkedPackage, isPlaceTested, PLACE_TEST_DEFINITIONS } from "./place-tests";
+import { getMarkedPackage, getPlaceTestDefinitions, isPlaceTested } from "./place-tests";
 import { getCastKey, getFunctionPosition, type ProgramTypeChecks } from "./type-checks";
 import { getPushedArrays } from "./pushed-arrays";
 import { getSourceUnits } from "./units";
@@ -1808,6 +1808,11 @@ export const specialize = (
   globals: ReadonlySet<string>,
   options: SpecializeOptions,
 ): SpecializedProgram => {
+  const markedFiles = options.isMarked ? files.map((file) => getMarkedPackage(file.path)) : [];
+  const markedPackages = [...new Set(markedFiles.flatMap((name) => name ?? []))];
+  const markedNumbers = markedFiles.map((name) =>
+    name === undefined ? 0 : markedPackages.indexOf(name) + 1,
+  );
   installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
   const occurrences = new Map<string, number>();
@@ -1867,7 +1872,7 @@ export const specialize = (
       const baseRawHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
       const prunedHash =
         file.prunedHash === undefined ? baseRawHash : `${baseRawHash}#${file.prunedHash}`;
-      const rawHash = options.isMarked ? `${prunedHash}#marked` : prunedHash;
+      const rawHash = options.isMarked ? `${prunedHash}#marked${markedNumbers[index]}` : prunedHash;
       const sortedTargets = [...file.targets]
         .map(([spec, target]) => [spec, target === 0 ? 0 : fileIds[target - 1]] as const)
         .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -3729,19 +3734,17 @@ export const specialize = (
     return (state, context, assigned) => apply(operator, [state, context, assigned]);
   };
 
-  const getTestingPackage = (node: ts.Expression) =>
-    options.isMarked && isPlaceTested(node)
-      ? getMarkedPackage(files[currentFile - 1]?.path ?? "")
-      : undefined;
+  const getMark = (node: ts.Expression) => {
+    const packageNumber = markedNumbers[currentFile - 1] ?? 0;
+    return packageNumber > 0 && isPlaceTested(node) ? numeral(packageNumber) : undefined;
+  };
 
   const value = (node: ts.Expression, scope: Scope): Code => {
-    const testingPackage = getTestingPackage(node);
-    return testingPackage !== undefined && !isTypeOfExpression(node.parent)
-      ? defineCode(
-          "PlaceTest",
-          apply("PlaceTested", [castValue(node, scope)("s", "ctx"), codeUnits(testingPackage)]),
-        )
-      : castValue(node, scope);
+    const mark = getMark(node);
+    const code = castValue(node, scope);
+    return mark === undefined || isTypeOfExpression(node.parent)
+      ? code
+      : (state, context) => apply("PlaceTested", [code(state, context), mark]);
   };
 
   const castValue = (node: ts.Expression, scope: Scope): Code => {
@@ -3928,12 +3931,12 @@ export const specialize = (
       case SK.TypeOfExpression: {
         const typeOf = node as ts.TypeOfExpression;
         const operand = reference(typeOf.expression, scope);
-        const testingPackage = getTestingPackage(getUnwrapped(typeOf.expression));
+        const mark = getMark(getUnwrapped(typeOf.expression));
         return defineCode(
           "Typeof",
-          testingPackage !== undefined
-            ? apply("PlaceTypeof", [operand("s", "ctx"), codeUnits(testingPackage)])
-            : apply("TypeofThen", [operand("s", "ctx")]),
+          mark === undefined
+            ? apply("TypeofThen", [operand("s", "ctx")])
+            : apply("PlaceTypeof", [operand("s", "ctx"), mark]),
         );
       }
       case SK.VoidExpression: {
@@ -8500,7 +8503,7 @@ export const specialize = (
       ),
     ),
     bases: [
-      ...(options.isMarked ? PLACE_TEST_DEFINITIONS : []),
+      ...(options.isMarked ? getPlaceTestDefinitions(markedPackages) : []),
       ...getBaseLines("Code", codes),
       ...getBaseLines("Loop", loops),
       ...getBaseLines("Body", bodyOrigins),
