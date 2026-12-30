@@ -62,8 +62,10 @@ Subsets == SUBSET {1, 2, 3, 4, 5, 6, 7}
 Loaded == JsonDeserialize("data.json")
 VARIABLES value, count, pair, copy
 
-Init == value ${first} /\\ count = 0 /\\ pair = <<1, "one">> /\\ copy \\in 1..1200
-Next == count < 1 /\\ count' = 1 /\\ value' = ${next} /\\ UNCHANGED <<pair, copy>>
+Init == value ${first} /\\ count = 0 /\\ pair = <<1, "one">> /\\ copy \\in 1..100
+Step == count < 1 /\\ count' = 1 /\\ value' = ${next} /\\ UNCHANGED <<pair, copy>>
+Repeat == count = 0 /\\ copy = 1 /\\ \\E step \\in 1..10000 : UNCHANGED <<value, count, pair, copy>>
+Next == Step \\/ Repeat
 ====`;
 
 const WRITTEN_CONFIG = `CONSTANTS Given <- Interval GivenSubsets <- Subsets
@@ -75,39 +77,45 @@ describe("the typed tier writes TLC's -dump", () => {
   it.each([
     ["Values", "success", "731e04789cf2d65b95f8b0ffb6a700b80b85a7abbcd3634d11dd99cf31b7a4f5"],
     ["Keys", "success", "7e4106b93a69a08b3d3bca073cad45d0a3c2850613ff0a95866c446d588e594b"],
-    ["Bounds", "success", "8becf6554149970f4b1c023b7b64d852e53d255711a4d624601a5213495f9433"],
+    ["Bounds", "success", "0ec93d06a75f640062f3d208cdeb3d9f33ad01122a8b571525e79c858aa1af81"],
     ["Pages", "success", "4fd24cba4da4b6143344d07d331b20a7956fe551489eb24248d5418ed6577424"],
-    ["Constrained", "success", "2890351e01b1f0fd44a648fbae9c72e15fc3ae8871b3abeb1de13390fa888f12"],
+    ["Constrained", "success", "9c73d797df1dfe1ffc3078efdc9c4c24faaf972a06109ec7c563daece418974a"],
     [
       "Violation",
       "invariant-violation",
-      "5e48994b0243693857abf6fa33c5b51da9d4fb6e69873c2662a7e4727a57d123",
+      "e6c206408a9240e80963903f2d5ff3c49f7e7c17619e7156d7963244494c2df2",
     ],
     [
       "LiveViolation",
       "invariant-violation",
-      "9c580f3ab497082c1eda988f9fc4671c4d537f67e7b1cc4a3748207131ebb7e8",
+      "d846b20727a1781e12d3f348c7d015ace26a30f0f79508fb3864a699a6de705c",
     ],
     [
       "LiveDeadlock",
       "deadlock",
-      "53c99dc178541b107a0f90430f37f4135716378250d84365878ce2ea9182dfb8",
+      "e71a39d77b0e2d4845587659b3ad9b08a4d60934db241681a37621b38fc69c9a",
     ],
     [
       "Lasso",
       "liveness-violation",
-      "04b65e252827ba9bf05f32ecaffdb2fad890660f514cdb4f6ecf43bf0c14910b",
+      "64ba501e748b84c8c0b036c0b1a8727881ff1838aeba5ed6a71fcbdf1da7992d",
     ],
   ])("writes the states of %s", async (name, status, hash) => {
     const dump = await dumpFixture(name);
     expect([dump.status, getHash(dump.text), dump.isInterpreted]).toEqual([status, hash, false]);
   });
 
+  it("leaves a search under 10,000 generated states to the interpreter", async () => {
+    const source = readFixture("Keys.tla");
+    const dump = await dumpStates(source.replace("1..10000", "1..6000"), readFixture("Keys.cfg"));
+    expect([dump.isInterpreted, dump.text]).toEqual([true, (await dumpFixture("Keys")).text]);
+  });
+
   it("leaves the domains of a sparse function to the interpreter", async () => {
     const dump = await dumpFixture("SparseDomains");
     expect([dump.status, getHash(dump.text), dump.isInterpreted]).toEqual([
       "success",
-      "789733a469bebf91fbf602fdf1fd3c4a879d85f88a22d9a34f8716beffa38ecc",
+      "c6646ba5cae3f9f12fc9f5f37eb89234158a2ee12ecf57f6d7953cabf90f3366",
       true,
     ]);
   });

@@ -10344,7 +10344,10 @@ const compileSpec = (
       "Next",
     ),
   );
-  const printedForms = program.plains.printedForms.slice();
+  const printedForms = program.plains.printedForms;
+  if (check.isDumped && program.variableTypes.some((type) => hasPrintedForm(type, printedForms))) {
+    throw DEOPT;
+  }
   const compilePredicate = (expression: Expression, scope: TierScope = new Map()): Compiled[] => {
     const frame = {
       scope,
@@ -10501,9 +10504,6 @@ const compileSpec = (
       })
     : [];
   for (const type of program.variableTypes) closeType(type);
-  if (check.isDumped && program.variableTypes.some((type) => hasPrintedForm(type, printedForms))) {
-    throw DEOPT;
-  }
   for (const type of program.enabledTypes) closeType(type);
   const liveBindings: LiveBinding[] = [];
   for (let index = 0; index < stepPositions.length; index++) {

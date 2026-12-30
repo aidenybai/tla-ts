@@ -647,6 +647,7 @@ const LOWERED_HEAP: Expression = {
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
 const MINIMUM_INTERPRETED_STATES = 1000;
+const MINIMUM_DUMPED_STATES = 10_000;
 const MINIMUM_REMAINING_STATES = 2000;
 const LIVENESS_RATIO = 0.2;
 
@@ -3514,7 +3515,8 @@ const searchStates = (
   let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
   const isTierWorthwhile = (index: number) =>
     index > 0 &&
-    runtime.generatedStates >= MINIMUM_INTERPRETED_STATES &&
+    runtime.generatedStates >=
+      (options.dump === undefined ? MINIMUM_INTERPRETED_STATES : MINIMUM_DUMPED_STATES) &&
     ((states.length - index) * runtime.generatedStates) / index >= MINIMUM_REMAINING_STATES;
   const searchRestOnTier = (index: number): CheckResult | undefined => {
     writtenStates = states.length + (liveness ? index : 0);
