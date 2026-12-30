@@ -849,7 +849,6 @@ const visitApply = (
     if (operator === "\\cap" || operator === "\\" || operator === "\\intersect") {
       return visitStrict(cover, expression, frame, site, (parts) => {
         const [left, right] = parts.map((part) => part.origin);
-        if (left.kind === "Lazy") return LAZY;
         if (right.kind === "Lazy" && isDrawnMember(cover, args[1], frame.scope)) throw UNCOUNTED;
         return left;
       });
@@ -1243,28 +1242,11 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
         `if (${test.emit()}) { ${enter(cover, blocks[0], tails[0].emit())} } else { ${enter(cover, blocks[1], tails[1].emit())} }`,
     );
   };
-  const getOperandNode = (
-    operands: Expression[],
-    isBulleted: boolean | undefined,
-    index: number,
-  ) => {
-    let operandNode = node;
-    if (isBulleted || operands.length === 2) return operandNode;
-    for (let position = operands.length - 1; position > Math.max(index, 1); position--) {
-      operandNode = coverage.prefixes[operandNode];
-    }
-    return operandNode;
-  };
   switch (expression.kind) {
     case "Let":
       return goOn(expression.body, { scope: bindOperators(expression, item.scope) });
     case "And": {
-      const operands = expression.operands;
-      const items = operands.map((operand, index) => ({
-        ...item,
-        expression: operand,
-        node: getOperandNode(operands, expression.isBulleted, index),
-      }));
+      const items = expression.operands.map((operand) => ({ ...item, expression: operand, node }));
       return compileItem(cover, items[0], { ...walk, rest: [...items.slice(1), ...walk.rest] });
     }
     case "Or": {
@@ -1273,11 +1255,7 @@ const compileItem = (cover: Cover, outer: Item, walk: Walk): Tail => {
       // TLC stops at a violation in one operand before it counts the next.
       const blocks = operands.map(openBlock);
       const tails = operands.map((operand, index) =>
-        goOn(
-          operand,
-          { node: getOperandNode(operands, expression.isBulleted, index) },
-          { ...walk, block: blocks[index], branches },
-        ),
+        goOn(operand, {}, { ...walk, block: blocks[index], branches }),
       );
       return trackProduced(cover, () =>
         tails.map((tail, index) => `{ ${enter(cover, blocks[index], tail.emit())} }`).join(" "),
@@ -1516,10 +1494,12 @@ const isConverted = (constructed: Constructed) => {
 
 const canHoldSet = (type: Type, visited = new Set<Type>()): boolean => {
   const resolved = resolveType(type);
-  if (["Set", "Mix", "Opt"].includes(resolved.kind)) return true;
+  if (resolved.kind === "Set") return true;
   if (visited.has(resolved)) return false;
   visited.add(resolved);
-  return getInnerTypes(resolved).some((inner) => canHoldSet(inner, visited));
+  const inners =
+    resolved.kind === "Map" ? [resolved.keys.element, resolved.values] : getInnerTypes(resolved);
+  return inners.some((inner) => canHoldSet(inner, visited));
 };
 
 export const createStepCounter = (
