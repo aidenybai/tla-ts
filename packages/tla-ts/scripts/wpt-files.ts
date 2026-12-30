@@ -4,6 +4,7 @@ import { isAscii, isUtf8 } from "node:buffer";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { basename, dirname, extname, join } from "node:path";
+import querystring from "node:querystring";
 import { domainToASCII } from "node:url";
 import { foldNames } from "../src/typescript/spec/library";
 import { BINARY_TYPES, MIME_TYPES } from "../src/typescript/spec/media-types";
@@ -405,7 +406,8 @@ const getResources = (id: string, markup: string): PageResource[] => {
   while (waiting.length > 0) {
     const path = waiting.pop() ?? "";
     if (resources.has(path)) continue;
-    for (const resource of readResource(path, origin)) {
+    for (const read of readResource(querystring.unescape(path), origin)) {
+      const resource = { ...read, url: `${origin}/${path}` };
       resources.set(path, resource);
       if (canNamePaths(resource) && !path.startsWith("resources/")) {
         waiting.push(
