@@ -1306,10 +1306,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     if (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) {
       const object = evaluate(target.expression, scope);
-      const found = readKey(target, scope);
-      const key = found instanceof PrivateName ? found : toMemberKey(object, found, "read");
+      const key = readKey(target, scope);
       heap.node = target;
       const written = change(read(object, key));
+      // V8 converts the key to text again for the write.
       if (written !== undefined) write(object, key, written.value, scope);
       return;
     }
@@ -1499,10 +1499,13 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         object.properties.set(property.name.text, createDataProperty(value));
       } else if (ts.isPropertyAssignment(property)) {
         const key = readPropertyName(property.name, scope);
-        const value = evaluateNamed(property.initializer, getMemberName(key), scope);
         if (key === "__proto__" && !ts.isComputedPropertyName(property.name)) {
+          const value = evaluate(property.initializer, scope);
           if (value === null || value instanceof JsObject) object.prototype = value;
-        } else object.properties.set(key, createDataProperty(value));
+          continue;
+        }
+        const value = evaluateNamed(property.initializer, getMemberName(key), scope);
+        object.properties.set(key, createDataProperty(value));
       } else defineMember(object, property, scope, true);
     }
     return object;

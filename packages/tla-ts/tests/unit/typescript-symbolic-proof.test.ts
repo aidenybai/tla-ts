@@ -6,6 +6,29 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const FEATURES: [string, string][] = [
   [
+    "converts the key of a compound assignment twice",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const key = { toString: () => note("key", "part") };
+const owner = { part: 1 };
+owner[key] += note("value", 1);
+owner[key]++;
+owner[key] ??= note("skipped", 1);
+const other = {};
+other[key] ??= note("other", 1);
+let count = 0;
+const moving = { x: 2 };
+moving[{ toString: () => (count++ === 0 ? "x" : "y") }] += 1;
+return log.join() === "key,value,key,key,key,key,key,other,key" && owner.part === 3 && moving.x === 2 && moving.y === 3;`,
+  ],
+  [
+    "sets a prototype without naming it",
+    `const owner = { __proto__: () => 1 };
+const other = { "__proto__": class {} };
+const own = { ["__proto__"]: () => 1 };
+return Object.getPrototypeOf(owner).name === "" && Object.getPrototypeOf(other).name === "" && own.__proto__.name === "__proto__";`,
+  ],
+  [
     "takes a value after the target of an array pattern",
     `const log = [];
 const note = (text, value) => { log.push(text); return value; };
