@@ -66,28 +66,34 @@ const checkInTlaTs = (path: string, nodeEnv: string) => {
 describe.each(["production", "development"])(
   "checks real React's %s build as Node runs it",
   (nodeEnv) => {
-    it("reports the state where the first render waits in an immediate", () => {
-      const path = join(FIXTURES, "counter.mjs");
-      const environment = { NODE_ENV: nodeEnv };
-      expect(runStepsInNode(path, ["click", "click", "click"], environment)).toEqual(
-        Array.from({ length: 4 }, () => ({ showsPresses: true })),
-      );
-      const atOnce = spawnSync(
-        process.execPath,
-        [
-          "--input-type=module",
-          "-e",
-          "console.log((await import(process.argv[1])).showsPresses())",
-          pathToFileURL(path).href,
-        ],
-        { encoding: "utf8", env: { ...process.env, ...environment } },
-      );
-      expect(atOnce.stdout).toBe("false\n");
-      expect(checkInTlaTs(path, nodeEnv)).toEqual({
-        verdict: "Error: Invariant showsPresses is violated by the initial state:",
-        steps: [],
-      });
-    });
+    it.each([
+      ["counter.mjs", ["click", "click", "click"], [true, true, true, true]],
+      ["stale-effect.mjs", ["click"], [true, false]],
+    ])(
+      "reports the state where the first render of %s waits in an immediate",
+      (file, steps, shown) => {
+        const path = join(FIXTURES, file);
+        const environment = { NODE_ENV: nodeEnv };
+        expect(runStepsInNode(path, steps, environment)).toEqual(
+          shown.map((showsPresses) => ({ showsPresses })),
+        );
+        const atOnce = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            "console.log((await import(process.argv[1])).showsPresses())",
+            pathToFileURL(path).href,
+          ],
+          { encoding: "utf8", env: { ...process.env, ...environment } },
+        );
+        expect(atOnce.stdout).toBe("false\n");
+        expect(checkInTlaTs(path, nodeEnv)).toEqual({
+          verdict: "Error: Invariant showsPresses is violated by the initial state:",
+          steps: [],
+        });
+      },
+    );
 
     it("agrees with Node once the effects of a render have run", () => {
       runWithFixtures((directory) => {

@@ -779,6 +779,13 @@ describe("run a step's chain of timers within the CLI's stack", () => {
     });
   });
 
+  it("runs 9,600 timers in one step", async () => {
+    expect(await getCliStackOutcome(getSource(9600), "chain.ts")).toMatchObject({
+      status: "invariant-violation",
+      name: "isFirst",
+    });
+  });
+
   it("runs 9,600 timers in one step while a module loads", async () => {
     expect(await getCliStackOutcome(`${getSource(9600)}await run();\n`, "chain.ts")).toMatchObject({
       status: "invariant-violation",

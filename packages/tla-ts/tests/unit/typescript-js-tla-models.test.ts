@@ -430,14 +430,11 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
 let stock = 2;
 let sold = 0;
 let tries = 0;
-let buying = 0;
 const buy = async () => {
   if (tries >= 4) return;
   tries++;
   const seen = stock;
-  buying++;
   await sleep(1);
-  buying--;
   if (seen > 0) {
     stock = ${stock};
     sold++;
@@ -446,7 +443,6 @@ const buy = async () => {
 export const buyOne = () => buy();
 export const buyTwo = () => Promise.all([buy(), buy()]);
 export const restart = () => {
-  if (buying > 0) return;
   stock = 2;
   sold = 0;
   tries = 0;
@@ -469,6 +465,17 @@ export const isRight = () => sold + stock === 2;
       const own = getCounts(await checkModel(getSource(OWN, "stock - 1")));
       expect(own[0]).toBe("success");
       expectCounts(await checkModel(getSource(sleep, "stock - 1"))).toEqual(own);
+    });
+
+    it("keeps the stock right where the shop restarts only while nobody buys", async () => {
+      const getIdleSource = (stock: string) =>
+        getSource(OWN, stock)
+          .replace("let tries = 0;", "let tries = 0;\nlet buying = 0;")
+          .replace("  await sleep(1);", "  buying++;\n  await sleep(1);\n  buying--;")
+          .replace("restart = () => {", "restart = () => {\n  if (buying > 0) return;");
+      const right = await checkModel(getIdleSource("stock - 1"));
+      expect([right.status, right.distinct], right.message).toEqual(["success", 92]);
+      expect((await checkModel(getIdleSource("seen - 1"))).name).toBe("isRight");
     });
 
     it("finds a sale that writes a stock it read before the wait", async () => {
@@ -2355,7 +2362,7 @@ export const isBit = () => ${bits};
   });
 
   it("runs timers that poll until a later call makes the change", async () => {
-    const getSource = (limit: number) => `let isReady = false;
+    const source = `let isReady = false;
 let got = 0;
 const poll = () => {
   if (isReady) {
@@ -2370,11 +2377,11 @@ export const start = () => {
 export const markReady = () => {
   isReady = true;
 };
-export const isGotAtMost = () => got <= ${limit};
+export const isGotAtMostOne = () => got <= 1;
 `;
-    expectCounts(await checkModel(getSource(1))).toEqual(["success", 9, 24]);
-    const wrong = await checkModel(getSource(0));
-    expect(wrong.name, wrong.message).toBe("isGotAtMost");
+    expectCounts(await checkModel(source)).toEqual(["success", 9, 24]);
+    const wrong = await checkModel(source.replace("got <= 1", "got <= 0"));
+    expect(wrong.name, wrong.message).toBe("isGotAtMostOne");
   });
 
   describe("disposes a using declaration's resource in the step that leaves its block", () => {
@@ -3861,6 +3868,35 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(runStepsInNode(path, ["start"])).toEqual([{ isOrdered: true }, { isOrdered: false }]);
       const result = await checkModel(readFileSync(path, "utf8"), path);
       expect([result.status, result.trace?.length]).toEqual(["invariant-violation", 3]);
+    });
+
+    const getRoundPath = (expected: string) => {
+      const path = join(directory, `round-${expected}.ts`);
+      writeFileSync(
+        path,
+        `let rounds = 0;\nlet order = "";\nexport const start = () => {\n  if (rounds >= 2) {\n    rounds = 2;\n    return;\n  }\n  rounds += 1;\n  setImmediate(() => {\n    order += "i";\n    queueMicrotask(() => {\n      order += "n";\n    });\n  });\n  setImmediate(() => {\n    order += "j";\n  });\n  queueMicrotask(() => {\n    order += "m";\n  });\n  Promise.resolve().then(() => {\n    order += "p";\n  });\n  order += "s";\n};\nexport const isOrdered = () => order === "${expected}".repeat(rounds);\n`,
+      );
+      return path;
+    };
+
+    it("reports the state where the immediates of a round still wait", async () => {
+      const path = getRoundPath("smpinj");
+      expect(runStepsInNode(path, ["start", "start", "start"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isOrdered: true })),
+      );
+      expect(runAtOnce(path, "start", "isOrdered")).toBe("false\n");
+      for (const expected of ["smpinj", "smpijn"]) {
+        const early = getRoundPath(expected);
+        const result = await checkModel(readFileSync(early, "utf8"), early);
+        expect([result.status, result.trace?.length]).toEqual(["invariant-violation", 2]);
+      }
+    });
+
+    it("counts a step that leaves a timer and an immediate before they run", async () => {
+      const result = await checkModel(
+        "let count = 0;\nexport const start = () => {\n  count += 1;\n  setImmediate(() => {});\n  setTimeout(() => {});\n};\nexport const isSmall = () => count < 3;\n",
+      );
+      expect([result.name, result.trace?.length], result.message).toEqual(["isSmall", 6]);
     });
 
     const getRace = (invariant: string, load: string) =>

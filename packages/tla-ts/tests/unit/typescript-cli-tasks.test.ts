@@ -98,6 +98,15 @@ export const isFine = () => true;
 `;
 
 describe("names each function once", () => {
+  it("or not at all in a short simulation that never reaches a third call", () => {
+    const checked = check(TWO_ACTIONS, ["-simulate", "num=20", "-depth", "5"]);
+    const lines = ["both at spec.ts:8", "lift at spec.ts:5", "turn at spec.ts:2"].map(getLimitLine);
+    expect(checked.notes).toEqual([]);
+    expect(checked.limits).toHaveLength(new Set(checked.limits).size);
+    expect(lines).toEqual(expect.arrayContaining(checked.limits));
+    expect(checked.status).toBe(0);
+  });
+
   it.each([
     ["-workers", "1"],
     ["-workers", "4"],
@@ -113,6 +122,32 @@ describe("names each function once", () => {
   });
 
   it("in the same order with 4 workers, which are the first to run some", () => {
+    const source = `export const store = { count: 0, isDone: false };
+const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+export const add = (step: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) => {
+  store.count = (store.count + step) % 2000;
+};
+export const finish = () => {
+  if (store.count === 1500) setTimeout(() => (store.isDone = true), 10);
+};
+export const wake = () => {
+  if (store.count > 700) setImmediate(() => (store.isDone = true));
+};
+export const poll = () => {
+  if (store.count === 1500 || store.count === 400) setTimeout(() => (store.isDone = true), 10);
+};
+export const isFine = () => parts.length === 1;
+`;
+    const several = check(source, ["-workers", "4"]);
+    expect(several.notes).toEqual([]);
+    expect(several.limits.toSorted()).toEqual(
+      ["finish at spec.ts:6", "poll at spec.ts:12", "wake at spec.ts:9"].map(getLimitLine),
+    );
+    expect(several.limits).toEqual(check(source).limits);
+    expect(several.status).toBe(0);
+  });
+
+  it("in the same order with 4 workers for tasks that run at the end of their call", () => {
     const source = `export const store = { count: 0, isDone: false };
 const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
 const setDone = () => {
