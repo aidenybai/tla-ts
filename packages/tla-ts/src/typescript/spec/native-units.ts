@@ -7,6 +7,8 @@ import { getWritten, getWrittenRoots } from "./frame";
 import { isFreezing } from "./lowered";
 import { createModuleResolver } from "./resolve";
 
+const IS_NOT_REQUIRE = false;
+
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
 export interface NativeUnit {
@@ -103,7 +105,7 @@ const getFileNames = (file: ts.SourceFile) => {
     if (ts.isIdentifier(node)) written.add(node.text);
     ts.forEachChild(node, addWritten);
   };
-  const visit = (node: ts.Node, isTopLevel: boolean) => {
+  const visit = (node: ts.Node, options: { isTopLevel: boolean }) => {
     const target = getAssignedTarget(node);
     if (target !== undefined) addWritten(target);
     if (
@@ -121,7 +123,7 @@ const getFileNames = (file: ts.SourceFile) => {
       ts.isIdentifier(node.name)
     ) {
       declared.add(node.name.text);
-      if (isTopLevel) topLevel.add(node.name.text);
+      if (options.isTopLevel) topLevel.add(node.name.text);
     }
     if (
       (ts.isVariableDeclaration(node) ||
@@ -139,14 +141,14 @@ const getFileNames = (file: ts.SourceFile) => {
         innerScopes.set(node.name.text, [...(innerScopes.get(node.name.text) ?? []), scopeNode]);
       }
     }
-    const isOuter = isTopLevel && !ts.isFunctionLike(node);
-    ts.forEachChild(node, (child) => visit(child, isOuter));
+    const isOuter = options.isTopLevel && !ts.isFunctionLike(node);
+    ts.forEachChild(node, (child) => visit(child, { isTopLevel: isOuter }));
   };
-  visit(file, true);
+  visit(file, { isTopLevel: true });
   return { declared, innerScopes, topLevel, written };
 };
 
-const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
+const readUnitFile = (file: ts.SourceFile, options: { isEntry: boolean }): UnitFile => {
   const fileNames = getFileNames(file);
   const functions = new Map<string, FunctionNode>();
   const constants = new Map<string, ts.Expression>();
@@ -187,7 +189,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
       if (statement.body === undefined) continue;
       names.add(statement.name.text);
       functionNames.add(statement.name.text);
-      if (isEntry || !fileNames.written.has(statement.name.text)) {
+      if (options.isEntry || !fileNames.written.has(statement.name.text)) {
         functions.set(statement.name.text, statement);
       }
       if (isExported && !hasModifier(statement, ts.SyntaxKind.DefaultKeyword)) {
@@ -209,7 +211,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
       const initializer = declaration.initializer;
       names.add(name);
       if (isExported) exports.set(name, name);
-      if (initializer === undefined || !(isConst || isEntry)) continue;
+      if (initializer === undefined || !(isConst || options.isEntry)) continue;
       if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) {
         if (initializer.name === undefined || initializer.name.text === name) {
           functions.set(name, initializer);
@@ -226,7 +228,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
       declared: fileNames.declared,
       topLevel: fileNames.topLevel,
       innerScopes: fileNames.innerScopes,
-      isEntry,
+      isEntry: options.isEntry,
     },
     source: file,
     names,
@@ -260,7 +262,7 @@ const isReference = (node: ts.Identifier) => {
 };
 
 export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) => {
-  const entryFile = readUnitFile(entry, true);
+  const entryFile = readUnitFile(entry, { isEntry: true });
   const files = new Map<string, UnitFile | undefined>();
   const units = new Map<ts.SourceFile, UnitFile>([[entry, entryFile]]);
   const resolveModule = entry.statements.every(
@@ -269,13 +271,13 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     ? undefined
     : createModuleResolver(entry.fileName, system);
   const readFile = (specifier: ts.StringLiteralLike) => {
-    const path = resolveModule?.(specifier, false).file;
+    const path = resolveModule?.(specifier, IS_NOT_REQUIRE).file;
     if (path === undefined || !isScript(path)) return undefined;
     if (files.has(path)) return files.get(path);
     const text = system.readFile(path);
     if (text === undefined) return undefined;
     const source = parseFile(path, text);
-    const file = readUnitFile(source, false);
+    const file = readUnitFile(source, { isEntry: false });
     files.set(path, file);
     units.set(source, file);
     return file;

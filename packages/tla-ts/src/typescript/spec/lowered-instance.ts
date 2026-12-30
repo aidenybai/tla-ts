@@ -295,8 +295,8 @@ export const getLoweredInstance = (
   const isObject = instance.kind === "object";
   const isInstance = (node: ts.Node) =>
     ts.isIdentifier(node) && node.text === instance.instance && isReference(node);
-  const isReshaping = (node: ts.Node, isInside: boolean): boolean => {
-    if (isInstance(node) || (isInside && node.kind === SyntaxKind.ThisKeyword)) {
+  const isReshaping = (node: ts.Node, options: { isInside: boolean }): boolean => {
+    if (isInstance(node) || (options.isInside && node.kind === SyntaxKind.ThisKeyword)) {
       const parent = node.parent;
       return ts.isPropertyAccessExpression(parent)
         ? isWritten(parent) &&
@@ -306,19 +306,19 @@ export const getLoweredInstance = (
             !ts.isSpreadAssignment(parent);
     }
     const isIn =
-      isInside ||
+      options.isInside ||
       members.functions.some((method) => method.node === node && !ts.isArrowFunction(method.node));
-    return ts.forEachChild(node, (child) => isReshaping(child, isIn)) ?? false;
+    return ts.forEachChild(node, (child) => isReshaping(child, { isInside: isIn })) ?? false;
   };
-  if (isObject && isReshaping(file, false)) return undefined;
+  if (isObject && isReshaping(file, { isInside: false })) return undefined;
 
   const rewrite = (area: ts.Node): string | undefined => {
     const edits: { start: number; end: number; text: string }[] = [];
-    const isRewritten = (node: ts.Node, isInner: boolean): boolean => {
+    const isRewritten = (node: ts.Node, options: { isInner: boolean }): boolean => {
       if (node.kind === SyntaxKind.ThisKeyword || isInstance(node)) {
         const access = node.parent;
         if (
-          (isInner && node.kind === SyntaxKind.ThisKeyword) ||
+          (options.isInner && node.kind === SyntaxKind.ThisKeyword) ||
           !ts.isPropertyAccessExpression(access) ||
           access.expression !== node ||
           access.questionDotToken !== undefined ||
@@ -361,10 +361,12 @@ export const getLoweredInstance = (
           node.parent.expression.kind === SyntaxKind.ThisKeyword
         );
       }
-      const isOwning = isInner || isOwningThis(node);
-      return !(ts.forEachChild(node, (child) => !isRewritten(child, isOwning)) ?? false);
+      const isOwning = options.isInner || isOwningThis(node);
+      return !(
+        ts.forEachChild(node, (child) => !isRewritten(child, { isInner: isOwning })) ?? false
+      );
     };
-    if (!isRewritten(area, false)) return undefined;
+    if (!isRewritten(area, { isInner: false })) return undefined;
     const start = area.getStart(file);
     return edits.reduceRight(
       (text, edit) => text.slice(0, edit.start - start) + edit.text + text.slice(edit.end - start),

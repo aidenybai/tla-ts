@@ -612,7 +612,7 @@ const resolvePackageMap = (
   request: string,
   config: PackageConfig,
   conditions: ReadonlySet<string>,
-  isImports: boolean,
+  options: { isImports: boolean },
   literal: ts.StringLiteralLike,
 ) => {
   const getStop = (reason: string) => getPackageStop(literal, directory, reason);
@@ -626,14 +626,14 @@ const resolvePackageMap = (
       : undefined;
   const isCondition = (key: string) => key === "" || !key.startsWith(".");
   const isSugar = keys === undefined || (keys.length > 0 && isCondition(keys[0]));
-  const map = isImports ? config.imports : isSugar ? { ".": exports } : exports;
-  const isFailed = isImports
+  const map = options.isImports ? config.imports : isSugar ? { ".": exports } : exports;
+  const isFailed = options.isImports
     ? request === "#" || request.endsWith("/")
     : keys?.some((key) => isCondition(key) !== isSugar) === true;
   const found =
     isFailed || typeof map !== "object" || map === null || Array.isArray(map)
       ? undefined
-      : resolveMap(packageUrl, map, request, conditions, isImports, getStop);
+      : resolveMap(packageUrl, map, request, conditions, options.isImports, getStop);
   if (!(found instanceof URL)) return undefined;
   if (found.search !== "" || found.hash !== "")
     throw getStop(`maps ${request} to a URL with a query or a fragment`);
@@ -670,7 +670,15 @@ const resolvePackage = (
     const file =
       scope === undefined || own === undefined
         ? undefined
-        : resolvePackageMap(system, scope, specifier, own, conditions, true, literal);
+        : resolvePackageMap(
+            system,
+            scope,
+            specifier,
+            own,
+            conditions,
+            { isImports: true },
+            literal,
+          );
     return { file, isMissing: file === undefined };
   }
   const parts = PACKAGE_SPECIFIER.exec(specifier);
@@ -686,7 +694,15 @@ const resolvePackage = (
         literal,
       );
     }
-    const file = resolvePackageMap(system, directory, subpath, config, conditions, false, literal);
+    const file = resolvePackageMap(
+      system,
+      directory,
+      subpath,
+      config,
+      conditions,
+      { isImports: false },
+      literal,
+    );
     return { file, isMissing: file === undefined };
   };
   if (
@@ -891,14 +907,18 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   };
 };
 
+interface ResolveTypedModuleOptions {
+  isRequire: boolean;
+}
+
 export const resolveTypedModule = (
   resolveModule: ReturnType<typeof createModuleResolver>,
   literal: ts.StringLiteralLike,
-  isRequire: boolean,
+  options: ResolveTypedModuleOptions,
   fileName: string,
   system: ProgramSystem,
 ) => {
-  const resolved = resolveModule(literal, isRequire);
+  const resolved = resolveModule(literal, options.isRequire);
   if (resolved.file === undefined) return undefined;
   if (!resolved.isCheckedFile) {
     const typed = getTypedFile(literal, fileName, system);

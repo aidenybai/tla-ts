@@ -38,7 +38,7 @@ export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[])
     isEvalException(error)
       ? new TlaEvaluationError(`${UNEXPECTED_EVAL_EXCEPTION}${error.message}`)
       : error,
-    true,
+    { isNextState: true },
   ),
   output,
 });
@@ -58,7 +58,7 @@ export const getUncaughtFailure = (failure: TlaEvaluationError) => {
     return {
       code: coded.code,
       message: failure.message,
-      toolMessage: formatInnerMessage(coded.code, failure.message, true),
+      toolMessage: formatInnerMessage(coded.code, failure.message, { isTool: true }),
       isSummarized: false,
     };
   }
@@ -66,7 +66,7 @@ export const getUncaughtFailure = (failure: TlaEvaluationError) => {
   return {
     code: MESSAGE_CODE.general,
     message: `${prefix}${failure.message}`,
-    toolMessage: `${prefix}${formatNestedMessage(failure.message, true)}`,
+    toolMessage: `${prefix}${formatNestedMessage(failure.message, { isTool: true })}`,
     isSummarized: prefix !== UNEXPECTED_EXCEPTION,
   };
 };

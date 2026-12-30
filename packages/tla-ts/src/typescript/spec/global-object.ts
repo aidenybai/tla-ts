@@ -55,12 +55,20 @@ const getLiteral = (node: ts.Expression) => {
   return ts.isStringLiteralLike(inner) || ts.isNumericLiteral(inner) ? inner.text : undefined;
 };
 
-export const getConstantString = (file: ts.SourceFile, name: string, isExported: boolean) => {
+interface ConstantStringOptions {
+  isExported: boolean;
+}
+
+export const getConstantString = (
+  file: ts.SourceFile,
+  name: string,
+  options: ConstantStringOptions,
+) => {
   for (const statement of file.statements) {
     if (!ts.isVariableStatement(statement)) continue;
     if ((statement.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
     if (
-      isExported &&
+      options.isExported &&
       statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) !==
         true
     ) {
@@ -163,7 +171,8 @@ const readKey = (node: ts.Expression): boolean | ImportedKey => {
   if (!ts.isIdentifier(local)) return false;
   const file = key.getSourceFile();
   if (getDeclarations(file, local.text).length !== 1) return false;
-  if (!isMember && getConstantString(file, local.text, false) !== undefined) return true;
+  if (!isMember && getConstantString(file, local.text, { isExported: false }) !== undefined)
+    return true;
   return getImportedKey(file, local.text, isMember ? key.name.text : undefined) ?? false;
 };
 
@@ -251,19 +260,22 @@ export const getFileGlobalUse = (
 ): GlobalUse => {
   const identifiers = new Set<string>();
   const words = new Set<string>();
-  const visit = (node: ts.Node, isType: boolean): void => {
+  const visit = (node: ts.Node, options: { isType: boolean }): void => {
     if (ts.isIdentifier(node)) {
       identifiers.add(node.text);
       words.add(node.text);
-      if (!isType && isGlobalObject(node) && readGlobalObject(node, isHostName) !== true) {
+      if (!options.isType && isGlobalObject(node) && readGlobalObject(node, isHostName) !== true) {
         words.add(EVERY_KEY);
       }
     }
-    if (!isType && ts.isStringLiteralLike(node)) words.add(node.text);
+    if (!options.isType && ts.isStringLiteralLike(node)) words.add(node.text);
     ts.forEachChild(node, (child) =>
-      visit(child, isType || (ts.isTypeNode(child) && !ts.isExpressionWithTypeArguments(child))),
+      visit(child, {
+        isType:
+          options.isType || (ts.isTypeNode(child) && !ts.isExpressionWithTypeArguments(child)),
+      }),
     );
   };
-  visit(file, false);
+  visit(file, { isType: false });
   return { identifiers, words };
 };

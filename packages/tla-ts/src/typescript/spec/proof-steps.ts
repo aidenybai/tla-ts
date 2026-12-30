@@ -280,13 +280,13 @@ const getRefutedBody = (body: Expression): Expression =>
 const getConstantFacts = (
   operator: string,
   args: readonly Value[],
-  isRefuted: boolean,
+  options: { isRefuted: boolean },
   context: StepContext,
 ): string[] => {
   const definition = context.definitions.get(operator);
   if (definition?.kind !== "Operator") return [];
   const members: string[] = [];
-  const refuted = isRefuted ? getRefutedBody(definition.body) : definition.body;
+  const refuted = options.isRefuted ? getRefutedBody(definition.body) : definition.body;
   const body = mapExpression(refuted, (inner) => {
     if (inner.kind !== "Apply" || inner.operator !== "\\in") return inner;
     const [element, set] = inner.args;
@@ -1381,7 +1381,7 @@ const emitUnrejected = (call: TracedCall, context: StepContext) => {
         free,
         ...held,
         ...getHeapFacts(heap, context),
-        ...getConstantFacts(call.operator, call.args, false, context),
+        ...getConstantFacts(call.operator, call.args, { isRefuted: false }, context),
       ],
       [],
     ),
@@ -2097,8 +2097,8 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
   );
   const facts = [
     ...termFacts.map((fact) => getFactName(fact, context)),
-    ...getConstantFacts(call.operator, call.args, isRefuted, context),
-    ...inlined.flatMap((name) => getConstantFacts(name, [], false, context)),
+    ...getConstantFacts(call.operator, call.args, { isRefuted }, context),
+    ...inlined.flatMap((name) => getConstantFacts(name, [], { isRefuted: false }, context)),
   ];
   const isCounting = [call.operator, ...inlined].some((operator) => {
     const definition = context.definitions.get(operator);

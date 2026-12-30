@@ -561,15 +561,16 @@ const hasUsing = (statements: readonly ts.Statement[]) =>
 const getVarScoped = (statements: readonly ts.Statement[]) => {
   const names: string[] = [];
   const functions: ts.FunctionDeclaration[] = [];
-  const visitStatement = (statement: ts.Statement, isTopLevel: boolean): void => {
+  const visitStatement = (statement: ts.Statement, options: { isTopLevel: boolean }): void => {
     if (isFunctionDeclaration(statement)) {
-      if (isTopLevel) {
+      if (options.isTopLevel) {
         functions.push(statement);
         names.push(statement.name?.text ?? "*default*");
       }
       return;
     }
-    if (isLabeledStatement(statement)) return visitStatement(statement.statement, isTopLevel);
+    if (isLabeledStatement(statement))
+      return visitStatement(statement.statement, { isTopLevel: options.isTopLevel });
     if (isVariableStatement(statement)) {
       if (!isLexical(statement.declarationList))
         names.push(...getDeclaredNames(statement.declarationList));
@@ -584,7 +585,7 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
       ) {
         names.push(...getDeclaredNames(initializer));
       }
-      visitStatement(statement.statement, false);
+      visitStatement(statement.statement, { isTopLevel: false });
       return;
     }
     if (isClassDeclaration(statement)) return;
@@ -597,17 +598,17 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
         isCatchClause(child)
       ) {
         forEachChild(child, (inner) => {
-          if (isStatement(inner)) visitStatement(inner, false);
+          if (isStatement(inner)) visitStatement(inner, { isTopLevel: false });
           else if (isCaseClause(inner) || isDefaultClause(inner) || isBlock(inner)) {
             inner.forEachChild((clauseChild) => {
-              if (isStatement(clauseChild)) visitStatement(clauseChild, false);
+              if (isStatement(clauseChild)) visitStatement(clauseChild, { isTopLevel: false });
             });
           }
         });
-      } else if (isStatement(child)) visitStatement(child, false);
+      } else if (isStatement(child)) visitStatement(child, { isTopLevel: false });
     });
   };
-  for (const statement of statements) visitStatement(statement, true);
+  for (const statement of statements) visitStatement(statement, { isTopLevel: true });
   return { names, functions };
 };
 
@@ -623,7 +624,10 @@ const isPlainFunction = (node: ts.Node | undefined): node is ts.FunctionDeclarat
   node.asteriskToken === undefined &&
   !hasModifier(node, SK.AsyncKeyword);
 
-const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: boolean) =>
+const getLexicalDeclarations = (
+  statements: readonly ts.Statement[],
+  options: { isBlock: boolean },
+) =>
   statements.flatMap((statement): LexicalDeclaration[] => {
     const inner = getLabeledItem(statement);
     if (isVariableStatement(inner) && isLexical(inner.declarationList)) {
@@ -641,7 +645,7 @@ const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: bo
     if (isClassDeclaration(inner) && inner.name !== undefined) {
       return [{ names: [inner.name.text], nodes: [inner.name], isConst: false, fn: undefined }];
     }
-    if (isBlock && isFunctionDeclaration(inner)) {
+    if (options.isBlock && isFunctionDeclaration(inner)) {
       return [
         {
           names: [inner.name?.text ?? "*default*"],
@@ -661,7 +665,7 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
   ): ts.FunctionDeclaration[] => {
     const around = new Set([
       ...blocked,
-      ...getLexicalDeclarations(items, true).flatMap((declaration) =>
+      ...getLexicalDeclarations(items, { isBlock: true }).flatMap((declaration) =>
         isPlainFunction(declaration.fn) ? [] : declaration.names,
       ),
     ]);
@@ -746,7 +750,9 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
     }
   };
   const blocked = new Set(
-    getLexicalDeclarations(statements, false).flatMap((declaration) => declaration.names),
+    getLexicalDeclarations(statements, { isBlock: false }).flatMap(
+      (declaration) => declaration.names,
+    ),
   );
   return statements.flatMap((statement) => inStatement(statement, blocked));
 };
@@ -1986,7 +1992,7 @@ export const specialize = (
   const scanSourceFile = (
     sourceFile: ts.SourceFile,
     fileIndex: number,
-    mergeProgramCounts: boolean,
+    settings: { mergeProgramCounts: boolean },
   ) => {
     const ranges: { start: number; end: number }[] = [];
     const closures: number[] = [];
@@ -2307,7 +2313,7 @@ export const specialize = (
     } else {
       scanFile(sourceFile);
     }
-    if (mergeProgramCounts) {
+    if (settings.mergeProgramCounts) {
       for (let id = 0; id < refNames.length; id++) {
         const name = refNames[id];
         const count = localOcc[id];
@@ -2425,7 +2431,7 @@ export const specialize = (
       files[fileIndex].ensureSourceFile = undefined;
       sourceFiles[fileIndex] = realSf;
     }
-    scanSourceFile(sourceFiles[fileIndex], fileIndex, true);
+    scanSourceFile(sourceFiles[fileIndex], fileIndex, { mergeProgramCounts: true });
   }
   const strictCodeTrees = globalThis.process?.env?.TLA_TS_CODE_TREES === "1";
   const verifyUnit = (unit: CompiledFileUnit): boolean => {
@@ -2472,7 +2478,7 @@ export const specialize = (
       file.sourceFile = realSf;
       file.ensureSourceFile = undefined;
       sourceFiles[fileIndex] = realSf;
-      scanSourceFile(realSf, fileIndex, false);
+      scanSourceFile(realSf, fileIndex, { mergeProgramCounts: false });
     }
   }
   const inferredNames = getInferredNames(
@@ -2757,7 +2763,7 @@ export const specialize = (
 
   const defineRecord = (
     id: number,
-    isStrict: boolean,
+    flags: { isStrict: boolean },
     length: number,
     sourceText: CodeNode,
     naming: CodeNode,
@@ -2770,7 +2776,7 @@ export const specialize = (
         [],
         recordOf([
           ["id", getBasedNumber("Code", codes[id - 1].file, id, codes[id - 1].number)],
-          ["strict", getBool(isStrict)],
+          ["strict", getBool(flags.isStrict)],
           ["kind", string(flavor)],
           ["length", numeral(length)],
           ["sourceText", sourceText],
@@ -4771,7 +4777,7 @@ export const specialize = (
     const isStatic = hasModifier(node, SK.StaticKeyword);
     return defineRecord(
       id,
-      true,
+      { isStrict: true },
       0,
       getSourceText(node),
       isStatic
@@ -4799,12 +4805,12 @@ export const specialize = (
       },
       scope,
     );
-    const create = (state: string, isArrow: boolean, environment: string) =>
+    const create = (state: string, flags: { isArrow: boolean }, environment: string) =>
       apply("CodeFunctionCreate", [
         state,
         apply("Intrinsic", [state, string(prototype)]),
         code,
-        getBool(isArrow),
+        getBool(flags.isArrow),
         environment,
         "ctx.priv",
       ]);
@@ -4813,7 +4819,7 @@ export const specialize = (
           "Arrow",
           ["s", "ctx", "name"],
           letIn(
-            [defineOperator("f", [], create("s", true, "ctx.lex"))],
+            [defineOperator("f", [], create("s", { isArrow: true }, "ctx.lex"))],
             applyStatic2(
               TEXT_OK,
               apply("SetFunctionName", ["f.s", "f.v", "name", tuple([])]),
@@ -4841,7 +4847,7 @@ export const specialize = (
                     "s",
                   ),
                 ),
-                defineOperator("f", [], create("s1", false, "env.e")),
+                defineOperator("f", [], create("s1", { isArrow: false }, "env.e")),
                 defineOperator(
                   "s2",
                   [],
@@ -4866,7 +4872,7 @@ export const specialize = (
             "Closure",
             ["s", "ctx", "name"],
             letIn(
-              [defineOperator("f", [], create("s", false, "ctx.lex"))],
+              [defineOperator("f", [], create("s", { isArrow: false }, "ctx.lex"))],
               applyStatic2(
                 TEXT_OK,
                 apply("GiveFunctionPrototype", [
@@ -4944,7 +4950,7 @@ export const specialize = (
       (parameter) => parameter.initializer !== undefined || containsExpression(parameter.name),
     );
     const varScoped = getVarScoped(statements);
-    const lexical = getLexicalDeclarations(statements, false);
+    const lexical = getLexicalDeclarations(statements, { isBlock: false });
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const functions = getFunctionsToInitialize(varScoped.functions);
     const functionNames = functions.map((declaration) => declaration.name?.text ?? "*default*");
@@ -4979,7 +4985,7 @@ export const specialize = (
               ...(isCounting ? [{ names: ["arguments"], isConst: true }] : []),
               ...lexical,
             ],
-            (items) => getLexicalDeclarations(items, true),
+            (items) => getLexicalDeclarations(items, { isBlock: true }),
             keptByWrapper.get(node),
             currentFileLocalsAnalysis ?? fileLocalsAnalysis.get(node.getSourceFile()),
           );
@@ -5538,7 +5544,7 @@ export const specialize = (
     }
     return defineRecord(
       id,
-      isStrict,
+      { isStrict },
       length === -1 ? parameters.length : length,
       functionNode.kind === "staticBlock" ? tuple([]) : getSourceText(node),
       getFunctionNaming(functionNode),
@@ -6264,7 +6270,7 @@ export const specialize = (
   };
 
   const block = (statements: readonly ts.Statement[], scope: Scope): Code => {
-    const declarations = getLexicalDeclarations(statements, true);
+    const declarations = getLexicalDeclarations(statements, { isBlock: true });
     const list = statementList(statements, scope);
     if (declarations.length === 0) return list;
     const declared = blockDeclarations(declarations, scope);
@@ -6835,7 +6841,7 @@ export const specialize = (
     const discriminant = value(node.expression, scope);
     const declarations = getLexicalDeclarations(
       clauses.flatMap((clause) => [...clause.statements]),
-      true,
+      { isBlock: true },
     );
     const declared = blockDeclarations(declarations, scope);
     const evaluated = discriminant("s", "ctx");
@@ -6941,7 +6947,7 @@ export const specialize = (
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
     const scope: Scope = { isStrict, isAsyncGenerator: false };
-    const lexical = getLexicalDeclarations(statements, false);
+    const lexical = getLexicalDeclarations(statements, { isBlock: false });
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const varScoped = getVarScoped(statements);
     const functions = getFunctionsToInitialize(varScoped.functions);
@@ -7071,7 +7077,7 @@ export const specialize = (
     const statements = sourceFile.statements;
     const isStrict = isStrictCaller || hasUseStrict(statements);
     const scope: Scope = { isStrict, isAsyncGenerator: false };
-    const lexical = getLexicalDeclarations(statements, false);
+    const lexical = getLexicalDeclarations(statements, { isBlock: false });
     const varScoped = getVarScoped(statements);
     const varNames = dedupe(varScoped.names);
     const functions = getFunctionsToInitialize(varScoped.functions);
@@ -7468,7 +7474,7 @@ export const specialize = (
             ]
           : isExportAssignment(innerStatement)
             ? [{ names: ["*default*"], nodes: [innerStatement], isConst: false, fn: undefined }]
-            : getLexicalDeclarations([innerStatement], false),
+            : getLexicalDeclarations([innerStatement], { isBlock: false }),
     );
     const varNames = dedupe(
       getVarScoped(statements.filter((innerStatement) => !isFunctionDeclaration(innerStatement)))

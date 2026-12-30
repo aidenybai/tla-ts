@@ -267,9 +267,11 @@ for (const library of equalityLibraries) {
     const label = canonical(value);
     const reflexive = guard(() => equal(value, value));
     if (reflexive !== true)
+      // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
       add(pkg, version, "isEqual", "reflexive", label, true, reflexive, "cache-key");
     const twinned = guard(() => equal(value, copy));
     if (twinned !== true)
+      // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
       add(pkg, version, "isEqual", "equal-content", label, true, twinned, "cache-key");
     const reverse = guard(() => equal(copy, value));
     if (twinned !== reverse)
@@ -346,10 +348,10 @@ const checkRoundTrip = (
   version: string,
   stringify: (value: unknown) => string,
   parse: (text: string) => unknown,
-  isExtended: boolean,
+  options: { isExtended: boolean },
 ) => {
   for (let iteration = 0; iteration < ITERATIONS; iteration++) {
-    const value = buildJson(3, isExtended);
+    const value = buildJson(3, options.isExtended);
     const label = canonical(value);
     let text: string;
     try {
@@ -384,9 +386,10 @@ if (stable)
     "2.1.0",
     stable.default,
     (text) => JSON.parse(text),
-    false,
+    { isExtended: false },
   );
-if (flatted) checkRoundTrip("flatted", "3.4.1", flatted.stringify, flatted.parse, false);
+if (flatted)
+  checkRoundTrip("flatted", "3.4.1", flatted.stringify, flatted.parse, { isExtended: false });
 
 const clonePlain = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(clonePlain);

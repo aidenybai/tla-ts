@@ -118,7 +118,13 @@ const getModuleFiles = (entry: ts.SourceFile, checker: ts.TypeChecker, system: P
             : undefined;
       if (specifier === undefined || !ts.isStringLiteral(specifier)) continue;
       const declaration = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
-      const path = resolveTypedModule(resolveModule, specifier, false, entry.fileName, system);
+      const path = resolveTypedModule(
+        resolveModule,
+        specifier,
+        { isRequire: false },
+        entry.fileName,
+        system,
+      );
       if (path === undefined && declaration?.getSourceFile().isDeclarationFile !== true) {
         throw new TlaTypeScriptError(`tla-ts can't load the module ${specifier.text}`, specifier);
       }

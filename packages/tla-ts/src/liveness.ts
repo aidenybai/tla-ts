@@ -79,6 +79,8 @@ import {
 import { isEqualLikeTlc, type Value } from "./values";
 import { withRangeEnd } from "./source-location";
 
+const IS_LEVEL_BOUND = true;
+
 export interface ScopedExpression {
   expression: Expression;
   scope: Scope | undefined;
@@ -191,7 +193,7 @@ const readOwnBound = (definition: Definition, environment: Environment) => {
   const called = new Set<Definition>();
   const bound = Math.max(
     ...getDefinitionExpressions(definition).map((item) =>
-      getLevel(item, undefined, environment, new Set(), new Map(), true, called),
+      getLevel(item, undefined, environment, new Set(), new Map(), IS_LEVEL_BOUND, called),
     ),
   );
   return { bound, called: [...called] };
@@ -460,7 +462,7 @@ export const getLevelBound = (
   expression: Expression,
   scope: Scope | undefined,
   environment: Environment,
-) => getLevel(expression, scope, environment, new Set(), new Map(), true);
+) => getLevel(expression, scope, environment, new Set(), new Map(), IS_LEVEL_BOUND);
 
 const getUnrolledElements = (bounds: Bound[], context: Context) => {
   try {

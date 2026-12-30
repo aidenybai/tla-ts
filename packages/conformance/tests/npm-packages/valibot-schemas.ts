@@ -80,6 +80,7 @@ const checkValues = () =>
   is(any(), 1) &&
   is(unknown(), null) &&
   isSplit(bigint(), 1n, 1) &&
+  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   isSplit(boolean(), false, 0) &&
   isSplit(
     custom((input) => input === "a"),
@@ -121,6 +122,7 @@ const checkForms = () =>
   ) &&
   "other" in parse(looseObject({ first: number() }), { first: 1, other: 2 }) &&
   !("other" in parse(object({ first: number() }), { first: 1, other: 2 })) &&
+  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   isSplit(union([number(), string()]), "a", true) &&
   isSplit(
     intersect([object({ a: number() }), object({ b: number() })]),

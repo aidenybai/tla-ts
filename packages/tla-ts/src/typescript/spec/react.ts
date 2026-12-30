@@ -150,7 +150,7 @@ const skipDomStatement = (
   text: string,
   position: number,
   limit: number,
-  shouldStopAtBrace: boolean,
+  options: { shouldStopAtBrace: boolean },
 ): number => {
   let index = position;
   while (index < limit) {
@@ -158,7 +158,7 @@ const skipDomStatement = (
     if (code === 59) return index + 1;
     if (code === 123) {
       index = skipDomBalanced(text, index, limit, 123, 125);
-      if (shouldStopAtBrace) return index;
+      if (options.shouldStopAtBrace) return index;
     } else if (code === 40) {
       index = skipDomBalanced(text, index, limit, 40, 41);
     } else if (code === 91) {
@@ -371,11 +371,11 @@ export const getDomTablesFromText = (text: string): DomTables => {
         globals.add(text.slice(position, end));
         position = end;
       }
-      position = skipDomStatement(text, position, length, true);
+      position = skipDomStatement(text, position, length, { shouldStopAtBrace: true });
     } else {
       const shouldStopAtBrace =
         word === "namespace" || word === "module" || word === "class" || word === "enum";
-      position = skipDomStatement(text, position, length, shouldStopAtBrace);
+      position = skipDomStatement(text, position, length, { shouldStopAtBrace });
     }
   }
 
@@ -462,7 +462,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
           }
           onMember(memberName, isStringName, isOptional, cursor, limit);
         }
-        cursor = skipDomStatement(text, cursor, limit, false);
+        cursor = skipDomStatement(text, cursor, limit, { shouldStopAtBrace: false });
       }
     }
   };

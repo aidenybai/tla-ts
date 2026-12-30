@@ -365,9 +365,13 @@ const getConstant = (
           : undefined;
 };
 
+interface DeadCodeOptions {
+  isInnerProcessDeclared: boolean;
+}
+
 export const isDeadCode = (
   node: ts.Node,
-  isInnerProcessDeclared: boolean,
+  options: DeadCodeOptions,
   system: ProgramSystem,
   envReads?: Map<string, string | undefined>,
 ): boolean => {
@@ -376,7 +380,7 @@ export const isDeadCode = (
     const parent = current.parent;
     if (parent === undefined) return false;
     const getTruth = (condition: ts.Expression) => {
-      const constant = getConstant(condition, isInnerProcessDeclared, system, envReads);
+      const constant = getConstant(condition, options.isInnerProcessDeclared, system, envReads);
       return constant === undefined ? undefined : Boolean(constant.value);
     };
     const isSkipped =
@@ -427,7 +431,11 @@ export const resolveModule = (
 ) => {
   const call = specifier.parent;
   if (isRequireCall(call)) {
-    return isDeadCode(call, isProcessDeclared(specifier.getSourceFile()), system)
+    return isDeadCode(
+      call,
+      { isInnerProcessDeclared: isProcessDeclared(specifier.getSourceFile()) },
+      system,
+    )
       ? undefined
       : resolveRequire(system, specifier.text, fileName);
   }

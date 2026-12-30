@@ -28,7 +28,7 @@ const getLines = (source: string) => {
   const instances = getClassInstances(
     ts.createSourceFile(fileName, program, ts.ScriptTarget.Latest, true),
   );
-  const frame = frameModel(`${program}${getInstanceText(instances, true)}`, fileName, {
+  const frame = frameModel(`${program}${getInstanceText(instances, { isTyped: true })}`, fileName, {
     instances,
   });
   if (frame.kind !== "framed") throw new Error("The test can't frame its program");

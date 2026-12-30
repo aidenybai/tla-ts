@@ -1402,12 +1402,17 @@ const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadEr
 const compileTypeScriptFileUncached = (
   resolvedPath: string,
   options: EntryOptions,
-  allowSaveEntryCache = false,
+  flags: { allowSaveEntryCache?: boolean } = {},
 ): Promise<CompiledInput> =>
   import("../typescript/program").then((program) =>
     program
       .shareParsedFiles((releaseParsedFiles) =>
-        compileJsTlaEntry(resolvedPath, options, allowSaveEntryCache, releaseParsedFiles),
+        compileJsTlaEntry(
+          resolvedPath,
+          options,
+          flags.allowSaveEntryCache === true,
+          releaseParsedFiles,
+        ),
       )
       .catch((error: unknown) =>
         error instanceof TlaStrippingError
@@ -1429,7 +1434,7 @@ export const compileTypeScriptFile = async (
   const resolvedPath = getSlashPath(realPath === resolve(path) ? normalize(path) : realPath);
   const cached = await tryLoadCachedEntry(resolvedPath, options);
   if (cached !== undefined) return cached;
-  return compileTypeScriptFileUncached(resolvedPath, options, true);
+  return compileTypeScriptFileUncached(resolvedPath, options, { allowSaveEntryCache: true });
 };
 
 const SERVICE_ENTRY = "tla-ts-service.ts";

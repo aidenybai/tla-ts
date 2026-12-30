@@ -109,6 +109,8 @@ import {
   type Value,
 } from "./proof-values";
 
+const IS_IN_PLACE = true;
+
 const Kind = ts.SyntaxKind;
 
 export interface StateVariable {
@@ -1087,14 +1089,14 @@ export const createTranslator = (module: ProofModule) => {
     receiver: Value,
     callbackNode: ts.Expression,
     scope: Scope,
-    isTest: boolean,
+    options: { isTest: boolean },
     build: (index: string, body: Value) => Value,
   ): Value => {
     const index = scope.names.getFresh("i");
     const element = simple(`${wrap(receiver, ATOM)}[${index}]`);
     const position = { ...getBinary(MINUS, simple(index), ONE), isSimple: true };
     const callable = getCallback(callbackNode, scope);
-    if (isTest) requireTest(callable, callbackNode);
+    if (options.isTest) requireTest(callable, callbackNode);
     return build(index, translateCallback(callable, scope, [element, position], callbackNode));
   };
 
@@ -1249,14 +1251,14 @@ export const createTranslator = (module: ProofModule) => {
       };
     }
     if ((method === "every" || method === "some") && args.length === 1) {
-      return translateIteration(receiver, args[0], scope, true, (index, body) => ({
+      return translateIteration(receiver, args[0], scope, { isTest: true }, (index, body) => ({
         text: `${method === "every" ? "\\A" : "\\E"} ${index} \\in ${domain} : ${body.text}`,
         precedence: CONDITIONAL,
       }));
     }
     if (method === "map" && args.length === 1) {
       return {
-        ...translateIteration(receiver, args[0], scope, false, (index, body) =>
+        ...translateIteration(receiver, args[0], scope, { isTest: false }, (index, body) =>
           atom(`[${index} \\in ${domain} |-> ${body.text}]`),
         ),
         isFresh: true,
@@ -1911,7 +1913,7 @@ export const createTranslator = (module: ProofModule) => {
     environment: Environment,
     scope: Scope,
     node: ts.Node,
-    isMutation: boolean,
+    options: { isMutation: boolean },
   ): Environment => {
     const existing = environment.carried.get(symbol);
     const outer = scope.loop?.outerCarried.get(symbol);
@@ -1924,7 +1926,7 @@ export const createTranslator = (module: ProofModule) => {
       );
     }
     if (
-      isMutation &&
+      options.isMutation &&
       !variableSymbols.has(symbol) &&
       initial?.isFresh !== true &&
       outer === undefined
@@ -1971,7 +1973,9 @@ export const createTranslator = (module: ProofModule) => {
     }
     if (target.kind === "carried") {
       const record = (delta: Delta) => ({
-        environment: recordDelta(target.symbol, delta, scope.environment, scope, node, true),
+        environment: recordDelta(target.symbol, delta, scope.environment, scope, node, {
+          isMutation: true,
+        }),
         value: undefined,
       });
       if (isArray(receiver) && method === "push" && args.length >= 1) {
@@ -2000,14 +2004,14 @@ export const createTranslator = (module: ProofModule) => {
     }
     const current = getCurrent(target);
     const update = (change: (old: Value) => Value) =>
-      updateTarget(target, scope.environment, change, true);
+      updateTarget(target, scope.environment, change, IS_IN_PLACE);
     const updateRoot = (change: (old: Value) => Value) =>
       target.keys.length === 0
         ? updateTarget(
             target,
             scope.environment,
             (old) => ({ ...change(old), isFresh: target.isFresh }),
-            true,
+            IS_IN_PLACE,
           )
         : update(change);
     if (isArray(receiver)) {
@@ -2575,7 +2579,7 @@ export const createTranslator = (module: ProofModule) => {
           environment,
           scope,
           node,
-          false,
+          { isMutation: false },
         )
       : updateTarget(target, environment, () => value);
 
@@ -2612,7 +2616,7 @@ export const createTranslator = (module: ProofModule) => {
       scope.environment,
       scope,
       node,
-      false,
+      { isMutation: false },
     );
   };
 
@@ -2792,7 +2796,7 @@ export const createTranslator = (module: ProofModule) => {
     labels: readonly string[],
     condition: ts.Expression | undefined,
     body: ts.Statement,
-    isTestedFirst: boolean,
+    options: { isTestedFirst: boolean },
     advance: (scope: Scope, next: (environment: Environment) => Tree) => Tree,
   ): Tree => {
     const run = (environment: Environment, iterations: number): Tree => {
@@ -2825,7 +2829,7 @@ export const createTranslator = (module: ProofModule) => {
       }
       return run(environment, iterations);
     };
-    return isTestedFirst ? checkCondition(scope.environment, 0) : run(scope.environment, 0);
+    return options.isTestedFirst ? checkCondition(scope.environment, 0) : run(scope.environment, 0);
   };
 
   const runLoop = (
@@ -2842,7 +2846,7 @@ export const createTranslator = (module: ProofModule) => {
         labels,
         statement.expression,
         statement.statement,
-        ts.isWhileStatement(statement),
+        { isTestedFirst: ts.isWhileStatement(statement) },
         (advanceScope, next) => next(advanceScope.environment),
       );
     }
@@ -2895,7 +2899,7 @@ export const createTranslator = (module: ProofModule) => {
         labels,
         statement.condition,
         statement.statement,
-        true,
+        { isTestedFirst: true },
         (advanceScope, next) =>
           incrementor === undefined
             ? next(advanceScope.environment)
@@ -3370,7 +3374,7 @@ export const createTranslator = (module: ProofModule) => {
           environment,
           scope,
           carried.node,
-          effect.kind === "set",
+          { isMutation: effect.kind === "set" },
         );
       }
       return withValue(environment, symbol, {

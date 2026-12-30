@@ -364,16 +364,20 @@ const createSymbolTable = (
   return table;
 };
 
-const createEntry = (name: string, kind: SymbolKind, isLocal: boolean): SymbolEntry => ({
+const createEntry = (
+  name: string,
+  kind: SymbolKind,
+  options: { isLocal: boolean },
+): SymbolEntry => ({
   key: kind === "module" ? `module ${name}` : name,
   name,
   hash: getJavaHashCode(name) & 0x7fffffff,
   kind,
-  isLocal,
+  isLocal: options.isLocal,
 });
 
 const BUILTIN_ENTRIES = SANY_BUILTINS.toReversed().map((builtin) =>
-  createEntry(builtin, "builtin", false),
+  createEntry(builtin, "builtin", { isLocal: false }),
 );
 const BUILTIN_NAMES = new Set(SANY_BUILTINS);
 
@@ -985,7 +989,7 @@ const createStaticUnits = (unit: ParsedModule, module: Module): ModuleUnit[] => 
     units.push({
       location: getLocation(tokens, index),
       apply: (table) => {
-        for (const name of names) table.put(createEntry(name, kind, false));
+        for (const name of names) table.put(createEntry(name, kind, { isLocal: false }));
       },
     });
   };
@@ -1022,7 +1026,7 @@ const createStaticUnits = (unit: ParsedModule, module: Module): ModuleUnit[] => 
       units.push({
         location: moduleUnit.location,
         apply: (table) => {
-          for (const name of names) table.put(createEntry(name, kind, false));
+          for (const name of names) table.put(createEntry(name, kind, { isLocal: false }));
         },
       });
     }
@@ -1037,7 +1041,7 @@ const createStaticUnits = (unit: ParsedModule, module: Module): ModuleUnit[] => 
         const name = tokens.getText(index + 2) ?? "";
         units.push({
           location: getLocation(tokens, index),
-          apply: (table) => table.put(createEntry(name, "module", false)),
+          apply: (table) => table.put(createEntry(name, "module", { isLocal: false })),
         });
       }
       continue;
@@ -1064,7 +1068,7 @@ const createStaticUnits = (unit: ParsedModule, module: Module): ModuleUnit[] => 
       statementLocations.push(getLocation(tokens, index));
       units.push({
         location: getLocation(tokens, index),
-        apply: (table) => table.put(createEntry(name, "theorem", false)),
+        apply: (table) => table.put(createEntry(name, "theorem", { isLocal: false })),
       });
     }
   }
@@ -1074,7 +1078,7 @@ const createStaticUnits = (unit: ParsedModule, module: Module): ModuleUnit[] => 
     if (name === undefined) continue;
     units.push({
       location: assumption.location,
-      apply: (table) => table.put(createEntry(name, "theorem", false)),
+      apply: (table) => table.put(createEntry(name, "theorem", { isLocal: false })),
     });
   }
   const hasStatements = statementLocations.length > 0;
@@ -1088,7 +1092,9 @@ const createStaticUnits = (unit: ParsedModule, module: Module): ModuleUnit[] => 
     if (isStatement(definition.location)) continue;
     units.push({
       location: definition.location,
-      entry: createEntry(getCanonicalName(definition.name), "definition", definition.isLocal),
+      entry: createEntry(getCanonicalName(definition.name), "definition", {
+        isLocal: definition.isLocal,
+      }),
     });
   }
   return sortUnits(units);
@@ -1128,10 +1134,10 @@ const createContexts = (getParsed: ModuleSet) => {
     const prefix = instance.name === undefined ? "" : `${instance.name}!`;
     for (const entry of getInstancedEntries(getContext(instance.module))) {
       if (entry.isLocal) continue;
-      table.put(createEntry(`${prefix}${entry.name}`, entry.kind, instance.isLocal));
+      table.put(createEntry(`${prefix}${entry.name}`, entry.kind, { isLocal: instance.isLocal }));
     }
     if (instance.name !== undefined) {
-      table.put(createEntry(instance.name, "definition", instance.isLocal));
+      table.put(createEntry(instance.name, "definition", { isLocal: instance.isLocal }));
     }
   };
 
@@ -1193,7 +1199,9 @@ const createContexts = (getParsed: ModuleSet) => {
       if (isSorted) {
         for (let index = 0; index < defs.length; index++) {
           const def = defs[index];
-          table.put(createEntry(getCanonicalName(def.name), "definition", def.isLocal));
+          table.put(
+            createEntry(getCanonicalName(def.name), "definition", { isLocal: def.isLocal }),
+          );
         }
         return table;
       }
@@ -1217,7 +1225,7 @@ const createContexts = (getParsed: ModuleSet) => {
       const units: ModuleUnit[] = [
         ...definitions.map((definition): ModuleUnit => ({
           location: definition.location,
-          entry: createEntry(getCanonicalName(definition.name), "definition", false),
+          entry: createEntry(getCanonicalName(definition.name), "definition", { isLocal: false }),
         })),
         ...instances.map((instance): ModuleUnit => ({
           location: instance.location,
@@ -1440,7 +1448,7 @@ const getStringOrder = (
 
 export const getHashtableOrder = (names: string[]) => {
   const table = createSymbolTable();
-  for (const name of names) table.put(createEntry(name, "definition", false));
+  for (const name of names) table.put(createEntry(name, "definition", { isLocal: false }));
   return table.enumerate().map((entry) => entry.name);
 };
 
@@ -1507,17 +1515,17 @@ export const createTlcOrder = (
     let totalMax = BUILTIN_ENTRIES.length;
     let uniqueMin = BUILTIN_ENTRIES.length;
     let layoutModuleCount = 0;
-    const visit = (name: string | undefined, isRoot: boolean): boolean => {
+    const visit = (name: string | undefined, options: { isRoot: boolean }): boolean => {
       const key = name ?? "";
       if (visited.has(key)) return true;
       visited.add(key);
       const unit = getParsed(name);
       if (unit.isNested) return false;
-      if (!isRoot && unit.isStandard && name !== undefined) {
+      if (!options.isRoot && unit.isStandard && name !== undefined) {
         const standard = STANDARD_FAST_DECL_MODULES.get(name);
         if (standard !== undefined) {
           for (let index = 0; index < standard.extends.length; index++) {
-            if (!visit(standard.extends[index], false)) return false;
+            if (!visit(standard.extends[index], { isRoot: false })) return false;
           }
           closure.push({ standardDefs: standard.canonicalDefs, isLayout: false });
           totalMax += standard.defCount;
@@ -1526,11 +1534,11 @@ export const createTlcOrder = (
       }
       const mod = unit.getModule();
       if (mod.modules.length > 0) return false;
-      if (isRoot ? mod.instances.length > 0 : mod.instances.some((inst) => !inst.isLocal)) {
+      if (options.isRoot ? mod.instances.length > 0 : mod.instances.some((inst) => !inst.isLocal)) {
         return false;
       }
       for (let index = 0; index < mod.extends.length; index++) {
-        if (!visit(mod.extends[index], false)) return false;
+        if (!visit(mod.extends[index], { isRoot: false })) return false;
       }
       const defCount = mod.definitions.length;
       const prep = name === undefined ? undefined : preparedByName.get(name);
@@ -1556,7 +1564,7 @@ export const createTlcOrder = (
         mod.theorems.length;
       return true;
     };
-    if (!visit(moduleName, true)) return undefined;
+    if (!visit(moduleName, { isRoot: true })) return undefined;
     if (declared.length === 0) return [];
     for (let index = 0; index < declared.length; index++) {
       if (BUILTIN_NAMES.has(declared[index])) return undefined;

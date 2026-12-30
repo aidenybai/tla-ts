@@ -63,7 +63,7 @@ const getTree = (definition: CodeNode) => materializeDefinition(getCodeStore(), 
 const printStored = (definition: CodeNode) => printCodeDefinition(getTree(definition));
 
 const printCompacted = (definitions: CodeDefinition[]) =>
-  compactCode(definitions, false).map((item) =>
+  compactCode(definitions, { isRowsMoved: false }).map((item) =>
     item.definition.code === undefined ? item.definition.text : printStored(item.definition.code),
   );
 

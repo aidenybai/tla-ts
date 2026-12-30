@@ -1509,7 +1509,7 @@ const decodeCompiledProgramHeader = (
   headerBuf: Uint8Array,
   hdr: DecodedProgramHeaderMeta,
   readBodyBuf: () => Uint8Array,
-  useLazyBody: boolean,
+  options: { useLazyBody: boolean },
 ): CompiledProgramImage | undefined => {
   if (headerBuf.byteLength < hdr.bodyOffset) return undefined;
   let pos = PROG_HEADER_BYTES;
@@ -1689,7 +1689,7 @@ const decodeCompiledProgramHeader = (
   const config = configGroup[0] ?? "";
 
   if (
-    useLazyBody &&
+    options.useLazyBody &&
     treeNameTextIds !== undefined &&
     treeArities !== undefined &&
     extraDefTreeBreaks !== undefined &&
@@ -1782,7 +1782,7 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
     buf,
     hdr,
     () => buf.subarray(hdr.bodyOffset, hdr.totalFileBytes),
-    false,
+    { useLazyBody: false },
   );
 };
 
@@ -1826,7 +1826,12 @@ export const loadCompiledProgramImage = (key: string): CompiledProgramImage | un
         raw,
         hdr,
         () => raw.subarray(hdr.bodyOffset, hdr.totalFileBytes),
-        hdr.treeNameTextIdsLen > 256 && hdr.stringModuleByteLength > 0 && hdr.treeAritiesLen > 0,
+        {
+          useLazyBody:
+            hdr.treeNameTextIdsLen > 256 &&
+            hdr.stringModuleByteLength > 0 &&
+            hdr.treeAritiesLen > 0,
+        },
       );
     } finally {
       builtins.fs.closeSync(fd);

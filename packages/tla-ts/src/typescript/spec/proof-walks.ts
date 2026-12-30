@@ -234,6 +234,7 @@ const findAdded = (
   const sum = findSum(symbols, state);
   if (
     sum === undefined ||
+    // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
     !isSameValue(symbols, replaceSum(state, false), replaceSum(walk.args[6], false))
   ) {
     throw new TlaTypeScriptError("tla-ts can't prove a walk whose visits change more than a sum");

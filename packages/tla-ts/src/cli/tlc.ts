@@ -514,7 +514,7 @@ const checkSpec = async (
     printer.print(
       MESSAGE_CODE.general,
       MESSAGE_LEVEL.error,
-      `${getUnexpectedException("tlc2.tool.ConfigFileException")}${formatNestedMessage(config.message, printer.isTool)}`,
+      `${getUnexpectedException("tlc2.tool.ConfigFileException")}${formatNestedMessage(config.message, { isTool: printer.isTool })}`,
     );
     printFinished();
     return EXIT_STATUS.error;
@@ -1195,7 +1195,7 @@ export const checkSpecs = async (
           }
           const shownNotes = new Set<string>();
           const checkFile = async (
-            isLowerable: boolean,
+            options: { isLowerable: boolean },
             limitedInstances?: ReadonlyMap<string, LimitedInstance>,
             endlessExports: ReadonlyMap<number, string> = new Map(),
           ): Promise<number> => {
@@ -1212,7 +1212,7 @@ export const checkSpecs = async (
                     ...(offset === 0 ? getHeldExports() : []),
                     ...endlessExports,
                   ]),
-                  isLowerable,
+                  isLowerable: options.isLowerable,
                   limitedInstances,
                   isClassKept:
                     parsed.invariants.length > 0 || parsed.isContinued || dump !== undefined,
@@ -1271,15 +1271,15 @@ export const checkSpecs = async (
             if (typeof status === "number") return status;
             if (typeof status === "object" && "endlessExport" in status) {
               return checkFile(
-                isLowerable,
+                { isLowerable: options.isLowerable },
                 limitedInstances,
                 new Map([...endlessExports, [status.endlessExport, status.reason]]),
               );
             }
             return status === "heap"
-              ? checkFile(false, limitedInstances, endlessExports)
+              ? checkFile({ isLowerable: false }, limitedInstances, endlessExports)
               : checkFile(
-                  isLowerable,
+                  { isLowerable: options.isLowerable },
                   new Map([
                     ...(limitedInstances ?? []),
                     ...Array.from(
@@ -1291,7 +1291,7 @@ export const checkSpecs = async (
                 );
           };
           try {
-            return await checkFile(true);
+            return await checkFile({ isLowerable: true });
           } catch (error) {
             if (!isStackOverflow(error)) throw error;
             throw isTypeScript

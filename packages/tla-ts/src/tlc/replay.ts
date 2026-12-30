@@ -112,6 +112,12 @@ import { MESSAGE_CODE } from "./messages";
 import { nextPrime, someRandomElement } from "./random";
 import { withRangeEnd } from "../source-location";
 
+const IS_NOT_WALKED = false;
+const IS_NOT_CACHED = false;
+const IS_PRIMED = true;
+const IS_NOT_NORMALIZED = false;
+const IS_NOT_KEEP_LAZY = false;
+
 interface ReplayAction {
   expression: Expression;
   scope: Scope | undefined;
@@ -623,7 +629,7 @@ const proceedAssigned = (
             replay,
             item.expression,
             evaluateAt(replay, item.node, item.expression, getContext(replay, item.scope, partial)),
-            false,
+            IS_NOT_WALKED,
           );
     if (!isHeld) {
       if (coverage && replay.isInit) coverage.costs.secondary[coverage.roots[node]]++;
@@ -662,7 +668,7 @@ const visitAt = (
   }
   const coverage = replay.coverage;
   const frames = coverage && substitutionFrames.get(expression);
-  const entered = coverage && frames ? enterFrames(coverage, frames, node, false) : 0;
+  const entered = coverage && frames ? enterFrames(coverage, frames, node, IS_NOT_CACHED) : 0;
   if (!coverage || entered === 0)
     return visitFramed(replay, expression, items, scope, partial, node);
   try {
@@ -703,7 +709,9 @@ const visitFramed = (
         : undefined;
     const entered = substitution && getEnteredReplacement(expression, substitution.replacement);
     const substitutionNode =
-      coverage && substitution && entered ? getSubstitutionNode(coverage, substitution, true) : -1;
+      coverage && substitution && entered
+        ? getSubstitutionNode(coverage, substitution, IS_PRIMED)
+        : -1;
     if (entered && substitutionNode !== -1 && substitutionNode !== node) {
       return visitApplication(replay, entered, items, scope, partial, substitutionNode);
     }
@@ -992,7 +1000,7 @@ const visitAssignment = (
     typeof drawn === "object" && drawn.kind === "Interval"
       ? drawn
       : getChargedElements(coverage, drawn, () => getStreamedElements(drawn));
-  const enumerator = createChargedEnumerator(coverage, drawn, elements, false);
+  const enumerator = createChargedEnumerator(coverage, drawn, elements, IS_NOT_NORMALIZED);
   // TLC's \in enumerates an interval without sizing it, which fails past 2^31 - 1 elements.
   const count =
     !Array.isArray(elements) && elements.kind === "Interval"
@@ -1271,7 +1279,7 @@ const visitApplication = (
             argument,
             getMissingArgumentDescriber(replay.environment.runtime.version),
             isMember,
-            false,
+            IS_NOT_KEEP_LAZY,
           ),
         );
         sets?.pop();

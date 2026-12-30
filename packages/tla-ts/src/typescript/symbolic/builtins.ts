@@ -414,24 +414,32 @@ export const createGlobals = (
     return false;
   };
 
-  const findElement = (receiver: JsValue, args: readonly JsValue[], isBackward: boolean) => {
+  const findElement = (
+    receiver: JsValue,
+    args: readonly JsValue[],
+    options: { isBackward: boolean },
+  ) => {
     const length = tools.getLength(receiver);
     const callback = tools.requireFunction(args[0]);
     for (let step = 0; step < length; step++) {
-      const index = isBackward ? length - 1 - step : step;
+      const index = options.isBackward ? length - 1 - step : step;
       const value = heap.get(receiver, String(index));
       if (isTruthy(heap.call(callback, args[1], [value, index, receiver]))) return { index, value };
     }
     return { index: -1, value: undefined };
   };
 
-  const reduceElements = (receiver: JsValue, args: readonly JsValue[], isBackward: boolean) => {
+  const reduceElements = (
+    receiver: JsValue,
+    args: readonly JsValue[],
+    options: { isBackward: boolean },
+  ) => {
     const length = tools.getLength(receiver);
     const callback = tools.requireFunction(args[0]);
     let isStarted = args.length > 1;
     let total = args[1];
     for (let step = 0; step < length; step++) {
-      const index = isBackward ? length - 1 - step : step;
+      const index = options.isBackward ? length - 1 - step : step;
       if (!heap.has(heap.getObject(receiver), String(index))) continue;
       const value = heap.get(receiver, String(index));
       total = isStarted ? heap.call(callback, undefined, [total, value, index, receiver]) : value;
@@ -663,8 +671,8 @@ export const createGlobals = (
         (value, index) => index >= first && isElement(receiver, index, value, args[0]),
       );
     },
-    findIndex: (receiver, args) => findElement(receiver, args, false).index,
-    find: (receiver, args) => findElement(receiver, args, false).value,
+    findIndex: (receiver, args) => findElement(receiver, args, { isBackward: false }).index,
+    find: (receiver, args) => findElement(receiver, args, { isBackward: false }).value,
     forEach: (receiver, args) => {
       visit(receiver, args, () => false);
       return undefined;
@@ -691,8 +699,8 @@ export const createGlobals = (
     },
     some: (receiver, args) => visit(receiver, args, isTruthy),
     every: (receiver, args) => !visit(receiver, args, (result) => !isTruthy(result)),
-    reduce: (receiver, args) => reduceElements(receiver, args, false),
-    reduceRight: (receiver, args) => reduceElements(receiver, args, true),
+    reduce: (receiver, args) => reduceElements(receiver, args, { isBackward: false }),
+    reduceRight: (receiver, args) => reduceElements(receiver, args, { isBackward: true }),
     at: (receiver, args) => {
       const index = tools.toCount(args[0], 0);
       if (index < 0 && receiver instanceof JsObject && receiver.base !== undefined) {
@@ -712,8 +720,8 @@ export const createGlobals = (
         .list(receiver)
         .findLastIndex((value, index) => isElement(receiver, index, value, args[0]));
     },
-    findLast: (receiver, args) => findElement(receiver, args, true).value,
-    findLastIndex: (receiver, args) => findElement(receiver, args, true).index,
+    findLast: (receiver, args) => findElement(receiver, args, { isBackward: true }).value,
+    findLastIndex: (receiver, args) => findElement(receiver, args, { isBackward: true }).index,
     flat: (receiver, args) => {
       requirePlainArray(receiver);
       return heap.createArray(
@@ -851,9 +859,13 @@ export const createGlobals = (
     },
     set: (receiver, args) => setEntry(requireEntries(receiver), args[0], args[1]),
   };
-  const addCollection = (name: ObjectClass & Intrinsic, host: object, isMap: boolean) => {
+  const addCollection = (
+    name: ObjectClass & Intrinsic,
+    host: object,
+    options: { isMap: boolean },
+  ) => {
     const isListed = !name.startsWith("Weak");
-    const adder = isMap ? "set" : "add";
+    const adder = options.isMap ? "set" : "add";
     const collection = tools.addConstructor(
       name,
       0,
@@ -863,7 +875,7 @@ export const createGlobals = (
         if (args[0] === undefined || args[0] === null) return created;
         const add = heap.get(created, adder);
         for (const entry of iterate(heap, args[0])) {
-          const pair = isMap ? tools.requireObject(entry) : undefined;
+          const pair = options.isMap ? tools.requireObject(entry) : undefined;
           heap.call(
             add,
             created,
@@ -877,7 +889,7 @@ export const createGlobals = (
     tools.addMethods(collection.prototype, {
       ...collectionMethods,
       ...(isListed ? listMethods : {}),
-      ...(isMap
+      ...(options.isMap
         ? mapMethods
         : {
             add: (receiver: JsValue, args: readonly JsValue[]) =>
@@ -893,13 +905,13 @@ export const createGlobals = (
     heap.defineHidden(
       collection.prototype,
       Symbol.iterator,
-      heap.get(collection.prototype, isMap ? "entries" : "values"),
+      heap.get(collection.prototype, options.isMap ? "entries" : "values"),
     );
   };
-  addCollection("Map", Map, true);
-  addCollection("Set", Set, false);
-  addCollection("WeakMap", WeakMap, true);
-  addCollection("WeakSet", WeakSet, false);
+  addCollection("Map", Map, { isMap: true });
+  addCollection("Set", Set, { isMap: false });
+  addCollection("WeakMap", WeakMap, { isMap: true });
+  addCollection("WeakSet", WeakSet, { isMap: false });
 
   const createThrowable: Construct = (args, prototype) => {
     const error = heap.createObject("Error", prototype);

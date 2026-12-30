@@ -118,12 +118,16 @@ const getCallerFile = (file: ts.SourceFile): CallerFile => {
   return { file, calls, imported };
 };
 
-const isCalling = (file: ts.SourceFile, names: ReadonlySet<string>, isDefaultExported: boolean) => {
+const isCalling = (
+  file: ts.SourceFile,
+  names: ReadonlySet<string>,
+  options: { isDefaultExported: boolean },
+) => {
   const callees = new Set(names);
   const calls: ts.CallExpression[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) calls.push(node);
-    if (ts.isImportClause(node) && node.name !== undefined && isDefaultExported)
+    if (ts.isImportClause(node) && node.name !== undefined && options.isDefaultExported)
       callees.add(node.name.text);
     if (ts.isImportEqualsDeclaration(node)) callees.add(node.name.text);
     if (ts.isImportSpecifier(node) && names.has((node.propertyName ?? node.name).text))
@@ -278,11 +282,15 @@ const isRenaming = (
     const name = original === undefined ? undefined : getAssignedName(original);
     return name !== undefined && names.has(name) && name !== getAssignedName(renamed);
   };
-  const isPassed = (value: ts.Expression | undefined, renamed: ts.Node, isMember: boolean) => {
+  const isPassed = (
+    value: ts.Expression | undefined,
+    renamed: ts.Node,
+    options: { isMember: boolean },
+  ) => {
     if (value === undefined) return false;
     const inner = skipCasts(value);
     return (
-      (ts.isIdentifier(inner) ? bound.has(inner.text) : isMember || isModuleValue(inner)) &&
+      (ts.isIdentifier(inner) ? bound.has(inner.text) : options.isMember || isModuleValue(inner)) &&
       isRenamed(inner, renamed)
     );
   };
@@ -298,12 +306,14 @@ const isRenaming = (
         node.initializer !== undefined &&
         isModuleValue(node.initializer) &&
         node.name.elements.some((element) => isRenamed(element.propertyName, element.name))) ||
-      (ts.isVariableDeclaration(node) && isPassed(node.initializer, node.name, false)) ||
-      (ts.isPropertyAssignment(node) && isPassed(node.initializer, node.name, false)) ||
-      (ts.isExportAssignment(node) && isPassed(node.expression, node, true)) ||
+      (ts.isVariableDeclaration(node) &&
+        isPassed(node.initializer, node.name, { isMember: false })) ||
+      (ts.isPropertyAssignment(node) &&
+        isPassed(node.initializer, node.name, { isMember: false })) ||
+      (ts.isExportAssignment(node) && isPassed(node.expression, node, { isMember: true })) ||
       (ts.isBinaryExpression(node) &&
         node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        isPassed(node.right, node.left, isMemberOf(node.left, EXPORTS_NAMES)))
+        isPassed(node.right, node.left, { isMember: isMemberOf(node.left, EXPORTS_NAMES) }))
     )
       return true;
     return ts.forEachChild(node, visit) ?? false;
@@ -312,10 +322,11 @@ const isRenaming = (
 };
 
 const isExtendingScope = (file: ts.SourceFile) => {
-  const visit = (node: ts.Node, isAugmentation: boolean): boolean => {
+  const visit = (node: ts.Node, options: { isAugmentation: boolean }): boolean => {
     if (
       ts.isNamespaceExportDeclaration(node) ||
-      (isAugmentation && (ts.isImportEqualsDeclaration(node) || ts.isExportDeclaration(node))) ||
+      (options.isAugmentation &&
+        (ts.isImportEqualsDeclaration(node) || ts.isExportDeclaration(node))) ||
       (ts.isBinaryExpression(node) &&
         node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
         !ts.isIdentifier(node.left) &&
@@ -324,12 +335,14 @@ const isExtendingScope = (file: ts.SourceFile) => {
     )
       return true;
     const isAugmenting =
-      isAugmentation ||
+      options.isAugmentation ||
       (ts.isModuleDeclaration(node) &&
         (ts.isStringLiteral(node.name) || (node.flags & ts.NodeFlags.GlobalAugmentation) !== 0));
-    return ts.forEachChild(node, (child) => visit(child, isAugmenting)) ?? false;
+    return (
+      ts.forEachChild(node, (child) => visit(child, { isAugmentation: isAugmenting })) ?? false
+    );
   };
-  return visit(file, false);
+  return visit(file, { isAugmentation: false });
 };
 
 export const findCallSites = (search: CallSearch): CallSite[][] => {
@@ -493,7 +506,9 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
         (mayExtend && isExtendingScope(file)) ||
         (mayCall &&
           (isRenaming(file, names, getCallerFile(file).imported) ||
-            (isOwnFile && getPackagePath(realFile) === undefined && isCalling(file, names, false))))
+            (isOwnFile &&
+              getPackagePath(realFile) === undefined &&
+              isCalling(file, names, { isDefaultExported: false }))))
       );
     };
     if (
@@ -508,7 +523,7 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
     let isUnsure = false;
     const loaded = load(candidates, (file) => {
       if (isUnsure) return false;
-      const isCaller = isCalling(file, names, false);
+      const isCaller = isCalling(file, names, { isDefaultExported: false });
       isUnsure =
         isRenaming(file, names, getCallerFile(file).imported) ||
         (isCaller && !mentioningModule.has(file.fileName));
@@ -535,6 +550,6 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
   };
   return (
     findNarrowly() ??
-    findAll(load(callers, (file) => isCalling(file, search.names, isDefaultExported)))
+    findAll(load(callers, (file) => isCalling(file, search.names, { isDefaultExported })))
   );
 };

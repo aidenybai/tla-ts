@@ -48,6 +48,9 @@ import {
   Shapes,
 } from "./code-store";
 
+const IS_NOT_IN_STRING = false;
+const IS_IN_STRING = true;
+
 class Placement implements SourceLocation {
   readonly line = 0;
   readonly column = 0;
@@ -81,7 +84,7 @@ const PLACEMENTS = Array.from(
     new Placement(id, getIndent(id), isParenthesizedId(id), getInnerIndent(id), getBlankIndent(id)),
 );
 
-const INLINE = PLACEMENTS[getPlacementId(SPACE, false, SPACE, -1)];
+const INLINE = PLACEMENTS[getPlacementId(SPACE, { isParenthesized: false }, SPACE, -1)];
 
 const getPlacement = (location: SourceLocation) =>
   location instanceof Placement ? location : INLINE;
@@ -2020,7 +2023,7 @@ export const walkCode = (
   const visitWords = (text: string) => {
     if (visit === undefined) return;
     const first = text.charCodeAt(0);
-    if (first >= 65 && first <= 90 && NAME.test(text)) visit(text, false);
+    if (first >= 65 && first <= 90 && NAME.test(text)) visit(text, IS_NOT_IN_STRING);
     else if (first === 34 || first === 92 || (first >= 65 && first <= 90)) {
       for (const match of text.matchAll(CAPITALIZED)) visit(match[0], first === 34);
     }
@@ -2274,8 +2277,8 @@ export const forEachTextName = (
   visit: (name: string, isInString: boolean) => void,
 ) => {
   for (const match of text.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"|\b[A-Z]\w*\b/g)) {
-    if (!match[0].startsWith('"')) visit(match[0], false);
-    else for (const name of match[0].matchAll(CAPITALIZED)) visit(name[0], true);
+    if (!match[0].startsWith('"')) visit(match[0], IS_NOT_IN_STRING);
+    else for (const name of match[0].matchAll(CAPITALIZED)) visit(name[0], IS_IN_STRING);
   }
 };
 

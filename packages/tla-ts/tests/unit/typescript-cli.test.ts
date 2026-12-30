@@ -5318,8 +5318,8 @@ ${last}
   describe("stops only the export whose check runs out of the heap that Node gives it", () => {
     const getModule = (isExported: boolean) =>
       `${isExported ? "export " : ""}const diverge = (isLooped: boolean): number => {\n  const out: unknown[] = [];\n  while (isLooped) out.push(out.slice());\n  return out.length;\n};\n\nexport const thrower = (isThrown: boolean): number => {\n  if (isThrown) throw new RangeError("thrown");\n  return 1;\n};\n`;
-    const runLimited = (directory: string, isExported: boolean) => {
-      writeFileSync(join(directory, "held.ts"), getModule(isExported));
+    const runLimited = (directory: string, options: { isExported: boolean }) => {
+      writeFileSync(join(directory, "held.ts"), getModule(options.isExported));
       return spawnSync(
         process.execPath,
         [
@@ -5364,7 +5364,7 @@ ${last}
     });
 
     it("says it can't check the export, then checks the others", () => {
-      const result = runLimited(copyFixtures("passing"), true);
+      const result = runLimited(copyFixtures("passing"), { isExported: true });
       expect(result.stderr).toBe("");
       expect(result.stdout).toMatch(
         /^tla-ts calls no diverge: its check ran out of Node's default heap of \d+ MB\n/,
@@ -5375,15 +5375,15 @@ ${last}
 
     it("prints what a check of the file without the export prints", () => {
       const directory = copyFixtures("passing");
-      const held = runLimited(directory, true);
-      const unexported = runLimited(directory, false);
+      const held = runLimited(directory, { isExported: true });
+      const unexported = runLimited(directory, { isExported: false });
       expect(held.status).toBe(unexported.status);
       expect(getChecked(held.stdout)).toBe(getChecked(unexported.stdout));
     });
 
     it("checks such a file of a shared run as a run of it alone does", () => {
       const directory = copyFixtures("passing");
-      const alone = runLimited(directory, true);
+      const alone = runLimited(directory, { isExported: true });
       writeFileSync(
         join(directory, "small.ts"),
         "export const isOne = (value: 0 | 1) => value === 1;\n",

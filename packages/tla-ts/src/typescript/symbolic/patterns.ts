@@ -184,9 +184,13 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     }
   };
 
-  const replace = (receiver: JsValue, args: readonly JsValue[], isEvery: boolean): JsValue => {
+  const replace = (
+    receiver: JsValue,
+    args: readonly JsValue[],
+    options: { isEvery: boolean },
+  ): JsValue => {
     requireText(receiver);
-    if (isEvery) requireGlobal(args[0], "replaceAll");
+    if (options.isEvery) requireGlobal(args[0], "replaceAll");
     const pattern = readPattern(args[0], "replace");
     const text = heap.toText(receiver);
     const searched = pattern === undefined ? heap.toText(args[0]) : "";
@@ -194,13 +198,13 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     if (!(target instanceof JsObject && target.call !== undefined)) {
       const replacement = heap.toText(target);
       const run = (search: RegExp | string) =>
-        isEvery ? text.replaceAll(search, replacement) : text.replace(search, replacement);
+        options.isEvery ? text.replaceAll(search, replacement) : text.replace(search, replacement);
       return pattern === undefined ? run(searched) : runPattern(pattern, run);
     }
     const matches =
       pattern === undefined
-        ? getMatches(text, searched, isEvery)
-        : runPattern(pattern, (search) => getMatches(text, search, isEvery));
+        ? getMatches(text, searched, options.isEvery)
+        : runPattern(pattern, (search) => getMatches(text, search, options.isEvery));
     let result = "";
     let end = 0;
     for (const match of matches) {
@@ -213,8 +217,8 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
 
   const createMatchIterator = addIterator(heap, "".matchAll(/a/g));
   tools.addMethods(heap.getPrototype("String"), {
-    replace: (receiver, args) => replace(receiver, args, false),
-    replaceAll: (receiver, args) => replace(receiver, args, true),
+    replace: (receiver, args) => replace(receiver, args, { isEvery: false }),
+    replaceAll: (receiver, args) => replace(receiver, args, { isEvery: true }),
     match: (receiver, args) => {
       requireText(receiver);
       const pattern =

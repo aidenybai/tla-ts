@@ -1,6 +1,8 @@
 import { TlaInvariantError } from "../../errors";
 import { getPresent } from "../../get-present";
 
+const IS_COMMUTATIVE = true;
+
 export type Sort = "Bool" | "Int" | "Num" | "String";
 
 export type Constant = boolean | number | string;
@@ -83,10 +85,10 @@ const OPERATIONS = {
   choose: define("Bool", "ite", (constants) =>
     isTrue(constants[0]) ? constants[1] : constants[2],
   ),
-  equal: define("Bool", "=", (constants) => Object.is(constants[0], constants[1]), true),
-  add: defineBinary("Num", "fp.add RNE", (left, right) => left + right, true),
+  equal: define("Bool", "=", (constants) => Object.is(constants[0], constants[1]), IS_COMMUTATIVE),
+  add: defineBinary("Num", "fp.add RNE", (left, right) => left + right, IS_COMMUTATIVE),
   subtract: defineBinary("Num", "fp.sub RNE", (left, right) => left - right),
-  multiply: defineBinary("Num", "fp.mul RNE", (left, right) => left * right, true),
+  multiply: defineBinary("Num", "fp.mul RNE", (left, right) => left * right, IS_COMMUTATIVE),
   divide: defineBinary("Num", "fp.div RNE", (left, right) => left / right),
   negate: defineUnary("Num", "fp.neg", (value) => -value),
   absolute: defineUnary("Num", "fp.abs", Math.abs),
@@ -94,12 +96,12 @@ const OPERATIONS = {
   floor: defineUnary("Num", "fp.roundToIntegral RTN", Math.floor),
   ceiling: defineUnary("Num", "fp.roundToIntegral RTP", Math.ceil),
   truncate: defineUnary("Num", "fp.roundToIntegral RTZ", Math.trunc),
-  larger: defineBinary("Num", "larger", (left, right) => Math.max(left, right), true),
-  smaller: defineBinary("Num", "smaller", (left, right) => Math.min(left, right), true),
+  larger: defineBinary("Num", "larger", (left, right) => Math.max(left, right), IS_COMMUTATIVE),
+  smaller: defineBinary("Num", "smaller", (left, right) => Math.min(left, right), IS_COMMUTATIVE),
   isNaN: defineUnary("Bool", "fp.isNaN", Number.isNaN),
   isLess: defineBinary("Bool", "fp.lt", (left, right) => left < right),
   isAtMost: defineBinary("Bool", "fp.leq", (left, right) => left <= right),
-  isSameNumber: defineBinary("Bool", "fp.eq", (left, right) => left === right, true),
+  isSameNumber: defineBinary("Bool", "fp.eq", (left, right) => left === right, IS_COMMUTATIVE),
   isLessCount: defineBinary("Bool", "<", (left, right) => left < right),
   getLength: define("Int", "str.len", (constants) => toText(constants[0]).length),
   toFloat: defineUnary("Num", "toFloat", (value) => value),
@@ -111,9 +113,9 @@ const OPERATIONS = {
   remainder: defineBinary("Num", undefined, (left, right) => left % right),
   power: defineBinary("Num", undefined, (left, right) => left ** right),
   round: defineUnary("Num", undefined, Math.round),
-  bitAnd: defineBinary("Num", undefined, (left, right) => left & right, true),
-  bitOr: defineBinary("Num", undefined, (left, right) => left | right, true),
-  bitXor: defineBinary("Num", undefined, (left, right) => left ^ right, true),
+  bitAnd: defineBinary("Num", undefined, (left, right) => left & right, IS_COMMUTATIVE),
+  bitOr: defineBinary("Num", undefined, (left, right) => left | right, IS_COMMUTATIVE),
+  bitXor: defineBinary("Num", undefined, (left, right) => left ^ right, IS_COMMUTATIVE),
   shiftLeft: defineBinary("Num", undefined, (left, right) => left << right),
   shiftRight: defineBinary("Num", undefined, (left, right) => left >> right),
   shiftRightUnsigned: defineBinary("Num", undefined, (left, right) => left >>> right),
@@ -245,7 +247,9 @@ export const createTerms = () => {
       value,
     }));
 
+  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   const TRUE = literal("Bool", true);
+  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   const FALSE = literal("Bool", false);
 
   const createSymbol = (sort: Sort): SymbolTerm => ({ kind: "symbol", id: nextId++, sort });

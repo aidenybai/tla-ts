@@ -6,6 +6,8 @@ import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
 import { getUnitsOf, getUnitsText } from "./units";
 
+const IS_BOUNDED = true;
+
 const SK = ts.SyntaxKind;
 const forEachChild = ts.forEachChild;
 const SK_LAST_TOKEN = SK.LastToken;
@@ -383,7 +385,7 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
         isInFunction: applyFunction(key, "newTarget") === true,
         hasSuperProperty: applyFunction(key, "superProperty") === true,
         hasSuperCall: applyFunction(key, "superCall") === true,
-        privateNames: getNormalizedSetElements(applyFunction(key, "privateNames"), true)
+        privateNames: getNormalizedSetElements(applyFunction(key, "privateNames"), IS_BOUNDED)
           .map(getUnitsText)
           .sort(),
       },

@@ -792,7 +792,7 @@ export const getNativeFunctions = (
     const inner = new Set([...visiting, functionNode]);
     const name = param.name.text;
     let isReadOnly = true;
-    const visit = (node: ts.Node, isNested: boolean) => {
+    const visit = (node: ts.Node, flags: { isNested: boolean }) => {
       if (!isReadOnly) return;
       if (isIdentifier(node) && node.text === "arguments") isReadOnly = false;
       const declared =
@@ -808,19 +808,19 @@ export const getNativeFunctions = (
         (!isIdentifier(declared) || declared.text === name);
       if (isRedeclared) isReadOnly = false;
       if (isIdentifier(node) && node.text === name && node !== param.name && !isNameOnly(node)) {
-        if (isNested || !isReadUse(node, inner)) isReadOnly = false;
+        if (flags.isNested || !isReadUse(node, inner)) isReadOnly = false;
       }
       forEachChild(node, (child) =>
-        visit(
-          child,
-          isNested ||
+        visit(child, {
+          isNested:
+            flags.isNested ||
             isArrowFunction(child) ||
             isFunctionExpression(child) ||
             isFunctionDeclaration(child),
-        ),
+        }),
       );
     };
-    visit(functionNode.body, false);
+    visit(functionNode.body, { isNested: false });
     return isReadOnly;
   };
   const isDefaulted = (parameter: ts.ParameterDeclaration) => parameter.initializer !== undefined;
@@ -964,7 +964,7 @@ export const getNativeFunctions = (
   const bindName = (
     target: ts.BindingName,
     value: string,
-    isHeld: boolean,
+    flags: { isHeld: boolean },
     scope: Scope,
   ): Bound | undefined => {
     if (isIdentifier(target)) {
@@ -998,10 +998,10 @@ export const getNativeFunctions = (
       const fallback =
         element.initializer === undefined
           ? undefined
-          : compileArguments([element.initializer], inner, true)?.[0];
+          : compileArguments([element.initializer], inner, { isOwned: true })?.[0];
       if (element.initializer !== undefined && fallback === undefined) return undefined;
       const name = fresh("l");
-      const given = isHeld || !isIdentifier(element.name) ? read : `LOwn(${read})`;
+      const given = flags.isHeld || !isIdentifier(element.name) ? read : `LOwn(${read})`;
       const missing = fresh("c");
       bound.lines.push(
         `${name} == ${
@@ -1011,7 +1011,7 @@ export const getNativeFunctions = (
         }`,
       );
       bound.names.push(name);
-      const nested = bindName(element.name, name, isHeld, inner);
+      const nested = bindName(element.name, name, { isHeld: flags.isHeld }, inner);
       if (nested === undefined) return undefined;
       bound.lines.push(...nested.lines);
       bound.names.push(...nested.names);
@@ -1196,13 +1196,13 @@ export const getNativeFunctions = (
   const compileArguments = (
     args: readonly ts.Expression[],
     scope: Scope,
-    isOwned: boolean,
+    flags: { isOwned: boolean },
   ): string[] | undefined => {
     const values = args.map((argument) => compileExpression(argument, scope));
     return values.some((value) => value === undefined)
       ? undefined
       : values.map((value, index) =>
-          isOwned && value !== undefined
+          flags.isOwned && value !== undefined
             ? getOwned(getMovedValue(args[index], value, scope), scope)
             : (value?.text ?? ""),
         );
@@ -1224,10 +1224,15 @@ export const getNativeFunctions = (
     const params = Array.from({ length: arity }, () => fresh("p"));
     const bound: Bound = { lines: [], names: [], locals: new Map(), fresh: new Set() };
     for (const [index, parameter] of node.parameters.entries()) {
-      const given = bindName(parameter.name, params[index], true, {
-        ...scope,
-        locals: new Map([...scope.locals, ...bound.locals]),
-      });
+      const given = bindName(
+        parameter.name,
+        params[index],
+        { isHeld: true },
+        {
+          ...scope,
+          locals: new Map([...scope.locals, ...bound.locals]),
+        },
+      );
       if (given === undefined) return undefined;
       bound.lines.push(...given.lines);
       bound.names.push(...given.names);
@@ -1253,7 +1258,7 @@ export const getNativeFunctions = (
   const compileCallback = (
     node: ts.Expression | undefined,
     scope: Scope,
-    isOwned: boolean,
+    flags: { isOwned: boolean },
     arity = 2,
     accumulator?: string,
   ): Value | undefined => {
@@ -1274,7 +1279,7 @@ export const getNativeFunctions = (
       const params = Array.from({ length: arity }, () => fresh("p"));
       const call = `LValue(${callee.operator}(${[scope.m, scope.w, ...params.slice(0, getPassedParameters(functionNode).length), ...captured].join(", ")}))`;
       return {
-        text: `LAMBDA ${params.join(", ")} : ${isOwned ? getOwned({ ...callee, text: call }, scope) : call}`,
+        text: `LAMBDA ${params.join(", ")} : ${flags.isOwned ? getOwned({ ...callee, text: call }, scope) : call}`,
         isFresh: callee.isFresh,
       };
     }
@@ -1305,7 +1310,7 @@ export const getNativeFunctions = (
     return body === undefined || !state.isPure || state.loops.length > 0
       ? undefined
       : {
-          text: `LAMBDA ${callback.params.join(", ")} : ${openBound(callback.bound, isOwned ? getOwned(body, scope) : body.text)}`,
+          text: `LAMBDA ${callback.params.join(", ")} : ${openBound(callback.bound, flags.isOwned ? getOwned(body, scope) : body.text)}`,
           isFresh: body.isFresh,
         };
   };
@@ -1347,7 +1352,7 @@ export const getNativeFunctions = (
     }
     if ((method !== "filter" && method !== "map") || node.arguments.length !== 1) return undefined;
     const iterator = compileIterator(node.expression.expression, scope);
-    const callback = compileCallback(node.arguments[0], scope, method === "map");
+    const callback = compileCallback(node.arguments[0], scope, { isOwned: method === "map" });
     return iterator === undefined || callback === undefined
       ? undefined
       : {
@@ -1502,7 +1507,7 @@ export const getNativeFunctions = (
     if (args.length > 1) return undefined;
     const order = args.length === 0 ? "string" : getComparatorOrder(args[0]);
     if (order !== undefined) return (list) => `LSort(${list}, "${order}")`;
-    const comparator = compileCallback(args[0], scope, false);
+    const comparator = compileCallback(args[0], scope, { isOwned: false });
     return comparator && ((list) => `LSortBy(${list}, ${comparator.text})`);
   };
 
@@ -1514,7 +1519,7 @@ export const getNativeFunctions = (
         isObjectLiteralExpression(argument) &&
         functionNode !== undefined &&
         isReadOnlyParameter(functionNode, index)
-          ? compileObjectLiteral(argument, scope, true)
+          ? compileObjectLiteral(argument, scope, { isArgument: true })
           : compileBorrowed(argument, scope),
       );
       const args = values.some((value) => value === undefined)
@@ -1550,7 +1555,7 @@ export const getNativeFunctions = (
       isObjectMethod(node, "assign", scope) &&
       isObjectLiteralExpression(source)
     ) {
-      const target = compileObjectLiteral(source, scope, false);
+      const target = compileObjectLiteral(source, scope, { isArgument: false });
       const text = target && compileAssigned(target.text, node.arguments.slice(1), scope);
       return text === undefined ? undefined : { text, isFresh: true };
     }
@@ -1597,7 +1602,7 @@ export const getNativeFunctions = (
       source.properties[0].name.text === "length"
     ) {
       const length = compileExpression(source.properties[0].initializer, scope);
-      const callback = compileCallback(node.arguments[1], scope, true);
+      const callback = compileCallback(node.arguments[1], scope, { isOwned: true });
       return length === undefined || callback === undefined
         ? undefined
         : { text: `LFrom(${length.text}, ${callback.text})`, isFresh: true };
@@ -1610,7 +1615,7 @@ export const getNativeFunctions = (
       MATH_FUNCTIONS.has(node.expression.name.text) &&
       node.arguments.length === 1
     ) {
-      const args = compileArguments(node.arguments, scope, false);
+      const args = compileArguments(node.arguments, scope, { isOwned: false });
       return args === undefined
         ? undefined
         : { text: `LMath("${node.expression.name.text}", ${args[0]})`, isFresh: false };
@@ -1650,7 +1655,7 @@ export const getNativeFunctions = (
     }
     const numberFunction = getNumberFunction(node.expression, scope);
     if (numberFunction !== undefined) {
-      const args = compileArguments(node.arguments, scope, false);
+      const args = compileArguments(node.arguments, scope, { isOwned: false });
       return (
         args && {
           text: `${numberFunction.operator}(ModelRun, "${numberFunction.name}", <<${args.join(", ")}>>)`,
@@ -1701,7 +1706,7 @@ export const getNativeFunctions = (
           return undefined;
         }
         if (method === "slice") {
-          const args = compileArguments(node.arguments, scope, false);
+          const args = compileArguments(node.arguments, scope, { isOwned: false });
           return args === undefined || args.length > 2
             ? undefined
             : {
@@ -1712,7 +1717,7 @@ export const getNativeFunctions = (
         }
         const callback =
           node.arguments.length === 1
-            ? compileCallback(node.arguments[0], scope, method === "map")
+            ? compileCallback(node.arguments[0], scope, { isOwned: method === "map" })
             : undefined;
         return callback === undefined || iterating === undefined
           ? undefined
@@ -1734,7 +1739,13 @@ export const getNativeFunctions = (
         const start = node.arguments[1];
         const first = start && compileExpression(start, scope);
         const accumulator = first && getFilledAccumulator(node.arguments[0], first, scope);
-        const callback = compileCallback(node.arguments[0], scope, false, 3, accumulator);
+        const callback = compileCallback(
+          node.arguments[0],
+          scope,
+          { isOwned: false },
+          3,
+          accumulator,
+        );
         if (receiver === undefined || callback === undefined || node.arguments.length > 2) {
           return undefined;
         }
@@ -1783,7 +1794,7 @@ export const getNativeFunctions = (
       }
       if (method === "with") {
         const receiver = compileExpression(node.expression.expression, scope);
-        const args = compileArguments(node.arguments, scope, false);
+        const args = compileArguments(node.arguments, scope, { isOwned: false });
         return receiver === undefined || args?.length !== 2
           ? undefined
           : { text: `LWith(${openHeld(receiver.text)}, ${args[0]}, ${args[1]})`, isFresh: true };
@@ -1791,7 +1802,9 @@ export const getNativeFunctions = (
       if (method === "flatMap") {
         const receiver = compileBorrowed(node.expression.expression, scope);
         const callback =
-          node.arguments.length === 1 ? compileCallback(node.arguments[0], scope, true) : undefined;
+          node.arguments.length === 1
+            ? compileCallback(node.arguments[0], scope, { isOwned: true })
+            : undefined;
         return receiver === undefined || callback === undefined || options.held.size > 0
           ? undefined
           : { text: `LFlatMap(${receiver.text}, ${callback.text})`, isFresh: true };
@@ -1800,7 +1813,7 @@ export const getNativeFunctions = (
         return undefined;
       }
       const receiver = compileBorrowed(node.expression.expression, scope);
-      const args = compileArguments(node.arguments, scope, false);
+      const args = compileArguments(node.arguments, scope, { isOwned: false });
       if (receiver === undefined || args === undefined) return undefined;
       if (TEXT_METHODS.has(method)) {
         return {
@@ -1863,7 +1876,7 @@ export const getNativeFunctions = (
         : isShorthandPropertyAssignment(property)
           ? property.name
           : undefined;
-      const owned = moved ?? (value && compileArguments([value], scope, true)?.[0]);
+      const owned = moved ?? (value && compileArguments([value], scope, { isOwned: true })?.[0]);
       if (owned === undefined) return undefined;
       values.push(owned);
     }
@@ -1878,10 +1891,10 @@ export const getNativeFunctions = (
   const compileObjectLiteral = (
     node: ts.ObjectLiteralExpression,
     outer: Scope,
-    isArgument: boolean,
+    flags: { isArgument: boolean },
     replaced?: readonly string[],
   ): Value | undefined => {
-    const isBorrowed = isArgument || outer.isBorrowed === true;
+    const isBorrowed = flags.isArgument || outer.isBorrowed === true;
     const scope = { ...outer, isBorrowed };
     const names = getPlainNames(node);
     if (names !== undefined) return compilePlainLiteral(node, names, scope, replaced);
@@ -2031,7 +2044,7 @@ export const getNativeFunctions = (
             replaced === undefined || isTaken || !isTuple || !isMentioned(plain, replaced[0])
               ? undefined
               : compileReplacement(plain, replaced, scope);
-          const owned = moved ?? compileArguments([plain], scope, true)?.[0];
+          const owned = moved ?? compileArguments([plain], scope, { isOwned: true })?.[0];
           if (owned === undefined) return undefined;
           isTaken ||= moved !== undefined;
           items.push(owned);
@@ -2102,7 +2115,7 @@ export const getNativeFunctions = (
     scope: Scope,
   ): string | undefined => {
     const replacement = compileReplacement(node, replaced, scope);
-    return replacement ?? compileArguments([node], scope, true)?.[0];
+    return replacement ?? compileArguments([node], scope, { isOwned: true })?.[0];
   };
 
   const compileReplacement = (
@@ -2116,7 +2129,7 @@ export const getNativeFunctions = (
     if (isAtPath(node, replaced, scope)) return compileExpression(node, scope)?.text;
     if (isArrayLiteralExpression(node)) return compileArrayLiteral(node, scope, replaced)?.text;
     if (isObjectLiteralExpression(node)) {
-      return compileObjectLiteral(node, scope, false, replaced)?.text;
+      return compileObjectLiteral(node, scope, { isArgument: false }, replaced)?.text;
     }
     const taker = getEntriesTaker(node, scope);
     if (taker !== undefined) {
@@ -2478,7 +2491,8 @@ export const getNativeFunctions = (
       }
       return undefined;
     }
-    if (isObjectLiteralExpression(node)) return compileObjectLiteral(node, scope, false);
+    if (isObjectLiteralExpression(node))
+      return compileObjectLiteral(node, scope, { isArgument: false });
     if (scope.isConstant === true && isFreezing(node)) {
       return compileExpression(node.arguments[0], scope);
     }
@@ -3544,7 +3558,7 @@ export const getNativeFunctions = (
       ) {
         held.add(name);
       }
-      const bound = bindName(target, name, isHeld, inner);
+      const bound = bindName(target, name, { isHeld }, inner);
       if (bound === undefined) return undefined;
       lines.push(...bound.lines);
       names.push(name, ...bound.names);
@@ -3639,7 +3653,7 @@ export const getNativeFunctions = (
         : bindName(
             walk.variable,
             loop.element?.isPaired === true ? `${element}.elems[1]` : element,
-            true,
+            { isHeld: true },
             inner,
           );
     if (walk !== undefined && taken === undefined) return undefined;
@@ -3890,7 +3904,9 @@ export const getNativeFunctions = (
       return undefined;
     }
     const isFilter = isPlaced && filtered !== undefined;
-    const test = isFilter ? compileCallback(filtered.callback, scope, false) : undefined;
+    const test = isFilter
+      ? compileCallback(filtered.callback, scope, { isOwned: false })
+      : undefined;
     if (isFilter && test === undefined) return undefined;
     const isPaired =
       walk.isObject === true ||
@@ -4060,7 +4076,7 @@ export const getNativeFunctions = (
       return name;
     };
     const addValues = (values: readonly ts.Expression[], valueScope: Scope) => {
-      const compiledValues = compileArguments(values, valueScope, false);
+      const compiledValues = compileArguments(values, valueScope, { isOwned: false });
       return compiledValues?.map(add);
     };
     const builds: ErrorBuild[] = [];
@@ -4384,10 +4400,10 @@ export const getNativeFunctions = (
     };
     if (key !== undefined && !readNames(key)) return false;
     if (fields.has("length") || fields.has("size")) return false;
-    const isRelated = (node: ts.Node, isInCallback: boolean): boolean => {
+    const isRelated = (node: ts.Node, flags: { isInCallback: boolean }): boolean => {
       if (
         isThrowStatement(node) ||
-        (!isInCallback &&
+        (!flags.isInCallback &&
           (isReturnStatement(node) || isBreakStatement(node) || isContinueStatement(node)))
       ) {
         return true;
@@ -4405,13 +4421,15 @@ export const getNativeFunctions = (
         if (isCallExpression(node) && isAssigning(node)) return true;
       }
       return (
-        forEachChild(node, (child) => isRelated(child, isInCallback || isFunctionLike(node))) ??
-        false
+        forEachChild(node, (child) =>
+          isRelated(child, { isInCallback: flags.isInCallback || isFunctionLike(node) }),
+        ) ?? false
       );
     };
     return !statements.some(
       (statement) =>
-        isRelated(statement, false) || [...names].some((name) => isAssignedIn(statement, name)),
+        isRelated(statement, { isInCallback: false }) ||
+        [...names].some((name) => isAssignedIn(statement, name)),
     );
   };
 
@@ -5220,7 +5238,7 @@ export const getNativeFunctions = (
     scope: Scope,
     next: Rest,
     state: FunctionState,
-    isStored = false,
+    flags: { isStored?: boolean } = {},
   ): string | undefined => {
     const written = (mName: string) => {
       state.isPure = false;
@@ -5322,7 +5340,7 @@ export const getNativeFunctions = (
     if (isBinaryExpression(node)) {
       const kind = node.operatorToken.kind;
       const test = LOGICAL.get(kind);
-      if (test !== undefined && !isStored) {
+      if (test !== undefined && flags.isStored !== true) {
         const current = compileExpression(node.left, scope);
         return (
           current &&
@@ -5330,7 +5348,7 @@ export const getNativeFunctions = (
             node,
             { text: test(current.text), isFresh: true },
             {
-              whenTrue: (rest) => compileEffect(node, scope, rest, state, true),
+              whenTrue: (rest) => compileEffect(node, scope, rest, state, { isStored: true }),
               whenFalse: (rest) => rest(scope.m, scope.w, scope.locals),
               isJoined: true,
             },
@@ -6345,7 +6363,7 @@ export const getNativeFunctions = (
         const given = compileArguments(
           [argument],
           { ...scope, isStoring: !callee.isPure },
-          !callee.isPure,
+          { isOwned: !callee.isPure },
         );
         if (given === undefined) return undefined;
         args.push(given[0]);
@@ -6426,13 +6444,18 @@ export const getNativeFunctions = (
         continue;
       }
       if (parameter.initializer === undefined) {
-        const bound = bindName(parameter.name, params[index], true, {
-          m: "m",
-          w: "w",
-          body: functionNode,
-          fresh: new Set(),
-          locals: given.locals,
-        });
+        const bound = bindName(
+          parameter.name,
+          params[index],
+          { isHeld: true },
+          {
+            m: "m",
+            w: "w",
+            body: functionNode,
+            fresh: new Set(),
+            locals: given.locals,
+          },
+        );
         if (bound === undefined) return undefined;
         given.lines.push(...bound.lines);
         given.names.push(...bound.names);
@@ -6443,7 +6466,7 @@ export const getNativeFunctions = (
       const fallback = compileArguments(
         [parameter.initializer],
         { m: "m", w: "w", body: functionNode, fresh: new Set(), locals: given.locals },
-        true,
+        { isOwned: true },
       )?.[0];
       if (fallback === undefined) return undefined;
       const local = fresh("l");

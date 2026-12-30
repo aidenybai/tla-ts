@@ -328,7 +328,7 @@ const selectSubexpression = (
   const checkNull = (
     node: Expression | undefined,
     message: string,
-    isEmpty = false,
+    options: { isEmpty?: boolean } = {},
     index = selectorIndex,
   ) => {
     const range = reference.selectorRanges?.[index];
@@ -336,7 +336,7 @@ const selectSubexpression = (
       nulls.push({
         node,
         error: { location: formatRange(range), message },
-        isEmpty,
+        isEmpty: options.isEmpty === true,
         applications: [...applications],
       });
     }
@@ -490,7 +490,8 @@ const selectSubexpression = (
         return;
       }
       if (!found) return report(range, missing);
-      for (const application of found.applications) checkNull(application, missing, true);
+      for (const application of found.applications)
+        checkNull(application, missing, { isEmpty: true });
       const params = found.label.params;
       if (selector.args.length !== params.length) {
         const message = `Label \`${selector.name}' used with wrong number of arguments.`;
@@ -518,7 +519,7 @@ const selectSubexpression = (
       current,
       "Subexpression selection failed, probably due to an error in the selected expression.",
     );
-    checkNull(current, noOperands, true);
+    checkNull(current, noOperands, { isEmpty: true });
     if (selectionErrors.has(current)) {
       report(range, noOperands);
       return;
@@ -530,7 +531,7 @@ const selectSubexpression = (
       checkNull(
         current,
         `An unexpected null node specified by '${getSelectorName(selectors[selectorIndex - 1])}'.\nThis is probably due to a previous error.`,
-        false,
+        { isEmpty: false },
         selectorIndex - 1,
       );
       selectOperand(selector);
@@ -846,7 +847,7 @@ const resolveSubexpressions = (
   records: SubexpressionRecords,
   isGoal: (name: string) => boolean,
   isBound: (name: string) => boolean,
-  isOperator = false,
+  options: { isOperator?: boolean } = {},
 ): Expression => {
   if (!containsReference(expression)) return expression;
   if (expression.kind === "Let") {
@@ -912,15 +913,9 @@ const resolveSubexpressions = (
   }
   const resolveArguments = (args: Expression[], params: OperatorParam[] | undefined) =>
     args.map((argument, index) =>
-      resolveSubexpressions(
-        argument,
-        lookup,
-        getStandardDefinition,
-        records,
-        isGoal,
-        isBound,
-        params !== undefined && params[index]?.arity !== 0,
-      ),
+      resolveSubexpressions(argument, lookup, getStandardDefinition, records, isGoal, isBound, {
+        isOperator: params !== undefined && params[index]?.arity !== 0,
+      }),
     );
   const getSelectorParams = (selectors: Selector[], isLast: boolean) => {
     const name = selectors.every((selector) => selector.kind === "Name")
@@ -1026,7 +1021,7 @@ const resolveSubexpressions = (
     getStandardDefinition,
     records,
     mapped,
-    isOperator,
+    options.isOperator === true,
   );
   const generated = generatedArgumentCounts.get(mapped);
   if (generated !== undefined) setGeneratedArguments(generated);
@@ -1053,7 +1048,7 @@ const resolveInstance = (
       records,
       isGoal,
       isBound,
-      true,
+      { isOperator: true },
     ),
   }));
   if (
@@ -1202,7 +1197,7 @@ export const createModuleSubexpressions = (
           records,
           isProofGoal,
           isBound,
-          true,
+          { isOperator: true },
         );
       });
     const resolveBounds = (bounds: Bound[]) =>

@@ -594,7 +594,7 @@ const printExpression = (expression: Expression) =>
 
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
 
-const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) => {
+const getSymmetricDefinitions = (symmetric: string[][], options: { includeViewSym: boolean }) => {
   const entries = symmetric.flatMap((values, set) =>
     values.map((value, index) => ({
       name: getSymmetricName(set, index),
@@ -608,7 +608,7 @@ const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) 
     (values, set) =>
       `Permutations({${values.map((_value, index) => getSymmetricName(set, index)).join(", ")}})`,
   );
-  const viewSym = !includeViewSym
+  const viewSym = !options.includeViewSym
     ? []
     : [
         `SymmetricSets == <<${symmetric
@@ -1286,9 +1286,11 @@ const tryPlanModel = (
     (instance) =>
       !unbuiltInstances.has(instance.name) && options.limitedInstances?.has(instance.name) !== true,
   );
-  const source = `${written}${getInstanceText(builtInstances, /\.[cm]?tsx?$/.test(fileName))}`;
+  const source = `${written}${getInstanceText(builtInstances, { isTyped: /\.[cm]?tsx?$/.test(fileName) })}`;
   const text =
-    compiled === written ? source : `${compiled}${getInstanceText(builtInstances, false)}`;
+    compiled === written
+      ? source
+      : `${compiled}${getInstanceText(builtInstances, { isTyped: false })}`;
   const file = text === written ? parsed : parseFile(fileName, text);
   const hostGlobals = [
     ...runtime.realm.scriptGlobals.map((global) => global.name),
@@ -1797,11 +1799,11 @@ const tryPlanModel = (
   };
   const setGroupFilters = (
     filters: Extract<Expression, { kind: "SetFilter" }>[],
-    isStopping: boolean,
+    flags: { isStopping: boolean },
   ) => {
     const operators = getGroupFilters(
       filters.map((filter) => getConstructedTable(filter.bound.set)),
-      isStopping,
+      flags.isStopping,
     );
     for (const [index, filter] of filters.entries()) {
       const location = filter.location;
@@ -1818,13 +1820,13 @@ const tryPlanModel = (
     const expression = !Array.isArray(node) && isExpression(node) ? node : undefined;
     const filters = expression === undefined ? undefined : getConstructsFilters(expression);
     if (filters !== undefined) {
-      setGroupFilters(filters, true);
+      setGroupFilters(filters, { isStopping: true });
       return;
     }
     const arms = expression === undefined ? [] : getUnion(expression);
     const built = arms.filter(isConstructsFilter);
     if (built.length > 0) {
-      setGroupFilters(built, false);
+      setGroupFilters(built, { isStopping: false });
       for (const arm of arms) if (!isConstructsFilter(arm)) stopUnlessAnyBuilt(arm);
       return;
     }
@@ -2882,13 +2884,13 @@ const tryPlanModel = (
     model: string,
     values: (index: number) => string,
     argumentsOf = name,
-    isStep = false,
+    flags: { isStep?: boolean } = {},
   ) => {
     const nativeName = getNativeName(name);
     const operator =
       hasRest(argumentsOf) || today.callSites.has(argumentsOf) || nativeName === undefined
         ? undefined
-        : isStep
+        : flags.isStep === true
           ? native?.getStepOperator(nativeName)
           : native?.getOperator(nativeName);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
@@ -3055,7 +3057,9 @@ const tryPlanModel = (
       );
       continue;
     }
-    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`, action, true);
+    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`, action, {
+      isStep: true,
+    });
     const run =
       nativeCall === undefined
         ? step
@@ -3258,7 +3262,7 @@ const tryPlanModel = (
       | "AwaitedFaultStepOf"
       | "SettledFaultStepOf",
     bounds: Bound[],
-    isSkippable: boolean,
+    flags: { isSkippable: boolean },
   ): Expression => {
     const names = boundNames(bounds);
     const step = defineCheck(name, kind, bounds);
@@ -3281,7 +3285,11 @@ const tryPlanModel = (
           kind: "Exists",
           bounds: bounds.map((bound) => ({
             ...bound,
-            set: { kind: "Identifier", name: getArgumentDomain(bound.set, isSkippable), location },
+            set: {
+              kind: "Identifier",
+              name: getArgumentDomain(bound.set, flags.isSkippable),
+              location,
+            },
           })),
           body: applied,
           location,
@@ -3398,7 +3406,7 @@ const tryPlanModel = (
               ? "CheckStepOf"
               : "FaultStepOf",
           bounds,
-          true,
+          { isSkippable: true },
         ),
       );
       noteSkippedInvariant(name, bounds);
@@ -3630,7 +3638,7 @@ const tryPlanModel = (
                 ? "CheckStepOf"
                 : "FaultStepOf",
             bounds,
-            isSkippable,
+            { isSkippable },
           ),
         );
       }
@@ -3726,7 +3734,7 @@ const tryPlanModel = (
     if (refinement !== undefined) {
       entries.add(name);
       defined.add(name);
-      const refined = defineRefinedValue(define, refinement.graph !== undefined);
+      const refined = defineRefinedValue(define, { isExact: refinement.graph !== undefined });
       const swap = defineRefinedSwap(define);
       const getPlace = (field: string) =>
         `${field} in ${getShownName(name)}, which TLA.refines takes`;
@@ -4281,13 +4289,15 @@ const tryPlanModel = (
     const loweredTail =
       lowered === undefined
         ? [
-            ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
+            ...(useViewSymmetry
+              ? getSymmetricDefinitions(symmetric, { includeViewSym: true })
+              : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
             `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(RandomStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), ${isKeepingReadNumbers ? "TRUE" : "FALSE"}))`,
             "StartState(s) == StepEnd(RandomLoadEnd(ModelStart(s)))",
           ]
         : [
-            ...getSymmetricDefinitions(symmetric, useViewSymmetry),
+            ...getSymmetricDefinitions(symmetric, { includeViewSym: useViewSymmetry }),
             ...getLoweredSteps(lowered, loweredOptions, loweredInstance, "").filter(
               (line) => line !== "",
             ),
@@ -4324,7 +4334,7 @@ const tryPlanModel = (
       ...(lowered === undefined
         ? loweredTail
         : [
-            ...getSymmetricDefinitions(symmetric, useViewSymmetry),
+            ...getSymmetricDefinitions(symmetric, { includeViewSym: useViewSymmetry }),
             ...getLoweredSteps(lowered, loweredOptions, loweredInstance, filteredLowered),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
@@ -4361,7 +4371,7 @@ const tryPlanModel = (
       const moduleFile = serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile;
       const program = createParseProgram(
         moduleFile.fileName,
-        serviceFile.kind === "module",
+        { isModule: serviceFile.kind === "module" },
         () => moduleFile,
       );
       return hasWriterOfModuleVariable(moduleFile, program.getTypeChecker());

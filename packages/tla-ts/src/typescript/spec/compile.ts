@@ -189,6 +189,10 @@ import {
   UNIT_FORMAT_VERSION,
 } from "./module-unit";
 
+const IS_NOT_MODULE = false;
+const IS_REQUIRE = true;
+const IS_NOT_REQUIRE = false;
+
 const {
   isArrayBindingPattern,
   isBinaryExpression,
@@ -775,12 +779,12 @@ const getIntlBodyTemplate = (body: string): IntlTextTemplate => {
   const bodyNames: string[] = [];
   const seenReads = new Set<string>();
   const baseReads: string[] = [];
-  const addName = (name: string, isInString: boolean) => {
+  const addName = (name: string, options: { isInString: boolean }) => {
     if (!seenNames.has(name)) {
       seenNames.add(name);
       bodyNames.push(name);
     }
-    if (!isInString && !seenReads.has(name)) {
+    if (!options.isInString && !seenReads.has(name)) {
       seenReads.add(name);
       baseReads.push(name);
     }
@@ -807,7 +811,7 @@ const getIntlBodyTemplate = (body: string): IntlTextTemplate => {
           const start = i;
           i++;
           while (i < len && isWordCharCode(body.charCodeAt(i))) i++;
-          addName(body.slice(start, i), true);
+          addName(body.slice(start, i), { isInString: true });
           continue;
         }
         i++;
@@ -860,7 +864,7 @@ const getIntlBodyTemplate = (body: string): IntlTextTemplate => {
       const start = i;
       i++;
       while (i < len && isWordCharCode(body.charCodeAt(i))) i++;
-      addName(body.slice(start, i), false);
+      addName(body.slice(start, i), { isInString: false });
       continue;
     }
     i++;
@@ -1044,14 +1048,18 @@ const saveCompactPrefixSnapshot = (key: string, snapshot: CompactPrefixSnapshot)
   compactPrefixCache.set(key, snapshot);
 };
 
+interface CompactCodeOptions {
+  isRowsMoved: boolean;
+}
+
 export const compactCode = (
   definitions: readonly CodeDefinition[],
-  isRowsMoved: boolean,
+  options: CompactCodeOptions,
   collectedNames?: CollectedNames,
   prefixHint?: CompactPrefixHint,
 ): NamedDefinition[] => {
   const store = getCodeStore();
-  if (isRowsMoved) {
+  if (options.isRowsMoved) {
     store.materializeDeferredPrefix();
     store.moveRows();
   }
@@ -1060,7 +1068,7 @@ export const compactCode = (
   const origOpSize = store.operandSize;
   const initialTextCount = store.texts.length;
   const canUsePrefix =
-    !isRowsMoved &&
+    !options.isRowsMoved &&
     collectedNames !== undefined &&
     prefixHint !== undefined &&
     prefixHint.defCount > 100 &&
@@ -2217,12 +2225,12 @@ export const compactCode = (
     }
   }
   const renameIds = hasMerged ? mergedIds : undefined;
-  if (isRowsMoved) {
+  if (options.isRowsMoved) {
     store.materializeDeferredPrefix();
     store.moveRows();
   }
   const kept: NamedDefinition[] = [];
-  if (isRowsMoved) {
+  if (options.isRowsMoved) {
     let currentNames: string[] = [];
     let currentReads: string[] = [];
     const onExactTextId = (textId: number) => {
@@ -2870,9 +2878,13 @@ const getDefinitionBlocks = (
   return result;
 };
 
+interface CreateParseProgramOptions {
+  isModule: boolean;
+}
+
 export const createParseProgram = (
   fileName: string,
-  isModule: boolean,
+  flags: CreateParseProgramOptions,
   getSourceFile: (languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions) => ts.SourceFile,
 ) =>
   ts.createProgram({
@@ -2883,8 +2895,10 @@ export const createParseProgram = (
       noResolve: true,
       types: [],
       target: ts.ScriptTarget.ESNext,
-      module: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.Preserve,
-      moduleDetection: isModule ? ts.ModuleDetectionKind.Force : ts.ModuleDetectionKind.Legacy,
+      module: flags.isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.Preserve,
+      moduleDetection: flags.isModule
+        ? ts.ModuleDetectionKind.Force
+        : ts.ModuleDetectionKind.Legacy,
       alwaysStrict: false,
       ignoreDeprecations: "6.0",
       allowNonTsExtensions: true,
@@ -2922,27 +2936,29 @@ const canFastParseJsScript = (code: string, fileName: string): boolean => {
 const getParsed = (
   code: string,
   fileName: string,
-  isModule: boolean,
+  options: { isModule: boolean },
   parsedFiles?: ReadonlyMap<string, ts.SourceFile>,
 ) => {
-  const run = isModule ? getRunSourceFile(fileName, code) : undefined;
+  const run = options.isModule ? getRunSourceFile(fileName, code) : undefined;
   if (run !== undefined) {
     return {
       sourceFile: run.file,
       errors: getErrors(run.errors),
     };
   }
-  const parsed = isModule ? parsedFiles?.get(fileName) : undefined;
+  const parsed = options.isModule ? parsedFiles?.get(fileName) : undefined;
   if (parsed?.text === code) {
     return {
       sourceFile: parsed,
       errors: getErrors(
-        createParseProgram(fileName, true, () => parsed).getSyntacticDiagnostics(parsed),
+        createParseProgram(fileName, { isModule: true }, () => parsed).getSyntacticDiagnostics(
+          parsed,
+        ),
       ),
     };
   }
   const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
-  if (isJavaScript && !isModule) {
+  if (isJavaScript && !options.isModule) {
     const sourceFile = ts.createSourceFile(
       fileName,
       code,
@@ -2964,33 +2980,37 @@ const getParsed = (
       markVmAcceptedScript(sourceFile);
       return { sourceFile, errors: [] };
     }
-    const program = createParseProgram(fileName, false, () => sourceFile);
+    const program = createParseProgram(fileName, { isModule: false }, () => sourceFile);
     return {
       sourceFile,
       errors: getErrors(program.getSyntacticDiagnostics(sourceFile)),
     };
   }
-  const program = createParseProgram(fileName, isModule, (languageVersion) => {
-    const parseOptions: ts.CreateSourceFileOptions =
-      typeof languageVersion === "object"
-        ? {
-            ...languageVersion,
-            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-          }
-        : {
-            languageVersion,
-            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-          };
-    return ts.createSourceFile(
-      fileName,
-      code,
-      parseOptions,
-      true,
-      isJavaScript ? ts.ScriptKind.JS : undefined,
-    );
-  });
+  const program = createParseProgram(
+    fileName,
+    { isModule: options.isModule },
+    (languageVersion) => {
+      const parseOptions: ts.CreateSourceFileOptions =
+        typeof languageVersion === "object"
+          ? {
+              ...languageVersion,
+              impliedNodeFormat: options.isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+              jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+            }
+          : {
+              languageVersion,
+              impliedNodeFormat: options.isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+              jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+            };
+      return ts.createSourceFile(
+        fileName,
+        code,
+        parseOptions,
+        true,
+        isJavaScript ? ts.ScriptKind.JS : undefined,
+      );
+    },
+  );
   const sourceFile = program.getSourceFile(fileName);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${fileName}`);
   return {
@@ -3000,10 +3020,12 @@ const getParsed = (
 };
 
 const readScript = (text: string, fileName: string) => {
-  const parsed = getParsed(text, fileName, false);
+  const parsed = getParsed(text, fileName, { isModule: false });
   return parsed.errors.length === 0 && !isMisread(parsed.sourceFile)
     ? parsed.sourceFile
-    : readJavaScript(parsed, true, (inner) => getParsed(inner, fileName, false));
+    : readJavaScript(parsed, { isScript: true }, (inner) =>
+        getParsed(inner, fileName, { isModule: false }),
+      );
 };
 
 interface EvalContext {
@@ -3123,7 +3145,7 @@ const parseCode = (
   isImported: boolean,
   parsedFiles: ReadonlyMap<string, ts.SourceFile> | undefined,
 ) => {
-  const parsed = getParsed(code, fileName, isModule, parsedFiles);
+  const parsed = getParsed(code, fileName, { isModule }, parsedFiles);
   const error = parsed.errors.at(0);
   const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
   const isRead =
@@ -3136,7 +3158,9 @@ const parseCode = (
       error.start,
     );
   }
-  const read = readJavaScript(parsed, !isModule, (text) => getParsed(text, fileName, isModule));
+  const read = readJavaScript(parsed, { isScript: !isModule }, (text) =>
+    getParsed(text, fileName, { isModule }),
+  );
   const isRejected =
     (read !== undefined || isImported || error === undefined) &&
     hasEarlyError(
@@ -3240,7 +3264,7 @@ const findLineBrokenLets = (root: ts.Node): number[] => {
 const parse = (
   code: string,
   fileName: string,
-  isModule: boolean,
+  flags: { isModule: boolean },
   isRespelled = false,
 ): ts.SourceFile => {
   let current = code;
@@ -3248,7 +3272,7 @@ const parse = (
     const name = fileName.replace(/\.[cm]?tsx?$/, ".js");
     const options: ts.CreateSourceFileOptions = {
       languageVersion: ts.ScriptTarget.ESNext,
-      impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+      impliedNodeFormat: flags.isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
       // The code runs as Node runs it, which reads no JSDoc.
       jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
     };
@@ -3261,11 +3285,15 @@ const parse = (
         return {
           sourceFile: created,
           errors: getErrors(
-            createParseProgram(name, isModule, () => created).getSyntacticDiagnostics(created),
+            createParseProgram(
+              name,
+              { isModule: flags.isModule },
+              () => created,
+            ).getSyntacticDiagnostics(created),
           ),
         };
       };
-      const sourceFile = readJavaScript(getRead(text), !isModule, getRead);
+      const sourceFile = readJavaScript(getRead(text), { isScript: !flags.isModule }, getRead);
       if (sourceFile === undefined) throw new TlaTypeScriptError(`tla-ts can't read ${fileName}`);
       return sourceFile;
     };
@@ -3279,7 +3307,7 @@ const parse = (
       );
       continue;
     }
-    return !isModule || isExternalModule(sourceFile)
+    return !flags.isModule || isExternalModule(sourceFile)
       ? sourceFile
       : read(`${current}\nexport {};\n`);
   }
@@ -5889,7 +5917,7 @@ const prepareFile = (
   const sourceFile = record(
     isReusableTranspiled
       ? transpiled.sourceFile
-      : parse(transpiled.code, path, isInnerModule, transpiled.isRespelled),
+      : parse(transpiled.code, path, { isModule: isInnerModule }, transpiled.isRespelled),
     path,
     names,
     kind === "commonjs" ? WRAPPER : undefined,
@@ -6133,12 +6161,12 @@ const loadFiles = (
     const transpiled = transpile(
       host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
-      false,
+      IS_NOT_MODULE,
       names,
       { wrapper, isStripped: host.isCompiled },
     );
     const sourceFile = record(
-      parse(transpiled.code, fileName, false, transpiled.isRespelled),
+      parse(transpiled.code, fileName, { isModule: false }, transpiled.isRespelled),
       fileName,
       names,
       wrapper,
@@ -6182,7 +6210,7 @@ const loadFiles = (
         return hit.file;
       }
     }
-    const file = resolveTypedModule(resolveModule, literal, isReq, fileName, system);
+    const file = resolveTypedModule(resolveModule, literal, { isRequire: isReq }, fileName, system);
     if (file === undefined) return undefined;
     if (fastKey !== undefined) {
       if (nodeModulesRelResolveCache.size >= MAX_NODE_MODULES_REL_RESOLVE_CACHE) {
@@ -6434,7 +6462,7 @@ const loadFiles = (
         }
         if (found === undefined) {
           if (isRequire && kind === "commonjs") {
-            if (resolveModule(literal, true).failure !== undefined) {
+            if (resolveModule(literal, IS_REQUIRE).failure !== undefined) {
               fastMissingRequires.add(spec);
               continue;
             }
@@ -6527,7 +6555,12 @@ const loadFiles = (
           const isInnerModule = isInnerModuleKind(kind);
           let sf: ts.SourceFile;
           if (meta.strippedCode !== undefined) {
-            sf = parse(meta.strippedCode, path, isInnerModule, meta.isRespelled === true);
+            sf = parse(
+              meta.strippedCode,
+              path,
+              { isModule: isInnerModule },
+              meta.isRespelled === true,
+            );
           } else {
             const transpiled = transpileFile(path, text, kind, names, {
               isImported: true,
@@ -6543,7 +6576,7 @@ const loadFiles = (
               findLineBrokenLets(transpiled.sourceFile).length === 0;
             sf = isReusableTranspiled
               ? transpiled.sourceFile
-              : parse(transpiled.code, path, isInnerModule, transpiled.isRespelled);
+              : parse(transpiled.code, path, { isModule: isInnerModule }, transpiled.isRespelled);
           }
           if (preparedSourceFileCache.size >= MAX_PREPARED_SOURCE_FILES) {
             const oldest = preparedSourceFileCache.keys().next().value;
@@ -6642,7 +6675,8 @@ const loadFiles = (
     let fileHadDeadPruned = false;
     const fileEnvReads = new Map<string, string | undefined>();
     const isDead = (call: ts.CallExpression) => {
-      const isSkipped = isPruned && isDeadCode(call, false, system, fileEnvReads);
+      const isSkipped =
+        isPruned && isDeadCode(call, { isInnerProcessDeclared: false }, system, fileEnvReads);
       if (isSkipped) {
         isPruning = true;
         fileHadDeadPruned = true;
@@ -6717,7 +6751,7 @@ const loadFiles = (
           kind === "commonjs" &&
           isCallExpression(literal.parent) &&
           !isImportCall(literal.parent);
-        if (isRequired && resolveModule(literal, true).failure !== undefined) {
+        if (isRequired && resolveModule(literal, IS_REQUIRE).failure !== undefined) {
           missingRequires.add(specifierEntry[0]);
         } else if (
           isRequired &&
@@ -6734,7 +6768,7 @@ const loadFiles = (
           found === undefined &&
           literal !== undefined &&
           (!isCallExpression(literal.parent) || isImportCall(literal.parent))
-            ? resolveModule(literal, false)
+            ? resolveModule(literal, IS_NOT_REQUIRE)
             : undefined;
         if (missing?.failure !== undefined) failures.set(specifierEntry[0], missing.failure);
         if (
@@ -6953,9 +6987,9 @@ const loadFiles = (
           ...withFacades,
           {
             sourceFile: parse(
-              transpile(NODE_IMPORT, "node-import.js", false, names).code,
+              transpile(NODE_IMPORT, "node-import.js", IS_NOT_MODULE, names).code,
               "node-import.js",
-              false,
+              { isModule: false },
             ),
             path: "node:internal/modules/esm/import",
             kind: "host" as const,
@@ -7848,7 +7882,7 @@ export const compileToJsTla = (
       file.sourceFile = file.ensureSourceFile();
       file.ensureSourceFile = undefined;
     }
-    return getConstantString(file.sourceFile, key.name, true) !== undefined;
+    return getConstantString(file.sourceFile, key.name, { isExported: true }) !== undefined;
   });
   const words: ReadonlySet<string> =
     hasMissingEntry || isReadingAny
@@ -8511,7 +8545,7 @@ export const compileToJsTla = (
   const compactUnitsBaseTextId = store.texts.length;
   const named = compactCode(
     suspended,
-    referenceTrees !== undefined,
+    { isRowsMoved: referenceTrees !== undefined },
     collectedNames,
     compactPrefixHint,
   );

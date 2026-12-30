@@ -19,7 +19,7 @@ const checkFixture = async (
   name: string,
   module: string,
   traceFile?: string,
-  isSanyReported?: boolean,
+  options: { isSanyReported?: boolean } = {},
 ) => {
   const written = new Map<string, string | Uint8Array>();
   const result = await check({
@@ -28,12 +28,17 @@ const checkFixture = async (
     onPrint: () => {},
     writeFile: (path, content) => written.set(path, content),
     traceSpec: { module, traceFile },
-    isSanyReported,
+    isSanyReported: options.isSanyReported,
   });
   return { ...result, written };
 };
 
-const simulateFixture = (name: string, module: string, traceDepth: number, isDiffTrace = false) => {
+const simulateFixture = (
+  name: string,
+  module: string,
+  traceDepth: number,
+  options: { isDiffTrace?: boolean } = {},
+) => {
   const traceSpecs: string[] = [];
   simulate({
     source: readFixture(`${name}.tla`),
@@ -45,7 +50,7 @@ const simulateFixture = (name: string, module: string, traceDepth: number, isDif
     aril: 0n,
     isGenerating: false,
     scheduler: "random",
-    isDiffTrace,
+    isDiffTrace: options.isDiffTrace === true,
     onSimulation: (output) => {
       if (output.kind === "trace-spec") traceSpecs.push(output.text);
     },
@@ -109,7 +114,7 @@ describe("trace exploration spec", () => {
   ])(
     "records the trace of %s through a _TLCTrace linked after SANY reported it",
     async (name, module) => {
-      const result = await checkFixture(name, module, `${module}.bin`, true);
+      const result = await checkFixture(name, module, `${module}.bin`, { isSanyReported: true });
       const binary = result.written.get(`${module}.bin`);
       expect(binary instanceof Uint8Array && gunzipSync(binary)[0]).toBe(RECORD_VALUE);
       expect(stripDate(result.traceSpec)).toBe(stripDate(readFixture(`${name}_TTrace.tla`)));
@@ -245,7 +250,7 @@ describe("trace exploration spec", () => {
   });
 
   it("leaves the states -difftrace omits under -simulate out of the spec, as TLC does", () => {
-    expect(simulateFixture("View", "te", 10, true)).toEqual([
+    expect(simulateFixture("View", "te", 10, { isDiffTrace: true })).toEqual([
       stripDate(readFixture("View_TTrace.tla")),
     ]);
   });

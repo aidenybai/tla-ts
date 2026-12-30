@@ -2731,14 +2731,14 @@ export const pruneModuleGraph = (
             return evalUserCall(
               { fileIdx: resolved.fileIdx, node: resolved.binding.node },
               argResults,
-              true,
+              { isNew: true },
               depth + 1,
             );
           }
         }
         const calleeRes = evalExpr(fileIdx, callee, stmtIdx, env, depth + 1);
         if (calleeRes.pure && calleeRes.returnedFn !== undefined) {
-          return evalUserCall(calleeRes.returnedFn, argResults, true, depth + 1);
+          return evalUserCall(calleeRes.returnedFn, argResults, { isNew: true }, depth + 1);
         }
         return IMPURE;
       }
@@ -3053,7 +3053,7 @@ export const pruneModuleGraph = (
                           abstractVal: { tag: "anyNumber" },
                         },
                       ],
-                      false,
+                      { isNew: false },
                       depth + 1,
                     );
                     if (testRes.pure) {
@@ -3085,7 +3085,7 @@ export const pruneModuleGraph = (
                         abstractVal: { tag: "anyNumber" },
                       },
                     ],
-                    false,
+                    { isNew: false },
                     depth + 1,
                   );
                   if (testRes.pure) {
@@ -3310,7 +3310,7 @@ export const pruneModuleGraph = (
         // module-level fn, namespace `ns.fn`, and chained `foo(...)(...)`!
         const calleeRes = evalExpr(fileIdx, callee, stmtIdx, env, depth + 1);
         if (calleeRes.pure && calleeRes.returnedFn !== undefined) {
-          return evalUserCall(calleeRes.returnedFn, argResults, false, depth + 1);
+          return evalUserCall(calleeRes.returnedFn, argResults, { isNew: false }, depth + 1);
         }
 
         return IMPURE;
@@ -3449,8 +3449,14 @@ export const pruneModuleGraph = (
       }
       return { pure: true, fresh: true, plainObj: true, isObject: true, abstractVal: UNKNOWN_VAL };
     }
-    const res = evalUserCall({ fileIdx, node: ctor }, argResults, true, depth + 1, superClass);
-    return res.pure
+    const result = evalUserCall(
+      { fileIdx, node: ctor },
+      argResults,
+      { isNew: true },
+      depth + 1,
+      superClass,
+    );
+    return result.pure
       ? { pure: true, fresh: true, plainObj: true, isObject: true, abstractVal: UNKNOWN_VAL }
       : IMPURE;
   };
@@ -3458,7 +3464,7 @@ export const pruneModuleGraph = (
   const evalUserCall = (
     target: ReturnedFn,
     argResults: readonly PureEvalResult[],
-    isNew: boolean,
+    options: { isNew: boolean },
     depth: number,
     superClass?: { readonly fileIdx: number; readonly cls: ts.ClassDeclaration },
   ): PureEvalResult => {
@@ -3475,7 +3481,7 @@ export const pruneModuleGraph = (
       superClass,
     };
 
-    if (isNew) {
+    if (options.isNew) {
       callEnv.fresh.add("this");
       callEnv.plainObjs.add("this");
     }
@@ -3787,7 +3793,7 @@ export const pruneModuleGraph = (
     const res = evalStmtList(body.statements);
     if (!res.pure) return IMPURE;
     if (res.retVal !== undefined) return res.retVal;
-    return isNew
+    return options.isNew
       ? { pure: true, fresh: true, plainObj: true, abstractVal: UNKNOWN_VAL }
       : PURE_UNKNOWN;
   };

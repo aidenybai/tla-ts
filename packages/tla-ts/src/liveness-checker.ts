@@ -40,6 +40,11 @@ import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
 import { hasLazyPart, isEqualLikeTlc, isSameValue, setTrace, type Value } from "./values";
 
+const IS_SEEN = true;
+const IS_DOTTED = true;
+const IS_NOT_SEEN = false;
+const IS_NOT_DOTTED = false;
+
 export interface LiveSuccessor<State = Value[]> {
   index: number;
   state: State;
@@ -1550,8 +1555,8 @@ export const createLiveGraph = <State>(
             next,
             results,
             position * actionCount,
-            true,
-            true,
+            IS_SEEN,
+            IS_DOTTED,
           );
           if (existing === undefined && isDone) {
             expandLate(
@@ -1637,8 +1642,8 @@ export const createLiveGraph = <State>(
             next,
             actionResults,
             position * behavior.checks.actions.length,
-            false,
-            false,
+            IS_NOT_SEEN,
+            IS_NOT_DOTTED,
           );
           if (existing === undefined && isDone) {
             expandLate(
@@ -2108,7 +2113,7 @@ export const createLiveGraph = <State>(
                   actionResults,
                   0,
                   isSeen,
-                  false,
+                  IS_NOT_DOTTED,
                 );
               }
             } finally {

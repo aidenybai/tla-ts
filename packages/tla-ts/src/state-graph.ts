@@ -3,6 +3,11 @@ import { getHashMapOrder, getJavaHashCode, getLongHash } from "./java-hash";
 import type { TlcVersion } from "./tlc/version";
 import { formatState, type Value } from "./values";
 
+const IS_LABELED = true;
+const IS_NOT_LABELED = false;
+const IS_NOT_SEEN = false;
+const IS_NOT_COLORIZED = false;
+
 export interface StateDump {
   path: string;
   dot?: boolean;
@@ -267,11 +272,11 @@ const createDotWriter = (
       writeSnapshot();
     },
     writeSuccessor: (state, successor, isSeen, action) =>
-      writeEdge(state, successor, isSeen, true, action),
+      writeEdge(state, successor, isSeen, IS_LABELED, action),
     writeUnlabeledSuccessor: (state, successor, isSeen) =>
-      writeEdge(state, successor, isSeen, false),
+      writeEdge(state, successor, isSeen, IS_NOT_LABELED),
     writeConstrained: (state, successor, action, constraint) =>
-      writeEdge(state, successor, false, true, action, constraint),
+      writeEdge(state, successor, IS_NOT_SEEN, IS_LABELED, action, constraint),
     writeStuttering: (state) => {
       if (!(is174 || dump.stuttering)) return;
       const target = state.getFingerprint();
@@ -343,7 +348,7 @@ export const createLivenessDump = (
   version: TlcVersion | undefined,
 ): LivenessDump => {
   const path = dump.path.replaceAll(".dot", "_liveness.dot");
-  const header = getGraphHeader("", false, version);
+  const header = getGraphHeader("", IS_NOT_COLORIZED, version);
   const graphs: DumpPiece[] = [];
   const closers: (() => void)[] = [];
   const createWriter = (isTableau: boolean): LivenessWriter => {

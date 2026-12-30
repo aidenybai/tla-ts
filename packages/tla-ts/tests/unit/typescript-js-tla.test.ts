@@ -148,17 +148,16 @@ const compileOnTest262Stack = async (program: string) => {
 
 const checkScript = (
   source: string,
-  isStrict = true,
+  options: { isStrict?: boolean; isTest262Host?: boolean } = {},
   appended = "",
   fileName = "spec.ts",
-  isTest262Host = false,
 ) =>
   checkSpec({
-    source: `${isStrict ? '"use strict";' : ""}\n${source}`,
+    source: `${options.isStrict !== false ? '"use strict";' : ""}\n${source}`,
     fileName,
     isModule: false,
     appended,
-    isTest262Host,
+    isTest262Host: options.isTest262Host === true,
   });
 
 // Checks an ES module at fileName, the entry Node runs, as node /tla-ts/stack.ts would.
@@ -785,11 +784,13 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     ])("reads them in %s", async (_name, shape, call, expected, wrong) => {
       expect(() => runInNewContext(getSource(shape, call, expected))).not.toThrow();
       expect(
-        (await checkScript(getSource(shape, call, expected), false, "", "spec.js")).message,
+        (await checkScript(getSource(shape, call, expected), { isStrict: false }, "", "spec.js"))
+          .message,
       ).toBeUndefined();
       expect(() => runInNewContext(getSource(shape, call, wrong))).toThrow();
       expect(
-        (await checkScript(getSource(shape, call, wrong), false, "", "spec.js")).message,
+        (await checkScript(getSource(shape, call, wrong), { isStrict: false }, "", "spec.js"))
+          .message,
       ).toContain(THREW);
     });
   });
@@ -950,11 +951,13 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     `;
 
     it("agrees with Node", async () => {
-      expect((await checkScript(getSource("9,true"), false)).message).toBeUndefined();
+      expect((await checkScript(getSource("9,true"), { isStrict: false })).message).toBeUndefined();
     });
 
     it("rejects another result", async () => {
-      expect((await checkScript(getSource("1,true"), false)).message).toContain(THREW);
+      expect((await checkScript(getSource("1,true"), { isStrict: false })).message).toContain(
+        THREW,
+      );
     });
   });
 
@@ -5179,13 +5182,15 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
 
     it("agrees with Node", async () => {
       expect(
-        (await checkScript(getSource("undefined,function,undefined2"), false)).message,
+        (await checkScript(getSource("undefined,function,undefined2"), { isStrict: false }))
+          .message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       expect(
-        (await checkScript(getSource("undefined,undefined,undefined2"), false)).message,
+        (await checkScript(getSource("undefined,undefined,undefined2"), { isStrict: false }))
+          .message,
       ).toContain(THREW);
     });
   });
@@ -5203,7 +5208,8 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource("objectfunction,objectfunction"))).not.toThrow();
       expect(
-        (await checkScript(getSource("objectfunction,objectfunction"), false)).message,
+        (await checkScript(getSource("objectfunction,objectfunction"), { isStrict: false }))
+          .message,
       ).toBeUndefined();
     });
 
@@ -5211,9 +5217,9 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect(() => runInNewContext(getSource("objectobject,objectobject"))).toThrow(
         "objectfunction",
       );
-      expect((await checkScript(getSource("objectobject,objectobject"), false)).message).toContain(
-        THREW,
-      );
+      expect(
+        (await checkScript(getSource("objectobject,objectobject"), { isStrict: false })).message,
+      ).toContain(THREW);
     });
 
     it("stops where a parameter has an expression, since V8 then sets another binding", async () => {
@@ -5221,7 +5227,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const specialized = `(function (read = () => typeof arguments) { ${body} })();`;
       const evaluated = `eval(["(function (read = () => typeof arguments) {", ${JSON.stringify(body)}, "})"].join(""))();`;
       for (const source of [specialized, evaluated]) {
-        expect((await checkScript(source, false)).message).toContain(
+        expect((await checkScript(source, { isStrict: false })).message).toContain(
           "tla-ts can't tell which arguments binding a block function named arguments sets",
         );
       }
@@ -5250,13 +5256,13 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
 
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource(expected))).not.toThrow();
-      expect((await checkScript(getSource(expected), false)).message).toBeUndefined();
+      expect((await checkScript(getSource(expected), { isStrict: false })).message).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("4,1,2,undefined", "4,1,1,undefined");
       expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
-      expect((await checkScript(getSource(wrong), false)).message).toContain(THREW);
+      expect((await checkScript(getSource(wrong), { isStrict: false })).message).toContain(THREW);
     });
   });
 
@@ -5287,14 +5293,16 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource(expected))).not.toThrow();
       expect(
-        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+        (await checkScript(getSource(expected), { isStrict: false }, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("7;number", "undefined;number");
       expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
-      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+      expect(
+        (await checkScript(getSource(wrong), { isStrict: false }, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5327,14 +5335,16 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource(expected))).not.toThrow();
       expect(
-        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+        (await checkScript(getSource(expected), { isStrict: false }, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("static.a", "a");
       expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
-      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+      expect(
+        (await checkScript(getSource(wrong), { isStrict: false }, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5347,14 +5357,16 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
 
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource("-1"))).not.toThrow();
-      expect((await checkScript(getSource("-1"), false, "", "spec.js")).message).toBeUndefined();
+      expect(
+        (await checkScript(getSource("-1"), { isStrict: false }, "", "spec.js")).message,
+      ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       expect(() => runInNewContext(getSource("false"))).toThrow("-1");
-      expect((await checkScript(getSource("false"), false, "", "spec.js")).message).toContain(
-        THREW,
-      );
+      expect(
+        (await checkScript(getSource("false"), { isStrict: false }, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5369,14 +5381,16 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
 
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource("2,3,4"))).not.toThrow();
-      expect((await checkScript(getSource("2,3,4"), false, "", "spec.js")).message).toBeUndefined();
+      expect(
+        (await checkScript(getSource("2,3,4"), { isStrict: false }, "", "spec.js")).message,
+      ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       expect(() => runInNewContext(getSource("2,3,5"))).toThrow("2,3,4");
-      expect((await checkScript(getSource("2,3,5"), false, "", "spec.js")).message).toContain(
-        THREW,
-      );
+      expect(
+        (await checkScript(getSource("2,3,5"), { isStrict: false }, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5398,14 +5412,16 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource(expected))).not.toThrow();
       expect(
-        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+        (await checkScript(getSource(expected), { isStrict: false }, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("<!-- x", "//// x");
       expect(() => runInNewContext(getSource(wrong))).toThrow("<!-- x");
-      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+      expect(
+        (await checkScript(getSource(wrong), { isStrict: false }, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5440,14 +5456,16 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource(expected))).not.toThrow();
       expect(
-        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+        (await checkScript(getSource(expected), { isStrict: false }, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("9,1,6", "1,1,6");
       expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
-      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+      expect(
+        (await checkScript(getSource(wrong), { isStrict: false }, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5462,7 +5480,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource('"1 + 1"'))).not.toThrow();
       expect(
-        (await checkScript(getSource('"1 + 1"'), false, "", "spec.js")).message,
+        (await checkScript(getSource('"1 + 1"'), { isStrict: false }, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
@@ -5502,14 +5520,16 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource(expected))).not.toThrow();
       expect(
-        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+        (await checkScript(getSource(expected), { isStrict: false }, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("5,SyntaxError", "undefined,SyntaxError");
       expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
-      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+      expect(
+        (await checkScript(getSource(wrong), { isStrict: false }, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5537,14 +5557,16 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource(expected))).not.toThrow();
       expect(
-        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+        (await checkScript(getSource(expected), { isStrict: false }, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("true,false", "true,true");
       expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
-      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+      expect(
+        (await checkScript(getSource(wrong), { isStrict: false }, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5604,14 +5626,16 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       it("agrees with Node", async () => {
         expect(() => runInNewContext(getSource(testCase.expected))).not.toThrow();
         expect(
-          (await checkScript(getSource(testCase.expected), false, "", "spec.js")).message,
+          (await checkScript(getSource(testCase.expected), { isStrict: false }, "", "spec.js"))
+            .message,
         ).toBeUndefined();
       });
 
       it("rejects another result", async () => {
         expect(() => runInNewContext(getSource(testCase.wrong))).toThrow(testCase.expected);
         expect(
-          (await checkScript(getSource(testCase.wrong), false, "", "spec.js")).message,
+          (await checkScript(getSource(testCase.wrong), { isStrict: false }, "", "spec.js"))
+            .message,
         ).toContain(THREW);
       });
     });
@@ -5621,7 +5645,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     const source =
       '\nvar made = (0, eval)("1" + " ".repeat(70000));\nif (made !== 1) throw new Error("made");\n';
     expect(() => runInNewContext(source)).not.toThrow();
-    expect((await checkScript(source, false, "", "spec.js")).message).toContain(
+    expect((await checkScript(source, { isStrict: false }, "", "spec.js")).message).toContain(
       "tla-ts can't run eval or Function of strings that the program builds as it runs, past 65536 code units in all",
     );
   });
@@ -5661,14 +5685,14 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(getSource("3,6,function"))).not.toThrow();
       expect(
-        (await checkScript(getSource("3,6,function"), false, "", "spec.js")).message,
+        (await checkScript(getSource("3,6,function"), { isStrict: false }, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       expect(() => runInNewContext(getSource("3,7,function"))).toThrow("3,6,function");
       expect(
-        (await checkScript(getSource("3,7,function"), false, "", "spec.js")).message,
+        (await checkScript(getSource("3,7,function"), { isStrict: false }, "", "spec.js")).message,
       ).toContain(THREW);
     });
   });
@@ -5687,12 +5711,15 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     `;
 
     it("agrees with Node", async () => {
-      expect((await checkScript(getSource("1"), false, "", "spec.js")).message).toBeUndefined();
+      expect(
+        (await checkScript(getSource("1"), { isStrict: false }, "", "spec.js")).message,
+      ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       expect(
-        (await checkScript(getSource("function shadowed() {}"), false, "", "spec.js")).message,
+        (await checkScript(getSource("function shadowed() {}"), { isStrict: false }, "", "spec.js"))
+          .message,
       ).toContain(THREW);
     });
   });
@@ -5711,11 +5738,15 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     `;
 
     it("agrees with Node", async () => {
-      expect((await checkScript(getSource("key,last"), false)).message).toBeUndefined();
+      expect(
+        (await checkScript(getSource("key,last"), { isStrict: false })).message,
+      ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
-      expect((await checkScript(getSource("key,first"), false)).message).toContain(THREW);
+      expect((await checkScript(getSource("key,first"), { isStrict: false })).message).toContain(
+        THREW,
+      );
     });
   });
 
@@ -5730,11 +5761,15 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     `;
 
     it("agrees with Node", async () => {
-      expect((await checkScript(getSource("-1,1,last,named"), false)).message).toBeUndefined();
+      expect(
+        (await checkScript(getSource("-1,1,last,named"), { isStrict: false })).message,
+      ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
-      expect((await checkScript(getSource(",1,last,named"), false)).message).toContain(THREW);
+      expect(
+        (await checkScript(getSource(",1,last,named"), { isStrict: false })).message,
+      ).toContain(THREW);
     });
   });
 
@@ -6492,7 +6527,7 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
         if (result !== "${expected}") throw new Error(result);
       `;
       const checkHostScript = (source: string) =>
-        checkScript(source, true, "", "spec.ts", isTest262Host);
+        checkScript(source, { isStrict: true, isTest262Host }, "", "spec.ts");
 
       it("agrees with Node", async () => {
         expect(
@@ -6928,14 +6963,14 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       it("agrees with Node", async () => {
         expect(() => runInNewContext(getSource("string,string,string,true"))).not.toThrow();
         expect(
-          (await checkScript(getSource("string,string,string,true"), false)).message,
+          (await checkScript(getSource("string,string,string,true"), { isStrict: false })).message,
         ).toBeUndefined();
       });
 
       it("rejects another result", async () => {
         expect(() => runInNewContext(getSource("string,string,string,false"))).toThrow();
         expect(
-          (await checkScript(getSource("string,string,string,false"), false)).message,
+          (await checkScript(getSource("string,string,string,false"), { isStrict: false })).message,
         ).toContain(THREW);
       });
     });
@@ -7121,7 +7156,7 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     it("stops at a method of a draw's Number object, which a sloppy function's this boxes", async () => {
       const result = await checkScript(
         'function box() { return this; } if (box.call(Math.random()).toFixed(2) === "0.50") throw new Error("half");',
-        false,
+        { isStrict: false },
       );
       expect(result.message).toContain(READ);
     });
@@ -7411,11 +7446,11 @@ if (view !== "${expected}") throw new Error(view);
     `;
 
     it("agrees with Node", async () => {
-      expect((await checkScript(getSource(3000), false)).message).toBeUndefined();
+      expect((await checkScript(getSource(3000), { isStrict: false })).message).toBeUndefined();
     });
 
     it("rejects another result", async () => {
-      expect((await checkScript(getSource(2999), false)).message).toContain(THREW);
+      expect((await checkScript(getSource(2999), { isStrict: false })).message).toContain(THREW);
     });
   });
 
@@ -7444,19 +7479,20 @@ if (view !== "${expected}") throw new Error(view);
   describe("checks the names and levels of a program's code", () => {
     it("rejects a definition that names an unknown operator", async () => {
       expect(
-        (await checkScript("const x = 1;", true, "Broken(s) == NoSuchOperator(s)")).message,
+        (await checkScript("const x = 1;", { isStrict: true }, "Broken(s) == NoSuchOperator(s)"))
+          .message,
       ).toContain("Unknown operator: `NoSuchOperator'");
     });
 
     it("rejects a definition whose argument exceeds an operator's level", async () => {
       expect(
-        (await checkScript("const x = 1;", true, "Broken(s) == {[](s = 1)}")).message,
+        (await checkScript("const x = 1;", { isStrict: true }, "Broken(s) == {[](s = 1)}")).message,
       ).toContain("Level error in applying operator $Set");
     });
 
     it("accepts a definition of constant level", async () => {
       expect(
-        (await checkScript("const x = 1;", true, "Fine(s) == {s = 1}")).message,
+        (await checkScript("const x = 1;", { isStrict: true }, "Fine(s) == {s = 1}")).message,
       ).toBeUndefined();
     });
   });
@@ -7469,28 +7505,32 @@ if (view !== "${expected}") throw new Error(view);
     describe("an assignment to eval in strict mode", () => {
       it("agrees with Node", async () => {
         expect(() => new Script(getSource("eval = 2"))).toThrow(SyntaxError);
-        expect((await checkScript(getSource("eval = 2"), false)).message).toContain(
+        expect((await checkScript(getSource("eval = 2"), { isStrict: false })).message).toContain(
           "SyntaxError: Unexpected eval or arguments in strict mode",
         );
       });
 
       it("rejects another result", async () => {
         expect(() => runInNewContext(getSource("total = 2"))).toThrow("total");
-        expect((await checkScript(getSource("total = 2"), false)).message).toContain(THREW);
+        expect((await checkScript(getSource("total = 2"), { isStrict: false })).message).toContain(
+          THREW,
+        );
       });
     });
 
     describe("a delete of a name in strict mode", () => {
       it("agrees with Node", async () => {
         expect(() => new Script(getSource("delete total"))).toThrow(SyntaxError);
-        expect((await checkScript(getSource("delete total"), false)).message).toContain(
-          "SyntaxError: Delete of an unqualified identifier in strict mode.",
-        );
+        expect(
+          (await checkScript(getSource("delete total"), { isStrict: false })).message,
+        ).toContain("SyntaxError: Delete of an unqualified identifier in strict mode.");
       });
 
       it("rejects another result", async () => {
         expect(() => runInNewContext(getSource("delete box.total"))).not.toThrow();
-        expect((await checkScript(getSource("delete box.total"), false)).message).toBeUndefined();
+        expect(
+          (await checkScript(getSource("delete box.total"), { isStrict: false })).message,
+        ).toBeUndefined();
       });
     });
 
@@ -7518,23 +7558,23 @@ if (view !== "${expected}") throw new Error(view);
         expect(() => new Script(getSource(statement))).toThrow(
           message.slice("SyntaxError: ".length),
         );
-        expect((await checkScript(getSource(statement), false, "", "spec.js")).message).toContain(
-          message,
-        );
+        expect(
+          (await checkScript(getSource(statement), { isStrict: false }, "", "spec.js")).message,
+        ).toContain(message);
       });
 
       it("rejects another result", async () => {
         expect(() => runInNewContext(getSource(accepted))).not.toThrow();
         expect(
-          (await checkScript(getSource(accepted), false, "", "spec.js")).message,
+          (await checkScript(getSource(accepted), { isStrict: false }, "", "spec.js")).message,
         ).toBeUndefined();
       });
     });
 
-    const isNodeParsed = (source: string, isModule: boolean) => {
+    const isNodeParsed = (source: string, options: { isModule: boolean }) => {
       try {
         const stripped = stripTypeScriptTypes(source);
-        if (isModule) {
+        if (options.isModule) {
           return (
             spawnSync(process.execPath, ["--input-type=module", "--check"], { input: stripped })
               .status === 0
@@ -7648,8 +7688,10 @@ if (view !== "${expected}") throw new Error(view);
 
     describe.each(REJECTED)("rejects %s, as V8's parse does", (_value, source, isModule) => {
       it("agrees with Node", async () => {
-        expect(isNodeParsed(source, isModule)).toBe(false);
-        const result = isModule ? await checkModule(source) : await checkScript(source, false);
+        expect(isNodeParsed(source, { isModule })).toBe(false);
+        const result = isModule
+          ? await checkModule(source)
+          : await checkScript(source, { isStrict: false });
         expect(result.message).toMatch(/SyntaxError(?: \[ERR_INVALID_TYPESCRIPT_SYNTAX\])?: /);
       });
     });
@@ -7660,15 +7702,19 @@ if (view !== "${expected}") throw new Error(view);
         `async function walk() {\n  for await (const [...${pattern}] of []) {}\n}\nwalk();\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getInnerSource("[x] = []"), false)).toBe(false);
-        expect((await checkScript(getInnerSource("[x] = []"), false)).message).toContain(
+        expect(isNodeParsed(getInnerSource("[x] = []"), { isModule: false })).toBe(false);
+        expect(
+          (await checkScript(getInnerSource("[x] = []"), { isStrict: false })).message,
+        ).toContain(
           "SyntaxError: Invalid left-hand side in for-await-of loop: Must have a single binding.",
         );
       });
 
       it("runs the rest element without one", async () => {
-        expect(isNodeParsed(getInnerSource("[x]"), false)).toBe(true);
-        expect((await checkScript(getInnerSource("[x]"), false)).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource("[x]"), { isModule: false })).toBe(true);
+        expect(
+          (await checkScript(getInnerSource("[x]"), { isStrict: false })).message,
+        ).toBeUndefined();
       });
     });
 
@@ -7677,7 +7723,7 @@ if (view !== "${expected}") throw new Error(view);
         `export {};\nvar box = { await: 1 };\nbox.await = box.await + 1;\nif (box.await !== ${expected}) throw new Error("seen " + box.await);\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getInnerSource(2), true)).toBe(true);
+        expect(isNodeParsed(getInnerSource(2), { isModule: true })).toBe(true);
         expect((await checkModule(getInnerSource(2))).message).toBeUndefined();
       });
 
@@ -7691,14 +7737,16 @@ if (view !== "${expected}") throw new Error(view);
         `function make() {\n  function step() { return 1; }\n  var step = 2;\n  return step;\n}\nif (make() !== ${expected}) throw new Error("make");\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getInnerSource(2), false)).toBe(true);
+        expect(isNodeParsed(getInnerSource(2), { isModule: false })).toBe(true);
         expect(() => runInNewContext(getInnerSource(2))).not.toThrow();
-        expect((await checkScript(getInnerSource(2), false)).message).toBeUndefined();
+        expect((await checkScript(getInnerSource(2), { isStrict: false })).message).toBeUndefined();
       });
 
       it("rejects another result", async () => {
         expect(() => runInNewContext(getInnerSource(1))).toThrow("make");
-        expect((await checkScript(getInnerSource(1), false)).message).toContain(THREW);
+        expect((await checkScript(getInnerSource(1), { isStrict: false })).message).toContain(
+          THREW,
+        );
       });
     });
 
@@ -7709,14 +7757,15 @@ if (view !== "${expected}") throw new Error(view);
       it("agrees with Node", async () => {
         expect(() => runInNewContext(getInnerSource("read,read2"))).not.toThrow();
         expect(
-          (await checkScript(getInnerSource("read,read2"), false, "", "spec.js")).message,
+          (await checkScript(getInnerSource("read,read2"), { isStrict: false }, "", "spec.js"))
+            .message,
         ).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect((await checkScript(getInnerSource("2"), false, "", "spec.js")).message).toContain(
-          THREW,
-        );
+        expect(
+          (await checkScript(getInnerSource("2"), { isStrict: false }, "", "spec.js")).message,
+        ).toContain(THREW);
       });
     });
 
@@ -7726,12 +7775,12 @@ if (view !== "${expected}") throw new Error(view);
 
       it("agrees with Node", async () => {
         expect(() => runInNewContext(getCaught(2))).not.toThrow();
-        expect((await checkScript(getCaught(2), false)).message).toBeUndefined();
+        expect((await checkScript(getCaught(2), { isStrict: false })).message).toBeUndefined();
       });
 
       it("rejects another result", async () => {
         expect(() => runInNewContext(getCaught(1))).toThrow("caught");
-        expect((await checkScript(getCaught(1), false)).message).toContain(THREW);
+        expect((await checkScript(getCaught(1), { isStrict: false })).message).toContain(THREW);
       });
     });
 
@@ -7749,32 +7798,38 @@ if (view !== "${expected}") throw new Error(view);
 
       it("rejects strict code, as the spec does", async () => {
         expect(() => runInNewContext(getInnerSource('"use strict";\n'))).not.toThrow();
-        expect((await checkScript(getInnerSource('"use strict";\n'), false)).message).toContain(
-          `SyntaxError: ${message}`,
-        );
         expect(
-          (await checkScript(`eval(${JSON.stringify(getInnerSource('"use strict";\n'))});`, false))
-            .message,
+          (await checkScript(getInnerSource('"use strict";\n'), { isStrict: false })).message,
+        ).toContain(`SyntaxError: ${message}`);
+        expect(
+          (
+            await checkScript(`eval(${JSON.stringify(getInnerSource('"use strict";\n'))});`, {
+              isStrict: false,
+            })
+          ).message,
         ).toContain(THREW);
       });
 
       it("runs sloppy code, as V8 does", async () => {
         expect(() => runInNewContext(getInnerSource(""))).not.toThrow();
-        expect((await checkScript(getInnerSource(""), false)).message).toBeUndefined();
         expect(
-          (await checkScript(`eval(${JSON.stringify(getInnerSource(""))});`, false)).message,
+          (await checkScript(getInnerSource(""), { isStrict: false })).message,
+        ).toBeUndefined();
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource(""))});`, { isStrict: false }))
+            .message,
         ).toBeUndefined();
       });
     });
 
     it("runs a strict script whose comment ends in a parenthesis above a line of slashes", async () => {
       const source = `"use strict";\n// ToInteger(undefined)\n${"/".repeat(78)}\nvar x;\n`;
-      expect((await checkScript(source, false)).message).toBeUndefined();
+      expect((await checkScript(source, { isStrict: false })).message).toBeUndefined();
     });
 
     it("runs a sloppy script whose comment ends in with above a line of slashes", async () => {
       const source = `// A counter that starts with\n${"/".repeat(78)}\nvar x;\n`;
-      expect((await checkScript(source, false)).message).toBeUndefined();
+      expect((await checkScript(source, { isStrict: false })).message).toBeUndefined();
     });
 
     it("runs a module whose comment ends in with above a line of slashes", async () => {
@@ -7840,31 +7895,39 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
   it("has a new context's own keys, as Node's vm gives them", async () => {
     expect(STOPPING.map((name) => nodeKeys.includes(` ${name}:object:wc`))).toEqual([true, true]);
     expect(
-      (await checkScript(getSource(nodeKeys), true, "", "spec.ts", true)).message,
+      (
+        await checkScript(
+          getSource(nodeKeys),
+          { isStrict: true, isTest262Host: true },
+          "",
+          "spec.ts",
+        )
+      ).message,
     ).toBeUndefined();
   });
 
   it("rejects other keys", async () => {
     const wrong = nodeKeys.replace(" console:object:wc", "");
-    expect((await checkScript(getSource(wrong), true, "", "spec.ts", true)).message).toContain(
-      THREW,
-    );
+    expect(
+      (await checkScript(getSource(wrong), { isStrict: true, isTest262Host: true }, "", "spec.ts"))
+        .message,
+    ).toContain(THREW);
   });
 
   it("stops where a program uses a global that JS.tla lacks", async () => {
     for (const name of STOPPING) {
       const source = `Reflect.get(globalThis, "$262").createRealm().${name}.x;`;
-      expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
-        `tla-ts can't run the host's ${name}`,
-      );
+      expect(
+        (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+      ).toContain(`tla-ts can't run the host's ${name}`);
     }
   });
 
   it("stops where a test reads the clock of test262's agent", async () => {
     const source = `$262.agent.start("");\n$262.agent.monotonicNow();`;
-    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
-      "tla-ts can't read the host's clock",
-    );
+    expect(
+      (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+    ).toContain("tla-ts can't read the host's clock");
   });
 
   const getRealmSource = (expected: string) => `
@@ -7882,14 +7945,27 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
     );
     expect(node).toBe("false,false,true,true,false");
     expect(
-      (await checkScript(getRealmSource(node), true, "", "spec.ts", true)).message,
+      (
+        await checkScript(
+          getRealmSource(node),
+          { isStrict: true, isTest262Host: true },
+          "",
+          "spec.ts",
+        )
+      ).message,
     ).toBeUndefined();
   });
 
   it("rejects a realm that shares the first realm's intrinsics", async () => {
     expect(
-      (await checkScript(getRealmSource("false,false,true,true,true"), true, "", "spec.ts", true))
-        .message,
+      (
+        await checkScript(
+          getRealmSource("false,false,true,true,true"),
+          { isStrict: true, isTest262Host: true },
+          "",
+          "spec.ts",
+        )
+      ).message,
     ).toContain(THREW);
   });
 });
@@ -7935,14 +8011,18 @@ describe.concurrent("suspends test262's agent where it calls $262.agent's method
 
   it("agrees with Node", async () => {
     expect(node).toBe(",,,thrown,finally,2,8,3,15,7,0,1,13,true,true");
-    expect((await checkScript(getSource(node), true, "", "spec.ts", true)).message).toBeUndefined();
+    expect(
+      (await checkScript(getSource(node), { isStrict: true, isTest262Host: true }, "", "spec.ts"))
+        .message,
+    ).toBeUndefined();
   });
 
   it("rejects another result", async () => {
     const wrong = node.replace("13,true,true", "13,true,false");
-    expect((await checkScript(getSource(wrong), true, "", "spec.ts", true)).message).toContain(
-      THREW,
-    );
+    expect(
+      (await checkScript(getSource(wrong), { isStrict: true, isTest262Host: true }, "", "spec.ts"))
+        .message,
+    ).toContain(THREW);
   });
 
   it("stops where it suspends in a call that the host or a generator makes", async () => {
@@ -7955,9 +8035,9 @@ describe.concurrent("suspends test262's agent where it calls $262.agent's method
     ];
     for (const call of calls) {
       const source = `const agent = $262.agent;\n${call}`;
-      expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
-        "tla-ts can't suspend test262's agent other than in calls of its own functions",
-      );
+      expect(
+        (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+      ).toContain("tla-ts can't suspend test262's agent other than in calls of its own functions");
     }
   });
 
@@ -7966,12 +8046,15 @@ describe.concurrent("suspends test262's agent where it calls $262.agent's method
       const plain = new Proxy((a, b) => { agent.sleep(1); return a + b; }, {});
       const trapped = new Proxy(plain, { apply(target, _receiver, args) { agent.sleep(1); return target(...args) * 10; } });
       if (plain(1, 2) + trapped(3, 4) !== 73) throw new Error("another sum");`;
-    expect((await checkScript(source, true, "", "spec.ts", true)).message).toBeUndefined();
+    expect(
+      (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+    ).toBeUndefined();
     const construct = `const agent = $262.agent;
       new (new Proxy(class {}, { construct() { agent.sleep(1); return {}; } }))();`;
-    expect((await checkScript(construct, true, "", "spec.ts", true)).message).toContain(
-      "tla-ts can't suspend test262's agent in a construct trap",
-    );
+    expect(
+      (await checkScript(construct, { isStrict: true, isTest262Host: true }, "", "spec.ts"))
+        .message,
+    ).toContain("tla-ts can't suspend test262's agent in a construct trap");
   });
 
   it.each([
@@ -7991,22 +8074,24 @@ describe.concurrent("suspends test262's agent where it calls $262.agent's method
       function getPair(a) { const report = call(); return [a, report]; }
       const [first, report] = getPair(3);
       if (first !== 3 || report !== ${value}) throw new Error(String(report));`;
-    expect((await checkScript(source, true, "", "spec.ts", true)).message).toBeUndefined();
+    expect(
+      (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+    ).toBeUndefined();
   });
 
   it("stops where it suspends in eval code", async () => {
     const source = `const agent = $262.agent;\neval("agent.sleep(1)");`;
-    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
-      "tla-ts can't suspend test262's agent in eval code",
-    );
+    expect(
+      (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+    ).toContain("tla-ts can't suspend test262's agent in eval code");
   });
 
   it("reports a main agent that waits forever for a report", async () => {
     const source = `const agent = $262.agent;
       while (agent.getReport() === null) agent.sleep(1);`;
-    expect((await checkScript(source, true, "", "spec.ts", true)).status).toBe(
-      "liveness-violation",
-    );
+    expect(
+      (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).status,
+    ).toBe("liveness-violation");
   });
 });
 
@@ -8054,40 +8139,57 @@ describe.concurrent("runs test262's agents in every order their synchronization 
   while ((report = $262.agent.getReport()) === null) {}
   if (report !== "3,1" || buffer.byteLength !== 6 || bytes[0] !== 3 || bytes[1] !== 4 ||
       bytes[4] !== 1 || bytes[5] !== 2) throw new Error("shared copy");`;
-    const result = await checkScript(source, true, "", "spec.ts", true);
+    const result = await checkScript(
+      source,
+      { isStrict: true, isTest262Host: true },
+      "",
+      "spec.ts",
+    );
     expect(result.message).toBeUndefined();
     expect(result.status).toBe("success");
   });
 
   it("agrees with Node where an agent times out, waits and is woken", async () => {
-    const result = await checkScript(getSource("timed-out,ok,1"), true, "", "spec.ts", true);
+    const result = await checkScript(
+      getSource("timed-out,ok,1"),
+      { isStrict: true, isTest262Host: true },
+      "",
+      "spec.ts",
+    );
     expect(result.message).toBeUndefined();
   });
 
   it("rejects another result", async () => {
-    const result = await checkScript(getSource("timed-out,ok,2"), true, "", "spec.ts", true);
+    const result = await checkScript(
+      getSource("timed-out,ok,2"),
+      { isStrict: true, isTest262Host: true },
+      "",
+      "spec.ts",
+    );
     expect(result.message).toContain(THREW);
   });
 
   it("stops where a test starts a second agent", async () => {
     const source = `$262.agent.start("");\n$262.agent.start("");`;
-    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
-      "tla-ts can't yet explore the orders of more than one of test262's agents",
-    );
+    expect(
+      (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+    ).toContain("tla-ts can't yet explore the orders of more than one of test262's agents");
   });
 
   it("stops where an agent throws", async () => {
     const source = `$262.agent.start("throw 1;");\n$262.agent.getReport();`;
-    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+    expect(
+      (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+    ).toContain(
       "tla-ts can't tell what the host does with an exception that one of test262's agents throws",
     );
   });
 
   it("stops where an agent queues a job", async () => {
     const source = `$262.agent.start("Promise.resolve().then(function () {});");\n$262.agent.getReport();`;
-    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
-      "tla-ts can't run the jobs, tasks and asynchronous waits of test262's agents",
-    );
+    expect(
+      (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+    ).toContain("tla-ts can't run the jobs, tasks and asynchronous waits of test262's agents");
   });
 
   it("stops where a test waits asynchronously on memory that it shares with an agent", async () => {
@@ -8095,13 +8197,13 @@ describe.concurrent("runs test262's agents in every order their synchronization 
 const a = new Int32Array(new SharedArrayBuffer(4));
 $262.agent.broadcast(a.buffer);
 Atomics.waitAsync(a, 0, 0);`;
-    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
-      "tla-ts can't run asynchronous waits on memory that test262's agents share",
-    );
+    expect(
+      (await checkScript(source, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+    ).toContain("tla-ts can't run asynchronous waits on memory that test262's agents share");
   });
 
   it("never passes a race that fails in some orders, and names its assertion", async () => {
-    const failed = await checkScript(RACE, true, "", "spec.ts", true);
+    const failed = await checkScript(RACE, { isStrict: true, isTest262Host: true }, "", "spec.ts");
     expect(failed.message).toContain(THREW);
     const passed = await checkSpec({
       source: `"use strict";\n${RACE}`,
@@ -8136,7 +8238,9 @@ Atomics.waitAsync(a, 0, 0);`;
     });
 
   it("never passes a negative test that throws in only some orders", async () => {
-    expect((await checkScript(RACE, true, "", "spec.ts", true)).message).toContain(THREW);
+    expect(
+      (await checkScript(RACE, { isStrict: true, isTest262Host: true }, "", "spec.ts")).message,
+    ).toContain(THREW);
     expect((await getUnthrown(RACE)).status).toBe("invariant-violation");
   });
 

@@ -427,11 +427,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   ) => findParseError(sourceFile) ?? new TlaStrippingError(code, message, node, start, end);
 
   let speculative: ts.Node | undefined;
-  const checkParseError = (node: ts.Node, isErased: boolean) => {
+  const checkParseError = (node: ts.Node, options: { isErased: boolean }) => {
     const error = getParseError(node);
     if (error === undefined) return;
     if (getSpeculativeRegion(node) === undefined) throw findParseError(sourceFile) ?? error;
-    if (!isErased) speculative ??= node;
+    if (!options.isErased) speculative ??= node;
   };
   const checkErased = (
     node: ts.Node,
@@ -443,7 +443,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     if (node.end <= start || !hasStartWithin(modifierStarts, Math.max(node.pos, start), node.end)) {
       return false;
     }
-    checkParseError(node, true);
+    checkParseError(node, { isErased: true });
     ts.forEachChild(node, (child) => checkErased(child, modifierStarts, start, end));
     return false;
   };
@@ -804,7 +804,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (isParameter(node)) {
-      checkParseError(node, false);
+      checkParseError(node, { isErased: false });
       visitDecorators(node);
       visit(node.name);
       replaceToken(node.questionToken);
@@ -1048,7 +1048,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (isIfStatement(node)) {
-      checkParseError(node, false);
+      checkParseError(node, { isErased: false });
       visit(node.expression);
       visitBody(node.thenStatement);
       if (node.elseStatement !== undefined) visitBody(node.elseStatement);
@@ -1061,7 +1061,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       isWhileStatement(node) ||
       isDoStatement(node)
     ) {
-      checkParseError(node, false);
+      checkParseError(node, { isErased: false });
       ts.forEachChild(node, (child) => (child === node.statement ? undefined : visit(child)));
       visitBody(node.statement);
       return;
@@ -1071,7 +1071,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visit(node.block);
       return;
     }
-    checkParseError(node, false);
+    checkParseError(node, { isErased: false });
     visitChildren(node);
   };
 

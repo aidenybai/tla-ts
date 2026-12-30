@@ -228,7 +228,7 @@ const portModelTest = (javaPath: string): PendingTest | undefined => {
 };
 
 const portSemanticCorpus = () =>
-  listFiles(join(toolsDirectory, "test/tla2sany/semantic/corpus"), false)
+  listFiles(join(toolsDirectory, "test/tla2sany/semantic/corpus"), { isSorted: false })
     .filter((path) => path.endsWith(".tla"))
     .map((path): PendingTest => ({
       directory: join(importDirectory, "sany/semantic"),
@@ -245,7 +245,7 @@ const portSemanticCorpus = () =>
     }));
 
 const portErrorCorpus = () =>
-  listFiles(join(toolsDirectory, "test/tla2sany/semantic/error_corpus"), false)
+  listFiles(join(toolsDirectory, "test/tla2sany/semantic/error_corpus"), { isSorted: false })
     .filter((path) => /[EW]\d+.*_Test\.tla$/.test(path))
     .map((path): PendingTest => {
       const moduleName = basename(path, ".tla");
@@ -272,7 +272,7 @@ const getSlug = (title: string) =>
     .replace(/^_|_$/g, "");
 
 const portParserCorpus = () =>
-  listFiles(join(toolsDirectory, "test/tla2sany/corpus"), false)
+  listFiles(join(toolsDirectory, "test/tla2sany/corpus"), { isSorted: false })
     .filter((path) => path.endsWith(".txt"))
     .flatMap((path) => {
       const area = basename(path, ".txt");
@@ -336,7 +336,7 @@ const pendingTests = [
   ...portSemanticCorpus(),
   ...portErrorCorpus(),
   ...portParserCorpus(),
-  ...listFiles(join(toolsDirectory, "test/tlc2"), false)
+  ...listFiles(join(toolsDirectory, "test/tlc2"), { isSorted: false })
     .filter((path) => /Test\d*\.java$|ETest\d+\.java$/.test(path))
     .flatMap((path) => portModelTest(path) ?? []),
 ];
