@@ -5,19 +5,20 @@ const harness = createStepEngineHarness();
 
 const MODES: Mode[] = ["default", "off", "differential"];
 
-const check = async (source: string, mode: Mode) => {
+const check = async (source: string, mode: Mode, isWaiting = false) => {
   const result = await harness.checkModel(source, mode, "spec.ts", undefined, {
     isLowerable: true,
+    isWaiting,
   });
   return [result.status, result.distinct, result.generated, result.message];
 };
 
-const getOrderModel = (body: string, order: string) => `const log: string[] = [];
+const getOrderModel = (body: string, orders: string[]) => `const log: string[] = [];
 export const run = () => {
   log.length = 0;
   ${body}
 };
-export const isOrdered = () => log.join() === "" || log.join() === "${order}";
+export const isOrdered = () => ${JSON.stringify(["", ...orders])}.includes(log.join());
 `;
 
 const ORDERS = [
@@ -75,13 +76,22 @@ export const isIdle = () => !isBusy;
 
 describe.each(MODES)("runs process.nextTick in a model with the step engine's %s mode", (mode) => {
   it.each(ORDERS)("runs $name", async (entry) => {
-    expect(await check(getOrderModel(entry.body, entry.order), mode)).toEqual([
+    expect(await check(getOrderModel(entry.body, [entry.order]), mode)).toEqual([
       "success",
       2,
       3,
       undefined,
     ]);
-    expect((await check(getOrderModel(entry.body, entry.other), mode))[0]).toBe(
+    expect((await check(getOrderModel(entry.body, [entry.other]), mode))[0]).toBe(
+      "invariant-violation",
+    );
+  });
+
+  it("runs ticks before promise jobs in each of two waiting timers", async () => {
+    const getTwice = (order: string) => getOrderModel(ORDERS[1].body, [order, `${order},${order}`]);
+    expect((await check(getTwice(ORDERS[1].order), mode, true))[0]).toBe("success");
+    expect((await check(getTwice(ORDERS[1].other), mode, true))[0]).toBe("invariant-violation");
+    expect((await check(getOrderModel(ORDERS[1].body, [ORDERS[1].order]), mode, true))[0]).toBe(
       "invariant-violation",
     );
   });

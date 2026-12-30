@@ -82,25 +82,27 @@ WaitClearTimer(s, timer) ==
   IF found # {} THEN [s EXCEPT !.tasks = WaitCleared(@, CHOOSE i \in found : TRUE)]
   ELSE IF ~WaitIsOpen(s) /\ WaitIsKept(s, timer) THEN WaitCheckStop ELSE s
 WaitHeld == {"callback", "this", "contextFrame", "args"}
-WaitCell(s) ==
+WaitStore(s) ==
   LET elements == O(s, Intrinsic(s, "GlobalObject")).privs
       found == {i \in DOMAIN elements : elements[i].key.id = 0}
   IN IF found = {} THEN Undefined ELSE elements[CHOOSE i \in found : TRUE].value
+WaitCell(s) == LET store == WaitStore(s) IN IF store = Undefined THEN Undefined ELSE Slots(s, store).weakMapData[store]
 WaitIsKept(s, value) ==
   LET cell == WaitCell(s) IN
   cell # Undefined /\ LET slots == Slots(s, cell) IN \E i \in DOMAIN slots.keys : slots.values[WaitOffset(slots.keys, i) + 2] = value
 WaitSetup(s) ==
-  LET calls == Alloc(s, MakeObject(Null, "weakMap", [weakMapData |-> <<>>]))
-      cell == AllocCell(calls.s, [values |-> <<calls.v>>, keys |-> <<>>, remaining |-> 0])
-      element == PrivateElement([type |-> "private", id |-> 0, description |-> <<>>], "field", cell.v, Undefined, Undefined)
+  LET cell == AllocCell(s, [values |-> <<>>, keys |-> <<>>, remaining |-> 0])
+      store == Alloc(cell.s, MakeObject(Null, "weakMap", [weakMapData |-> <<>>]))
+      element == PrivateElement([type |-> "private", id |-> 0, description |-> <<>>], "field", store.v, Undefined, Undefined)
       global == Intrinsic(s, "GlobalObject").id
-      stamped == WaitStamped(cell.s, "${MODULE_ORIGIN}", 1)
-  IN [stamped EXCEPT !.objs = HeapSet(@, global, [HeapGet(@, global) EXCEPT !.privs = Append(@, element)]),
+      stamped == WaitStamped(store.s, "${MODULE_ORIGIN}", 1)
+      Held(objs) == HeapSet(objs, store.v.id, [HeapGet(objs, store.v.id) EXCEPT !.slots.weakMapData = store.v :> cell.v])
+  IN [stamped EXCEPT !.objs = HeapSet(Held(@), global, [HeapGet(@, global) EXCEPT !.privs = Append(@, element)]),
                      !.writeMark = [waits |-> "", isTimerStep |-> FALSE, opened |-> <<>>] @@ @]
 WaitValues(tasks) == ConcatMap(tasks, LAMBDA task : <<task.callback, task.this, task.contextFrame>> \o task.args)
 WaitPlain(task) ==
   [field \in (DOMAIN task \ WaitHeld) \cup {"count"} |-> IF field = "count" THEN Len(task.args) ELSE task[field]]
-WaitOffset(keys, i) == IF i = 1 THEN 1 ELSE WaitOffset(keys, i - 1) + 3 + keys[i - 1].count
+WaitOffset(keys, i) == IF i = 1 THEN 0 ELSE WaitOffset(keys, i - 1) + 3 + keys[i - 1].count
 WaitTask(key, values, at) ==
   [field \in (DOMAIN key \ {"count"}) \cup WaitHeld |->
      CASE field = "callback" -> values[at + 1]
@@ -122,7 +124,7 @@ WaitClosed(s) ==
   ELSE IF s.tasks = s.writeMark.opened THEN [s EXCEPT !.tasks = <<>>] ELSE
   LET cell == WaitCell(s)
       tasks == WaitNumbered(WaitNormal(WaitSorted(WaitPlaced(s.tasks, s.writeMark.isTimerStep))))
-      slots == [values |-> <<Slots(s, cell).values[1]>> \o WaitValues(tasks), keys |-> [i \in DOMAIN tasks |-> WaitPlain(tasks[i])], remaining |-> 0]
+      slots == [values |-> WaitValues(tasks), keys |-> [i \in DOMAIN tasks |-> WaitPlain(tasks[i])], remaining |-> 0]
   IN [s EXCEPT !.tasks = <<>>, !.objs = HeapSet(@, cell.id, [HeapGet(@, cell.id) EXCEPT !.slots = slots])]
 WaitSettled(s) ==
   IF \A i \in DOMAIN s.tasks : WaitIsTimed(s.tasks[i]) THEN Ok(s, Undefined)
@@ -173,10 +175,13 @@ export const getWaitingSteps = (
   mostCalls: number,
   places: ReadonlyMap<string, string>,
 ) => String.raw`WaitText(r) == ${isStrict ? "CheckText" : "OutcomeText"}(r)
-WaitData(s) == Slots(s, Slots(s, WaitCell(s)).values[1]).weakMapData
+WaitData(s) ==
+  LET store == WaitStore(s)
+      data == Slots(s, store).weakMapData
+  IN [promise \in DOMAIN data \ {store} |-> data[promise]]
 WaitWithData(s, data) ==
-  LET calls == Slots(s, WaitCell(s)).values[1] IN
-  [s EXCEPT !.objs = HeapSet(@, calls.id, [HeapGet(@, calls.id) EXCEPT !.slots.weakMapData = data])]
+  LET store == WaitStore(s) IN
+  [s EXCEPT !.objs = HeapSet(@, store.id, [HeapGet(@, store.id) EXCEPT !.slots.weakMapData = (store :> WaitCell(s)) @@ data])]
 WaitIsPending(r) == r.c.type # "throw" /\ IsPromise(r.s, Val(r)) /\ Slots(r.s, Val(r)).state = "pending"
 WaitRecorded(r, call) ==
   IF ~WaitIsPending(r) THEN r.s ELSE
