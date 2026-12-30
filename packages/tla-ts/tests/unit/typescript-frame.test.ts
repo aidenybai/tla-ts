@@ -187,13 +187,16 @@ export const decode = <A extends string | number>(item: Box<A>) => item.value;
   });
 
   it("says nothing about a type that only its values read", () => {
-    const notes = frameModel(
-      `type Rows<T> = readonly Rows<T[]>[];
-interface Options { label: bigint | { a: 1 }; isRows: (value: unknown) => value is Rows<number> }
+    const getNotes = (label: string) =>
+      frameModel(
+        `type Rows<T> = readonly Rows<T[]>[];
+interface Options { label: ${label}; isRows: (value: unknown) => value is Rows<number> }
 export const compare = (options: Options) => 0;
 `,
-      "/project/rows.ts",
-    ).notes?.join("\n");
+        "/project/rows.ts",
+      ).notes?.join("\n");
+    expect(getNotes("{ a: 1 }")).toContain("levels deep");
+    const notes = getNotes("bigint | { a: 1 }");
     expect(notes).toContain("tla-ts calls no compare: ");
     expect(notes).not.toContain("levels deep");
   });

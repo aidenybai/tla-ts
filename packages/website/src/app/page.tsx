@@ -67,7 +67,7 @@ const Page = () => (
             <li>Get any violations, with the steps that caused them</li>
           </ol>
           <p className="w-max max-w-[calc(100%+0.75rem)] text-pretty">
-            Here&rsquo;s a TypeScript maze game example:
+            Here&rsquo;s a TypeScript maze game:
           </p>
           <Example.Root>
             <Example.Source>

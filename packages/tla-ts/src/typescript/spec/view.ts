@@ -1,6 +1,16 @@
 import { foldNames } from "./library";
 
-type Define = (prefix: string, getText: (name: string) => string) => string;
+export type Define = (prefix: string, getText: (name: string) => string) => string;
+
+export const defineConstructor = (define: Define) =>
+  define("ViewConstructor", (name) =>
+    foldNames(String.raw`${name}(s, id, o) ==
+  IF ~HasProp(o, SV("constructor")) THEN Empty ELSE
+  LET v == o.props[NamedBucket][SV("constructor")].value IN
+  IF v = Absent \/ ~IsObject(v) THEN Empty ELSE
+  LET f == O(s, v) IN
+  IF f.class \in {"function", "builtin"} /\ HasProp(f, SV("prototype")) /\ f.props[NamedBucket][SV("prototype")].value = Obj(id) THEN v ELSE Empty`),
+  );
 
 export const defineViewValue = (define: Define, isSymmetric: boolean) => {
   const defineText = (prefix: string, getText: (name: string) => string) =>
@@ -8,7 +18,7 @@ export const defineViewValue = (define: Define, isSymmetric: boolean) => {
   const realm = define(
     "ViewRealm",
     (name) =>
-      `${name} == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, clocks |-> FALSE]`,
+      `${name} == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, tag |-> ""]`,
   );
   const shows = define(
     "ViewShows",
@@ -23,15 +33,7 @@ export const defineViewValue = (define: Define, isSymmetric: boolean) => {
     (name) => String.raw`${name}(o, keys) ==
   ConcatMap(keys, LAMBDA k : LET d == o.props[PropBucket(k)][k] IN <<d.value, d.get, d.set>>)`,
   );
-  const constructorOf = defineText(
-    "ViewConstructor",
-    (name) => String.raw`${name}(s, id, o) ==
-  IF ~HasProp(o, SV("constructor")) THEN Empty ELSE
-  LET v == o.props[NamedBucket][SV("constructor")].value IN
-  IF v = Absent \/ ~IsObject(v) THEN Empty ELSE
-  LET f == O(s, v) IN
-  IF f.class \in {"function", "builtin"} /\ HasProp(f, SV("prototype")) /\ f.props[NamedBucket][SV("prototype")].value = Obj(id) THEN v ELSE Empty`,
-  );
+  const constructorOf = defineConstructor(define);
   const isClass = define(
     "ViewIsClass",
     (name) => String.raw`${name}(o) ==
@@ -132,7 +134,7 @@ export const defineViewValue = (define: Define, isSymmetric: boolean) => {
        [] o.class = "cell" /\ "value" \in DOMAIN o.slots -> ${shows}(o.slots.value)
        [] o.class = "builtin" /\ o.slots.data = Empty -> TRUE
        [] OTHER ->
-            /\ ObjectRefs(o, ClockRealm(s)) = <<>> \/ ClockStop
+            /\ ObjectRefs(o, TagRealm(s, "clock")) = <<>> \/ ClockStop
             /\ \/ "randoms" \notin DOMAIN O(s, Intrinsic(s, "Math")).slots
                \/ Assert(FALSE, "tla-ts can't show a suspended function in a TLA.view of a model that calls Math.random")`,
   );

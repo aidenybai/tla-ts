@@ -67,6 +67,7 @@ import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
+import { defineAbstractValues, defineRefinedSwap, defineRefinedValue } from "./refined-value";
 import { addFocus, getDriverCode } from "./dom-focus";
 import { defineViewValue } from "./view";
 import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
@@ -769,7 +770,7 @@ HeldIdsOf(pairs, ids) ==
                IN HeldIdsOf([i \in DOMAIN from |-> <<from[i], to[i]>>] \o Tail(pairs), (run.id :> base.id) @@ ids)`;
 
 const HELD_VALUES =
-  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, clocks |-> FALSE]
+  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, tag |-> ""]
 HeldNumbers ==
   [id \in (HeldRealm.objects + 1)..ModelRun.objs.size |->
      IF id \in DOMAIN HeldIds THEN HeldIds[id] ELSE ModelBase.objs.size + id - HeldRealm.objects]
@@ -1533,6 +1534,33 @@ const planModel = (
       node: imported.node,
     });
   }
+  const sharedCallCode: string[] = [];
+  for (const [name, shared] of today.sharedCalls) {
+    const checked = exported.get(bindings.get(shared.called) ?? shared.called);
+    if (checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.called}`);
+    }
+    const action = getTaken(shared.node);
+    const restIndex =
+      shared.node.parameters.at(-1)?.dotDotDotToken === undefined
+        ? -1
+        : action.parameters.length - 1;
+    const passed = action.parameters
+      .slice(0, today.keptCounts.get(shared.action))
+      .map((_name, index) => `${index === restIndex ? "..." : ""}taken${index}`);
+    const isTaken = (_value: unknown, index: number) =>
+      index < passed.length && index !== shared.dropped;
+    const wrapper = getBoundText(name);
+    exported.set(wrapper, {
+      ...checked,
+      node: shared.node,
+      parameters: action.parameters.filter(isTaken),
+      types: action.types.filter(isTaken),
+    });
+    sharedCallCode.push(
+      `const ${wrapper} = (${passed.filter(isTaken).join(", ")}) => ${getBoundText(shared.called)}(${passed.with(shared.dropped, passed[shared.kept]).join(", ")});`,
+    );
+  }
   for (const [name, binding] of bindings) {
     if (today.variables.some((stateVariable) => stateVariable.name === name)) continue;
     if (today.properties.has(name)) continue;
@@ -1590,6 +1618,7 @@ const planModel = (
         ? [getMethodCode(entry[0], entry[1])]
         : [],
     ),
+    ...sharedCallCode,
   ];
   const entries = new Set([
     ...(isDriven ? Object.values(DRIVER) : []),
@@ -2249,17 +2278,37 @@ const planModel = (
   };
 
   const notes = [...today.notes];
+  const getTopLevelFunction = (name: string) => {
+    for (const statement of file.statements) {
+      if (
+        ts.isFunctionDeclaration(statement) &&
+        statement.name?.text === name &&
+        statement.body !== undefined
+      ) {
+        return statement;
+      }
+      const declaration = ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.find(
+            (candidate) => ts.isIdentifier(candidate.name) && candidate.name.text === name,
+          )
+        : undefined;
+      if (declaration !== undefined) return getFunction(declaration.initializer);
+    }
+    return undefined;
+  };
   const getTestedElements = (action: string, collections: readonly TestedCollection[]) => {
-    const node = exported.get(action)?.node;
-    const tests =
-      node === undefined || !("body" in node) || node.body === undefined
-        ? []
-        : readMemberTests(node.body, getTaken(node).parameters);
     const expressions = collections.map((collection) => {
-      const test = tests.at(collection.index);
+      const node =
+        collection.helper === undefined
+          ? exported.get(action)?.node
+          : getTopLevelFunction(collection.helper);
+      const test =
+        node === undefined || !("body" in node) || node.body === undefined
+          ? undefined
+          : readMemberTests(node.body, getTaken(node).parameters).at(collection.index);
       if (test === undefined) {
         throw new TlaTypeScriptError(
-          `tla-ts can't find where ${action} tests ${collection.expression.getText()}`,
+          `tla-ts can't find where ${collection.helper ?? action} tests ${collection.expression.getText()}`,
         );
       }
       return test.collection;
@@ -3250,19 +3299,30 @@ const planModel = (
     );
     return arms.length === 0 ? undefined : `(CASE ${arms.join(" [] ")} [] OTHER -> "")`;
   };
+  const printSkipped = (name: string, skipped: string) =>
+    today.sharedCalls.has(name) ? "TRUE" : `PrintT(${skipped})`;
   const skipUnbuilt = (name: string, bounds: Bound[], holds: string) => {
     const skipped = getSkipped(name, bounds);
     return skipped === undefined
       ? holds
-      : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE ${holds}`;
+      : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE ${holds}`;
   };
   const skippedInvariants: string[] = [];
   const noteSkippedInvariant = (name: string, bounds: Bound[]) => {
     const skipped = getSkipped(name, bounds);
-    if (!isStateless && skipped !== undefined) skippedInvariants.push(skipped);
+    if (!isStateless && skipped !== undefined && !today.sharedCalls.has(name))
+      skippedInvariants.push(skipped);
   };
   const isFree = (name: string) =>
     [...(exported.get(name)?.tags.keys() ?? [])].some((tag) => FREE_TAGS.has(tag));
+  const getShownArguments = (name: string, values: string[]) => {
+    const shared = today.sharedCalls.get(name);
+    if (shared === undefined) return `arguments |-> <<${values.join(", ")}>>`;
+    const parameters = getTaken(shared.node).parameters;
+    const positions = [shared.kept, shared.dropped].toSorted((left, right) => left - right);
+    const kept = values[shared.kept > shared.dropped ? shared.kept - 1 : shared.kept];
+    return `arguments |-> <<${values.toSpliced(shared.dropped, 0, kept).join(", ")}>>, oneObject |-> ${JSON.stringify(positions.map((position) => parameters[position]).join(" and "))}`;
+  };
   const defineInvariant = (name: string) => {
     if (defined.has(name)) return;
     defined.add(name);
@@ -3318,7 +3378,7 @@ const planModel = (
       isInitial && !isStateless
         ? `TLCGet("level") > 1 \\/ ${holdsAt(state, values)}`
         : isFree(name) && values.length > 0
-          ? `(${holdsAt(state, values)} \\/ ~PrintT([function |-> ${JSON.stringify(getShownName(name))}, arguments |-> <<${values.join(", ")}>>]))`
+          ? `(${holdsAt(state, values)} \\/ ~PrintT([function |-> ${JSON.stringify(getShownName(name))}, ${getShownArguments(name, values)}]))`
           : holdsAt(state, values);
     if (isStateless && config.invariants.includes(name)) {
       defineAssumed(name, skipUnbuilt(name, bounds, quantify(bounds, check(started, names))));
@@ -3518,7 +3578,7 @@ const planModel = (
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
       const location = getLocation(name);
-      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
+      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN ${printSkipped(name, skipped)} ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
         addCheckStep(
@@ -3592,12 +3652,15 @@ const planModel = (
   }
   let generatedViewName: string | undefined;
   let serviceView: string | undefined;
+  const abstractValues =
+    options.refiningStack === undefined
+      ? undefined
+      : defineAbstractValues(define, ` in ${fileName}, which TLA.refines names`);
   if (config.view !== undefined) {
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
-    const viewValue =
-      options.refiningStack === undefined ? defineViewValue(define, useViewSymmetry) : "Shown";
+    const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
       return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
@@ -3630,10 +3693,25 @@ const planModel = (
     if (refinement !== undefined) {
       entries.add(name);
       defined.add(name);
+      const refined = defineRefinedValue(define, refinement.graph !== undefined);
+      const swap = defineRefinedSwap(define);
+      const getPlace = (field: string) =>
+        `${field} in ${getShownName(name)}, which TLA.refines takes`;
+      const getValue = (field: string, result = "r") =>
+        `${refined.field}(${result}.s, Val(${result}), ${getUnitsOf(field)})`;
+      const getResult = (state: string) =>
+        `Completed(CheckCall(${getState(state)}, ${getBinding(name)}, <<>>))`;
+      const getFields = (getText: (field: string) => string) =>
+        `[${refinement.variables.map((field) => `${field} |-> ${getText(field)}`).join(", ")}]`;
       const mapOp = define(
         "RefinementMap",
         (operatorName) =>
-          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
+          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == ${getResult("m")}\n      mapped == Shown(r.s, Val(r), 0)\n      kinds == ${getFields((field) => `${refined.kinds}(r.s, ${getValue(field)}, ${JSON.stringify(getPlace(field))})`)}\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE IF {kinds.${field}} = {} THEN <<>> ELSE `).join("")}[mapped |-> mapped, kinds |-> kinds, shown |-> ${refinement.graph === undefined ? "mapped" : getFields((field) => `${refined.node}(r.s, ${getValue(field)}).shown`)}])`,
+      );
+      const keptOp = define(
+        "RefinementKept",
+        (operatorName) =>
+          `${operatorName}(a) ==\n  LET before == ${mapOp}(a[1])\n      after == ${mapOp}(a[2])\n      first == ${getResult("a[1]")}\n      second == ${getResult("a[2]")}\n  IN ${refinement.variables.map((field) => `/\\ KindsKept(before.mapped.${field}, before.kinds.${field}, after.mapped.${field}, after.kinds.${field}, LET pair == ${swap}(${refined.node}(first.s, ${getValue(field, "first")}), ${refined.node}(second.s, ${getValue(field, "second")})) IN IF pair = <<>> THEN TRUE ELSE Assert(FALSE, ${JSON.stringify(`tla-ts can't tell the change of ${getPlace(field)}: `)} \\o pair[1] \\o " and " \\o pair[2] \\o " have one TLA+ value"))`).join("\n     ")}`,
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
@@ -3645,11 +3723,9 @@ const planModel = (
       const abstractVars = `<<${refinement.variables.map((v) => `${stateOp}.${v}`).join(", ")}>>`;
       steps.push(
         ...(refinement.graph === undefined ? [] : [`${graphOp} == ${refinement.graph.definition}`]),
-        `${stateOp} == ApplyTo(${mapOp}, ${variable})`,
+        `${stateOp} == ApplyTo(${mapOp}, ${variable}).shown`,
         `${instanceOp} == INSTANCE ${refinement.moduleName} WITH ${substitutions}`,
-        refinement.spec !== undefined
-          ? `${name} == ${instanceOp}!${refinement.spec}`
-          : `${name} == ${instanceOp}!${refinement.initName} /\\ [][${instanceOp}!${refinement.nextName}]_${abstractVars}`,
+        `${name} == ${refinement.spec === undefined ? `${instanceOp}!${refinement.initName} /\\ [][${instanceOp}!${refinement.nextName}]_${abstractVars}` : `${instanceOp}!${refinement.spec}`} /\\ [][ApplyTo(${keptOp}, <<${variable}, ${variable}'>>)]_vars`,
       );
       continue;
     }
@@ -3773,7 +3849,7 @@ const planModel = (
     }`;
   const initialSteps = [
     ...(isModuleFile && options.isService !== true ? [CLOCK_LOADS] : []),
-    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel" : "StepEnd"}(s)}`,
+    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel(s)" : lowered === undefined ? "StepEnd(RandomLoadEnd(s))" : "StepEnd(s)"}}`,
     `InitialChoice(a) ==\n  ${getLoadedChoice()}\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     choose.length === 0
       ? "InitialStates(s) == ApplyTo(InitialChoice, <<s>>)"
@@ -3929,7 +4005,10 @@ const planModel = (
       : []),
     ...today.variables.map((innerVariable) => {
       const name = bindings.get(innerVariable.name) ?? innerVariable.name;
-      return { name, value: `ShownBinding(s, ${getUnitsOf(name)})` };
+      return {
+        name,
+        value: `${abstractValues?.binding ?? "ShownBinding"}(s, ${getUnitsOf(name)})`,
+      };
     }),
     ...today.shownInstances.map((name) => ({
       name,
@@ -4171,8 +4250,8 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))`,
-            "StartState(s) == StepEnd(ModelStart(s))",
+            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(RandomStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), ${isKeepingReadNumbers ? "TRUE" : "FALSE"}))`,
+            "StartState(s) == StepEnd(RandomLoadEnd(ModelStart(s)))",
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),

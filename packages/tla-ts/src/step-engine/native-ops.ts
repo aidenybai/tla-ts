@@ -611,6 +611,8 @@ const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick", "g
 
 const FIELD_LAST = createField("last");
 const FIELD_RANDOMS = createField("randoms");
+const FIELD_KEPT_RANDOMS = createField("keptRandoms");
+const FIELD_HELD_RANDOMS = createField("heldRandoms");
 const FIELD_RANDOM_STATE = createField("randomState");
 const FIELD_MARKER = createField("marker");
 const FIELD_OPS = createField("ops");
@@ -1567,6 +1569,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (_state: unknown, target: NativeValue, key: NativeValue) => get(target, key),
   );
+  define("IteratorValue", ["state", "n"], "result", (_state: unknown, result: NativeValue) =>
+    result instanceof NObj
+      ? getV(result, "value", result)
+      : crossing("IteratorValue", ["state", "n"], [STATE, result]),
+  );
   define(
     "GetValueProperty",
     ["state", "n", "n"],
@@ -1632,6 +1639,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return true;
     }
     if (
+      isBuiltinGetter(current, MODULE_HOST_STOP_ID) ||
       !isPlain(descriptor.value) ||
       !isPlain(descriptor.get) ||
       !isPlain(descriptor.set) ||
@@ -3657,7 +3665,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   );
   const runJobsKey =
     program.context.environment.substitutions.get("RunJobs@ESRuntime") ?? "RunJobs@ESRuntime";
-  define("RunJobs", ["state"], "result", () => {
+  const runJobs = (): Result => {
     for (;;) {
       if (
         !isEmptyModel(heap().getField(FIELDS.exitCode)) ||
@@ -3687,7 +3695,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       heap().setField("task", task);
       heap().setField("contextFrame", contextFrame);
     }
-  });
+  };
+  define("RunJobs", ["state"], "result", runJobs);
   define("RunTasks", ["state"], "result", () =>
     getList(heap().getField(FIELDS.tasks)).length === 0
       ? undefined
@@ -5747,20 +5756,23 @@ export const createNativePorts = (program: Program): NativePorts => {
   const randomCall = (): Value => {
     const mathObj = intrinsic("Math");
     const slots = heap().getSlots(mathObj.id);
-    const prev = getField(slots, FIELD_RANDOMS);
-    const nextK = typeof prev === "number" ? prev + 1 : 1;
+    const last = getField(slots, FIELD_RANDOMS) ?? 0;
+    const id = getNumber(last) + 1;
+    const held = getField(slots, FIELD_HELD_RANDOMS);
     const randomState = getFieldOf(slots, FIELD_RANDOM_STATE);
     heap().setSlots(
       mathObj.id,
       createRecord([
         ["randomState", randomState],
-        ["randoms", nextK],
+        ["randoms", id],
+        ["keptRandoms", getField(slots, FIELD_KEPT_RANDOMS) ?? last],
+        ...(held === undefined ? [] : [["heldRandoms", held] satisfies [string, Value]]),
       ]),
     );
     return createRecord([
       ["type", "number"],
       ["host", "random"],
-      ["id", nextK],
+      ["id", id],
     ]);
   };
   const runHostReceiverBuiltin = (
@@ -6117,6 +6129,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
     const descriptor = heap().getOwn(target.id, key);
     if (descriptor === undefined) return undefined;
+    if (isBuiltinGetter(descriptor, MODULE_HOST_STOP_ID)) return NONE;
     const id = heap().allocObject(
       intrinsic("ObjectPrototype"),
       "ordinary",
@@ -9413,6 +9426,8 @@ export const createNativePorts = (program: Program): NativePorts => {
           return hooksProxy;
         }
         if (modName === "tla-ts:dom") {
+          if (getDomTables() === null) return undefined;
+          if (values[1] === "jobs") return runJobs();
           const kindVal = toTla(values.length > 1 ? values[1] : undefined);
           const targetId = heap().allocObject(
             intrinsic("ObjectPrototype"),
@@ -11776,10 +11791,14 @@ export const createNativePorts = (program: Program): NativePorts => {
         value = get(value, unitsToString(names[index]));
       }
       if (value === ABRUPT) return ABRUPT;
-      if (isNew !== false || !isCallable(value)) {
-        throw new TlaStepEngineFallback("a path call of a constructor or of no function");
+      if (!isCallable(value) || (isNew !== false && !isConstructor(value))) {
+        throw new TlaStepEngineFallback("a path call of no function or of no constructor");
       }
-      return settleModel(getModelPort("Call").run(STATE, value, thisValue, toList(args)));
+      return settleModel(
+        isNew === false
+          ? getModelPort("Call").run(STATE, value, thisValue, toList(args))
+          : constructObjectAt(toObject(value), toList(args), value, emptyTuple()),
+      );
     },
   );
   define("Completed", ["result"], "result", (result: Result) => {

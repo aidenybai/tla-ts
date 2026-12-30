@@ -1,0 +1,123 @@
+\newcommand{\numHarnesses}{23}
+\newcommand{\numPackages}{13}
+\newcommand{\numFaults}{439}
+\newcommand{\numDecided}{427}
+\newcommand{\numAgreed}{427}
+\newcommand{\numUndecided}{12}
+\newcommand{\numFailing}{181}
+\newcommand{\numPassing}{246}
+\newcommand{\numSameLength}{181}
+\newcommand{\numTraced}{107}
+\newcommand{\numReplayed}{107}
+\newcommand{\numInitialFailures}{74}
+\newcommand{\numLengthTwo}{80}
+\newcommand{\numLengthMore}{27}
+\newcommand{\numLongestTrace}{5}
+\newcommand{\numRandomHundred}{179}
+\newcommand{\numRandomSome}{2}
+\newcommand{\numRandomThousand}{181}
+\newcommand{\numNeither}{10}
+\newcommand{\numExploredFailing}{182}
+\newcommand{\numExploredUndecided}{11}
+\newcommand{\numMoreStates}{9}
+\newcommand{\numFewerStates}{0}
+\newcommand{\numZeroStates}{3}
+\newcommand{\numMedianCheck}{2.1}
+\newcommand{\numLongestCheck}{4.2}
+\newcommand{\numEqualOff}{23}
+\newcommand{\numEqualBoth}{22}
+\newcommand{\numMedianSlowdown}{2.0}
+\newcommand{\numLongestSlowdown}{3.9}
+\newcommand{\numProofHarnesses}{19}
+\newcommand{\numProofFaults}{369}
+\newcommand{\numProofWrong}{154}
+\newcommand{\numProofUnsound}{0}
+\newcommand{\numProofFailed}{114}
+\newcommand{\numProofThrows}{19}
+\newcommand{\numProofRefused}{35}
+\newcommand{\numProofTimeouts}{5}
+\newcommand{\numProofRight}{204}
+\newcommand{\numProofAccepted}{192}
+\newcommand{\numProofStricter}{12}
+\newcommand{\numProofRightFailed}{6}
+\newcommand{\numProofRightRefused}{6}
+\newcommand{\numProofRightTimeouts}{0}
+\newcommand{\numProofUndecidedFailed}{0}
+\newcommand{\numProofUndecidedRefused}{1}
+\newcommand{\numProofUndecidedTimeouts}{10}
+\newcommand{\numProofUndecided}{11}
+\newcommand{\numProofUndecidedAccepted}{0}
+\newcommand{\numContractFaults}{63}
+\newcommand{\numContractWrong}{56}
+\newcommand{\numContractCalls}{48}
+\newcommand{\numContractStarts}{7}
+\newcommand{\numServiceCases}{13}
+\newcommand{\numServicePackages}{7}
+\newcommand{\numServiceAgreed}{9}
+\newcommand{\numServiceWrong}{7}
+\newcommand{\numServiceRight}{6}
+\newcommand{\numServiceFlagged}{4}
+\newcommand{\numServiceFaults}{30}
+\newcommand{\numServiceDecided}{28}
+\newcommand{\numServiceDecidedAgreed}{28}
+\newcommand{\numServiceUndecided}{2}
+\newcommand{\numServiceFailing}{14}
+\newcommand{\numServicePassing}{14}
+\newcommand{\numServiceTraced}{1}
+\newcommand{\numServiceSameLength}{1}
+\newcommand{\numServiceLongest}{9.0}
+\newcommand{\numWrongTotal}{210}
+\newcommand{\agreementRows}{%
+\code{date-fns-months} & 2 & 2 & 10 & 10 & 6 & 15 & 5 & 0 \\
+\code{decimal-tenths} & 2 & 1 & 11 & 11 & 6 & 12 & 5 & 3 \\
+\code{decimal-total} & 2 & 1 & 11 & 11 & 6 & 13 & 2 & 5 \\
+\code{eventemitter3-emitter} & 14 & 5 & 14 & 14 & 4 & 2 & 17 & 1 \\
+\code{eventemitter3-once} & 2 & 3 & 6 & 6 & 3 & 5 & 15 & 0 \\
+\code{immer-drafts} & 8 & 5 & 48 & 16 & 7 & 11 & 9 & 0 \\
+\code{immer-patches} & 3 & 4 & 42 & 42 & 6 & 11 & 9 & 0 \\
+\code{immer-stock} & 9 & 2 & 23 & 22 & 6 & 13 & 7 & 0 \\
+\code{lodash-merge} & 6 & 1 & 16 & 8 & 4 & 16 & 4 & 0 \\
+\code{lodash-sets} & 4 & 3 & 126 & 25 & 5 & 13 & 7 & 0 \\
+\code{lru-cache-visits} & 9 & 2 & 245 & 101 & 5 & 14 & 6 & 0 \\
+\code{luxon-months} & 1 & 1 & 32 & 31 & 32 & 12 & 8 & 0 \\
+\code{qs-options} & 17 & 4 & 160 & 160 & 5 & 10 & 9 & 1 \\
+\code{semver-releases} & 3 & 1 & 27 & 27 & 9 & 16 & 4 & 0 \\
+\code{superjson-map} & 4 & 1 & 13 & 13 & 3 & 9 & 11 & 0 \\
+\code{superjson-url} & 3 & 1 & 6 & 6 & 3 & 14 & 5 & 1 \\
+\code{uuid-ids} & 25 & 4 & 23 & 23 & 3 & 10 & 10 & 0 \\
+\code{valibot-changes} & 12 & 7 & 6 & 6 & 3 & 9 & 10 & 1 \\
+\code{valibot-checks} & 15 & 8 & 6 & 6 & 3 & 8 & 12 & 0 \\
+\code{valibot-schemas} & 12 & 4 & 4 & 4 & 3 & 13 & 7 & 0 \\
+\code{zustand-store} & 5 & 3 & 68 & 60 & 9 & 2 & 8 & 0 \\
+\code{zustand-stores} & 4 & 3 & 15 & 10 & 6 & 12 & 8 & 0 \\
+\code{zustand-volume} & 5 & 1 & 23 & 22 & 4 & 6 & 3 & 0 \\
+}
+\newcommand{\contractRows}{%
+\code{counter} & Invariant & 7 & 1 & 6 & 0 & 0 & 0 \\
+\code{ledger} & Ghost total, modular calls & 28 & 0 & 28 & 0 & 0 & 0 \\
+\code{lock} & Unknown callback & 6 & 2 & 4 & 0 & 0 & 0 \\
+\code{job} & Status changes and liveness & 9 & 0 & 9 & 0 & 0 & 0 \\
+\code{largest} & Loop, inferred invariant & 7 & 1 & 4 & 1 & 1 & 0 \\
+\code{triangle} & Loop, stated invariant & 6 & 0 & 5 & 0 & 1 & 0 \\
+}
+\newcommand{\serviceRows}{%
+None & Withdraw from an account without a lock & Final state & 7 & 7 \\
+\code{async-mutex} & The same, with a mutex & -- & -- & -- \\
+\code{p-limit} & Save a draft, two requests at a time & Final state & 6 & 6 \\
+\code{p-limit} & The same, one request at a time & -- & -- & -- \\
+\code{dataloader} & Clear the cache, then write & Later result & 6 & 6 \\
+\code{dataloader} & Write, then clear the cache & -- & -- & 6 \\
+\code{p-memoize} & Write, then clear the cache & -- & -- & 6 \\
+\code{lru-cache} & Write, then delete the entry & Result & 4 & 4 \\
+\code{lru-cache} & The same, with \code{ignoreFetchAbort} & -- & -- & 6 \\
+\code{query-core} & Write, then remove the query & Result & 4 & 4 \\
+\code{query-core} & Write, then invalidate the query & Later result & 6 & 6 \\
+\code{zustand} & Change a setting while it is loading & Invariant & 5 & 5 \\
+\code{zustand} & The same, with a custom \code{merge} & -- & -- & 6 \\
+}
+\newcommand{\scaleRows}{%
+\code{async-mutex} & 16 & 0.7 & 69 & 0.9 & 362 & 2.0 & 2{,}667 & 8.5 \\
+\code{p-limit} & 45 & 1.3 & 134 & 1.4 & 484 & 3.2 & 2{,}040 & 18.1 \\
+\code{dataloader} & 50 & 0.9 & 737 & 3.4 & 8{,}409 & 28.7 & -- & -- \\
+\code{lru-cache} & 53 & 1.1 & 717 & 3.5 & 8{,}210 & 27.7 & -- & -- \\
+}
