@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -18,10 +18,12 @@ import {
   GENERATED_DIRECTORY,
   getContexts,
   getCorrection,
+  getOutcomeForExit,
   getRecording,
   getShard,
   isSameFiles,
   keepCorrection,
+  OUTCOME_EXITS,
   parseTest,
   renderTest,
   SUITE_DIRECTORY,
@@ -122,6 +124,32 @@ describe("getCorrection", () => {
     expect(keepCorrection(corrected, metadata, module.replace("TRUE", "FALSE")).correct).toBe(
       undefined,
     );
+  });
+});
+
+describe("getOutcomeForExit", () => {
+  it.each([
+    [0, "success"],
+    [1, "usage-error"],
+    [10, "assumption-violation"],
+    [12, "safety-violation"],
+    [150, "parse-error"],
+    [151, "config-error"],
+    [2, undefined],
+  ])("names the outcome of exit code %i", (exit, outcome) => {
+    expect(getOutcomeForExit(OUTCOME_EXITS, exit)).toBe(outcome);
+  });
+});
+
+describe("CONFORMANCE_WORKERS", () => {
+  it.each(["0", "-1", "abc", "1.5"])("rejects %s instead of checking nothing", (count) => {
+    const run = spawnSync("bun", ["scripts/run.ts", "conformance", "no such test"], {
+      cwd: join(import.meta.dirname, ".."),
+      encoding: "utf8",
+      env: { ...process.env, CONFORMANCE_WORKERS: count },
+    });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("CONFORMANCE_WORKERS must be a positive integer.");
   });
 });
 

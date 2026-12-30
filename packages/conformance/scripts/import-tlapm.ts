@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { getHost, runPool, runTest } from "./hosts";
+import { getHost, getWorkerCount, runPool, runTest } from "./hosts";
 import { TLAPM_OUTCOME_EXITS } from "./tlapm";
 import {
+  getOutcomeForExit,
   listFiles,
   parseTest,
   renderTest,
@@ -13,7 +13,7 @@ import {
   type TestMetadata,
 } from "./test-file";
 
-const WORKERS = Number(process.env.CONFORMANCE_WORKERS ?? Math.min(2, availableParallelism()));
+const WORKERS = getWorkerCount(2);
 const LIMITS = { milliseconds: 120_000, memoryBytes: 4 * 1024 ** 3 };
 const IMPORT_DIRECTORY = join(SUITE_DIRECTORY, "tlapm/imported");
 const MAX_RECORDING_BYTES = 1024 ** 2;
@@ -293,9 +293,7 @@ await runPool(pendingTests, WORKERS, async (pending) => {
   const context = { name: "model", source: test.source, config: "" };
   const first = await runTest(host, test, context, LIMITS);
   const second = first.exceeded ? first : await runTest(host, test, context, LIMITS);
-  const observed = Object.entries(TLAPM_OUTCOME_EXITS).find(
-    (entry) => entry[0] !== "any" && entry[1].includes(first.exit),
-  )?.[0];
+  const observed = getOutcomeForExit(TLAPM_OUTCOME_EXITS, first.exit);
   const reason = first.exceeded
     ? `exceeds the importer's ${first.exceeded} limit`
     : first.exit !== second.exit || first.transcript !== second.transcript

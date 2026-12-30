@@ -8,9 +8,6 @@ import { appendNpmResult, createNpmJournal, writeNpmReport } from "./npm-report"
 
 const runNpmConformance = async () => {
   const options = getNpmConformanceOptions(process.argv.slice(2));
-  if (!Number.isSafeInteger(WORKERS) || WORKERS < 1)
-    throw new TlaConfigError("CONFORMANCE_WORKERS must be a positive integer.");
-
   const repositories = getNpmRepositories(options.package);
   const cli = join(import.meta.dirname, "../../tla-ts/dist/cli.js");
   if (!fileSystem.existsSync(cli)) throw new TlaConfigError("Run `pnpm build` first.");

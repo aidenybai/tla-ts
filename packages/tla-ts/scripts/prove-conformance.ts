@@ -55,13 +55,9 @@ const getActual = (obligation: ProofObligation) =>
 
 const getBackendVerdict = (record: ObligationRecord, prover: string) => {
   if (!("prover" in record)) return undefined;
-  return prover === "smt" || prover === "z3"
-    ? record.smt?.verdict
-    : prover === "zenon"
-      ? record.zenon?.verdict
-      : prover === "isabelle"
-        ? record.isabelle?.verdict
-        : undefined;
+  return prover === "smt" || prover === "z3" || prover === "zenon" || prover === "isabelle"
+    ? record[prover]?.verdict
+    : undefined;
 };
 
 const getVerdict = (expected: ObligationRecord, actual: ProofObligation | undefined): Verdict => {
