@@ -973,6 +973,57 @@ export const isRight = TLA.forall((pair: Pair) => isLow(pair));`,
     expect(result.status).toBe(0);
   });
 
+  it.each([
+    [
+      "a law",
+      255,
+      "export const isRight = TLA.forall((nest: Nest<Key>) => (nest.next as object) !== nest);",
+    ],
+    [
+      "a contract of a private function",
+      255,
+      `const isOther = (nest: Nest<Key>) => (nest.next as object) !== nest;
+export const start = () => isOther({ value: { id: 0 } });
+TLA.contract(isOther, ({ exit }) => exit.ok);`,
+    ],
+    [
+      "a contract of a method",
+      75,
+      `export class Nests { isOther(nest: Nest<Key>) { return (nest.next as object) !== nest; } }
+TLA.contract(Nests.prototype.isOther, ({ exit }) => exit.ok);`,
+    ],
+  ])("ends for %s whose type grows without end", (_title, status, source) => {
+    const result = checkProgram(
+      `${NESTED_TYPES}interface Nest<Value> { value: Value; next?: Nest<Value[]> }\n${source}`,
+    );
+    expect(result.output).toContain("its type nests more than 24 types");
+    expect(result.status).toBe(status);
+  });
+
+  it("gets a line for a law whose type nests one generic type six times", () => {
+    const result = checkProgram(`${NESTED_TYPES}interface Wrap<Value> { value: Value }
+export const isRight = TLA.forall(
+  (deep: Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Key>>>>>>) => (deep.value as object) !== deep);`);
+    expect(result.output).toContain(`${NESTED_LINE}isRight\n`);
+    expect(result.status).toBe(0);
+  });
+
+  it("gets no line for a large type that nests one generic type four times", () => {
+    const parts = Array.from(
+      { length: 40 },
+      (_value, index) => `part${index}: { kind: "${index}"; inner: { kind: "inner${index}" } };`,
+    );
+    const result = checkProgram(`${NESTED_TYPES}interface Wrap<Value> { value: Value }
+interface Large {
+  ${parts.join("\n  ")}
+  wrapped: Wrap<Wrap<Wrap<Wrap<Key>>>>;
+  chain: { a: { b: { c: { d: { e: { f: { g: 0 } } } } } } };
+}
+export const isRight = TLA.forall((large: Large) => (large.part0 as object) !== large.part1);`);
+    expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+
   it("gets one line for several places, and for several laws", () => {
     const law = "TLA.forall((left: Pair, right: Pair) => left.left !== right.right)";
     const result = checkProgram(
