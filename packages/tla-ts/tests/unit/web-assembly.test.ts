@@ -75,6 +75,12 @@ const VALUES = new Map<number, readonly (number | bigint)[]>([
   [F64, NUMBERS.map(getFloatBits)],
 ]);
 
+// WebAssembly leaves the sign of a NaN open, and x86 and ARM differ in it: https://webassembly.github.io/spec/core/exec/numerics.html#nan-propagation
+const NANS = new Map<number, { negative: number | bigint; positive: number | bigint }>([
+  [F32, { negative: -0x400000, positive: 0x7fc00000 }],
+  [F64, { negative: 0xfff8000000000000n, positive: 0x7ff8000000000000n }],
+]);
+
 const getRange = (first: number, last: number) =>
   Array.from({ length: last - first + 1 }, (_value, index) => first + index);
 
@@ -138,9 +144,11 @@ describe.each([
   ])("$title like V8", async (group) => {
     const cases = getRange(group.range[0], group.range[1]).flatMap((opcode) => {
       const module = getOperationModule(kind.type, 2, opcode, group.result);
-      return getPairs(kind.type)
-        .map((args) => ({ opcode, args, value: toUnsigned(callModule(module, args)) }))
-        .filter((entry) => entry.value !== 0x7fc00000 && entry.value !== 0x7ff8000000000000n);
+      return getPairs(kind.type).map((args) => {
+        const value = toUnsigned(callModule(module, args));
+        const nan = NANS.get(group.result);
+        return { opcode, args, value: value === nan?.negative ? nan.positive : value };
+      });
     });
     const printed = await print(
       cases.map((entry) => `WasmBinary(${entry.opcode}, ${entry.args.map(getLiteral).join(", ")})`),
