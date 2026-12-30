@@ -177,7 +177,7 @@ WebRunFrameTask(s) ==
       IsHeld(frame) == WebState(shot).morphs # <<>> /\ MorphHolds(shot, frame.page)
       free == SelectSeq(frames, LAMBDA frame : ~IsHeld(frame))
       run == WebRunFrames(IF Len(free) = Len(frames) THEN shot ELSE SetWebState(shot, [frames |-> free]), WebState(shot).nextFrame)
-      called == SkipTurn(IF Len(free) = Len(frames) THEN run ELSE SetWebState(run, [frames |-> SelectSeq(frames, IsHeld) \o @]))
+      called == SkipTurn(IF Len(free) = Len(frames) THEN run ELSE SetWebState(run, [frames |-> SelectSeq(frames, IsHeld) \o WebState(run).frames]))
       ran == StandLook(SnapLook(MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))))
       s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF WebState(ran).isWatching THEN GateLook(ViewObserved(SkipLook(ran))) ELSE ran))))
       s2 == MotionShownNow(MorphRun(s1))
