@@ -25,3 +25,10 @@ export class UnsupportedFontError extends Error {
     this.name = "UnsupportedFontError";
   }
 }
+
+export class StateSpaceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StateSpaceError";
+  }
+}

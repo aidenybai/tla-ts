@@ -244,6 +244,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^5.1.0
         version: 5.2.0(@voidzero-dev/vite-plus-core@8.4.4000(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(tsx@4.23.15)(typescript@7.1.2))
+      d3-force-3d:
+        specifier: ^3.0.9
+        version: 3.0.9
       fast-justify:
         specifier: 0.0.6
         version: 0.0.6
@@ -2251,6 +2254,28 @@ packages:
 
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
+
+  d3-binarytree@1.0.4:
+    resolution: {integrity: sha512-ujMpBS5cHHooa+pB1yiVXHDjAxOc8mkCTfZa2tkcB8FuYWk14iyc7qHymoY6oiQdsXynrONhq+EUdFfP3Xr8uA==}
+
+  d3-dispatch@3.0.2:
+    resolution: {integrity: sha512-sAzH4Y4nsLo8eSqw5jKiZt+LU2wZmL/qS+OkxQGjhwazB/D7TY34R/QK1eshfGr7cZEKymKZ/Haem7m+lu98Sg==}
+    engines: {node: '>=12'}
+
+  d3-force-3d@3.0.9:
+    resolution: {integrity: sha512-Pl6xEMHwAI2+CcelfvXJTRjjzasdDzpR7rm05NOtqK6YgempAdFl/hE6t5H/repbgKvO+PDv5mfTM7NcwjbU8Q==}
+    engines: {node: '>=12'}
+
+  d3-octree@1.1.2:
+    resolution: {integrity: sha512-t6kjG7Ib69kbq4UXPS+72nYFQkFzfUsaGlGLS9AzQeZGykIDL8wWlPtlqmiyaCAbLbzWcwiu1VQFil4+KhKGJQ==}
+
+  d3-quadtree@3.0.2:
+    resolution: {integrity: sha512-9Lu9mqJKRbIk0d6mKDjpvPURaPdwHVK5CYbcdd0/4vBgz4ldz/7TIOse3kNERsByGNfld58KEco507AztJWyTQ==}
+    engines: {node: '>=12'}
+
+  d3-timer@3.0.2:
+    resolution: {integrity: sha512-1Il1aliroVSErrv5aulRBxAY+7+DnaoLIWGd1C6SsBTWDeobWiP/V69vwb8vT6abR1kKwaNe1196pmaQ1fK90A==}
+    engines: {node: '>=12'}
 
   dataloader@2.2.3:
     resolution: {integrity: sha512-y2krtASINtPFS1rSDjacrFgn1dcUuoREVabwlOGOe4SdxenREqwjwjElAdwvbGM7kgZz9a3KVicWR7vcz8rnzA==}
@@ -5369,6 +5394,24 @@ snapshots:
       postcss-value-parser: 4.2.0
 
   csstype@3.2.3: {}
+
+  d3-binarytree@1.0.4: {}
+
+  d3-dispatch@3.0.2: {}
+
+  d3-force-3d@3.0.9:
+    dependencies:
+      d3-binarytree: 1.0.4
+      d3-dispatch: 3.0.2
+      d3-octree: 1.1.2
+      d3-quadtree: 3.0.2
+      d3-timer: 3.0.2
+
+  d3-octree@1.1.2: {}
+
+  d3-quadtree@3.0.2: {}
+
+  d3-timer@3.0.2: {}
 
   dataloader@2.2.3: {}
 

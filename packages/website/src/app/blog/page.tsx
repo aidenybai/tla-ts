@@ -8,6 +8,7 @@ import { LiveCheck } from "@/components/live-check";
 import { Post } from "@/components/post";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
+import { StateSpace } from "@/components/state-space";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
 import { getBugPatchRoute } from "@/router";
@@ -136,6 +137,7 @@ const Page = () => (
       </Article.Byline>
       <Article.Listen src="/blog.mp3" duration={709} />
       <Article.Body>
+        <StateSpace />
         <Article.Paragraph>
           Math is experiencing a renaissance as agents improve at formal verification. In just the
           past 3 months, leading frontier model labs have solved{" "}
