@@ -19,6 +19,9 @@ const checkSpec = async (body: string, config = "", options: Partial<CheckOption
     source: `---- MODULE M ----\nEXTENDS Integers, Sequences, FiniteSets, TLC\n${body}\nSmall == x < 9999\n====`,
     config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nINVARIANT Small\n${config}`,
     onPrint: (line) => printed.push(String(line)),
+    onProgress: (progress) => {
+      if (progress.kind === "warning") printed.push(progress.text);
+    },
     ...options,
   });
   return {
@@ -32,6 +35,7 @@ const checkSpec = async (body: string, config = "", options: Partial<CheckOption
       Object.entries(step.state).map((entry) => `${entry[0]} = ${formatValue(entry[1])}`),
     ]),
     counts: [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+    outDegrees: result.outDegrees,
     printed,
   };
 };
@@ -155,6 +159,20 @@ Next == \\/ Right
         \\/ Up
         \\/ x = 3 /\\ y = 3 /\\ x' = 8 /\\ y' = ${value}`);
     expect(result).toMatchObject({ status: "success", counts: [87, 51, 0, 13] });
+  });
+
+  it("prints the warnings that the failing expansion raises before the error", async () => {
+    const result = await checkBothWays(`${GRID}
+IsLate == x = 3 /\\ y = 3
+Next == \\/ Right
+        \\/ Up
+        \\/ IsLate /\\ x' = 8 /\\ y' = LET f == [i \\in 1..x |-> <<5, 6>>[i]] IN f[1]
+        \\/ IsLate /\\ x' = 9 /\\ y' = [[i \\in 1..x |-> 5] EXCEPT ![x + 1] = 1][1]
+        \\/ IsLate /\\ Assert(FALSE, "late") /\\ Stay`);
+    expect(result).toMatchObject({ status: "error", counts: [52, 34, 9, 8] });
+    expect(result.printed).toEqual([
+      expect.stringContaining("The EXCEPT was applied to non-existing fields"),
+    ]);
   });
 
   it("reports the error without a second search from the start", async () => {
