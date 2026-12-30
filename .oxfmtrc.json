@@ -4,6 +4,8 @@
     "packages/tla-ts/tests/conformance/tlapm.json",
     "packages/tla-ts/tests/conformance/proofs.json",
     "packages/conformance/test",
-    "packages/conformance/baselines"
+    "packages/conformance/baselines",
+    "packages/tla-ts/tests/fixtures/contracts/ledger.tla.ts",
+    "packages/tla-ts/tests/fixtures/whatwg-url/inputs.json"
   ]
 }
