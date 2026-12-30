@@ -134,13 +134,13 @@ LayoutElement(node) == IF node.type = "pseudo" THEN node.of ELSE node
 LayoutIsTop(s, node) ==
   IF ~WebState(s).hasOverlays THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") ELSE IF ~WebIs(s, node, "Element") THEN FALSE
   ELSE LET doc == O(s, node).slots.doc IN node \in Range(WebTopLayer(s, doc)) /\ node # WebDocumentElement(s, doc)
-LayoutOwner(node) == IF node.name = <<>> THEN node.of ELSE LET outer == PseudoOuter(node.name) IN IF outer = <<>> THEN node.of ELSE LayoutPseudo(node.of, outer)
-LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN LayoutOwner(node) ELSE LayoutOver(s, node)
+LayoutOwner(s, node) == IF node.name = <<>> THEN node.of ELSE LET outer == IF MorphIs(node.name) THEN MorphOuter(s, node.of, node.name) ELSE PseudoOuter(node.name) IN IF outer = <<>> THEN node.of ELSE LayoutPseudo(node.of, outer)
+LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN LayoutOwner(s, node) ELSE LayoutOver(s, node)
 \* The parent in the flat tree, which is the slot of a details element for all but its summary.
 LayoutOver(s, node) == LET up == WebFlatParent(s, node) IN IF up = Null THEN Null ELSE IF SkipIsSlotted(s, up, node) THEN LayoutPseudo(up, DetailsContent) ELSE up
 \* The elements that a node is in, from itself up, in the flat tree. A list's marker has no style of its own.
 LayoutUps(s, node) ==
-  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF node.name = <<>> THEN <<>> ELSE IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, LayoutOwner(node)) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, LayoutOver(s, node))
+  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF node.name = <<>> THEN <<>> ELSE IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, LayoutOwner(s, node)) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, LayoutOver(s, node))
 \* The children in the flat tree.
 LayoutKids(s, node) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null

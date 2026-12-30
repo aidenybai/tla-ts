@@ -417,6 +417,7 @@ WebOtherStep(s, m, data, args) ==
     [] m = "refill" -> RefillAsk(s, data.event)
     [] m = "scrolled" -> ViewAwaited(s, data, args[1])
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
+    [] m \in {"morphCalled", "morphFailed", "morphKept", "morphLost", "morphWaited"} -> Ok(MorphStep(s, m, data, args), Undefined)
     [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
     [] m = "fetchUnsent" -> Ok(FetchUnsent(s, data), Undefined)

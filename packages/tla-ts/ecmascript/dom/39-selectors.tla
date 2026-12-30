@@ -224,7 +224,7 @@ CssElements ==
   {N("backdrop"), N("cue"), N("details-content"), N("checkmark"), N("picker-icon"), N("file-selector-button"), N("grammar-error"), N("marker"), N("placeholder"), N("selection"),
    N("spelling-error"), N("target-text"), N("search-text"), N("view-transition"), N("column"), N("scroll-marker"), N("scroll-marker-group")}
 CssElementFunctions ==
-  {N("cue"), N("highlight"), N("part"), N("picker"), N("slotted"), N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"),
+  {N("cue"), N("highlight"), N("part"), N("picker"), N("slotted"), N("view-transition-group"), N("view-transition-group-children"), N("view-transition-image-pair"), N("view-transition-new"),
    N("view-transition-old"), N("scroll-button")}
 CssScrollSides == {N("up"), N("down"), N("left"), N("right"), N("block-start"), N("block-end"), N("inline-start"), N("inline-end"), N("prev"), N("next")}
 CssPseudoElement(token) ==
@@ -279,7 +279,7 @@ CssPseudos == HtmlTable(<<
   <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
   <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
   <<N("valid"), "valid">>, <<N("heading"), "heading">>, <<N("current"), "current">>, <<N("past"), "past">>, <<N("future"), "future">>,
-  <<N("has-slotted"), "has-slotted">>, <<N("seeking"), "seeking">>, <<N("buffering"), "buffering">>, <<N("stalled"), "stalled">>, <<N("muted"), "muted">>, <<N("volume-locked"), "volume-locked">> >>, 1, 54)
+  <<N("has-slotted"), "has-slotted">>, <<N("seeking"), "seeking">>, <<N("buffering"), "buffering">>, <<N("stalled"), "stalled">>, <<N("muted"), "muted">>, <<N("volume-locked"), "volume-locked">>, <<N("active-view-transition"), "active-view-transition">> >>, 1, 55)
 CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name], word |-> name, args |-> Absent] ELSE Absent
 CssPseudoFunction(token, ctx) ==
   LET name == WebLower(token.v)
@@ -302,6 +302,10 @@ CssPseudoFunction(token, ctx) ==
             ELSE [k |-> "lang", ranges |-> [i \in DOMAIN words |-> WebLower(words[i][1].v)], args |-> args]
        [] name \in {N("host"), N("host-context")} ->
             IF host.v \in {Absent, <<>>} \/ host.i <= Len(args) THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("host") THEN "host()" ELSE "host-context()", word |-> name, args |-> args, host |-> host.v]
+       [] name = N("active-view-transition-type") ->
+            IF Len(words) = 1 /\ (IF Len(words) = 1 THEN Len(words[1]) = 1 /\ CssIsChar(words[1], 1, 42) ELSE FALSE) THEN [k |-> "pseudo", name |-> "active-view-transition-type", word |-> name, args |-> args]
+            ELSE IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ (IF Len(words[i]) = 1 THEN words[i][1].t # "ident" \/ (IF words[i][1].t = "ident" THEN WebLower(words[i][1].v) \in WebStyleWide \cup {N("default")} ELSE FALSE) ELSE FALSE) THEN Absent
+            ELSE [k |-> "pseudo", name |-> "active-view-transition-type", word |-> name, args |-> args]
        [] name \in {N("dir"), N("state")} -> IF Len(args) # 1 \/ args[1].t # "ident" THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("dir") THEN "dir" ELSE "state", word |-> name, args |-> args]
        [] OTHER -> Absent
 
@@ -382,6 +386,7 @@ CssMatchesSimple(s, x, node, scope) ==
        [] x.k = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")}) /\ slots.local[2] - 48 \in x.levels
        [] x.k = "pseudo" /\ x.name = "dir" -> WebLower(x.args[1].v) = WebDirection(s, node)
        [] x.k = "lang" -> CssMatchesLang(x.ranges, WebLanguage(s, node))
+       [] x.k = "pseudo" /\ x.name = "active-view-transition-type" -> MorphMatches(s, node, x.args)
        [] x.k = "pseudo" /\ x.name = "state" -> WebHasState(s, node, x.args[1].v)
        [] x.k = "pseudo" -> CssMatchesPseudo(s, x.name, node, scope)
 \* Whether a selector of a list may match a host in its own tree, where it's featureless (Selectors 4 §3.2.1).
@@ -548,6 +553,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "has-slotted" -> CssHasSlotted(s, node)
        [] name \in {"playing", "paused", "seeking", "buffering", "stalled", "muted", "volume-locked"} -> MediaIs(s, node) /\ MediaMatches(s, name, node)
        [] name = "fullscreen" -> FullMatches(s, node)
+       [] name = "active-view-transition" -> MorphOn(s, node) # Null
        [] name = "picture-in-picture" -> WebFlag(s, node, "isInPip")
        \* Nothing has a timeline that reads elements out (Selectors 4 §12).
        [] name \in {"current", "past", "future"} -> FALSE

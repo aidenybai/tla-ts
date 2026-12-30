@@ -59,7 +59,7 @@ AnchorFound(g, laid, node, name, tree) ==
 AnchorIsLaid(laid, node) == \E i \in DOMAIN laid : laid[i].node = node /\ laid[i].k \in {"box", "inline"}
 \* The element that a popover's invoker or a pseudo-element's own element gives a box as its anchor.
 AnchorImplied(g, laid, node) ==
-  LET one == IF node.type = "pseudo" THEN LayoutOwner(node) ELSE WebSlotOr(g.s, node, "trigger", Null)
+  LET one == IF node.type = "pseudo" THEN LayoutOwner(g.s, node) ELSE WebSlotOr(g.s, node, "trigger", Null)
   IN IF one = Null THEN Null ELSE IF AnchorIsLaid(laid, one) THEN one ELSE Null
 AnchorTreeOf(g, node, name) ==
   LET target == LayoutTarget(node)

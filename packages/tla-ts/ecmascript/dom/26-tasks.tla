@@ -172,12 +172,18 @@ WebRunFrameTask(s) ==
       begun == AutofocusRun(SwapReveal(s))
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
       shot == ShotsRun(told)
-      called == SkipTurn(WebRunFrames(shot, WebState(shot).nextFrame))
+      frames == WebState(shot).frames
+      \* The callbacks of a page that shows its old state wait until it shows the new one (CSS View Transitions 2 §additions-to-document).
+      IsHeld(frame) == WebState(shot).morphs # <<>> /\ MorphHolds(shot, frame.page)
+      free == SelectSeq(frames, LAMBDA frame : ~IsHeld(frame))
+      run == WebRunFrames(IF Len(free) = Len(frames) THEN shot ELSE SetWebState(shot, [frames |-> free]), WebState(shot).nextFrame)
+      called == SkipTurn(IF Len(free) = Len(frames) THEN run ELSE SetWebState(run, [frames |-> SelectSeq(frames, IsHeld) \o @]))
       ran == StandLook(SnapLook(MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))))
       s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF WebState(ran).isWatching THEN GateLook(ViewObserved(SkipLook(ran))) ELSE ran))))
-      s2 == MotionShownNow(s1)
+      s2 == MotionShownNow(MorphRun(s1))
       s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
-  IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
+      isIdle == \A i \in DOMAIN WebState(s3).frames : MorphHolds(s3, WebState(s3).frames[i].page)
+  IN IF isIdle /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 
 \* Whether something delays a page's load. A page that is on its way to another document loads once it stays.
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)
@@ -193,6 +199,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "outer" -> OuterRunTask(s, task)
     [] task.kind = "drawn" -> DrawnGot(s, task)
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
+    [] task.kind = "morph" -> MorphRunTask(s, task)
     [] task.kind = "device" -> DeviceRunTask(s, task)
     [] task.kind = "capture" -> CaptureRunTask(s, task)
     [] task.kind = "coder" -> CoderRunTask(s, task)
@@ -308,7 +315,7 @@ WebRunTasksFrom(s, mark) ==
 WebTasksReady(s) ==
   LET settled == MotionAwaited(WebCheckpoint(WebHold(s, <<>>)))
       rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
-  IN IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
+  IN IF MotionIsStale(rested) \/ MotionIsUntold(rested) \/ MorphIsDue(rested) THEN WebFrameLater(rested) ELSE rested
 WebTaskRan(s1, at) ==
      LET tasks == WebState(s1).tasks
          timer == tasks[at]

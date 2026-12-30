@@ -14,7 +14,7 @@ CssRegister(layers, path) ==
 CssEntry(parts, block, ctx, order) ==
   LET last == parts[Len(parts)]
       marks == SelectSeq(last.simple, LAMBDA x : x.k = "element")
-      isPart == IF marks = <<>> THEN FALSE ELSE marks[1].name = N("part")
+      isPart == IF marks = <<>> THEN FALSE ELSE marks[1].name = N("part") \/ FetchStarts(marks[1].name, N("view-transition"))
       at == CHOOSE i \in DOMAIN last.simple : last.simple[i] = marks[1]
       Plain(list) == SelectSeq(list, LAMBDA x : x.k # "element")
       bare == [parts EXCEPT ![Len(parts)].simple = Plain(IF isPart THEN SubSeq(@, 1, at - 1) ELSE @)]
@@ -203,9 +203,10 @@ CssIsForAll(given, lead, pseudo) == pseudo # <<>> /\ given = lead \o N("::highli
 CssApplies(s, cx, target, entries, node, pseudo, base) ==
   LET root == WebRoot(s, node)
       top == IF WebIs(s, root, "Document") THEN WebDocumentElement(s, root) ELSE root
+      isMorph == pseudo # <<>> /\ MorphIs(pseudo)
       Each(entry) ==
         LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, top)
-            isMatch == (entry.pseudo = pseudo \/ CssIsForAll(entry.pseudo, <<>>, pseudo)) /\ (~entry.isStarting \/ cx.starting = target) /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
+            isMatch == (IF isMorph THEN MorphFits(s, entry, node, pseudo) ELSE entry.pseudo = pseudo \/ CssIsForAll(entry.pseudo, <<>>, pseudo)) /\ (~entry.isStarting \/ cx.starting = target) /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
         IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, IF entry.names = <<>> THEN cx ELSE [cx EXCEPT !.hidden = entry.names], entry.queries, IF target.pseudo = <<>> THEN WebFlatParent(s, target.node) ELSE target.node) THEN <<>>
            ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0, base |-> entry.base, tree |-> root, names |-> entry.names]>>
   IN ConcatMap(entries, Each)
@@ -233,6 +234,7 @@ CssMatchesAll(s, cx, target) ==
       inline == IF target.pseudo # <<>> THEN <<>> ELSE CssInlineOf(s, node)
       whole == [base |-> Absent, tree |-> root, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
   IN ConcatMap(tables, LAMBDA table : CssApplies(s, cx, target, CssForType(table, slots.local), node, target.pseudo, CssBase(0, 0, none)))
+     \o CssApplies(s, cx, target, MorphEntries(s, target), node, target.pseudo, CssBase(0, 0, none))
      \o (IF isHtml THEN CssApplies(s, cx, target, CssForType(CssHintEntries, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
      \o (IF hints = <<>> THEN <<>> ELSE <<CssBase(1, 0, none) @@ [block |-> hints, inline |-> 0] @@ whole>>)
      \o CssApplies(s, cx, target, own.entries, node, target.pseudo, CssBase(2, depth, own))
@@ -647,7 +649,7 @@ CssIsCyclic(matches, name) == LET refs == CssRefsOf(matches, name) IN refs # {} 
 CssParentOf(s, target) ==
   LET up == WebFlatParent(s, target.node)
       parent == IF up # Null /\ WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up
-  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> IF SkipIsSlotted(s, parent, target.node) THEN DetailsContent ELSE <<>>] ELSE IF "borne" \in DOMAIN O(s, target.node).slots THEN [node |-> O(s, target.node).slots.borne, pseudo |-> <<>>] ELSE Absent
+  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = IF MorphIs(@) THEN MorphOuter(s, target.node, @) ELSE PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> IF SkipIsSlotted(s, parent, target.node) THEN DetailsContent ELSE <<>>] ELSE IF "borne" \in DOMAIN O(s, target.node).slots THEN [node |-> O(s, target.node).slots.borne, pseudo |-> <<>>] ELSE Absent
 CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
 CssComputed(s, cx, target, given) ==
   LET name == CssPhysicalName(s, cx, target, given)

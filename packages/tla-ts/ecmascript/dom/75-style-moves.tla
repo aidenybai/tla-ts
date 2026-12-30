@@ -79,8 +79,8 @@ MotionTargets(s, named, node, Test(_)) ==
       Applies(pseudo) == isOpen \/ CssApplies(s, named, [node |-> node, pseudo |-> pseudo], entries, node, pseudo, CssBase(2, 0, CssEmptyLaid)) # <<>>
       own == {O(s, anim).slots.owner.pseudo : anim \in Range(WebSlotOr(s, node, "owns", <<>>))}
       isMain == <<>> \in own \/ Test(CssInlineOf(s, node)) \/ Applies(<<>>)
-      wanted == SortCodeUnits({pseudo \in {entry.pseudo : entry \in others} \cup own : pseudo # <<>> /\ ~\E one \in CssHighlights : FetchStarts(pseudo, <<58, 58>> \o one) /\ (pseudo \in own \/ Applies(pseudo))})
-  IN (IF isMain THEN <<[node |-> node, pseudo |-> <<>>]>> ELSE <<>>) \o [i \in DOMAIN wanted |-> [node |-> node, pseudo |-> wanted[i]]]
+      wanted == SortCodeUnits({pseudo \in {entry.pseudo : entry \in others} \cup own : pseudo # <<>> /\ ~MorphIs(pseudo) /\ ~\E one \in CssHighlights : FetchStarts(pseudo, <<58, 58>> \o one) /\ (pseudo \in own \/ Applies(pseudo))})
+  IN (IF isMain THEN <<[node |-> node, pseudo |-> <<>>]>> ELSE <<>>) \o [i \in DOMAIN wanted |-> [node |-> node, pseudo |-> wanted[i]]] \o (LET morphs == MorphAll(s, node) IN [i \in DOMAIN morphs |-> [node |-> node, pseudo |-> morphs[i]]])
 \* Styles that know the rules of a target and of what it inherits from.
 MotionKnow(s, cx, target) ==
   LET up == MotionKnow(s, cx, CssParentOf(s, target)) IN
@@ -90,6 +90,7 @@ MotionIsMade(s, cx, target) ==
   CASE target.pseudo \in {N("::before"), N("::after")} -> CssComputed(s, cx, target, N("content")) \notin {N("none"), N("normal")}
     [] target.pseudo = N("::marker") -> N("list-item") \in Range(WebSplit(CssComputed(s, cx, [target EXCEPT !.pseudo = <<>>], N("display")), 1, 1, <<>>))
     [] target.pseudo = N("::backdrop") -> LayoutIsTop(s, target.node)
+    [] target.pseudo # <<>> /\ MorphIs(target.pseudo) -> MorphHas(s, target)
     [] OTHER -> TRUE
 MotionIsShown(s, cx, held, target) ==
   target = Absent \/ (IF target = Absent THEN TRUE ELSE (target \in held \/ CssComputed(s, cx, target, N("display")) # N("none")) /\ MotionIsShown(s, cx, held, CssParentOf(s, target)))
@@ -246,7 +247,8 @@ MotionDropped(t, anim) == LET order == WebNextId(MotionForgotten(MotionCancel(t,
 \* CSS animations. The rule of a name is the last one in the nearest tree that has one, from the tree of the rule that names it (CSS Shadow 1 §3.3).
 MotionTrees(s, node) == LET root == WebRoot(s, node) IN <<root>> \o (IF WebIsShadowRoot(s, root) THEN MotionTrees(s, O(s, root).slots.host) ELSE <<>>)
 MotionRuleOf(s, cx, target, name) ==
-  LET won == CssCandidates(CssMatchesOf(s, cx, target), {N("animation-name")}) IN MotionRuleIn(cx, MotionTrees(s, IF won = <<>> THEN target.node ELSE won[1].tree), "keyframes", name)
+  LET won == CssCandidates(CssMatchesOf(s, cx, target), {N("animation-name")}) IN
+  IF FetchStarts(name, N("-ua-")) /\ MorphIs(target.pseudo) THEN MorphKeyframes(s, cx, target, name) ELSE MotionRuleIn(cx, MotionTrees(s, IF won = <<>> THEN target.node ELSE won[1].tree), "keyframes", name)
 \* The last rule of a kind and a name in the first of the trees that has one.
 MotionRuleIn(cx, trees, kind, name) ==
   LET Rules(tree) == SelectSeq(IF tree = cx.doc THEN cx.facts ELSE CssFactsOf(cx.laid[tree]), LAMBDA fact : fact.k = kind /\ fact.name = name)

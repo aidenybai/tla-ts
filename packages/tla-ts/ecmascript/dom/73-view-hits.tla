@@ -125,7 +125,7 @@ ViewHits(s, doc, x, y) ==
         IN IF frag.k # "box" \/ ~WebIsHtml(s, node, {N("img")}) THEN node ELSE MapHit(got, node, frag, IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y))
       nodes == ViewMerged([i \in DOMAIN frags |-> Mapped(frags[i])] \o <<>>)
       root == WebDocumentElement(s, doc)
-  IN [s |-> got.s, nodes |-> IF ViewIsOut(got, x, y) THEN <<>> ELSE IF nodes = <<>> THEN <<root>> ELSE IF nodes[Len(nodes)] = root THEN nodes ELSE Append(nodes, root)]
+  IN [s |-> got.s, nodes |-> IF ViewIsOut(got, x, y) THEN <<>> ELSE IF nodes = <<>> \/ (WebState(s).morphs # <<>> /\ MorphHolds(s, WebPageOf(s, doc))) THEN <<root>> ELSE IF nodes[Len(nodes)] = root THEN nodes ELSE Append(nodes, root)]
 \* What a tree shows of the elements of the shadow trees in it.
 ViewRetarget(s, nodes, root) == ViewMerged([i \in DOMAIN nodes |-> WebRetarget(s, nodes[i], root)] \o <<>>)
 ViewMerged(nodes) == ConcatMap([i \in DOMAIN nodes |-> i] \o <<>>, LAMBDA i : IF i > 1 /\ (IF i > 1 THEN nodes[i - 1] = nodes[i] ELSE FALSE) THEN <<>> ELSE <<nodes[i]>>)

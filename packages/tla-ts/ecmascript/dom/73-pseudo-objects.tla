@@ -2,7 +2,7 @@
 \* one is what it is called from its element on.
 PseudoAbiding ==
   {N("after"), N("backdrop"), N("before"), N("checkmark"), N("marker"), N("picker-icon"), N("placeholder"), N("scroll-button"), N("scroll-marker"), N("scroll-marker-group"), N("view-transition"),
-   N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"), N("view-transition-old")}
+   N("view-transition-group"), N("view-transition-group-children"), N("view-transition-image-pair"), N("view-transition-new"), N("view-transition-old")}
 \* The pseudo-element that a selector alone names, or Absent.
 PseudoRead(units) ==
   LET list == CssParse(units)

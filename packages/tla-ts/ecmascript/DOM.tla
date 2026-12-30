@@ -6240,7 +6240,7 @@ RECURSIVE LayoutIsPseudo(_)
 RECURSIVE LayoutTarget(_)
 RECURSIVE LayoutElement(_)
 RECURSIVE LayoutIsTop(_, _)
-RECURSIVE LayoutOwner(_)
+RECURSIVE LayoutOwner(_, _)
 RECURSIVE LayoutUp(_, _)
 RECURSIVE LayoutOver(_, _)
 RECURSIVE LayoutUps(_, _)
@@ -9531,6 +9531,74 @@ RECURSIVE InteractionContentfulPaint_get_interactionId(_, _)
 RECURSIVE PerformanceSoftNavigation_get_navigationType(_, _)
 RECURSIVE PerformanceSoftNavigation_get_interactionId(_, _)
 RECURSIVE PerformanceSoftNavigation_getLargestInteractionContentfulPaint(_, _, _)
+RECURSIVE MorphIs(_)
+RECURSIVE MorphKind(_)
+RECURSIVE MorphArg(_)
+RECURSIVE MorphArgOf(_)
+RECURSIVE MorphPart(_, _)
+RECURSIVE MorphOn(_, _)
+RECURSIVE MorphOf(_, _)
+RECURSIVE MorphNamed(_, _)
+RECURSIVE MorphPicked(_, _, _)
+RECURSIVE MorphOuter(_, _, _)
+RECURSIVE MorphKids(_, _, _)
+RECURSIVE MorphUnder(_, _, _)
+RECURSIVE MorphAll(_, _)
+RECURSIVE MorphHas(_, _)
+RECURSIVE MorphPlace(_, _)
+RECURSIVE MorphFits(_, _, _, _)
+RECURSIVE MorphEntries(_, _)
+RECURSIVE MorphKeyframes(_, _, _, _)
+RECURSIVE MorphFrags(_, _)
+RECURSIVE MorphLook(_, _)
+RECURSIVE MorphTree(_, _, _)
+RECURSIVE MorphName(_, _, _)
+RECURSIVE MorphClasses(_, _, _)
+RECURSIVE MorphGroup(_, _, _)
+RECURSIVE MorphIsScope(_, _)
+RECURSIVE MorphTaking(_, _, _)
+RECURSIVE MorphIsTwice(_)
+RECURSIVE MorphWithin(_, _, _)
+RECURSIVE MorphPixels(_)
+RECURSIVE MorphTurnText(_, _)
+RECURSIVE MorphBase(_)
+RECURSIVE MorphRules(_)
+RECURSIVE MorphRestyled(_, _, _)
+RECURSIVE MorphLater(_, _, _, _)
+RECURSIVE MorphQualifies(_, _)
+RECURSIVE MorphStart(_, _, _, _)
+RECURSIVE MorphSkip(_, _, _)
+RECURSIVE MorphSkipFor(_, _, _)
+RECURSIVE MorphCleared(_, _)
+RECURSIVE MorphQueue(_, _)
+RECURSIVE MorphFlush(_, _)
+RECURSIVE MorphCall(_, _)
+RECURSIVE MorphSetUp(_, _)
+RECURSIVE MorphSeen(_, _)
+RECURSIVE MorphActivate(_, _)
+RECURSIVE MorphMoves(_, _, _)
+RECURSIVE MorphTurn(_, _)
+RECURSIVE MorphFinish(_, _)
+RECURSIVE MorphRunTask(_, _)
+RECURSIVE MorphStep(_, _, _, _)
+RECURSIVE MorphIsLive(_, _)
+RECURSIVE MorphRun(_)
+RECURSIVE MorphIsDue(_)
+RECURSIVE MorphHolds(_, _)
+RECURSIVE MorphRemoved(_, _)
+RECURSIVE MorphHidden(_, _)
+RECURSIVE Document_startViewTransition(_, _, _)
+RECURSIVE Element_startViewTransition(_, _, _)
+RECURSIVE Document_get_activeViewTransition(_, _)
+RECURSIVE Element_get_activeViewTransition(_, _)
+RECURSIVE ViewTransition_get_ready(_, _)
+RECURSIVE ViewTransition_get_updateCallbackDone(_, _)
+RECURSIVE ViewTransition_get_finished(_, _)
+RECURSIVE ViewTransition_get_types(_, _)
+RECURSIVE ViewTransition_get_transitionRoot(_, _)
+RECURSIVE ViewTransition_skipTransition(_, _, _)
+RECURSIVE ViewTransition_waitUntil(_, _, _)
+RECURSIVE MorphMatches(_, _, _)
 RECURSIVE AutofillEvent_new(_, _, _)
 RECURSIVE AutofillEvent_get_autofillValues(_, _)
 RECURSIVE RefillAsk(_, _)
@@ -36281,13 +36349,14 @@ CssFunctionList ==
      <<"ray()", [k |-> "function", name |-> N("ray"), shown |-> N("ray"), item |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "ray-size", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("contain")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("at")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"running()", [k |-> "function", name |-> N("running"), shown |-> N("running"), item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]]>>,
      <<"fade()", [k |-> "function", name |-> N("fade"), shown |-> N("fade"), item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]]>> >>
-CssAnySheet == N("*|*::backdrop { position: fixed; inset: 0; } *|* { overlay: none !important; } *|*:is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } *|*:not(:root):fullscreen::backdrop { background: black; } ")
+CssAnySheet == N("*|*::backdrop { position: fixed; inset: 0; } *|* { overlay: none !important; } *|*:is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } *|*:not(:root):fullscreen::backdrop { background: black; } *|*:root { view-transition-name: root; } *|*:active-view-transition:not(:root) { view-transition-group: contain; } *|*::view-transition { position: absolute; inset: 0; } *|*::view-transition-group(*) { position: absolute; top: 0; left: 0; animation-duration: 0.25s; animation-fill-mode: both; } *|*::view-transition-image-pair(*) { position: absolute; inset: 0; } *|*::view-transition-old(*), *|*::view-transition-new(*) { position: absolute; display: block; inset-block-start: 0; inline-size: 100%; block-size: auto; } *|*::view-transition-group-children(*), *|*::view-transition-image-pair(*), *|*::view-transition-old(*), *|*::view-transition-new(*) { animation-duration: inherit; animation-fill-mode: inherit; animation-delay: inherit; animation-timing-function: inherit; animation-iteration-count: inherit; animation-direction: inherit; animation-play-state: inherit; } *|*::view-transition-group-children(*) { position: absolute; inset: 0; border-style: solid; border-color: transparent; } ")
 CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } iframe:fullscreen { border: none !important; padding: 0 !important; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rb { display: ruby-base; white-space: nowrap; } rt { display: ruby-text; } rbc { display: ruby-base-container; } rtc { display: ruby-text-container; } rtc, rt { font-variant-east-asian: ruby; text-justify: ruby; text-emphasis: none; white-space: nowrap; line-height: 1; } rtc, :not(rtc) > rt { font-size: 50%; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } ::marker, ::before::marker, ::after::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none; text-indent: 0; } :root::spelling-error { text-decoration: spelling-error; } :root::grammar-error { text-decoration: grammar-error; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, select, button, textarea { font: 13.3333px sans-serif; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button, textarea { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding: 1px 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding: 1px 6px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } input[type=\"radio\" i] { margin: 3px 3px 0 5px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details::details-content { display: block; content-visibility: hidden; } details[open]::details-content { content-visibility: visible; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"]) { align-content: normal; overflow: hidden scroll; vertical-align: text-bottom; white-space: nowrap; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) option { min-height: 1.2em; padding: 0 2px 1px; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) optgroup option { padding-inline-start: 20px; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } meter, progress { display: inline-block; vertical-align: -0.2em; appearance: auto; } fieldset { display: block; margin-inline: 2px; border: groove 2px ThreeDFace; padding-block: 0.35em 0.625em; padding-inline: 0.75em; min-inline-size: min-content; } legend { padding-inline: 2px; } legend[align=\"left\" i] { justify-self: left; } legend[align=\"center\" i] { justify-self: center; } legend[align=\"right\" i] { justify-self: right; } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ), textarea, select { background-color: Field; cursor: text; } input, textarea, select { color: FieldText; } textarea { overflow: auto; } input[type=\"radio\" i] { border-radius: 50%; } input, textarea, select { border-color: light-dark(#767676, #858585); } button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { color: ButtonText; background-color: ButtonFace; border-color: ButtonBorder; } label, select, button, input:is( [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"range\" i], [type=\"color\" i], [type=\"file\" i] ) { cursor: default; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]):disabled, button:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i] ):disabled, textarea:disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); border-color: rgba(118, 118, 118, 0.3); cursor: default; } input:is([type=\"checkbox\" i], [type=\"radio\" i]):disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); } select:disabled { color: GrayText; border-color: rgba(118, 118, 118, 0.3); } ")
 CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-block-end: 1em; } li { list-style-position: inside; } li :is(dir, menu, ol, ul) { list-style-position: outside; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset; } table { color: initial; font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial; } input:not([type=\"image\" i]), textarea { box-sizing: border-box; } img[align=\"left\" i] { margin-right: 3px; } img[align=\"right\" i] { margin-left: 3px; } ")
 CssVisualSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i], *|* { unicode-bidi: bidi-override; } input:not([type=\"submit\" i]):not([type=\"reset\" i]):not([type=\"button\" i]), textarea { unicode-bidi: normal; } ")
 CssHintSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; pre[wrap] { white-space: pre-wrap; } br[clear=\"left\" i] { clear: left; } br[clear=\"right\" i] { clear: right; } br[clear=\"all\" i], br[clear=\"both\" i] { clear: both; } ol[type=\"1\"], li[type=\"1\"] { list-style-type: decimal; } ol[type=\"a\" s], li[type=\"a\" s] { list-style-type: lower-alpha; } ol[type=\"A\" s], li[type=\"A\" s] { list-style-type: upper-alpha; } ol[type=\"i\" s], li[type=\"i\" s] { list-style-type: lower-roman; } ol[type=\"I\" s], li[type=\"I\" s] { list-style-type: upper-roman; } ul[type=\"none\" i], li[type=\"none\" i] { list-style-type: none; } ul[type=\"disc\" i], li[type=\"disc\" i] { list-style-type: disc; } ul[type=\"circle\" i], li[type=\"circle\" i] { list-style-type: circle; } ul[type=\"square\" i], li[type=\"square\" i] { list-style-type: square; } table[align=\"left\" i] { float: left; } table[align=\"right\" i] { float: right; } table[align=\"center\" i] { margin-inline: auto; } thead[align=\"absmiddle\" i], tbody[align=\"absmiddle\" i], tfoot[align=\"absmiddle\" i], tr[align=\"absmiddle\" i], td[align=\"absmiddle\" i], th[align=\"absmiddle\" i] { text-align: center; } caption[align=\"bottom\" i] { caption-side: bottom; } p[align=\"left\" i], h1[align=\"left\" i], h2[align=\"left\" i], h3[align=\"left\" i], h4[align=\"left\" i], h5[align=\"left\" i], h6[align=\"left\" i] { text-align: left; } p[align=\"right\" i], h1[align=\"right\" i], h2[align=\"right\" i], h3[align=\"right\" i], h4[align=\"right\" i], h5[align=\"right\" i], h6[align=\"right\" i] { text-align: right; } p[align=\"center\" i], h1[align=\"center\" i], h2[align=\"center\" i], h3[align=\"center\" i], h4[align=\"center\" i], h5[align=\"center\" i], h6[align=\"center\" i] { text-align: center; } p[align=\"justify\" i], h1[align=\"justify\" i], h2[align=\"justify\" i], h3[align=\"justify\" i], h4[align=\"justify\" i], h5[align=\"justify\" i], h6[align=\"justify\" i] { text-align: justify; } thead[valign=\"top\" i], tbody[valign=\"top\" i], tfoot[valign=\"top\" i], tr[valign=\"top\" i], td[valign=\"top\" i], th[valign=\"top\" i] { vertical-align: top; } thead[valign=\"middle\" i], tbody[valign=\"middle\" i], tfoot[valign=\"middle\" i], tr[valign=\"middle\" i], td[valign=\"middle\" i], th[valign=\"middle\" i] { vertical-align: middle; } thead[valign=\"bottom\" i], tbody[valign=\"bottom\" i], tfoot[valign=\"bottom\" i], tr[valign=\"bottom\" i], td[valign=\"bottom\" i], th[valign=\"bottom\" i] { vertical-align: bottom; } thead[valign=\"baseline\" i], tbody[valign=\"baseline\" i], tfoot[valign=\"baseline\" i], tr[valign=\"baseline\" i], td[valign=\"baseline\" i], th[valign=\"baseline\" i] { vertical-align: baseline; } td[nowrap], th[nowrap] { white-space: nowrap; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i] { border-style: hidden; border-collapse: collapse; } table[border] { border-style: outset; } table[frame=\"void\" i] { border-style: hidden; } table[frame=\"above\" i] { border-style: outset hidden hidden hidden; } table[frame=\"below\" i] { border-style: hidden hidden outset hidden; } table[frame=\"hsides\" i] { border-style: outset hidden outset hidden; } table[frame=\"lhs\" i] { border-style: hidden hidden hidden outset; } table[frame=\"rhs\" i] { border-style: hidden outset hidden hidden; } table[frame=\"vsides\" i] { border-style: hidden outset; } table[frame=\"box\" i], table[frame=\"border\" i] { border-style: outset; } table[border] > tr > td, table[border] > tr > th, table[border] > thead > tr > td, table[border] > thead > tr > th, table[border] > tbody > tr > td, table[border] > tbody > tr > th, table[border] > tfoot > tr > td, table[border] > tfoot > tr > th { border-width: 1px; border-style: inset; } table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th { border-width: 1px; border-style: none; } table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th { border-width: 1px; border-block-style: none; border-inline-style: solid; } table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-width: 1px; border-style: solid; } table[rules=\"groups\" i] > colgroup { border-inline-width: 1px; border-inline-style: solid; } table[rules=\"groups\" i] > thead, table[rules=\"groups\" i] > tbody, table[rules=\"groups\" i] > tfoot { border-block-width: 1px; border-block-style: solid; } table[rules=\"rows\" i] > tr, table[rules=\"rows\" i] > thead > tr, table[rules=\"rows\" i] > tbody > tr, table[rules=\"rows\" i] > tfoot > tr { border-block-width: 1px; border-block-style: solid; } hr[align=\"left\" i] { margin-left: 0; margin-right: auto; } hr[align=\"right\" i] { margin-left: auto; margin-right: 0; } hr[align=\"center\" i] { margin-left: auto; margin-right: auto; } hr[color], hr[noshade] { border-style: solid; } embed[align=\"left\" i], iframe[align=\"left\" i], img[align=\"left\" i], input[type=\"image\" i][align=\"left\" i], object[align=\"left\" i] { float: left; } embed[align=\"right\" i], iframe[align=\"right\" i], img[align=\"right\" i], input[type=\"image\" i][align=\"right\" i], object[align=\"right\" i] { float: right; } embed[align=\"top\" i], iframe[align=\"top\" i], img[align=\"top\" i], input[type=\"image\" i][align=\"top\" i], object[align=\"top\" i] { vertical-align: top; } embed[align=\"baseline\" i], iframe[align=\"baseline\" i], img[align=\"baseline\" i], input[type=\"image\" i][align=\"baseline\" i], object[align=\"baseline\" i] { vertical-align: baseline; } embed[align=\"texttop\" i], iframe[align=\"texttop\" i], img[align=\"texttop\" i], input[type=\"image\" i][align=\"texttop\" i], object[align=\"texttop\" i] { vertical-align: text-top; } embed[align=\"absmiddle\" i], iframe[align=\"absmiddle\" i], img[align=\"absmiddle\" i], input[type=\"image\" i][align=\"absmiddle\" i], object[align=\"absmiddle\" i], embed[align=\"abscenter\" i], iframe[align=\"abscenter\" i], img[align=\"abscenter\" i], input[type=\"image\" i][align=\"abscenter\" i], object[align=\"abscenter\" i] { vertical-align: middle; } embed[align=\"bottom\" i], iframe[align=\"bottom\" i], img[align=\"bottom\" i], input[type=\"image\" i][align=\"bottom\" i], object[align=\"bottom\" i] { vertical-align: bottom; } ")
 CssSvgSheet == N("@namespace \"http://www.w3.org/2000/svg\"; svg:not(:root), image, marker, pattern, symbol { overflow: hidden; } *:not(svg), *:not(foreignObject) > svg { transform-origin: 0 0; } :link, :visited { cursor: pointer; } :host(use) > symbol { display: inline !important; } defs, clipPath, mask, marker, desc, title, linearGradient, metadata, pattern, radialGradient, script, style, symbol { display: none !important; } ")
 CssCounterSheet == N("/* The counter styles of CSS Counter Styles 3 §6 and §7. */ @counter-style -decimal { system: numeric; symbols: \"0\" \"1\" \"2\" \"3\" \"4\" \"5\" \"6\" \"7\" \"8\" \"9\"; } @counter-style decimal-leading-zero { system: extends decimal; pad: 2 \"0\"; } @counter-style arabic-indic { system: numeric; symbols: \"\\660\" \"\\661\" \"\\662\" \"\\663\" \"\\664\" \"\\665\" \"\\666\" \"\\667\" \"\\668\" \"\\669\"; } @counter-style armenian { system: additive; range: 1 9999; additive-symbols: 9000 \\554, 8000 \\553, 7000 \\552, 6000 \\551, 5000 \\550, 4000 \\54F, 3000 \\54E, 2000 \\54D, 1000 \\54C, 900 \\54B, 800 \\54A, 700 \\549, 600 \\548, 500 \\547, 400 \\546, 300 \\545, 200 \\544, 100 \\543, 90 \\542, 80 \\541, 70 \\540, 60 \\53F, 50 \\53E, 40 \\53D, 30 \\53C, 20 \\53B, 10 \\53A, 9 \\539, 8 \\538, 7 \\537, 6 \\536, 5 \\535, 4 \\534, 3 \\533, 2 \\532, 1 \\531; } @counter-style upper-armenian { system: extends armenian; } @counter-style lower-armenian { system: additive; range: 1 9999; additive-symbols: 9000 \"\\584\", 8000 \"\\583\", 7000 \"\\582\", 6000 \"\\581\", 5000 \"\\580\", 4000 \"\\57F\", 3000 \"\\57E\", 2000 \"\\57D\", 1000 \"\\57C\", 900 \"\\57B\", 800 \"\\57A\", 700 \"\\579\", 600 \"\\578\", 500 \"\\577\", 400 \"\\576\", 300 \"\\575\", 200 \"\\574\", 100 \"\\573\", 90 \"\\572\", 80 \"\\571\", 70 \"\\570\", 60 \"\\56F\", 50 \"\\56E\", 40 \"\\56D\", 30 \"\\56C\", 20 \"\\56B\", 10 \"\\56A\", 9 \"\\569\", 8 \"\\568\", 7 \"\\567\", 6 \"\\566\", 5 \"\\565\", 4 \"\\564\", 3 \"\\563\", 2 \"\\562\", 1 \"\\561\"; } @counter-style bengali { system: numeric; symbols: \"\\9E6\" \"\\9E7\" \"\\9E8\" \"\\9E9\" \"\\9EA\" \"\\9EB\" \"\\9EC\" \"\\9ED\" \"\\9EE\" \"\\9EF\"; } @counter-style cambodian { system: numeric; symbols: \"\\17E0\" \"\\17E1\" \"\\17E2\" \"\\17E3\" \"\\17E4\" \"\\17E5\" \"\\17E6\" \"\\17E7\" \"\\17E8\" \"\\17E9\"; } @counter-style khmer { system: extends cambodian; } @counter-style cjk-decimal { system: numeric; range: 0 infinite; symbols: \"\\3007\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \"\\3001\"; } @counter-style devanagari { system: numeric; symbols: \"\\966\" \"\\967\" \"\\968\" \"\\969\" \"\\96A\" \"\\96B\" \"\\96C\" \"\\96D\" \"\\96E\" \"\\96F\"; } @counter-style georgian { system: additive; range: 1 19999; additive-symbols: 10000 \\10F5, 9000 \\10F0, 8000 \\10EF, 7000 \\10F4, 6000 \\10EE, 5000 \\10ED, 4000 \\10EC, 3000 \\10EB, 2000 \\10EA, 1000 \\10E9, 900 \\10E8, 800 \\10E7, 700 \\10E6, 600 \\10E5, 500 \\10E4, 400 \\10F3, 300 \\10E2, 200 \\10E1, 100 \\10E0, 90 \\10DF, 80 \\10DE, 70 \\10DD, 60 \\10F2, 50 \\10DC, 40 \\10DB, 30 \\10DA, 20 \\10D9, 10 \\10D8, 9 \\10D7, 8 \\10F1, 7 \\10D6, 6 \\10D5, 5 \\10D4, 4 \\10D3, 3 \\10D2, 2 \\10D1, 1 \\10D0; } @counter-style gujarati { system: numeric; symbols: \"\\AE6\" \"\\AE7\" \"\\AE8\" \"\\AE9\" \"\\AEA\" \"\\AEB\" \"\\AEC\" \"\\AED\" \"\\AEE\" \"\\AEF\"; } @counter-style gurmukhi { system: numeric; symbols: \"\\A66\" \"\\A67\" \"\\A68\" \"\\A69\" \"\\A6A\" \"\\A6B\" \"\\A6C\" \"\\A6D\" \"\\A6E\" \"\\A6F\"; } @counter-style hebrew { system: additive; range: 1 10999; additive-symbols: 10000 \\5D9\\5F3, 9000 \\5D8\\5F3, 8000 \\5D7\\5F3, 7000 \\5D6\\5F3, 6000 \\5D5\\5F3, 5000 \\5D4\\5F3, 4000 \\5D3\\5F3, 3000 \\5D2\\5F3, 2000 \\5D1\\5F3, 1000 \\5D0\\5F3, 400 \\5EA, 300 \\5E9, 200 \\5E8, 100 \\5E7, 90 \\5E6, 80 \\5E4, 70 \\5E2, 60 \\5E1, 50 \\5E0, 40 \\5DE, 30 \\5DC, 20 \\5DB, 19 \\5D9\\5D8, 18 \\5D9\\5D7, 17 \\5D9\\5D6, 16 \\5D8\\5D6, 15 \\5D8\\5D5, 10 \\5D9, 9 \\5D8, 8 \\5D7, 7 \\5D6, 6 \\5D5, 5 \\5D4, 4 \\5D3, 3 \\5D2, 2 \\5D1, 1 \\5D0; } @counter-style kannada { system: numeric; symbols: \"\\CE6\" \"\\CE7\" \"\\CE8\" \"\\CE9\" \"\\CEA\" \"\\CEB\" \"\\CEC\" \"\\CED\" \"\\CEE\" \"\\CEF\"; } @counter-style lao { system: numeric; symbols: \"\\ED0\" \"\\ED1\" \"\\ED2\" \"\\ED3\" \"\\ED4\" \"\\ED5\" \"\\ED6\" \"\\ED7\" \"\\ED8\" \"\\ED9\"; } @counter-style malayalam { system: numeric; symbols: \"\\D66\" \"\\D67\" \"\\D68\" \"\\D69\" \"\\D6A\" \"\\D6B\" \"\\D6C\" \"\\D6D\" \"\\D6E\" \"\\D6F\"; } @counter-style mongolian { system: numeric; symbols: \"\\1810\" \"\\1811\" \"\\1812\" \"\\1813\" \"\\1814\" \"\\1815\" \"\\1816\" \"\\1817\" \"\\1818\" \"\\1819\"; } @counter-style myanmar { system: numeric; symbols: \"\\1040\" \"\\1041\" \"\\1042\" \"\\1043\" \"\\1044\" \"\\1045\" \"\\1046\" \"\\1047\" \"\\1048\" \"\\1049\"; } @counter-style oriya { system: numeric; symbols: \"\\B66\" \"\\B67\" \"\\B68\" \"\\B69\" \"\\B6A\" \"\\B6B\" \"\\B6C\" \"\\B6D\" \"\\B6E\" \"\\B6F\"; } @counter-style persian { system: numeric; symbols: \"\\6F0\" \"\\6F1\" \"\\6F2\" \"\\6F3\" \"\\6F4\" \"\\6F5\" \"\\6F6\" \"\\6F7\" \"\\6F8\" \"\\6F9\"; } @counter-style lower-roman { system: additive; range: 1 3999; additive-symbols: 1000 m, 900 cm, 500 d, 400 cd, 100 c, 90 xc, 50 l, 40 xl, 10 x, 9 ix, 5 v, 4 iv, 1 i; } @counter-style upper-roman { system: additive; range: 1 3999; additive-symbols: 1000 M, 900 CM, 500 D, 400 CD, 100 C, 90 XC, 50 L, 40 XL, 10 X, 9 IX, 5 V, 4 IV, 1 I; } @counter-style tamil { system: numeric; symbols: \"\\BE6\" \"\\BE7\" \"\\BE8\" \"\\BE9\" \"\\BEA\" \"\\BEB\" \"\\BEC\" \"\\BED\" \"\\BEE\" \"\\BEF\"; } @counter-style telugu { system: numeric; symbols: \"\\C66\" \"\\C67\" \"\\C68\" \"\\C69\" \"\\C6A\" \"\\C6B\" \"\\C6C\" \"\\C6D\" \"\\C6E\" \"\\C6F\"; } @counter-style thai { system: numeric; symbols: \"\\E50\" \"\\E51\" \"\\E52\" \"\\E53\" \"\\E54\" \"\\E55\" \"\\E56\" \"\\E57\" \"\\E58\" \"\\E59\"; } @counter-style tibetan { system: numeric; symbols: \"\\F20\" \"\\F21\" \"\\F22\" \"\\F23\" \"\\F24\" \"\\F25\" \"\\F26\" \"\\F27\" \"\\F28\" \"\\F29\"; } @counter-style lower-alpha { system: alphabetic; symbols: a b c d e f g h i j k l m n o p q r s t u v w x y z; } @counter-style lower-latin { system: extends lower-alpha; } @counter-style upper-alpha { system: alphabetic; symbols: A B C D E F G H I J K L M N O P Q R S T U V W X Y Z; } @counter-style upper-latin { system: extends upper-alpha; } @counter-style lower-greek { system: alphabetic; symbols: \"\\3B1\" \"\\3B2\" \"\\3B3\" \"\\3B4\" \"\\3B5\" \"\\3B6\" \"\\3B7\" \"\\3B8\" \"\\3B9\" \"\\3BA\" \"\\3BB\" \"\\3BC\" \"\\3BD\" \"\\3BE\" \"\\3BF\" \"\\3C0\" \"\\3C1\" \"\\3C3\" \"\\3C4\" \"\\3C5\" \"\\3C6\" \"\\3C7\" \"\\3C8\" \"\\3C9\"; } @counter-style hiragana { system: alphabetic; symbols: \"\\3042\" \"\\3044\" \"\\3046\" \"\\3048\" \"\\304A\" \"\\304B\" \"\\304D\" \"\\304F\" \"\\3051\" \"\\3053\" \"\\3055\" \"\\3057\" \"\\3059\" \"\\305B\" \"\\305D\" \"\\305F\" \"\\3061\" \"\\3064\" \"\\3066\" \"\\3068\" \"\\306A\" \"\\306B\" \"\\306C\" \"\\306D\" \"\\306E\" \"\\306F\" \"\\3072\" \"\\3075\" \"\\3078\" \"\\307B\" \"\\307E\" \"\\307F\" \"\\3080\" \"\\3081\" \"\\3082\" \"\\3084\" \"\\3086\" \"\\3088\" \"\\3089\" \"\\308A\" \"\\308B\" \"\\308C\" \"\\308D\" \"\\308F\" \"\\3090\" \"\\3091\" \"\\3092\" \"\\3093\"; suffix: \"\\3001 \"; } @counter-style hiragana-iroha { system: alphabetic; symbols: \"\\3044\" \"\\308D\" \"\\306F\" \"\\306B\" \"\\307B\" \"\\3078\" \"\\3068\" \"\\3061\" \"\\308A\" \"\\306C\" \"\\308B\" \"\\3092\" \"\\308F\" \"\\304B\" \"\\3088\" \"\\305F\" \"\\308C\" \"\\305D\" \"\\3064\" \"\\306D\" \"\\306A\" \"\\3089\" \"\\3080\" \"\\3046\" \"\\3090\" \"\\306E\" \"\\304A\" \"\\304F\" \"\\3084\" \"\\307E\" \"\\3051\" \"\\3075\" \"\\3053\" \"\\3048\" \"\\3066\" \"\\3042\" \"\\3055\" \"\\304D\" \"\\3086\" \"\\3081\" \"\\307F\" \"\\3057\" \"\\3091\" \"\\3072\" \"\\3082\" \"\\305B\" \"\\3059\"; suffix: \"\\3001 \"; } @counter-style katakana { system: alphabetic; symbols: \"\\30A2\" \"\\30A4\" \"\\30A6\" \"\\30A8\" \"\\30AA\" \"\\30AB\" \"\\30AD\" \"\\30AF\" \"\\30B1\" \"\\30B3\" \"\\30B5\" \"\\30B7\" \"\\30B9\" \"\\30BB\" \"\\30BD\" \"\\30BF\" \"\\30C1\" \"\\30C4\" \"\\30C6\" \"\\30C8\" \"\\30CA\" \"\\30CB\" \"\\30CC\" \"\\30CD\" \"\\30CE\" \"\\30CF\" \"\\30D2\" \"\\30D5\" \"\\30D8\" \"\\30DB\" \"\\30DE\" \"\\30DF\" \"\\30E0\" \"\\30E1\" \"\\30E2\" \"\\30E4\" \"\\30E6\" \"\\30E8\" \"\\30E9\" \"\\30EA\" \"\\30EB\" \"\\30EC\" \"\\30ED\" \"\\30EF\" \"\\30F0\" \"\\30F1\" \"\\30F2\" \"\\30F3\"; suffix: \"\\3001 \"; } @counter-style katakana-iroha { system: alphabetic; symbols: \"\\30A4\" \"\\30ED\" \"\\30CF\" \"\\30CB\" \"\\30DB\" \"\\30D8\" \"\\30C8\" \"\\30C1\" \"\\30EA\" \"\\30CC\" \"\\30EB\" \"\\30F2\" \"\\30EF\" \"\\30AB\" \"\\30E8\" \"\\30BF\" \"\\30EC\" \"\\30BD\" \"\\30C4\" \"\\30CD\" \"\\30CA\" \"\\30E9\" \"\\30E0\" \"\\30A6\" \"\\30F0\" \"\\30CE\" \"\\30AA\" \"\\30AF\" \"\\30E4\" \"\\30DE\" \"\\30B1\" \"\\30D5\" \"\\30B3\" \"\\30A8\" \"\\30C6\" \"\\30A2\" \"\\30B5\" \"\\30AD\" \"\\30E6\" \"\\30E1\" \"\\30DF\" \"\\30B7\" \"\\30F1\" \"\\30D2\" \"\\30E2\" \"\\30BB\" \"\\30B9\"; suffix: \"\\3001 \"; } @counter-style -disc { system: cyclic; symbols: \"\\2022\"; suffix: \" \"; } @counter-style -circle { system: cyclic; symbols: \"\\25E6\"; suffix: \" \"; } @counter-style -square { system: cyclic; symbols: \"\\25AA\"; suffix: \" \"; } @counter-style -disclosure-open { system: cyclic; symbols: \"\\25BE\"; suffix: \" \"; } @counter-style -disclosure-closed { system: cyclic; symbols: \"\\25B8\"; suffix: \" \"; } @counter-style cjk-earthly-branch { system: fixed; symbols: \"\\5B50\" \"\\4E11\" \"\\5BC5\" \"\\536F\" \"\\8FB0\" \"\\5DF3\" \"\\5348\" \"\\672A\" \"\\7533\" \"\\9149\" \"\\620C\" \"\\4EA5\"; suffix: \"\\3001 \"; fallback: cjk-decimal; } @counter-style cjk-heavenly-stem { system: fixed; symbols: \"\\7532\" \"\\4E59\" \"\\4E19\" \"\\4E01\" \"\\620A\" \"\\5DF1\" \"\\5E9A\" \"\\8F9B\" \"\\58EC\" \"\\7678\"; suffix: \"\\3001 \"; fallback: cjk-decimal; } @counter-style japanese { system: additive; range: -9999 9999; additive-symbols: 9000 \\4E5D\\5343, 8000 \\516B\\5343, 7000 \\4E03\\5343, 6000 \\516D\\5343, 5000 \\4E94\\5343, 4000 \\56DB\\5343, 3000 \\4E09\\5343, 2000 \\4E8C\\5343, 1000 \\5343, 900 \\4E5D\\767E, 800 \\516B\\767E, 700 \\4E03\\767E, 600 \\516D\\767E, 500 \\4E94\\767E, 400 \\56DB\\767E, 300 \\4E09\\767E, 200 \\4E8C\\767E, 100 \\767E, 90 \\4E5D\\5341, 80 \\516B\\5341, 70 \\4E03\\5341, 60 \\516D\\5341, 50 \\4E94\\5341, 40 \\56DB\\5341, 30 \\4E09\\5341, 20 \\4E8C\\5341, 10 \\5341, 9 \\4E5D, 8 \\516B, 7 \\4E03, 6 \\516D, 5 \\4E94, 4 \\56DB, 3 \\4E09, 2 \\4E8C, 1 \\4E00, 0 \\3007; suffix: \"\\3001\"; negative: \"\\30DE\\30A4\\30CA\\30B9\"; fallback: cjk-decimal; } @counter-style japanese-formal { system: additive; range: -9999 9999; additive-symbols: 9000 \\4E5D\\9621, 8000 \\516B\\9621, 7000 \\4E03\\9621, 6000 \\516D\\9621, 5000 \\4F0D\\9621, 4000 \\56DB\\9621, 3000 \\53C2\\9621, 2000 \\5F10\\9621, 1000 \\58F1\\9621, 900 \\4E5D\\767E, 800 \\516B\\767E, 700 \\4E03\\767E, 600 \\516D\\767E, 500 \\4F0D\\767E, 400 \\56DB\\767E, 300 \\53C2\\767E, 200 \\5F10\\767E, 100 \\58F1\\767E, 90 \\4E5D\\62FE, 80 \\516B\\62FE, 70 \\4E03\\62FE, 60 \\516D\\62FE, 50 \\4F0D\\62FE, 40 \\56DB\\62FE, 30 \\53C2\\62FE, 20 \\5F10\\62FE, 10 \\58F1\\62FE, 9 \\4E5D, 8 \\516B, 7 \\4E03, 6 \\516D, 5 \\4F0D, 4 \\56DB, 3 \\53C2, 2 \\5F10, 1 \\58F1, 0 \\96F6; suffix: \"\\3001\"; negative: \"\\30DE\\30A4\\30CA\\30B9\"; fallback: cjk-decimal; } @counter-style korean-hangul { system: additive; range: -9999 9999; additive-symbols: 9000 \\AD6C\\CC9C, 8000 \\D314\\CC9C, 7000 \\CE60\\CC9C, 6000 \\C721\\CC9C, 5000 \\C624\\CC9C, 4000 \\C0AC\\CC9C, 3000 \\C0BC\\CC9C, 2000 \\C774\\CC9C, 1000 \\C77C\\CC9C, 900 \\AD6C\\BC31, 800 \\D314\\BC31, 700 \\CE60\\BC31, 600 \\C721\\BC31, 500 \\C624\\BC31, 400 \\C0AC\\BC31, 300 \\C0BC\\BC31, 200 \\C774\\BC31, 100 \\C77C\\BC31, 90 \\AD6C\\C2ED, 80 \\D314\\C2ED, 70 \\CE60\\C2ED, 60 \\C721\\C2ED, 50 \\C624\\C2ED, 40 \\C0AC\\C2ED, 30 \\C0BC\\C2ED, 20 \\C774\\C2ED, 10 \\C77C\\C2ED, 9 \\AD6C, 8 \\D314, 7 \\CE60, 6 \\C721, 5 \\C624, 4 \\C0AC, 3 \\C0BC, 2 \\C774, 1 \\C77C, 0 \\C601; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style korean-hanja { system: additive; range: -9999 9999; additive-symbols: 9000 \\4E5D\\5343, 8000 \\516B\\5343, 7000 \\4E03\\5343, 6000 \\516D\\5343, 5000 \\4E94\\5343, 4000 \\56DB\\5343, 3000 \\4E09\\5343, 2000 \\4E8C\\5343, 1000 \\5343, 900 \\4E5D\\767E, 800 \\516B\\767E, 700 \\4E03\\767E, 600 \\516D\\767E, 500 \\4E94\\767E, 400 \\56DB\\767E, 300 \\4E09\\767E, 200 \\4E8C\\767E, 100 \\767E, 90 \\4E5D\\5341, 80 \\516B\\5341, 70 \\4E03\\5341, 60 \\516D\\5341, 50 \\4E94\\5341, 40 \\56DB\\5341, 30 \\4E09\\5341, 20 \\4E8C\\5341, 10 \\5341, 9 \\4E5D, 8 \\516B, 7 \\4E03, 6 \\516D, 5 \\4E94, 4 \\56DB, 3 \\4E09, 2 \\4E8C, 1 \\4E00, 0 \\96F6; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style korean-hanja-formal { system: additive; range: -9999 9999; additive-symbols: 9000 \\4E5D\\4EDF, 8000 \\516B\\4EDF, 7000 \\4E03\\4EDF, 6000 \\516D\\4EDF, 5000 \\4E94\\4EDF, 4000 \\56DB\\4EDF, 3000 \\53C3\\4EDF, 2000 \\8CB3\\4EDF, 1000 \\58F9\\4EDF, 900 \\4E5D\\767E, 800 \\516B\\767E, 700 \\4E03\\767E, 600 \\516D\\767E, 500 \\4E94\\767E, 400 \\56DB\\767E, 300 \\53C3\\767E, 200 \\8CB3\\767E, 100 \\58F9\\767E, 90 \\4E5D\\62FE, 80 \\516B\\62FE, 70 \\4E03\\62FE, 60 \\516D\\62FE, 50 \\4E94\\62FE, 40 \\56DB\\62FE, 30 \\53C3\\62FE, 20 \\8CB3\\62FE, 10 \\58F9\\62FE, 9 \\4E5D, 8 \\516B, 7 \\4E03, 6 \\516D, 5 \\4E94, 4 \\56DB, 3 \\53C3, 2 \\8CB3, 1 \\58F9, 0 \\96F6; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style nko-ordinal { system: numeric; symbols: \"\\7c0\" \"\\7c1\" \"\\7c2\" \"\\7c3\" \"\\7c4\" \"\\7c5\" \"\\7c6\" \"\\7c7\" \"\\7c8\" \"\\7c9\"; suffix: \" - \"; } @counter-style simp-chinese { system: numeric; range: -9999 9999; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; negative: \"\\8D1F\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style simp-chinese-formal { system: numeric; range: -9999 9999; symbols: \"\\96F6\" \"\\58F9\" \"\\8D30\" \"\\53C1\" \"\\8086\" \"\\4F0D\" \"\\9646\" \"\\67D2\" \"\\634C\" \"\\7396\"; negative: \"\\8D1F\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style trad-chinese { system: numeric; range: -9999 9999; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; negative: \"\\8CA0\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style trad-chinese-formal { system: numeric; range: -9999 9999; symbols: \"\\96F6\" \"\\58F9\" \"\\8CB3\" \"\\53C3\" \"\\8086\" \"\\4F0D\" \"\\9678\" \"\\67D2\" \"\\634C\" \"\\7396\"; negative: \"\\8CA0\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style ethiopic-numeric { system: numeric; range: 1 infinite; symbols: 0 1; suffix: \"/ \"; } @counter-style japanese-informal { system: extends japanese; } @counter-style korean-hangul-formal { system: extends korean-hangul; } @counter-style korean-hanja-informal { system: extends korean-hanja; } @counter-style simp-chinese-informal { system: extends simp-chinese; } @counter-style trad-chinese-informal { system: extends trad-chinese; } @counter-style cjk-ideographic { system: extends trad-chinese; } ")
+CssMorphSheet == N("@keyframes -ua-view-transition-fade-out { to { opacity: 0; } } @keyframes -ua-view-transition-fade-in { from { opacity: 0; } } @keyframes -ua-mix-blend-mode-plus-lighter { from { mix-blend-mode: plus-lighter; } to { mix-blend-mode: plus-lighter; } } ")
 WebParents ==
   LET interfaces == WebInterfaces
       names == [i \in DOMAIN interfaces |-> interfaces[i].name]
@@ -36324,7 +36393,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [hasSmil |-> FALSE, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -36686,7 +36755,7 @@ CssElements ==
   {N("backdrop"), N("cue"), N("details-content"), N("checkmark"), N("picker-icon"), N("file-selector-button"), N("grammar-error"), N("marker"), N("placeholder"), N("selection"),
    N("spelling-error"), N("target-text"), N("search-text"), N("view-transition"), N("column"), N("scroll-marker"), N("scroll-marker-group")}
 CssElementFunctions ==
-  {N("cue"), N("highlight"), N("part"), N("picker"), N("slotted"), N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"),
+  {N("cue"), N("highlight"), N("part"), N("picker"), N("slotted"), N("view-transition-group"), N("view-transition-group-children"), N("view-transition-image-pair"), N("view-transition-new"),
    N("view-transition-old"), N("scroll-button")}
 CssScrollSides == {N("up"), N("down"), N("left"), N("right"), N("block-start"), N("block-end"), N("inline-start"), N("inline-end"), N("prev"), N("next")}
 CssBackedElements == {N("details-content"), N("file-selector-button"), N("part"), N("picker")}
@@ -36707,7 +36776,7 @@ CssPseudos == HtmlTable(<<
   <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
   <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
   <<N("valid"), "valid">>, <<N("heading"), "heading">>, <<N("current"), "current">>, <<N("past"), "past">>, <<N("future"), "future">>,
-  <<N("has-slotted"), "has-slotted">>, <<N("seeking"), "seeking">>, <<N("buffering"), "buffering">>, <<N("stalled"), "stalled">>, <<N("muted"), "muted">>, <<N("volume-locked"), "volume-locked">> >>, 1, 54)
+  <<N("has-slotted"), "has-slotted">>, <<N("seeking"), "seeking">>, <<N("buffering"), "buffering">>, <<N("stalled"), "stalled">>, <<N("muted"), "muted">>, <<N("volume-locked"), "volume-locked">>, <<N("active-view-transition"), "active-view-transition">> >>, 1, 55)
 CssFoldedValues ==
   {N("accept"), N("accept-charset"), N("align"), N("alink"), N("axis"), N("bgcolor"), N("charset"), N("checked"), N("clear"), N("codetype"),
    N("color"), N("compact"), N("declare"), N("defer"), N("dir"), N("direction"), N("disabled"), N("enctype"), N("face"), N("frame"),
@@ -39462,7 +39531,7 @@ PassageBarred == HtmlVoid \cup {N("iframe"), N("meter"), N("object"), N("progres
 PassageBlocks == {N("block"), N("table"), N("flow-root"), N("grid"), N("flex"), N("list-item")}
 PseudoAbiding ==
   {N("after"), N("backdrop"), N("before"), N("checkmark"), N("marker"), N("picker-icon"), N("placeholder"), N("scroll-button"), N("scroll-marker"), N("scroll-marker-group"), N("view-transition"),
-   N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"), N("view-transition-old")}
+   N("view-transition-group"), N("view-transition-group-children"), N("view-transition-image-pair"), N("view-transition-new"), N("view-transition-old")}
 SkipSizes == <<N("contain-intrinsic-width"), N("contain-intrinsic-height")>>
 SkipNames == {N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("contain-intrinsic-inline-size"), N("contain-intrinsic-block-size"), N("position-try-fallbacks")}
 ShapeAsk(s, this, init, Test(_, _)) ==
@@ -40017,8 +40086,8 @@ MotionTargets(s, named, node, Test(_)) ==
       Applies(pseudo) == isOpen \/ CssApplies(s, named, [node |-> node, pseudo |-> pseudo], entries, node, pseudo, CssBase(2, 0, CssEmptyLaid)) # <<>>
       own == {O(s, anim).slots.owner.pseudo : anim \in Range(WebSlotOr(s, node, "owns", <<>>))}
       isMain == <<>> \in own \/ Test(CssInlineOf(s, node)) \/ Applies(<<>>)
-      wanted == SortCodeUnits({pseudo \in {entry.pseudo : entry \in others} \cup own : pseudo # <<>> /\ ~\E one \in CssHighlights : FetchStarts(pseudo, <<58, 58>> \o one) /\ (pseudo \in own \/ Applies(pseudo))})
-  IN (IF isMain THEN <<[node |-> node, pseudo |-> <<>>]>> ELSE <<>>) \o [i \in DOMAIN wanted |-> [node |-> node, pseudo |-> wanted[i]]]
+      wanted == SortCodeUnits({pseudo \in {entry.pseudo : entry \in others} \cup own : pseudo # <<>> /\ ~MorphIs(pseudo) /\ ~\E one \in CssHighlights : FetchStarts(pseudo, <<58, 58>> \o one) /\ (pseudo \in own \/ Applies(pseudo))})
+  IN (IF isMain THEN <<[node |-> node, pseudo |-> <<>>]>> ELSE <<>>) \o [i \in DOMAIN wanted |-> [node |-> node, pseudo |-> wanted[i]]] \o (LET morphs == MorphAll(s, node) IN [i \in DOMAIN morphs |-> [node |-> node, pseudo |-> morphs[i]]])
 TimelineHundred == NumFromInt(100)
 TimelineNames == {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-crossing"), N("exit-crossing"), N("scroll"), N("fill"), N("fit")}
 TimelineCentered == {N("fit"), N("cover"), N("contain")}
@@ -40227,6 +40296,12 @@ OrientNames == {N("deviceorientation"), N("deviceorientationabsolute"), N("devic
 ShiftLeast == NumFromInt(3)
 WebIsTimed == FALSE
 TrailAttrs == {N("class"), N("style"), N("src"), N("srcset"), N("poster"), N("href"), N("data"), N("value")}
+MorphFacts == CssLaidEach(CssEmptyLaid, CssRulesOf(CssMorphSheet, FALSE), CssOuterContext).facts
+MorphStyles == <<N("writing-mode"), N("direction"), N("text-orientation"), N("mix-blend-mode"), N("backdrop-filter"), N("color-scheme")>>
+MorphRims == <<N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"), N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius"),
+               N("corner-top-left-shape"), N("corner-top-right-shape"), N("corner-bottom-right-shape"), N("corner-bottom-left-shape")>>
+MorphInPage(s, morph, Run(_)) == WebInPage(s, WebPageOf(s, O(s, morph).slots.doc), LAMBDA t : [s |-> Run(t)]).s
+MorphPatience == 4000
 RefillLimit == NumFromInt(1000)
 GateOrder == <<N("type_invalid"), N("illegal_subframe"), N("unsuccessful_registration"), N("recently_attached"), N("intersection_changed"), N("intersection_out_of_viewport_or_clipped"), N("intersection_occluded_or_distorted"), N("style_invalid")>>
 GateHidden == {N("intersection_out_of_viewport_or_clipped"), N("intersection_occluded_or_distorted")}
@@ -43761,7 +43836,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "get documentElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_documentElement(s, this)
     [] m = "get rootElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_rootElement(s, this)
     [] m = "get namedFlows" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebStop(<<"Document", m>>)
-    [] m = "get activeViewTransition" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebStop(<<"Document", m>>)
+    [] m = "get activeViewTransition" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_activeViewTransition(s, this)
     [] m = "get scrollingElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_scrollingElement(s, this)
     [] m = "get fullscreenEnabled" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_fullscreenEnabled(s, this)
     [] m = "set fullscreenEnabled" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Ok(s, Undefined)
@@ -44085,7 +44160,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "createRange" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createRange(r.s, Val(r).this, Val(r).args)
     [] m = "createNodeIterator" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Num(StrToNum(N("4294967295")))], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "NodeFilter"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createNodeIterator(r.s, Val(r).this, Val(r).args)
     [] m = "createTreeWalker" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Num(StrToNum(N("4294967295")))], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "NodeFilter"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createTreeWalker(r.s, Val(r).this, Val(r).args)
-    [] m = "startViewTransition" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "dictionary", name |-> "StartViewTransitionOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"Document", m>>)
+    [] m = "startViewTransition" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "dictionary", name |-> "StartViewTransitionOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_startViewTransition(r.s, Val(r).this, Val(r).args)
     [] m = "elementFromPoint" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_elementFromPoint(r.s, Val(r).this, Val(r).args)
     [] m = "elementsFromPoint" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_elementsFromPoint(r.s, Val(r).this, Val(r).args)
     [] m = "caretPositionFromPoint" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CaretPositionFromPointOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_caretPositionFromPoint(r.s, Val(r).this, Val(r).args)
@@ -44323,7 +44398,7 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get customElementRegistry" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE Element_get_customElementRegistry(s, this)
     [] m = "get part" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE Element_get_part(s, this)
     [] m = "set part" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("part"), N("value"), args)
-    [] m = "get activeViewTransition" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebStop(<<"Element", m>>)
+    [] m = "get activeViewTransition" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE Element_get_activeViewTransition(s, this)
     [] m = "get scrollTop" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE Element_get_scrollTop(s, this)
     [] m = "set scrollTop" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Element_set_scrollTop(r.s, this, Val(r))
     [] m = "get scrollLeft" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE Element_get_scrollLeft(s, this)
@@ -44488,7 +44563,7 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "spatialNavigationSearch" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "SpatialNavigationDirection"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SpatialNavigationSearchOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_spatialNavigationSearch(r.s, Val(r).this, Val(r).args)
     [] m = "pseudo" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_pseudo(r.s, Val(r).this, Val(r).args)
     [] m = "computedStyleMap" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_computedStyleMap(r.s, Val(r).this, Val(r).args)
-    [] m = "startViewTransition" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "dictionary", name |-> "StartViewTransitionOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"Element", m>>)
+    [] m = "startViewTransition" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "dictionary", name |-> "StartViewTransitionOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_startViewTransition(r.s, Val(r).this, Val(r).args)
     [] m = "getClientRects" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getClientRects(r.s, Val(r).this, Val(r).args)
     [] m = "getBoundingClientRect" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getBoundingClientRect(r.s, Val(r).this, Val(r).args)
     [] m = "checkVisibility" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "CheckVisibilityOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_checkVisibility(r.s, Val(r).this, Val(r).args)
@@ -52410,13 +52485,13 @@ WebViewTimelineBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"ViewTimeline", m>>)
 WebViewTransitionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get updateCallbackDone" -> WebPromise(IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE WebStop(<<"ViewTransition", m>>))
-    [] m = "get ready" -> WebPromise(IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE WebStop(<<"ViewTransition", m>>))
-    [] m = "get finished" -> WebPromise(IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE WebStop(<<"ViewTransition", m>>))
-    [] m = "get types" -> IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE WebStop(<<"ViewTransition", m>>)
-    [] m = "get transitionRoot" -> IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE WebStop(<<"ViewTransition", m>>)
-    [] m = "skipTransition" -> LET r == WebOperation(s, "ViewTransition", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"ViewTransition", m>>)
-    [] m = "waitUntil" -> LET r == WebOperation(s, "ViewTransition", FALSE, this, args, <<<<[t |-> [k |-> "Promise", t |-> [k |-> "any"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"ViewTransition", m>>)
+    [] m = "get updateCallbackDone" -> WebPromise(IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE ViewTransition_get_updateCallbackDone(s, this))
+    [] m = "get ready" -> WebPromise(IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE ViewTransition_get_ready(s, this))
+    [] m = "get finished" -> WebPromise(IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE ViewTransition_get_finished(s, this))
+    [] m = "get types" -> IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE ViewTransition_get_types(s, this)
+    [] m = "get transitionRoot" -> IF ~WebIs(s, this, "ViewTransition") THEN ThrowTypeError(s) ELSE ViewTransition_get_transitionRoot(s, this)
+    [] m = "skipTransition" -> LET r == WebOperation(s, "ViewTransition", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ViewTransition_skipTransition(r.s, Val(r).this, Val(r).args)
+    [] m = "waitUntil" -> LET r == WebOperation(s, "ViewTransition", FALSE, this, args, <<<<[t |-> [k |-> "Promise", t |-> [k |-> "any"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ViewTransition_waitUntil(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ViewTransition", m>>)
 WebViewTransitionTypeSetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -54846,7 +54921,7 @@ WebLikeEach(s, this, backing, isMap, callback, thisArg, i) ==
 WebLikeCall(s, this, isMap, m, args) ==
   LET kept == WebLikeBacking(s, this, isMap)
       r == IF isMap THEN MapBuiltin(kept.s, Undefined, m, kept.v, args, Undefined) ELSE SetBuiltin(kept.s, Undefined, m, kept.v, args, Undefined)
-      noted == IF WebIs(s, this, "CustomStateSet") /\ m \in {"add", "delete", "clear"} THEN WebUnstyled(r.s) ELSE r.s
+      noted == IF (WebIs(s, this, "CustomStateSet") \/ WebIs(s, this, "ViewTransitionTypeSet")) /\ m \in {"add", "delete", "clear"} THEN WebUnstyled(r.s) ELSE r.s
   IN IF m \in {"set", "add"} THEN Ok(noted, this) ELSE [r EXCEPT !.s = noted]
 WebLikeOperation(s, this, name, kind, m, args, keyType, valueType) ==
   LET isMap == kind = "maplike"
@@ -55976,12 +56051,18 @@ WebRunFrameTask(s) ==
       begun == AutofocusRun(SwapReveal(s))
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
       shot == ShotsRun(told)
-      called == SkipTurn(WebRunFrames(shot, WebState(shot).nextFrame))
+      frames == WebState(shot).frames
+      \* The callbacks of a page that shows its old state wait until it shows the new one (CSS View Transitions 2 §additions-to-document).
+      IsHeld(frame) == WebState(shot).morphs # <<>> /\ MorphHolds(shot, frame.page)
+      free == SelectSeq(frames, LAMBDA frame : ~IsHeld(frame))
+      run == WebRunFrames(IF Len(free) = Len(frames) THEN shot ELSE SetWebState(shot, [frames |-> free]), WebState(shot).nextFrame)
+      called == SkipTurn(IF Len(free) = Len(frames) THEN run ELSE SetWebState(run, [frames |-> SelectSeq(frames, IsHeld) \o @]))
       ran == StandLook(SnapLook(MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))))
       s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF WebState(ran).isWatching THEN GateLook(ViewObserved(SkipLook(ran))) ELSE ran))))
-      s2 == MotionShownNow(s1)
+      s2 == MotionShownNow(MorphRun(s1))
       s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
-  IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
+      isIdle == \A i \in DOMAIN WebState(s3).frames : MorphHolds(s3, WebState(s3).frames[i].page)
+  IN IF isIdle /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)
 WebNextTask(s, tasks, i) ==
   IF i > Len(tasks) THEN i ELSE IF tasks[i].task.kind # "load" THEN i ELSE IF WebPageAt(s, tasks[i].page).isClosed \/ ~WebIsHeld(s, tasks[i].page) THEN i ELSE WebNextTask(s, tasks, i + 1)
@@ -55994,6 +56075,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "outer" -> OuterRunTask(s, task)
     [] task.kind = "drawn" -> DrawnGot(s, task)
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
+    [] task.kind = "morph" -> MorphRunTask(s, task)
     [] task.kind = "device" -> DeviceRunTask(s, task)
     [] task.kind = "capture" -> CaptureRunTask(s, task)
     [] task.kind = "coder" -> CoderRunTask(s, task)
@@ -56107,7 +56189,7 @@ WebRunTasksFrom(s, mark) ==
 WebTasksReady(s) ==
   LET settled == MotionAwaited(WebCheckpoint(WebHold(s, <<>>)))
       rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
-  IN IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
+  IN IF MotionIsStale(rested) \/ MotionIsUntold(rested) \/ MorphIsDue(rested) THEN WebFrameLater(rested) ELSE rested
 WebTaskRan(s1, at) ==
      LET tasks == WebState(s1).tasks
          timer == tasks[at]
@@ -58400,6 +58482,10 @@ CssPseudoFunction(token, ctx) ==
             ELSE [k |-> "lang", ranges |-> [i \in DOMAIN words |-> WebLower(words[i][1].v)], args |-> args]
        [] name \in {N("host"), N("host-context")} ->
             IF host.v \in {Absent, <<>>} \/ host.i <= Len(args) THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("host") THEN "host()" ELSE "host-context()", word |-> name, args |-> args, host |-> host.v]
+       [] name = N("active-view-transition-type") ->
+            IF Len(words) = 1 /\ (IF Len(words) = 1 THEN Len(words[1]) = 1 /\ CssIsChar(words[1], 1, 42) ELSE FALSE) THEN [k |-> "pseudo", name |-> "active-view-transition-type", word |-> name, args |-> args]
+            ELSE IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ (IF Len(words[i]) = 1 THEN words[i][1].t # "ident" \/ (IF words[i][1].t = "ident" THEN WebLower(words[i][1].v) \in WebStyleWide \cup {N("default")} ELSE FALSE) ELSE FALSE) THEN Absent
+            ELSE [k |-> "pseudo", name |-> "active-view-transition-type", word |-> name, args |-> args]
        [] name \in {N("dir"), N("state")} -> IF Len(args) # 1 \/ args[1].t # "ident" THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("dir") THEN "dir" ELSE "state", word |-> name, args |-> args]
        [] OTHER -> Absent
 CssIsWord(ts, i, word) == CssIsType(ts, i, "ident") /\ WebLower(ts[i].v) = word
@@ -58475,6 +58561,7 @@ CssMatchesSimple(s, x, node, scope) ==
        [] x.k = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")}) /\ slots.local[2] - 48 \in x.levels
        [] x.k = "pseudo" /\ x.name = "dir" -> WebLower(x.args[1].v) = WebDirection(s, node)
        [] x.k = "lang" -> CssMatchesLang(x.ranges, WebLanguage(s, node))
+       [] x.k = "pseudo" /\ x.name = "active-view-transition-type" -> MorphMatches(s, node, x.args)
        [] x.k = "pseudo" /\ x.name = "state" -> WebHasState(s, node, x.args[1].v)
        [] x.k = "pseudo" -> CssMatchesPseudo(s, x.name, node, scope)
 CssMayHost(list) ==
@@ -58623,6 +58710,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "has-slotted" -> CssHasSlotted(s, node)
        [] name \in {"playing", "paused", "seeking", "buffering", "stalled", "muted", "volume-locked"} -> MediaIs(s, node) /\ MediaMatches(s, name, node)
        [] name = "fullscreen" -> FullMatches(s, node)
+       [] name = "active-view-transition" -> MorphOn(s, node) # Null
        [] name = "picture-in-picture" -> WebFlag(s, node, "isInPip")
        \* Nothing has a timeline that reads elements out (Selectors 4 §12).
        [] name \in {"current", "past", "future"} -> FALSE
@@ -60990,7 +61078,8 @@ FullRun(s) ==
             One(state, event) == WebFireWith(state, IF WebIsConnected(state, event[2]) /\ O(state, event[2]).slots.doc = doc THEN event[2] ELSE doc, "Event", event[1], [bubbles |-> True, composed |-> True]).s
         IN IF waiting = <<>> THEN acc ELSE WebFold(One, SetSlots(acc, doc, [fullEvents |-> <<>>]), waiting)
   IN IF WebState(s).isFulling THEN WebFold(Tell, SetWebState(s, [isFulling |-> FALSE]), [id \in DOMAIN s.realms |-> id] \o <<>>) ELSE s
-FullRemoved(s, nodes) ==
+FullRemoved(given, nodes) ==
+  LET s == IF WebState(given).morphs = <<>> THEN given ELSE MorphRemoved(given, nodes) IN
   WebFold(LAMBDA acc, node : IF ~WebIs(acc, node, "Element") THEN acc ELSE IF ~WebFlag(acc, node, "isFullscreen") THEN acc
                              ELSE LET doc == O(acc, node).slots.doc
                                       exited == FullExit(acc, doc)
@@ -67265,6 +67354,7 @@ WebOtherStep(s, m, data, args) ==
     [] m = "refill" -> RefillAsk(s, data.event)
     [] m = "scrolled" -> ViewAwaited(s, data, args[1])
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
+    [] m \in {"morphCalled", "morphFailed", "morphKept", "morphLost", "morphWaited"} -> Ok(MorphStep(s, m, data, args), Undefined)
     [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
     [] m = "fetchUnsent" -> Ok(FetchUnsent(s, data), Undefined)
@@ -69391,6 +69481,7 @@ CssSimpleText(x) ==
        [] x.k \in {"is", "not", "has"} -> Called(x.word, CssSelectorText(x.list))
        [] x.k = "nth" -> Called(nth, CssAnBText(x.a, x.b) \o (IF x.hasList THEN N(" of ") \o CssSelectorText(x.list) ELSE <<>>))
        [] x.k = "heading" -> Called(N("heading"), CssRawText(x.args))
+       [] x.k = "pseudo" /\ x.name = "active-view-transition-type" -> Called(x.word, SvgJoin([i \in DOMAIN CssCommas(x.args) |-> CssRawText(CssTrim(CssCommas(x.args)[i]))] \o <<>>, N(", ")))
        [] x.k = "lang" -> Called(N("lang"), SvgJoin([i \in DOMAIN CssCommas(x.args) |-> CssRawText(CssCommas(x.args)[i])], N(", ")))
        [] x.k = "pseudo" -> IF x.args = Absent THEN <<58>> \o x.word ELSE Called(x.word, IF "host" \in DOMAIN x THEN CssComplexText(<<[comb |-> 32, simple |-> x.host]>>) ELSE CssRawText(x.args))
 CssAddSpecific(a, b) == <<a[1] + b[1], a[2] + b[2], a[3] + b[3]>>
@@ -69401,6 +69492,7 @@ CssSpecific(x) ==
   CASE x.k = "id" -> <<1, 0, 0>>
     [] x.k = "type" -> IF x.name = Absent THEN <<0, 0, 0>> ELSE <<0, 0, 1>>
     [] x.k = "element" /\ x.name = N("highlight") /\ CssIsChar(CssNoSpace(x.args), 1, 42) -> <<0, 0, 0>>
+    [] x.k = "element" /\ FetchStarts(x.name, N("view-transition-")) /\ (IF x.args = Absent THEN FALSE ELSE LET args == CssNoSpace(x.args) IN Len(args) = 1 /\ CssIsChar(args, 1, 42)) -> <<0, 0, 0>>
     [] x.k = "element" -> CssAddSpecific(<<0, 0, 1>>, IF x.name = N("slotted") THEN CssSpecificity(<<[comb |-> 32, simple |-> x.host]>>) ELSE <<0, 0, 0>>)
     [] x.k = "is" -> IF x.word = N("where") THEN <<0, 0, 0>> ELSE CssMostSpecific(x.list)
     [] x.k \in {"not", "has"} -> CssMostSpecific(x.list)
@@ -69916,7 +70008,7 @@ CssRegister(layers, path) ==
 CssEntry(parts, block, ctx, order) ==
   LET last == parts[Len(parts)]
       marks == SelectSeq(last.simple, LAMBDA x : x.k = "element")
-      isPart == IF marks = <<>> THEN FALSE ELSE marks[1].name = N("part")
+      isPart == IF marks = <<>> THEN FALSE ELSE marks[1].name = N("part") \/ FetchStarts(marks[1].name, N("view-transition"))
       at == CHOOSE i \in DOMAIN last.simple : last.simple[i] = marks[1]
       Plain(list) == SelectSeq(list, LAMBDA x : x.k # "element")
       bare == [parts EXCEPT ![Len(parts)].simple = Plain(IF isPart THEN SubSeq(@, 1, at - 1) ELSE @)]
@@ -70079,9 +70171,10 @@ CssIsForAll(given, lead, pseudo) == pseudo # <<>> /\ given = lead \o N("::highli
 CssApplies(s, cx, target, entries, node, pseudo, base) ==
   LET root == WebRoot(s, node)
       top == IF WebIs(s, root, "Document") THEN WebDocumentElement(s, root) ELSE root
+      isMorph == pseudo # <<>> /\ MorphIs(pseudo)
       Each(entry) ==
         LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, top)
-            isMatch == (entry.pseudo = pseudo \/ CssIsForAll(entry.pseudo, <<>>, pseudo)) /\ (~entry.isStarting \/ cx.starting = target) /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
+            isMatch == (IF isMorph THEN MorphFits(s, entry, node, pseudo) ELSE entry.pseudo = pseudo \/ CssIsForAll(entry.pseudo, <<>>, pseudo)) /\ (~entry.isStarting \/ cx.starting = target) /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
         IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, IF entry.names = <<>> THEN cx ELSE [cx EXCEPT !.hidden = entry.names], entry.queries, IF target.pseudo = <<>> THEN WebFlatParent(s, target.node) ELSE target.node) THEN <<>>
            ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0, base |-> entry.base, tree |-> root, names |-> entry.names]>>
   IN ConcatMap(entries, Each)
@@ -70108,6 +70201,7 @@ CssMatchesAll(s, cx, target) ==
       inline == IF target.pseudo # <<>> THEN <<>> ELSE CssInlineOf(s, node)
       whole == [base |-> Absent, tree |-> root, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
   IN ConcatMap(tables, LAMBDA table : CssApplies(s, cx, target, CssForType(table, slots.local), node, target.pseudo, CssBase(0, 0, none)))
+     \o CssApplies(s, cx, target, MorphEntries(s, target), node, target.pseudo, CssBase(0, 0, none))
      \o (IF isHtml THEN CssApplies(s, cx, target, CssForType(CssHintEntries, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
      \o (IF hints = <<>> THEN <<>> ELSE <<CssBase(1, 0, none) @@ [block |-> hints, inline |-> 0] @@ whole>>)
      \o CssApplies(s, cx, target, own.entries, node, target.pseudo, CssBase(2, depth, own))
@@ -70466,7 +70560,7 @@ CssIsCyclic(matches, name) == LET refs == CssRefsOf(matches, name) IN refs # {} 
 CssParentOf(s, target) ==
   LET up == WebFlatParent(s, target.node)
       parent == IF up # Null /\ WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up
-  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> IF SkipIsSlotted(s, parent, target.node) THEN DetailsContent ELSE <<>>] ELSE IF "borne" \in DOMAIN O(s, target.node).slots THEN [node |-> O(s, target.node).slots.borne, pseudo |-> <<>>] ELSE Absent
+  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = IF MorphIs(@) THEN MorphOuter(s, target.node, @) ELSE PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> IF SkipIsSlotted(s, parent, target.node) THEN DetailsContent ELSE <<>>] ELSE IF "borne" \in DOMAIN O(s, target.node).slots THEN [node |-> O(s, target.node).slots.borne, pseudo |-> <<>>] ELSE Absent
 CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
 CssComputed(s, cx, target, given) ==
   LET name == CssPhysicalName(s, cx, target, given)
@@ -72892,7 +72986,7 @@ AnchorFound(g, laid, node, name, tree) ==
   IN IF found = {} THEN IF WebIsShadowRoot(g.s, tree) THEN AnchorFound(g, laid, node, name, WebRoot(g.s, O(g.s, tree).slots.host)) ELSE Null ELSE IF near # <<>> THEN near[1] ELSE AnchorNode(CHOOSE target \in found : \A other \in found : Order(other) <= Order(target))
 AnchorIsLaid(laid, node) == \E i \in DOMAIN laid : laid[i].node = node /\ laid[i].k \in {"box", "inline"}
 AnchorImplied(g, laid, node) ==
-  LET one == IF node.type = "pseudo" THEN LayoutOwner(node) ELSE WebSlotOr(g.s, node, "trigger", Null)
+  LET one == IF node.type = "pseudo" THEN LayoutOwner(g.s, node) ELSE WebSlotOr(g.s, node, "trigger", Null)
   IN IF one = Null THEN Null ELSE IF AnchorIsLaid(laid, one) THEN one ELSE Null
 AnchorTreeOf(g, node, name) ==
   LET target == LayoutTarget(node)
@@ -76736,11 +76830,11 @@ LayoutElement(node) == IF node.type = "pseudo" THEN node.of ELSE node
 LayoutIsTop(s, node) ==
   IF ~WebState(s).hasOverlays THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") ELSE IF ~WebIs(s, node, "Element") THEN FALSE
   ELSE LET doc == O(s, node).slots.doc IN node \in Range(WebTopLayer(s, doc)) /\ node # WebDocumentElement(s, doc)
-LayoutOwner(node) == IF node.name = <<>> THEN node.of ELSE LET outer == PseudoOuter(node.name) IN IF outer = <<>> THEN node.of ELSE LayoutPseudo(node.of, outer)
-LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN LayoutOwner(node) ELSE LayoutOver(s, node)
+LayoutOwner(s, node) == IF node.name = <<>> THEN node.of ELSE LET outer == IF MorphIs(node.name) THEN MorphOuter(s, node.of, node.name) ELSE PseudoOuter(node.name) IN IF outer = <<>> THEN node.of ELSE LayoutPseudo(node.of, outer)
+LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN LayoutOwner(s, node) ELSE LayoutOver(s, node)
 LayoutOver(s, node) == LET up == WebFlatParent(s, node) IN IF up = Null THEN Null ELSE IF SkipIsSlotted(s, up, node) THEN LayoutPseudo(up, DetailsContent) ELSE up
 LayoutUps(s, node) ==
-  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF node.name = <<>> THEN <<>> ELSE IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, LayoutOwner(node)) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, LayoutOver(s, node))
+  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF node.name = <<>> THEN <<>> ELSE IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, LayoutOwner(s, node)) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, LayoutOver(s, node))
 LayoutKids(s, node) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
       taken == IF WebIs(s, node, "Element") /\ WebIsSlot(s, node) THEN WebSlotNodes(s, node) ELSE <<>>
@@ -81277,7 +81371,7 @@ ViewHits(s, doc, x, y) ==
         IN IF frag.k # "box" \/ ~WebIsHtml(s, node, {N("img")}) THEN node ELSE MapHit(got, node, frag, IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y))
       nodes == ViewMerged([i \in DOMAIN frags |-> Mapped(frags[i])] \o <<>>)
       root == WebDocumentElement(s, doc)
-  IN [s |-> got.s, nodes |-> IF ViewIsOut(got, x, y) THEN <<>> ELSE IF nodes = <<>> THEN <<root>> ELSE IF nodes[Len(nodes)] = root THEN nodes ELSE Append(nodes, root)]
+  IN [s |-> got.s, nodes |-> IF ViewIsOut(got, x, y) THEN <<>> ELSE IF nodes = <<>> \/ (WebState(s).morphs # <<>> /\ MorphHolds(s, WebPageOf(s, doc))) THEN <<root>> ELSE IF nodes[Len(nodes)] = root THEN nodes ELSE Append(nodes, root)]
 ViewRetarget(s, nodes, root) == ViewMerged([i \in DOMAIN nodes |-> WebRetarget(s, nodes[i], root)] \o <<>>)
 ViewMerged(nodes) == ConcatMap([i \in DOMAIN nodes |-> i] \o <<>>, LAMBDA i : IF i > 1 /\ (IF i > 1 THEN nodes[i - 1] = nodes[i] ELSE FALSE) THEN <<>> ELSE <<nodes[i]>>)
 DocumentOrShadowRoot_elementFromPoint(s, this, a) == LET hits == ViewHits(s, ViewDocument(s, this), a[1].value, a[2].value) IN LET nodes == ViewRetarget(hits.s, hits.nodes, this) IN Ok(hits.s, IF nodes = <<>> THEN Null ELSE nodes[1])
@@ -86011,7 +86105,8 @@ MotionTreePath(s, node) == LET up == O(s, node).slots.parent IN IF up # Null THE
 MotionOrder(s, anim) ==
   LET slots == O(s, anim).slots
       owner == slots.owner
-      tree == MotionTreePath(s, owner.node) \o <<-2>> \o MotionPseudoRank(owner.pseudo) \o <<-2>>
+      rank == IF owner.pseudo # <<>> /\ MorphIs(owner.pseudo) THEN <<5, MorphPlace(s, owner)>> ELSE MotionPseudoRank(owner.pseudo)
+      tree == MotionTreePath(s, owner.node) \o <<-2>> \o rank \o <<-2>>
   IN IF owner = Absent THEN <<3, slots.order>> ELSE IF slots.class = "transition" THEN <<1>> \o tree \o <<slots.place>> \o slots.name ELSE <<2>> \o tree \o <<slots.place>>
 MotionSorted(s, list) ==
   LET keys == [i \in DOMAIN list |-> MotionOrder(s, list[i])] \o <<>>
@@ -87422,6 +87517,7 @@ MotionIsMade(s, cx, target) ==
   CASE target.pseudo \in {N("::before"), N("::after")} -> CssComputed(s, cx, target, N("content")) \notin {N("none"), N("normal")}
     [] target.pseudo = N("::marker") -> N("list-item") \in Range(WebSplit(CssComputed(s, cx, [target EXCEPT !.pseudo = <<>>], N("display")), 1, 1, <<>>))
     [] target.pseudo = N("::backdrop") -> LayoutIsTop(s, target.node)
+    [] target.pseudo # <<>> /\ MorphIs(target.pseudo) -> MorphHas(s, target)
     [] OTHER -> TRUE
 MotionIsShown(s, cx, held, target) ==
   target = Absent \/ (IF target = Absent THEN TRUE ELSE (target \in held \/ CssComputed(s, cx, target, N("display")) # N("none")) /\ MotionIsShown(s, cx, held, CssParentOf(s, target)))
@@ -87564,7 +87660,8 @@ MotionForgotten(t, anim) ==
 MotionDropped(t, anim) == LET order == WebNextId(MotionForgotten(MotionCancel(t, anim), anim)) IN SetSlots(order.s, anim, [order |-> order.v, isUnlisted |-> TRUE])
 MotionTrees(s, node) == LET root == WebRoot(s, node) IN <<root>> \o (IF WebIsShadowRoot(s, root) THEN MotionTrees(s, O(s, root).slots.host) ELSE <<>>)
 MotionRuleOf(s, cx, target, name) ==
-  LET won == CssCandidates(CssMatchesOf(s, cx, target), {N("animation-name")}) IN MotionRuleIn(cx, MotionTrees(s, IF won = <<>> THEN target.node ELSE won[1].tree), "keyframes", name)
+  LET won == CssCandidates(CssMatchesOf(s, cx, target), {N("animation-name")}) IN
+  IF FetchStarts(name, N("-ua-")) /\ MorphIs(target.pseudo) THEN MorphKeyframes(s, cx, target, name) ELSE MotionRuleIn(cx, MotionTrees(s, IF won = <<>> THEN target.node ELSE won[1].tree), "keyframes", name)
 MotionRuleIn(cx, trees, kind, name) ==
   LET Rules(tree) == SelectSeq(IF tree = cx.doc THEN cx.facts ELSE CssFactsOf(cx.laid[tree]), LAMBDA fact : fact.k = kind /\ fact.name = name)
       found == SelectSeq(trees, LAMBDA tree : Rules(tree) # <<>>)
@@ -90014,7 +90111,7 @@ ShowPage(s, id, isHidden) ==
         LET here == PerfHere(SetSlots(IF isHidden THEN SetWebPageAt(DeedsHidden(t, id), id, [loaf |-> Absent]) ELSE t, doc, [isHidden |-> isHidden]))
             entry == PerfEntry(here.s, "VisibilityStateEntry", IF isHidden THEN N("hidden") ELSE N("visible"), N("visibility-state"), WebNowNumber(here.s), PosZero, <<>>)
             told == TurnTell(PerfQueue(entry.s, here.v, entry.v), <<id>>)
-        IN [s |-> WebFireWith(IF isHidden THEN WakeFreeAll(told, doc) ELSE told, doc, "Event", N("visibilitychange"), [bubbles |-> True]).s]
+        IN [s |-> WebFireWith(IF isHidden THEN MorphHidden(WakeFreeAll(told, doc), doc) ELSE told, doc, "Event", N("visibilitychange"), [bubbles |-> True]).s]
       \* A passage that the page found in the background comes into view now.
       Show(t) == LET changed == Change(t).s IN [s |-> IF isHidden \/ ~WebPage(changed).isLoaded \/ WebPage(changed).passage.list = <<>> THEN changed ELSE ViewToFragment(changed, doc)]
   IN IF ~DeviceIsLive(s, id) THEN s ELSE IF DeviceIsHidden(s, id) = isHidden THEN s ELSE CaptureWake(WebInPage(s, id, Show).s)
@@ -92759,6 +92856,285 @@ InteractionContentfulPaint_get_interactionId(s, this) == Ok(s, IntV(TrailSlots(s
 PerformanceSoftNavigation_get_navigationType(s, this) == Ok(s, TrailSlots(s, this).type)
 PerformanceSoftNavigation_get_interactionId(s, this) == Ok(s, IntV(TrailSlots(s, this).id))
 PerformanceSoftNavigation_getLargestInteractionContentfulPaint(s, this, a) == Ok(s, TrailSlots(s, this).largest)
+MorphIs(pseudo) == FetchStarts(pseudo, N("::view-transition"))
+MorphKind(pseudo) == LET at == FetchFind(pseudo, <<40>>, 1) IN SubSeq(pseudo, 18, IF at = 0 THEN Len(pseudo) ELSE at - 1)
+MorphArg(name) == <<40>> \o CssIdentText(name) \o <<41>>
+MorphArgOf(pseudo) == LET at == FetchFind(pseudo, <<40>>, 1) IN IF at = 0 THEN <<>> ELSE SubSeq(pseudo, at, Len(pseudo))
+MorphPart(kind, arg) == N("::view-transition") \o kind \o arg
+MorphOn(s, node) == LET own == SelectSeq(WebState(s).morphs, LAMBDA one : O(s, one).slots.root = node) IN IF own = <<>> THEN Null ELSE own[1]
+MorphOf(s, doc) == LET own == SelectSeq(WebState(s).morphs, LAMBDA one : O(s, one).slots.isWhole /\ O(s, one).slots.doc = doc) IN IF own = <<>> THEN Null ELSE own[1]
+MorphNamed(s, node) ==
+  LET own == MorphOn(s, node) IN IF own = Null THEN <<>> ELSE IF O(s, own).slots.phase \in {"animating", "closing"} THEN O(s, own).slots.named ELSE <<>>
+MorphPicked(s, node, arg) == SelectSeq(MorphNamed(s, node), LAMBDA one : MorphArg(one.name) = arg)
+MorphOuter(s, node, pseudo) ==
+  LET kind == MorphKind(pseudo)
+      arg == MorphArgOf(pseudo)
+      own == MorphPicked(s, node, arg)
+  IN CASE kind = <<>> -> <<>>
+       [] kind \in {N("-old"), N("-new")} -> MorphPart(N("-image-pair"), arg)
+       [] kind \in {N("-image-pair"), N("-group-children")} -> MorphPart(N("-group"), arg)
+       [] own # <<>> /\ (IF own = <<>> THEN FALSE ELSE own[1].within # <<>>) -> MorphPart(N("-group-children"), MorphArg(own[1].within))
+       [] OTHER -> N("::view-transition")
+MorphKids(s, node, pseudo) ==
+  LET kind == MorphKind(pseudo)
+      arg == MorphArgOf(pseudo)
+      named == MorphNamed(s, node)
+      own == MorphPicked(s, node, arg)
+      Within(name) == LET held == SelectSeq(named, LAMBDA one : one.within = name) IN [i \in DOMAIN held |-> MorphPart(N("-group"), MorphArg(held[i].name))] \o <<>>
+  IN CASE kind = <<>> -> Within(<<>>)
+       [] own = <<>> -> <<>>
+       [] kind = N("-group") -> <<MorphPart(N("-image-pair"), arg)>> \o (IF Within(own[1].name) = <<>> THEN <<>> ELSE <<MorphPart(N("-group-children"), arg)>>)
+       [] kind = N("-group-children") -> Within(own[1].name)
+       [] kind = N("-image-pair") -> (IF own[1].old = Absent THEN <<>> ELSE <<MorphPart(N("-old"), arg)>>) \o (IF own[1].fresh = Null THEN <<>> ELSE <<MorphPart(N("-new"), arg)>>)
+       [] OTHER -> <<>>
+MorphUnder(s, node, pseudo) == <<pseudo>> \o ConcatMap(MorphKids(s, node, pseudo), LAMBDA kid : MorphUnder(s, node, kid))
+MorphAll(s, node) == IF WebState(s).morphs = <<>> THEN <<>> ELSE IF MorphOn(s, node) = Null THEN <<>> ELSE IF O(s, MorphOn(s, node)).slots.phase \notin {"animating", "closing"} THEN <<>> ELSE MorphUnder(s, node, N("::view-transition"))
+MorphHas(s, target) == target.pseudo \in Range(MorphAll(s, target.node))
+MorphPlace(s, target) == WebIndexIn(MorphAll(s, target.node), target.pseudo)
+MorphFits(s, entry, node, pseudo) ==
+  LET kind == MorphKind(pseudo)
+      arg == MorphArgOf(pseudo)
+      args == CssNoSpace(entry.element.args)
+      isNamed == ~CssIsChar(args, 1, 46)
+      classes == {args[i].v : i \in {k \in DOMAIN args : args[k].t = "ident" /\ (k > 1 \/ ~isNamed)}}
+      own == MorphPicked(s, node, arg)
+      isMine == IF kind = <<>> THEN TRUE ELSE (~isNamed \/ CssIsChar(args, 1, 42) \/ (IF args[1].t = "ident" THEN MorphArg(args[1].v) = arg ELSE FALSE)) /\ (classes = {} \/ (IF own = <<>> THEN FALSE ELSE classes \subseteq own[1].classes))
+      isOnly == IF entry.states = <<>> THEN TRUE ELSE MorphHas(s, [node |-> node, pseudo |-> pseudo]) /\ (kind = <<>> \/ Len(MorphKids(s, node, MorphOuter(s, node, pseudo))) = 1)
+  IN IF entry.element = Absent THEN FALSE ELSE entry.element.name = N("view-transition") \o kind /\ isMine /\ isOnly
+MorphEntries(s, target) ==
+  IF target.pseudo = <<>> \/ WebState(s).morphs = <<>> THEN <<>> ELSE IF ~MorphIs(target.pseudo) THEN <<>> ELSE LET own == MorphOn(s, target.node) IN IF own = Null THEN <<>> ELSE O(s, own).slots.entries
+MorphKeyframes(s, cx, target, name) ==
+  LET own == IF WebState(s).morphs = <<>> THEN Null ELSE MorphOn(s, target.node)
+      found == SelectSeq(MorphFacts \o (IF own = Null THEN <<>> ELSE O(s, own).slots.facts), LAMBDA fact : fact.name = name)
+  IN IF found = <<>> THEN Absent ELSE found[Len(found)] @@ [tree |-> cx.doc]
+MorphFrags(got, node) == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
+MorphLook(got, node) ==
+  LET own == MorphFrags(got, node)
+      isWhole == node = WebDocumentElement(got.s, got.doc)
+      Least(i) == WebFold(LAMBDA acc, one : LayoutMin(acc, IF i = 1 THEN one.x ELSE one.y), LayoutLimit, own)
+      Most(i) == WebFold(LAMBDA acc, one : LayoutMax(acc, IF i = 1 THEN one.x + one.w ELSE one.y + one.h), 0 - LayoutLimit, own)
+      turn == LayoutTurnOf(got, got.frags, node, Null)
+      moved == MatrixMove(LayoutNum(Least(1)), LayoutNum(Least(2)), PosZero)
+      Told(names) == [i \in DOMAIN names |-> CssComputed(got.s, got.cx, LayoutTarget(node), names[i])] \o <<>>
+      told == [values |-> Told(MorphStyles), rims |-> Told(MorphRims)]
+  IN IF isWhole THEN [w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity] @@ told
+     ELSE [w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)] @@ told
+MorphTree(got, target, name) == LET won == CssCandidates(CssMatchesOf(got.s, got.cx, target), {name}) IN IF won = <<>> THEN Null ELSE won[1].tree
+MorphName(got, trees, target) ==
+  LET s == got.s
+      text == got.cx.known[target].values[N("view-transition-name")]
+      tree == MorphTree(got, target, N("view-transition-name"))
+      id == IF target.pseudo = <<>> THEN WebAttrOf(s, target.node, N("id")) ELSE <<>>
+      own == IntUnits(target.node.id) \o target.pseudo
+  IN IF text = N("none") \/ tree \notin Range(trees) THEN <<>>
+     ELSE IF text = N("auto") /\ id # <<>> /\ WebRoot(s, target.node) = tree THEN N("-ua-auto-") \o id ELSE IF text \in {N("auto"), N("match-element")} THEN N("-ua-element-") \o own ELSE CssNoSpace(CssTokensOf(text))[1].v
+MorphClasses(got, trees, target) ==
+  LET text == CssComputed(got.s, got.cx, target, N("view-transition-class"))
+      words == CssNoSpace(CssTokensOf(text))
+  IN IF text = N("none") THEN {} ELSE IF MorphTree(got, target, N("view-transition-class")) \notin Range(trees) THEN {} ELSE {words[i].v : i \in DOMAIN words}
+MorphGroup(got, trees, target) ==
+  LET text == CssComputed(got.s, got.cx, target, N("view-transition-group")) IN
+  IF text = N("normal") THEN text ELSE IF MorphTree(got, target, N("view-transition-group")) \notin Range(trees) THEN N("normal") ELSE CssNoSpace(CssTokensOf(text))[1].v
+MorphIsScope(got, node) == MorphOn(got.s, node) # Null \/ CssComputed(got.s, got.cx, LayoutTarget(node), N("view-transition-scope")) = N("all")
+MorphTaking(got, root, trees) ==
+  LET s == got.s
+      known == IF got.cx = Absent THEN <<>> ELSE got.cx.known
+      named == {target \in DOMAIN known : ~MorphIs(target.pseudo) /\ (IF N("view-transition-name") \in DOMAIN known[target].values THEN known[target].values[N("view-transition-name")] # N("none") ELSE FALSE)}
+      Node(target) == IF target.pseudo = <<>> THEN target.node ELSE LayoutPseudo(target.node, target.pseudo)
+      IsIn(node) ==
+        LET ups == LayoutUps(s, node)
+            all == IF LayoutIsTop(s, ups[Len(ups)]) /\ ups[Len(ups)] # root THEN ups \o LayoutUps(s, WebFlatParent(s, LayoutElement(ups[Len(ups)]))) ELSE ups
+            at == {i \in DOMAIN all : all[i] = root}
+        IN at # {} /\ \A i \in 1..((CHOOSE i \in at : TRUE) - 1) : ~MorphIsScope(got, all[i])
+      IsTaken(target) ==
+        LET own == MorphFrags(got, Node(target)) IN own # <<>> /\ Len(SelectSeq(own, LAMBDA one : one.k = "box")) < 2 /\ SkipAt(got, Node(target)) = "none" /\ IsIn(Node(target)) /\ MorphName(got, trees, target) # <<>>
+      taken == SetToSeqFrom({target \in named : IsTaken(target)}, <<>>)
+      Key(target) == LET at == CHOOSE i \in DOMAIN got.frags : got.frags[i].node = Node(target) /\ got.frags[i].k \in {"box", "inline"} /\ \A k \in 1..(i - 1) : got.frags[k].node # Node(target) IN ViewOrder(got, got.frags[at], at, LAMBDA one : ViewStand(got, one))
+      Insert(acc, target) == LET key == Key(target) IN LET k == Cardinality({i \in DOMAIN acc : ~LexLess(key, acc[i].key)}) IN SubSeq(acc, 1, k) \o <<[key |-> key, target |-> target]>> \o SubSeq(acc, k + 1, Len(acc))
+      sorted == WebFold(Insert, <<>>, taken)
+  IN [i \in DOMAIN sorted |-> LET target == sorted[i].target IN [node |-> Node(target), name |-> MorphName(got, trees, target), group |-> MorphGroup(got, trees, target), classes |-> MorphClasses(got, trees, target)]] \o <<>>
+MorphIsTwice(list) == \E i, k \in DOMAIN list : i # k /\ list[i].name = list[k].name
+MorphWithin(s, list, one) ==
+  LET ups == LayoutUps(s, one.node)
+      Of(up) == SelectSeq(list, LAMBDA other : other.node = up)
+      around == ConcatMap(SubSeq(ups, 2, Len(ups)), Of)
+      open == SelectSeq(around, LAMBDA up : up.group # N("normal"))
+      nearest == IF open = <<>> THEN <<>> ELSE open[1].name
+  IN CASE one.group \in {N("normal"), N("contain")} -> nearest
+       [] one.group = N("nearest") -> IF around = <<>> THEN <<>> ELSE around[1].name
+       [] OTHER -> IF \E i \in DOMAIN around : around[i].name = one.group THEN one.group ELSE nearest
+MorphPixels(n) == CssNumberText(CssSixPlaces(n)) \o N("px")
+MorphTurnText(look, base) ==
+  LET halfW == NumDiv(look.w, NumFromInt(2))
+      halfH == NumDiv(look.h, NumFromInt(2))
+      placed == IF base = Absent THEN look.turn ELSE MatrixTimes(MatrixInverse(base), look.turn)
+  IN MatrixShown(MatrixTimes(MatrixTimes(MatrixMove(NumNeg(halfW), NumNeg(halfH), PosZero), placed), MatrixMove(halfW, halfH, PosZero)))
+MorphBase(look) == MatrixTimes(look.turn, MatrixMove(CssPixelsOf(look.rims[4]), CssPixelsOf(look.rims[1]), PosZero))
+MorphRules(named) ==
+  LET Rule(kind, name, block) == MorphPart(kind, MorphArg(name)) \o N("{") \o block \o N("}")
+      Seen(one) == IF one.now = Absent THEN one.old ELSE one.now
+      Around(one, Look(_)) ==
+        LET outer == SelectSeq(named, LAMBDA other : other.name = one.within) IN IF one.within = <<>> \/ outer = <<>> THEN Absent ELSE IF Look(outer[1]) = Absent THEN Absent ELSE MorphBase(Look(outer[1]))
+      Block(names, values) == ConcatMap([i \in DOMAIN names |-> i] \o <<>>, LAMBDA i : names[i] \o <<58>> \o values[i] \o <<59>>)
+      Sized(look, base) == N("width:") \o MorphPixels(look.w) \o N(";height:") \o MorphPixels(look.h) \o N(";transform:") \o MorphTurnText(look, base) \o <<59>>
+      Each(one) ==
+        LET ident == CssIdentText(one.name)
+            anim == N("-ua-view-transition-group-anim-") \o ident
+            held == N("-ua-view-transition-group-children-anim-") \o ident
+            isBoth == one.old # Absent /\ one.now # Absent
+            isHolding == \E i \in DOMAIN named : named[i].within = one.name
+        IN Rule(N("-group"), one.name, Sized(Seen(one), Around(one, Seen)) \o Block(MorphStyles, Seen(one).values))
+           \o (IF ~isBoth THEN IF one.old = Absent THEN Rule(N("-new"), one.name, N("animation-name:-ua-view-transition-fade-in")) ELSE Rule(N("-old"), one.name, N("animation-name:-ua-view-transition-fade-out"))
+               ELSE N("@keyframes ") \o anim \o N("{from{") \o Sized(one.old, Around(one, LAMBDA other : other.old)) \o N("backdrop-filter:") \o one.old.values[5] \o N("}}") \o Rule(N("-group"), one.name, N("animation-name:") \o anim)
+                 \o Rule(N("-image-pair"), one.name, N("isolation:isolate")) \o Rule(N("-old"), one.name, N("animation-name:-ua-view-transition-fade-out,-ua-mix-blend-mode-plus-lighter"))
+                 \o Rule(N("-new"), one.name, N("animation-name:-ua-view-transition-fade-in,-ua-mix-blend-mode-plus-lighter")))
+           \o (IF ~isHolding THEN <<>> ELSE Rule(N("-group-children"), one.name, Block(MorphRims, Seen(one).rims))
+                 \o (IF ~isBoth THEN <<>> ELSE N("@keyframes ") \o held \o N("{from{") \o Block(MorphRims, one.old.rims) \o N("}}") \o Rule(N("-group-children"), one.name, N("animation-name:") \o held)))
+  IN ConcatMap(named, Each)
+MorphRestyled(s, morph, named) ==
+  LET text == MorphRules(named)
+      laid == CssLaidEach(CssEmptyLaid, CssRulesOf(text, FALSE), CssOuterContext)
+      kept == SetSlots(s, morph, [named |-> named])
+  IN IF O(s, morph).slots.text = text THEN kept ELSE SetWebState(WebUnstyled(SetSlots(kept, morph, [text |-> text, entries |-> laid.entries, facts |-> laid.facts])), [hasMotion |-> TRUE])
+MorphLater(s, morph, step, delay) == MorphInPage(s, morph, LAMBDA t : WebAddTimer(t, NumFromInt(delay), [kind |-> "morph", step |-> step, morph |-> morph]).s)
+MorphQualifies(s, root) ==
+  LET got == ViewOf(s, root)
+      display == LayoutValues(got, root)[N("display")]
+  IN IF root = Null THEN FALSE ELSE IF ~WebIsConnected(s, root) \/ ~WebIsActive(s, O(s, root).slots.doc) THEN FALSE ELSE IF got.cx = Absent THEN FALSE
+     ELSE IF ~\E i \in DOMAIN got.own : got.own[i].k = "box" THEN FALSE ELSE SkipAt(got, root) = "none" /\ display \notin (TableParts \ {N("table-cell")}) \cup RubyInner
+MorphStart(s, root, doc, given) ==
+  LET options == IF "update" \in DOMAIN given THEN given ELSE [update |-> given, types |-> Null, shadowRoots |-> <<>>]
+      ready == StreamNewPromise(s)
+      called == StreamNewPromise(ready.s)
+      finished == StreamNewPromise(called.s)
+      types == WebAlloc(StreamHandled(finished.s, finished.v), "ViewTransitionTypeSet", [none |-> TRUE])
+      filled == IF options["types"] = Null THEN types.s ELSE WebFold(LAMBDA acc, type : WebLikeCall(acc, types.v, FALSE, "add", <<type>>).s, types.s, options["types"])
+      isWhole == root = WebDocumentElement(s, doc)
+      trees == <<IF root = Null THEN doc ELSE WebRoot(s, root)>> \o options["shadowRoots"]
+      made == WebAlloc(filled, "ViewTransition", [doc |-> doc, root |-> root, isWhole |-> isWhole, phase |-> "capture", update |-> options["update"], ready |-> ready.v, called |-> called.v, finished |-> finished.v, types |-> types.v, waits |-> 0,
+                                                  size |-> Absent, named |-> <<>>, trees |-> trees, isHolding |-> FALSE, text |-> <<>>, entries |-> <<>>, facts |-> <<>>])
+      past == IF root = Null THEN Null ELSE MorphOn(s, root)
+      ups == IF root = Null THEN <<>> ELSE LayoutUps(s, root)
+      isBarred == ~MorphQualifies(s, root) \/ Val(Document_get_hidden(s, doc)) = True \/ \E i \in 2..Len(ups) : MorphOn(s, ups[i]) # Null
+      cleared == IF past = Null THEN made.s ELSE MorphSkip(made.s, past, "AbortError")
+      begun == WebUnstyled(SetWebState(cleared, [morphs |-> Append(WebState(cleared).morphs, made.v)]))
+  IN Ok(IF isBarred THEN MorphSkip(made.s, made.v, "InvalidStateError") ELSE WebFrameLater(begun), made.v)
+MorphSkip(s, morph, name) == MorphInPage(s, morph, LAMBDA t : LET e == WebException(t, name, WebExceptionNames[name]) IN MorphSkipFor(e.s, morph, e.v))
+MorphSkipFor(s, morph, reason) ==
+  LET slots == O(s, morph).slots
+      queued == IF slots.phase = "capture" THEN MorphQueue(s, morph) ELSE s
+      over == SetSlots(MorphCleared(queued, morph), morph, [phase |-> "done", isHolding |-> FALSE])
+  IN IF slots.phase = "done" THEN s ELSE StreamUpon(StreamReject(IF slots.isHolding THEN WebFrameLater(over) ELSE over, slots.ready, reason), slots.called, "morphKept", "morphLost", morph)
+MorphCleared(s, morph) ==
+  LET morphs == WebState(s).morphs IN
+  IF morph \notin Range(morphs) THEN s ELSE WebUnstyled(SetWebState(SetSlots(s, morph, [named |-> <<>>, entries |-> <<>>, facts |-> <<>>, text |-> <<>>]), [morphs |-> SelectSeq(morphs, LAMBDA one : one # morph)]))
+MorphQueue(s, morph) == MorphLater(SetWebState(s, [morphCalls |-> Append(WebState(s).morphCalls, morph)]), morph, "flush", 0)
+MorphFlush(s, doc) ==
+  LET calls == WebState(s).morphCalls
+      own == SelectSeq(calls, LAMBDA one : O(s, one).slots.doc = doc)
+      Insert(acc, one) == LET k == Cardinality({i \in DOMAIN acc : acc[i].id < one.id}) IN SubSeq(acc, 1, k) \o <<one>> \o SubSeq(acc, k + 1, Len(acc))
+  IN IF own = <<>> THEN s ELSE WebFold(MorphCall, SetWebState(s, [morphCalls |-> SelectSeq(calls, LAMBDA one : O(s, one).slots.doc # doc)]), WebFold(Insert, <<>>, own))
+MorphCall(s, morph) ==
+  LET slots == O(s, morph).slots
+      begun == IF slots.phase = "done" THEN s ELSE SetSlots(s, morph, [phase |-> "called"])
+      ran == WebLeaveScript(Call(WebEnterCallback(begun, slots.update, N("ViewTransitionUpdateCallback")), slots.update, Undefined, <<>>))
+      promise == IF slots.update = Null THEN StreamResolved(begun, Undefined) ELSE IF ran.c.type = "throw" THEN StreamRejected(ran.s, ran.c.value) ELSE LET r == WebResolved(ran.s, Val(ran)) IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE [s |-> r.s, v |-> Val(r)]
+      isOpen == StreamIsPending(promise.s, promise.v) /\ slots.phase # "done" /\ ~TourIsOn(s)
+      upon == StreamUpon(promise.s, promise.v, "morphCalled", "morphFailed", morph)
+  IN IF isOpen THEN MorphLater(upon, morph, "late", MorphPatience) ELSE upon
+MorphSetUp(s, morph) ==
+  LET slots == O(s, morph).slots
+      got == ViewOf(MotionStyled(s, slots.doc), slots.doc)
+      taking == MorphTaking(got, slots.root, slots.trees)
+      Old(one) == [name |-> one.name, old |-> MorphLook(got, one.node), fresh |-> Null, now |-> Absent, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one)]
+      held == SetSlots(got.s, morph, [named |-> [i \in DOMAIN taking |-> Old(taking[i])] \o <<>>, size |-> CssViewSize(got.s, slots.doc), isHolding |-> TRUE])
+  IN IF ~MorphQualifies(s, slots.root) \/ MorphIsTwice(taking) THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphLater(held, morph, "call", 0)
+MorphSeen(got, named) ==
+  LET IsGone(one) == one.fresh # Null /\ (MorphFrags(got, one.fresh) = <<>> \/ SkipAt(got, one.fresh) # "none" \/ Len(SelectSeq(MorphFrags(got, one.fresh), LAMBDA frag : frag.k = "box")) > 1)
+      isBroken == \E i \in DOMAIN named : IF named[i].fresh = Null THEN FALSE ELSE got.cx = Absent \/ (IF got.cx = Absent THEN TRUE ELSE IsGone(named[i]))
+  IN IF isBroken THEN Absent ELSE [i \in DOMAIN named |-> IF named[i].fresh = Null THEN named[i] ELSE [named[i] EXCEPT !.now = MorphLook(got, named[i].fresh)]] \o <<>>
+MorphActivate(s, morph) ==
+  LET slots == O(s, morph).slots
+      freed == IF slots.isHolding THEN WebFrameLater(SetSlots(s, morph, [isHolding |-> FALSE])) ELSE s
+      got == ViewOf(MotionStyled(freed, slots.doc), slots.doc)
+      taking == MorphTaking(got, slots.root, slots.trees)
+      Add(acc, one) ==
+        LET at == {i \in DOMAIN acc : acc[i].name = one.name}
+            within == MorphWithin(got.s, taking, one)
+        IN IF at = {} THEN Append(acc, [name |-> one.name, old |-> Absent, fresh |-> one.node, now |-> Absent, classes |-> one.classes, within |-> within]) ELSE [acc EXCEPT ![CHOOSE i \in at : TRUE] = [@ EXCEPT !.fresh = one.node, !.classes = one.classes, !.within = within]]
+      named == WebFold(Add, slots.named, taking)
+      \* A group whose name is gone lets go of those in it.
+      kept == [i \in DOMAIN named |-> IF \E k \in DOMAIN named : named[k].name = named[i].within THEN named[i] ELSE [named[i] EXCEPT !.within = <<>>]] \o <<>>
+      shown == MorphRestyled(SetSlots(got.s, morph, [phase |-> "animating"]), morph, MorphSeen(got, kept))
+  IN IF slots.phase = "done" THEN s ELSE IF ~MorphQualifies(freed, slots.root) THEN MorphSkip(freed, morph, "InvalidStateError")
+     ELSE IF slots.size # CssViewSize(freed, slots.doc) \/ MorphIsTwice(taking) \/ MorphSeen(got, kept) = Absent THEN MorphSkip(freed, morph, "InvalidStateError")
+     ELSE StreamResolve(WebUnstyled(shown), slots.ready, Undefined)
+MorphMoves(s, morph, states) ==
+  LET root == O(s, morph).slots.root
+      moving == WebState(s).moving
+      IsOwn(anim) == LET slots == O(s, anim).slots IN IF slots.effect = Null THEN FALSE ELSE LET effect == O(s, slots.effect).slots IN effect.target = root /\ (IF effect.target = root THEN MorphIs(effect.pseudo) ELSE FALSE)
+  IN \E i \in DOMAIN moving : IsOwn(moving[i]) /\ MotionState(s, moving[i]) \in states
+MorphTurn(s, morph) ==
+  LET slots == O(s, morph).slots
+      isOver == slots.waits = 0 /\ ~MorphMoves(s, morph, {"running", "paused"})
+      got == ViewOf(s, slots.doc)
+      seen == MorphSeen(got, slots.named)
+  IN IF ~MorphQualifies(s, slots.root) THEN MorphSkip(s, morph, "InvalidStateError") ELSE IF isOver THEN MorphLater(SetSlots(s, morph, [phase |-> "closing"]), morph, "finish", 0)
+     ELSE IF slots.size # CssViewSize(s, slots.doc) \/ seen = Absent THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphRestyled(got.s, morph, seen)
+MorphFinish(s, morph) ==
+  LET slots == O(s, morph).slots
+      told == WebRecord(MorphCleared(SetSlots(s, morph, [phase |-> "done"]), morph), <<<<SV("skipped"), False>>>>)
+  IN IF slots.phase # "closing" THEN s ELSE StreamResolve(told.s, slots.finished, told.v)
+MorphRunTask(s, task) ==
+  LET slots == O(s, task.morph).slots IN
+  CASE task.step = "flush" -> MorphFlush(s, slots.doc)
+    [] task.step = "call" -> IF slots.phase = "done" THEN s ELSE MorphFlush(MorphQueue(s, task.morph), slots.doc)
+    [] task.step = "late" -> IF slots.phase # "called" \/ ~StreamIsPending(s, slots.called) THEN s ELSE MorphSkip(s, task.morph, "TimeoutError")
+    [] task.step = "finish" -> MorphFinish(s, task.morph)
+    [] task.step = "hide" -> IF Val(Document_get_hidden(s, slots.doc)) = True THEN MorphSkip(s, task.morph, "InvalidStateError") ELSE s
+MorphStep(s, m, morph, args) ==
+  LET slots == O(s, morph).slots
+      told == WebRecord(s, <<<<SV("skipped"), True>>>>)
+      lost == StreamReject(s, slots.called, args[1])
+  IN CASE m = "morphCalled" -> MorphActivate(StreamResolve(s, slots.called, Undefined), morph)
+       [] m = "morphFailed" -> IF slots.phase = "done" THEN lost ELSE MorphSkipFor(StreamHandled(lost, slots.ready), morph, args[1])
+       [] m = "morphKept" -> StreamResolve(told.s, slots.finished, told.v)
+       [] m = "morphLost" -> StreamReject(s, slots.finished, args[1])
+       [] m = "morphWaited" -> SetSlots(s, morph, [waits |-> slots.waits - 1])
+MorphIsLive(s, morph) == LET doc == O(s, morph).slots.doc IN WebIsActive(s, doc) /\ (IF WebIsActive(s, doc) THEN ~WebPageAt(s, WebPageOf(s, doc)).isClosed /\ ~WebSlotOr(s, doc, "isHidden", FALSE) ELSE FALSE)
+MorphRun(s) ==
+  LET state == WebState(s)
+      flushed == WebFold(LAMBDA acc, morph : MorphInPage(acc, morph, LAMBDA t : MorphFlush(t, O(t, morph).slots.doc)), s, SelectSeq(state.morphCalls, LAMBDA one : MorphIsLive(s, one)))
+      Each(acc, morph) ==
+        LET phase == O(acc, morph).slots.phase IN
+        IF ~MorphIsLive(acc, morph) \/ phase \notin {"capture", "animating"} THEN acc ELSE MorphInPage(acc, morph, LAMBDA t : IF phase = "capture" THEN MorphSetUp(t, morph) ELSE MorphTurn(t, morph))
+  IN IF state.morphs = <<>> /\ state.morphCalls = <<>> THEN s ELSE WebCheckpoint(WebFold(Each, flushed, WebState(flushed).morphs))
+MorphIsDue(s) ==
+  LET morphs == WebState(s).morphs
+      IsDue(morph) == LET slots == O(s, morph).slots IN MorphIsLive(s, morph) /\ (slots.phase = "capture" \/ (slots.phase = "animating" /\ slots.waits = 0 /\ ~MorphMoves(s, morph, {"running", "paused"})))
+  IN \E i \in DOMAIN morphs : IsDue(morphs[i])
+MorphHolds(s, page) == \E i \in DOMAIN WebState(s).morphs : LET slots == O(s, WebState(s).morphs[i]).slots IN slots.isHolding /\ WebPageOf(s, slots.doc) = page
+MorphRemoved(s, nodes) == WebFold(LAMBDA acc, morph : IF O(acc, morph).slots.root \in Range(nodes) THEN MorphSkip(acc, morph, "InvalidStateError") ELSE acc, s, WebState(s).morphs)
+MorphHidden(s, doc) == WebFold(LAMBDA acc, morph : MorphLater(acc, morph, "hide", 0), s, SelectSeq(WebState(s).morphs, LAMBDA one : O(s, one).slots.doc = doc))
+Document_startViewTransition(s, this, a) == MorphStart(s, WebDocumentElement(s, this), this, a[1])
+Element_startViewTransition(s, this, a) == MorphStart(s, this, O(s, this).slots.doc, a[1])
+Document_get_activeViewTransition(s, this) == Ok(s, MorphOf(s, this))
+Element_get_activeViewTransition(s, this) == Ok(s, MorphOn(s, this))
+ViewTransition_get_ready(s, this) == Ok(s, O(s, this).slots.ready)
+ViewTransition_get_updateCallbackDone(s, this) == Ok(s, O(s, this).slots.called)
+ViewTransition_get_finished(s, this) == Ok(s, O(s, this).slots.finished)
+ViewTransition_get_types(s, this) == Ok(s, O(s, this).slots.types)
+ViewTransition_get_transitionRoot(s, this) == Ok(s, O(s, this).slots.root)
+ViewTransition_skipTransition(s, this, a) == Ok(IF O(s, this).slots.phase = "done" THEN s ELSE MorphSkip(s, this, "AbortError"), Undefined)
+ViewTransition_waitUntil(s, this, a) ==
+  LET slots == O(s, this).slots IN
+  Ok(IF slots.phase \in {"closing", "done"} \/ ~StreamIsPending(s, a[1]) THEN s ELSE StreamUpon(SetSlots(s, this, [waits |-> slots.waits + 1]), a[1], "morphWaited", "morphWaited", this), Undefined)
+MorphMatches(s, node, args) ==
+  LET own == IF WebState(s).morphs = <<>> THEN Null ELSE MorphOn(s, node)
+      types == IF own = Null THEN {} ELSE Range(WebLikeItems(s, O(s, own).slots.types))
+      words == {Str(args[i].v) : i \in {k \in DOMAIN args : args[k].t = "ident"}}
+      IsFit(type) == type.value \notin {<<>>, N("none")} /\ ~FetchStarts(type.value, N("-ua-"))
+  IN IF own = Null THEN FALSE ELSE O(s, own).slots.isWhole /\ (IF CssIsChar(args, 1, 42) THEN \E type \in types : IsFit(type) ELSE words \cap types # {})
 AutofillEvent_new(s, this, a) ==
   LET Step(got, entry) == LET made == WebOfDictionary(got.s, "AutofillValueEntry", entry) IN [s |-> made.s, list |-> Append(got.list, made.v)]
       made == WebFold(Step, [s |-> s, list |-> <<>>], a[2]["autofillValues"])

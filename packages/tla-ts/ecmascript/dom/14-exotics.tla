@@ -117,7 +117,7 @@ WebLikeEach(s, this, backing, isMap, callback, thisArg, i) ==
 WebLikeCall(s, this, isMap, m, args) ==
   LET kept == WebLikeBacking(s, this, isMap)
       r == IF isMap THEN MapBuiltin(kept.s, Undefined, m, kept.v, args, Undefined) ELSE SetBuiltin(kept.s, Undefined, m, kept.v, args, Undefined)
-      noted == IF WebIs(s, this, "CustomStateSet") /\ m \in {"add", "delete", "clear"} THEN WebUnstyled(r.s) ELSE r.s
+      noted == IF (WebIs(s, this, "CustomStateSet") \/ WebIs(s, this, "ViewTransitionTypeSet")) /\ m \in {"add", "delete", "clear"} THEN WebUnstyled(r.s) ELSE r.s
   IN IF m \in {"set", "add"} THEN Ok(noted, this) ELSE [r EXCEPT !.s = noted]
 WebLikeOperation(s, this, name, kind, m, args, keyType, valueType) ==
   LET isMap == kind = "maplike"

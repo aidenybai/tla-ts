@@ -884,20 +884,8 @@
   },
   "css-view-transitions": {
     "members": 14,
-    "implemented": 3,
-    "missing": [
-      "Document.startViewTransition",
-      "Document.activeViewTransition",
-      "Element.startViewTransition",
-      "Element.activeViewTransition",
-      "ViewTransition.updateCallbackDone",
-      "ViewTransition.ready",
-      "ViewTransition.finished",
-      "ViewTransition.skipTransition",
-      "ViewTransition.types",
-      "ViewTransition.transitionRoot",
-      "ViewTransition.waitUntil"
-    ],
+    "implemented": 14,
+    "missing": [],
     "unreachable": []
   },
   "css-viewport": {

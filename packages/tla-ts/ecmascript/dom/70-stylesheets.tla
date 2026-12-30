@@ -532,6 +532,7 @@ CssSimpleText(x) ==
        [] x.k \in {"is", "not", "has"} -> Called(x.word, CssSelectorText(x.list))
        [] x.k = "nth" -> Called(nth, CssAnBText(x.a, x.b) \o (IF x.hasList THEN N(" of ") \o CssSelectorText(x.list) ELSE <<>>))
        [] x.k = "heading" -> Called(N("heading"), CssRawText(x.args))
+       [] x.k = "pseudo" /\ x.name = "active-view-transition-type" -> Called(x.word, SvgJoin([i \in DOMAIN CssCommas(x.args) |-> CssRawText(CssTrim(CssCommas(x.args)[i]))] \o <<>>, N(", ")))
        [] x.k = "lang" -> Called(N("lang"), SvgJoin([i \in DOMAIN CssCommas(x.args) |-> CssRawText(CssCommas(x.args)[i])], N(", ")))
        [] x.k = "pseudo" -> IF x.args = Absent THEN <<58>> \o x.word ELSE Called(x.word, IF "host" \in DOMAIN x THEN CssComplexText(<<[comb |-> 32, simple |-> x.host]>>) ELSE CssRawText(x.args))
 CssAddSpecific(a, b) == <<a[1] + b[1], a[2] + b[2], a[3] + b[3]>>
@@ -542,6 +543,7 @@ CssSpecific(x) ==
   CASE x.k = "id" -> <<1, 0, 0>>
     [] x.k = "type" -> IF x.name = Absent THEN <<0, 0, 0>> ELSE <<0, 0, 1>>
     [] x.k = "element" /\ x.name = N("highlight") /\ CssIsChar(CssNoSpace(x.args), 1, 42) -> <<0, 0, 0>>
+    [] x.k = "element" /\ FetchStarts(x.name, N("view-transition-")) /\ (IF x.args = Absent THEN FALSE ELSE LET args == CssNoSpace(x.args) IN Len(args) = 1 /\ CssIsChar(args, 1, 42)) -> <<0, 0, 0>>
     [] x.k = "element" -> CssAddSpecific(<<0, 0, 1>>, IF x.name = N("slotted") THEN CssSpecificity(<<[comb |-> 32, simple |-> x.host]>>) ELSE <<0, 0, 0>>)
     [] x.k = "is" -> IF x.word = N("where") THEN <<0, 0, 0>> ELSE CssMostSpecific(x.list)
     [] x.k \in {"not", "has"} -> CssMostSpecific(x.list)

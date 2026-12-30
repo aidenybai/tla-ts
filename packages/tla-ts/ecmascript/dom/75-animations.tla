@@ -655,7 +655,8 @@ MotionTreePath(s, node) == LET up == O(s, node).slots.parent IN IF up # Null THE
 MotionOrder(s, anim) ==
   LET slots == O(s, anim).slots
       owner == slots.owner
-      tree == MotionTreePath(s, owner.node) \o <<-2>> \o MotionPseudoRank(owner.pseudo) \o <<-2>>
+      rank == IF owner.pseudo # <<>> /\ MorphIs(owner.pseudo) THEN <<5, MorphPlace(s, owner)>> ELSE MotionPseudoRank(owner.pseudo)
+      tree == MotionTreePath(s, owner.node) \o <<-2>> \o rank \o <<-2>>
   IN IF owner = Absent THEN <<3, slots.order>> ELSE IF slots.class = "transition" THEN <<1>> \o tree \o <<slots.place>> \o slots.name ELSE <<2>> \o tree \o <<slots.place>>
 MotionSorted(s, list) ==
   LET keys == [i \in DOMAIN list |-> MotionOrder(s, list[i])] \o <<>>

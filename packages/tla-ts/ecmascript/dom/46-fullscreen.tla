@@ -80,7 +80,8 @@ FullRun(s) ==
             One(state, event) == WebFireWith(state, IF WebIsConnected(state, event[2]) /\ O(state, event[2]).slots.doc = doc THEN event[2] ELSE doc, "Event", event[1], [bubbles |-> True, composed |-> True]).s
         IN IF waiting = <<>> THEN acc ELSE WebFold(One, SetSlots(acc, doc, [fullEvents |-> <<>>]), waiting)
   IN IF WebState(s).isFulling THEN WebFold(Tell, SetWebState(s, [isFulling |-> FALSE]), [id \in DOMAIN s.realms |-> id] \o <<>>) ELSE s
-FullRemoved(s, nodes) ==
+FullRemoved(given, nodes) ==
+  LET s == IF WebState(given).morphs = <<>> THEN given ELSE MorphRemoved(given, nodes) IN
   WebFold(LAMBDA acc, node : IF ~WebIs(acc, node, "Element") THEN acc ELSE IF ~WebFlag(acc, node, "isFullscreen") THEN acc
                              ELSE LET doc == O(acc, node).slots.doc
                                       exited == FullExit(acc, doc)
