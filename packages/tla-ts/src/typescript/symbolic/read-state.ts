@@ -10,6 +10,7 @@ interface NamedState {
   name: string;
   kind: StateKind;
   isAssigned: boolean;
+  isWritten: boolean;
 }
 
 /** What a piece of code does with state, through every function that it names. */
@@ -108,6 +109,16 @@ const isPackageImport = (node: ts.Node) =>
   node.moduleSpecifier.text !== "tla" &&
   !node.moduleSpecifier.text.startsWith(".");
 
+const isInWrittenTarget = (node: ts.Node) =>
+  ts.findAncestor(
+    node,
+    (outer) =>
+      outer.parent !== undefined &&
+      (getWrittenTarget(outer.parent) === outer ||
+        ((ts.isForOfStatement(outer.parent) || ts.isForInStatement(outer.parent)) &&
+          outer.parent.initializer === outer)),
+  ) !== undefined;
+
 /** Whether this code may write into an object that isn't the instance whose method runs. */
 export const isWritingObjects = (node: ts.Node): boolean => {
   if (ts.isTypeNode(node) || isHelper(node)) return false;
@@ -164,12 +175,17 @@ export const readStateUse = (
     isConst(declaration) &&
     (isFunctionValue(declaration.initializer) || getKind(declaration) === "primitive");
 
-  const visitDeclaration = (declaration: ts.Declaration, name: string, isAssigned: boolean) => {
+  const visitDeclaration = (
+    declaration: ts.Declaration,
+    name: string,
+    isAssigned: boolean,
+    isWritten: boolean,
+  ) => {
     if (isLibraryNode(declaration)) return;
     if (declaration.getSourceFile().isDeclarationFile) {
-      use.states.push({ name, kind: "object", isAssigned });
+      use.states.push({ name, kind: "object", isAssigned, isWritten });
     } else if (ts.isPropertyDeclaration(declaration) && isStatic(declaration)) {
-      use.states.push({ name, kind: getKind(declaration), isAssigned });
+      use.states.push({ name, kind: getKind(declaration), isAssigned, isWritten: true });
     } else if (
       ts.isFunctionLike(declaration) ||
       ts.isClassLike(declaration) ||
@@ -187,7 +203,7 @@ export const readStateUse = (
       !ts.isEnumMember(declaration) &&
       !isInFunction(declaration)
     ) {
-      use.states.push({ name, kind: getKind(declaration), isAssigned });
+      use.states.push({ name, kind: getKind(declaration), isAssigned, isWritten });
     }
   };
 
@@ -196,17 +212,17 @@ export const readStateUse = (
     const symbol = getValueSymbol(checker, node);
     if (symbol === undefined && isPropertyName(node) && node.text !== "constructor") return;
     if (symbol === undefined || ["constructor", "eval", "globalThis"].includes(node.text)) {
-      use.states.push({ name: node.text, kind: "object", isAssigned: false });
+      use.states.push({ name: node.text, kind: "object", isAssigned: false, isWritten: true });
       return;
     }
     for (const declaration of symbol.declarations ?? []) {
       if (ts.isSourceFile(declaration)) {
         if (!ts.isPropertyAccessExpression(node.parent) || node.parent.expression !== node) {
-          use.states.push({ name: node.text, kind: "object", isAssigned: false });
+          use.states.push({ name: node.text, kind: "object", isAssigned: false, isWritten: true });
         }
         continue;
       }
-      visitDeclaration(declaration, node.text, isAssignmentTarget(node));
+      visitDeclaration(declaration, node.text, isAssignmentTarget(node), isInWrittenTarget(node));
     }
   };
 
@@ -224,14 +240,19 @@ export const readStateUse = (
     seen.add(node);
     if (isObjectWrite(node) || isLibraryCall(node)) use.isWriting = true;
     if (node.kind === ts.SyntaxKind.ImportKeyword) {
-      use.states.push({ name: "an imported module", kind: "object", isAssigned: false });
+      use.states.push({
+        name: "an imported module",
+        kind: "object",
+        isAssigned: false,
+        isWritten: true,
+      });
     }
     if (ts.isIdentifier(node)) visitName(node);
     else ts.forEachChild(node, visit);
   };
 
   for (const root of roots) {
-    visitDeclaration(root, ts.getNameOfDeclaration(root)?.getText() ?? "a value", false);
+    visitDeclaration(root, ts.getNameOfDeclaration(root)?.getText() ?? "a value", false, false);
   }
   return use;
 };
@@ -245,8 +266,9 @@ export const isMaybeWriting = (
   code: StateUse,
   isConstantFixed: boolean,
 ) =>
-  code.states.some((state) => state.kind !== "constant" || !isConstantFixed) ||
-  isWritingShared(reads, code);
+  code.states.some((state) =>
+    state.kind === "primitive" ? state.isWritten : state.kind === "object" || !isConstantFixed,
+  ) || isWritingShared(reads, code);
 
 /** Whether an instance of a class may hold, or be, an object that a module holds too. */
 export const isMaybeShared = (reads: readonly NamedState[], code: StateUse) =>
