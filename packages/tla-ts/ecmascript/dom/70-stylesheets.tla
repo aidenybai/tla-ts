@@ -431,7 +431,7 @@ CssMediaFeature(args, view) ==
       now == CssSizesOf(view)[name][2]
       said == {view[i] : i \in 3..Len(view)}
       others == {one \in CssMediaWords[name][1] : name \o <<58>> \o one \in said}
-      told == IF others # {} THEN others ELSE CssMediaWords[name][2]
+      told == IF name = N("orientation") THEN {IF NumLess(view[2], view[1]) THEN N("landscape") ELSE N("portrait")} ELSE IF others # {} THEN others ELSE CssMediaWords[name][2]
   IN CASE ts = <<>> -> Absent
        [] AliasIsName(ts) -> Named(CssIdentText(ts[1].v), IF AliasSaid(view, ts[1].v, N("true")) THEN TRUE ELSE IF AliasSaid(view, ts[1].v, N("false")) THEN FALSE ELSE Empty)
        [] marks # {} -> CssMediaRange(ts, marks, LAMBDA i : OpAt(i), view)

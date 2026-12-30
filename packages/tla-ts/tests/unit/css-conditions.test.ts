@@ -74,3 +74,21 @@ it("tells whether everything in a block is supported", async () => {
     ),
   ).toEqual(["TRUE", "FALSE", "FALSE", "TRUE", "FALSE"]);
 });
+
+// https://drafts.csswg.org/mediaqueries-5/#orientation
+it("tells the orientation from the sides of the view", async () => {
+  const getMatch = (query: string, width: number, height: number) =>
+    `CssMediaMetIn(CssMediaQueries(CssTokensOf(N("(orientation: ${query})"))), <<NumFromInt(${width}), NumFromInt(${height})>>)`;
+  expect(
+    await print(
+      [
+        getMatch("landscape", 800, 600),
+        getMatch("portrait", 800, 600),
+        getMatch("portrait", 100, 100),
+        getMatch("portrait", 100, 200),
+        getMatch("landscape", 100, 200),
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE", "FALSE", "TRUE", "TRUE", "FALSE"]);
+});

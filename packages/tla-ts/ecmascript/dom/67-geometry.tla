@@ -172,8 +172,15 @@ MatrixFunctions ==
   @@ (N("scalex") :> <<"f", 1>>) @@ (N("scaley") :> <<"f", 1>>) @@ (N("scalez") :> <<"f", 1>>) @@ (N("scale3d") :> <<"fff", 3>>) @@ (N("rotate") :> <<"a", 1>>)
   @@ (N("rotatex") :> <<"a", 1>>) @@ (N("rotatey") :> <<"a", 1>>) @@ (N("rotatez") :> <<"a", 1>>) @@ (N("rotate3d") :> <<"nnna", 4>>) @@ (N("skew") :> <<"aa", 1>>)
   @@ (N("skewx") :> <<"a", 1>>) @@ (N("skewy") :> <<"a", 1>>) @@ (N("perspective") :> <<"l", 1>>)
+MatrixMathed(kind, token) ==
+  LET hint == CASE kind = "l" -> "length" [] kind = "a" -> "angle" [] OTHER -> "number"
+      tree == IF WebLower(token.v) \in CssMathNames THEN CssMathOf(token, hint) ELSE Absent
+      base == IF tree = Absent THEN Absent ELSE CssMathBase(tree, hint)
+      known == CssWorkedOut(CssSimplified(tree, CssAbsolute))
+      isShare == kind = "f" /\ base = "percentage"
+  IN IF base # hint /\ ~isShare THEN Absent ELSE IF known.k # "num" THEN Absent ELSE IF isShare THEN NumDiv(known.n, NumFromInt(100)) ELSE IF known.unit # (CASE kind = "l" -> N("px") [] kind = "a" -> N("deg") [] OTHER -> <<>>) THEN Absent ELSE known.n
 MatrixArgument(kind, token) ==
-  CASE kind = "l" -> MatrixLength(token) [] kind = "a" -> MatrixAngle(token) [] kind = "n" -> MatrixPlain(token) [] OTHER -> MatrixFactor(token)
+  CASE token.t = "function" -> MatrixMathed(kind, token) [] kind = "l" -> MatrixLength(token) [] kind = "a" -> MatrixAngle(token) [] kind = "n" -> MatrixPlain(token) [] OTHER -> MatrixFactor(token)
 MatrixKind(name, i) == LET kinds == MatrixFunctions[name][1] IN SubSeq(kinds, i, i)
 MatrixArguments(tokens, isSvg) ==
   LET items == CssSplit(tokens, 1, 1, <<>>) IN

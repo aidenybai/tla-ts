@@ -4528,6 +4528,7 @@ RECURSIVE MatrixLength(_)
 RECURSIVE MatrixAngle(_)
 RECURSIVE MatrixPlain(_)
 RECURSIVE MatrixFactor(_)
+RECURSIVE MatrixMathed(_, _)
 RECURSIVE MatrixArgument(_, _)
 RECURSIVE MatrixKind(_, _)
 RECURSIVE MatrixArguments(_, _)
@@ -68057,8 +68058,15 @@ MatrixAngle(token) ==
        [] OTHER -> Absent
 MatrixPlain(token) == IF token.t = "number" THEN StrToNum(token.raw) ELSE Absent
 MatrixFactor(token) == IF token.t = "percentage" THEN NumDiv(StrToNum(token.raw), NumFromInt(100)) ELSE MatrixPlain(token)
+MatrixMathed(kind, token) ==
+  LET hint == CASE kind = "l" -> "length" [] kind = "a" -> "angle" [] OTHER -> "number"
+      tree == IF WebLower(token.v) \in CssMathNames THEN CssMathOf(token, hint) ELSE Absent
+      base == IF tree = Absent THEN Absent ELSE CssMathBase(tree, hint)
+      known == CssWorkedOut(CssSimplified(tree, CssAbsolute))
+      isShare == kind = "f" /\ base = "percentage"
+  IN IF base # hint /\ ~isShare THEN Absent ELSE IF known.k # "num" THEN Absent ELSE IF isShare THEN NumDiv(known.n, NumFromInt(100)) ELSE IF known.unit # (CASE kind = "l" -> N("px") [] kind = "a" -> N("deg") [] OTHER -> <<>>) THEN Absent ELSE known.n
 MatrixArgument(kind, token) ==
-  CASE kind = "l" -> MatrixLength(token) [] kind = "a" -> MatrixAngle(token) [] kind = "n" -> MatrixPlain(token) [] OTHER -> MatrixFactor(token)
+  CASE token.t = "function" -> MatrixMathed(kind, token) [] kind = "l" -> MatrixLength(token) [] kind = "a" -> MatrixAngle(token) [] kind = "n" -> MatrixPlain(token) [] OTHER -> MatrixFactor(token)
 MatrixKind(name, i) == LET kinds == MatrixFunctions[name][1] IN SubSeq(kinds, i, i)
 MatrixArguments(tokens, isSvg) ==
   LET items == CssSplit(tokens, 1, 1, <<>>) IN
@@ -69291,7 +69299,7 @@ CssMediaFeature(args, view) ==
       now == CssSizesOf(view)[name][2]
       said == {view[i] : i \in 3..Len(view)}
       others == {one \in CssMediaWords[name][1] : name \o <<58>> \o one \in said}
-      told == IF others # {} THEN others ELSE CssMediaWords[name][2]
+      told == IF name = N("orientation") THEN {IF NumLess(view[2], view[1]) THEN N("landscape") ELSE N("portrait")} ELSE IF others # {} THEN others ELSE CssMediaWords[name][2]
   IN CASE ts = <<>> -> Absent
        [] AliasIsName(ts) -> Named(CssIdentText(ts[1].v), IF AliasSaid(view, ts[1].v, N("true")) THEN TRUE ELSE IF AliasSaid(view, ts[1].v, N("false")) THEN FALSE ELSE Empty)
        [] marks # {} -> CssMediaRange(ts, marks, LAMBDA i : OpAt(i), view)
@@ -71019,6 +71027,7 @@ CssStyleFeature(s, cx, target, one, name) ==
       isInherited == registered = Absent \/ (IF registered = Absent THEN TRUE ELSE registered.inherits)
       asked == CASE wide = N("initial") -> initial [] wide = N("inherit") -> above [] wide = N("unset") -> IF isInherited THEN above ELSE initial [] OTHER -> Typed(given.ts)
   IN IF one = Absent THEN IF isCustom THEN now # initial ELSE \E i \in DOMAIN longhands : CssComputed(s, cx, target, longhands[i]) # CssComputedText(s, cx, target, longhands[i], CssInitialOf(longhands[i]), base)
+     ELSE IF ~got.ok THEN isCustom /\ now = (IF syntax = Empty THEN Absent ELSE IF isInherited THEN above ELSE initial)
      ELSE IF ~given.ok \/ isRolled THEN FALSE
      ELSE IF isCustom THEN now = asked /\ (asked # Absent \/ wide \in WebStyleWide)
      ELSE parsed # Absent /\ \A i \in DOMAIN longhands : Asked(longhands[i]) = CssComputed(s, cx, target, longhands[i])
