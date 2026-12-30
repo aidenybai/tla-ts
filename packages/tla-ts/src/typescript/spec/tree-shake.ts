@@ -1051,6 +1051,32 @@ const isTruthyAbstract = (v: AbstractVal): boolean | undefined => {
   }
 };
 
+const getTypeName = (value: AbstractVal): string | undefined => {
+  switch (value.tag) {
+    case "unknown":
+      return undefined;
+    case "fn":
+      return "function";
+    case "plainObj":
+    case "null":
+      return "object";
+    case "anyNumber":
+      return "number";
+    case "anyString":
+      return "string";
+    default:
+      return value.tag;
+  }
+};
+
+const areStrictlyEqual = (left: AbstractVal, right: AbstractVal): boolean | undefined => {
+  if (left.tag === "unknown" || right.tag === "unknown") return undefined;
+  if ("value" in left && "value" in right) return left.value === right.value;
+  if (getTypeName(left) !== getTypeName(right)) return false;
+  if (left.tag === "undefined") return true;
+  return left.tag === "null" || right.tag === "null" ? left.tag === right.tag : undefined;
+};
+
 const hashFnv1a = (str: string): string => {
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
@@ -1818,19 +1844,14 @@ export const pruneModuleGraph = (
         const te = expr as ts.TypeOfExpression;
         const op = unwrapExpr(te.expression);
         const inner = evalExpr(fileIdx, op, stmtIdx, env, depth + 1);
-        if (inner.pure && inner.abstractVal.tag !== "unknown") {
-          const t =
-            inner.abstractVal.tag === "fn"
-              ? "function"
-              : inner.abstractVal.tag === "plainObj" || inner.abstractVal.tag === "null"
-                ? "object"
-                : inner.abstractVal.tag;
+        const typeName = getTypeName(inner.abstractVal);
+        if (inner.pure && typeName !== undefined) {
           return {
             pure: true,
             fresh: false,
             plainObj: false,
             primitiveKind: "string",
-            abstractVal: { tag: "string", value: t },
+            abstractVal: { tag: "string", value: typeName },
           };
         }
         if (
@@ -2010,38 +2031,16 @@ export const pruneModuleGraph = (
         const right = evalExpr(fileIdx, bin.right, stmtIdx, env, depth + 1);
         if (!right.pure) return IMPURE;
         if (op === SK.EqualsEqualsEqualsToken || op === SK.ExclamationEqualsEqualsToken) {
-          let av: AbstractVal = UNKNOWN_VAL;
-          if (
-            (left.abstractVal.tag === "string" && right.abstractVal.tag === "string") ||
-            (left.abstractVal.tag === "number" && right.abstractVal.tag === "number") ||
-            (left.abstractVal.tag === "boolean" && right.abstractVal.tag === "boolean")
-          ) {
-            const eq = left.abstractVal.value === right.abstractVal.value;
-            av = { tag: "boolean", value: op === SK.EqualsEqualsEqualsToken ? eq : !eq };
-          } else if (
-            (left.abstractVal.tag === "undefined" && right.abstractVal.tag === "undefined") ||
-            (left.abstractVal.tag === "null" && right.abstractVal.tag === "null")
-          ) {
-            av = { tag: "boolean", value: op === SK.EqualsEqualsEqualsToken };
-          } else if (
-            left.abstractVal.tag !== "unknown" &&
-            right.abstractVal.tag !== "unknown" &&
-            left.abstractVal.tag !== right.abstractVal.tag &&
-            !(
-              (left.abstractVal.tag === "number" && right.abstractVal.tag === "anyNumber") ||
-              (left.abstractVal.tag === "anyNumber" && right.abstractVal.tag === "number") ||
-              (left.abstractVal.tag === "string" && right.abstractVal.tag === "anyString") ||
-              (left.abstractVal.tag === "anyString" && right.abstractVal.tag === "string")
-            )
-          ) {
-            av = { tag: "boolean", value: op === SK.ExclamationEqualsEqualsToken };
-          }
+          const isEqual = areStrictlyEqual(left.abstractVal, right.abstractVal);
           return {
             pure: true,
             fresh: false,
             plainObj: false,
             primitiveKind: "boolean",
-            abstractVal: av,
+            abstractVal:
+              isEqual === undefined
+                ? UNKNOWN_VAL
+                : { tag: "boolean", value: isEqual === (op === SK.EqualsEqualsEqualsToken) },
           };
         }
         if (op === SK.InKeyword) {
@@ -3121,7 +3120,7 @@ export const pruneModuleGraph = (
                       : method === "isFinite"
                         ? Number.isFinite(av.value)
                         : Number.isSafeInteger(av.value);
-              } else if (av.tag !== "unknown") {
+              } else if (av.tag !== "unknown" && av.tag !== "anyNumber") {
                 b = false;
               }
               return {
@@ -3706,24 +3705,12 @@ export const pruneModuleGraph = (
               continue;
             }
             const cv = evalLocalExpr(cl.expression);
-            if (!cv.pure || cv.abstractVal.tag === "unknown") {
+            const isMatch = areStrictlyEqual(disc.abstractVal, cv.abstractVal);
+            if (!cv.pure || isMatch === undefined) {
               allCasesKnown = false;
               break;
             }
-            const eq =
-              disc.abstractVal.tag === cv.abstractVal.tag &&
-              ((disc.abstractVal.tag === "number" &&
-                cv.abstractVal.tag === "number" &&
-                disc.abstractVal.value === cv.abstractVal.value) ||
-                (disc.abstractVal.tag === "string" &&
-                  cv.abstractVal.tag === "string" &&
-                  disc.abstractVal.value === cv.abstractVal.value) ||
-                (disc.abstractVal.tag === "boolean" &&
-                  cv.abstractVal.tag === "boolean" &&
-                  disc.abstractVal.value === cv.abstractVal.value) ||
-                disc.abstractVal.tag === "null" ||
-                disc.abstractVal.tag === "undefined");
-            if (eq) {
+            if (isMatch) {
               matchIdx = i;
               break;
             }
