@@ -68,19 +68,19 @@ function $tlaIsAlike(left, right, seen) {
   if (prototype !== Object.getPrototypeOf(right)) return false;
   if (seen.some((pair) => $tlaIsOne(pair[0], left) && $tlaIsOne(pair[1], right))) return true;
   const pairs = [...seen, [left, right]];
-  if (prototype !== Object.prototype && prototype !== Array.prototype && !$tlaIsSameContent(left, right, pairs)) return false;
+  if (prototype !== Object.prototype && prototype !== Array.prototype && !$tlaIsSameContent(left, right, prototype, pairs)) return false;
   if (Array.isArray(left) && left.length !== right.length) return false;
   const keys = $tlaKeys(left);
   return keys.length === $tlaKeys(right).length && keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && $tlaIsAlike(left[key], right[key], pairs));
 }
-function $tlaIsSameContent(left, right, pairs) {
-  if (left instanceof Date) return left.getTime() === right.getTime();
-  if (left instanceof Error && (left.message !== right.message || !$tlaIsAlike(left.cause, right.cause, pairs) || !$tlaIsAlike(left.errors, right.errors, pairs))) return false;
+function $tlaIsSameContent(left, right, prototype, pairs) {
+  if (left instanceof Date) return Object.is(left.getTime(), right.getTime());
+  if (left instanceof Error && (left.name !== right.name || left.message !== right.message || Object.hasOwn(left, "cause") !== Object.hasOwn(right, "cause") || !$tlaIsAlike(left.cause, right.cause, pairs) || !$tlaIsAlike(left.errors, right.errors, pairs))) return false;
   if (left instanceof Set) return left.size === right.size && [...left].every((value) => $tlaIsObject(value) || right.has(value)) && $tlaIsMatched([...left].filter($tlaIsObject), [...right].filter($tlaIsObject), pairs);
   if (left instanceof Map) return left.size === right.size && [...left].every((entry) => $tlaIsObject(entry[0]) || (right.has(entry[0]) && $tlaIsAlike(entry[1], right.get(entry[0]), pairs))) && $tlaIsMatched([...left].filter((entry) => $tlaIsObject(entry[0])), [...right].filter((entry) => $tlaIsObject(entry[0])), pairs);
   const tag = Object.prototype.toString.call(left);
   if (tag === "[object RegExp]") return String(left) === String(right) && left.lastIndex === right.lastIndex;
-  return !["[object Number]", "[object Boolean]", "[object BigInt]", "[object Symbol]"].includes(tag) || $tlaIsAlike(left.valueOf(), right.valueOf(), pairs);
+  return !["[object Number]", "[object Boolean]", "[object BigInt]", "[object Symbol]"].includes(tag) || $tlaIsAlike(prototype.valueOf.call(left), prototype.valueOf.call(right), pairs);
 }
 function $tlaDomain(value) {
   if (value instanceof Map) return [...value.keys()];

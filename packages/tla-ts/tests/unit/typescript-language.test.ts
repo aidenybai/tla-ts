@@ -1054,6 +1054,12 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
     ],
     ["errors with other messages", 'new RangeError("1")', "new RangeError(String(size))"],
     ["errors with other causes", 'new Error("1", { cause: 1 })', 'new Error("1", { cause: size })'],
+    [
+      "errors with and without a cause",
+      'new Error("1")',
+      'size === 1 ? new Error("1") : new Error("1", { cause: undefined })',
+    ],
+    ["dates that hold no time", "new Date(NaN)", "new Date(size === 1 ? NaN : 0)"],
     ["patterns with other text", "/1/", "size === 1 ? /1/ : /2/"],
     ["patterns with other flags", "/1/g", "size === 1 ? /1/g : /1/"],
     ["patterns that start elsewhere", "/1/g", "Object.assign(/1/g, { lastIndex: size - 1 })"],
@@ -1076,6 +1082,11 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
   it.each([
     ["errors that hold others", "new AggregateError([1])", "new AggregateError([size])"],
     ["the objects of numbers", "Object(1)", "Object(size)"],
+    [
+      "the objects of numbers with the same valueOf",
+      "Object.assign(Object(1), { valueOf: Math.abs })",
+      "Object.assign(Object(size), { valueOf: Math.abs })",
+    ],
     ["the objects of booleans", "Object(true)", "Object(size === 1)"],
     [
       "the objects of symbols",
