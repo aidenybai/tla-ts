@@ -2792,6 +2792,70 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
     ).toContain("keep changes nothing that the laws and the contracts read");
   });
 
+  it("keeps a contract on a method that returns a constant", () => {
+    const proof = compileSymbolicProofSpec({
+      source: desugar(
+        `import { TLA } from "tla";
+const Yield = { kind: "yield" };
+export class Fiber {
+  stack: (() => void)[] = [];
+  stop() {
+    return Yield;
+  }
+}
+TLA.contract(Fiber.prototype.stop, ({ exit }) => exit.ok && exit.value === Yield);
+`,
+        "spec.ts",
+        "prove",
+      ),
+      fileName: "spec.ts",
+    });
+    expect(proof.assumptions).toContain(
+      "Fiber changes nothing that the laws and the contracts read",
+    );
+  });
+
+  it("refuses a law on a constant that a method of a prototype may write", () => {
+    expect(() =>
+      compileBesideSkipped(
+        "return limits;",
+        `const limits: any = { top: 3 };
+class Api {
+  grow(this: any) {
+    this.top = 9;
+  }
+}
+const pick = (value: any) => value;
+export const getGrow = () => pick(Api.prototype.grow);
+export const isLow = (one: number): boolean => limits.top < 4 || one !== one;`,
+      ),
+    ).toThrow("tla-ts can't prove that keep leaves limits alone");
+  });
+
+  it("proves a law on an object that no instance of a class can hold", () => {
+    const proof = compileSymbolicProofSpec({
+      source: desugar(
+        `import { TLA } from "tla";
+const state = { count: 0 };
+export class Api {
+  box: { count: number };
+  constructor(box: { count: number }) {
+    this.box = box;
+  }
+  grow() {
+    this.box.count = 2;
+  }
+}
+export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);
+`,
+        "spec.ts",
+        "prove",
+      ),
+      fileName: "spec.ts",
+    });
+    expect(proof.source).toContain("isSmall ==\n  TRUE\n");
+  });
+
   it("keeps a law without state that is the default export", () => {
     expect(
       compileBesideSkipped("count = 2;", "export default (one: number): boolean => one === one;")

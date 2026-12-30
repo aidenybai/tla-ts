@@ -146,6 +146,16 @@ const isHelper = (node: ts.Node) =>
   ts.isIdentifier(node.name) &&
   node.name.text.startsWith(HELPER_PREFIX);
 
+const isContractMethod = (node: ts.Node) => {
+  if (!ts.isPropertyAccessExpression(node)) return false;
+  const argument = ts.isArrowFunction(node.parent) ? node.parent : node;
+  return (
+    ts.isCallExpression(argument.parent) &&
+    ts.isIdentifier(argument.parent.expression) &&
+    argument.parent.expression.text.startsWith(HELPER_PREFIX)
+  );
+};
+
 const isPackageImport = (node: ts.Node) =>
   ts.isImportDeclaration(node) &&
   ts.isStringLiteral(node.moduleSpecifier) &&
@@ -164,7 +174,7 @@ const isInWrittenTarget = (node: ts.Node) =>
 
 /** Whether this code may write into an object that isn't the instance whose method runs. */
 export const isWritingObjects = (node: ts.Node): boolean => {
-  if (isLocalsTypeNode(node) || isHelper(node)) return false;
+  if (isLocalsTypeNode(node) || isHelper(node) || isContractMethod(node)) return false;
   const target = getWrittenTarget(node);
   return (
     (isObjectWrite(node) && (target === undefined || !isOwnField(target))) ||
