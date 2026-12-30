@@ -75,12 +75,12 @@ function $tlaIsAlike(left, right, seen) {
 }
 function $tlaIsSameContent(left, right, pairs) {
   if (left instanceof Date) return left.getTime() === right.getTime();
-  if (left instanceof Error && left.message !== right.message) return false;
+  if (left instanceof Error && (left.message !== right.message || !$tlaIsAlike(left.cause, right.cause, pairs) || !$tlaIsAlike(left.errors, right.errors, pairs))) return false;
   if (left instanceof Set) return left.size === right.size && [...left].every((value) => $tlaIsObject(value) || right.has(value)) && $tlaIsMatched([...left].filter($tlaIsObject), [...right].filter($tlaIsObject), pairs);
   if (left instanceof Map) return left.size === right.size && [...left].every((entry) => $tlaIsObject(entry[0]) || (right.has(entry[0]) && $tlaIsAlike(entry[1], right.get(entry[0]), pairs))) && $tlaIsMatched([...left].filter((entry) => $tlaIsObject(entry[0])), [...right].filter((entry) => $tlaIsObject(entry[0])), pairs);
   const tag = Object.prototype.toString.call(left);
   if (tag === "[object RegExp]") return String(left) === String(right) && left.lastIndex === right.lastIndex;
-  return !["[object Number]", "[object String]", "[object Boolean]", "[object BigInt]", "[object Symbol]"].includes(tag) || $tlaIsAlike(left.valueOf(), right.valueOf(), pairs);
+  return !["[object Number]", "[object Boolean]", "[object BigInt]", "[object Symbol]"].includes(tag) || $tlaIsAlike(left.valueOf(), right.valueOf(), pairs);
 }
 function $tlaDomain(value) {
   if (value instanceof Map) return [...value.keys()];
