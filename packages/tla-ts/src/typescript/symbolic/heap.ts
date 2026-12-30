@@ -158,6 +158,7 @@ interface Epoch {
 interface Unread {
   count: number;
   argumentList: JsValue;
+  requiredArguments: number;
   hasOtherBuiltins: boolean;
   hasFixedArguments: boolean;
 }
@@ -168,6 +169,8 @@ interface Hooks {
   runStateMethod: StateMethod | undefined;
   unread: Unread | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
+  createUnknownText: ((path: string) => JsValue) | undefined;
+  unknownTextLengths: Map<string, JsValue>;
 }
 
 interface Visit {
@@ -938,6 +941,29 @@ export const createHeap = (
     }
   };
 
+  const getArgumentCount = (required: number, all: JsValue) => {
+    let count = required;
+    while (
+      count < Number(all) &&
+      test(getUnknown(`a call has more than ${count} arguments`, "hasArgument"))
+    ) {
+      count++;
+    }
+    return count;
+  };
+
+  const getArgument = (list: JsObject, required: number, key: Key): Property | undefined => {
+    const own = list.properties.get(key);
+    const length = list.properties.get("length");
+    if (own?.kind !== "data" || length?.kind !== "data" || typeof key !== "string") return own;
+    if (key === "length") {
+      return { ...own, value: getArgumentCount(required, resolve(length.value)) };
+    }
+    return Number(key) < required || Number(key) < getArgumentCount(required, resolve(length.value))
+      ? own
+      : undefined;
+  };
+
   const getOwn = (object: JsObject, key: Key): Property | undefined => {
     const trap = getTrap(object, "getOwnPropertyDescriptor");
     if (trap !== undefined) {
@@ -945,6 +971,9 @@ export const createHeap = (
       return descriptor instanceof JsObject ? readDescriptor(descriptor, undefined) : undefined;
     }
     if (object.proxy !== undefined) return getOwn(object.proxy.target, key);
+    if (heap.unread !== undefined && object === heap.unread.argumentList) {
+      return getArgument(object, heap.unread.requiredArguments, key);
+    }
     if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
       const element = Number.isInteger(Number(key))
         ? object.typed.elements[Number(key)]
@@ -1096,6 +1125,8 @@ export const createHeap = (
       if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
     }
     if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
+      const length = key === "length" ? heap.unknownTextLengths.get(value.value.text) : undefined;
+      if (length !== undefined) return length;
       const prototype = getPrototype("String");
       if (key !== "length" && isMaybeReplaced(prototype, key)) throw new Pending();
       const known = prototype.properties.get(key);
@@ -1105,6 +1136,10 @@ export const createHeap = (
     let object: JsObject | null = getObject(value);
     const opened = object.opened === undefined ? undefined : object;
     while (object !== null) {
+      if (object === heap.unread?.argumentList && typeof key === "string" && isNumericKey(key)) {
+        const argument = object.properties.get(key);
+        return argument?.kind === "data" ? resolve(argument.value) : undefined;
+      }
       const trap = getTrap(object, "get");
       if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
       if (typeof key === "string" && isUncertain(object, key)) {
@@ -1180,7 +1215,10 @@ export const createHeap = (
       return keys;
     }
     requireListed(object);
-    return getOrderedKeys(object);
+    const keys = getOrderedKeys(object);
+    return object === heap.unread?.argumentList
+      ? keys.filter((key) => getOwn(object, key) !== undefined)
+      : keys;
   };
 
   const shorten = (array: JsObject, length: number) => {
@@ -1622,6 +1660,8 @@ export const createHeap = (
     runStateMethod: undefined,
     unread: undefined,
     createUnknownList: undefined,
+    createUnknownText: undefined,
+    unknownTextLengths: new Map(),
   };
 
   const heap = {

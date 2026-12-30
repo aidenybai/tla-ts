@@ -157,7 +157,9 @@ export const addJson = (
         return text?.includes("\n") === true ? heap.createUnknown("string") : text;
       }
       const space =
-        given instanceof Symbolic || given instanceof Quotient ? countSpaces(given) : given;
+        given instanceof Quotient || (given instanceof Symbolic && given.type === "number")
+          ? countSpaces(given)
+          : given;
       return stringify(
         args[0],
         args[1],

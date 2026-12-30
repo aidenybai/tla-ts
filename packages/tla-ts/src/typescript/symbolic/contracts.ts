@@ -789,6 +789,9 @@ export const createContracts = (options: ContractsOptions) => {
     heap.unread = {
       count: heap.getCount(),
       argumentList: activation.argumentList,
+      requiredArguments: (getFunctionNode(activation.subject)?.parameters ?? []).filter(
+        (parameter) => !checker.isOptionalParameter(parameter),
+      ).length,
       hasOtherBuiltins: options.hasOtherBuiltins,
       hasFixedArguments: options.hasFixedArguments(),
     };

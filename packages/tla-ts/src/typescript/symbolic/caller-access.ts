@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { PROOF_HELPER_CODE } from "../../contracts/helper-code";
 import { getValueSymbol } from "../../contracts/subject";
 import { skipCasts } from "../context";
 import { isLocalsTypeNode } from "../spec/locals";
@@ -6,7 +7,6 @@ import { getTags } from "../spec/tags";
 import {
   getOutermostCast,
   getWrittenTarget,
-  isHelper,
   isInFunction,
   isInWrittenTarget,
   isPrimitiveType,
@@ -48,6 +48,9 @@ const isLanguageNode = (node: ts.Node) =>
 const isOutsideImport = (node: ts.Node) =>
   ts.isImportDeclaration(node) &&
   !(ts.isStringLiteral(node.moduleSpecifier) && /^(?:\.|tla$)/.test(node.moduleSpecifier.text));
+
+const isHelper = (node: ts.Node) =>
+  ts.isFunctionDeclaration(node) && PROOF_HELPER_CODE.includes(node.getText());
 
 const isFunctionLiteral = (node: ts.Node) =>
   ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
@@ -97,17 +100,23 @@ export const isClosedToCallers = (
     return scopes.every(isKept);
   };
 
-  const isClosedExport = (exported: ts.Symbol) => {
-    const declaration = exported.valueDeclaration;
-    if (declaration === undefined) return (exported.flags & ts.SymbolFlags.Value) === 0;
+  const isClosedDeclaration = (declaration: ts.Declaration) => {
     if (isHelper(declaration) || isPrimitive(declaration) || getTags(declaration).has("contract")) {
       return true;
     }
     const value = getValue(declaration);
     return (
-      isFunctionLiteral(value) &&
-      value.parameters.every((parameter) => isReadOnly(parameter, [value]))
+      ts.isInterfaceDeclaration(value) ||
+      ts.isTypeAliasDeclaration(value) ||
+      (isFunctionLiteral(value) &&
+        value.parameters.every((parameter) => isReadOnly(parameter, [value])))
     );
+  };
+
+  const isClosedExport = (exported: ts.Symbol) => {
+    const isAlias = (exported.flags & ts.SymbolFlags.Alias) !== 0;
+    const symbol = isAlias ? checker.getAliasedSymbol(exported) : exported;
+    return symbol.declarations?.every(isClosedDeclaration) === true;
   };
 
   const isNewObject = (node: ts.Node) => {

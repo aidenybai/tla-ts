@@ -187,6 +187,17 @@ function $tlaAssumes(call, callback, spec) {
   return calls.map((logged) => ({ this: logged.self, args: logged.args, exit: logged.exit }));
 }`;
 
+const PROOF_HELPER_CODE = [
+  STATE_CODE,
+  QUANTIFIER_CODE,
+  PROOF_CODE,
+  PROOF_CONTRACT_CODE,
+  EQUALITY_CODE,
+  CONTRACT_CODE,
+]
+  .join("\n")
+  .replaceAll("\n", " ");
+
 export {
   ASSUMPTION_CODE,
   CHECK_CONTRACT_CODE,
@@ -195,6 +206,7 @@ export {
   LOGGING_CODE,
   PROOF_CODE,
   PROOF_CONTRACT_CODE,
+  PROOF_HELPER_CODE,
   QUANTIFIER_CODE,
   STATE_CODE,
 };

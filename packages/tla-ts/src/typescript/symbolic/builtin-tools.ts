@@ -46,15 +46,20 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     throw heap.createError("TypeError", "a value is not an object");
   };
 
-  const requireComplete = (object: JsObject | null) => {
+  const isComplete = (object: JsObject | null) => {
     for (
       let inner: JsObject | null = object;
       inner !== null;
       inner = inner.proxy?.target ?? inner.prototype
     ) {
-      if (isIncomplete(inner)) {
-        throw heap.refuse("an object that may have more properties than its type lists");
-      }
+      if (isIncomplete(inner)) return false;
+    }
+    return true;
+  };
+
+  const requireComplete = (object: JsObject | null) => {
+    if (!isComplete(object)) {
+      throw heap.refuse("an object that may have more properties than its type lists");
     }
   };
 
@@ -292,6 +297,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   return {
     requireObject,
+    isComplete,
     requireComplete,
     requireFunction,
     toCount,

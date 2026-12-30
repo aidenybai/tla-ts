@@ -349,6 +349,19 @@ const listClaims = (): [string, Program, string, string][] => [
   ]),
 ];
 
+type WrittenExport = readonly [name: string, before: string, start: string, after: string];
+const EXPORTS: readonly WrittenExport[] = [
+  ["export { put }", "", "function put", "export { put };"],
+  ["export { put as change }", "", "function put", "export { put as change };"],
+  ["export default put", "", "function put", "export default put;"],
+  [
+    "an overload",
+    "export function put(held: { n: number }, more: number): number;\nexport function put(held: { n: number }): number;",
+    "export function put",
+    "",
+  ],
+];
+
 describe("contracts whose code uses a built-in in an unusual way", () => {
   it.each(listClaims())(
     "proves what holds and not what doesn't: %s",
@@ -468,6 +481,54 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
     expect(compileSource(source)).toContain("\nputContract ==\n  TRUE\n");
   });
 
+  it("proves a caller's field after a refused call where a parameter may be missing", () => {
+    const source = compileSource(`import { TLA } from "tla";
+export const put = (held: { kind: "a" | "b" }, _size?: number) => {
+  if (held.kind === "b") "a".localeCompare("b");
+  return 1;
+};
+TLA.contract(put, ({ args, exit }) => args[0].kind === "b" || exit.value === 1);
+`);
+    expect(source).toContain("\nputContract ==\n  TRUE\n");
+  });
+
+  it.each(EXPORTS)(
+    "reads a caller's field after a refused call by %s only if the function leaves it alone",
+    (_name, before, start, after) => {
+      const compileBody = (body: string) =>
+        compileSource(`import { TLA } from "tla";
+const change = (box: any) => { box.pop(); };
+${before}
+${start}(held: { n: number }): number {
+  "a".localeCompare("b");
+  ${body}
+}
+${after}
+TLA.contract(put, ({ args, pre }) => pre(() => args[0].n) === args[0].n);
+`);
+      expect(compileBody("return held.n;")).toContain("\nputContract ==\n  TRUE\n");
+      expect(() => compileBody("change(held); return 1;")).toThrow(TlaTypeScriptError);
+    },
+  );
+
+  it.each([
+    ["args.length <= 2", true],
+    ["args.length >= 1", true],
+    ["args[0] === args[0] || true", true],
+    ["args.length === 2", false],
+    ["args.length === 1", false],
+    ["1 in args", false],
+    ["Object.keys(args).length === 2", false],
+  ])("knows the arguments that a caller may leave out: %s", (claim, isRight) => {
+    const compileClaim = () =>
+      compileSource(`import { TLA } from "tla";
+export const put = (_first: number, _second?: number) => { "a".localeCompare("b"); };
+TLA.contract(put, ({ args }) => ${claim});
+`);
+    if (isRight) expect(compileClaim()).toContain("\nputContract ==\n  TRUE\n");
+    else expect(compileClaim).toThrow(TlaTypeScriptError);
+  });
+
   it.each([
     ["", 'Function("run()")();'],
     ["export const give = () => new Proxy({ n: 0 }, { get: () => 1 });", ""],
@@ -480,11 +541,11 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
     ["", "arguments[0].pop();"],
     ["const keep = () => 1;", "[].push.bind(keep as never)(5 as never);"],
     ["const keep = () => 1;", "[].push.call(keep as never, 5 as never);"],
-    ["", '(() => 1).constructor("run()")();'],
+    ['export const give = (): number => (() => 1).constructor("return 1")();', ""],
     ["export const give = () => Object.create(null, { n: { get: () => 1 } });", ""],
     ["export const give = () => Object.defineProperties({}, { n: { get: () => 1 } });", ""],
     ['export const give = () => Object.defineProperty({}, "n", { get: () => 1 });', ""],
-    ["", 'eval("run()");'],
+    ['export const give = (): number => eval("1");', ""],
     [
       "const keep = () => 1;",
       'Object.getOwnPropertyDescriptor(Object, "as" + "sign")!.value(keep, { n: 5 });',
@@ -494,7 +555,7 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
       "Object.values(Object.getOwnPropertyDescriptors(Object)).map((one) => one.value(keep, { n: 5 }));",
     ],
     ["", "Object.getPrototypeOf([]).push(5);"],
-    ["", '(globalThis as any).run("a");'],
+    ['export const give = (): number => (globalThis as any).run("a");', ""],
     ["", "(Array.prototype as any).push(5);"],
     ["const keep = () => 1;", "Object.setPrototypeOf(keep, { n: 5 });"],
     ["export const give = async () => 1;", ""],
@@ -517,6 +578,8 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
     ["", '([] as any)["con" + "structor"].of(5);'],
     ["", 'const { ["con" + "structor"]: made }: any = []; made.of(5);'],
     ["const kept: number[] = [];", "kept.push(5);"],
+    ["function $tlaKeep() { (Math as any).box = 5; }", "$tlaKeep();"],
+    ["export const give = () => ((Math as any).box ??= { n: 0 });", ""],
     ["const both = (() => { let size = 0; return () => size++; })();", "both();"],
     ["export const kept = { n: 0 };", ""],
     ["export const give = (run: () => void) => { run(); };", ""],
@@ -560,6 +623,16 @@ TLA.contract(put, ({ exit }) => exit.value === 1);`,
   return Object.isFrozen(list) === was;
 };
 TLA.contract(put, ({ exit }) => !exit.ok || exit.value);`,
+      true,
+    ],
+    [
+      `export const put = (_first: number, _second?: number) => "a".localeCompare("b");
+TLA.contract(put, ({ args }) => args.length === 2);`,
+      true,
+    ],
+    [
+      `export const put = (held: () => number) => "note" in new Proxy(held, {});
+TLA.contract(put, ({ exit }) => exit.ok && !exit.value);`,
       true,
     ],
     [
@@ -610,6 +683,31 @@ TLA.contract(put, ({ args, exit }) => {
     expect(await isProved(program, right)).toBe(true);
     expect(holdsInNode(program, wrong)).toBe(false);
     expect(await isProved(program, wrong)).toBe(false);
+  });
+
+  it("proves JSON with a boolean indent, which JavaScript ignores", async () => {
+    const program = {
+      parameter: "isOn: boolean",
+      samples: [true, false],
+      body: "return JSON.stringify([1], null, isOn as never) === '[1]';",
+    };
+    expect(holdsInNode(program, "exit.value")).toBe(true);
+    expect(await isProved(program, "exit.value")).toBe(true);
+    expect(await isProved(program, "!exit.value")).toBe(false);
+  });
+
+  it.each([
+    ['typeof exit.value === "string"', "TRUE"],
+    ["exit.value.length >= 0", "the_text_of_an_error_from_a_caller_N_length >= 0"],
+    ['exit.value === "Error"', 'the_text_of_an_error_from_a_caller_N = "Error"'],
+  ])("follows Error.prototype.toString of a caller's list: %s", (claim, formula) => {
+    const source = compileSource(`import { TLA } from "tla";
+export const put = (list: number[]): string => Error.prototype.toString.call(list);
+TLA.contract(put, ({ exit }) => ${claim});
+`);
+    expect(source.replaceAll(/_\d+/g, "_N")).toMatch(
+      new RegExp(`\nputContract[^\n]* ==\n  ${formula}\n`),
+    );
   });
 
   it.each([

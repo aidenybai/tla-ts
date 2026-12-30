@@ -1108,6 +1108,11 @@ export const createGlobals = (
       const error = tools.requireObject(receiver);
       const name = heap.get(error, "name");
       const message = heap.get(error, "message");
+      if ((name === undefined || message === undefined) && !tools.isComplete(error)) {
+        if (heap.createUnknownText === undefined)
+          throw heap.refuse("text that depends on the state");
+        return heap.createUnknownText("the text of an error from a caller");
+      }
       return [name === undefined ? "Error" : name, message === undefined ? "" : message]
         .map(heap.toText)
         .filter((text) => text !== "")
@@ -1140,6 +1145,7 @@ export const createGlobals = (
     const proxy = heap.createObject(target.call === undefined ? "Proxy" : "Function", null);
     proxy.proxy = { target, handler: tools.requireObject(args[1]) };
     if (target.call === undefined) return proxy;
+    if (!tools.isComplete(target)) throw heap.refuse("a proxy of a function from a caller");
     proxy.isConstructor = target.isConstructor;
     proxy.call = (receiver, inputs, newTarget) => {
       const isCall = newTarget === undefined;
