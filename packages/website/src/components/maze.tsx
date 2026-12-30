@@ -8,7 +8,14 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Search } from "@/lib/search";
 import { MazeBoard } from "./maze-board";
 import { useMazeReplay } from "./maze-replay";
-import { DIRECTIONS, type Direction, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
+import {
+  DIRECTIONS,
+  type Direction,
+  getNextSquare,
+  MAZE_HEART,
+  type MazeMap,
+  type Square,
+} from "./maze-scene";
 
 const isSame = (first: Square, second: Square) => first.x === second.x && first.y === second.y;
 
@@ -18,6 +25,7 @@ export interface MazeCall {
 }
 
 interface MazeProps {
+  map: MazeMap;
   start: Square;
   /** A finished check, whose moves the board replays in place of the reader's. */
   search: Search | undefined;
@@ -34,14 +42,16 @@ interface MazeProps {
   /** Runs on each move the reader asks for, with where it left the robot. */
   onCall: (call: MazeCall) => void;
   onBugFound: () => void;
+  /** Runs when the reader clicks a square, unless the tour is on. */
+  onBuild: ((square: Square) => void) | undefined;
 }
 
 export const Maze = (props: MazeProps) => {
   const start = props.start;
   const [trail, setTrail] = useState<Square[]>([start]);
-  const [placed, setPlaced] = useState(start);
-  if (placed !== start) {
-    setPlaced(start);
+  const [placed, setPlaced] = useState({ start, map: props.map });
+  if (placed.start !== start || placed.map !== props.map) {
+    setPlaced({ start, map: props.map });
     setTrail([start]);
   }
   const [hasPlayed, setHasPlayed] = useState(false);
@@ -50,6 +60,7 @@ export const Maze = (props: MazeProps) => {
   const cameFrom = trail.at(-2);
   const hasBug = isSame(player, MAZE_HEART);
   const replay = useMazeReplay(props.search, {
+    map: props.map,
     isPaused: props.isPaused,
     isBugHeld: props.isBugHeld,
   });
@@ -63,7 +74,7 @@ export const Maze = (props: MazeProps) => {
   const call = (direction: Direction) => {
     setHasPlayed(true);
     const from = hasBug ? start : player;
-    const next = getNextSquare(from, direction);
+    const next = getNextSquare(props.map, from, direction);
     setTrail(hasBug ? [start, next] : isSame(next, from) ? trail : [...trail, next]);
     props.onCall({ player: next, isMoved: !isSame(next, from) });
     if (isSame(next, MAZE_HEART)) props.onBugFound();
@@ -109,9 +120,10 @@ export const Maze = (props: MazeProps) => {
         >
           <MazeBoard
             isCovered={props.isCovered}
-            label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
+            label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot. Click a square to add or remove a wall."
             view={
               replay?.view ?? {
+                map: props.map,
                 player,
                 cameFrom,
                 yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
@@ -121,14 +133,7 @@ export const Maze = (props: MazeProps) => {
                 isStill: isReduced,
               }
             }
-            onPick={(square) => {
-              if (replay) return;
-              const direction = DIRECTIONS.find(
-                (found) =>
-                  square.x === player.x + found.move[0] && square.y === player.y + found.move[1],
-              );
-              if (direction) call(direction);
-            }}
+            onPick={props.onBuild}
             className={cn(isBugShown && "motion-safe:animate-shake")}
           >
             <button
@@ -140,7 +145,7 @@ export const Maze = (props: MazeProps) => {
                 boardRef.current?.focus();
               }}
               className={cn(
-                "absolute inset-0 flex cursor-pointer items-end justify-center rounded-[10px] pb-2 transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
+                "absolute bottom-2 left-1/2 -translate-x-1/2 cursor-pointer rounded-[10px] transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
                 "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 isStartHidden && "pointer-events-none opacity-0",
               )}

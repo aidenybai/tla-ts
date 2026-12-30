@@ -6,6 +6,7 @@ import {
   createContractFormulas,
   describePrecondition,
 } from "./contract-formula";
+import { INTEGER_ASSUMPTION } from "../typescript/proof-domains";
 import { type Claim, proveContract } from "./execute";
 import { createLowering } from "./lower";
 import type { ContractModule } from "./program";
@@ -82,7 +83,7 @@ const getFailureAt = (message: string, node: ts.Node): ContractFailure => {
 };
 
 const getAssumptions = (contractModule: ContractModule, formulas: ContractFormulas) => [
-  "Numbers are integers, and no result passes 2^53",
+  INTEGER_ASSUMPTION,
   ...(contractModule.variables.some((variable) => variable.source !== undefined)
     ? ["Only this module's exported functions change its state"]
     : []),
