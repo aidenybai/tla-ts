@@ -38,5 +38,5 @@ jobs:
           bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
           cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
       - run: |
-          set -a; . bench/settings.sh; JOBS=$JOBS_${{ matrix.part }}; set +a
+          set -a; . bench/settings.sh; JOBS=$JOBS_${{ matrix.part }}; PROFILES=$PROFILES_${{ matrix.part }}; set +a
           bun bench/ab.ts

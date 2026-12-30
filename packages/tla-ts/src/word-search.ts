@@ -22,6 +22,7 @@ import {
 
 const BATCH_STATES = LANES;
 const MINIMUM_LANES = 8;
+const MINIMUM_BATCH = 2;
 const MAXIMUM_FAILURES = 4;
 const EXPECTED_SUCCESSORS = 8;
 const HIGH = 1;
@@ -407,6 +408,40 @@ class WordBatch {
     return this.expandEach(states, start, count);
   }
 
+  /** Computes the successors of one state, and returns the end of the candidates. */
+  fillOne(states: Int32Array, start: number): number {
+    const width = this.width;
+    const runner = this.runner;
+    this.parents = states;
+    this.start = start;
+    this.count = 0;
+    this.failure = undefined;
+    this.owners = undefined;
+    copyWords(states, start, width, this.registers, 0);
+    runner.setEmitted(this.written, 0);
+    try {
+      runner.run();
+    } catch (error) {
+      this.failure = { error };
+    }
+    const size = runner.getEmittedSize() | 0;
+    const written = this.written;
+    this.states = written;
+    this.holdCandidates(size);
+    const candidates = this.candidates;
+    let end = 0;
+    let successors = 0;
+    for (let place = 0; place < size; place = (place + width) | 0) {
+      successors = (successors + 1) | 0;
+      if (isUnchanged(written, place, states, start, width)) continue;
+      candidates[end] = place;
+      end = (end + CANDIDATE_WORDS) | 0;
+    }
+    this.successors[0] = successors;
+    hashStateWords(written, width, candidates, end);
+    return end;
+  }
+
   private sort(lanes: LaneRunner, count: number): number {
     const width = this.width;
     const size = (lanes.emittedSize / width) | 0;
@@ -504,6 +539,20 @@ class WordBatch {
     if (this.failure !== undefined && parent === this.count - 1) throw this.failure.error;
   }
 }
+
+/** Adds a hash to a table, and returns whether the table didn't have it. */
+const addHash = (hashes: Int32Array, mask: number, low: number, high: number): boolean => {
+  const wrap = (mask << 1) | 1;
+  for (let base = (low & mask) << 1; ; base = (base + 2) & wrap) {
+    const storedLow = hashes[base] | 0;
+    const storedHigh = hashes[base + 1] | 0;
+    if (storedLow === low && storedHigh === high) return false;
+    if ((storedLow | storedHigh) !== 0) continue;
+    hashes[base] = low;
+    hashes[base + 1] = high;
+    return true;
+  }
+};
 
 /** The successors of a batch that the search hadn't found. */
 class FreshStates {
@@ -621,7 +670,7 @@ export const createWordNext = (search: WordSearch, context: FastEmitContext): Wo
     following: number,
     isDeadlockChecked: boolean,
   ): number => {
-    if (batch.has(index)) return 0;
+    if (following < MINIMUM_BATCH || batch.has(index)) return 0;
     fill(states, start, index, following);
     const parents = batch.count;
     const count = fresh.ends[parents - 1];
@@ -638,7 +687,27 @@ export const createWordNext = (search: WordSearch, context: FastEmitContext): Wo
     statistics.generated += sumWords(batch.successors, parents);
     return parents;
   };
+  const expandAlone = (states: Int32Array, start: number) => {
+    const end = batch.fillOne(states, start);
+    while (statistics.distinct + end / CANDIDATE_WORDS > table.capacity) context.growTable(table);
+    const candidates = batch.candidates;
+    const { hashes, mask } = table;
+    fresh.isChecked = false;
+    for (let candidate = 0; candidate < end; candidate = (candidate + CANDIDATE_WORDS) | 0) {
+      const low = candidates[candidate + 1] | 0;
+      const high = candidates[candidate + 2] | 0;
+      if ((low | high) === 0) {
+        if (table.zeroIndex !== -1) continue;
+        table.zeroIndex = statistics.distinct;
+      } else if (!addHash(hashes, mask, low, high)) continue;
+      if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
+      addState(candidates[candidate] | 0, 0);
+    }
+    expansion.successors = batch.successors[0] | 0;
+    if (batch.failure !== undefined) throw batch.failure.error;
+  };
   const expandOne: ExpandWords = (states, start, index, following) => {
+    if (following < MINIMUM_BATCH && !batch.has(index)) return expandAlone(states, start);
     if (!batch.has(index)) fill(states, start, index, following);
     const parent = index - batch.first;
     const from = parent === 0 ? 0 : fresh.ends[parent - 1];
@@ -856,8 +925,12 @@ export const createWordFingerprinter = (
       const step = steps[index];
       const table = step.table;
       if (step.isStart) {
-        highs.fill(table[1], 0, count);
-        lows.fill(table[2], 0, count);
+        const high = table[1] | 0;
+        const low = table[2] | 0;
+        for (let lane = 0; lane < count; lane++) {
+          highs[lane] = high;
+          lows[lane] = low;
+        }
       } else if (zeroRunStarts[table[0]] >= 0) {
         addZeros(lows, highs, count, zeroRuns, zeroRunStarts[table[0]]);
         addWords(highs, count, table[1]);

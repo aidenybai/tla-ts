@@ -32,3 +32,28 @@ for (const job of (process.env.JOBS ?? "").split(" ")) {
   console.log(`RESULT ${path} w${workers} ${rounds} rounds, ${rows.every((row) => row.text === rows[0]!.text) ? "same" : "DIFFERENT"}`);
   for (const [index, row] of rows.entries()) console.log(`RESULT    ${commands[index]![0].padEnd(34)} real ${median(row.real).toFixed(2)} best ${Math.min(...row.real).toFixed(2)} x${median(row.real.map((time, round) => time / rows[0]!.real[round]!)).toFixed(3)} cpu ${median(row.cpu).toFixed(2)}${row.text === rows[0]!.text ? "" : ` | ${row.text.slice(0, 300).replaceAll("\n", " ; ")}`}`);
 }
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+for (const job of (process.env.PROFILES ?? "").split(" ").filter(Boolean)) {
+  const [path = "", workers = "", ...extra] = job.split(":");
+  const slash = path.lastIndexOf("/");
+  const folder = mkdtempSync(join(tmpdir(), "prof-"));
+  const [name, command] = variants.at(-1)!;
+  spawnSync(command[0]!, ["-workers", workers, "-fp", "0", "-seed", "0", "-noTE", ...extra, `${path.slice(slash + 1)}.tla`], { cwd: join(import.meta.dirname, "specs", path.slice(0, slash)), encoding: "utf8", env: { ...process.env, BUN_OPTIONS: `--cpu-prof --cpu-prof-dir=${folder} --cpu-prof-interval 250` } });
+  const profile = JSON.parse(readFileSync(join(folder, readdirSync(folder)[0]!), "utf8"));
+  const frames = new Map(profile.nodes.map((node: any) => [node.id, `${node.callFrame.url.split("/").at(-1) || node.callFrame.functionName}:${node.callFrame.lineNumber + 1}`]));
+  const total = new Map<string, number>();
+  const bins: Map<string, number>[] = [];
+  let now = 0;
+  for (const [index, sample] of profile.samples.entries()) {
+    const spent = profile.timeDeltas[index] / 1000;
+    now += spent;
+    const frame = String(frames.get(sample));
+    const bin = (bins[Math.floor(now / 50)] ??= new Map());
+    bin.set(frame, (bin.get(frame) ?? 0) + spent);
+    total.set(frame, (total.get(frame) ?? 0) + spent);
+  }
+  const top = (map: Map<string, number>, count: number) => [...map].sort((left, right) => right[1] - left[1]).slice(0, count).map(([frame, time]) => `${frame} ${time.toFixed(0)}`).join(", ");
+  console.log(`PROF ${path} ${name} ${now.toFixed(0)} ms: ${top(total, 40)}`);
+  for (const [index, bin] of bins.entries()) if (bin) console.log(`PROF   ${index * 50} ${top(bin, 7)}`);
+}
