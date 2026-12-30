@@ -22,6 +22,7 @@ import {
   type Hyp,
   type LevelInfo,
   type Locus,
+  type Scope,
   type Sequent,
   type Warn,
 } from "../../obligations/expression";
@@ -325,11 +326,23 @@ export interface DeferredHiddenTable {
   isAllNonTemporal: boolean;
 }
 
-export const deferredHiddenMap = new WeakMap<Sequent, DeferredHiddenTable>();
+interface OriginalLevels {
+  keys: readonly Hyp[];
+  infos: LevelInfo[];
+  hasExcept: Uint8Array;
+}
 
-let lastOrigLvlKeys: readonly Hyp[] = [];
-let lastOrigLvlInfos: LevelInfo[] = [];
-let lastOrigLvlHasExcept: Uint8Array = new Uint8Array(0);
+interface ProcessedPrefix {
+  keys: readonly Hyp[];
+  deferred: DeferredHiddenTable | undefined;
+  origInfos: LevelInfo[];
+  commutedHyps: Hyp[];
+  commutedScopes: (Scope | undefined)[];
+  renamedHyps: Hyp[];
+  renamedScopes: (Scope | undefined)[];
+  coalescedScopes: (Scope | undefined)[];
+  finalHyps: Hyp[];
+}
 
 const isSameLevelHyp = (a: Hyp, b: Hyp): boolean => {
   if (a === b) return true;
@@ -350,18 +363,20 @@ const isSameLevelHyp = (a: Hyp, b: Hyp): boolean => {
 
 export const getOrigLevelInfos = (
   origContext: readonly Hyp[],
-): { infos: LevelInfo[]; hasExcept: Uint8Array } => {
+  session: PrepSession,
+): OriginalLevels => {
+  const last = session.original;
   const count = origContext.length;
-  const shared = Math.min(count, lastOrigLvlKeys.length);
+  const shared = Math.min(count, last.keys.length);
   let kept = 0;
-  while (kept < shared && isSameLevelHyp(origContext[kept], lastOrigLvlKeys[kept])) kept++;
+  while (kept < shared && isSameLevelHyp(origContext[kept], last.keys[kept])) kept++;
 
   const infos: LevelInfo[] = [];
   infos.length = count;
   const hasExcept = new Uint8Array(count);
   for (let i = 0; i < kept; i++) {
-    infos[i] = lastOrigLvlInfos[i];
-    hasExcept[i] = lastOrigLvlHasExcept[i];
+    infos[i] = last.infos[i];
+    hasExcept[i] = last.hasExcept[i];
   }
   const preceding: LeveledHyps = { hyps: origContext, infos, size: kept };
   for (let i = kept; i < count; i++) {
@@ -377,10 +392,8 @@ export const getOrigLevelInfos = (
     infos[i] = info;
     hasExcept[i] = (levelScanFlags & LEVEL_FLAG_EXCEPT) !== 0 ? 1 : 0;
   }
-  lastOrigLvlKeys = origContext;
-  lastOrigLvlInfos = infos;
-  lastOrigLvlHasExcept = hasExcept;
-  return { infos, hasExcept };
+  session.original = { keys: origContext, infos, hasExcept };
+  return session.original;
 };
 
 export const materializeDeferredHyp = (
@@ -547,15 +560,35 @@ const createPrefix = (mode: NormalizedPrefix["mode"]): NormalizedPrefix => ({
   exceptHyps: [],
 });
 
-const deferredPrefix = createPrefix("deferred");
-const materializedPrefix = createPrefix("materialized");
-const reusedPrefix = createPrefix("reused");
+export interface PrepSession {
+  deferred: NormalizedPrefix;
+  materialized: NormalizedPrefix;
+  reused: NormalizedPrefix;
+  original: OriginalLevels;
+  processed: ProcessedPrefix;
+}
 
-export const materializeSequent = (sequent: Sequent): Sequent =>
-  normalizeSequent(sequent, materializedPrefix);
+export const createPrepSession = (): PrepSession => ({
+  deferred: createPrefix("deferred"),
+  materialized: createPrefix("materialized"),
+  reused: createPrefix("reused"),
+  original: { keys: [], infos: [], hasExcept: new Uint8Array(0) },
+  processed: {
+    keys: [],
+    deferred: undefined,
+    origInfos: [],
+    commutedHyps: [],
+    commutedScopes: [],
+    renamedHyps: [],
+    renamedScopes: [],
+    coalescedScopes: [],
+    finalHyps: [],
+  },
+});
 
-export const normalizeReused = (sequent: Sequent): Sequent =>
-  normalizeSequent(sequent, reusedPrefix);
+export interface NormalizedSequent extends Sequent {
+  deferred?: DeferredHiddenTable;
+}
 
 const normalizeHypAt = (
   prefix: NormalizedPrefix,
@@ -575,7 +608,7 @@ const normalizeHypAt = (
   return mapped;
 };
 
-const normalizeSequent = (sequent: Sequent, prefix: NormalizedPrefix): Sequent => {
+export const normalizeSequent = (sequent: Sequent, prefix: NormalizedPrefix): NormalizedSequent => {
   const mode = prefix.mode;
   const keys = sequent.context;
   const count = keys.length;
@@ -753,22 +786,21 @@ const normalizeSequent = (sequent: Sequent, prefix: NormalizedPrefix): Sequent =
 
   prefix.keys = keys;
 
-  const result: Sequent = {
+  return {
     context: finalContext,
     active: isAllNonTemporal && activeHasExcept ? normalizeExcept(letActive) : letActive,
+    deferred: hasAnyDeferred
+      ? {
+          origContext: keys,
+          outPos: outPos.slice(0, count),
+          rawExprs: rawExprs.slice(0, count),
+          exprs: exprs.slice(0, count),
+          outToOrig: outToOrigBuf.subarray(0, outLen),
+          factTags: factTagsBuf.subarray(0, outLen),
+          isAllNonTemporal,
+        }
+      : undefined,
   };
-  if (hasAnyDeferred) {
-    deferredHiddenMap.set(result, {
-      origContext: keys,
-      outPos: outPos.slice(0, count),
-      rawExprs: rawExprs.slice(0, count),
-      exprs: exprs.slice(0, count),
-      outToOrig: outToOrigBuf.subarray(0, outLen),
-      factTags: factTagsBuf.subarray(0, outLen),
-      isAllNonTemporal,
-    });
-  }
-  return result;
 };
 
 interface ExpandedObligation extends MethodObligation {
@@ -777,15 +809,16 @@ interface ExpandedObligation extends MethodObligation {
 
 export const normalizeExpand = (
   obligation: ExpandedObligation,
+  session: PrepSession,
   methods = findMethods(obligation),
   onWarning: Warn = () => {},
   isMaterializingHidden = false,
-) => {
+): NormalizedSequent => {
   if (methods.frontends.size === 0 && !isMaterializingHidden) {
-    return normalizeSequent(obligation.sequent, deferredPrefix);
+    return normalizeSequent(obligation.sequent, session.deferred);
   }
   return expandEnabledCdot(
-    materializeSequent(obligation.sequent),
+    normalizeSequent(obligation.sequent, session.materialized),
     obligation.locus,
     methods.isEnabledAxiomsSound,
     methods.frontends,
@@ -1405,11 +1438,11 @@ const isEqualDeferred = (
   }
 };
 
-export const isTrivial = (sequent: Sequent) => {
+export const isTrivial = (sequent: NormalizedSequent) => {
   let active = sequent.active;
   while (active.kind === "Parens") active = active.expression;
   if (active.kind === "Internal" && active.builtin === "TRUE") return true;
-  const deferred = deferredHiddenMap.get(sequent);
+  const deferred = sequent.deferred;
   const context = sequent.context;
   const count = context.length;
   const activeTag = getExpandedExprTag(active);

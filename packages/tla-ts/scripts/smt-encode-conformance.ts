@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { TlaUnsupportedError } from "../src";
+import { createPrepSession } from "../src/prover/prep/normalize";
 import { encodeForBackend } from "../src/prover/prove";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, writeResults } from "./corpora";
 import {
@@ -141,13 +142,14 @@ const results = readProofRecords()
   .flatMap((record): Result[] => {
     const obligations = getObligationsById(join(CORPORA_DIRECTORY, record.id));
     const session = { caseErrors: 0 };
+    const prep = createPrepSession();
     return record.obligations.flatMap((expected): Result[] => {
       if (expected.status === "trivial" || !("smt" in expected) || !expected.smt) return [];
       const base = { module: record.id, id: expected.id };
       const obligation = obligations.get(expected.id);
       if (!obligation || obligation.kind.kind === "Error")
         return [{ ...base, verdict: "mismatch", reason: "tla-ts has no such obligation" }];
-      const encoded = getEncoding(() => encodeForBackend(obligation, "smt", session));
+      const encoded = getEncoding(() => encodeForBackend(obligation, "smt", session, prep));
       if (encoded.kind === "unsupported")
         return [{ ...base, verdict: "unsupported", reason: encoded.reason }];
       if (getInputDigest(encoded.text) === expected.smt.input)

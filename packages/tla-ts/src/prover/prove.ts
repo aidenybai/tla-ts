@@ -29,11 +29,13 @@ import { encodeIsabelle, encodeIsabelleTheory } from "./isabelle/encode";
 import { processObligation } from "./prep/action";
 import { getFingerprint, getIsabelleFingerprint } from "./prep/fingerprint";
 import {
+  createPrepSession,
   flatten,
   isTrivial,
-  materializeSequent,
   normalizeExpand,
-  normalizeReused,
+  normalizeSequent,
+  type NormalizedSequent,
+  type PrepSession,
 } from "./prep/normalize";
 import {
   FRONTENDS,
@@ -138,6 +140,7 @@ type Solving = ReturnType<typeof import("./solve").startSolving>;
 interface ProveRun {
   running: Map<number, Promise<void>>;
   session: EncodingSession;
+  prep: PrepSession;
   results: ResultTable;
   isFingerprinted: (obligation: PrintedObligation) => boolean;
   lastByFingerprint: Map<string, number>;
@@ -152,10 +155,11 @@ export const TLAPM_VERSION = "b91fb6c";
 
 interface BackendInput {
   obligation: PrintedObligation;
-  sequent: Sequent;
+  sequent: NormalizedSequent;
   getShipped: () => Sequent;
   method: Method;
   session: EncodingSession;
+  prep: PrepSession;
   name: string;
   settings: ProverSettings;
   isHeaderOmitted: boolean;
@@ -169,8 +173,12 @@ interface Encoder {
   getNote?: (decision: Decision) => string | undefined;
 }
 
-const shipFirstOrder = (sequent: Sequent, settings: BackendSettings) => {
-  const processed = processObligation(sequent);
+const shipFirstOrder = (
+  sequent: NormalizedSequent,
+  settings: BackendSettings,
+  prep: PrepSession,
+) => {
+  const processed = processObligation(sequent, prep);
   return settings.isFlattened ? flatten(processed) : processed;
 };
 
@@ -269,7 +277,7 @@ const ENCODERS: Record<Solver, Encoder> = {
     suffix: ".thy",
     getProof: (method) => `using assms by ${method.tactic ?? "auto"}\n`,
   },
-  ls4: { encode: (input) => input.write(encodePtl(input.sequent)), suffix: ".ls4" },
+  ls4: { encode: (input) => input.write(encodePtl(input.sequent, input.prep)), suffix: ".ls4" },
 };
 
 const getEncoder = (backend: Backend, solver: Solver): Encoder =>
@@ -322,13 +330,14 @@ export const formatNormalized = (
   obligation: PrintedObligation,
   attempt: ProofAttempt,
   options: PrinterOptions,
+  prep: PrepSession,
 ) =>
   `${formatObligation(
     attempt.kind === "reused"
-      ? normalizeReused(obligation.sequent)
+      ? normalizeSequent(obligation.sequent, prep.reused)
       : FRONTENDS.has(attempt.method.prover)
-        ? materializeSequent(obligation.sequent)
-        : normalizeExpand(obligation, undefined, undefined, options.isShowingHidden),
+        ? normalizeSequent(obligation.sequent, prep.materialized)
+        : normalizeExpand(obligation, prep, undefined, undefined, options.isShowingHidden),
     options,
   )}\n`;
 
@@ -337,6 +346,7 @@ export const encodeProofTheory = (
   reports: ProofReport[],
   obligations: PrintedObligation[],
   settings: BackendSettings,
+  prep: PrepSession,
 ) =>
   encodeIsabelleTheory(
     name,
@@ -346,7 +356,7 @@ export const encodeProofTheory = (
           ? [
               {
                 id: report.obligation.id,
-                sequent: shipFirstOrder(normalizeExpand(obligations[index]), settings),
+                sequent: shipFirstOrder(normalizeExpand(obligations[index], prep), settings, prep),
                 proof: attempt.proof,
               },
             ]
@@ -359,6 +369,7 @@ export const encodeForBackend = (
   obligation: PrintedObligation,
   prover: Backend,
   session: EncodingSession,
+  prep = createPrepSession(),
 ) => {
   const methods = findMethods(obligation);
   const method = methods.provers.find((candidate) => candidate.prover === prover) ?? {
@@ -366,13 +377,14 @@ export const encodeForBackend = (
     timeLimitMs: Infinity,
   };
   const chunks: string[] = [];
-  const sequent = normalizeExpand(obligation, methods);
+  const sequent = normalizeExpand(obligation, prep, methods);
   getEncoder(prover, "z3").encode({
     obligation,
     sequent,
-    getShipped: () => shipFirstOrder(sequent, DEFAULT_SETTINGS),
+    getShipped: () => shipFirstOrder(sequent, DEFAULT_SETTINGS, prep),
     method,
     session,
+    prep,
     name: getTemporaryName(),
     settings: DEFAULT_SETTINGS,
     isHeaderOmitted: false,
@@ -537,7 +549,7 @@ const proveWithBackends = async (
   }
   const expanded = (() => {
     try {
-      return normalizeExpand(obligation, methods, onWarning);
+      return normalizeExpand(obligation, run.prep, methods, onWarning);
     } catch (error) {
       if (error instanceof TlaProverError) return error;
       run.isStopped = true;
@@ -556,7 +568,7 @@ const proveWithBackends = async (
     });
     // tlapm's Prep.ship goes on with the obligation normalize_expand left, whose goal is FALSE.
     const falsified: Sequent = {
-      ...materializeSequent(obligation.sequent),
+      ...normalizeSequent(obligation.sequent, run.prep.materialized),
       active: { kind: "Internal", builtin: "FALSE" },
     };
     if (obligation.kind.kind === "Support" && isTrivial(falsified))
@@ -593,7 +605,7 @@ const proveWithBackends = async (
   }
   let shipped: Sequent | undefined;
   const getShipped = () => {
-    if (shipped === undefined) shipped = shipFirstOrder(sequent, run.settings);
+    if (shipped === undefined) shipped = shipFirstOrder(sequent, run.settings, run.prep);
     return shipped;
   };
   const solving = run.solving;
@@ -605,7 +617,15 @@ const proveWithBackends = async (
       shouldStart: (method) => results.find(method) === undefined,
       start: (method, signal) =>
         attemptMethod(
-          { obligation, sequent, getShipped, method, session: run.session, settings: run.settings },
+          {
+            obligation,
+            sequent,
+            getShipped,
+            method,
+            session: run.session,
+            prep: run.prep,
+            settings: run.settings,
+          },
           solving,
           signal,
         ),
@@ -689,6 +709,7 @@ interface ObligationsOptions extends Partial<ProverSettings> {
   signal?: AbortSignal;
   onReport?: (report: ProofReport, obligation: PrintedObligation) => void;
   results?: ResultTable;
+  prep?: PrepSession;
   isFingerprinted?: (obligation: PrintedObligation) => boolean;
   isProving?: boolean;
   cacheDirectory?: string;
@@ -711,6 +732,7 @@ export const proveObligations = async (
   const run: ProveRun = {
     running: new Map(),
     session: { caseErrors: 0 },
+    prep: options.prep ?? createPrepSession(),
     results: options.results ?? new Map(),
     isFingerprinted: options.isFingerprinted ?? (() => true),
     solving,

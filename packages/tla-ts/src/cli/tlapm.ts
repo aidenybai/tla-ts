@@ -22,6 +22,7 @@ import { format, renderDoc } from "../obligations/format";
 import { printSequent, type PrinterOptions } from "../obligations/printer";
 import { findSolvers, findTlapsDirectories } from "../prover/find-solvers";
 import { quoteShellArgument } from "../prover/run-process";
+import { createPrepSession, type PrepSession } from "../prover/prep/normalize";
 import { parseDefaultMethods, parseOcamlFloat, parseOcamlInt } from "../prover/prep/methods";
 import {
   encodeProofTheory,
@@ -418,6 +419,7 @@ const printAttempt = (
   obligation: PrintedObligation,
   attempt: ProofAttempt,
   printing: PrinterOptions,
+  prep: PrepSession,
 ) => {
   const timeLimitMs = attempt.method.timeLimitMs;
   const used =
@@ -449,7 +451,7 @@ const printAttempt = (
     ...(isProved
       ? []
       : [
-          `obl:${isReused ? "" : (note ?? "\n")}${shipped ?? formatNormalized(obligation, attempt, { ...printing, isTemporal: attempt.method.prover === "ls4" })}`,
+          `obl:${isReused ? "" : (note ?? "\n")}${shipped ?? formatNormalized(obligation, attempt, { ...printing, isTemporal: attempt.method.prover === "ls4" }, prep)}`,
         ]),
   ]);
 };
@@ -490,6 +492,7 @@ const proveModule = async (
   settings: ProvingSettings,
 ) => {
   const knownResults = getKnownResults(settings.fingerprints);
+  const prep = createPrepSession();
   const missing = new Set<string>();
   const save = settings.isKeepingFiles
     ? (file: string, text: string) => fileSystem.writeFileSync(`${directory}/${file}`, text)
@@ -498,6 +501,7 @@ const proveModule = async (
     ...settings.backends,
     workers: settings.workers,
     results: knownResults.results,
+    prep,
     isFingerprinted: settings.isFingerprinted,
     isProving: settings.isProving,
     onInput: save,
@@ -515,7 +519,8 @@ const proveModule = async (
       for (const warning of report.warnings) printWarning(warning, settings.isToolbox);
       if (!settings.isToolbox) return;
       if (obligation.kind.kind === "Error") return printFailedObligation(obligation, "user error");
-      for (const attempt of report.attempts) printAttempt(obligation, attempt, settings.printing);
+      for (const attempt of report.attempts)
+        printAttempt(obligation, attempt, settings.printing, prep);
       if (report.obligation.status === "trivial")
         printObligationMessage(obligation, "trivial", ["prover:tlapm", "already:false"]);
     },
@@ -523,7 +528,7 @@ const proveModule = async (
   const theoryPath = `${directory}/${module.name}.thy`;
   fileSystem.writeFileSync(
     theoryPath,
-    encodeProofTheory(module.name, reports, module.obligations, settings.backends),
+    encodeProofTheory(module.name, reports, module.obligations, settings.backends, prep),
   );
   console.log(`(* created new ${JSON.stringify(theoryPath)} *)`);
   knownResults.save(fingerprintsPath);

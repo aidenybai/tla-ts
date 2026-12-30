@@ -9,7 +9,7 @@ import {
 } from "../../src/obligations/expression";
 import { getExprLevel } from "../../src/obligations/levels";
 import { findMethods } from "../../src/prover/prep/methods";
-import { normalizeExpand } from "../../src/prover/prep/normalize";
+import { createPrepSession, normalizeExpand } from "../../src/prover/prep/normalize";
 
 const getTexts = (body: string) =>
   getObligations(
@@ -574,9 +574,11 @@ describe("normalized sequents", () => {
     ],
     body: number,
   });
+  const session = createPrepSession();
   const normalize = (context: Hyp[]) =>
     normalizeExpand(
       { sequent: { context, active: number } },
+      session,
       { frontends: new Set(), provers: [], isEnabledAxiomsSound: true },
       () => {},
       true,
