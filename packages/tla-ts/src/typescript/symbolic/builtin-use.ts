@@ -300,25 +300,22 @@ export const createBuiltinUse = (checker: ts.TypeChecker, files: readonly ts.Sou
     ts.forEachChild(node, visitAll);
   };
 
-  const visitVariableUses = (declaration: ts.Declaration) => {
-    const name = ts.getNameOfDeclaration(declaration);
-    if (name === undefined || !ts.isIdentifier(name)) return;
-    const isWritingAlone = isWriting;
+  const isReplacing = (variables: ReadonlySet<ts.Declaration>) => {
+    if (!isWriting) return false;
     const visitUses = (node: ts.Node) => {
-      if (isLocalsTypeNode(node)) return;
-      if (
-        ts.isIdentifier(node) &&
-        node.text === name.text &&
-        getValueSymbol(checker, node)?.valueDeclaration === declaration
-      ) {
+      if (isHolding || isLocalsTypeNode(node)) return;
+      const declaration = ts.isIdentifier(node)
+        ? getValueSymbol(checker, node)?.valueDeclaration
+        : undefined;
+      if (declaration !== undefined && variables.has(declaration)) {
         const statement = ts.findAncestor(node, ts.isStatement);
         if (statement !== undefined) visitAll(statement);
       }
       ts.forEachChild(node, visitUses);
     };
-    for (const file of files) visitUses(file);
-    isWriting = isWritingAlone;
+    if (variables.size > 0) for (const file of files) visitUses(file);
+    return isHolding;
   };
 
-  return { visit, visitVariableUses, isReplacing: () => isHolding && isWriting };
+  return { visit, isReplacing };
 };

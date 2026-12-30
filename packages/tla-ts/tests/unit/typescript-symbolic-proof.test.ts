@@ -3091,10 +3091,40 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "const change = (tool: any) => { tool.isInteger = () => true; }; change(Number);",
       "",
     ],
+    [
+      "that its own map method gets",
+      "const box = { map: (tool: any) => { tool.max = () => 9; } }; box.map(Math);",
+      "",
+    ],
     ["in the rest of an object pattern", "({ ...(Math as any).max } = { size: 1 });", ""],
   ])("refuses a skipped export that replaces a builtin %s", (_title, skipped, code) => {
     expect(() =>
       compileBesideSkipped(skipped, `${code}\nexport const getMost = () => Math.max(1, 0);`),
+    ).toThrow("tla-ts can't prove that keep replaces no part of a builtin");
+  });
+
+  it("refuses a skipped export that replaces a builtin through a renamed import", () => {
+    const files = {
+      "/tools.ts": "export const tools: any[] = [];\n",
+      "/fill.ts": 'import { tools as kept } from "./tools";\nkept.push(Math);\n',
+    };
+    expect(() =>
+      compileSymbolicProofSpec({
+        source: desugar(
+          `import { TLA } from "tla";
+import { tools } from "./tools";
+import "./fill";
+export const keep = (note: unknown) => {
+  tools[0].max = () => 9;
+};
+export const isSmall = TLA.forall((value: 0 | 1) => Math.max(value, 0) < 2);
+`,
+          "/spec.ts",
+          "prove",
+        ),
+        fileName: "/spec.ts",
+        files: new Map(Object.entries(files)),
+      }),
     ).toThrow("tla-ts can't prove that keep replaces no part of a builtin");
   });
 
@@ -3185,6 +3215,16 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
     [
       "reads with the Object of globalThis",
       "return [(globalThis as any).Object.keys(note as object), Map];",
+    ],
+    [
+      "returns one beside code that writes",
+      "return [Map, box.size];",
+      "let box: any; box = {}; box.size = 1;",
+    ],
+    [
+      "shares a name with a variable that holds one",
+      "box.size = 1;",
+      "let box: any; box = {}; export const getBox = () => { const box = Math; return box.max(1, 2); };",
     ],
     ["fills a variable that is set later", "box.size = 1;", "let box: any; box = {};"],
     [

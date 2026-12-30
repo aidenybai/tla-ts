@@ -166,6 +166,7 @@ export const readStateUse = (
   const unshared = new Set<ts.Node>();
   const use: StateUse = { states: [], isWriting: false, isReplacingBuiltins: false };
   const builtins = createBuiltinUse(checker, files);
+  const variables = new Set<ts.Declaration>();
 
   const getKind = (declaration: ts.Declaration): StateKind => {
     const value = values.get(declaration)?.value;
@@ -268,7 +269,7 @@ export const readStateUse = (
       !ts.isEnumMember(declaration) &&
       !isInFunction(declaration)
     ) {
-      builtins.visitVariableUses(declaration);
+      variables.add(declaration);
       use.states.push({ name, kind: getKind(declaration), isAssigned, isWritten });
     }
   };
@@ -321,7 +322,7 @@ export const readStateUse = (
   for (const root of roots) {
     visitDeclaration(root, ts.getNameOfDeclaration(root)?.getText() ?? "a value", false, false);
   }
-  use.isReplacingBuiltins = builtins.isReplacing();
+  use.isReplacingBuiltins = builtins.isReplacing(variables);
   return use;
 };
 
