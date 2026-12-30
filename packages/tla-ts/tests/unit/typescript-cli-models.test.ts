@@ -1676,6 +1676,18 @@ ${Array.from(
       expect(result.stdout).not.toContain("No error has been found");
     });
 
+    it("names the class that a module exports, when it can't build it", () => {
+      const result = check(
+        "counter.ts",
+        "export abstract class Counter {\n  count = 0;\n  add() {\n    this.count += 1;\n  }\n}\n",
+      );
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain("tla-ts calls no add of Counter: it's abstract\n");
+      expect(result.stdout).toContain(
+        "\ntla-ts can't check any export of counter.ts: it calls only the functions that a module exports by name, and counter.ts exports none\nFinished in ",
+      );
+    });
+
     describe("a module that exports only a factory", () => {
       const getFactory = (limit: number) =>
         `export function createCounter() {\n  let count = 0;\n  return {\n    add() {\n      if (count < 2) count += 1;\n      if (count === ${limit}) throw new Error("add " + count);\n    },\n    read: () => count,\n  };\n}\n`;

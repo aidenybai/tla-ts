@@ -436,16 +436,53 @@ export const getBuiltClasses = (sourceFile: ts.SourceFile) =>
     (statement) => isConstructible(statement) && mayHoldMethods(sourceFile, statement),
   );
 
-const hasCalledMember = (sourceFile: ts.SourceFile, statement: ts.Statement) =>
-  isExportedClass(sourceFile, statement) &&
-  (getClassMembers(statement).some((member) => member.isStatic) ||
-    (isConstructible(statement) && mayHoldMethods(sourceFile, statement)));
+const hasMemberCode = (sourceFile: ts.SourceFile, written: ts.Node | undefined) => {
+  const value = written !== undefined && ts.isExpression(written) ? skipCasts(written) : written;
+  if (value === undefined) return false;
+  if (ts.isCallExpression(value) || ts.isNewExpression(value)) return true;
+  if (ts.isObjectLiteralExpression(value)) {
+    return value.properties.some((property) => {
+      const held = getPropertyValue(property);
+      return ts.isIdentifier(held)
+        ? isFunctionName(sourceFile, held.text)
+        : ts.isFunctionLike(held);
+    });
+  }
+  return (
+    ts.isClassLike(value) &&
+    ((value.heritageClauses ?? []).some(
+      (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
+    ) ||
+      value.members.some(
+        (member) =>
+          !ts.isConstructorDeclaration(member) &&
+          (ts.isFunctionLike(member) ||
+            (ts.isPropertyDeclaration(member) &&
+              member.initializer !== undefined &&
+              getAnyFunction(skipCasts(member.initializer)) !== undefined)),
+      ))
+  );
+};
+
+const isExportingMembers = (sourceFile: ts.SourceFile, statement: ts.Statement) => {
+  if (ts.isExportAssignment(statement)) return hasMemberCode(sourceFile, statement.expression);
+  const isExported = (name: ts.Node | undefined) =>
+    hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||
+    (name !== undefined && ts.isIdentifier(name) && isExportedByName(sourceFile, name.text));
+  return ts.isClassDeclaration(statement)
+    ? isExported(statement.name) && hasMemberCode(sourceFile, statement)
+    : ts.isVariableStatement(statement) &&
+        statement.declarationList.declarations.some(
+          (declaration) =>
+            isExported(declaration.name) && hasMemberCode(sourceFile, declaration.initializer),
+        );
+};
 
 export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =>
   !hasCommonJsExports(commonJs) &&
   sourceFile.statements.every(
     (statement) =>
-      !hasCalledMember(sourceFile, statement) &&
+      !isExportingMembers(sourceFile, statement) &&
       !(ts.isExportAssignment(statement) && isFunctionExportedByDefault(sourceFile, statement)) &&
       !(ts.isExportDeclaration(statement) && !statement.isTypeOnly) &&
       (!hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||

@@ -107,6 +107,77 @@ export const read = (item: symbol) => user!.n;
     expect(checked.failure?.endsWith(`\n${UNCALLED}`)).toBe(true);
   });
 
+  const NO_FUNCTION =
+    "tla-ts can't check any export of members.ts: it calls only the functions that a module exports by name, and members.ts exports none";
+
+  it.each([
+    [
+      "an abstract class",
+      "export abstract class Counter { add() {} }",
+      "add of Counter: it's abstract",
+    ],
+    [
+      "a class with a private constructor",
+      "class Counter { private constructor() {} add = () => {}; }\nexport default Counter;",
+      "add of default: its constructor is private",
+    ],
+    [
+      "a default class without a name",
+      "export default class { protected constructor() {} add() {} }",
+      "add of default: its constructor is protected",
+    ],
+    [
+      "a class expression",
+      "export const Counter = class { add() {} };",
+      "add of Counter: it's a class expression",
+    ],
+    [
+      "a class that extends a member of an object",
+      "const lib = { Base: class { add() {} } };\nexport class Counter extends lib.Base {}",
+      "add of Counter",
+    ],
+    ["an object", "export const counter = { add() {} };", "add of counter"],
+    [
+      "an object that holds a function by its name",
+      "const add = () => {};\nconst counter = { add };\nexport default counter;",
+      "add of default",
+    ],
+    [
+      "an instance",
+      "class Counter { add() {} }\nexport const counter = new Counter();",
+      "add of counter",
+    ],
+    [
+      "an object that a function makes",
+      "const create = () => ({ add() {} });\nexport const counter = create();",
+      "add of counter",
+    ],
+  ])("names the members of %s that is its only export", async (_title, source, members) => {
+    const checked = await compileAndCheck(source, "members.ts");
+    expect(checked.status).toBe("error");
+    expect(checked.failure).toBe(`tla-ts calls no ${members}\n${NO_FUNCTION}`);
+  });
+
+  it.each([
+    ["a number", "export const limit = 3;"],
+    ["a class without methods", "export class Point { x = 0; constructor() { this.x = 1; } }"],
+    ["a declared class", "export declare class Counter { add(): void }"],
+    [
+      "a call's plain result",
+      "const twice = (value: number) => value * 2;\nexport const limit = twice(2);",
+    ],
+  ])("names no member of %s", async (_title, source) => {
+    const checked = await compileAndCheck(source, "members.ts");
+    expect(checked.status).toBe("error");
+    expect(checked.failure).toBe(NO_FUNCTION);
+  });
+
+  it("is reported as checked where its only export is a function that a call makes", async () => {
+    const source =
+      "const makeAdd = () => (value: 1 | 2) => value + 1;\nexport const add = makeAdd();\n";
+    expect(await compileAndCheck(source, "members.ts")).toMatchObject({ status: "success" });
+  });
+
   it("is reported as checked where one of them can be called", async () => {
     const source = `${FAULTY}export const one = () => 1;\n`;
     expect(await compileAndCheck(source, "uncalled.ts")).toMatchObject({ status: "success" });
