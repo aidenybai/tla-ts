@@ -58,12 +58,13 @@ const IMPORTS = `import { debounce, fn, gen, layer, runSync, same, store, sync, 
 export const size = () => 1;
 `;
 
-const getLines = (source: string) => {
+const getLines = (source: string, files: Readonly<Record<string, string>> = {}) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-skipped-"));
   const path = join(directory, "entry.ts");
   writeFileSync(join(directory, "library.d.ts"), LIBRARY);
   writeFileSync(join(directory, "effect-3.d.ts"), EFFECT_3 + EFFECT_VALUES);
   writeFileSync(join(directory, "effect-4.d.ts"), EFFECT_4 + EFFECT_VALUES);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
   writeFileSync(path, IMPORTS + source);
   try {
     const instances = getClassInstances(
@@ -247,6 +248,10 @@ describe("name the exports that tla-ts neither calls nor runs", () => {
       'import * as all from "./entry";\nexport const reserve = debounce(() => {});\nconst take = (module: typeof all) => module.reserve();\nexport const run = () => take(undefined as never);\nexport const book = () => sync(() => take(all));',
     ],
     [
+      "a function of a module that another export holds",
+      'import * as all from "./entry";\nexport const reserve = debounce(() => {});\nconst hold = (module: unknown) => module === 1;\nconst take = (module: typeof all) => module.reserve();\nexport const run = () => hold(all);\nexport const book = () => sync(() => take(undefined as never));',
+    ],
+    [
       "an Effect that another export runs",
       "export const reserve = sync(() => 1);\nexport const run = () => runSync(reserve);",
     ],
@@ -305,21 +310,100 @@ export const run = () => runSync(${effect});`,
   });
 
   it.each([
-    ["imports", 'import * as all from "./entry";'],
-    ["exports", 'import { all } from "./entry";\nexport * as all from "./entry";'],
-  ])(
-    "names nothing for an Effect that a function runs from a module that the program %s",
-    (_title, source) => {
-      expect(
-        getLines(
-          `${source}
+    ["the program itself", 'import * as all from "./entry";', "module.reserve", {}],
+    [
+      "a module that it exports as a value",
+      'import { all } from "./entry";\nexport * as all from "./entry";',
+      "module.reserve",
+      {},
+    ],
+    [
+      "a file that exports everything of another one",
+      'import * as all from "./barrel";',
+      "module.reserve",
+      { "barrel.ts": 'export * from "./entry";' },
+    ],
+    [
+      "a file that exports a module",
+      'import * as all from "./barrel";',
+      "module.inner.reserve",
+      { "barrel.ts": 'export * as inner from "./entry";' },
+    ],
+    [
+      "a file that exports a module that it imports",
+      'import * as all from "./barrel";',
+      "module.inner.reserve",
+      { "barrel.ts": 'import * as inner from "./entry";\nexport { inner };' },
+    ],
+    [
+      "two files that export each other",
+      'import * as all from "./barrel";',
+      "module.other.inner.reserve",
+      {
+        "barrel.ts": 'export * as other from "./other";',
+        "other.ts": 'export * as barrel from "./barrel";\nexport * as inner from "./entry";',
+      },
+    ],
+    [
+      "a declaration file",
+      'import * as all from "./barrel";',
+      "module.reserve",
+      { "barrel.d.ts": 'export * from "./entry";' },
+    ],
+    [
+      "a CommonJS file",
+      'import all from "./barrel.cjs";',
+      "module.reserve",
+      { "barrel.d.cts": 'import * as entry from "./entry";\nexport = entry;' },
+    ],
+  ])("names nothing for an Effect that a function runs from %s", (_title, source, use, files) => {
+    expect(
+      getLines(
+        `${source}
 export const reserve = sync(() => 1);
-const take = (module: typeof all) => runSync(module.reserve);
+const take = (module: typeof all) => runSync(${use});
 export const run = () => take(all);`,
-        ).filter((line) => line?.includes("Effect") === true),
-      ).toEqual([]);
-    },
-  );
+        files,
+      ).filter((line) => line?.includes("reserve") === true),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["a missing file", 'import * as all from "./missing";', {}],
+    [
+      "a file that exports a missing one",
+      'import * as all from "./barrel";',
+      { "barrel.ts": 'export * as inner from "./missing";' },
+    ],
+  ])("names nothing for an Effect that a function may run from %s", (_title, source, files) => {
+    expect(
+      getLines(
+        `${source}
+export const reserve = sync(() => 1);
+const take = (module: typeof import("./entry")) => runSync(module.reserve);
+export const run = () => take(all);`,
+        files,
+      ).filter((line) => line?.includes("reserve") === true),
+    ).toEqual([]);
+  });
+
+  it("names nothing for an Effect that another export runs through a second file", () => {
+    expect(
+      getLines(
+        'import * as all from "./barrel";\nexport const reserve = sync(() => 1);\nexport const run = () => runSync(all.reserve);',
+        { "barrel.ts": 'export * from "./entry";' },
+      ).filter((line) => line?.includes("reserve") === true),
+    ).toEqual([]);
+  });
+
+  it("names an Effect that only a value with the same name as a member uses", () => {
+    expect(
+      getLines(
+        'import * as all from "./small";\nexport const reserve = sync(() => 1);\nconst take = (module: typeof all) => module.count;\nconst read = (module: typeof import("./entry")) => runSync(module.reserve);\nexport const run = () => [take(all), read(undefined as never)];',
+        { "small.ts": "export const count = 1;" },
+      ),
+    ).toContain("tla-ts runs no reserve: it is an Effect");
+  });
 
   it("names the Effects of a module when another export uses something else of it", () => {
     expect(

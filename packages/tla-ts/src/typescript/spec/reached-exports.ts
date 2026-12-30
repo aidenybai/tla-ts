@@ -13,8 +13,8 @@ interface Program {
 
 export interface Reach {
   declarations: ReadonlySet<ts.Node>;
-  postponed: readonly ts.Node[];
-  isModulePassed: boolean;
+  postponed: readonly (ts.Identifier | ts.StringLiteralLike)[];
+  passedNames: ReadonlySet<string>;
 }
 
 const getTopLevelNames = (file: ts.SourceFile): string[] =>
@@ -34,7 +34,6 @@ const getTopLevelNames = (file: ts.SourceFile): string[] =>
         ? clause.elements.map((element) => element.name.text)
         : [];
     }
-    if (ts.isModuleDeclaration(statement)) return [statement.name.text];
     if (!ts.isImportDeclaration(statement)) return [];
     const bindings = statement.importClause?.namedBindings;
     return [
@@ -67,8 +66,15 @@ const getOwner = (node: ts.Node): ts.Node =>
 const isPassed = (name: ts.Node) =>
   !ts.isTypeOfExpression(name.parent) && getOwner(name.parent) !== name;
 
-const isModule = (declaration: ts.Node) =>
-  ts.isSourceFile(declaration) || ts.isModuleDeclaration(declaration);
+const isModule = (symbol: ts.Symbol | undefined) =>
+  symbol?.declarations?.some(ts.isSourceFile) === true;
+
+const hasReadableExports = (module: ts.Symbol) =>
+  module.exports?.has(ts.InternalSymbolName.ExportEquals) !== true &&
+  module.declarations?.some(
+    (file) =>
+      ts.isSourceFile(file) && !file.isDeclarationFile && /\.[cm]?tsx?$/.test(file.fileName),
+  ) === true;
 
 export const getReach = (
   checker: ts.TypeChecker,
@@ -79,10 +85,12 @@ export const getReach = (
 ): Reach => {
   const names = new Set([...[...program.files].flatMap(getTopLevelNames), ...program.methods]);
   const reached = new Set(previous?.declarations);
-  const postponed = [...(previous?.postponed ?? [])];
+  let postponed = [...(previous?.postponed ?? [])];
   const pending = [...roots];
-  let isModulePassed = previous?.isModulePassed === true;
-  const getDeclarations = (name: ts.Node) => {
+  const passedNames = new Set(previous?.passedNames);
+  const resolveAlias = (symbol: ts.Symbol) =>
+    (symbol.flags & ts.SymbolFlags.Alias) === 0 ? symbol : checker.getAliasedSymbol(symbol);
+  const resolveName = (name: ts.Node) => {
     const user = name.parent;
     const symbol =
       ts.isIdentifier(name) &&
@@ -92,17 +100,36 @@ export const getReach = (
       user.propertyName === undefined
         ? checker.getPropertyOfType(checker.getTypeAtLocation(user.parent), name.text)
         : getSymbol(name);
-    return (
-      (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0
-        ? checker.getAliasedSymbol(symbol)
-        : symbol
-      )?.declarations ?? []
-    ).filter((declaration) => program.files.has(declaration.getSourceFile()));
+    return symbol && resolveAlias(symbol);
+  };
+  const passModule = (passed: ts.Symbol | undefined) => {
+    const modules = new Set([passed]);
+    for (const module of modules) {
+      if (module === undefined || !hasReadableExports(module)) {
+        for (const name of names) passedNames.add(name);
+        return;
+      }
+      for (const exported of checker.getExportsOfModule(module)) {
+        const target = resolveAlias(exported);
+        passedNames.add(exported.name);
+        if (isModule(target) || target.declarations === undefined) modules.add(target);
+      }
+    }
   };
   const reach = (name: ts.Node) => {
-    for (const declaration of getDeclarations(name)) {
-      if (isModule(declaration) && isPassed(name)) isModulePassed = true;
-      if (declaration === name.parent || reached.has(declaration) || ts.isSourceFile(declaration)) {
+    const symbol = resolveName(name);
+    if (symbol === undefined) return;
+    const isUnresolved =
+      symbol.declarations === undefined &&
+      ((getSymbol(name)?.flags ?? 0) & ts.SymbolFlags.Alias) !== 0;
+    if (isPassed(name) && (isModule(symbol) || isUnresolved)) passModule(symbol);
+    for (const declaration of symbol.declarations ?? []) {
+      if (
+        declaration === name.parent ||
+        reached.has(declaration) ||
+        ts.isSourceFile(declaration) ||
+        !program.files.has(declaration.getSourceFile())
+      ) {
         continue;
       }
       reached.add(declaration);
@@ -117,23 +144,34 @@ export const getReach = (
   const canWait = (name: ts.Identifier | ts.StringLiteralLike) =>
     isMember(name) &&
     !program.methods.has(name.text) &&
-    !getDeclarations(getOwner(name.parent)).some(isModule);
-  while (pending.length > 0 || (isModulePassed && postponed.length > 0)) {
-    const root = pending.pop();
-    if (root === undefined) {
-      for (const name of postponed.splice(0)) reach(name);
-      continue;
+    !passedNames.has(name.text) &&
+    !isModule(resolveName(getOwner(name.parent)));
+  const visitPending = () => {
+    for (let root = pending.pop(); root !== undefined; root = pending.pop()) {
+      const isSkipped = root.isSkipped;
+      const visit = (node: ts.Node): void => {
+        if (isSkipped(node) || ts.isTypeNode(node)) return;
+        if (isUsedName(node) && names.has(node.text)) {
+          if (canWait(node)) postponed.push(node);
+          else reach(node);
+        }
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+          passModule(checker.getSymbolAtLocation(node.arguments[0]));
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(root.node);
     }
-    const visit = (node: ts.Node): void => {
-      if (root.isSkipped(node) || ts.isTypeNode(node)) return;
-      if (isUsedName(node) && names.has(node.text)) {
-        if (canWait(node)) postponed.push(node);
-        else reach(node);
-      }
-      if (node.kind === ts.SyntaxKind.ImportKeyword) isModulePassed = true;
-      ts.forEachChild(node, visit);
-    };
-    visit(root.node);
+  };
+  const takeReady = () => {
+    const ready = postponed.filter((name) => passedNames.has(name.text));
+    postponed = postponed.filter((name) => !passedNames.has(name.text));
+    return ready;
+  };
+  visitPending();
+  for (let ready = takeReady(); ready.length > 0; ready = takeReady()) {
+    for (const name of ready) reach(name);
+    visitPending();
   }
-  return { declarations: reached, postponed, isModulePassed };
+  return { declarations: reached, postponed, passedNames };
 };
