@@ -31,10 +31,8 @@ const MAXIMUM_SLOTS = 64;
 const MAXIMUM_GROUP = 16;
 const MAXIMUM_ATOMS = 31;
 const MAXIMUM_SOURCES = 2 ** 18;
-/** Every model value comes before every number, so a number has a code above the model values. */
 const NUMBER_CODE = 2 ** 30;
 const NUMBER_CODES = 2 ** 29;
-/** The numbers that a set of numbers and model values holds as bits below those of its model values. */
 const SET_NUMBERS = 16;
 const FIRST_SET_NUMBER = -1;
 const SET_SIZE = 2 ** (MAXIMUM_ATOMS + SET_NUMBERS);
@@ -136,12 +134,9 @@ const getGroups = (slots: Slot[]): number[][] | undefined => {
 
 class KeyedSlot {
   readonly kind: number;
-  /** The next slot that a permutation can swap with this one, which is the first after the last. */
   next: KeyedSlot;
-  /** The number, the rank, or the size of a list. */
   base: number;
   part: Plain;
-  /** The code of a single item. */
   code: number;
   count: number;
   readonly atoms: Int32Array;
@@ -172,12 +167,10 @@ const createSlots = (slots: Slot[]): KeyedSlot[] => {
   return created;
 };
 
-/** A part of the value, which holds a slot or other parts. */
 class KeyedPart {
   readonly position: number;
   readonly slot: KeyedSlot | undefined;
   readonly parts: KeyedPart[];
-  /** The number of items that the value must have, or -1. */
   readonly length: number;
 
   constructor(position: number, slot: KeyedSlot | undefined, parts: KeyedPart[], length: number) {
@@ -201,7 +194,6 @@ const createPart = (plan: ImagePlan, position: number, slots: Iterator<KeyedSlot
   return new KeyedPart(position, slots.next().value, [], -1);
 };
 
-/** The model value that an item is, the code of an item that no permutation changes, or -1. */
 const getCode = (kind: number, item: Plain): number => {
   if (typeof item === "boolean") {
     return kind === SlotKind.Options ? (item ? NUMBER_CODE + 1 : NUMBER_CODE) : -1;
@@ -301,7 +293,6 @@ export class KeyedValue {
   readonly root: KeyedPart;
   readonly size: number;
   readonly slots: KeyedSlot[];
-  /** For each permutation after the value itself, the slot that each slot takes its value from. */
   readonly sources: KeyedSlot[];
   readonly ranks: Int32Array;
   readonly atomCount: number;

@@ -150,7 +150,6 @@ const getFasterRule = (program: RuleProgram, plain: Int32Array): FasterRule => {
 
 const BATCH_STATES = 64;
 
-/** Whether every table that a rule writes is written before it emits its first state. */
 const isEmittedLast = (code: Int32Array) => {
   let lastStore = -1;
   let firstEmit = code.length;

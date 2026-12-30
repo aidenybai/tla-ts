@@ -44,7 +44,6 @@ const getAtoms = (value: Plain): number[] => {
 
 class ImageNode {
   readonly kind: number;
-  /** Whether the numbers and the model values of the type compare. */
   readonly isMixed: boolean;
   readonly compare: Compare;
   readonly positions: number[];
@@ -96,7 +95,6 @@ const sortMap = (keys: Plain[], values: Plain[], compare: Compare): Plain[] => {
   return [order.map((position) => keys[position]), order.map((position) => values[position])];
 };
 
-/** A number that orders model values before numbers. */
 const getScalarKey = (ranks: Int32Array, kind: number, value: Plain): number => {
   if (typeof value !== "number") throw DEOPT;
   if (kind === ImageKind.Atom) return ranks[value] | 0;

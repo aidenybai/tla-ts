@@ -825,7 +825,6 @@ const compareRanges = (leftRange: Value[], rightRange: Value[], isEquality: bool
   return 0;
 };
 
-/** Whether two functions are sequences, or records with the same fields, that hold their keys in order. */
 const areAligned = (left: SortedFunction, right: SortedFunction): boolean => {
   if (left.writtenKeys !== undefined || right.writtenKeys !== undefined) return false;
   const functionClass = left.functionClass;

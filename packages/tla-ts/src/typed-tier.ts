@@ -13404,7 +13404,6 @@ const compileSpec = (
     isScalarEmit &&
     isAllScalarHash &&
     isInterpreted &&
-    // The states between two steps are counted as each successor is found, and not after a batch.
     !nextCode.includes("G[0]");
   const plans = new Map<Type, StatePlan>();
   const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
@@ -14879,7 +14878,8 @@ const search = (
   const addWordFingerprints = (states: Int32Array, start: number, count: number) => {
     if (wordFingerprinter === undefined) return;
     wordFingerprinter.fingerprint(states, start, count);
-    const { lows, highs } = wordFingerprinter;
+    const lows = wordFingerprinter.lows;
+    const highs = wordFingerprinter.highs;
     for (let lane = 0; lane < count; lane++) addFingerprintWords(lows[lane], highs[lane]);
   };
   const addFingerprints = (start: number, end: number) => {
@@ -15943,7 +15943,7 @@ const search = (
     }
     if (!active.isReady()) return index;
     if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
-    const { recPools } = sendRecords(active);
+    const recPools = sendRecords(active).recPools;
     const loadedProgram = workerProgram;
     const createWaitExpander = () => {
       sendRecords(active);
@@ -16064,8 +16064,8 @@ const search = (
         following = Math.min(last - index, inPage, 64 - (index & 63));
         const states = readWords();
         const start = position >>> 2;
-        const canExpandAll = !isFingerprintedOnRead || wordFingerprinter !== undefined;
-        const expanded = canExpandAll
+        const shouldExpandAll = !isFingerprintedOnRead || wordFingerprinter !== undefined;
+        const expanded = shouldExpandAll
           ? wordExpander.expandAll(states, start, index, following, isDeadlockChecked)
           : 0;
         if (expanded > 0) {

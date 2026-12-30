@@ -144,6 +144,7 @@ for (const [operation, fields] of [
   [Operation.JumpItemNotEqual, 0b1000],
   [Operation.HashItem, 0b1000],
   [Operation.HasItems, 0b10000],
+  [Operation.FindRecord, 0b10000],
   [Operation.RankMask, 0b100],
   [Operation.FirstId, 0b1000],
   [Operation.HashScalar, 0b1000],

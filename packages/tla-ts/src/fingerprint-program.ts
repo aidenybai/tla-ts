@@ -713,7 +713,6 @@ class GroupSegment {
   }
 }
 
-/** The last item that a group had with a number of items after it, and the words that it added. */
 class GroupItem {
   item: Plain[];
   segment: GroupSegment | undefined;
@@ -728,7 +727,6 @@ class GroupItem {
   }
 }
 
-/** A part, what it added to the last state's fingerprint, and that fingerprint after the part. */
 class ProgramPart {
   readonly kind: number;
   readonly isFirst: boolean;
@@ -757,7 +755,7 @@ class ProgramPart {
     const kind = words[0];
     const isGroup = kind === PartKind.Group;
     const isList = kind === PartKind.List;
-    const isFixed = kind === PartKind.Fixed;
+    const isFixedPart = kind === PartKind.Fixed;
     const isVarying = kind === PartKind.Varying;
     const isValue = kind === PartKind.Value || kind === PartKind.Items;
     const firstLeaf = words[isGroup ? 3 : isList ? 6 : isVarying ? 1 : 4];
@@ -777,9 +775,9 @@ class ProgramPart {
     }
     this.holder = (isList ? words[1] : isValue ? words[2] : 0) | 0;
     this.item = (isList ? words[2] : isValue ? words[3] : 0) | 0;
-    this.run = (isList ? words[3] : isFixed ? words[1] : 0) | 0;
-    this.startHigh = (isList ? words[4] : isFixed ? words[2] : 0) | 0;
-    this.startLow = (isList ? words[5] : isFixed ? words[3] : 0) | 0;
+    this.run = (isList ? words[3] : isFixedPart ? words[1] : 0) | 0;
+    this.startHigh = (isList ? words[4] : isFixedPart ? words[2] : 0) | 0;
+    this.startLow = (isList ? words[5] : isFixedPart ? words[3] : 0) | 0;
     this.table =
       (isGroup
         ? words[1] + words[2] * SEGMENT_STRIDE
@@ -799,7 +797,6 @@ class ProgramPart {
   }
 }
 
-/** A list of values that hold others: the state, a record of it, or the item that is being read. */
 class ProgramHolder {
   readonly parent: number;
   readonly item: number;
@@ -1019,7 +1016,6 @@ export class FingerprintProgram {
     return true;
   }
 
-  /** Reads the lists that hold the state's values, and returns the bits of those that changed. */
   hold(state: Plain[]): number {
     const holders = this.holders;
     const places = this.holderPlaces;

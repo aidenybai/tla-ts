@@ -4,7 +4,7 @@ import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engin
 import type { RuleProgram } from "./rule-program";
 import { HashPlanKind } from "./rule-plans";
 import { claimState, isClaimed, MERGED } from "./state-claims";
-import { HASHED_WORDS as CANDIDATE_WORDS, hashStateWords } from "./state-codec";
+import { HASHED_WORDS, hashStateWords } from "./state-codec";
 import type { FingerprintTables, HashStep } from "./state-hasher";
 import { INT_VALUE } from "./tlc/value-tags";
 import {
@@ -63,7 +63,6 @@ const isUnchanged = (
   return true;
 };
 
-/** Lists the place of each successor that isn't its parent, and where the list ends for each parent. */
 const collectCandidates = (
   states: Int32Array,
   ends: Int32Array,
@@ -84,14 +83,13 @@ const collectCandidates = (
     for (; place < end; place = (place + width) | 0) {
       if (isUnchanged(states, place, parents, parentStart, width)) continue;
       candidates[candidate] = place;
-      candidate = (candidate + CANDIDATE_WORDS) | 0;
+      candidate = (candidate + HASHED_WORDS) | 0;
     }
     candidateEnds[parent] = candidate;
   }
   return candidate;
 };
 
-/** Copies states into columns, which hold a word of each state together. */
 const loadColumns = (
   states: Int32Array,
   start: number,
@@ -114,7 +112,6 @@ const countOwners = (owners: Int32Array, size: number, counts: Int32Array) => {
   for (let index = 0; index < size; index++) counts[owners[index]]++;
 };
 
-/** Lists the candidates of states that were computed together, with those of each parent next to each other. */
 const sortCandidates = (
   states: Int32Array,
   owners: Int32Array,
@@ -132,7 +129,7 @@ const sortCandidates = (
   for (let parent = 0; parent < count; parent++) {
     candidateStarts[parent] = first;
     candidateEnds[parent] = first;
-    first = (first + Math.imul(successors[parent], CANDIDATE_WORDS)) | 0;
+    first = (first + Math.imul(successors[parent], HASHED_WORDS)) | 0;
   }
   let place = 0;
   for (let index = 0; index < size; index++) {
@@ -141,14 +138,13 @@ const sortCandidates = (
     if (!isUnchanged(states, place, parents, parentStart, width)) {
       const candidate = candidateEnds[owner] | 0;
       candidates[candidate] = place;
-      candidateEnds[owner] = (candidate + CANDIDATE_WORDS) | 0;
+      candidateEnds[owner] = (candidate + HASHED_WORDS) | 0;
     }
     place = (place + width) | 0;
   }
   return first;
 };
 
-/** Reads the slots of the candidates together, so that the CPU loads them at the same time. */
 const touchTable = (
   candidates: Int32Array,
   end: number,
@@ -156,13 +152,12 @@ const touchTable = (
   mask: number,
 ): number => {
   let touched = 0;
-  for (let candidate = 0; candidate < end; candidate = (candidate + CANDIDATE_WORDS) | 0) {
+  for (let candidate = 0; candidate < end; candidate = (candidate + HASHED_WORDS) | 0) {
     touched ^= hashes[(candidates[candidate + 1] & mask) << 1];
   }
   return touched;
 };
 
-/** Adds the candidates that the table doesn't have, lists them by parent, and notes how many there are and which one has the hash zero. */
 const addFresh = (
   candidates: Int32Array,
   starts: Int32Array,
@@ -179,7 +174,7 @@ const addFresh = (
   let size = 0;
   for (let parent = 0; parent < count; parent++) {
     const end = ends[parent] | 0;
-    for (let candidate = starts[parent] | 0; candidate < end; candidate += CANDIDATE_WORDS) {
+    for (let candidate = starts[parent] | 0; candidate < end; candidate += HASHED_WORDS) {
       const low = candidates[candidate + 1] | 0;
       const high = candidates[candidate + 2] | 0;
       let isNew = false;
@@ -208,7 +203,6 @@ const addFresh = (
   found[0] = size;
 };
 
-/** Copies a word of the states at some places into a column. */
 const loadColumn = (
   states: Int32Array,
   places: Int32Array,
@@ -285,7 +279,6 @@ const hasHash = (hashes: Int32Array, mask: number, low: number, high: number): b
   }
 };
 
-/** Runs a rule for several states together once the rule has run often, or returns undefined if it must run a state at a time. */
 class LaneChoice {
   readonly runner: RuleRunner;
   private lanes: LaneRunner | undefined;
@@ -314,7 +307,6 @@ class LaneChoice {
   }
 }
 
-/** The successors of a run of states, which are all computed before any of them is looked up. */
 class WordBatch {
   readonly runner: RuleRunner;
   readonly registers: Int32Array;
@@ -322,7 +314,6 @@ class WordBatch {
   readonly invariants: (RuleRunner | undefined)[];
   readonly originals: Invariant[];
   readonly areWordsBooleans: boolean[];
-  /** Where the successors of each state end, if the rule ran for a state at a time. */
   readonly ends: Int32Array;
   readonly successors: Int32Array;
   readonly candidateStarts: Int32Array;
@@ -331,12 +322,10 @@ class WordBatch {
   candidates: Int32Array;
   states: Int32Array;
   parents: Int32Array;
-  /** The state that each successor comes from, if the rule ran for several states together. */
   owners: Int32Array | undefined;
   start: number;
   first: number;
   count: number;
-  /** What the rule threw for the last state of the batch. */
   failure: { error: unknown } | undefined;
   private written: Int32Array;
 
@@ -361,7 +350,7 @@ class WordBatch {
     this.successors = new Int32Array(BATCH_STATES);
     this.candidateStarts = new Int32Array(BATCH_STATES);
     this.candidateEnds = new Int32Array(BATCH_STATES);
-    this.candidates = new Int32Array(BATCH_STATES * EXPECTED_SUCCESSORS * CANDIDATE_WORDS);
+    this.candidates = new Int32Array(BATCH_STATES * EXPECTED_SUCCESSORS * HASHED_WORDS);
     this.parents = this.written;
     this.owners = undefined;
     this.start = 0;
@@ -378,7 +367,7 @@ class WordBatch {
   }
 
   private holdCandidates(size: number) {
-    const words = (size / this.width) * CANDIDATE_WORDS;
+    const words = (size / this.width) * HASHED_WORDS;
     if (words > this.candidates.length) this.candidates = new Int32Array(words * 2);
   }
 
@@ -386,7 +375,6 @@ class WordBatch {
     return index >= this.first && index < this.first + this.count;
   }
 
-  /** Computes the successors of the states from an index on, and returns the end of the candidates. */
   fill(states: Int32Array, start: number, index: number, following: number): number {
     const end = this.expand(states, start, index, following);
     hashStateWords(this.states, this.width, this.candidates, end);
@@ -408,7 +396,6 @@ class WordBatch {
     return this.expandEach(states, start, count);
   }
 
-  /** Computes the successors of one state, and returns the end of the candidates. */
   fillOne(states: Int32Array, start: number): number {
     const width = this.width;
     const runner = this.runner;
@@ -435,7 +422,7 @@ class WordBatch {
       successors = (successors + 1) | 0;
       if (isUnchanged(written, place, states, start, width)) continue;
       candidates[end] = place;
-      end = (end + CANDIDATE_WORDS) | 0;
+      end = (end + HASHED_WORDS) | 0;
     }
     this.successors[0] = successors;
     hashStateWords(written, width, candidates, end);
@@ -506,7 +493,6 @@ class WordBatch {
     );
   }
 
-  /** How many successors of a parent the rule had emitted when it emitted the one at a place. */
   countUntil(place: number, parent: number): number {
     const end = place / this.width + 1;
     if (this.owners !== undefined) return countOwned(this.owners, end, parent);
@@ -519,7 +505,6 @@ class WordBatch {
     );
   }
 
-  /** Whether an invariant holds in the successor at a place. */
   holds(index: number, place: number, parent: number): boolean {
     const invariant = this.invariants[index];
     const width = this.width;
@@ -534,13 +519,11 @@ class WordBatch {
     return invariant.run() !== 0;
   }
 
-  /** Throws what the rule threw, once the successors that came before it are looked up. */
   finish(parent: number) {
     if (this.failure !== undefined && parent === this.count - 1) throw this.failure.error;
   }
 }
 
-/** Adds a hash to a table, and returns whether the table didn't have it. */
 const addHash = (hashes: Int32Array, mask: number, low: number, high: number): boolean => {
   const wrap = (mask << 1) | 1;
   for (let base = (low & mask) << 1; ; base = (base + 2) & wrap) {
@@ -554,7 +537,6 @@ const addHash = (hashes: Int32Array, mask: number, low: number, high: number): b
   }
 };
 
-/** The successors of a batch that the search hadn't found. */
 class FreshStates {
   readonly batch: WordBatch;
   readonly ends: Int32Array;
@@ -562,7 +544,6 @@ class FreshStates {
   readonly choices: (LaneChoice | undefined)[];
   places: Int32Array;
   owners: Int32Array;
-  /** Whether every invariant is known to hold in all of them. */
   isChecked: boolean;
 
   constructor(batch: WordBatch) {
@@ -576,14 +557,15 @@ class FreshStates {
   }
 
   hold(candidatesEnd: number) {
-    const most = candidatesEnd / CANDIDATE_WORDS;
+    const most = candidatesEnd / HASHED_WORDS;
     if (most <= this.places.length) return;
     this.places = new Int32Array(most * 2);
     this.owners = new Int32Array(most * 2);
   }
 
   add(table: StateTable, distinct: number, candidatesEnd: number) {
-    const { batch, found } = this;
+    const batch = this.batch;
+    const found = this.found;
     this.hold(candidatesEnd);
     found[1] = table.zeroIndex === -1 ? -1 : BATCH_STATES;
     addFresh(
@@ -602,7 +584,6 @@ class FreshStates {
     this.check(found[0]);
   }
 
-  /** Tests the invariants in the first states. */
   check(count: number) {
     this.isChecked = true;
     for (let index = 0; index < this.choices.length && this.isChecked; index++) {
@@ -614,7 +595,9 @@ class FreshStates {
     const choice = this.choices[index];
     const lanes = choice?.get(count);
     if (choice === undefined || lanes === undefined) return false;
-    const { batch, places, owners } = this;
+    const batch = this.batch;
+    const places = this.places;
+    const owners = this.owners;
     const width = batch.width;
     const inputs = choice.runner.readInputs;
     for (let first = 0; first < count; first += LANES) {
@@ -643,7 +626,11 @@ class FreshStates {
 export const createWordNext = (search: WordSearch, context: FastEmitContext): WordExpander => {
   const batch = new WordBatch(search);
   const fresh = new FreshStates(batch);
-  const { table, keys, statistics, expansion, level } = context;
+  const table = context.table;
+  const keys = context.keys;
+  const statistics = context.statistics;
+  const expansion = context.expansion;
+  const level = context.level;
   const width = batch.width;
   const byteLength = width * 4;
   const invariantCount = search.invariants.length;
@@ -663,7 +650,7 @@ export const createWordNext = (search: WordSearch, context: FastEmitContext): Wo
   };
   const fill = (states: Int32Array, start: number, index: number, following: number) => {
     const end = batch.fill(states, start, index, following);
-    const most = statistics.distinct + end / CANDIDATE_WORDS;
+    const most = statistics.distinct + end / HASHED_WORDS;
     while (most > table.capacity) context.growTable(table);
     if (table.mask >= FIRST_UNCACHED_MASK) {
       table.touched = touchTable(batch.candidates, end, table.hashes, table.mask);
@@ -696,11 +683,12 @@ export const createWordNext = (search: WordSearch, context: FastEmitContext): Wo
   };
   const expandAlone = (states: Int32Array, start: number) => {
     const end = batch.fillOne(states, start);
-    while (statistics.distinct + end / CANDIDATE_WORDS > table.capacity) context.growTable(table);
+    while (statistics.distinct + end / HASHED_WORDS > table.capacity) context.growTable(table);
     const candidates = batch.candidates;
-    const { hashes, mask } = table;
+    const hashes = table.hashes;
+    const mask = table.mask;
     fresh.isChecked = false;
-    for (let candidate = 0; candidate < end; candidate = (candidate + CANDIDATE_WORDS) | 0) {
+    for (let candidate = 0; candidate < end; candidate = (candidate + HASHED_WORDS) | 0) {
       const low = candidates[candidate + 1] | 0;
       const high = candidates[candidate + 2] | 0;
       if ((low | high) === 0) {
@@ -746,7 +734,9 @@ export const createWordWorkerNext = (
 ): ExpandWords => {
   const batch = new WordBatch(search);
   const fresh = new FreshStates(batch);
-  const { sent, records, bytes } = context;
+  const sent = context.sent;
+  const records = context.records;
+  const bytes = context.bytes;
   const width = batch.width;
   const byteLength = width * 4;
   const invariantCount = search.invariants.length;
@@ -754,14 +744,22 @@ export const createWordWorkerNext = (
   let page = bytes.data;
   let pageWords = new Int32Array(page.buffer);
   const claim = () => {
-    const { claims, first, coordHashes: merged, coordMask: mask } = context;
-    const { candidates, candidateStarts, candidateEnds, count: parents } = batch;
-    const { places, owners, ends } = fresh;
+    const claims = context.claims;
+    const first = context.first;
+    const merged = context.coordHashes;
+    const mask = context.coordMask;
+    const candidates = batch.candidates;
+    const candidateStarts = batch.candidateStarts;
+    const candidateEnds = batch.candidateEnds;
+    const parents = batch.count;
+    const places = fresh.places;
+    const owners = fresh.owners;
+    const ends = fresh.ends;
     let count = 0;
     for (let parent = 0; parent < parents; parent++) {
       const end = candidateEnds[parent] | 0;
       let candidate = candidateStarts[parent] | 0;
-      for (; candidate < end; candidate = (candidate + CANDIDATE_WORDS) | 0) {
+      for (; candidate < end; candidate = (candidate + HASHED_WORDS) | 0) {
         const low = candidates[candidate + 1] | 0;
         const high = candidates[candidate + 2] | 0;
         if ((low | high) === 0) {
@@ -788,7 +786,8 @@ export const createWordWorkerNext = (
   };
   const fill = (states: Int32Array, start: number, index: number, following: number) => {
     const candidatesEnd = batch.fill(states, start, index, following);
-    const { coordHashes: merged, coordMask: mask } = context;
+    const merged = context.coordHashes;
+    const mask = context.coordMask;
     if (merged !== undefined && mask >= FIRST_UNCACHED_MASK) {
       context.touched = touchTable(batch.candidates, candidatesEnd, merged, mask);
     }
@@ -839,7 +838,6 @@ export const createWordWorkerNext = (
   };
 };
 
-/** Appends zero bytes to several hashes. */
 const addZeros = (
   lows: Int32Array,
   highs: Int32Array,
@@ -945,11 +943,15 @@ export const createWordFingerprinter = (
   width: number,
 ): WordFingerprinter | undefined => {
   const isDirect = steps.every(
-    ({ plan }) =>
-      plan === undefined || plan.kind === HashPlanKind.Integer || plan.kind === HashPlanKind.Entry,
+    (step) =>
+      step.plan === undefined ||
+      step.plan.kind === HashPlanKind.Integer ||
+      step.plan.kind === HashPlanKind.Entry,
   );
   if (!isDirect) return undefined;
-  const { slices, zeroRuns, zeroRunStarts } = tables;
+  const slices = tables.slices;
+  const zeroRuns = tables.zeroRuns;
+  const zeroRunStarts = tables.zeroRunStarts;
   const lows = new Int32Array(BATCH_STATES);
   const highs = new Int32Array(BATCH_STATES);
   const pair = new Int32Array(2);

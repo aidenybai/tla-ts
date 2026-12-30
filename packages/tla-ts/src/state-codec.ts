@@ -31,7 +31,6 @@ export class PlanNode {
   readonly isRecursive: boolean;
   readonly items: PlanNode[];
   readonly shapes: PlanNode[][];
-  /** The kinds of the items of a record whose items are all scalars, and empty for other plans. */
   readonly fields: Int32Array;
 
   constructor(plan: StatePlan, nodes: Map<StatePlan, PlanNode>) {
@@ -92,7 +91,6 @@ const toWord = (value: Plain): number => {
 const getWord = (plan: PlanNode, value: Plain) =>
   plan.kind === PlanKind.Option && typeof value === "number" ? value + 2 : toWord(value);
 
-/** Copies bytes, and up to three more after them when it can copy whole words. */
 const copyBytes = (
   source: Uint8Array,
   sourceWords: Int32Array,
@@ -298,7 +296,6 @@ export class StateWriter {
     }
   }
 
-  /** Writes a list whose items are often those of an earlier list, whose bytes it copies. */
   writeList(
     item: PlanNode,
     items: Plain[],
@@ -385,7 +382,6 @@ const createReadPart = (plan: PlanNode, budget: { parts: number }): ReadPart => 
   );
 };
 
-/** Counts the bytes that a state starts with and that an earlier one starts with too. */
 const countSharedBytes = (
   words: Int32Array,
   first: number,
@@ -413,7 +409,6 @@ class StateReader {
   earlierWords: Int32Array;
   source: Uint8Array;
   sourceWords: Int32Array;
-  /** Where the state starts, and how many of its bytes are those that the earlier state starts with. */
   start: number;
   sharedLength: number;
   earlierLength: number;
@@ -430,7 +425,6 @@ class StateReader {
     this.earlierLength = 0;
   }
 
-  /** Goes to a state, and compares it with the earlier one unless there is none. */
   open(data: Uint8Array, start: number, isRepeating: boolean) {
     this.data = data;
     this.offset = start | 0;
@@ -938,7 +932,6 @@ class RowHasher {
   }
 }
 
-/** A variable, its value in the state that was read last, and where that state holds its bytes. */
 class CodecVariable {
   readonly plan: PlanNode;
   readonly hashKind: number;
@@ -950,12 +943,10 @@ class CodecVariable {
   value: Plain;
   start: number;
   end: number;
-  /** The last value whose hash is known, and the last state that was found to have that value. */
   hashedValue: Plain | undefined;
   hashedState: number;
   first: number;
   second: number;
-  /** The value that was written to hash it, and where its bytes are. */
   written: Plain | undefined;
   writtenStart: number;
   writtenEnd: number;
@@ -1117,7 +1108,6 @@ class PlanCodec {
     }
   }
 
-  /** Hashes what a variable has in the state that was read last. */
   hashValue(variable: CodecVariable) {
     const value = variable.value;
     variable.hashedState = this.stateCount | 0;

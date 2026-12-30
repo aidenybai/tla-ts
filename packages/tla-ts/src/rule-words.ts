@@ -44,7 +44,6 @@ const getFirstId = (
   return order[31 - Math.clz32(ranked & -ranked)] | 0;
 };
 
-/** Finds a record that passes a test and those after it with the sums between them, and returns where to go on, or the same offset if it can't. */
 const findRecord = (
   list: Plain[],
   code: Int32Array,
@@ -56,6 +55,7 @@ const findRecord = (
   const place = code[offset + 3] | 0;
   const next = code[offset + 5] | 0;
   const counter = code[next + 2] | 0;
+  const isSumRead = code[offset + 4] !== 0;
   const isCounted = code[next] === (73 satisfies typeof Operation.NextWord);
   const length = isCounted ? registers[counter] | 0 : list.length | 0;
   const step = registers[code[next + 3]] | 0;
@@ -80,7 +80,7 @@ const findRecord = (
           const tested = item[((registers[code[end + 2]] | 0) + code[end + 3]) | 0];
           if (typeof tested !== "number" || tested !== (tested | 0)) break;
           isFound = (tested | 0) === (registers[code[end + 4]] | 0);
-        } else if (operation === ADD) {
+        } else if (operation === ADD && isSumRead) {
           const sum = (registers[code[end + 2]] | 0) + (registers[code[end + 3]] | 0);
           if (sum !== (sum | 0)) break;
           registers[code[end + 1]] = sum;

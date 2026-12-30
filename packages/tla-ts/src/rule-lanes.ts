@@ -33,7 +33,6 @@ KINDS[57 satisfies typeof Operation.Store] = LaneKind.Store;
 KINDS[59 satisfies typeof Operation.Emit] = LaneKind.Emit;
 KINDS[61 satisfies typeof Operation.Return] = LaneKind.Return;
 
-// An operation that does the work of several leaves the ones after it in place.
 const FIRST_OPERATIONS = new Uint8Array(129);
 for (let operation = 0; operation < FIRST_OPERATIONS.length; operation++) {
   FIRST_OPERATIONS[operation] = operation;
@@ -369,7 +368,6 @@ const testLanes = (
   }
 };
 
-/** Makes the lanes that jump wait at a place, and returns how many go on. */
 const splitLanes = (
   active: Int32Array,
   count: number,
@@ -475,7 +473,8 @@ const returnLanes = (
 
 /** Whether every operation can run for several states at once. */
 export const isLaneProgram = (program: LaneProgram): boolean => {
-  const { code, registers } = program;
+  const code = program.code;
+  const registers = program.registers;
   if (registers.length > MAXIMUM_REGISTERS) return false;
   const isWritten = new Uint8Array(registers.length);
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
@@ -499,13 +498,9 @@ export const isLaneProgram = (program: LaneProgram): boolean => {
 /** Runs a rule for several states together, one operation at a time, which spares the engine from choosing the operation for each state. */
 export class LaneRunner {
   readonly program: LaneProgram;
-  /** Each register of each state, with the values of a register together. */
   readonly columns: Int32Array;
-  /** What the rule returned for each state. */
   readonly results: Int32Array;
-  /** The states that the rule emitted, in the order of the code and not of the states that they come from. */
   emitted: Int32Array;
-  /** The state that each of them comes from. */
   owners: Int32Array;
   emittedSize: number;
   private readonly active: Int32Array;
@@ -533,7 +528,6 @@ export class LaneRunner {
     this.laneOperations = 0;
   }
 
-  /** Whether enough states take the same path for this to be worthwhile. */
   isWorthwhile() {
     return (
       this.operations < JUDGED_OPERATIONS ||
@@ -555,10 +549,15 @@ export class LaneRunner {
     this.owners = owners;
   }
 
-  /** Runs the rule for the first states, or returns false if one of them needs the engine that runs a state at a time. */
   run(lanes: number): boolean {
-    const { code, tables, emits, stateWidth } = this.program;
-    const { columns, active, waits, tests } = this;
+    const code = this.program.code;
+    const tables = this.program.tables;
+    const emits = this.program.emits;
+    const stateWidth = this.program.stateWidth;
+    const columns = this.columns;
+    const active = this.active;
+    const waits = this.waits;
+    const tests = this.tests;
     const level = this.program.level;
     if (level !== undefined) this.setLevel(level.value);
     for (let lane = 0; lane < lanes; lane++) {
@@ -624,7 +623,8 @@ export class LaneRunner {
           const end = size + count * stateWidth;
           while (end > this.emitted.length) this.grow();
           const start = code[offset + 1] + 2;
-          const { emitted, owners } = this;
+          const emitted = this.emitted;
+          const owners = this.owners;
           emitLanes(columns, active, count, emits, start, stateWidth, emitted, size, owners);
           this.emittedSize = end;
           break;

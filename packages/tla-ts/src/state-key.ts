@@ -84,7 +84,6 @@ class KeyNode {
   plain: PlanNode | undefined;
   items: KeyNode[];
   shapes: KeyNode[][];
-  /** The position that each item comes from, first in the state itself and then in each image. */
   sources: Int32Array | undefined;
 
   constructor(kind: number) {
@@ -285,7 +284,6 @@ class KeyHasher {
     this.second = second;
   }
 
-  /** The word that a scalar adds to the hash, without the mark of a model value among other values. */
   getWord(kind: number, value: Plain): number {
     if (typeof value !== "number") return toWord(value) | 0;
     if (kind === WORD) return value | 0;
@@ -479,7 +477,6 @@ export const createViewHasher = (plan: StateKeyPlan) => {
 class KeySignature {
   readonly variable: number;
   readonly node: SignatureNode;
-  /** What the variable adds in the parent, for each model value. */
   readonly sums: Int32Array;
 
   constructor(variable: number, plan: SignaturePlan, atomCount: number) {
@@ -565,7 +562,6 @@ class ParentKeys {
 class KeyVariable {
   readonly variable: number;
   readonly root: KeyNode;
-  /** The hashes of the smallest image up to this variable. */
   first: number;
   second: number;
 
