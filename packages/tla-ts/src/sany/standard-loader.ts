@@ -28,7 +28,8 @@ export const registerSanyStandardData = (impl: SanyStandardDataModule) => {
 const canLoadSync = () => globalThis.process?.getBuiltinModule !== undefined;
 
 export const loadSanyStandardData = async () => {
-  if (loaded === undefined && !canLoadSync()) loaded = await import("./standard-data");
+  if (loaded !== undefined || canLoadSync()) return;
+  await import("./standard-data").then(registerSanyStandardData, () => undefined);
 };
 
 export const getSanyStandardDataSync = (): SanyStandardDataModule => {

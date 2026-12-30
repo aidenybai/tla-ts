@@ -29,3 +29,34 @@ for (const name of ["Bags", "Reals", "Json", "TLCExt", "Sequences"]) {
     "Bags success 1\nReals success 1\nJson success 1\nTLCExt success 1\nSequences success 1\n",
   ]);
 });
+
+it("checks a spec that needs no such module where the file with them can't load", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { registerHooks } from "node:module";
+registerHooks({
+  resolve: (specifier, context, next) => {
+    if (specifier.includes("standard-data")) throw new Error("offline");
+    return next(specifier, context);
+  },
+});
+globalThis.process = undefined;
+const { check } = await import(${JSON.stringify(DIST_INDEX)});
+for (const name of ["Naturals", "Bags"]) {
+  const source = \`---- MODULE M ----\\nEXTENDS \${name}\\nVARIABLE x\\nInit == x = 0\\nNext == UNCHANGED x\\n====\`;
+  await check({ source, config: "INIT Init\\nNEXT Next" }).then(
+    (result) => console.log(name, result.status, result.distinctStates),
+    (error) => console.log(name, error.message),
+  );
+}`,
+    ],
+    { encoding: "utf8" },
+  );
+  expect([result.stderr, result.stdout]).toEqual([
+    "",
+    "Naturals success 1\nBags tla-ts could not load SANY standard module data synchronously\n",
+  ]);
+});
