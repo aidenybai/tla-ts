@@ -5595,13 +5595,19 @@ const compileMembership = (
     }
     if (isInnerBuiltin && operator === "DOMAIN") {
       const target = compileValue(program, setExpression.args[0], frame);
-      const keys = compileKeys(target);
-      if (keys)
+      if (compileKeys(target) || resolveType(target.type).kind === "Fn") {
         return compileSetMembership(
           program,
           element,
-          hoistValue(program, keys, setExpression.args[0], frame, hoisted),
+          hoistValue(
+            program,
+            compileDomain(program, target),
+            setExpression.args[0],
+            frame,
+            hoisted,
+          ),
         );
+      }
       const type = resolveType(target.type);
       const name = getName(program, "e");
       if (type.kind === "Seq") {
@@ -6717,6 +6723,29 @@ const SET_OPERATIONS = new Map<string, { mask: string; helper: ComparerHelper }>
   ["\\", { mask: "& ~", helper: "difference" }],
 ]);
 
+const compileDomain = (program: Program, target: Compiled): Compiled => {
+  const keys = compileKeys(target);
+  if (keys) return keys;
+  const resolved = resolveType(target.type);
+  if (resolved.kind !== "Seq" && resolved.kind !== "Fn") throw UNSUPPORTED;
+  const type: SetType = {
+    kind: "Set",
+    element: resolved.kind === "Fn" ? resolved.key : createInt(true),
+  };
+  return {
+    type,
+    emit: () => {
+      const current = resolveType(target.type);
+      if (current.kind === "Map") return `(${target.emit()})[0]`;
+      if (current.kind === "Fn") {
+        const innerDomain = toPlain(createSet(current.domain), type, program.plains);
+        return `(${target.emit()}, ${getPlainCode(program, innerDomain)})`;
+      }
+      return `H.${isMask(type, program.plains) ? "range" : "interval"}(1, (${target.emit()}).length)`;
+    },
+  };
+};
+
 const compileBuiltin = (
   program: Program,
   expression: Expression & { kind: "Apply" },
@@ -6775,27 +6804,7 @@ const compileBuiltin = (
     };
   }
   if (operator === "DOMAIN" && args.length === 1) {
-    const target = compileValue(program, args[0], frame);
-    const keys = compileKeys(target);
-    if (keys) return keys;
-    const resolved = resolveType(target.type);
-    if (resolved.kind !== "Seq" && resolved.kind !== "Fn") throw UNSUPPORTED;
-    const type: SetType = {
-      kind: "Set",
-      element: resolved.kind === "Fn" ? resolved.key : createInt(true),
-    };
-    return {
-      type,
-      emit: () => {
-        const current = resolveType(target.type);
-        if (current.kind === "Map") return `(${target.emit()})[0]`;
-        if (current.kind === "Fn") {
-          const innerDomain = toPlain(createSet(current.domain), type, program.plains);
-          return `(${target.emit()}, ${getPlainCode(program, innerDomain)})`;
-        }
-        return `H.${isMask(type, program.plains) ? "range" : "interval"}(1, (${target.emit()}).length)`;
-      },
-    };
+    return compileDomain(program, compileValue(program, args[0], frame));
   }
   if (operator === ":>" && args.length === 2) {
     const key = compileValue(program, args[0], frame);
