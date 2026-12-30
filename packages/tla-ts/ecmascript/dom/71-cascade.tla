@@ -198,12 +198,14 @@ CssTops(s, scopes, k, node, above) ==
 CssScopeNear(s, entry, node, above) ==
   LET tops == SelectSeq(CssTops(s, entry.scopes, Len(entry.scopes), node, above), LAMBDA x : CssMatchesFrom(s, entry.parts, Len(entry.parts), node, x))
   IN IF tops = <<>> THEN Absent ELSE [near |-> CssSpan(s, node, tops[1], 0), top |-> tops[1]]
+\* Whether a rule is for all custom highlights, and a target is one, after what leads the pseudo-elements of the rule.
+CssIsForAll(given, lead, pseudo) == pseudo # <<>> /\ given = lead \o N("::highlight(*)") /\ FetchStarts(pseudo, N("::highlight("))
 CssApplies(s, cx, target, entries, node, pseudo, base) ==
   LET root == WebRoot(s, node)
       top == IF WebIs(s, root, "Document") THEN WebDocumentElement(s, root) ELSE root
       Each(entry) ==
         LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, top)
-            isMatch == entry.pseudo = pseudo /\ (~entry.isStarting \/ cx.starting = target) /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
+            isMatch == (entry.pseudo = pseudo \/ CssIsForAll(entry.pseudo, <<>>, pseudo)) /\ (~entry.isStarting \/ cx.starting = target) /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
         IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, IF entry.names = <<>> THEN cx ELSE [cx EXCEPT !.hidden = entry.names], entry.queries, IF target.pseudo = <<>> THEN WebFlatParent(s, target.node) ELSE target.node) THEN <<>>
            ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0, base |-> entry.base, tree |-> root, names |-> entry.names]>>
   IN ConcatMap(entries, Each)
@@ -243,7 +245,7 @@ CssMatchesAll(s, cx, target) ==
 CssSlottedDepth(s, slot) == LET outer == WebLink(s, slot, "assigned") IN IF outer = Null THEN CssDepth(s, slot) ELSE CssSlottedDepth(s, outer)
 CssSlottedOf(s, cx, target, slot) ==
   LET root == WebRoot(s, slot)
-      entries == IF root \in DOMAIN cx.laid THEN SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE entry.element.name = N("slotted") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo) ELSE <<>>
+      entries == IF root \in DOMAIN cx.laid THEN SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE entry.element.name = N("slotted") /\ (entry.pseudo = CssSimpleText(entry.element) \o target.pseudo \/ CssIsForAll(entry.pseudo, CssSimpleText(entry.element), target.pseudo))) ELSE <<>>
       fitting == SelectSeq(entries, LAMBDA entry : CssMatchesFrom(s, <<[comb |-> 32, simple |-> entry.element.host]>>, 1, target.node, target.node))
       outer == WebLink(s, slot, "assigned")
   IN CssApplies(s, cx, target, [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.pseudo = <<>>]], slot, <<>>, CssBase(2, CssDepth(s, slot), cx.laid[root]))
@@ -253,7 +255,7 @@ CssSlottedOf(s, cx, target, slot) ==
 CssPartFits(s, cx, target, root, host, names) ==
   LET Fits(entry) ==
         LET words == CssNoSpace(entry.element.args) IN
-        entry.element.name = N("part") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo /\ (\A i \in DOMAIN words : words[i].t = "ident" /\ words[i].v \in names)
+        entry.element.name = N("part") /\ (entry.pseudo = CssSimpleText(entry.element) \o target.pseudo \/ CssIsForAll(entry.pseudo, CssSimpleText(entry.element), target.pseudo)) /\ (\A i \in DOMAIN words : words[i].t = "ident" /\ words[i].v \in names)
         /\ \A i \in DOMAIN entry.states : CssMatchesSimple(s, entry.states[i], target.node, target.node)
       Asked(entry) == [entry EXCEPT !.pseudo = <<>>, !.block = [k \in DOMAIN @ |-> @[k] @@ [asker |-> host]] \o <<>>]
       fitting == IF names = {} \/ root \notin DOMAIN cx.laid THEN <<>> ELSE SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE Fits(entry))

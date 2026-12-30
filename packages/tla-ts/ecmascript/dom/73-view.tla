@@ -49,20 +49,21 @@ HTMLImageElement_get_y(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewP
 \* Whether a fragment is the automatic space between two characters.
 ViewIsGap(one) == IF one.k = "text" THEN one.from = one.to /\ one.w # 0 /\ one.h # 0 ELSE FALSE
 \* The rectangles of the text of a node between two offsets, whose fragments on one line join.
+\* The part of a text fragment from one unit of its node up to another.
+ViewTextCut(s, units, one, first, last) ==
+  LET Along(at) == LayoutAdvance(s, units, one, at)
+      Offset(at) == IF one.isBack THEN Along(one.to) - Along(first + last - at) ELSE Along(at)
+      size == Offset(last) - Offset(first)
+      part == IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF one.mode = N("sideways-lr") THEN @ + one.h - Offset(last) ELSE @ + Offset(first), !.h = size] ELSE [one EXCEPT !.x = @ + Offset(first), !.w = size]
+      line == IF "line" \in DOMAIN one THEN [part EXCEPT !.line = <<@[1] + one.x - part.x, @[2] + one.y - part.y, @[3], @[4]>>] ELSE part
+  IN [line EXCEPT !.from = first, !.to = last, !.hyphen = IF last = one.to THEN @ ELSE 0]
 ViewTextBoxes(got, s, node, from, to) ==
   LET units == O(s, node).slots.data
       IsSplit(at) == at \in 1..(Len(units) - 1) /\ (IF at \in 1..(Len(units) - 1) THEN units[at] \in 55296..56319 /\ units[at + 1] \in 56320..57343 ELSE FALSE)
       start == IF IsSplit(from) THEN from - 1 ELSE from
       end == IF IsSplit(to) THEN IF from = to THEN start ELSE to + 1 ELSE to
       own == SelectSeq(got.frags, LAMBDA one : IF one.node # node THEN FALSE ELSE IF ViewIsGap(one) THEN start < one.from - 1 /\ one.from - 1 < end ELSE one.from - 1 <= end /\ start <= one.to - 1)
-      Cut(one) ==
-        LET first == LayoutMax(start + 1, one.from)
-            last == LayoutMin(end + 1, one.to)
-            Along(at) == LayoutAdvance(s, units, one, at)
-            Offset(at) == IF one.isBack THEN Along(one.to) - Along(first + last - at) ELSE Along(at)
-            size == Offset(last) - Offset(first)
-            part == IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF one.mode = N("sideways-lr") THEN @ + one.h - Offset(last) ELSE @ + Offset(first), !.h = size] ELSE [one EXCEPT !.x = @ + Offset(first), !.w = size]
-        IN [part EXCEPT !.from = first, !.to = last]
+      Cut(one) == ViewTextCut(s, units, one, LayoutMax(start + 1, one.from), LayoutMin(end + 1, one.to))
       cuts == SelectSeq([i \in DOMAIN own |-> IF ViewIsGap(own[i]) THEN own[i] ELSE Cut(own[i])] \o <<>>, LAMBDA one : one.from < one.to \/ start = end \/ ViewIsGap(one))
       Join(acc, one) ==
         LET last == acc[Len(acc)] IN

@@ -535,6 +535,7 @@ CssSpecificity(parts) == WebFold(LAMBDA sum, part : WebFold(LAMBDA inner, x : Cs
 CssSpecific(x) ==
   CASE x.k = "id" -> <<1, 0, 0>>
     [] x.k = "type" -> IF x.name = Absent THEN <<0, 0, 0>> ELSE <<0, 0, 1>>
+    [] x.k = "element" /\ x.name = N("highlight") /\ CssIsChar(CssNoSpace(x.args), 1, 42) -> <<0, 0, 0>>
     [] x.k = "element" -> CssAddSpecific(<<0, 0, 1>>, IF x.name = N("slotted") THEN CssSpecificity(<<[comb |-> 32, simple |-> x.host]>>) ELSE <<0, 0, 0>>)
     [] x.k = "is" -> IF x.word = N("where") THEN <<0, 0, 0>> ELSE CssMostSpecific(x.list)
     [] x.k \in {"not", "has"} -> CssMostSpecific(x.list)

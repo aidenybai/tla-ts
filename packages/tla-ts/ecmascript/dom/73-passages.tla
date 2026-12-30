@@ -1,8 +1,8 @@
 \* URL fragment text directives (https://wicg.github.io/scroll-to-text-fragment/). A page's passage is [state, list, isAllowed, isActed,
-\* isAtTop]: the directive state <<id, units>> of its history entry, the text directives that still wait for a search, whether the first
-\* match may scroll, the document's text directive user activation, and whether the Document Policy keeps a load from scrolling. A
+\* isAtTop, marks]: the directive state <<id, units>> of its history entry, the text directives that still wait for a search, whether the first
+\* match may scroll, the document's text directive user activation, whether the Document Policy keeps a load from scrolling, and the ranges that ::target-text is on. A
 \* navigation takes the state along in how.directive, whose id is 0 until the navigation has one.
-PassageStart == [state |-> <<0, <<>>>>, list |-> <<>>, isAllowed |-> FALSE, isActed |-> FALSE, isAtTop |-> FALSE]
+PassageStart == [state |-> <<0, <<>>>>, list |-> <<>>, marks |-> <<>>, isAllowed |-> FALSE, isActed |-> FALSE, isAtTop |-> FALSE]
 \* A URL without its fragment directive, and that directive.
 PassageCut(url) ==
   LET at == IF url.fragment = Empty THEN 0 ELSE FetchFind(url.fragment, N(":~:"), 1)
@@ -131,15 +131,15 @@ PassageShown(s, how, type, wasActed, isAtTop) ==
   LET isActed == wasActed \/ WebFieldOr(how.from, "isActed", FALSE)
       list == PassageParsed(how.directive[2])
       isAsked == list # <<>> /\ how.at = 0 /\ ~how.isReload
-  IN NoteWebPage(s, [passage |-> [state |-> how.directive, list |-> list, isAtTop |-> isAtTop, isActed |-> isActed /\ ~isAsked,
+  IN NoteWebPage(s, [passage |-> [state |-> how.directive, list |-> list, marks |-> <<>>, isAtTop |-> isAtTop, isActed |-> isActed /\ ~isAsked,
                                   isAllowed |-> isAsked /\ type \in {N("text/html"), N("text/plain")} /\ PassageMay(s, how.from.origin, isActed)]])
 \* The passage of the page that the user opens first.
 PassageFirst(directive, isAtTop) ==
-  LET list == PassageParsed(directive) IN [state |-> <<-1, directive>>, list |-> list, isAllowed |-> list # <<>>, isActed |-> list = <<>>, isAtTop |-> isAtTop]
+  LET list == PassageParsed(directive) IN [state |-> <<-1, directive>>, list |-> list, marks |-> <<>>, isAllowed |-> list # <<>>, isActed |-> list = <<>>, isAtTop |-> isAtTop]
 \* Goes to a history entry of the same document, whose directives count when their state isn't that of the entry before.
 PassageNoted(s, state) ==
   LET passage == WebPage(s).passage IN
-  IF passage.state = state THEN s ELSE NoteWebPage(s, [passage |-> [passage EXCEPT !.state = state, !.list = PassageParsed(state[2]), !.isAllowed = FALSE]])
+  IF passage.state = state THEN s ELSE NoteWebPage(s, [passage |-> [passage EXCEPT !.state = state, !.list = PassageParsed(state[2]), !.marks = <<>>, !.isAllowed = FALSE]])
 \* A fragment navigation from a page of the same origin may scroll without more, also in a frame, as the draft's issue 240 says it should.
 PassageAsked(s, from) ==
   LET passage == WebPage(s).passage

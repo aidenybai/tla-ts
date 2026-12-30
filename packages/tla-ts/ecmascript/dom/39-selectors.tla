@@ -234,7 +234,7 @@ CssPseudoElement(token) ==
       host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE, isCompound |-> TRUE])
       args == CssNoSpace(token.args)
       word == WebLower(args[1].v)
-      isNameless == name \in {N("highlight"), N("picker"), N("scroll-button")} /\ ~(Len(args) = 1 /\ (args[1].t = "ident" \/ (name = N("scroll-button") /\ CssIsChar(args, 1, 42)))
+      isNameless == name \in {N("highlight"), N("picker"), N("scroll-button")} /\ ~(Len(args) = 1 /\ (args[1].t = "ident" \/ (name \in {N("highlight"), N("scroll-button")} /\ CssIsChar(args, 1, 42)))
                       /\ (name # N("picker") \/ word = N("select")) /\ (name # N("scroll-button") \/ args[1].t = "char" \/ (IF args[1].t = "ident" THEN word \in CssScrollSides ELSE FALSE)))
       isTransition == token.t = "function" /\ Len(name) > 15 /\ SubSeq(name, 1, 15) = N("view-transition")
       \* A name or an asterisk, and classes with no space between them.

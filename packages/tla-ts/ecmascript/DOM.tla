@@ -5122,6 +5122,7 @@ RECURSIVE CssAncestors(_, _)
 RECURSIVE CssSpan(_, _, _, _)
 RECURSIVE CssTops(_, _, _, _, _)
 RECURSIVE CssScopeNear(_, _, _, _)
+RECURSIVE CssIsForAll(_, _, _)
 RECURSIVE CssApplies(_, _, _, _, _, _, _)
 RECURSIVE CssContained(_, _, _, _)
 RECURSIVE CssBase(_, _, _)
@@ -6976,6 +6977,13 @@ RECURSIVE DecorShown(_, _)
 RECURSIVE DecorList(_)
 RECURSIVE DecorValue(_, _)
 RECURSIVE DecorBreak(_, _, _)
+RECURSIVE GlossLayers(_, _)
+RECURSIVE GlossShown(_, _)
+RECURSIVE GlossIsAuthored(_, _, _)
+RECURSIVE GlossStyles(_, _, _, _)
+RECURSIVE GlossIsClear(_)
+RECURSIVE GlossGround(_, _, _, _)
+RECURSIVE GlossWashes(_, _, _, _, _)
 RECURSIVE SketchIsSpread(_, _)
 RECURSIVE SketchInner(_, _)
 RECURSIVE SketchOwnClips(_, _)
@@ -7210,6 +7218,7 @@ RECURSIVE SketchUpright(_)
 RECURSIVE SketchInset(_, _, _, _)
 RECURSIVE SketchIsInked(_, _, _, _)
 RECURSIVE SketchLines(_, _, _, _, _, _)
+RECURSIVE SketchLinesOf(_, _, _, _, _, _, _)
 RECURSIVE SketchRims(_, _, _, _)
 RECURSIVE RouteTime(_, _, _, _, _, _)
 RECURSIVE RoutePoint(_, _)
@@ -7384,6 +7393,7 @@ RECURSIVE Element_getBoundingClientRect(_, _, _)
 RECURSIVE HTMLImageElement_get_x(_, _)
 RECURSIVE HTMLImageElement_get_y(_, _)
 RECURSIVE ViewIsGap(_)
+RECURSIVE ViewTextCut(_, _, _, _, _)
 RECURSIVE ViewTextBoxes(_, _, _, _, _)
 RECURSIVE LayoutAdvance(_, _, _, _)
 RECURSIVE ViewRangeBoxes(_, _, _, _, _, _)
@@ -36310,7 +36320,7 @@ WebAgentStart ==
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
-PassageStart == [state |-> <<0, <<>>>>, list |-> <<>>, isAllowed |-> FALSE, isActed |-> FALSE, isAtTop |-> FALSE]
+PassageStart == [state |-> <<0, <<>>>>, list |-> <<>>, marks |-> <<>>, isAllowed |-> FALSE, isActed |-> FALSE, isAtTop |-> FALSE]
 SealNone == [value |-> N("unsafe-none"), group |-> Absent, noted |-> N("unsafe-none"), notedGroup |-> Absent]
 SightStart == [told |-> {}, done |-> {}, texts |-> {}, largest |-> Absent, isOver |-> FALSE]
 DeedStart == [counts |-> <<>>, count |-> 0, first |-> 0, next |-> 1, list |-> <<>>, active |-> <<>>, downs |-> <<>>, pointers |-> <<>>, buttons |-> <<>>, last |-> 0, hasFirst |-> FALSE]
@@ -39553,6 +39563,9 @@ DecorRects(decor, Value(_)) ==
         IN [i \in DOMAIN parts |-> Shape(parts[i])] \o <<>>
       Of(axis) == ConcatMap(SelectSeq(GridUpTo(Len(decor.gaps)), LAMBDA k : decor.gaps[k].axis = axis), Drawn)
   IN IF Value(N("rule-overlap")) = N("column-over-row") THEN Of(2) \o Of(1) ELSE Of(1) \o Of(2)
+GlossImages == {N("img"), N("canvas"), N("video")}
+GlossDecorNames ==
+  {N("text-decoration-line"), N("text-decoration-style"), N("text-decoration-color"), N("text-decoration-thickness"), N("text-underline-position"), N("text-underline-offset")}
 MaxOrder == 2147483647
 ViewOrder(got, frag, at, Stand(_)) ==
   LET s == got.s
@@ -58331,7 +58344,7 @@ CssPseudoElement(token) ==
       host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE, isCompound |-> TRUE])
       args == CssNoSpace(token.args)
       word == WebLower(args[1].v)
-      isNameless == name \in {N("highlight"), N("picker"), N("scroll-button")} /\ ~(Len(args) = 1 /\ (args[1].t = "ident" \/ (name = N("scroll-button") /\ CssIsChar(args, 1, 42)))
+      isNameless == name \in {N("highlight"), N("picker"), N("scroll-button")} /\ ~(Len(args) = 1 /\ (args[1].t = "ident" \/ (name \in {N("highlight"), N("scroll-button")} /\ CssIsChar(args, 1, 42)))
                       /\ (name # N("picker") \/ word = N("select")) /\ (name # N("scroll-button") \/ args[1].t = "char" \/ (IF args[1].t = "ident" THEN word \in CssScrollSides ELSE FALSE)))
       isTransition == token.t = "function" /\ Len(name) > 15 /\ SubSeq(name, 1, 15) = N("view-transition")
       \* A name or an asterisk, and classes with no space between them.
@@ -69358,6 +69371,7 @@ CssSpecificity(parts) == WebFold(LAMBDA sum, part : WebFold(LAMBDA inner, x : Cs
 CssSpecific(x) ==
   CASE x.k = "id" -> <<1, 0, 0>>
     [] x.k = "type" -> IF x.name = Absent THEN <<0, 0, 0>> ELSE <<0, 0, 1>>
+    [] x.k = "element" /\ x.name = N("highlight") /\ CssIsChar(CssNoSpace(x.args), 1, 42) -> <<0, 0, 0>>
     [] x.k = "element" -> CssAddSpecific(<<0, 0, 1>>, IF x.name = N("slotted") THEN CssSpecificity(<<[comb |-> 32, simple |-> x.host]>>) ELSE <<0, 0, 0>>)
     [] x.k = "is" -> IF x.word = N("where") THEN <<0, 0, 0>> ELSE CssMostSpecific(x.list)
     [] x.k \in {"not", "has"} -> CssMostSpecific(x.list)
@@ -70032,12 +70046,13 @@ CssTops(s, scopes, k, node, above) ==
 CssScopeNear(s, entry, node, above) ==
   LET tops == SelectSeq(CssTops(s, entry.scopes, Len(entry.scopes), node, above), LAMBDA x : CssMatchesFrom(s, entry.parts, Len(entry.parts), node, x))
   IN IF tops = <<>> THEN Absent ELSE [near |-> CssSpan(s, node, tops[1], 0), top |-> tops[1]]
+CssIsForAll(given, lead, pseudo) == pseudo # <<>> /\ given = lead \o N("::highlight(*)") /\ FetchStarts(pseudo, N("::highlight("))
 CssApplies(s, cx, target, entries, node, pseudo, base) ==
   LET root == WebRoot(s, node)
       top == IF WebIs(s, root, "Document") THEN WebDocumentElement(s, root) ELSE root
       Each(entry) ==
         LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, top)
-            isMatch == entry.pseudo = pseudo /\ (~entry.isStarting \/ cx.starting = target) /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
+            isMatch == (entry.pseudo = pseudo \/ CssIsForAll(entry.pseudo, <<>>, pseudo)) /\ (~entry.isStarting \/ cx.starting = target) /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
         IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, IF entry.names = <<>> THEN cx ELSE [cx EXCEPT !.hidden = entry.names], entry.queries, IF target.pseudo = <<>> THEN WebFlatParent(s, target.node) ELSE target.node) THEN <<>>
            ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0, base |-> entry.base, tree |-> root, names |-> entry.names]>>
   IN ConcatMap(entries, Each)
@@ -70075,7 +70090,7 @@ CssMatchesAll(s, cx, target) ==
 CssSlottedDepth(s, slot) == LET outer == WebLink(s, slot, "assigned") IN IF outer = Null THEN CssDepth(s, slot) ELSE CssSlottedDepth(s, outer)
 CssSlottedOf(s, cx, target, slot) ==
   LET root == WebRoot(s, slot)
-      entries == IF root \in DOMAIN cx.laid THEN SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE entry.element.name = N("slotted") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo) ELSE <<>>
+      entries == IF root \in DOMAIN cx.laid THEN SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE entry.element.name = N("slotted") /\ (entry.pseudo = CssSimpleText(entry.element) \o target.pseudo \/ CssIsForAll(entry.pseudo, CssSimpleText(entry.element), target.pseudo))) ELSE <<>>
       fitting == SelectSeq(entries, LAMBDA entry : CssMatchesFrom(s, <<[comb |-> 32, simple |-> entry.element.host]>>, 1, target.node, target.node))
       outer == WebLink(s, slot, "assigned")
   IN CssApplies(s, cx, target, [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.pseudo = <<>>]], slot, <<>>, CssBase(2, CssDepth(s, slot), cx.laid[root]))
@@ -70083,7 +70098,7 @@ CssSlottedOf(s, cx, target, slot) ==
 CssPartFits(s, cx, target, root, host, names) ==
   LET Fits(entry) ==
         LET words == CssNoSpace(entry.element.args) IN
-        entry.element.name = N("part") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo /\ (\A i \in DOMAIN words : words[i].t = "ident" /\ words[i].v \in names)
+        entry.element.name = N("part") /\ (entry.pseudo = CssSimpleText(entry.element) \o target.pseudo \/ CssIsForAll(entry.pseudo, CssSimpleText(entry.element), target.pseudo)) /\ (\A i \in DOMAIN words : words[i].t = "ident" /\ words[i].v \in names)
         /\ \A i \in DOMAIN entry.states : CssMatchesSimple(s, entry.states[i], target.node, target.node)
       Asked(entry) == [entry EXCEPT !.pseudo = <<>>, !.block = [k \in DOMAIN @ |-> @[k] @@ [asker |-> host]] \o <<>>]
       fitting == IF names = {} \/ root \notin DOMAIN cx.laid THEN <<>> ELSE SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE Fits(entry))
@@ -80123,13 +80138,13 @@ PassageShown(s, how, type, wasActed, isAtTop) ==
   LET isActed == wasActed \/ WebFieldOr(how.from, "isActed", FALSE)
       list == PassageParsed(how.directive[2])
       isAsked == list # <<>> /\ how.at = 0 /\ ~how.isReload
-  IN NoteWebPage(s, [passage |-> [state |-> how.directive, list |-> list, isAtTop |-> isAtTop, isActed |-> isActed /\ ~isAsked,
+  IN NoteWebPage(s, [passage |-> [state |-> how.directive, list |-> list, marks |-> <<>>, isAtTop |-> isAtTop, isActed |-> isActed /\ ~isAsked,
                                   isAllowed |-> isAsked /\ type \in {N("text/html"), N("text/plain")} /\ PassageMay(s, how.from.origin, isActed)]])
 PassageFirst(directive, isAtTop) ==
-  LET list == PassageParsed(directive) IN [state |-> <<-1, directive>>, list |-> list, isAllowed |-> list # <<>>, isActed |-> list = <<>>, isAtTop |-> isAtTop]
+  LET list == PassageParsed(directive) IN [state |-> <<-1, directive>>, list |-> list, marks |-> <<>>, isAllowed |-> list # <<>>, isActed |-> list = <<>>, isAtTop |-> isAtTop]
 PassageNoted(s, state) ==
   LET passage == WebPage(s).passage IN
-  IF passage.state = state THEN s ELSE NoteWebPage(s, [passage |-> [passage EXCEPT !.state = state, !.list = PassageParsed(state[2]), !.isAllowed = FALSE]])
+  IF passage.state = state THEN s ELSE NoteWebPage(s, [passage |-> [passage EXCEPT !.state = state, !.list = PassageParsed(state[2]), !.marks = <<>>, !.isAllowed = FALSE]])
 PassageAsked(s, from) ==
   LET passage == WebPage(s).passage
       isNear == NavSameOrigin(from.origin, WebOriginUrl(s))
@@ -81002,6 +81017,87 @@ DecorValue(list, gap) ==
 DecorBreak(decor, axis, word) ==
   IF word # N("normal") THEN CASE word = N("none") -> "none" [] OTHER -> "intersection"
   ELSE CASE decor.kind = "flex" -> "none" [] decor.kind = "lanes" -> IF axis = decor.axis THEN "normal" ELSE "none" [] decor.kind = "columns" -> IF axis = 1 THEN "intersection" ELSE "none" [] OTHER -> "normal"
+GlossLayers(got, id) ==
+  LET s == got.s
+      page == WebPageAt(s, id)
+      Points(range) == [start |-> Slots(s, range).start, end |-> Slots(s, range).end]
+      registry == WebSlotOr(s, WebWindowAt(s, id), "highlights", Null)
+      marks == IF registry = Null THEN <<>> ELSE WebLikeItems(s, registry)
+      Priority(mark) == Slots(s, mark.value).priority.value
+      \* The last of those that have the same priority is over the others.
+      Put(acc, mark) == LET below == Len(SelectSeq(acc, LAMBDA other : ~NumLess(Priority(mark), Priority(other)))) IN SubSeq(acc, 1, below) \o <<mark>> \o SubSeq(acc, below + 1, Len(acc))
+      Custom(mark) == LET ranges == SelectSeq(WebLikeItems(s, mark.value), LAMBDA range : MarkIsValid(s, range, got.doc)) IN
+        [pseudo |-> N("::highlight(") \o CssIdentText(mark.key.value) \o <<41>>, ranges |-> [i \in DOMAIN ranges |-> Points(ranges[i])] \o <<>>]
+      customs == LET sorted == WebFold(Put, <<>>, marks) IN [i \in DOMAIN sorted |-> Custom(sorted[i])] \o <<>>
+      found == SelectSeq(page.passage.marks, LAMBDA range : WebIsConnected(s, range.start.node) /\ WebIsConnected(s, range.end.node))
+      isSelected == IF page.selected = Null THEN FALSE ELSE WebRangeRoot(s, page.selected) = got.doc
+      targets == IF found = <<>> THEN <<>> ELSE <<[pseudo |-> N("::target-text"), ranges |-> found]>>
+      selection == IF isSelected THEN <<[pseudo |-> N("::selection"), ranges |-> <<Points(page.selected)>>]>> ELSE <<>>
+  IN SelectSeq(customs \o targets \o selection, LAMBDA layer : \E range \in Range(layer.ranges) : range.start # range.end)
+GlossShown(got, id) ==
+  LET s == got.s
+      layers == IF got.cx = Absent THEN <<>> ELSE GlossLayers(got, id)
+      Whole(frag) ==
+        LET own == SelectSeq(layers, LAMBDA layer : \E range \in Range(layer.ranges) : WebIsContained(s, frag.node, range.start, range.end))
+        IN IF own = <<>> THEN <<frag>> ELSE <<[gloss |-> [i \in DOMAIN own |-> own[i].pseudo] \o <<>>] @@ frag>>
+      Cut(frag) ==
+        LET node == frag.node
+            units == O(s, node).slots.data
+            size == Len(units)
+            up == WebFlatParent(s, node)
+            Part(range) ==
+              LET isOut == WebPosition(s, WebPoint(node, 0), range.end) = 1 \/ WebPosition(s, WebPoint(node, size), range.start) = -1
+                  from == LayoutMax(1 + (IF node = range.start.node THEN range.start.offset ELSE 0), frag.from)
+                  to == LayoutMin(1 + (IF node = range.end.node THEN range.end.offset ELSE size), frag.to)
+              IN IF isOut \/ from >= to THEN <<>> ELSE <<<<from, to>>>>
+            isBarred == \E layer \in Range(layers) : layer.pseudo = N("::selection") /\ UserIsUnselectable(s, got.cx, up)
+            parts == [i \in DOMAIN layers |-> IF isBarred /\ layers[i].pseudo = N("::selection") THEN <<>> ELSE ConcatMap(layers[i].ranges, Part)] \o <<>>
+            edges == {frag.from, frag.to} \cup UNION {{part[1], part[2]} : part \in Range(ConcatMap(parts, LAMBDA list : list))}
+            cuts == SelectSeq([i \in 1..(frag.to - frag.from + 1) |-> frag.from + i - 1] \o <<>>, LAMBDA at : at \in edges)
+            Over(from) == ConcatMap([i \in DOMAIN layers |-> i] \o <<>>, LAMBDA i : IF \E part \in Range(parts[i]) : part[1] <= from /\ from < part[2] THEN <<layers[i].pseudo>> ELSE <<>>)
+            Piece(i) == LET over == Over(cuts[i]) IN (IF over = <<>> THEN <<>> ELSE [gloss |-> over]) @@ ViewTextCut(s, units, frag, cuts[i], cuts[i + 1])
+        IN IF \A i \in DOMAIN parts : parts[i] = <<>> THEN <<frag>>
+           \* A combined text is a single letter.
+           ELSE IF "upright" \in DOMAIN frag THEN <<[gloss |-> Over(CHOOSE at \in edges : Over(at) # <<>>)] @@ frag>>
+           ELSE [i \in 1..(Len(cuts) - 1) |-> Piece(i)] \o <<>>
+      Each(frag) ==
+        IF frag.node = Null THEN <<frag>> ELSE IF frag.node.type = "pseudo" THEN <<frag>>
+        ELSE IF frag.k = "box" THEN IF WebIsHtml(s, frag.node, GlossImages) THEN Whole(frag) ELSE <<frag>>
+        ELSE IF frag.k # "text" \/ ViewIsGap(frag) THEN <<frag>> ELSE IF ~WebIs(s, frag.node, "Text") THEN <<frag>>
+        ELSE IF ShapeLocal(s, WebFlatParent(s, frag.node)) # <<>> THEN <<frag>> ELSE Cut(frag)
+  IN IF layers = <<>> THEN got ELSE [got EXCEPT !.frags = ConcatMap(@, Each)]
+GlossIsAuthored(s, cx, target) ==
+  LET Gives(one) == one.name \in {N("color"), N("background-color")} /\ WebLower(one.value) \notin CssRollbacks
+      parent == PseudoHeir(s, target, N("color"))
+  IN (\E match \in Range(CssMatchesOf(s, cx, target)) : match.origin # 0 /\ \E one \in Range(match.block) : Gives(one)) \/ (IF parent = Absent THEN FALSE ELSE GlossIsAuthored(s, cx, parent))
+GlossStyles(got, element, pseudos, color) ==
+  LET zoom == LayoutValues(got, element)[N("-zoom")]
+      Of(pseudo, below) ==
+        LET target == [node |-> element, pseudo |-> pseudo]
+            pair == CASE pseudo = N("::selection") -> <<N("highlighttext"), N("highlight")>> [] pseudo = N("::target-text") -> <<N("marktext"), N("mark")>> [] OTHER -> Absent
+            isUsual == pair # Absent /\ ~GlossIsAuthored(got.s, got.cx, target)
+            System(name, word) == CssComputedText(got.s, got.cx, target, name, word, WebBaseUrl(got.s, got.cx.doc))
+            Settled(name, text, ink) == IF CssNeedsInk(name, text) THEN CssInkSettled(name, text, CssColorOfText(ink, CssAbsolute)) ELSE text
+            raw == IF isUsual THEN System(N("color"), pair[1]) ELSE CssComputed(got.s, got.cx, target, N("color"))
+            ink == Settled(N("color"), raw, below.ink)
+            Told(name) == LET text == Settled(name, CssComputed(got.s, got.cx, target, name), ink) IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
+            told == (N("text-decoration-inset") :> N("0px")) @@ (N("color") :> ink) @@ [name \in GlossDecorNames |-> Told(name)]
+        IN [ink |-> ink, isInked |-> below.isInked \/ raw # N("currentcolor"), fill |-> IF isUsual THEN System(N("background-color"), pair[2]) ELSE Told(N("background-color")), shadow |-> Told(N("text-shadow")),
+            line |-> [node |-> element, told |-> told, lines |-> Range(WebTokens(told[N("text-decoration-line")]))]]
+      Step(acc, pseudo) == Append(acc, Of(pseudo, IF acc = <<>> THEN [ink |-> color, isInked |-> FALSE] ELSE acc[Len(acc)]))
+  IN WebFold(Step, <<>>, pseudos)
+GlossIsClear(fill) == CssColorOfText(fill, CssAbsolute) = CssColorOfText(N("transparent"), CssAbsolute)
+GlossGround(got, frag, common, fill) ==
+  IF GlossIsClear(fill) THEN <<>> ELSE <<SketchBare(got, frag.node, common, [SketchUpright(frag) EXCEPT !.mode = N("horizontal-tb")], N("fill") :> QuoteJSONString(fill))>>
+GlossWashes(got, frag, common, key, styles) ==
+  LET Side(k) == frag.border[k] + frag.padding[k]
+      own == [frag EXCEPT !.x = @ + Side(4), !.y = @ + Side(1), !.w = LayoutMax(@ - Side(2) - Side(4), 0), !.h = LayoutMax(@ - Side(1) - Side(3), 0)]
+      Of(style) ==
+        LET fill == IF GlossIsClear(style.fill) THEN style.ink ELSE style.fill
+            isSolid == CssColorOfText(fill, CssAbsolute).alpha = OneNum
+        IN IF GlossIsClear(style.fill) /\ ~style.isInked THEN <<>>
+           ELSE <<SketchBare(got, frag.node, common, own, (N("key") :> SketchKey(key \o <<1>>)) @@ (N("fill") :> QuoteJSONString(fill)) @@ (N("alpha") :> IF isSolid THEN N("0.5") ELSE N("1")))>>
+  IN ConcatMap(styles, Of)
 SketchIsSpread(got, node) ==
   LET filter == FilterSeen(got, node, N("filter")) IN
   IF node = WebDocumentElement(got.s, got.doc) /\ SketchHasMask(LayoutValues(got, node)) THEN TRUE
@@ -82303,17 +82399,18 @@ SketchIsInked(letter, font, from, to) ==
     [] letter = 201 -> to > 0 /\ from < font.ascent
     [] OTHER -> to > 0 /\ from < font.ascent + font.descent
 SketchLines(got, given, common, tint, by, solids) ==
+  SketchLinesOf(got, given, common, tint, by, solids, SketchDecorating(got, IF given.node.type = "pseudo" THEN given.node ELSE ViewTaker(got.s, given)))
+SketchLinesOf(got, given, common, tint, by, solids, list) ==
   LET frag == SketchUpright(given)
       isTall == ModeIsTall(frag.mode)
       isUpright == frag.mode \in {N("vertical-rl"), N("vertical-lr")} /\ frag.font.up # "none"
-      list == SketchDecorating(got, IF frag.node.type = "pseudo" THEN frag.node ELSE ViewTaker(got.s, frag))
       \* A line keeps to the baseline of the box that decorates, whatever the text under it does (CSS Text Decoration 4 §2.1).
       BaseOf(node) ==
         LET own == {i \in DOMAIN frag.rises : frag.rises[i].node = node}
         IN frag.font.ascent + (IF frag.rises = <<>> THEN 0 ELSE IF own = {} THEN frag.rises[1].by ELSE frag.rises[CHOOSE i \in own : TRUE].by)
       Whole(units) == LayoutMax((units + 32) \div 64, 1) * 64
       Of(one, line) ==
-        LET Told(name) == RimValue(got, one.node, name)
+        LET Told(name) == IF (IF "told" \in DOMAIN one THEN name \in DOMAIN one.told ELSE FALSE) THEN one.told[name] ELSE RimValue(got, one.node, name)
             base == BaseOf(one.node)
             font == LayoutFont(LayoutValues(got, one.node))
             width == Told(N("text-decoration-thickness"))
@@ -82587,7 +82684,7 @@ ViewToFragment(s, doc) ==
       \* The document may not tell whether a passage that can't scroll is there, so its element comes into view all the same.
       found == IF passage.isAllowed THEN PassageLook(s, doc, passage.list) ELSE [s |-> s, ranges |-> <<>>]
       isEarly == found.ranges = <<>> /\ O(s, doc).slots.readiness = "loading"
-      cleared == IF passage.list = <<>> \/ isEarly THEN found.s ELSE NoteWebPage(found.s, [passage |-> [passage EXCEPT !.list = <<>>, !.isAllowed = FALSE]])
+      cleared == IF passage.list = <<>> \/ isEarly THEN found.s ELSE NoteWebPage(found.s, [passage |-> [passage EXCEPT !.list = <<>>, !.marks = found.ranges, !.isAllowed = FALSE]])
   IN IF found.ranges = <<>> THEN ViewToPart(WebTargetSet(cleared, doc, Absent), doc)
      ELSE IF DeviceIsHidden(s, s.realmId) THEN s ELSE PassageShow(cleared, doc, found.ranges[1])
 ViewToPart(s, doc) ==
@@ -82892,9 +82989,16 @@ SketchPiece(got, at, frag) ==
                   (N("key") :> SketchKey(ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>>)) @@ (N("borders") :> place[1]) @@ (N("paddings") :> place[2])
                     @@ (N("radii") :> radii) @@ (N("contours") :> contours) @@ (N("content") :> picture) @@ (N("rest") :> QuoteJSONString(drawn)))>>
       solids == IF isAhem THEN letters ELSE <<>>
-      lines == SketchLines(got, frag, common, Absent, <<0, 0>>, solids)
-      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(common \o told)>> \o SketchDots(got, frag, common \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
+      glosses == IF "gloss" \in DOMAIN frag THEN GlossStyles(got, element, frag.gloss, Value(N("color"))) ELSE <<>>
+      top == glosses[Len(glosses)]
+      isInked == glosses # <<>> /\ (IF glosses = <<>> THEN FALSE ELSE top.isInked)
+      inked == IF ~isInked THEN common ELSE [i \in DOMAIN common |-> IF common[i][1] = N("color") THEN <<common[i][1], QuoteJSONString(top.ink)>> ELSE common[i]] \o <<>>
+      lines == SketchLines(got, frag, common, IF isInked THEN QuoteJSONString(top.ink) ELSE Absent, <<0, 0>>, solids)
+      glossed == [i \in DOMAIN glosses |-> SketchLinesOf(got, frag, common, Absent, <<0, 0>>, solids, <<glosses[i].line>>)] \o <<>>
+      Lined(k) == lines[k] \o ConcatMap(glossed, LAMBDA own : own[k])
+      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, common \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
       shades == IF ~isText \/ isInk THEN <<>> ELSE SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, Value)
+      Ground(gloss) == GlossGround(got, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
       \* What a filter works on even where the element shows nothing itself. An element without a size isn't rendered.
       isUnsized == IF ~isShape THEN FALSE ELSE IF name \in ShapeGeometry THEN ShapePieces(got, node, ShapeSpace(got, node).view) = <<>> ELSE name = N("image") /\ (frag.w = 0 \/ frag.h = 0)
       isFiltered == frag.k = "box" /\ FetchFind(FilterSeen(got, node, N("filter")), N("url("), 1) # 0
@@ -82904,9 +83008,9 @@ SketchPiece(got, at, frag) ==
      ELSE IF isShape /\ name \in SketchShapes THEN base \o InkRows(got, node, bare, OneNum, Own)
      ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN base \o InkUse(got, node, bare, OneNum)
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
-     ELSE IF isText THEN shades \o (IF isAhem THEN lines[1] \o row \o lines[2] ELSE row \o lines[1] \o lines[2])
+     ELSE IF isText THEN shades \o ConcatMap(glosses, Ground) \o (IF isAhem THEN Lined(1) \o row \o Lined(2) ELSE row \o Lined(1) \o Lined(2))
      ELSE IF isShaped THEN SketchShadows(got, frag, common, Value, FALSE) \o ShapedGround(got, frag, element, common, masks, Value) \o SketchShadows(got, frag, common, Value, TRUE) \o <<SketchObject(common \o told)>> \o SketchOutline(got, frag, at, common, Value)
-     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o inside
+     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o inside \o (IF glosses = <<>> THEN <<>> ELSE GlossWashes(got, frag, common, IF isApart THEN ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>> ELSE order, glosses))
 SketchAspect(aspect) ==
   <<IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain"),
     IF aspect[1] < 2 THEN N("0% 0%") ELSE CssNumberText(NumFromInt(50 * ((aspect[1] - 2) % 3))) \o N("% ") \o CssNumberText(NumFromInt(50 * ((aspect[1] - 2) \div 3))) \o <<37>>>>
@@ -82937,7 +83041,7 @@ SketchIsHollow(got, frag) ==
   ELSE LayoutValues(got, frag.node)[N("display")] = N("table-cell") /\ RimValue(got, frag.node, N("empty-cells")) = N("hide") /\ RimValue(got, frag.node, N("border-collapse")) = N("separate")
        /\ ~\E i \in DOMAIN got.frags : got.frags[i].node # frag.node /\ frag.node \in Range(LayoutUps(got.s, got.frags[i].node))
 SketchOf(s, id) ==
-  LET shown == EllipsisShown(ViewOf(s, WebPageAt(s, id).document))
+  LET shown == GlossShown(EllipsisShown(ViewOf(s, WebPageAt(s, id).document)), id)
       known == IF shown.cx = Absent THEN <<>> ELSE shown.cx.known
       isMixed == \E target \in DOMAIN known : IF "values" \notin DOMAIN known[target] THEN FALSE ELSE IF N("mix-blend-mode") \notin DOMAIN known[target].values THEN FALSE ELSE known[target].values[N("mix-blend-mode")] # N("normal") \/ known[target].values[N("backdrop-filter")] # N("none")
       got == [isMixed |-> isMixed] @@ shown
@@ -83429,20 +83533,20 @@ Element_getBoundingClientRect(s, this, a) == LET got == ViewOf(s, this) IN LET m
 HTMLImageElement_get_x(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).x + got.scroll[1]))
 HTMLImageElement_get_y(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).y + got.scroll[2]))
 ViewIsGap(one) == IF one.k = "text" THEN one.from = one.to /\ one.w # 0 /\ one.h # 0 ELSE FALSE
+ViewTextCut(s, units, one, first, last) ==
+  LET Along(at) == LayoutAdvance(s, units, one, at)
+      Offset(at) == IF one.isBack THEN Along(one.to) - Along(first + last - at) ELSE Along(at)
+      size == Offset(last) - Offset(first)
+      part == IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF one.mode = N("sideways-lr") THEN @ + one.h - Offset(last) ELSE @ + Offset(first), !.h = size] ELSE [one EXCEPT !.x = @ + Offset(first), !.w = size]
+      line == IF "line" \in DOMAIN one THEN [part EXCEPT !.line = <<@[1] + one.x - part.x, @[2] + one.y - part.y, @[3], @[4]>>] ELSE part
+  IN [line EXCEPT !.from = first, !.to = last, !.hyphen = IF last = one.to THEN @ ELSE 0]
 ViewTextBoxes(got, s, node, from, to) ==
   LET units == O(s, node).slots.data
       IsSplit(at) == at \in 1..(Len(units) - 1) /\ (IF at \in 1..(Len(units) - 1) THEN units[at] \in 55296..56319 /\ units[at + 1] \in 56320..57343 ELSE FALSE)
       start == IF IsSplit(from) THEN from - 1 ELSE from
       end == IF IsSplit(to) THEN IF from = to THEN start ELSE to + 1 ELSE to
       own == SelectSeq(got.frags, LAMBDA one : IF one.node # node THEN FALSE ELSE IF ViewIsGap(one) THEN start < one.from - 1 /\ one.from - 1 < end ELSE one.from - 1 <= end /\ start <= one.to - 1)
-      Cut(one) ==
-        LET first == LayoutMax(start + 1, one.from)
-            last == LayoutMin(end + 1, one.to)
-            Along(at) == LayoutAdvance(s, units, one, at)
-            Offset(at) == IF one.isBack THEN Along(one.to) - Along(first + last - at) ELSE Along(at)
-            size == Offset(last) - Offset(first)
-            part == IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF one.mode = N("sideways-lr") THEN @ + one.h - Offset(last) ELSE @ + Offset(first), !.h = size] ELSE [one EXCEPT !.x = @ + Offset(first), !.w = size]
-        IN [part EXCEPT !.from = first, !.to = last]
+      Cut(one) == ViewTextCut(s, units, one, LayoutMax(start + 1, one.from), LayoutMin(end + 1, one.to))
       cuts == SelectSeq([i \in DOMAIN own |-> IF ViewIsGap(own[i]) THEN own[i] ELSE Cut(own[i])] \o <<>>, LAMBDA one : one.from < one.to \/ start = end \/ ViewIsGap(one))
       Join(acc, one) ==
         LET last == acc[Len(acc)] IN

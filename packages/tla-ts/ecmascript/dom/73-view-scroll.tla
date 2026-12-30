@@ -137,7 +137,7 @@ ViewToFragment(s, doc) ==
       \* The document may not tell whether a passage that can't scroll is there, so its element comes into view all the same.
       found == IF passage.isAllowed THEN PassageLook(s, doc, passage.list) ELSE [s |-> s, ranges |-> <<>>]
       isEarly == found.ranges = <<>> /\ O(s, doc).slots.readiness = "loading"
-      cleared == IF passage.list = <<>> \/ isEarly THEN found.s ELSE NoteWebPage(found.s, [passage |-> [passage EXCEPT !.list = <<>>, !.isAllowed = FALSE]])
+      cleared == IF passage.list = <<>> \/ isEarly THEN found.s ELSE NoteWebPage(found.s, [passage |-> [passage EXCEPT !.list = <<>>, !.marks = found.ranges, !.isAllowed = FALSE]])
   IN IF found.ranges = <<>> THEN ViewToPart(WebTargetSet(cleared, doc, Absent), doc)
      ELSE IF DeviceIsHidden(s, s.realmId) THEN s ELSE PassageShow(cleared, doc, found.ranges[1])
 ViewToPart(s, doc) ==

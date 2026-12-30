@@ -169,9 +169,16 @@ SketchPiece(got, at, frag) ==
                   (N("key") :> SketchKey(ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>>)) @@ (N("borders") :> place[1]) @@ (N("paddings") :> place[2])
                     @@ (N("radii") :> radii) @@ (N("contours") :> contours) @@ (N("content") :> picture) @@ (N("rest") :> QuoteJSONString(drawn)))>>
       solids == IF isAhem THEN letters ELSE <<>>
-      lines == SketchLines(got, frag, common, Absent, <<0, 0>>, solids)
-      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(common \o told)>> \o SketchDots(got, frag, common \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
+      glosses == IF "gloss" \in DOMAIN frag THEN GlossStyles(got, element, frag.gloss, Value(N("color"))) ELSE <<>>
+      top == glosses[Len(glosses)]
+      isInked == glosses # <<>> /\ (IF glosses = <<>> THEN FALSE ELSE top.isInked)
+      inked == IF ~isInked THEN common ELSE [i \in DOMAIN common |-> IF common[i][1] = N("color") THEN <<common[i][1], QuoteJSONString(top.ink)>> ELSE common[i]] \o <<>>
+      lines == SketchLines(got, frag, common, IF isInked THEN QuoteJSONString(top.ink) ELSE Absent, <<0, 0>>, solids)
+      glossed == [i \in DOMAIN glosses |-> SketchLinesOf(got, frag, common, Absent, <<0, 0>>, solids, <<glosses[i].line>>)] \o <<>>
+      Lined(k) == lines[k] \o ConcatMap(glossed, LAMBDA own : own[k])
+      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, common \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
       shades == IF ~isText \/ isInk THEN <<>> ELSE SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, Value)
+      Ground(gloss) == GlossGround(got, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
       \* What a filter works on even where the element shows nothing itself. An element without a size isn't rendered.
       isUnsized == IF ~isShape THEN FALSE ELSE IF name \in ShapeGeometry THEN ShapePieces(got, node, ShapeSpace(got, node).view) = <<>> ELSE name = N("image") /\ (frag.w = 0 \/ frag.h = 0)
       isFiltered == frag.k = "box" /\ FetchFind(FilterSeen(got, node, N("filter")), N("url("), 1) # 0
@@ -181,9 +188,9 @@ SketchPiece(got, at, frag) ==
      ELSE IF isShape /\ name \in SketchShapes THEN base \o InkRows(got, node, bare, OneNum, Own)
      ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN base \o InkUse(got, node, bare, OneNum)
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
-     ELSE IF isText THEN shades \o (IF isAhem THEN lines[1] \o row \o lines[2] ELSE row \o lines[1] \o lines[2])
+     ELSE IF isText THEN shades \o ConcatMap(glosses, Ground) \o (IF isAhem THEN Lined(1) \o row \o Lined(2) ELSE row \o Lined(1) \o Lined(2))
      ELSE IF isShaped THEN SketchShadows(got, frag, common, Value, FALSE) \o ShapedGround(got, frag, element, common, masks, Value) \o SketchShadows(got, frag, common, Value, TRUE) \o <<SketchObject(common \o told)>> \o SketchOutline(got, frag, at, common, Value)
-     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o inside
+     ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o inside \o (IF glosses = <<>> THEN <<>> ELSE GlossWashes(got, frag, common, IF isApart THEN ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>> ELSE order, glosses))
 \* The size that an image is drawn at in a content box, before "object-position" places it (CSS Images 3 §4.5).
 SketchAspect(aspect) ==
   <<IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain"),
@@ -240,7 +247,7 @@ SketchIsHollow(got, frag) ==
   ELSE LayoutValues(got, frag.node)[N("display")] = N("table-cell") /\ RimValue(got, frag.node, N("empty-cells")) = N("hide") /\ RimValue(got, frag.node, N("border-collapse")) = N("separate")
        /\ ~\E i \in DOMAIN got.frags : got.frags[i].node # frag.node /\ frag.node \in Range(LayoutUps(got.s, got.frags[i].node))
 SketchOf(s, id) ==
-  LET shown == EllipsisShown(ViewOf(s, WebPageAt(s, id).document))
+  LET shown == GlossShown(EllipsisShown(ViewOf(s, WebPageAt(s, id).document)), id)
       known == IF shown.cx = Absent THEN <<>> ELSE shown.cx.known
       isMixed == \E target \in DOMAIN known : IF "values" \notin DOMAIN known[target] THEN FALSE ELSE IF N("mix-blend-mode") \notin DOMAIN known[target].values THEN FALSE ELSE known[target].values[N("mix-blend-mode")] # N("normal") \/ known[target].values[N("backdrop-filter")] # N("none")
       got == [isMixed |-> isMixed] @@ shown

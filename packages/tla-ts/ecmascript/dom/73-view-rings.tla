@@ -228,17 +228,19 @@ SketchIsInked(letter, font, from, to) ==
 \* The lines are laid out as distances from the upper side of a text that runs to the right, and moved by the offset of a shadow. Solids has the
 \* letters whose ink the lines skip. It's empty for a font whose outlines the painter doesn't know.
 SketchLines(got, given, common, tint, by, solids) ==
+  SketchLinesOf(got, given, common, tint, by, solids, SketchDecorating(got, IF given.node.type = "pseudo" THEN given.node ELSE ViewTaker(got.s, given)))
+\* The lines of a list of decorations, where told has the values of one that isn't the element's own.
+SketchLinesOf(got, given, common, tint, by, solids, list) ==
   LET frag == SketchUpright(given)
       isTall == ModeIsTall(frag.mode)
       isUpright == frag.mode \in {N("vertical-rl"), N("vertical-lr")} /\ frag.font.up # "none"
-      list == SketchDecorating(got, IF frag.node.type = "pseudo" THEN frag.node ELSE ViewTaker(got.s, frag))
       \* A line keeps to the baseline of the box that decorates, whatever the text under it does (CSS Text Decoration 4 §2.1).
       BaseOf(node) ==
         LET own == {i \in DOMAIN frag.rises : frag.rises[i].node = node}
         IN frag.font.ascent + (IF frag.rises = <<>> THEN 0 ELSE IF own = {} THEN frag.rises[1].by ELSE frag.rises[CHOOSE i \in own : TRUE].by)
       Whole(units) == LayoutMax((units + 32) \div 64, 1) * 64
       Of(one, line) ==
-        LET Told(name) == RimValue(got, one.node, name)
+        LET Told(name) == IF (IF "told" \in DOMAIN one THEN name \in DOMAIN one.told ELSE FALSE) THEN one.told[name] ELSE RimValue(got, one.node, name)
             base == BaseOf(one.node)
             font == LayoutFont(LayoutValues(got, one.node))
             width == Told(N("text-decoration-thickness"))
