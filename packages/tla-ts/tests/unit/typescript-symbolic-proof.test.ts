@@ -2739,6 +2739,18 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
   it.each([
     ["a frozen object", "const limits = Object.freeze({ top: 3 });", "limits.top < 4"],
     ["a frozen list", "const limits = Object.freeze([3, 4] as const);", "limits[0] < 4"],
+    ["an object", "const limits = { top: 3 };", "limits.top < 4"],
+    [
+      "a frozen object that a write can't change",
+      "const limits = Object.freeze({ top: 3 });\nexport const lower = () => { (limits as any).top = 9; };",
+      "limits.top < 4",
+    ],
+    ["a list", "const limits = [3] as number[];", "limits[0] < 4"],
+    [
+      "an object in a program that fills another",
+      "const limits = { top: 3 };\nexport const fill = (size: number) => { const box: any = {}; box.top = size; return Object.keys(box).length; };",
+      "limits.top < 4",
+    ],
   ])("keeps a law on %s beside a skipped export", (_title, code, claim) => {
     expect(
       compileBesideSkipped(
@@ -2785,6 +2797,84 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "(note as number[]).push(9);",
       "const Object = { freeze: (item: number[]) => item };\nconst limits = Object.freeze([1]);",
       "limits.length < 2",
+    ],
+    [
+      "an object that the program hands to a function",
+      "change(limits);",
+      "const change = (item: { top: number }) => { item.top = 9; };\nconst limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "an object that the program exports by its name",
+      "(note as { top: number }).top = 9;",
+      "const limits = { top: 3 };\nexport { limits };",
+      "limits.top < 4",
+    ],
+    [
+      "an object that a class takes as its parent's argument",
+      "class Kid extends make(limits) {} return new Kid();",
+      "const make = (item: { top: number }) => { item.top = 9; return class {}; };\nconst limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "an object whose field it sets",
+      "limits.top = 9;",
+      "const limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "an exported object",
+      "(note as { top: number }).top = 9;",
+      "export const limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "what an object inherits",
+      "(note as any).__proto__.extra = 9;",
+      "const limits: any = { top: 3 };",
+      "limits.extra === undefined",
+    ],
+    [
+      "an object that a replaced Object.freeze keeps",
+      "kept.top = 9;",
+      "let kept: any;\n(Object as any).freeze = (item: unknown) => { kept = item; return item; };\nconst limits = Object.freeze({ top: 3 });",
+      "limits.top < 4",
+    ],
+    [
+      "an object that code from a text keeps",
+      'new Function("kept.top = 9")();',
+      'new Function("Object.freeze = (item) => { kept = item; return item; }")();\nconst limits = Object.freeze({ top: 3 });',
+      "limits.top < 4",
+    ],
+    [
+      "an object that a freeze replaced through globalThis keeps",
+      "kept.top = 9;",
+      'let kept: any;\n(globalThis as any)["Obj" + "ect"].freeze = (item: unknown) => { kept = item; return item; };\nconst limits = Object.freeze({ top: 3 });',
+      "limits.top < 4",
+    ],
+    [
+      "what a frozen list inherits, through __proto__",
+      "(limits as any).__proto__.push(7, 8);",
+      "const limits = Object.freeze([3]);",
+      "(limits as any)[1] === undefined",
+    ],
+    [
+      "an object that code from a text can name",
+      'eval("limits.top = 9");',
+      "const limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "what a frozen object inherits, through new Function",
+      'new Function("Object.prototype.extra = 9")();',
+      "const limits: any = Object.freeze({ top: 3 });",
+      "limits.extra === undefined",
+    ],
+    [
+      "what a frozen object inherits, through __defineGetter__",
+      '(limits as any).__proto__.__defineGetter__("extra", () => 9);',
+      "const limits: any = Object.freeze({ top: 3 });",
+      "limits.extra === undefined",
     ],
     [
       "what a frozen object inherits",
