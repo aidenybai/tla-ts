@@ -1322,6 +1322,27 @@ export const isCountSmall = () => count <= 1 && Error.stackTraceLimit < 99;
     ).toThrow("a write into one of JavaScript's own objects");
   });
 
+  it.each([
+    ["proves", "count <= 6", "success"],
+    ["rejects a wrong limit of", "count <= 5", "invariant-violation"],
+  ])("%s a step that keeps a bound function in the state", async (_name, claim, status) => {
+    const result = await checkModule(
+      compileProgram(`const held: { set?: (next: number) => void } = {};
+let count = 0;
+const set = function (this: { step: number }, scale: number, next: number) {
+  count = scale * next + this.step;
+};
+export const setCount = (next: 0 | 1 | 2) => {
+  held.set ??= set.bind({ step: 2 }, 2);
+  held.set(next);
+};
+export const isCountInRange = () => ${claim};
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe(status);
+  });
+
   it("drops a WeakMap's entry whose key a step made and nothing holds", async () => {
     const result = await checkModule(
       compileProgram(`const notes = new WeakMap<object, number>();
