@@ -115,7 +115,7 @@ describe("finds the checks that read what a step changes", () => {
 
 describe("finds the parts of a check that the start state settles", () => {
   it("names the functions and classes that a check reaches", () => {
-    expect(findClosed(getHeapProgram({}))).toEqual(["check", "Box"]);
+    expect(findClosed(getHeapProgram({}))).toEqual({ held: ["check", "Box"], imported: [] });
   });
 
   it.each([
@@ -166,6 +166,62 @@ describe("repeats a check after a step that changes what it calls", () => {
     ],
   ])("reports a throw after a step changes %s", (_name, parts) => {
     const result = runProgram(getHeapProgram(parts));
+    expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+    expect(result.status).toBe(14);
+  });
+
+  const runImported = (library: string, step: string, before = "") => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "library.ts"), library);
+    writeFileSync(
+      join(directory, "model.ts"),
+      `import { put, read } from "./library";
+${getHeapProgram({ before, step, check: "export const check = (size: 0 | 1) => [read(size)].join();\n" })}`,
+    );
+    return runCli(directory, ["model.ts"]);
+  };
+
+  it("passes where an imported function reads nothing that a step changes", () => {
+    const library = `let held = 0;
+export const put = (size: number) => { held += size * 0; };
+export const read = (size: number) => size / 2;
+`;
+    expect(runImported(library, "put(count);").status).toBe(0);
+  });
+
+  it.each([
+    [
+      "a variable",
+      `let held = 0;
+export const put = (size: number) => { held = size; };
+export const read = (size: number) => (held === 2 ? ${FAULT} : size);
+`,
+      "put(count);",
+      "",
+    ],
+    [
+      "a WeakMap's value",
+      `const held = new WeakMap<object, { size: number }>();
+const key = {};
+const start = { size: 0 };
+held.set(key, start);
+export const put = (size: number) => { (held.get(key) ?? start).size = size; };
+export const read = (size: number) => (held.get(key)?.size === 2 ? ${FAULT} : size);
+`,
+      "put(count);",
+      "",
+    ],
+    [
+      "the checked file's variable",
+      `let get = () => 0;
+export const put = (next: () => number) => { get = next; };
+export const read = (size: number) => (get() === 2 ? ${FAULT} : size);
+`,
+      "",
+      "put(() => count);",
+    ],
+  ])("reports a throw where an imported function reads %s", (_name, library, step, before) => {
+    const result = runImported(library, step, before);
     expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
     expect(result.status).toBe(14);
   });

@@ -3711,7 +3711,7 @@ const planModel = (
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m${conditions.length === 0 ? "" : `, CASE ${conditions.join(" [] ")} [] OTHER -> ""`}>>\n     ELSE IF t # {} THEN LET m == NoteText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
       const startChanges =
-        !isStartSkipped || !isRepeated(name)
+        !isSettledAtStart(name) && (!isStartSkipped || !isRepeated(name))
           ? undefined
           : define(
               "StartChanges",
@@ -3751,7 +3751,7 @@ const planModel = (
         name,
         isStateless || today.components.has(name) || today.hooks.has(name)
           ? printed
-          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${isSettledAtStart(name) ? `IF ${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed THEN LowerStop("a change that a check makes") ELSE ` : ""}${printed}`,
+          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${isSettledAtStart(name) ? `IF ${startChanges} # {} THEN LowerStop("a change that a check makes") ELSE ` : ""}${printed}`,
       );
       exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
       if (isSettled) {
