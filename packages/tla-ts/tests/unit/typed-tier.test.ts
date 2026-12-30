@@ -1373,6 +1373,70 @@ Inv == ${invariant}
     },
   );
 
+  it.each([
+    ["Append(queue, <<Len(queue) + 1, 7>>)", "1 .. Len(queue)", 4, false],
+    ["<<<<Len(queue) + 1, 7>>>> \\o queue", "1 .. Len(queue)", 4, false],
+    ["[i \\in 1 .. Len(queue) + 1 |-> <<IF i = 2 THEN 5 ELSE 1, 7>>]", "DOMAIN queue", 2, false],
+    [
+      "IF Len(queue) = 3 THEN Tail(queue) ELSE Append(queue, <<IF turn > 6 THEN 9 ELSE 1, 7>>)",
+      "DOMAIN queue",
+      3,
+      false,
+    ],
+    ["Append(queue, <<2, 7>>)", "1 .. Len(queue)", 3, true],
+    ["Append(queue, <<IF turn = 2 THEN 9 ELSE 1, 7>>)", "1 .. Len(queue) - 1", 3, false],
+    ["Append(queue, <<IF turn = 2 THEN 9 ELSE 1, 7>>)", "2 .. Len(queue)", 3, false],
+  ])(
+    "finds the item that breaks an invariant after %s in %s, as the interpreter does",
+    async (queue, domain, bound, isKept) => {
+      const source = `---- MODULE M ----
+EXTENDS Integers, Sequences
+VARIABLES queue, turn
+Init == queue = <<>> /\\ turn = 0
+Next == turn < 9 /\\ turn' = turn + 1 /\\ queue' = ${queue}
+Inv == \\A i \\in ${domain} : queue[i][2] = 7 => queue[i][1] < ${bound}
+====`;
+      const config = "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE";
+      const [typed, interpreted] = await Promise.all(
+        [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
+          check({ source, config, maxSetSize }),
+        ),
+      );
+      expect(typed.status === "invariant-violation").toBe(!isKept);
+      expect(typed).toEqual(interpreted);
+    },
+  );
+
+  it.each([
+    ["Append(@, new)", 4],
+    ["<<new>> \\o @", 4],
+    ["IF Len(@) < 3 THEN Append(@, new) ELSE Tail(@)", 5],
+    ["IF Len(@) < 3 THEN Append(@, new) ELSE Append(Tail(@), new)", 7],
+    ["IF Len(@) < 3 THEN Append(@, new) ELSE <<@[1], new, @[2]>>", 7],
+    ["IF Len(@) < 3 THEN Append(@, new) ELSE <<>>", 9],
+    ["IF Len(@) < 3 THEN Append(@, new) ELSE Tail(@)", 20],
+  ])(
+    "finds the message that breaks the type of a channel after %s at turn %i, as the interpreter does",
+    async (channel, broken) => {
+      const source = `---- MODULE M ----
+EXTENDS Integers, Sequences
+VARIABLES net, turn
+new == [kind |-> IF turn = ${broken} THEN "bad" ELSE "good", at |-> turn % 3]
+Init == net = [p \\in 1 .. 2 |-> <<>>] /\\ turn = 0
+Next == turn < 12 /\\ turn' = turn + 1 /\\ \\E p \\in 1 .. 2 : net' = [net EXCEPT ![p] = ${channel}]
+TypeOK == net \\in [1 .. 2 -> Seq([kind : {"good"}, at : 0 .. 2])]
+====`;
+      const config = "INIT Init\nNEXT Next\nINVARIANT TypeOK\nCHECK_DEADLOCK FALSE";
+      const [typed, interpreted] = await Promise.all(
+        [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
+          check({ source, config, maxSetSize }),
+        ),
+      );
+      expect(typed.status === "invariant-violation").toBe(broken < 12);
+      expect(typed).toEqual(interpreted);
+    },
+  );
+
   it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
     const [typed, interpreted] = await Promise.all([
       checkFixture("StutteringConstraint", true),

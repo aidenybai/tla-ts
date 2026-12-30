@@ -44,6 +44,17 @@ const getFirstId = (
   return order[31 - Math.clz32(ranked & -ranked)] | 0;
 };
 
+const countShared = (left: Plain, right: Plain, mostShift: number): number => {
+  if (!Array.isArray(left) || !Array.isArray(right)) return 0;
+  const count = left.length | 0;
+  const known = right.length | 0;
+  const shift = mostShift !== 0 && known > 1 && count > 0 && left[0] === right[1] ? 1 : 0;
+  const length = Math.min(count, known - shift) | 0;
+  let index = 0;
+  while (index < length && left[index] === right[(index + shift) | 0]) index = (index + 1) | 0;
+  return index;
+};
+
 const findRecord = (
   list: Plain[],
   code: Int32Array,
@@ -117,6 +128,11 @@ export class StateBatch {
   readonly width: number;
   readonly capacity: number;
   count: number;
+  checked: Plain[][];
+  order: Int32Array;
+  unchecked: number;
+  arrays: Int32Array;
+  words: Int32Array;
 
   constructor(width: number, capacity: number) {
     this.states = Array.from({ length: Math.max(capacity, 1) }, () => []);
@@ -124,8 +140,34 @@ export class StateBatch {
     this.width = width | 0;
     this.capacity = capacity | 0;
     this.count = 0;
+    this.checked = [];
+    this.order = new Int32Array(0);
+    this.unchecked = 0;
+    this.arrays = this.order;
+    this.words = this.order;
   }
 }
+
+/** Loads a state that a rule checks. */
+export const loadState = (
+  batch: StateBatch,
+  registers: Int32Array,
+  references: Plain[],
+  position: number,
+) => {
+  const state = batch.checked[batch.order[position]];
+  const arrays = batch.arrays;
+  for (let place = 0; place < arrays.length; place = (place + 1) | 0) {
+    const index = arrays[place] | 0;
+    references[index] = state[index];
+  }
+  const words = batch.words;
+  for (let place = 0; place < words.length; place = (place + 1) | 0) {
+    const index = words[place] | 0;
+    const value = state[index];
+    registers[index] = typeof value === "number" ? value : value ? 1 : 0;
+  }
+};
 
 /** Adds the state that an operation emits. */
 export const addState = (
@@ -1028,6 +1070,11 @@ export const runWords = (
         registers[target] = isSame(references[first], references[second]) ? 1 : 0;
         offset = (offset + OP_STRIDE) | 0;
         continue;
+      case 129 satisfies typeof Operation.CountShared:
+        registers[target] =
+          countShared(references[first], references[second], code[offset + 4]) | 0;
+        offset = (offset + OP_STRIDE) | 0;
+        continue;
       case 92 satisfies typeof Operation.RankMask: {
         const ranks = tables[first];
         let ranked = 0;
@@ -1375,6 +1422,14 @@ export const runWords = (
         );
         offset = (offset + OP_STRIDE) | 0;
         continue;
+      case 61 satisfies typeof Operation.Return: {
+        const unchecked = batch.unchecked | 0;
+        if (unchecked === 0 || (registers[target] | 0) === 0) return offset;
+        batch.unchecked = (unchecked - 1) | 0;
+        loadState(batch, registers, references, (unchecked - 1) | 0);
+        offset = 0;
+        continue;
+      }
       default:
         return offset;
     }
