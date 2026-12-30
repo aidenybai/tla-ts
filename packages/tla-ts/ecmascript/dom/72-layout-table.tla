@@ -17,6 +17,13 @@ TableWord(v) ==
   LET word == LayoutWord(v, N("align-content"))
   IN CASE v[N("align-content")] = N("normal") -> LayoutAlign(v) [] word \in {N("center"), N("space-around"), N("space-evenly")} -> N("middle")
        [] word \in {N("end"), N("flow-end"), N("flex-end")} \/ v[N("align-content")] = N("last baseline") -> N("bottom") [] word = N("baseline") -> word [] OTHER -> N("top")
+\* Whether the lines of a cell are crossed with the table's rows. Its content fills the row then, and it's aligned across it.
+TableIsCrossed(cell) == Len(cell.kids) = 1 /\ (IF Len(cell.kids) = 1 THEN cell.kids[1].node = Null /\ ModeIsCrossed(cell.kids[1]) ELSE FALSE)
+\* The room for the lines of a crossed cell, which its height and its greatest height limit.
+TableAcrossed(g, cell, extra) ==
+  LET Of(name) == IF cell.node = Null THEN Absent ELSE LayoutSize(cell.v, name, Absent, extra)
+      Least(acc, name) == IF Of(name) = Absent THEN acc ELSE LayoutMin(acc, Of(name))
+  IN IF TableIsCrossed(cell) THEN [g EXCEPT !.across = WebFold(Least, @, <<N("height"), N("max-height")>>)] ELSE g
 TableRootKids(kids, v) == TableFixed(kids, TableParts \ {N("table-cell")}, N("table-row"), v)
 \* Wraps each run of parts that no table holds in an anonymous table.
 TableAdopted(kids, v, isInline) ==
@@ -119,7 +126,7 @@ TableCellMeasure(g, box, grid, cell, isFixed) ==
   LET edges == TableCellEdges(box, grid, cell, 0)
       extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       v == IF cell.box.node = Null THEN Absent ELSE cell.box.v
-      span == IF isFixed THEN <<0, 0>> ELSE LayoutSpan([isCelled |-> TRUE] @@ g, cell.box)
+      span == IF isFixed THEN <<0, 0>> ELSE LayoutSpan([isCelled |-> TRUE] @@ TableAcrossed(g, cell.box, LayoutInset(edges, 1) + LayoutInset(edges, 3)), cell.box)
       least == LayoutOr(TableLeast(v, N("min-width"), extra), 0)
       size == TableLeast(v, N("width"), extra)
       most == TableLeast(v, N("max-width"), extra)
@@ -363,13 +370,13 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             extra == LayoutInset(sides, 1) + LayoutInset(sides, 3)
             asked == IF cell.box.node = Null THEN Absent ELSE LayoutSize(IF g.quirks = "quirks" THEN (N("box-sizing") :> N("border-box")) @@ cell.box.v ELSE cell.box.v, N("height"), Absent, extra)
             known == IF asked = Absent THEN cell.box ELSE [cell.box EXCEPT !.kids = TableKnown(@, asked)]
-            filled == LayoutFill([StripFree(g) EXCEPT !.tall = Absent, !.isUntabled = FALSE], IF ~isTall /\ asked = Absent THEN known ELSE [known EXCEPT !.kids = TableLoose(@)], 0, 0, wide, Absent, <<>>, FALSE)
+            filled == LayoutFill([TableAcrossed(StripFree(g), cell.box, extra) EXCEPT !.tall = Absent, !.isUntabled = FALSE], IF ~isTall /\ asked = Absent THEN known ELSE [known EXCEPT !.kids = TableLoose(@)], 0, 0, wide, Absent, <<>>, FALSE)
             tall == Tall(filled)
             first == IF LayoutIsBaseless(cell.box) THEN Absent ELSE filled.first
         IN [cell EXCEPT !.box = known] @@ [edges |-> sides, w |-> wide, content |-> tall, isHollow |-> tall = 0 /\ first = Absent, base |-> LayoutInset(sides, 1) + LayoutOr(first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
       cells == [i \in DOMAIN grid.cells |-> Measured(grid.cells[i])] \o <<>>
       \* A cell without contents has its baseline at its own end (CSS 2 §17.5.3), which leaves the others where they are.
-      IsBased(cell) == ~cell.isHollow /\ (cell.box.node = Null \/ TableWord(cell.box.v) \notin {N("top"), N("middle"), N("bottom")})
+      IsBased(cell) == ~cell.isHollow /\ ~TableIsCrossed(cell.box) /\ (cell.box.node = Null \/ TableWord(cell.box.v) \notin {N("top"), N("middle"), N("bottom")})
       In(row) == SelectSeq(cells, LAMBDA cell : cell.row = row)
       RowBase(row) == WebFold(LAMBDA acc, cell : IF IsBased(cell) THEN LayoutMax(acc, cell.base) ELSE acc, 0, In(row))
       RowAsked(row) == IF grid.rows[row].node = Null THEN Absent ELSE LayoutSize(grid.rows[row].v, N("height"), Absent, 0)
@@ -458,15 +465,19 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             \* A percentage height in a cell that hasn't grown stays unknown.
             isDefinite == cell.isAsked \/ (isTall /\ outer > cell.outer)
             settled == IF isDefinite \/ ~isTall THEN cell.box ELSE [cell.box EXCEPT !.kids = TableLoose(@)]
-            laid == LayoutFill([g EXCEPT !.tall = Absent], settled, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1), cell.w, IF isDefinite THEN uncut - extra ELSE Absent, <<>>, FALSE)
+            isCrossed == TableIsCrossed(cell.box)
+            laid == IF isCrossed THEN LayoutPlace([g EXCEPT !.tall = Absent], cell.box.kids[1], cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1), Absent, uncut - extra, <<>>, cell.w)
+                    ELSE LayoutFill([g EXCEPT !.tall = Absent], settled, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1), cell.w, IF isDefinite THEN uncut - extra ELSE Absent, <<>>, FALSE)
             \* Content whose height is a percentage of the cell's has grown since the rows got their heights.
-            slack == uncut - extra - (IF isDefinite THEN LayoutMax(cell.content, Tall(laid) - cy - LayoutInset(cell.edges, 1)) ELSE cell.content)
+            slack == IF isCrossed THEN cell.w - laid.deep ELSE uncut - extra - (IF isDefinite THEN LayoutMax(cell.content, Tall(laid) - cy - LayoutInset(cell.edges, 1)) ELSE cell.content)
             isUnsafe == IF cell.box.node = Null THEN FALSE ELSE FetchStarts(cell.box.v[N("align-content")], N("unsafe "))
             spare == IF isUnsafe THEN slack ELSE LayoutMax(slack, 0)
             \* Content that is only out of the flow doesn't go to the baseline of the row.
             isBare == \A i \in DOMAIN cell.box.kids : LayoutIsVoid(cell.box.kids[i])
             drop == CASE align = N("top") \/ (isBare /\ align \notin {N("middle"), N("bottom")}) -> 0 [] align = N("middle") -> spare \div 2 [] align = N("bottom") -> spare [] OTHER -> RowBase(cell.row) - cell.base
-            filled == IF drop = 0 \/ (IF isPaged THEN StripAt(g.strip, cy).i # StripAt(g.strip, cy + LayoutMax(outer, 1) - 1).i ELSE FALSE) THEN laid ELSE [laid EXCEPT !.frags = LayoutShift(@, 0, drop), !.pending = LayoutShiftWaiting(@, 0, drop), !.bottom = @ + drop]
+            filled == IF isCrossed THEN LET across == IF cell.box.kids[1].turn.a = 1 THEN IF align \in {N("middle"), N("bottom")} THEN drop ELSE 0 ELSE IF align \in {N("middle"), N("bottom")} THEN slack - drop ELSE slack
+                        IN IF across = 0 THEN laid ELSE [laid EXCEPT !.frags = LayoutShift(@, across, 0), !.pending = LayoutShiftWaiting(@, across, 0)]
+                      ELSE IF drop = 0 \/ (IF isPaged THEN StripAt(g.strip, cy).i # StripAt(g.strip, cy + LayoutMax(outer, 1) - 1).i ELSE FALSE) THEN laid ELSE [laid EXCEPT !.frags = LayoutShift(@, 0, drop), !.pending = LayoutShiftWaiting(@, 0, drop), !.bottom = @ + drop]
             isHolder == cell.box.node # Null /\ (IF cell.box.node = Null THEN FALSE ELSE LayoutHolds(cell.box.v))
             wide == Wide(cell)
             held == IF isHolder THEN LayoutHeld(g, cell.box, filled.pending, cx + cell.edges.border[4], cy + cell.edges.border[1], wide - cell.edges.border[2] - cell.edges.border[4], outer - cell.edges.border[1] - cell.edges.border[3], Absent, [frags |-> filled.frags, port |-> Absent]) ELSE [frags |-> <<>>, pending |-> filled.pending]

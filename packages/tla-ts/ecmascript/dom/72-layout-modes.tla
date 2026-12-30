@@ -89,19 +89,20 @@ ModeWaiting(way, pending) ==
               !.rect = [w |-> rect[3], h |-> rect[4], node |-> IF isPlain THEN Null ELSE one.rect.node, aligns |-> <<Flipped(aligns[IF way.isCrossed THEN 2 ELSE 1], way.a), Flipped(aligns[IF way.isCrossed THEN 1 ELSE 2], way.b)>>]]
   IN IF way = ModeStraight THEN pending ELSE [i \in DOMAIN pending |-> One(pending[i])] \o <<>>
 \* What a layout knows in the space of a box.
-ModeInto(g, box) == LET view == ModeSize(ModeBack(box.turn), g.view) IN [g EXCEPT !.mode = box.space, !.view = view, !.port = view[2], !.across = view[2], !.tall = Absent]
+ModeInto(g, box) == LET view == ModeSize(ModeBack(box.turn), g.view) IN [g EXCEPT !.mode = box.space, !.view = view, !.port = view[2], !.across = view[2], !.tall = Absent, !.inward = Absent]
+\* A block of another mode has a formatting context of its own (CSS Writing Modes 4 §3.2).
+ModeRooted(display) == IF display = N("block") THEN N("flow-root") ELSE IF display = N("list-item") THEN N("flow-root list-item") ELSE display
 ModeInner(box) ==
-  LET \* A block of another mode has a formatting context of its own (CSS Writing Modes 4 §3.2).
-      Rooted(display) == IF display = N("block") THEN N("flow-root") ELSE IF display = N("list-item") THEN N("flow-root list-item") ELSE display
-  IN [box.inner EXCEPT !.display = Rooted(@), !.v = ModeValues(ModeBack(box.turn), box.v), !.flow = box.flow, !.k = box.k]
+  [box.inner EXCEPT !.display = ModeRooted(@), !.v = ModeValues(ModeBack(box.turn), box.v), !.flow = box.flow, !.k = box.k]
 \* The room for lines of a box whose axes are crossed with its container's (§7.3.1).
 ModeRoom(g, box, edges) ==
   LET inner == ModeInner(box)
       span == LayoutSpan(ModeInto(g, box), inner)
       word == box.v[N("height")]
+      share == IF 37 \notin Range(word) THEN Absent ELSE LayoutSize(box.v, N("height"), g.across, LayoutInset(edges, 1) + LayoutInset(edges, 3))
       extra == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       free == LayoutMax(g.across - extra - LayoutOr(edges.margin[1], 0) - LayoutOr(edges.margin[3], 0), 0)
-  IN LayoutClamp(box.v, LayoutCalced(box.v, N("height"), CASE word = N("min-content") -> span[1] [] word = N("max-content") -> span[2] [] OTHER -> LayoutMin(LayoutMax(span[1], free), span[2]), Absent, extra), N("height"), Absent, extra)
+  IN LayoutClamp(box.v, LayoutCalced(box.v, N("height"), CASE share # Absent -> share [] word = N("min-content") -> span[1] [] word = N("max-content") -> span[2] [] OTHER -> LayoutMin(LayoutMax(span[1], free), span[2]), Absent, extra), N("height"), Absent, extra)
 \* Lays a box out in its own space at a size that its container gives, as [placed, w, h], whose size is that of its border box there.
 ModeLaid(g, box, w, h, room) ==
   LET edges == LayoutEdges(box.v, room)
@@ -111,8 +112,14 @@ ModeLaid(g, box, w, h, room) ==
       asked == IF ~box.turn.isCrossed THEN w ELSE IF h # Absent THEN h ELSE ModeRoom(g, box, edges)
       wide == IF LayoutIsTable(inner) THEN LayoutMax(asked, LayoutSpan(into, inner)[1]) ELSE asked
       isLoose == LayoutIsFlex(inner) /\ box.turn.isCrossed /\ w # Absent /\ box.flow \in {"flow", "float"} /\ (IF box.node = Null THEN TRUE ELSE box.v[N("width")] = N("auto"))
-      placed == LayoutPlace(into, IF isLoose THEN [isLoose |-> TRUE] @@ inner ELSE inner, 0, 0, wide, IF box.turn.isCrossed THEN w ELSE h, <<>>, room)
-  IN [placed |-> placed, w |-> wide + LayoutInset(own, 2) + LayoutInset(own, 4), h |-> placed.bottom, sides |-> LayoutInset(own, 1) + LayoutInset(own, 3)]
+      Placed(tall) == LayoutPlace(into, IF isLoose THEN [isLoose |-> TRUE] @@ inner ELSE inner, 0, 0, wide, tall, <<>>, room)
+      sides == LayoutInset(own, 1) + LayoutInset(own, 3)
+      isAuto == box.turn.isCrossed /\ w # Absent /\ (IF box.node = Null THEN TRUE ELSE box.v[N("width")] = N("auto"))
+      \* A size that comes from the content is none to take shares of, and a table's captions add to its rows.
+      free == IF isAuto /\ ~isLoose /\ (LayoutIsTable(inner) \/ box.flow \in {"flow", "float"}) THEN Placed(Absent) ELSE Absent
+      isFree == IF free = Absent THEN FALSE ELSE LayoutIsTable(inner) \/ free.bottom - sides = w
+      placed == IF isFree THEN free ELSE Placed(IF box.turn.isCrossed THEN w ELSE h)
+  IN [placed |-> placed, w |-> wide + LayoutInset(own, 2) + LayoutInset(own, 4), h |-> placed.bottom, sides |-> sides]
 ModePlace(g, box, x, y, w, h, floats, room) ==
   LET way == box.turn
       laid == ModeLaid(g, box, w, h, room)
@@ -121,7 +128,12 @@ ModePlace(g, box, x, y, w, h, floats, room) ==
       Across(base) == IF base = Absent THEN Absent ELSE IF way.a = 1 THEN x + base ELSE x + laid.h - base
   IN LayoutDone(LayoutShift(ModeFrags(way, laid.placed.frags), x - rect[1], y - rect[2]), LayoutShiftWaiting(ModeWaiting(way, laid.placed.pending), x - rect[1], y - rect[2]), floats, y + rect[4],
                 IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(LayoutEdges(box.v, room).margin[3], 0)), Based(laid.placed.first), Based(laid.placed.last))
-     @@ (IF way.isCrossed THEN [cross |-> <<Across(laid.placed.first), Across(laid.placed.last)>>] ELSE <<>>)
+     @@ (IF way.isCrossed THEN [cross |-> <<Across(laid.placed.first), Across(laid.placed.last)>>, deep |-> laid.h] ELSE <<>>)
+\* A crossed box with the edges that its container gives it, since they limit its lines and with that its width.
+ModeEdged(box, edges) ==
+  LET Side(name, list, i) == IF list[i] = Absent THEN <<>> ELSE (name \o LayoutSides[i]) :> (CssNumberText(LayoutNum(list[i])) \o N("px"))
+  IN IF box.node = Null \/ ~ModeIsCrossed(box) THEN box
+     ELSE [box EXCEPT !.v = Side(N("margin-"), edges.margin, 1) @@ Side(N("margin-"), edges.margin, 3) @@ Side(N("padding-"), edges.padding, 1) @@ Side(N("padding-"), edges.padding, 3) @@ @]
 \* The least and most widths of a turned box's content. Lines that run down give it one width.
 ModeSpan(g, box) ==
   LET edges == LayoutEdges(box.v, 0)

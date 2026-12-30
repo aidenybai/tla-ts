@@ -563,7 +563,12 @@ FontShare(s, cx, target, unit) ==
       Em(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(font.units)))
       Tenths(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(10)))
       zero == FontGlyph(font, 48)
-  IN CASE isAhem -> Tenths(IF unit = N("ch") THEN 10 ELSE 8)
+      \* A zero that stands upright in a vertical line is as long as it's tall (CSS Values 4 §6.1.1).
+      isUpright == unit = N("ch") /\ target # Absent /\ (IF target = Absent THEN FALSE ELSE CssComputed(s, cx, target, N("writing-mode")) \in {N("vertical-rl"), N("vertical-lr")} /\ CssComputed(s, cx, target, N("text-orientation")) = N("upright"))
+      Upright(size) ==
+        LET own == LayoutFont((N("-faces") :> faces) @@ [name \in {N("font-size"), N("font-family")} |-> CssComputed(s, cx, target, name)] @@ (N("line-height") :> N("normal")))
+        IN NumDiv(LayoutNum(IF faces = <<>> THEN own.ascent + own.descent ELSE FontDeep(own, <<48>>)), LayoutNum(size))
+  IN CASE isUpright -> LET size == LayoutUnits(CssFontSize(s, cx, target)) IN IF size = 0 THEN scale ELSE Upright(size) [] isAhem -> Tenths(IF unit = N("ch") THEN 10 ELSE 8)
        [] font = Absent -> Tenths(IF unit = N("cap") THEN 9 ELSE 5)
        [] unit = N("ch") -> IF zero = 0 THEN Tenths(5) ELSE Em(FontWidth(font, zero))
        [] unit = N("ex") -> NumMul(scale, main.high)

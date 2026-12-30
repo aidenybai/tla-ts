@@ -189,7 +189,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       \* A cell is one of its table, with what is in it turned.
       Seen(box) ==
         IF box.k = "part" /\ display = N("table-cell") THEN [box EXCEPT !.v = ModeValues(way, v), !.kids = <<ModeSeen([k |-> "block", node |-> Null, v |-> LayoutBare @@ v, kids |-> box.kids, flow |-> "flow", display |-> N("anonymous")], way)>>]
-        ELSE IF box.k \in {"block", "atom", "part"} THEN ModeSeen(box, way) ELSE box
+        ELSE IF box.k \in {"block", "atom", "part"} THEN ModeSeen(IF mode = space THEN box ELSE [box EXCEPT !.display = ModeRooted(@)], way) ELSE box
       flow == LayoutFlow(v)
       marker == IF display \notin LayoutListForms \/ TallyIsInside(v) THEN <<>> ELSE LET mark == TallyMark(g, node) IN IF mark = <<>> THEN <<>> ELSE [mark |-> mark[1]]
       Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(LayoutRunIn(g, kids, v), v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>) @@ (IF ~isElement THEN <<>> ELSE IF PickIsList(g.s, node) THEN [rows |-> NumToInt(WebDisplaySize(g.s, node))] ELSE <<>>)
@@ -687,7 +687,7 @@ LayoutNext(g, box, acc, kid, x, w, h) ==
       used == set.used
       placed == set.placed
       \* A block that scrolls has its last baseline at its end.
-      isEnded == LayoutIsScroller(g, kid) /\ ~LayoutIsFlex(kid) /\ ~LayoutIsGrid(kid)
+      isEnded == LayoutIsScroller(g, kid) /\ ~ModeIsCrossed(kid) /\ ~LayoutIsFlex(kid) /\ ~LayoutIsGrid(kid)
       movedTo == LayoutMoved(kid, placed, w, h)
       placedAt == IF g.strip = Absent \/ isAnonymous THEN movedTo ELSE [movedTo EXCEPT !.frags = StripNudged(@, LayoutNudge(kid.v, w, h)[2])]
       settled == <<LayoutOr(edges.margin[1], 0), w - used.x - used.w - LayoutInset(edges, 2) - LayoutInset(edges, 4), LayoutOr(edges.margin[3], 0), used.x>>
@@ -810,7 +810,7 @@ LayoutBlockWidth(g, box, kid, edges, room, h) ==
       free == LayoutMax(room - extra - LayoutOr(left, 0) - LayoutOr(right, 0), 0)
       asked == IF kid.node = Null THEN Absent ELSE LayoutWideOf(g, kid, room, extra, free)
       given == IF natural # Absent THEN natural ELSE asked
-      span == LayoutPlacedSpan(g, kid)
+      span == LayoutPlacedSpan(g, ModeEdged(kid, edges))
       word == LayoutAsked(box, kid)
       isStretched == word = N("stretch") /\ left # Absent /\ right # Absent
       isFit == IF word = N("normal") THEN LayoutIsTable(kid) \/ ModeIsCrossed(kid) ELSE ~isStretched
@@ -948,7 +948,10 @@ LayoutOwnNatural(g, kid) ==
 \* The widths that a box which is laid out chooses from.
 LayoutPlacedSpan(g, box) ==
   IF ~LayoutIsTable(box) \/ ModeIsTurned(box) \/ LayoutHeldSize(box, 1) # Absent THEN LayoutSpan(g, box) ELSE TableSpan([g EXCEPT !.inward = LayoutInward(g, box)], box, TRUE)
-LayoutSpan(g, box) == LET span == LayoutSpanOf([g EXCEPT !.inward = LayoutInward(g, box)], box) IN <<span[1], LayoutMax(span[1], span[2])>>
+LayoutSpan(g, box) ==
+  LET across == IF g.inward # Absent /\ ModeIsCrossed(box) THEN LayoutMin(g.across, g.inward) ELSE g.across
+      span == LayoutSpanOf([g EXCEPT !.inward = LayoutInward(g, box), !.across = across], box)
+  IN <<span[1], LayoutMax(span[1], span[2])>>
 \* The height that percentages in a box are of while its widths are measured, which goes through anonymous boxes, and in quirks mode through those without a height.
 LayoutInward(g, box) ==
   LET edges == LayoutEdges(box.v, 0)
@@ -1002,7 +1005,7 @@ LayoutShrunk(g, box, edges, room, base) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       free == LayoutMax(room - extra - LayoutOr(edges.margin[2], 0) - LayoutOr(edges.margin[4], 0), 0)
       asked == LayoutWide(g, box, N("width"), base, extra, free)
-      span == LayoutPlacedSpan(g, box)
+      span == LayoutPlacedSpan(g, ModeEdged(box, edges))
       size == LayoutClampWide(g, box, IF asked # Absent THEN asked ELSE LayoutCalced(box.v, N("width"), LayoutMin(LayoutMax(span[1], free), span[2]), base, extra), base, extra, free)
   IN IF box.display = N("embedded") THEN LayoutEmbeddedSize(g, box, edges, base, Absent).w ELSE IF LayoutIsTable(box) THEN LayoutMax(size, span[1]) ELSE size
 \* Lays a float or an atom out by itself, with its margin box at the origin.
@@ -1266,10 +1269,14 @@ LayoutAtomEnds(items) ==
   LET ends == {i \in DOMAIN items : items[i].k # "open"}
       last == CHOOSE i \in ends : \A other \in ends : other <= i
   IN IF ends = {} THEN items ELSE [items EXCEPT ![last].isEnd = TRUE]
-\* Where the chunk that starts at an item ends: the marks after its end go with it, but for an opening one.
+\* Where the chunk that starts at an item ends: the closing marks after its end go with it, and so do floats and the inline boxes that only
+\* hold floats, but not after a forced break.
 LayoutChunkEnd(items, i) ==
-  IF i > Len(items) THEN Len(items) ELSE IF ~items[i].isEnd THEN LayoutChunkEnd(items, i + 1) ELSE LayoutChunkTail(items, i + 1)
-LayoutChunkTail(items, i) == IF i > Len(items) THEN Len(items) ELSE IF items[i].k = "close" THEN LayoutChunkTail(items, i + 1) ELSE i - 1
+  IF i > Len(items) THEN Len(items) ELSE IF ~items[i].isEnd THEN LayoutChunkEnd(items, i + 1) ELSE LayoutChunkTail(items, i + 1, i, IF items[i].k = "break" THEN {"close"} ELSE {"open", "close", "loose"}, 0)
+LayoutChunkTail(items, i, end, kinds, depth) ==
+  LET next == IF items[i].k = "open" THEN depth + 1 ELSE IF items[i].k = "close" THEN LayoutMax(depth - 1, 0) ELSE depth
+  IN IF i > Len(items) THEN end ELSE IF items[i].k \notin kinds \/ (IF items[i].k = "loose" THEN items[i].box.flow # "float" ELSE FALSE) THEN end
+     ELSE LayoutChunkTail(items, i + 1, IF next = 0 THEN i ELSE end, kinds, next)
 \* The width of some items, without what hangs at their end. Before a forced break, what may hang takes room (CSS Text 4 §4.3.2).
 LayoutTight(items, isShut) ==
   LET Step(acc, item) ==
@@ -1303,12 +1310,24 @@ LayoutLineSpan(g, box) ==
       Settled(kid) == LayoutSettled(kid, Absent, g.inward)
       sized == BreakNarrow(g, [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutChunkEnd(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[1]] ELSE item] \o <<>>)
       whole == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutBreakIn(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[2]] ELSE item] \o <<>>
-      Floating(k) == WebFold(LAMBDA acc, item : IF item.k # "loose" THEN acc ELSE IF item.box.flow # "float" THEN acc ELSE LET w == LayoutOuterSpan(g, Settled(item.box))[k] IN IF k = 1 THEN LayoutMax(acc, w) ELSE acc + w, 0, items)
+      floating == SelectSeq(items, LAMBDA item : IF item.k = "loose" THEN item.box.flow = "float" ELSE FALSE)
+      narrow == WebFold(LAMBDA acc, item : LayoutMax(acc, LayoutOuterSpan(g, Settled(item.box))[1]), 0, floating)
+      \* The text stands beside the floats before the first one that clears another, and each such float starts a row of its own.
+      Rowed(acc, item) ==
+        LET side == LayoutSideOf(item.box)
+            clear == item.box.v[N("clear")]
+            Left(name) == IF clear \in {N("both"), name} THEN 0 ELSE IF name = N("left") THEN acc.left ELSE acc.right
+            isNew == Left(N("left")) + Left(N("right")) # acc.left + acc.right
+            wide == LayoutOuterSpan(g, Settled(item.box))[2]
+            left == Left(N("left")) + (IF side = "left" THEN wide ELSE 0)
+            right == Left(N("right")) + (IF side = "left" THEN 0 ELSE wide)
+        IN [left |-> left, right |-> right, first |-> IF isNew \/ acc.isPast THEN acc.first ELSE left + right, most |-> LayoutMax(acc.most, left + right), isPast |-> acc.isPast \/ isNew]
+      rows == WebFold(Rowed, [left |-> 0, right |-> 0, first |-> 0, most |-> 0, isPast |-> FALSE], floating)
       Chunks[i \in 1..(Len(sized) + 1)] == IF i > Len(sized) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == BreakTabbed(box, SubSeq(sized, IF LayoutIsGap(sized[i]) THEN i + 1 ELSE i, end), 0) IN LayoutMax(LayoutTight(chunk, FALSE) + LayoutIndent(box, 0, IF i = 1 THEN "first" ELSE IF sized[i - 1].k = "break" THEN "forced" ELSE "soft") + (IF end = Len(sized) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
       Most(acc) == LayoutMax(acc.most, IF acc.run = <<>> THEN 0 ELSE LayoutTight(BreakTabbed(box, acc.run, acc.indent), TRUE) + acc.indent)
       Runs(acc, item) == IF item.k = "break" THEN [most |-> Most(acc), run |-> <<>>, indent |-> LayoutIndent(box, 0, "forced")] ELSE [acc EXCEPT !.run = Append(@, item)]
       runs == WebFold(Runs, [most |-> 0, run |-> <<>>, indent |-> LayoutIndent(box, 0, "first")], whole)
-  IN <<LayoutMax(Chunks[1], Floating(1)), Most(runs) + Floating(2)>>
+  IN <<LayoutMax(Chunks[1], narrow), LayoutMax(Most(runs) + rows.first, rows.most)>>
 \* The area for a box in a positioned inline one, from the start of its first fragment to the end of its last one.
 LayoutInlinePort(v, frags) ==
   LET border == LayoutEdges(v, 0).border
@@ -1399,10 +1418,12 @@ LayoutLinesFrom(g, box, items, i, x, w, h, acc) ==
       placed == LayoutFloatsIn(g, box, chunk, x, w, h, acc, isOver /\ isFilled)
       \* A float in front of a word can take the room that the word needs.
       left == IF isBare \/ isFilled \/ Len(placed.floats) = Len(acc.floats) THEN full ELSE LET beside == LayoutWrap(placed.floats, acc.bottom, tall, x, x + w) IN LayoutMax(beside[2] - beside[1], 0)
+      \* Nor does the word stay on a line whose room a float in front of it takes.
+      isCrowded == IF ~isFilled \/ isBare \/ ~isMoving \/ Len(placed.floats) = Len(acc.floats) THEN FALSE ELSE LET beside == LayoutWrap(placed.floats, acc.bottom, tall, x, x + w) IN size > beside[2] - beside[1]
       onward == IF size <= left \/ isBare \/ ~isMoving \/ left = full THEN Absent ELSE LayoutOnward(placed.floats, acc.bottom, tall)
   IN IF i > Len(items) THEN IF acc.line = <<>> THEN acc ELSE LayoutEnded(g, box, TrimNoted(box, items, i, acc), x, w, h, TRUE)
      ELSE IF (IF isBalanced THEN acc.count = acc.most ELSE FALSE) THEN [acc EXCEPT !.stop = i]
-     ELSE IF isOver /\ isFilled THEN LayoutLinesAfter(g, box, items, i, x, w, h, acc, LayoutEnded(g, box, [acc EXCEPT !.line = LayoutHyphened(@)], x, w, h, FALSE))
+     ELSE IF isFilled /\ (isOver \/ isCrowded) THEN LayoutLinesAfter(g, box, items, i, x, w, h, acc, LayoutEnded(g, box, [acc EXCEPT !.line = LayoutHyphened(@)], x, w, h, FALSE))
      ELSE IF place # Absent THEN
        LayoutLinesFrom(g, box, BreakAt(g, items, place), i, x, w, h, IF acc.later = Absent THEN acc ELSE [acc EXCEPT !.later = BreakAt(g, @, <<place[1] - Len(box.leads.owners), place[2]>>)])
      ELSE IF isPast /\ isMoving /\ next # Absent /\ (band[1] # x \/ band[2] # x + w) THEN LayoutLinesFrom(g, box, items, i, x, w, h, [acc EXCEPT !.bottom = next])
@@ -1415,17 +1436,19 @@ LayoutTrimmed(line, box) ==
 \* The floats among a chunk's items go beside its line when they fit, and else below it.
 LayoutFloatsIn(g, box, chunk, x, w, h, acc, isLater) ==
   LET Step(done, item) ==
-        IF item.k # "loose" THEN [done EXCEPT !.w = @ + item.w, !.isBegun = @ \/ item.w # 0 \/ LayoutIsEdged(item)] ELSE
+        IF item.k # "loose" THEN [done EXCEPT !.w = @ + item.w, !.seen = Append(@, item), !.isBegun = @ \/ item.w # 0 \/ LayoutIsEdged(item)] ELSE
         IF item.box.flow = "float" THEN
           LET alone == LayoutAlone(g, item.box, w, h)
               band == LayoutBand(done.floats, done.bottom, alone.h, x, x + w)
-          IN IF done.w # 0 /\ (done.w + alone.w > band[2] - band[1] \/ \E k \in DOMAIN done.below : done.below[k].box.flow = "float") THEN [done EXCEPT !.below = Append(@, item)]
+              \* A space that the end of the line would drop takes no room beside a float.
+              tight == IF done.w = 0 THEN 0 ELSE LayoutTight(done.seen, FALSE)
+          IN IF done.w # 0 /\ (tight + alone.w > band[2] - band[1] \/ \E k \in DOMAIN done.below : done.below[k].box.flow = "float") THEN [done EXCEPT !.below = Append(@, item)]
              ELSE LayoutFloat(g, done, item.box, x, done.bottom, w, h) @@ done
         ELSE LET isInline == FetchStarts(item.box.v[N("-display")], N("inline"))
                  lead == IF isInline THEN done.w + acc.indent ELSE 0
                  by == LayoutNudged(item.box, w, h)
              IN IF ~isInline /\ done.isBegun THEN [done EXCEPT !.below = Append(@, item)] ELSE [done EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + lead + by[1], y |-> done.bottom + by[2], right |-> x + w - lead + by[1], isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent] @@ (IF isInline /\ ~LayoutToward(box, item.box, 2).isStretched THEN [box |-> item.box, isLined |-> TRUE] ELSE <<>>))]
-  IN IF isLater THEN acc ELSE [k \in DOMAIN acc |-> WebFold(Step, acc @@ [w |-> LayoutTight(acc.line, FALSE), isBegun |-> LayoutTight(acc.line, FALSE) # 0 \/ \E i \in DOMAIN acc.line : LayoutIsEdged(acc.line[i])], chunk)[k]]
+  IN IF isLater THEN acc ELSE [k \in DOMAIN acc |-> WebFold(Step, acc @@ [w |-> LayoutTight(acc.line, FALSE), seen |-> acc.line, isBegun |-> LayoutTight(acc.line, FALSE) # 0 \/ \E i \in DOMAIN acc.line : LayoutIsEdged(acc.line[i])], chunk)[k]]
 
 \* A line whose items take what room is left, as [line, count, lead] with the number of places that it's shared among (CSS Text 3 §6.4). The
 \* expansion follows spaces and stands between letters of which one is wide, or between all letters. Around leaves half a share at each end.

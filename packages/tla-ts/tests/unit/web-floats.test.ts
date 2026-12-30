@@ -56,3 +56,27 @@ it("scrolls to no box without an area that isn't in the flow", async () => {
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
 });
+
+it("keeps the floats after a space on the line before", async () => {
+  const text = `[k |-> "text", isEnd |-> FALSE]`;
+  const space = `[k |-> "space", isEnd |-> TRUE]`;
+  const forced = `[k |-> "break", isEnd |-> TRUE]`;
+  const open = `[k |-> "open", isEnd |-> FALSE]`;
+  const close = `[k |-> "close", isEnd |-> FALSE]`;
+  const getLoose = (flow: string) =>
+    `[k |-> "loose", isEnd |-> FALSE, box |-> [flow |-> "${flow}"]]`;
+  const getEnd = (items: readonly string[]) => `LayoutChunkEnd(<<${items.join(", ")}>>, 1)`;
+  const float = getLoose("float");
+  expect(
+    await print(
+      [
+        getEnd([text, space, float, text]),
+        getEnd([text, space, open, float, close, text]),
+        getEnd([text, space, open, float, text, close]),
+        getEnd([text, forced, float, text]),
+        getEnd([text, space, getLoose("positioned"), text]),
+      ],
+      false,
+    ),
+  ).toEqual(["3", "5", "2", "2", "2"]);
+});

@@ -96,7 +96,7 @@ ClampLine(g, box, acc, text, x, w) ==
             last == IF solid = {} THEN 0 ELSE CHOOSE i \in solid : \A other \in solid : other <= i
         IN SelectSeq([i \in DOMAIN items |-> IF i <= last \/ LayoutIsMark(items[i]) THEN items[i] ELSE [items[i] EXCEPT !.k = "gone"]] \o <<>>, LAMBDA item : item.k # "gone")
       Fits(items) == LayoutTight(items, FALSE) <= room
-      ends == {LayoutChunkTail(line, i + 1) : i \in {k \in DOMAIN line : k < Len(line) /\ line[k].isEnd}}
+      ends == {LayoutChunkEnd(line, i) : i \in {k \in DOMAIN line : k < Len(line) /\ line[k].isEnd}}
       Upto(end) == LayoutHyphened(Bare(SubSeq(line, 1, end)))
       fitting == {end \in ends : Fits(Upto(end)) /\ \E i \in 1..end : ~LayoutIsMark(line[i])}
       whole == Bare(line)
