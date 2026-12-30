@@ -9,7 +9,7 @@
     "#run-tool": "./study/run-tool.ts"
   },
   "scripts": {
-    "build": "tectonic -X compile paper.tex",
+    "build": "latexmk -pdf -interaction=nonstopmode -halt-on-error paper.tex",
     "figures": "node figures/render.ts",
     "tables": "node study/tables.ts",
     "study": "node study/study.ts",
