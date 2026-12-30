@@ -711,15 +711,15 @@ export const dead = [view, sym, desc];
 
   it.each([
     ["an assignment", `function run() {}\nrun = () => log.push("kept");\nconst value = run();`],
-    ["an array pattern", `function run() {}\n[run] = [() => log.push("kept")];\nconst value = run();`],
+    [
+      "an array pattern",
+      `function run() {}\n[run] = [() => log.push("kept")];\nconst value = run();`,
+    ],
     [
       "an object pattern",
       `function run() {}\n({ run = 0 } = { run: () => log.push("kept") });\nconst value = run();`,
     ],
-    [
-      "a loop",
-      `function run() {}\nfor (run of [() => log.push("kept")]);\nconst value = run();`,
-    ],
+    ["a loop", `function run() {}\nfor (run of [() => log.push("kept")]);\nconst value = run();`],
     [
       "an assignment to a class",
       `class Item {}\nItem = class { constructor() { log.push("kept"); } };\nconst value = new Item();`,
