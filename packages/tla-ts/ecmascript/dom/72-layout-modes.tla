@@ -172,4 +172,4 @@ ModeStartsLow(box, item, axis) ==
 \* The baseline that a box without one has between two edges of its container's lines (CSS Align 3 §9.1).
 ModeUnder(box, low, high) == IF LayoutFont(box.v).up # "none" THEN low + (high - low) \div 2 ELSE IF box.v[N("writing-mode")] = N("vertical-lr") THEN low ELSE high
 \* What LayoutReach finds in the space of a layout, where transforms are those of the page.
-ModeReach(g, frags, node, box) == LET way == ModeOut(g.mode) IN IF way = ModeStraight THEN LayoutReach(g, frags, node, box) ELSE ModeBounds(ModeBack(way), LayoutReach(g, ModeFrags(way, frags), node, ModeBounds(way, box)))
+ModeReach(g, frags, node, box, open) == LET way == ModeOut(g.mode) IN IF way = ModeStraight THEN LayoutReach(g, frags, node, box, open) ELSE ModeBounds(ModeBack(way), LayoutReach(g, ModeFrags(way, frags), node, ModeBounds(way, box), ModeBounds(way, open)))

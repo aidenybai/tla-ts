@@ -293,15 +293,16 @@ CssItemShare(s, cx, target, ts) ==
   IN IF key = Absent THEN Absent ELSE IF key.fixed = Absent THEN CssDraw(key.way, CssSeed(cx, target)) ELSE IF number = Absent THEN Absent ELSE IF parts[1].t = "number" THEN CssShare(parts[1].n) ELSE Absent
 CssAskerOf(cx, target) == IF cx.asker = Absent THEN target.node ELSE cx.asker
 \* Sorts by importance, tree, style attribute, layer, specificity, scope and order (CSS Cascade 6 §2.1).
-CssKeyOf(match, isImportant) ==
+CssKeyOf(match, isImportant) == CssLevelOf(match, isImportant) \o match.spec \o <<match.near, match.order>>
+CssLevelOf(match, isImportant) ==
   LET Flip(k) == IF isImportant THEN 0 - k ELSE k
       At(i) == CHOOSE k \in DOMAIN match.layers : match.layers[k] = SubSeq(match.layer, 1, i)
       rank == IF match.origin = 0 THEN IF isImportant THEN 6 ELSE 0 ELSE IF isImportant THEN 4 ELSE match.origin
-  IN <<rank, Flip(0 - match.depth), match.inline>> \o [i \in DOMAIN match.layer |-> Flip(At(i))] \o <<Flip(1000000)>> \o match.spec \o <<match.near, match.order>>
+  IN <<rank, Flip(0 - match.depth), match.inline>> \o [i \in DOMAIN match.layer |-> Flip(At(i))] \o <<Flip(1000000)>>
 \* The declarations of any of the names, the winner first.
 CssCandidates(matches, names) ==
   LET found == ConcatMap(matches, LAMBDA match : LET own == SelectSeq(match.block, LAMBDA d : d.name \in names) IN IF own = <<>> THEN own ELSE [one \in DOMAIN own |->
-                 LET d == own[one] IN [d |-> d, base |-> match.base, tree |-> match.tree, names |-> match.names, depth |-> match.depth, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
+                 LET d == own[one] IN [d |-> d, match |-> match, base |-> match.base, tree |-> match.tree, names |-> match.names, depth |-> match.depth, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
       Insert(acc, one) ==
         LET after == {i \in DOMAIN acc : LexLess(acc[i].key, one.key)}
             at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
@@ -605,7 +606,9 @@ CssCustomText(s, cx, target, name) == LET got == CssCustomOf(s, cx, target, name
 CssRolledBack(candidates, word) ==
   LET first == Head(candidates) IN
   CASE word = N("revert") -> SelectSeq(candidates, LAMBDA one : one.origin < first.origin)
-    [] word = N("revert-layer") -> SelectSeq(candidates, LAMBDA one : one.layer # first.layer)
+    \* An important one also takes back what's between the two levels of its layer, but for the style attribute's.
+    [] word = N("revert-layer") -> LET isDeep == first.match.inline = 0 /\ first.d.important IN
+         SelectSeq(candidates, LAMBDA one : IF isDeep THEN LexLess(one.key, CssLevelOf(first.match, FALSE)) ELSE one.layer # first.layer)
     [] OTHER -> SelectSeq(candidates, LAMBDA one : one.layer # first.layer \/ one.order # first.order)
 CssRollbacks == {N("revert"), N("revert-layer"), N("revert-rule")}
 \* The declaration that counts as [name, value, base] after substitution, where unset stands for a value that

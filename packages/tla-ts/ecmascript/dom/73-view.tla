@@ -173,7 +173,7 @@ ViewScrollSize(s, this, i) ==
 ViewTableArea(got, this, i) ==
   LET box == ViewPlain(got.own)
       inner == SelectSeq(got.frags, LAMBDA one : one.node = this \/ this \in Range(LayoutUps(got.s, one.node)))
-      reach == LayoutReach(got, inner, this, <<box.x, box.y, box.x + box.w, box.y + box.h>>)
+      reach == LayoutReach(got, inner, this, <<box.x, box.y, box.x + box.w, box.y + box.h>>, LayoutUnbound)
       isRight == LayoutValues(got, this)[N("direction")] = N("rtl")
   IN Ok(got.s, ViewPixel(ViewUnzoomed(got, this, IF i = 2 THEN reach[4] - box.y ELSE IF isRight THEN box.x + box.w - reach[1] ELSE reach[3] - box.x)))
 Element_get_scrollWidth(s, this) == ViewScrollSize(s, this, 1)

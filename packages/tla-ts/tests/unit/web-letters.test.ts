@@ -33,3 +33,12 @@ it("paints letters that are higher than the text's box", () => {
   const row = { ...TEXT, quad: [0, 20, 60, 20, 60, 25, 0, 25], size: [60, 5], rise: 5 };
   expect(getColumn(row, 10, [8, 9, 28, 29])).toEqual([PAPER, INK, INK, PAPER]);
 });
+
+it("ends the letters without a descender at their baseline", () => {
+  const getInks = (letters: string) =>
+    getColumn({ ...TEXT, letters, isAhem: false, rise: 40 }, 10, [23, 24, 39, 40, 43, 44]).map(
+      (ink) => ink !== PAPER,
+    );
+  expect(getInks("E")).toEqual([false, true, true, false, false, false]);
+  expect(getInks("g")).toEqual([false, true, true, true, true, false]);
+});

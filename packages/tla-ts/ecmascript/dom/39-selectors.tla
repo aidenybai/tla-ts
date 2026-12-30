@@ -161,6 +161,8 @@ CssCompounds(ts, i, comb, acc, ctx) ==
        [] CssIsCombinator(ts, next) -> CssCompounds(ts, CssPast(ts, next + 1), ts[next].v, parts, ctx)
        [] next > read.i -> CssCompounds(ts, next, 32, parts, ctx)
        [] OTHER -> Absent
+\* An empty name stands for no namespace (CSS Namespaces 3 §2).
+CssNamespace(url) == IF url = <<>> THEN Null ELSE Str(url)
 \* Reads a name with its namespace, which is "default" without a prefix, "any" or "none". A name that
 \* is Absent is an asterisk.
 CssIsNamePart(ts, i) == CssIsType(ts, i, "ident") \/ CssIsChar(ts, i, 42)
@@ -374,7 +376,7 @@ CssMatchesSimple(s, x, node, scope) ==
        [] WebIsShadowRoot(s, node) /\ x.k = "has" -> \E i \in DOMAIN x.list : CssHas(s, x.list[i], node, scope)
        [] WebIsShadowRoot(s, node) /\ x.k = "pseudo" /\ x.name \in {"host", "host()", "host-context()"} -> CssMatchesHost(s, x, O(s, node).slots.host)
        [] ~WebIs(s, node, "Element") -> x.k \in {"pseudo", "nest"} /\ (x.k = "nest" \/ (IF x.k = "nest" THEN TRUE ELSE x.name = "scope")) /\ node = scope
-       [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null) /\ (x.ns = "named" => slots.ns = Str(x.url))
+       [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null) /\ (x.ns = "named" => slots.ns = CssNamespace(x.url))
        [] x.k = "id" -> IF isQuirks THEN WebLower(id) = WebLower(x.name) ELSE id = x.name
        [] x.k = "class" -> IF WebState(s).smiling = <<>> THEN WebHasClasses(s, node, x.names) ELSE WebHoldsClasses(s, node, SmilSeenOr(s, node, N("class"), <<>>), x.names)
        [] x.k = "attribute" -> \E i \in DOMAIN slots.attrs : CssMatchesAttribute(x, slots.attrs[i], isHtml)
@@ -417,7 +419,7 @@ CssMatchesAttribute(x, attr, isHtml) ==
       sought == IF isFolded THEN WebLower(x.value) ELSE x.value
       size == Len(sought)
       isPrefix == Len(value) >= size /\ SubSeq(value, 1, size) = sought
-  IN /\ x.ns = "any" \/ attr.ns = (IF x.ns = "named" THEN Str(x.url) ELSE Null)
+  IN /\ x.ns = "any" \/ attr.ns = (IF x.ns = "named" THEN CssNamespace(x.url) ELSE Null)
      /\ attr.local = (IF isHtml THEN x.lower ELSE x.name)
      /\ CASE x.op = 0 -> TRUE
           [] x.op = 61 -> value = sought

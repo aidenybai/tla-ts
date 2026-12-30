@@ -23,7 +23,9 @@ DrawnIn(tokens) ==
     IF token.t \notin {"url", "function"} THEN <<>>
     ELSE IF part # Absent THEN IF part.v = <<>> THEN <<>> ELSE IF part.v[1] = 35 THEN <<>> ELSE <<[url |-> part.v, mods |-> CssModifiersOf(token)]>>
     ELSE IF WebLower(token.v) \in {N("image-set"), N("-webkit-image-set")} THEN DrawnIn(DrawnBest(token)) ELSE DrawnIn(token.args))
-DrawnBest(token) ==
+DrawnBest(token) == LET chosen == DrawnChosen(token) IN IF chosen = Absent THEN <<>> ELSE <<chosen.token>>
+\* The option of a set that this screen takes, as [token, density], or Absent where none is of a type that's known.
+DrawnChosen(token) ==
   LET sides == CssCommas(token.args)
       options == [i \in DOMAIN sides |-> CssNoSpace(sides[i])] \o <<>>
       Named(option, name) == SelectSeq(Tail(option), LAMBDA one : one.t = "function" /\ WebLower(one.v) = name)
@@ -33,14 +35,17 @@ DrawnBest(token) ==
         IN IF option = <<>> THEN FALSE ELSE IF types = <<>> THEN TRUE ELSE IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in ImageTypes
       known == SelectSeq(options, IsKnown)
       Density(option) ==
-        LET sized == SelectSeq(Tail(option), LAMBDA one : one.t = "dimension") IN IF sized = <<>> THEN OneNum ELSE DrawnDensity(StrToNum(sized[1].raw), WebLower(sized[1].v))
+        LET sized == SelectSeq(Tail(option), LAMBDA one : one.t = "dimension" \/ (one.t = "function" /\ (IF one.t = "function" THEN WebLower(one.v) \in CssMathNames ELSE FALSE))) IN
+        CASE sized = <<>> -> OneNum
+          [] sized[1].t = "function" -> LET n == CssWorkedOut(CssSimplified(CssMathOf(sized[1], "resolution"), CssAbsolute)).n IN IF NumLess(n, PosZero) THEN PosZero ELSE n
+          [] OTHER -> DrawnDensity(StrToNum(sized[1].raw), WebLower(sized[1].v))
       IsBetter(i, j) ==
         LET x == Density(known[i])
             y == Density(known[j])
             isEnough == ~NumLess(x, OneNum)
         IN IF isEnough # ~NumLess(y, OneNum) THEN isEnough ELSE IF NumEqual(x, y) THEN i < j ELSE NumLess(x, y) = isEnough
-      first == known[CHOOSE i \in DOMAIN known : \A j \in DOMAIN known \ {i} : IsBetter(i, j)][1]
-  IN IF known = <<>> THEN <<>> ELSE IF first.t = "string" THEN <<[t |-> "url", v |-> first.v]>> ELSE <<first>>
+      best == known[CHOOSE i \in DOMAIN known : \A j \in DOMAIN known \ {i} : IsBetter(i, j)]
+  IN IF known = <<>> THEN Absent ELSE [token |-> IF best[1].t = "string" THEN [t |-> "url", v |-> best[1].v] ELSE best[1], density |-> Density(best)]
 DrawnDensity(number, unit) == CASE unit = N("dpi") -> NumDivide(number, NumFromInt(96)) [] unit = N("dpcm") -> NumDivide(NumMul(number, NumFromInt(254)), NumFromInt(9600)) [] OTHER -> number
 
 \* The sheet from another address that has a base, or Absent for the document's own styles.

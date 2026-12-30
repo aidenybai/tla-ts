@@ -116,7 +116,8 @@ SketchCutters(got, node) ==
   IN WebFold(Step, [isShut |-> FALSE, out |-> <<>>], LayoutUps(got.s, node)).out
 SketchPiece(got, at, frag) ==
   LET s == got.s
-      node == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
+      folded == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN LayoutOver(s, frag.node) ELSE Null
+      node == IF folded = Null THEN frag.node ELSE IF folded.type = "pseudo" THEN folded ELSE ViewTaker(s, frag)
       element == LayoutElement(node)
       name == ShapeLocal(s, element)
       isShape == "lin" \in DOMAIN frag /\ name # N("foreignObject")
@@ -124,6 +125,7 @@ SketchPiece(got, at, frag) ==
       worn == IF "worn" \in DOMAIN frag THEN frag.worn ELSE Absent
       Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE IF worn = Absent THEN RimValue(got, node, prop) ELSE RimWorn(got, node, prop, worn[N("color")])
       ups == ViewLetters(frag) \o MorphUps(got, node)
+      inkText == Value(N("-webkit-text-fill-color"))
       \* Letters that are painted as shapes are.
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}
       cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
@@ -196,7 +198,7 @@ SketchPiece(got, at, frag) ==
       contours == IF isShape \/ isText THEN N("null") ELSE LET corner == <<LayoutNum(frag.x), LayoutNum(frag.y)>> IN SketchLoops(SketchContours(got, node, RimEdge(frag), [i \in 1..3 |-> RimOuts(edged, <<N("border-box"), N("padding-box"), N("content-box")>>[i])] \o <<>>, corner))
       order == ViewOrder(got, frag, at, LAMBDA one : ViewStand(got, one))
       bare == <<<<N("key"), SketchKey(order)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchSize(frag)>>,
-                  <<N("groups"), SketchGroups(got, ups)>>, <<N("clips"), SketchClips(got, SketchNear(got, ups, frag.clip))>>, <<N("masks"), SketchList(IF ~isShaped \/ ~isPicture THEN masks ELSE masks \o ShapedMasks(got, node, ShapedEdges(got, frag).inner, FALSE, PathOrigin))>>, <<N("veils"), SketchList(ConcatMap(SketchInner(got, ups), LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(IF ~isInk THEN Value(N("color")) ELSE IF Value(N("fill")) = N("none") THEN N("transparent") ELSE IF Value(N("fill")) = N("currentcolor") THEN Value(N("color")) ELSE Value(N("fill")))>>>>
+                  <<N("groups"), SketchGroups(got, ups)>>, <<N("clips"), SketchClips(got, SketchNear(got, ups, frag.clip))>>, <<N("masks"), SketchList(IF ~isShaped \/ ~isPicture THEN masks ELSE masks \o ShapedMasks(got, node, ShapedEdges(got, frag).inner, FALSE, PathOrigin))>>, <<N("veils"), SketchList(ConcatMap(SketchInner(got, ups), LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(IF ~isInk THEN IF ~isText \/ inkText = N("currentcolor") THEN Value(N("color")) ELSE inkText ELSE IF Value(N("fill")) = N("none") THEN N("transparent") ELSE IF Value(N("fill")) = N("currentcolor") THEN Value(N("color")) ELSE Value(N("fill")))>>>>
       paged == IF isShot THEN <<<<N("shot"), MorphShot(got, stands, fit, spot, view, LayoutValues(got, node))>>>> ELSE IF frame = 0 \/ isBare \/ frag.k # "box" THEN <<>> ELSE <<<<N("page"), SketchFramed(s, frame, spot, view, LayoutValues(got, node)[N("-zoom")])>>>>
       isApart == IF frag.k # "box" \/ isShape \/ isShaped \/ node.type = "pseudo" \/ (picture = N("null") /\ paged = <<>> /\ drawn = <<>>) THEN FALSE ELSE ~ViewStartsLayer(got, node)
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>

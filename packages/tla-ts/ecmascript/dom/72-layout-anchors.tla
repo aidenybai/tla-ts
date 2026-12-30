@@ -178,7 +178,7 @@ AnchorSettled(g, holder, one, area, laid, isTop, isOther) ==
       text == CssComputed(g.s, g.cx, LayoutTarget(node), N("position-area"))
       isStill == own[N("position")] = N("fixed")
       isRight == holder.v[N("direction")] = N("rtl")
-      range == LayoutRange(ModeReach(g, laid.frags, Null, laid.port), <<0, 0, area[3], area[4]>>, isRight, FALSE)
+      range == LayoutRange(ModeReach(g, laid.frags, Null, laid.port, LayoutOpen(<<0, 0, area[3], area[4]>>, isRight, FALSE)), <<0, 0, area[3], area[4]>>, isRight, FALSE)
       paged == <<range[1], range[2], area[3] + range[3] - range[1], area[4] + range[4] - range[2]>>
       whole == IF anchor = Null \/ laid.port = Absent THEN area ELSE IF ~isTop THEN laid.port ELSE IF isStill THEN area ELSE paged
       out == ModeWay(g.mode, N("horizontal-tb"))

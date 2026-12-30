@@ -49,10 +49,11 @@ CssInitialOf(name) == WebLower(WebStyles[name].initial)
 \* The sizes of contain-intrinsic-size, each of which may start with auto.
 CssSizesIn(ts) ==
   IF ts = <<>> THEN <<>> ELSE LET size == IF Len(ts) > 1 /\ ts[1].t = "ident" THEN IF WebLower(ts[1].v) = N("auto") THEN 2 ELSE 1 ELSE 1 IN <<SubSeq(ts, 1, size)>> \o CssSizesIn(SubSeq(ts, size + 1, Len(ts)))
+CssScrolling(tokens) == [i \in DOMAIN tokens |-> IF CssIsWord(tokens, i, N("overlay")) THEN CssTokensOf(N("auto"))[1] ELSE tokens[i]] \o <<>>
 WebStyleValue(name, tokens) ==
   LET style == WebStyles[name]
       isSubstituted == CssHasSubstitution(tokens)
-      given == IF isSubstituted THEN tokens ELSE CssKeyed(name, tokens)
+      given == IF isSubstituted THEN tokens ELSE IF FetchStarts(name, N("overflow-")) THEN CssScrolling(tokens) ELSE CssKeyed(name, tokens)
       ts == CssNoSpace(given)
       isWide == Len(ts) = 1 /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \in WebStyleWide
       text == CssRawText(CssTrim(given))

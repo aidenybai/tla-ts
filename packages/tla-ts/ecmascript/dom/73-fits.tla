@@ -29,9 +29,9 @@ FitTake(s, isCalled) ==
       \* Content that starts at the right side goes on to the left.
       isLeftward == root # Null /\ CssComputed(got.s, got.cx, LayoutTarget(root), N("writing-mode")) \in {N("vertical-rl"), N("sideways-rl")}
       right == LayoutUnits(page.icb[1])
-      reach == LayoutReach(got, got.frags, Null, <<0, 0, LayoutMax(block[1], box.x + got.scroll[1] + box.w), LayoutMax(block[2], box.y + got.scroll[2] + box.h)>>)
+      reach == LayoutReach(got, got.frags, Null, <<0, 0, LayoutMax(block[1], box.x + got.scroll[1] + box.w), LayoutMax(block[2], box.y + got.scroll[2] + box.h)>>, LayoutUnbound)
   IN IF page.fitting # "yes" \/ page.isClosed THEN s ELSE IF root = Null THEN SetWebPage(s, [fitted |-> block])
-     ELSE SetWebPage(got.s, [fitted |-> IF got.own = <<>> THEN block ELSE IF isLeftward THEN <<LayoutMax(block[1], right - LayoutReach(got, got.frags, Null, <<box.x + got.scroll[1], 0, 0, 0>>)[1]), reach[4]>> ELSE <<reach[3], reach[4]>>])
+     ELSE SetWebPage(got.s, [fitted |-> IF got.own = <<>> THEN block ELSE IF isLeftward THEN <<LayoutMax(block[1], right - LayoutReach(got, got.frags, Null, <<box.x + got.scroll[1], 0, 0, 0>>, LayoutUnbound)[1]), reach[4]>> ELSE <<reach[3], reach[4]>>])
 \* The natural size of an iframe, whose axes that frame-sizing doesn't name are the usual ones.
 FitNatural(g, node) ==
   LET id == WebFrameOf(g.s, node)

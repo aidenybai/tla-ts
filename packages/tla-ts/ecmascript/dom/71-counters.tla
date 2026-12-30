@@ -242,14 +242,15 @@ TallyMarked(g, acc, target) ==
       set == acc.made[target].counters
       at == TallyAt(set, N("list-item"))
       content == TallyContent(g, mark, set, acc.depth)
-      image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE CssUrlPart(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
-      hasImage == IF image = Absent THEN FALSE ELSE TallySize(g, image.v) # Absent
+      image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE StandImage(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
+      hasImage == IF image = Absent THEN FALSE ELSE image.k = "paint" \/ (IF image.k = "paint" THEN FALSE ELSE StandRequest(g, image).data # Absent)
+      side == LayoutNum(LayoutOr(LayoutLength(N("left"), v[N("font-size")], 0), 0))
       text == TallyMarker(TallyAimed(g, target), CssNoSpace(CssTokensOf(v[N("list-style-type")]))[1], LayoutOr(set[at].value, 0))
       Of(pieces) == (mark :> [counters |-> set, pieces |-> pieces]) @@ acc.made
       word == g.cx.known[mark].used[N("content")]
   IN IF v[N("display")] \notin LayoutListForms \/ mark \notin DOMAIN g.cx.known THEN acc ELSE IF word = N("none") THEN [acc EXCEPT !.made = Of(<<>>)]
      ELSE IF word # N("normal") THEN [acc EXCEPT !.made = Of(content.pieces), !.depth = content.depth]
-     ELSE [acc EXCEPT !.made = Of(IF hasImage THEN <<[k |-> "image", url |-> image.v], [k |-> "text", units |-> <<32>>]>> ELSE IF text = <<>> THEN <<>> ELSE <<[k |-> "text", units |-> text]>>)]
+     ELSE [acc EXCEPT !.made = Of(IF hasImage THEN <<image @@ [side |-> side], [k |-> "text", units |-> <<32>>]>> ELSE IF text = <<>> THEN <<>> ELSE <<[k |-> "text", units |-> text]>>)]
 TallyGenerated(g, acc, target, place) ==
   LET v == g.cx.known[target].used
       entered == TallyEnter(g, acc, target, place, FALSE)
@@ -289,10 +290,6 @@ TallyPicture(g, url) ==
       parsed == WebParseUrl(url, WebBaseUrl(g.s, g.cx.doc))
       key == WebWriteUrl(parsed.url)
   IN IF ~parsed.ok THEN Absent ELSE IF key \notin DOMAIN pictures THEN Absent ELSE ImageParted(pictures[key].r)
-TallySize(g, url) ==
-  LET answer == TallyPicture(g, url)
-      data == ImageData(g.s, answer, url)
-  IN IF answer = Absent THEN Absent ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
 TallyBoxes(g, node, v, pieces) ==
   LET Join(acc, piece) == IF piece.k # "text" \/ acc = <<>> THEN Append(acc, piece) ELSE IF acc[Len(acc)].k # "text" THEN Append(acc, piece) ELSE [acc EXCEPT ![Len(acc)].units = @ \o piece.units]
       Of(piece) ==

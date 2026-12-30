@@ -13,6 +13,6 @@ EllipsisBlock(g, box) ==
       Holds(up) == LET v == LayoutValues(g, up) IN v[N("text-overflow")] # N("clip") /\ v[N("display")] # N("contents")
   IN IF box.node # Null THEN box.node ELSE SelectSeq(LayoutUps(g.s, lead), LAMBDA up : up # lead /\ Holds(up))[1]
 EllipsisBox(box, block, units, isRight) ==
-  LET v == (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")) @@ (N("text-indent") :> N("0px")) @@ (N("direction") :> IF isRight THEN N("rtl") ELSE N("ltr")) @@ LayoutBare @@ box.v
+  LET v == (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")) @@ (N("text-indent") :> N("0px")) @@ (N("text-emphasis-style") :> N("none")) @@ (N("direction") :> IF isRight THEN N("rtl") ELSE N("ltr")) @@ LayoutBare @@ box.v
       node == IF LayoutIsPseudo(block) THEN block ELSE LayoutPseudo(block, <<>>)
   IN [k |-> "block", node |-> Null, v |-> v, flow |-> "flow", display |-> N("anonymous"), kids |-> <<[k |-> "text", node |-> node, v |-> v, start |-> 1, units |-> units]>>]

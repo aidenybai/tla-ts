@@ -171,3 +171,11 @@ it("reads the older values that browsers keep", async () => {
     ["width", "-moz-available"],
   ]);
 });
+
+// https://drafts.csswg.org/css-overflow-3/#valdef-overflow-overlay
+it("reads overlay as auto", () =>
+  checkRows([
+    ["overflow-x", "overlay", "auto"],
+    ["overflow-y", "OVERLAY", "auto"],
+    ["overflow-x", "overlay auto"],
+  ]));

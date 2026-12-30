@@ -201,14 +201,17 @@ ViewRevealIn(state, got, holder, rect, how) ==
   LET isScroller == IF holder = Null THEN TRUE ELSE ViewIsScroller(got, holder)
       port == ViewPort(got, holder)
       own == IF holder = Null THEN got ELSE ViewFrameOf(got, holder)
-      modes == ViewModes(LayoutValues(got, IF holder = Null THEN WebDocumentElement(got.s, got.doc) ELSE holder), how)
+      style == LayoutValues(got, IF holder = Null THEN WebDocumentElement(got.s, got.doc) ELSE holder)
+      modes == ViewModes(style, how)
       area == WebFieldOr(how, "area", Null)
+      \* A call's own alignment wins over the target's where the container doesn't snap.
+      snapped == IF WebFieldOr(how, "isTold", FALSE) /\ style[N("scroll-snap-type")] = N("none") THEN Null ELSE area
       By(i, amount) == ViewStickBy(got, holder, area, i, amount)
       x == own.scroll[1] + By(1, ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1]))
       y == own.scroll[2] + By(2, ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2]))
       target == IF holder = Null THEN got.doc ELSE holder
-      to == SnapTo(got, target, <<x, y>>, "end", area).at
-      moved == ViewMove(state.s, got, target, x, y, how.behavior, "end", area)
+      to == SnapTo(got, target, <<x, y>>, "end", snapped).at
+      moved == ViewMove(state.s, got, target, x, y, how.behavior, "end", snapped)
       dx == own.scroll[1] - to[1]
       dy == own.scroll[2] - to[2]
       shifted == <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>
@@ -235,7 +238,7 @@ Element_scrollIntoView(s, this, a) ==
       Mode(units) == CASE units = N("end") -> "end" [] units = N("center") -> "center" [] units = N("nearest") -> "nearest" [] OTHER -> "start"
       how == IF isBoolean THEN [block |-> IF arg = True THEN "start" ELSE "end", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]
              ELSE [block |-> Mode(WebFieldOr(arg, "block", SV("start")).value), inline |-> Mode(WebFieldOr(arg, "inline", SV("nearest")).value), behavior |-> WebFieldOr(arg, "behavior", SV("auto")).value,
-                   isNearest |-> WebFieldOr(arg, "container", SV("all")) = SV("nearest")]
+                   isNearest |-> WebFieldOr(arg, "container", SV("all")) = SV("nearest"), isTold |-> DOMAIN arg \cap {"block", "inline"} # {}]
   IN ViewAnswer(ViewShow(s, this, how))
 ViewShow(s, this, how) ==
   LET got == ViewOf(s, this)

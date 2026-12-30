@@ -45,6 +45,28 @@ it("asks for the images that a style's value names", async () => {
   ).toEqual(cases.map(() => "TRUE"));
 });
 
+it("takes the resolution of the image that a set gives", async () => {
+  const cases: readonly (readonly [string, string])[] = [
+    ["image-set('one.png' .5x)", "NumDivide(OneNum, NumFromInt(2))"],
+    ["image-set('one.png' 192dpi)", "NumFromInt(2)"],
+    ["image-set('one.png' calc(1x + 2x))", "NumFromInt(3)"],
+    ["image-set('one.png' calc(-1 * 1x))", "PosZero"],
+    ["image-set(linear-gradient(red, blue))", "OneNum"],
+  ];
+  const nothing = `DrawnChosen(CssTokensOf(N("image-set('one.none' type('image/none'))"))[1]) = Absent`;
+  expect(
+    await print(
+      [
+        ...cases.map(
+          (entry) => `NumEqual(DrawnChosen(CssTokensOf(N("${entry[0]}"))[1]).density, ${entry[1]})`,
+        ),
+        nothing,
+      ],
+      true,
+    ),
+  ).toEqual([...cases.map(() => "TRUE"), "TRUE"]);
+});
+
 it("copies the objects of a new page's realm as the module does", async () => {
   const objects = [
     '[proto |-> Obj(3), class |-> "builtin", slots |-> [id |-> "f", realm |-> 1], props |-> <<(N("a") :> [value |-> Obj(4), get |-> Absent, set |-> Absent])>>]',

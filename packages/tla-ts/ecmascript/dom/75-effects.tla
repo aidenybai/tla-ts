@@ -48,7 +48,7 @@ MotionOn(cx, target, name) ==
 MotionWinning(name, moves, candidates) ==
   LET rank == Head(candidates).key[1] IN IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF rank < 4 THEN moves ELSE IF rank = 6 THEN SelectSeq(moves, LAMBDA move : move.isFirm /\ name = N("overlay") /\ move.moved = name) ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
 \* A keyframe's declaration as a candidate above the ones of the cascade, for the keywords that roll back.
-MotionRival(d) == [d |-> d, base |-> Absent, tree |-> IF "tree" \in DOMAIN d THEN d.tree ELSE Absent, names |-> <<>>, order |-> 0, key |-> <<9>>, origin |-> 2, layer |-> <<9, 0, 0, <<>>>>]
+MotionRival(d) == [d |-> d, match |-> [inline |-> 1], base |-> Absent, tree |-> IF "tree" \in DOMAIN d THEN d.tree ELSE Absent, names |-> <<>>, order |-> 0, key |-> <<9>>, origin |-> 2, layer |-> <<9, 0, 0, <<>>>>]
 \* The keys of a move for a property that any of the names set. Within a keyframe a longhand counts before
 \* a shorthand, one with fewer longhands before others, and a physical property before a logical one (§5.3.3).
 MotionPicked(move, names) ==

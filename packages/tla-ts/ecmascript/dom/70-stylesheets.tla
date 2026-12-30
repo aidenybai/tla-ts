@@ -34,7 +34,8 @@ CssContent(in, start, end, ctx, st) ==
        [] in[start] \in {9, 10, 32} \/ (in[start] = 59 /\ ctx.isBody) \/ token.v = Absent -> CssContent(in, token.i, end, ctx, st)
        [] token.v.t = "comment" /\ ctx.at = <<>> -> CssContent(in, token.i, end, ctx, st)
        [] token.v.t = "at" -> CssContent(in, IF isBlock THEN body.i ELSE stop + 1, end, next, CssAdded(st, atRule))
-       [] isDeclaration -> CssContent(in, semi + 1, end, ctx, with)
+       \* A keyframe has no important declarations (CSS Animations 1 §3).
+       [] isDeclaration -> CssContent(in, semi + 1, end, ctx, IF ctx.at = N("keyframes") /\ one.isImportant THEN st ELSE with)
        [] brace > end -> CssFlushed(st)
        [] in[brace] = 59 -> CssContent(in, brace + 1, end, ctx, st)
        [] st.k = "locals" \/ ctx.at = N("private") -> CssContent(in, rule.i, end, ctx, st)
@@ -553,8 +554,15 @@ CssSpecific(x) ==
     [] OTHER -> <<0, 1, 0>>
 \* A nested rule's selectors with those of the rule around it in place of & (CSS Nesting §3).
 CssHasNest(list) == \E i \in DOMAIN list : \E k \in DOMAIN list[i] : \E j \in DOMAIN list[i][k].simple : LET x == list[i][k].simple[j] IN x.k = "nest" \/ "hasNest" \in DOMAIN x \/ (IF x.k = "element" THEN x.host # Absent /\ CssHasNest(<<<<[simple |-> x.host]>>>>) ELSE x.k \in {"is", "not", "has", "nth"} /\ CssHasNest(x.list))
+\* Like :is(), & leaves out what isn't valid in its place, which is a pseudo-element, and :has() within another.
+CssNamesElement(parts) == \E i \in DOMAIN parts : \E k \in DOMAIN parts[i].simple : parts[i].simple[k].k = "element"
+CssNamesHas(parts) ==
+  \E i \in DOMAIN parts : \E k \in DOMAIN parts[i].simple :
+    LET x == parts[i].simple[k] IN x.k = "has" \/ (x.k \in {"is", "not", "nth"} /\ \E n \in DOMAIN x.list : CssNamesHas(x.list[n]))
 CssNested(list, outer, isRelative) ==
-  LET Simple(x) == IF x.k = "nest" THEN [k |-> "is", word |-> N("is"), list |-> outer] ELSE IF x.k \in {"is", "not", "has", "nth"} THEN [x EXCEPT !.list = CssNested(@, outer, FALSE)]
+  LET Simple(x) == IF x.k = "nest" THEN [k |-> "is", word |-> N("is"), list |-> SelectSeq(outer, LAMBDA parts : ~CssNamesElement(parts))]
+        ELSE IF x.k = "has" THEN [x EXCEPT !.list = CssNested(@, SelectSeq(outer, LAMBDA parts : ~CssNamesHas(parts)), FALSE)]
+        ELSE IF x.k \in {"is", "not", "nth"} THEN [x EXCEPT !.list = CssNested(@, outer, FALSE)]
         ELSE IF x.k = "element" THEN IF x.host = Absent THEN x ELSE [x EXCEPT !.host = CssNested(<<<<[comb |-> 32, simple |-> @]>>>>, outer, FALSE)[1][1].simple] ELSE x
       Each(parts) ==
         LET full == IF isRelative /\ (parts[1].comb # 32 \/ ~CssHasNest(<<parts>>)) THEN <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o parts ELSE parts

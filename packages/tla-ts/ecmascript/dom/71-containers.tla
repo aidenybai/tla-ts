@@ -210,6 +210,7 @@ CssStyleFeature(s, cx, target, one, name) ==
       isInherited == registered = Absent \/ (IF registered = Absent THEN TRUE ELSE registered.inherits)
       asked == CASE wide = N("initial") -> initial [] wide = N("inherit") -> above [] wide = N("unset") -> IF isInherited THEN above ELSE initial [] OTHER -> Typed(given.ts)
   IN IF one = Absent THEN IF isCustom THEN now # initial ELSE \E i \in DOMAIN longhands : CssComputed(s, cx, target, longhands[i]) # CssComputedText(s, cx, target, longhands[i], CssInitialOf(longhands[i]), base)
+     ELSE IF cx.naming = Absent /\ CssHasRandom(one.value) THEN FALSE
      ELSE IF ~got.ok THEN isCustom /\ now = (IF syntax = Empty THEN Absent ELSE IF isInherited THEN above ELSE initial)
      ELSE IF ~given.ok \/ isRolled THEN FALSE
      ELSE IF isCustom THEN now = asked /\ (asked # Absent \/ wide \in WebStyleWide)

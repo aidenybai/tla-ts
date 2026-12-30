@@ -90,12 +90,22 @@ LayoutKnown(s, cx, target) ==
         IN (N("filter") :> N("none")) @@ (N("backdrop-filter") :> N("none")) @@ (N("will-change") :> IF words = <<>> THEN N("auto") ELSE SvgJoin(words, <<44>>)) @@ style
       fonts == IF cx.hasFonts \/ values[N("font-size-adjust")] # N("none") THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       shown == LayoutShownAs(s, cx, target, values)
+      \* The sides of floats are those of the block around them (CSS Logical 1 §2.2 and §2.3).
+      Sided(name) ==
+        IF values[name] \notin {N("inline-start"), N("inline-end")} THEN <<>>
+        ELSE name :> IF (values[name] = N("inline-start")) = (LayoutWayAround(s, cx, target) = N("rtl")) THEN N("right") ELSE N("left")
       \* What a positioned box would have been, which gives its static position.
-      place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> above.used[N("direction")]
+      place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> LayoutWayAround(s, cx, target)
                ELSE IF target.pseudo = N("::view-transition") THEN N("-anchored") :> FALSE ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN EmbedFilling(s, target.node) @@ Unfiltered(announced @@ values) ELSE announced) @@ MorphUsed(s, target, values) @@ FieldUsed(s, target, values) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ CombineStyle(values) @@ (N("display") :> shown) @@ (IF CssRunsIn(values[N("display")]) THEN N("-runs-in") :> TRUE ELSE <<>>) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN EmbedFilling(s, target.node) @@ Unfiltered(announced @@ values) ELSE announced) @@ MorphUsed(s, target, values) @@ FieldUsed(s, target, values) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ CombineStyle(values) @@ (N("display") :> shown) @@ (IF CssRunsIn(values[N("display")]) THEN N("-runs-in") :> TRUE ELSE <<>>) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ Sided(N("float")) @@ Sided(N("clear")) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
          !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
          !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
+\* The direction of the nearest block container above an element, which contains its box.
+LayoutWayAround(s, cx, target) ==
+  LET parent == CssParentOf(s, target) IN
+  IF parent = Absent THEN N("ltr")
+  ELSE LET used == CssKnown(cx, parent).used IN
+    IF used[N("display")] \in {N("inline"), N("contents"), N("ruby"), N("inline list-item")} \cup RubyInner THEN LayoutWayAround(s, cx, parent) ELSE used[N("direction")]
 \* The legacy boxes, which are flex containers whose properties have other names (Compatibility §3.1.2). A clamp that needs one has no effect elsewhere.
 LegacyBoxes == {N("-webkit-box"), N("-webkit-inline-box")}
 LegacyStyles(s, cx, target, values, above) ==

@@ -84,11 +84,12 @@ SketchSource(got, key, tokens) ==
       image == IF Len(parts) # 1 THEN Absent ELSE StandImage(parts[1])
       asked == StandRequest(got, image)
       request == [asked EXCEPT !.data = ImageFacing(got, key[1], @)]
-      isPaint == IF Len(parts) # 1 THEN FALSE ELSE parts[1].t = "function" /\ WebLower(parts[1].v) = N("paint")
+      word == IF Len(parts) # 1 THEN <<>> ELSE IF parts[1].t = "function" THEN WebLower(parts[1].v) ELSE <<>>
+      isPaint == word = N("paint")
       painted == WebSlotOr(got.s, got.doc, "painted", <<>>)
       holder == IF key \in DOMAIN painted THEN painted[key].holder ELSE Null
   IN IF isPaint THEN [text |-> IF holder = Null THEN N("none") ELSE N("url(\"") \o CanvasUrl(got.s, holder) \o N("\")"), request |-> Absent]
-     ELSE IF image = Absent THEN [text |-> CssRawText(tokens), request |-> Absent] ELSE IF image.k # "image" THEN [text |-> image.paint, request |-> Absent]
+     ELSE IF image = Absent THEN [text |-> IF word \in {N("image-set"), N("-webkit-image-set")} THEN N("none") ELSE CssRawText(tokens), request |-> Absent] ELSE IF image.k # "image" THEN [text |-> image.paint, request |-> Absent]
      ELSE IF request.data = Absent THEN [text |-> N("none"), request |-> Absent] ELSE [text |-> N("url(\"") \o SketchUrl(request) \o N("\")"), request |-> request]
 SketchVector(got, element, source, size) == IF ~source.request.data.isVector THEN N("null") ELSE SketchDrawing(got.s, element, source.request, size)
 \* The image that a box has in place of its borders (CSS Backgrounds 3 §5), as a box of its own that the outset has grown.
@@ -138,9 +139,11 @@ SketchBackdrop(got, frag, element, kind, Value(_)) ==
       tiles == [i \in DOMAIN layers |-> IF sources[i].request = Absent THEN Absent ELSE SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i))] \o <<>>
       \* An image without a width or a height isn't shown (CSS Backgrounds 3 §2.9).
       Shown(i) == IF tiles[i] = Absent THEN sources[i].text ELSE IF NumIsZero(tiles[i][1]) \/ NumIsZero(tiles[i][2]) THEN N("none") ELSE sources[i].text
+      \* What a set gives another density is as large as its tile, which the painter can't tell from the file.
+      Sized(i) == IF sources[i].request = Absent THEN Nth(kind \o N("size"), i) ELSE IF sources[i].request.density = OneNum THEN Nth(kind \o N("size"), i) ELSE CssNumberText(tiles[i][1]) \o N("px ") \o CssNumberText(tiles[i][2]) \o N("px")
       Drawing(i) == IF tiles[i] = Absent \/ FetchFind(Nth(kind \o N("repeat"), i), N("round"), 1) # 0 THEN N("null") ELSE SketchVector(got, element, sources[i], tiles[i])
   IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Shown(i)] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
-       <<N("sizes"), QuoteJSONString(Value(kind \o N("size")))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
+       <<N("sizes"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Sized(i)] \o <<>>, <<44>>))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
 \* What masks an element with images, or nothing where a mask needs an SVG element, which SketchMaskUrl tells.
 SketchVeil(got, node) ==
   LET own == RimFrags(got, node)

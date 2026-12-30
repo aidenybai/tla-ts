@@ -242,6 +242,8 @@ const GLYPHS_RE = /[^\p{Mn}\p{Me}][\p{Mn}\p{Me}]*|[\p{Mn}\p{Me}]+/gsu;
 const AHEM_RE =
   /[ -&(-~\u00a0-\u00ff\u0131\u0152\u0153\u0178\u0192\u02c6\u02c7\u02c9\u02d8-\u02dd\u0394\u03a5\u03a7\u03a9\u03bc\u03c0\u2002-\u2006\u2009-\u200d\u2010\u2013\u2014\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u2044\u2122\u2126\u2202\u2206\u220f\u2211\u2212\u2219\u221a\u221e\u222b\u2248\u2260\u2264\u2265\u22f2\u25ca\u3000\u3007\u4e00\u4e03\u4e09\u4e5d\u4e8c\u4e94\u516b\u516d\u5341\u56d7\u56db\u571f\u6728\u6a2a\u6c34\u706b\u7eb5\u91d1\uf000-\uf002]/;
 
+const STANDING_RE = /^[0-9A-IK-PR-Za-fhik-or-xz]$/;
+
 const BULLET_RE = /[\u2022\u25e6\u25aa\u25b8\u25be]/;
 
 const LEAST_LENGTH = 1 / 32;
@@ -356,6 +358,8 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
     while (NO_INK_RE.test(letters[index]) && isReaching()) index -= 1;
     const letter = letters[index];
     if (NO_INK_RE.test(letter)) return;
+    if (!hasBoxLetters && STANDING_RE.test(letter) && from >= emSize * 0.8 && !isSquare(letter))
+      return;
     if (isSquare(letter)) {
       if (along - starts[index] >= emSize) return;
       if (letter === "p" && from < emSize * 0.8) return;

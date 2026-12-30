@@ -530,6 +530,8 @@ ShapeFrag(g, node, m, box, clip) ==
      @@ [at |-> <<box[1], box[2]>>, lin |-> ShapeLinear(m), turn |-> IF ShapeIsPlain(m) THEN Absent ELSE ShapeLinear(m)]
 \* A rectangle that hides what is outside of it, in the coordinates of the outer svg element's box.
 ShapeHides(g, box) == <<g.outer, LayoutUnits(box[1]), LayoutUnits(box[2]), LayoutUnits(box[3]), LayoutUnits(box[4])>>
+\* A viewport's rectangle that clips only on the axes whose overflow isn't visible.
+ShapeKept(rect, isWide, isHigh) == <<IF isWide THEN -LayoutLimit ELSE rect[1], IF isHigh THEN -LayoutLimit ELSE rect[2], IF isWide THEN LayoutLimit ELSE rect[3], IF isHigh THEN LayoutLimit ELSE rect[4]>>
 ShapeWalk(g, node, m, view, clip) ==
   LET local == ShapeLocal(g.s, node)
       own == ShapeOwn(g, node, view)
@@ -539,7 +541,8 @@ ShapeWalk(g, node, m, view, clip) ==
       clips == IF path = Absent THEN clip ELSE <<ShapeHides(g, path)>> \o clip
       port == ShapeMapped(MatrixTimes(m, ShapeTurn(g, node, view)), LET x == ShapeSide(g, node, <<120>>, view) IN LET y == ShapeSide(g, node, <<121>>, view) IN
                 <<x, y, NumAdd(x, ShapeExtent(g, node, N("width"), view)), NumAdd(y, ShapeExtent(g, node, N("height"), view))>>)
-      within == IF local = N("svg") /\ ShapeValue(g, node, N("overflow-x")) # N("visible") THEN <<ShapeHides(g, port)>> \o clips ELSE clips
+      Shows(name) == ShapeValue(g, node, name) = N("visible")
+      within == IF local # N("svg") THEN clips ELSE IF Shows(N("overflow-x")) /\ Shows(N("overflow-y")) THEN clips ELSE <<<<g.outer>> \o ShapeKept(Tail(ShapeHides(g, port)), Shows(N("overflow-x")), Shows(N("overflow-y")))>> \o clips
       one == IF box = Absent THEN <<>> ELSE <<ShapeFrag(g, node, inner, box, clips)>>
   IN CASE own.m = Absent -> <<>>
        [] local \in ShapeGroups -> one \o ConcatMap(ShapeKids(g, node), LAMBDA kid : ShapeWalk(g, kid, inner, own.view, within))
@@ -594,6 +597,7 @@ ShapesOf(g, box, x, y, w, h) ==
       port == ShapePort(g, box.node, size)
       inner == g @@ [outer |-> box.node]
       \* The root of an SVG document always clips, as in browsers.
-      clip == IF box.v[N("overflow-x")] = N("visible") /\ WebFlatParent(g.s, box.node) # O(g.s, box.node).slots.doc THEN <<>> ELSE <<<<box.node, x, y, x + w, y + h>>>>
+      Shows(name) == box.v[name] = N("visible") /\ WebFlatParent(g.s, box.node) # O(g.s, box.node).slots.doc
+      clip == IF Shows(N("overflow-x")) /\ Shows(N("overflow-y")) THEN <<>> ELSE <<<<box.node>> \o ShapeKept(<<x, y, x + w, y + h>>, Shows(N("overflow-x")), Shows(N("overflow-y")))>>
       m == MatrixTimes(MatrixMove(LayoutNum(x), LayoutNum(y), PosZero), port.m)
   IN IF ShapeLocal(g.s, box.node) # N("svg") \/ box.node \in g.cx.open THEN <<>> ELSE IF port.m = Absent THEN <<>> ELSE ConcatMap(ShapeKids(g, box.node), LAMBDA kid : ShapeWalk(inner, kid, m, port.view, clip))

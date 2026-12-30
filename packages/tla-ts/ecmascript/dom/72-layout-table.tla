@@ -365,7 +365,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       Tall(filled) == WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), filled.floats)
       \* A cell's content laid out at the width of its columns, as [edges, w, natural, base, asked].
       Measured(cell) ==
-        LET sides == TableCellEdges(box, grid, cell, broad)
+        LET sides == TableCellEdges(box, grid, cell, LayoutMax(spread + gaps[1] * (grid.count - 1), 0))
             wide == LayoutMax(TableAcross(widths, {}, cell.col, cell.cols, gaps[1]) - LayoutInset(sides, 2) - LayoutInset(sides, 4), 0)
             extra == LayoutInset(sides, 1) + LayoutInset(sides, 3)
             asked == IF cell.box.node = Null THEN Absent ELSE LayoutSize(IF g.quirks = "quirks" THEN (N("box-sizing") :> N("border-box")) @@ cell.box.v ELSE cell.box.v, N("height"), Absent, extra)
@@ -485,7 +485,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             bounds == <<cx + cell.edges.border[4], cy + cell.edges.border[1], cx + wide - cell.edges.border[2], cy + outer - cell.edges.border[3]>>
             isLeftward == cell.box.v[N("direction")] = N("rtl")
             low == LayoutMax(bounds[4], filled.bottom + LayoutCollapsed(filled.trail) + LayoutOr(cell.edges.padding[3], 0))
-            reach == ModeReach(g, content, cell.box.node, <<bounds[1], bounds[2], bounds[3], low>>)
+            reach == ModeReach(g, content, cell.box.node, <<bounds[1], bounds[2], bounds[3], low>>, LayoutOpen(bounds, isLeftward, FALSE))
             ported == LayoutPorted(g, cell.box, content, bounds, reach, LayoutRange(reach, bounds, isLeftward, FALSE), cell.edges)
             frag == [LayoutFrame(cell.box.node, cell.box.v, cx, cy, wide, outer, cell.edges) EXCEPT !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])
               @@ (IF ~isPaged THEN <<>> ELSE IF \E i \in DOMAIN laid.frags : laid.frags[i].k = "long" THEN <<>> ELSE [isAside |-> TRUE])

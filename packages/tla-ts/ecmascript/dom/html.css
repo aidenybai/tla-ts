@@ -189,6 +189,7 @@ rb {
 }
 rt {
   display: ruby-text;
+  text-indent: 0;
 }
 rbc {
   display: ruby-base-container;
@@ -486,6 +487,11 @@ th {
 }
 th {
   font-weight: bold;
+}
+@container style(text-align: start) {
+  th {
+    text-align: center;
+  }
 }
 caption {
   text-align: center;
