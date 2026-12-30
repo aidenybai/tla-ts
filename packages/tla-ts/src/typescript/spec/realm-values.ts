@@ -69,10 +69,10 @@ const createHostRealm = (realm: RuntimeRealm, getValue: GetValue) => {
     ),
     registeredSymbols: createTuple(
       realm.registeredSymbols.map((registered) =>
-        createRecord([
-          ["property", createTuple(["Symbol", createKey(registered.name)])],
-          ["key", createKey(registered.key)],
-          ["symbol", createKey(registered.id)],
+        createTuple([
+          createKey(registered.name),
+          createKey(registered.key),
+          createKey(registered.id),
         ]),
       ),
     ),
@@ -128,7 +128,7 @@ const createInitialState = (realm: RuntimeRealm, hostRealm: Value, getValue: Get
       (property) => property.owner !== "Symbol" || !registeredNames.has(property.key),
     ),
   );
-  const registered = getList(getEntry(hostRealm, "registeredSymbols"));
+  const registered = getList(getEntry(hostRealm, "registeredSymbols")).map(getList);
   const full = getValue("FullRealmState");
   const intrinsics = getEntry(full, "realm");
   const objects = getEntry(full, "objs");
@@ -145,16 +145,15 @@ const createInitialState = (realm: RuntimeRealm, hostRealm: Value, getValue: Get
     );
   }
   const symbols = [...getList(getEntry(full, "syms"))];
-  for (const symbol of registered)
-    symbols[getNumber(getEntry(getEntry(symbol, "symbol"), "id")) - 1] = getEntry(symbol, "key");
+  for (const symbol of registered) symbols[getNumber(getEntry(symbol[2], "id")) - 1] = symbol[1];
   return withFields(full, {
     objs: withFields(objects, { pages: createTuple(pages.map(createTuple)) }),
     syms: createTuple(symbols),
     symbolRegistry: createTuple(
       registered.map((symbol) =>
         createRecord([
-          ["key", getEntry(symbol, "key")],
-          ["symbol", getEntry(symbol, "symbol")],
+          ["key", symbol[1]],
+          ["symbol", symbol[2]],
         ]),
       ),
     ),

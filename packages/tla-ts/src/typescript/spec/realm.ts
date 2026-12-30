@@ -82,7 +82,7 @@ export const getHostRealmText = (realm: RuntimeRealm) => {
   );
   const registered = realm.registeredSymbols.map(
     (symbol) =>
-      `[property |-> <<"Symbol", ${getKeyText(symbol.name)}>>, key |-> ${getKeyText(symbol.key)}, symbol |-> ${getKeyText(symbol.id)}]`,
+      `<<${getKeyText(symbol.name)}, ${getKeyText(symbol.key)}, ${getKeyText(symbol.id)}>>`,
   );
   return `HostRealm == [missingProperties |-> <<${missing.join(", ")}>>, registeredSymbols |-> <<${registered.join(", ")}>>, keyOrders |-> <<${keyOrders.join(",\n  ")}>>, globals |-> {${globals.join(", ")}}]`;
 };
