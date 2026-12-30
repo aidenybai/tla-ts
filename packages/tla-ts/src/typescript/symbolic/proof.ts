@@ -61,6 +61,7 @@ import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
+import { readModuleValues } from "./module-values";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
 import { createReferences } from "./references";
 import { dropWeakEntries } from "./weak-entries";
@@ -68,6 +69,7 @@ import {
   countShapeMembers,
   createShapes,
   isConstantShape,
+  isMaybeObjectShape,
   listScalars,
   Overflow,
   type Origin,
@@ -694,6 +696,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       );
     }
   })();
+  const moduleValues = readModuleValues(loaded.scopes);
   heap.settle();
   const snapshots = createSnapshots(heap);
   const references = createReferences(heap, snapshots);
@@ -703,7 +706,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
   const listReads = (readers: readonly ts.Declaration[]) => {
     const isFixed = isConstantFixed();
-    return readStateUse(checker, readers, files).states.filter(
+    return readStateUse(checker, readers, files, moduleValues).states.filter(
       (state) => !state.isAssigned && !(isFixed && state.kind === "constant"),
     );
   };
@@ -774,7 +777,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         reads.length > 0 &&
         (declaration === undefined ||
           (classSymbol !== undefined && isHoldingFunction(checker, classSymbol)) ||
-          isMaybeWriting(reads, readStateUse(checker, [declaration], files), isConstantFixed()))
+          isMaybeWriting(
+            reads,
+            readStateUse(checker, [declaration], files, moduleValues),
+            isConstantFixed(),
+          ))
       ) {
         throw new TlaTypeScriptError(
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
@@ -790,7 +797,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const functions = readFunctions(
       entry,
       checker,
-      loaded,
+      loaded.exports,
       names.getFresh,
       getParameterDomain,
       (name) => skipped.set(name, "temporal"),
@@ -808,7 +815,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (
           reads.length > 0 &&
           members.some((member) => member.isOnInstance) &&
-          isMaybeShared(reads, readStateUse(checker, symbol.declarations ?? [], files))
+          isMaybeShared(
+            reads,
+            readStateUse(checker, symbol.declarations ?? [], files, moduleValues),
+          )
         ) {
           throw heap.refuse(
             `the class ${symbol.name}, whose instances may share an object with a module`,
@@ -1412,6 +1422,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const proof =
     joined === undefined || apart.length === 0 ? solved : (solveTogether(apart) ?? solved);
   const places = proof.places;
+  for (const [declaration, known] of moduleValues) {
+    const place = proof.findPlace({ kind: "binding", binding: known.binding });
+    if (place !== undefined && isMaybeObjectShape(place.shape)) {
+      moduleValues.set(declaration, { binding: known.binding, value: { kind: "other" } });
+    }
+  }
   const shapes = proof.shapes;
 
   const variables = places.filter((place) => !isConstantShape(place.shape));
@@ -1447,23 +1463,36 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     ],
   });
 
-  const isReadingSkipped = (programFunction: ProgramFunction) => {
-    const reads = listReads(
-      getValueSymbol(checker, programFunction.held.symbol)?.declarations ?? [],
+  const findChanging = (reads: ReturnType<typeof listReads>) =>
+    reads.length === 0
+      ? undefined
+      : listExports(entry, checker).find(
+          (held) =>
+            skipped.get(held.path) === "unread" &&
+            isMaybeWriting(
+              reads,
+              readStateUse(
+                checker,
+                getValueSymbol(checker, held.symbol)?.declarations ?? [],
+                files,
+                moduleValues,
+              ),
+              isConstantFixed(),
+            ),
+        );
+
+  const isReadingSkipped = (programFunction: ProgramFunction) =>
+    findChanging(
+      listReads(getValueSymbol(checker, programFunction.held.symbol)?.declarations ?? []),
+    ) !== undefined;
+
+  const claimed = listReads(claims);
+  const changing = findChanging(claimed);
+  if (changing !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't prove that ${changing.path} leaves ${claimed[0].name} alone, which a law, a contract or an invariant reads`,
     );
-    return (
-      reads.length > 0 &&
-      listExports(entry, checker).some(
-        (held) =>
-          skipped.get(held.path) === "unread" &&
-          isMaybeWriting(
-            reads,
-            readStateUse(checker, getValueSymbol(checker, held.symbol)?.declarations ?? [], files),
-            isConstantFixed(),
-          ),
-      )
-    );
-  };
+  }
 
   const actions: Action[] = [];
   const invariantDefinitions: Definition[] = [];
