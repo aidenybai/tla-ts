@@ -319,7 +319,10 @@ const canSeeSharing = (called: SharingFunction, index: number): boolean => {
         getPassedParameters(caller).at(-1)?.dotDotDotToken === undefined
       );
     }
-    if (!ts.isIdentifier(node.name) || node.dotDotDotToken !== undefined) return false;
+    const isHelper = followed.length > 0;
+    if (!ts.isIdentifier(node.name) || (isHelper && node.dotDotDotToken !== undefined)) {
+      return false;
+    }
     if (!followed.some((entry) => entry.node === node && entry.isNested === isNested)) {
       followed.push({ node, isNested });
     }

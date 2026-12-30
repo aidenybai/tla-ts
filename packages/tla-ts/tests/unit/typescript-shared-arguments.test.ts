@@ -803,6 +803,47 @@ TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`,
   });
 
   it.each([
+    ["reads two of its elements", "{ return keys[0] === keys[1]; }"],
+    [
+      "takes it apart",
+      `{
+  const [first, second] = keys;
+  return first === second;
+}`,
+    ],
+    [
+      "loops over it",
+      `{
+  let last: Key | undefined;
+  for (const key of keys) {
+    if (key === last) return true;
+    last = key;
+  }
+  return false;
+}`,
+    ],
+    ["spreads it", "{ return new Set([...keys]).size < keys.length; }"],
+    [
+      "passes it to a function that tla-ts can't read",
+      "{ return Array.from(keys).length < keys.length; }",
+    ],
+  ])("gets a line for a contract of a function with a rest parameter that %s", (_title, body) => {
+    const result = checkProgram(`${NESTED_TYPES}export function check(...keys: Key[]) ${body}
+TLA.contract(check, ({ exit }) => exit.ok);`);
+    expect(result.output).toContain(`${NESTED_LINE}checkContract\n`);
+    expect(result.status).toBe(0);
+  });
+
+  it("gets no line for a contract of a function that reads no element of its rest parameter", () => {
+    const result = checkProgram(`${NESTED_TYPES}
+export const check = (left: Key, right: Key, ...rest: Key[]) =>
+  left === right && rest.length < 9;
+TLA.contract(check, ({ exit }) => exit.ok);`);
+    expect(result.output).not.toContain("in two places");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
     [
       "isSorted reads number items",
       `const isSorted = (items: readonly (0 | 1)[]) =>
