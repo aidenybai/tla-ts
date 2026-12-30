@@ -439,7 +439,16 @@ export const getBuiltClasses = (sourceFile: ts.SourceFile) =>
 const hasMemberCode = (sourceFile: ts.SourceFile, written: ts.Node | undefined) => {
   const value = written !== undefined && ts.isExpression(written) ? skipCasts(written) : written;
   if (value === undefined) return false;
-  if (ts.isCallExpression(value) || ts.isNewExpression(value)) return true;
+  if (ts.isCallExpression(value) || ts.isNewExpression(value)) {
+    const callee = value.expression;
+    return (
+      ts.isIdentifier(callee) &&
+      (isFunctionName(sourceFile, callee.text) ||
+        sourceFile.statements.some(
+          (other) => ts.isClassDeclaration(other) && other.name?.text === callee.text,
+        ))
+    );
+  }
   if (ts.isObjectLiteralExpression(value)) {
     return value.properties.some((property) => {
       const held = getPropertyValue(property);
@@ -450,9 +459,12 @@ const hasMemberCode = (sourceFile: ts.SourceFile, written: ts.Node | undefined) 
   }
   return (
     ts.isClassLike(value) &&
-    ((value.heritageClauses ?? []).some(
-      (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
-    ) ||
+    (mayHoldMethods(sourceFile, value) ||
+      (value.heritageClauses ?? []).some(
+        (clause) =>
+          clause.token === ts.SyntaxKind.ExtendsKeyword &&
+          !ts.isIdentifier(clause.types[0].expression),
+      ) ||
       value.members.some(
         (member) =>
           !ts.isConstructorDeclaration(member) &&
