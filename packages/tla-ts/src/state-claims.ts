@@ -22,6 +22,15 @@ export const isClaimed = (claims: Int32Array, low: number, high: number, positio
   );
 };
 
+/** Reads where states would be claimed at once, so that the reads wait for memory together. */
+export const touchClaims = (claims: Int32Array, hashes: Int32Array, count: number): number => {
+  let touched = 0;
+  for (let index = 0; index < count; index = (index + 1) | 0) {
+    touched ^= claims[(hashes[(index << 1) | 1] & CLAIM_MASK) * CLAIM_WORDS];
+  }
+  return touched;
+};
+
 export const claimState = (claims: Int32Array, low: number, high: number, position: number) => {
   const base = (high & CLAIM_MASK) * CLAIM_WORDS;
   claims[base] = low ^ Math.imul(position ^ high, LOW_FACTOR);

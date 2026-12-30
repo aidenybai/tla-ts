@@ -1,6 +1,6 @@
-import { claimState, isClaimed, MERGED } from "./state-claims";
+import { claimState, isClaimed, MERGED, touchClaims } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
-import type { FasterRule } from "./rule-engine";
+import type { EmitStates, FasterRule } from "./rule-engine";
 import type { RuleShape } from "./rule-program";
 import type { SpecRules } from "./rule-search";
 import type { HashStep } from "./state-hasher";
@@ -199,7 +199,11 @@ export interface WordExpander {
 
 export interface CompiledSpec {
   init: ((emit: (state: Plain[]) => void) => void) | undefined;
-  next: (state: Plain[], emit: (successor: Plain[], isUnchanged: boolean) => void) => void;
+  next: (
+    state: Plain[],
+    emit: (successor: Plain[], isUnchanged: boolean) => void,
+    emitAll?: EmitStates,
+  ) => void;
   invariants: ((state: Plain[], parent?: Plain[]) => boolean)[];
   actionProperties: ((state: Plain[]) => (next: Plain[]) => boolean) | undefined;
   liveAtoms: ((state: Plain[], next: Plain[], bound: Plain[]) => boolean)[];
@@ -2350,6 +2354,14 @@ export const createChunkExpander = (
   };
 };
 
+const touchSlots = (slots: Int32Array, mask: number, hashes: Int32Array, count: number): number => {
+  let touched = 0;
+  for (let index = 0; index < count; index = (index + 1) | 0) {
+    touched ^= slots[(hashes[index << 1] & mask) << 1];
+  }
+  return touched;
+};
+
 const createExpand = (
   worker: TypedWorkerProgram,
   recPools: RecPool[],
@@ -2431,7 +2443,7 @@ const createExpand = (
     const coordHashes = workerCtx.coordHashes;
     if (coordHashes !== undefined && low !== 0 && high !== 0) {
       const coordMask2 = (workerCtx.coordMask << 1) | 1;
-      for (let base = (low & workerCtx.coordMask) << 1; ; base = (base + 2) & coordMask2) {
+      for (let base = (low & workerCtx.coordMask) << 1, step = 2; ; step = (step + 2) | 0) {
         const storedLow = coordHashes[base];
         const storedHigh = coordHashes[base + 1];
         if (storedLow === low && storedHigh === high) {
@@ -2440,6 +2452,7 @@ const createExpand = (
           return true;
         }
         if (storedLow === 0 && storedHigh === 0) break;
+        base = (base + step) & coordMask2;
       }
     }
     claimState(claims, low, high, first);
@@ -2482,7 +2495,10 @@ const createExpand = (
       return;
     }
     hashState(compiled, isEncoded, successor, scratch, hash);
-    if (isSent(hash[0], hash[1])) return;
+    sendState(successor, hash[0], hash[1]);
+  };
+  const sendState = (successor: Plain[], low: number, high: number) => {
+    if (isSent(low, high)) return;
     const isOk =
       invariantCount === 0
         ? true
@@ -2497,9 +2513,29 @@ const createExpand = (
     const rec = records.data;
     const r = records.size;
     rec[r] = length;
-    rec[r + 1] = hash[0];
-    rec[r + 2] = hash[1];
+    rec[r + 1] = low;
+    rec[r + 2] = high;
     records.size = r + 3;
+  };
+  let hashes = new Int32Array(128);
+  const emitAll: EmitStates = (states, unchanged, count) => {
+    workerCtx.successors += count;
+    if (hashes.length < 2 * count) hashes = new Int32Array(2 * count);
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      if (unchanged[index] !== 0) continue;
+      hashState(compiled, isEncoded, states[index], scratch, hash);
+      hashes[index << 1] = hash[0];
+      hashes[(index << 1) | 1] = hash[1];
+    }
+    workerCtx.touched ^= touchClaims(workerCtx.claims, hashes, count);
+    const coordHashes = workerCtx.coordHashes;
+    if (coordHashes !== undefined) {
+      workerCtx.touched ^= touchSlots(coordHashes, workerCtx.coordMask, hashes, count);
+    }
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      if (unchanged[index] !== 0) continue;
+      sendState(states[index], hashes[index << 1], hashes[(index << 1) | 1]);
+    }
   };
   const live = worker.live && createLiveEvaluator(compiled, worker.live);
   const isTakingSteps = worker.live !== undefined && worker.live.takers.length > 0;
@@ -2558,6 +2594,13 @@ const createExpand = (
       if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
     };
   };
+  const stepEmitAll =
+    live === undefined &&
+    fastWorkerEmit === undefined &&
+    !hasModelConstraints &&
+    !hasActionProperties
+      ? emitAll
+      : undefined;
   const stepEmit = live === undefined ? (fastWorkerEmit ?? emit) : emitLive(live);
   const checkInitialStates = (chunk: TypedChunk): TypedChunkResult => {
     const cursor = { data: chunk.bytes, position: 0 };
@@ -2666,7 +2709,7 @@ const createExpand = (
           records.data[head + 5] = stepBits;
           if (!isIndexExact) pushIdentity(head + LIVE_HEAD_WORDS, state);
         } else if (fastWorkerNext !== undefined) fastWorkerNext(state);
-        else compiled.next(state, stepEmit);
+        else compiled.next(state, stepEmit, stepEmitAll);
         if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
         records.data[head + 3] = (records.size - head - headWords) / stepWords;

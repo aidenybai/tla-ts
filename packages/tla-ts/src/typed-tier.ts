@@ -10734,6 +10734,21 @@ const growBytes = (bytes: Bytes) => {
 };
 
 const FINGERPRINT_PAGE_SIZE = 1 << 18;
+
+const copyPairs = (
+  lows: Int32Array,
+  highs: Int32Array,
+  count: number,
+  target: Int32Array,
+  start: number,
+) => {
+  let place = start | 0;
+  for (let index = 0; index < count; index++) {
+    target[place] = lows[index] | 0;
+    target[place + 1] = highs[index] | 0;
+    place = (place + 2) | 0;
+  }
+};
 const FINGERPRINT_RUNS = 256;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
@@ -10995,32 +11010,57 @@ const getPlainReader = (
   }
 };
 
-const pushFinds = (bits: Words, count: number) => {
-  const start = bits.size;
-  const end = start + count + 1;
-  while (end > bits.data.length * 32) growWords(bits);
-  if (count > 0) {
-    const data = bits.data;
-    let word = start >> 5;
-    const offset = start & 31;
-    let remaining = count;
-    if (offset !== 0) {
-      const take = 32 - offset;
-      if (remaining <= take) {
-        data[word] |= (remaining === 32 ? -1 : (1 << remaining) - 1) << offset;
-        bits.size = end;
-        return;
-      }
-      data[word++] |= -1 << offset;
-      remaining -= take;
-    }
-    while (remaining >= 32) {
-      data[word++] = -1;
-      remaining -= 32;
-    }
-    if (remaining > 0) data[word] |= (1 << remaining) - 1;
+const setBits = (data: Int32Array, start: number, count: number) => {
+  let word = start >>> 5;
+  let offset = start & 31;
+  let remaining = count | 0;
+  while (remaining > 0) {
+    const space = (32 - offset) | 0;
+    const taken = remaining < space ? remaining : space;
+    data[word] = data[word] | ((-1 >>> (32 - taken)) << offset);
+    remaining = (remaining - taken) | 0;
+    word = (word + 1) | 0;
+    offset = 0;
   }
+};
+
+const pushFinds = (bits: Words, count: number) => {
+  const end = bits.size + count + 1;
+  while (end > bits.data.length * 32) growWords(bits);
+  setBits(bits.data, bits.size, count);
   bits.size = end;
+};
+
+const pushAllFinds = (bits: Words, freshEnds: Int32Array, parents: number) => {
+  const total = bits.size + freshEnds[parents - 1] + parents;
+  while (total > bits.data.length * 32) growWords(bits);
+  const data = bits.data;
+  let start = bits.size | 0;
+  let first = 0;
+  for (let parent = 0; parent < parents; parent++) {
+    const end = freshEnds[parent] | 0;
+    const count = (end - first) | 0;
+    const offset = start & 31;
+    if (count + offset < 32) {
+      const word = start >>> 5;
+      data[word] = data[word] | (((1 << count) - 1) << offset);
+    } else {
+      setBits(data, start, count);
+    }
+    start = (start + count + 1) | 0;
+    first = end;
+  }
+  bits.size = total;
+};
+
+const countOutDegrees = (outDegrees: number[], freshEnds: Int32Array, parents: number) => {
+  let first = 0;
+  for (let parent = 0; parent < parents; parent++) {
+    const end = freshEnds[parent] | 0;
+    const count = (end - first) | 0;
+    outDegrees[count < OUT_DEGREE_BUCKETS ? count : OUT_DEGREE_BUCKETS - 1]++;
+    first = end;
+  }
 };
 
 const pushWord = (words: Words, word: number) => {
@@ -13067,7 +13107,7 @@ const compileSpec = (
           if (_ch !== undefined && a !== 0 && b !== 0) {
             const _cm = _ctx.coordMask;
             const _cm2 = (_cm << 1) | 1;
-            for (let _cb = (a & _cm) << 1; ; _cb = (_cb + 2) & _cm2) {
+            for (let _cb = (a & _cm) << 1, _step = 2; ; _cb = (_cb + _step) & _cm2, _step = (_step + 2) | 0) {
               const _cl = _ch[_cb] | 0;
               const _chv = _ch[_cb + 1] | 0;
               if (_cl === a && _chv === b) return;
@@ -13187,7 +13227,7 @@ const compileSpec = (
         }
         const _slots = _hashes;
         const _wrap = _mask2;
-        for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _wrap) {
+        for (let _base = (a & _mask) << 1, _step = 2; ; _base = (_base + _step) & _wrap, _step = (_step + 2) | 0) {
           const _storedLow = _slots[_base] | 0;
           const _storedHigh = _slots[_base + 1] | 0;
           if (_storedLow === a && _storedHigh === b) return;
@@ -13630,7 +13670,9 @@ const growTable = (table: StateTable) => {
     const high = oldHashes[position + 1];
     if (low === 0 && high === 0) continue;
     let base = (low & mask) << 1;
-    while (hashes[base] !== 0 || hashes[base + 1] !== 0) base = (base + 2) & mask2;
+    for (let step = 2; hashes[base] !== 0 || hashes[base + 1] !== 0; step += 2) {
+      base = (base + step) & mask2;
+    }
     hashes[base] = low;
     hashes[base + 1] = high;
     if (oldIndices && indices) indices[base >> 1] = oldIndices[position >> 1];
@@ -13649,12 +13691,12 @@ const findFreeSlot = (
   wrap: number,
 ): number => {
   let base = first | 0;
-  for (;;) {
+  for (let step = 2; ; step = (step + 2) | 0) {
     const storedLow = hashes[base] | 0;
     const storedHigh = hashes[(base + 1) | 0] | 0;
     if (storedLow === low && storedHigh === high) return -1;
     if ((storedLow | storedHigh) === 0) return base;
-    base = (base + 2) & wrap;
+    base = (base + step) & wrap;
   }
 };
 
@@ -14785,7 +14827,7 @@ const search = (
     }
     const hashes = table.hashes;
     const mask = table.mask;
-    for (let slot = low & mask; ; slot = (slot + 1) & mask) {
+    for (let slot = low & mask, step = 1; ; slot = (slot + step) & mask, step = (step + 1) | 0) {
       const base = slot << 1;
       const storedLow = hashes[base];
       if (storedLow === low && hashes[base + 1] === high) {
@@ -14880,7 +14922,13 @@ const search = (
     wordFingerprinter.fingerprint(states, start, count);
     const lows = wordFingerprinter.lows;
     const highs = wordFingerprinter.highs;
-    for (let lane = 0; lane < count; lane++) addFingerprintWords(lows[lane], highs[lane]);
+    const offset = fingerprints.size & (FINGERPRINT_PAGE_SIZE - 1);
+    if (offset === 0 || offset + 2 * count > FINGERPRINT_PAGE_SIZE) {
+      for (let lane = 0; lane < count; lane++) addFingerprintWords(lows[lane], highs[lane]);
+      return;
+    }
+    copyPairs(lows, highs, count, fingerprints.current, offset);
+    fingerprints.size += 2 * count;
   };
   const addFingerprints = (start: number, end: number) => {
     reader.position = start;
@@ -15245,7 +15293,7 @@ const search = (
     } else {
       const hashes = table.hashes;
       const mask = table.mask;
-      for (let slot = low & mask; ; slot = (slot + 1) & mask) {
+      for (let slot = low & mask, step = 1; ; slot = (slot + step) & mask, step = (step + 1) | 0) {
         const base = slot << 1;
         const storedLow = hashes[base];
         const storedHigh = hashes[base + 1];
@@ -15757,7 +15805,11 @@ const search = (
               isNew = true;
             }
           } else {
-            for (let slotBase = (low & mask) << 1; ; slotBase = (slotBase + 2) & mask2) {
+            for (
+              let slotBase = (low & mask) << 1, step = 2;
+              ;
+              slotBase = (slotBase + step) & mask2, step = (step + 2) | 0
+            ) {
               const storedLow = hashes[slotBase] | 0;
               const storedHigh = hashes[slotBase + 1] | 0;
               if (storedLow === low && storedHigh === high) break;
@@ -16072,13 +16124,8 @@ const search = (
           if (isFingerprintedOnRead) addWordFingerprints(states, start, expanded);
           reader.position = position + ((expanded * stateWords) << 2);
           const freshEnds = wordExpander.freshEnds;
-          let firstFresh = 0;
-          for (let parent = 0; parent < expanded; parent++) {
-            const found = freshEnds[parent] - firstFresh;
-            firstFresh = freshEnds[parent];
-            outDegrees[Math.min(found, OUT_DEGREE_BUCKETS - 1)]++;
-            if (isPathKept) pushFinds(finds, found);
-          }
+          countOutDegrees(outDegrees, freshEnds, expanded);
+          if (isPathKept) pushAllFinds(finds, freshEnds, expanded);
           index = finishExpansion(index + expanded - 1);
           continue;
         }

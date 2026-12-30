@@ -21,7 +21,7 @@ import {
   type WorkerEmitContext,
 } from "./typed-tier-runtime";
 import { compileRule, type RuleScope, type RuleShape, type RuleOperator } from "./rule-program";
-import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engine";
+import { createRuleRunner, type EmitStates, type FasterRule, type RuleRunner } from "./rule-engine";
 import { toRule } from "./rule-markers";
 import {
   createWordFingerprinter,
@@ -241,7 +241,12 @@ const createRuleSteps = (
   const isArray = getArrayVariables(shapes);
   const width = shapes.length;
   const runners: RuleRunner[] = [];
-  const createRunner = (source: string, scope: Partial<RuleScope>, onState?: EmitState) =>
+  const createRunner = (
+    source: string,
+    scope: Partial<RuleScope>,
+    onState?: EmitState,
+    onStates?: EmitStates,
+  ) =>
     attempt(() => {
       const runner = createRuleRunner(
         compileRule(source, { operators, constants, states: [], shapes, ...scope }),
@@ -249,6 +254,7 @@ const createRuleSteps = (
         ignoreEmit,
         onState,
         rules.fasterRules,
+        onStates,
       );
       runners.push(runner);
       return runner;
@@ -311,21 +317,32 @@ const createRuleSteps = (
     emittedShapes?: RuleShape[],
   ) => {
     let onState: EmitState = ignoreEmit;
+    let onStates: EmitStates | undefined;
     let isRunning = false;
     const runner = createRunner(
       source,
       { states, isStateEmitted: true, emittedShapes },
       (state, isUnchanged) => onState(state, isUnchanged),
+      (states, unchanged, count) => {
+        if (onStates !== undefined) {
+          onStates(states, unchanged, count);
+          return;
+        }
+        for (let index = 0; index < count; index = (index + 1) | 0) {
+          onState(states[index], unchanged[index] !== 0);
+        }
+      },
     );
     if (runner === undefined) return original;
     const input = new RuleInputs(runner, 0, isArray);
-    return (state: Plain[], emit: EmitState) => {
+    return (state: Plain[], emit: EmitState, emitAll?: EmitStates) => {
       if (isRunning) {
         original(state, emit);
         return;
       }
       isRunning = true;
       onState = emit;
+      onStates = emitAll;
       try {
         input.load(state);
         runner.run();
@@ -419,10 +436,10 @@ export const createRuledSpec = (
     next:
       startParent === undefined
         ? next
-        : (state, emit) => {
+        : (state, emit, emitAll) => {
             startParent(state);
             try {
-              next(state, emit);
+              next(state, emit, emitAll);
             } finally {
               startParent(undefined);
             }

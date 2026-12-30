@@ -182,7 +182,11 @@ const addFresh = (
         isNew = found[1] === -1;
         if (isNew) found[1] = size;
       } else {
-        for (let base = (low & mask) << 1; ; base = (base + 2) & wrap) {
+        for (
+          let base = (low & mask) << 1, step = 2;
+          ;
+          base = (base + step) & wrap, step = (step + 2) | 0
+        ) {
           const storedLow = hashes[base] | 0;
           const storedHigh = hashes[base + 1] | 0;
           if (storedLow === low && storedHigh === high) break;
@@ -271,7 +275,11 @@ const countOwned = (owners: Int32Array, end: number, owner: number): number => {
 const hasHash = (hashes: Int32Array, mask: number, low: number, high: number): boolean => {
   if (low === 0 || high === 0) return false;
   const wrap = (mask << 1) | 1;
-  for (let base = (low & mask) << 1; ; base = (base + 2) & wrap) {
+  for (
+    let base = (low & mask) << 1, step = 2;
+    ;
+    base = (base + step) & wrap, step = (step + 2) | 0
+  ) {
     const storedLow = hashes[base] | 0;
     const storedHigh = hashes[base + 1] | 0;
     if (storedLow === low && storedHigh === high) return true;
@@ -526,7 +534,11 @@ class WordBatch {
 
 const addHash = (hashes: Int32Array, mask: number, low: number, high: number): boolean => {
   const wrap = (mask << 1) | 1;
-  for (let base = (low & mask) << 1; ; base = (base + 2) & wrap) {
+  for (
+    let base = (low & mask) << 1, step = 2;
+    ;
+    base = (base + step) & wrap, step = (step + 2) | 0
+  ) {
     const storedLow = hashes[base] | 0;
     const storedHigh = hashes[base + 1] | 0;
     if (storedLow === low && storedHigh === high) return false;

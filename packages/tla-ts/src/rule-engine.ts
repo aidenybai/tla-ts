@@ -164,15 +164,19 @@ const isEmittedLast = (code: Int32Array) => {
   return true;
 };
 
-/** Runs a rule in one loop, because an executable can't compile code that it generates. */
 const ignoreState = () => {};
 
+/** Takes the first states of a list, and whether each equals its parent. */
+export type EmitStates = (states: Plain[][], unchanged: Int32Array, count: number) => void;
+
+/** Runs a rule in one loop, because an executable can't compile code that it generates. */
 export const createRuleRunner = (
   program: RuleProgram,
   emitted: Int32Array,
   onEmit: (size: number) => void,
   onState: (state: Plain[], isUnchanged: boolean) => void = ignoreState,
   fasterRules: FasterRule[] = [],
+  onStates?: EmitStates,
 ): RuleRunner => {
   const hasFrames = program.hasFrames;
   let plainCode: Int32Array = new Int32Array(program.code);
@@ -204,6 +208,10 @@ export const createRuleRunner = (
     const states = batch.states;
     const unchanged = batch.unchanged;
     batch.count = 0;
+    if (onStates !== undefined) {
+      onStates(states, unchanged, count);
+      return;
+    }
     for (let index = 0; index < count; index = (index + 1) | 0) {
       onState(states[index], unchanged[index] !== 0);
     }
