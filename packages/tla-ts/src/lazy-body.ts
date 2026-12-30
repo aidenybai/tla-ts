@@ -230,7 +230,6 @@ export interface TreeNameIndex {
   readonly hasNonIdentifierName: boolean;
   readonly hasBang: boolean;
   readonly cPrefixNames?: readonly string[];
-  readonly moduleNodeNames?: readonly string[];
   readonly extraDefsDisjoint?: boolean;
 }
 
@@ -364,7 +363,6 @@ export const buildTreeNameIndex = (
   let hasNonIdentifierName = false;
   let hasBang = false;
   const cPrefixNames: string[] = [];
-  const moduleNodeNames: string[] = [];
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     if (typeof part === "string") continue;
@@ -384,8 +382,6 @@ export const buildTreeNameIndex = (
         (name.startsWith("Convert") || name.startsWith("Check") || name.startsWith("Construct"))
       ) {
         cPrefixNames.push(name);
-      } else if (first === 77 && name.startsWith("ModuleNode")) {
-        moduleNodeNames.push(name);
       }
     }
     let slot = hashDefName(name) & mask;
@@ -403,7 +399,7 @@ export const buildTreeNameIndex = (
       slot = (slot + 1) & mask;
     }
   }
-  return { slots, uniqueCount, hasNonIdentifierName, hasBang, cPrefixNames, moduleNodeNames };
+  return { slots, uniqueCount, hasNonIdentifierName, hasBang, cPrefixNames };
 };
 
 export const findStoredTreeByName = (stored: LazyStoredCode, name: string): number => {
@@ -804,23 +800,6 @@ class LazyOperatorDefinition implements OperatorDefinition {
       : undefined;
   }
 }
-
-export const createLazyShell = (
-  shell: Omit<OperatorDefinition, "body">,
-  lazyBodies: LazyBodies,
-  tree: number,
-): OperatorDefinition =>
-  new LazyOperatorDefinition(
-    shell.name,
-    shell.params,
-    shell.head,
-    shell.bodyRange,
-    shell.isLocal,
-    shell.isRecursive,
-    shell.location,
-    lazyBodies,
-    tree,
-  );
 
 export const createLazyStoredShell = (
   name: string,

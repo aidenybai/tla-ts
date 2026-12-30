@@ -50,10 +50,6 @@ interface ParentThreads<Message> {
 
 declare const self: Port<never>;
 
-export const isWorkerSupported = () =>
-  typeof Worker === "function" ||
-  (typeof process !== "undefined" && process.versions?.node !== undefined);
-
 export const spawnWorkers = async <Message>(
   url: URL,
   listeners: ((message: Message) => void)[],

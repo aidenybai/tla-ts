@@ -7,6 +7,7 @@ import {
   saveCachedSccPurity,
   type SerializedFileShake,
 } from "./module-unit";
+import { getStrongGroups } from "./module-order";
 import {
   findBuiltinUses,
   isAssignmentOperator,
@@ -383,6 +384,30 @@ const detectOwnerAttachment = (
     }
   }
   return undefined;
+};
+
+const isSafeConstBinding = (binding: TopLevelBinding | undefined): boolean => {
+  if (
+    binding?.kind !== "var" ||
+    !binding.isConst ||
+    binding.isReassigned ||
+    binding.init === undefined
+  ) {
+    return false;
+  }
+  const init = unwrapExpr(binding.init);
+  if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) {
+    return !isWatchedGlobal(init.text);
+  }
+  if (!ts.isCallExpression(init)) return false;
+  const callee = unwrapExpr(init.expression);
+  return (
+    (ts.isIdentifier(callee) && callee.text === "Symbol") ||
+    (ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) &&
+      callee.expression.text === "Symbol" &&
+      callee.name.text === "for")
+  );
 };
 
 const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
@@ -901,51 +926,15 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
     }
   }
 
-  const isSafeConstInit = (init: ts.Expression): boolean => {
-    const u = unwrapExpr(init);
-    if (ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u)) {
-      return !isWatchedGlobal(u.text);
-    }
-    if (ts.isCallExpression(u)) {
-      const c = unwrapExpr(u.expression);
-      if (
-        (ts.isIdentifier(c) && c.text === "Symbol") ||
-        (ts.isPropertyAccessExpression(c) &&
-          ts.isIdentifier(c.expression) &&
-          c.expression.text === "Symbol" &&
-          c.name.text === "for")
-      ) {
-        return true;
-      }
-    }
-    return false;
-  };
-
   const unresolvedKeys = builtinUses.globalKeys.filter((key) => {
     const binding = ts.isIdentifier(key) ? bindings.get(key.text) : undefined;
-    return !(
-      binding?.kind === "var" &&
-      binding.isConst &&
-      !binding.isReassigned &&
-      binding.init !== undefined &&
-      isSafeConstInit(binding.init)
-    );
+    return !isSafeConstBinding(binding);
   });
   const unresolvedNames = unresolvedKeys.flatMap((key) => (ts.isIdentifier(key) ? [key.text] : []));
   const safeConstExports = new Set<string>();
   for (const [expName, localExp] of localExports) {
     if (localExp.localName === undefined) continue;
-    const b = bindings.get(localExp.localName);
-    if (
-      b !== undefined &&
-      b.kind === "var" &&
-      b.isConst &&
-      !b.isReassigned &&
-      b.init !== undefined &&
-      isSafeConstInit(b.init)
-    ) {
-      safeConstExports.add(expName);
-    }
+    if (isSafeConstBinding(bindings.get(localExp.localName))) safeConstExports.add(expName);
   }
 
   const ast: FileShakeAst = {
@@ -1215,58 +1204,18 @@ export const pruneModuleGraph = (
     return full;
   };
 
-  // Step 2: Compute Tarjan SCCs on the static ES module import/re-export graph.
   const n = files.length;
-  const sccId = new Int32Array(n).fill(-1);
-  const sccMembers: number[][] = [];
-  {
-    const index = new Int32Array(n).fill(-1);
-    const low = new Int32Array(n);
-    const onStack = new Uint8Array(n);
-    const stack: number[] = [];
-    let curIdx = 0;
-    let curScc = 0;
-
-    const strongConnect = (v: number) => {
-      index[v] = curIdx;
-      low[v] = curIdx;
-      curIdx++;
-      stack.push(v);
-      onStack[v] = 1;
-
-      const ast = asts[v];
-      if (ast !== undefined) {
-        const targets = files[v].targets;
-        for (let i = 0; i < ast.allStaticSpecifiers.length; i++) {
-          const t = targets.get(ast.allStaticSpecifiers[i]);
-          if (t === undefined || t <= 0 || t > n) continue;
-          const w = t - 1;
-          if (index[w] === -1) {
-            strongConnect(w);
-            if (low[w] < low[v]) low[v] = low[w];
-          } else if (onStack[w] !== 0) {
-            if (index[w] < low[v]) low[v] = index[w];
-          }
-        }
-      }
-
-      if (low[v] === index[v]) {
-        const members: number[] = [];
-        while (true) {
-          const w = stack.pop()!;
-          onStack[w] = 0;
-          sccId[w] = curScc;
-          members.push(w);
-          if (w === v) break;
-        }
-        sccMembers.push(members);
-        curScc++;
-      }
-    };
-
-    for (let i = 0; i < n; i++) {
-      if (index[i] === -1) strongConnect(i);
-    }
+  const sccMembers = getStrongGroups(
+    files.map((file, fileIdx) =>
+      (asts[fileIdx]?.allStaticSpecifiers ?? []).flatMap((specifier) => {
+        const target = file.targets.get(specifier);
+        return target === undefined || target <= 0 || target > n ? [] : [target - 1];
+      }),
+    ),
+  );
+  const sccId = new Int32Array(n);
+  for (const [group, members] of sccMembers.entries()) {
+    for (const member of members) sccId[member] = group;
   }
 
   // Helper: Resolve an export name on fileIdx to its defining (fileIdx, binding) across re-exports & export *.
@@ -1352,6 +1301,35 @@ export const pruneModuleGraph = (
     return result;
   };
 
+  const resolveImport = (
+    fileIdx: number,
+    specifier: string,
+    exportName: string,
+    stmtIdx: number,
+    depth: number,
+  ): { fileIdx: number; binding: TopLevelBinding } | undefined => {
+    const target = files[fileIdx].targets.get(specifier);
+    if (target === undefined || target <= 0) return undefined;
+    const resolved = resolveExportTarget(target - 1, exportName, new Set());
+    if (resolved === undefined) return undefined;
+    if (stmtIdx >= 0 && sccId[target - 1] === sccId[fileIdx] && !resolved.isHoisted)
+      return undefined;
+    const binding = resolved.binding;
+    if (
+      binding.kind === "var" &&
+      binding.isConst &&
+      !binding.isReassigned &&
+      binding.init !== undefined
+    ) {
+      const init = unwrapExpr(binding.init);
+      if (ts.isIdentifier(init) || ts.isPropertyAccessExpression(init)) {
+        const aliased = resolveBindingExpr(resolved.fileIdx, init, binding.stmtIdx, depth + 1);
+        if (aliased !== undefined) return aliased;
+      }
+    }
+    return { fileIdx: resolved.fileIdx, binding };
+  };
+
   // Helper: Resolve an expression (identifier or ns.prop) to a TopLevelBinding if acyclic/hoisted.
   const resolveBindingExpr = (
     fileIdx: number,
@@ -1383,32 +1361,7 @@ export const pruneModuleGraph = (
       }
       const imp = ast.imports.get(name);
       if (imp !== undefined && imp.importedName !== "*") {
-        const t = files[fileIdx].targets.get(imp.specifier);
-        if (t !== undefined && t > 0) {
-          const targetIdx = t - 1;
-          const resolved = resolveExportTarget(targetIdx, imp.importedName, new Set());
-          if (resolved === undefined) return undefined;
-          if (stmtIdx >= 0 && sccId[targetIdx] === sccId[fileIdx] && !resolved.isHoisted)
-            return undefined;
-          if (
-            resolved.binding.kind === "var" &&
-            resolved.binding.isConst &&
-            !resolved.binding.isReassigned &&
-            resolved.binding.init !== undefined
-          ) {
-            const u = unwrapExpr(resolved.binding.init);
-            if (ts.isIdentifier(u) || ts.isPropertyAccessExpression(u)) {
-              const aliased = resolveBindingExpr(
-                resolved.fileIdx,
-                u,
-                resolved.binding.stmtIdx,
-                depth + 1,
-              );
-              if (aliased !== undefined) return aliased;
-            }
-          }
-          return { fileIdx: resolved.fileIdx, binding: resolved.binding };
-        }
+        return resolveImport(fileIdx, imp.specifier, imp.importedName, stmtIdx, depth);
       }
       return undefined;
     }
@@ -1416,32 +1369,7 @@ export const pruneModuleGraph = (
     if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression)) {
       const imp = ast.imports.get(e.expression.text);
       if (imp !== undefined && imp.importedName === "*") {
-        const t = files[fileIdx].targets.get(imp.specifier);
-        if (t !== undefined && t > 0) {
-          const targetIdx = t - 1;
-          const resolved = resolveExportTarget(targetIdx, e.name.text, new Set());
-          if (resolved === undefined) return undefined;
-          if (stmtIdx >= 0 && sccId[targetIdx] === sccId[fileIdx] && !resolved.isHoisted)
-            return undefined;
-          if (
-            resolved.binding.kind === "var" &&
-            resolved.binding.isConst &&
-            !resolved.binding.isReassigned &&
-            resolved.binding.init !== undefined
-          ) {
-            const u = unwrapExpr(resolved.binding.init);
-            if (ts.isIdentifier(u) || ts.isPropertyAccessExpression(u)) {
-              const aliased = resolveBindingExpr(
-                resolved.fileIdx,
-                u,
-                resolved.binding.stmtIdx,
-                depth + 1,
-              );
-              if (aliased !== undefined) return aliased;
-            }
-          }
-          return { fileIdx: resolved.fileIdx, binding: resolved.binding };
-        }
+        return resolveImport(fileIdx, imp.specifier, e.name.text, stmtIdx, depth);
       }
     }
 
@@ -1516,31 +1444,7 @@ export const pruneModuleGraph = (
       const ast = ensureParsed(i)!;
       for (let keyIdx = 0; keyIdx < ast.globalKeys.length; keyIdx++) {
         const resolved = resolveBindingExpr(i, ast.globalKeys[keyIdx], -1);
-        let safe = false;
-        if (
-          resolved !== undefined &&
-          resolved.binding.kind === "var" &&
-          resolved.binding.isConst &&
-          !resolved.binding.isReassigned &&
-          resolved.binding.init !== undefined
-        ) {
-          const u = unwrapExpr(resolved.binding.init);
-          if (ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u)) {
-            safe = !isWatchedGlobal(u.text);
-          } else if (ts.isCallExpression(u)) {
-            const c = unwrapExpr(u.expression);
-            if (
-              (ts.isIdentifier(c) && c.text === "Symbol") ||
-              (ts.isPropertyAccessExpression(c) &&
-                ts.isIdentifier(c.expression) &&
-                c.expression.text === "Symbol" &&
-                c.name.text === "for")
-            ) {
-              safe = true;
-            }
-          }
-        }
-        if (!safe) {
+        if (!isSafeConstBinding(resolved?.binding)) {
           anyMutatesBuiltins = true;
           break;
         }

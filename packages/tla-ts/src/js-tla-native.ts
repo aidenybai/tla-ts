@@ -316,7 +316,7 @@ const isStringCharacter = (code: number) =>
 
 const getQualifiedAnswer = (
   expression: Expression,
-  definitions: ReadonlyMap<string, unknown>,
+  definitions: Pick<ReadonlyMap<string, unknown>, "has">,
 ): Expression => {
   const getName = (name: string) =>
     definitions.has(`${name}@ESRuntime`) ? `${name}@ESRuntime` : name;
@@ -346,7 +346,7 @@ const getQualifiedAnswer = (
   return expression;
 };
 
-const getAnswer = (text: string, definitions: ReadonlyMap<string, unknown>) => {
+const getAnswer = (text: string, definitions: Pick<ReadonlyMap<string, unknown>, "has">) => {
   const definition = parse(`---- MODULE HostAnswer ----\nAnswer == ${text}\n====`, "tlc")
     .definitions[0];
   if (definition?.kind !== "Operator")

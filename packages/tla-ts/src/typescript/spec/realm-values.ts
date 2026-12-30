@@ -8,6 +8,7 @@ import {
   getString,
 } from "../../step-engine/heap";
 import {
+  createRecord,
   createSet,
   createSortedFunction,
   createTuple,
@@ -66,12 +67,21 @@ const createHostRealm = (realm: RuntimeRealm, getValue: GetValue) => {
         createTuple([property.owner, createKey(property.key)]),
       ),
     ),
+    registeredSymbols: createTuple(
+      realm.registeredSymbols.map((registered) =>
+        createTuple([
+          createKey(registered.name),
+          createKey(registered.key),
+          createKey(registered.id),
+        ]),
+      ),
+    ),
   });
 };
 
-const getMissingNames = (realm: RuntimeRealm): NamesByOwner => {
+const getMissingNames = (properties: RuntimeRealm["missingProperties"]): NamesByOwner => {
   const missing = new Map<string, Set<PropertyName>>();
-  for (const property of realm.missingProperties) {
+  for (const property of properties) {
     const names = missing.get(property.owner) ?? new Set();
     missing.set(property.owner, names.add(property.key));
   }
@@ -109,7 +119,16 @@ const changeObject = (
   });
 };
 
-const createInitialState = (realm: RuntimeRealm, missing: NamesByOwner, getValue: GetValue) => {
+const createInitialState = (realm: RuntimeRealm, hostRealm: Value, getValue: GetValue) => {
+  const registeredNames = new Set<PropertyName>(
+    realm.registeredSymbols.map((symbol) => symbol.name),
+  );
+  const missing = getMissingNames(
+    realm.missingProperties.filter(
+      (property) => property.owner !== "Symbol" || !registeredNames.has(property.key),
+    ),
+  );
+  const registered = getList(getEntry(hostRealm, "registeredSymbols")).map(getList);
   const full = getValue("FullRealmState");
   const intrinsics = getEntry(full, "realm");
   const objects = getEntry(full, "objs");
@@ -125,8 +144,19 @@ const createInitialState = (realm: RuntimeRealm, missing: NamesByOwner, getValue
       orders.get(owner),
     );
   }
+  const symbols = [...getList(getEntry(full, "syms"))];
+  for (const symbol of registered) symbols[getNumber(getEntry(symbol[2], "id")) - 1] = symbol[1];
   return withFields(full, {
     objs: withFields(objects, { pages: createTuple(pages.map(createTuple)) }),
+    syms: createTuple(symbols),
+    symbolRegistry: createTuple(
+      registered.map((symbol) =>
+        createRecord([
+          ["key", symbol[1]],
+          ["symbol", symbol[2]],
+        ]),
+      ),
+    ),
   });
 };
 
@@ -135,7 +165,8 @@ export const createRealmValues = (
   realm: RuntimeRealm,
   getValue: GetValue,
 ): ReadonlyMap<string, Value> => {
-  const missing = getMissingNames(realm);
+  const missing = getMissingNames(realm.missingProperties);
+  const hostRealm = createHostRealm(realm, getValue);
   const contextProperties = getList(getValue("HostRealmProperties")).filter(
     (property) =>
       missing
@@ -143,9 +174,9 @@ export const createRealmValues = (
         ?.has(getPropertyName(getEntry(property, "k"))) !== true,
   );
   return new Map([
-    ["HostRealm", createHostRealm(realm, getValue)],
+    ["HostRealm", hostRealm],
     ["ContextPropertyList", createTuple(contextProperties)],
     ["RealmProperties", createTuple([...contextProperties, getValue("TimerProperty")])],
-    ["InitialState", createInitialState(realm, missing, getValue)],
+    ["InitialState", createInitialState(realm, hostRealm, getValue)],
   ]);
 };

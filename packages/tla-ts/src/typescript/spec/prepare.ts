@@ -204,7 +204,15 @@ const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [
   {
     name: "InitialState",
     arity: 0,
-    text: `InitialState == OrderRealmKeys(DropRealmProperties(FullRealmState, HostRealm.missingProperties), 1)`,
+    text: `InitialState ==
+  LET registered == HostRealm.registeredSymbols
+      kept == Range([i \\in DOMAIN registered |-> <<"Symbol", registered[i][1]>>])
+      missing == SelectSeq(HostRealm.missingProperties, LAMBDA p : p \\notin kept)
+      s == OrderRealmKeys(DropRealmProperties(FullRealmState, missing), 1)
+  IN [s EXCEPT !.syms = [i \\in DOMAIN s.syms |-> IF \\E n \\in DOMAIN registered : registered[n][3] = Sym(i)
+                                                 THEN registered[CHOOSE n \\in DOMAIN registered : registered[n][3] = Sym(i)][2]
+                                                 ELSE s.syms[i]],
+                 !.symbolRegistry = [i \\in DOMAIN registered |-> [key |-> registered[i][2], symbol |-> registered[i][3]]]]`,
   },
   {
     name: "DescribeResult",

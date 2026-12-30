@@ -154,6 +154,39 @@ describe("check with workers matches TLC", () => {
     expect(ordered).toHaveLength(1);
   });
 
+  it("checks again on the calling thread before it computes the initial states when they order strings they create", async () => {
+    const kinds: string[] = [];
+    const result = await tlaTs.check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, s\nInit == x = 0 /\\ s \\in {{ToString(i) \\o "q", ToString(i) \\o "r"} : i \\in 1..3}\nNext == x < 12 /\\ x\' = x + 1 /\\ s\' = s\n====',
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      workers: 2,
+      maxSetSize: INTERPRETED_SET_SIZE,
+      onProgress: (progress) => kinds.push(progress.kind),
+    });
+    expect(getCounts(result)).toEqual([39, 39, 13]);
+    expect(kinds).toEqual([
+      "parsed",
+      "initial-states-started",
+      "initial-states-progress",
+      "sequential-fallback",
+      "initial-states-computed",
+    ]);
+  });
+
+  it("reports no ordered string when only the typed tier orders strings before it gives up", async () => {
+    const kinds: string[] = [];
+    const result = await tlaTs.check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, Sequences\nVARIABLES x, t\nInit == x = 0 /\\ t = "s"\nNext == x\' = x + 1 + 0 \\div (25 - x) /\\ t\' = IF Len(t) > 4 THEN "z" ELSE t \\o "k"\n====',
+      config: "INIT Init\nNEXT Next",
+      workers: 2,
+      onProgress: (progress) => kinds.push(progress.kind),
+    });
+    expect(result.failure?.message).toBe("The second argument of \\div is 0.");
+    expect(kinds).toEqual(["parsed", "initial-states-started", "initial-states-computed"]);
+  });
+
   it("keeps its workers when the search creates strings it never orders", async () => {
     const progressKinds = new Set<string>();
     const result = await tlaTs.check({

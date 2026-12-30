@@ -15,7 +15,7 @@ import {
   TlaModuleError,
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
-import type { LinkedModule } from "./environment";
+import type { LayeredDefinitions, LinkedModule } from "./environment";
 import type { Builtin } from "./evaluate";
 import { createLocalAlias, sortByDependencies } from "./instances";
 import { KEY_SEPARATOR, LOCAL_RESOLUTION, type Symbols } from "./resolve";
@@ -62,7 +62,7 @@ interface LinkedSpecification {
   root: LinkedModule;
   rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
   moduleSymbols: Map<string, Symbols>;
-  definitions: Map<string, Definition>;
+  definitions: LayeredDefinitions;
   assumptions: Assumption[];
   builtins: Map<string, Builtin>;
   copySources: Map<string, CopySource>;

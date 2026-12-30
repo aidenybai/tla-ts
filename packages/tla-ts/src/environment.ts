@@ -302,7 +302,7 @@ interface LazyDefinitionMapLayer {
   hasOverrides: boolean;
 }
 
-export class LayeredDefinitions implements Map<string, Definition> {
+export class LayeredDefinitions {
   readonly own = new Map<string, Definition>();
   private readonly layerCache = new Map<string, Definition>();
   readonly layers: LazyDefinitionMapLayer[] = [];
@@ -504,104 +504,6 @@ export class LayeredDefinitions implements Map<string, Definition> {
     }
   }
 
-  forEachOwnAndLayers(
-    visitDef: (definition: Definition) => void,
-    visitLayer: (
-      definitions: readonly Definition[],
-      deleted: ReadonlySet<string> | undefined,
-    ) => void,
-  ): void {
-    for (const def of this.own.values()) visitDef(def);
-    for (let i = 0; i < this.layers.length; i++) {
-      const layer = this.layers[i];
-      visitLayer(layer.definitions, layer.deleted);
-    }
-  }
-
-  forEachKeyWithPrefixInModule(
-    moduleName: string,
-    prefix: string,
-    visit: (key: string) => void,
-  ): void {
-    const suffix = `@${moduleName}`;
-    const minLen = prefix.length + suffix.length;
-    const prefixFirst = prefix.charCodeAt(0);
-    for (const key of this.own.keys()) {
-      if (
-        key.length >= minLen &&
-        key.charCodeAt(0) === prefixFirst &&
-        key.startsWith(prefix) &&
-        key.endsWith(suffix)
-      ) {
-        visit(key);
-      }
-    }
-    for (let i = 0; i < this.layers.length; i++) {
-      const layer = this.layers[i];
-      if (layer.moduleName !== moduleName) continue;
-      const defs = layer.definitions;
-      const deleted = layer.deleted;
-      const meta = getLazyDefinitionList(defs);
-      if (meta !== undefined) {
-        const preModuleNodes =
-          prefix === "ModuleNode" ? meta.treeNameIndex?.moduleNodeNames : undefined;
-        if (preModuleNodes !== undefined) {
-          for (let j = 0; j < preModuleNodes.length; j++) {
-            const name = preModuleNodes[j];
-            if (deleted === undefined || !deleted.has(name)) visit(`${name}${suffix}`);
-          }
-          const extraDefs = meta.extraDefs;
-          for (let j = 0; j < extraDefs.length; j++) {
-            const name = extraDefs[j].name;
-            if (
-              name.charCodeAt(0) === prefixFirst &&
-              name.startsWith(prefix) &&
-              (deleted === undefined || !deleted.has(name))
-            ) {
-              visit(`${name}${suffix}`);
-            }
-          }
-          continue;
-        }
-        const getNameAt = meta.getNameAt;
-        const len = defs.length;
-        if (deleted === undefined || deleted.size === 0) {
-          for (let j = 0; j < len; j++) {
-            const name = getNameAt(j);
-            if (name.charCodeAt(0) === prefixFirst && name.startsWith(prefix)) {
-              visit(`${name}${suffix}`);
-            }
-          }
-        } else {
-          for (let j = 0; j < len; j++) {
-            const name = getNameAt(j);
-            if (
-              name.charCodeAt(0) === prefixFirst &&
-              name.startsWith(prefix) &&
-              !deleted.has(name)
-            ) {
-              visit(`${name}${suffix}`);
-            }
-          }
-        }
-      } else if (deleted === undefined || deleted.size === 0) {
-        for (let j = 0; j < defs.length; j++) {
-          const name = defs[j].name;
-          if (name.charCodeAt(0) === prefixFirst && name.startsWith(prefix)) {
-            visit(`${name}${suffix}`);
-          }
-        }
-      } else {
-        for (let j = 0; j < defs.length; j++) {
-          const name = defs[j].name;
-          if (name.charCodeAt(0) === prefixFirst && name.startsWith(prefix) && !deleted.has(name)) {
-            visit(`${name}${suffix}`);
-          }
-        }
-      }
-    }
-  }
-
   set(key: string, value: Definition): this {
     const layers = this.layers;
     for (let i = 0; i < layers.length; i++) {
@@ -621,21 +523,6 @@ export class LayeredDefinitions implements Map<string, Definition> {
     return this;
   }
 
-  getOrInsert(key: string, defaultValue: Definition): Definition {
-    const existing = this.get(key);
-    if (existing !== undefined) return existing;
-    this.set(key, defaultValue);
-    return defaultValue;
-  }
-
-  getOrInsertComputed(key: string, callback: (key: string) => Definition): Definition {
-    const existing = this.get(key);
-    if (existing !== undefined) return existing;
-    const value = callback(key);
-    this.set(key, value);
-    return value;
-  }
-
   delete(key: string): boolean {
     let removed = this.own.delete(key);
     if (this.layerCache.size > 0) this.layerCache.delete(key);
@@ -653,12 +540,6 @@ export class LayeredDefinitions implements Map<string, Definition> {
       }
     }
     return removed;
-  }
-
-  clear(): void {
-    this.own.clear();
-    this.layerCache.clear();
-    this.layers.length = 0;
   }
 
   *values(): MapIterator<Definition> {
@@ -740,17 +621,6 @@ export class LayeredDefinitions implements Map<string, Definition> {
   [Symbol.iterator](): MapIterator<[string, Definition]> {
     return this.entries();
   }
-
-  forEach(
-    callbackfn: (value: Definition, key: string, map: Map<string, Definition>) => void,
-    thisArg?: unknown,
-  ): void {
-    for (const [key, value] of this.entries()) {
-      callbackfn.call(thisArg, value, key, this);
-    }
-  }
-
-  readonly [Symbol.toStringTag] = "Map";
 }
 
 interface LazyReplacedEntry {
@@ -1161,30 +1031,7 @@ class LayeredSymbols implements Symbols {
   }
 
   has(key: string): boolean {
-    if (this.own.has(key)) return true;
-    const lazy = this.lazy;
-    if (lazy !== undefined) {
-      const mapLayer = lazy.mapLayer;
-      if (mapLayer !== undefined) {
-        if (
-          mapLayer.table.getIndex(key) !== -1 &&
-          (mapLayer.deleted?.has(key) !== true || lazy.definitions.own.has(`${key}${lazy.suffix}`))
-        ) {
-          return true;
-        }
-        if (
-          lazy.replacedDefinitions.size > 0 &&
-          lazy.replacedDefinitions.has(`${key}${lazy.suffix}`)
-        ) {
-          return true;
-        }
-      } else {
-        const fullKey = `${key}${lazy.suffix}`;
-        if (lazy.definitions.has(fullKey) || lazy.replacedDefinitions.has(fullKey)) return true;
-      }
-    }
-    if (this.parent?.has(key) === true) return true;
-    return this.fallback?.has(key) === true;
+    return this.own.has(key) || this.hasInLazyOrParent(key) || this.fallback?.has(key) === true;
   }
 
   hasQualifiedKey(): boolean {
@@ -4545,7 +4392,6 @@ export const createEnvironment = (
     initRunners: new WeakMap(),
     nextRunners: new WeakMap(),
     getOperatorLevels: analyzer.getOperatorLevels,
-    getPreparedLevels,
     sanyLevels: createLevelAnalyzer({
       constants: new Map(
         [...constants.keys()].filter((key) => !definitions.has(key)).map((key) => [key, 0]),

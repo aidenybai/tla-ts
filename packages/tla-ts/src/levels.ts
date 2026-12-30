@@ -1,11 +1,11 @@
 import {
+  CODE_KINDS,
   getBuiltBody,
   getDefinitionNameTable,
   getLazyDefinitionList,
   type LazyDefinitionList,
   type StoredCodeView,
 } from "./lazy-body";
-import { CODE_KINDS } from "./typescript/spec/code-store";
 import {
   hasSameSetAsPrevious,
   isRecursiveConstruction,

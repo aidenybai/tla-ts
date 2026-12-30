@@ -358,5 +358,3 @@ export const createBuiltins = (
 
   return { callMethod, callStatic, callFunction, createError, getLength, spread };
 };
-
-export type Builtins = ReturnType<typeof createBuiltins>;

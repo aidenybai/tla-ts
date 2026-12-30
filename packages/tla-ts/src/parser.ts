@@ -224,7 +224,7 @@ const UNIT_KEYWORDS = new Set([
   "VARIABLES",
 ]);
 
-const THEOREM_KEYWORDS = new Set(["THEOREM", "LEMMA", "COROLLARY", "PROPOSITION"]);
+export const THEOREM_KEYWORDS = new Set(["THEOREM", "LEMMA", "COROLLARY", "PROPOSITION"]);
 
 const PROOF_STARTS = new Set(["BY", "PROOF", "OBVIOUS", "OMITTED"]);
 

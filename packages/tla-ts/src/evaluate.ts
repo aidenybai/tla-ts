@@ -1,5 +1,4 @@
-import { getBodyModule, getLazyStoredBody } from "./lazy-body";
-import { CODE_KINDS } from "./typescript/spec/code-store";
+import { CODE_KINDS, getBodyModule, getLazyStoredBody } from "./lazy-body";
 import {
   getChildren,
   getExceptAtExpression,
@@ -25,6 +24,7 @@ import {
   type TuplePattern,
 } from "./ast";
 import { getJavaFailure, getKindString } from "./builtins";
+import type { LayeredDefinitions } from "./environment";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -439,7 +439,7 @@ interface StartStates {
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
-  definitions: Map<string, Definition>;
+  definitions: LayeredDefinitions;
   theorems: Map<string, SourceRange>;
   rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
   builtins: Map<string, Builtin>;
@@ -483,7 +483,6 @@ export interface Environment {
   initRunners: WeakMap<Expression, Runner>;
   nextRunners: WeakMap<Expression, Runner>;
   getOperatorLevels: (name: string) => OperatorLevels | undefined;
-  getPreparedLevels: (name: string) => OperatorLevels | undefined;
   sanyLevels: LevelAnalyzer;
   instances: InstanceLevels;
   recursiveSections: WeakMap<Definition, SectionMember[]>;
