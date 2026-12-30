@@ -286,6 +286,19 @@ describe("tlapm proves with tla-ts's provers and prints what tlapm prints", () =
     expect(result.stderr).toContain("[ERROR]: 1/2 obligations failed.");
   });
 
+  it("proves an ENABLEDaxioms step again after 0.0.37 saved a wrong result", () => {
+    const directory = copyFixtures("tlapm-cli");
+    const saved = join(directory, ".tlacache/HiddenActions.tlaps");
+    mkdirSync(saved, { recursive: true });
+    cpSync(join(directory, "HiddenActions.fingerprints"), join(saved, "fingerprints"));
+    const result = runTlapmIn(directory, ["HiddenActions.tla"]);
+    expect(result.stderr).toMatch(
+      /File ".\/HiddenActions\.tla", line 11, characters [\d-]+ ?:\n\[ERROR\]/,
+    );
+    expect(result.stderr).not.toMatch(/line 16, characters [\d-]+ ?:\n\[ERROR\]/);
+    expect(result.stderr).toContain("[ERROR]: 1/8 obligations failed.");
+  });
+
   it("reports a --debug without its flags", () => {
     const result = runTlapm("obligations", ["Proofs.tla", "--debug"]);
     expect(result.status).toBe(2);

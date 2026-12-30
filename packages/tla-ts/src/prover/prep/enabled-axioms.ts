@@ -1,12 +1,13 @@
 import { TlapmBugError, TlaProverError } from "../../errors";
-import { shiftExpr } from "../../obligations/substitution";
+import { normalizeApply, shiftExpr } from "../../obligations/substitution";
 import { isEqualExpr } from "../../obligations/equality";
 import {
   adjoin,
   adjoinAll,
-  getScopeAt,
-  mapScoped,
   getAtPrefix,
+  getHyp,
+  getLocalDefn,
+  mapScoped,
   type Builtin,
   type Expr,
   type Locus,
@@ -20,6 +21,7 @@ interface Rule {
   name: string;
   left: Expr;
   right: Expr;
+  isOverlapping?: boolean;
 }
 
 const TRUE: Expr = { kind: "Internal", builtin: "TRUE" };
@@ -47,12 +49,14 @@ const getEnabledOperands = (expression: Expr, builtin: Builtin) => {
   return left && right ? [left, right] : undefined;
 };
 
+// Deviation from tlapm: ENABLEDaxioms can prove a false goal if it skips the variables that a hidden definition primes.
 const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
   const names = new Set<string>();
+  let isKnown = true;
   const visit = (state: { scope: Scope | undefined; isPrimed: boolean }, inner: Expr): Expr => {
     const primed = { ...state, isPrimed: true };
-    const operator = inner.kind === "Apply" && inner.operator.kind === "Internal" && inner.operator;
-    const builtin = operator && operator.builtin;
+    const operator = inner.kind === "Apply" ? inner.operator : inner;
+    const builtin = operator.kind === "Internal" && operator.builtin;
     const args = inner.kind === "Apply" ? inner.args : [];
     const isScoped =
       (builtin === "Prime" && args.length === 1) ||
@@ -60,17 +64,33 @@ const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
       (builtin === "Cdot" && args.length === 2) ||
       (builtin === "UNCHANGED" && args.length === 1) ||
       inner.kind === "Sub";
-    if (isScoped && state.isPrimed) throw new TlapmBugError();
-    if (builtin === "Prime" && args.length === 1) visit(primed, args[0]);
+    if (isScoped && state.isPrimed) isKnown = false;
+    else if (builtin === "Prime" && args.length === 1) visit(primed, args[0]);
     else if (builtin === "Cdot" && args.length === 2) visit(state, args[1]);
     else if (builtin === "UNCHANGED" && args.length === 1) visit(primed, args[0]);
     else if (inner.kind === "Sub") {
       visit(state, inner.action);
       visit(primed, inner.subscript);
-    } else if (inner.kind === "Ix") {
-      const hyp = getScopeAt(state.scope, inner.index - 1)?.hyp;
-      if (!hyp) throw new TlapmBugError();
+    } else if (inner.kind === "Let") {
+      visit(
+        { ...state, scope: adjoinAll(state.scope, inner.definitions.map(getLocalDefn)) },
+        inner.body,
+      );
+    } else if (operator.kind === "Ix") {
+      const hyp = getHyp(state.scope, operator.index);
+      if (hyp.kind === "Defn") {
+        const definition = hyp.definition;
+        if (definition.kind === "Operator" || definition.kind === "Bpragma") {
+          const body = shiftExpr(operator.index, definition.body);
+          visit(state, args.length === 0 ? body : normalizeApply(body, args));
+        } else isKnown = false;
+        return inner;
+      }
       if (hyp.kind === "Flex" && state.isPrimed) names.add(hyp.name);
+      if (hyp.kind === "Fresh" && hyp.level !== "Constant") {
+        isKnown &&= !state.isPrimed && (hyp.level === "State" || hyp.level === "Unknown");
+      }
+      for (const argument of args) visit(state, argument);
     } else if (builtin !== "ENABLED") {
       mapScoped(state, inner, visit, (current, hyp) => ({
         ...current,
@@ -80,12 +100,14 @@ const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
     return inner;
   };
   visit({ scope, isPrimed: false }, expression);
-  return names;
+  return isKnown ? names : undefined;
 };
 
 const isDisjoint = (scope: Scope | undefined, left: Expr, right: Expr) => {
   const leftNames = getPrimedVariables(scope, left);
-  return [...getPrimedVariables(scope, right)].every((name) => !leftNames.has(name));
+  const rightNames = getPrimedVariables(scope, right);
+  if (leftNames?.size === 0 || rightNames?.size === 0) return true;
+  return leftNames && rightNames && [...rightNames].every((name) => !leftNames.has(name));
 };
 
 const getRule = (scope: Scope | undefined, goal: Expr): Rule | undefined => {
@@ -110,14 +132,16 @@ const getRule = (scope: Scope | undefined, goal: Expr): Rule | undefined => {
     const right = enabledConjunction[1];
     const isApart = isDisjoint(scope, left, right);
     assertActions(left, right);
-    if (!isApart) return undefined;
-    return { name: getLevelOf(left) === 2 ? "abconj_inverse" : "pconj_inverse", left, right };
+    return {
+      name: getLevelOf(left) === 2 ? "abconj_inverse" : "pconj_inverse",
+      left,
+      right,
+      isOverlapping: !isApart,
+    };
   }
   const conjunction = getEnabledOperands(goal, "Conj");
   if (conjunction) {
-    return isDisjoint(scope, conjunction[0], conjunction[1])
-      ? { name: "abconj", left: conjunction[0], right: conjunction[1] }
-      : undefined;
+    return { name: "abconj", left: conjunction[0], right: conjunction[1] };
   }
   const operands = getOperands(goal, "Conj");
   const action = operands && getEnabled(operands[1]);
@@ -137,7 +161,7 @@ export const implicationToEnabled = (
   sequent: Sequent,
   locus: Locus | undefined,
   onWarning: Warn,
-): Sequent => {
+): Sequent | undefined => {
   const goalScope = adjoinAll(undefined, sequent.context);
   const rule = getRule(goalScope, sequent.active);
   let isPremise = false;
@@ -186,6 +210,7 @@ export const implicationToEnabled = (
   if (!rule || !isPremise || !isLeftBoolean || !isRightBoolean) {
     throw new TlaProverError("ENABLEDaxioms proof directive did not succeed.\n");
   }
+  if (rule.isOverlapping) return undefined;
   onWarning({ text: `${getAtPrefix(locus)}[INFO]\nProved ${rule.name}\n`, channel: "stdout" });
   return { ...sequent, active: TRUE };
 };
