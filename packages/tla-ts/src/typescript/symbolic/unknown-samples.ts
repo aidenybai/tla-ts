@@ -66,9 +66,10 @@ const getSamples = (possible: PossibleSamples, question: Question) =>
 
 export const findAnswer = (questions: readonly Question[], possible: PossibleSamples) => {
   for (const question of questions) {
-    const answers = new Set(getSamples(possible, question).map(question.answer));
-    const [answer] = answers;
-    if (answers.size === 1 && answer !== undefined) return answer;
+    const answers = getSamples(possible, question).map(question.answer);
+    if (answers[0] !== undefined && answers.every((answer) => answer === answers[0])) {
+      return answers[0];
+    }
   }
   return undefined;
 };
