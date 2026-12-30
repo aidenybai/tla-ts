@@ -942,14 +942,14 @@ export const createHeap = (
   };
 
   const getArgumentCount = (required: number, all: JsValue) => {
-    let count = required;
+    let length = required;
     while (
-      count < Number(all) &&
-      test(getUnknown(`a call has more than ${count} arguments`, "hasArgument"))
+      length < Number(all) &&
+      test(getUnknown(`a call has more than ${length} arguments`, "hasArgument"))
     ) {
-      count++;
+      length++;
     }
-    return count;
+    return length;
   };
 
   const getArgument = (list: JsObject, required: number, key: Key): Property | undefined => {

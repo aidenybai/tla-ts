@@ -83,7 +83,11 @@ export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
       heap.createFunction(
         "toArray",
         0,
-        (receiver) => heap.createArray([...iterate(heap, receiver, getItself)]),
+        (receiver) => {
+          if (heap.isText(receiver))
+            throw heap.createError("TypeError", "a value is not an object");
+          return heap.createArray([...iterate(heap, receiver, getItself)]);
+        },
         listNothing,
       ),
     );

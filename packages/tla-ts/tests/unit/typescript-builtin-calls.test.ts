@@ -596,6 +596,14 @@ export const isRight = () => ${claim} && count < 3;
     ["new Uint8Array(items).includes(1, 1)", "!new Uint8Array(items).includes(1, 1)"],
     ['"a".split(undefined, NaN).length === 0', '"a".split(undefined, NaN).length === 1'],
     [
+      "'aa'.split(Object.assign(/a/, { constructor: Object })).length === 3",
+      "'aa'.split(Object.assign(/a/, { constructor: Object })).length === 2",
+    ],
+    [
+      "Object.keys(Object.assign('a', {})).length === 1",
+      "Object.keys(Object.assign('a', {})).length === 0",
+    ],
+    [
       'createHash("shake256", { outputLength: 4 }).digest("hex").length === 8',
       'createHash("shake256", { outputLength: 4 }).digest("hex").length === 64',
     ],
@@ -923,7 +931,7 @@ export const isRight = () => ${claim} && count < 3;
 
   it("indents JSON by a number that the state gives", () => {
     const claim = 'JSON.stringify([1], null, count < 3 ? count + 1 : 1) === "[1]"';
-    expect(compileClaim(claim)).toContain("isRight ==\n  FALSE\n");
+    expect(compileClaim(claim)).toContain("isRight ==\n  count < 3 /\\ count + 1 < 1\n");
   });
 
   it.each([
@@ -967,6 +975,10 @@ export const isRight = () => ${claim} && count < 3;
     'Reflect.get(RegExp.prototype, "source", {})',
     'Reflect.get(RegExp.prototype, "global", {})',
     "new (BigInt as never as new (value: number) => bigint)(1)",
+    "[1].concat({ length: 2 ** 53, [Symbol.isConcatSpreadable]: true } as never)",
+    "Number.prototype.valueOf.call({} as never)",
+    "Symbol.prototype.toString.call({})",
+    "Reflect.get(Symbol.prototype, 'description')",
   ])("knows that %s throws", (call) => {
     const claim = `(() => { try { ${call}; return false; } catch { return true; } })()`;
     expect(compileClaim(claim)).toContain("isRight ==\n  count < 3\n");
@@ -975,31 +987,20 @@ export const isRight = () => ${claim} && count < 3;
   it.each([
     ["items.values().take(1).toArray().length === 1", "a call of the host's take"],
     [
-      "'aa'.split(Object.assign(/a/, { constructor: Object })).length === 3",
-      "a RegExp with a constructor of its own",
-    ],
-    [
       "'aa'.replace(Object.defineProperty(/a/g, 'flags', { value: 1 }), 'b') === 'ba'",
       "a RegExp with flags of its own",
     ],
-    ["Object.keys(Object.assign('a', {})).length === 1", "the own properties of a primitive"],
     [
       "new Intl.NumberFormat('en', Array.prototype.concat.call('ab')[0]).format(1) === '1'",
       "a call of one of JavaScript's own functions with an object",
     ],
     [
       "[].concat({ length: 2 ** 53, [Symbol.isConcatSpreadable]: true } as never).length === 0",
-      "an array with a hole",
+      "a concat with a list of more than 100000 elements",
     ],
     [
       "RegExp.prototype.test.call({ exec: () => null } as never, 'a') === false",
       "RegExp.prototype.test of an object that is not a RegExp",
-    ],
-    ["Number.prototype.valueOf.call({} as never) === 0", "the primitive that an object may hold"],
-    ["Symbol.prototype.toString.call({}) === 'a'", "the primitive that an object may hold"],
-    [
-      "Reflect.get(Symbol.prototype, 'description') === 'a'",
-      "the primitive that an object may hold",
     ],
     [
       "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 1; })()",

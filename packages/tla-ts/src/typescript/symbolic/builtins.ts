@@ -809,10 +809,10 @@ export const createGlobals = (
           end++;
           continue;
         }
-        if (end + tools.getLength(value) > LARGEST_SAFE) {
+        const length = Math.min(tools.getLength(value), LARGEST_SAFE);
+        if (end + length > LARGEST_SAFE) {
           throw heap.createError("TypeError", "Invalid array length");
         }
-        const length = tools.getLength(value);
         if (length > MOST_SPREAD) {
           throw heap.refuse(`a concat with a list of more than ${MOST_SPREAD} elements`);
         }
