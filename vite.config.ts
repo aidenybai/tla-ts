@@ -215,6 +215,6 @@ export default defineConfig({
         rules: { "no-unassigned-vars": "off", "no-constant-binary-expression": "off" },
       },
     ],
-    ignorePatterns: ["node_modules", "dist", "coverage", "pnpm-lock.yaml"],
+    ignorePatterns: ["node_modules", "dist", "coverage"],
   },
 });

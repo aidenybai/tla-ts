@@ -27,7 +27,7 @@ const RESULTS_PATH = join(CONFORMANCE_DIRECTORY, ".results.json");
 
 const jarPath = getToolPath("TLA2TOOLS_JAR", "tla2tools.jar");
 if (!existsSync(CLI_PATH) || !existsSync(RESULTS_PATH)) {
-  console.error("Build the package and run pnpm conformance first");
+  console.error("Build the package and run bun run conformance first");
   process.exit(1);
 }
 

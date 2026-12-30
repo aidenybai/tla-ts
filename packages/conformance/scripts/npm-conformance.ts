@@ -13,7 +13,7 @@ const runNpmConformance = async () => {
 
   const repositories = getNpmRepositories(options.package);
   const cli = join(import.meta.dirname, "../../tla-ts/dist/cli.js");
-  if (!fileSystem.existsSync(cli)) throw new TlaConfigError("Run `pnpm build` first.");
+  if (!fileSystem.existsSync(cli)) throw new TlaConfigError("Run `bun run build` first.");
   const output = options.output;
   fileSystem.mkdirSync(output, { recursive: true });
   let failedFiles = 0;
