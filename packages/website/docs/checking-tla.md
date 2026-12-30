@@ -114,7 +114,7 @@ Finished in 00s at (2026-12-24 04:55:40)
 Trace exploration spec path: ./Counter_TTrace_1798088139.tla
 ```
 
-The numbered states are the trace. A trace is the list of steps from the first state to the state that breaks `Small`. The exit code is 12. The run also writes `Counter_TTrace_1797042406.tla` and a `.bin` file next to the spec. Pass `-noGenerateSpecTE` to skip both files.
+The numbered states are the trace. A trace is the list of steps from the first state to the state that breaks `Small`. The exit code is 12. The run also writes `Counter_TTrace_1798088139.tla` and a `.bin` file next to the spec. Pass `-noGenerateSpecTE` to skip both files.
 
 ## Find a deadlock
 
