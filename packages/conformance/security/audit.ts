@@ -210,39 +210,26 @@ const add = (
     kind,
   });
 
-const loadOptional = async (path: string) => {
-  try {
-    return await import(path);
-  } catch {
-    return undefined;
-  }
-};
+const dequal = await import(join(pathOf("dequal"), "src/index.js"));
+const fastEquals = await import(join(pathOf("fast-equals"), "src/index.ts"));
+const deepEql = await import(join(pathOf("deep-eql"), "index.js"));
+const underscore = await import(join(pathOf("underscore"), "underscore-esm.js"));
+const lodash = await import(join(pathOf("lodash"), "lodash.js"));
+const ramda = await import(join(pathOf("ramda"), "source/index.js"));
+const klona = await import(join(pathOf("klona"), "src/index.js"));
+const rfdc = await import(join(pathOf("rfdc"), "index.js"));
+const objectHash = await import(join(pathOf("object-hash"), "index.js"));
+const flatted = await import(join(pathOf("flatted"), "esm/index.js"));
+const stable = await import(join(pathOf("fast-json-stable-stringify"), "index.js"));
 
-const dequal = await loadOptional(join(pathOf("dequal"), "src/index.js"));
-const fastEquals = await loadOptional(join(pathOf("fast-equals"), "src/index.ts"));
-const deepEql = await loadOptional(join(pathOf("deep-eql"), "index.js"));
-const underscore = await loadOptional(join(pathOf("underscore"), "underscore-esm.js"));
-const lodash = await loadOptional(join(pathOf("lodash"), "lodash.js"));
-const ramda = await loadOptional(join(pathOf("ramda"), "source/index.js"));
-const klona = await loadOptional(join(pathOf("klona"), "src/index.js"));
-const rfdc = await loadOptional(join(pathOf("rfdc"), "index.js"));
-const objectHash = await loadOptional(join(pathOf("object-hash"), "index.js"));
-const flatted = await loadOptional(join(pathOf("flatted"), "esm/index.js"));
-const stable = await loadOptional(join(pathOf("fast-json-stable-stringify"), "index.js"));
-
-const equalityLibraries: Array<[string, string, (left: unknown, right: unknown) => boolean]> = [];
-if (dequal) equalityLibraries.push(["dequal", "2.0.3", dequal.dequal]);
-if (fastEquals) equalityLibraries.push(["fast-equals", "6.4.2", fastEquals.deepEqual]);
-if (deepEql) equalityLibraries.push(["deep-eql", "5.0.2", deepEql.default]);
-if (underscore)
-  equalityLibraries.push([
-    "underscore",
-    "1.13.7",
-    (left, right) => underscore.isEqual(left, right),
-  ]);
-if (lodash)
-  equalityLibraries.push(["lodash", "4.17.21", (left, right) => lodash.isEqual(left, right)]);
-if (ramda) equalityLibraries.push(["ramda", "0.32.0", (left, right) => ramda.equals(left, right)]);
+const equalityLibraries: Array<[string, string, (left: unknown, right: unknown) => boolean]> = [
+  ["dequal", "2.0.3", dequal.dequal],
+  ["fast-equals", "6.4.2", fastEquals.deepEqual],
+  ["deep-eql", "5.0.2", deepEql.default],
+  ["underscore", "1.13.7", (left, right) => underscore.isEqual(left, right)],
+  ["lodash", "4.17.21", (left, right) => lodash.isEqual(left, right)],
+  ["ramda", "0.32.0", (left, right) => ramda.equals(left, right)],
+];
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -286,12 +273,13 @@ for (const library of equalityLibraries) {
   }
 }
 
-const cloners: Array<[string, string, string, (value: unknown) => unknown]> = [];
-if (klona) cloners.push(["klona", "2.0.2", "clone", klona.klona]);
-if (rfdc) cloners.push(["rfdc", "1.3.1", "clone", rfdc.default()]);
-if (rfdc) cloners.push(["rfdc", "1.3.1", "cloneProto", rfdc.default({ proto: true })]);
-if (rfdc) cloners.push(["rfdc", "1.3.1", "cloneCircles", rfdc.default({ circles: true })]);
-if (lodash) cloners.push(["lodash", "4.17.21", "clone", (value) => lodash.cloneDeep(value)]);
+const cloners: Array<[string, string, string, (value: unknown) => unknown]> = [
+  ["klona", "2.0.2", "clone", klona.klona],
+  ["rfdc", "1.3.1", "clone", rfdc.default()],
+  ["rfdc", "1.3.1", "cloneProto", rfdc.default({ proto: true })],
+  ["rfdc", "1.3.1", "cloneCircles", rfdc.default({ circles: true })],
+  ["lodash", "4.17.21", "clone", (value) => lodash.cloneDeep(value)],
+];
 
 for (const cloner of cloners) {
   const pkg = cloner[0];
@@ -323,22 +311,20 @@ for (const cloner of cloners) {
   }
 }
 
-if (objectHash) {
-  for (let iteration = 0; iteration < ITERATIONS; iteration++) {
-    const pair = twin();
-    const value = pair.value;
-    const copy = pair.copy;
-    const label = canonical(value);
-    let first: string, second: string;
-    try {
-      first = objectHash.default(value);
-      second = objectHash.default(copy);
-    } catch {
-      continue;
-    }
-    if (first !== second)
-      add("object-hash", "2.2.0", "hash", "equal-content", label, first, second, "cache-key");
+for (let iteration = 0; iteration < ITERATIONS; iteration++) {
+  const pair = twin();
+  const value = pair.value;
+  const copy = pair.copy;
+  const label = canonical(value);
+  let first: string, second: string;
+  try {
+    first = objectHash.default(value);
+    second = objectHash.default(copy);
+  } catch {
+    continue;
   }
+  if (first !== second)
+    add("object-hash", "2.2.0", "hash", "equal-content", label, first, second, "cache-key");
 }
 
 const checkRoundTrip = (
@@ -378,15 +364,14 @@ const checkRoundTrip = (
   }
 };
 
-if (stable)
-  checkRoundTrip(
-    "fast-json-stable-stringify",
-    "2.1.0",
-    stable.default,
-    (text) => JSON.parse(text),
-    false,
-  );
-if (flatted) checkRoundTrip("flatted", "3.4.1", flatted.stringify, flatted.parse, false);
+checkRoundTrip(
+  "fast-json-stable-stringify",
+  "2.1.0",
+  stable.default,
+  (text) => JSON.parse(text),
+  false,
+);
+checkRoundTrip("flatted", "3.4.1", flatted.stringify, flatted.parse, false);
 
 const clonePlain = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(clonePlain);
@@ -405,31 +390,29 @@ const clonePlain = (value: unknown): unknown => {
   return value;
 };
 
-if (objectHash) {
-  for (let iteration = 0; iteration < ITERATIONS; iteration++) {
-    const base = build(2);
-    const shared = { left: base, right: base };
-    const copied = { left: clonePlain(base), right: clonePlain(base) };
-    const label = canonical(shared);
-    let sharedHash: string, copiedHash: string;
-    try {
-      sharedHash = objectHash.default(shared);
-      copiedHash = objectHash.default(copied);
-    } catch {
-      continue;
-    }
-    if (sharedHash !== copiedHash)
-      add(
-        "object-hash",
-        "2.2.0",
-        "hash",
-        "aliased-content",
-        label,
-        copiedHash,
-        sharedHash,
-        "cache-key",
-      );
+for (let iteration = 0; iteration < ITERATIONS; iteration++) {
+  const base = build(2);
+  const shared = { left: base, right: base };
+  const copied = { left: clonePlain(base), right: clonePlain(base) };
+  const label = canonical(shared);
+  let sharedHash: string, copiedHash: string;
+  try {
+    sharedHash = objectHash.default(shared);
+    copiedHash = objectHash.default(copied);
+  } catch {
+    continue;
   }
+  if (sharedHash !== copiedHash)
+    add(
+      "object-hash",
+      "2.2.0",
+      "hash",
+      "aliased-content",
+      label,
+      copiedHash,
+      sharedHash,
+      "cache-key",
+    );
 }
 
 const byPkg: Record<string, number> = {};
