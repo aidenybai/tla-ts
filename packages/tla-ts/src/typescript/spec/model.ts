@@ -797,12 +797,30 @@ KeptRoots(names, functions) ==
       object == O(ModelStartState, Intrinsic(ModelStartState, "GlobalObject"))
   IN [i \in DOMAIN names |-> env.b[names[i]].value.id] \o [i \in DOMAIN functions |-> KeptData(object, Str(functions[i])).id]
 KeptBounds == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, tag |-> ""]
+KeptOwn == -KeptEnvironment(ModelStartState)
+KeptImport(s, v) ==
+  IF v.type # "import" THEN <<>>
+  ELSE LET env == ModuleAt(s, v.module).env IN <<IF env = 0 THEN KeptOwn ELSE -env>>
+KeptImports(names) ==
+  ConcatMap(names, LAMBDA name : KeptImport(ModelStartState, E(ModelStartState, -KeptOwn).b[name].value))
+KeptRefs(s, n) ==
+  NodeRefs(s, n, KeptBounds)
+  \o (IF n < 0 \/ HeapGet(s.objs, n).class # "weakMap" THEN <<>>
+      ELSE LET data == HeapGet(s.objs, n).slots.weakMapData
+           IN ConcatMap(SortInts({k.id : k \in {k \in DOMAIN data : k.type = "object"}}), LAMBDA i : MaybeRef(data[Obj(i)], KeptBounds)))
+  \o (IF n > 0 \/ E(s, -n).kind # "module" THEN <<>>
+      ELSE LET b == E(s, -n).b IN ConcatMap(SortCodeUnits(DOMAIN b), LAMBDA name : KeptImport(s, b[name].value)))
 RECURSIVE KeptWalk(_, _, _)
 KeptWalk(s, queue, seen) ==
   IF queue = <<>> THEN seen
+  ELSE IF Cardinality(seen) = 1024 THEN {KeptOwn}
   ELSE LET n == Head(queue) IN
-       IF n \in Range(seen) \/ (n < 0 /\ E(s, -n).kind = "module") THEN KeptWalk(s, Tail(queue), seen)
-       ELSE KeptWalk(s, Tail(queue) \o NodeRefs(s, n, KeptBounds), Append(seen, n))
+       IF n \in seen THEN KeptWalk(s, Tail(queue), seen)
+       ELSE KeptWalk(s, Tail(queue) \o (IF n = KeptOwn THEN <<>> ELSE KeptRefs(s, n)), seen \cup {n})
+KeptRealmRefs ==
+  ConcatMap(ChangedRealmObjects(ModelStartState, InitialState),
+            LAMBDA i : ObjectRefs(HeapGet(ModelStartState.objs, i), KeptBounds))
+KeptRealmHeld == KeptWalk(ModelStartState, KeptRealmRefs, {})
 KeptRealm ==
   \A i \in Range(ChangedRealmObjects(ModelStartState, InitialState)) :
     LET o == HeapGet(ModelStartState.objs, i)
@@ -812,15 +830,19 @@ KeptRealm ==
             LET d == o.props[PropBucket(k)][k] IN
             \/ HasProp(p, k) /\ p.props[PropBucket(k)][k] = d
             \/ d.value # Absent /\ (d.value.type # "object" \/ (Obj(i) = Intrinsic(InitialState, "GlobalObject") /\ IsString(k) /\ k.value \in KeptFunctions))
-KeptReady(roots, held) ==
+KeptForeign == {"array", "arrayBuffer", "cell", "dataView", "date", "proxy", "typedArray", "weakMap", "weakSet", "bigint", "boolean", "bound", "error", "function", "map", "number", "ordinary", "regexp", "set", "string", "symbol"}
+KeptReady(roots, held, foreign) ==
   LET prototype(i) ==
         LET o == HeapGet(ModelStartState.objs, i) IN
         IF HasProp(o, SV("prototype")) THEN {KeptData(o, SV("prototype"))} ELSE {}
       homes == {Obj(i) : i \in Range(roots)} \cup UNION {prototype(i) : i \in Range(roots)}
-  IN \A i \in DOMAIN held :
-       held[i] > 0 =>
-         LET o == HeapGet(ModelStartState.objs, held[i]) IN
-         \/ held[i] \in Range(roots)
+  IN /\ KeptOwn \notin foreign
+     /\ held # {KeptOwn}
+     /\ \A i \in held :
+       i > 0 =>
+         LET o == HeapGet(ModelStartState.objs, i) IN
+         \/ i \in Range(roots)
+         \/ i \in foreign /\ (o.class \in KeptForeign \/ (o.class = "builtin" /\ o.slots.id # <<"Module", "require">>))
          \/ o.class \in {"ordinary", "array"}
          \/ o.class = "function" /\ o.slots.home \in homes
 StartKept(s, kept) ==
@@ -828,12 +850,15 @@ StartKept(s, kept) ==
       held == kept.held
       before == E(start, kept.env)
   IN /\ s.objs.size >= kept.size /\ s.envs.size >= kept.env
+     /\ kept.isWhole =>
+          [s EXCEPT !.objs = start.objs, !.envs = start.envs, !.envsHeld = start.envsHeld,
+                    !.written = start.written, !.writeMark = start.writeMark, !.out = start.out] = start
      /\ \A p \in 1..((kept.size + HeapPageSize - 1) \div HeapPageSize) :
           LET count == IF p * HeapPageSize < kept.size THEN HeapPageSize ELSE kept.size - (p - 1) * HeapPageSize IN
           SubSeq(s.objs.pages[p], 1, count) = SubSeq(start.objs.pages[p], 1, count)
-     /\ \A i \in DOMAIN held :
-          IF held[i] > 0 THEN held[i] <= s.objs.size /\ HeapGet(s.objs, held[i]) = HeapGet(start.objs, held[i])
-          ELSE -held[i] <= s.envs.size /\ HeapGet(s.envs, -held[i]) = HeapGet(start.envs, -held[i])
+     /\ \A i \in held :
+          IF i > 0 THEN i <= s.objs.size /\ HeapGet(s.objs, i) = HeapGet(start.objs, i)
+          ELSE -i <= s.envs.size /\ HeapGet(s.envs, -i) = HeapGet(start.envs, -i)
      /\ LET env == E(s, kept.env) IN
         /\ env.kind = before.kind
         /\ before.kind = "module" => env.module = before.module
@@ -3298,11 +3323,11 @@ const planModel = (
     if (known !== undefined) return known;
     const isScriptFunction = (part: string) =>
       !isModule && today.topLevel?.functions.includes(part) === true;
-    const names = `<<${closed
+    const names = `<<${closed.held
       .filter((part) => !isScriptFunction(part))
       .map(getUnitsOf)
       .join(", ")}>>`;
-    const globals = `<<${closed.filter(isScriptFunction).map(getUnitsOf).join(", ")}>>`;
+    const globals = `<<${closed.held.filter(isScriptFunction).map(getUnitsOf).join(", ")}>>`;
     if (keptGuards.size === 0) {
       laterSteps.push(
         ...getKeptDefinitions(isModule, isModule ? [] : today.topLevel.functions.map(getUnitsOf)),
@@ -3311,9 +3336,11 @@ const planModel = (
     const kept = `KeptCheck${keptGuards.size}`;
     laterSteps.push(
       `${kept}Roots == KeptRoots(${names}, ${globals})`,
-      `${kept}Held == KeptWalk(ModelStartState, ${kept}Roots, <<>>)`,
-      `${kept}Ready == InitialSet = {ModelStartState} /\\ ${startChanges} = {} /\\ KeptRealm /\\ KeptReady(${kept}Roots, ${kept}Held)`,
-      `${kept}Start == [start |-> ModelStartState, held |-> ${kept}Held, env |-> KeptEnvironment(ModelStartState), size |-> InitialState.objs.size, names |-> ${names}]`,
+      `${kept}Foreign == ${isModule ? `KeptWalk(ModelStartState, KeptImports(<<${closed.imported.map(getUnitsOf).join(", ")}>>), KeptRealmHeld)` : "{}"}`,
+      `${kept}Reached == KeptWalk(ModelStartState, ${kept}Roots, {})`,
+      `${kept}Held == IF KeptOwn \\in ${kept}Foreign \\/ ${kept}Reached = {KeptOwn} THEN {KeptOwn} ELSE (${kept}Reached \\ {KeptOwn}) \\cup (IF ${kept}Foreign = {} THEN {} ELSE ${kept}Foreign \\cup {-i : i \\in 1..InitialState.envs.size})`,
+      `${kept}Ready == InitialSet = {ModelStartState} /\\ ${startChanges} = {} /\\ ${isModule ? "" : "KeptRealm /\\ "}KeptReady(${kept}Roots, ${kept}Held, ${kept}Foreign)`,
+      `${kept}Start == [start |-> ModelStartState, held |-> ${kept}Held, env |-> KeptEnvironment(ModelStartState), size |-> InitialState.objs.size, names |-> ${names}, isWhole |-> ${kept}Foreign # {}]`,
       `${kept}Is == ${kept}Ready /\\ StartKept(${variable}, ${kept}Start)`,
     );
     keptGuards.set(name, `${kept}Is`);

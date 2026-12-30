@@ -11,6 +11,7 @@ import {
   EDGE_STARTS,
   findKeyPosition,
   getPageRecord,
+  getNormalizedSetElements,
   getSequenceElements,
   getSequenceLength,
   getShape,
@@ -281,11 +282,7 @@ const comparePagePrefix = (
   return true;
 };
 
-const checkBaseStateFieldsAndHeaps = (
-  base: FunctionValue,
-  envId: number,
-  state: FunctionValue,
-): boolean | undefined => {
+const areStateFieldsKept = (base: FunctionValue, state: FunctionValue): boolean => {
   if (base.domain.length !== state.domain.length) return false;
   for (let index = 0; index < base.domain.length; index++) {
     const field = base.domain[index];
@@ -304,6 +301,15 @@ const checkBaseStateFieldsAndHeaps = (
     const stateField = state.range[index];
     if (baseField !== stateField && !valuesEqual(baseField, stateField)) return false;
   }
+  return true;
+};
+
+const checkBaseStateFieldsAndHeaps = (
+  base: FunctionValue,
+  envId: number,
+  state: FunctionValue,
+): boolean | undefined => {
+  if (!areStateFieldsKept(base, state)) return false;
   const baseEnvs = getRecordField(base, FIELDS.envs);
   const stateEnvs = getRecordField(state, FIELDS.envs);
   if (baseEnvs === undefined || stateEnvs === undefined) return undefined;
@@ -422,6 +428,7 @@ const KEPT_FIELDS = {
   env: createField("env"),
   size: createField("size"),
   names: createField("names"),
+  isWhole: createField("isWhole"),
 };
 
 export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
@@ -432,11 +439,15 @@ export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
   const size = getRecordField(kept, KEPT_FIELDS.size);
   const names = getRecordField(kept, KEPT_FIELDS.names);
   if (start === undefined || held === undefined || names === undefined) return undefined;
+  if (getRecordField(kept, KEPT_FIELDS.isWhole) === true) {
+    if (!isRecordValue(start) || !isRecordValue(state)) return undefined;
+    if (!areStateFieldsKept(start, state)) return false;
+  }
   const pages = getHeapPages(state, FIELDS.objs);
   const startPages = getHeapPages(start, FIELDS.objs);
   const environments = getHeapPages(state, FIELDS.envs);
   const startEnvironments = getHeapPages(start, FIELDS.envs);
-  const ids = getSequenceElements(held);
+  const ids = getNormalizedSetElements(held, false);
   const bound = getSequenceElements(names);
   if (
     pages === undefined ||
