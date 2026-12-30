@@ -187,6 +187,15 @@ describe("property: Java strings", () => {
     ),
   );
 
+  it.each([
+    ["0x0p2000", 0],
+    ["-0x0p2000", -0],
+    ["0x10p-1078", Number.MIN_VALUE],
+    ["0x1p2000", Infinity],
+  ])("parses %s as Java's Double.parseDouble does", (printed, value) => {
+    expect(parseJavaDouble(printed)).toBe(value);
+  });
+
   testProperty(
     "decodes well-formed UTF-8 to the string it encodes",
     property(gen.string({ maxLength: 20, charset: "unicode" }), (value) => {

@@ -49,8 +49,10 @@ export const parseJavaDouble = (text: string) => {
   const fraction = hexadecimal[3] ?? "";
   const digits = `${hexadecimal[2]}${fraction}`;
   if (digits === "") return undefined;
-  const magnitude =
-    Number.parseInt(digits, 16) * 2 ** (Number(hexadecimal[4]) - 4 * fraction.length);
+  const significand = Number.parseInt(digits, 16);
+  const exponent = Number(hexadecimal[4]) - 4 * fraction.length;
+  const half = Math.trunc(exponent / 2);
+  const magnitude = significand === 0 ? 0 : significand * 2 ** half * 2 ** (exponent - half);
   return hexadecimal[1] === "-" ? -magnitude : magnitude;
 };
 
