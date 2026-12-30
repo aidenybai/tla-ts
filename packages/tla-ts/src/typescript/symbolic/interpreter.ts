@@ -1102,16 +1102,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (kind === Kind.ExclamationEqualsToken) return negate(equalsLoosely(left, right));
     if (kind === Kind.InKeyword) {
       if (right instanceof JsObject) return heap.has(right, heap.toKey(left));
-      heap.requireDescribed(right);
       throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");
     }
     if (kind === Kind.InstanceOfKeyword) {
-      if (isOpaque(left)) {
-        return heap.getUnknown(
-          `${heap.getLabel(left)} instanceof ${heap.getLabel(right)}`,
-          "isInstance",
-        );
-      }
+      if (isOpaque(left)) return heap.testInstance(left, right);
       const method = heap.get(right, Symbol.hasInstance);
       return isTruthy(heap.call(method, right, [left]));
     }
@@ -1413,7 +1407,6 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (object instanceof JsObject) {
         return object.properties.has(readPrivateName(node.left, scope));
       }
-      heap.requireDescribed(object);
       throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");
     }
     if (compound === undefined) {

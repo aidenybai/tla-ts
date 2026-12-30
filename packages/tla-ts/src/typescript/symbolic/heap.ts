@@ -3,7 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
-import { createUnknownTest, getEquality, getRelation } from "./arithmetic";
+import { createUnknownTest, getEquality, getRelation, getTruth } from "./arithmetic";
 import {
   createDataProperty,
   getElements,
@@ -213,6 +213,7 @@ export const createHeap = (
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
   let labels = new Map<JsObject, string>();
+  let instanceTests = new Map<string, Symbolic[]>();
   let baseDefinitions = new Map<number, ArrayBase>();
 
   const getLabel = (value: JsValue): string => {
@@ -1077,7 +1078,6 @@ export const createHeap = (
 
   const set = (object: JsValue, key: Key, value: JsValue) => {
     if (!(object instanceof JsObject)) {
-      requireDescribed(object);
       throw createError("TypeError", `Cannot set ${String(key)} of a value that isn't an object`);
     }
     if (!trySet(object, key, value, object)) {
@@ -1218,11 +1218,38 @@ export const createHeap = (
 
   const test = (value: JsValue) => (value instanceof Symbolic ? decide(value) : value === true);
 
+  const hasDefaultInstanceTest = (constructor: JsObject) => {
+    let object: JsObject | null = constructor;
+    while (object !== null && object !== functionPrototype) {
+      if (object.proxy !== undefined || object.properties.has(Symbol.hasInstance)) return false;
+      object = object.prototype;
+    }
+    return object === functionPrototype;
+  };
+
+  const testInstance = (value: Symbolic, constructor: JsValue) => {
+    const label = getLabel(value);
+    const isInstance = getUnknown(`${label} instanceof ${getLabel(constructor)}`, "isInstance");
+    if (constructor instanceof JsObject && hasDefaultInstanceTest(constructor)) {
+      instanceTests.set(label, [...(instanceTests.get(label) ?? []), isInstance]);
+    }
+    return isInstance;
+  };
+
   const readTypeName = (value: JsValue) =>
     isOpaque(value)
       ? (TYPE_NAMES.find((name) => test(getUnknown(`${getLabel(value)} is a ${name}`, "isType"))) ??
         "undefined")
       : getTypeName(value);
+
+  const testObject = (value: JsValue): boolean => {
+    if (!isOpaque(value)) return value instanceof JsObject;
+    if ((instanceTests.get(getLabel(value)) ?? []).some(decide)) return true;
+    const type = readTypeName(value);
+    return type === "object"
+      ? test(getTruth(value)) || !test(equals(value, null))
+      : type === "function";
+  };
 
   const findEntry = (map: JsObject, key: JsValue) => {
     const entries = getPresent(map.entries);
@@ -1406,6 +1433,8 @@ export const createHeap = (
     equals,
     test,
     readTypeName,
+    testInstance,
+    testObject,
     isOld,
     listRecord,
     findEntry,
@@ -1430,6 +1459,7 @@ export const createHeap = (
       epochs = [];
       visits = [];
       labels = new Map();
+      instanceTests = new Map();
       baseDefinitions = new Map();
       bindings = new Map();
       objects = new Map();

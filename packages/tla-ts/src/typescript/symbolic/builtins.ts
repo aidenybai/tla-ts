@@ -137,6 +137,11 @@ export const createGlobals = (
     return object;
   };
 
+  const requireKnownObject = (value: JsValue): JsObject => {
+    heap.requireDescribed(value);
+    return tools.requireObject(value);
+  };
+
   const requireOwner = (value: JsValue): JsObject => {
     if (value !== undefined && value !== null && !(value instanceof JsObject)) {
       throw heap.refuse("the own properties of a primitive");
@@ -223,7 +228,7 @@ export const createGlobals = (
         }
       };
       visitValues({ next, return: values.return }, (entry) => {
-        const pair = tools.requireObject(entry);
+        const pair = requireKnownObject(entry);
         const key = heap.get(pair, "0");
         const value = heap.get(pair, "1");
         entries.push([heap.toKey(key), value]);
@@ -344,7 +349,7 @@ export const createGlobals = (
       heap.call(
         receiver,
         args[0],
-        args[1] === undefined || args[1] === null ? [] : tools.list(tools.requireObject(args[1])),
+        args[1] === undefined || args[1] === null ? [] : tools.list(requireKnownObject(args[1])),
       ),
     bind: (receiver, args) => {
       const target = tools.requireFunction(receiver);
@@ -659,6 +664,7 @@ export const createGlobals = (
         .join(args[0] === undefined ? "," : heap.toText(args[0])),
     toString: (receiver: JsValue) => {
       const join = heap.get(receiver, "join");
+      heap.requireDescribed(join);
       const isCallable = join instanceof JsObject && join.call !== undefined;
       return heap.call(isCallable ? join : objectToString, receiver, []);
     },
@@ -809,18 +815,15 @@ export const createGlobals = (
     return object;
   };
 
-  const canBeWeakKey = (key: JsValue) => {
-    if (key instanceof JsObject) return true;
-    if (typeof key === "symbol") return Symbol.keyFor(key) === undefined;
-    if (!isOpaque(key)) return false;
-    const type = heap.readTypeName(key);
-    if (type === "object") return !heap.test(heap.equals(key, null));
-    return (
-      type === "function" ||
-      (type === "symbol" &&
-        heap.test(heap.getUnknown(`${heap.getLabel(key)} is an unregistered symbol`, "isWeakKey")))
-    );
-  };
+  const canBeWeakKey = (key: JsValue) =>
+    typeof key === "symbol"
+      ? Symbol.keyFor(key) === undefined
+      : heap.testObject(key) ||
+        (isOpaque(key) &&
+          heap.readTypeName(key) === "symbol" &&
+          heap.test(
+            heap.getUnknown(`${heap.getLabel(key)} is an unregistered symbol`, "isWeakKey"),
+          ));
 
   const setEntry = (map: JsObject, key: JsValue, value: JsValue) => {
     if (map.className !== "Map" && map.className !== "Set" && !canBeWeakKey(key)) {
@@ -890,7 +893,7 @@ export const createGlobals = (
         if (args[0] === undefined || args[0] === null) return created;
         const add = heap.get(created, adder);
         visitValues(iterate(heap, args[0]), (entry) => {
-          const pair = isMap ? tools.requireObject(entry) : undefined;
+          const pair = isMap ? requireKnownObject(entry) : undefined;
           heap.call(
             add,
             created,
@@ -1043,7 +1046,7 @@ export const createGlobals = (
     deleteProperty: (_receiver, args) =>
       heap.remove(tools.requireObject(args[0]), heap.toKey(args[1])),
     apply: (_receiver, args) =>
-      heap.call(args[0], args[1], tools.list(tools.requireObject(args[2]))),
+      heap.call(args[0], args[1], tools.list(requireKnownObject(args[2]))),
     construct: (_receiver, args) =>
       heap.construct(
         args[0],
