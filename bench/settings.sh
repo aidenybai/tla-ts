@@ -1,4 +1,4 @@
-VARIANTS="23ed8b3"
+VARIANTS="fc6432d"
 ROUNDS=9
 MINUTES=15
-JOBS_a="test46/test46:1:-simulate:num=5000:-depth:25:-aril:0 test46/test46:1:-simulate:num=20000:-depth:100:-aril:0 test46/test46:4:-simulate:num=5000:-depth:25:-aril:0 test46/test46:4:-simulate:num=20000:-depth:100:-aril:0 bench/Queue/Queue:4 bench/Philosophers/Philosophers:4 bench/FastPaxos/FastPaxos:1 bench/GameOfLife/GameOfLife:1 bench/MCbtree/MCbtree:1"
+JOBS_a="h73/H73:1 h73/H73:4 bench/EWD840/EWD840:1 bench/EWD840/EWD840:4 bench/MCLamportMutex/MCLamportMutex:4 narrow/W16:4 narrow/W4:1 ps88/PS88:4"

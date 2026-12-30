@@ -12491,11 +12491,20 @@ const compileSpec = (
       atom.expression.name === check.next.name &&
       !isExpressionImpure([check.next], program.environment, "any") &&
       !isExpressionImpure([check.next], program.environment, "replayed");
-    if (unchanged && isNext) return { stateFunctions, emit: () => `!(${unchanged.emit()})` };
+    const emitUnchanged = unchanged?.emit;
+    if (unchanged && isNext) {
+      return {
+        stateFunctions,
+        emitUnchanged,
+        emit: (code = unchanged.emit()) => `!(${code})`,
+      };
+    }
     const action = expectBool(compileValue(program, atom.expression, frame));
     return {
       stateFunctions,
-      emit: () => (unchanged ? `!(${unchanged.emit()}) && (${action.emit()})` : action.emit()),
+      emitUnchanged,
+      emit: (code = unchanged?.emit()) =>
+        code === undefined ? action.emit() : `!(${code}) && (${action.emit()})`,
     };
   };
   const boundValues = temporalAtoms.map((atom) => getBoundValues(program, atom.scope));
@@ -13042,7 +13051,17 @@ const compileSpec = (
         `(state, next) => { const results = new Int8Array(${temporalAtoms.length}); ${liveStep}(state, next, results); return results[${position}] === 1; }`,
     ),
   ];
-  const liveStepCode = `(state, next, results) => { ${getStep(`${getDeclarations(getStateFunctionNames(stepFunctions))} ${stepPositions.map((position, index) => `results[${position}] = (${stepAtoms[index].emit()}) ? 1 : 0;`).join(" ")}`)} }`;
+  const unchangedNames = new Map<string, string>();
+  const stepCodes = stepPositions.map((position, index) => {
+    const atom = stepAtoms[index];
+    const unchanged = atom.emitUnchanged?.();
+    if (unchanged === undefined) return `results[${position}] = (${atom.emit()}) ? 1 : 0;`;
+    const known = unchangedNames.get(unchanged);
+    const name = known ?? getName(program, "u");
+    unchangedNames.set(unchanged, name);
+    return `${known === undefined ? `const ${name} = ${unchanged}; ` : ""}results[${position}] = (${atom.emit(name)}) ? 1 : 0;`;
+  });
+  const liveStepCode = `(state, next, results) => { ${getStep(`${getDeclarations(getStateFunctionNames(stepFunctions))} ${stepCodes.join(" ")}`)} }`;
   const liveChangeCodes = liveChanges.map(
     (change) => `(state, next) => { ${getStep(`return ${change()};`)} }`,
   );
