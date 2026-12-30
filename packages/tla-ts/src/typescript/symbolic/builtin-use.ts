@@ -81,16 +81,13 @@ const isRead = (node: ts.Node) =>
   node.parent.initializer === node &&
   ts.isObjectBindingPattern(node.parent.name);
 
-const isMethodRead = (prototype: ts.Node, outer: ts.Node) => {
-  if (getMemberName(prototype) !== "prototype") return false;
-  if (outer === getOutermostCast(prototype)) return isRead(outer);
-  const name = ts.isExpression(outer) ? getMemberName(skipCasts(outer)) : undefined;
-  return (
-    name !== undefined &&
-    !PATH_NAMES.has(name) &&
-    ts.isVariableDeclaration(outer.parent) &&
-    ts.isIdentifier(outer.parent.name)
-  );
+const isMethodRead = (start: ts.Node, outer: ts.Node) => {
+  if (ts.isIdentifier(start)) return false;
+  return outer === getOutermostCast(start)
+    ? isRead(outer)
+    : ts.isVariableDeclaration(outer.parent) &&
+        ts.isExpression(outer) &&
+        getMemberName(skipCasts(outer)) !== undefined;
 };
 
 const isWritten = (node: ts.Node): boolean => {
@@ -170,7 +167,6 @@ export const createBuiltinUse = (checker: ts.TypeChecker, files: readonly ts.Sou
     if (
       !ts.isBindingElement(declaration) ||
       !ts.isObjectBindingPattern(declaration.parent) ||
-      declaration.dotDotDotToken !== undefined ||
       declaration.initializer !== undefined
     ) {
       return undefined;

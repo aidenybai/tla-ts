@@ -3097,6 +3097,31 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "",
     ],
     [
+      "through a member of globalThis that it keeps",
+      "const host = (globalThis as any).Math; host.max = () => 9;",
+      "",
+    ],
+    [
+      "through a pattern of globalThis",
+      "const { Math: host } = globalThis as any; host.max = () => 9;",
+      "",
+    ],
+    [
+      "by adding to a prototype with a method from a list",
+      "const [has] = [Array.prototype.push] as any; has.call(Array.prototype, 7);",
+      "",
+    ],
+    [
+      "by adding to a prototype with a renamed method",
+      "const { push: has } = Array.prototype as any; has.call(Array.prototype, 7);",
+      "",
+    ],
+    [
+      "through a computed member of a prototype",
+      'const host = (Array.prototype as any)["constr" + "uctor"]; host.isArray = () => true;',
+      "",
+    ],
+    [
       "through a constructor from a prototype",
       "const { constructor: host } = Array.prototype as any; host.isArray = () => true;",
       "",
@@ -3258,6 +3283,14 @@ export const isSmall = TLA.forall((value: 0 | 1) => Math.max(value, 0) < 2);
     [
       "takes a prototype's method out",
       "const item = (note as Map<string, any>).get('b'); const { hasOwnProperty: has } = Object.prototype; item.own = has.call(item, 'a');",
+    ],
+    [
+      "returns one and calls a method that it keeps",
+      "const has = Object.prototype.hasOwnProperty; return [Map, has.call(note, 'a')];",
+    ],
+    [
+      "returns one and calls a method that it took out",
+      "const { hasOwnProperty: has } = Object.prototype; return [Map, has.call(note, 'a')];",
     ],
     ["fills a variable that is set later", "box.size = 1;", "let box: any; box = {};"],
     [
