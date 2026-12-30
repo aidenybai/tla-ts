@@ -619,12 +619,17 @@ TLA.contract(isOther, ({ exit }) => exit.ok);`);
   expect(result.status).toBe(0);
 });
 
-it("breaks the contract of an exported function that takes a string from the state", () => {
-  const result = checkProgram(`interface Key { id: 0 }
-const ids = new Set(["a"]);
-export const isOther = (left: Key, right: Key, id: string) => !ids.has(id) || left !== right;
-TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`);
-  expect(result.output).toContain("isOtherContract is violated");
+it("breaks the contract of a generic function that looks up a value it can't list", () => {
+  const result = checkProgram(`interface Key { id: 0 | 1 }
+const ids = new Set<unknown>([0]);
+export const clear = () => { ids.clear(); };
+export const compare = <Item extends Key>(left: Key, right: Key, id: Item["id"]) => {
+  if (!ids.has(id)) return;
+  return left === right ? 1 : 0;
+};
+TLA.contract(compare, ({ exit }) => exit.ok && exit.value !== 1);`);
+  expect(result.output).toContain("Error: Invariant compareContract is violated");
+  expect(result.output).toContain('oneObject |-> "left and right"');
   expect(result.status).toBe(12);
 });
 
@@ -696,6 +701,10 @@ describe("a law or a contract whose arguments can hold one object in two places"
     [
       "a field and a whole argument",
       `export const isRight = TLA.forall((box: Box, key: Key) => box.inner !== key);`,
+    ],
+    [
+      "a whole argument and a field",
+      `export const isRight = TLA.forall((key: Key, box: Box) => box.inner !== key);`,
     ],
     [
       "a field that the law writes to",
