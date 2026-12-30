@@ -6527,6 +6527,7 @@ RECURSIVE LayoutRunWidth(_, _, _, _, _)
 RECURSIVE LayoutWords(_, _, _, _, _, _, _)
 RECURSIVE LayoutSpacesEnd(_, _, _, _)
 RECURSIVE LayoutItems(_, _, _, _, _, _)
+RECURSIVE LayoutLetsCollapse(_, _)
 RECURSIVE LayoutTidy(_, _, _, _)
 RECURSIVE LayoutIsMark(_)
 RECURSIVE LayoutSolidEnds(_)
@@ -78935,6 +78936,8 @@ LayoutItems(g, kids, room, isWrapped, within, nudges) ==
          [] kid.k = "atom" -> LET isGroup == RubyIsGroup(kid) IN <<[k |-> "atom", box |-> held, w |-> 0, isEnd |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, FALSE)), isStart |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, TRUE))]>>
          [] kid.k = "block" -> <<[k |-> "loose", box |-> IF nudges = <<>> THEN held ELSE [nudges |-> nudges] @@ held, w |-> 0, isEnd |-> FALSE, within |-> within[IF kid.v[N("position")] = N("fixed") THEN 2 ELSE 1]]>>
          [] OTHER -> <<Edge("open", near, kid.isFirst)>> \o inner \o <<Edge("close", 6 - near, kid.isLast)>>)
+LayoutLetsCollapse(item, isSpaced) ==
+  CASE item.k \in {"text", "atom"} -> FALSE [] item.k = "space" -> ~item.isKept [] item.k = "break" -> TRUE [] OTHER -> isSpaced
 LayoutTidy(g, items, room, h) ==
   LET Step(acc, item) ==
         LET alone == LayoutAlone(g, item.box, room, h)
@@ -78944,7 +78947,7 @@ LayoutTidy(g, items, room, h) ==
             isFirst == IF ~item.isEnd \/ acc.out = <<>> THEN FALSE ELSE acc.out[Len(acc.out)].k = "open" /\ \E i \in DOMAIN acc.out : ~LayoutIsMark(acc.out[i])
         IN IF isCollapsed /\ acc.isSpaced THEN [acc EXCEPT !.out = IF isFirst THEN Append(solid, [item EXCEPT !.to = item.from, !.w = 0]) ELSE solid]
            ELSE [out |-> Append(IF item.k = "atom" /\ item.isStart THEN LayoutAtomEnds(acc.out) ELSE acc.out, IF item.k = "atom" THEN [item EXCEPT !.w = alone.w] @@ [laid |-> alone] ELSE item),
-                 isSpaced |-> IF item.k \in {"text", "atom"} THEN FALSE ELSE isCollapsed \/ item.k = "break" \/ acc.isSpaced]
+                 isSpaced |-> LayoutLetsCollapse(item, acc.isSpaced)]
   IN WebFold(Step, [out |-> <<>>, isSpaced |-> TRUE], items).out
 LayoutIsMark(item) == item.k \in {"open", "close", "loose"}
 LayoutSolidEnds(items) ==

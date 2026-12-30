@@ -1231,6 +1231,9 @@ LayoutItems(g, kids, room, isWrapped, within, nudges) ==
          [] kid.k = "atom" -> LET isGroup == RubyIsGroup(kid) IN <<[k |-> "atom", box |-> held, w |-> 0, isEnd |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, FALSE)), isStart |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, TRUE))]>>
          [] kid.k = "block" -> <<[k |-> "loose", box |-> IF nudges = <<>> THEN held ELSE [nudges |-> nudges] @@ held, w |-> 0, isEnd |-> FALSE, within |-> within[IF kid.v[N("position")] = N("fixed") THEN 2 ELSE 1]]>>
          [] OTHER -> <<Edge("open", near, kid.isFirst)>> \o inner \o <<Edge("close", 6 - near, kid.isLast)>>)
+\* Whether a collapsible space after an item collapses, given whether one before the item does (CSS Text 4 §4.3.1).
+LayoutLetsCollapse(item, isSpaced) ==
+  CASE item.k \in {"text", "atom"} -> FALSE [] item.k = "space" -> ~item.isKept [] item.k = "break" -> TRUE [] OTHER -> isSpaced
 \* The items without the spaces that collapse into an earlier one, and with each atom laid out.
 LayoutTidy(g, items, room, h) ==
   LET Step(acc, item) ==
@@ -1241,7 +1244,7 @@ LayoutTidy(g, items, room, h) ==
             isFirst == IF ~item.isEnd \/ acc.out = <<>> THEN FALSE ELSE acc.out[Len(acc.out)].k = "open" /\ \E i \in DOMAIN acc.out : ~LayoutIsMark(acc.out[i])
         IN IF isCollapsed /\ acc.isSpaced THEN [acc EXCEPT !.out = IF isFirst THEN Append(solid, [item EXCEPT !.to = item.from, !.w = 0]) ELSE solid]
            ELSE [out |-> Append(IF item.k = "atom" /\ item.isStart THEN LayoutAtomEnds(acc.out) ELSE acc.out, IF item.k = "atom" THEN [item EXCEPT !.w = alone.w] @@ [laid |-> alone] ELSE item),
-                 isSpaced |-> IF item.k \in {"text", "atom"} THEN FALSE ELSE isCollapsed \/ item.k = "break" \/ acc.isSpaced]
+                 isSpaced |-> LayoutLetsCollapse(item, acc.isSpaced)]
   IN WebFold(Step, [out |-> <<>>, isSpaced |-> TRUE], items).out
 LayoutIsMark(item) == item.k \in {"open", "close", "loose"}
 \* The items with an end of a line after the last one that's no mark, or before an atom that follows them, whose inline boxes begin with it.

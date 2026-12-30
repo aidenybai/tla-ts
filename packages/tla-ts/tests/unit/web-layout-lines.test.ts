@@ -46,3 +46,28 @@ it("offsets a relatively positioned box by the direction of its container", asyn
   );
   expect(printed).toEqual(["<<640, -320>>", "<<-1280, -320>>"]);
 });
+
+// https://drafts.csswg.org/css-text-4/#white-space-phase-1
+it("collapses a space only into a collapsible one right before it", async () => {
+  const items = [
+    '[k |-> "space", isKept |-> FALSE]',
+    '[k |-> "space", isKept |-> TRUE]',
+    '[k |-> "text"]',
+    '[k |-> "open"]',
+    '[k |-> "break"]',
+  ];
+  expect(
+    await print(
+      items.map(
+        (item) => `<<LayoutLetsCollapse(${item}, TRUE), LayoutLetsCollapse(${item}, FALSE)>>`,
+      ),
+      false,
+    ),
+  ).toEqual([
+    "<<TRUE, TRUE>>",
+    "<<FALSE, FALSE>>",
+    "<<FALSE, FALSE>>",
+    "<<TRUE, FALSE>>",
+    "<<TRUE, TRUE>>",
+  ]);
+});
