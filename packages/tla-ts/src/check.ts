@@ -3128,10 +3128,10 @@ const searchStates = (
   };
   const getCoverageCounts = () =>
     coverage && { counts: getCounts(coverage), registers: coverage.registers.slice() };
-  const restoreCoverageCounts = (kept: ReturnType<typeof getCoverageCounts>) => {
-    if (coverage === undefined || kept === undefined) return;
-    setCounts(coverage, kept.counts);
-    coverage.registers.set(kept.registers);
+  const restoreCoverageCounts = (saved: ReturnType<typeof getCoverageCounts>) => {
+    if (coverage === undefined || saved === undefined) return;
+    setCounts(coverage, saved.counts);
+    coverage.registers.set(saved.registers);
   };
   const reportTypedPath = (searched: TypedResult) => {
     const counted = getCoverageCounts();

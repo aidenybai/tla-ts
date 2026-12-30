@@ -330,7 +330,6 @@ export const getCounts = (coverage: Coverage): CoverageCounts => ({
   secondary: coverage.costs.secondary.slice(),
 });
 
-// The interpreter expands a deadlocked state that the engine counted again.
 export const discountCoverage = (
   coverage: Coverage,
   before: CoverageCounts,

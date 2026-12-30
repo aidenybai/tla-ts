@@ -6444,12 +6444,11 @@ const getFunctionStep = (program: Program, type: FnType, key: Compiled): Step =>
   pack: getFnPack(type, program.plains),
 });
 
-// Stands for code that counts, which can read the @ of an EXCEPT.
-const isCountedName = (expression: Expression) =>
+const canReadExceptAt = (expression: Expression) =>
   expression.kind === "Identifier" && expression.name.startsWith("$");
 
 const usesExceptAt = (expression: Expression): boolean => {
-  if (expression.kind === "ExceptAt" || isCountedName(expression)) return true;
+  if (expression.kind === "ExceptAt" || canReadExceptAt(expression)) return true;
   if (expression.kind === "Except") return usesExceptAt(expression.function);
   const children = getChildren(expression);
   for (let index = 0; index < children.length; index++) {
@@ -11140,8 +11139,7 @@ const compileSpec = (
   const V = new Int32Array(R.length);
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
-  ${program.comparers.functions.join("\n")}
-  ${counted ? `const CB = new Float64Array(${counted.getSize()}); let CP = 0;` : ""}
+  ${program.comparers.functions.join("\n")}${counted ? `\n  const CB = new Float64Array(${counted.getSize()}); let CP = 0;` : ""}
   const _invs = [${invariantCodes.join(", ")}];`;
   const source = `${preamble}
   const ${liveStep} = ${liveStepCode};
