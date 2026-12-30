@@ -140,6 +140,24 @@ const printPart = (prefix: string[], expression: Expression, lines: string[], in
     ? [...prefix.map((line) => line.trimEnd()), ...lines.map((line) => indent + line)]
     : join([prefix, lines]);
 
+const endsInCase = (expression: Expression): boolean => {
+  switch (expression.kind) {
+    case "Case":
+      return true;
+    case "If":
+      return endsInCase(expression.alternative);
+    case "Let":
+    case "Lambda":
+    case "Forall":
+    case "Exists":
+    case "UnboundedQuantifier":
+    case "Choose":
+      return endsInCase(expression.body);
+    default:
+      return false;
+  }
+};
+
 const printIf = (condition: string[], consequent: Expression, alternative: Expression) => {
   const consequentLines = print(consequent);
   const alternativeLines = print(alternative);
@@ -219,7 +237,16 @@ const print = (expression: Expression): string[] => {
       return printIf(print(expression.condition), expression.consequent, expression.alternative);
     case "Case": {
       const arms = [
-        ...expression.arms.map((arm) => join([print(arm.condition), " -> ", print(arm.body)])),
+        ...expression.arms.map((arm, index) =>
+          join([
+            print(arm.condition),
+            " -> ",
+            endsInCase(arm.body) &&
+            (index < expression.arms.length - 1 || expression.other !== undefined)
+              ? parenthesize(print(arm.body))
+              : print(arm.body),
+          ]),
+        ),
         ...(expression.other === undefined ? [] : [join(["OTHER -> ", print(expression.other)])]),
       ];
       return arms.flatMap((arm, index) => join([index === 0 ? "CASE " : "  [] ", arm]));
@@ -275,7 +302,15 @@ const print = (expression: Expression): string[] => {
     case "SetFilter":
       return join(["{", printBounds([expression.bound]), " : ", print(expression.predicate), "}"]);
     case "SetMap":
-      return join(["{", print(expression.expression), " : ", printBounds(expression.bounds), "}"]);
+      return join([
+        "{",
+        expression.expression.kind === "Apply" && expression.expression.operator === "\\in"
+          ? parenthesize(print(expression.expression))
+          : print(expression.expression),
+        " : ",
+        printBounds(expression.bounds),
+        "}",
+      ]);
     case "FunctionConstruction":
       return join(["[", printBounds(expression.bounds), " |-> ", print(expression.body), "]"]);
     case "FunctionSet":

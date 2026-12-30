@@ -17,6 +17,15 @@ describe("printing TLA+ definitions for TypeScript models", () => {
   IN  T \/ z`,
     `X == [k |-> CASE TRUE -> 1
               [] OTHER -> 2, val |-> <<1, 2>>]`,
+    `X == CASE a -> (CASE b -> 1
+                  [] c -> 2)
+       [] d -> CASE e -> 3
+                 [] OTHER -> 4`,
+    `X == CASE a -> (LET k == 1
+                IN  CASE b -> k)
+       [] OTHER -> 2`,
+    String.raw`X == {(x \in S) : x \in T}`,
+    String.raw`X == {x \in S : x \in T}`,
   ])("preserves parentheses and indentation in %s", (definition) => {
     expect(getText(definition)).toBe(definition);
   });
