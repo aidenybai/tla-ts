@@ -61,6 +61,12 @@ LetterMade(g, owners, holder, text) ==
 LetterIsBullet(box) == IF box.k # "inline" THEN FALSE ELSE IF box.node = Null THEN FALSE ELSE IF box.node.type # "pseudo" THEN FALSE ELSE PseudoLast(box.node.name) = N("marker")
 LetterIsPlain(box) == IF ModeIsTurned(box) \/ ~LayoutIsBlock(box) THEN FALSE ELSE box.display \in LetterBlocks \cup {N("anonymous")}
 LetterHolder(box, holder) == IF box.node = Null THEN holder ELSE LayoutTarget(box.node)
+\* The target that a node in a box inherits from, which may be an element without a box, and the styles with those of such elements.
+LetterWithin(g, node, holder) ==
+  LET up == IF node.type = "pseudo" THEN LayoutElement(node) ELSE WebFlatParent(g.s, node)
+      target == LayoutTarget(up)
+      isBoxless == IF node = Null \/ up = Null \/ target = holder THEN FALSE ELSE IF target \in DOMAIN g.cx.known THEN g.cx.known[target].values[N("display")] = N("contents") ELSE FALSE
+  IN IF isBoxless THEN [cx |-> LayoutKnown(g.s, LetterWithin(g, up, holder).cx, target), holder |-> target] ELSE [cx |-> g.cx, holder |-> holder]
 \* The kids of a box with an element's first letter in a box of its own.
 LetterCut(g, owner, kids, holder) ==
   LET Step(acc, kid) ==
@@ -70,7 +76,7 @@ LetterCut(g, owner, kids, holder) ==
             inner == LetterCut(g, owner, kid.kids, LetterHolder(kid, holder))
         IN CASE acc.isDone \/ LetterIsBullet(kid) -> kept
              [] kid.k = "text" -> IF LayoutIsBlank(kid) THEN kept ELSE IF span = Absent THEN [kept EXCEPT !.isDone = TRUE]
-                                  ELSE [out |-> acc.out \o Piece(kid.start, span[1] - 1) \o <<LetterMade(g, <<owner>>, holder, Piece(span[1], span[2] - 1)[1])>> \o Piece(span[2], Len(kid.units)), isDone |-> TRUE]
+                                  ELSE [out |-> acc.out \o Piece(kid.start, span[1] - 1) \o <<LetterMade(g, <<owner>>, LetterWithin(g, kid.node, holder).holder, Piece(span[1], span[2] - 1)[1])>> \o Piece(span[2], Len(kid.units)), isDone |-> TRUE]
              [] "letter" \in DOMAIN kid -> [out |-> Append(acc.out, LetterMade(g, <<owner>> \o kid.letter.owners, kid.letter.holder, kid.letter.text)), isDone |-> TRUE]
              \* Where the first block has no line, nothing after it is on a first formatted line (§2.1.1).
              [] kid.k = "inline" \/ LetterIsPlain(kid) -> [out |-> Append(acc.out, [kid EXCEPT !.kids = inner.out]), isDone |-> inner.isDone \/ (kid.k # "inline" /\ kid.node # Null)]
@@ -99,14 +105,16 @@ LetterPassed(line, own) ==
   IN [own EXCEPT !.values = Mixed(line.values, @), !.used = Mixed(line.used, @)]
 LetterRestyled(g, kid, holder) ==
   LET target == LayoutTarget(kid.node)
-      own == LayoutKnown(g.s, g.cx, target)
+      here == LetterWithin(g, kid.node, holder)
+      own == LayoutKnown(g.s, here.cx, target)
       v == own.known[target].used
-      given == g.cx.known[holder].used
+      given == here.cx.known[here.holder].used
       \* How a text is cut into items can't differ between the lines.
       isApart == N("inter-character") \in {given[N("text-justify")], kid.v[N("text-justify")]}
   IN CASE kid.k = "text" -> [kid EXCEPT !.v = IF isApart THEN [given EXCEPT ![N("text-justify")] = kid.v[N("text-justify")]] ELSE given]
        [] "letter" \in DOMAIN kid -> LetterMade(g, kid.letter.owners, holder, kid.letter.text)
        [] kid.k = "break" -> [kid EXCEPT !.v = v]
+       [] kid.k = "inline" /\ kid.node = Null -> LET inner == LetterRestyled(g, kid.kids[1], holder) IN [kid EXCEPT !.v = LayoutBare @@ inner.v, !.kids = <<inner>>]
        [] kid.k = "inline" /\ kid.node # Null /\ ~LetterIsBullet(kid) -> [kid EXCEPT !.v = LetterTurned(v), !.kids = [i \in DOMAIN kid.kids |-> LetterRestyled([g EXCEPT !.cx = own], kid.kids[i], target)] \o <<>>]
        [] OTHER -> kid
 \* The kids of a box as they are in its first line, in the boxes of the first lines that it is.

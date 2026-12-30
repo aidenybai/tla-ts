@@ -349,6 +349,8 @@ LayoutThrough(g, box, base) ==
 LayoutShift(frags, dx, dy) ==
   LET Clip(clip) == IF clip = <<>> THEN clip ELSE [i \in DOMAIN clip |-> <<clip[i][1], clip[i][2] + dx, clip[i][3] + dy, clip[i][4] + dx, clip[i][5] + dy>>] \o <<>> IN
   IF dx = 0 /\ dy = 0 THEN frags ELSE [i \in DOMAIN frags |-> [frags[i] EXCEPT !.x = @ + dx, !.y = @ + dy, !.clip = Clip(@)]] \o <<>>
+\* The color that an inline box has in its line, or Absent where the page styles no first line.
+LayoutWorn(v) == IF N("color") \in DOMAIN v THEN N("color") :> v[N("color")] ELSE Absent
 LayoutBorderBox(node, x, y, w, h) == [node |-> node, k |-> "inline", x |-> x, y |-> y, w |-> w, h |-> h, clip |-> <<>>, ends |-> <<TRUE, TRUE>>]
 LayoutFrame(node, v, x, y, w, h, edges) ==
   [node |-> node, k |-> "box", x |-> x, y |-> y, w |-> w, h |-> h, clip |-> <<>>, border |-> edges.border, padding |-> edges.padding, margin |-> [i \in 1..4 |-> LayoutOr(edges.margin[i], 0)] \o <<>>, after |-> <<0, 0>>,
@@ -1496,7 +1498,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
         IN IF dot = Absent THEN state ELSE Grow(state, one.own, half + more[1] - one.shift, one.font.line - half + more[2] + one.shift)
       \* Outside standards mode, an inline box and the block itself take room in a line only for their own text and edges (Quirks Mode §3.3 and §3.4).
       isLoose == g.quirks # "no-quirks"
-      Drawn(one, right, isEnd) == [k |-> "inline", ends |-> <<one.isFirst, isEnd>>, node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, own |-> one.own, font |-> TrimInline(one.box.v, one.font), by |-> one.by, edges |-> LayoutEdges(one.box.v, w)]
+      Drawn(one, right, isEnd) == [k |-> "inline", ends |-> <<one.isFirst, isEnd>>, node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, own |-> one.own, font |-> TrimInline(one.box.v, one.font), by |-> one.by, edges |-> LayoutEdges(one.box.v, w), worn |-> LayoutWorn(one.box.v)]
       Step(state, item) ==
         LET up == state.stack[Len(state.stack)]
             after == state.x + item.w
@@ -1542,7 +1544,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
                <<[node |-> part.node, k |-> "text", dot |-> part.dot, case |-> part.case, worn |-> part.worn, line |-> <<band[1] - part.x, acc.bottom - y, band[2] - band[1], height>>, x |-> part.x, y |-> y, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, mode |-> v[N("writing-mode")], isShut |-> part.isShut, hyphen |-> part.hyphen, font |-> part.font, told |-> part.told, from |-> part.from, to |-> part.to, isBack |-> part.isBack,
                  rises |-> [i \in DOMAIN part.ups |-> [node |-> part.ups[i].box.node, by |-> Base(part.ups[i]) + part.ups[i].shift - Base(part) - part.shift]] \o <<>>]>>
           [] part.k = "inline" /\ part.node = Null -> <<>>
-          [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN [LayoutBorderBox(part.node, part.x, Down(Base(part) + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall) EXCEPT !.ends = part.ends]>>
+          [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN [LayoutBorderBox(part.node, part.x, Down(Base(part) + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall) EXCEPT !.ends = part.ends] @@ (IF part.worn = Absent THEN <<>> ELSE [worn |-> part.worn])>>
           [] OTHER -> LayoutShift(part.item.laid.frags, part.x, Down(Base(part) - part.up, part.item.laid.h))
       \* Spaces that hang are ink overflow (https://github.com/w3c/csswg-drafts/issues/4297), so their boxes don't reach what they pass the line's edge by.
       Reached(frag) ==

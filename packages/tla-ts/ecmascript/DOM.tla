@@ -6148,6 +6148,7 @@ RECURSIVE LetterMade(_, _, _, _)
 RECURSIVE LetterIsBullet(_)
 RECURSIVE LetterIsPlain(_)
 RECURSIVE LetterHolder(_, _)
+RECURSIVE LetterWithin(_, _, _)
 RECURSIVE LetterCut(_, _, _, _)
 RECURSIVE LetterIsPassed(_)
 RECURSIVE LetterLead(_, _, _)
@@ -6463,6 +6464,7 @@ RECURSIVE LayoutLead(_, _, _, _)
 RECURSIVE LayoutIsOpenTop(_, _, _)
 RECURSIVE LayoutThrough(_, _, _)
 RECURSIVE LayoutShift(_, _, _)
+RECURSIVE LayoutWorn(_)
 RECURSIVE LayoutBorderBox(_, _, _, _, _)
 RECURSIVE LayoutFrame(_, _, _, _, _, _, _)
 RECURSIVE LayoutMargined(_, _)
@@ -7212,7 +7214,9 @@ RECURSIVE ViewObserved(_)
 RECURSIVE RimNoticed(_, _)
 RECURSIVE RimIsInText(_)
 RECURSIVE RimPlain(_, _, _)
+RECURSIVE RimZoomed(_, _, _)
 RECURSIVE RimValue(_, _, _)
+RECURSIVE RimWorn(_, _, _, _)
 RECURSIVE RimLength(_, _)
 RECURSIVE RimSize(_)
 RECURSIVE RimIsInside(_, _)
@@ -76507,6 +76511,11 @@ LetterMade(g, owners, holder, text) ==
 LetterIsBullet(box) == IF box.k # "inline" THEN FALSE ELSE IF box.node = Null THEN FALSE ELSE IF box.node.type # "pseudo" THEN FALSE ELSE PseudoLast(box.node.name) = N("marker")
 LetterIsPlain(box) == IF ModeIsTurned(box) \/ ~LayoutIsBlock(box) THEN FALSE ELSE box.display \in LetterBlocks \cup {N("anonymous")}
 LetterHolder(box, holder) == IF box.node = Null THEN holder ELSE LayoutTarget(box.node)
+LetterWithin(g, node, holder) ==
+  LET up == IF node.type = "pseudo" THEN LayoutElement(node) ELSE WebFlatParent(g.s, node)
+      target == LayoutTarget(up)
+      isBoxless == IF node = Null \/ up = Null \/ target = holder THEN FALSE ELSE IF target \in DOMAIN g.cx.known THEN g.cx.known[target].values[N("display")] = N("contents") ELSE FALSE
+  IN IF isBoxless THEN [cx |-> LayoutKnown(g.s, LetterWithin(g, up, holder).cx, target), holder |-> target] ELSE [cx |-> g.cx, holder |-> holder]
 LetterCut(g, owner, kids, holder) ==
   LET Step(acc, kid) ==
         LET kept == [acc EXCEPT !.out = Append(@, kid)]
@@ -76515,7 +76524,7 @@ LetterCut(g, owner, kids, holder) ==
             inner == LetterCut(g, owner, kid.kids, LetterHolder(kid, holder))
         IN CASE acc.isDone \/ LetterIsBullet(kid) -> kept
              [] kid.k = "text" -> IF LayoutIsBlank(kid) THEN kept ELSE IF span = Absent THEN [kept EXCEPT !.isDone = TRUE]
-                                  ELSE [out |-> acc.out \o Piece(kid.start, span[1] - 1) \o <<LetterMade(g, <<owner>>, holder, Piece(span[1], span[2] - 1)[1])>> \o Piece(span[2], Len(kid.units)), isDone |-> TRUE]
+                                  ELSE [out |-> acc.out \o Piece(kid.start, span[1] - 1) \o <<LetterMade(g, <<owner>>, LetterWithin(g, kid.node, holder).holder, Piece(span[1], span[2] - 1)[1])>> \o Piece(span[2], Len(kid.units)), isDone |-> TRUE]
              [] "letter" \in DOMAIN kid -> [out |-> Append(acc.out, LetterMade(g, <<owner>> \o kid.letter.owners, kid.letter.holder, kid.letter.text)), isDone |-> TRUE]
              \* Where the first block has no line, nothing after it is on a first formatted line (§2.1.1).
              [] kid.k = "inline" \/ LetterIsPlain(kid) -> [out |-> Append(acc.out, [kid EXCEPT !.kids = inner.out]), isDone |-> inner.isDone \/ (kid.k # "inline" /\ kid.node # Null)]
@@ -76540,14 +76549,16 @@ LetterPassed(line, own) ==
   IN [own EXCEPT !.values = Mixed(line.values, @), !.used = Mixed(line.used, @)]
 LetterRestyled(g, kid, holder) ==
   LET target == LayoutTarget(kid.node)
-      own == LayoutKnown(g.s, g.cx, target)
+      here == LetterWithin(g, kid.node, holder)
+      own == LayoutKnown(g.s, here.cx, target)
       v == own.known[target].used
-      given == g.cx.known[holder].used
+      given == here.cx.known[here.holder].used
       \* How a text is cut into items can't differ between the lines.
       isApart == N("inter-character") \in {given[N("text-justify")], kid.v[N("text-justify")]}
   IN CASE kid.k = "text" -> [kid EXCEPT !.v = IF isApart THEN [given EXCEPT ![N("text-justify")] = kid.v[N("text-justify")]] ELSE given]
        [] "letter" \in DOMAIN kid -> LetterMade(g, kid.letter.owners, holder, kid.letter.text)
        [] kid.k = "break" -> [kid EXCEPT !.v = v]
+       [] kid.k = "inline" /\ kid.node = Null -> LET inner == LetterRestyled(g, kid.kids[1], holder) IN [kid EXCEPT !.v = LayoutBare @@ inner.v, !.kids = <<inner>>]
        [] kid.k = "inline" /\ kid.node # Null /\ ~LetterIsBullet(kid) -> [kid EXCEPT !.v = LetterTurned(v), !.kids = [i \in DOMAIN kid.kids |-> LetterRestyled([g EXCEPT !.cx = own], kid.kids[i], target)] \o <<>>]
        [] OTHER -> kid
 LetterLined(g, box) ==
@@ -78383,6 +78394,7 @@ LayoutThrough(g, box, base) ==
 LayoutShift(frags, dx, dy) ==
   LET Clip(clip) == IF clip = <<>> THEN clip ELSE [i \in DOMAIN clip |-> <<clip[i][1], clip[i][2] + dx, clip[i][3] + dy, clip[i][4] + dx, clip[i][5] + dy>>] \o <<>> IN
   IF dx = 0 /\ dy = 0 THEN frags ELSE [i \in DOMAIN frags |-> [frags[i] EXCEPT !.x = @ + dx, !.y = @ + dy, !.clip = Clip(@)]] \o <<>>
+LayoutWorn(v) == IF N("color") \in DOMAIN v THEN N("color") :> v[N("color")] ELSE Absent
 LayoutBorderBox(node, x, y, w, h) == [node |-> node, k |-> "inline", x |-> x, y |-> y, w |-> w, h |-> h, clip |-> <<>>, ends |-> <<TRUE, TRUE>>]
 LayoutFrame(node, v, x, y, w, h, edges) ==
   [node |-> node, k |-> "box", x |-> x, y |-> y, w |-> w, h |-> h, clip |-> <<>>, border |-> edges.border, padding |-> edges.padding, margin |-> [i \in 1..4 |-> LayoutOr(edges.margin[i], 0)] \o <<>>, after |-> <<0, 0>>,
@@ -79367,7 +79379,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
         IN IF dot = Absent THEN state ELSE Grow(state, one.own, half + more[1] - one.shift, one.font.line - half + more[2] + one.shift)
       \* Outside standards mode, an inline box and the block itself take room in a line only for their own text and edges (Quirks Mode §3.3 and §3.4).
       isLoose == g.quirks # "no-quirks"
-      Drawn(one, right, isEnd) == [k |-> "inline", ends |-> <<one.isFirst, isEnd>>, node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, own |-> one.own, font |-> TrimInline(one.box.v, one.font), by |-> one.by, edges |-> LayoutEdges(one.box.v, w)]
+      Drawn(one, right, isEnd) == [k |-> "inline", ends |-> <<one.isFirst, isEnd>>, node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, own |-> one.own, font |-> TrimInline(one.box.v, one.font), by |-> one.by, edges |-> LayoutEdges(one.box.v, w), worn |-> LayoutWorn(one.box.v)]
       Step(state, item) ==
         LET up == state.stack[Len(state.stack)]
             after == state.x + item.w
@@ -79413,7 +79425,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
                <<[node |-> part.node, k |-> "text", dot |-> part.dot, case |-> part.case, worn |-> part.worn, line |-> <<band[1] - part.x, acc.bottom - y, band[2] - band[1], height>>, x |-> part.x, y |-> y, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, mode |-> v[N("writing-mode")], isShut |-> part.isShut, hyphen |-> part.hyphen, font |-> part.font, told |-> part.told, from |-> part.from, to |-> part.to, isBack |-> part.isBack,
                  rises |-> [i \in DOMAIN part.ups |-> [node |-> part.ups[i].box.node, by |-> Base(part.ups[i]) + part.ups[i].shift - Base(part) - part.shift]] \o <<>>]>>
           [] part.k = "inline" /\ part.node = Null -> <<>>
-          [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN [LayoutBorderBox(part.node, part.x, Down(Base(part) + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall) EXCEPT !.ends = part.ends]>>
+          [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN [LayoutBorderBox(part.node, part.x, Down(Base(part) + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall) EXCEPT !.ends = part.ends] @@ (IF part.worn = Absent THEN <<>> ELSE [worn |-> part.worn])>>
           [] OTHER -> LayoutShift(part.item.laid.frags, part.x, Down(Base(part) - part.up, part.item.laid.h))
       \* Spaces that hang are ink overflow (https://github.com/w3c/csswg-drafts/issues/4297), so their boxes don't reach what they pass the line's edge by.
       Reached(frag) ==
@@ -82486,10 +82498,10 @@ RimPlain(g, node, name) ==
   LET target == LayoutTarget(node)
       raw == CssComputed(g.s, g.cx, target, name)
   IN IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, PseudoInk(g.s, g.cx, IF name = N("color") THEN CssParentOf(g.s, target) ELSE target)) ELSE raw
-RimValue(g, node, name) ==
-  LET text == RimPlain(g, node, name)
-      zoom == LayoutValues(g, node)[N("-zoom")]
-  IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
+RimZoomed(g, node, text) == LET zoom == LayoutValues(g, node)[N("-zoom")] IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
+RimValue(g, node, name) == RimZoomed(g, node, RimPlain(g, node, name))
+RimWorn(g, node, name, color) ==
+  LET raw == CssComputed(g.s, g.cx, LayoutTarget(node), name) IN RimZoomed(g, node, IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, CssColorOfText(color, CssAbsolute)) ELSE raw)
 RimLength(token, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<token>>), LayoutUnits(base)), 0))
 RimSize(box) == <<NumSub(box[3], box[1]), NumSub(box[4], box[2])>>
 RimIsInside(box, p) == ~NumLess(p[1], box[1]) /\ NumLess(p[1], box[3]) /\ ~NumLess(p[2], box[2]) /\ NumLess(p[2], box[4])
@@ -83558,7 +83570,7 @@ SketchPiece(got, at, frag) ==
       isShape == "lin" \in DOMAIN frag /\ name # N("foreignObject")
       isText == frag.k = "text"
       worn == IF "worn" \in DOMAIN frag THEN frag.worn ELSE Absent
-      Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE RimValue(got, node, prop)
+      Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE IF worn = Absent THEN RimValue(got, node, prop) ELSE RimWorn(got, node, prop, worn[N("color")])
       ups == ViewLetters(frag) \o MorphUps(got, node)
       \* Letters that are painted as shapes are.
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}

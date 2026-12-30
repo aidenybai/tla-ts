@@ -99,7 +99,7 @@ SketchPiece(got, at, frag) ==
       isShape == "lin" \in DOMAIN frag /\ name # N("foreignObject")
       isText == frag.k = "text"
       worn == IF "worn" \in DOMAIN frag THEN frag.worn ELSE Absent
-      Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE RimValue(got, node, prop)
+      Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE IF worn = Absent THEN RimValue(got, node, prop) ELSE RimWorn(got, node, prop, worn[N("color")])
       ups == ViewLetters(frag) \o MorphUps(got, node)
       \* Letters that are painted as shapes are.
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}

@@ -11,10 +11,11 @@ RimPlain(g, node, name) ==
   LET target == LayoutTarget(node)
       raw == CssComputed(g.s, g.cx, target, name)
   IN IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, PseudoInk(g.s, g.cx, IF name = N("color") THEN CssParentOf(g.s, target) ELSE target)) ELSE raw
-RimValue(g, node, name) ==
-  LET text == RimPlain(g, node, name)
-      zoom == LayoutValues(g, node)[N("-zoom")]
-  IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
+RimZoomed(g, node, text) == LET zoom == LayoutValues(g, node)[N("-zoom")] IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
+RimValue(g, node, name) == RimZoomed(g, node, RimPlain(g, node, name))
+\* A value of a box whose color in its line is another than its element's.
+RimWorn(g, node, name, color) ==
+  LET raw == CssComputed(g.s, g.cx, LayoutTarget(node), name) IN RimZoomed(g, node, IF CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, CssColorOfText(color, CssAbsolute)) ELSE raw)
 RimLength(token, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<token>>), LayoutUnits(base)), 0))
 RimSize(box) == <<NumSub(box[3], box[1]), NumSub(box[4], box[2])>>
 RimIsInside(box, p) == ~NumLess(p[1], box[1]) /\ NumLess(p[1], box[3]) /\ ~NumLess(p[2], box[2]) /\ NumLess(p[2], box[4])
