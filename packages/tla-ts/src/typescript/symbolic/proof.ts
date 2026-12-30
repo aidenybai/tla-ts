@@ -55,13 +55,7 @@ import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
-import {
-  isMaybeReplacing,
-  isMaybeShared,
-  isMaybeWriting,
-  isWritingObjects,
-  readStateUse,
-} from "./read-state";
+import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
 import { createReferences } from "./references";
 import { dropWeakEntries } from "./weak-entries";
 import {
@@ -691,12 +685,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const snapshots = createSnapshots(heap);
   const references = createReferences(heap, snapshots);
 
-  const isConstantFixed = () =>
-    !program.sourceFiles.some((file) => !file.isDeclarationFile && isWritingObjects(file));
+  const files = program.sourceFiles.filter((file) => !file.isDeclarationFile);
+  const isConstantFixed = () => !files.some(isWritingObjects);
 
   const listReads = (readers: readonly ts.Declaration[]) => {
     const isFixed = isConstantFixed();
-    return readStateUse(checker, readers).states.filter(
+    return readStateUse(checker, readers, files).states.filter(
       (state) => !state.isAssigned && !(isFixed && state.kind === "constant"),
     );
   };
@@ -763,7 +757,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const reads = listReads(claims);
       const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
       const classSymbol = findClassSymbol(checker, held.symbol);
-      const use = readStateUse(checker, declaration === undefined ? [] : [declaration]);
+      const use = readStateUse(checker, declaration === undefined ? [] : [declaration], files);
       if (
         reads.length > 0 &&
         (declaration === undefined ||
@@ -774,7 +768,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
         );
       }
-      if (isMaybeReplacing(use)) {
+      if (use.isReplacingBuiltins) {
         throw new TlaTypeScriptError(
           `tla-ts can't prove that ${label} replaces no part of a builtin: ${cause.message}`,
         );
@@ -804,7 +798,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (
           reads.length > 0 &&
           members.some((member) => member.isOnInstance) &&
-          isMaybeShared(reads, readStateUse(checker, symbol.declarations ?? []))
+          isMaybeShared(reads, readStateUse(checker, symbol.declarations ?? [], files))
         ) {
           throw heap.refuse(
             `the class ${symbol.name}, whose instances may share an object with a module`,
@@ -1454,7 +1448,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           skipped.get(held.path) === "unread" &&
           isMaybeWriting(
             reads,
-            readStateUse(checker, getValueSymbol(checker, held.symbol)?.declarations ?? []),
+            readStateUse(checker, getValueSymbol(checker, held.symbol)?.declarations ?? [], files),
             isConstantFixed(),
           ),
       )

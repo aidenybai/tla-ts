@@ -2739,6 +2739,18 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
   it.each([
     ["a frozen object", "const limits = Object.freeze({ top: 3 });", "limits.top < 4"],
     ["a frozen list", "const limits = Object.freeze([3, 4] as const);", "limits[0] < 4"],
+    ["an object", "const limits = { top: 3 };", "limits.top < 4"],
+    [
+      "a frozen object that a write can't change",
+      "const limits = Object.freeze({ top: 3 });\nexport const lower = () => { (limits as any).top = 9; };",
+      "limits.top < 4",
+    ],
+    ["a list", "const limits = [3] as number[];", "limits[0] < 4"],
+    [
+      "an object in a program that fills another",
+      "const limits = { top: 3 };\nexport const fill = (size: number) => { const box: any = {}; box.top = size; return Object.keys(box).length; };",
+      "limits.top < 4",
+    ],
   ])("keeps a law on %s beside a skipped export", (_title, code, claim) => {
     expect(
       compileBesideSkipped(
@@ -2787,6 +2799,84 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "limits.length < 2",
     ],
     [
+      "an object that the program hands to a function",
+      "change(limits);",
+      "const change = (item: { top: number }) => { item.top = 9; };\nconst limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "an object that the program exports by its name",
+      "(note as { top: number }).top = 9;",
+      "const limits = { top: 3 };\nexport { limits };",
+      "limits.top < 4",
+    ],
+    [
+      "an object that a class takes as its parent's argument",
+      "class Kid extends make(limits) {} return new Kid();",
+      "const make = (item: { top: number }) => { item.top = 9; return class {}; };\nconst limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "an object whose field it sets",
+      "limits.top = 9;",
+      "const limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "an exported object",
+      "(note as { top: number }).top = 9;",
+      "export const limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "what an object inherits",
+      "(note as any).__proto__.extra = 9;",
+      "const limits: any = { top: 3 };",
+      "limits.extra === undefined",
+    ],
+    [
+      "an object that a replaced Object.freeze keeps",
+      "kept.top = 9;",
+      "let kept: any;\n(Object as any).freeze = (item: unknown) => { kept = item; return item; };\nconst limits = Object.freeze({ top: 3 });",
+      "limits.top < 4",
+    ],
+    [
+      "an object that code from a text keeps",
+      'new Function("kept.top = 9")();',
+      'new Function("Object.freeze = (item) => { kept = item; return item; }")();\nconst limits = Object.freeze({ top: 3 });',
+      "limits.top < 4",
+    ],
+    [
+      "an object that a freeze replaced through globalThis keeps",
+      "kept.top = 9;",
+      'let kept: any;\n(globalThis as any)["Obj" + "ect"].freeze = (item: unknown) => { kept = item; return item; };\nconst limits = Object.freeze({ top: 3 });',
+      "limits.top < 4",
+    ],
+    [
+      "what a frozen list inherits, through __proto__",
+      "(limits as any).__proto__.push(7, 8);",
+      "const limits = Object.freeze([3]);",
+      "(limits as any)[1] === undefined",
+    ],
+    [
+      "an object that code from a text can name",
+      'eval("limits.top = 9");',
+      "const limits = { top: 3 };",
+      "limits.top < 4",
+    ],
+    [
+      "what a frozen object inherits, through new Function",
+      'new Function("Object.prototype.extra = 9")();',
+      "const limits: any = Object.freeze({ top: 3 });",
+      "limits.extra === undefined",
+    ],
+    [
+      "what a frozen object inherits, through __defineGetter__",
+      '(limits as any).__proto__.__defineGetter__("extra", () => 9);',
+      "const limits: any = Object.freeze({ top: 3 });",
+      "limits.extra === undefined",
+    ],
+    [
       "what a frozen object inherits",
       "(Object.prototype as any).extra = 9;",
       "const limits: any = Object.freeze({ top: 3 });",
@@ -2827,6 +2917,42 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
     ["through globalThis", "globalThis.Math.max = () => 9;", ""],
     ["on a prototype", "(Array.prototype as any).includes = () => false;", ""],
     ["through a value", "([] as any).constructor.prototype.includes = () => false;", ""],
+    [
+      "with a copied Object.assign",
+      "const { assign } = Object; assign(Math, { max: () => 9 });",
+      "",
+    ],
+    ["with Object.assign.call", "Object.assign.call(null, Math, { max: () => 9 });", ""],
+    ["with a computed method", '(Object as any)["ass" + "ign"](Math, { max: () => 9 });', ""],
+    [
+      "through an object that holds it",
+      "const box: any = {}; box.host = Math; box.host.max = () => 9;",
+      "",
+    ],
+    ["through a variable that it sets", "let box: any = {}; box = Math; box.max = () => 9;", ""],
+    ["as this", "function set(this: any) { this.max = () => 9; } set.call(Math);", ""],
+    ["in a loop", "for ((Math as any).max of [() => 9]) {}", ""],
+    ["with a computed name", '(globalThis as any)["Ma" + "th"].max = () => 9;', ""],
+    ["with new Function", 'new Function("Math.max = () => 9")();', ""],
+    ["with eval", '(0, eval)("Math.max = () => 9");', ""],
+    [
+      "with a function's constructor",
+      'const run: any = [].map.constructor; run("Math.max = () => 9")();',
+      "",
+    ],
+    [
+      "with a constructor from a pattern",
+      'const { constructor } = keep as any; constructor("Math.max = () => 9")();',
+      "",
+    ],
+    ["with __defineGetter__", '(Math as any).__defineGetter__("max", () => () => 9);', ""],
+    ["by adding to a prototype", "(Array.prototype as any).push(7);", ""],
+    ["by adding to a prototype with call", "Array.prototype.push.call(Array.prototype, 7);", ""],
+    [
+      "through a new object's prototype",
+      "const box: any = Object.create(Math); Object.getPrototypeOf(box).max = () => 9;",
+      "",
+    ],
   ])("refuses a skipped export that replaces a builtin %s", (_title, skipped, code) => {
     expect(() =>
       compileBesideSkipped(skipped, `${code}\nexport const getMost = () => Math.max(1, 0);`),
@@ -2838,6 +2964,39 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
     ["converts with one", 'const box: any = {}; box.list = ["1"].map(Number); return box;'],
     ["tests with one", "const box: any = {}; box.isMap = note instanceof Map; return box;"],
     ["merges into a new object", "return Object.assign({}, { size: 1 });"],
+    [
+      "reads a prototype's method",
+      "const item = (note as Map<string, any>).get('b'); item.own = Object.prototype.hasOwnProperty.call(item, 'a');",
+    ],
+    [
+      "compares a prototype",
+      "const item = (note as Map<string, any>).get('b'); item.isPlain = Object.getPrototypeOf(item) === Object.prototype;",
+    ],
+    [
+      "compares a constructor",
+      "const item = (note as Map<string, any>).get('b'); if (item.constructor === Object) item.name = item.constructor.name;",
+    ],
+    [
+      "asks for a global",
+      "const item = (note as Map<string, any>).get('b'); item.isBrowser = 'window' in globalThis || typeof (globalThis as any).window === 'object';",
+    ],
+    [
+      "sets its own global",
+      "const item = (note as Map<string, any>).get('b'); (globalThis as any).counter = 1; item.a = 1;",
+    ],
+    ["keeps one in a new object", "const box: any = {}; box.make = Map; return box;"],
+    [
+      "uses one as a key",
+      "const box: any = {}; box[Symbol.iterator] = function* () { yield 1; }; return [...box];",
+    ],
+    [
+      "reads its numbers",
+      "const item = (note as Map<string, any>).get('b'); item.pi = Math.PI; item.rate = NaN; item[Math.max(1, 2)] = 1;",
+    ],
+    [
+      "fills a new list",
+      "const list: number[] = []; list.push(1); Array.prototype.push.apply(list, [2]); return [list, Map];",
+    ],
   ])("keeps a law beside a skipped export that writes an object and %s", (_title, skipped) => {
     expect(compileBesideSkipped(skipped, "").assumptions).toContain(
       "keep changes nothing that the laws and the contracts read",
