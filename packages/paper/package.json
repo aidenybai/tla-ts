@@ -3,11 +3,13 @@
   "private": true,
   "type": "module",
   "imports": {
+    "#figures/*": "./figures/*.ts",
     "#lib": "./study/lib.ts",
     "#run-tool": "./study/run-tool.ts"
   },
   "scripts": {
     "build": "tectonic -X compile paper.tex",
+    "figures": "node figures/render.ts",
     "tables": "node study/tables.ts",
     "study": "node study/study.ts",
     "modes": "node study/modes.ts",
