@@ -3322,10 +3322,9 @@ const planModel = (
     };
     if (isHoisted) {
       const ranges = constantBounds.map(
-        (bound, index) =>
-          `\\E ${boundNames([bound]).join(", ")} \\in ${index === 0 ? `(IF ${skipped} THEN {} ELSE ${bound.set.name})` : bound.set.name} : `,
+        (bound) => `\\E ${boundNames([bound]).join(", ")} \\in ${bound.set.name} : `,
       );
-      searchedSteps.set(exists, `${ranges.join("")}${getGrowthGuard(name)}${taken}`);
+      searchedSteps.set(exists, `${skipProved}${ranges.join("")}${getGrowthGuard(name)}${taken}`);
     }
     return exists;
   };
