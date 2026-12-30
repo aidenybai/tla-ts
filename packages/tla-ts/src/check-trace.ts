@@ -499,7 +499,10 @@ export const createTraceBuilder = (context: TraceContext) => {
       const state = steps[position].state;
       const record = aliased ?? toRecord(state);
       printedRecords[position] = record;
-      const isDiffed = options.isDiffTrace && position > 0 && (isLasso || position < last);
+      const isDiffed =
+        options.isDiffTrace &&
+        position > 0 &&
+        (isLasso || position < last || traceOptions.incomplete !== undefined);
       let text: string | undefined;
       const formatted = captureAtState(state, position + 1, () => {
         try {
@@ -517,17 +520,10 @@ export const createTraceBuilder = (context: TraceContext) => {
       if (coverage || formatted.lines.length > 0) printedTexts[position] = text;
       return formatted;
     };
-    // Deviation from TLC: MCState formats the state itself, also when StatePrinter prints its ALIAS, so a value that TLC can't print ends the trace of an ALIAS that leaves it out.
     const getRecordedOutput = (position: number) => {
       const state = steps[position].state;
       if (!isRecorded || isUnprinted) return [];
-      return captureAtState(state, position + 1, () => {
-        try {
-          search.formatValues(state);
-        } catch (error) {
-          if (!(error instanceof TlaEvaluationError)) throw error;
-        }
-      }).lines;
+      return captureAtState(state, position + 1, () => formatRecordedValues(state)).lines;
     };
     // TLC's StatePrinter fingerprints the state it prints. With an ALIAS, that state binds each variable to the alias's field of its name, and StatePrinter skips it unless the fields name every variable.
     const getPrintedFingerprint = (
@@ -954,13 +950,23 @@ export const createTraceBuilder = (context: TraceContext) => {
     return toTrace([...steps, lastSuccessor], path, { ...traceOptions, isSearchPath, known: 2 });
   };
   // TLC's SetOfRcdsValue#toString sizes each component as it prints the state, which -coverage counts.
-  const getChargedText = (record: Record<string, Value>) => {
-    if (!coverage || is174 || options.isViewPrinted) return {};
+  const getChargedText = (record: Record<string, Value>, level: number) => {
+    if (!coverage) return {};
     try {
-      return { text: formatState(record) };
+      return { text: formatState(record, undefined, level) };
     } catch (error) {
       if (!(error instanceof TlaEvaluationError)) throw error;
       return {};
+    }
+  };
+  const getInitialText = (record: Record<string, Value>) =>
+    is174 || options.isViewPrinted ? {} : getChargedText(record, 1);
+  // Deviation from TLC: MCState formats the state itself, also when StatePrinter prints its ALIAS, so a value that TLC can't print ends the trace of an ALIAS that leaves it out.
+  const formatRecordedValues = (state: State) => {
+    try {
+      search.formatValues(state);
+    } catch (error) {
+      if (!(error instanceof TlaEvaluationError)) throw error;
     }
   };
   const getStateTrace = (index: number, traceOptions: TraceOptions = {}): Behavior => {
@@ -1009,12 +1015,12 @@ export const createTraceBuilder = (context: TraceContext) => {
     if (alias === undefined || (traceOptions.isPrintedOnly && !isAliasDecoding)) {
       // TLC's setErrState clears the current state, and printTrace makes none current for an initial state.
       if (!is174) runtime.keepStateObject(state, undefined);
-      return { trace: [{ ...step, ...getChargedText(step.state) }], traceOutput };
+      return { trace: [{ ...step, ...getInitialText(step.state) }], traceOutput };
     }
     const aliased = getAliasState(alias, state, state, 1, 1, () => [state]);
     const traced = isAliasDecoding
-      ? { ...step, state: aliased.result, ...getChargedText(aliased.result) }
-      : { ...step, ...getChargedText(step.state) };
+      ? { ...step, state: aliased.result, ...getInitialText(aliased.result) }
+      : { ...step, ...getInitialText(step.state) };
     context.tracedSteps.set(traced, {
       state: step.state,
       action: undefined,
@@ -1024,6 +1030,7 @@ export const createTraceBuilder = (context: TraceContext) => {
   };
   const getIncompleteStep = (
     incomplete: State,
+    searched: State,
     prefix: Value[][],
     step: Omit<TraceStep, "state">,
     action: SpecAction | undefined,
@@ -1034,11 +1041,18 @@ export const createTraceBuilder = (context: TraceContext) => {
     const aliased =
       alias === undefined
         ? undefined
-        : getAliasState(alias, incomplete, incomplete, level, level, () => [...prefix, incomplete]);
+        : getAliasState(alias, incomplete, searched, level, level, () => [...prefix, incomplete]);
+    const printed = captureOutput(() => {
+      const charged = getChargedText(aliased?.result ?? state, level);
+      if (charged.text !== undefined && !is174) formatRecordedValues(incomplete);
+      return charged;
+    });
+    const aliasOutput = [...(aliased?.lines ?? []), ...printed.lines];
     const traceStep = {
       ...step,
       state: aliased?.result ?? state,
-      ...(aliased && aliased.lines.length > 0 && { aliasOutput: aliased.lines }),
+      ...printed.result,
+      ...(aliasOutput.length > 0 && { aliasOutput }),
     };
     context.tracedSteps.set(traceStep, { state, action });
     return traceStep;

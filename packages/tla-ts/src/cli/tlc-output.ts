@@ -112,9 +112,26 @@ const COUNTER_EXAMPLE = {
 
 const TRACE_MODES = {
   "error-trace": { heading: BEHAVIOR, isLastDiffed: false },
+  "first-step": { heading: BEHAVIOR, isLastDiffed: true },
   "counter-example": { heading: COUNTER_EXAMPLE, isLastDiffed: true },
   "final-lasso": { heading: COUNTER_EXAMPLE, isLastDiffed: true },
 };
+
+const STEP_CHECK_CODES: number[] = [
+  MESSAGE_CODE.invariantViolatedBehavior,
+  MESSAGE_CODE.invariantEvaluationFailed,
+  MESSAGE_CODE.actionPropertyViolatedBehavior,
+  MESSAGE_CODE.actionPropertyEvaluationFailed,
+];
+
+// Deviation from TLC: 1.7.4 also diffs an incomplete successor of an initial state, which drops it from the trace.
+const getErrorTraceMode = (printer: MessagePrinter, trace: TraceStep[], code: number | undefined) =>
+  printer.version === "1.7.4" &&
+  trace.length === 2 &&
+  code !== undefined &&
+  STEP_CHECK_CODES.includes(code)
+    ? "first-step"
+    : "error-trace";
 
 const printTraceState = (printer: MessagePrinter, level: number, step: TraceStep, text: string) =>
   printer.print(
@@ -130,7 +147,7 @@ const printTrace = (
   isFailed: boolean,
 ) => {
   const heading = TRACE_MODES[mode].heading;
-  const isRebuiltAfterHeading = mode !== "error-trace" && printer.version === "1.7.4";
+  const isRebuiltAfterHeading = heading === COUNTER_EXAMPLE && printer.version === "1.7.4";
   if (trace.length > 0 || isFailed) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
   try {
     for (let index = 0; index < trace.length; index++) {
@@ -141,7 +158,7 @@ const printTrace = (
       const isDiffed =
         printer.isDiffTrace &&
         index > 0 &&
-        (TRACE_MODES[mode].isLastDiffed || index < trace.length - 1);
+        (TRACE_MODES[mode].isLastDiffed || isFailed || index < trace.length - 1);
       printTraceState(
         printer,
         index + 1,
@@ -525,7 +542,11 @@ const printViolation = (
     printTrace(
       printer,
       violation.trace,
-      isLasso ? lassoMode : isProperty ? "counter-example" : "error-trace",
+      isLasso
+        ? lassoMode
+        : isProperty
+          ? "counter-example"
+          : getErrorTraceMode(printer, violation.trace, headline?.code),
       violation.traceFailure !== undefined,
     );
   }
@@ -608,7 +629,11 @@ export const printDepthFirst = (
   }
 };
 
-const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
+const printFailure = (
+  failure: EvaluationFailure,
+  printer: MessagePrinter,
+  additionalViolation?: Violation,
+) => {
   const print = printer.print;
   const message = printer.isTool ? failure.toolMessage : failure.message;
   const printCallStack = () => {
@@ -637,11 +662,17 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
     initialState ? `${message}\n${initialState}` : message,
   );
   printTraceOutput(printer, failure.trace[0]?.output);
-  printTrace(printer, failure.trace, "error-trace", failure.traceFailure !== undefined);
+  printTrace(
+    printer,
+    failure.trace,
+    getErrorTraceMode(printer, failure.trace, failure.code),
+    failure.traceFailure !== undefined,
+  );
   printTraceFailure(printer, failure.traceFailure);
   printTraceOutput(printer, failure.traceOutput);
   printPostcondition(printer, failure.postcondition);
   printTraceOutput(printer, failure.trailingOutput);
+  if (additionalViolation) printViolation("property-violation", additionalViolation, printer);
   printCallStack();
 };
 
@@ -688,7 +719,7 @@ export const printResult = (
       result.failure.code !== MESSAGE_CODE.outOfMemoryTooManyInit &&
       result.failure.statistics !== "first"
     ) {
-      printFailure(result.failure, printer);
+      printFailure(result.failure, printer, result.additionalViolation);
     }
   } else if (result.violation) {
     if (!printViolation(result.status, result.violation, printer, "final-lasso")) return;

@@ -1,5 +1,181 @@
 # Changelog
 
+## 0.0.37
+
+### Patch Changes
+
+- [#3826](https://github.com/aidenybai/tla-ts/pull/3826) [`dc43dff`](https://github.com/aidenybai/tla-ts/commit/dc43dff0c9c04b5e70bfdc29939d429bf2d23914) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs a CommonJS file that copies `node:worker_threads` or `node:http2` with the helper of esbuild or TypeScript, where the check stopped before.
+
+- [#3854](https://github.com/aidenybai/tla-ts/pull/3854) [`4959106`](https://github.com/aidenybai/tla-ts/commit/49591066e7ffedb7af9b29e70ea07fa62154b294) Thanks [@aidenybai](https://github.com/aidenybai)! - With two or more workers, a check whose arguments hold a regular expression again expands states while it waits for a worker. Before, one such argument could turn this off for the whole check. Effect's `Schema.ts` was affected.
+
+- [#3819](https://github.com/aidenybai/tla-ts/pull/3819) [`6255013`](https://github.com/aidenybai/tla-ts/commit/6255013d70a96a0b255ad7fd0bc7ab4ee40ce1ea) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` calls a function with the values of a `Set`, a `Map`, an array, a `WeakMap` or a `WeakSet` when a helper of the file looks the parameter up in it. Before, it did so only when the function itself made the lookup, and it found no violation that needs such a value.
+
+- [#3832](https://github.com/aidenybai/tla-ts/pull/3832) [`2340e36`](https://github.com/aidenybai/tla-ts/commit/2340e3616589c14429bb8893d6d4568ba29fa8e3) Thanks [@aidenybai](https://github.com/aidenybai)! - A check with two or more workers no longer hangs when a state late in the queue runs a loop of many rounds. While the search waited for a worker, it expanded that state early and didn't stop, even after the worker answered. It now leaves the state once the worker answers, and expands it at its turn.
+
+- [#3858](https://github.com/aidenybai/tla-ts/pull/3858) [`4f91ed3`](https://github.com/aidenybai/tla-ts/commit/4f91ed3e142cda6e32ba900ca8696be00e026405) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` now names the constructors that it leaves out when it calls a function on an object, because their arguments mix values that TLC can't compare. A throw or a violation that needs an object from such a constructor stays unseen.
+
+- [#3821](https://github.com/aidenybai/tla-ts/pull/3821) [`1a2e247`](https://github.com/aidenybai/tla-ts/commit/1a2e24702cb443867503ac5a30c705364fcbe393) Thanks [@aidenybai](https://github.com/aidenybai)! - A check of a React component now runs the listeners from `addEventListener` as a browser does. A listener with `once: true` runs once, one whose `signal` is aborted no longer runs, one added twice runs once for each event, and one that an earlier listener removes doesn't run. A passive listener can no longer prevent the default, and a listener can be an object with `handleEvent`.
+
+- [#3815](https://github.com/aidenybai/tla-ts/pull/3815) [`aa1b93e`](https://github.com/aidenybai/tla-ts/commit/aa1b93eec2d8ee4a191ebe9714c47f59e4261bc0) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a file in less time where its functions take objects that tla-ts builds. tla-ts now runs each factory function or constructor in the step engine's native code.
+
+- [#3823](https://github.com/aidenybai/tla-ts/pull/3823) [`af81f2c`](https://github.com/aidenybai/tla-ts/commit/af81f2c70b5efac173c2b74da98f627bcd574b00) Thanks [@aidenybai](https://github.com/aidenybai)! - When the constructor of an argument throws, the error's list of nested expressions goes on into the constructor's call. Before, the list could stop just before it.
+
+- [#3767](https://github.com/aidenybai/tla-ts/pull/3767) [`96688ff`](https://github.com/aidenybai/tla-ts/commit/96688ff6b9ef41bb9bb382fb8b56f4cbf46390b9) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a value inside an interface or a class that appears inside itself with other type arguments, such as the inner `Box` of `Box<Box<number>>`. tla-ts accepted any value there before, and printed no line. An interface that grows, such as `interface Chain<T> { next?: Chain<T[]> }`, is checked 8 levels deep, and a line says so. A type that grows in many places, such as six properties, is checked fewer levels deep, and the line names the number. Such an alias ran out of memory before.
+
+- [#3828](https://github.com/aidenybai/tla-ts/pull/3828) [`42b36ee`](https://github.com/aidenybai/tla-ts/commit/42b36eea33b96b125c9ed8ee723e9b5aae1a7a15) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` prints a line that names the functions that look up part of a parameter, or a parameter that they pass on, in a collection of the program, such as `known.has(item.id)`. It doesn't call them with the values that the collection holds, and before it didn't say so.
+
+- [#3817](https://github.com/aidenybai/tla-ts/pull/3817) [`ce9f944`](https://github.com/aidenybai/tla-ts/commit/ce9f944ff89fe403c083137ffb6d374643f7ce61) Thanks [@aidenybai](https://github.com/aidenybai)! - Lets a model whose functions call `Math.random()` end. Each state counted every draw made so far, so two equal states looked different.
+
+- [#3867](https://github.com/aidenybai/tla-ts/pull/3867) [`1c3931e`](https://github.com/aidenybai/tla-ts/commit/1c3931ece571eb32b5c7611041510792a5bf8a6c) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a law, and a contract of a function that the file doesn't export, with one object as two arguments. Before, `TLA.forall((left: Key, right: Key) => left !== right)` passed without a line, though it is false for `(key, key)`. Where tla-ts doesn't pass one object as two values that a law or contract takes, a line names both.
+
+## 0.0.36
+
+### Patch Changes
+
+- [#3801](https://github.com/aidenybai/tla-ts/pull/3801) [`18ee597`](https://github.com/aidenybai/tla-ts/commit/18ee597328d89cea764712f9e7e5bf70cb58145a) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a `TLA.contract` with the values that the module holds in a `Set`, a `Map` or an array, and with an object of the module, when the function tests its parameter against them. Before, a contract that breaks only for such a value passed.
+
+- [#3802](https://github.com/aidenybai/tla-ts/pull/3802) [`1c73ab3`](https://github.com/aidenybai/tla-ts/commit/1c73ab37f9b23655923d3042ba83b9336bf32dab) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` runs Node's `util.debuglog`. A logger that `NODE_DEBUG` turns off writes nothing, as in Node. One that it turns on stops the check where it writes, because its line holds the process's id.
+
+- [#3776](https://github.com/aidenybai/tla-ts/pull/3776) [`af3a6bb`](https://github.com/aidenybai/tla-ts/commit/af3a6bb4d26771cd04de04beb00c894051169eba) Thanks [@aidenybai](https://github.com/aidenybai)! - Passes the right arguments to an exported function that declares `this`, such as `function set(this: void, step: 0 | 1)`. The check could pass the value for `this` as the first argument, so it tested the wrong values and could miss a broken invariant. A function that needs a `this` is no longer called without one, and a line says so.
+
+- [#3754](https://github.com/aidenybai/tla-ts/pull/3754) [`3106b25`](https://github.com/aidenybai/tla-ts/commit/3106b25e7b6b5767395de02c56c2093147b02616) Thanks [@aidenybai](https://github.com/aidenybai)! - With `-difftrace` and TLC 1.7.4's output, print only what changed in the second state of a trace that ends there with an invariant or action property.
+
+- [#3789](https://github.com/aidenybai/tla-ts/pull/3789) [`8f72cf5`](https://github.com/aidenybai/tla-ts/commit/8f72cf5eda0b3ea156e0906f03bd3e1fcf34881b) Thanks [@aidenybai](https://github.com/aidenybai)! - No longer clicks an element inside a disabled button of a React component. In a browser such a click reaches no handler, not even one around the button. A disabled `fieldset` itself now gets clicks, as in a browser.
+
+- [#3796](https://github.com/aidenybai/tla-ts/pull/3796) [`6d5dc9b`](https://github.com/aidenybai/tla-ts/commit/6d5dc9b8ce696085fb2b7b9bc7d66c4ded80aedd) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `document.cookie` in React components. The check used to stop at it. It still stops by name at a cookie that a browser may refuse, such as one with `secure`, `domain` or a date other than the usual one to delete a cookie.
+
+- [#3785](https://github.com/aidenybai/tla-ts/pull/3785) [`fd31210`](https://github.com/aidenybai/tla-ts/commit/fd312108f5b3d95b26007a0e239b75c543b82ea7) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a line when a `TLA.invariant` calls code that changes the state, as in `open.clear(); return open.size === 0;`. The check drops such a change, so the rule can hold where the program's own state breaks it.
+
+- [#3809](https://github.com/aidenybai/tla-ts/pull/3809) [`f4d572c`](https://github.com/aidenybai/tla-ts/commit/f4d572c52b557e613ad764cdbf12f705f07d3b1f) Thanks [@aidenybai](https://github.com/aidenybai)! - A check of a React component now names each event listener that the component adds and that no event of the check calls, such as `window.addEventListener("keydown", …)`. The check used to pass without a word about the listener.
+
+- [#3766](https://github.com/aidenybai/tla-ts/pull/3766) [`4abb8f2`](https://github.com/aidenybai/tla-ts/commit/4abb8f2fe9419713e1c9774050dc91f006dd3610) Thanks [@aidenybai](https://github.com/aidenybai)! - Gives an HTML element of a React component its browser name, such as `[object HTMLButtonElement]`, where a program turns it into a string. Since 0.0.34 the check stopped there, also inside React's development build.
+
+- [#3769](https://github.com/aidenybai/tla-ts/pull/3769) [`fded016`](https://github.com/aidenybai/tla-ts/commit/fded016bc2d4c3a7ce51a07b999cc1cd2f3307f1) Thanks [@aidenybai](https://github.com/aidenybai)! - Uses the main thread to expand queued states while it waits for a worker, so a check with several workers finishes sooner. The output stays the same.
+
+- [#3735](https://github.com/aidenybai/tla-ts/pull/3735) [`cf1060a`](https://github.com/aidenybai/tla-ts/commit/cf1060a9e5eb3d0e5c7e665837f36b878b18b2f1) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a file whose function returns a type that grows without end, such as `type Rows<T> = readonly Rows<T[]>[]`. Such a file stopped with `TlaStackLimitError` before, or never finished. tla-ts checks such a type only 8 levels deep, and prints a line that says so.
+
+- [#3798](https://github.com/aidenybai/tla-ts/pull/3798) [`f2c1ba3`](https://github.com/aidenybai/tla-ts/commit/f2c1ba3211a6e9adb72040a6ebf8b7c89a75a87c) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls a function with an object of the module when the function compares its parameter with that object, as `key === root` does, and an export returns or exports the object. Before, a check could pass although such a call breaks an invariant. A line says so when tla-ts can't tell whether a caller gets the object.
+
+- [#3810](https://github.com/aidenybai/tla-ts/pull/3810) [`2a43142`](https://github.com/aidenybai/tla-ts/commit/2a43142fd2431c3c5855986459a48682642fe0f7) Thanks [@aidenybai](https://github.com/aidenybai)! - A click on a label in a React component now also clicks the label's checkbox, radio button or other control, as in a browser. The check used to run only the handlers of the label.
+
+- [#3464](https://github.com/aidenybai/tla-ts/pull/3464) [`a17b2b1`](https://github.com/aidenybai/tla-ts/commit/a17b2b1d996f830113098f357b98c2a4ddfd50e4) Thanks [@aidenybai](https://github.com/aidenybai)! - Proves programs that fill a `WeakMap` or `WeakSet`, as lodash does. The proof drops an entry when the step that made its key ends and neither the state nor the caller can hold that key. It keeps an entry whose key an earlier step made, so it still refuses a program that keeps replacing such a key. It also proves an invariant that reads an object that the state holds twice.
+
+- [#3755](https://github.com/aidenybai/tla-ts/pull/3755) [`07e32a1`](https://github.com/aidenybai/tla-ts/commit/07e32a1b5fc35b2ea769b386eae66b7cb9903fdc) Thanks [@aidenybai](https://github.com/aidenybai)! - Ends a check of a program with an endless counter where another number changes first. After a failed proof about one number, the check now tries up to seven others.
+
+- [#3807](https://github.com/aidenybai/tla-ts/pull/3807) [`e52d373`](https://github.com/aidenybai/tla-ts/commit/e52d373d9075be9db6f025b783865eec987ad793) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a program that iterates over or spreads values made from `Math.random()`, where the check stopped before.
+
+- [#3790](https://github.com/aidenybai/tla-ts/pull/3790) [`a593713`](https://github.com/aidenybai/tla-ts/commit/a593713450ff5e2fc171e1e210a77340764e22b9) Thanks [@aidenybai](https://github.com/aidenybai)! - Says to set `NODE_ENV=production` where the check of a React component stops because React's development build reads `performance`.
+
+- [#3704](https://github.com/aidenybai/tla-ts/pull/3704) [`c4cca9b`](https://github.com/aidenybai/tla-ts/commit/c4cca9b2f105ef2ff8d9b4e07fb0110409b7c9ca) Thanks [@aidenybai](https://github.com/aidenybai)! - Models the focus in a React component whose own code uses it, for example with `focus()`, `autoFocus`, `onFocus`, `onBlur` or `document.activeElement`. A click moves the focus as it does in Chrome, and so does the Tab key. Before, `focus()` stopped the check, and `onFocus` and `onBlur` never ran. A click in such a component also calls `onMouseDown` and `onMouseUp`.
+
+- [#3800](https://github.com/aidenybai/tla-ts/pull/3800) [`a73113f`](https://github.com/aidenybai/tla-ts/commit/a73113fc67c1ac3aab7289337a6e92a93035fbfa) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks React components that render a `<select>`. Every such check used to stop at `HTMLSelectElement.multiple`. A user now picks each option that isn't disabled. A `<select>` with `multiple` or `size` still stops the check by name.
+
+- [#3759](https://github.com/aidenybai/tla-ts/pull/3759) [`5bb36a2`](https://github.com/aidenybai/tla-ts/commit/5bb36a27066f93e189782d1e188ea6a0160f409d) Thanks [@aidenybai](https://github.com/aidenybai)! - A spec that stores a record where a function on the same strings was, or the reverse, keeps the fast search. Before, the slower interpreter checked the whole spec.
+
+- [#3811](https://github.com/aidenybai/tla-ts/pull/3811) [`5875ee0`](https://github.com/aidenybai/tla-ts/commit/5875ee0dbde075b1670beee229e04bccc60aa024) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops `TLA.refines` where a step replaces a value by a different one that has the same TLA+ value, such as one Date by another or `[]` by `{}`. Such a step used to pass as one that changes nothing.
+
+  It now also stops if the value that you return holds something that TLA+ can't show, such as a Date, a function or a class with a private field, even if it never changes. Return only the parts that the spec needs, such as `date.getTime()`.
+
+- [#3770](https://github.com/aidenybai/tla-ts/pull/3770) [`c9607c0`](https://github.com/aidenybai/tla-ts/commit/c9607c0c5a93a01cd3be14cff9273e13f8619cd0) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a false proof. `tla tlapm` treated an object that a caller passes in as different from every object that an earlier step made, even when the caller got it from that step. It now refuses to compare the two by identity.
+
+- [#3780](https://github.com/aidenybai/tla-ts/pull/3780) [`03c7e85`](https://github.com/aidenybai/tla-ts/commit/03c7e859a19c2dc52143854c12bb07a474db1c1a) Thanks [@aidenybai](https://github.com/aidenybai)! - Refuses a rule that assigns the state itself, such as `TLA.invariant(() => (count = 2) < 3)`. The check dropped the assignment and passed, so `=` in place of `===` could hide a broken invariant. A rule can still call a function that changes the state.
+
+- [#3805](https://github.com/aidenybai/tla-ts/pull/3805) [`0f1afde`](https://github.com/aidenybai/tla-ts/commit/0f1afdecf1c1436bdc8fca2c12dde0626b392909) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls a function with one object as two arguments, when it compares two of its parameters, writes to one of them or passes one on. Before, a check passed when an invariant or a contract breaks only for such a call.
+
+- [#3803](https://github.com/aidenybai/tla-ts/pull/3803) [`21d8bd6`](https://github.com/aidenybai/tla-ts/commit/21d8bd613d6d2998ac24c634ce47ccf9ac8ae3dc) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` runs Node's `util.styleText`. It decides whether a stream takes colors as Node does, from the terminal and from variables such as `FORCE_COLOR`, `NO_COLOR` and `TERM`.
+
+- [#3786](https://github.com/aidenybai/tla-ts/pull/3786) [`a1c0f77`](https://github.com/aidenybai/tla-ts/commit/a1c0f77f622b9acf74357602d15d9ee1fe8724c1) Thanks [@aidenybai](https://github.com/aidenybai)! - Uses less time and memory in `TLA.refines` with a TypeScript target. The target's states are now stored once instead of once for each step that reaches them.
+
+- [#3788](https://github.com/aidenybai/tla-ts/pull/3788) [`d0dfc86`](https://github.com/aidenybai/tla-ts/commit/d0dfc866f5f17cbeea351c4b94a3eb243478064f) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a line when a file states a rule about its state, such as `TLA.invariant`, but exports no function that the check can call. Such a check reads the rule only as the program starts, and it ended with "No error has been found" and nothing else.
+
+- [#3804](https://github.com/aidenybai/tla-ts/pull/3804) [`6aab754`](https://github.com/aidenybai/tla-ts/commit/6aab7542a52dd2838de203b621066c3ab271db00) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla` calls a function with a key of a `WeakMap` or `WeakSet` that the function looks up, when the file exports that key or an export returns it. A line says when it can't tell that a caller gets the key.
+
+- [#3763](https://github.com/aidenybai/tla-ts/pull/3763) [`55e5a0f`](https://github.com/aidenybai/tla-ts/commit/55e5a0f938066f9c7aaf76096ea244da0cccaaa1) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a line when a function calls `get` on a `WeakMap` with its parameter, because the check tries none of the map's keys there. It printed the line only for `has` and `delete`.
+
+- [#3813](https://github.com/aidenybai/tla-ts/pull/3813) [`048aa94`](https://github.com/aidenybai/tla-ts/commit/048aa9476825d1ec332069cb2ec386bed12900a5) Thanks [@aidenybai](https://github.com/aidenybai)! - A check of a React component now runs the listeners that the component adds to the window, such as `window.addEventListener("click", …)`. They never ran before, so the check could pass where such a listener throws.
+
+## 0.0.35
+
+### Patch Changes
+
+- [#3731](https://github.com/aidenybai/tla-ts/pull/3731) [`67e7742`](https://github.com/aidenybai/tla-ts/commit/67e7742a87e0758eaa2c4a288add8362ed564233) Thanks [@aidenybai](https://github.com/aidenybai)! - Goes on as Node does after a CommonJS module catches the error of an ES module that it requires. The check used to give the error to every module that was still loading, and stopped with it.
+
+- [#3753](https://github.com/aidenybai/tla-ts/pull/3753) [`125032b`](https://github.com/aidenybai/tla-ts/commit/125032b741119585a57cd53ee1997baf21251782) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla tlapm` proves fewer false claims about programs that export a class, or a function that it can't run. Before, it assumed without checking that such an export changes nothing that a law, a contract or an invariant reads. Now it does this:
+
+  - It runs the constructor, public methods, getters, setters and static methods of an exported class, so a claim that one of them breaks isn't proved.
+  - It refuses the proof if it can't run an export whose code may change what a claim reads. Examples are an async or generic function, or a function that takes a callback.
+
+  Some cases remain, such as a protected method, a method that the program replaces on the prototype, and a function that an export returns. https://github.com/aidenybai/tla-ts/issues/3745 and https://github.com/aidenybai/tla-ts/issues/3750 list them.
+
+  Some valid programs that proved before are now refused:
+
+  - a law and an async function that read the same variable
+  - a law that reads an object, next to a class whose method writes a field of its own nested object
+  - a law that reads a variable, next to a class that stores a function and calls it
+
+  The refusal names the export and the variable:
+
+  ```
+  tla-ts can't prove that readLater leaves count alone, which a law, a contract or an invariant reads: main.ts:3:14 tla-ts can't prove a call of readLater, which suspends
+  ```
+
+  If you see it, do one of these:
+
+  - Move the code that changes state into an exported function that the prover can run, such as one that isn't async, and keep the rest free of that state.
+  - Put the claims in a separate file that imports only what they need. The proof then says nothing about the exports that you leave out, so check those with `tla`.
+
+- [#3637](https://github.com/aidenybai/tla-ts/pull/3637) [`96af830`](https://github.com/aidenybai/tla-ts/commit/96af8301d005365b058589fbfc951692f4607852) Thanks [@aidenybai](https://github.com/aidenybai)! - A note about a timer or another task names only the function that starts it. A call that stopped after it set a timer left the note to the next function.
+
+- [#3596](https://github.com/aidenybai/tla-ts/pull/3596) [`1bd92d6`](https://github.com/aidenybai/tla-ts/commit/1bd92d6111d608aa45e056824515bc7ba668e9e7) Thanks [@aidenybai](https://github.com/aidenybai)! - Says in a finding on one of the program's own literal calls that the program makes this call only behind a condition, such as `"the program makes this call only behind a condition: next.js:6"`. The exit code stays the same.
+
+- [#3712](https://github.com/aidenybai/tla-ts/pull/3712) [`caee449`](https://github.com/aidenybai/tla-ts/commit/caee4494652e1a164f0d92dd2da8b9f94ff7339c) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs the deep comparisons of `node:assert` from Node's own source: `deepEqual`, `deepStrictEqual`, `partialDeepStrictEqual`, their negations, and `throws` with an object of expected fields. The check used to stop at each of them. It needs Node 26.10 or later.
+
+- [#3718](https://github.com/aidenybai/tla-ts/pull/3718) [`ba0b2d9`](https://github.com/aidenybai/tla-ts/commit/ba0b2d93cc8bb02cc78eb62916dda1a67474a1df) Thanks [@aidenybai](https://github.com/aidenybai)! - Writes the frames below an entry module's own in `error.stack` as the running Node 26 does. They come from Node's own source, and depend on the release, on whether the package names a type and on a top-level `await`. The check used to write those of Node 26.13.1.
+
+- [#3679](https://github.com/aidenybai/tla-ts/pull/3679) [`c17fb21`](https://github.com/aidenybai/tla-ts/commit/c17fb21a584a97711d87b68315777848fadbb076) Thanks [@aidenybai](https://github.com/aidenybai)! - Fails the check with `-strictThrows` where a function throws a time or a random value, instead of stopping with exit code 75. The finding names the kind of value, as in `"read throws: a time from the host's clock"`. Notes on a thrown time use the same words.
+
+- [#3726](https://github.com/aidenybai/tla-ts/pull/3726) [`a431f82`](https://github.com/aidenybai/tla-ts/commit/a431f82e9590f3c82946886cca6acf43ed2eb899) Thanks [@aidenybai](https://github.com/aidenybai)! - Loads the other modules as Node does where a module throws while an earlier import of the same file still waits at a top-level `await`. The check used to stop with an error about a function applied outside its domain.
+
+- [#3752](https://github.com/aidenybai/tla-ts/pull/3752) [`75df3fc`](https://github.com/aidenybai/tla-ts/commit/75df3fc81a7d25016e083d309f8c88a2188c193e) Thanks [@aidenybai](https://github.com/aidenybai)! - `-difftrace` now shows only what changed in the state before a successor whose `VIEW` fails, and with `-coverage` also before a successor that leaves a variable unassigned. It printed the whole state.
+
+- [#3722](https://github.com/aidenybai/tla-ts/pull/3722) [`8afa9c7`](https://github.com/aidenybai/tla-ts/commit/8afa9c73bdcb61efc8529fd74d030175a8c16fbe) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a program that counts for ever in less time. tla-ts proves such a counter harmless by calling every function with the counter unknown. Before that proof, it tried a sample of the calls on every state, and now it does so only on the first one.
+
+- [#3743](https://github.com/aidenybai/tla-ts/pull/3743) [`79161b7`](https://github.com/aidenybai/tla-ts/commit/79161b71e49b64d4981b6f3cb1322d0ef31b4cc8) Thanks [@aidenybai](https://github.com/aidenybai)! - No longer presses a button or submits a form of a React component where no user can: a control in a disabled `fieldset`, a form whose submit buttons are all disabled, and a form without a submit button that has no text field or several.
+
+- [#3732](https://github.com/aidenybai/tla-ts/pull/3732) [`0673477`](https://github.com/aidenybai/tla-ts/commit/06734779dce78e609c2745ca6093df50642b8f28) Thanks [@aidenybai](https://github.com/aidenybai)! - Names the uncalled handlers of a React component, such as `onKeyDown`, in a file that tla-ts checks without loading React's types. The line about them was missing there.
+
+- [#3707](https://github.com/aidenybai/tla-ts/pull/3707) [`c735fa6`](https://github.com/aidenybai/tla-ts/commit/c735fa62ba609f343d57a43f249b9106c1263780) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints the first line of an uncaught exception as Node does where an ES module logged the error before it threw the error.
+
+- [#3724](https://github.com/aidenybai/tla-ts/pull/3724) [`b3040a6`](https://github.com/aidenybai/tla-ts/commit/b3040a69dc3bfa705482867fb5cd4e862b50e877) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla tlapm` proves a `TLA.loopInvariant` of a loop that writes a property or an array of an object in the module. It used to refuse unless a variable of the function held the object.
+
+- [#3727](https://github.com/aidenybai/tla-ts/pull/3727) [`57761dd`](https://github.com/aidenybai/tla-ts/commit/57761dd3783831f2d1860212cf417e2c77284981) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla tlapm` proves a contract that calls a function with a `TLA.loopInvariant` again inside `pre`. It used to refuse when the function had made an array, because it took that array for one that the loop writes.
+
+- [#3615](https://github.com/aidenybai/tla-ts/pull/3615) [`b782916`](https://github.com/aidenybai/tla-ts/commit/b78291658dbc481fe6eadf4297848838dd637339) Thanks [@aidenybai](https://github.com/aidenybai)! - Decide a model's step natively where its call reads no clock and throws nothing, so an async service checks faster.
+
+- [#3698](https://github.com/aidenybai/tla-ts/pull/3698) [`2716303`](https://github.com/aidenybai/tla-ts/commit/27163038524ff373781c46d248cdd00859bbabec) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `node:assert` and `node:assert/strict` from Node's own source: `assert`, `ok`, `equal`, `strictEqual`, `fail`, `match`, `ifError`, `throws`, `rejects`, their negations and `AssertionError`. The check used to stop at each of them. It still stops by name where a program reads a message that Node writes, such as "Expected values to be strictly equal".
+
+- [#3595](https://github.com/aidenybai/tla-ts/pull/3595) [`2f6b9a1`](https://github.com/aidenybai/tla-ts/commit/2f6b9a1c324b65e3a3573716d56e1c1312ed0720) Thanks [@aidenybai](https://github.com/aidenybai)! - Doesn't stop with exit code 75 on a function without state that throws a time or a random value. tla-ts now prints `"read throws (not a violation): a value from the host"`. A thrown object without a message reads `an object without a stored message`, not `[object Object]`.
+
+- [#3449](https://github.com/aidenybai/tla-ts/pull/3449) [`4f899e1`](https://github.com/aidenybai/tla-ts/commit/4f899e152ea0aacf7606c907f25274c01d110c57) Thanks [@aidenybai](https://github.com/aidenybai)! - Proves programs that render React components on the server or use all of `zustand` or `decimal.js` with `tla tlapm`. A proof can now run writes to the console, `console.createTask`, `Object.seal`, `run` and `getStore` of `AsyncLocalStorage`, and a read of a property that `import.meta` doesn't have.
+
+- [#3451](https://github.com/aidenybai/tla-ts/pull/3451) [`2863a12`](https://github.com/aidenybai/tla-ts/commit/2863a12cbeb3267868b04bda51fa2703839a54ac) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks programs that call `format()` of `Intl.DateTimeFormat` without a date and ignore the text, as Luxon does to check a time zone. `tla` still stops where the program reads that text.
+
+- [#3460](https://github.com/aidenybai/tla-ts/pull/3460) [`3e68307`](https://github.com/aidenybai/tla-ts/commit/3e68307e1f7fbaa6557ffecb38ca8952783b180f) Thanks [@aidenybai](https://github.com/aidenybai)! - Proves programs that split text with `Intl.Segmenter`, or that read the message of an error from `JSON.parse`, as Valibot does.
+
+- [#3729](https://github.com/aidenybai/tla-ts/pull/3729) [`bcc5371`](https://github.com/aidenybai/tla-ts/commit/bcc5371309025f250a774a33ac54a2673660faaf) Thanks [@aidenybai](https://github.com/aidenybai)! - Compares a recorded trace with the values that a TypeScript program holds. Before, `--trace` accepted the number `1.5` where the program held the string `"1.5"`, and an array or an object where it held a string that looks like it.
+
+- [#3669](https://github.com/aidenybai/tla-ts/pull/3669) [`6762c3b`](https://github.com/aidenybai/tla-ts/commit/6762c3be570018e7b74e95511a749e5f852ec0a9) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops the check of a mounted React component at a click where a package tests where the click happened, for example with `typeof event.clientX === "number"` or `event.clientX === 0`. The check used to go on with a wrong answer and could pass. Where a package reads such a coordinate in another way, a line now names the package and says that no check covers a branch that depends on it.
+
+- [#3740](https://github.com/aidenybai/tla-ts/pull/3740) [`a0d14b7`](https://github.com/aidenybai/tla-ts/commit/a0d14b773e29ffccd2d4cab2445202db639c1ed9) Thanks [@aidenybai](https://github.com/aidenybai)! - With `-view`, `-simulate`, `-generate` and `-dfid` now evaluate the `VIEW` as often as TLC when they print a counterexample. A `VIEW` that fails no longer hides the trace that an `ALIAS` prints.
+
+- [#3747](https://github.com/aidenybai/tla-ts/pull/3747) [`1f3f945`](https://github.com/aidenybai/tla-ts/commit/1f3f945a17ae6d2ee82f663d1f18f6f70b25fd95) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks radio buttons that have a name in React components, and handlers that call `querySelectorAll` or read a field's `form`. A click on a radio button now unchecks the others in its group, and no longer runs `onChange` when the button is already checked.
+
+- [#3625](https://github.com/aidenybai/tla-ts/pull/3625) [`c4adea7`](https://github.com/aidenybai/tla-ts/commit/c4adea7127ac19d798dc9175bc274863de9c58a9) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a mounted React component whose style has a CSS custom property, such as `style={{ "--gap": "4px" }}`. The mount used to throw a `TypeError`. In a mounted component `style.setProperty`, `getPropertyValue` and `removeProperty` now work, a property that isn't set reads `""`, and a click has its button and modifier keys. The check stops at another member of a style object or an event that tla-ts doesn't model, such as `event.clientX`. These used to read `undefined`. It also stops where a program reads a style value that a browser may rewrite, such as `#fff`.
+
+- [#3736](https://github.com/aidenybai/tla-ts/pull/3736) [`944a9e7`](https://github.com/aidenybai/tla-ts/commit/944a9e7315e14c9a5aa6bededff1cc23a9068f45) Thanks [@aidenybai](https://github.com/aidenybai)! - A trace can hold the variables of the files that a TypeScript model imports, such as `store.stock`. `--trace` also checks a service directory and a module with contracts.
+
+- [#3741](https://github.com/aidenybai/tla-ts/pull/3741) [`af00cc0`](https://github.com/aidenybai/tla-ts/commit/af00cc0119d10d6125a378bfb3487b9f635cc503) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a program that creates a `URL` or a `URLSearchParams` with `TLA_TS_STEP_ENGINE=off` or `differential`. The check used to stop with `Attempted to select field "type" from a non-record value Empty`.
+
 ## 0.0.34
 
 ### Patch Changes

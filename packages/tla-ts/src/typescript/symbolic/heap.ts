@@ -469,6 +469,13 @@ export const createHeap = (
     setProperty(object, stackName, createDataProperty(HOST_STACK));
   };
 
+  const createHostError = (name: ErrorName, message: string) => {
+    const error = createObject("Error", getPrototype(name));
+    addStack(error);
+    defineHidden(error, "message", message);
+    return new Thrown(error, heap.node);
+  };
+
   const createError = (name: ErrorName, message: string) => {
     const error = createObject("Error", getPrototype(name));
     addStack(error);
@@ -926,6 +933,17 @@ export const createHeap = (
     return prototype !== null && has(prototype, key);
   };
 
+  const getHostKeys = (object: JsObject, host: object): Key[] => {
+    const constructor: unknown = Object.getOwnPropertyDescriptor(host, "constructor")?.value;
+    const isPrototype = typeof constructor === "function" && constructor.prototype === host;
+    const keys = Reflect.ownKeys(host);
+    const known = new Set(keys);
+    if (!isPrototype || getOrderedKeys(object).some((key) => !known.has(key))) {
+      throw refuse("the keys of one of JavaScript's own objects");
+    }
+    return keys;
+  };
+
   const getKeys = (object: JsObject): Key[] => {
     const trap = getTrap(object, "ownKeys");
     if (trap !== undefined) {
@@ -937,7 +955,7 @@ export const createHeap = (
         : [];
     }
     if (object.proxy !== undefined) return getKeys(object.proxy.target);
-    if (object.host !== undefined) throw refuse("the keys of one of JavaScript's own objects");
+    if (object.host !== undefined) return getHostKeys(object, object.host);
     requireListed(object);
     return getOrderedKeys(object);
   };
@@ -987,6 +1005,7 @@ export const createHeap = (
       const length = object.properties.get("length");
       if (key === "length" && property.kind === "data") {
         const next = toConcrete(resolve(property.value), "a length that depends on the state");
+        if (next instanceof JsObject) throw refuse("an array length that is an object");
         if (!isPrimitive(next) || Number(next) >>> 0 !== Number(next)) {
           throw createError("RangeError", "Invalid array length");
         }
@@ -1174,8 +1193,8 @@ export const createHeap = (
       left !== right &&
       left instanceof JsObject &&
       right instanceof JsObject &&
-      ((left.term !== undefined && isSharable(right)) ||
-        (right.term !== undefined && isSharable(left)))
+      ((left.term !== undefined && (right.isCopy || isSharable(right))) ||
+        (right.term !== undefined && (left.isCopy || isSharable(left))))
     ) {
       for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
       throw refuse("a comparison by identity of an object that the state holds");
@@ -1200,7 +1219,11 @@ export const createHeap = (
   const toPrimitive = (value: JsValue, hint: "number" | "string" | "default"): JsValue => {
     if (!(value instanceof JsObject)) return value;
     const exotic = get(value, Symbol.toPrimitive);
-    if (exotic !== undefined && exotic !== null) return call(exotic, value, [hint]);
+    if (exotic !== undefined && exotic !== null) {
+      const converted = call(exotic, value, [hint]);
+      if (!(converted instanceof JsObject)) return converted;
+      throw createError("TypeError", "Cannot convert object to primitive value");
+    }
     for (const name of hint === "string" ? ["toString", "valueOf"] : ["valueOf", "toString"]) {
       const method = get(value, name);
       if (!(method instanceof JsObject) || method.call === undefined) continue;
@@ -1223,7 +1246,8 @@ export const createHeap = (
 
   const toKey = (value: JsValue): Key => {
     if (typeof value === "string" || typeof value === "symbol") return value;
-    return toText(value);
+    const primitive = toPrimitive(value, "string");
+    return typeof primitive === "symbol" ? primitive : toText(primitive);
   };
 
   const setBinding = (binding: Binding, value: Stored) => {
@@ -1310,6 +1334,7 @@ export const createHeap = (
     createArray,
     createFunction,
     createError,
+    createHostError,
     requireKnownLock,
     createDescriptor,
     createId: () => count++,

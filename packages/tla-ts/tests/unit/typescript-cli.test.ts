@@ -957,7 +957,7 @@ export const getMix = (a: number, b: number, c: number) => {
 
   describe("calls an export with a callback that returns nothing", () => {
     const getModel = (expected: string) =>
-      `type Listener = (value: 0 | 1) => void;\nexport const notify = (value: 0 | 1, first: Listener, second: Listener): number => {\n  const listeners = new Set([first, second]);\n  let shown = String(listeners.size);\n  for (const listener of listeners) shown += " " + String(listener(value)) + " " + listener.length;\n  if (shown !== "${expected}") throw new Error(shown);\n  return value;\n};\n`;
+      `type Listener = (value: 0 | 1) => void;\nexport const notify = (value: 0 | 1, first: Listener, second: Listener): number => {\n  const listeners = new Set([first, second]);\n  let shown = String(listeners.size);\n  for (const listener of listeners) shown += " " + String(listener(value)) + " " + listener.length;\n  if (first !== second && shown !== "${expected}") throw new Error(shown);\n  return value;\n};\n`;
     const NOTE = "tla-ts calls notify with callbacks as tables of their first argument";
     const getThrown = (directory: string) =>
       spawnSync(
@@ -1710,6 +1710,254 @@ export const same = <T>(x: T): T => x;
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
+
+    const GROWING_TYPES = `type Rows<T> = readonly Rows<T[]>[];
+type Pair<T> = null | readonly [Pair<T[]>, Pair<() => T>];
+type Left<T> = readonly Right<T[]>[];
+type Right<T> = readonly Left<T>[];
+type Rest<T> = T extends string ? never : T | readonly Rest<T[]>[];
+type First<T> = null | readonly [Second<T[]>, Second<() => T>];
+type Second<T> = null | readonly [Third<T[]>, Third<() => T>];
+type Third<T> = null | readonly [First<T[]>, First<() => T>];
+interface Outcome<out A> {
+  readonly value?: A;
+  isDone(): boolean;
+}
+`;
+
+    it("passes functions whose declared return types grow without end", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "growing.ts"),
+        `${GROWING_TYPES}export const getRows = (): Rows<number> => [[], [[]]];
+export const getPair = (): Pair<number> => [null, [null, null]];
+export const getLeft = (): Left<number> => [[[]]];
+export const getRest = (): Rest<number> => [[2], [[[3]]]];
+export const getFirst = (): First<number> => [null, [null, null]];
+export const fail = (): Outcome<Rows<number>> => ({ isDone: () => false });
+export const decode = (outcome: Outcome<Rows<number>>): number => [outcome.isDone()].length;
+`,
+      );
+      const result = runCli(directory, ["growing.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("tla-ts calls decode with Outcome<Rows<number>> := fail()");
+      for (const type of ["Rows", "Pair", "Left", "Rest", "First"]) {
+        const note = `tla-ts checks values of the type ${type} only 8 levels deep: it accepts any value nested deeper\n`;
+        expect(result.stdout.split(note)).toHaveLength(2);
+      }
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it.each([
+      [
+        "getRows",
+        "Rows<number>",
+        "[[], [1 as never]]",
+        '"getRows returns an array whose [1][0] is 1, outside its declared return type Rows<number>"',
+      ],
+      [
+        "getPair",
+        "Pair<number>",
+        "[null, 1 as never]",
+        '"getPair returns an array whose [1] is 1, outside its declared return type Pair<number>"',
+      ],
+      [
+        "getLeft",
+        "Left<number>",
+        "[[1 as never]]",
+        '"getLeft returns an array whose [0][0] is 1, outside its declared return type Left<number>"',
+      ],
+      [
+        "getRest",
+        "Rest<number>",
+        '[[2], "a" as never]',
+        '"getRest returns an array whose [1] is \\"a\\", outside its declared return type Rest<number>"',
+      ],
+    ])("reports what %s returns outside a type that grows", (name, type, value, violation) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "growing.ts"),
+        `${GROWING_TYPES}export const ${name} = (): ${type} => ${value};\n`,
+      );
+      const result = runCli(directory, ["growing.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(violation);
+    });
+
+    it.each([
+      ["nine times", "List<List<List<List<List<List<List<List<List<string>>>>>>>>>", 9],
+      ["twelve times through a second alias", "Four<Four<Four<string>>>", 12],
+    ])("checks every level of a type that nests one alias %s", (_title, type, depth) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "nested.ts"),
+        `type List<T> = readonly T[];
+type Four<T> = List<List<List<List<T>>>>;
+export const nest = (): ${type} => ${"[".repeat(depth)}1 as never${"]".repeat(depth)};
+`,
+      );
+      const result = runCli(directory, ["nested.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        `"nest returns an array whose ${"[0]".repeat(depth)} is 1, outside its declared return type ${type}"`,
+      );
+      expect(result.stdout).not.toContain("levels deep");
+    });
+
+    it("checks every level of a type whose inner types take no type arguments", () => {
+      const directory = copyFixtures("passing");
+      const levels = Array.from({ length: 12 }, (_level, index) => index);
+      writeFileSync(
+        join(directory, "chain.ts"),
+        `type List<T> = readonly T[];
+${levels.map((level) => `interface Level${level} { next: List<Level${level + 1}> }`).join("\n")}
+interface Level12 { value: string }
+export const nest = (): Level0 => (${"{ next: [".repeat(12)}{ value: 1 as never }${"] }".repeat(12)});
+`,
+      );
+      const result = runCli(directory, ["chain.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("outside its declared return type Level0");
+      expect(result.stdout).not.toContain("levels deep");
+    });
+
+    it("says that it cuts a chain of more than eight generic interfaces", () => {
+      const directory = copyFixtures("passing");
+      const levels = Array.from({ length: 12 }, (_level, index) => index);
+      writeFileSync(
+        join(directory, "chain.ts"),
+        `type List<T> = readonly T[];
+${levels.map((level) => `interface Level${level}<T> { next: List<Level${level + 1}<T>> }`).join("\n")}
+interface Level12<T> { value: T }
+export const nest = (): Level0<string> => (${"{ next: [".repeat(12)}{ value: 1 as never }${"] }".repeat(12)});
+`,
+      );
+      const result = runCli(directory, ["chain.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts checks values of the type List only 8 levels deep: it accepts any value nested deeper\n",
+      );
+      expect(result.stdout).not.toContain("outside its declared return type");
+    });
+
+    it("says that it accepts any value below the eighth level of a type that grows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "growing.ts"),
+        `${GROWING_TYPES}export const getRows = (): Rows<number> => [[[[[[[[1 as never]]]]]]]];
+export const getThird = (): Rows<number[][]> => [1 as never];
+`,
+      );
+      const result = runCli(directory, ["growing.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts checks values of the type Rows only 8 levels deep: it accepts any value nested deeper\n",
+      );
+      expect(result.stdout).not.toContain('"getRows returns');
+      expect(result.stdout).toContain(
+        '"getThird returns an array whose [0] is 1, outside its declared return type Rows<number[][]>"',
+      );
+    });
+
+    const NESTED_TYPES = `interface Box<T> {
+  readonly value: T;
+}
+interface Chain<T> {
+  readonly value: T;
+  readonly next?: Chain<T[]>;
+}
+`;
+
+    it.each([
+      [
+        "an interface inside itself",
+        "Box<Box<number>>",
+        "{ value: { value: wrong } }",
+        '"make returns an object whose value.value is \\"a\\", outside its declared return type Box<Box<number>>"',
+      ],
+      [
+        "an interface that grows",
+        "Chain<number>",
+        "{ value: 1, next: { value: wrong } }",
+        '"make returns an object whose next.value is \\"a\\", outside its declared return type Chain<number>"',
+      ],
+    ])("reports a wrong value in %s", (_name, type, value, violation) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "nested.ts"),
+        `${NESTED_TYPES}const wrong: any = "a";\nexport const make = (): ${type} => (${value});\n`,
+      );
+      const result = runCli(directory, ["nested.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(violation);
+    });
+
+    it("says how deep it checks an interface that grows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "nested.ts"),
+        `${NESTED_TYPES}export const make = (): Chain<number> => ({ value: 1 });\n`,
+      );
+      const result = runCli(directory, ["nested.ts"]);
+      expect(result.status).toBe(0);
+      const note =
+        "tla-ts checks values of the type Chain only 8 levels deep: it accepts any value nested deeper\n";
+      expect(result.stdout.split(note)).toHaveLength(2);
+    });
+
+    const GROWN_ARGUMENTS = [
+      "T[]",
+      "{ readonly x: T }",
+      "readonly [T, T]",
+      "{ readonly y: T }",
+      "{ readonly z: T }",
+      "{ readonly w: T }",
+    ];
+    const getGrownProperties = (name: string) =>
+      GROWN_ARGUMENTS.map((type, index) => `readonly next${index}?: ${name}<${type}>;`).join(" ");
+
+    it.each([
+      [
+        "an interface",
+        4,
+        `interface Wide<T> { readonly value: T; ${getGrownProperties("Wide")} }`,
+        "{ value: 1, next0: { value: [1], next0: { value: [[1]], next0: { value: wrong } } } }",
+        "an object whose next0.next0.next0.value is",
+      ],
+      [
+        "two interfaces that hold each other",
+        4,
+        `interface Wide<T> { readonly value: T; ${getGrownProperties("Other")} }
+interface Other<T> { readonly value: T; ${getGrownProperties("Wide")} }`,
+        "{ value: 1, next0: { value: wrong } }",
+        "an object whose next0.value is",
+      ],
+      [
+        "an alias",
+        3,
+        `type Wide<T> = { readonly value: T } | readonly [${GROWN_ARGUMENTS.map((type) => `Wide<${type}>?`).join(", ")}];`,
+        "[{ value: wrong }]",
+        "an array, outside its declared return type Wide<number>",
+      ],
+    ])(
+      "checks fewer levels of %s that grows in six places",
+      (_name, levels, types, value, violation) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "wide.ts"),
+          `${types}
+const wrong: any = "a";
+export const make = (): Wide<number> => (${value});
+`,
+        );
+        const result = runCli(directory, ["wide.ts"]);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          `tla-ts checks values of the type Wide only ${levels} levels deep: it accepts any value nested deeper\n`,
+        );
+        expect(result.stdout).toContain(`make returns ${violation}`);
+      },
+    );
 
     it("passes a primitive that its declared object type allows", () => {
       const directory = copyFixtures("passing");

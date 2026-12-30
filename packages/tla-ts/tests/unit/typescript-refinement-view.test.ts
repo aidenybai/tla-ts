@@ -1027,6 +1027,65 @@ export const refinesAbstractTs = TLA.refines("./abstract-bank.tla.ts", () => ({
     expect(result.status).toBe("liveness-violation");
   });
 
+  it("writes each state of an abstract .tla.ts contract once", async () => {
+    const abstractRing = `
+let ring = "state 0";
+export const move = (to: 0 | 1 | 2 | 3) => {
+  ring = "state " + to;
+};
+`;
+    const implModel = `
+import { TLA } from "tla";
+let at = 0;
+export const step = () => {
+  at = (at + 1) % 4;
+};
+export const refinesRing = TLA.refines("./abstract-ring.tla.ts", () => ({ ring: "state " + at }));
+`;
+    const files = new Map([["abstract-ring.tla.ts", abstractRing]]);
+    const run = await runModel(implModel, files, "ring.tla.ts");
+    expect(run.result.status).toBe("success");
+    const modules = ["ProgramCode", "RefinementAbstract1"].map(run.compiled.loadModule).join("");
+    expect(modules.match(/state \d/g)?.toSorted()).toEqual([
+      "state 0",
+      "state 1",
+      "state 2",
+      "state 3",
+    ]);
+  });
+
+  it.each([
+    ["on", "success"],
+    ["other", "liveness-violation"],
+  ])(
+    "refines a .tla.ts contract whose variables have the names of the generated constants (%s)",
+    async (shown, status) => {
+      const abstractNames = `
+let AbstractGraph = "off";
+let AbstractGraph_ = 0;
+let AbstractEdges = 0;
+export const AbstractStates = () => {
+  AbstractGraph = AbstractGraph === "off" ? "on" : "off";
+};
+`;
+      const implModel = `
+import { TLA } from "tla";
+let isOn = false;
+export const flip = () => {
+  isOn = !isOn;
+};
+export const refinesNames = TLA.refines("./abstract-names.tla.ts", () => ({
+  AbstractGraph: isOn ? "${shown}" : "off",
+  AbstractGraph_: 0,
+  AbstractEdges: 0,
+}));
+`;
+      const files = new Map([["abstract-names.tla.ts", abstractNames]]);
+      const run = await runModel(implModel, files, "names.tla.ts");
+      expect(run.result.status).toBe(status);
+    },
+  );
+
   it("combines TLA.view, TLA.symmetric, and TLA.refines together on an imported module", async () => {
     const abstractUsersTla = `---- MODULE AbstractUsers ----
 EXTENDS FiniteSets

@@ -622,6 +622,13 @@ export const createContracts = (options: ContractsOptions) => {
     if (first.entries !== undefined || second.entries !== undefined) {
       throw heap.refuse("TLA.eq of a Map or a Set in a value that only its type describes");
     }
+    if (
+      !Object.is(first.time, second.time) ||
+      String(first.typed?.elements) !== String(second.typed?.elements) ||
+      String(first.pattern) !== String(second.pattern)
+    ) {
+      return false;
+    }
     const keys = new Set([...first.properties.keys(), ...second.properties.keys()]);
     return [...keys].every((key) => {
       const one = first.properties.get(key);
@@ -994,6 +1001,7 @@ export const createContracts = (options: ContractsOptions) => {
     callOpened,
     replaceCall,
     getLoopRule,
+    hasLoopRules: () => loopSpecifications.size > 0,
     didBreak: () => isBroken,
     reset: () => {
       counts = [];

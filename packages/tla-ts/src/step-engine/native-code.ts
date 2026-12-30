@@ -11,7 +11,11 @@ import {
 } from "../ast";
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
-import { TlaStepEngineFallback, TlaStepEngineSuspensionError } from "../errors";
+import {
+  TlaLeftExpansionError,
+  TlaStepEngineFallback,
+  TlaStepEngineSuspensionError,
+} from "../errors";
 import { EndlessPushWatch } from "./endless-push";
 import {
   CODE_KINDS,
@@ -11974,6 +11978,13 @@ export const isSuspendingLoop = (natives: NativePorts, loop: Value) => {
   return key === null || isSuspendingKey(natives, key);
 };
 
+const createLoopState = (natives: NativePorts, context: NativeValue, value: NativeValue) => {
+  if (natives.program.context.environment.runtime.shouldLeaveExpansion?.() === true) {
+    throw new TlaLeftExpansionError();
+  }
+  return createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+};
+
 export const runLoop = (
   natives: NativePorts,
   initialContext: NativeValue,
@@ -12029,7 +12040,7 @@ export const runLoop = (
       if (completion.type !== "iterate") return ABRUPT;
       context = completion.ctx;
       value = completion.value;
-      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      const after = createLoopState(natives, context, value);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -12069,7 +12080,7 @@ export const runLoop = (
       context = completion.ctx;
       value = completion.value;
       if (--remaining !== 0) continue;
-      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      const after = createLoopState(natives, context, value);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -12109,7 +12120,7 @@ export const runLoop = (
     context = completion.ctx;
     value = completion.value;
     if (--remaining !== 0) continue;
-    const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+    const after = createLoopState(natives, context, value);
     if (before !== undefined && valuesEqual(before, after)) {
       return crossResult(
         natives.program,
