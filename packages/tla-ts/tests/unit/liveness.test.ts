@@ -157,6 +157,26 @@ Settles == <>[](x # 1)
     ]).toEqual(["Live", [0, 4, 5], 1]);
   });
 
+  it("finds a cycle of four states whose fair actions are on opposite sides, as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE Round ----
+EXTENDS Naturals
+VARIABLE x
+A == x = 1 /\\ x' = 2
+B == x = 3 /\\ x' = 4
+Next == A \\/ B \\/ (x \\in {2, 4} /\\ x' = (x % 4) + 1)
+Spec == x = 1 /\\ [][Next]_x /\\ SF_x(A) /\\ SF_x(B) /\\ WF_x(Next)
+Live == []<>(x = 0)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Live",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Live", [1, 2, 3, 4], 0]);
+  });
+
   it("searches the behavior graph a bounded number of times under eight strongly fair actions", async () => {
     const session = new Session();
     session.connect();
