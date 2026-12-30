@@ -13999,7 +13999,7 @@ export const runTypedSearch = (
 ): TypedResult | TlaError | undefined => {
   const lazyFunctions = getLazyFunctions(environment);
   const threads =
-    check.workers === 1 || check.liveness ? getLiveHelperThreads(check.workers) : check.workers;
+    check.workers === 1 || check.liveness ? getLiveHelperThreads(check.workers) : process.env.TLA_TS_X ? Number(process.env.TLA_TS_X.slice(1)) : check.workers;
   const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
     const result = runPasses(environment, (plains) =>
@@ -14787,6 +14787,7 @@ const search = (
   const isMainExpanding =
     check.workers === 1 ||
     check.liveness !== undefined ||
+    process.env.TLA_TS_X?.startsWith("e") === true ||
     (compiled.rules !== undefined &&
       getHelperThreads() > 0 &&
       check.workers < MINIMUM_MERGING_WORKERS);

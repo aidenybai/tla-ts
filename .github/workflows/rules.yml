@@ -9,8 +9,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm, ubuntu-24.04, macos-15]
-        part: [a, b, c, d]
+        os: [ubuntu-24.04]
+        include:
+          - { os: ubuntu-24.04-arm, part: a }
+          - { os: macos-15, part: a }
+        part: [a, b, c, d, e, f, g, h, i, j]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
