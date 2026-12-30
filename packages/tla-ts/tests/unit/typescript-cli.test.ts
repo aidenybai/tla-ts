@@ -4233,10 +4233,14 @@ export const getPrice = (box: Box): number => prices.get(box.size)!.cents;
     it("with both if two objects have a method of the same type", () => {
       const result = check(
         {
-          "box.ts": `${smallBox}export interface Maker {
+          "box.ts": `export interface Box {
+  readonly size: number;
+  open(): string;
+}
+export interface Maker {
   make(): Box;
 }
-const maker: Maker = { make: makeSmall };
+const maker: Maker = { make: () => ({ size: 1, open: () => "small" }) };
 export const makeFirst = maker.make;
 `,
           "large.ts": `import type { Box, Maker } from "./box.ts";
