@@ -168,6 +168,184 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it.each([
+    { title: "that runs once", name: "Once", heard: ["once ", ""] },
+    {
+      title: "added twice for one phase only once",
+      name: "Twice",
+      heard: ["phase-1 phase-3 ", "phase-1 phase-3 "],
+    },
+    {
+      title: "that runs once before it can send its event again",
+      name: "Repeated",
+      heard: ["ping ", ""],
+    },
+    {
+      title: "until it is removed for the same phase",
+      name: "Mismatched",
+      heard: ["phase-1 ", "phase-1 "],
+    },
+    {
+      title: "that is passive without letting it prevent the default",
+      name: "Passive",
+      heard: ["false false true ", "false false true "],
+    },
+    { title: "until its signal is aborted", name: "Signal", heard: ["first ", ""] },
+    // Chrome and Node's EventTarget remove by type, function and phase at an abort, unlike the DOM standard.
+    {
+      title: "until a signal it was added with is aborted, even if it was added again since",
+      name: "Readded",
+      heard: ["first ", "first "],
+    },
+    {
+      title: "added again by an abort listener of its signal",
+      name: "Renewed",
+      heard: ["heard first ", "first heard "],
+    },
+    {
+      title: "never once its signal is aborted, even from an abort listener",
+      name: "Aborting",
+      heard: ["abort ", ""],
+    },
+    {
+      title: "only if it is a function or an object",
+      name: "Refused",
+      heard: Array.from(
+        { length: 2 },
+        () =>
+          "TypeError: Failed to execute 'addEventListener' on 'EventTarget': parameter 2 is not of type 'Object'. TypeError: Failed to execute 'removeEventListener' on 'EventTarget': parameter 2 is not of type 'Object'. ",
+      ),
+    },
+    {
+      title: "unless an earlier listener removes it",
+      name: "Removed",
+      heard: ["first ", "first "],
+    },
+    {
+      title: "from the event after the one that adds it",
+      name: "Added",
+      heard: ["first ", "first added "],
+    },
+    {
+      title: "that is an object, and a function on its element",
+      name: "Listener",
+      heard: ["object true ", "object true "],
+    },
+  ])("runs a listener $title", (listening) => {
+    expect(
+      runComponents("listener-lists.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+        { kind: "fire", event: "click button 1" },
+        { kind: "view" },
+      ]),
+    ).toEqual(listening.heard.map((text) => `<button><i>${text}</i></button>`));
+  });
+
+  it("runs the listeners that Chrome runs in each state", () => {
+    const outcome = checkComponents("listener-lists.tsx", []);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    {
+      title: "renders between them",
+      name: "Menu",
+      view: "<p><button></button><b>shut</b><i>opened closed </i></p>",
+    },
+    {
+      title: "renders between the phases of a click",
+      name: "Captured",
+      view: "<p><button></button><b>on</b><i>on </i></p>",
+    },
+    {
+      title: "renders after all of them for an event that code dispatches",
+      name: "Dispatched",
+      view: "<p><button></button><b>on</b><i>first second-off after-off promise-off </i></p>",
+    },
+    {
+      title: "runs the promise callbacks between them",
+      name: "Promised",
+      view: "<p><button></button><b></b><i>first promise-1 promise-2 second </i></p>",
+    },
+    {
+      title: "runs none between those of an event that a promise callback dispatches",
+      name: "DispatchedLater",
+      view: "<p><button></button><b></b><i>first second after promise last </i></p>",
+    },
+    {
+      title: "leaves a transition until after them",
+      name: "Transition",
+      view: "<p><button></button><b>true-false</b><i>document-true-false </i></p>",
+    },
+    {
+      title: "calls none that the render between them removes",
+      name: "Removed",
+      view: "<p><button></button><b></b><i>first </i></p>",
+    },
+  ])("runs the listeners of an event: $title", (listening) => {
+    expect(
+      runComponents("microtasks.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: "click button 2" },
+        { kind: "view" },
+      ]),
+    ).toEqual([listening.view]);
+  });
+
+  it.each([
+    {
+      title: "renders between them",
+      name: "Focused",
+      event: "focus button 1",
+      view: "<button><b>on</b><i>document-on</i></button>",
+    },
+    {
+      title: "renders after all of them for a focus that code moves",
+      name: "FocusedByCode",
+      event: "click button 2",
+      view: "<p><button></button><button><b>on</b><i>after-off</i></button></p>",
+    },
+    {
+      title: "reports an error before the promise callbacks",
+      name: "Throwing",
+      event: "click button 1",
+      view: "<button><i>first error promise promise-of-error second </i></button>",
+    },
+  ])("runs the listeners of an event in a file that names focus: $title", (listening) => {
+    expect(
+      runComponents("microtasks-focus.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: listening.event },
+        { kind: "view" },
+      ]),
+    ).toEqual([listening.view]);
+  });
+
+  it("finds a microtask that throws before the next listener", () => {
+    const outcome = checkComponents("microtask-throws.tsx", [
+      { kind: "mount", name: "Form" },
+      { kind: "fire", event: "click button 1" },
+    ]);
+    expect(outcome.thrown).toEqual(["click button 1 throws: Error: checked before saving"]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it.each(["microtasks.tsx", "microtasks-focus.tsx"])(
+    "runs the microtasks of %s between listeners in each state",
+    (file) => {
+      const outcome = checkComponents(
+        file,
+        [],
+        file === "microtasks.tsx" ? [["export function Transition", "function Transition"]] : [],
+      );
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
   it("finds a listener of the window that throws", () => {
     const outcome = checkComponents("window-throws.tsx", [
       { kind: "mount", name: "Menu" },

@@ -6648,17 +6648,42 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
-  it("sorts the ALIAS of an incomplete successor but not the ALIAS before it, like TLC", async () => {
+  it.each([
+    ["", undefined],
+    [" under -coverage", 1],
+  ])(
+    "sorts the ALIAS of an incomplete successor but not the ALIAS before it%s, like TLC",
+    async (_title, coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nVARIABLES x, r\nInit == x = 0 /\\ r = [a |-> 0, b |-> TRUE]\nNext == r' = [b |-> FALSE, a |-> 1]\nAlias == [r |-> r, n |-> r']\n====",
+        config: "INIT Init\nNEXT Next\nALIAS Alias",
+        coverage,
+      });
+      expect(
+        result.failure?.trace.map((step) => [formatValue(step.state.r), formatValue(step.state.n)]),
+      ).toEqual([
+        ["[a |-> 0, b |-> TRUE]", "[b |-> FALSE, a |-> 1]"],
+        ["[a |-> 1, b |-> FALSE]", "[a |-> 1, b |-> FALSE]"],
+      ]);
+    },
+  );
+
+  // Deviation from TLC: Tool#getState doesn't find a successor that it can't compare, so TLCTrace#printTrace throws a NullPointerException.
+  it("reports an incomplete successor whose values can't be compared", async () => {
     const result = await check({
       source:
-        "---- MODULE M ----\nVARIABLES x, r\nInit == x = 0 /\\ r = [a |-> 0, b |-> TRUE]\nNext == r' = [b |-> FALSE, a |-> 1]\nAlias == [r |-> r, n |-> r']\n====",
-      config: "INIT Init\nNEXT Next\nALIAS Alias",
+        "---- MODULE M ----\nVARIABLES x, r\nInit == x = 0 /\\ r = 0\nNext == r' = {1} \\X {1, {1}}\n====",
+      config: "INIT Init\nNEXT Next",
     });
-    expect(
-      result.failure?.trace.map((step) => [formatValue(step.state.r), formatValue(step.state.n)]),
-    ).toEqual([
-      ["[a |-> 0, b |-> TRUE]", "[b |-> FALSE, a |-> 1]"],
-      ["[a |-> 1, b |-> FALSE]", "[a |-> 1, b |-> FALSE]"],
+    expect([
+      result.failure?.message,
+      result.failure?.trace.map((step) => formatValue(step.state.x)),
+      result.failure?.exitCode,
+    ]).toEqual([
+      "Successor state is not completely specified by the next-state action. The following variable is not defined: x.\n",
+      ["0", "null"],
+      75,
     ]);
   });
 
@@ -7092,6 +7117,39 @@ describe("evaluation errors match TLC", () => {
     });
     expect(result.failure?.code).toBe(2109);
     expect([...new Set(ranges)]).toEqual(["6:7-43", "6:7-33", "6:7-12", "6:18-32", "6:18-24"]);
+  });
+
+  it("evaluates the temporal properties again as TLC reruns the liveness check of a state whose successors fail", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, y\nInit == x = 1 /\\ y = 1\nNext == Head(<<>>) = 1 /\\ x' = x /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nFirst == [](x + y < 4 \\/ [](PrintT(<<\"first\", x>>)))\nSecond == [](y = 2) \\/ [](y <= 1)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY First\nPROPERTY Second",
+    });
+    expect([result.failure?.exitCode, result.failure?.trailingOutput]).toEqual([
+      255,
+      ['<<"first", 1>>', '<<"first", 1>>'],
+    ]);
+  });
+
+  it("checks a violating state's liveness once when a successor TLC generates again is incomplete", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nMove == PrintT("move") /\\ x\' = 2 /\\ y\' = y\nLose == PrintT("lose") /\\ y\' = y\nNext == Move \\/ Lose\nSpec == Init /\\ [][Next]_<<x, y>> /\\ WF_<<x, y>>(Next)\nProp == [](x < 1 => [](y <= 1))\nInv == x = y\n====',
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nINVARIANT Inv",
+    });
+    const violation = result.violation;
+    expect(result.status).toBe("invariant-violation");
+    expect([...(violation?.traceOutput ?? []), ...(violation?.trailingOutput ?? [])]).toEqual([
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"move"',
+      '"lose"',
+    ]);
   });
 
   it("records AssertError's message after the expression it catches the failure of, as TLC evaluates it then", async () => {
