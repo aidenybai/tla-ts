@@ -13916,7 +13916,13 @@ export const runTypedSearch = (
   check: TypedCheck,
 ): TypedResult | TlaError | undefined => {
   const lazyFunctions = getLazyFunctions(environment);
-  const threads = check.workers === 1 || check.liveness ? getHelperThreads() : check.workers;
+  const helpers = getHelperThreads();
+  const threads =
+    check.workers === 1 || (check.liveness && process.env.X_LIVE === undefined)
+      ? helpers
+      : check.liveness
+        ? helpers && Math.max(helpers, check.workers - Number(process.env.X_LIVE))
+        : check.workers;
   const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
     const result = runPasses(environment, (plains) =>
@@ -14538,7 +14544,7 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
-const CHUNK_STATES = Number(process.env.X_CHUNK_STATES ?? 512);
+const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = Number(process.env.X_MAXIMUM_PENDING_CHUNKS ?? 4);
 const SECOND_THREAD_HANDOFF = 512;
@@ -14703,7 +14709,9 @@ const search = (
   const isMainExpanding =
     check.workers === 1 ||
     check.liveness !== undefined ||
-    (compiled.rules !== undefined && getHelperThreads() > 0);
+    (compiled.rules !== undefined &&
+      getHelperThreads() > 0 &&
+      check.workers < Number(process.env.X_MERGING ?? 99));
   const livePlan =
     check.liveness && startedWorkers
       ? getLivePlan(
