@@ -1,6 +1,6 @@
 import type { Violation } from "../check";
 import { check } from "../parallel";
-import { compile } from "../compile";
+import { compileProgram } from "../compile";
 import { getPresent } from "../get-present";
 import { getParentDirectory } from "../paths";
 import { applyFunction, formatValue, type Value } from "../values";
@@ -121,20 +121,20 @@ export const replayContracts = async (
 };`;
   });
   const callLimit = getCallLimit(replayed);
-  const canMergeCalls =
-    callLimit > 1 && replayed.some((contract) => contract.subject.node.parameters.length > 0);
-  const forgetCall = canMergeCalls
-    ? `export const forgetCall = () => {
-  if (contractCall !== noCall) contractCall = noCall;
-};`
+  const canCallAgain = callLimit > 1;
+  const mergeCalls = canCallAgain
+    ? `const forgetCall = () => {
+  contractCall = {};
+};
+/** @tla$view after */
+export const contractView = () => forgetCall();`
     : "";
   const harness = `import * as subject from "./${baseName}";
 let contractDepth = 0;
 let calls: readonly object[] = [];
-const noCall: object = { name: "", args: [], exit: {}, calls: [] };
-let contractCall = noCall;
+let contractCall: object = { name: "", args: [], exit: {}, calls: [] };
 const getErrorValue = (error: unknown) => (error instanceof Error ? error.constructor.name : error);
-const run = (name: string, args: readonly unknown[], body: () => unknown) => {${canMergeCalls ? "\n  if (contractCall !== noCall) return;" : ""}
+const run = (name: string, args: readonly unknown[], body: () => unknown) => {
   contractDepth += 1;
   let exit: object;
   try {
@@ -147,7 +147,7 @@ const run = (name: string, args: readonly unknown[], body: () => unknown) => {${
   calls = [];
 };
 ${wrappers.join("\n")}
-${forgetCall}
+${mergeCalls}
 /** @tla$constraint */
 export const contractLimit = () => contractDepth < ${callLimit};
 /** @tla$refines ./TlaTsContract.tla ContractSpec */
@@ -166,21 +166,23 @@ VARIABLES ${[...HARNESS_VARIABLES, ...variables.map((variable) => variable.name)
 ${specification.definitions}
 
 ContractInit == ${isInitChecked ? init.name : "TRUE"}
-ContractNext == CASE contractDepth' = contractDepth -> TRUE
-  [] ${steps.join("\n  [] ")}
+ContractNext == CASE ${steps.join("\n  [] ")}
 ContractSpec == ContractInit /\\ [][ContractNext]_contractDepth
 ====
 `;
   const directory = getParentDirectory(subjectFile.fileName);
   const fileName = `${directory}/tla-ts-contract-harness.ts`;
-  const compiled = await compile({
-    source: harness,
-    fileName,
-    files: new Map([
-      ...contractModule.sourceFiles.map((file) => [file.fileName, file.text] as const),
-      [`${directory}/TlaTsContract.tla`, abstract],
-    ]),
-  });
+  const compiled = await compileProgram(
+    {
+      source: harness,
+      fileName,
+      files: new Map([
+        ...contractModule.sourceFiles.map((file) => [file.fileName, file.text] as const),
+        [`${directory}/TlaTsContract.tla`, abstract],
+      ]),
+    },
+    { isLowerable: !canCallAgain },
+  );
   const result = await check({ ...compiled, workers: 1 });
   return {
     names,

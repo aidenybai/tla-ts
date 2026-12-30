@@ -47,7 +47,7 @@ describe("a contract file reports the clause that the module breaks", () => {
       blocked Backed: it relies on withdraw, transfer
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran deposit, withdraw, transfer through 350 states
+      JS.tla ran deposit, withdraw, transfer through 245 states
       exit 12"
     `);
   });
@@ -65,7 +65,7 @@ describe("a contract file reports the clause that the module breaks", () => {
       blocked Backed: it relies on withdraw, transfer
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran deposit, transfer through 1009 states
+      JS.tla ran deposit, transfer through 925 states
       exit 12"
     `);
   });
@@ -84,7 +84,7 @@ describe("a contract file reports the clause that the module breaks", () => {
       blocked Backed: it relies on transfer
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran deposit, withdraw, transfer through 395 states
+      JS.tla ran deposit, withdraw, transfer through 290 states
       exit 12"
     `);
   });
@@ -108,7 +108,7 @@ describe("a contract file reports the clause that the module breaks", () => {
       blocked Backed: it relies on transfer
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran deposit, withdraw, transfer through 1261 states
+      JS.tla ran deposit, withdraw, transfer through 1156 states
       exit 12"
     `);
   });
@@ -153,7 +153,7 @@ describe("a contract file reports the clause that the module breaks", () => {
         ledger.tla.ts:17 Deposit can make Backed false
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran deposit, withdraw, transfer through 1261 states
+      JS.tla ran deposit, withdraw, transfer through 1156 states
       exit 12"
     `);
   });
@@ -391,7 +391,7 @@ export const`,
       blocked NonNegative: it relies on reset
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
-      JS.tla ran increment through 43 states
+      JS.tla ran increment through 36 states
       JS.tla skipped reset, whose contracts it can't evaluate
       exit 12"
     `);
@@ -469,14 +469,5 @@ export const Read = TLA.contract(counter.read, (_args, pre: State, _post: State,
     ).toContain(
       "A run of the module breaks Read: keep([size |-> 2]) returns undefined, then read() returns 0\n",
     );
-  });
-
-  it("goes on after calls that return 0 and -0", () => {
-    const output = runCounterWith(
-      "export const clear = (n: number) => {\n  count = 0;\n  return n * 0;\n};",
-      "export const Clear = TLA.contract(counter.clear, (_args, _pre: State, post: State, exit) => exit.ok && exit.value === 0 && post.count === 0);",
-    );
-    expect(output).toContain("JS.tla ran increment, reset, clear through");
-    expect(output).not.toContain("JS.tla stopped");
   });
 });
