@@ -1000,6 +1000,39 @@ export const add = () => {
   });
 });
 
+describe("beside a function that takes 2,048 combinations of arguments", () => {
+  const flags = Array.from({ length: 11 }, (_value, index) => `flag${index}`);
+  const parameters = flags.map((flag) => `${flag}: boolean`).join(", ");
+
+  it("gives up a proof without calling the function with each combination", async () => {
+    const source = `${STORE}let mode = 0;
+export const turn = () => {
+  mode++;
+};
+export const add = (${parameters}) => {
+  store.count++;
+};
+export const holds = () => mode < 2;
+`;
+    const result = await checkEarly(source);
+    expect(result).toMatchObject({ status: "invariant-violation" });
+    const calls = result.entries.reduce((total, entry) => total + entry[1], 0);
+    expect(calls).toBeLessThan(50_000);
+  });
+
+  it("finds a fault that only one combination reaches", async () => {
+    const source = `${STORE}let mode = 0;
+export const add = (${parameters}) => {
+  store.count++;
+  if (${flags.map((flag, index) => (index % 2 === 0 ? flag : `!${flag}`)).join(" && ")}) mode = 1;
+};
+export const holds = () => mode === 0;
+`;
+    const result = await checkEarly(source);
+    expect(result).toMatchObject({ status: "invariant-violation" });
+  });
+});
+
 describe("a law beside a proof that fails", () => {
   it.each([
     ["a comparison of the counter that no state meets", "store.count === 7", []],
