@@ -172,14 +172,20 @@ const expectCaseCondition = (value: Value, condition: Expression) => {
   return value;
 };
 
-const extendContext = (context: Context, names: string[], values: Value[]): Context => ({
-  environment: context.environment,
-  scope: names.reduce((scope, name, index) => bindValue(scope, name, values[index]), context.scope),
-  state: context.state,
-  next: context.next,
-  isKeepLazy: context.isKeepLazy,
-  isPrimed: context.isPrimed,
-});
+const extendContext = (context: Context, names: string[], values: Value[]): Context => {
+  let scope = context.scope;
+  for (let index = 0; index < names.length; index++) {
+    scope = bindValue(scope, names[index], values[index]);
+  }
+  return {
+    environment: context.environment,
+    scope,
+    state: context.state,
+    next: context.next,
+    isKeepLazy: context.isKeepLazy,
+    isPrimed: context.isPrimed,
+  };
+};
 
 const createGeneratedHelpers = () => ({
   implication: expectImplication,

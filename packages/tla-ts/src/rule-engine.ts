@@ -2,6 +2,7 @@ import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
 import type { RuleCall, RuleProgram } from "./rule-program";
 import { countBits, DEOPT, HELPERS, RecPool, type Plain } from "./typed-tier-runtime";
 import { createRecordHash } from "./rule-hash";
+import { isLaneProgram, LaneRunner, separateOperations } from "./rule-lanes";
 import { runWords } from "./rule-words";
 
 export interface RuleRunner {
@@ -14,6 +15,14 @@ export interface RuleRunner {
   /** How many operations the rule has. */
   size: number;
   run: () => number;
+  /** How many words the rule emitted since they were last set. */
+  getEmittedSize: () => number;
+  /** Sets where the rule writes the states that it emits, and how many words are there already. */
+  setEmitted: (states: Int32Array, size: number) => void;
+  /** Runs the rule for several states together, once the rule has its faster code and if every operation can. */
+  createLanes: () => LaneRunner | undefined;
+  /** Whether the rule has its faster code. */
+  isFaster: () => boolean;
   /** Makes the faster code now if the rule will need it when it runs this many times as often as it has. */
   prepare: (growth: number) => void;
 }
@@ -140,11 +149,13 @@ const getFasterRule = (program: RuleProgram, plain: Int32Array): FasterRule => {
 };
 
 /** Runs a rule in one loop, because an executable can't compile code that it generates. */
+const ignoreState = () => {};
+
 export const createRuleRunner = (
   program: RuleProgram,
   emitted: Int32Array,
-  onEmit: () => void,
-  onState: (state: Plain[], isUnchanged: boolean) => void = onEmit,
+  onEmit: (size: number) => void,
+  onState: (state: Plain[], isUnchanged: boolean) => void = ignoreState,
   fasterRules: FasterRule[] = [],
 ): RuleRunner => {
   const hasFrames = program.hasFrames;
@@ -156,10 +167,12 @@ export const createRuleRunner = (
   const registers = new Int32Array(stack + (hasFrames ? STACK_WORDS : 0));
   registers.set(program.registers);
   const references = program.references.map((reference) => reference ?? EMPTY_ARRAY);
-  const emits = new Int32Array(program.emits);
+  const stateWords = program.stateWidth;
+  const emits = Int32Array.of(0, emitted.length - stateWords, ...program.emits);
   const tables = program.tables.map((table) =>
     table instanceof Int32Array ? table : new Int32Array(table),
   );
+  tables.push(emits, emitted);
   const calls = program.calls.map((call) => createCall(call, registers, references));
   const pools = program.calls.map((call) =>
     call.target instanceof RecPool ? call.target : undefined,
@@ -168,7 +181,6 @@ export const createRuleRunner = (
   const runs = program.hashTables?.runs ?? EMPTY;
   const runStarts = program.hashTables?.runStarts ?? EMPTY;
   const recordHashes = program.pools.map((pool) => createRecordHash(pool, slices));
-  const width = emitted.length;
   const stateWidth = program.stateWidth;
   const state: Plain[] = [];
   const getItem = (kind: number, index: number): Plain => {
@@ -254,14 +266,15 @@ export const createRuleRunner = (
         case 100 satisfies typeof Operation.WithItem:
           references[target] = toPlain(calls[plainCode[offset + 5]]());
           break;
-        case 59 satisfies typeof Operation.Emit:
-          for (let word = 0; word < width; word++)
-            emitted[word] = registers[emits[target + word]] | 0;
-          onEmit();
+        case 59 satisfies typeof Operation.Emit: {
+          const size = emits[0];
+          emits[0] = 0;
+          onEmit(size);
           break;
+        }
         case 60 satisfies typeof Operation.EmitState:
           for (let index = 0; index < stateWidth; index++) {
-            const entry = target + (index << 1);
+            const entry = target + 2 + (index << 1);
             state[index] = getItem(emits[entry + 1], emits[entry]);
           }
           onState(state, registers[first] !== 0);
@@ -306,6 +319,26 @@ export const createRuleRunner = (
     readInputs: program.readInputs,
     size: program.size,
     run,
+    getEmittedSize: () => emits[0],
+    setEmitted: (states, size) => {
+      tables[tables.length - 1] = states;
+      emits[0] = size;
+      emits[1] = states.length - stateWords;
+    },
+    createLanes: () => {
+      if (hasFrames) return undefined;
+      const lanes = {
+        code: separateOperations(plainCode),
+        registers: new Int32Array(program.registers),
+        tables,
+        emits,
+        stateWidth,
+        level,
+        levelRegister,
+      };
+      return isLaneProgram(lanes) ? new LaneRunner(lanes) : undefined;
+    },
+    isFaster: () => runsUntilFaster <= 0,
     prepare,
   };
 };
