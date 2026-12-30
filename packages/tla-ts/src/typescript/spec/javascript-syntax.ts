@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { findMatchPositions, hasPositionInRange } from "../text-positions";
 import { hasModifier } from "../context";
 
 interface Parsed {
@@ -132,32 +133,10 @@ const restoreNames = (sourceFile: ts.SourceFile, respellings: readonly Respellin
 
 const MISREAD_CANDIDATE = /<!--|\b(?:await|let)\b/g;
 
-const findMisreadPositions = (text: string): number[] => {
-  MISREAD_CANDIDATE.lastIndex = 0;
-  const positions: number[] = [];
-  for (;;) {
-    const match = MISREAD_CANDIDATE.exec(text);
-    if (match === null) break;
-    positions.push(match.index);
-  }
-  return positions;
-};
-
-const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
-  let low = 0;
-  let high = positions.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (positions[mid] < start) low = mid + 1;
-    else high = mid;
-  }
-  return low < positions.length && positions[low] < end;
-};
-
 // V8 reads a script's <!--, a non-async await and for (let; as a comment and names, unlike TypeScript.
 const getMisreads = (sourceFile: ts.SourceFile) => {
   const text = sourceFile.text;
-  const positions = findMisreadPositions(text);
+  const positions = findMatchPositions(text, MISREAD_CANDIDATE);
   if (positions.length === 0) return [];
   const hasOpenComment = text.includes("<!--");
   const hasAwait = /\bawait\b/.test(text);
