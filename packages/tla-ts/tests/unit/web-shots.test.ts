@@ -37,8 +37,8 @@ const getInks = (given: Partial<typeof SHOT>, points: number[][]) => {
   const shot = { ...SHOT, ...given, rows };
   const sketch = JSON.stringify([{ ...getBox(100, 100, 40, "transparent"), shot }]);
   const canvas = paintSketch(sketch, () => undefined);
-  return points.map(([left, top]) =>
-    canvas.pixels[top * WIDTH + left].toString(16).padStart(6, "0"),
+  return points.map((point) =>
+    canvas.pixels[point[1] * WIDTH + point[0]].toString(16).padStart(6, "0"),
   );
 };
 

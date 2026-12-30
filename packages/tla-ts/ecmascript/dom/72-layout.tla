@@ -1622,9 +1622,18 @@ LayoutSized(s, doc, sizes, found) ==
       scroll == LayoutScrollOf(g, doc, range)
       stuck == LayoutStuck(g, frags, <<scroll[1], scroll[2], view[1] + scroll[1], view[2] + scroll[2]>>, reach, <<TRUE, TRUE>>)
       whole == IF scroll = <<0, 0>> THEN stuck ELSE ConcatMap([i \in DOMAIN stuck |-> i] \o <<>>, LAMBDA i : IF isStill[i] THEN <<stuck[i]>> ELSE LayoutShift(<<stuck[i]>>, 0 - scroll[1], 0 - scroll[2]))
+      \* The pseudo-elements of an element's own transition, which its scrolling doesn't move.
+      Scoped(node) ==
+        LET own == SelectSeq(whole, LAMBDA one : one.node = node /\ one.k = "box")
+            size == ModeSize(way, <<own[1].w, own[1].h>>)
+            edge == ModeRect(way, 0, 0, size[1], size[2])
+            Held(acc, one) == acc \o LayoutHeld(inner, [node |-> root, v |-> cx.initial, display |-> N("block")], <<[box |-> one, x |-> 0, y |-> 0, isRight |-> top[N("direction")] = N("rtl"), right |-> size[1], within |-> Null, rect |-> Absent]>>, 0, 0, size[1], size[2], Absent, [frags |-> acc, port |-> Absent]).frags
+            laid == LayoutShift(ModeFrags(way, WebFold(Held, <<>>, MorphBoxes(inner, node, N("::view-transition"), mode))), own[1].x - edge[1], own[1].y - edge[2])
+        IN IF own = <<>> THEN <<>> ELSE [i \in DOMAIN laid |-> [laid[i] EXCEPT !.clip = own[1].clip \o @]] \o <<>>
+      scopes == IF WebState(ready.s).morphs = <<>> THEN <<>> ELSE SetToSeqFrom({target.node : target \in {one \in DOMAIN cx.known : one.pseudo = N("::view-transition") /\ one.node # root}}, <<>>)
       none == [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, inks |-> {}, spread |-> {}, isReordered |-> FALSE]
   IN IF root = Null THEN none ELSE IF ~isShown THEN [none EXCEPT !.s = ready.s, !.cx = cx, !.area = view, !.view = view]
-     ELSE [s |-> ready.s, cx |-> cx, frags |-> whole, area |-> <<view[1] + range[3] - range[1], view[2] + range[4] - range[2]>>, range |-> range, scroll |-> scroll, view |-> view, turners |-> g.turners, inks |-> g.inks, spread |-> spread, isReordered |-> isReordered]
+     ELSE [s |-> ready.s, cx |-> cx, frags |-> whole \o ConcatMap(scopes, Scoped), area |-> <<view[1] + range[3] - range[1], view[2] + range[4] - range[2]>>, range |-> range, scroll |-> scroll, view |-> view, turners |-> g.turners, inks |-> g.inks, spread |-> spread, isReordered |-> isReordered]
 \* Whether a node is in a box that is fixed to the viewport.
 LayoutIsStill(g, node) ==
   LET ups == LayoutUps(g.s, node)

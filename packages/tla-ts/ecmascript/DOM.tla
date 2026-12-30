@@ -9551,18 +9551,22 @@ RECURSIVE MorphFits(_, _, _, _)
 RECURSIVE MorphEntries(_, _)
 RECURSIVE MorphKeyframes(_, _, _, _)
 RECURSIVE MorphFrags(_, _)
-RECURSIVE MorphLook(_, _)
+RECURSIVE MorphLook(_, _, _)
 RECURSIVE MorphTree(_, _, _)
 RECURSIVE MorphName(_, _, _)
 RECURSIVE MorphClasses(_, _, _)
 RECURSIVE MorphGroup(_, _, _)
 RECURSIVE MorphIsScope(_, _)
 RECURSIVE MorphTaking(_, _, _)
+RECURSIVE MorphCuts(_, _, _)
+RECURSIVE MorphUsed(_, _, _)
 RECURSIVE MorphIsTwice(_)
 RECURSIVE MorphWithin(_, _, _)
 RECURSIVE MorphIsRoot(_, _)
 RECURSIVE MorphStand(_, _)
 RECURSIVE MorphBoxes(_, _, _, _)
+RECURSIVE MorphUps(_, _)
+RECURSIVE MorphHeld(_, _)
 RECURSIVE MorphShown(_)
 RECURSIVE MorphAbove(_, _)
 RECURSIVE MorphIsApart(_)
@@ -9584,7 +9588,7 @@ RECURSIVE MorphQueue(_, _)
 RECURSIVE MorphFlush(_, _)
 RECURSIVE MorphCall(_, _)
 RECURSIVE MorphSetUp(_, _)
-RECURSIVE MorphSeen(_, _)
+RECURSIVE MorphSeen(_, _, _)
 RECURSIVE MorphActivate(_, _)
 RECURSIVE MorphMoves(_, _, _)
 RECURSIVE MorphTurn(_, _)
@@ -36359,7 +36363,7 @@ CssFunctionList ==
      <<"ray()", [k |-> "function", name |-> N("ray"), shown |-> N("ray"), item |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "ray-size", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("contain")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("at")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"running()", [k |-> "function", name |-> N("running"), shown |-> N("running"), item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]]>>,
      <<"fade()", [k |-> "function", name |-> N("fade"), shown |-> N("fade"), item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]]>> >>
-CssAnySheet == N("*|*::backdrop { position: fixed; inset: 0; } *|* { overlay: none !important; } *|*:is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } *|*:not(:root):fullscreen::backdrop { background: black; } *|*:root { view-transition-name: root; } *|*:active-view-transition:not(:root) { view-transition-group: contain; } *|*::view-transition { position: absolute; inset: 0; } *|*::view-transition-group(*) { position: absolute; top: 0; left: 0; animation-duration: 0.25s; animation-fill-mode: both; } *|*::view-transition-image-pair(*) { position: absolute; inset: 0; } *|*::view-transition-old(*), *|*::view-transition-new(*) { position: absolute; display: block; inset-block-start: 0; inline-size: 100%; block-size: auto; } *|*::view-transition-group-children(*), *|*::view-transition-image-pair(*), *|*::view-transition-old(*), *|*::view-transition-new(*) { animation-duration: inherit; animation-fill-mode: inherit; animation-delay: inherit; animation-timing-function: inherit; animation-iteration-count: inherit; animation-direction: inherit; animation-play-state: inherit; } *|*::view-transition-group-children(*) { position: absolute; inset: 0; border-style: solid; border-color: transparent; } ")
+CssAnySheet == N("*|*::backdrop { position: fixed; inset: 0; } *|* { overlay: none !important; } *|*:is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } *|*:not(:root):fullscreen::backdrop { background: black; } *|*:root { view-transition-name: root; } *|*:active-view-transition:not(:root) { view-transition-name: root; view-transition-group: contain; } *|*::view-transition { position: absolute; inset: 0; } *|*::view-transition-group(*) { position: absolute; top: 0; left: 0; animation-duration: 0.25s; animation-fill-mode: both; } *|*::view-transition-image-pair(*) { position: absolute; inset: 0; } *|*::view-transition-old(*), *|*::view-transition-new(*) { position: absolute; display: block; inset-block-start: 0; inline-size: 100%; block-size: auto; } *|*::view-transition-group-children(*), *|*::view-transition-image-pair(*), *|*::view-transition-old(*), *|*::view-transition-new(*) { animation-duration: inherit; animation-fill-mode: inherit; animation-delay: inherit; animation-timing-function: inherit; animation-iteration-count: inherit; animation-direction: inherit; animation-play-state: inherit; } *|*::view-transition-group-children(*) { position: absolute; inset: 0; border-style: solid; border-color: transparent; } ")
 CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } iframe:fullscreen { border: none !important; padding: 0 !important; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rb { display: ruby-base; white-space: nowrap; } rt { display: ruby-text; } rbc { display: ruby-base-container; } rtc { display: ruby-text-container; } rtc, rt { font-variant-east-asian: ruby; text-justify: ruby; text-emphasis: none; white-space: nowrap; line-height: 1; } rtc, :not(rtc) > rt { font-size: 50%; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } ::marker, ::before::marker, ::after::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none; text-indent: 0; } :root::spelling-error { text-decoration: spelling-error; } :root::grammar-error { text-decoration: grammar-error; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, select, button, textarea { font: 13.3333px sans-serif; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button, textarea { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding: 1px 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding: 1px 6px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } input[type=\"radio\" i] { margin: 3px 3px 0 5px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details::details-content { display: block; content-visibility: hidden; } details[open]::details-content { content-visibility: visible; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"]) { align-content: normal; overflow: hidden scroll; vertical-align: text-bottom; white-space: nowrap; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) option { min-height: 1.2em; padding: 0 2px 1px; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) optgroup option { padding-inline-start: 20px; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } meter, progress { display: inline-block; vertical-align: -0.2em; appearance: auto; } fieldset { display: block; margin-inline: 2px; border: groove 2px ThreeDFace; padding-block: 0.35em 0.625em; padding-inline: 0.75em; min-inline-size: min-content; } legend { padding-inline: 2px; } legend[align=\"left\" i] { justify-self: left; } legend[align=\"center\" i] { justify-self: center; } legend[align=\"right\" i] { justify-self: right; } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ), textarea, select { background-color: Field; cursor: text; } input, textarea, select { color: FieldText; } textarea { overflow: auto; } input[type=\"radio\" i] { border-radius: 50%; } input, textarea, select { border-color: light-dark(#767676, #858585); } button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { color: ButtonText; background-color: ButtonFace; border-color: ButtonBorder; } label, select, button, input:is( [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"range\" i], [type=\"color\" i], [type=\"file\" i] ) { cursor: default; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]):disabled, button:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i] ):disabled, textarea:disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); border-color: rgba(118, 118, 118, 0.3); cursor: default; } input:is([type=\"checkbox\" i], [type=\"radio\" i]):disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); } select:disabled { color: GrayText; border-color: rgba(118, 118, 118, 0.3); } ")
 CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-block-end: 1em; } li { list-style-position: inside; } li :is(dir, menu, ol, ul) { list-style-position: outside; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset; } table { color: initial; font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial; } input:not([type=\"image\" i]), textarea { box-sizing: border-box; } img[align=\"left\" i] { margin-right: 3px; } img[align=\"right\" i] { margin-left: 3px; } ")
 CssVisualSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i], *|* { unicode-bidi: bidi-override; } input:not([type=\"submit\" i]):not([type=\"reset\" i]):not([type=\"button\" i]), textarea { unicode-bidi: normal; } ")
@@ -76803,7 +76807,7 @@ LayoutKnown(s, cx, target) ==
       shown == LayoutShownAs(s, cx, target, values)
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> above.used[N("direction")] ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN EmbedFilling(s, target.node) @@ Unfiltered(announced @@ values) ELSE announced) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ CombineStyle(values) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN EmbedFilling(s, target.node) @@ Unfiltered(announced @@ values) ELSE announced) @@ MorphUsed(s, target, values) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ CombineStyle(values) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
          !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
          !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
 LegacyStyles(s, cx, target, values, above) ==
@@ -79094,9 +79098,18 @@ LayoutSized(s, doc, sizes, found) ==
       scroll == LayoutScrollOf(g, doc, range)
       stuck == LayoutStuck(g, frags, <<scroll[1], scroll[2], view[1] + scroll[1], view[2] + scroll[2]>>, reach, <<TRUE, TRUE>>)
       whole == IF scroll = <<0, 0>> THEN stuck ELSE ConcatMap([i \in DOMAIN stuck |-> i] \o <<>>, LAMBDA i : IF isStill[i] THEN <<stuck[i]>> ELSE LayoutShift(<<stuck[i]>>, 0 - scroll[1], 0 - scroll[2]))
+      \* The pseudo-elements of an element's own transition, which its scrolling doesn't move.
+      Scoped(node) ==
+        LET own == SelectSeq(whole, LAMBDA one : one.node = node /\ one.k = "box")
+            size == ModeSize(way, <<own[1].w, own[1].h>>)
+            edge == ModeRect(way, 0, 0, size[1], size[2])
+            Held(acc, one) == acc \o LayoutHeld(inner, [node |-> root, v |-> cx.initial, display |-> N("block")], <<[box |-> one, x |-> 0, y |-> 0, isRight |-> top[N("direction")] = N("rtl"), right |-> size[1], within |-> Null, rect |-> Absent]>>, 0, 0, size[1], size[2], Absent, [frags |-> acc, port |-> Absent]).frags
+            laid == LayoutShift(ModeFrags(way, WebFold(Held, <<>>, MorphBoxes(inner, node, N("::view-transition"), mode))), own[1].x - edge[1], own[1].y - edge[2])
+        IN IF own = <<>> THEN <<>> ELSE [i \in DOMAIN laid |-> [laid[i] EXCEPT !.clip = own[1].clip \o @]] \o <<>>
+      scopes == IF WebState(ready.s).morphs = <<>> THEN <<>> ELSE SetToSeqFrom({target.node : target \in {one \in DOMAIN cx.known : one.pseudo = N("::view-transition") /\ one.node # root}}, <<>>)
       none == [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, inks |-> {}, spread |-> {}, isReordered |-> FALSE]
   IN IF root = Null THEN none ELSE IF ~isShown THEN [none EXCEPT !.s = ready.s, !.cx = cx, !.area = view, !.view = view]
-     ELSE [s |-> ready.s, cx |-> cx, frags |-> whole, area |-> <<view[1] + range[3] - range[1], view[2] + range[4] - range[2]>>, range |-> range, scroll |-> scroll, view |-> view, turners |-> g.turners, inks |-> g.inks, spread |-> spread, isReordered |-> isReordered]
+     ELSE [s |-> ready.s, cx |-> cx, frags |-> whole \o ConcatMap(scopes, Scoped), area |-> <<view[1] + range[3] - range[1], view[2] + range[4] - range[2]>>, range |-> range, scroll |-> scroll, view |-> view, turners |-> g.turners, inks |-> g.inks, spread |-> spread, isReordered |-> isReordered]
 LayoutIsStill(g, node) ==
   LET ups == LayoutUps(g.s, node)
       Holds(i) == LayoutHoldsAll(LayoutValues(g, ups[i]))
@@ -83018,7 +83031,7 @@ SketchClipUrl(got, node) ==
 SketchRadii(got, node, edge, outs) == LET pairs == IF WebState(got.s).hasRims THEN RimRadii(got, node, RimSize(edge)) ELSE RimSquare IN SketchNumbers(ConcatMap(IF pairs = RimSquare THEN pairs ELSE RimGrown(pairs, RimSize(edge), outs), LAMBDA pair : pair))
 SketchClips(got, clips) ==
   LET boxes == SelectSeq(clips, LAMBDA clip : ~ShapedIsClip(got, clip)) IN SketchList([i \in DOMAIN boxes |-> SketchClip(got, boxes[i])] \o <<>>)
-SketchMasks(got, frag) == LET ups == LayoutUps(got.s, frag.node) IN SketchMasksOf(got, SketchInner(got, ups), SketchNear(got, ups, frag.clip))
+SketchMasks(got, frag) == LET ups == MorphUps(got, frag.node) IN SketchMasksOf(got, SketchInner(got, ups), SketchNear(got, ups, frag.clip))
 SketchContours(got, node, edge, outs, corner) ==
   LET pairs == RimRadii(got, node, RimSize(edge))
       curves == RimCurves(got, node)
@@ -83059,7 +83072,7 @@ SketchPiece(got, at, frag) ==
       isText == frag.k = "text"
       worn == IF "worn" \in DOMAIN frag THEN frag.worn ELSE Absent
       Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE RimValue(got, node, prop)
-      ups == ViewLetters(frag) \o LayoutUps(s, node)
+      ups == ViewLetters(frag) \o MorphUps(got, node)
       \* Letters that are painted as shapes are.
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}
       cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
@@ -83189,11 +83202,12 @@ SketchIsHollow(got, frag) ==
   ELSE LayoutValues(got, frag.node)[N("display")] = N("table-cell") /\ RimValue(got, frag.node, N("empty-cells")) = N("hide") /\ RimValue(got, frag.node, N("border-collapse")) = N("separate")
        /\ ~\E i \in DOMAIN got.frags : got.frags[i].node # frag.node /\ frag.node \in Range(LayoutUps(got.s, got.frags[i].node))
 SketchOf(s, id) ==
-  LET shown == GlossShown(EllipsisShown(ViewOf(s, WebPageAt(s, id).document)), id)
+  LET held == MorphHeld(s, id)
+      shown == GlossShown(EllipsisShown(ViewOf(s, WebPageAt(s, id).document)), id)
       known == IF shown.cx = Absent THEN <<>> ELSE shown.cx.known
       isMixed == \E target \in DOMAIN known : IF "values" \notin DOMAIN known[target] THEN FALSE ELSE IF N("mix-blend-mode") \notin DOMAIN known[target].values THEN FALSE ELSE known[target].values[N("mix-blend-mode")] # N("normal") \/ known[target].values[N("backdrop-filter")] # N("none")
       got == [isMixed |-> isMixed] @@ shown
-  IN Ok(got.s, Str(SketchRows(got, {at \in DOMAIN got.frags : ~MorphHides(got, got.frags[at])})))
+  IN IF held # Absent THEN Ok(s, Str(held)) ELSE Ok(got.s, Str(SketchRows(got, {at \in DOMAIN got.frags : ~MorphHides(got, got.frags[at])})))
 SketchRows(got, shown) ==
   SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) # "none" \/ SketchIsAround(got, got.frags[at]) \/ SketchIsHollow(got, got.frags[at]) THEN <<>> ELSE IF at \notin shown THEN <<>> ELSE SketchFrag(got, at)))
 SnapIsTall(v) == v[N("writing-mode")] # N("horizontal-tb")
@@ -92925,17 +92939,21 @@ MorphKeyframes(s, cx, target, name) ==
       found == SelectSeq(MorphFacts \o (IF own = Null THEN <<>> ELSE O(s, own).slots.facts), LAMBDA fact : fact.name = name)
   IN IF found = <<>> THEN Absent ELSE found[Len(found)] @@ [tree |-> cx.doc]
 MorphFrags(got, node) == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
-MorphLook(got, node) ==
+MorphLook(got, root, node) ==
   LET own == MorphFrags(got, node)
       isWhole == node = WebDocumentElement(got.s, got.doc)
       Least(i) == WebFold(LAMBDA acc, one : LayoutMin(acc, IF i = 1 THEN one.x ELSE one.y), LayoutLimit, own)
       Most(i) == WebFold(LAMBDA acc, one : LayoutMax(acc, IF i = 1 THEN one.x + one.w ELSE one.y + one.h), 0 - LayoutLimit, own)
-      turn == LayoutTurnOf(got, got.frags, node, Null)
+      isOwn == root = WebDocumentElement(got.s, got.doc)
+      turn == LayoutTurnOf(got, got.frags, node, IF isOwn THEN Null ELSE root)
+      \* The transforms of an element's own transition start from its border box.
+      base == IF isOwn THEN <<0, 0>> ELSE <<MorphFrags(got, root)[1].x, MorphFrags(got, root)[1].y>>
       moved == MatrixMove(LayoutNum(Least(1)), LayoutNum(Least(2)), PosZero)
+      placed == IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)
       Told(names) == [i \in DOMAIN names |-> CssComputed(got.s, got.cx, LayoutTarget(node), names[i])] \o <<>>
       told == [values |-> Told(MorphStyles), rims |-> Told(MorphRims)]
   IN IF isWhole THEN [isWhole |-> TRUE, w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity] @@ told
-     ELSE [isWhole |-> FALSE, w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)] @@ told
+     ELSE [isWhole |-> FALSE, w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> MatrixTimes(MatrixMove(LayoutNum(0 - base[1]), LayoutNum(0 - base[2]), PosZero), placed)] @@ told
 MorphTree(got, target, name) == LET won == CssCandidates(CssMatchesOf(got.s, got.cx, target), {name}) IN IF won = <<>> THEN Null ELSE won[1].tree
 MorphName(got, trees, target) ==
   LET s == got.s
@@ -92970,6 +92988,17 @@ MorphTaking(got, root, trees) ==
       Insert(acc, target) == LET key == Key(target) IN LET k == Cardinality({i \in DOMAIN acc : ~LexLess(key, acc[i].key)}) IN SubSeq(acc, 1, k) \o <<[key |-> key, target |-> target]>> \o SubSeq(acc, k + 1, Len(acc))
       sorted == WebFold(Insert, <<>>, taken)
   IN [i \in DOMAIN sorted |-> LET target == sorted[i].target IN [node |-> Node(target), name |-> MorphName(got, trees, target), group |-> MorphGroup(got, trees, target), classes |-> MorphClasses(got, trees, target)]] \o <<>>
+MorphCuts(got, slots, node) ==
+  LET v == LayoutValues(got, node)
+      isPaint == Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} # {}
+  IN IF slots.isWhole \/ node # slots.root THEN <<FALSE, FALSE>> ELSE <<isPaint \/ v[N("overflow-x")] # N("visible"), isPaint \/ v[N("overflow-y")] # N("visible")>>
+MorphUsed(s, target, values) ==
+  LET own == IF WebState(s).morphs = <<>> \/ target.pseudo # <<>> THEN Null ELSE MorphOn(s, target.node)
+      inner == O(s, own).slots.inner
+      given == IF values[N("contain")] = N("none") THEN <<>> ELSE values[N("contain")] \o <<32>>
+      Pixels(i) == CssNumberText(LayoutNum(inner[i])) \o N("px")
+  IN IF own = Null THEN <<>> ELSE IF O(s, own).slots.isWhole THEN <<>> ELSE IF inner = Absent THEN N("contain") :> given \o N("layout")
+     ELSE (N("contain") :> given \o N("layout size")) @@ (N("contain-intrinsic-width") :> Pixels(1)) @@ (N("contain-intrinsic-height") :> Pixels(2))
 MorphIsTwice(list) == \E i, k \in DOMAIN list : i # k /\ list[i].name = list[k].name
 MorphWithin(s, list, one) ==
   LET ups == LayoutUps(s, one.node)
@@ -92993,6 +93022,13 @@ MorphBoxes(g, node, pseudo, space) ==
       v == LayoutValues(g, made)
       raw == ConcatMap(MorphKids(g.s, node, pseudo), LAMBDA kid : MorphBoxes(g, node, kid, v[N("writing-mode")]))
   IN LayoutBoxesOf(g, made, v, space, raw)
+MorphUps(got, node) ==
+  LET ups == LayoutUps(got.s, node)
+      ends == {i \in DOMAIN ups : IF ups[i].type = "pseudo" THEN ups[i].name = N("::view-transition") ELSE FALSE}
+      last == CHOOSE i \in ends : TRUE
+  IN IF WebState(got.s).morphs = <<>> \/ ends = {} THEN ups ELSE SubSeq(ups, 1, last) \o SubSeq(ups, last + 2, Len(ups))
+MorphHeld(s, page) ==
+  LET own == SelectSeq(WebState(s).morphs, LAMBDA one : O(s, one).slots.isHolding /\ WebPageOf(s, O(s, one).slots.doc) = page) IN IF own = <<>> THEN Absent ELSE O(s, own[1]).slots.held
 MorphShown(got) ==
   LET own == SelectSeq(WebState(got.s).morphs, LAMBDA one : O(got.s, one).slots.doc = got.doc /\ O(got.s, one).slots.phase \in {"animating", "closing"})
   IN (UNION {LET named == O(got.s, own[i]).slots.named IN {named[k].fresh : k \in DOMAIN named} : i \in DOMAIN own}) \ {Null}
@@ -93047,7 +93083,7 @@ MorphRules(named) ==
                ELSE N("@keyframes ") \o anim \o N("{from{") \o Sized(one.old, Around(one, LAMBDA other : other.old)) \o N("backdrop-filter:") \o one.old.values[5] \o N("}}") \o Rule(N("-group"), one.name, N("animation-name:") \o anim)
                  \o Rule(N("-image-pair"), one.name, N("isolation:isolate")) \o Rule(N("-old"), one.name, N("animation-name:-ua-view-transition-fade-out,-ua-mix-blend-mode-plus-lighter"))
                  \o Rule(N("-new"), one.name, N("animation-name:-ua-view-transition-fade-in,-ua-mix-blend-mode-plus-lighter")))
-           \o (IF ~isHolding THEN <<>> ELSE Rule(N("-group-children"), one.name, Block(MorphRims, Seen(one).rims))
+           \o (IF ~isHolding THEN <<>> ELSE Rule(N("-group-children"), one.name, Block(MorphRims, Seen(one).rims) \o (IF one.cuts[1] THEN N("overflow-x:clip;") ELSE <<>>) \o (IF one.cuts[2] THEN N("overflow-y:clip;") ELSE <<>>))
                  \o (IF ~isBoth THEN <<>> ELSE N("@keyframes ") \o held \o N("{from{") \o Block(MorphRims, one.old.rims) \o N("}}") \o Rule(N("-group-children"), one.name, N("animation-name:") \o held)))
   IN ConcatMap(named, Each)
 MorphRestyled(s, morph, named) ==
@@ -93071,7 +93107,7 @@ MorphStart(s, root, doc, given) ==
       isWhole == root = WebDocumentElement(s, doc)
       trees == <<IF root = Null THEN doc ELSE WebRoot(s, root)>> \o options["shadowRoots"]
       made == WebAlloc(filled, "ViewTransition", [doc |-> doc, root |-> root, isWhole |-> isWhole, phase |-> "capture", update |-> options["update"], ready |-> ready.v, called |-> called.v, finished |-> finished.v, types |-> types.v, waits |-> 0,
-                                                  size |-> Absent, named |-> <<>>, trees |-> trees, isHolding |-> FALSE, text |-> <<>>, entries |-> <<>>, facts |-> <<>>])
+                                                  size |-> Absent, named |-> <<>>, trees |-> trees, isHolding |-> FALSE, inner |-> Absent, held |-> Absent, text |-> <<>>, entries |-> <<>>, facts |-> <<>>])
       past == IF root = Null THEN Null ELSE MorphOn(s, root)
       ups == IF root = Null THEN <<>> ELSE LayoutUps(s, root)
       isBarred == ~MorphQualifies(s, root) \/ Val(Document_get_hidden(s, doc)) = True \/ \E i \in 2..Len(ups) : MorphOn(s, ups[i]) # Null
@@ -93082,7 +93118,7 @@ MorphSkip(s, morph, name) == MorphInPage(s, morph, LAMBDA t : LET e == WebExcept
 MorphSkipFor(s, morph, reason) ==
   LET slots == O(s, morph).slots
       queued == IF slots.phase = "capture" THEN MorphQueue(s, morph) ELSE s
-      over == SetSlots(MorphCleared(queued, morph), morph, [phase |-> "done", isHolding |-> FALSE])
+      over == SetSlots(MorphCleared(queued, morph), morph, [phase |-> "done", isHolding |-> FALSE, inner |-> Absent, held |-> Absent])
   IN IF slots.phase = "done" THEN s ELSE StreamUpon(StreamReject(IF slots.isHolding THEN WebFrameLater(over) ELSE over, slots.ready, reason), slots.called, "morphKept", "morphLost", morph)
 MorphCleared(s, morph) ==
   LET morphs == WebState(s).morphs IN
@@ -93107,28 +93143,32 @@ MorphSetUp(s, morph) ==
       taking == MorphTaking(got, slots.root, slots.trees)
       nodes == {taking[i].node : i \in DOMAIN taking}
       pictured == [isMixed |-> TRUE] @@ GlossShown(EllipsisShown(got), WebPageOf(got.s, slots.doc))
-      Old(one) == [name |-> one.name, old |-> [rows |-> MorphRows(pictured, one.node, nodes)] @@ MorphLook(got, one.node), fresh |-> Null, now |-> Absent, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one)]
-      held == SetSlots(got.s, morph, [named |-> [i \in DOMAIN taking |-> Old(taking[i])] \o <<>>, size |-> CssViewSize(got.s, slots.doc), isHolding |-> TRUE])
-  IN IF ~MorphQualifies(s, slots.root) \/ MorphIsTwice(taking) THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphLater(held, morph, "call", 0)
-MorphSeen(got, named) ==
+      Old(one) == [name |-> one.name, old |-> [rows |-> MorphRows(pictured, one.node, nodes)] @@ MorphLook(got, slots.root, one.node), fresh |-> Null, now |-> Absent, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one), cuts |-> MorphCuts(got, slots, one.node)]
+      box == SelectSeq(got.frags, LAMBDA one : one.node = slots.root /\ one.k = "box")[1]
+      room == <<box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4], box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3]>>
+      whole == IF Len(taking) = 1 /\ (IF Len(taking) = 1 THEN taking[1].node = WebDocumentElement(got.s, slots.doc) ELSE FALSE) THEN MorphRows(pictured, taking[1].node, nodes) ELSE SketchRows(pictured, DOMAIN pictured.frags)
+      held == SetSlots(got.s, morph, [inner |-> IF slots.isWhole THEN Absent ELSE room, held |-> whole, named |-> [i \in DOMAIN taking |-> Old(taking[i])] \o <<>>, size |-> CssViewSize(got.s, slots.doc), isHolding |-> TRUE])
+  IN IF ~MorphQualifies(s, slots.root) \/ MorphIsTwice(taking) THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphLater(WebUnstyled(held), morph, "call", 0)
+MorphSeen(got, root, named) ==
   LET IsGone(one) == one.fresh # Null /\ (MorphFrags(got, one.fresh) = <<>> \/ SkipAt(got, one.fresh) # "none" \/ Len(SelectSeq(MorphFrags(got, one.fresh), LAMBDA frag : frag.k = "box")) > 1)
       isBroken == \E i \in DOMAIN named : IF named[i].fresh = Null THEN FALSE ELSE got.cx = Absent \/ (IF got.cx = Absent THEN TRUE ELSE IsGone(named[i]))
-  IN IF isBroken THEN Absent ELSE [i \in DOMAIN named |-> IF named[i].fresh = Null THEN named[i] ELSE [named[i] EXCEPT !.now = MorphLook(got, named[i].fresh)]] \o <<>>
+  IN IF isBroken THEN Absent ELSE [i \in DOMAIN named |-> IF named[i].fresh = Null THEN named[i] ELSE [named[i] EXCEPT !.now = MorphLook(got, root, named[i].fresh)]] \o <<>>
 MorphActivate(s, morph) ==
   LET slots == O(s, morph).slots
-      freed == IF slots.isHolding THEN WebFrameLater(SetSlots(s, morph, [isHolding |-> FALSE])) ELSE s
+      freed == IF slots.isHolding THEN WebUnstyled(WebFrameLater(SetSlots(s, morph, [isHolding |-> FALSE, inner |-> Absent, held |-> Absent]))) ELSE s
       got == ViewOf(MotionStyled(freed, slots.doc), slots.doc)
       taking == MorphTaking(got, slots.root, slots.trees)
       Add(acc, one) ==
         LET at == {i \in DOMAIN acc : acc[i].name = one.name}
             within == MorphWithin(got.s, taking, one)
-        IN IF at = {} THEN Append(acc, [name |-> one.name, old |-> Absent, fresh |-> one.node, now |-> Absent, classes |-> one.classes, within |-> within]) ELSE [acc EXCEPT ![CHOOSE i \in at : TRUE] = [@ EXCEPT !.fresh = one.node, !.classes = one.classes, !.within = within]]
+            cuts == MorphCuts(got, slots, one.node)
+        IN IF at = {} THEN Append(acc, [name |-> one.name, old |-> Absent, fresh |-> one.node, now |-> Absent, classes |-> one.classes, within |-> within, cuts |-> cuts]) ELSE [acc EXCEPT ![CHOOSE i \in at : TRUE] = [@ EXCEPT !.fresh = one.node, !.classes = one.classes, !.within = within, !.cuts = [i \in 1..2 |-> @[i] \/ cuts[i]] \o <<>>]]
       named == WebFold(Add, slots.named, taking)
       \* A group whose name is gone lets go of those in it.
       kept == [i \in DOMAIN named |-> IF \E k \in DOMAIN named : named[k].name = named[i].within THEN named[i] ELSE [named[i] EXCEPT !.within = <<>>]] \o <<>>
-      shown == MorphRestyled(SetSlots(got.s, morph, [phase |-> "animating"]), morph, MorphSeen(got, kept))
+      shown == MorphRestyled(SetSlots(got.s, morph, [phase |-> "animating"]), morph, MorphSeen(got, slots.root, kept))
   IN IF slots.phase = "done" THEN s ELSE IF ~MorphQualifies(freed, slots.root) THEN MorphSkip(freed, morph, "InvalidStateError")
-     ELSE IF slots.size # CssViewSize(freed, slots.doc) \/ MorphIsTwice(taking) \/ MorphSeen(got, kept) = Absent THEN MorphSkip(freed, morph, "InvalidStateError")
+     ELSE IF slots.size # CssViewSize(freed, slots.doc) \/ MorphIsTwice(taking) \/ MorphSeen(got, slots.root, kept) = Absent THEN MorphSkip(freed, morph, "InvalidStateError")
      ELSE StreamResolve(WebUnstyled(shown), slots.ready, Undefined)
 MorphMoves(s, morph, states) ==
   LET root == O(s, morph).slots.root
@@ -93139,7 +93179,7 @@ MorphTurn(s, morph) ==
   LET slots == O(s, morph).slots
       isOver == slots.waits = 0 /\ ~MorphMoves(s, morph, {"running", "paused"})
       got == ViewOf(s, slots.doc)
-      seen == MorphSeen(got, slots.named)
+      seen == MorphSeen(got, slots.root, slots.named)
   IN IF ~MorphQualifies(s, slots.root) THEN MorphSkip(s, morph, "InvalidStateError") ELSE IF isOver THEN MorphLater(SetSlots(s, morph, [phase |-> "closing"]), morph, "finish", 0)
      ELSE IF slots.size # CssViewSize(s, slots.doc) \/ seen = Absent THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphRestyled(got.s, morph, seen)
 MorphFinish(s, morph) ==

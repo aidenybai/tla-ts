@@ -50,7 +50,7 @@ SketchRadii(got, node, edge, outs) == LET pairs == IF WebState(got.s).hasRims TH
 \* The clips of a fragment that boxes make, and the masks of its elements and of clips that shapes make.
 SketchClips(got, clips) ==
   LET boxes == SelectSeq(clips, LAMBDA clip : ~ShapedIsClip(got, clip)) IN SketchList([i \in DOMAIN boxes |-> SketchClip(got, boxes[i])] \o <<>>)
-SketchMasks(got, frag) == LET ups == LayoutUps(got.s, frag.node) IN SketchMasksOf(got, SketchInner(got, ups), SketchNear(got, ups, frag.clip))
+SketchMasks(got, frag) == LET ups == MorphUps(got, frag.node) IN SketchMasksOf(got, SketchInner(got, ups), SketchNear(got, ups, frag.clip))
 \* The points of a border's contours at edges outside of it by some amounts, from a corner, or Absent where the radii tell them.
 SketchContours(got, node, edge, outs, corner) ==
   LET pairs == RimRadii(got, node, RimSize(edge))
@@ -92,7 +92,7 @@ SketchPiece(got, at, frag) ==
       isText == frag.k = "text"
       worn == IF "worn" \in DOMAIN frag THEN frag.worn ELSE Absent
       Value(prop) == IF (IF worn = Absent THEN FALSE ELSE prop \in DOMAIN worn) THEN worn[prop] ELSE IF isShape \/ (isText /\ name \notin {<<>>, N("foreignObject")}) THEN ShapeValue(got, node, prop) ELSE RimValue(got, node, prop)
-      ups == ViewLetters(frag) \o LayoutUps(s, node)
+      ups == ViewLetters(frag) \o MorphUps(got, node)
       \* Letters that are painted as shapes are.
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}
       cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
@@ -248,10 +248,11 @@ SketchIsHollow(got, frag) ==
   ELSE LayoutValues(got, frag.node)[N("display")] = N("table-cell") /\ RimValue(got, frag.node, N("empty-cells")) = N("hide") /\ RimValue(got, frag.node, N("border-collapse")) = N("separate")
        /\ ~\E i \in DOMAIN got.frags : got.frags[i].node # frag.node /\ frag.node \in Range(LayoutUps(got.s, got.frags[i].node))
 SketchOf(s, id) ==
-  LET shown == GlossShown(EllipsisShown(ViewOf(s, WebPageAt(s, id).document)), id)
+  LET held == MorphHeld(s, id)
+      shown == GlossShown(EllipsisShown(ViewOf(s, WebPageAt(s, id).document)), id)
       known == IF shown.cx = Absent THEN <<>> ELSE shown.cx.known
       isMixed == \E target \in DOMAIN known : IF "values" \notin DOMAIN known[target] THEN FALSE ELSE IF N("mix-blend-mode") \notin DOMAIN known[target].values THEN FALSE ELSE known[target].values[N("mix-blend-mode")] # N("normal") \/ known[target].values[N("backdrop-filter")] # N("none")
       got == [isMixed |-> isMixed] @@ shown
-  IN Ok(got.s, Str(SketchRows(got, {at \in DOMAIN got.frags : ~MorphHides(got, got.frags[at])})))
+  IN IF held # Absent THEN Ok(s, Str(held)) ELSE Ok(got.s, Str(SketchRows(got, {at \in DOMAIN got.frags : ~MorphHides(got, got.frags[at])})))
 SketchRows(got, shown) ==
   SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) # "none" \/ SketchIsAround(got, got.frags[at]) \/ SketchIsHollow(got, got.frags[at]) THEN <<>> ELSE IF at \notin shown THEN <<>> ELSE SketchFrag(got, at)))
