@@ -374,17 +374,22 @@ export const createContracts = (options: ContractsOptions) => {
     }
   };
 
+  const haveSamePresence = (left: Property | undefined, right: Property | undefined) =>
+    (left?.kind === "data" && right?.kind === "data" && left.optionalPath === right.optionalPath) ||
+    (left !== undefined && heap.isPresent(left)) === (right !== undefined && heap.isPresent(right));
+
   const isSameProperty = (left: Property | undefined, right: Property | undefined) =>
     left === right ||
-    (left !== undefined &&
-      right !== undefined &&
-      left.isEnumerable === right.isEnumerable &&
-      left.isConfigurable === right.isConfigurable &&
-      (left.kind === "data"
-        ? right.kind === "data" &&
-          left.isWritable === right.isWritable &&
-          isEqual(left.value, right.value)
-        : right.kind === "accessor" && left.get === right.get && left.set === right.set));
+    (left === undefined || right === undefined
+      ? haveSamePresence(left, right)
+      : left.isEnumerable === right.isEnumerable &&
+        left.isConfigurable === right.isConfigurable &&
+        (left.kind === "data"
+          ? right.kind === "data" &&
+            left.isWritable === right.isWritable &&
+            isEqual(left.value, right.value) &&
+            haveSamePresence(left, right)
+          : right.kind === "accessor" && left.get === right.get && left.set === right.set));
 
   const getBaseOffset = (base: ArrayBase) => base.added.length - base.removed;
 
@@ -638,13 +643,9 @@ export const createContracts = (options: ContractsOptions) => {
     return [...keys].every((key) => {
       const one = first.properties.get(key);
       const two = second.properties.get(key);
-      return (
-        one !== undefined &&
-        two !== undefined &&
-        (one.kind === "data" && two.kind === "data"
-          ? isSameInner(one.value, two.value)
-          : isSameProperty(one, two))
-      );
+      return one?.kind === "data" && two?.kind === "data"
+        ? isSameInner(one.value, two.value) && haveSamePresence(one, two)
+        : isSameProperty(one, two);
     });
   };
 

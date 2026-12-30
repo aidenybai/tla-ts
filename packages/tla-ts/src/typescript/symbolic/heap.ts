@@ -972,8 +972,9 @@ export const createHeap = (
       object = getPrototypeOf(object);
     }
     if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
-      const added = createOpaque(`${opened.opened}.${String(key)}`);
-      opened.properties.set(key, createDataProperty(added));
+      const optionalPath = `${opened.opened}.${String(key)}`;
+      const added = createOpaque(optionalPath);
+      opened.properties.set(key, { ...createDataProperty(added), optionalPath });
       return added;
     }
     return undefined;
@@ -992,11 +993,23 @@ export const createHeap = (
     }
   };
 
+  const isPresent = (property: Property) => {
+    if (property.kind === "accessor" || property.optionalPath === undefined) return true;
+    if (!test(equals(resolve(property.value), undefined))) return true;
+    return test(getUnknown(`${property.optionalPath} is there`, "isPresent"));
+  };
+
+  const findOwn = (object: JsObject, key: Key) => {
+    const own = getOwn(object, key);
+    return own !== undefined && isPresent(own) ? own : undefined;
+  };
+
   const has = (object: JsObject, key: Key): boolean => {
     const trap = getTrap(object, "has");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
-    if (getOwn(object, key) !== undefined) return true;
-    if (object.opened !== undefined) requireListed(object);
+    const own = getOwn(object, key);
+    if (own !== undefined && isPresent(own)) return true;
+    if (own === undefined && object.opened !== undefined) requireListed(object);
     const prototype = getPrototypeOf(object);
     return prototype !== null && has(prototype, key);
   };
@@ -1123,7 +1136,9 @@ export const createHeap = (
       return define(
         receiver,
         key,
-        known?.kind === "data" ? { ...known, value } : createDataProperty(value),
+        known?.kind === "data"
+          ? { ...known, value, optionalPath: undefined }
+          : createDataProperty(value),
       );
     }
     if (own.kind === "accessor") {
@@ -1132,11 +1147,13 @@ export const createHeap = (
       return true;
     }
     if (!own.isWritable) return false;
-    if (object === receiver) return define(object, key, { ...own, value });
+    if (object === receiver) return define(object, key, { ...own, value, optionalPath: undefined });
     const known = getOwn(receiver, key);
     return known === undefined
       ? define(receiver, key, createDataProperty(value))
-      : known.kind === "data" && known.isWritable && define(receiver, key, { ...known, value });
+      : known.kind === "data" &&
+          known.isWritable &&
+          define(receiver, key, { ...known, value, optionalPath: undefined });
   };
 
   const set = (object: JsValue, key: Key, value: JsValue) => {
@@ -1492,6 +1509,8 @@ export const createHeap = (
     construct,
     readDescriptor,
     getOwn,
+    findOwn,
+    isPresent,
     getKeys,
     getObject,
     get,

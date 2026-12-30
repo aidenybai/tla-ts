@@ -86,6 +86,7 @@ export interface DataProperty {
   isWritable: boolean;
   isEnumerable: boolean;
   isConfigurable: boolean;
+  optionalPath?: string;
 }
 
 export interface AccessorProperty {
@@ -275,6 +276,7 @@ export const isSameProperty = (left: Property, right: Property | undefined) =>
   (left.kind === "data"
     ? right.kind === "data" &&
       left.isWritable === right.isWritable &&
+      left.optionalPath === right.optionalPath &&
       isSame(left.value, right.value)
     : right.kind === "accessor" && left.get === right.get && left.set === right.set);
 
