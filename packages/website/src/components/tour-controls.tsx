@@ -135,7 +135,7 @@ export const TourControls = (props: TourControlsProps) => {
       <MediaSeekBar
         time={time}
         duration={duration}
-        marks={props.startTimes}
+        chapters={props.startTimes.map((startsAt) => ({ startsAt }))}
         onSeek={(seconds) => {
           setTime(seconds);
           props.onSeek(seconds);

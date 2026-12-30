@@ -10,6 +10,7 @@ import { VolumeIcon } from "./volume-icon";
 const SPEEDS = [1, 1.5, 2, 0.5];
 const SEEK_SECONDS = 5;
 const PAGE_FRACTION = 0.1;
+const CHAPTER_GAP_PX = 2;
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const EASE_EXIT = [0.4, 0, 0.6, 1] as const;
 const SPEED_CLASS = "absolute inset-0 flex items-center justify-center whitespace-nowrap";
@@ -177,10 +178,20 @@ export const MediaSpeedChip = (props: MediaToggleProps) => {
   );
 };
 
+export interface MediaChapter {
+  title?: string;
+  /** The second at which the chapter starts. */
+  startsAt: number;
+}
+
+export const getChapter = (chapters: MediaChapter[], time: number) =>
+  chapters.findLast((chapter) => chapter.startsAt <= time);
+
 interface MediaSeekBarProps {
   time: number;
   duration: number;
-  marks: number[];
+  /** The parts that the bar splits into. The first one starts at 0. */
+  chapters: MediaChapter[];
   onSeek: (seconds: number) => void;
 }
 
@@ -188,6 +199,8 @@ export const MediaSeekBar = (props: MediaSeekBarProps) => {
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [aim, setAim] = useState<number>();
   const progress = props.duration > 0 ? Math.min(1, props.time / props.duration) : 0;
+  const chapter = getChapter(props.chapters, props.time);
+  const aimed = getChapter(props.chapters, (aim ?? progress) * props.duration);
   const seekTo = (seconds: number) => {
     if (props.duration > 0) props.onSeek(Math.min(props.duration, Math.max(0, seconds)));
   };
@@ -204,7 +217,7 @@ export const MediaSeekBar = (props: MediaSeekBarProps) => {
             aria-valuemin={0}
             aria-valuemax={Math.round(props.duration)}
             aria-valuenow={Math.round(props.time)}
-            aria-valuetext={`${getClock(props.time)} of ${getClock(props.duration)}`}
+            aria-valuetext={`${chapter?.title ? `${chapter.title}, ` : ""}${getClock(props.time)} of ${getClock(props.duration)}`}
             onPointerDown={(event) => {
               event.currentTarget.setPointerCapture(event.pointerId);
               setIsScrubbing(true);
@@ -229,28 +242,36 @@ export const MediaSeekBar = (props: MediaSeekBarProps) => {
         }
       >
         <div className="relative h-[5px]">
-          <div
-            className={cn(
-              "absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 scale-y-60 overflow-hidden rounded-full bg-foreground/15 transition-[scale] duration-150 ease-out forced-color-adjust-none group-hover/seek:scale-y-100 group-focus-visible/seek:scale-y-100 group-focus-visible/seek:outline-2 group-focus-visible/seek:outline-offset-2 group-focus-visible/seek:outline-faint motion-reduce:transition-none forced-colors:bg-[GrayText] forced-colors:group-focus-visible/seek:outline-[Highlight]",
-              isScrubbing && "scale-y-100",
-            )}
-          >
-            <div
-              className="h-full origin-left bg-foreground forced-colors:bg-[Highlight]"
-              style={{ transform: `scaleX(${progress})` }}
-            />
-            {props.duration > 0 &&
-              props.marks.map(
-                (startTime) =>
-                  startTime > 0 && (
-                    <div
-                      key={startTime}
-                      aria-hidden
-                      className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-card forced-colors:bg-[Canvas]"
-                      style={{ left: `${(startTime / props.duration) * 100}%` }}
-                    />
-                  ),
-              )}
+          <div className="absolute inset-0 rounded-full forced-color-adjust-none group-focus-visible/seek:outline-2 group-focus-visible/seek:outline-offset-4 group-focus-visible/seek:outline-faint forced-colors:group-focus-visible/seek:outline-[Highlight]">
+            {props.chapters.map((part, index) => {
+              const end = props.chapters[index + 1]?.startsAt ?? props.duration;
+              const length = end - part.startsAt;
+              const played = Math.min(1, Math.max(0, (props.time - part.startsAt) / length));
+              const isLast = index === props.chapters.length - 1;
+              return (
+                <div
+                  key={part.startsAt}
+                  className={cn(
+                    "absolute inset-y-0 scale-y-60 overflow-hidden rounded-full bg-foreground/15 transition-[scale] duration-150 ease-out group-hover/seek:scale-y-100 group-focus-visible/seek:scale-y-100 motion-reduce:transition-none forced-colors:bg-[GrayText]",
+                    isScrubbing && "scale-y-100",
+                    aim !== undefined && part === aimed && "group-hover/seek:scale-y-180",
+                  )}
+                  style={
+                    props.duration > 0
+                      ? {
+                          left: `${(part.startsAt / props.duration) * 100}%`,
+                          width: `calc(${(length / props.duration) * 100}% - ${isLast ? 0 : CHAPTER_GAP_PX}px)`,
+                        }
+                      : { width: index === 0 ? "100%" : 0 }
+                  }
+                >
+                  <div
+                    className="h-full origin-left bg-foreground forced-colors:bg-[Highlight]"
+                    style={{ transform: `scaleX(${props.duration > 0 ? played : 0})` }}
+                  />
+                </div>
+              );
+            })}
           </div>
           {aim !== undefined && (
             <div
@@ -270,6 +291,7 @@ export const MediaSeekBar = (props: MediaSeekBarProps) => {
         </div>
       </Tooltip.Trigger>
       <Tooltip.Content side="bottom" className="pointer-events-none font-mono tabular-nums">
+        {aimed?.title && <span className="font-sans">{aimed.title}</span>}
         {getClock((aim ?? progress) * props.duration)}
         <span className="opacity-55"> / {getClock(props.duration)}</span>
       </Tooltip.Content>

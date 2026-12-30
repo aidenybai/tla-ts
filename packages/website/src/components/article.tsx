@@ -2,7 +2,9 @@ import { IconChevronSm } from "@pierre/icons";
 import { type ReactNode, use, useEffect, useId, useRef, useState } from "react";
 import { cn } from "cn";
 import {
+  getChapter,
   getClock,
+  type MediaChapter,
   MediaClock,
   MediaMuteChip,
   MediaPlayChip,
@@ -183,9 +185,13 @@ const ArticleByline = (props: BylineProps) => (
   </p>
 );
 
+const INTRODUCTION: MediaChapter = { title: "Introduction", startsAt: 0 };
+
 interface ListenProps {
   src: string;
   duration: number;
+  /** The sections that the recording reads after its introduction, by their titles. */
+  chapters: MediaChapter[];
 }
 
 const ArticleListen = (props: ListenProps) => {
@@ -196,6 +202,8 @@ const ArticleListen = (props: ListenProps) => {
   const [isWaiting, setIsWaiting] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const chapters = [INTRODUCTION, ...props.chapters];
+  const title = getChapter(props.chapters, currentTime)?.title;
   const toggle = () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -243,6 +251,12 @@ const ArticleListen = (props: ListenProps) => {
               duration={props.duration}
               failure={hasFailed ? "The recording didn’t load" : undefined}
             />
+            <a
+              href={`#${title === undefined ? "content" : getSectionId(title)}`}
+              className={cn(NAVIGATION_LINK_CLASS_NAME, "ml-1.5 min-w-0 truncate text-xs")}
+            >
+              {title ?? INTRODUCTION.title}
+            </a>
             <div className="ms-auto">
               <MediaSpeedChip audioRef={audioRef} />
             </div>
@@ -250,7 +264,7 @@ const ArticleListen = (props: ListenProps) => {
           <MediaSeekBar
             time={currentTime}
             duration={props.duration}
-            marks={[]}
+            chapters={chapters}
             onSeek={(seconds) => {
               if (audioRef.current) audioRef.current.currentTime = seconds;
               setCurrentTime(seconds);
