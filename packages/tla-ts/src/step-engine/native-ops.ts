@@ -9029,6 +9029,19 @@ export const createNativePorts = (program: Program): NativePorts => {
       getList(heap().getPrivs(value.id)).length > 0
     );
   };
+  const isBare = (value: NativeValue) =>
+    value instanceof NObj && getList(heap().getPrivs(value.id)).length === 0;
+  define(
+    "StatePlain",
+    ["state", "n", "n", "n"],
+    "result",
+    (_state: unknown, prototype: NativeValue, left: NativeValue, right: NativeValue) =>
+      prototype instanceof NObj &&
+      (prototype.id === getIntrinsicId("ObjectPrototype") ||
+        prototype.id === getIntrinsicId("ArrayPrototype")) &&
+      isBare(left) &&
+      isBare(right),
+  );
   define(
     "StatePairs",
     ["state", "n", "n"],
@@ -10822,8 +10835,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return method === "every" ? true : method === "some" ? false : undefined;
   };
-  const intrinsic = (name: string) =>
-    heap().getRef(getNumber(lookup(heap().getField(FIELDS.realm), name)));
+  const getIntrinsicId = (name: string) => getNumber(lookup(heap().getField(FIELDS.realm), name));
+  const intrinsic = (name: string) => heap().getRef(getIntrinsicId(name));
   const arrayIteratorResume = (target: NativeValue): IteratorStep | typeof NONE | typeof ABRUPT => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "arrayIterator") return NONE;
     const slots = heap().getSlots(target.id);

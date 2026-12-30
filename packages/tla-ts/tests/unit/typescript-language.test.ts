@@ -65,6 +65,10 @@ const prove = (name: string, edits: readonly Edit[] = []) => {
   return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), `${name}.ts`]);
 };
 
+const STAMP = `class Same { constructor(value: object) { return value; } }
+class Stamp extends Same { #size: number; constructor(value: object, size: number) { super(value); this.#size = size; } }
+const stamp = (size: number) => { const item = {}; new Stamp(item, size); return item; };`;
+
 const PROGRAMS = [
   ["laws", 3],
   ["bank", 46],
@@ -1102,6 +1106,9 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
       "new Refusal(size)",
     ],
     ["URLs", "", "new URL(`http://a/${size}`)"],
+    ["private fields of plain objects", STAMP, "stamp(size)"],
+    ["a plain object from one with a private field", STAMP, "size === 1 ? {} : stamp(1)"],
+    ["an object with a private field from a plain one", STAMP, "size === 1 ? stamp(1) : {}"],
   ])("tells apart %s with TLA.eq", async (_title, declarations, value) => {
     const results = await runBoth({
       "main.ts": `${declarations}

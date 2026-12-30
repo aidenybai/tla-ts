@@ -1,8 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
 import { compile } from "../../src/compile";
+import { DIST_CLI } from "./cli-harness";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 const checkProgram = (source: string) => {
@@ -14,6 +16,10 @@ const checkProgram = (source: string) => {
 
 const BOX =
   "class Box { #size = 0; put(size) { this.#size = size; } get() { return this.#size; } }";
+
+const STAMP = `class Same { constructor(value) { return value; } }
+class Stamp extends Same { #size = 0; static put(item, size) { item.#size = size; } static get(item) { return item.#size; } }
+const write = (item, size) => Stamp.put(item, size);`;
 
 describe("TLA.eq, TLA.unchanged and pre see the data that an object hides", () => {
   it.each([
@@ -45,6 +51,18 @@ const read = (ring) => (ring.next().next() === ring ? ring.next().size : 0);`,
 const make = () => new Both();
 const write = (both, size) => { both.get().size = size; };
 const read = (both) => (both.get() === both.shown ? both.shown.size : 0);`,
+    ],
+    [
+      "a private field that a class adds to a plain object",
+      `${STAMP}
+const make = () => new Stamp({ shown: 1 });
+const read = (item) => (item.shown === 1 ? Stamp.get(item) : 0);`,
+    ],
+    [
+      "a private field that a class adds to a list",
+      `${STAMP}
+const make = () => new Stamp([1]);
+const read = (item) => (item.length === 1 ? Stamp.get(item) : 0);`,
     ],
     [
       "a private field of a Map",
@@ -182,6 +200,14 @@ const isAlike = () =>
   TLA.eq(new Item(), stamp(1)) || TLA.eq(stamp(1), new Item()) || TLA.eq(stamp(1), stamp(2));`,
     ],
     [
+      "a plain object without the private field of the other",
+      `${STAMP}
+const stamp = (item, size) => { new Stamp(item); Stamp.put(item, size); return item; };
+const isAlike = () =>
+  TLA.eq({}, stamp({}, 0)) || TLA.eq(stamp([], 0), []) || TLA.eq([{}], [stamp({}, 0)]) ||
+  TLA.eq(stamp(new Proxy({}, {}), 1), stamp(new Proxy({}, {}), 2));`,
+    ],
+    [
       "DataViews of other parts of a buffer",
       `const buffer = new ArrayBuffer(4);
 const isAlike = () =>
@@ -239,6 +265,34 @@ export const idle = () => {};
 `);
     expect(result.output).toContain(message);
     expect(result.status).toBe(75);
+  });
+
+  it.each(["off", "differential"])("agrees with the step engine %s", (mode) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.ts"),
+      `import { TLA } from "tla";
+${STAMP}
+class Point { x = 1; }
+const stamp = (item, size) => { new Stamp(item); write(item, size); return item; };
+const pairs = [
+  [{}, {}], [[1], [1]], [new Point(), new Point()], [stamp({}, 1), stamp({}, 1)],
+  [{}, stamp({}, 1)], [stamp({}, 1), {}], [stamp({}, 1), stamp({}, 2)], [[], stamp([], 1)],
+];
+export const isRight = TLA.invariant(
+  () => pairs.map((pair) => TLA.eq(pair[0], pair[1])).join() ===
+    "true,true,true,true,false,false,false,false",
+);
+export const idle = () => {};
+`,
+    );
+    const result = spawnSync(process.execPath, [DIST_CLI, "-workers", "1", "model.ts"], {
+      cwd: directory,
+      encoding: "utf8",
+      env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+    });
+    expect(result.stdout).toContain("No error has been found");
+    expect(result.status).toBe(0);
   });
 
   it("takes both ways when a step compares two events", () => {

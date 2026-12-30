@@ -1002,6 +1002,12 @@ export const createContracts = (options: ContractsOptions) => {
       return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
     }
     if (name === "pairs") return pairPrivateValues(args[0], args[1]);
+    if (name === "plain") {
+      return (
+        (args[0] === heap.getPrototype("Object") || args[0] === heap.getPrototype("Array")) &&
+        args.every((value) => !(value instanceof JsObject) || listPrivateKeys(value).length === 0)
+      );
+    }
     if (name === "assume") return assume(args[0], args[1]);
     if (name === "try") return runQuantified(args[0], args[1]);
     if (name === "law") return runLaw(args[0]);
