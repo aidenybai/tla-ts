@@ -116,16 +116,16 @@ describe("the workers of a search", () => {
         "--import",
         REPORT_WORKERS,
         DIST_CLI,
-        "Mutex.tla",
+        "Coverage.tla",
         "-workers",
         "4",
         "-maxSetSize",
         "1000000",
         "-noGenerateSpecTE",
       ],
-      { cwd: join(FIXTURES, "mutex"), encoding: "utf8" },
+      { cwd: join(FIXTURES, "cli-output"), encoding: "utf8" },
     );
-    expect(run.stdout).toContain("18 states generated, 10 distinct states found, 0 states left");
+    expect(run.stdout).toContain("8 states generated, 4 distinct states found, 0 states left");
     expect(run.stderr).toBe("0 workers\n");
   });
 

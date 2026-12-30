@@ -2317,8 +2317,6 @@ const searchStates = (
   let startParallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (startParallel) options.onLongSearch?.();
-  const parallelDueAt =
-    startParallel === undefined || loadTime === undefined ? undefined : clock.now() + loadTime;
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
   const finishTypedSearch = (searched: TypedResult): CheckResult => {
     const statistics = {
@@ -3543,6 +3541,8 @@ const searchStates = (
       ? reportLasso(liveness, typedLasso)
       : undefined;
   };
+  const parallelDueAt =
+    startParallel === undefined || loadTime === undefined ? undefined : clock.now() + loadTime;
   let levelEnd = 0;
   const searchRestInParallel = (index: number) => {
     if (index === levelEnd) {
