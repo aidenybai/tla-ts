@@ -11,7 +11,7 @@ import {
   type Rounding,
 } from "./arithmetic";
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
-import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
+import { createTools, isNumber, type Construct, type Method, type Methods } from "./builtin-tools";
 import { addIterator, iterate, iterateBuiltin } from "./iteration";
 import {
   createDataProperty,
@@ -1041,8 +1041,8 @@ export const createGlobals = (
     for: (_receiver, args) => Symbol.for(heap.toText(args[0])),
   });
   const getSymbol = (receiver: JsValue) => {
-    const primitive = receiver instanceof JsObject ? receiver.primitive : receiver;
-    if (typeof primitive === "symbol") return primitive;
+    const held = tools.getHeld(receiver);
+    if (typeof held === "symbol") return held;
     throw heap.createError(
       "TypeError",
       "a method of Symbol called on a value that is not a symbol",
@@ -1120,13 +1120,8 @@ export const createGlobals = (
       return !heap.test(isLarge) && getRelation(">=", args[0], -LARGEST_SAFE, heap.node);
     }),
   });
-  tools.addValueOf(
-    numbers.prototype,
-    (value) =>
-      typeof value === "number" ||
-      value instanceof Quotient ||
-      (value instanceof Symbolic && value.type === "number"),
-  );
+  numbers.prototype.primitive = 0;
+  tools.addValueOf(numbers.prototype, isNumber);
   tools.addHostMethods(numbers.constructor, Number, true);
   tools.addHostMethods(numbers.prototype, Number.prototype, false);
   tools.addMethods(globals, {
@@ -1152,6 +1147,7 @@ export const createGlobals = (
     },
     Boolean,
   );
+  booleans.prototype.primitive = false;
   tools.addValueOf(
     booleans.prototype,
     (value) =>
@@ -1169,6 +1165,7 @@ export const createGlobals = (
     },
     String,
   );
+  strings.prototype.primitive = "";
   tools.addValueOf(strings.prototype, heap.isText);
   tools.addMethods(strings.constructor, {
     raw: (_receiver, args) => {
@@ -1287,7 +1284,7 @@ export const createGlobals = (
 
   const createPattern = addPatterns(heap, tools);
   const getHostModule = addHostObjects(heap, tools, addTypedArrays(heap, globals, tools));
-  addJson(heap, globals, tools);
+  addJson(heap, globals, tools, toNumber);
   addDates(heap, tools);
   addUrls(heap, tools);
 

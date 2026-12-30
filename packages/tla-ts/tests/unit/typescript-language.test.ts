@@ -260,6 +260,20 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
     },
   );
 
+  it("refuses to take an object that a caller passes for one without a primitive", async () => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const read = (box: { size: number }) => {
+  count = Number(Reflect.apply(Number.prototype.valueOf, box, []));
+};
+TLA.contract(read, ({ exit }) => !exit.ok);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("tla-ts can't prove the primitive that box may hold");
+    expect(result.status).not.toBe(0);
+  });
+
   it("refuses a contract of a class that nothing makes", async () => {
     const result = await check("counter", [
       ["export class Counter", "class Counter"],

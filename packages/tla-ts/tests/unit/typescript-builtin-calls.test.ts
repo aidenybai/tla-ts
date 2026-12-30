@@ -759,6 +759,60 @@ export const isRight = () => ${claim} && count < 3;
       "Object.prototype.toString.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === '[object Symbol]'",
     ],
     [
+      "Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }).at(0) === 'x'",
+      "Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }).at(0) === 'a'",
+    ],
+    [
+      "String.prototype.at.call(Object.setPrototypeOf(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }), 0) === 'x'",
+      "String.prototype.at.call(Object.setPrototypeOf(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }), 0) === 'a'",
+    ],
+    [
+      "String.prototype.at.call({ toString: () => 'xy' }, 0) === 'x'",
+      "String.prototype.at.call({ toString: () => 'xy' }, 0) === '['",
+    ],
+    [
+      "String.prototype.toString.call(Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })) === 'ab'",
+      "String.prototype.toString.call(Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })) === 'xy'",
+    ],
+    [
+      "Number.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(5)[0], null)) === 5",
+      "Number.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(5)[0], null)) === 0",
+    ],
+    [
+      "Number.prototype.toFixed.call(Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 }), 1) === '5.0'",
+      "Number.prototype.toFixed.call(Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 }), 1) === '7.0'",
+    ],
+    [
+      "Object.prototype.toString.call(Boolean.prototype) === '[object Boolean]'",
+      "Object.prototype.toString.call(Boolean.prototype) === '[object Object]'",
+    ],
+    ["Number.prototype.valueOf() === 0", "Number.prototype.valueOf() === 1"],
+    ["String.prototype.valueOf() === ''", "String.prototype.valueOf() === 'a'"],
+    [
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 })]) === '[7]'",
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 })]) === '[5]'",
+    ],
+    [
+      "JSON.stringify([Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })]) === '[\"xy\"]'",
+      "JSON.stringify([Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })]) === '[\"ab\"]'",
+    ],
+    [
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(true)[0], { valueOf: () => 7 })]) === '[true]'",
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(true)[0], { valueOf: () => 7 })]) === '[7]'",
+    ],
+    [
+      "JSON.stringify([1], null, Object.assign(Array.prototype.concat.call(1)[0], { valueOf: () => 2 })) === '[\\n  1\\n]'",
+      "JSON.stringify([1], null, Object.assign(Array.prototype.concat.call(1)[0], { valueOf: () => 2 })) === '[1]'",
+    ],
+    [
+      "JSON.stringify({ true: 1, null: 2, 3: 4, a: 5 }, [true, null, 3, { toString: () => 'a' }] as never) === '{\"3\":4}'",
+      'JSON.stringify({ true: 1, null: 2, 3: 4, a: 5 }, [true, null, 3, { toString: () => \'a\' }] as never) === \'{"true":1,"null":2,"3":4,"a":5}\'',
+    ],
+    [
+      "JSON.stringify({ ab: 1, 5: 2 }, [Array.prototype.concat.call('ab')[0], Array.prototype.concat.call(5)[0]]) === '{\"ab\":1,\"5\":2}'",
+      "JSON.stringify({ ab: 1, 5: 2 }, [Array.prototype.concat.call('ab')[0], Array.prototype.concat.call(5)[0]]) === '{}'",
+    ],
+    [
       "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === Symbol.match",
       "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === 'Symbol(Symbol.match)'",
     ],
@@ -787,6 +841,11 @@ export const isRight = () => ${claim} && count < 3;
     expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
   });
 
+  it("indents JSON by a number that the state gives", () => {
+    const claim = 'JSON.stringify([1], null, count < 3 ? count + 1 : 1) === "[1]"';
+    expect(compileClaim(claim)).toContain("isRight ==\n  FALSE\n");
+  });
+
   it.each([
     "Object.setPrototypeOf({}, 1 as never)",
     "Object.fromEntries('a' as never)",
@@ -804,6 +863,9 @@ export const isRight = () => ${claim} && count < 3;
     "`${Array.prototype.concat.call(Symbol.iterator)[0]}`",
     "Symbol.prototype.valueOf.call(1)",
     "Reflect.get(Symbol.prototype, 'description')",
+    "Number.prototype.valueOf.call({} as never)",
+    "Number.prototype.toFixed.call(Object.create(Array.prototype.concat.call(5)[0]), 1)",
+    "Object.create(Array.prototype.concat.call(true)[0]) + 1",
     "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { [Symbol.toPrimitive]: () => 1 })",
     "Object.assign(new Date(0), { [Symbol.toPrimitive]: () => 1 })",
     "Boolean.prototype.toString.call(1 as never)",
@@ -830,18 +892,6 @@ export const isRight = () => ${claim} && count < 3;
   it.each([
     ["items.values().take(1).toArray().length === 1", "a call of the host's take"],
     ["Object.keys(Object.assign('a', {})).length === 1", "the own properties of a primitive"],
-    [
-      "Array.prototype.map.call('ab', (_one, _at, all) => { all.toString = () => 'a'; return all.at(0); }).length === 2",
-      "at of an object",
-    ],
-    [
-      "Array.prototype.map.call('ab', (_one, _at, all) => { Object.setPrototypeOf(all, { toString: () => 'a' }); return String.prototype.at.call(all, 0); }).length === 2",
-      "at of an object",
-    ],
-    [
-      "JSON.stringify(Array.prototype.map.call('ab', (_one, _at, all) => { all.toString = () => 'a'; return all; })) === '[]'",
-      "JSON of a primitive's object with a conversion of its own",
-    ],
     [
       "new Intl.NumberFormat('en', Array.prototype.concat.call('ab')[0]).format(1) === '1'",
       "a call of one of JavaScript's own functions with an object",

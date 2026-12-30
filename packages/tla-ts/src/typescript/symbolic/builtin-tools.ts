@@ -6,6 +6,8 @@ import {
   createDataProperty,
   isUnknown,
   JsObject,
+  Quotient,
+  Symbolic,
   type Call,
   type JsValue,
   type Key,
@@ -18,6 +20,11 @@ export interface Methods {
   readonly [name: string]: Method;
 }
 
+export const isNumber = (value: JsValue) =>
+  typeof value === "number" ||
+  value instanceof Quotient ||
+  (value instanceof Symbolic && value.type === "number");
+
 export type Construct = (args: readonly JsValue[], prototype: JsObject) => JsValue;
 
 const HOST_ERRORS: readonly ErrorName[] = ["TypeError", "RangeError", "SyntaxError", "URIError"];
@@ -26,8 +33,6 @@ const HOST_ERRORS: readonly ErrorName[] = ["TypeError", "RangeError", "SyntaxErr
 const STACK_OVERFLOW = "Maximum call stack size exceeded";
 
 const MOST_NESTED = 100;
-
-const CONVERSIONS = ["toString", "valueOf", Symbol.toPrimitive] as const;
 
 const VARYING = /^random$|locale/i;
 
@@ -159,13 +164,12 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     return matcher === undefined ? value.pattern !== undefined : heap.test(getTruth(matcher));
   };
 
-  const unwrap = (value: JsValue) =>
-    value instanceof JsObject &&
-    value.primitive !== undefined &&
-    value.prototype === heap.getObject(value.primitive) &&
-    !CONVERSIONS.some((key) => value.properties.has(key))
-      ? value.primitive
-      : value;
+  const getHeld = (value: JsValue) => {
+    if (!(value instanceof JsObject)) return value;
+    if (value.opened !== undefined)
+      throw heap.refuse(`the primitive that ${value.opened} may hold`);
+    return value.primitive ?? value;
+  };
 
   const addHostMethods = (
     object: JsObject,
@@ -178,13 +182,20 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       const method: unknown = Reflect.get(host, name);
       if (typeof method === "number" && isStatic) heap.defineHidden(object, name, method);
       if (typeof method !== "function") continue;
+      const isTextMethod = host === String.prototype && name !== "toString" && name !== "valueOf";
       heap.defineHidden(
         object,
         name,
         heap.createFunction(name, method.length, (receiver, args) => {
           const what = `${name} of a value that depends on the state`;
-          const source = isStatic ? host : heap.toConcrete(unwrap(receiver), what);
-          if (source instanceof JsObject) throw heap.refuse(`${name} of an object`);
+          const source = isStatic
+            ? host
+            : isTextMethod && receiver instanceof JsObject
+              ? heap.toText(receiver)
+              : heap.toConcrete(getHeld(receiver), what);
+          if (source instanceof JsObject) {
+            throw heap.createError("TypeError", `${name} called on an incompatible receiver`);
+          }
           if (resultType !== undefined && args.some(isUnknown))
             return heap.createUnknown(resultType);
           const inputs = args.map((value) =>
@@ -211,9 +222,8 @@ export const createTools = (heap: Heap, globals: JsObject) => {
   const addValueOf = (prototype: JsObject, isOwn: (value: JsValue) => boolean) =>
     addMethods(prototype, {
       valueOf: (receiver: JsValue) => {
-        const primitive = unwrap(receiver);
-        if (isOwn(primitive)) return primitive;
-        if (receiver instanceof JsObject) throw heap.refuse("a primitive's valueOf of an object");
+        const held = getHeld(receiver);
+        if (isOwn(held)) return held;
         throw heap.createError("TypeError", "valueOf called on an incompatible receiver");
       },
     });
@@ -276,7 +286,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     fromHost,
     toHost,
     isPattern,
-    unwrap,
+    getHeld,
     addHostMethods,
     addValueOf,
     addToPrimitive,

@@ -1,11 +1,16 @@
-import type { Tools } from "./builtin-tools";
+import { isNumber, type Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { JsObject, type JsValue } from "./values";
 
 const MOST_NESTED = 400;
 
 /** Adds JSON, over values that the state doesn't change. */
-export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
+export const addJson = (
+  heap: Heap,
+  globals: JsObject,
+  tools: Tools,
+  toNumber: (value: JsValue) => JsValue,
+) => {
   const isCallable = (value: JsValue): value is JsObject =>
     value instanceof JsObject && value.call !== undefined;
 
@@ -18,10 +23,23 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
       .filter((key) => typeof key === "string" && heap.getOwn(object, key)?.isEnumerable === true)
       .map(String);
 
+  const unwrap = (value: JsValue): JsValue => {
+    if (!(value instanceof JsObject)) return value;
+    const held = value.primitive;
+    if (typeof held === "string") return heap.toText(value);
+    if (isNumber(held)) return toNumber(value);
+    return held === undefined || typeof held === "symbol" ? value : held;
+  };
+
+  const isName = (value: JsValue) => {
+    const held = value instanceof JsObject ? value.primitive : value;
+    return heap.isText(held) || isNumber(held);
+  };
+
   const stringify = (value: JsValue, replacer: JsValue, gap: string) => {
     const allowed =
       replacer instanceof JsObject && replacer.call === undefined && isList(replacer)
-        ? [...new Set(tools.list(replacer).map(heap.toText))]
+        ? [...new Set(tools.list(replacer).filter(isName).map(heap.toText))]
         : undefined;
     const open: JsObject[] = [];
 
@@ -32,12 +50,7 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
         if (isCallable(convert)) inner = heap.call(convert, inner, [key]);
       }
       if (isCallable(replacer)) inner = heap.call(replacer, holder, [key, inner]);
-      if (inner instanceof JsObject && typeof inner.primitive !== "symbol") {
-        inner = tools.unwrap(inner);
-        if (inner instanceof JsObject && inner.primitive !== undefined) {
-          throw heap.refuse("JSON of a primitive's object with a conversion of its own");
-        }
-      }
+      inner = unwrap(inner);
       if (!(inner instanceof JsObject)) {
         if (typeof inner === "bigint") {
           throw heap.createError("TypeError", "Do not know how to serialize a BigInt");
@@ -118,7 +131,7 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
       return isCallable(args[1]) ? revive(heap.createPlain([["", value]]), "", args[1]) : value;
     },
     stringify: (_receiver, args) => {
-      const space = tools.unwrap(args[2]);
+      const space = heap.toConcrete(unwrap(args[2]), "an indent that depends on the state");
       return stringify(
         args[0],
         args[1],
