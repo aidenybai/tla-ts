@@ -90,3 +90,21 @@ it("turns around one axis between two rotations around it", async () => {
   ] as const;
   expect(await printHalves(rows)).toEqual(['"right"', '"right"']);
 });
+
+// https://drafts.csswg.org/css-values-4/#combine-mixed
+it("writes an end of a move with the percentage that it goes to", async () => {
+  const getEnd = (end: number, from: string, to: string) =>
+    `CssText(CssGivenParts(N("translate"), CssNoSpace(CssTokensOf(CssText(LET mixed == TweenGo(N("translate"), Absent, TweenBetween(NumFromInt(${end})), [text |-> Absent, parts |-> ${parts("translate", from)}], [text |-> Absent, parts |-> ${parts("translate", to)}]) IN CssShortest(N("translate"), mixed.parts))))))`;
+  const rows = [
+    [0, "480px 400px 320px", "240% 160%", "calc(0% + 480px) calc(0% + 400px) 320px"],
+    [1, "480px 400px 320px", "240% 160%", "240% 160%"],
+    [0, "none", "8px 80% 800px", "0px 0%"],
+    [1, "0px 40px 60px", "none", "0px"],
+    [1, "calc(100px + 50%) 300px 300px", "200px 50% 100px", "calc(0% + 200px) 50% 100px"],
+  ] as const;
+  const printed = await print(
+    rows.map((row) => `${getEnd(row[0], row[1], row[2])} = N("${row[3]}")`),
+    false,
+  );
+  expect(printed).toEqual(rows.map(() => "TRUE"));
+});

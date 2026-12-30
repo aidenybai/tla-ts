@@ -216,6 +216,12 @@ CssPageContent(in, i, end, block, rules) ==
 
 \* Descriptors, whose grammars the build writes too.
 CssDescriptorTables == HtmlTable(CssDescriptorList, 1, Len(CssDescriptorList))
+CssNamesAny(ts, words) == \E i \in DOMAIN ts : (ts[i].t \in {"ident", "function"} /\ WebLower(ts[i].v) \in words) \/ (ts[i].t \in {"function", "block"} /\ CssNamesAny(ts[i].args, words))
+\* A palette is for named families, and has absolute colors (CSS Fonts 4 §9.2).
+CssIsLoosePalette(name, ts, parts) ==
+  CASE name = N("font-family") -> \E i \in DOMAIN parts : parts[i].t = "name" /\ WebLower(parts[i].v) \in CssGenericFamilies
+    [] name = N("override-colors") -> CssNamesAny(ts, CssSystemNames \cup {N("currentcolor"), N("light-dark")})
+    [] OTHER -> FALSE
 CssDescriptorValue(kind, name, ts) ==
   LET table == CssDescriptorTables[kind]
       sources == CssCommas(ts)
@@ -225,7 +231,7 @@ CssDescriptorValue(kind, name, ts) ==
       \* A range of characters has no space within it (CSS Syntax §7.1).
       isReserved == kind = "@view-transition" /\ name = N("types") /\ Len(bare) > 1 /\ \E i \in DOMAIN bare : bare[i].t = "ident" /\ (WebLower(bare[i].v) = N("none") \/ FetchStarts(bare[i].v, N("-ua-")))
       isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
-      isMisfit == IF parts = Absent THEN FALSE ELSE IF kind = "@counter-style" THEN TallyIsMisfit(name, ts) ELSE name \in CssTagged \cup {N("font-language-override")} /\ CssIsMisfit(name, parts)
+      isMisfit == IF parts = Absent THEN FALSE ELSE IF kind = "@counter-style" THEN TallyIsMisfit(name, ts) ELSE IF kind = "@font-palette-values" THEN CssIsLoosePalette(name, ts, parts) ELSE name \in CssTagged \cup {N("font-language-override")} /\ CssIsMisfit(name, parts)
   IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced \/ isReserved \/ isMisfit \/ CssHasElementCall(ts) THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE IF name = N("font-style") THEN CssShortest(name, parts) ELSE IF kind = "@page" /\ Len(parts) = 2 /\ parts[2] = CssWord(N("portrait")) THEN <<parts[1]>> ELSE parts)
 CssSourcesOf(grammar, sources) ==
   LET read == SelectSeq([i \in DOMAIN sources |-> CssAll(grammar, CssNoSpace(sources[i]))], LAMBDA one : one # Absent) IN

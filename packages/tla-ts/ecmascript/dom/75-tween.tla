@@ -429,10 +429,17 @@ TweenScale(way, a, b) ==
       Number(parts, i) == IF i > Len(parts) THEN OneNum ELSE CssAsNumber(parts[i]).n
       Pair(x, y) == IF way.k = "add" THEN NumMul(x, y) ELSE TweenMixOne(way, x, y)
   IN IF a = TweenNone /\ b = TweenNone THEN a ELSE [i \in 1..size |-> CssNumberOf(Pair(Number(first, i), Number(second, i)), <<>>)] \o <<>>
+TweenMoved(parts, size) == LET own == IF parts = TweenNone THEN <<>> ELSE parts IN own \o [i \in 1..(size - Len(own)) |-> CssNumberOf(PosZero, N("px"))]
+\* Whether a length goes to a percentage. Its end of the move is written with that share.
+TweenIsLeaning(a, b) == <<37>> \notin CssPartUnits(<<a>>) /\ <<37>> \in CssPartUnits(<<b>>)
 TweenTranslate(way, a, b) ==
   LET size == LayoutMax(Len(a), Len(b))
-      Of(parts) == IF parts = TweenNone THEN [i \in 1..size |-> CssNumberOf(PosZero, N("px"))] \o <<>> ELSE parts \o [i \in 1..(size - Len(parts)) |-> CssNumberOf(PosZero, N("px"))]
-  IN IF a = TweenNone /\ b = TweenNone THEN a ELSE TweenParts(way, Of(a), Of(b))
+      one == TweenMoved(a, size)
+      two == TweenMoved(b, size)
+      End(x, y) == IF ~TweenIsLeaning(x, y) THEN x ELSE IF x.t = "number" /\ (IF x.t = "number" THEN NumIsZero(x.n) ELSE FALSE) THEN CssNumberOf(PosZero, <<37>>) ELSE TweenPart(TweenBetween(PosZero), x, y)
+  IN IF a = TweenNone /\ b = TweenNone THEN a
+     ELSE IF way.k = "between" /\ way.p \in {PosZero, OneNum} THEN [i \in 1..size |-> IF way.p = OneNum THEN End(two[i], one[i]) ELSE End(one[i], two[i])] \o <<>>
+     ELSE TweenParts(way, one, two)
 
 \* Values with the parts that their shortest form leaves out.
 TweenPairs == {N("border-spacing"), N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius"), N("text-decoration-inset")}
@@ -592,7 +599,7 @@ TweenIsTurning(name, given, other) ==
   ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN LET first == TweenItems(a)
                                                                                second == TweenItems(b)
                                                                            IN Len(first) # Len(second) \/ (name = N("transform") /\ \E i \in 1..LayoutMin(Len(first), Len(second)) : TweenIsUnlike(first[i], second[i])) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)
-  ELSE IF name = N("aspect-ratio") THEN TweenRatio(TweenBetween(PosZero), a, b) # Absent ELSE IF name = N("scale") THEN (a = TweenNone) # (b = TweenNone) ELSE IF name = N("rotate") THEN TRUE
+  ELSE IF name = N("aspect-ratio") THEN TweenRatio(TweenBetween(PosZero), a, b) # Absent ELSE IF name = N("scale") THEN (a = TweenNone) # (b = TweenNone) ELSE IF name = N("translate") THEN (a = TweenNone) # (b = TweenNone) \/ \E i \in 1..LayoutMin(Len(a), Len(b)) : TweenIsLeaning(a[i], b[i]) ELSE IF name = N("rotate") THEN TRUE
   ELSE IF (IF name \in DOMAIN WebStyles THEN WebStyles[name].motion = "list" ELSE FALSE) THEN shared # Len(one) \/ \E i \in 1..shared : TweenIsMixing(one[((i - 1) % Len(one)) + 1], two[((i - 1) % Len(two)) + 1])
   ELSE isMixed
 TweenGo(name, node, way, a, b) ==

@@ -40,6 +40,12 @@ CssShapeControls(args) ==
     LET usual == IF CssIsWordOf(layer[1], {N("curve"), N("smooth")}) THEN IF layer[2] = CssWord(N("to")) THEN N("origin") ELSE N("start") ELSE <<>>
         at == {i \in 3..(Len(layer) - 1) : layer[i] = CssWord(N("from")) /\ layer[i + 1] = CssWord(usual)}
     IN ConcatMap([i \in DOMAIN layer |-> i], LAMBDA i : IF i \in at \/ i - 1 \in at THEN <<>> ELSE <<layer[i]>>))
+\* An image of image-set() with its resolution, which is never negative and is 1x where none is given (CSS Images 4 §2.4).
+CssPictureOption(option) ==
+  LET IsDense(part) == part.t = "math" \/ (IF part.t = "number" THEN part.unit = N("dppx") ELSE FALSE)
+      Least(part) == IF part.t = "number" /\ (IF part.t = "number" THEN NumLess(part.n, PosZero) ELSE FALSE) THEN [part EXCEPT !.n = PosZero] ELSE part
+  IN IF \E i \in DOMAIN option : IsDense(option[i]) THEN [i \in DOMAIN option |-> IF IsDense(option[i]) THEN Least(option[i]) ELSE option[i]] \o <<>>
+     ELSE <<option[1], CssNumberOf(OneNum, N("dppx"))>> \o Tail(option)
 CssPositionNames == {N("object-position"), N("perspective-origin"), N("offset-anchor"), N("offset-position"), N("transform-origin")}
 \* A property's position, before a third part that is a depth.
 CssPlacedWith(name, parts, Of(_)) ==
@@ -162,7 +168,9 @@ CssFunctionComputed(part, units) ==
   IN CASE part.t = "block" -> part
        [] name = N("light-dark") -> IF scheme \notin DOMAIN units THEN part ELSE IF sides[units[scheme]] = <<CssWord(N("none"))>> THEN [part EXCEPT !.v = N("image"), !.args = <<CssColorPart(CssNamedColors[N("transparent")])>>] ELSE sides[units[scheme]][1]
        [] name \in {N("xywh"), N("rect")} /\ (IF Len(args) > 1 THEN args[2] # CssChar(44) ELSE FALSE) -> [part EXCEPT !.v = N("inset"), !.args = box \o SubSeq(args, 5, Len(args))]
-       [] name \in {N("image"), N("image-set")} -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [t |-> "url", v |-> args[i].v] ELSE args[i]]]
+       [] name \in {N("image"), N("image-set")} ->
+            LET told == [i \in DOMAIN args |-> IF args[i].t = "string" THEN [t |-> "url", v |-> args[i].v] ELSE args[i]] \o <<>> IN
+            [part EXCEPT !.args = IF name = N("image") THEN told ELSE CssEachLayer(told, CssPictureOption)]
        [] name = N("path") -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [args[i] EXCEPT !.v = PathText(PathParse(@))] ELSE args[i]]]
        [] name \in CssFilterAmounts -> [part EXCEPT !.args = IF args = <<>> THEN <<CssNumberOf(OneNum, <<>>)>> ELSE [i \in DOMAIN args |-> CssAsNumber(args[i])]]
        [] name \in {N("blur"), N("hue-rotate")} /\ args = <<>> -> [part EXCEPT !.args = <<CssNumberOf(PosZero, IF name = N("blur") THEN N("px") ELSE N("deg"))>>]

@@ -3600,6 +3600,7 @@ RECURSIVE CssPlaceBoth(_)
 RECURSIVE CssPlaceComputed(_)
 RECURSIVE CssLeadWords(_)
 RECURSIVE CssShapeControls(_)
+RECURSIVE CssPictureOption(_)
 RECURSIVE CssLeads(_)
 RECURSIVE CssGradientArgs(_, _)
 RECURSIVE CssRoundArgs(_)
@@ -4860,6 +4861,8 @@ RECURSIVE CssPageSelectors(_)
 RECURSIVE CssIsPaged(_)
 RECURSIVE CssPagePseudos(_, _)
 RECURSIVE CssPageContent(_, _, _, _, _)
+RECURSIVE CssNamesAny(_, _)
+RECURSIVE CssIsLoosePalette(_, _, _)
 RECURSIVE CssDescriptorValue(_, _, _)
 RECURSIVE CssSourcesOf(_, _)
 RECURSIVE CssDescriptorName(_, _)
@@ -8450,6 +8453,8 @@ RECURSIVE TweenTransforms(_, _, _)
 RECURSIVE TweenTurned(_)
 RECURSIVE TweenRotate(_, _, _)
 RECURSIVE TweenScale(_, _, _)
+RECURSIVE TweenMoved(_, _)
+RECURSIVE TweenIsLeaning(_, _)
 RECURSIVE TweenTranslate(_, _, _)
 RECURSIVE TweenBox(_)
 RECURSIVE TweenWhole(_, _)
@@ -63969,6 +63974,11 @@ CssShapeControls(args) ==
     LET usual == IF CssIsWordOf(layer[1], {N("curve"), N("smooth")}) THEN IF layer[2] = CssWord(N("to")) THEN N("origin") ELSE N("start") ELSE <<>>
         at == {i \in 3..(Len(layer) - 1) : layer[i] = CssWord(N("from")) /\ layer[i + 1] = CssWord(usual)}
     IN ConcatMap([i \in DOMAIN layer |-> i], LAMBDA i : IF i \in at \/ i - 1 \in at THEN <<>> ELSE <<layer[i]>>))
+CssPictureOption(option) ==
+  LET IsDense(part) == part.t = "math" \/ (IF part.t = "number" THEN part.unit = N("dppx") ELSE FALSE)
+      Least(part) == IF part.t = "number" /\ (IF part.t = "number" THEN NumLess(part.n, PosZero) ELSE FALSE) THEN [part EXCEPT !.n = PosZero] ELSE part
+  IN IF \E i \in DOMAIN option : IsDense(option[i]) THEN [i \in DOMAIN option |-> IF IsDense(option[i]) THEN Least(option[i]) ELSE option[i]] \o <<>>
+     ELSE <<option[1], CssNumberOf(OneNum, N("dppx"))>> \o Tail(option)
 CssLeads(first) == first.t \in {"number", "math"} \/ CssIsWordOf(first, {N("to"), N("at"), N("in"), N("from"), N("circle"), N("ellipse"), N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner")})
 CssGradientArgs(name, args) ==
   LET layers == CssPartLayers(args)
@@ -64077,7 +64087,9 @@ CssFunctionComputed(part, units) ==
   IN CASE part.t = "block" -> part
        [] name = N("light-dark") -> IF scheme \notin DOMAIN units THEN part ELSE IF sides[units[scheme]] = <<CssWord(N("none"))>> THEN [part EXCEPT !.v = N("image"), !.args = <<CssColorPart(CssNamedColors[N("transparent")])>>] ELSE sides[units[scheme]][1]
        [] name \in {N("xywh"), N("rect")} /\ (IF Len(args) > 1 THEN args[2] # CssChar(44) ELSE FALSE) -> [part EXCEPT !.v = N("inset"), !.args = box \o SubSeq(args, 5, Len(args))]
-       [] name \in {N("image"), N("image-set")} -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [t |-> "url", v |-> args[i].v] ELSE args[i]]]
+       [] name \in {N("image"), N("image-set")} ->
+            LET told == [i \in DOMAIN args |-> IF args[i].t = "string" THEN [t |-> "url", v |-> args[i].v] ELSE args[i]] \o <<>> IN
+            [part EXCEPT !.args = IF name = N("image") THEN told ELSE CssEachLayer(told, CssPictureOption)]
        [] name = N("path") -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [args[i] EXCEPT !.v = PathText(PathParse(@))] ELSE args[i]]]
        [] name \in CssFilterAmounts -> [part EXCEPT !.args = IF args = <<>> THEN <<CssNumberOf(OneNum, <<>>)>> ELSE [i \in DOMAIN args |-> CssAsNumber(args[i])]]
        [] name \in {N("blur"), N("hue-rotate")} /\ args = <<>> -> [part EXCEPT !.args = <<CssNumberOf(PosZero, IF name = N("blur") THEN N("px") ELSE N("deg"))>>]
@@ -69130,6 +69142,11 @@ CssPageContent(in, i, end, block, rules) ==
        [] in[i] \in {9, 10, 32, 59} \/ token.v = Absent -> CssPageContent(in, token.i, end, block, rules)
        [] isMargin -> CssPageContent(in, body.i, end, block, IF name \in CssMargins THEN Append(rules, CssRuleOf("margin", [name |-> name, block |-> inner])) ELSE rules)
        [] OTHER -> CssPageContent(in, semi + 1, end, next, rules)
+CssNamesAny(ts, words) == \E i \in DOMAIN ts : (ts[i].t \in {"ident", "function"} /\ WebLower(ts[i].v) \in words) \/ (ts[i].t \in {"function", "block"} /\ CssNamesAny(ts[i].args, words))
+CssIsLoosePalette(name, ts, parts) ==
+  CASE name = N("font-family") -> \E i \in DOMAIN parts : parts[i].t = "name" /\ WebLower(parts[i].v) \in CssGenericFamilies
+    [] name = N("override-colors") -> CssNamesAny(ts, CssSystemNames \cup {N("currentcolor"), N("light-dark")})
+    [] OTHER -> FALSE
 CssDescriptorValue(kind, name, ts) ==
   LET table == CssDescriptorTables[kind]
       sources == CssCommas(ts)
@@ -69139,7 +69156,7 @@ CssDescriptorValue(kind, name, ts) ==
       \* A range of characters has no space within it (CSS Syntax §7.1).
       isReserved == kind = "@view-transition" /\ name = N("types") /\ Len(bare) > 1 /\ \E i \in DOMAIN bare : bare[i].t = "ident" /\ (WebLower(bare[i].v) = N("none") \/ FetchStarts(bare[i].v, N("-ua-")))
       isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
-      isMisfit == IF parts = Absent THEN FALSE ELSE IF kind = "@counter-style" THEN TallyIsMisfit(name, ts) ELSE name \in CssTagged \cup {N("font-language-override")} /\ CssIsMisfit(name, parts)
+      isMisfit == IF parts = Absent THEN FALSE ELSE IF kind = "@counter-style" THEN TallyIsMisfit(name, ts) ELSE IF kind = "@font-palette-values" THEN CssIsLoosePalette(name, ts, parts) ELSE name \in CssTagged \cup {N("font-language-override")} /\ CssIsMisfit(name, parts)
   IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced \/ isReserved \/ isMisfit \/ CssHasElementCall(ts) THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE IF name = N("font-style") THEN CssShortest(name, parts) ELSE IF kind = "@page" /\ Len(parts) = 2 /\ parts[2] = CssWord(N("portrait")) THEN <<parts[1]>> ELSE parts)
 CssSourcesOf(grammar, sources) ==
   LET read == SelectSeq([i \in DOMAIN sources |-> CssAll(grammar, CssNoSpace(sources[i]))], LAMBDA one : one # Absent) IN
@@ -70651,7 +70668,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name \in {N("font-feature-settings"), N("font-variation-settings")} /\ ~isWord -> CssTagsSorted(parts)
        [] FetchStarts(name, N("corner-")) -> [i \in DOMAIN parts |-> IF parts[i].t = "word" THEN CssCornerOf(parts[i].v) ELSE parts[i]]
        [] name \in CssAlignments -> [i \in DOMAIN parts |-> IF CssIsWordOf(parts[i], {N("flex-start"), N("flex-end")}) THEN CssWord(IF parts[i].v = N("flex-start") THEN N("flow-start") ELSE N("flow-end")) ELSE parts[i]]
-       [] name \in CssPositionNames -> CssPlacedWith(name, parts, CssPlaceComputed)
+       [] name \in CssPositionNames -> LET placed == CssPlacedWith(name, parts, CssPlaceComputed) IN IF name = N("transform-origin") /\ Len(placed) = 3 /\ (IF Len(placed) = 3 THEN placed[3] = CssNumberOf(PosZero, N("px")) ELSE FALSE) THEN SubSeq(placed, 1, 2) ELSE placed
        [] name = N("mask-position") -> CssEachLayer(parts, CssPlaceComputed)
        [] name = N("contain") -> LET words == {parts[i].v : i \in DOMAIN parts} IN
             IF words = {N("size"), N("layout"), N("style"), N("paint")} THEN Word(N("strict")) ELSE IF words = {N("layout"), N("style"), N("paint")} THEN Word(N("content")) ELSE parts
@@ -88547,10 +88564,16 @@ TweenScale(way, a, b) ==
       Number(parts, i) == IF i > Len(parts) THEN OneNum ELSE CssAsNumber(parts[i]).n
       Pair(x, y) == IF way.k = "add" THEN NumMul(x, y) ELSE TweenMixOne(way, x, y)
   IN IF a = TweenNone /\ b = TweenNone THEN a ELSE [i \in 1..size |-> CssNumberOf(Pair(Number(first, i), Number(second, i)), <<>>)] \o <<>>
+TweenMoved(parts, size) == LET own == IF parts = TweenNone THEN <<>> ELSE parts IN own \o [i \in 1..(size - Len(own)) |-> CssNumberOf(PosZero, N("px"))]
+TweenIsLeaning(a, b) == <<37>> \notin CssPartUnits(<<a>>) /\ <<37>> \in CssPartUnits(<<b>>)
 TweenTranslate(way, a, b) ==
   LET size == LayoutMax(Len(a), Len(b))
-      Of(parts) == IF parts = TweenNone THEN [i \in 1..size |-> CssNumberOf(PosZero, N("px"))] \o <<>> ELSE parts \o [i \in 1..(size - Len(parts)) |-> CssNumberOf(PosZero, N("px"))]
-  IN IF a = TweenNone /\ b = TweenNone THEN a ELSE TweenParts(way, Of(a), Of(b))
+      one == TweenMoved(a, size)
+      two == TweenMoved(b, size)
+      End(x, y) == IF ~TweenIsLeaning(x, y) THEN x ELSE IF x.t = "number" /\ (IF x.t = "number" THEN NumIsZero(x.n) ELSE FALSE) THEN CssNumberOf(PosZero, <<37>>) ELSE TweenPart(TweenBetween(PosZero), x, y)
+  IN IF a = TweenNone /\ b = TweenNone THEN a
+     ELSE IF way.k = "between" /\ way.p \in {PosZero, OneNum} THEN [i \in 1..size |-> IF way.p = OneNum THEN End(two[i], one[i]) ELSE End(one[i], two[i])] \o <<>>
+     ELSE TweenParts(way, one, two)
 TweenBox(args) ==
   LET round == {i \in DOMAIN args : args[i] = CssWord(N("round"))}
       at == IF round = {} THEN Len(args) + 1 ELSE CHOOSE i \in round : TRUE
@@ -88686,7 +88709,7 @@ TweenIsTurning(name, given, other) ==
   ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN LET first == TweenItems(a)
                                                                                second == TweenItems(b)
                                                                            IN Len(first) # Len(second) \/ (name = N("transform") /\ \E i \in 1..LayoutMin(Len(first), Len(second)) : TweenIsUnlike(first[i], second[i])) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)
-  ELSE IF name = N("aspect-ratio") THEN TweenRatio(TweenBetween(PosZero), a, b) # Absent ELSE IF name = N("scale") THEN (a = TweenNone) # (b = TweenNone) ELSE IF name = N("rotate") THEN TRUE
+  ELSE IF name = N("aspect-ratio") THEN TweenRatio(TweenBetween(PosZero), a, b) # Absent ELSE IF name = N("scale") THEN (a = TweenNone) # (b = TweenNone) ELSE IF name = N("translate") THEN (a = TweenNone) # (b = TweenNone) \/ \E i \in 1..LayoutMin(Len(a), Len(b)) : TweenIsLeaning(a[i], b[i]) ELSE IF name = N("rotate") THEN TRUE
   ELSE IF (IF name \in DOMAIN WebStyles THEN WebStyles[name].motion = "list" ELSE FALSE) THEN shared # Len(one) \/ \E i \in 1..shared : TweenIsMixing(one[((i - 1) % Len(one)) + 1], two[((i - 1) % Len(two)) + 1])
   ELSE isMixed
 TweenGo(name, node, way, a, b) ==

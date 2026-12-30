@@ -880,7 +880,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name \in {N("font-feature-settings"), N("font-variation-settings")} /\ ~isWord -> CssTagsSorted(parts)
        [] FetchStarts(name, N("corner-")) -> [i \in DOMAIN parts |-> IF parts[i].t = "word" THEN CssCornerOf(parts[i].v) ELSE parts[i]]
        [] name \in CssAlignments -> [i \in DOMAIN parts |-> IF CssIsWordOf(parts[i], {N("flex-start"), N("flex-end")}) THEN CssWord(IF parts[i].v = N("flex-start") THEN N("flow-start") ELSE N("flow-end")) ELSE parts[i]]
-       [] name \in CssPositionNames -> CssPlacedWith(name, parts, CssPlaceComputed)
+       [] name \in CssPositionNames -> LET placed == CssPlacedWith(name, parts, CssPlaceComputed) IN IF name = N("transform-origin") /\ Len(placed) = 3 /\ (IF Len(placed) = 3 THEN placed[3] = CssNumberOf(PosZero, N("px")) ELSE FALSE) THEN SubSeq(placed, 1, 2) ELSE placed
        [] name = N("mask-position") -> CssEachLayer(parts, CssPlaceComputed)
        [] name = N("contain") -> LET words == {parts[i].v : i \in DOMAIN parts} IN
             IF words = {N("size"), N("layout"), N("style"), N("paint")} THEN Word(N("strict")) ELSE IF words = {N("layout"), N("style"), N("paint")} THEN Word(N("content")) ELSE parts

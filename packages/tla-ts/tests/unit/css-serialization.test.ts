@@ -103,3 +103,43 @@ it("keeps an angle's digits past the six that it shows", async () => {
     ),
   ).toEqual(["TRUE", "TRUE"]);
 });
+
+// https://drafts.csswg.org/css-fonts-4/#font-palette-values
+it("takes named families and absolute colors in a palette", async () => {
+  const getValue = (name: string, text: string) =>
+    `CssDescriptorValue("@font-palette-values", N("${name}"), CssTokensOf(N("${text}"))) = Absent`;
+  const valid = [
+    getValue("font-family", "one, two words"),
+    getValue("override-colors", "0 red, 1 color-mix(in lch, red, blue)"),
+  ];
+  const invalid = [
+    getValue("font-family", "one, serif"),
+    getValue("override-colors", "0 canvas"),
+    getValue("override-colors", "0 light-dark(white, black)"),
+    getValue("override-colors", "0 color-mix(in lch, red, color-mix(in lch, currentcolor, black))"),
+  ];
+  expect(await print([...valid, ...invalid], false)).toEqual([
+    ...valid.map(() => "FALSE"),
+    ...invalid.map(() => "TRUE"),
+  ]);
+});
+
+// https://drafts.csswg.org/css-images-4/#image-set-notation
+it("gives each picture of a computed set its resolution", async () => {
+  const rows = [
+    ["image-set(url(a.png))", 'image-set(url("a.png") 1dppx)'],
+    [
+      "image-set(url(a.png) type('x'), url(b.png) 2x)",
+      'image-set(url("a.png") 1dppx type("x"), url("b.png") 2dppx)',
+    ],
+    ["image-set(url(a.png) calc(-1 * 1x))", 'image-set(url("a.png") 0dppx)'],
+  ];
+  const getComputed = (text: string) =>
+    `CssText(CssEachComputed(CssGivenParts(N("background-image"), CssNoSpace(CssTokensOf(N("${text}")))), CssAbsolute, Empty, FALSE))`;
+  expect(
+    await print(
+      rows.map((row) => `${getComputed(row[0])} = N(${JSON.stringify(row[1])})`),
+      false,
+    ),
+  ).toEqual(rows.map(() => "TRUE"));
+});
