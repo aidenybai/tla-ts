@@ -11567,7 +11567,6 @@ export const enumerateTypedFilter = (
 };
 
 const PROGRESS_STATES = 64;
-// The encoded bytes that the interpreter rebuilds for the cost of searching one state.
 const REBUILT_BYTES_PER_SEARCHED_STATE = 2;
 const CHUNK_STATES = 2048;
 const WORKER_HANDOFF_CHUNK = 512;
@@ -12202,13 +12201,16 @@ const search = (
     ];
     statistics.generated -= expansion.successors;
     statistics.distinct -= expansion.newStates;
-    const { page, position, distinct } =
-      queueEnd.distinct > index ? queueEnd : { ...reader, distinct: index + 1 };
-    const cursor = { data: keys.pages[page], position };
+    const end = queueEnd.distinct > index ? queueEnd : { ...reader, distinct: index + 1 };
+    const cursor = { data: keys.pages[end.page], position: end.position };
     const unfinishedHashes = new Set<bigint>();
-    for (let next = distinct, current = page; unfinishedHashes.size < expansion.newStates; next++) {
-      if (cursor.position === keys.ends[current]) {
-        cursor.data = keys.pages[++current];
+    for (
+      let next = end.distinct, page = end.page;
+      unfinishedHashes.size < expansion.newStates;
+      next++
+    ) {
+      if (cursor.position === keys.ends[page]) {
+        cursor.data = keys.pages[++page];
         cursor.position = 0;
       }
       const state = compiled.decode(cursor);

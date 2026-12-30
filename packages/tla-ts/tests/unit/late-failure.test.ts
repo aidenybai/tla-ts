@@ -6,7 +6,6 @@ import { formatCallStackLines } from "./check-harness";
 // TLC's default set bound, given explicitly, keeps the search on the interpreter.
 const INTERPRETED_SET_SIZE = 1_000_000;
 
-// Ten copies of the grid make the search much longer than a path, so an error is worth rebuilding one.
 const GRID = `VARIABLES x, y, copy
 vars == <<x, y, copy>>
 Init == x = 0 /\\ y = 0 /\\ copy \\in 0..9
