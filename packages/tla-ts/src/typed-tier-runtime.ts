@@ -1621,15 +1621,17 @@ export const hashIntMatrix = (
 };
 
 const getArrangementRank = (arrangement: Int32Array, starts: Int32Array) => {
+  const orbitCount = (starts.length - 1) | 0;
   let rank = 0;
-  for (let orbit = 0; orbit + 1 < starts.length; orbit++) {
-    const end = starts[orbit + 1];
-    for (let index = starts[orbit]; index < end; index++) {
+  for (let orbit = 0; orbit < orbitCount; orbit++) {
+    const end = starts[(orbit + 1) | 0] | 0;
+    for (let index = starts[orbit] | 0; index < end; index = (index + 1) | 0) {
+      const place = arrangement[index] | 0;
       let smaller = 0;
-      for (let later = index + 1; later < end; later++) {
-        if (arrangement[later] < arrangement[index]) smaller++;
+      for (let later = (index + 1) | 0; later < end; later = (later + 1) | 0) {
+        if (arrangement[later] < place) smaller = (smaller + 1) | 0;
       }
-      rank = rank * (end - index) + smaller;
+      rank = (Math.imul(rank, (end - index) | 0) + smaller) | 0;
     }
   }
   return rank;
@@ -1702,31 +1704,52 @@ export const HELPERS = {
   findSmallestImages: (sums: Int32Array, orbits: Orbits, tied: Int32Array) => {
     const order = orbits.order;
     const starts = orbits.starts;
+    const atoms = orbits.atoms;
+    const orbitCount = (starts.length - 1) | 0;
     let isTied = true;
-    for (let orbit = 0; orbit + 1 < starts.length; orbit++) {
-      for (let index = starts[orbit]; index < starts[orbit + 1]; index++) {
-        const atom = orbits.atoms[index];
+    let hasTies = false;
+    for (let orbit = 0; orbit < orbitCount; orbit++) {
+      const start = starts[orbit] | 0;
+      const end = starts[(orbit + 1) | 0] | 0;
+      const firstSum = sums[atoms[start]] | 0;
+      for (let index = start; index < end; index = (index + 1) | 0) {
+        const atom = atoms[index] | 0;
+        const sum = sums[atom] | 0;
+        if (sum !== firstSum) isTied = false;
         let position = index;
-        for (; position > starts[orbit]; position--) {
-          const previous = order[position - 1];
-          if (sums[previous] < sums[atom] || (sums[previous] === sums[atom] && previous < atom)) {
-            break;
+        while (position > start) {
+          const before = (position - 1) | 0;
+          const previous = order[before] | 0;
+          const previousSum = sums[previous] | 0;
+          if (previousSum < sum) break;
+          if (previousSum === sum) {
+            hasTies = true;
+            if (previous < atom) break;
           }
           order[position] = previous;
+          position = before;
         }
         order[position] = atom;
-        if (sums[atom] !== sums[orbits.atoms[starts[orbit]]]) isTied = false;
       }
     }
+    const images = orbits.images;
     if (isTied) {
-      for (let image = 0; image + 1 < orbits.images.length; image++) tied[image] = image;
+      const last = (images.length - 1) | 0;
+      for (let image = 0; image < last; image++) tied[image] = image;
       orbits.first = 0;
-      return orbits.images.length - 1;
+      return last;
+    }
+    if (!hasTies) {
+      const image = images[getArrangementRank(order, starts)] | 0;
+      orbits.first = image;
+      if (image === 0) return 0;
+      tied[0] = (image - 1) | 0;
+      return 1;
     }
     let ties = 0;
     orbits.first = -1;
     do {
-      const image = orbits.images[getArrangementRank(order, starts)];
+      const image = images[getArrangementRank(order, starts)] | 0;
       if (image === 0) orbits.first = 0;
       else tied[ties++] = image - 1;
     } while (permuteTies(sums, order, starts));

@@ -681,111 +681,216 @@ const getPartHolders = (builder: ProgramBuilder, part: number) => {
   return holders;
 };
 
-/** Fingerprints a state with one move for each group of parts that has a known length. */
-export class FingerprintProgram {
-  readonly parts: Int32Array;
-  readonly leaves: Int32Array;
-  readonly words: Int32Array;
-  readonly runs: Int32Array;
-  readonly parents: Int32Array;
-  readonly holderItems: Int32Array;
-  readonly holders: Plain[][];
-  readonly nodes: HashNode[];
-  readonly partHolders: Int32Array;
-  readonly known: Int32Array;
-  /** The last item at each place of a group, counted from the end, and the segment and the words that it added. */
-  readonly groupItems: Plain[];
-  readonly groupWords: Int32Array;
+class ProgramLeaf {
+  readonly kind: number;
+  readonly holder: number;
+  readonly item: number;
+  readonly first: number;
+  readonly count: number;
+  readonly table: number;
+  readonly textCount: number;
+
+  constructor(leaves: number[], leaf: number) {
+    this.kind = leaves[leaf] | 0;
+    this.holder = leaves[leaf + 1] | 0;
+    this.item = leaves[leaf + 2] | 0;
+    this.first = leaves[leaf + 3] | 0;
+    this.count = leaves[leaf + 4] | 0;
+    this.table = leaves[leaf + 5] | 0;
+    this.textCount = leaves[leaf + 7] | 0;
+  }
+}
+
+class GroupSegment {
+  readonly holder: number;
+  readonly table: number;
+  readonly header: number;
+
+  constructor(words: number[], segment: number) {
+    this.holder = words[segment] | 0;
+    this.table = words[segment + 1] | 0;
+    this.header = words[segment + 2] | 0;
+  }
+}
+
+/** The last item that a group had with a number of items after it, and the words that it added. */
+class GroupItem {
+  item: Plain[];
+  segment: GroupSegment | undefined;
+  high: number;
+  low: number;
+
+  constructor() {
+    this.item = [];
+    this.segment = undefined;
+    this.high = 0;
+    this.low = 0;
+  }
+}
+
+/** A part, what it added to the last state's fingerprint, and that fingerprint after the part. */
+class ProgramPart {
+  readonly kind: number;
+  readonly isFirst: boolean;
+  readonly next: number;
+  readonly holders: number;
+  readonly node: HashNode | undefined;
+  readonly leaves: ProgramLeaf[];
+  readonly segments: GroupSegment[];
+  readonly holder: number;
+  readonly item: number;
+  readonly run: number;
+  readonly startHigh: number;
+  readonly startLow: number;
+  readonly table: number;
+  readonly stride: number;
   isKnown: boolean;
+  entry: number;
   high: number;
   low: number;
   following: number;
+  endHigh: number;
+  endLow: number;
 
-  constructor(builder: ProgramBuilder) {
-    this.parts = Int32Array.from(builder.parts);
-    this.leaves = Int32Array.from(builder.leaves);
-    this.words = Int32Array.from(builder.words);
-    this.runs = Int32Array.from(builder.runs);
-    this.parents = Int32Array.from(builder.parents);
-    this.holderItems = Int32Array.from(builder.holderItems);
-    this.holders = builder.parents.map(() => []);
-    this.nodes = builder.nodes;
-    this.partHolders = Int32Array.from({ length: builder.parts.length }, (_word, part) =>
-      part % PART_STRIDE === 0 ? getPartHolders(builder, part) : 0,
-    );
-    for (let part = 0; part < this.parts.length; part += PART_STRIDE) {
-      if (this.parts[part] !== PartKind.Group) continue;
-      this.partHolders.fill(-1, part + PART_STRIDE, this.parts[part + 6]);
+  constructor(builder: ProgramBuilder, part: number, isInGroup: boolean) {
+    const words = builder.parts.slice(part, part + PART_STRIDE);
+    const kind = words[0];
+    const isGroup = kind === PartKind.Group;
+    const isList = kind === PartKind.List;
+    const isFixed = kind === PartKind.Fixed;
+    const isVarying = kind === PartKind.Varying;
+    const isValue = kind === PartKind.Value || kind === PartKind.Items;
+    const firstLeaf = words[isGroup ? 3 : isList ? 6 : isVarying ? 1 : 4];
+    const endLeaf = isVarying ? firstLeaf + LEAF_STRIDE : words[isGroup ? 4 : isList ? 7 : 5];
+    this.kind = kind | 0;
+    this.isFirst = part === 0;
+    this.next = (isGroup ? words[6] / PART_STRIDE : part / PART_STRIDE + 1) | 0;
+    this.holders = isInGroup ? -1 : getPartHolders(builder, part);
+    this.node = isValue ? builder.nodes[words[1]] : undefined;
+    this.leaves = [];
+    for (let leaf = firstLeaf; !isValue && leaf < endLeaf; leaf += LEAF_STRIDE) {
+      this.leaves.push(new ProgramLeaf(builder.leaves, leaf));
     }
-    this.known = new Int32Array(builder.parts.length);
-    this.groupItems = Array.from({ length: GROUP_ITEMS }, () => 0);
-    this.groupWords = new Int32Array(GROUP_ITEMS * 3);
+    this.segments = [];
+    for (let segment = 0; isGroup && segment < words[2]; segment++) {
+      this.segments.push(new GroupSegment(builder.words, words[1] + segment * SEGMENT_STRIDE));
+    }
+    this.holder = (isList ? words[1] : isValue ? words[2] : 0) | 0;
+    this.item = (isList ? words[2] : isValue ? words[3] : 0) | 0;
+    this.run = (isList ? words[3] : isFixed ? words[1] : 0) | 0;
+    this.startHigh = (isList ? words[4] : isFixed ? words[2] : 0) | 0;
+    this.startLow = (isList ? words[5] : isFixed ? words[3] : 0) | 0;
+    this.table =
+      (isGroup
+        ? words[1] + words[2] * SEGMENT_STRIDE
+        : isList
+          ? words[8]
+          : isVarying
+            ? words[2]
+            : 0) | 0;
+    this.stride = (isGroup ? words[5] : 0) | 0;
     this.isKnown = false;
+    this.entry = -1;
     this.high = 0;
     this.low = 0;
     this.following = 0;
+    this.endHigh = 0;
+    this.endLow = 0;
+  }
+}
+
+/** A list of values that hold others: the state, a record of it, or the item that is being read. */
+class ProgramHolder {
+  readonly parent: number;
+  readonly item: number;
+  readonly bit: number;
+
+  constructor(parent: number, item: number, bit: number) {
+    this.parent = parent | 0;
+    this.item = item | 0;
+    this.bit = bit | 0;
+  }
+}
+
+const createParts = (builder: ProgramBuilder) => {
+  const parts: ProgramPart[] = [];
+  let groupEnd = 0;
+  for (let part = 0; part < builder.parts.length; part += PART_STRIDE) {
+    parts.push(new ProgramPart(builder, part, part < groupEnd));
+    if (builder.parts[part] === PartKind.Group) groupEnd = builder.parts[part + 6];
+  }
+  return parts;
+};
+
+/** Fingerprints a state with one move for each group of parts that has a known length. */
+export class FingerprintProgram {
+  readonly parts: ProgramPart[];
+  readonly words: Int32Array;
+  readonly runs: Int32Array;
+  readonly holderPlaces: ProgramHolder[];
+  readonly holders: Plain[][];
+  readonly groupItems: GroupItem[];
+  isKnown: boolean;
+  high: number;
+  low: number;
+
+  constructor(builder: ProgramBuilder) {
+    this.parts = createParts(builder);
+    this.words = Int32Array.from(builder.words);
+    this.runs = Int32Array.from(builder.runs);
+    this.holderPlaces = builder.parents.map(
+      (parent, holder) =>
+        new ProgramHolder(parent, builder.holderItems[holder], getHolderBit(holder)),
+    );
+    this.holders = builder.parents.map(() => []);
+    this.groupItems = Array.from({ length: GROUP_ITEMS }, () => new GroupItem());
+    this.isKnown = false;
+    this.high = 0;
+    this.low = 0;
   }
 
-  findEntry(leaf: number, index: number) {
-    const leaves = this.leaves;
-    const items = this.holders[leaves[leaf + 1]];
-    const count = leaves[leaf + 4] | 0;
-    if (leaves[leaf] === LeafKind.Joined) {
-      const end = leaves[leaf + 3] | 0;
+  findEntry(leaf: ProgramLeaf, index: number): number {
+    const items = this.holders[leaf.holder];
+    const count = leaf.count;
+    const position = leaf.item;
+    if (leaf.kind === LeafKind.Joined) {
+      const end = leaf.first;
       let entry = 0;
-      for (let position = leaves[leaf + 2] | 0; position < end; position++) {
-        const item = items[position];
+      for (let place = position; place < end; place = (place + 1) | 0) {
+        const item = items[place];
         const digit = typeof item === "number" ? item : item === true ? 1 : 0;
         if (digit < 0 || digit >= count) return -1;
-        entry = Math.imul(entry, count) + digit;
+        entry = (Math.imul(entry, count) + digit) | 0;
       }
       return entry;
     }
-    const position = leaves[leaf + 2] | 0;
     const value = items[position < 0 ? index : position];
-    if (leaves[leaf] === LeafKind.Length) {
-      return Array.isArray(value) && value.length < count ? value.length : -1;
+    if (leaf.kind === LeafKind.Length) {
+      return Array.isArray(value) && value.length < count ? value.length | 0 : -1;
     }
     if (typeof value === "boolean") return value ? 1 : 0;
     if (typeof value !== "number") return -1;
-    if (leaves[leaf] === LeafKind.Bits) return (value >>> leaves[leaf + 3]) & count;
+    const word = value | 0;
+    if (leaf.kind === LeafKind.Bits) return (word >>> leaf.first) & count;
     if (value >= ATOM_BASE) {
-      return value - ATOM_BASE < leaves[leaf + 7] ? count + value - ATOM_BASE : -1;
+      const text = (value - ATOM_BASE) | 0;
+      return text < leaf.textCount ? (count + text) | 0 : -1;
     }
-    const place = value - leaves[leaf + 3];
+    const place = (word - leaf.first) | 0;
     return place >= 0 && place < count ? place : -1;
   }
 
-  gather(firstHigh: number, firstLow: number, firstLeaf: number, endLeaf: number, index: number) {
-    const leaves = this.leaves;
+  gather(part: ProgramPart, index: number): boolean {
+    const leaves = part.leaves;
     const words = this.words;
-    const holders = this.holders;
-    let high = firstHigh;
-    let low = firstLow;
-    for (let leaf = firstLeaf; leaf < endLeaf; leaf = (leaf + LEAF_STRIDE) | 0) {
-      const kind = leaves[leaf] | 0;
-      const position = leaves[leaf + 2] | 0;
-      const value = holders[leaves[leaf + 1] | 0][position < 0 ? index : position];
-      let entry = -1;
-      if (typeof value === "number" && kind <= LeafKind.Bits) {
-        const word = value | 0;
-        const first = leaves[leaf + 3] | 0;
-        const count = leaves[leaf + 4] | 0;
-        if (kind === LeafKind.Bits) {
-          entry = (word >>> first) & count;
-        } else if (value < ATOM_BASE) {
-          entry = (word - first) | 0;
-          if (entry >= count) return false;
-        } else {
-          entry = (value - ATOM_BASE) | 0;
-          if (entry >= (leaves[leaf + 7] | 0)) return false;
-          entry = (entry + count) | 0;
-        }
-      } else {
-        entry = this.findEntry(leaf, index);
-      }
+    const length = leaves.length | 0;
+    let high = part.startHigh;
+    let low = part.startLow;
+    for (let position = 0; position < length; position = (position + 1) | 0) {
+      const leaf = leaves[position];
+      const entry = this.findEntry(leaf, index) | 0;
       if (entry < 0) return false;
-      const place = ((leaves[leaf + 5] | 0) + (entry << 1)) | 0;
+      const place = (leaf.table + (entry << 1)) | 0;
       high ^= words[place];
       low ^= words[place + 1];
     }
@@ -794,192 +899,222 @@ export class FingerprintProgram {
     return true;
   }
 
-  addList(registers: Int32Array, part: number) {
-    const parts = this.parts;
-    const items = this.holders[parts[part + 1]];
-    const slot = parts[part + 2] | 0;
-    const run = parts[part + 3] | 0;
-    const constantHigh = parts[part + 4] | 0;
-    const constantLow = parts[part + 5] | 0;
-    const firstLeaf = parts[part + 6] | 0;
-    const endLeaf = parts[part + 7] | 0;
-    const lead = parts[part + 8] | 0;
-    const length = items.length;
-    for (let index = 0; index < length; index++) {
+  addList(registers: Int32Array, part: ProgramPart): boolean {
+    const items = this.holders[part.holder];
+    const slot = part.item;
+    const lead = part.table;
+    const words = this.words;
+    const length = items.length | 0;
+    for (let index = 0; index < length; index = (index + 1) | 0) {
       if (slot >= 0) {
         const item = items[index];
         if (!Array.isArray(item)) return false;
         this.holders[slot] = item;
       }
-      if (!this.gather(constantHigh, constantLow, firstLeaf, endLeaf, index)) return false;
-      hashRun(registers, HIGH, LOW, this.runs, run);
+      if (!this.gather(part, index)) return false;
+      hashRun(registers, HIGH, LOW, this.runs, part.run);
       registers[HIGH] ^= this.high;
       registers[LOW] ^= this.low;
       if (lead < 0) continue;
-      registers[HIGH] ^= this.words[lead + 2 * index];
-      registers[LOW] ^= this.words[lead + 2 * index + 1];
+      const place = (lead + (index << 1)) | 0;
+      registers[HIGH] ^= words[place];
+      registers[LOW] ^= words[place + 1];
     }
     return true;
   }
 
-  gatherGroup(part: number) {
-    const parts = this.parts;
-    const leaves = this.leaves;
+  gatherItem(part: ProgramPart, item: Plain, table: number): boolean {
+    const leaves = part.leaves;
     const words = this.words;
-    const first = parts[part + 1] | 0;
-    const end = (first + Math.imul(parts[part + 2], SEGMENT_STRIDE)) | 0;
-    const firstLeaf = parts[part + 3] | 0;
-    const endLeaf = parts[part + 4] | 0;
-    const stride = parts[part + 5] | 0;
-    const groupItems = this.groupItems;
-    const groupWords = this.groupWords;
+    const fields = Array.isArray(item) ? item : undefined;
+    const length = leaves.length | 0;
     let high = 0;
     let low = 0;
-    let following = 0;
-    for (let segment = first; segment < end; segment = (segment + SEGMENT_STRIDE) | 0) {
-      const items = this.holders[words[segment]];
-      const length = items.length;
-      if (following + length > GROUP_ITEMS) return false;
-      const header =
-        (words[segment + 2] + ((Math.imul(length, GROUP_LENGTHS) + following) << 1)) | 0;
-      high ^= words[header];
-      low ^= words[header + 1];
-      let table = (words[segment + 1] + Math.imul(following, stride)) | 0;
-      for (let index = length - 1; index >= 0; index--) {
-        const item = items[index];
-        const place = (following + length - 1 - index) | 0;
-        const kept = Math.imul(place, 3);
-        const fields = Array.isArray(item) ? item : undefined;
-        if (
-          fields !== undefined &&
-          groupItems[place] === item &&
-          (groupWords[kept] | 0) === segment
-        ) {
-          high ^= groupWords[kept + 1];
-          low ^= groupWords[kept + 2];
-          table = (table + stride) | 0;
-          continue;
+    for (let index = 0; index < length; index = (index + 1) | 0) {
+      const leaf = leaves[index];
+      const position = leaf.item;
+      const value = position < 0 ? item : fields === undefined ? undefined : fields[position];
+      const count = leaf.count;
+      let entry = 0;
+      if (typeof value === "number") {
+        const word = value | 0;
+        if (leaf.kind === LeafKind.Bits) {
+          entry = (word >>> leaf.first) & count;
+        } else if (value < ATOM_BASE) {
+          entry = (word - leaf.first) | 0;
+          if (entry < 0 || entry >= count) return false;
+        } else {
+          entry = (value - ATOM_BASE) | 0;
+          if (entry >= leaf.textCount) return false;
+          entry = (entry + count) | 0;
         }
-        const earlierHigh = high;
-        const earlierLow = low;
-        for (let leaf = firstLeaf; leaf < endLeaf; leaf = (leaf + LEAF_STRIDE) | 0) {
-          const position = leaves[leaf + 2] | 0;
-          const value = position < 0 ? item : fields === undefined ? undefined : fields[position];
-          const count = leaves[leaf + 4] | 0;
-          let entry = 0;
-          if (typeof value === "number") {
-            const word = value | 0;
-            if (leaves[leaf] === LeafKind.Bits) {
-              entry = (word >>> leaves[leaf + 3]) & count;
-            } else if (value < ATOM_BASE) {
-              entry = (word - leaves[leaf + 3]) | 0;
-              if (entry < 0 || entry >= count) return false;
-            } else {
-              entry = (value - ATOM_BASE) | 0;
-              if (entry >= (leaves[leaf + 7] | 0)) return false;
-              entry = (entry + count) | 0;
-            }
-          } else {
-            if (typeof value !== "boolean" || leaves[leaf] === LeafKind.Bits) return false;
-            entry = value ? 1 : 0;
-            if (entry >= count) return false;
-          }
-          const slot = (table + (leaves[leaf + 5] | 0) + (entry << 1)) | 0;
-          high ^= words[slot];
-          low ^= words[slot + 1];
-        }
-        if (fields !== undefined) {
-          groupItems[place] = fields;
-          groupWords[kept] = segment;
-          groupWords[kept + 1] = high ^ earlierHigh;
-          groupWords[kept + 2] = low ^ earlierLow;
-        }
-        table = (table + stride) | 0;
+      } else {
+        if (typeof value !== "boolean" || leaf.kind === LeafKind.Bits) return false;
+        entry = value ? 1 : 0;
+        if (entry >= count) return false;
       }
-      following = (following + length) | 0;
+      const slot = (table + leaf.table + (entry << 1)) | 0;
+      high ^= words[slot];
+      low ^= words[slot + 1];
     }
     this.high = high;
     this.low = low;
-    this.following = words[end + following] | 0;
     return true;
   }
 
-  find(part: number, isGroup: boolean, changed: number) {
-    const parts = this.parts;
-    const known = this.known;
-    if (known[part] === 1 && (this.partHolders[part] & changed) === 0) {
-      this.high = known[part + 1] | 0;
-      this.low = known[part + 2] | 0;
-      this.following = known[part + 3] | 0;
-      return true;
+  gatherGroup(part: ProgramPart): boolean {
+    const words = this.words;
+    const segments = part.segments;
+    const stride = part.stride;
+    const groupItems = this.groupItems;
+    const segmentCount = segments.length | 0;
+    let high = 0;
+    let low = 0;
+    let following = 0;
+    for (let place = 0; place < segmentCount; place = (place + 1) | 0) {
+      const segment = segments[place];
+      const items = this.holders[segment.holder];
+      const length = items.length | 0;
+      const end = (following + length) | 0;
+      if (end > GROUP_ITEMS) return false;
+      const header = (segment.header + ((Math.imul(length, GROUP_LENGTHS) + following) << 1)) | 0;
+      high ^= words[header];
+      low ^= words[header + 1];
+      for (let after = following; after < end; after = (after + 1) | 0) {
+        const item = items[(end - 1 - after) | 0];
+        const known = groupItems[after];
+        if (known.item !== item || known.segment !== segment) {
+          const table = (segment.table + Math.imul(after, stride)) | 0;
+          known.segment = undefined;
+          if (!this.gatherItem(part, item, table)) return false;
+          known.high = this.high;
+          known.low = this.low;
+          if (Array.isArray(item)) {
+            known.item = item;
+            known.segment = segment;
+          }
+        }
+        high ^= known.high;
+        low ^= known.low;
+      }
+      following = end;
     }
-    known[part] = 0;
-    if (isGroup) {
+    part.high = high;
+    part.low = low;
+    part.following = words[part.table + following] | 0;
+    return true;
+  }
+
+  find(part: ProgramPart): boolean {
+    part.isKnown = false;
+    if (part.kind === PartKind.Group) {
       if (!this.gatherGroup(part)) return false;
     } else {
-      const high = parts[part + 2] | 0;
-      const low = parts[part + 3] | 0;
-      if (!this.gather(high, low, parts[part + 4] | 0, parts[part + 5] | 0, 0)) return false;
-      this.following = parts[part + 1] | 0;
+      if (!this.gather(part, 0)) return false;
+      part.high = this.high;
+      part.low = this.low;
+      part.following = part.run;
     }
-    known[part] = 1;
-    known[part + 1] = this.high;
-    known[part + 2] = this.low;
-    known[part + 3] = this.following;
+    part.isKnown = true;
     return true;
   }
 
-  add(registers: Int32Array, part: number) {
-    if (part > 0) hashRun(registers, HIGH, LOW, this.runs, this.following);
-    registers[HIGH] ^= this.high;
-    registers[LOW] ^= this.low;
-  }
-
-  run(hasher: StateHasher, state: Plain[]) {
-    const parts = this.parts;
+  /** Reads the lists that hold the state's values, and returns the bits of those that changed. */
+  hold(state: Plain[]): number {
     const holders = this.holders;
-    const parents = this.parents;
-    const registers = hasher.words;
-    let changed = this.isKnown ? 1 : -1;
-    this.isKnown = false;
+    const places = this.holderPlaces;
+    const length = places.length | 0;
+    let changed = 1;
     holders[0] = state;
-    for (let holder = 1; holder < parents.length; holder++) {
-      const item = this.holderItems[holder] | 0;
+    for (let holder = 1; holder < length; holder = (holder + 1) | 0) {
+      const place = places[holder];
+      const item = place.item;
       if (item < 0) continue;
-      const value = holders[parents[holder]][item];
-      if (!Array.isArray(value)) return false;
+      const value = holders[place.parent][item];
+      if (!Array.isArray(value)) return 0;
       if (value === holders[holder]) continue;
       holders[holder] = value;
-      changed |= getHolderBit(holder);
+      changed |= place.bit;
     }
-    registers[HIGH] = 0;
-    registers[LOW] = 0;
-    const length = parts.length;
-    for (let part = 0; part < length; part += PART_STRIDE) {
-      const kind = parts[part] | 0;
-      if (kind === PartKind.Fixed) {
-        if (!this.find(part, false, changed)) return false;
-        this.add(registers, part);
+    return changed;
+  }
+
+  run(hasher: StateHasher, state: Plain[]): boolean {
+    const parts = this.parts;
+    const registers = hasher.words;
+    let isSame = this.isKnown;
+    this.isKnown = false;
+    const held = this.hold(state);
+    if (held === 0) return false;
+    const changed = isSame ? held : -1;
+    const length = parts.length | 0;
+    let high = 0;
+    let low = 0;
+    let index = 0;
+    while (index < length) {
+      const part = parts[index];
+      const kind = part.kind;
+      index = (index + 1) | 0;
+      if (kind === PartKind.Fixed || kind === PartKind.Group) {
+        const isPartSame = part.isKnown && (part.holders & changed) === 0;
+        if (!isPartSame && !this.find(part)) {
+          if (kind === PartKind.Fixed) return false;
+          isSame = false;
+          continue;
+        }
+        index = part.next;
+        if (isSame && isPartSame) {
+          high = part.endHigh;
+          low = part.endLow;
+          continue;
+        }
       } else if (kind === PartKind.Varying) {
-        const entry = this.findEntry(parts[part + 1] | 0, 0);
+        const entry = this.findEntry(part.leaves[0], 0) | 0;
         if (entry < 0) return false;
-        const place = ((parts[part + 2] | 0) + Math.imul(entry, 3)) | 0;
-        if (part > 0) hashRun(registers, HIGH, LOW, this.runs, this.words[place] | 0);
-        registers[HIGH] ^= this.words[place + 1];
-        registers[LOW] ^= this.words[place + 2];
-      } else if (kind === PartKind.List) {
-        if (!this.addList(registers, part)) return false;
-      } else if (kind === PartKind.Group) {
-        if (!this.find(part, true, changed)) continue;
-        this.add(registers, part);
-        part = (parts[part + 6] - PART_STRIDE) | 0;
+        if (part.entry !== entry) {
+          const words = this.words;
+          const place = (part.table + Math.imul(entry, 3)) | 0;
+          part.entry = entry;
+          part.following = words[place] | 0;
+          part.high = words[place + 1] | 0;
+          part.low = words[place + 2] | 0;
+        } else if (isSame) {
+          high = part.endHigh;
+          low = part.endLow;
+          continue;
+        }
       } else {
-        const node = this.nodes[parts[part + 1]];
-        const value = holders[parts[part + 2]][parts[part + 3]];
-        if (kind === PartKind.Items) hasher.addItems(node, value);
-        else hasher.add(node, value);
+        isSame = false;
+        registers[HIGH] = high;
+        registers[LOW] = low;
+        if (kind === PartKind.List) {
+          if (!this.addList(registers, part)) return false;
+        } else {
+          const node = part.node;
+          if (node === undefined) return false;
+          const value = this.holders[part.holder][part.item];
+          if (kind === PartKind.Items) hasher.addItems(node, value);
+          else hasher.add(node, value);
+        }
+        high = registers[HIGH] | 0;
+        low = registers[LOW] | 0;
+        continue;
       }
+      isSame = false;
+      if (!part.isFirst && (high | low) !== 0) {
+        registers[HIGH] = high;
+        registers[LOW] = low;
+        hashRun(registers, HIGH, LOW, this.runs, part.following);
+        high = registers[HIGH] | 0;
+        low = registers[LOW] | 0;
+      }
+      high ^= part.high;
+      low ^= part.low;
+      part.endHigh = high;
+      part.endLow = low;
     }
+    registers[HIGH] = high;
+    registers[LOW] = low;
     this.isKnown = true;
     return true;
   }
