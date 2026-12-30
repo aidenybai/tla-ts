@@ -9,6 +9,7 @@ import type { Heap } from "./heap";
 import type { createSnapshots } from "./snapshots";
 import {
   Choice,
+  isMaybeObject,
   isPrimitive,
   getTypeName,
   isSame,
@@ -97,6 +98,16 @@ export const isConstantShape = (shape: Shape): boolean =>
   shape.kind === "unknown" ||
   (shape.kind === "choice" && shape.members.length === 1) ||
   (shape.kind === "record" && shape.fields.every((field) => isConstantShape(field.shape)));
+
+/** Whether a place may hold an object in some state. */
+export const isObjectShape = (shape: Shape): boolean => {
+  if (shape.kind === "constant") return isMaybeObject(shape.value);
+  if (shape.kind === "choice") return shape.members.some((member) => isMaybeObject(member.value));
+  return (
+    shape.kind === "record" ||
+    (shape.kind === "unknown" && (shape.type === "opaque" || shape.constants.some(isMaybeObject)))
+  );
+};
 
 const getKeptFields = (shape: RecordShape) =>
   shape.fields.filter((field) => !isConstantShape(field.shape));
