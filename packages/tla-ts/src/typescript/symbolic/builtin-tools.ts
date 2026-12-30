@@ -170,7 +170,8 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     if (value.primitive !== undefined) return value.primitive;
     let holder = value.prototype;
     while (holder !== null && holder.primitive === undefined) holder = holder.prototype;
-    if (holder === null || isFromCaller(value)) {
+    const isRebuilt = value.isCopy || value.term !== undefined;
+    if (holder === null || isRebuilt || isFromCaller(value)) {
       throw heap.refuse("the primitive that an object may hold");
     }
     throw heap.createError(

@@ -303,26 +303,33 @@ TLA.contract(read, ({ exit }) => !exit.ok || exit.value === 2);
     expect(result.status).toBe(255);
   });
 
-  it("refuses to say what an object from a caller holds once the state keeps it", async () => {
-    const folder = writeFiles({
-      "main.ts": `let kept: { size: number } = { size: 0 };
-export const keep = (value: { size: number }) => {
+  it.each([
+    ["{ size: number }", "kept"],
+    ["{ size: 1 }", "kept"],
+    ["{ size: 1 }", "Object.setPrototypeOf(kept, Number.prototype)"],
+  ])(
+    "refuses to say what a %s from a caller holds once the state keeps it as %s",
+    async (type, held) => {
+      const folder = writeFiles({
+        "main.ts": `let kept: ${type} = { size: 1 };
+export const keep = (value: ${type}) => {
   kept = value;
 };
 export const holdsNothing = TLA.invariant(() => {
   try {
-    Reflect.apply(Number.prototype.valueOf, kept, []);
+    Reflect.apply(Number.prototype.valueOf, ${held}, []);
     return false;
   } catch {
     return true;
   }
 });
 `,
-    });
-    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
-    expect(result.output).toContain("tla-ts can't prove the primitive that an object may hold");
-    expect(result.status).toBe(255);
-  });
+      });
+      const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+      expect(result.output).toContain("tla-ts can't prove the primitive that an object may hold");
+      expect(result.status).toBe(255);
+    },
+  );
 
   it("refuses to say what an earlier copy of a tuple from a caller holds", async () => {
     const folder = writeFiles({
