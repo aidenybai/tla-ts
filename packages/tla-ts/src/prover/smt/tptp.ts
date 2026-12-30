@@ -257,22 +257,40 @@ const isFormula = (
   translation: Translation,
   scope: Map<string, Binding>,
 ): boolean => {
-  const isAtom = typeof expression === "string";
-  const head = isAtom ? expression : getSymbol(expression[0]);
-  const bound = scope.size > 0 ? scope.get(head) : undefined;
-  if (bound !== undefined && bound.kind === "value")
-    return isFormula(bound.expression, translation, bound.scope);
-  if (!isAtom) {
-    if (head === "ite") return isFormula(expression[2], translation, scope);
-    if (head === "let") return isFormula(expression[2], translation, bindLet(expression[1], scope));
-    if (head === "!") return isFormula(expression[1], translation, scope);
+  let currentExpression = expression;
+  let currentScope = scope;
+  for (;;) {
+    const node = currentExpression;
+    const isAtom = typeof node === "string";
+    const head = isAtom ? node : getSymbol(node[0]);
+    const bound = currentScope.size > 0 ? currentScope.get(head) : undefined;
+    if (bound !== undefined && bound.kind === "value") {
+      currentExpression = bound.expression;
+      currentScope = bound.scope;
+      continue;
+    }
+    if (!isAtom) {
+      if (head === "ite") {
+        currentExpression = node[2];
+        continue;
+      }
+      if (head === "let") {
+        currentScope = bindLet(node[1], currentScope);
+        currentExpression = node[2];
+        continue;
+      }
+      if (head === "!") {
+        currentExpression = node[1];
+        continue;
+      }
+    }
+    return (
+      CONNECTIVES.has(head) ||
+      head === "forall" ||
+      head === "exists" ||
+      translation.predicates.has(head)
+    );
   }
-  return (
-    CONNECTIVES.has(head) ||
-    head === "forall" ||
-    head === "exists" ||
-    translation.predicates.has(head)
-  );
 };
 
 const getFreeVariables = (text: string) => {

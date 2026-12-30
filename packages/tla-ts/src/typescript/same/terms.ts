@@ -304,21 +304,43 @@ export const createTerms = () => {
   };
 
   const choose = (test: Term, whenTrue: Term, whenFalse: Term): Term => {
-    if (test === TRUE || whenTrue === whenFalse) return whenTrue;
-    if (test === FALSE) return whenFalse;
-    if (whenTrue.sort === "Bool") {
-      return and(not(and(test, not(whenTrue))), not(and(not(test), not(whenFalse))));
+    let currentTest = test;
+    let currentWhenTrue = whenTrue;
+    let currentWhenFalse = whenFalse;
+    for (;;) {
+      if (currentTest === TRUE || currentWhenTrue === currentWhenFalse) return currentWhenTrue;
+      if (currentTest === FALSE) return currentWhenFalse;
+      if (currentWhenTrue.sort === "Bool") {
+        return and(
+          not(and(currentTest, not(currentWhenTrue))),
+          not(and(not(currentTest), not(currentWhenFalse))),
+        );
+      }
+      if (currentTest.kind === "application" && currentTest.operator === "not") {
+        const nextWhenTrue = currentWhenFalse;
+        currentTest = currentTest.operands[0];
+        currentWhenFalse = currentWhenTrue;
+        currentWhenTrue = nextWhenTrue;
+        continue;
+      }
+      if (currentWhenTrue.kind === "application" && currentWhenTrue.operator === "choose") {
+        if (currentWhenTrue.operands[0] === currentTest) {
+          currentWhenTrue = currentWhenTrue.operands[1];
+          continue;
+        }
+      }
+      if (currentWhenFalse.kind === "application" && currentWhenFalse.operator === "choose") {
+        if (currentWhenFalse.operands[0] === currentTest) {
+          currentWhenFalse = currentWhenFalse.operands[2];
+          continue;
+        }
+      }
+      return applyRaw("choose", currentWhenTrue.sort, [
+        currentTest,
+        currentWhenTrue,
+        currentWhenFalse,
+      ]);
     }
-    if (test.kind === "application" && test.operator === "not") {
-      return choose(test.operands[0], whenFalse, whenTrue);
-    }
-    if (whenTrue.kind === "application" && whenTrue.operator === "choose") {
-      if (whenTrue.operands[0] === test) return choose(test, whenTrue.operands[1], whenFalse);
-    }
-    if (whenFalse.kind === "application" && whenFalse.operator === "choose") {
-      if (whenFalse.operands[0] === test) return choose(test, whenTrue, whenFalse.operands[2]);
-    }
-    return applyRaw("choose", whenTrue.sort, [test, whenTrue, whenFalse]);
   };
 
   const getCount = (term: Term) =>

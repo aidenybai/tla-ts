@@ -2578,13 +2578,21 @@ const addConstant = (program: Program, plain: Plain) => {
 
 // TLC streams a lazy set's duplicates, and binds a bound variable again to each.
 const hasStreamedDuplicates = (value: Value): boolean => {
-  if (typeof value === "object" && value.kind === "FilteredSet" && value.isCached !== true) {
-    return hasStreamedDuplicates(value.base);
+  let current = value;
+  for (;;) {
+    if (
+      typeof current === "object" &&
+      current.kind === "FilteredSet" &&
+      current.isCached !== true
+    ) {
+      current = current.base;
+      continue;
+    }
+    if (typeof current === "object" && (current.kind === "Interval" || current.kind === "Subset")) {
+      return false;
+    }
+    return getStreamedElements(current).length !== getElements(current).length;
   }
-  if (typeof value === "object" && (value.kind === "Interval" || value.kind === "Subset")) {
-    return false;
-  }
-  return getStreamedElements(value).length !== getElements(value).length;
 };
 
 const getConstantType = (program: Program, value: Value) => {
@@ -5060,16 +5068,25 @@ const isUnenumerableConstant = (
   expression: Expression,
   frame: Frame,
 ): boolean => {
-  const binding = expression.kind === "Identifier" ? frame.scope.get(expression.name) : undefined;
-  if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
-    return isUnenumerableConstant(program, binding.definition.body, {
-      ...frame,
-      scope: binding.scope,
-    });
+  let currentExpression = expression;
+  let currentFrame = frame;
+  for (;;) {
+    const binding =
+      currentExpression.kind === "Identifier"
+        ? currentFrame.scope.get(currentExpression.name)
+        : undefined;
+    if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
+      currentExpression = binding.definition.body;
+      currentFrame = {
+        ...currentFrame,
+        scope: binding.scope,
+      };
+      continue;
+    }
+    if (!isConstantExpression(program, currentExpression, currentFrame.scope)) return false;
+    const value = evaluateConstant(program, currentExpression, currentFrame.scope);
+    return typeof value === "object" && !isEnumerable(value);
   }
-  if (!isConstantExpression(program, expression, frame.scope)) return false;
-  const value = evaluateConstant(program, expression, frame.scope);
-  return typeof value === "object" && !isEnumerable(value);
 };
 
 const rejectHiddenKind = (program: Program, expression: Expression, frame: Frame): void => {
@@ -5897,13 +5914,25 @@ const compileFilterTest = (
 };
 
 const isFilter = (program: Program, expression: Expression, frame: Frame): boolean => {
-  const definition = getDefinitionBody(program, expression, frame);
-  if (definition) return isFilter(program, definition.body, { ...frame, scope: definition.scope });
-  const applied = getApplied(program, expression, frame);
-  if (applied && !applied.isRecursive) {
-    return isFilter(program, applied.body, { ...frame, scope: new Map() });
+  let currentExpression = expression;
+  let currentFrame = frame;
+  for (;;) {
+    const definition = getDefinitionBody(program, currentExpression, currentFrame);
+    if (definition) {
+      currentExpression = definition.body;
+      currentFrame = { ...currentFrame, scope: definition.scope };
+      continue;
+    }
+    const applied = getApplied(program, currentExpression, currentFrame);
+    if (applied && !applied.isRecursive) {
+      currentExpression = applied.body;
+      currentFrame = { ...currentFrame, scope: new Map() };
+      continue;
+    }
+    return (
+      currentExpression.kind === "SetFilter" && currentExpression.bound.pattern.kind === "Name"
+    );
   }
-  return expression.kind === "SetFilter" && expression.bound.pattern.kind === "Name";
 };
 
 const compileFilter = (
@@ -6175,16 +6204,21 @@ const guessFunction = (program: Program, type: Type) => {
   unify(type, createMap());
 };
 
+const resolveApplied = (program: Program, type: Type) => {
+  for (;;) {
+    const resolved = resolveType(type);
+    if (resolved.kind === "Tup") toSequence(resolved);
+    else if (resolved.kind === "Var") guessFunction(program, resolved);
+    else return resolved;
+  }
+};
+
 const compileApplication = (
   program: Program,
   functionCode: Compiled,
   argument: Compiled,
 ): Compiled => {
-  const type = resolveType(functionCode.type);
-  if (type.kind === "Tup") {
-    toSequence(type);
-    return compileApplication(program, functionCode, argument);
-  }
+  const type = resolveApplied(program, functionCode.type);
   if (type.kind === "Lambda") {
     unify(argument.type, type.argument);
     return { type: type.result, emit: () => `(${functionCode.emit()})(${argument.emit()})` };
@@ -6265,10 +6299,6 @@ const compileApplication = (
       emit: () => getLookupCode(program, map, functionCode.emit(), argument.emit()),
     };
   }
-  if (type.kind === "Var") {
-    guessFunction(program, type);
-    return compileApplication(program, functionCode, argument);
-  }
   throw UNSUPPORTED;
 };
 
@@ -6305,18 +6335,25 @@ const getNamedFunction = (
   name: string,
   scope: TierScope,
 ): Definition | undefined => {
-  const binding = scope.get(name);
-  if (binding) {
-    if (binding.kind === "Code" && binding.next) return undefined;
-    const source = binding.kind === "Code" ? binding.source : binding;
-    if (!source || source.definition.params.length > 0) return undefined;
-    const body = source.definition.body;
-    return body.kind === "Identifier"
-      ? getNamedFunction(program, body.name, source.scope)
-      : undefined;
+  let currentName = name;
+  let currentScope = scope;
+  for (;;) {
+    const binding = currentScope.get(currentName);
+    if (binding) {
+      if (binding.kind === "Code" && binding.next) return undefined;
+      const source = binding.kind === "Code" ? binding.source : binding;
+      if (!source || source.definition.params.length > 0) return undefined;
+      const body = source.definition.body;
+      if (body.kind === "Identifier") {
+        currentName = body.name;
+        currentScope = source.scope;
+        continue;
+      }
+      return undefined;
+    }
+    const global = findGlobalName(currentName, program.environment);
+    return global?.kind === "Definition" ? global.definition : undefined;
   }
-  const global = findGlobalName(name, program.environment);
-  return global?.kind === "Definition" ? global.definition : undefined;
 };
 
 // TLC's Tool#getFcnContext binds a tuple's names to the elements of the function's one argument.
@@ -8511,22 +8548,25 @@ const compileStep = (
         }
       };
       const compileBranches = (branches: ((() => string) | undefined)[]): (() => string)[] => {
-        const compiled = branches.map(
-          (branch, index) => branch ?? compileBranch(expression.operands[index]),
-        );
-        const waiting = compiled.filter((branch) => branch === undefined).length;
-        if (waiting === 0) return compiled.filter((branch) => branch !== undefined);
-        if (waiting === branches.filter((branch) => branch === undefined).length) {
-          if (program.isGuessing) throw UNKNOWN;
-          const index = compiled.indexOf(undefined);
-          program.isGuessing = true;
-          try {
-            compiled[index] = continueWith(first.scope, [expression.operands[index]]);
-          } finally {
-            program.isGuessing = false;
+        let current = branches;
+        for (;;) {
+          const compiled = current.map(
+            (branch, index) => branch ?? compileBranch(expression.operands[index]),
+          );
+          const waiting = compiled.filter((branch) => branch === undefined).length;
+          if (waiting === 0) return compiled.filter((branch) => branch !== undefined);
+          if (waiting === current.filter((branch) => branch === undefined).length) {
+            if (program.isGuessing) throw UNKNOWN;
+            const index = compiled.indexOf(undefined);
+            program.isGuessing = true;
+            try {
+              compiled[index] = continueWith(first.scope, [expression.operands[index]]);
+            } finally {
+              program.isGuessing = false;
+            }
           }
+          current = compiled;
         }
-        return compileBranches(compiled);
       };
       const branches = compileBranches(expression.operands.map(() => undefined));
       return () => branches.map((branch) => `{ ${branch()} }`).join(" ");
@@ -8849,12 +8889,20 @@ const getVariable = (
   expression: Expression,
   scope: TierScope,
 ): number | undefined => {
-  if (expression.kind !== "Identifier") return undefined;
-  const operator = getNamedOperator(program, expression.name, scope);
-  if (operator) return getVariable(program, operator.definition.body, operator.scope);
-  if (scope.has(expression.name)) return undefined;
-  const global = findGlobalName(expression.name, program.environment);
-  return global?.kind === "Variable" ? global.index : undefined;
+  let currentExpression = expression;
+  let currentScope = scope;
+  for (;;) {
+    if (currentExpression.kind !== "Identifier") return undefined;
+    const operator = getNamedOperator(program, currentExpression.name, currentScope);
+    if (operator) {
+      currentExpression = operator.definition.body;
+      currentScope = operator.scope;
+      continue;
+    }
+    if (currentScope.has(currentExpression.name)) return undefined;
+    const global = findGlobalName(currentExpression.name, program.environment);
+    return global?.kind === "Variable" ? global.index : undefined;
+  }
 };
 
 const getPrimedVariable = (
@@ -8862,12 +8910,19 @@ const getPrimedVariable = (
   expression: Expression,
   scope: TierScope,
 ): number | undefined => {
-  if (expression.kind === "Prime") return getVariable(program, expression.expression, scope);
-  const operator =
-    expression.kind === "Identifier"
-      ? getNamedOperator(program, expression.name, scope)
-      : undefined;
-  return operator && getPrimedVariable(program, operator.definition.body, operator.scope);
+  let currentExpression = expression;
+  let currentScope = scope;
+  for (;;) {
+    if (currentExpression.kind === "Prime")
+      return getVariable(program, currentExpression.expression, currentScope);
+    const operator =
+      currentExpression.kind === "Identifier"
+        ? getNamedOperator(program, currentExpression.name, currentScope)
+        : undefined;
+    if (!operator) return undefined;
+    currentExpression = operator.definition.body;
+    currentScope = operator.scope;
+  }
 };
 
 const compileAssignment = (

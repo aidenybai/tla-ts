@@ -121,8 +121,14 @@ interface Expansion {
 
 const MAXIMUM_EXPANSION_DEPTH = 100;
 
-const isWithinScope = (outer: Scope | undefined, scope: Scope | undefined): boolean =>
-  scope !== undefined && (scope === outer || isWithinScope(outer, scope.parent));
+const isWithinScope = (outer: Scope | undefined, scope: Scope | undefined): boolean => {
+  let current = scope;
+  for (;;) {
+    if (current === undefined) return false;
+    if (current === outer) return true;
+    current = current.parent;
+  }
+};
 
 export const withExpandedSubstitutions = (
   substitutions: LetExpression[],

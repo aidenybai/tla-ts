@@ -690,26 +690,37 @@ const describeDifference = (native: Value, tla: Value): string => {
 
 const getPageRecords = (page: Value) => (isCanonicalPage(page) ? page.range : getList(page));
 
-const findDifference = (left: Value, right: Value, path: string): string => {
+const findDifferentEntry = (left: Value, right: Value) => {
   if (
-    typeof left === "object" &&
-    typeof right === "object" &&
-    left.kind === "Function" &&
-    right.kind === "Function" &&
-    left.domain.length === right.domain.length &&
-    left.domain.every((key, index) => valuesEqual(key, right.domain[index]))
+    typeof left !== "object" ||
+    typeof right !== "object" ||
+    left.kind !== "Function" ||
+    right.kind !== "Function" ||
+    left.domain.length !== right.domain.length ||
+    !left.domain.every((key, index) => valuesEqual(key, right.domain[index]))
   ) {
-    for (let index = 0; index < left.domain.length; index++) {
-      if (!valuesEqual(left.range[index], right.range[index])) {
-        return findDifference(
-          left.range[index],
-          right.range[index],
-          `${path}[${formatValue(left.domain[index])}]`,
-        );
-      }
+    return undefined;
+  }
+  for (let index = 0; index < left.domain.length; index++) {
+    if (!valuesEqual(left.range[index], right.range[index])) {
+      return { key: left.domain[index], left: left.range[index], right: right.range[index] };
     }
   }
-  return `${path}: native ${formatValue(left).slice(0, 600)}, JS.tla ${formatValue(right).slice(0, 600)}`;
+  return undefined;
+};
+
+const findDifference = (left: Value, right: Value, path: string): string => {
+  let currentLeft = left;
+  let currentRight = right;
+  let currentPath = path;
+  for (;;) {
+    const entry = findDifferentEntry(currentLeft, currentRight);
+    if (entry === undefined) break;
+    currentPath = `${currentPath}[${formatValue(entry.key)}]`;
+    currentLeft = entry.left;
+    currentRight = entry.right;
+  }
+  return `${currentPath}: native ${formatValue(currentLeft).slice(0, 600)}, JS.tla ${formatValue(currentRight).slice(0, 600)}`;
 };
 
 const compareWithTla = (

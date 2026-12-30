@@ -292,50 +292,57 @@ const getVariable = (
   scope: Scope | undefined,
   frames?: Expression[],
 ): number | undefined => {
-  const occurrence = frames && getNamedOccurrence(expression, frames);
-  if (occurrence) return environment.variableIndex.get(occurrence.name);
-  if (expression.kind === "Label") return getVariable(environment, expression.body, scope, frames);
-  if (expression.kind === "Let") {
-    return getVariable(
-      environment,
-      expression.body,
-      bindLetDefinitions(environment, expression, scope),
-      frames,
-    );
-  }
-  if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
-    const closure = getSubstituteClosure(expression, scope);
-    return closure
-      ? getVariable(
+  let currentExpression = expression;
+  let currentScope = scope;
+  for (;;) {
+    const occurrence = frames && getNamedOccurrence(currentExpression, frames);
+    if (occurrence) return environment.variableIndex.get(occurrence.name);
+    if (currentExpression.kind === "Label") {
+      currentExpression = currentExpression.body;
+      continue;
+    }
+    if (currentExpression.kind === "Let") {
+      currentScope = bindLetDefinitions(environment, currentExpression, currentScope);
+      currentExpression = currentExpression.body;
+      continue;
+    }
+    if (currentExpression.kind === "Apply" && currentExpression.resolution?.isSubstitute) {
+      const closure = getSubstituteClosure(currentExpression, currentScope);
+      if (closure) {
+        currentScope = bindOperatorArguments(closure, currentExpression.args, {
           environment,
-          closure.body,
-          bindOperatorArguments(closure, expression.args, {
-            environment,
-            scope,
-            state: undefined,
-            next: undefined,
-          }),
-          frames,
-        )
-      : undefined;
+          scope: currentScope,
+          state: undefined,
+          next: undefined,
+        });
+        currentExpression = closure.body;
+        continue;
+      }
+      return undefined;
+    }
+    const name = getIdentifierName(currentExpression);
+    if (name === undefined) {
+      return currentExpression.kind === "EnabledVariable"
+        ? environment.variableIndex.get(currentExpression.name)
+        : undefined;
+    }
+    const binding = lookupScope(currentScope, name);
+    if (binding?.kind === "Thunk") {
+      currentExpression = binding.expression;
+      currentScope = binding.scope;
+      continue;
+    }
+    if (binding?.kind === "Value") return undefined;
+    const index = binding ? undefined : environment.variableIndex.get(name);
+    if (index !== undefined) return index;
+    const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
+    if (operator?.kind === "Closure" && operator.params.length === 0) {
+      currentExpression = operator.body;
+      currentScope = operator.scope;
+      continue;
+    }
+    return undefined;
   }
-  const name = getIdentifierName(expression);
-  if (name === undefined) {
-    return expression.kind === "EnabledVariable"
-      ? environment.variableIndex.get(expression.name)
-      : undefined;
-  }
-  const binding = lookupScope(scope, name);
-  if (binding?.kind === "Thunk") {
-    return getVariable(environment, binding.expression, binding.scope, frames);
-  }
-  if (binding?.kind === "Value") return undefined;
-  const index = binding ? undefined : environment.variableIndex.get(name);
-  if (index !== undefined) return index;
-  const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
-  return operator?.kind === "Closure" && operator.params.length === 0
-    ? getVariable(environment, operator.body, operator.scope, frames)
-    : undefined;
 };
 
 const getPrimedVariable = (
@@ -344,31 +351,38 @@ const getPrimedVariable = (
   scope: Scope | undefined,
   frames?: Expression[],
 ): number | undefined => {
-  if (expression.kind === "Prime") {
-    return getVariable(environment, expression.expression, scope, frames);
+  let currentExpression = expression;
+  let currentScope = scope;
+  for (;;) {
+    if (currentExpression.kind === "Prime") {
+      return getVariable(environment, currentExpression.expression, currentScope, frames);
+    }
+    if (currentExpression.kind === "Label") {
+      currentExpression = currentExpression.body;
+      continue;
+    }
+    if (currentExpression.kind === "Let") {
+      currentScope = bindLetDefinitions(environment, currentExpression, currentScope);
+      currentExpression = currentExpression.body;
+      continue;
+    }
+    const name = getIdentifierName(currentExpression);
+    if (name === undefined) return undefined;
+    const binding = lookupScope(currentScope, name);
+    if (binding?.kind === "Thunk") {
+      currentExpression = binding.expression;
+      currentScope = binding.scope;
+      continue;
+    }
+    if (binding?.kind === "Value") return undefined;
+    const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
+    if (operator?.kind === "Closure" && operator.params.length === 0) {
+      currentExpression = operator.body;
+      currentScope = operator.scope;
+      continue;
+    }
+    return undefined;
   }
-  if (expression.kind === "Label") {
-    return getPrimedVariable(environment, expression.body, scope, frames);
-  }
-  if (expression.kind === "Let") {
-    return getPrimedVariable(
-      environment,
-      expression.body,
-      bindLetDefinitions(environment, expression, scope),
-      frames,
-    );
-  }
-  const name = getIdentifierName(expression);
-  if (name === undefined) return undefined;
-  const binding = lookupScope(scope, name);
-  if (binding?.kind === "Thunk") {
-    return getPrimedVariable(environment, binding.expression, binding.scope, frames);
-  }
-  if (binding?.kind === "Value") return undefined;
-  const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
-  return operator?.kind === "Closure" && operator.params.length === 0
-    ? getPrimedVariable(environment, operator.body, operator.scope, frames)
-    : undefined;
 };
 
 const getComputation = (run: RunKind) =>
