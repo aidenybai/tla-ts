@@ -257,6 +257,7 @@ A contract of a method reads the instance from `this`, as in `({ this: cart, pos
 - An exported function that returns a boolean and changes no state is an invariant. A file without one proves only that each variable keeps its type.
 - The file needs state. Without any, the run stops with `tla-ts finds no state to prove: declare the state with a top-level let`.
 - `number` means the integers, and no result passes 2^53. TLA-ts prints this as an `assumed:` line. The proof doesn't cover fractions, and `/` stops the run unless you write `Math.floor(a / b)`.
+- A proof takes an `async` call as one step, through every `await` and promise callback, so it doesn't cover calls that overlap. To check those, make the call wait on a `request` and [check the directory as a service](/docs/separate-models#check-a-directory-as-a-service).
 - The proof leaves out `TLA.constraint`, `TLA.view`, `TLA.symmetric` and `TLA.values`, which only limit the search of `npx tla file.ts`. It covers the states past them too.
 - The proof leaves [temporal properties](/docs/temporal-properties) such as `TLA.eventually` to `npx tla file.ts`. It prints a `not proved:` line for each one.
 
