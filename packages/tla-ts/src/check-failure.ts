@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import type { OutputLine, TraceFailure } from "./check";
+import type { EvaluationFailure, OutputLine, TraceFailure } from "./check";
 import { runUncounted, type Coverage } from "./coverage";
 import {
   FILE_NOT_FOUND_EXCEPTION,
@@ -71,7 +71,8 @@ export const getUncaughtFailure = (failure: TlaEvaluationError) => {
   };
 };
 
-interface ReplayFailure {
+export interface ReplayFailure {
+  caught: unknown;
   callStack: Expression[];
   fingerprint: FingerprintFailure | undefined;
   replayError?: TlaEvaluationError;
@@ -88,6 +89,8 @@ export interface FailureOptions {
   fingerprint?: FingerprintFailure;
   replayError?: TlaEvaluationError;
   traceFailure?: TraceFailure;
+  /** The failure that the replay reported after this one, whose exit code TLC keeps. */
+  reported?: EvaluationFailure;
 }
 
 const getInitialExitCode = (error: TlaEvaluationError) => {
@@ -143,12 +146,17 @@ export const getReplayFailure = (
     replay(tracing);
     return undefined;
   } catch (error) {
-    if (isStackOverflow(error)) return { callStack: [], fingerprint: undefined };
+    if (isStackOverflow(error)) return { caught: error, callStack: [], fingerprint: undefined };
     if (error instanceof TlaOutOfMemoryError) {
-      return { callStack: callStack.expressions, fingerprint: callStack.fingerprint };
+      return {
+        caught: error,
+        callStack: callStack.expressions,
+        fingerprint: callStack.fingerprint,
+      };
     }
     if (!(error instanceof TlaEvaluationError)) return undefined;
     return {
+      caught: error,
       callStack: callStack.expressions,
       fingerprint: callStack.fingerprint,
       replayError: error,
