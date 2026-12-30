@@ -6,6 +6,28 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const FEATURES: [string, string][] = [
   [
+    "gives a failing iterator to a built-in",
+    `const log = [];
+const describe = (next, run) => {
+  const source = { [Symbol.iterator]: () => ({ next, return: () => { log.push("closed"); return {}; } }) };
+  try { run(source); } catch (error) { log.push(error.name); }
+};
+const steps = [
+  () => { throw new RangeError("next"); },
+  () => 5,
+  () => ({ get done() { throw new RangeError("done"); } }),
+  () => ({ get value() { throw new RangeError("value"); } }),
+];
+for (const next of steps) {
+  describe(next, (source) => new Map(source));
+  describe(next, (source) => Array.from(source));
+  describe(next, (source) => { const [first] = source; });
+  describe(next, (source) => Object.fromEntries({ [Symbol.iterator]: () => ({ next }) }));
+}
+const names = ["RangeError", "TypeError", "RangeError", "RangeError"];
+return log.join() === names.flatMap((name) => [name, name, name, name]).join();`,
+  ],
+  [
     "reads the entries of Object.fromEntries one at a time",
     `const log = [];
 let count = 0;
@@ -2316,6 +2338,23 @@ export const step = () => {
 export const isCounted = () => count >= 0;
 `,
       "the parameter property readonly size: number: declare a field",
+    ],
+    [
+      "Object.fromEntries of an iterator that fails and has a return method",
+      `${COUNTER}export const isOpen = () => {
+  const source = {
+    [Symbol.iterator]: () => ({
+      next: () => {
+        throw new RangeError("next");
+      },
+      return: () => ({ done: true, value: undefined }),
+    }),
+  };
+  Object.fromEntries(source);
+  return true;
+};
+`,
+      "Object.fromEntries of an iterator that fails, because V8 calls its return method and the specification doesn't",
     ],
     [
       "a decorator",
