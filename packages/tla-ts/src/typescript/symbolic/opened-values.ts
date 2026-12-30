@@ -135,6 +135,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return register(array, type, path);
   };
 
+  const isSpreadable = (property: ts.Symbol) => {
+    if (!property.name.startsWith("__@isConcatSpreadable@")) return false;
+    const owner = checker.resolveName("Symbol", undefined, ts.SymbolFlags.Value, false);
+    const symbol = owner && checker.getTypeOfSymbol(owner).getProperty("isConcatSpreadable");
+    const type = symbol && checker.getTypeOfSymbol(symbol);
+    return type !== undefined && "escapedName" in type && type.escapedName === property.escapedName;
+  };
+
   const openObject = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
     const declaration = type.getSymbol()?.declarations?.[0];
     const isAnonymous = declaration === undefined || !isLibraryNode(declaration);
@@ -166,8 +174,24 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       );
     }
     const keys = found?.listFields() ?? [];
+    const symbolIndex = checker
+      .getIndexInfosOfType(type)
+      .find((info) => (info.keyType.flags & ts.TypeFlags.ESSymbolLike) !== 0);
+    if (symbolIndex !== undefined) {
+      object.properties.set(
+        Symbol.isConcatSpreadable,
+        createDataProperty(
+          open(
+            checker.getNullableType(symbolIndex.type, ts.TypeFlags.Undefined),
+            `${path}.${String(Symbol.isConcatSpreadable)}`,
+          ),
+        ),
+      );
+    }
     for (const property of type.getProperties()) {
-      if ((property.flags & ts.SymbolFlags.Accessor) !== 0) continue;
+      const isSpreadableKey = isSpreadable(property);
+      const isAccessor = (property.flags & ts.SymbolFlags.Accessor) !== 0;
+      if (isAccessor && (found !== undefined || !isSpreadableKey)) continue;
       if (found !== undefined && (property.flags & ts.SymbolFlags.Method) !== 0) continue;
       const declared = property.valueDeclaration;
       const written =
@@ -176,7 +200,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
           : undefined;
       const name =
         written !== undefined && ts.isPrivateIdentifier(written) ? written.text : property.name;
-      const key = keys.find((inner) => typeof inner === "object" && inner.text === name);
+      const key = isSpreadableKey
+        ? Symbol.isConcatSpreadable
+        : keys.find((inner) => typeof inner === "object" && inner.text === name);
       if (written !== undefined && ts.isPrivateIdentifier(written) && key === undefined) continue;
       if (key === undefined && name.startsWith("__@")) continue;
       const fieldType = checker.getTypeOfSymbol(property);
@@ -186,7 +212,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         createDataProperty(
           open(
             isOptional ? checker.getNullableType(fieldType, ts.TypeFlags.Undefined) : fieldType,
-            `${path}.${name}`,
+            `${path}.${typeof key === "symbol" ? String(key) : name}`,
           ),
         ),
       );
@@ -227,6 +253,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       member.isStringLiteral() || member.isNumberLiteral() ? [member.value] : [],
     );
     if (literals.length === 1 && members.length === 1) return literals[0];
+    if (members.length === 1 && (type.flags & ts.TypeFlags.BooleanLiteral) !== 0) {
+      return checker.typeToString(type) === "true";
+    }
     if ((type.flags & ts.TypeFlags.BigIntLike) !== 0)
       throw heap.refuse(`a read of ${path}, a bigint`);
     const isNumber = isNumberType(type);

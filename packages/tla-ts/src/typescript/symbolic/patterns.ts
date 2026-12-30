@@ -15,7 +15,9 @@ const FLAGS = [
   { name: "sticky", letter: "y" },
 ] as const;
 
-const READ_BY_METHODS = [...FLAGS.map((flag) => flag.name), "flags", "constructor"];
+const FLAG_KEYS = ["flags", ...FLAGS.map((flag) => flag.name)];
+
+type PatternSymbol = "match" | "matchAll" | "replace" | "search" | "split";
 
 interface Match {
   text: string;
@@ -61,12 +63,6 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     return object;
   };
 
-  const requireOwnParts = (value: JsValue) => {
-    if (value instanceof JsObject && READ_BY_METHODS.some((key) => value.properties.has(key))) {
-      throw heap.refuse("a RegExp with flags or a constructor of its own");
-    }
-  };
-
   const runPattern = <Result>(value: JsValue, run: (pattern: RegExp) => Result): Result => {
     const pattern = getPattern(value);
     if (heap.get(value, "exec") !== execute) throw heap.refuse("a RegExp with a replaced exec");
@@ -107,7 +103,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
         isPattern &&
         newTarget === undefined &&
         args[1] === undefined &&
-        heap.get(given, "constructor") === constructor.constructor
+        heap.test(heap.equals(heap.get(given, "constructor"), constructor.constructor))
       ) {
         return given;
       }
@@ -162,10 +158,19 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
   });
   const execute = heap.get(prototype, "exec");
 
-  const readPattern = (
-    value: JsValue,
-    symbol: "match" | "matchAll" | "replace" | "search" | "split",
-  ): JsObject | undefined => {
+  const requireOwnParts = (value: JsObject, symbol: PatternSymbol) => {
+    if (symbol === "search") return;
+    if (FLAG_KEYS.some((key) => value.properties.has(key))) {
+      throw heap.refuse("a RegExp with flags of its own");
+    }
+    const own = value.properties.get("constructor");
+    if (own === undefined || symbol === "match" || symbol === "replace") return;
+    if (own.kind !== "data" || !heap.test(heap.equals(own.value, constructor.constructor))) {
+      throw heap.refuse("a RegExp with a constructor of its own");
+    }
+  };
+
+  const readPattern = (value: JsValue, symbol: PatternSymbol): JsObject | undefined => {
     if (!(value instanceof JsObject)) return undefined;
     const method = heap.get(value, Symbol[symbol]);
     if (method === undefined || method === null) return undefined;
@@ -176,7 +181,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     ) {
       throw heap.refuse("an object that takes the place of a RegExp");
     }
-    requireOwnParts(value);
+    requireOwnParts(value, symbol);
     return value;
   };
 
