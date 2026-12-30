@@ -66,3 +66,17 @@ it("moves a group from its old place to its new one, and fades what has one imag
     ),
   ).toEqual(holds.map(() => "TRUE"));
 });
+
+// https://github.com/w3c/csswg-drafts/issues/13438
+it("leaves a name that two elements have at once out of a transition", async () => {
+  const getEntry = (name: string, isTwice: string) =>
+    `[name |-> N("${name}"), old |-> 1, was |-> 2, fresh |-> Null, now |-> Absent, classes |-> {}, within |-> <<>>, cuts |-> <<FALSE, FALSE>>, isTwice |-> ${isTwice}]`;
+  const getTaken = (name: string, id: number, within = "") =>
+    `[name |-> N("${name}"), node |-> [type |-> "object", id |-> ${id}], classes |-> {}, within |-> N("${within}"), cuts |-> <<FALSE, TRUE>>]`;
+  const named = `<<${getEntry("one", "FALSE")}, ${getEntry("two", "TRUE")}, ${getEntry("three", "FALSE")}>>`;
+  const taken = `<<${getTaken("one", 5)}, ${getTaken("two", 6)}, ${getTaken("four", 7, "two")}, ${getTaken("five", 8)}, ${getTaken("five", 9)}>>`;
+  const holds = `LET kept == MorphPaired(${named}, ${taken}) IN
+    [i \\in DOMAIN kept |-> <<kept[i].name, kept[i].fresh # Null, kept[i].within, kept[i].cuts[2]>>]
+      = <<<<N("one"), TRUE, <<>>, TRUE>>, <<N("three"), FALSE, <<>>, FALSE>>, <<N("four"), TRUE, <<>>, TRUE>>>>`;
+  expect(await print([holds], false)).toEqual(["TRUE"]);
+});

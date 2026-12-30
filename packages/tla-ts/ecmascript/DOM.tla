@@ -9560,7 +9560,8 @@ RECURSIVE MorphIsScope(_, _)
 RECURSIVE MorphTaking(_, _, _)
 RECURSIVE MorphCuts(_, _, _)
 RECURSIVE MorphUsed(_, _, _)
-RECURSIVE MorphIsTwice(_)
+RECURSIVE MorphPaired(_, _)
+RECURSIVE MorphRivals(_, _, _)
 RECURSIVE MorphWithin(_, _, _)
 RECURSIVE MorphIsRoot(_, _)
 RECURSIVE MorphStand(_, _)
@@ -93006,7 +93007,16 @@ MorphUsed(s, target, values) ==
       Pixels(i) == CssNumberText(LayoutNum(inner[i])) \o N("px")
   IN IF own = Null THEN <<>> ELSE IF O(s, own).slots.isWhole THEN <<>> ELSE IF inner = Absent THEN N("contain") :> given \o N("layout")
      ELSE (N("contain") :> given \o N("layout size")) @@ (N("contain-intrinsic-width") :> Pixels(1)) @@ (N("contain-intrinsic-height") :> Pixels(2))
-MorphIsTwice(list) == \E i, k \in DOMAIN list : i # k /\ list[i].name = list[k].name
+MorphPaired(named, taken) ==
+  LET Add(acc, one) ==
+        LET at == {i \in DOMAIN acc : acc[i].name = one.name}
+            Joined(entry) == [entry EXCEPT !.fresh = one.node, !.classes = one.classes, !.within = one.within, !.cuts = [i \in 1..2 |-> @[i] \/ one.cuts[i]] \o <<>>, !.isTwice = @ \/ entry.fresh # Null]
+            made == [name |-> one.name, old |-> Absent, was |-> Null, fresh |-> one.node, now |-> Absent, classes |-> one.classes, within |-> one.within, cuts |-> one.cuts, isTwice |-> FALSE]
+        IN IF at = {} THEN Append(acc, made) ELSE LET i == CHOOSE i \in at : TRUE IN [acc EXCEPT ![i] = Joined(acc[i])]
+      kept == SelectSeq(WebFold(Add, named, taken), LAMBDA entry : ~entry.isTwice)
+  IN [i \in DOMAIN kept |-> IF \E k \in DOMAIN kept : kept[k].name = kept[i].within THEN kept[i] ELSE [kept[i] EXCEPT !.within = <<>>]] \o <<>>
+MorphRivals(s, morph, nodes) ==
+  SelectSeq(WebState(s).morphs, LAMBDA other : other # morph /\ LET named == O(s, other).slots.named IN \E i \in DOMAIN named : {named[i].was, named[i].fresh} \cap nodes # {})
 MorphWithin(s, list, one) ==
   LET ups == LayoutUps(s, one.node)
       Of(up) == SelectSeq(list, LAMBDA other : other.node = up)
@@ -93180,15 +93190,18 @@ MorphArrive(s) ==
 MorphSetUp(s, morph) ==
   LET slots == O(s, morph).slots
       got == ViewOf(MotionStyled(s, slots.doc), slots.doc)
-      taking == MorphTaking(got, slots.root, slots.trees)
+      all == MorphTaking(got, slots.root, slots.trees)
+      Names(i) == {k \in DOMAIN all : all[k].name = all[i].name}
+      taking == ConcatMap([i \in DOMAIN all |-> i], LAMBDA i : IF \E k \in Names(i) : k < i THEN <<>> ELSE <<[isTwice |-> Cardinality(Names(i)) > 1] @@ all[i]>>)
       nodes == {taking[i].node : i \in DOMAIN taking}
       pictured == [isMixed |-> TRUE] @@ GlossShown(EllipsisShown(got), WebPageOf(got.s, slots.doc))
-      Old(one) == [name |-> one.name, old |-> [rows |-> MorphRows(pictured, one.node, nodes)] @@ MorphLook(got, slots.root, one.node), fresh |-> Null, now |-> Absent, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one), cuts |-> MorphCuts(got, slots, one.node)]
+      Old(one) == [name |-> one.name, old |-> [rows |-> MorphRows(pictured, one.node, nodes)] @@ MorphLook(got, slots.root, one.node), was |-> one.node, fresh |-> Null, now |-> Absent, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one), cuts |-> MorphCuts(got, slots, one.node), isTwice |-> one.isTwice]
       box == SelectSeq(got.frags, LAMBDA one : one.node = slots.root /\ one.k = "box")[1]
       room == <<box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4], box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3]>>
       whole == IF Len(taking) = 1 /\ (IF Len(taking) = 1 THEN taking[1].node = WebDocumentElement(got.s, slots.doc) ELSE FALSE) THEN MorphRows(pictured, taking[1].node, nodes) ELSE SketchRows(pictured, DOMAIN pictured.frags)
-      held == SetSlots(got.s, morph, [inner |-> IF slots.isWhole THEN Absent ELSE room, held |-> whole, named |-> [i \in DOMAIN taking |-> Old(taking[i])] \o <<>>, size |-> CssViewSize(got.s, slots.doc), isHolding |-> TRUE])
-  IN IF slots.isHolding THEN s ELSE IF ~MorphQualifies(s, slots.root) \/ MorphIsTwice(taking) THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphLater(WebUnstyled(held), morph, IF slots.leaves = Absent THEN "call" ELSE "leave", 0)
+      alone == WebFold(LAMBDA u, other : MorphSkip(u, other, "AbortError"), got.s, MorphRivals(got.s, morph, nodes))
+      held == SetSlots(alone, morph, [inner |-> IF slots.isWhole THEN Absent ELSE room, held |-> whole, named |-> [i \in DOMAIN taking |-> Old(taking[i])] \o <<>>, size |-> CssViewSize(got.s, slots.doc), isHolding |-> TRUE])
+  IN IF slots.isHolding THEN s ELSE IF ~MorphQualifies(s, slots.root) THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphLater(WebUnstyled(held), morph, IF slots.leaves = Absent THEN "call" ELSE "leave", 0)
 MorphSeen(got, root, named) ==
   LET IsGone(one) == one.fresh # Null /\ (MorphFrags(got, one.fresh) = <<>> \/ SkipAt(got, one.fresh) # "none" \/ Len(SelectSeq(MorphFrags(got, one.fresh), LAMBDA frag : frag.k = "box")) > 1)
       isBroken == \E i \in DOMAIN named : IF named[i].fresh = Null THEN FALSE ELSE got.cx = Absent \/ (IF got.cx = Absent THEN TRUE ELSE IsGone(named[i]))
@@ -93198,17 +93211,11 @@ MorphActivate(s, morph) ==
       freed == IF slots.isHolding THEN WebUnstyled(WebFrameLater(SetSlots(s, morph, [isHolding |-> FALSE, inner |-> Absent, held |-> Absent]))) ELSE s
       got == ViewOf(MotionStyled(freed, slots.doc), slots.doc)
       taking == MorphTaking(got, slots.root, slots.trees)
-      Add(acc, one) ==
-        LET at == {i \in DOMAIN acc : acc[i].name = one.name}
-            within == MorphWithin(got.s, taking, one)
-            cuts == MorphCuts(got, slots, one.node)
-        IN IF at = {} THEN Append(acc, [name |-> one.name, old |-> Absent, fresh |-> one.node, now |-> Absent, classes |-> one.classes, within |-> within, cuts |-> cuts]) ELSE [acc EXCEPT ![CHOOSE i \in at : TRUE] = [@ EXCEPT !.fresh = one.node, !.classes = one.classes, !.within = within, !.cuts = [i \in 1..2 |-> @[i] \/ cuts[i]] \o <<>>]]
-      named == WebFold(Add, slots.named, taking)
-      \* A group whose name is gone lets go of those in it.
-      kept == [i \in DOMAIN named |-> IF \E k \in DOMAIN named : named[k].name = named[i].within THEN named[i] ELSE [named[i] EXCEPT !.within = <<>>]] \o <<>>
+      Taken(one) == [name |-> one.name, node |-> one.node, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one), cuts |-> MorphCuts(got, slots, one.node)]
+      kept == MorphPaired(slots.named, [i \in DOMAIN taking |-> Taken(taking[i])] \o <<>>)
       shown == MorphRestyled(SetSlots(got.s, morph, [phase |-> "animating"]), morph, MorphSeen(got, slots.root, kept))
   IN IF slots.phase = "done" THEN s ELSE IF ~MorphQualifies(freed, slots.root) THEN MorphSkip(freed, morph, "InvalidStateError")
-     ELSE IF slots.size # CssViewSize(freed, slots.doc) \/ MorphIsTwice(taking) \/ MorphSeen(got, slots.root, kept) = Absent THEN MorphSkip(freed, morph, "InvalidStateError")
+     ELSE IF slots.size # CssViewSize(freed, slots.doc) \/ MorphSeen(got, slots.root, kept) = Absent THEN MorphSkip(freed, morph, "InvalidStateError")
      ELSE StreamResolve(WebUnstyled(shown), slots.ready, Undefined)
 MorphMoves(s, morph, states) ==
   LET root == O(s, morph).slots.root
