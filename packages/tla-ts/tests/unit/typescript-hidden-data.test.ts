@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
+import { compile } from "../../src/compile";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 const checkProgram = (source: string) => {
@@ -247,5 +248,27 @@ export const isOpen = TLA.invariant(() => isSame === undefined);
 `);
     expect(result.output).toContain("Error: Invariant isOpen is violated");
     expect(result.status).toBe(12);
+  });
+
+  it("builds no process object to compare two instances", async () => {
+    const getCode = async (statement: string) => {
+      const spec = await compile({
+        fileName: "model.ts",
+        source: `import { TLA } from "tla";
+class Point { x = 0; }
+const read = () => new Point().x;
+${statement}
+export const idle = () => {};
+`,
+      });
+      return spec.loadModule("ProgramCode");
+    };
+    const processObject = 'kind |-> "process"';
+    expect(await getCode("TLA.contract(read, (call) => call.exit.ok);")).toContain(processObject);
+    expect(
+      await getCode(
+        "export const isRight = TLA.invariant(() => TLA.eq(new Point(), new Point()));",
+      ),
+    ).not.toContain(processObject);
   });
 });

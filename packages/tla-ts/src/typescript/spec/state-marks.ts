@@ -96,7 +96,6 @@ MarkCall(s, m, args) ==
     [] m = "changed" -> Ok(s, Bool(StateChanged(s, Arg(args, 1), Arg(args, 2))))
     [] m = "frame" -> Ok(s, Bool(StateFrame(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))))
     [] m = "replace" -> ReplaceCall(s, Arg(args, 1), Arg(args, 2))
-    [] m = "pairs" -> StatePairs(s, Arg(args, 1), Arg(args, 2))
     [] m = "parts" -> StateParts(s, Arg(args, 1))
     [] m = "fill" -> StateFill(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
     [] m = "met" -> MetCall(s, Arg(args, 1))

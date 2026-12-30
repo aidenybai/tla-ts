@@ -438,6 +438,13 @@ const checked = (name: string, result: Operand, rest: Operand, abrupt: Operand =
     ifThen(applyStatic1(TEXT_IS_ABRUPT, name), abrupt, rest),
   );
 
+const isStatePairsCall = (node: ts.CallExpression) =>
+  node.arguments.length === 4 &&
+  ["tla-ts:state", "pairs"].every((text, index) => {
+    const argument = node.arguments[index];
+    return isStringLiteral(argument) && argument.text === text;
+  });
+
 const letStep =
   (...named: (readonly [string, Operand])[]): Step =>
   (rest) =>
@@ -3090,6 +3097,22 @@ export const specialize = (
   };
 
   const call = (node: ts.CallExpression, scope: Scope): Code => {
+    if (isStatePairsCall(node)) {
+      const left = value(node.arguments[2], scope);
+      const right = value(node.arguments[3], scope);
+      return defineCode(
+        "StatePairs",
+        checked(
+          "l",
+          left("s", "ctx"),
+          checked(
+            "r",
+            right("l.s", "ctx"),
+            apply("StatePairs", ["r.s", applyStatic1(TEXT_VAL, "l"), applyStatic1(TEXT_VAL, "r")]),
+          ),
+        ),
+      );
+    }
     const args = argumentList(node.arguments, scope);
     if (node.expression.kind === SK.SuperKeyword) {
       return defineCode(

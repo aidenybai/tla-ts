@@ -9029,6 +9029,15 @@ export const createNativePorts = (program: Program): NativePorts => {
       getList(heap().getPrivs(value.id)).length > 0
     );
   };
+  define(
+    "StatePairs",
+    ["state", "n", "n"],
+    "result",
+    (_state: unknown, left: NativeValue, right: NativeValue) =>
+      hasHiddenData(left) || hasHiddenData(right)
+        ? crossing("StatePairs", ["state", "n", "n"], [STATE, left, right])
+        : true,
+  );
 
   const readView = (view: NativeValue, key: NativeValue, kind: NativeValue) => {
     if (!(view instanceof NObj)) return NONE;
@@ -9331,11 +9340,6 @@ export const createNativePorts = (program: Program): NativePorts => {
       const values = readPureDenseArray(third);
       if (values !== undefined) {
         const modName = values[0];
-        if (modName === "tla-ts:state") {
-          return values[1] === "pairs" && !hasHiddenData(values[2]) && !hasHiddenData(values[3])
-            ? true
-            : NONE;
-        }
         if (modName === "tla-ts:view") return readView(values[1], values[2], values[3]);
         if (modName === "tla-ts:unsafe") return allocateUnwritten(values);
         if (modName === "tla-ts:align") return alignBuffer(values[1], values[2]);
