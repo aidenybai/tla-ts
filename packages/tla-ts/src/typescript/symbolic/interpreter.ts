@@ -262,11 +262,10 @@ const isPropertyName = (node: ts.Identifier) => {
 };
 
 const readUsage = (root: FunctionLike): Usage => {
-  const names = new Set<string>();
   let hasThis = false;
   let hasSuper = false;
   let isCallRead = false;
-  const visit = (node: ts.Node, isOwn: boolean) => {
+  const visit = (node: ts.Node, isOwn: boolean, names: Set<string>) => {
     if (ts.isIdentifier(node) && !isPropertyName(node)) names.add(node.text);
     if (node.kind === Kind.SuperKeyword) hasSuper = true;
     if (isOwn) {
@@ -277,9 +276,18 @@ const readUsage = (root: FunctionLike): Usage => {
     }
     const isInnerOwn =
       isOwn && (node === root || !ts.isFunctionLike(node) || ts.isArrowFunction(node));
-    ts.forEachChild(node, (child) => visit(child, isInnerOwn));
+    const isFunction =
+      ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
+    const inner = isFunction ? new Set<string>() : names;
+    ts.forEachChild(node, (child) => visit(child, isInnerOwn, inner));
+    if (!isFunction) return;
+    for (const parameter of node.parameters) {
+      for (const name of getBoundNames(parameter.name)) inner.delete(name.text);
+    }
+    for (const name of inner) names.add(name);
   };
-  visit(root, true);
+  const names = new Set<string>();
+  visit(root, true, names);
   return { names, hasThis, hasSuper, isCallRead };
 };
 
