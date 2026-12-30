@@ -10,9 +10,9 @@ import {
   getTruth,
   type Rounding,
 } from "./arithmetic";
-import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
+import { listNothing, Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
-import { addIterator, iterate, iterateBuiltin } from "./iteration";
+import { addIterator, iterate, iterateBuiltin, visitValues } from "./iteration";
 import {
   createDataProperty,
   getIntegerTerm,
@@ -204,13 +204,30 @@ export const createGlobals = (
     values: (_receiver, args) => heap.createArray(getEnumerable(args[0]).map((entry) => entry[1])),
     entries: (_receiver, args) =>
       heap.createArray(getEnumerable(args[0]).map((entry) => heap.createArray(entry))),
-    fromEntries: (_receiver, args) =>
-      heap.createPlain(
-        [...iterate(heap, args[0])].map((entry) => {
-          const pair = tools.requireObject(entry);
-          return [heap.toKey(heap.get(pair, "0")), heap.get(pair, "1")];
-        }),
-      ),
+    fromEntries: (_receiver, args) => {
+      const entries: [Key, JsValue][] = [];
+      const values = iterate(heap, args[0]);
+      const next = () => {
+        try {
+          return values.next();
+        } catch (error) {
+          const iterator = values.iterator;
+          if (error instanceof Thrown && iterator !== undefined && heap.has(iterator, "return")) {
+            throw heap.refuse(
+              "Object.fromEntries of an iterator that fails, because V8 calls its return method and the specification doesn't",
+            );
+          }
+          throw error;
+        }
+      };
+      visitValues({ next, return: values.return }, (entry) => {
+        const pair = tools.requireObject(entry);
+        const key = heap.get(pair, "0");
+        const value = heap.get(pair, "1");
+        entries.push([heap.toKey(key), value]);
+      });
+      return heap.createPlain(entries);
+    },
     freeze: (_receiver, args) => heap.freeze(args[0]),
     seal: (_receiver, args) => heap.seal(args[0]),
     isFrozen: (_receiver, args) => !(args[0] instanceof JsObject) || heap.isFrozen(args[0]),
@@ -562,7 +579,7 @@ export const createGlobals = (
         );
       const method = heap.isText(source) ? undefined : heap.get(source, Symbol.iterator);
       if (heap.isText(source) || (method !== undefined && method !== null)) {
-        for (const value of iterate(heap, source, method)) add(value);
+        visitValues(iterate(heap, source, method), add);
       } else {
         const length = tools.getLength(source);
         for (let index = 0; index < length; index++) add(heap.get(source, String(index)));
@@ -860,14 +877,14 @@ export const createGlobals = (
         created.entries = new Map();
         if (args[0] === undefined || args[0] === null) return created;
         const add = heap.get(created, adder);
-        for (const entry of iterate(heap, args[0])) {
+        visitValues(iterate(heap, args[0]), (entry) => {
           const pair = isMap ? tools.requireObject(entry) : undefined;
           heap.call(
             add,
             created,
             pair === undefined ? [entry] : [heap.get(pair, "0"), heap.get(pair, "1")],
           );
-        }
+        });
         return created;
       }),
       host,
