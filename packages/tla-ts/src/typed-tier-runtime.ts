@@ -2586,7 +2586,11 @@ const createExpand = (
   let skippedChunks = MAXIMUM_SKIPPED_CHUNKS;
   const expand = (chunk: TypedChunk): TypedChunkResult => {
     mergedHashes = chunk.coordHashes ?? mergedHashes;
-    workerCtx.claims = chunk.claims ?? workerCtx.claims;
+    const isPrivate = process.env.X_PRIVATE !== undefined;
+    if (!isPrivate) workerCtx.claims = chunk.claims ?? workerCtx.claims;
+    else if (workerCtx.claims.length === 0 || chunk.first < workerCtx.first) {
+      workerCtx.claims = new Int32Array((chunk.claims ?? workerCtx.claims).length);
+    }
     if (chunk.isInitial === true) return checkInitialStates(chunk);
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
@@ -2594,10 +2598,10 @@ const createExpand = (
     bytes.size = 0;
     workerCtx.coordMask = chunk.coordMask ?? 0;
     workerCtx.found = 0;
-    const isLookupWorthwhile =
+    const isLookupWorthwhile = process.env.X_NOLOOKUP === undefined && (
       !isFoundCounted ||
       workerCtx.coordMask < FIRST_UNCACHED_MASK ||
-      skippedChunks === MAXIMUM_SKIPPED_CHUNKS;
+      skippedChunks === MAXIMUM_SKIPPED_CHUNKS);
     if (isLookupWorthwhile) skippedChunks = 0;
     else skippedChunks++;
     workerCtx.coordHashes = isLookupWorthwhile ? mergedHashes : undefined;

@@ -13922,7 +13922,7 @@ export const runTypedSearch = (
       ? helpers
       : check.liveness
         ? helpers && Math.max(helpers, check.workers - Number(process.env.X_LIVE))
-        : check.workers;
+        : check.workers - Number(process.env.X_FEWER ?? 0);
   const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
     const result = runPasses(environment, (plains) =>
@@ -14546,7 +14546,7 @@ export const enumerateTypedFilter = (
 
 const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
-const MAXIMUM_PENDING_CHUNKS = Number(process.env.X_MAXIMUM_PENDING_CHUNKS ?? 4);
+const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
@@ -14711,7 +14711,7 @@ const search = (
     check.liveness !== undefined ||
     (compiled.rules !== undefined &&
       getHelperThreads() > 0 &&
-      check.workers < Number(process.env.X_MERGING ?? 99));
+      check.workers < Number(process.env.X_MERGING ?? 3));
   const livePlan =
     check.liveness && startedWorkers
       ? getLivePlan(

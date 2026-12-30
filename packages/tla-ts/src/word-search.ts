@@ -575,13 +575,16 @@ class FreshStates {
     this.isChecked = false;
   }
 
+  hold(candidatesEnd: number) {
+    const most = candidatesEnd / CANDIDATE_WORDS;
+    if (most <= this.places.length) return;
+    this.places = new Int32Array(most * 2);
+    this.owners = new Int32Array(most * 2);
+  }
+
   add(table: StateTable, distinct: number, candidatesEnd: number) {
     const { batch, found } = this;
-    const most = candidatesEnd / CANDIDATE_WORDS;
-    if (most > this.places.length) {
-      this.places = new Int32Array(most * 2);
-      this.owners = new Int32Array(most * 2);
-    }
+    this.hold(candidatesEnd);
     found[1] = table.zeroIndex === -1 ? -1 : BATCH_STATES;
     addFresh(
       batch.candidates,
@@ -596,7 +599,11 @@ class FreshStates {
       found,
     );
     if (table.zeroIndex === -1 && found[1] !== -1) table.zeroIndex = distinct + found[1];
-    const count = found[0];
+    this.check(found[0]);
+  }
+
+  /** Tests the invariants in the first states. */
+  check(count: number) {
     this.isChecked = true;
     for (let index = 0; index < this.choices.length && this.isChecked; index++) {
       this.isChecked = this.areAllHeld(index, count);
@@ -738,61 +745,94 @@ export const createWordWorkerNext = (
   context: WorkerEmitContext,
 ): ExpandWords => {
   const batch = new WordBatch(search);
+  const fresh = new FreshStates(batch);
   const { sent, records, bytes } = context;
   const width = batch.width;
   const byteLength = width * 4;
   const invariantCount = search.invariants.length;
+  let hashes = new Int32Array(2 * BATCH_STATES * EXPECTED_SUCCESSORS);
   let page = bytes.data;
   let pageWords = new Int32Array(page.buffer);
-  const sendState = (candidate: number, parent: number) => {
-    const candidates = batch.candidates;
-    const place = candidates[candidate] | 0;
-    for (let index = 0; index < invariantCount; index++) {
-      if (!batch.holds(index, place, parent)) throw DEOPT;
+  const claim = () => {
+    const { claims, first, coordHashes: merged, coordMask: mask } = context;
+    const { candidates, candidateStarts, candidateEnds, count: parents } = batch;
+    const { places, owners, ends } = fresh;
+    let count = 0;
+    for (let parent = 0; parent < parents; parent++) {
+      const end = candidateEnds[parent] | 0;
+      let candidate = candidateStarts[parent] | 0;
+      for (; candidate < end; candidate = (candidate + CANDIDATE_WORDS) | 0) {
+        const low = candidates[candidate + 1] | 0;
+        const high = candidates[candidate + 2] | 0;
+        if ((low | high) === 0) {
+          if (sent.hasZero) continue;
+          sent.hasZero = true;
+        } else {
+          if (isClaimed(claims, low, high, first)) continue;
+          if (merged !== undefined && hasHash(merged, mask, low, high)) {
+            context.found++;
+            claimState(claims, low, high, MERGED);
+            continue;
+          }
+          claimState(claims, low, high, first);
+        }
+        places[count] = candidates[candidate] | 0;
+        owners[count] = parent;
+        hashes[count << 1] = low;
+        hashes[(count << 1) | 1] = high;
+        count = (count + 1) | 0;
+      }
+      ends[parent] = count;
     }
-    while (bytes.size + byteLength > bytes.data.length) context.growBytes(bytes);
+    return count;
+  };
+  const fill = (states: Int32Array, start: number, index: number, following: number) => {
+    const candidatesEnd = batch.fill(states, start, index, following);
+    const { coordHashes: merged, coordMask: mask } = context;
+    if (merged !== undefined && mask >= FIRST_UNCACHED_MASK) {
+      context.touched = touchTable(batch.candidates, candidatesEnd, merged, mask);
+    }
+    fresh.hold(candidatesEnd);
+    if (hashes.length < 2 * fresh.places.length) {
+      hashes = new Int32Array(2 * fresh.places.length);
+    }
+    fresh.check(claim());
+  };
+  const testStates = (from: number, end: number, parent: number) => {
+    for (let place = from; place < end; place++) {
+      for (let index = 0; index < invariantCount; index++) {
+        if (!batch.holds(index, fresh.places[place], parent)) throw DEOPT;
+      }
+    }
+  };
+  const sendStates = (from: number, end: number) => {
+    const length = (end - from) * byteLength;
+    while (bytes.size + length > bytes.data.length) context.growBytes(bytes);
     if (bytes.data !== page) {
       page = bytes.data;
       pageWords = new Int32Array(page.buffer);
     }
-    copyWords(batch.states, place, width, pageWords, bytes.size >>> 2);
-    bytes.size += byteLength;
-    if (records.size + 3 > records.data.length) context.growRecords(records);
+    copyPlaces(batch.states, fresh.places, from, end, width, pageWords, bytes.size >>> 2);
+    bytes.size += length;
+    while (records.size + (end - from) * 3 > records.data.length) context.growRecords(records);
     const data = records.data;
-    const size = records.size;
-    data[size] = byteLength;
-    data[size + 1] = candidates[candidate + 1];
-    data[size + 2] = candidates[candidate + 2];
-    records.size = size + 3;
+    let size = records.size | 0;
+    for (let place = from; place < end; place++) {
+      data[size] = byteLength;
+      data[size + 1] = hashes[place << 1];
+      data[size + 2] = hashes[(place << 1) | 1];
+      size = (size + 3) | 0;
+    }
+    records.size = size;
   };
   return (states, start, index, following) => {
-    const { claims, first, coordHashes: merged, coordMask: mask } = context;
-    if (index === 0 || !batch.has(index)) {
-      const candidatesEnd = batch.fill(states, start, index, following);
-      if (merged !== undefined && mask >= FIRST_UNCACHED_MASK) {
-        context.touched = touchTable(batch.candidates, candidatesEnd, merged, mask);
-      }
-    }
+    if (index === 0 || !batch.has(index)) fill(states, start, index, following);
     const parent = index - batch.first;
-    const candidates = batch.candidates;
-    const end = batch.candidateEnds[parent] | 0;
-    let candidate = batch.candidateStarts[parent] | 0;
-    for (; candidate < end; candidate += CANDIDATE_WORDS) {
-      const low = candidates[candidate + 1] | 0;
-      const high = candidates[candidate + 2] | 0;
-      if ((low | high) === 0) {
-        if (sent.hasZero) continue;
-        sent.hasZero = true;
-      } else {
-        if (isClaimed(claims, low, high, first)) continue;
-        if (merged !== undefined && hasHash(merged, mask, low, high)) {
-          context.found++;
-          claimState(claims, low, high, MERGED);
-          continue;
-        }
-        claimState(claims, low, high, first);
-      }
-      sendState(candidate, parent);
+    const from = parent === 0 ? 0 : fresh.ends[parent - 1];
+    const end = fresh.ends[parent];
+    if (end > from) {
+      if (!fresh.isChecked) testStates(from, end, parent);
+      sendStates(from, end);
     }
     context.successors = batch.successors[parent];
     batch.finish(parent);
