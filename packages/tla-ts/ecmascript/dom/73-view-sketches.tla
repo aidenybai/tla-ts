@@ -130,7 +130,7 @@ SketchPiece(got, at, frag) ==
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
                  [] FieldShows(s, element) -> IF local = N("textarea") /\ Value(N("resize")) # N("none") THEN N("a handle to resize;") ELSE <<>>
                  [] GaugeKind(s, element) # "none" \/ (GaugeIsTick(s, element) /\ Value(N("appearance")) = N("none")) -> <<>>
-                 [] local \in SketchKinds /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source \o GaugeUnpainted(s, element, Value(N("writing-mode"))) [] OTHER -> <<>>
+                 [] WebIsHtml(s, element, SketchKinds) /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source \o GaugeUnpainted(s, element, Value(N("writing-mode")), Value(N("accent-color"))) [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       Room(i, one, other) == LayoutNum(LayoutMax((IF i = 1 THEN frag.w ELSE frag.h) - frag.border[one] - frag.border[other] - frag.padding[one] - frag.padding[other], 0))
       drawing == IF ~hasRequest \/ frag.k # "box" THEN N("null") ELSE LET box == <<Room(1, 2, 4), Room(2, 1, 3)>> IN IF request.data = Absent \/ NumIsZero(box[1]) \/ NumIsZero(box[2]) THEN N("null") ELSE SketchDrawing(s, element, request, SketchSpanned(request, box, fit, view))

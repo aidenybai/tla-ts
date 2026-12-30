@@ -88,17 +88,29 @@ it("tells a meter's best region from the ones past it", async () => {
 });
 
 it("names the state of a control that it can't paint", async () => {
-  const getName = (attributes: Readonly<Record<string, string>>, mode: string, name: string) =>
-    `GaugeUnpainted(${getState("input", "HTMLInputElement", attributes)}, ${FIELD}, N("${mode}")) = N("${name}")`;
+  const getName = (
+    attributes: Readonly<Record<string, string>>,
+    mode: string,
+    name: string,
+    accent = "auto",
+  ) =>
+    `GaugeUnpainted(${getState("input", "HTMLInputElement", attributes)}, ${FIELD}, N("${mode}"), N("${accent}")) = N("${name}")`;
   expect(
     await print(
       [
         getName({ type: "checkbox" }, "horizontal-tb", " checkbox "),
         getName({ type: "checkbox", checked: "" }, "horizontal-tb", " checkbox  checked"),
         getName({ type: "radio", checked: "" }, "vertical-rl", " radio  checked vertical-rl"),
+        getName({ type: "checkbox" }, "horizontal-tb", " checkbox ", "red"),
+        getName(
+          { type: "checkbox", checked: "" },
+          "horizontal-tb",
+          " checkbox  checked in red",
+          "red",
+        ),
         getName({ type: "date", value: "2026-01-02" }, "horizontal-tb", " date 2026-01-02"),
       ],
       false,
     ),
-  ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
+  ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE"]);
 });

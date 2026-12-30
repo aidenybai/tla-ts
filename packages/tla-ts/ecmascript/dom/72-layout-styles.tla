@@ -184,7 +184,7 @@ LayoutStyles(s, cx, node) ==
       Marked(acc, name) ==
         LET one == [node |-> node, pseudo |-> name] IN
         IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE LET made == LayoutKnown(s, acc, one) IN Listed(Imaged(made, one, made.known[one].used[N("content")]), one)
-      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE IF LayoutIsTold(s, node) THEN LayoutKnown(s, own, TallyMarkOf(target)) ELSE IF FieldName(s, node) # Absent THEN LayoutKnown(s, own, [node |-> node, pseudo |-> FieldName(s, node)]) ELSE Listed(own, target)
+      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE IF LayoutIsTold(s, node) THEN LayoutKnown(s, own, TallyMarkOf(target)) ELSE LET parts == FieldParts(s, node) IN IF parts # <<>> THEN WebFold(LAMBDA acc, part : LayoutKnown(s, acc, [node |-> node, pseudo |-> part]), own, parts) ELSE Listed(own, target)
       begun == Marked(Marked(Marked(backed, N("::first-line")), N("::first-letter")), N("::before"))
       slotted == IF ~WebIsHtml(s, node, {N("details")}) THEN begun ELSE IF WebShadowOf(s, node) # Null THEN begun ELSE LayoutKnown(s, begun, [node |-> node, pseudo |-> DetailsContent])
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), slotted, kids)

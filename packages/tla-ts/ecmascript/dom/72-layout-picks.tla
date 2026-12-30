@@ -40,13 +40,17 @@ FieldButtons == {N("submit"), N("reset"), N("button")}
 \* What a date or a time without a value shows, which HTML leaves to the host.
 FieldDates ==
   (N("date") :> N("yyyy-mm-dd")) @@ (N("month") :> N("yyyy-mm")) @@ (N("week") :> N("yyyy-Www")) @@ (N("time") :> N("hh:mm")) @@ (N("datetime-local") :> N("yyyy-mm-ddThh:mm"))
-FieldTypes == LayoutSizedTypes \cup {N("number")} \cup FieldButtons \cup DOMAIN FieldDates
+FieldTypes == LayoutSizedTypes \cup {N("number"), N("file")} \cup FieldButtons \cup DOMAIN FieldDates
 \* What a field shows without a placeholder. Buttons without a value have a label of their own (HTML §15.5.12).
+FieldIsFile(s, node) == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) = N("file") ELSE FALSE
 FieldTold(s, node) ==
   IF WebIsHtml(s, node, {N("select")}) THEN ConcatMap(WebSelected(s, node), LAMBDA option : PickLabel(s, option)) ELSE
   LET type == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) ELSE <<>>
       text == WebTextOf(s, node)
-  IN CASE type = N("password") -> [i \in DOMAIN text |-> 8226] \o <<>>
+      files == IF type # N("file") THEN Null ELSE WebSlotOr(s, node, "files", Null)
+      chosen == IF files = Null THEN <<>> ELSE Slots(s, files).files
+  IN CASE type = N("file") -> IF chosen = <<>> THEN N("No file chosen") ELSE IF Len(chosen) = 1 THEN O(s, chosen[1]).slots.name.value ELSE IntUnits(Len(chosen)) \o N(" files")
+       [] type = N("password") -> [i \in DOMAIN text |-> 8226] \o <<>>
        [] type \in DOMAIN FieldDates /\ text = <<>> -> FieldDates[type]
        [] type \in {N("submit"), N("reset")} /\ ~WebHasAttr(s, node, N("value")) -> IF type = N("submit") THEN N("Submit") ELSE N("Reset")
        [] OTHER -> text
@@ -54,8 +58,16 @@ FieldShows(s, node) == IF WebIsHtml(s, node, {N("textarea"), N("select")}) THEN 
 FieldName(s, node) ==
   IF ~FieldShows(s, node) THEN Absent ELSE IF WebIsPlaceholder(s, node) THEN IF WebAttrOf(s, node, N("placeholder")) = <<>> THEN Absent ELSE N("::placeholder")
   ELSE IF ~WebIsHtml(s, node, {N("select")}) /\ FieldTold(s, node) = <<>> THEN Absent ELSE N("::marker")
+\* The pseudo-elements that a field shows.
+FieldParts(s, node) == (IF FieldIsFile(s, node) THEN <<N("::file-selector-button")>> ELSE <<>>) \o (IF FieldName(s, node) = Absent THEN <<>> ELSE <<FieldName(s, node)>>)
+\* The button of a file field.
+FieldButton(g, node, space) ==
+  LET part == LayoutPseudo(node, N("::file-selector-button"))
+      v == LayoutValues(g, part)
+      label == IF WebHasAttr(g.s, node, N("multiple")) THEN N("Choose Files") ELSE N("Choose File")
+  IN LayoutBoxesOf(g, part, v, space, <<[k |-> "text", node |-> part, v |-> v, start |-> 1, units |-> label]>>)
 \* The text of a field, or its placeholder, in a block of its own. A newline at the end of a text area starts another line.
-FieldBox(g, kid) ==
+FieldLine(g, kid) ==
   LET node == kid.node
       name == FieldName(g.s, node)
       isArea == WebIsHtml(g.s, node, {N("textarea")})
@@ -67,6 +79,10 @@ FieldBox(g, kid) ==
            @@ (IF name # N("::placeholder") THEN <<>> ELSE [prop \in {one \in DOMAIN own : IsPassed(one)} |-> own[prop]]) @@ LayoutBare @@ kid.v
   IN [k |-> "block", node |-> Null, v |-> v, flow |-> "flow", display |-> N("anonymous"),
       kids |-> IF name = Absent \/ units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> LayoutPseudo(node, name), v |-> v, start |-> 1, units |-> units]>>]
+\* What a field shows, which starts with the button of a file field, as in browsers.
+FieldBox(g, kid) ==
+  LET line == FieldLine(g, kid)
+  IN IF FieldIsFile(g.s, kid.node) THEN [line EXCEPT !.kids = LayoutRuns(FieldButton(g, kid.node, line.v[N("writing-mode")]) \o @, line.v)] ELSE line
 \* The text of a field in its content box, with the arrow of a drop-down box at the end.
 FieldFilled(g, box, x, y, w, floats) ==
   LET free == StripFree(g)

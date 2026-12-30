@@ -24,7 +24,7 @@ const FIELD_STYLE =
 const getShown = (field: Field) =>
   `LET state == ${getState(field)}
        cx == [known |-> [node |-> ${FIELD}, pseudo |-> N("::placeholder")] :> [used |-> ${PLACEHOLDER_STYLE}]]
-       box == FieldBox([s |-> state, cx |-> cx], [node |-> ${FIELD}, v |-> ${FIELD_STYLE}])
+       box == FieldLine([s |-> state, cx |-> cx], [node |-> ${FIELD}, v |-> ${FIELD_STYLE}])
        text == box.kids[1]
    IN IF box.kids = <<>> THEN N("no text") ELSE CodePointsToUnits(text.node.name \\o N(" ") \\o text.v[N("color")] \\o N(" ") \\o text.v[N("text-wrap-mode")] \\o N(" ") \\o text.units)`;
 
@@ -50,6 +50,10 @@ const ROWS: readonly (readonly [Field, string])[] = [
     "::marker black nowrap \u2022\u2022\u2022",
   ],
   [{ local: "input", value: "abc", attributes: { type: "checkbox" } }, "no text"],
+  [
+    { local: "input", value: "", attributes: { type: "file" } },
+    "::marker black nowrap No file chosen",
+  ],
   [{ local: "input", value: "", attributes: { type: "date" } }, "::marker black nowrap yyyy-mm-dd"],
   [
     { local: "input", value: "2026-01-02", attributes: { type: "date" } },
@@ -73,7 +77,7 @@ const getSelect = (attributes: string) =>
 it("shows the label of a drop-down box's chosen option, and no text of its own in a list box", async () => {
   const getPicked = (attributes: string) =>
     `LET state == [objs |-> PackHeap(<<${getSelect(attributes)}, ${getOption(2, "One", false)}, ${getOption(3, "Two", true)}>>)]
-         box == FieldBox([s |-> state, cx |-> [known |-> <<>>]], [node |-> ${FIELD}, v |-> ${FIELD_STYLE}])
+         box == FieldLine([s |-> state, cx |-> [known |-> <<>>]], [node |-> ${FIELD}, v |-> ${FIELD_STYLE}])
      IN IF FieldName(state, ${FIELD}) = Absent THEN "a list" ELSE box.kids[1].units = N("Two")`;
   expect(
     await print(

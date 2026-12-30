@@ -40,7 +40,7 @@ GaugeColor(got, node, kind, part, Value(_)) ==
        [] kind = "range" /\ WebIsDisabled(got.s, node) -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("graytext")])
        [] kind = "meter" -> (CASE merit = "best" -> N("rgb(16, 124, 16)") [] merit = "fair" -> N("rgb(255, 185, 0)") [] OTHER -> N("rgb(216, 59, 1)"))
        [] accent = N("auto") -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("accentcolor")])
-       [] OTHER -> accent
+       [] OTHER -> IF accent = N("currentcolor") THEN Value(N("color")) ELSE accent
 SketchGauge(got, frag, common, Value(_)) ==
   LET node == frag.node
       kind == GaugeKind(got.s, node)
@@ -57,8 +57,9 @@ SketchGauge(got, frag, common, Value(_)) ==
   IN IF kind = "none" THEN <<>> ELSE [i \in DOMAIN parts |-> Shown(parts[i])] \o <<>>
 GaugeIsTick(s, node) == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("checkbox"), N("radio")} ELSE FALSE
 \* What a control that the sketch doesn't paint shows, such as whether it's checked.
-GaugeUnpainted(s, node, mode) ==
+GaugeUnpainted(s, node, mode, accent) ==
   IF ~WebIsHtml(s, node, {N("input")}) THEN <<>> ELSE
   LET type == WebInputType(s, node)
-      state == IF ~GaugeIsTick(s, node) THEN WebControlValue(s, node) ELSE (IF WebFlag(s, node, "isIndeterminate") THEN N(" mixed") ELSE IF WebFlag(s, node, "isChecked") THEN N(" checked") ELSE <<>>) \o (IF WebHasAttr(s, node, N("switch")) THEN N(" switch") ELSE <<>>)
+      ink == IF accent = N("auto") THEN <<>> ELSE N(" in ") \o accent
+      state == IF ~GaugeIsTick(s, node) THEN WebControlValue(s, node) ELSE (IF WebFlag(s, node, "isIndeterminate") THEN N(" mixed") \o ink ELSE IF WebFlag(s, node, "isChecked") THEN N(" checked") \o ink ELSE <<>>) \o (IF WebHasAttr(s, node, N("switch")) THEN N(" switch") ELSE <<>>)
   IN <<32>> \o type \o <<32>> \o state \o (IF WebIsDisabled(s, node) THEN N(" disabled") ELSE <<>>) \o (IF ModeIsTall(mode) THEN <<32>> \o mode ELSE <<>>)

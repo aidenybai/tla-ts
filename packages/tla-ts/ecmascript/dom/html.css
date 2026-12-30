@@ -646,9 +646,15 @@ select {
   border: 1px solid ButtonBorder;
 }
 button,
+::file-selector-button,
 input:is([type="reset" i], [type="button" i], [type="submit" i]) {
   border: 2px outset ButtonBorder;
   padding: 1px 6px;
+}
+::file-selector-button {
+  box-sizing: border-box;
+  display: inline-block;
+  margin-inline-end: 4px;
 }
 input[type="color" i] {
   border: 1px solid ButtonBorder;
@@ -838,6 +844,7 @@ select {
   border-color: light-dark(#767676, #858585);
 }
 button,
+::file-selector-button,
 input:is([type="color" i], [type="reset" i], [type="button" i], [type="submit" i]) {
   color: ButtonText;
   background-color: ButtonFace;
