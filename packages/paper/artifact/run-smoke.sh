@@ -16,7 +16,7 @@ need() {
 }
 
 need node
-need pnpm
+need bun
 
 NODE_VERSION="$(node -p 'process.versions.node')"
 if [ "$NODE_VERSION" != "26.15.1" ]; then
@@ -26,7 +26,7 @@ fi
 
 if [ ! -f "$CLI" ]; then
   echo "building the TLA-ts CLI"
-  (cd "$ROOT" && pnpm --filter tla build)
+  (cd "$ROOT" && bun run --cwd packages/tla-ts build)
 fi
 
 echo "recomputing the paper numbers from the recorded results"

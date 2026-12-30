@@ -28,7 +28,7 @@ export const checkOutStudy = (
     cwd: source,
   });
   if (study.dependencies)
-    execFileSync("pnpm", ["add", "--ignore-scripts", ...study.dependencies], { cwd: directory });
+    execFileSync("bun", ["add", "--ignore-scripts", ...study.dependencies], { cwd: directory });
   fileSystem.writeFileSync(join(directory, "model.ts"), study.model);
   for (const fileName of fileSystem.readdirSync(NPM_ENTRIES))
     if (!fileSystem.existsSync(join(source, fileName)))
