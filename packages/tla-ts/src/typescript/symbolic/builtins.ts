@@ -3,6 +3,7 @@ import { getLiveHostNavigator } from "../host-env";
 import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getApplication } from "../proof-values";
 import {
+  askUnknown,
   createUnknownTest,
   getArithmetic,
   getRelation,
@@ -29,6 +30,7 @@ import {
   type Key,
   type ObjectClass,
 } from "./values";
+import { ask, isRevokedProxy } from "./unknown-samples";
 import { addDates } from "./dates";
 import { addUrls } from "./urls";
 import { addHostObjects } from "./host-objects";
@@ -162,6 +164,11 @@ export const createGlobals = (
     return value;
   };
 
+  const askIdentity = (value: JsValue, compared: JsValue) =>
+    isOpaque(value) && isPrimitive(compared)
+      ? [ask(value.value.text, (held) => Object.is(held, compared))]
+      : [];
+
   const mayBeZeroOrNaN = (value: JsValue) =>
     isOpaque(value) || (getTypeName(value) === "number" && (!isPrimitive(value) || !value));
 
@@ -172,7 +179,10 @@ export const createGlobals = (
       const names = [left, right]
         .map((value) => (Object.is(value, -0) ? "number -0" : heap.getLabel(value)))
         .sort();
-      return heap.getUnknown(names.join(" is the same value as "), "isSame");
+      return heap.getUnknown(names.join(" is the same value as "), "isSame", [
+        ...askIdentity(left, right),
+        ...askIdentity(right, left),
+      ]);
     }
     const isEqual = heap.equals(left, right);
     const term = getIntegerTerm(left);
@@ -576,13 +586,17 @@ export const createGlobals = (
     isArray: (_receiver, args) => {
       if (!isOpaque(args[0])) return isArray(args[0]);
       const revoked = `${heap.getLabel(args[0])} is a revoked proxy`;
-      if (heap.test(heap.getUnknown(revoked, "isRevokedProxy"))) {
+      if (
+        heap.test(
+          heap.getUnknown(revoked, "isRevokedProxy", [ask(args[0].value.text, isRevokedProxy)]),
+        )
+      ) {
         throw heap.createError(
           "TypeError",
           "Cannot perform 'IsArray' on a proxy that has been revoked",
         );
       }
-      return createUnknownTest("is an array", args[0], undefined);
+      return askUnknown("is an array", args[0], Array.isArray);
     },
     of: (receiver, args) => {
       requireOwnTarget(receiver instanceof JsObject ? receiver : undefined, arrays.constructor);
@@ -1085,7 +1099,7 @@ export const createGlobals = (
 
   const isInteger: Method = (_receiver, args) =>
     args[0] instanceof Quotient || isOpaque(args[0])
-      ? createUnknownTest("is an integer", args[0], undefined)
+      ? askUnknown("is an integer", args[0], Number.isInteger)
       : args[0] instanceof Symbolic
         ? args[0].type === "number"
         : Number.isInteger(args[0]);
@@ -1124,19 +1138,19 @@ export const createGlobals = (
     isInteger: refuseQuotient(isInteger),
     isFinite: refuseQuotient((_receiver, args) =>
       args[0] instanceof Quotient || isOpaque(args[0])
-        ? createUnknownTest("is finite", args[0], undefined)
+        ? askUnknown("is finite", args[0], Number.isFinite)
         : args[0] instanceof Symbolic
           ? args[0].type === "number"
           : Number.isFinite(args[0]),
     ),
     isNaN: refuseQuotient((_receiver, args) =>
       args[0] instanceof Quotient || isOpaque(args[0])
-        ? createUnknownTest("is NaN", args[0], undefined)
+        ? askUnknown("is NaN", args[0], Number.isNaN)
         : Number.isNaN(args[0]),
     ),
     isSafeInteger: refuseQuotient((receiver, args) => {
       if (args[0] instanceof Quotient || isOpaque(args[0])) {
-        return createUnknownTest("is a safe integer", args[0], undefined);
+        return askUnknown("is a safe integer", args[0], Number.isSafeInteger);
       }
       if (!(args[0] instanceof Symbolic)) return Number.isSafeInteger(args[0]);
       if (isInteger(receiver, args) !== true) return false;

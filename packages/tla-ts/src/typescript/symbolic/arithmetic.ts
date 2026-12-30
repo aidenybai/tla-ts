@@ -21,9 +21,11 @@ import {
   type BinaryOperator,
   type Value,
 } from "../proof-values";
+import { ask } from "./unknown-samples";
 import {
   createUnknown,
   getIntegerTerm,
+  isOpaque,
   isPrimitive,
   isUnknown,
   JsObject,
@@ -94,12 +96,19 @@ const createTest = (value: Value, key: string, isNegated: boolean): JsValue =>
 
 export const negate = (value: JsValue): JsValue =>
   value instanceof Symbolic
-    ? new Symbolic("boolean", getNot(value.value), value.key, !value.isNegated)
+    ? new Symbolic("boolean", getNot(value.value), value.key, !value.isNegated, value.questions)
     : value !== true;
 
 /** A test of a value that the host picks, which may go either way. */
 export const createUnknownTest = (name: string, left: JsValue, right: JsValue) =>
   createUnknown([left, right].map(getText).join(` ${name} `), "boolean");
+
+export const askUnknown = (name: string, value: JsValue, holds: (value: unknown) => boolean) => {
+  const test = createUnknownTest(name, value, undefined);
+  return test instanceof Symbolic && isOpaque(value)
+    ? new Symbolic("boolean", test.value, test.key, false, [ask(value.value.text, holds)])
+    : test;
+};
 
 /** What === gives two booleans that the same test or a literal decides. */
 export const getBooleanEquality = (left: JsValue, right: JsValue): JsValue => {
@@ -127,7 +136,7 @@ export const getTruth = (value: JsValue): JsValue => {
   if (value instanceof Quotient) return negate(createEquality(value.dividend, ZERO));
   if (!(value instanceof Symbolic)) return Boolean(value);
   if (value.type === "boolean") return value;
-  if (value.type === "opaque") return createUnknownTest("is true", value, undefined);
+  if (value.type === "opaque") return askUnknown("is true", value, Boolean);
   return negate(createEquality(value.value, value.type === "number" ? ZERO : simple('""')));
 };
 

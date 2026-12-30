@@ -681,6 +681,10 @@ TLA.contract(read${index}, ({ exit }) => ${claim});
       'return Object.is(note, "a") === (note === "a");',
       "return Number.isNaN(note) === (note !== note);",
       "return [note].includes(note) && new Set([note]).has(note);",
+      'return typeof note !== "string" || note === note;',
+      'return !Number.isInteger(note) || (typeof note === "number" && Number.isFinite(note));',
+      'return note !== "a" || (typeof note === "string" && !!note && note !== "b");',
+      "return note !== 0 || (!note && Number.isSafeInteger(note));",
     ];
     const notes = [
       undefined,
@@ -727,6 +731,9 @@ TLA.contract(read${index}, ({ exit }) => ${claim});
     ["return Object.is(note, 0) === (note === 0);", -0],
     ["return Object.is(note, NaN) === (note === NaN);", NaN],
     ["return Object.is(note, 0) === Object.is(note, -0);", 0],
+    ["return note !== 0 || Object.is(note, 0);", -0],
+    ["return !Number.isInteger(note) || Number.isSafeInteger(note);", 2 ** 60],
+    ["return !!note || note === undefined || note === null || note === false;", ""],
     ["return note === note;", NaN],
     ["return note == note;", NaN],
     ["return !(note !== note);", NaN],
@@ -771,10 +778,13 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === true);
   });
 
   it.each([
-    "return (note === other) === [note].includes(other);",
-    "return (note === other) === new Set([note]).has(other);",
-  ])("doesn't prove what two NaN values break: %s", async (body) => {
-    expect(Function("note", "other", body)(NaN, NaN)).toBe(false);
+    ["return (note === other) === [note].includes(other);", NaN, NaN],
+    ["return (note === other) === new Set([note]).has(other);", NaN, NaN],
+    ["return note === other || [note].includes(other);", 1, 2],
+    ["return note === other || typeof note === typeof other;", 1, "a"],
+    ["return note === other || note !== note;", 1, 2],
+  ])("doesn't prove what two unknown values break: %s", async (body, note, other) => {
+    expect(Function("note", "other", body)(note, other)).toBe(false);
     expect((await proveWithNotes(body)).status).toBe(3);
   });
 

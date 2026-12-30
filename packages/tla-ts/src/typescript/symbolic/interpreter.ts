@@ -37,6 +37,7 @@ import {
   type Property,
   type Stored,
 } from "./values";
+import { ask } from "./unknown-samples";
 
 const Kind = ts.SyntaxKind;
 
@@ -1494,7 +1495,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       ? heap.test(heap.equals(value, undefined))
         ? "undefined"
         : (TYPE_NAMES.find((name) =>
-            heap.test(heap.getUnknown(`${heap.getLabel(value)} is a ${name}`, "isType")),
+            heap.test(
+              heap.getUnknown(`${heap.getLabel(value)} is a ${name}`, "isType", [
+                ask(value.value.text, (held) => typeof held === name),
+              ]),
+            ),
           ) ?? "bigint")
       : getTypeName(value);
 

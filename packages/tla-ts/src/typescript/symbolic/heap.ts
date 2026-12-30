@@ -4,6 +4,7 @@ import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
 import {
+  askUnknown,
   createUnknownTest,
   getBooleanEquality,
   getEquality,
@@ -37,6 +38,14 @@ import {
   type SymbolicType,
   type TypedArray,
 } from "./values";
+import {
+  askLiteral,
+  askSame,
+  findAnswer,
+  recordAnswer,
+  type PossibleSamples,
+  type Question,
+} from "./unknown-samples";
 
 export interface ObjectState {
   prototype: JsObject | null;
@@ -186,6 +195,19 @@ const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
 
 const HOST_STACK = Symbol("stack");
 
+const askEquality = (value: JsValue, compared: JsValue): Question[] => {
+  if (!isOpaque(value)) return [];
+  const subject = value.value.text;
+  if (isPrimitive(compared)) return Number.isNaN(compared) ? [] : [askLiteral(subject, compared)];
+  if (isOpaque(compared)) return [askSame(subject)];
+  return [
+    askSame(
+      subject,
+      compared instanceof JsObject ? ["object", "function"] : [getTypeName(compared)],
+    ),
+  ];
+};
+
 const getQuotientText = (value: Quotient) =>
   `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`;
 
@@ -200,7 +222,7 @@ const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === ke
 export const createHeap = (
   start: ts.Node,
   decideKnown: (test: Symbolic) => boolean,
-  getUnknown: (fact: string, name: string) => Symbolic,
+  getUnknown: (fact: string, name: string, questions?: readonly Question[]) => Symbolic,
   listPlaces: (text: string) => void,
   listRecord: (term: string) => void,
   addPinned?: (name: string, value: number | string) => void,
@@ -219,6 +241,7 @@ export const createHeap = (
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
   let labels = new Map<JsObject | symbol, string>();
+  let possible: PossibleSamples = new Map();
   let baseDefinitions = new Map<number, ArrayBase>();
 
   const getLabel = (value: JsValue): string => {
@@ -351,10 +374,15 @@ export const createHeap = (
     if (isUnknown(value)) throw refuse("a use of a time or a random value that the host picks");
   };
 
-  const decide = (test: Symbolic) =>
-    isUnknown(test)
+  const decide = (test: Symbolic) => {
+    const answer = findAnswer(test.questions, possible);
+    if (answer !== undefined) return answer !== test.isNegated;
+    const isTaken = isUnknown(test)
       ? decideKnown(getUnknown(test.key, "isChosen")) !== test.isNegated
       : decideKnown(test);
+    recordAnswer(test.questions, possible, isTaken !== test.isNegated);
+    return isTaken;
+  };
 
   const written = new Set<JsObject>();
 
@@ -1189,7 +1217,13 @@ export const createHeap = (
     }
     if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
       const names = [getLabel(left), getLabel(right)].sort();
-      return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
+      return (
+        names[0] === names[1] ||
+        getUnknown(names.join(" === "), "isSame", [
+          ...askEquality(left, right),
+          ...askEquality(right, left),
+        ])
+      );
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
     if (isUnknown(left) || isUnknown(right)) {
@@ -1227,7 +1261,7 @@ export const createHeap = (
 
   const isNaNValue = (value: JsValue): JsValue =>
     isOpaque(value) || value instanceof Quotient
-      ? createUnknownTest("is NaN", value, undefined)
+      ? askUnknown("is NaN", value, Number.isNaN)
       : Number.isNaN(value);
 
   const equalsStrictly = (left: JsValue, right: JsValue) => {
@@ -1449,6 +1483,7 @@ export const createHeap = (
       epochs = [];
       visits = [];
       labels = new Map();
+      possible = new Map();
       baseDefinitions = new Map();
       bindings = new Map();
       objects = new Map();
