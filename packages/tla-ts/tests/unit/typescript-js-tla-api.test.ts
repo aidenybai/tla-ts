@@ -1540,6 +1540,38 @@ describe("run a program on the files that a host passes, as Node runs it on them
 
     it.each([
       [
+        "whose unread items begin the same but grow",
+        4671,
+        "const addAll = (from: number[], to: number[]) => {\n    for (const item of from) {\n      if ((() => item)() === 90) break;\n      if (item === 0) to.push(0);\n      if (item >= 0) to.push(item + 1);\n    }\n    return to.length;\n  };\n  const list = [...Array(394).fill(-1), 0];\n  return addAll(list, list);",
+      ],
+      [
+        "whose unread items begin the same but shrink",
+        4852,
+        "const addAll = (from: number[], to: number[]) => {\n    let isDropping = false;\n    for (const item of from) {\n      if (item === 1) {\n        if (isDropping) break;\n        isDropping = true;\n        to.push(1);\n      } else if (isDropping) isDropping = false;\n      else to.push(0);\n    }\n    return to.length;\n  };\n  const list = [1, ...Array(97).fill(0)];\n  return addAll(list, list);",
+      ],
+      [
+        "whose iterator counts its own turns",
+        4500,
+        "const prototype = Object.getPrototypeOf([].values());\n  const next = prototype.next;\n  prototype.next = function () {\n    this.turns = (this.turns ?? 0) + 1;\n    return this.turns === 4500 ? { done: true } : next.call(this);\n  };\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) to.push(item);\n    return to.length;\n  };\n  const list = [1];\n  return addAll(list, list);",
+      ],
+      [
+        "whose iterator is done but gives more items",
+        4095,
+        "const prototype = Object.getPrototypeOf([].values());\n  const next = prototype.next;\n  let left = 0;\n  prototype.next = function () {\n    const result = next.call(this);\n    return result.done ? { done: left === 0, value: 0 } : result;\n  };\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) {\n      left = (() => item)() === 0 ? left - 1 : item === 1 ? 0 : 1024;\n      if (item === 0) to.push(left === 0 ? 2 : 1);\n    }\n    return to.length;\n  };\n  const list = [...Array.from({ length: 3070 }, () => 1), 2];\n  return addAll(list, list);",
+      ],
+      [
+        "whose iterator reads the other array that it adds to",
+        4500,
+        "const box = { out: [] as number[] };\n  const prototype = Object.getPrototypeOf([].values());\n  prototype.next = () => ({ done: box.out.length === 4500, value: 1 });\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) {\n      if (item === 2) from.push(item);\n      to.push(item);\n    }\n    return to.length;\n  };\n  return addAll([1], box.out);",
+      ],
+    ])("runs a loop to its end %s", async (_title, length, body) => {
+      const source = `const fill = () => {\n  ${body}\n};\nthrow new Error("length " + fill());\n`;
+      expect(runNode({ "ends.ts": source }, "ends.ts").stderr).toContain(`Error: length ${length}`);
+      expect(getFailure(await getOutcome(source, "ends.ts"))).toContain(`"length ${length}"`);
+    });
+
+    it.each([
+      [
         "its function's arguments",
         "const self = addAll;\n  for (const item of from) if (self.arguments[0].length < 4500) to.push(item);",
       ],

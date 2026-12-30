@@ -168,9 +168,34 @@ class HeadComparison {
     return compared.has(getField(left, field)) && this.isSameValue(left, right);
   }
 
+  hasSameFields(left: Value, right: Value, skipped: string) {
+    const fields = getFunction(left);
+    const others = getFunction(right);
+    return (
+      fields.domain.length === others.domain.length &&
+      fields.domain.every(
+        (key, index) =>
+          valuesEqual(key, others.domain[index]) &&
+          (key === skipped || this.isSameValue(fields.range[index], others.range[index])),
+      )
+    );
+  }
+
+  isMovedIterator(left: Value, right: Value) {
+    return (
+      this.hasSameFields(left, right, FIELDS.slots.name) &&
+      this.hasSameFields(
+        getFieldOf(left, FIELDS.slots),
+        getFieldOf(right, FIELDS.slots),
+        FIELDS.next.name,
+      )
+    );
+  }
+
   hasSameUnread(array: number, iterator: number) {
     const left = getIteration(this.left, iterator);
     const right = getIteration(this.right, iterator);
+    if (right.array !== array) return false;
     const leftRecord = getHeapRecord(getFieldOf(this.left.state, FIELDS.objs), array);
     const rightRecord = getHeapRecord(getFieldOf(this.right.state, FIELDS.objs), array);
     for (let index = 0; index < Math.max(left.unread, right.unread); index++) {
@@ -200,7 +225,11 @@ class HeadComparison {
         const last = Math.min(count, (page + 1) << PAGE_BITS);
         for (let id = (page << PAGE_BITS) + 1; id <= last; id++) {
           const [before, left, right] = heaps.map((heap) => getHeapRecord(heap, id));
-          if ((before === left && left === right) || (isObject && id === this.iterator)) continue;
+          if (before === left && left === right) continue;
+          if (isObject && id === this.iterator) {
+            if (!this.isMovedIterator(left, right)) return undefined;
+            continue;
+          }
           const leftLength = getPushedLength(left);
           const rightLength = getPushedLength(right);
           if (
@@ -354,9 +383,7 @@ export const createPushWatch = (pushing: PushingLoop, head: LoopHead, loop: Valu
   const iterator = getObjectId(getField(record, FIELDS.iterator));
   if (iterator === undefined) return undefined;
   const held = getHeapRecord(getFieldOf(head.state, FIELDS.objs), iterator);
-  if (getField(getFieldOf(held, FIELDS.slots), FIELDS.kind) !== "value") return undefined;
-  const array = getIteration(head, iterator).array;
-  return array !== undefined && pushing.arrays.some((pushed) => holdsArray(head, pushed, array))
+  return getField(getFieldOf(held, FIELDS.slots), FIELDS.kind) === "value"
     ? new EndlessPushWatch(pushing, head.state, iterator)
     : undefined;
 };
