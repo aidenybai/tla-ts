@@ -1635,6 +1635,7 @@ export const createHeap = (
     construct,
     readDescriptor,
     getOwn,
+    getTrap,
     getKeys,
     getObject,
     get,

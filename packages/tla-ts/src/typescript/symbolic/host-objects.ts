@@ -137,6 +137,14 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         tools.runHost("update", () => Reflect.apply(hash.update, hash, inputs));
         return receiver;
       },
+      copy: (receiver, args) => {
+        const hash = requireHash(receiver);
+        const inputs = args.map((value) => tools.toHost(value));
+        return heap.getHosted(
+          tools.runHost("copy", () => Reflect.apply(hash.copy, hash, inputs)),
+          "a hash",
+        );
+      },
       digest: (receiver, args) => {
         const hash = requireHash(receiver);
         const inputs = args.map((value) => tools.toHost(value));
@@ -159,13 +167,25 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     });
   };
 
-  const readChannelName = (value: JsValue) => {
-    if (heap.isText(value)) return heap.toText(value);
-    throw heap.refuse("a diagnostics channel whose name isn't a string");
-  };
-
   const addChannels = (object: JsObject) => {
     const diagnostics = process.getBuiltinModule("diagnostics_channel");
+    const readChannels = (value: JsValue) => {
+      if (heap.isText(value)) return heap.toText(value);
+      const readChannel = (name: string) => {
+        const channel = heap.get(value, name);
+        if (channel instanceof JsObject && channel.host instanceof diagnostics.Channel) {
+          return channel.host;
+        }
+        throw heap.refuse(`a tracing channel whose ${name} isn't a channel`);
+      };
+      return {
+        start: readChannel("start"),
+        end: readChannel("end"),
+        asyncStart: readChannel("asyncStart"),
+        asyncEnd: readChannel("asyncEnd"),
+        error: readChannel("error"),
+      };
+    };
     const channelPrototype = heap.getHosted(diagnostics.Channel.prototype, "a channel's prototype");
     const tracingPrototype = heap.getHosted(
       Object.getPrototypeOf(diagnostics.tracingChannel("tla")),
@@ -177,13 +197,21 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     tools.addMethods(channelPrototype, { publish: () => undefined });
     tools.addMethods(object, {
       channel: (_receiver, args) => {
-        const label = readChannelName(args[0]);
+        const label =
+          typeof args[0] === "symbol"
+            ? args[0]
+            : heap.isText(args[0])
+              ? heap.toText(args[0])
+              : undefined;
+        if (label === undefined) {
+          throw heap.refuse("a diagnostics channel whose name isn't a string or a symbol");
+        }
         const channel = heap.getHosted(diagnostics.channel(label), "a channel");
         heap.defineHidden(channel, "name", label);
         return channel;
       },
       tracingChannel: (_receiver, args) =>
-        heap.getHosted(diagnostics.tracingChannel(readChannelName(args[0])), "a tracing channel"),
+        heap.getHosted(diagnostics.tracingChannel(readChannels(args[0])), "a tracing channel"),
     });
   };
 

@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { getValueSymbol } from "../../contracts/subject";
 import { skipCasts } from "../context";
 import { isLocalsTypeNode } from "../spec/locals";
+import { getTags } from "../spec/tags";
 import { getOutermostCast, isHelper, isInWrittenTarget, isPrimitiveType } from "./read-state";
 
 const CODE_NAMES: ReadonlySet<string> = new Set([
@@ -49,7 +50,9 @@ export const isClosedToCallers = (
   const isClosedExport = (exported: ts.Symbol) => {
     const declaration = exported.valueDeclaration;
     if (declaration === undefined) return (exported.flags & ts.SymbolFlags.Value) === 0;
-    if (isHelper(declaration) || isPrimitive(declaration)) return true;
+    if (isHelper(declaration) || isPrimitive(declaration) || getTags(declaration).has("contract")) {
+      return true;
+    }
     const value =
       ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined
         ? skipCasts(declaration.initializer)

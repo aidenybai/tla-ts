@@ -2,7 +2,7 @@ import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { addIterator } from "./iteration";
-import { createDataProperty, isMaybeBuiltin, JsObject, type JsValue } from "./values";
+import { createDataProperty, isMaybeBuiltin, JsObject, type JsValue, type Key } from "./values";
 
 const FLAGS = [
   { name: "hasIndices", letter: "d" },
@@ -94,9 +94,6 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     "RegExp",
     2,
     (_receiver, args, newTarget) => {
-      if (newTarget !== undefined && newTarget !== constructor.constructor) {
-        throw heap.refuse("a subclass of RegExp");
-      }
       const given = args[0];
       const isPattern = given instanceof JsObject && tools.isPattern(given);
       if (
@@ -111,10 +108,13 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       const source = known?.source ?? (isPattern ? heap.get(given, "source") : given);
       const givenFlags = known?.flags ?? (isPattern ? heap.get(given, "flags") : undefined);
       const flags = args[1] === undefined ? givenFlags : args[1];
-      return createPattern(
+      const madePrototype = newTarget && tools.getNewPrototype(newTarget, "RegExp");
+      const made = createPattern(
         source === undefined ? "" : heap.toText(source),
         flags === undefined ? "" : heap.toText(flags),
       );
+      if (madePrototype !== undefined) made.prototype = madePrototype;
+      return made;
     },
     RegExp,
   );
@@ -181,6 +181,14 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     throw heap.refuse("a RegExp with a constructor of its own");
   };
 
+  const isReplaced = (value: JsObject, key: Key) => {
+    let holder: JsObject | null = value;
+    while (holder !== null && holder !== prototype && !holder.properties.has(key)) {
+      holder = holder.prototype;
+    }
+    return holder !== prototype;
+  };
+
   const readPattern = (value: JsValue, symbol: PatternSymbol): JsObject | undefined => {
     if (!(value instanceof JsObject)) return undefined;
     const method = heap.get(value, Symbol[symbol]);
@@ -194,7 +202,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     }
     if (
       (symbol === "match" || symbol === "replace") &&
-      FLAG_KEYS.some((key) => value.properties.has(key))
+      FLAG_KEYS.some((key) => isReplaced(value, key))
     ) {
       throw heap.refuse("a RegExp with flags of its own");
     }

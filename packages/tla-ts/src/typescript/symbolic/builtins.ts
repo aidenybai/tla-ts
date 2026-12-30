@@ -75,6 +75,8 @@ const TAGGED: ReadonlySet<ObjectClass> = new Set([
 
 const LARGEST_SAFE = Number.MAX_SAFE_INTEGER;
 
+const MOST_SPREAD = 100_000;
+
 /** Makes JavaScript's global object, with what tla-ts models of the host's own. */
 export const createGlobals = (
   heap: Heap,
@@ -440,9 +442,10 @@ export const createGlobals = (
       return bound;
     },
     toString: (receiver: JsValue) => {
-      const source = tools.requireFunction(receiver).source;
-      if (source !== undefined) return source();
-      return `function ${String(heap.get(receiver, "name"))}() { [native code] }`;
+      const callee = tools.requireFunction(receiver);
+      if (callee.source !== undefined) return callee.source();
+      const label = callee.proxy === undefined ? String(heap.get(receiver, "name")) : "";
+      return `function ${label}() { [native code] }`;
     },
   });
   const isInstance = (constructor: JsValue, value: JsValue) => {
@@ -788,18 +791,31 @@ export const createGlobals = (
     },
     concat: (receiver, args) => {
       requirePlainArray(receiver);
-      const joined: JsValue[] = [];
+      const joined = new Map<number, JsValue>();
+      let end = 0;
       for (const value of [receiver, ...args]) {
         if (!(value instanceof JsObject) || !isSpread(value)) {
-          joined.push(value);
+          joined.set(end, value);
+          end++;
           continue;
         }
-        if (joined.length + tools.getLength(value) > LARGEST_SAFE) {
+        if (end + tools.getLength(value) > LARGEST_SAFE) {
           throw heap.createError("TypeError", "Invalid array length");
         }
-        joined.push(...listFilled(value));
+        const length = tools.getLength(value);
+        if (length > MOST_SPREAD) {
+          throw heap.refuse(`a concat with a list of more than ${MOST_SPREAD} elements`);
+        }
+        for (let index = 0; index < length; index++) {
+          if (heap.has(value, String(index)))
+            joined.set(end + index, heap.get(value, String(index)));
+        }
+        end += length;
       }
-      return heap.createArray(joined);
+      const result = heap.createArray([]);
+      for (const [index, value] of joined) heap.set(result, String(index), value);
+      heap.set(result, "length", end);
+      return result;
     },
     reverse: (receiver) => {
       const values = listFilled(receiver);
@@ -1111,9 +1127,27 @@ export const createGlobals = (
 
   const createProxy = (args: readonly JsValue[]) => {
     const target = tools.requireObject(args[0]);
-    const proxy = heap.createObject("Proxy", null);
+    const proxy = heap.createObject(target.call === undefined ? "Proxy" : "Function", null);
     proxy.proxy = { target, handler: tools.requireObject(args[1]) };
-    if (target.call !== undefined) throw heap.refuse("a proxy of a function");
+    if (target.call === undefined) return proxy;
+    proxy.isConstructor = target.isConstructor;
+    proxy.call = (receiver, inputs, newTarget) => {
+      const isCall = newTarget === undefined;
+      const trap = heap.getTrap(proxy, isCall ? "apply" : "construct");
+      if (trap === undefined) {
+        return isCall
+          ? heap.call(target, receiver, inputs)
+          : heap.construct(target, inputs, newTarget);
+      }
+      const list = heap.createArray([...inputs]);
+      const made = heap.call(trap, proxy.proxy?.handler, [
+        target,
+        isCall ? receiver : list,
+        isCall ? list : newTarget,
+      ]);
+      return isCall ? made : tools.requireObject(made);
+    };
+    proxy.listCaptured = listNothing;
     return proxy;
   };
   const proxies = heap.createFunction("Proxy", 2, (_receiver, args, newTarget) => {

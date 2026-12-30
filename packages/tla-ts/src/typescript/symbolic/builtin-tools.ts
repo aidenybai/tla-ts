@@ -180,11 +180,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
   const getHeld = (value: JsValue) => {
     if (!(value instanceof JsObject)) return value;
     if (value.primitive !== undefined) return value.primitive;
-    let holder = value.prototype;
-    while (holder !== null && holder.primitive === undefined) holder = holder.prototype;
-    if (holder === null || isIncomplete(value)) {
-      throw heap.refuse("the primitive that an object may hold");
-    }
+    if (isIncomplete(value)) throw heap.refuse("the primitive that an object may hold");
     throw heap.createError(
       "TypeError",
       "a method of a primitive called on an object that holds none",
