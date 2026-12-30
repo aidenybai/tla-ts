@@ -379,6 +379,13 @@ RimSpace(g, node, clip, box, view) ==
       unit == IF isBoxed THEN VectorUnit(IF RimIsDrawn(g.s, node) THEN box ELSE <<PosZero, PosZero, sides[1], sides[2]>>) ELSE MatrixIdentity
   IN IF RimIsDrawn(g.s, node) THEN [m |-> MatrixTimes(turn, unit), view |-> view]
      ELSE [m |-> MatrixTimes(MatrixTimes(MatrixTimes(MatrixMove(box[1], box[2], PosZero), MatrixScale(zoom, zoom, OneNum)), turn), unit), view |-> sides]
+\* What the clip property leaves of a positioned box and of all in it, as a box of the page, or Absent (CSS Masking 1, Appendix A).
+RimCut(g, node) ==
+  LET v == LayoutValues(g, node)
+      token == CssNoSpace(CssTokensOf(v[N("clip")]))[1]
+      box == RimBox(g, node, <<PosZero, PosZero>>, N("border-box"))
+  IN IF v[N("clip")] = N("auto") \/ v[N("position")] \notin {N("absolute"), N("fixed")} THEN Absent ELSE IF RimIsDrawn(g.s, node) \/ box = Absent THEN Absent
+     ELSE PathBox(RimShape([token EXCEPT !.args = SelectSeq(@, LAMBDA one : one # CssChar(44))], box, OneNum).pieces)
 \* The box around what clip-path leaves of an element, or Absent where it leaves all.
 RimBounds(g, node) ==
   LET v == LayoutValues(g, node)

@@ -1,6 +1,6 @@
 const EM_UNITS = 1000;
 const ADVANCE = 500;
-const ASCENT = 1000;
+const ASCENT = 900;
 const DESCENT = 200;
 const BLANK = 1;
 const BOX = 2;
@@ -117,7 +117,7 @@ export const getModelFont = () => {
     0,
     0,
     0,
-    ASCENT / 2,
+    EM_UNITS / 2,
     ASCENT,
     0,
     0x20,

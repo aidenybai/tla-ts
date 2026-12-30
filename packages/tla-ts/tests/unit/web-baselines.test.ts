@@ -40,3 +40,20 @@ it("places the baselines of text and of boxes without text", async () => {
   );
   expect(printed).toEqual(CASES.map((one) => one[1]));
 });
+
+it("places ideographic baselines from a font's table, or an em apart, or at the edges of its text", async () => {
+  const getPlaces = (bases: string) =>
+    `LET font == [faces |-> <<[scale |-> OneNum, font |-> [units |-> 1000, bases |-> ${bases}]]>>, size |-> 6400, up |-> "none", ascent |-> 5120, descent |-> 1280, high |-> 3200]
+     IN [i \\in 1..4 |-> BaselineAt(Empty, font, <<N("ideographic-over"), N("ideographic"), N("ideographic-ink-over"), N("ideographic-ink")>>[i]) \\div 64] \\o <<>>`;
+  const printed = await print(
+    [
+      getPlaces(
+        '((N("idtp") :> 750) @@ (N("ideo") :> -50) @@ (N("icft") :> 650) @@ (N("icfb") :> 50))',
+      ),
+      getPlaces('(N("ideo") :> -50)'),
+      getPlaces("<<>>"),
+    ],
+    false,
+  );
+  expect(printed).toEqual(["<<75, -5, 65, 5>>", "<<95, -5, 95, -5>>", "<<80, -20, 80, -20>>"]);
+});

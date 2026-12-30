@@ -27,6 +27,9 @@ WebHtmlFrom(s, node, names) ==
   IF node = Null \/ WebIsHtml(s, node, names) THEN node ELSE WebHtmlFrom(s, WebLink(s, node, "next"), names)
 WebDocumentElement(s, doc) == WebElementFrom(s, WebLink(s, doc, "first"))
 \* The body element (HTML §3.1.4).
+\* The body element that gives its overflow, writing mode and background to the viewport, which a frameset before it doesn't replace.
+WebTrueBody(s, doc) ==
+  LET root == WebDocumentElement(s, doc) IN IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Null ELSE WebHtmlFrom(s, WebLink(s, root, "first"), {N("body")})
 WebBody(s, doc) ==
   LET root == WebDocumentElement(s, doc) IN
   IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Null

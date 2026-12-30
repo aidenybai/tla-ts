@@ -407,7 +407,7 @@ CssMediaUnits(view) ==
       wide == <<NumDiv(view[1], NumFromInt(100)), N("px")>>
       high == <<NumDiv(view[2], NumFromInt(100)), N("px")>>
       isWide == ~NumLess(view[1], view[2])
-  IN CssAbsolute @@ [unit \in {N("em"), N("rem"), N("ic"), N("ric"), N("lh"), N("rlh"), N("cap"), N("rcap")} |-> em] @@ [unit \in {N("ex"), N("rex"), N("ch"), N("rch")} |-> half]
+  IN CssAbsolute @@ [unit \in {N("em"), N("rem"), N("ic"), N("ric"), N("lh"), N("rlh")} |-> em] @@ [unit \in {N("cap"), N("rcap")} |-> <<NumDiv(NumFromInt(144), NumFromInt(10)), N("px")>>] @@ [unit \in {N("ex"), N("rex"), N("ch"), N("rch")} |-> half]
      @@ [unit \in {N("vw"), N("svw"), N("lvw"), N("dvw"), N("vi"), N("svi"), N("lvi"), N("dvi"), N("cqw"), N("cqi")} |-> wide]
      @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("cqh"), N("cqb")} |-> high]
      @@ [unit \in {N("vmax"), N("svmax"), N("lvmax"), N("dvmax"), N("cqmax")} |-> IF isWide THEN wide ELSE high]

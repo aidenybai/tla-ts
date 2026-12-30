@@ -5096,18 +5096,16 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const getHostEntryFrames = (): string[] | null => {
     if (cachedHostEntryFrames === undefined) {
-      const isKnown = !valuesEqual(
-        callTla(program, hostEntryFramesKey, [false]),
-        registers.constants.empty,
-      );
+      const syncFrames = callTla(program, hostEntryFramesKey, [false]);
+      const asyncFrames = callTla(program, hostEntryFramesKey, [true]);
       const isAsync =
-        isKnown &&
+        !valuesEqual(syncFrames, asyncFrames) &&
         cross(program, "IsAsyncGraph@ESRuntime", ["state", "raw", "raw"], "raw", [
           STATE,
           createTuple([1]),
           EMPTY_SET,
         ]) === true;
-      const frames = callTla(program, hostEntryFramesKey, [isAsync]);
+      const frames = isAsync ? asyncFrames : syncFrames;
       cachedHostEntryFrames = valuesEqual(frames, registers.constants.empty)
         ? null
         : getList(frames).map(unitsToString);

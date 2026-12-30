@@ -8,10 +8,14 @@ BaselineAt(v, font, word) ==
       plain == Of(N("romn"), rise)
       over == Of(N("idtp"), Absent)
       under == Of(N("ideo"), Absent)
+      \* What a font lacks is an em away from what it has, and else at the edges of its text (§A.2).
+      low == IF under # Absent THEN under ELSE IF over # Absent THEN over - font.size ELSE 0 - font.descent
+      high == IF over # Absent THEN over ELSE IF under # Absent THEN under + font.size ELSE font.ascent
       central == CASE over # Absent /\ under # Absent -> (over + under) \div 2 [] over # Absent -> over - font.size \div 2 [] under # Absent -> under + font.size \div 2 [] OTHER -> IF font.up = "none" THEN (font.ascent - font.descent) \div 2 ELSE 0
   IN CASE word \in {N("text-top"), N("text-before-edge")} -> font.ascent
        [] word \in {N("text-bottom"), N("text-after-edge")} -> 0 - font.descent
-       [] word = N("ideographic") -> IF under # Absent THEN under ELSE IF over # Absent THEN over - font.size ELSE 0 - font.descent
+       [] word = N("ideographic") -> low [] word = N("ideographic-over") -> high
+       [] word = N("ideographic-ink") -> Of(N("icfb"), low) [] word = N("ideographic-ink-over") -> Of(N("icft"), high)
        [] word = N("central") \/ (word = N("middle") /\ font.up = "all") -> central
        [] word = N("middle") -> (plain + rise + font.high) \div 2
        \* Where a font doesn't tell, these are where Chromium has them.

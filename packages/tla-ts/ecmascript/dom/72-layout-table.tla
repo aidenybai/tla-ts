@@ -9,7 +9,7 @@ TableMade(display, v, kids) == [k |-> "part", node |-> Null, v |-> v, kids |-> k
 \* Wraps each run of kids that aren't among some parts in an anonymous part, and drops the space around the parts (§3.2).
 TableFixed(kids, names, display, v) ==
   LET Inside(run) == IF display = N("table-cell") THEN <<TableMade(display, v, LayoutRuns(TableAdopted(run, v, FALSE), v))>> ELSE <<TableMade(display, v, TableFixed(run, {N("table-cell")}, N("table-cell"), v))>>
-      Close(run) == IF \A i \in DOMAIN run : LayoutIsBlank(run[i]) THEN <<>> ELSE IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) /\ (IF LayoutIsLoose(run[i]) THEN run[i].flow = "positioned" ELSE TRUE) THEN SelectSeq(run, LayoutIsLoose) ELSE Inside(run)
+      Close(run) == IF \A i \in DOMAIN run : LayoutIsAllSpace(run[i]) THEN <<>> ELSE IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) /\ (IF LayoutIsLoose(run[i]) THEN run[i].flow = "positioned" ELSE TRUE) THEN SelectSeq(run, LayoutIsLoose) ELSE Inside(run)
       done == WebFold(LAMBDA acc, kid : IF TableIsNamed(kid, names) THEN [out |-> acc.out \o Close(acc.run) \o <<kid>>, run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, kid)], [out |-> <<>>, run |-> <<>>], kids)
   IN done.out \o Close(done.run)
 \* Where a cell keeps its content: what align-content says, or else vertical-align (CSS Align 3 §5.1.1).
@@ -521,6 +521,12 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       \* A table that contains its paint hides what is outside of its wrapper.
       clip == <<box.node, x, y, x + whole, lower.y>>
       Shown(frags) == IF box.node = Null THEN frags ELSE IF Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} = {} THEN frags ELSE [k \in DOMAIN frags |-> [frags[k] EXCEPT !.clip = Append(@, clip)]] \o <<>>
+      \* The boxes of a table, but not its captions, are cut where it hides its overflow. It never scrolls (CSS Tables 3 §3.6.1).
+      Hides(axis) == IF box.node = Null \/ box.node \in g.spread THEN FALSE ELSE box.v[axis] \in {N("hidden"), N("clip")}
+      rims == IF box.v[N("border-collapse")] = N("collapse") THEN LayoutFlush ELSE edges.border
+      area == <<box.node, IF Hides(N("overflow-x")) THEN x + rims[4] ELSE 0 - LayoutLimit, IF Hides(N("overflow-y")) THEN top + rims[1] ELSE 0 - LayoutLimit,
+                IF Hides(N("overflow-x")) THEN x + whole - rims[2] ELSE LayoutLimit, IF Hides(N("overflow-y")) THEN top + height - rims[3] ELSE LayoutLimit>>
+      Cut(frags) == IF Hides(N("overflow-x")) \/ Hides(N("overflow-y")) THEN [k \in DOMAIN frags |-> [frags[k] EXCEPT !.clip = Append(@, area)]] \o <<>> ELSE frags
       held == IF isHolder THEN LayoutHeld(g, box, pending, x + edges.border[4], top + edges.border[1], whole - edges.border[2] - edges.border[4], height - edges.border[1] - edges.border[3], Absent, [frags |-> upper.frags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags, port |-> Absent]) ELSE [frags |-> <<>>, pending |-> pending]
       \* The baseline of a row whose cells don't share one is the lowest end of their contents.
       Based(row) ==
@@ -530,5 +536,5 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       based == SelectSeq([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : row \notin gone.rows)
       first == IF based = <<>> THEN top + height ELSE Based(based[1])
       last == IF based = <<>> THEN top + height ELSE Based(based[Len(based)])
-  IN LayoutDone(frame \o upper.own \o lower.own \o Shown(upper.frags \o stripFrags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags \o held.frags) \o (IF isPaged THEN paged.cuts ELSE <<>>), held.pending, floats, lower.y,
+  IN LayoutDone(frame \o upper.own \o lower.own \o Shown(upper.frags \o Cut(stripFrags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags)) \o lower.frags \o Cut(held.frags)) \o (IF isPaged THEN paged.cuts ELSE <<>>), held.pending, floats, lower.y,
                 IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(own.margin[3], 0)), IF g.isUntabled THEN Absent ELSE first, IF g.isUntabled THEN Absent ELSE last) @@ (IF isPaged THEN [early |-> paged.early] ELSE <<>>)

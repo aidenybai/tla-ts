@@ -31,3 +31,31 @@ it("measures ideographs as one em and other letters as half of one", async () =>
   );
   expect(printed).toEqual(["3072", "1024"]);
 });
+
+it("makes a level as tall as all its annotations, the white space between them too", async () => {
+  const getStyle = (size: number) =>
+    `(${Object.entries({
+      "font-size": `${size}px`,
+      "font-family": "serif",
+      "line-height": "normal",
+      "white-space-collapse": "collapse",
+      "writing-mode": "horizontal-tb",
+      "ruby-position": "over",
+      "ruby-merge": "separate",
+      visibility: "visible",
+    })
+      .map((entry) => `(N("${entry[0]}") :> N("${entry[1]}"))`)
+      .join(" @@ ")})`;
+  const getText = (letters: string, size: number) =>
+    `[k |-> "text", node |-> 1, v |-> ${getStyle(size)}, start |-> 1, units |-> N("${letters}")]`;
+  const getPart = (display: string, letters: string, size: number) =>
+    `RubyMade(N("${display}"), ${getStyle(size)}, <<${getText(letters, size)}>>)`;
+  const getReach = (space: readonly string[]) =>
+    `LET kids == <<${[getPart("ruby-base", "a", 16), getPart("ruby-text", "b", 8), ...space, getPart("ruby-text", "c", 8)].join(", ")}>>
+         groups == RubyKids(kids, ${getStyle(16)})
+     IN [i \\in DOMAIN groups |-> RubyStack(groups[i]).reach[1] \\div 64] \\o <<>>`;
+  expect(await print([getReach([]), getReach([getText(" ", 16)])], false)).toEqual([
+    "<<23, 23>>",
+    "<<31, 31>>",
+  ]);
+});

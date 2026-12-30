@@ -48,9 +48,9 @@ it("draws an emphasis mark at half the size on the side its line asks for", asyn
   );
   expect(printed).toEqual([
     "TRUE",
-    "<<<<9702>>, FALSE, 640>>",
-    "<<<<65093>>, TRUE, 640>>",
-    "<<<<9679>>, TRUE, 640>>",
+    "<<<<9702>>, FALSE, 576>>",
+    "<<<<65093>>, TRUE, 576>>",
+    "<<<<9679>>, TRUE, 576>>",
   ]);
 });
 
@@ -64,7 +64,7 @@ it("marks letters and symbols, but no spaces and no other punctuation", async ()
     false,
   );
   expect(printed).toEqual([
-    "<<<<128, 0, 256, 640>>, <<1152, 0, 256, 640>>, <<2176, 0, 256, 640>>>>",
+    "<<<<128, 64, 256, 576>>, <<1152, 64, 256, 576>>, <<2176, 64, 256, 576>>>>",
   ]);
 });
 

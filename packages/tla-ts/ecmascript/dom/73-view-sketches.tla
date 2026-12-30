@@ -28,8 +28,12 @@ SketchPath(got, node, pieces, isEvenOdd, Own(_)) ==
       Loop(loop) == SketchNumbers(ConcatMap(loop.points, LAMBDA p : SketchTurned(got, node, Own(p))))
   IN InkOutline(isEvenOdd, [i \in DOMAIN loops |-> Loop(loops[i])] \o <<>>, <<>>)
 SketchShaped(frag, p) == LET offset == PathMinus(p, frag.at) IN PathAdd(<<LayoutNum(frag.x), LayoutNum(frag.y)>>, IF frag.turn # Absent THEN offset ELSE PathMapped(frag.lin, offset))
-\* What clip-path leaves of an element, as a list that is empty without one.
+\* What clip and clip-path leave of an element, as a list that is empty without them.
 SketchMask(got, node) ==
+  LET cut == RimCut(got, node)
+      Own(p) == p
+  IN (IF cut = Absent THEN <<>> ELSE <<SketchList(<<SketchPath(got, node, PathPieces(RimCorners(cut, RimSquare)), FALSE, Own)>>)>>) \o SketchPathMask(got, node)
+SketchPathMask(got, node) ==
   LET isDrawn == RimIsDrawn(got.s, node)
       text == IF isDrawn THEN ShapeValue(got, node, N("clip-path")) ELSE LayoutValues(got, node)[N("clip-path")]
       own == RimFrags(got, node)
@@ -129,7 +133,7 @@ SketchPiece(got, at, frag) ==
                  ELSE SketchObject(<<<<N("source"), QuoteJSONString(source)>>, <<N("paint"), QuoteJSONString(IF isPainted THEN stands.paint ELSE <<>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("drawing"), drawing>>>>)
       \* Containment on either element keeps the background of the body off the canvas (CSS Containment 2 §2).
       isShared == \A one \in {element, WebDocumentElement(s, got.doc)} : IF LayoutTarget(one) \in DOMAIN got.cx.known THEN LayoutValues(got, one)[N("contain")] = N("none") ELSE TRUE
-      side == IF element = WebDocumentElement(s, got.doc) THEN N("root") ELSE IF element = WebBody(s, got.doc) /\ isShared THEN N("body") ELSE N("box")
+      side == IF element = WebDocumentElement(s, got.doc) THEN N("root") ELSE IF element = WebTrueBody(s, got.doc) /\ isShared THEN N("body") ELSE N("box")
       isShaped == ~isShape /\ side = N("box") /\ ShapedIs(got, frag)
       masks == SketchMasks(got, frag)
       backdrop == IF isShape \/ isText \/ isShaped THEN N("null") ELSE IF Value(N("background-image")) = N("none") THEN N("null") ELSE SketchBackdrop(got, edged, element, N("background-"), Value)

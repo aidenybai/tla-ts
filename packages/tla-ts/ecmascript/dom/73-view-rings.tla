@@ -29,7 +29,8 @@ SketchOutline(got, frag, at, common, Value(_)) ==
       fields == (N("key") :> SketchNumbers([i \in DOMAIN key |-> NumFromInt(key[i])] \o <<>>)) @@ (N("borders") :> SketchFour(CssNumberText(LayoutNum(wide)))) @@ (N("contours") :> contours) @@ (N("radii") :> SketchRadii(got, node, RimEdge(frag), Outs(0)))
                 @@ (N("styles") :> SketchFour(QuoteJSONString(IF style = N("auto") THEN N("solid") ELSE style))) @@ (N("colors") :> SketchFour(QuoteJSONString(IF color = N("auto") THEN N("currentcolor") ELSE color)))
       drawn == (N("key") :> fields[N("key")]) @@ (N("fill") :> QuoteJSONString(IF color = N("auto") THEN N("currentcolor") ELSE color))
-  IN IF style = N("none") \/ wide = 0 THEN <<>> ELSE IF ShapedIs(got, frag) THEN ShapedOutline(got, frag, common, SketchMasks(got, frag), style, LayoutNum(wide), LayoutNum(offset), drawn) ELSE <<SketchBare(got, node, common, own, fields)>>
+  \* Outlines don't apply to the columns of a table (CSS 2 §17.3).
+  IN IF style = N("none") \/ wide = 0 \/ LayoutValues(got, node)[N("display")] \in {N("table-column"), N("table-column-group")} THEN <<>> ELSE IF ShapedIs(got, frag) THEN ShapedOutline(got, frag, common, SketchMasks(got, frag), style, LayoutNum(wide), LayoutNum(offset), drawn) ELSE <<SketchBare(got, node, common, own, fields)>>
 \* A box's shadows inside or outside of it, the last one first, since the first one is on top.
 SketchShadows(got, frag, common, Value(_), isInner) ==
   LET node == frag.node

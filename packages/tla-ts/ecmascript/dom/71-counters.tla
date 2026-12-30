@@ -276,7 +276,10 @@ TallyIsInside(v) == v[N("list-style-position")] = N("inside") \/ v[N("display")]
 TallyMark(g, node) ==
   LET mark == TallyMarkOf(LayoutTarget(node))
       made == LayoutPseudo(LayoutElement(node), mark.pseudo)
-      v == LayoutValues(g, made)
+      own == LayoutValues(g, made)
+      \* Spacing between letters and words doesn't reach into a symbol, which has room of its own.
+      isSymbol == own[N("content")] = N("normal") /\ CssComputed(g.s, g.cx, LayoutTarget(node), N("list-style-type")) \in {N("disc"), N("circle"), N("square"), N("disclosure-open"), N("disclosure-closed")}
+      v == IF isSymbol THEN (N("letter-spacing") :> N("normal")) @@ (N("word-spacing") :> N("0px")) @@ own ELSE own
       kids == TallyBoxes(g, made, v, g.tallies[mark].pieces)
   IN IF mark \notin DOMAIN g.tallies THEN <<>> ELSE IF g.tallies[mark].pieces = <<>> THEN <<>>
      ELSE IF TallyIsInside(LayoutValues(g, node)) THEN <<[k |-> "inline", node |-> made, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE]>>

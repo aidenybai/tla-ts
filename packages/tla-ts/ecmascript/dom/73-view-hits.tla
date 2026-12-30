@@ -60,6 +60,12 @@ ViewElementBefore(s, node) ==
   IN IF elements = <<>> THEN Null ELSE Deepest(elements[Len(elements)])
 \* The first letters that a text is in, the innermost first.
 ViewLetters(frag) == IF "worn" \notin DOMAIN frag THEN <<>> ELSE IF frag.worn = Absent THEN <<>> ELSE WebFieldOr(frag.worn, N("-letters"), <<>>)
+\* The fragments of the blocks that split an inline box before one of its pieces, which paints after them (CSS 2 Appendix E, step 7).
+ViewSplit(got, frag, at) ==
+  LET Apart(node) == LET ups == LayoutUps(got.s, node) IN IF frag.node \notin Range(ups) THEN <<>> ELSE SubSeq(ups, 1, (CHOOSE i \in DOMAIN ups : ups[i] = frag.node /\ \A k \in 1..(i - 1) : ups[k] # frag.node) - 1)
+      IsSplitter(i) == IF got.frags[i].k # "box" THEN FALSE ELSE LET inner == Apart(got.frags[i].node) IN inner # <<>> /\ \A k \in DOMAIN inner : ~ViewStartsLayer(got, inner[k])
+      blocks == {got.frags[i].node : i \in {k \in 1..(at - 1) : IsSplitter(k)}}
+  IN IF frag.k # "inline" \/ frag.node.type = "pseudo" THEN {} ELSE IF (frag.ends[1] /\ frag.ends[2]) \/ blocks = {} THEN {} ELSE {i \in 1..(at - 1) : Range(Apart(got.frags[i].node)) \cap blocks # {}}
 \* Where the fragment at an index paints, as a sequence of numbers that sorts.
 ViewOrder(got, frag, at, Stand(_)) ==
   LET s == got.s
@@ -73,11 +79,22 @@ ViewOrder(got, frag, at, Stand(_)) ==
       isLine == IF frag.node.type = "pseudo" THEN PseudoLast(frag.node.name) = N("first-line") ELSE FALSE
       \* The box of a first letter, whose fragment follows the one of its text, is right under it.
       isLetter == IF frag.node.type = "pseudo" /\ at > 1 THEN PseudoLast(frag.node.name) = N("first-letter") /\ got.frags[at - 1].k = "text" ELSE FALSE
-      BoxPlace == IF isLetter THEN TextPlace(got.frags[at - 1]) \o <<0, LayoutLimit>> ELSE ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>>
+      Place(i) == LET one == got.frags[i] IN IF one.k = "text" THEN TextPlace(one) ELSE ViewPlace(s, got, one.node)
+      split == ViewSplit(got, frag, at)
+      final == CHOOSE i \in split : \A k \in split : k <= i
+      BoxPlace == IF split # {} THEN WebFold(LAMBDA acc, i : IF LexLess(acc, Place(i)) THEN Place(i) ELSE acc, <<>>, SetToSeqFrom(split, <<>>)) \o <<1, final, 1>> \o ViewPlace(s, got, frag.node) \o <<at>> ELSE IF isLetter THEN TextPlace(got.frags[at - 1]) \o <<0, LayoutLimit>> ELSE ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>>
       letters == ViewLetters(frag)
       isLayered == IF letters = <<>> THEN FALSE ELSE ViewStartsLayer(got, letters[1])
       taker == IF isLayered THEN letters[1] ELSE IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
   IN Stand(taker) \o (IF RimIsDrawn(s, taker) THEN <<0, -3, at>> ELSE IF frag.k = "text" THEN <<0, -1>> \o TextPlace(frag) \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o BoxPlace ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
+\* The line that a block takes up in the inline boxes that it splits, as a piece of each of them, the outermost first.
+ViewCovers(got, frag) ==
+  LET ups == LayoutUps(got.s, frag.node)
+      Display(at) == LayoutValues(got, ups[at])[N("display")]
+      isSplitter == IF frag.k # "box" \/ frag.node.type = "pseudo" \/ "lin" \in DOMAIN frag \/ Len(ups) < 2 THEN FALSE ELSE ViewIsSplitting(LayoutValues(got, frag.node)) /\ Display(2) = N("inline") /\ ShapeLocal(got.s, ups[2]) = <<>>
+      count == CHOOSE i \in 1..(Len(ups) - 1) : (\A k \in 2..(i + 1) : Display(k) = N("inline")) /\ (IF i + 2 > Len(ups) THEN TRUE ELSE Display(i + 2) # N("inline"))
+  IN IF ~isSplitter THEN <<>>
+     ELSE [i \in 1..count |-> [node |-> ups[count + 2 - i], k |-> "inline", x |-> frag.x - frag.margin[4], y |-> frag.y, w |-> frag.w + frag.margin[4] + frag.margin[2], h |-> frag.h, clip |-> frag.clip, ends |-> <<FALSE, FALSE>>]] \o <<>>
 \* The fragments at a point of a viewport, the topmost first.
 ViewHitFrags(got, x, y) ==
   LET s == got.s
@@ -85,12 +102,16 @@ ViewHitFrags(got, x, y) ==
       IsLetter(frag) == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ShapeLocal(s, WebFlatParent(s, frag.node)) # <<>> ELSE FALSE
       \* An SVG shape takes its points a little around it.
       IsIn(frag, point) == IF "lin" \in DOMAIN frag THEN RimIsInside(RimOut(RimEdge(frag), <<LayoutNum(1), LayoutNum(1), LayoutNum(1), LayoutNum(1)>>), point) ELSE IF frag.k = "text" THEN RimIsInside(RimEdge(frag), point) ELSE RimHolds(got, frag, point)
-      IsShown(up) == IF LayoutValues(got, up)[N("clip-path")] = N("none") THEN TRUE ELSE IF RimFrags(got, up) = <<>> THEN TRUE
+      IsCut(up) == LET cut == RimCut(got, up) IN IF cut = Absent THEN FALSE ELSE ~RimIsInside(cut, At(up))
+      IsShown(up) == IF IsCut(up) THEN FALSE ELSE IF LayoutValues(got, up)[N("clip-path")] = N("none") THEN TRUE ELSE IF RimFrags(got, up) = <<>> THEN TRUE
                      ELSE LET own == RimFrags(got, up)[1] IN IF ~RimIsDrawn(s, up) THEN RimIsClipped(got, up, At(up), RimSize(RimEdge(own)), {}) ELSE RimIsClipped(got, up, ShapePointAt(own, At(up)), ShapeSpace(got, up).view, {})
       Holds(frag) == ~IsLetter(frag) /\ IsIn(frag, At(frag.node)) /\ (\A i \in DOMAIN frag.clip : RimKeeps(got, frag.clip[i], At(frag.clip[i][1]))) /\ LET ups == LayoutUps(s, frag.node) IN \A i \in DOMAIN ups : IsShown(ups[i])
-      Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible") /\ v[N("display")] \notin {N("table-column"), N("table-column-group")}
-      hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : SkipAt(got, one.frag.node) = "none" /\ Holds(one.frag) /\ Takes(one.frag) /\ ~ViewIsAway(got, one.frag.node) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
-      keyed == [i \in DOMAIN hit |-> [frag |-> hit[i].frag, key |-> ViewOrder(got, hit[i].frag, hit[i].at, LAMBDA node : ViewDeepened(got, node, ViewKey(s, got, node).own, At))]] \o <<>>
+      Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible") /\ v[N("display")] \notin {N("table-column"), N("table-column-group"), N("table-row")} \cup TableGroups
+      Found(all) == SelectSeq(all, LAMBDA one : SkipAt(got, one.frag.node) = "none" /\ Holds(one.frag) /\ Takes(one.frag) /\ ~ViewIsAway(got, one.frag.node) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
+      hit == Found([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>)
+      Stand(node) == ViewDeepened(got, node, ViewKey(s, got, node).own, At)
+      Covered(i) == LET covers == ViewCovers(got, got.frags[i]) IN IF covers = <<>> THEN <<>> ELSE Found([k \in DOMAIN covers |-> [frag |-> covers[k], key |-> Stand(covers[k].node) \o <<0, -3, i - 1, k>>]] \o <<>>)
+      keyed == [i \in DOMAIN hit |-> [frag |-> hit[i].frag, key |-> ViewOrder(got, hit[i].frag, hit[i].at, Stand)]] \o ConcatMap([i \in DOMAIN got.frags |-> i] \o <<>>, Covered)
       Insert(acc, one) == LET k == Cardinality({i \in DOMAIN acc : LexLess(one.key, acc[i].key)}) IN SubSeq(acc, 1, k) \o <<one>> \o SubSeq(acc, k + 1, Len(acc))
       sorted == WebFold(Insert, <<>>, keyed)
   IN [i \in DOMAIN sorted |-> sorted[i].frag] \o <<>>

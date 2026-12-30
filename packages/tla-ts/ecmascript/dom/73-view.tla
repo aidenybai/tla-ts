@@ -13,7 +13,7 @@ ViewRects(s, boxes) ==
   LET made == WebFold(LAMBDA acc, box : LET rect == ViewRect(acc.s, box) IN [s |-> rect.s, list |-> Append(acc.list, rect.v)], [s |-> s, list |-> <<>>], boxes) IN GeometryMake(made.s, "DOMRectList", [rects |-> made.list])
 ViewBoxes(got, frags) == [i \in DOMAIN frags |-> ViewAround(got, frags[i])] \o <<>>
 ViewBounds(boxes) ==
-  LET solid == SelectSeq(boxes, LAMBDA box : box[1] # box[3] \/ box[2] # box[4])
+  LET solid == SelectSeq(boxes, LAMBDA box : box[1] # box[3] /\ box[2] # box[4])
       isFlat == \A i \in DOMAIN boxes : boxes[i][1] = boxes[i][3] \/ boxes[i][2] = boxes[i][4]
       Join(acc, box) == <<MathMin2(acc[1], box[1]), MathMin2(acc[2], box[2]), MathMax2(acc[3], box[3]), MathMax2(acc[4], box[4])>>
   IN IF boxes = <<>> THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE IF isFlat THEN boxes[1] ELSE WebFold(Join, solid[1], solid)
@@ -25,13 +25,16 @@ ViewPlain(frags) ==
             y == LayoutMin(acc.y, one.y)
         IN [acc EXCEPT !.x = x, !.y = y, !.w = LayoutMax(acc.x + acc.w, one.x + one.w) - x, !.h = LayoutMax(acc.y + acc.h, one.y + one.h) - y]
   IN IF frags = <<>> THEN LayoutBorderBox(Null, 0, 0, 0, 0) ELSE IF solid = <<>> THEN frags[1] ELSE WebFold(Join, solid[1], solid)
+\* Whether a box in the flow with a display splits the inline box that it is in, which a ruby annotation or a part of a table doesn't.
+ViewIsSplitting(v) ==
+  LET display == v[N("display")] IN ~(display = N("none") \/ \E head \in {N("inline"), N("contents"), N("ruby"), N("table-")} : FetchStarts(display, head)) /\ v[N("float")] = N("none") /\ v[N("position")] \notin {N("absolute"), N("fixed")}
 \* The blocks that split an inline box, as nodes.
 ViewSplitters(got, node) ==
   LET Of(kid) ==
         LET v == LayoutValues(got, kid)
             display == v[N("display")]
         IN IF ~WebIs(got.s, kid, "Element") THEN <<>> ELSE IF display \in {N("inline"), N("contents")} THEN ViewSplitters(got, kid)
-           ELSE IF display = N("none") \/ FetchStarts(display, N("inline")) \/ v[N("float")] # N("none") \/ v[N("position")] \in {N("absolute"), N("fixed")} THEN <<>> ELSE <<kid>>
+           ELSE IF ViewIsSplitting(v) THEN <<kid>> ELSE <<>>
   IN ConcatMap(LayoutKids(got.s, node), Of)
 \* The fragments of an element with those of the blocks in its inline box, which stand for the anonymous blocks around them (CSSOM View 1 §6).
 ViewPieces(got, node) ==

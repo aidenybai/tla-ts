@@ -97,7 +97,7 @@ StripNext(g, box, state, kid, x, w, h) ==
       paged == state.paged
       strip == g.strip
       at == StripAt(strip, acc.bottom)
-      lead == LayoutCollapsed(LayoutLead(g, kid, w))
+      lead == LayoutCollapsed(LayoutLead(g, kid, w, LayoutFree))
       whole == StripIsWhole(g, kid)
       \* A box that has to stay whole breaks no earlier inside.
       inner == IF strip.short # Absent /\ StripIsKept(kid) THEN [g EXCEPT !.strip.short = Absent] ELSE g
@@ -111,7 +111,7 @@ StripNext(g, box, state, kid, x, w, h) ==
       isHollow == got.start = Absent
       end == got.bottom
       \* Whether only margins are between the kid and what's before it.
-      isNear == ~isHollow /\ got.start = acc.bottom + (IF acc.isOpen THEN 0 ELSE LayoutCollapsed(LayoutJoin(acc.trail, LayoutLead(g, kid, w))))
+      isNear == ~isHollow /\ got.start = acc.bottom + (IF acc.isOpen THEN 0 ELSE LayoutCollapsed(LayoutJoin(acc.trail, LayoutLead(g, kid, w, LayoutFree))))
       isPast == isNear /\ paged.hasKid /\ ((acc.bottom = at.from /\ at.i # 0 /\ got.start > acc.bottom) \/ (got.start >= at.to /\ acc.bottom < at.next))
       past == IF acc.bottom = at.from THEN at.from ELSE at.next
       insets == IF kid.node = Null \/ StripClones(g, kid) THEN <<0, 0>> ELSE LET edges == LayoutEdges(kid.v, w) IN <<LayoutInset(edges, 1), LayoutInset(edges, 3)>>

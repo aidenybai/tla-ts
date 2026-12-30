@@ -14,7 +14,8 @@ TrimReach(v, own, isStart) ==
       \* The baseline of upright text is in its middle.
       rise == IF font.up = "none" THEN 0 ELSE font.ascent - LayoutFont([v EXCEPT ![N("text-orientation")] = N("sideways")]).ascent
   IN CASE word = N("alphabetic") -> 0 - rise [] word = N("ex") -> font.high + rise
-       [] word = N("cap") -> LayoutUnits(NumMul(NumMul(LayoutNum(font.size), IF font.faces = <<>> THEN OneNum ELSE font.faces[1].scale), IF font.faces = <<>> THEN OneNum ELSE font.faces[1].cap)) + rise
+       [] word = N("cap") -> IF font.faces = <<>> THEN font.ascent ELSE LayoutUnits(NumMul(NumMul(LayoutNum(font.size), font.faces[1].scale), font.faces[1].cap)) + rise
+       [] word \in {N("ideographic"), N("ideographic-ink")} -> IF isUnder THEN 0 - BaselineAt(v, font, word) ELSE BaselineAt(v, font, word \o N("-over"))
        [] OTHER -> IF isUnder THEN font.descent ELSE font.ascent
 \* The font that an inline box is as high as.
 TrimInline(v, font) ==
