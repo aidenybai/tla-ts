@@ -9107,6 +9107,92 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
 
   it.each([
     [
+      "a subset",
+      "SUBSET {1, 2}",
+      "",
+      false,
+      [
+        "line 4, col 9 to line 4, col 26 of module M: 1",
+        "|line 4, col 14 to line 4, col 26 of module M: 2:8",
+        "||line 4, col 21 to line 4, col 26 of module M: 2",
+      ],
+    ],
+    [
+      "a product",
+      "{1, 2} \\X {1}",
+      "",
+      false,
+      [
+        "line 4, col 9 to line 4, col 26 of module M: 1",
+        "|line 4, col 14 to line 4, col 26 of module M: 2:12",
+        "||line 4, col 14 to line 4, col 19 of module M: 2:6",
+        "||line 4, col 24 to line 4, col 26 of module M: 2:10",
+      ],
+    ],
+    [
+      "a function set",
+      "[{1} -> {1, 2}]",
+      "",
+      false,
+      [
+        "line 4, col 9 to line 4, col 28 of module M: 1",
+        "|line 4, col 14 to line 4, col 28 of module M: 2:8",
+        "||line 4, col 15 to line 4, col 17 of module M: 2",
+        "||line 4, col 22 to line 4, col 27 of module M: 2:6",
+      ],
+    ],
+    [
+      "a record set",
+      "[a : {1, 2}]",
+      "",
+      false,
+      [
+        "line 4, col 9 to line 4, col 25 of module M: 1",
+        "|line 4, col 14 to line 4, col 25 of module M: 2:8",
+        "||line 4, col 15 to line 4, col 24 of module M: 2:6",
+      ],
+    ],
+    [
+      "a union that its ALIAS reads primed",
+      "UNION {SUBSET {1}, {{2}}}",
+      "ALIAS Alias",
+      false,
+      [
+        "line 4, col 9 to line 4, col 38 of module M: 1",
+        "|line 4, col 14 to line 4, col 38 of module M: 2",
+        "||line 4, col 20 to line 4, col 38 of module M: 2:40",
+        "|||line 4, col 21 to line 4, col 30 of module M: 2:4",
+        "||||line 4, col 28 to line 4, col 30 of module M: 2",
+        "|||line 4, col 33 to line 4, col 37 of module M: 2:8",
+        "||||line 4, col 34 to line 4, col 36 of module M: 2",
+      ],
+    ],
+    [
+      "a subset under -view",
+      "SUBSET {1, 2}",
+      "VIEW View",
+      true,
+      [
+        "line 4, col 9 to line 4, col 26 of module M: 1",
+        "|line 4, col 14 to line 4, col 26 of module M: 2:8",
+        "||line 4, col 21 to line 4, col 26 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges %s in an incomplete successor each time TLC formats it",
+    async (_name, value, config, isViewPrinted, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLES x, y\nInit == x = 0 /\\ y = {}\nNext == y' = ${value}\nView == <<y>>\nAlias == [x |-> 0, next |-> <<y'>>]\n====`,
+        config: `INIT Init\nNEXT Next\n${config}`,
+        coverage: 1,
+        isViewPrinted,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "an invariant violation",
       "VARIABLE y\nInit == x = 0 /\\ y \\in 0..1\nNext == x < 3 /\\ x' = x + 1 /\\ UNCHANGED y\nInv == x < 2\nView == <<x, y>>",
       "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View",
