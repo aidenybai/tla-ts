@@ -729,4 +729,40 @@ export const dead = [view, sym, desc];
     expect(runKept(graph)).toBe("1 [ 'kept' ]\n");
     expect(runKept(pruneModuleGraph(graph))).toBe("1 [ 'kept' ]\n");
   });
+
+  it.each([
+    ["typeof of a string", `const value = typeof "A".toLowerCase() === "string" ? log.push("kept") : 0;`],
+    [
+      "typeof of a number",
+      `const value = typeof "A".charCodeAt("A".indexOf("A")) === "number" ? log.push("kept") : 0;`,
+    ],
+    [
+      "a switch on a number",
+      `const value = Array.from({ length: 2 }, (_item, index) => { switch (index) { case 1: log.push("kept"); } return 0; });`,
+    ],
+    [
+      "a switch on a string",
+      `const value = Array.from("ab", (letter) => { switch (letter) { case "b": log.push("kept"); } return 0; });`,
+    ],
+    [
+      "Number.isInteger",
+      `const value = Array.from({ length: 1 }, (_item, index) => Number.isInteger(index) ? log.push("kept") : 0);`,
+    ],
+    [
+      "Number.isSafeInteger",
+      `const value = Array.from({ length: 1 }, (_item, index) => Number.isSafeInteger(index) ? log.push("kept") : 0);`,
+    ],
+    [
+      "Number.isFinite",
+      `const value = Array.from({ length: 1 }, (_item, index) => Number.isFinite(index) ? log.push("kept") : 0);`,
+    ],
+    [
+      "Number.isNaN",
+      `const value = Array.from({ length: 1 }, () => Number.isNaN("".charCodeAt("".indexOf("A"))) ? log.push("kept") : 0);`,
+    ],
+  ])("keeps a side effect behind %s that is known only by its type", (_name, code) => {
+    const graph = makeLibraryGraph(code);
+    expect(runKept(graph)).toBe("1 [ 'kept' ]\n");
+    expect(runKept(pruneModuleGraph(graph))).toBe("1 [ 'kept' ]\n");
+  });
 });
