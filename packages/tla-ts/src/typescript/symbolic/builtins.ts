@@ -16,6 +16,7 @@ import { addIterator, closeAfter, iterate, iterateBuiltin, visitValues } from ".
 import {
   createDataProperty,
   getIntegerTerm,
+  isOpaque,
   isPrimitive,
   isSame,
   isUnknown,
@@ -808,12 +809,22 @@ export const createGlobals = (
     return object;
   };
 
+  const canBeWeakKey = (key: JsValue) => {
+    if (key instanceof JsObject) return true;
+    if (typeof key === "symbol") return Symbol.keyFor(key) === undefined;
+    if (!isOpaque(key)) return false;
+    const type = heap.readTypeName(key);
+    if (type === "object") return !heap.test(heap.equals(key, null));
+    return (
+      type === "function" ||
+      (type === "symbol" &&
+        heap.test(heap.getUnknown(`${heap.getLabel(key)} is an unregistered symbol`, "isWeakKey")))
+    );
+  };
+
   const setEntry = (map: JsObject, key: JsValue, value: JsValue) => {
-    if (map.className !== "Map" && map.className !== "Set") {
-      const isRegistered = typeof key === "symbol" && Symbol.keyFor(key) !== undefined;
-      if (isRegistered || (typeof key !== "symbol" && !(key instanceof JsObject))) {
-        throw heap.createError("TypeError", `Invalid value used in ${map.className}`);
-      }
+    if (map.className !== "Map" && map.className !== "Set" && !canBeWeakKey(key)) {
+      throw heap.createError("TypeError", `Invalid value used in ${map.className}`);
     }
     const known =
       key instanceof Quotient ? heap.toConcrete(key, "a quotient as a key of a Map or a Set") : key;

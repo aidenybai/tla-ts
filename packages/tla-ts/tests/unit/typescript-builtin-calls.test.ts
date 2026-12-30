@@ -1,6 +1,7 @@
 import { runInNewContext } from "node:vm";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
+import { desugar } from "../../src/contracts/desugar";
 import { TlaTypeScriptError } from "../../src/errors";
 import { simple } from "../../src/typescript/proof-values";
 import { createGlobals } from "../../src/typescript/symbolic/builtins";
@@ -691,5 +692,85 @@ export const isRight = () => ${claim} && count < 3;
   ])("refuses %s", (claim, reason) => {
     const guarded = `(() => { try { return ${claim}; } catch { return true; } })()`;
     expect(() => compileClaim(guarded)).toThrow(reason);
+  });
+
+  const compileContract = (body: string, claim: string) =>
+    compileSymbolicProofSpec({
+      source: desugar(
+        `import { TLA } from "tla";
+let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const read = (note: unknown) => {
+  ${body}
+  return 1;
+};
+TLA.contract(read, ({ exit }) => ${claim});
+`,
+        "spec.ts",
+        "prove",
+      ),
+      fileName: "spec.ts",
+    }).source;
+
+  const runWithNote = (body: string, note: unknown): unknown =>
+    Function(
+      "note",
+      ts.transpile(`"use strict"; ${body} return 1;`, { target: ts.ScriptTarget.ESNext }),
+    )(note);
+
+  const PROVED = /\nreadContract ==\n {2}TRUE\n/;
+
+  it.each([
+    "new WeakSet().add(note as object);",
+    "new WeakSet([note as object]);",
+    "new WeakMap().set(note as object, 1);",
+    "new WeakMap([[note as object, 1]]);",
+  ])("knows that an unknown value may or may not fit in %s", (body) => {
+    expect(runWithNote(body, {})).toBe(1);
+    expect(() => runWithNote(body, 1)).toThrow(TypeError);
+    expect(compileContract(body, "!exit.ok")).not.toMatch(PROVED);
+    expect(compileContract(body, "exit.ok")).not.toMatch(PROVED);
+  });
+
+  it.each([
+    'if (typeof note !== "object" || note === null) return 1; const seen = new WeakSet(); seen.add(note); if (!seen.has(note)) return 2;',
+    'if (typeof note === "function") new WeakMap().set(note, 1);',
+    "const seen = new WeakSet(); try { seen.add(note as object); } catch { return 1; } if (!seen.has(note as object)) return 2;",
+  ])("knows which unknown values fit in a WeakSet: %s", (body) => {
+    for (const note of [undefined, null, 1, "a", {}, [], () => 1, Symbol("a"), Symbol.for("a")]) {
+      expect(runWithNote(body, note)).toBe(1);
+    }
+    expect(compileContract(body, "exit.ok && exit.value === 1")).toMatch(PROVED);
+  });
+
+  it.each([
+    ["new Map([note as never]);", [1, 2]],
+    ["new WeakMap([note as never]);", [{}, 2]],
+    ["Object.fromEntries([note as never]);", ["a", 2]],
+    ["(() => 1).apply(undefined, note as never);", []],
+    ["Reflect.apply(() => 1, undefined, note as never);", []],
+    ['Reflect.has(note as object, "a");', {}],
+    ['Reflect.get(note as object, "a");', {}],
+    ["Object.defineProperties({}, { a: note as object });", {}],
+    ["new Proxy(note as object, {});", {}],
+    ['"a" in (note as object);', {}],
+    ["(note as { a: number }).a = 1;", {}],
+    [
+      "class Box { #size = 1; static has(value: object) { return #size in value; } } Box.has(note as object);",
+      {},
+    ],
+    [
+      "for (const _item of { [Symbol.iterator]: () => note } as never) break;",
+      [][Symbol.iterator](),
+    ],
+    [
+      "for (const _item of { [Symbol.iterator]: () => ({ next: () => note }) } as never) break;",
+      { done: true },
+    ],
+  ])("refuses to say that %s throws", (body, note) => {
+    expect(runWithNote(body, note)).toBe(1);
+    expect(() => compileContract(body, "!exit.ok")).toThrow("whose type says nothing about it");
   });
 });

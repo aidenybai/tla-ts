@@ -171,6 +171,16 @@ const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
   "getBuiltinModule",
 ]);
 
+const TYPE_NAMES = [
+  "object",
+  "function",
+  "string",
+  "number",
+  "boolean",
+  "symbol",
+  "bigint",
+] as const;
+
 const HOST_STACK = Symbol("stack");
 
 /** What a function captures whose call reads only its arguments, or refuses. */
@@ -1067,6 +1077,7 @@ export const createHeap = (
 
   const set = (object: JsValue, key: Key, value: JsValue) => {
     if (!(object instanceof JsObject)) {
+      requireDescribed(object);
       throw createError("TypeError", `Cannot set ${String(key)} of a value that isn't an object`);
     }
     if (!trySet(object, key, value, object)) {
@@ -1206,6 +1217,12 @@ export const createHeap = (
   };
 
   const test = (value: JsValue) => (value instanceof Symbolic ? decide(value) : value === true);
+
+  const readTypeName = (value: JsValue) =>
+    isOpaque(value)
+      ? (TYPE_NAMES.find((name) => test(getUnknown(`${getLabel(value)} is a ${name}`, "isType"))) ??
+        "undefined")
+      : getTypeName(value);
 
   const findEntry = (map: JsObject, key: JsValue) => {
     const entries = getPresent(map.entries);
@@ -1388,6 +1405,7 @@ export const createHeap = (
     isNegativeZero,
     equals,
     test,
+    readTypeName,
     isOld,
     listRecord,
     findEntry,

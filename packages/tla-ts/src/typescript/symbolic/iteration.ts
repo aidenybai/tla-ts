@@ -81,6 +81,7 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
   const callForObject = (called: JsValue, receiver: JsValue) => {
     const result = heap.call(called, receiver, []);
     if (result instanceof JsObject) return result;
+    heap.requireDescribed(result);
     throw heap.createError("TypeError", "an iterator gives a value that is not an object");
   };
   const iterator = callForObject(method ?? heap.get(value, Symbol.iterator), value);

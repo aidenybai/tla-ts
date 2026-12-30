@@ -22,7 +22,6 @@ import {
   getIntegerTerm,
   getOrderedKeys,
   isPrimitive,
-  getTypeName,
   isOpaque,
   isUnknown,
   JsObject,
@@ -185,16 +184,6 @@ const NUMERIC = new Map<ts.SyntaxKind, NumericOperation>([
   [Kind.GreaterThanGreaterThanToken, (left, right) => left >> right],
   [Kind.GreaterThanGreaterThanGreaterThanToken, (left, right) => left >>> right],
 ]);
-
-const TYPE_NAMES = [
-  "object",
-  "function",
-  "string",
-  "number",
-  "boolean",
-  "symbol",
-  "bigint",
-] as const;
 
 const COERCED: ReadonlySet<string> = new Set(["string", "number", "boolean"]);
 
@@ -1113,6 +1102,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (kind === Kind.ExclamationEqualsToken) return negate(equalsLoosely(left, right));
     if (kind === Kind.InKeyword) {
       if (right instanceof JsObject) return heap.has(right, heap.toKey(left));
+      heap.requireDescribed(right);
       throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");
     }
     if (kind === Kind.InstanceOfKeyword) {
@@ -1423,6 +1413,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (object instanceof JsObject) {
         return object.properties.has(readPrivateName(node.left, scope));
       }
+      heap.requireDescribed(object);
       throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");
     }
     if (compound === undefined) {
@@ -1495,13 +1486,6 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         : -Number(primitive);
   };
 
-  const readTypeName = (value: JsValue) =>
-    isOpaque(value)
-      ? (TYPE_NAMES.find((name) =>
-          heap.test(heap.getUnknown(`${heap.getLabel(value)} is a ${name}`, "isType")),
-        ) ?? "undefined")
-      : getTypeName(value);
-
   const evaluateTypeOf = (node: ts.TypeOfExpression, scope: Scope): JsValue => {
     const operand = skipCasts(node.expression);
     heap.node = node;
@@ -1510,7 +1494,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       !heap.has(globals, operand.text) &&
       !(operand.text === "arguments" && scope.frame.args !== undefined)
       ? "undefined"
-      : readTypeName(evaluate(operand, scope));
+      : heap.readTypeName(evaluate(operand, scope));
   };
 
   const evaluateObject = (node: ts.ObjectLiteralExpression, scope: Scope) => {

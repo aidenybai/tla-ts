@@ -35,11 +35,13 @@ export type Tools = ReturnType<typeof createTools>;
 export const createTools = (heap: Heap, globals: JsObject) => {
   const requireObject = (value: JsValue): JsObject => {
     if (value instanceof JsObject) return value;
+    heap.requireDescribed(value);
     throw heap.createError("TypeError", "a value is not an object");
   };
 
   const requireFunction = (value: JsValue): JsObject => {
     if (value instanceof JsObject && value.call !== undefined) return value;
+    heap.requireDescribed(value);
     throw heap.createError("TypeError", "a value is not a function");
   };
 
