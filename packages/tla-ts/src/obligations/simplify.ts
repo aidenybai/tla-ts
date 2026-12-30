@@ -26,6 +26,7 @@ import { proveAssertion, useAssertion } from "./generate";
 import { printExpression } from "./printer";
 import { getUnique, type Counter, type Proof, type Step, type StepNumber } from "./proof";
 import {
+  consAll,
   consSubstitution,
   normalizeApply,
   shift,
@@ -90,6 +91,20 @@ const getRemainingBounds = (first: Bound, rest: Bound[]): Bound[] => {
         ...shifted.slice(1),
       ]
     : shifted;
+};
+
+const getDomainFacts = (outer: Bound[], bound: Bound, domain: Expr, goalDomain: Expr): Expr[] => {
+  const lowered = substituteExpr(consAll(outer.map(() => AT_NOWHERE), shift(0)), goalDomain);
+  const isFixed = isEqualExpr(shiftExpr(outer.length, lowered), goalDomain);
+  if (isFixed && isEqualExpr(domain, lowered)) return [];
+  const subset = applyBuiltin(
+    "Subseteq",
+    isFixed ? [lowered, domain] : [goalDomain, shiftExpr(outer.length, domain)],
+    bound,
+  );
+  return isFixed
+    ? [subset]
+    : [placeAt({ kind: "Quant", quantifier: "Forall", bounds: outer, body: subset }, bound)];
 };
 
 const getWitnessProof = (step: Step, sideFacts: Expr[]): Proof => {
@@ -380,7 +395,7 @@ export const createSimplifier = (counter: Counter) => {
         const isImplication = isBinary(connective, "Implies");
         const sequent: Sequent = {
           context: [getVisibleFact(context, step.expression, step.location)],
-          active: isImplication ? shiftExpr(1, connective.args[1]) : connective,
+          active: shiftExpr(1, isImplication ? connective.args[1] : connective),
         };
         const proof: Proof = isImplication
           ? {
@@ -492,7 +507,10 @@ export const createSimplifier = (counter: Counter) => {
     ): { sideFacts: Expr[]; goal: Expr } | string => {
       const bound = rest[0];
       if (!bound) return { sideFacts, goal: current };
-      const exposed = exposeConnective(context, current);
+      // Deviation from tlapm: a nested goal and its domains lie under the variables taken so far.
+      const outer = bounds.slice(0, bounds.length - rest.length - amount + 1);
+      const scoped = [...context, ...getBoundHyps(outer)];
+      const exposed = exposeConnective(scoped, current);
       if (
         exposed.kind !== "Quant" ||
         exposed.quantifier !== "Forall" ||
@@ -502,7 +520,7 @@ export const createSimplifier = (counter: Counter) => {
           "@.@[<v2>@[<b0>%s@ %s@]@,%a@]@.",
           "Error: this TAKE step is applied to the following goal,",
           "which is not a universal formula:",
-          printExpression(context, current),
+          printExpression(scoped, current),
         );
       }
       const goalBound = exposed.bounds[0];
@@ -516,7 +534,7 @@ export const createSimplifier = (counter: Counter) => {
           bound.name,
           "does not match the pattern",
           goalBound.name,
-          printExpression(context, goalDomain.expression),
+          printExpression(scoped, goalDomain.expression),
         );
       }
       if (domain.kind === "Domain" && goalDomain.kind === "NoDomain") {
@@ -530,16 +548,9 @@ export const createSimplifier = (counter: Counter) => {
         );
       }
       const nextSideFacts =
-        domain.kind === "Domain" &&
-        goalDomain.kind === "Domain" &&
-        !isEqualExpr(domain.expression, goalDomain.expression)
+        domain.kind === "Domain" && goalDomain.kind === "Domain"
           ? [
-              {
-                kind: "Apply",
-                operator: { kind: "Internal", builtin: "Subseteq" },
-                args: [goalDomain.expression, domain.expression],
-                location: bound.location,
-              } satisfies Expr,
+              ...getDomainFacts(outer, bound, domain.expression, goalDomain.expression),
               ...sideFacts,
             ]
           : sideFacts;
@@ -565,7 +576,7 @@ export const createSimplifier = (counter: Counter) => {
         kind: "Suffices",
         sequent: {
           context: [getFact(getTrue(goal), "Visible", "Now", step.location)],
-          active: goal,
+          active: shiftExpr(1, goal),
         },
         proof: { kind: "Error", message: stripped, ...getProps(step) },
         ...getProps(step),
