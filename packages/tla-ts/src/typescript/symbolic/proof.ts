@@ -104,7 +104,12 @@ type PartCell =
   | { kind: "property"; object: JsObject; key: MemberKey }
   | { kind: "contents"; object: JsObject };
 
-type Cell = PartCell | { kind: "joint" };
+interface JointCell {
+  kind: "joint";
+  parts: readonly PartCell[];
+}
+
+type Cell = PartCell | JointCell;
 
 interface Place {
   cell: Cell;
@@ -171,9 +176,23 @@ const getKeyName = (key: MemberKey) => (key instanceof PrivateName ? key.text : 
 
 const isSameCell = (left: Cell, right: Cell) => {
   if (left.kind === "binding") return right.kind === "binding" && left.binding === right.binding;
-  if (left.kind === "joint") return right.kind === "joint";
+  if (left.kind === "joint") return left === right;
   if (left.kind === "contents") return right.kind === "contents" && left.object === right.object;
   return right.kind === "property" && left.object === right.object && left.key === right.key;
+};
+
+const joinCells = (
+  groups: readonly (readonly PartCell[])[],
+  cells: readonly PartCell[],
+): PartCell[][] => {
+  const isTouching = (group: readonly PartCell[]) =>
+    group.some((held) => cells.some((cell) => isSameCell(held, cell)));
+  const known = groups.filter(isTouching).flat();
+  const added = cells.filter((cell) => !known.some((held) => isSameCell(held, cell)));
+  return [
+    ...groups.filter((group) => !isTouching(group)).map((group) => [...group]),
+    [...known, ...added],
+  ];
 };
 
 const getCellName = (cell: Cell) =>
@@ -600,6 +619,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   let infinite: string[] = [];
   let isStale = false;
   let joined: PartCell[] | undefined;
+  let shared: PartCell[][] = [];
   let unshared: TlaTypeScriptError | undefined;
   let isSharing = false;
 
@@ -790,23 +810,44 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
     const isWhole = (object: JsObject) => isListed({ owner: object, path: CONTENTS });
 
-    const parts = (joined ?? []).filter(
-      (cell) => cell.kind !== "property" || !isWhole(cell.object),
-    );
+    const joints = shared
+      .reduce<PartCell[][]>(joinCells, joined === undefined ? [] : [joined])
+      .map((group): JointCell => ({
+        kind: "joint",
+        parts: group.filter((cell) => cell.kind !== "property" || !isWhole(cell.object)),
+      }))
+      .filter((joint) => joint.parts.length > 0);
 
     const copyWhole = (object: JsObject): Member => {
       const value = heap.createObject(object.className, object.prototype);
       return { text: snapshots.copyContents(object, value), value };
     };
 
-    const copyLoaded = (object: JsObject, before: ObjectState): Member => {
+    const holdContents = (object: JsObject, before: Omit<ObjectState, "base" | "elements">) => {
       const first = heap.createObject(object.className, before.prototype);
       first.properties = before.properties;
       first.entries = before.entries;
       first.isExtensible = before.isExtensible;
       first.time = before.time;
       first.pattern = object.pattern;
-      return copyWhole(first);
+      return first;
+    };
+
+    const isLazy = (cell: Cell) => cell.kind === "contents" && cell.object.typed === undefined;
+
+    const readPart = (cell: PartCell) =>
+      cell.kind === "contents" && isLazy(cell)
+        ? holdContents(cell.object, cell.object)
+        : heap.resolve(readCell(cell));
+
+    const adoptContents = (held: JsValue, object: JsObject) => {
+      if (!(held instanceof JsObject)) return;
+      object.prototype = held.prototype;
+      object.isExtensible = held.isExtensible;
+      object.properties = held.properties;
+      object.entries = held.entries;
+      object.time = held.time;
+      object.pattern = held.pattern;
     };
 
     const createJoint = (values: readonly JsValue[]) =>
@@ -815,7 +856,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const readCell = (cell: Cell): Stored => {
       if (cell.kind === "binding") return cell.binding.value;
       if (cell.kind === "joint") {
-        return createJoint(parts.map((part) => heap.resolve(readCell(part))));
+        return createJoint(cell.parts.map(readPart));
       }
       if (cell.kind === "contents") return shapes.createKnownChoice(copyWhole(cell.object));
       const property = getPresent(cell.object.properties.get(cell.key));
@@ -885,8 +926,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       );
     };
 
-    if (parts.length > 0) {
-      const cell: Cell = { kind: "joint" };
+    for (const cell of joints) {
       const shape = shapes.getShape(readCell(cell), getOrigin(cell));
       places.push({
         cell,
@@ -895,47 +935,62 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       });
     }
 
-    const isPart = (cell: Cell) => parts.some((part) => isSameCell(part, cell));
+    const isPartOf = (joint: JointCell, cell: Cell) =>
+      joint.parts.some((part) => isSameCell(part, cell));
+    const isPart = (cell: Cell) => joints.some((joint) => isPartOf(joint, cell));
 
     const getPart = (joint: Stored, index: number) => {
       const values = heap.resolve(joint);
       return values instanceof JsObject ? heap.get(values, String(index)) : undefined;
     };
 
-    const joinChanges = (changes: readonly Change[], opened: readonly Opened[]): Change[] => {
-      for (const change of changes) {
-        if (
-          change.value instanceof Choice &&
-          change.cell.kind !== "joint" &&
-          !isPart(change.cell)
-        ) {
-          joined?.push(change.cell);
-          throw new Restart();
+    const joinChanges = (
+      changes: readonly Change[],
+      opened: readonly Opened[],
+      dropped: ReadonlyMap<JsObject, ObjectState>,
+    ): Change[] => {
+      if (joined !== undefined) {
+        for (const change of changes) {
+          if (
+            change.value instanceof Choice &&
+            change.cell.kind !== "joint" &&
+            !isPart(change.cell)
+          ) {
+            joined.push(change.cell);
+            throw new Restart();
+          }
         }
       }
-      const others = changes.filter((change) => !isPart(change.cell));
-      const joint = opened.find((inner) => inner.cell.kind === "joint");
-      const isTouched =
-        others.length < changes.length ||
-        (isSharing &&
-          opened.some(
-            (inner) =>
-              isPart(inner.cell) &&
-              inner.cell.kind !== "contents" &&
-              (readCell(inner.cell) !== inner.value ||
-                inner.choices.some((choice) => choice.member)),
-          ));
-      if (joint === undefined || !isTouched) return others;
-      const value = createJoint(
-        parts.map((part, index) => {
-          if (part.kind !== "contents") return heap.resolve(readCell(part));
-          const change = changes.find((inner) => isSameCell(inner.cell, part));
-          return change === undefined ? getPart(joint.value, index) : heap.resolve(change.value);
-        }),
-      );
-      return joint.value instanceof Choice && joint.value.member?.text === value.member?.text
-        ? others
-        : [...others, { cell: joint.cell, value }];
+      const jointChanges = opened.flatMap((place): Change[] => {
+        const cell = place.cell;
+        if (cell.kind !== "joint") return [];
+        const joint = place.value;
+        const isTouched =
+          changes.some((change) => isPartOf(cell, change.cell)) ||
+          (isSharing &&
+            opened.some(
+              (inner) =>
+                isPartOf(cell, inner.cell) &&
+                inner.cell.kind !== "contents" &&
+                (readCell(inner.cell) !== inner.value ||
+                  inner.choices.some((choice) => choice.member)),
+            ));
+        if (!isTouched) return [];
+        const value = createJoint(
+          cell.parts.map((part, index) => {
+            if (part.kind !== "contents") return readPart(part);
+            if (isSharing && isLazy(part)) {
+              return holdContents(part.object, dropped.get(part.object) ?? part.object);
+            }
+            const change = changes.find((inner) => isSameCell(inner.cell, part));
+            return change === undefined ? getPart(joint, index) : heap.resolve(change.value);
+          }),
+        );
+        return joint instanceof Choice && joint.member?.text === value.member?.text
+          ? []
+          : [{ cell, value }];
+      });
+      return [...changes.filter((change) => !isPart(change.cell)), ...jointChanges];
     };
 
     const listOwn = (cell: PartCell): object[] => {
@@ -945,7 +1000,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return [...own.whole, ...own.records];
     };
 
-    const listSharing = (changed: Changes): PartCell[] | undefined => {
+    const listSharing = (changed: Changes): PartCell[][] | undefined => {
       const cells = [
         ...[...changed.bindings.keys()].map((binding): PartCell => ({ kind: "binding", binding })),
         ...[...changed.objects.keys()].flatMap((object): PartCell[] =>
@@ -957,19 +1012,36 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         ),
       ];
       const holders = new Map<object, PartCell>();
-      const sharing = new Set<PartCell>();
+      const groups: PartCell[][] = [];
       for (const cell of cells) {
         for (const object of listOwn(cell)) {
           const holder = holders.get(object);
           if (holder === cell) return undefined;
           if (holder === undefined) holders.set(object, cell);
-          else sharing.add(holder).add(cell);
+          else groups.push([holder, cell]);
         }
       }
-      return [...sharing];
+      return groups;
     };
 
     const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
+      for (const place of isSharing ? opened : []) {
+        const joint = place.cell;
+        if (joint.kind !== "joint") continue;
+        const isTouched =
+          (place.value instanceof Choice && place.value.member !== undefined) ||
+          opened.some(
+            (inner) =>
+              inner.cell.kind !== "contents" &&
+              isPartOf(joint, inner.cell) &&
+              readCell(inner.cell) !== inner.value,
+          );
+        if (!isTouched) continue;
+        for (const part of joint.parts) {
+          if (part.kind === "contents" && isLazy(part)) heap.openDeferred(part.object);
+          else heap.resolve(readCell(part));
+        }
+      }
       const changed = heap.getChanges();
       if (isAction) dropWeakEntries(heap, changed);
 
@@ -993,13 +1065,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const changes = [...changed.bindings].flatMap((change) =>
         getChange({ kind: "binding", binding: change[0] }, change[1], change[0].value),
       );
+      const dropped = new Map<JsObject, ObjectState>();
       for (const [object, before] of changed.objects) {
         if (isWhole(object)) {
           const cell: Cell = { kind: "contents", object };
-          const member =
-            isAction && object.typed === undefined && references.isDropped(object, changed)
-              ? copyLoaded(object, before)
-              : copyWhole(object);
+          const isDropped =
+            isAction && object.typed === undefined && references.isDropped(object, changed);
+          if (isDropped) dropped.set(object, before);
+          const member = copyWhole(isDropped ? holdContents(object, before) : object);
           const known = opened.find((inner) => isSameCell(inner.cell, cell))?.value;
           if (known instanceof Choice && known.member?.text === member.text) continue;
           changes.push({ cell, value: shapes.createKnownChoice(member) });
@@ -1041,19 +1114,22 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         const refusal = heap.refuse(
           "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
         );
-        const sharing = listSharing(changed);
-        if (sharing === undefined || sharing.some((cell) => cell.kind === "contents")) {
+        const groups = listSharing(changed);
+        if (groups?.flat().every((cell) => cell.kind !== "contents" || isLazy(cell)) !== true) {
           throw refusal;
         }
         isSharing = true;
-        const apart = sharing.filter((cell) => !isPart(cell));
-        if (apart.length > 0) {
+        if (
+          groups.some(
+            (group) => !joints.some((joint) => group.every((cell) => isPartOf(joint, cell))),
+          )
+        ) {
           unshared ??= refusal;
-          joined = [...(joined ?? []), ...apart];
+          shared = groups.reduce(joinCells, shared);
           throw new Restart();
         }
       }
-      return joined === undefined ? changes : joinChanges(changes, opened);
+      return joinChanges(changes, opened, dropped);
     };
 
     const openPlaces = (news?: News) => {
@@ -1068,7 +1144,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           continue;
         }
         let joint: JsValue;
-        for (const [index, cell] of parts.entries()) {
+        for (const [index, cell] of place.cell.parts.entries()) {
           const part = new Choice(() => {
             if (!isSharing) return snapshots.copyValue(getPart(value, index));
             joint ??= snapshots.copyValue(heap.resolve(value)).value;
@@ -1076,7 +1152,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             return { text: snapshots.copyValue(held).text, value: held };
           });
           opened.push({ cell, value: part, choices: [part] });
-          writeCell(cell, part);
+          if (isSharing && cell.kind === "contents" && isLazy(cell)) {
+            heap.defer(cell.object, () => adoptContents(heap.resolve(part), cell.object));
+          } else writeCell(cell, part);
         }
       }
       return opened;
@@ -1378,7 +1456,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     };
     const runs = runAll();
     const links = findLinks(runs);
-    return isStale ? undefined : { runs, places, parts, links, shapes, findPlace, readCell };
+    return isStale ? undefined : { runs, places, joints, links, shapes, findPlace, readCell };
   };
 
   const solve = () => {
@@ -1447,7 +1525,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       entry,
     );
   }
-  for (const cell of [...places.map((place) => place.cell), ...proof.parts]) {
+  for (const cell of [
+    ...places.map((place) => place.cell),
+    ...proof.joints.flatMap((joint) => joint.parts),
+  ]) {
     if ("object" in cell && heap.copied.has(cell.object)) {
       throw heap.refuse(
         `a write to ${getCellName(cell)} of an object that an action also replaces: do one of them`,

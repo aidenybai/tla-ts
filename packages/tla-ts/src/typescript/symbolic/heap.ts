@@ -134,6 +134,27 @@ const writeState = (object: JsObject, state: ObjectState) => {
   if (state.elements !== undefined) object.typed?.elements.set(state.elements);
 };
 
+type HeldState = Pick<
+  JsObject,
+  "base" | "entries" | "isExtensible" | "pattern" | "properties" | "prototype" | "time" | "typed"
+>;
+
+const HELD_KEYS = [
+  "base",
+  "entries",
+  "isExtensible",
+  "pattern",
+  "properties",
+  "prototype",
+  "time",
+  "typed",
+] as const satisfies readonly (keyof HeldState)[];
+
+interface Deferred {
+  loaded: HeldState;
+  open: () => void;
+}
+
 interface Epoch {
   bindings: Map<Binding, Stored>;
   objects: Map<JsObject, ObjectState>;
@@ -397,6 +418,64 @@ export const createHeap = (
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
       throw refuse("a write into one of JavaScript's own objects");
     recordState(object);
+  };
+
+  const deferred = new Map<JsObject, Deferred>();
+
+  const settleDeferred = (object: JsObject, loadedState: HeldState) => {
+    deferred.delete(object);
+    for (const key of HELD_KEYS) {
+      Object.defineProperty(object, key, {
+        value: loadedState[key],
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      });
+    }
+  };
+
+  const openDeferred = (object: JsObject) => {
+    const held = deferred.get(object);
+    if (held === undefined) return;
+    settleDeferred(object, held.loaded);
+    const outer = epochs;
+    epochs = [];
+    try {
+      touch(object);
+      held.open();
+    } finally {
+      epochs = outer;
+    }
+  };
+
+  const defer = (object: JsObject, open: () => void) => {
+    deferred.set(object, {
+      loaded: {
+        base: object.base,
+        entries: object.entries,
+        isExtensible: object.isExtensible,
+        pattern: object.pattern,
+        properties: object.properties,
+        prototype: object.prototype,
+        time: object.time,
+        typed: object.typed,
+      },
+      open,
+    });
+    for (const key of HELD_KEYS) {
+      Object.defineProperty(object, key, {
+        configurable: true,
+        enumerable: true,
+        get: () => {
+          openDeferred(object);
+          return object[key];
+        },
+        set: (value: unknown) => {
+          openDeferred(object);
+          Reflect.set(object, key, value);
+        },
+      });
+    }
   };
 
   const holdsPrimitive = (property: Property | undefined) =>
@@ -1419,6 +1498,12 @@ export const createHeap = (
     getPrototypeOf,
     refuse,
     touch,
+    defer,
+    openDeferred,
+    openEveryDeferred: () => {
+      for (const object of deferred.keys()) openDeferred(object);
+    },
+    getLoadedState: (object: JsObject): HeldState => deferred.get(object)?.loaded ?? object,
     setProperty,
     call,
     construct,
@@ -1463,6 +1548,7 @@ export const createHeap = (
     restore: () => {
       carried.length = 0;
       unknownCount = unknownBoundary;
+      for (const [object, held] of deferred) settleDeferred(object, held.loaded);
       for (const [binding, value] of bindings) binding.value = value;
       for (const [object, state] of objects) {
         writeState(object, state);

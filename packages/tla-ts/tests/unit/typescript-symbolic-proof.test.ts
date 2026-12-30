@@ -2556,15 +2556,9 @@ export const isSecondSmall = () => second === undefined || second.length <= 2;
 `,
       "success",
     ],
-  ])("follows %s", async (_name, source, status) => {
-    const result = await checkModule(compileProgram(source));
-    expect(result.failure).toBeUndefined();
-    expect(result.status).toBe(status);
-  });
-
-  it("refuses an object that a step also puts into a Map", () => {
-    expect(() =>
-      compileProgram(`const kept = new Map<string, number[]>();
+    [
+      "a list that a step also puts into a Map",
+      `const kept = new Map<string, number[]>();
 let last: number[] = [];
 export const add = () => {
   last = [];
@@ -2574,10 +2568,45 @@ export const grow = () => {
   if (last.length < 2) last.push(1);
 };
 export const isEmpty = () => (kept.get("last") ?? []).length === 0;
-`),
-    ).toThrow(
-      "tla-ts can't prove an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
-    );
+`,
+      "invariant-violation",
+    ],
+    [
+      "the identity of a list that a step also puts into a Map",
+      `const kept = new Map<string, number[]>();
+let last: number[] = [];
+export const add = () => {
+  last = [];
+  kept.set("last", last);
+};
+export const grow = () => {
+  if (last.length < 2) last.push(1);
+};
+export const isKept = () => !kept.has("last") || kept.get("last") === last;
+`,
+      "success",
+    ],
+    [
+      "a list that two Maps share",
+      `const left = new Map<string, number[]>();
+const right = new Map<string, number[]>();
+export const add = () => {
+  const made: number[] = [];
+  left.set("a", made);
+  right.set("b", made);
+};
+export const grow = () => {
+  const list = left.get("a");
+  if (list !== undefined && list.length < 2) list.push(1);
+};
+export const isEmpty = () => (right.get("b") ?? []).length === 0;
+`,
+      "invariant-violation",
+    ],
+  ])("follows %s", async (_name, source, status) => {
+    const result = await checkModule(compileProgram(source));
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe(status);
   });
 
   it("refuses an invariant that writes the state", () => {
