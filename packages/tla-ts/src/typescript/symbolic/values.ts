@@ -1,5 +1,6 @@
 import type ts from "@typescript/typescript6";
 import { getNumber, simple, type Value } from "../proof-values";
+import type { Question } from "./unknown-samples";
 
 /** The name of a private member, which each evaluation of its class makes anew. */
 export class PrivateName {
@@ -26,11 +27,19 @@ export class Symbolic {
   readonly value: Value;
   readonly key: string;
   readonly isNegated: boolean;
-  constructor(type: SymbolicType, value: Value, key = value.text, isNegated = false) {
+  readonly questions: readonly Question[];
+  constructor(
+    type: SymbolicType,
+    value: Value,
+    key = value.text,
+    isNegated = false,
+    questions: readonly Question[] = [],
+  ) {
     this.type = type;
     this.value = value;
     this.key = key;
     this.isNegated = isNegated;
+    this.questions = questions;
   }
 }
 
@@ -238,6 +247,20 @@ export const createUnknown = (id: number | string, type: SymbolicType) =>
 
 export const isOpaque = (value: Stored): value is Symbolic =>
   value instanceof Symbolic && value.type === "opaque";
+
+export const getIdentity = (value: Symbolic) =>
+  value.type === "opaque" ? value.key : value.value.text;
+
+/** Whether two values of unknown type are equal by ===, unless they are NaN. */
+export const hasSameKey = (left: JsValue, right: JsValue) =>
+  isOpaque(left) && isOpaque(right) && left.key === right.key;
+
+const getStoredText = (key: string) => `?the key ${key.slice(1)}`;
+
+export const isStoredKey = (value: Symbolic) => value.value.text === getStoredText(value.key);
+
+export const createStoredKey = (value: JsValue): JsValue =>
+  isOpaque(value) ? new Symbolic("opaque", simple(getStoredText(value.key)), value.key) : value;
 
 /** What typeof gives a value. */
 export const getTypeName = (value: JsValue) =>
