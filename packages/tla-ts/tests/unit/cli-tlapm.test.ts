@@ -273,6 +273,20 @@ describe("tlapm proves with tla-ts's provers and prints what tlapm prints", () =
     expect(result.stderr).toBe("Error: tla tlapm does not support the tlapm option -C.\n");
   });
 
+  it.each(["--help", "-help"])("prints the options at %s, as tlapm does", (flag) => {
+    const result = runTlapm("obligations", [flag, "--bogus"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toMatch(/^Usage: tla tlapm <options> FILE \.\.\.\noptions are:\n/);
+    expect(result.stderr).toContain("show this help message and exit\n");
+  });
+
+  it("reports an unknown option that comes before --help", () => {
+    const result = runTlapm("obligations", ["--bogus", "--help"]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/^tla tlapm: unknown option '--bogus'\.\nUsage: /);
+  });
+
   it("reports a --debug without its flags", () => {
     const result = runTlapm("obligations", ["Proofs.tla", "--debug"]);
     expect(result.status).toBe(2);

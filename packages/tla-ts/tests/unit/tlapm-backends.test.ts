@@ -73,8 +73,12 @@ it("tries a prover that couldn't start again on the next run", () => {
   expect(getFields(runTlapmIn(directory, args, environment).stderr, "status")).toContain("proved");
 });
 
-it("lists the methods --method takes", () => {
-  const result = runTlapmIn(writeModule(""), ["--method", "help"]);
+it.each([
+  [["--method", "help"]],
+  [["--method", "help", "--method", "bogus"]],
+  [["--method", "help", "--method", "zenon", "-N", "M.tla"]],
+])("lists the methods --method takes with %j", (args) => {
+  const result = runTlapmIn(writeModule(""), args);
   expect(result.status).toBe(0);
   expect(result.stdout).toMatch(/^configured methods:\n\n {2}zenon {3}-- Zenon\n/);
 });

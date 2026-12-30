@@ -157,7 +157,7 @@ A call that its contract doesn't allow exits with 15, and so does a first state 
 | Option                    | Description                                                                                                 |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `--threads <num>`         | Sets how many provers run at once. The default is one for each core                                         |
-| `--method <methods>`      | Sets the backends of a step that names none, such as `zenon,z3`                                             |
+| `--method <methods>`      | Sets the backends of a step that names none, such as `zenon,z3`. `help` lists them and exits                |
 | `--solver <command>`      | Runs this command as the SMT solver                                                                         |
 | `--smt-logic <logic>`     | Sets the SMT logic. The default is `UFNIA`                                                                  |
 | `--stretch <factor>`      | Multiplies every time limit by the factor                                                                   |
@@ -180,6 +180,7 @@ A call that its contract doesn't allow exits with 15, and so does a first state 
 | `--debug <flags>`         | Turns debugging flags on or off. The option can repeat                                                      |
 | `--config`                | Prints the path of each installed prover and exits                                                          |
 | `--version`               | Prints the tlapm revision that TLA-ts ports and exits                                                       |
+| `--help`                  | Prints tlapm's list of options and exits                                                                    |
 
 ## Exit codes of a check
 

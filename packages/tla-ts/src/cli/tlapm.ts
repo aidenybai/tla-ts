@@ -206,34 +206,48 @@ const METHOD_HELP = `configured methods:
 
   fail    -- Dummy method that always fails`;
 
-const getArgumentError = (args: string[]) => {
+type ArgumentStop =
+  | { kind: "error"; message: string }
+  | { kind: "help" }
+  | { kind: "methods" }
+  | { kind: "version" };
+
+const getArgumentStop = (args: string[]): ArgumentStop | undefined => {
   for (let index = 0; index < args.length; index++) {
     const name = args[index];
-    if (name === "--version") return undefined;
+    if (name === "--version") return { kind: "version" };
+    if (name === "--help" || name === "-help") return { kind: "help" };
     if (!name.startsWith("-")) continue;
     const argument = TLAPM_ARGUMENTS.find((innerArgument) => innerArgument.name === name);
-    if (!argument) return `unknown option '${name}'`;
+    if (!argument) return { kind: "error", message: `unknown option '${name}'` };
     for (const kind of argument.values) {
       index++;
-      if (index === args.length) return `option '${name}' needs an argument`;
+      if (index === args.length)
+        return { kind: "error", message: `option '${name}' needs an argument` };
       const value = args[index];
       if (kind === "int" && parseOcamlInt(value) === undefined)
-        return `wrong argument '${value}'; option '${name}' expects an integer`;
+        return {
+          kind: "error",
+          message: `wrong argument '${value}'; option '${name}' expects an integer`,
+        };
       if (kind === "float" && parseOcamlFloat(value) === undefined)
-        return `wrong argument '${value}'; option '${name}' expects a float`;
+        return {
+          kind: "error",
+          message: `wrong argument '${value}'; option '${name}' expects a float`,
+        };
     }
     const value = args[index];
     if (name === "--threads" && (parseOcamlInt(value) ?? 0) < 0)
-      return "--threads requires a positive argument";
+      return { kind: "error", message: "--threads requires a positive argument" };
     if (name === "--debug" && value.split(",").includes("oldsmt"))
-      return "--debug oldsmt: the old SMT encoding has been removed";
+      return { kind: "error", message: "--debug oldsmt: the old SMT encoding has been removed" };
     if (name === "--method") {
-      if (value === "help") return undefined;
+      if (value === "help") return { kind: "methods" };
       try {
         parseDefaultMethods(value);
       } catch (error) {
         if (!(error instanceof TlaProverError)) throw error;
-        return error.message;
+        return { kind: "error", message: error.message };
       }
     }
   }
@@ -587,17 +601,14 @@ export const runTlapm = async (args: string[]) => {
     isTyped && rewriteFlags.length > 0
       ? `smarter_types with --debug ${rewriteFlags.at(-1)}`
       : [...debugFlags].find((flag) => !DEBUG_FLAGS.has(flag));
-  const argumentError = getArgumentError(args);
-  if (argumentError !== undefined) {
-    console.error(`tla tlapm: ${argumentError}.\n${getArgumentUsage()}`);
+  const stop = getArgumentStop(args);
+  if (stop?.kind === "error") {
+    console.error(`tla tlapm: ${stop.message}.\n${getArgumentUsage()}`);
     return TLAPM_USAGE_STATUS;
   }
-  if (parsed.has("--version")) {
-    console.log(TLAPM_VERSION);
-    return EXIT_STATUS.success;
-  }
-  if (parsed.get("--method")?.[0] === "help") {
-    console.log(METHOD_HELP);
+  if (stop !== undefined) {
+    if (stop.kind === "help") process.stderr.write(getArgumentUsage());
+    else console.log(stop.kind === "version" ? TLAPM_VERSION : METHOD_HELP);
     return EXIT_STATUS.success;
   }
   const unsupported =
