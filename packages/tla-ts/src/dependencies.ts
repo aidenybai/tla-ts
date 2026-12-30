@@ -1904,49 +1904,13 @@ export const createDefinitionFacts = (
   onCachedFacts?: (facts: CachedFactsImage) => void,
 ): DefinitionFacts => {
   const ids = new DefinitionIdMap();
-  const envDefs = environment.definitions as Map<string, Definition> & {
-    readonly own?: ReadonlyMap<string, Definition>;
-    readonly layers?: readonly {
-      readonly suffix: string;
-      readonly definitions: readonly Definition[];
-      readonly deleted: ReadonlySet<string> | undefined;
-    }[];
-    forEachValue?: (visit: (definition: Definition) => void) => void;
-    forEachOwnAndLayers?: (
-      visitDef: (definition: Definition) => void,
-      visitLayer: (
-        definitions: readonly Definition[],
-        deleted: ReadonlySet<string> | undefined,
-      ) => void,
-    ) => void;
-  };
-  if (envDefs.forEachOwnAndLayers !== undefined) {
-    envDefs.forEachOwnAndLayers(
-      (definition) => {
-        ids.add(definition);
-      },
-      (layerDefs, deleted) => {
-        const meta = getLazyDefinitionList(layerDefs);
-        if (meta !== undefined && ids.addLazyLayer(meta, layerDefs, deleted)) {
-          return;
-        }
-        if (deleted === undefined || deleted.size === 0) {
-          for (let j = 0; j < layerDefs.length; j++) ids.add(layerDefs[j]);
-        } else {
-          for (let j = 0; j < layerDefs.length; j++) {
-            const def = layerDefs[j];
-            if (!deleted.has(def.name)) ids.add(def);
-          }
-        }
-      },
-    );
-  } else if (envDefs.forEachValue !== undefined) {
-    envDefs.forEachValue((definition) => {
-      ids.add(definition);
-    });
-  } else {
-    for (const definition of environment.definitions.values()) {
-      ids.add(definition);
+  for (const definition of environment.definitions.own.values()) ids.add(definition);
+  for (const layer of environment.definitions.layers) {
+    const meta = getLazyDefinitionList(layer.definitions);
+    if (meta !== undefined && ids.addLazyLayer(meta, layer.definitions, layer.deleted)) continue;
+    for (let index = 0; index < layer.definitions.length; index++) {
+      const definition = layer.definitions[index];
+      if (layer.deleted?.has(definition.name) !== true) ids.add(definition);
     }
   }
   for (const name of environment.replacedDefinitions.keys()) {
@@ -2108,9 +2072,7 @@ export const createDefinitionFacts = (
     preparedTable !== undefined &&
     preparedTable.packs.length > 0 &&
     onLocalFacts === undefined &&
-    onCachedFacts === undefined &&
-    envDefs.own !== undefined &&
-    envDefs.layers !== undefined
+    onCachedFacts === undefined
   ) {
     const packs = preparedTable.packs;
     let cachedStatic = packTableStaticCache.get(preparedTable);
@@ -2145,17 +2107,17 @@ export const createDefinitionFacts = (
     const allCalleeNames = cachedStatic.allCalleeNames;
     if (eligible) {
       const entriesMap = preparedTable.entries;
-      for (const [k, v] of envDefs.own) {
-        if (entriesMap.has(v)) continue;
-        const at = k.lastIndexOf("@");
-        if (at > 0 && allSuffixes.has(k.slice(at))) {
+      for (const [key, definition] of environment.definitions.own) {
+        if (entriesMap.has(definition)) continue;
+        const suffixStart = key.lastIndexOf("@");
+        if (suffixStart > 0 && allSuffixes.has(key.slice(suffixStart))) {
           eligible = false;
           break;
         }
       }
     }
     if (eligible) {
-      const layers = envDefs.layers;
+      const layers = environment.definitions.layers;
       for (let li = 0; li < layers.length; li++) {
         const layer = layers[li];
         if (
@@ -3892,31 +3854,16 @@ export const createDefinitionFacts = (
         const getNonLazyKey = (def: Definition): string => {
           if (nonLazyDefToKey === undefined) {
             nonLazyDefToKey = new Map();
-            const mapDefs = environment.definitions as Map<string, Definition> & {
-              own?: ReadonlyMap<string, Definition>;
-              layers?: readonly {
-                readonly definitions: readonly Definition[];
-                readonly suffix: string;
-                readonly deleted: ReadonlySet<string> | undefined;
-              }[];
-            };
-            if (mapDefs.own !== undefined && mapDefs.layers !== undefined) {
-              for (const [k, d] of mapDefs.own) nonLazyDefToKey.set(d, k);
-              for (let li = 0; li < mapDefs.layers.length; li++) {
-                const layer = mapDefs.layers[li];
-                if (getLazyDefinitionList(layer.definitions) !== undefined) continue;
-                const lDefs = layer.definitions;
-                const lSuffix = layer.suffix;
-                const lDel = layer.deleted;
-                for (let di = 0; di < lDefs.length; di++) {
-                  const d = lDefs[di];
-                  if (lDel !== undefined && lDel.has(d.name)) continue;
-                  const k = lSuffix.length === 0 ? d.name : `${d.name}${lSuffix}`;
-                  if (!nonLazyDefToKey.has(d)) nonLazyDefToKey.set(d, k);
-                }
+            for (const [key, definition] of environment.definitions.own)
+              nonLazyDefToKey.set(definition, key);
+            for (const layer of environment.definitions.layers) {
+              if (getLazyDefinitionList(layer.definitions) !== undefined) continue;
+              for (let index = 0; index < layer.definitions.length; index++) {
+                const definition = layer.definitions[index];
+                if (layer.deleted?.has(definition.name) === true) continue;
+                if (!nonLazyDefToKey.has(definition))
+                  nonLazyDefToKey.set(definition, `${definition.name}${layer.suffix}`);
               }
-            } else {
-              for (const [k, d] of environment.definitions) nonLazyDefToKey.set(d, k);
             }
           }
           return nonLazyDefToKey.get(def) ?? def.name;
