@@ -82,6 +82,36 @@ it("leaves a drawing clear outside of the clips of its shapes", () => {
   expect([2, 8].map((across) => getDrawingShade(drawing, across, 5).alpha)).toEqual([1, 0]);
 });
 
+it("clips a shape by any of some parts, each with cuts of its own", () => {
+  const getCut = (left: number, right: number) =>
+    getBox(left, right, { kind: "color", color: [0, 0, 0, 255] });
+  const shape = {
+    ...getBox(0, 10, { kind: "color", color: [255, 0, 0, 255] }),
+    clips: [{ any: [[getCut(0, 4), getCut(2, 10)], [getCut(6, 8)]] }],
+  };
+  const drawing: Drawing = { size: [10, 10], pixels: [10, 10], shapes: [shape] };
+  expect([1, 3, 5, 7, 9].map((across) => getDrawingShade(drawing, across, 5).alpha)).toEqual([
+    0, 1, 0, 1, 0,
+  ]);
+});
+
+// https://svgwg.org/svg2-draft/types.html#presentation-attribute-css-value
+it("cuts pixels, and reads attributes, as the runner's shapes do", async () => {
+  const getRow = (left: number, right: number) =>
+    `CanvasFillShape(PathPieces(RimCorners(<<IntV(${left}).value, IntV(0).value, IntV(${right}).value, IntV(1).value>>, RimSquare)), FALSE)`;
+  expect(
+    await print(
+      [
+        `CanvasClipCover([any |-> <<<<${getRow(0, 2)}, ${getRow(1, 4)}>>, <<${getRow(3, 4)}>>>>], <<0, 0, 4, 1>>)`,
+        `SvgHintValue(N("clip-path"), N("inset(0 50 0 0)"))[1].value = N("inset(0px 50px 0px 0px)")`,
+        `SvgHintValue(N("transform"), N("rotate(90,)")) = <<>>`,
+        `SvgHintValue(N("transform"), N("rotate(90)"))[1].value = N("rotate(90deg)")`,
+      ],
+      false,
+    ),
+  ).toEqual(["<<0, 256, 0, 256>>", "TRUE", "TRUE", "TRUE"]);
+});
+
 it("spreads the gradients of canvases like those of pages", async () => {
   const places = ['StrToNum(N("1.25"))', 'StrToNum(N("2.25"))', 'StrToNum(N("-0.25"))'];
   const printed = await print(

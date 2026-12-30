@@ -493,7 +493,7 @@ TimelineLinked(s) ==
       Doc(acc, doc) ==
         LET styled == MotionStyled(acc, doc)
             root == WebDocumentElement(styled, doc)
-            ready == CssReadyFor(styled, root, LayoutShadows(styled, root, {}))
+            ready == CssReadyFor(styled, root, LayoutTrees(styled, root))
             known == TimelineTargets(ready.s, ready.cx, root)
             Link(t, anim) ==
               LET slots == O(t, anim).slots

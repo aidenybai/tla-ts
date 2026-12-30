@@ -137,8 +137,8 @@ VectorOps(g, node, view, m, users, image) ==
                [] local = N("foreignObject") /\ LayoutKids(g.s, node) = <<>> -> <<>>
                [] OTHER -> WebStopWhere("a canvas with an SVG image of text or other images")
       opacity == MathMax2(PosZero, MathMin2(OneNum, VectorNumber(g, node, N("opacity"))))
-      clip == VectorClip(g, node, view, m)
-      clipped == IF clip = Absent THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = Append(@, clip)]] \o <<>>
+      clips == VectorClips(g, node, view, m, {})
+      clipped == IF clips = <<>> THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = @ \o clips]] \o <<>>
       layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
       isPlain == \A name \in {N("filter"), N("mask-image")} : ShapeValue(g, node, name) = N("none")
   IN IF ops = <<>> THEN <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
@@ -157,18 +157,23 @@ VectorUse(g, node, view, m, users, image) ==
       isOpen == ShapeValue(inside, use.of, N("overflow-x")) = N("visible")
   IN IF use = Absent THEN <<>> ELSE IF use.port = Absent THEN VectorOps(inside, use.of, use.view, whole, within, image)
      ELSE IF isOpen THEN kids ELSE VectorCut(kids, MatrixTimes(m, use.port.m), use.port.size)
-\* The shape that clips an element, or Absent.
-VectorClip(g, node, view, m) ==
+\* The shapes that clip an element. Where the shapes of a clipPath have clips too, or rules of their own, they are a shape of any of some parts,
+\* each a list of shapes that all hold its points. Within has the clipPath elements that the reference is in.
+VectorClips(g, node, view, m, within) ==
   LET text == ShapeValue(g, node, N("clip-path"))
       clip == IF text = N("none") THEN Null ELSE ShapeReferent(g.s, node, ShapeUrl(text))
       own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
       isBoxed == SmilSeen(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
-      inner == IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m
+      inner == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, ShapeTurn(g, clip, view))
       kids == ShapeKids(g, clip)
-      pieces == ConcatMap(kids, LAMBDA kid : PathMappedAll(MatrixTimes(inner, ShapeTurn(g, kid, view)), ShapePieces(g, kid, view)))
+      Turned(kid) == MatrixTimes(inner, ShapeTurn(g, kid, view))
+      Pieces(kid) == PathMappedAll(Turned(kid), ShapePieces(g, kid, view))
+      Rule(kid) == ShapeValue(g, kid, N("clip-rule"))
+      isFlat == \A kid \in Range(kids) : ShapeValue(g, kid, N("clip-path")) = N("none") /\ Rule(kid) = Rule(kids[1])
+      Part(kid) == <<CanvasFillShape(Pieces(kid), Rule(kid) = N("evenodd"))>> \o VectorClips(g, kid, view, Turned(kid), within \cup {clip})
       basic == RimClipped(g, node, view, text, OneNum)
-  IN IF text = N("none") THEN Absent ELSE IF ShapeUrl(text) = <<>> THEN CanvasFillShape(PathMappedAll(m, basic.pieces), basic.isEvenOdd) ELSE IF ShapeLocal(g.s, clip) # N("clipPath") THEN Absent
-     ELSE CanvasFillShape(pieces, IF kids = <<>> THEN FALSE ELSE ShapeValue(g, kids[1], N("clip-rule")) = N("evenodd"))
+  IN IF text = N("none") THEN <<>> ELSE IF ShapeUrl(text) = <<>> THEN <<CanvasFillShape(PathMappedAll(m, basic.pieces), basic.isEvenOdd)>> ELSE IF ShapeLocal(g.s, clip) # N("clipPath") \/ clip \in within THEN <<>>
+     ELSE (IF isFlat THEN <<CanvasFillShape(ConcatMap(kids, Pieces), IF kids = <<>> THEN FALSE ELSE Rule(kids[1]) = N("evenodd"))>> ELSE <<[any |-> [i \in DOMAIN kids |-> Part(kids[i])] \o <<>>]>>) \o VectorClips(g, clip, view, m, within \cup {clip})
 VectorUnit(box) == MatrixTimes(MatrixMove(box[1], box[2], PosZero), MatrixScale(NumSub(box[3], box[1]), NumSub(box[4], box[2]), OneNum))
 \* Paints (§13.2). Absent paints nothing.
 VectorPaint(g, node, view, m, name, image) ==

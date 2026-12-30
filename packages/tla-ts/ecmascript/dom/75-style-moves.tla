@@ -10,7 +10,7 @@ MotionNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasMotion THEN s ELSE Se
 \* A style change event of a document, before anything reads its styles (CSS Transitions 1 §3).
 MotionStyled(s, doc) ==
   LET state == WebState(s)
-      trees == {doc} \cup (IF ~state.hasShadows \/ WebDocumentElement(s, doc) = Null THEN {} ELSE LayoutShadows(s, WebDocumentElement(s, doc), {}))
+      trees == {doc} \cup (IF ~state.hasShadows \/ WebDocumentElement(s, doc) = Null THEN {} ELSE LayoutTrees(s, WebDocumentElement(s, doc)))
       made == IF doc \in DOMAIN state.laids THEN s ELSE WebFold(LAMBDA acc, tree : CssSheets(acc, tree).s, s, SetToSeqFrom(trees, <<>>))
       touched == {node \in state.touched : O(s, node).slots.doc = doc}
       isNoted == doc \in state.styled
@@ -48,11 +48,11 @@ MotionAsksStyle(simple) ==
 \* Touched is empty where any style may have changed.
 MotionShifted(given, doc, touched) ==
   LET root == WebDocumentElement(given, doc)
-      ready == CssReadyFor(given, root, LayoutShadows(given, root, {}))
+      ready == CssReadyFor(given, root, LayoutTrees(given, root))
       s == ready.s
       past == WebState(s).past
       isKnown == IF doc \notin DOMAIN past THEN FALSE ELSE WebDocumentElement(past[doc], doc) # Null
-      old == CssReadyFor(past[doc], WebDocumentElement(past[doc], doc), LayoutShadows(past[doc], WebDocumentElement(past[doc], doc), {}))
+      old == CssReadyFor(past[doc], WebDocumentElement(past[doc], doc), LayoutTrees(past[doc], WebDocumentElement(past[doc], doc)))
       named == MotionNarrowed(ready.cx, MotionIsNamed)
       hasQueries == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : MotionIsWide(ready.cx.laid[tree].entries[i])
       isWhole == touched = {} \/ ~isKnown \/ hasQueries

@@ -200,12 +200,17 @@ ShapeCross(a, b) ==
       top == MathMax2(a[2], b[2])
   IN <<left, top, MathMax2(left, MathMin2(a[3], b[3])), MathMax2(top, MathMin2(a[4], b[4]))>>
 ShapeMapped(m, box) == PathBoxOf(<<PathMapped(m, <<box[1], box[2]>>), PathMapped(m, <<box[3], box[2]>>), PathMapped(m, <<box[3], box[4]>>), PathMapped(m, <<box[1], box[4]>>)>>)
-\* The element that a reference such as #name or url(#name) names, or Null.
+\* The element that a reference such as #name or url(#name) names, or Null. One to another document names an element of the file that the styles
+\* of the page asked for.
 ShapeReferent(s, node, text) ==
   LET doc == O(s, node).slots.doc
       read == WebEncodingParse(s, doc, text)
-      id == IF text[1] = 35 THEN Tail(text) ELSE IF ~read.ok THEN <<>> ELSE IF WebWriteUrlWithout(read.url) # WebWriteUrlWithout(WebDocumentUrl(s, doc)) THEN <<>> ELSE WebUrlPart(read.url.fragment)
-      Named(name) == SelectSeq(WebDescendants(s, WebRoot(s, node)), LAMBDA one : WebIs(s, one, "SVGElement") /\ WebAttrOf(s, one, N("id")) = name)
+      isHere == text[1] = 35 \/ (IF read.ok THEN WebWriteUrlWithout(read.url) = WebWriteUrlWithout(WebDocumentUrl(s, doc)) ELSE TRUE)
+      page == WebPageOfNode(s, node)
+      referred == IF isHere \/ page = 0 THEN <<>> ELSE WebPageAt(s, page).referred
+      tree == IF isHere THEN WebRoot(s, node) ELSE referred[WebWriteUrlWithout(read.url)]
+      id == IF text[1] = 35 THEN Tail(text) ELSE IF ~read.ok THEN <<>> ELSE IF ~isHere /\ WebWriteUrlWithout(read.url) \notin DOMAIN referred THEN <<>> ELSE WebUrlPart(read.url.fragment)
+      Named(name) == SelectSeq(WebDescendants(s, tree), LAMBDA one : WebIs(s, one, "SVGElement") /\ WebAttrOf(s, one, N("id")) = name)
       found == LET own == Named(id) IN IF own # <<>> \/ WebIndexIn(id, 37) = 0 THEN own ELSE Named(WebPercentDecode(id))
   IN IF Len(text) < 2 \/ ~WebIsConnected(s, node) THEN Null ELSE IF id = <<>> THEN Null ELSE IF found = <<>> THEN Null ELSE found[1]
 ShapeUrl(text) ==
@@ -219,7 +224,7 @@ ShapeClip(g, node, view, m) ==
       own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
       isBoxed == SmilSeen(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
       unit == MatrixTimes(MatrixMove(own[1], own[2], PosZero), MatrixScale(NumSub(own[3], own[1]), NumSub(own[4], own[2]), OneNum))
-      inner == MatrixTimes(m, IF ~isBoxed THEN MatrixIdentity ELSE unit)
+      inner == MatrixTimes(MatrixTimes(m, IF ~isBoxed THEN MatrixIdentity ELSE unit), ShapeTurn(g, clip, view))
       Kid(kid) == ShapeBoxIn(g, kid, view, MatrixTimes(inner, ShapeTurn(g, kid, view)), ShapeHow)
       union == WebFold(LAMBDA acc, kid : PathUnion(acc, Kid(kid)), Absent, ShapeKids(g, clip))
   IN IF clip = Null THEN Absent ELSE IF ShapeLocal(g.s, clip) # N("clipPath") THEN Absent ELSE IF union = Absent \/ (isBoxed /\ own = Absent) THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE union

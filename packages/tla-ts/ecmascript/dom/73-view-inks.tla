@@ -12,11 +12,14 @@ InkWhole(got, node) ==
              ELSE MatrixTimes(moved, MatrixTimes(IF frag.turn # Absent THEN MatrixIdentity ELSE frag.lin, MatrixMove(NumNeg(frag.at[1]), NumNeg(frag.at[2]), PosZero)))
   IN IF turn = Absent THEN own ELSE MatrixTimes(turn, own)
 \* What percentages in user space are of. No draft tells it for a box of CSS, for which browsers take its own size.
-InkView(got, node) == IF InkIsShape(got, node) THEN ShapeSpace(got, node).view ELSE LET box == InkBox(got, node, Absent) IN <<box[3], box[4]>>
-\* The box that objectBoundingBox is about.
+InkView(got, node) == IF InkIsShape(got, node) THEN ShapeSpace(got, node).view ELSE LET box == InkBox(got, node, Absent) IN <<NumSub(box[3], box[1]), NumSub(box[4], box[2])>>
+\* The box that objectBoundingBox is about. That of an element in several boxes holds them all.
 InkBox(got, node, view) ==
   IF InkIsShape(got, node) THEN ShapeBoxIn(got, node, view, MatrixIdentity, ShapeHow)
-  ELSE LET edge == RimEdge(RimFrags(got, node)[1]) IN <<PosZero, PosZero, NumSub(edge[3], edge[1]), NumSub(edge[4], edge[2])>>
+  ELSE LET frags == RimFrags(got, node)
+           edge == RimEdge(frags[1])
+           whole == WebFold(LAMBDA acc, frag : PathUnion(acc, RimEdge(frag)), edge, Tail(frags))
+       IN <<NumSub(whole[1], edge[1]), NumSub(whole[2], edge[2]), NumSub(whole[3], edge[1]), NumSub(whole[4], edge[2])>>
 InkImage == CanvasImage(1, 1, CanvasPlain)
 
 \* Shapes of edges, paints and drawings as the runner reads them.
@@ -35,8 +38,11 @@ InkPaint(paint) ==
        [] paint.k = "image" -> SketchObject(<<Kind(N("image")), inverse, <<N("isRepeated"), SketchTruth(paint.repeats[1])>>, <<N("drawing"), InkDrawing(paint.image.ops, size, size)>>>>)
        [] OTHER -> SketchObject(<<Kind(IF paint.k = "linear" THEN N("linear") ELSE N("radial")), inverse, <<N("from"), SketchNumbers(paint.from)>>, <<N("to"), SketchNumbers(paint.to)>>, <<N("start"), CssNumberText(paint.start)>>, <<N("end"), CssNumberText(paint.end)>>,
                                 <<N("spread"), QuoteJSONString(paint.spread)>>, <<N("stops"), SketchList([i \in DOMAIN paint.stops |-> Stop(paint.stops[i])] \o <<>>)>>>>)
+InkCut(clip) ==
+  IF "any" \notin DOMAIN clip THEN SketchObject(InkShape(clip))
+  ELSE SketchObject(<<<<N("any"), SketchList([i \in DOMAIN clip.any |-> SketchList([k \in DOMAIN clip.any[i] |-> InkCut(clip.any[i][k])] \o <<>>)] \o <<>>)>>>>)
 InkDrawing(ops, size, pixels) ==
-  LET Drawn(op) == SketchObject(InkShape(op.shape) \o <<<<N("paint"), InkPaint(op.paint)>>, <<N("alpha"), CssNumberText(op.alpha)>>, <<N("clips"), SketchList([i \in DOMAIN op.clips |-> SketchObject(InkShape(op.clips[i]))] \o <<>>)>>>>)
+  LET Drawn(op) == SketchObject(InkShape(op.shape) \o <<<<N("paint"), InkPaint(op.paint)>>, <<N("alpha"), CssNumberText(op.alpha)>>, <<N("clips"), SketchList([i \in DOMAIN op.clips |-> InkCut(op.clips[i])] \o <<>>)>>>>)
   IN SketchObject(<<<<N("size"), SketchNumbers(size)>>, <<N("pixels"), SketchNumbers(pixels)>>, <<N("shapes"), SketchList([i \in DOMAIN ops |-> Drawn(ops[i])] \o <<>>)>>>>)
 
 \* What fills or strokes a shape, or a paint that isn't known where text or other images are in it.
@@ -102,12 +108,12 @@ InkClips(got, node, clip, view, m, within) ==
 InkClipOf(got, node) ==
   LET text == IF RimIsDrawn(got.s, node) THEN ShapeValue(got, node, N("clip-path")) ELSE LayoutValues(got, node)[N("clip-path")]
   IN IF node.type = "pseudo" THEN Null ELSE IF ShapeUrl(text) = <<>> THEN Null ELSE ShapeReferent(got.s, node, ShapeUrl(text))
-\* Whether the shapes of a clipPath element, and of the ones that clip those, are known.
+\* Whether the shapes of a clipPath element, and of the ones that clip those, are known. What isn't a shape, such as a group, holds nothing.
 InkIsClip(got, clip) ==
   IF ShapeLocal(got.s, clip) # N("clipPath") THEN FALSE
   ELSE \A kid \in Range(ShapeKids(got, clip)) \cup {clip} :
          LET use == IF ShapeLocal(got.s, kid) = N("use") THEN ShapeUse(got, kid, <<PosZero, PosZero>>, {}) ELSE Absent IN
-         /\ kid = clip \/ ShapeLocal(got.s, kid) \in (ShapeGeometry \cup {N("use")})
+         /\ ShapeLocal(got.s, kid) # N("text")
          /\ (IF use = Absent THEN TRUE ELSE ShapeLocal(got.s, use.of) # N("text"))
          /\ ShapeValue(got, kid, N("clip-path")) = N("none") \/ ShapeUrl(ShapeValue(got, kid, N("clip-path"))) # <<>>
 \* The mask element of an element, or Null where it has no such mask that is known.

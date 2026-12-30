@@ -77,7 +77,7 @@ ContourImage(g, node, token, name, box, axis) ==
       urls == DrawnIn(<<token>>)
       threshold == StrToNum(RimValue(g, node, N("shape-image-threshold")))
       sides == IF axis = 1 THEN size ELSE <<size[2], size[1]>>
-      runs == IF name \in ContourGradients THEN ContourGradient(g, node, token, name, size, axis, threshold) ELSE IF urls = <<>> THEN Absent ELSE ContourPicture(g, urls[1].url, size, axis, threshold)
+      runs == IF name \in ContourGradients THEN ContourGradient(g, node, token, name, size, axis, threshold) ELSE IF urls = <<>> THEN Absent ELSE ContourPicture(g, node, urls[1].url, size, axis, threshold)
       Point(x, y) == IF axis = 1 THEN <<NumAdd(box[1], x), NumAdd(box[2], y)>> ELSE <<NumAdd(box[1], y), NumAdd(box[2], x)>>
       thick == NumDiv(sides[2], NumFromInt(runs.count))
       Edges(run) ==
@@ -98,11 +98,11 @@ ContourRuns(count, Span(_)) ==
         IN IF span = <<>> THEN acc ELSE IF isSame THEN [acc EXCEPT ![Len(acc)].to = i] ELSE Append(acc, [span |-> span, from |-> i - 1, to |-> i])
   IN [count |-> count, list |-> WebFold(Step, <<>>, [i \in 1..count |-> i] \o <<>>)]
 ContourSeek(row, i, step, least) == IF i < 1 \/ i > Len(row) THEN 0 ELSE IF row[i] > least THEN i ELSE ContourSeek(row, i + step, step, least)
-ContourPicture(g, url, size, axis, threshold) ==
+ContourPicture(g, node, url, size, axis, threshold) ==
   LET answer == TallyPicture(g, url)
       data == ImageData(g.s, answer, url)
       Side(i) == IntegerMax(1, CanvasCeil(size[i]))
-      picture == IF data.isVector THEN VectorPicture(g.s, [k |-> "vector", width |-> Side(1), height |-> Side(2), bytes |-> data.bytes, view |-> <<>>, params |-> <<>>], size, Side(1), Side(2), N("srgb")) ELSE PictureDecode(data.bytes)
+      picture == IF data.isVector THEN VectorPicture(g.s, CanvasVector(g.s, LayoutElement(node), [data |-> data, url |-> url], size), size, Side(1), Side(2), N("srgb")) ELSE PictureDecode(data.bytes)
       wide == picture.width
       high == picture.height
       pixels == CanvasPixels(picture, <<0, 0, wide, high>>, N("srgb"))

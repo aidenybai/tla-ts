@@ -147,7 +147,11 @@ LayoutKids(s, node) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
       taken == IF WebIs(s, node, "Element") /\ WebIsSlot(s, node) THEN WebSlotNodes(s, node) ELSE <<>>
   IN IF shadow # Null THEN WebChildren(s, shadow) ELSE IF taken # <<>> THEN taken ELSE WebChildren(s, node)
-\* The shadow roots in a page's flat tree.
+\* The trees with styles of their own that a page shows: the shadow roots in its flat tree, and the documents that its styles refer to.
+LayoutTrees(s, root) ==
+  LET page == WebPageOfNode(s, root)
+      referred == IF page = 0 THEN <<>> ELSE WebPageAt(s, page).referred
+  IN LayoutShadows(s, root, {referred[url] : url \in DOMAIN referred})
 LayoutShadows(s, node, acc) ==
   LET shadow == WebShadowOf(s, node)
       outer == IF WebIs(s, node, "SVGUseElement") THEN OuterOf(s, node).document ELSE Null
@@ -194,7 +198,7 @@ LayoutStyles(s, cx, node) ==
   IN IF ~isShown THEN own ELSE IF isOpen THEN [backed EXCEPT !.open = @ \cup {node}] ELSE WebFold(LAMBDA acc, name : LayoutKnown(s, acc, [node |-> node, pseudo |-> name]), Marked(done, N("::after")), MorphAll(s, node))
 \* What a layout of a page needs to know of its styles, whose known has every target.
 LayoutReady(s, root, sizes, found) ==
-  LET given == CssReadyFor(s, root, LayoutShadows(s, root, {}))
+  LET given == CssReadyFor(s, root, LayoutTrees(s, root))
       styled == [given EXCEPT !.cx.sizes = sizes, !.cx.tries = IF found = Absent THEN @ ELSE found.tries, !.cx.ties = IF found = Absent THEN @ ELSE found.ties]
       doc == styled.cx.doc
       hasRules == \E i \in DOMAIN styled.cx.facts : styled.cx.facts[i].k = "font-face"

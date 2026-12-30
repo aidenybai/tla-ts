@@ -7,16 +7,11 @@ FilterIsUrl(token) == IF token.t = "url" THEN TRUE ELSE token.t = "function" /\ 
 FilterUrls(text) == LET tokens == SelectSeq(CssTokensOf(text), FilterIsUrl) IN [i \in DOMAIN tokens |-> ShapeUrl(CssRawText(<<tokens[i]>>))] \o <<>>
 \* The element that a filter refers to in its document, or Null.
 FilterElement(got, node, url) == IF url = <<>> THEN Null ELSE LET found == ShapeReferent(got.s, LayoutElement(node), url) IN IF ShapeLocal(got.s, found) = N("filter") THEN found ELSE Null
-\* Whether a reference is to another document, whose filters aren't known.
-FilterIsAway(got, node, url) ==
-  LET doc == O(got.s, LayoutElement(node)).slots.doc
-      read == WebEncodingParse(got.s, doc, url)
-  IN IF url = <<>> THEN FALSE ELSE IF url[1] = 35 \/ ~read.ok THEN FALSE ELSE WebWriteUrlWithout(read.url) # WebWriteUrlWithout(WebDocumentUrl(got.s, doc))
 \* A filter that refers to no filter element does nothing at all (§5.1). Its lengths aren't zoomed, since the axes of its group are.
 FilterSeen(got, node, name) ==
   LET text == RimPlain(got, node, name)
       urls == FilterUrls(text)
-  IN IF \E i \in DOMAIN urls : ~FilterIsAway(got, node, urls[i]) /\ FilterElement(got, node, urls[i]) = Null THEN N("none") ELSE text
+  IN IF \E i \in DOMAIN urls : FilterElement(got, node, urls[i]) = Null THEN N("none") ELSE text
 FilterList(got, node, text) ==
   LET urls == FilterUrls(text)
       Of(url) == LET filter == FilterElement(got, node, url) IN IF filter = Null \/ RimFrags(got, node) = <<>> THEN N("null") ELSE FilterReference(got, node, filter)
@@ -46,7 +41,7 @@ FilterSpace(got, node, filter) ==
       view == <<NumDiv(full[1], zoom), NumDiv(full[2], zoom)>>
       matrix == MatrixTimes(InkWhole(got, node), MatrixScale(zoom, zoom, OneNum))
       whole == matrix.m
-      box == IF InkIsShape(got, node) THEN InkBox(got, node, view) ELSE <<PosZero, PosZero>> \o view
+      box == IF InkIsShape(got, node) THEN InkBox(got, node, view) ELSE LET own == InkBox(got, node, Absent) IN [i \in 1..4 |-> NumDiv(own[i], zoom)] \o <<>>
       isBoxed == SmilSeen(got.s, filter, N("primitiveUnits")) = N("objectBoundingBox")
   IN [matrix |-> matrix, whole |-> whole, view |-> view, box |-> IF box = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE box, isBoxed |-> isBoxed,
       isFlat |-> NumIsZero(whole[2]) /\ NumIsZero(whole[5]) /\ ~NumIsZero(whole[1]) /\ ~NumIsZero(whole[6])]

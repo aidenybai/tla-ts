@@ -61,7 +61,7 @@ DrawnLoaded(s, doc, touched) ==
   ELSE WebInPage(s, WebPageOf(s, doc), LAMBDA t : [s |-> DrawnAsk(t, doc, touched)]).s
 DrawnAsk(s, doc, touched) ==
   LET root == WebDocumentElement(s, doc)
-      trees == LayoutShadows(s, root, {})
+      trees == LayoutTrees(s, root)
       ready == CssReadyFor(s, root, trees)
       named == MotionNarrowed(ready.cx, DrawnIsNamed)
       isWide == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : MotionIsWide(ready.cx.laid[tree].entries[i])
@@ -98,9 +98,12 @@ DrawnFetch(s, doc, sheets, ask) ==
       got == ScriptTimed(ScriptGet(next.s, url.url, CssRequested(options, ask.mods), now), url.url, IF ask.isBody THEN N("body") ELSE IF isClean THEN N("css") ELSE Absent, now, FALSE)
       delay == [element |-> doc, image |-> next.v]
   IN IF key \in WebPage(s).drawn \/ ~url.ok \/ isHere THEN s
-     ELSE WebAddTimer(SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]), NumFromInt(got.ready - now), [kind |-> "drawn", isFlowing |-> ask.name \in {N("content"), N("list-style-image"), N("shape-outside")}, delay |-> delay, url |-> WebWriteUrl(url.url), r |-> got.r]).s
-\* Keeps an image that came, for the paints that are timed.
+     ELSE WebAddTimer(SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]), NumFromInt(got.ready - now), [kind |-> "drawn", isFlowing |-> ask.name \in {N("content"), N("list-style-image"), N("shape-outside")}, refers |-> IF ask.name \in DrawnReferring \cup {N("mask-image")} /\ WebUrlPart(url.url.fragment) # <<>> THEN WebWriteUrlWithout(url.url) ELSE Absent, delay |-> delay, url |-> WebWriteUrl(url.url), r |-> got.r]).s
+\* Keeps an image that came, for the paints that are timed, and the document that a reference to an element needs.
 DrawnGot(s, task) ==
-  LET came == SetWebPage(s, [delays |-> WebPage(s).delays \ {task.delay}])
+  LET isNew == task.refers # Absent /\ task.r # Absent /\ task.refers \notin DOMAIN WebPage(s).referred
+      made == IF isNew THEN OuterParse(s, task.r) ELSE [s |-> s, v |-> Null]
+      held == IF made.v = Null THEN made.s ELSE SetWebPage(made.s, [referred |-> (task.refers :> made.v) @@ WebPage(made.s).referred])
+      came == SetWebPage(held, [delays |-> WebPage(held).delays \ {task.delay}])
       kept == SetWebPage(came, [pictures |-> (task.url :> [at |-> WebNowNumber(s), r |-> task.r]) @@ WebPage(came).pictures])
-  IN IF task.r = Absent THEN came ELSE IF WebState(s).isTiming \/ task.isFlowing THEN SetWebState(kept, [layouts |-> <<>>]) ELSE kept
+  IN IF task.r = Absent THEN came ELSE IF WebState(s).isTiming \/ task.isFlowing \/ made.v # Null THEN SetWebState(kept, [layouts |-> <<>>]) ELSE kept

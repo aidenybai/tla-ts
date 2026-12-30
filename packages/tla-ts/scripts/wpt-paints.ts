@@ -6,10 +6,12 @@ export interface Edges {
   edges: number[][];
 }
 
+type Cut = Edges | { any: Cut[][] };
+
 interface Shape extends Edges {
   paint: Paint;
   alpha: number;
-  clips: Edges[];
+  clips: Cut[];
 }
 
 export interface Drawing {
@@ -49,6 +51,11 @@ export const isInEdges = (shape: Edges, pointX: number, pointY: number) => {
   }
   return shape.isEvenOdd ? winding % 2 !== 0 : winding !== 0;
 };
+
+const isInCut = (cut: Cut, pointX: number, pointY: number): boolean =>
+  "any" in cut
+    ? cut.any.some((part) => part.every((inner) => isInCut(inner, pointX, pointY)))
+    : isInEdges(cut, pointX, pointY);
 
 const getMapped = (matrix: readonly number[], pointX: number, pointY: number) => {
   const [across, down, depth] = [0, 1, 3].map(
@@ -134,7 +141,7 @@ export const getDrawingShade = (drawing: Drawing, across: number, down: number):
   let alpha = 0;
   for (const shape of drawing.shapes) {
     if (!isInEdges(shape, pointX, pointY)) continue;
-    if (!shape.clips.every((clip) => isInEdges(clip, pointX, pointY))) continue;
+    if (!shape.clips.every((clip) => isInCut(clip, pointX, pointY))) continue;
     const shade = getPaintShade(shape.paint, pointX, pointY);
     if (shade === undefined) continue;
     const top = shade.alpha * shape.alpha;

@@ -60,7 +60,7 @@ PaintsRun(s) ==
 PaintPage(s, worklet) ==
   LET doc == WebPage(s).document
       root == WebDocumentElement(s, doc)
-      ready == CssReadyFor(s, root, LayoutShadows(s, root, {}))
+      ready == CssReadyFor(s, root, LayoutTrees(s, root))
       named == MotionNarrowed(ready.cx, PaintIsNamed)
       targets == ConcatMap(WebIncludingDescendants(s, root), LAMBDA node : IF WebIs(s, node, "Element") THEN MotionTargets(ready.s, named, node, PaintIsNamed) ELSE <<>>)
       got == ViewOf(ready.s, root)

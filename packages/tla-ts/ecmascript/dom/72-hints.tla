@@ -129,10 +129,15 @@ SvgHintProperty(local, attribute) ==
           [] name = N("patternTransform") -> IF local = N("pattern") THEN N("transform") ELSE <<>>
           [] OTHER -> IF name \in CssSvgPresentation THEN name ELSE <<>>
   IN LET name == WebStyleName(Of(attribute)) IN IF name \in DOMAIN WebStyles THEN name ELSE <<>>
+\* The tokens of an attribute with pixels for its bare numbers, also for those in functions that aren't math.
+SvgHintUnits(tokens) ==
+  [i \in DOMAIN tokens |-> LET token == tokens[i] IN
+     IF token.t = "number" THEN [t |-> "dimension", raw |-> token.raw, v |-> N("px"), value |-> token.value, isSigned |-> token.isSigned]
+     ELSE IF token.t # "function" THEN token ELSE IF WebLower(token.v) \in CssMathNames THEN token ELSE [token EXCEPT !.args = SvgHintUnits(@)]] \o <<>>
 SvgHintValue(name, text) ==
   LET ts == CssTokensOf(text)
       direct == WebStyleValue(name, ts)
-      scaled == WebStyleValue(name, [i \in DOMAIN ts |-> IF ts[i].t = "number" THEN [t |-> "dimension", raw |-> ts[i].raw, v |-> N("px"), value |-> ts[i].value, isSigned |-> ts[i].isSigned] ELSE ts[i]])
+      scaled == WebStyleValue(name, SvgHintUnits(ts))
   IN IF name = <<100>> THEN <<[name |-> name, value |-> N("path(") \o CssStringText(text) \o <<41>>]>>
      ELSE IF name = N("transform") THEN LET matrix == SvgHintTransform(text) IN IF matrix = Absent THEN <<>> ELSE <<[name |-> name, value |-> matrix]>>
      ELSE IF direct # Absent THEN direct ELSE IF scaled # Absent THEN scaled ELSE <<>>
@@ -155,7 +160,7 @@ SvgHintTransform(text) ==
             texts == SvgJoin([i \in DOMAIN args |-> At(i)], N(", "))
         IN IF name = N("rotate") /\ Len(args) = 3 THEN N("translate(") \o At(2) \o N(", ") \o At(3) \o N(") rotate(") \o At(1) \o N(") translate(") \o Back(2) \o N(", ") \o Back(3) \o <<41>> ELSE token.v \o <<40>> \o texts \o <<41>>
       value == WebStyleValue(N("transform"), CssTokensOf(SvgJoin([i \in DOMAIN functions |-> Each(functions[i])], <<32>>)))
-  IN IF functions = <<>> \/ value = Absent THEN Absent ELSE value[1].value
+  IN IF functions = <<>> \/ value = Absent \/ (\E i \in DOMAIN functions : SvgParseTransform(functions[i]) = Absent) THEN Absent ELSE value[1].value
 CssEdges(name) == <<N("border-top-") \o name, N("border-right-") \o name, N("border-bottom-") \o name, N("border-left-") \o name>>
 CssTableParts == {N("thead"), N("tbody"), N("tfoot"), N("tr"), N("td"), N("th")}
 CssEmbedded == {N("embed"), N("iframe"), N("img"), N("object")}

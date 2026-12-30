@@ -18578,5 +18578,20 @@
     "test": "css/css-view-transitions/nested/group-children-sizing-with-border-props.html",
     "subtest": "looks like its reference",
     "reason": "The keyword none isn't a value of view-transition-group, so it names a group (https://drafts.csswg.org/css-view-transitions-2/#view-transition-group-prop). No group has that name, and the element stays in the one around it. The test expects it to leave."
+  },
+  {
+    "test": "css/css-masking/parsing/clip-path-valid.html",
+    "subtest": "e.style['clip-path'] = \"ellipse(3%)\" should set the property value",
+    "reason": "An ellipse needs two radii where it has no extent keyword, see https://drafts.csswg.org/css-images-3/#typedef-radial-size."
+  },
+  {
+    "test": "css/css-masking/parsing/clip-path-valid.html",
+    "subtest": "e.style['clip-path'] = \"ellipse(3% at 100% 0%)\" should set the property value",
+    "reason": "An ellipse needs two radii where it has no extent keyword, see https://drafts.csswg.org/css-images-3/#typedef-radial-size."
+  },
+  {
+    "test": "css/css-masking/mask-svg-content/mask-invalid-reference.svg",
+    "subtest": "looks like its reference",
+    "reason": "A mask reference that names another element than a mask is a layer of transparent black, see https://drafts.fxtf.org/css-masking-1/#the-mask-image."
   }
 ]

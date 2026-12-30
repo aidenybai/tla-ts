@@ -208,8 +208,13 @@ CanvasReach(shape, filters, shadow) ==
       box == WebFold(Step, shape.box, filters)
   IN IF shape.box = Absent THEN Absent ELSE IF shadow = Absent THEN box ELSE Cast(box, shadow)
 
+\* How much of each pixel a clip leaves, of 256. One of some parts leaves what the widest of them does.
+CanvasClipCover(clip, box) ==
+  LET Share(parts, k) == WebFold(LAMBDA share, cover : (share * cover[k]) \div 256, 256, parts)
+      covers == [i \in DOMAIN clip.any |-> [k \in DOMAIN clip.any[i] |-> CanvasClipCover(clip.any[i][k], box)] \o <<>>] \o <<>>
+  IN IF "any" \notin DOMAIN clip THEN CanvasCover(clip, box) ELSE [k \in 1..(box[3] * box[4]) |-> WebFold(LAMBDA most, parts : IntegerMax(most, Share(parts, k)), 0, covers)] \o <<>>
 CanvasClipped(clips, box) ==
-  LET covers == [i \in DOMAIN clips |-> CanvasCover(clips[i], box)] \o <<>> IN
+  LET covers == [i \in DOMAIN clips |-> CanvasClipCover(clips[i], box)] \o <<>> IN
   IF clips = <<>> THEN Absent ELSE [k \in 1..(box[3] * box[4]) |-> WebFold(LAMBDA share, cover : IF cover[k] = 256 THEN share ELSE IF cover[k] = 0 THEN PosZero ELSE NumMul(share, NumDiv(NumFromInt(cover[k]), NumFromInt(256))), OneNum, covers)] \o <<>>
 CanvasLaid(pixels, source, way, clip, isRounded) ==
   LET One(i) ==

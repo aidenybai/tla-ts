@@ -148,7 +148,10 @@ SketchVeil(got, node) ==
 SketchMaskUrl(got, node) ==
   LET text == RimValue(got, node, N("mask-image"))
       own == RimFrags(got, node)
-  IN IF text = N("none") \/ InkMaskOf(got, node) # Null THEN <<>> ELSE IF WebHasNone(text, {35}) /\ ~RimIsDrawn(got.s, node) /\ Len(own) = 1 THEN <<>> ELSE N("mask-image:") \o text \o <<59>>
+      url == ShapeUrl(text)
+      isOwn == IF url = <<>> THEN FALSE ELSE url[1] = 35
+      isImage == IF url = <<>> \/ node.type = "pseudo" THEN WebHasNone(text, {35}) ELSE ShapeLocal(got.s, ShapeReferent(got.s, node, url)) # N("mask")
+  IN IF text = N("none") \/ InkMaskOf(got, node) # Null THEN <<>> ELSE IF isImage /\ (isOwn \/ (~RimIsDrawn(got.s, node) /\ Len(own) = 1)) THEN <<>> ELSE N("mask-image:") \o text \o <<59>>
 \* Where the painter finds an image: at its address where that's a file of the server's, or else in the address itself.
 SketchUrl(request) ==
   LET url == request.url
