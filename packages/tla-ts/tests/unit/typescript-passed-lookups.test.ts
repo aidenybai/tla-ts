@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import ts from "@typescript/typescript6";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { frameModel } from "../../src/typescript/spec/frame";
@@ -16,21 +17,46 @@ const mark = (isMarked: boolean) => { if (isMarked) last = 1; };
 
 const LIBRARY = `export const others = new Set(["zebra-7"]);
 export const isOther = (id: string) => others.has(id);
+class Filled extends Set<string> { constructor() { super(["zebra-7"]); } }
+export { Filled as Set };
 `;
 
-const getLines = (source: string) => {
+const OWN_SET = `let last = 0;
+const mark = (isMarked: boolean) => { if (isMarked) last = 1; };
+class Set extends globalThis.Set<string> { constructor() { super(["zebra-7"]); } }
+`;
+
+const SHELF = `declare class Shelf extends Set<string> { constructor(); }
+`;
+
+const GLOBAL_SHELF = `/// <reference path="./shelf.d.ts" />
+let last = 0;
+const mark = (isMarked: boolean) => { if (isMarked) last = 1; };
+`;
+
+const writeProgram = (source: string, start = PROGRAM) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-passed-lookups-"));
   onTestFinished(() => rmSync(directory, { recursive: true }));
   writeFileSync(join(directory, "lib.ts"), LIBRARY);
+  writeFileSync(join(directory, "shelf.d.ts"), SHELF);
   const fileName = join(directory, "model.ts");
-  const program = `${PROGRAM}${source}`;
+  const program = `${start}${source}`;
   writeFileSync(fileName, program);
+  return { fileName, program };
+};
+
+const getLines = (source: string, start?: string) => {
+  const written = writeProgram(source, start);
   const instances = getClassInstances(
-    ts.createSourceFile(fileName, program, ts.ScriptTarget.Latest, true),
+    ts.createSourceFile(written.fileName, written.program, ts.ScriptTarget.Latest, true),
   );
-  const frame = frameModel(`${program}${getInstanceText(instances, true)}`, fileName, {
-    instances,
-  });
+  const frame = frameModel(
+    `${written.program}${getInstanceText(instances, true)}`,
+    written.fileName,
+    {
+      instances,
+    },
+  );
   if (frame.kind !== "framed") throw new Error("The test can't frame its program");
   return frame.notes.filter((line) => line.includes("may miss"));
 };
@@ -107,7 +133,7 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
     ],
     [
       "a WeakMap key that no caller gets for certain",
-      "const notes = new WeakMap<Item, number>();\nconst lookUp = (item: Item) => notes.get(item);\nexport const read = (item: Item) => mark(lookUp(item) === 1);",
+      "const notes = new WeakMap<Item, number>([[{ id: 'zebra-7' }, 1]]);\nconst lookUp = (item: Item) => notes.get(item);\nexport const read = (item: Item) => mark(lookUp(item) === 1);",
       "notes",
     ],
     [
@@ -124,6 +150,14 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
     expect(getLines(source)).toEqual([getLine(`read (${collections})`)]);
   });
 
+  it("gets a line for a global class that can start filled", () => {
+    const source = `const shelf: ReadonlySet<string> = new Shelf();
+let current = "";
+export const choose = (id: string) => { current = id; };
+export const check = () => mark(shelf.has(current));`;
+    expect(getLines(source, GLOBAL_SHELF)).toEqual([getLine("choose (shelf)")]);
+  });
+
   it("gets a line for a collection of a class instance", () => {
     expect(
       getLines(`export class Items {
@@ -131,6 +165,89 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
   read(item: Item) { mark(this.ids.has(item.id)); }
 }`),
     ).toEqual([getLine("Items.read (this.ids)")]);
+  });
+
+  it.each([
+    [
+      "a parameter that a constructor looks up",
+      "class Entry { isIn: boolean; constructor(id: string) { this.isIn = known.has(id); } }\nexport const read = (id: string) => mark(new Entry(id).isIn);",
+      "read (known)",
+      ["read"],
+    ],
+    [
+      "a parameter that an inherited constructor looks up",
+      "class Entry { isIn: boolean; constructor(id: string) { this.isIn = known.has(id); } }\nconst Middle = class extends Entry {};\nclass Last extends Middle {}\nexport const read = (id: string) => mark(new Last(id).isIn);",
+      "read (known)",
+      ["read"],
+    ],
+    [
+      "a parameter property that the constructor looks up",
+      "class Entry { isIn: boolean; constructor(readonly id: string) { this.isIn = known.has(id); } }\nexport const read = (id: string) => mark(new Entry(id).isIn);",
+      "read (known)",
+      ["read"],
+    ],
+    [
+      "a parameter that another function looks up",
+      'let current = "";\nexport const check = () => mark(known.has(current));\nexport const choose = (id: string) => { current = id; };',
+      "choose (known)",
+      ["choose", "check"],
+    ],
+    [
+      "a parameter that a helper stores and another helper looks up",
+      'let current = "";\nconst store = (id: string) => { current = id; };\nexport const choose = (id: string) => store(id);\nexport const check = () => mark(isOther(current));',
+      "choose (others)",
+      ["choose", "check"],
+    ],
+    [
+      "a parameter in a property of a variable",
+      'const state = { inner: { current: "" } };\nexport const choose = (id: string) => { state.inner.current = id; };\nexport const check = () => mark(known.has(state.inner.current));',
+      "choose (known)",
+      ["choose", "check"],
+    ],
+    [
+      "a parameter in an object that a variable holds",
+      'let state = { current: "" };\nexport const choose = (id: string) => { state = { current: id }; };\nexport const check = () => mark(known.has(state.current));',
+      "choose (known)",
+      ["choose", "check"],
+    ],
+    [
+      "a collection that a function fills",
+      'const filled = new Set<string>();\nconst holder = { filled };\nlet current = "";\nexport const fill = () => { holder.filled.add("zebra-7"); };\nexport const choose = (id: string) => { current = id; };\nexport const check = () => mark(filled.has(current));',
+      "choose (filled)",
+      ["fill", "choose", "check"],
+    ],
+    [
+      "a collection that a caller can fill",
+      'const open = new Set<string>();\nlet current = "";\nexport { open };\nexport const choose = (id: string) => { current = id; };\nexport const check = () => mark(open.has(current));',
+      "choose (open)",
+      ["choose", "check"],
+    ],
+    [
+      "an exported collection",
+      'export const open = new Set<string>();\nlet current = "";\nexport const choose = (id: string) => { current = id; };\nexport const check = () => mark(open.has(current));',
+      "choose (open)",
+      ["choose", "check"],
+    ],
+    [
+      "a collection that an imported `Set` fills",
+      'import { Set } from "./lib.ts";\nconst own: ReadonlySet<string> = new Set();\nlet current = "";\nexport const choose = (id: string) => { current = id; };\nexport const check = () => mark(own.has(current));',
+      "choose (own)",
+      ["choose", "check"],
+    ],
+    [
+      "a collection that the program's own `Set` fills",
+      'const own: ReadonlySet<string> = new Set();\nlet current = "";\nexport const choose = (id: string) => { current = id; };\nexport const check = () => mark(own.has(current));',
+      "choose (own)",
+      ["choose", "check"],
+      OWN_SET,
+    ],
+  ])("follows %s", async (_title, source, names, calls, start?: string) => {
+    expect(getLines(source, start)).toEqual([getLine(names)]);
+    const written = writeProgram(`${source}\nexport const isOk = () => last === 0;`, start);
+    const model = await import(pathToFileURL(written.fileName).href);
+    model.open?.add("zebra-7");
+    for (const call of calls) model[call]("zebra-7");
+    expect(model.isOk()).toBe(false);
   });
 
   it.each([
@@ -157,8 +274,32 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
       "const open = new Set<string>();\nexport const add = (id: string) => { open.add(id); };\nexport const close = (id: string) => { if (!open.has(id)) return; mark(isOther(id)); };",
     ],
     [
-      "a parameter that it stores for another function",
-      'let current = "";\nexport const check = (count: number) => mark(count > 0 && known.has(current));\nexport const choose = (id: string) => { current = id; };',
+      "a stored parameter that nothing looks up",
+      'let current = "";\nexport const check = () => mark(known.has("a") && current === "a");\nexport const choose = (id: string) => { current = id; };',
+    ],
+    [
+      "a parameter that is stored in another property",
+      'const state = { current: "", other: "" };\nexport const check = () => mark(known.has(state.current));\nexport const choose = (id: string) => { state.other = id; };',
+    ],
+    [
+      "a stored parameter that is looked up in a collection that stays empty",
+      'const empty = new Set<string>();\nlet current = "";\nexport const check = () => mark(empty.has(current) && empty.size === 0);\nexport const choose = (id: string) => { current = id; };',
+    ],
+    [
+      "a stored parameter whose type lists the values of the collection",
+      'const pair = new Set(["a", "b"]);\nlet current = "a";\nexport const check = () => mark(pair.has(current));\nexport const choose = (id: "a" | "b") => { current = id; };',
+    ],
+    [
+      "a parameter that a constructor passes to `super`",
+      "class Entry { isIn: boolean; constructor(id: string) { this.isIn = known.has(id); } }\nclass Last extends Entry { constructor(id: string) { super(id); } }\nexport const read = (id: string) => mark(new Last(id).isIn);",
+    ],
+    [
+      "a class field that a method looks up",
+      "class Entry { id: string; constructor(id: string) { this.id = id; } isIn() { return known.has(this.id); } }\nexport const read = (id: string) => mark(new Entry(id).isIn());",
+    ],
+    [
+      "a constructor that looks up another argument",
+      'class Entry { isIn: boolean; constructor(id: string, count: number) { this.isIn = known.has(id) && count > 0; } }\nexport const read = (count: number) => mark(new Entry("a", count).isIn);',
     ],
     [
       "a global",

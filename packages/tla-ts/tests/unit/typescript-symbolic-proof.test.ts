@@ -6,6 +6,112 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const FEATURES: [string, string][] = [
   [
+    "gives a failing iterator to a built-in",
+    `const log = [];
+const describe = (next, run) => {
+  const source = { [Symbol.iterator]: () => ({ next, return: () => { log.push("closed"); return {}; } }) };
+  try { run(source); } catch (error) { log.push(error.name); }
+};
+const steps = [
+  () => { throw new RangeError("next"); },
+  () => 5,
+  () => ({ get done() { throw new RangeError("done"); } }),
+  () => ({ get value() { throw new RangeError("value"); } }),
+];
+for (const next of steps) {
+  describe(next, (source) => new Map(source));
+  describe(next, (source) => Array.from(source));
+  describe(next, (source) => { const [first] = source; });
+  describe(next, (source) => Object.fromEntries({ [Symbol.iterator]: () => ({ next }) }));
+}
+const names = ["RangeError", "TypeError", "RangeError", "RangeError"];
+return log.join() === names.flatMap((name) => [name, name, name, name]).join();`,
+  ],
+  [
+    "reads the entries of Object.fromEntries one at a time",
+    `const log = [];
+let count = 0;
+const pair = {
+  get 0() { log.push("key"); return { toString: () => { log.push("text"); return "key" + count; } }; },
+  get 1() { log.push("value"); return count; },
+};
+const source = { [Symbol.iterator]: () => ({ next: () => { count += 1; log.push("next"); return { done: count > 2, value: pair }; } }) };
+const keys = Object.keys(Object.fromEntries(source)).join();
+return keys + " " + log.join() === "key1,key2 next,key,value,text,next,key,value,text,next";`,
+  ],
+  [
+    "passes one entry object to Object.fromEntries many times",
+    `const pair = ["", 0];
+let count = 0;
+const source = { [Symbol.iterator]: () => ({ next: () => {
+  count += 1;
+  pair[0] = "key" + count;
+  pair[1] = count;
+  return { done: count > 2, value: pair };
+} }) };
+const { key1, key2 } = Object.fromEntries(source);
+return key1 === 1 && key2 === 2;`,
+  ],
+  [
+    "gives a wrong entry of an endless iterator to a built-in",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => Object.fromEntries(source));
+describe(() => new Map(source));
+describe(() => Array.from(source, () => { throw new RangeError("mapped"); }));
+return log.join() === "closed,TypeError,closed,TypeError,closed,RangeError";`,
+  ],
+  [
+    "ends an iterator with any truthy done",
+    `const list = (done) => {
+  let count = 0;
+  const source = { [Symbol.iterator]: () => ({ next: () => { count += 1; return { done: count > 5 || (count > 2 && done), value: count }; } }) };
+  return [...source].length;
+};
+return [list(1), list("yes"), list({}), list(0), list(""), list(null)].join() === "2,2,2,5,5,5";`,
+  ],
+  [
+    "gets a primitive from an iterator's methods",
+    `const describe = (first, next, close) => {
+  const source = { [Symbol.iterator]: () => first ?? { next: () => next, return: close } };
+  try { for (const value of source) break; } catch (error) { return error.name; }
+  return "closed";
+};
+const result = { done: false, value: 1 };
+return [describe(5), describe(undefined, 5), describe(undefined, result, () => 5), describe(undefined, result, () => ({})),
+  describe(undefined, result, null), describe(undefined, result, 5)].join() === "TypeError,TypeError,TypeError,closed,closed,TypeError";`,
+  ],
+  [
+    "throws in a loop over an iterator that can't close",
+    `const describe = (run) => {
+  const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { throw new RangeError("close"); } }) };
+  try { run(source); } catch (error) { return error.name; }
+  return "none";
+};
+return [describe((source) => { for (const value of source) throw new TypeError("body"); }),
+  describe((source) => { for (const value of source) break; }),
+  describe((source) => { const [value = 1] = source; }),
+  describe((source) => { const [{ missing: { deep } }] = source; }),
+].join() === "TypeError,RangeError,RangeError,TypeError";`,
+  ],
+  [
+    "destructures an iterator with an empty pattern",
+    `const log = [];
+const source = { [Symbol.iterator]: () => { log.push("start"); return { next: () => { log.push("next"); return { done: true }; }, return: () => { log.push("close"); return {}; } }; } };
+const [] = source;
+const [first] = source;
+const [, second, ...rest] = source;
+return log.join() === "start,close,start,next,start,next";`,
+  ],
+  [
+    "gets an error from an iterator's next",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => { throw new RangeError("next"); }, return: () => { log.push("close"); return {}; } }) };
+try { for (const value of source) log.push("body"); } catch (error) { log.push(error.name); }
+return log.join() === "RangeError";`,
+  ],
+  [
     "writes an error's stack",
     `const error = new Error("failed");
 error.stack = undefined;
@@ -134,6 +240,29 @@ if (before) {
     var late = 1;
 }
 return before === "undefined" && late === 1;`,
+  ],
+  [
+    "hoists var out of every statement",
+    `const hoisted = [block, then, otherwise, first, counted, key, element, looped, repeated, one, other, tried, caught, last, labelled];
+if (hoisted.length === 0) {
+    { var block = 1; }
+    if (hoisted) var then = 1;
+    else var otherwise = 1;
+    for (var first = 1; first < 1;) var counted = 1;
+    for (var key in hoisted);
+    for (var element of hoisted);
+    while (hoisted.length) var looped = 1;
+    do var repeated = 1; while (hoisted.length);
+    switch (hoisted.length) {
+        case 1: var one = 1;
+        default: var other = 1;
+    }
+    try { var tried = 1; }
+    catch { var caught = 1; }
+    finally { var last = 1; }
+    label: var labelled = 1;
+}
+return hoisted.length === 15 && hoisted.every((value) => value === undefined);`,
   ],
   [
     "hoists functions",
@@ -1639,6 +1768,28 @@ export const isCounted = () => Object.keys(store.table).length === store.count;
     expect(result.status).toBe("success");
     expect(result.distinctStates).toBe(26);
   });
+  it("captures no variable that a function's own parameter shadows", async () => {
+    const result = await checkModule(
+      compileProgram(`let total = 0;
+let scale = (value: number) => value;
+const createScale = (value: number, factor: number) => {
+  total = value > 2 ? 0 : value + 1;
+  return (value: number) => ((factor: number) => factor)(value) * factor;
+};
+export const step = () => {
+  scale = createScale(total, 2);
+};
+export const reset = () => {
+  total = 0;
+};
+export const isScaled = () => scale(3) === 3 || scale(3) === 6;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(5);
+  });
+
   it.each(FEATURES)("runs code that %s as Node does", (_name, body) => {
     expect(new Function(`"use strict";\n${body}`)()).toBe(true);
     const source = `${COUNTER}export const holds = (): boolean => {\n${body}\n};\n`;
@@ -1651,6 +1802,18 @@ export const holds = (): boolean => platform === "${process.platform}";
 export const isOther = (): boolean => platform === "none";
 `;
     expect(compileProgram(source)).toMatch(/\nholds ==\n  TRUE\n[^]*\nisOther ==\n  FALSE\n/);
+  });
+
+  it.each([
+    ["declare var", "declare var limit: number | undefined;"],
+    ["declare global", "declare global { var limit: number | undefined; }"],
+  ])("reads a variable of a %s from globalThis", (_name, declaration) => {
+    const source = `${COUNTER}${declaration}
+Object.assign(globalThis, { limit: 1 });
+export const holds = (): boolean => limit === 1;
+export const isUnset = (): boolean => limit === undefined;
+`;
+    expect(compileProgram(source)).toMatch(/\nholds ==\n  TRUE\n[^]*\nisUnset ==\n  FALSE\n/);
   });
 
   it.each(FORMULAS)("translates %s to what Node computes", async (_name, expression) => {
@@ -1810,6 +1973,25 @@ export const isAlwaysOpen = () => isOpen;
     });
     expect(result.failure).toBeUndefined();
     expect(result.violation?.name).toBe("isAlwaysOpen");
+  });
+
+  it("hoists var out of a with statement", () => {
+    const files = {
+      "/node_modules/loose/package.json":
+        '{"name":"loose","exports":"./index.js","types":"index.d.ts"}',
+      "/node_modules/loose/index.js": `exports.isHoisted = function () {
+  if (hidden !== undefined) with ({}) { var hidden = 1; }
+  return hidden === undefined;
+};
+`,
+      "/node_modules/loose/index.d.ts": "export declare const isHoisted: () => boolean;\n",
+    };
+    const proof = compileSymbolicProofSpec({
+      source: `import { isHoisted } from "loose";\n${COUNTER}export const holds = () => isHoisted();\n`,
+      fileName: "/spec.ts",
+      files: new Map(Object.entries(files)),
+    });
+    expect(proof.source).toContain("\nholds ==\n  TRUE\n");
   });
 
   it("runs CommonJS packages, whose modules import each other", async () => {
@@ -2234,6 +2416,23 @@ export const isCounted = () => count >= 0;
       "the parameter property readonly size: number: declare a field",
     ],
     [
+      "Object.fromEntries of an iterator that fails and has a return method",
+      `${COUNTER}export const isOpen = () => {
+  const source = {
+    [Symbol.iterator]: () => ({
+      next: () => {
+        throw new RangeError("next");
+      },
+      return: () => ({ done: true, value: undefined }),
+    }),
+  };
+  Object.fromEntries(source);
+  return true;
+};
+`,
+      "Object.fromEntries of an iterator that fails, because V8 calls its return method and the specification doesn't",
+    ],
+    [
       "a decorator",
       `const mark = (_value: unknown, _context: unknown) => {};
 @mark
@@ -2274,6 +2473,7 @@ export const isCounted = () => store.getState().count >= 0;
     expect(() => compileProofSpec(program)).toThrow();
     expect(await getProgramProof(program)).toEqual({
       ...compileSymbolicProofSpec(program),
+      assumptions: ["Numbers are integers, and no result passes 2^53"],
       modules: new Map(),
       isCompiled: false,
     });

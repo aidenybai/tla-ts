@@ -73,8 +73,13 @@ export const addDates = (heap: Heap, tools: Tools) => {
   heap.defineHidden(
     prototype,
     Symbol.toPrimitive,
-    heap.createFunction("[Symbol.toPrimitive]", 1, (receiver, args) =>
-      heap.call(heap.get(receiver, args[0] === "number" ? "valueOf" : "toString"), receiver, []),
-    ),
+    heap.createFunction("[Symbol.toPrimitive]", 1, (receiver, args) => {
+      const hint = args[0];
+      if (hint !== "default" && hint !== "string" && hint !== "number") {
+        throw heap.createError("TypeError", "Invalid hint");
+      }
+      const date = tools.requireObject(receiver);
+      return heap.call(heap.get(date, hint === "number" ? "valueOf" : "toString"), date, []);
+    }),
   );
 };
