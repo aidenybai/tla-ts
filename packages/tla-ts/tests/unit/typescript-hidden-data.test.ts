@@ -1,9 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
 import { compile } from "../../src/compile";
-import { copyFixtures, runCli } from "./typescript-cli-harness";
+import { copyFixtures, DIST_CLI, runCli } from "./typescript-cli-harness";
 
 const checkProgram = (source: string) => {
   const directory = copyFixtures("passing");
@@ -263,6 +264,34 @@ export const idle = () => {};
 `);
     expect(result.output).toContain(message);
     expect(result.status).toBe(75);
+  });
+
+  it.each(["off", "differential"])("agrees with the step engine %s", (mode) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.ts"),
+      `import { TLA } from "tla";
+${STAMP}
+class Point { x = 1; }
+const stamp = (item, size) => { new Stamp(item); write(item, size); return item; };
+const pairs = [
+  [{}, {}], [[1], [1]], [new Point(), new Point()], [stamp({}, 1), stamp({}, 1)],
+  [{}, stamp({}, 1)], [stamp({}, 1), {}], [stamp({}, 1), stamp({}, 2)], [[], stamp([], 1)],
+];
+export const isRight = TLA.invariant(
+  () => pairs.map((pair) => TLA.eq(pair[0], pair[1])).join() ===
+    "true,true,true,true,false,false,false,false",
+);
+export const idle = () => {};
+`,
+    );
+    const result = spawnSync(process.execPath, [DIST_CLI, "-workers", "1", "model.ts"], {
+      cwd: directory,
+      encoding: "utf8",
+      env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+    });
+    expect(result.stdout).toContain("No error has been found");
+    expect(result.status).toBe(0);
   });
 
   it("takes both ways when a step compares two events", () => {
