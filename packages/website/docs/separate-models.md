@@ -336,6 +336,6 @@ To fix it, read and sell in one request. With the check inside the effect of a s
 
 Keep the state behind the requests finite. TLA-ts starts new calls for as long as they change it.
 
-TLA-ts runs at most 2 calls of each function at once. Pass `-calls 3` to try 3. It also fails the run if no one-at-a-time order of the calls gives the results they returned, even without an invariant. A service can't be checked with `-simulate` or `-dfid`.
+TLA-ts runs at most 2 calls of each function at once. Pass `-calls 3` to try 3. It also fails the run if no one-at-a-time order of the calls gives the results they returned and the state they left, even without an invariant. Data that a trace doesn't show, such as a cache inside a package, counts only if a later call can return something else because of it. A service can't be checked with `-simulate` or `-dfid`.
 
 For a longer walk through a bug of this kind, read [Finding a race](/docs/finding-a-race).

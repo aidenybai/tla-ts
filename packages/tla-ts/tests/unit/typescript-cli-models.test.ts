@@ -3838,6 +3838,50 @@ export const add = async () => {
       expect(check("process.nextTick", "stored")[0]).toBe(0);
     });
 
+    describe("compares what a trace doesn't show by what later calls return", () => {
+      const checkUsers = (source: string) => {
+        const directory = copyFixtures("service");
+        mkdirSync(join(directory, "users"));
+        writeFileSync(
+          join(directory, "users", "api.ts"),
+          `import { request } from "tla-ts:io";\n${source}`,
+        );
+        const result = runCli(directory, ["users"]);
+        return [result.status, result.stdout.includes("Invariant Linearizable is violated")];
+      };
+      const getCachedName = (rename: string) => `let name = "a";
+const createCache = (load: () => Promise<string>) => {
+  let pending: Promise<string> | undefined;
+  return {
+    get: () => (pending ??= load()),
+    clear: () => {
+      pending = undefined;
+    },
+  };
+};
+const cache = createCache(async () => {
+  const value = await request("read", () => name);
+  await request("respond", () => {});
+  return value;
+});
+const write = () => request("write", () => {
+  name = "b";
+});
+export const getName = () => cache.get();
+export const rename = async () => {
+  ${rename}
+};
+`;
+
+      it("passes where overlapping calls leave a cache empty and calls in order leave it filled", () => {
+        expect(checkUsers(getCachedName("await write(); cache.clear();"))).toEqual([0, false]);
+      });
+
+      it("reports a cache that keeps the old name", () => {
+        expect(checkUsers(getCachedName("cache.clear(); await write();"))).toEqual([12, true]);
+      });
+    });
+
     describe("limits how many calls of each function run at once", () => {
       const writePool = () => {
         const directory = copyFixtures("service");

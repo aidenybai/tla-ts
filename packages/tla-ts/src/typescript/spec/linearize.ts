@@ -2,7 +2,7 @@ import type { CheckResult } from "../../check";
 import { TlaTypeScriptError } from "../../errors";
 import type { GraphAction, GraphState, StateGraph } from "../../state-graph";
 import { createField, getFieldOf, getList, getNumber, getString } from "../../step-engine/heap";
-import { getValueHash, isSameValue, type Value } from "../../values";
+import { getValueHash, getValueKey, isSameValue, type Value } from "../../values";
 
 export interface ServiceVariables {
   heap: string;
@@ -70,6 +70,16 @@ const getLinearizationKey = (linearization: Linearization) =>
 const getRunningCall = (value: Value): RunningCall => {
   const call = getString(getFieldOf(value, FIELDS.call));
   return { id: `${getNumber(getFieldOf(value, FIELDS.slot))} ${call}`, call };
+};
+
+const getShown = (state: GraphState) => {
+  const alias = state.getAlias();
+  return alias === undefined
+    ? undefined
+    : Object.keys(alias)
+        .filter((name) => name !== "running" && name !== "returned")
+        .map((name) => `${name} ${getValueKey(alias[name])}`)
+        .join("\n");
 };
 
 const getCallOf = (id: string) => id.slice(id.indexOf(" ") + 1);
@@ -211,8 +221,49 @@ export const createCallGraph = (variables: ServiceVariables) => {
     }
     return sequential;
   };
+  const getHeapClasses = (sequential: ReturnType<typeof getSequentialOutcomes>) => {
+    const shown = new Map<number, string | number>();
+    for (const node of nodes.values()) {
+      if (!node.isIdle || shown.has(node.heap)) continue;
+      shown.set(node.heap, variables.hasView ? node.heap : (getShown(node.state) ?? node.heap));
+    }
+    let classes = new Map<number, number>();
+    let count = 0;
+    while (true) {
+      const known = new Map<string, number>();
+      const refined = new Map<number, number>();
+      for (const [heap, text] of shown) {
+        const key = JSON.stringify([
+          text,
+          classes.get(heap),
+          [...(sequential.get(heap) ?? [])]
+            .map((entry) => [
+              entry[0],
+              ...new Set(
+                entry[1]
+                  .map((outcome) => JSON.stringify([outcome.result, classes.get(outcome.heap)]))
+                  .sort(),
+              ),
+            ])
+            .sort(),
+        ]);
+        const id = known.get(key) ?? known.size;
+        known.set(key, id);
+        refined.set(heap, id);
+      }
+      if (known.size === count) return refined;
+      count = known.size;
+      classes = refined;
+    }
+  };
   const findViolation = () => {
     const sequential = getSequentialOutcomes();
+    let classes: Map<number, number> | undefined;
+    const isSameLater = (left: number, right: number) => {
+      if (left === right) return true;
+      classes ??= getHeapClasses(sequential);
+      return classes.get(left) === classes.get(right);
+    };
     const getLinearized = (shadows: Shadow[], returned: Returned) => {
       const entry = JSON.stringify([returned.id, returned.result]);
       const found = new Map<string, Shadow>();
@@ -255,7 +306,7 @@ export const createCallGraph = (variables: ServiceVariables) => {
         })),
       );
       if (!step.node.isIdle) return shadows;
-      return shadows.some((shadow) => shadow.heap === step.node.heap) ? undefined : [];
+      return shadows.some((shadow) => isSameLater(shadow.heap, step.node.heap)) ? undefined : [];
     };
     const seen = new Set<string>();
     let frontier = initialNodes.map((node): Linearization => {
