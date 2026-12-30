@@ -2528,13 +2528,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             }));
       }),
       ...sourceFile.statements.flatMap((statement) => {
-        const symbol =
-          isClassDeclaration(statement) &&
-          statement.name !== undefined &&
-          (ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Export) !== 0
-            ? getSymbol(statement.name)
-            : undefined;
-        return symbol === undefined ? [] : getCandidates([symbol.name], symbol);
+        if (
+          !isClassDeclaration(statement) ||
+          statement.name === undefined ||
+          (ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Export) === 0
+        ) {
+          return [];
+        }
+        const symbol = getSymbol(statement.name);
+        return symbol === undefined ? [] : getCandidates([statement.name.text], symbol);
       }),
     ];
     const bound = new Set(
