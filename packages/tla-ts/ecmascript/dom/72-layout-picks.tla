@@ -35,15 +35,26 @@ PickTallest(g, tallest, kids) ==
 \* Text fields that are as large as their content.
 FieldIsFree(g, node) ==
   LET isArea == WebIsHtml(g.s, node, {N("textarea")})
-      isLine == IF isArea \/ ~WebIsHtml(g.s, node, {N("input")}) THEN FALSE ELSE WebInputType(g.s, node) \in LayoutSizedTypes \cup {N("number")}
+      isLine == IF isArea \/ ~WebIsHtml(g.s, node, {N("input")}) THEN FALSE ELSE WebInputType(g.s, node) \in FieldTypes
   IN IF isArea \/ isLine THEN PickIsFree(g, node) ELSE FALSE
-\* The text of a field, or its placeholder, in a block of its own.
+\* The pseudo-element that a field's text has the style of, or Absent where the field has no text. A value has the place of a marker.
+FieldTypes == LayoutSizedTypes \cup {N("number")}
+FieldShows(s, node) == IF WebIsHtml(s, node, {N("textarea")}) THEN TRUE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in FieldTypes ELSE FALSE
+FieldName(s, node) ==
+  IF ~FieldShows(s, node) THEN Absent ELSE IF WebIsPlaceholder(s, node) THEN IF WebAttrOf(s, node, N("placeholder")) = <<>> THEN Absent ELSE N("::placeholder")
+  ELSE IF WebTextOf(s, node) = <<>> THEN Absent ELSE N("::marker")
+\* The text of a field, or its placeholder, in a block of its own. A newline at the end of a text area starts another line.
 FieldBox(g, kid) ==
   LET node == kid.node
-      isHint == WebIsPlaceholder(g.s, node)
-      units == IF isHint THEN WebAttrOf(g.s, node, N("placeholder")) ELSE WebTextOf(g.s, node)
-      v == (IF isHint THEN N("font-size") :> CssComputed(g.s, g.cx, [node |-> node, pseudo |-> N("::placeholder")], N("font-size")) ELSE <<>>)
-           @@ (IF WebIsHtml(g.s, node, {N("input")}) THEN (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")) ELSE <<>>) @@ LayoutBare @@ kid.v
+      name == FieldName(g.s, node)
+      isArea == WebIsHtml(g.s, node, {N("textarea")})
+      text == WebTextOf(g.s, node)
+      units == CASE name = N("::placeholder") -> WebAttrOf(g.s, node, N("placeholder")) [] isArea /\ text[Len(text)] = 10 -> Append(text, 10)
+                 [] ~isArea /\ WebInputType(g.s, node) = N("password") -> [i \in DOMAIN text |-> 8226] \o <<>> [] OTHER -> text
+      own == LayoutValues(g, LayoutPseudo(node, name))
+      IsPassed(prop) == prop = N("-faces") \/ (IF prop \notin DOMAIN WebStyles THEN FALSE ELSE WebStyles[prop].isInherited /\ prop \notin {N("writing-mode"), N("direction"), N("text-orientation")})
+      v == (IF isArea THEN <<>> ELSE (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")))
+           @@ (IF name # N("::placeholder") THEN <<>> ELSE [prop \in {one \in DOMAIN own : IsPassed(one)} |-> own[prop]]) @@ LayoutBare @@ kid.v
   IN [k |-> "block", node |-> Null, v |-> v, flow |-> "flow", display |-> N("anonymous"),
-      kids |-> IF units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> units]>>]
+      kids |-> IF name = Absent THEN <<>> ELSE <<[k |-> "text", node |-> LayoutPseudo(node, name), v |-> v, start |-> 1, units |-> units]>>]
 FieldTall(g, kid, w) == LayoutMax(LayoutFont(kid.v).line, LayoutPlace(StripFree(g), FieldBox(g, kid), 0, 0, w, Absent, <<>>, w).bottom)

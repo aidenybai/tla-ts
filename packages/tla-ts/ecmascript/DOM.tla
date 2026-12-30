@@ -6179,6 +6179,8 @@ RECURSIVE PickWide(_, _, _)
 RECURSIVE PickTall(_, _)
 RECURSIVE PickTallest(_, _, _)
 RECURSIVE FieldIsFree(_, _)
+RECURSIVE FieldShows(_, _)
+RECURSIVE FieldName(_, _)
 RECURSIVE FieldBox(_, _)
 RECURSIVE FieldTall(_, _, _)
 RECURSIVE AspectRead(_)
@@ -39467,6 +39469,8 @@ PickBoxes(g, node, v, Boxes(_)) ==
      ELSE IF label = <<>> THEN ConcatMap(kids, Boxes)
      ELSE IF WebIsHtml(g.s, node, {N("option")}) THEN <<Told(v)>>
      ELSE <<[k |-> "block", node |-> Null, v |-> sides, kids |-> <<Told(sides)>>, flow |-> "flow", display |-> N("anonymous")]>> \o ConcatMap(kids, Boxes)
+LayoutSizedTypes == {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password")}
+FieldTypes == LayoutSizedTypes \cup {N("number")}
 TableStyles == <<N("double"), N("solid"), N("dashed"), N("dotted"), N("ridge"), N("outset"), N("groove"), N("inset"), N("none")>>
 TableRimLines(grid, X(_), Y(_)) ==
   LET rims == grid.rims
@@ -39546,7 +39550,7 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, embedded, Made(_), Part(_)) =
        [] display = N("contents") /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded \cup {N("br"), N("wbr")}) ELSE FALSE) -> <<>>
        [] (IF isElement THEN WebIsHtml(g.s, node, {N("br")}) ELSE FALSE) -> <<[k |-> "break", node |-> node, v |-> v]>>
        [] display = N("contents") -> LayoutDressed(kids, v)
-       [] isEmbedded -> <<[Made(IF display = N("block") \/ flow # "flow" \/ WebIsHtml(g.s, node, {N("frame"), N("frameset")}) THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")] @@ (IF embedded = <<>> /\ LayoutFills(g, node) THEN [isFilling |-> TRUE] ELSE embedded)>>
+       [] isEmbedded -> <<[Made(IF display = N("block") \/ flow # "flow" \/ WebIsHtml(g.s, node, {N("frame"), N("frameset")}) THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")] @@ (IF embedded = <<>> /\ LayoutFills(g, node) THEN [isFilling |-> TRUE] ELSE embedded) @@ (IF ~isElement \/ embedded # <<>> THEN <<>> ELSE IF FieldName(g.s, node) = Absent THEN <<>> ELSE [isField |-> TRUE])>>
        [] (IF isElement THEN O(g.s, node).slots.ns = WebSvgNamespace ELSE FALSE) -> <<>>
        [] isInline -> LayoutSplit([k |-> "inline", node |-> node, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE])
        [] display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item")} -> <<Made("block")>>
@@ -39586,7 +39590,6 @@ LayoutBeside(g, box, kid, edges, given, y, x, w, h, whole, Placed(_, _)) ==
       band == LayoutBand(floats, begun.fit.y, tall, x, x + w)
   IN IF band[1] = begun.fit.left /\ band[2] = begun.fit.right THEN begun ELSE Fitted(tall)
 LayoutCharacters(font, count) == LET Whole(units) == ((units + 32) \div 64) * 64 IN (count - 1) * Whole(font.advance) + LayoutMax(Whole(font.advance), Whole(font.size))
-LayoutSizedTypes == {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password")}
 LayoutWholeView == <<PosZero, PosZero, OneNum, OneNum>>
 ShapeGeometry == {N("rect"), N("circle"), N("ellipse"), N("line"), N("polyline"), N("polygon"), N("path")}
 ShapeGroups == {N("g"), N("a"), N("switch"), N("svg"), N("symbol")}
@@ -76541,16 +76544,25 @@ PickTallest(g, tallest, kids) ==
   IN WebFold(Tall, tallest, kids)
 FieldIsFree(g, node) ==
   LET isArea == WebIsHtml(g.s, node, {N("textarea")})
-      isLine == IF isArea \/ ~WebIsHtml(g.s, node, {N("input")}) THEN FALSE ELSE WebInputType(g.s, node) \in LayoutSizedTypes \cup {N("number")}
+      isLine == IF isArea \/ ~WebIsHtml(g.s, node, {N("input")}) THEN FALSE ELSE WebInputType(g.s, node) \in FieldTypes
   IN IF isArea \/ isLine THEN PickIsFree(g, node) ELSE FALSE
+FieldShows(s, node) == IF WebIsHtml(s, node, {N("textarea")}) THEN TRUE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in FieldTypes ELSE FALSE
+FieldName(s, node) ==
+  IF ~FieldShows(s, node) THEN Absent ELSE IF WebIsPlaceholder(s, node) THEN IF WebAttrOf(s, node, N("placeholder")) = <<>> THEN Absent ELSE N("::placeholder")
+  ELSE IF WebTextOf(s, node) = <<>> THEN Absent ELSE N("::marker")
 FieldBox(g, kid) ==
   LET node == kid.node
-      isHint == WebIsPlaceholder(g.s, node)
-      units == IF isHint THEN WebAttrOf(g.s, node, N("placeholder")) ELSE WebTextOf(g.s, node)
-      v == (IF isHint THEN N("font-size") :> CssComputed(g.s, g.cx, [node |-> node, pseudo |-> N("::placeholder")], N("font-size")) ELSE <<>>)
-           @@ (IF WebIsHtml(g.s, node, {N("input")}) THEN (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")) ELSE <<>>) @@ LayoutBare @@ kid.v
+      name == FieldName(g.s, node)
+      isArea == WebIsHtml(g.s, node, {N("textarea")})
+      text == WebTextOf(g.s, node)
+      units == CASE name = N("::placeholder") -> WebAttrOf(g.s, node, N("placeholder")) [] isArea /\ text[Len(text)] = 10 -> Append(text, 10)
+                 [] ~isArea /\ WebInputType(g.s, node) = N("password") -> [i \in DOMAIN text |-> 8226] \o <<>> [] OTHER -> text
+      own == LayoutValues(g, LayoutPseudo(node, name))
+      IsPassed(prop) == prop = N("-faces") \/ (IF prop \notin DOMAIN WebStyles THEN FALSE ELSE WebStyles[prop].isInherited /\ prop \notin {N("writing-mode"), N("direction"), N("text-orientation")})
+      v == (IF isArea THEN <<>> ELSE (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")))
+           @@ (IF name # N("::placeholder") THEN <<>> ELSE [prop \in {one \in DOMAIN own : IsPassed(one)} |-> own[prop]]) @@ LayoutBare @@ kid.v
   IN [k |-> "block", node |-> Null, v |-> v, flow |-> "flow", display |-> N("anonymous"),
-      kids |-> IF units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> units]>>]
+      kids |-> IF name = Absent THEN <<>> ELSE <<[k |-> "text", node |-> LayoutPseudo(node, name), v |-> v, start |-> 1, units |-> units]>>]
 FieldTall(g, kid, w) == LayoutMax(LayoutFont(kid.v).line, LayoutPlace(StripFree(g), FieldBox(g, kid), 0, 0, w, Absent, <<>>, w).bottom)
 AspectRead(text) ==
   LET ts == CssNoSpace(CssTokensOf(text))
@@ -77077,7 +77089,7 @@ LayoutStyles(s, cx, node) ==
       Marked(acc, name) ==
         LET one == [node |-> node, pseudo |-> name] IN
         IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE LET made == LayoutKnown(s, acc, one) IN Listed(Imaged(made, one, made.known[one].used[N("content")]), one)
-      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE IF LayoutIsTold(s, node) THEN LayoutKnown(s, own, TallyMarkOf(target)) ELSE Listed(own, target)
+      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE IF LayoutIsTold(s, node) THEN LayoutKnown(s, own, TallyMarkOf(target)) ELSE IF FieldName(s, node) # Absent THEN LayoutKnown(s, own, [node |-> node, pseudo |-> FieldName(s, node)]) ELSE Listed(own, target)
       begun == Marked(Marked(Marked(backed, N("::first-line")), N("::first-letter")), N("::before"))
       slotted == IF ~WebIsHtml(s, node, {N("details")}) THEN begun ELSE IF WebShadowOf(s, node) # Null THEN begun ELSE LayoutKnown(s, begun, [node |-> node, pseudo |-> DetailsContent])
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), slotted, kids)
@@ -78066,7 +78078,7 @@ LayoutIsBaseless(box) == IF box.node = Null THEN FALSE ELSE Range(WebSplit(box.v
 LayoutIsFlex(box) == box.display \in {N("flex"), N("inline-flex")}
 LayoutScrollsOn(v, i) == v[N("overflow-") \o <<119 + i>>] \notin {N("visible"), N("clip")}
 LayoutScrolls(v) == LayoutScrollsOn(v, 1) \/ LayoutScrollsOn(v, 2)
-LayoutIsScroller(g, box) == IF box.node = Null \/ box.display = N("embedded") THEN FALSE ELSE LayoutScrolls(box.v) /\ box.node \notin g.spread
+LayoutIsScroller(g, box) == IF box.node = Null \/ (box.display = N("embedded") /\ "isField" \notin DOMAIN box) THEN FALSE ELSE LayoutScrolls(box.v) /\ box.node \notin g.spread
 LayoutClipMargin(g, node, i, edges, isScroller) ==
   LET name == N("overflow-clip-margin-") \o LayoutSides[i]
       text == CssComputed(g.s, g.cx, LayoutTarget(node), name)
@@ -78082,7 +78094,7 @@ LayoutPacked(box) ==
   LET text == box.v[N("align-content")]
       word == LayoutWord(box.v, N("align-content"))
       way == CASE word \in {N("center"), N("space-around"), N("space-evenly")} -> "middle" [] word \in {N("end"), N("flow-end"), N("flex-end")} \/ text = N("last baseline") -> "high" [] OTHER -> "low"
-      isPlain == box.k \in {"block", "atom"} /\ box.display \notin {N("embedded"), N("table-cell")} /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) /\ ~LayoutIsTable(box)
+      isPlain == box.k \in {"block", "atom"} /\ (box.display \notin {N("embedded"), N("table-cell")} \/ "isField" \in DOMAIN box) /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) /\ ~LayoutIsTable(box)
   IN IF box.node = Null THEN Absent ELSE IF text = N("normal") \/ ~isPlain THEN Absent
      ELSE [way |-> way, isSafe |-> FetchStarts(text, N("safe ")) \/ (~FetchStarts(text, N("unsafe ")) /\ (~LayoutScrollsOn(box.v, 2) \/ word \notin {N("center"), N("end"), N("flow-end"), N("flex-end")}))]
 LayoutIsRoot(g, box) ==
@@ -78372,7 +78384,8 @@ LayoutTitled(box, titled, legend, x, y, w) ==
 LayoutDone(frags, pending, floats, bottom, trail, first, last) == [frags |-> frags, pending |-> pending, floats |-> floats, bottom |-> bottom, trail |-> trail, first |-> first, last |-> last]
 LayoutFill(g, box, x, y, w, h, floats, isOpen) == LayoutFilled(g, IF MarginTrimSides(box) = {} THEN box ELSE [box EXCEPT !.kids = MarginTrimKids(g, box, w)], x, y, w, h, floats, isOpen)
 LayoutFilled(g, box, x, y, w, h, floats, isOpen) ==
-  IF box.display = N("embedded") THEN LayoutDone(IF WebIsHtml(g.s, box.node, {N("frameset")}) THEN FramesetBoxes(g, box.node, x, y, w, LayoutOr(h, 0)) ELSE ShapesOf(StripFree(g), box, x, y, w, LayoutOr(h, 0)), <<>>, floats, y, LayoutNoMargin, Absent, Absent)
+  IF "isField" \in DOMAIN box THEN LET placed == LayoutPlace(StripFree(g), FieldBox(g, box), x, y, w, Absent, <<>>, w) IN LayoutDone(placed.frags, <<>>, floats, placed.bottom, LayoutNoMargin, Absent, Absent)
+  ELSE IF box.display = N("embedded") THEN LayoutDone(IF WebIsHtml(g.s, box.node, {N("frameset")}) THEN FramesetBoxes(g, box.node, x, y, w, LayoutOr(h, 0)) ELSE ShapesOf(StripFree(g), box, x, y, w, LayoutOr(h, 0)), <<>>, floats, y, LayoutNoMargin, Absent, Absent)
   ELSE IF LayoutIsFlex(box) THEN LayoutFlex(g, box, x, y, w, h, floats)
   ELSE IF LayoutIsGrid(box) THEN LayoutGrid(g, box, x, y, w, h, floats)
   ELSE IF ColumnsIsHolder(box) THEN ColumnsFill(g, box, x, y, w, h)
@@ -83342,6 +83355,7 @@ SketchPiece(got, at, frag) ==
       frame == IF node.type = "pseudo" \/ stands # Absent \/ shown # Null THEN 0 ELSE WebFrameOf(s, element)
       isPicture == ~isBare /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
+                 [] FieldShows(s, element) -> IF local = N("textarea") /\ Value(N("resize")) # N("none") THEN N("a handle to resize;") ELSE <<>>
                  [] local \in SketchKinds /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       Room(i, one, other) == LayoutNum(LayoutMax((IF i = 1 THEN frag.w ELSE frag.h) - frag.border[one] - frag.border[other] - frag.padding[one] - frag.padding[other], 0))
