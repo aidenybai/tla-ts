@@ -1255,7 +1255,9 @@ export const parse = (
       }
       // Deviation from SANY: TLAplusParser#matchFcnConst reads the a, e in {a, e \in S} or the <<1, 2>> in {<<1, 2>> \in S} as a bound, a bug its comment names; tla-ts reads a set enumeration, as the grammar does.
       const first =
-        peek().kind === "Identifier" && isAt("\\in", 1) ? parseSetMembership() : parseExpression();
+        !isTlapm && peek().kind === "Identifier" && isAt("\\in", 1)
+          ? parseSetMembership()
+          : parseExpression();
       // Deviation from SANY: TLAplusParser#BraceCases rejects {e \in S : x \in T} for an e that binds no name, as in {1 \in S : x \in T} or {@ \in S : x \in T}, an incorrect error its comment names; tla-ts reads a set of all.
       if (accept(":")) {
         const bounds = parseBounds();
