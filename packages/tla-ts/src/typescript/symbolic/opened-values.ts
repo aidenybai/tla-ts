@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { isTypeReference } from "../context";
 import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
 import { simple } from "../proof-values";
 import { isLibraryNode } from "./class-members";
@@ -46,6 +47,9 @@ export const createChoice = (pick: (choice: Choice) => JsValue) => {
   const choice: Choice = new Choice(() => ({ text: "", value: pick(choice) }));
   return choice;
 };
+
+const isTuple = (type: ts.Type): type is ts.TupleTypeReference =>
+  isTypeReference(type) && (type.target.objectFlags & ts.ObjectFlags.Tuple) !== 0;
 
 /** Makes values of which a proof knows only the type, part by part as a run reads them. */
 export const createOpenedValues = (options: OpenedValuesOptions) => {
@@ -247,6 +251,34 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         );
   };
 
+  const pickLength = (target: ts.TupleType, path: string) => {
+    let length = target.minLength;
+    while (
+      length < target.fixedLength &&
+      heap.test(
+        heap.getUnknown(`${path} has more than ${length} elements`, `${path}_hasMoreThan${length}`),
+      )
+    ) {
+      length += 1;
+    }
+    return length;
+  };
+
+  const openTuple = (type: ts.Type, path: string, length: number) => {
+    const members = type
+      .getProperties()
+      .filter((property) => /^\d+$/.test(property.name) && Number(property.name) < length);
+    const array = heap.createArray(members.map(() => undefined));
+    array.isOpenedTuple = true;
+    for (const member of members) {
+      array.properties.set(
+        member.name,
+        createDataProperty(open(checker.getTypeOfSymbol(member), `${path}[${member.name}]`)),
+      );
+    }
+    return array;
+  };
+
   const openMember = (
     type: ts.Type,
     path: string,
@@ -272,17 +304,11 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       if (primitive !== undefined) return openPrimitive([primitive], path);
     }
     if (type.getCallSignatures().length > 0) return openFunction(type, path);
-    if (checker.isTupleType(type)) {
-      const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
-      const array = heap.createArray(members.map(() => undefined));
-      array.isOpenedTuple = true;
-      for (const member of members) {
-        array.properties.set(
-          member.name,
-          createDataProperty(open(checker.getTypeOfSymbol(member), `${path}[${member.name}]`)),
-        );
-      }
-      return array;
+    if (isTuple(type)) {
+      const target = type.target;
+      return target.hasRestElement || target.minLength === target.fixedLength
+        ? openTuple(type, path, target.elementFlags.length)
+        : createChoice(() => openTuple(type, path, pickLength(target, path)));
     }
     const pick = (chosen: Choice) =>
       checker.isArrayType(type)

@@ -353,6 +353,26 @@ TLA.contract(read, ({ args, pre }) => {
     expect(result.status).toBe(255);
   });
 
+  it.each([
+    ["[number, number?]", "items.length === 2", 3],
+    ["[number, number?]", "items.length <= 2 && typeof items[0] === 'number'", 0],
+    ["readonly [number, string?, boolean?]", "items.length !== 2", 3],
+    ["readonly [number, string?, boolean?]", "items.length === 3 || items[2] === undefined", 0],
+    ["[number?]", "0 in items", 3],
+  ])("knows for a %s from a caller whether %s", async (type, claim, status) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const read = (items: ${type}) => (${claim} ? 1 : 2);
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(status);
+  });
+
   it("refuses to leave an item of unknown type out of JSON.stringify's list", async () => {
     const folder = writeFiles({
       "main.ts": `export const read = (box: unknown) =>
