@@ -2,17 +2,21 @@ import { IconChevronSm, IconX } from "@pierre/icons";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import {
+  getChapter,
+  getLoaded,
+  type MediaChapter,
   MediaChip,
   MediaClock,
   MediaMuteChip,
   MediaPlayChip,
   MediaSeekBar,
   MediaSpeedChip,
+  MediaTitle,
 } from "./media-controls";
 
 interface TourControlsProps {
   voiceRef: RefObject<HTMLAudioElement | null>;
-  startTimes: number[];
+  chapters: MediaChapter[];
   step: number;
   isPaused: boolean;
   onToggle: () => void;
@@ -27,6 +31,8 @@ export const TourControls = (props: TourControlsProps) => {
   const voiceRef = props.voiceRef;
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [loaded, setLoaded] = useState(0);
+  const [aim, setAim] = useState<number>();
   const [hasFailed, setHasFailed] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -49,16 +55,19 @@ export const TourControls = (props: TourControlsProps) => {
     const read = () => {
       setTime(voice.currentTime);
       setDuration(Number.isFinite(voice.duration) ? voice.duration : 0);
+      setLoaded(getLoaded(voice));
       setHasFailed(voice.error !== null);
     };
     read();
     voice.addEventListener("timeupdate", read);
     voice.addEventListener("durationchange", read);
+    voice.addEventListener("progress", read);
     voice.addEventListener("error", read);
     voice.addEventListener("loadstart", read);
     return () => {
       voice.removeEventListener("timeupdate", read);
       voice.removeEventListener("durationchange", read);
+      voice.removeEventListener("progress", read);
       voice.removeEventListener("error", read);
       voice.removeEventListener("loadstart", read);
       voice.playbackRate = 1;
@@ -85,44 +94,28 @@ export const TourControls = (props: TourControlsProps) => {
         setIsOpen(true);
       }}
       className={cn(
-        "flex flex-col gap-2.5 rounded-b-[18px] bg-linear-to-t from-card from-75% to-transparent px-3.5 pt-8 pb-3.5",
+        "flex flex-col gap-2 rounded-b-[18px] bg-linear-to-t from-card from-75% to-transparent px-3.5 pt-8 pb-3.5",
         props.className,
       )}
     >
       <div className="flex items-center gap-1.5 pointer-coarse:gap-3">
-        <MediaPlayChip isPaused={props.isPaused} isWaiting={false} onToggle={props.onToggle} />
+        <MediaPlayChip isPaused={props.isPaused} onToggle={props.onToggle} />
+        <MediaTitle title={(getChapter(props.chapters, aim ?? time) ?? props.chapters[0]).title} />
         <div
           inert={!isOpen}
           className={cn(
-            "flex items-center transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-opacity",
+            "flex items-center pointer-coarse:gap-3 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-opacity",
             !isOpen && "pointer-events-none translate-y-1 opacity-0",
           )}
         >
           <MediaMuteChip audioRef={voiceRef} />
-        </div>
-        <MediaClock
-          time={time}
-          duration={duration}
-          failure={hasFailed ? "The narration didn’t load" : undefined}
-          className={cn(
-            "transition-[translate] duration-300 ease-out motion-reduce:transition-none max-[23rem]:sr-only [&>span]:max-[26rem]:sr-only",
-            !isOpen && "-translate-x-8 pointer-coarse:-translate-x-11",
-          )}
-        />
-        <div
-          inert={!isOpen}
-          className={cn(
-            "ms-auto flex items-center gap-1.5 pointer-coarse:gap-3 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-opacity",
-            !isOpen && "pointer-events-none translate-y-1 opacity-0",
-          )}
-        >
           <MediaSpeedChip audioRef={voiceRef} />
           <MediaChip label="Previous step" isDisabled={props.step === 0} onClick={props.onPrevious}>
             <IconChevronSm className="rotate-90" />
           </MediaChip>
           <MediaChip
             label="Next step"
-            isDisabled={props.step === props.startTimes.length - 1}
+            isDisabled={props.step === props.chapters.length - 1}
             onClick={props.onNext}
           >
             <IconChevronSm className="-rotate-90" />
@@ -131,11 +124,20 @@ export const TourControls = (props: TourControlsProps) => {
             <IconX />
           </MediaChip>
         </div>
+        <MediaClock
+          time={aim ?? time}
+          duration={duration}
+          failure={hasFailed ? "The narration didn’t load" : undefined}
+          className="max-[23rem]:sr-only [&_[data-total]]:max-[30rem]:sr-only"
+        />
       </div>
       <MediaSeekBar
         time={time}
         duration={duration}
-        chapters={props.startTimes.map((startsAt) => ({ startsAt }))}
+        loaded={loaded}
+        chapters={props.chapters}
+        aim={aim}
+        onAim={setAim}
         onSeek={(seconds) => {
           setTime(seconds);
           props.onSeek(seconds);
