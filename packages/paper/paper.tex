@@ -6,12 +6,13 @@
 \usepackage[T1]{fontenc}
 \usepackage{newtxmath}
 \usepackage[varqu,varl,scaled=0.95]{inconsolata}
+\usepackage[scaled=0.88]{helvet}
 \usepackage{microtype}
 \usepackage{array}
 \usepackage{booktabs}
 \usepackage{listings}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usetikzlibrary{arrows.meta,calc,positioning,shapes.geometric}
 \usepackage[colorlinks,allcolors=black,urlcolor=blue,breaklinks]{hyperref}
 \urlstyle{same}
 
@@ -26,6 +27,24 @@
 \definecolor{contrast}{HTML}{F47230}
 \definecolor{third}{HTML}{00B894}
 \definecolor{fourth}{HTML}{F2A600}
+\definecolor{ink}{HTML}{2B3440}
+\definecolor{muted}{HTML}{6B7580}
+\definecolor{rule}{HTML}{C9D0D7}
+\definecolor{paper}{HTML}{EEF1F4}
+\tikzset{
+  chart/.style={x=1mm, y=-1mm, font=\sffamily\scriptsize, text=ink, draw=ink, line cap=round},
+  value/.style={font=\ttfamily\scriptsize},
+  flow/.style={-{Stealth[length=1.7mm, width=1.4mm]}, line width=0.55pt},
+  caption text/.style={font=\sffamily\scriptsize, text=muted},
+}
+% Tint behind the next #2 lines of a listing, with an accent bar in color #1.
+\newcommand{\band}[2]{\rlap{\smash{\raisebox{\dimexpr0.74\baselineskip-#2\baselineskip+0.6pt\relax}{%
+  \hspace*{-3pt}\textcolor{#1}{\rule{1.4pt}{\dimexpr#2\baselineskip-1.2pt\relax}}%
+  \textcolor{#1!13}{\rule{\dimexpr\linewidth-1pt\relax}{\dimexpr#2\baselineskip-1.2pt\relax}}}}}}
+\newcommand{\chip}[1]{\textcolor{#1}{\rule[-0.2ex]{1.3ex}{1.3ex}}}
+% A segment of a timeline: style, first column, last column, row, text.
+\newcommand{\segment}[5]{\node[#1, anchor=north west, minimum height=4mm, inner sep=0pt,
+  minimum width={(#3-#2+1)*\cell-0.8mm}, value] at ({(#2-1)*\cell},{#4*4.9}) {#5};}
 \definecolor{keyword}{HTML}{5B3A9B}
 \definecolor{comment}{HTML}{5F6B76}
 \definecolor{string}{HTML}{1C7632}
@@ -115,42 +134,46 @@ This paper describes version 0.0.36 at revision \code{13806bb}.
 \label{sec:overview}
 
 \begin{figure}[t]
-\begin{minipage}[t]{0.52\textwidth}
+\lstset{escapeinside={(*}{*)}}
+\begin{minipage}[t]{0.51\textwidth}
 \begin{lstlisting}
 // src/editor.ts
 import { getSaved, put } from "#server";
 
-let draft = 0;
+(*\band{main}{2}*)let draft = 0;
 let isDirty = false;
-
-export const edit = (value: 1 | 2) => {
+(*\band{third}{4}*)export const edit = (value: 1 | 2) => {
   draft = value;
   isDirty = true;
 };
-export const save = async () => {
+(*\band{third}{4}*)export const save = async () => {
   await put(draft);
   isDirty = false;
 };
-export const isCleanSaved = () =>
+(*\band{keyword}{2}*)export const isCleanSaved = () =>
   isDirty || getSaved() === draft;
 \end{lstlisting}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.47\textwidth}
+\begin{minipage}[t]{0.465\textwidth}
 \begin{lstlisting}
 // server.ts, a stand-in
 import { request } from "tla-ts:io";
 
-let saved = 0;
-
+(*\band{main}{1}*)let saved = 0;
 export const put = (value: number) =>
-  request("put", () => {
+(*\band{fourth}{3}*)  request("put", () => {
     saved = value;
   });
-
 export const getSaved = () => saved;
 \end{lstlisting}
+\vspace{3mm}
+{\sffamily\scriptsize\color{ink}\renewcommand{\arraystretch}{1.15}%
+\begin{tabular}{@{}l@{\hspace{1.5mm}}l@{\hspace{5mm}}l@{\hspace{1.5mm}}l@{}}
+\chip{main} & State & \chip{keyword} & Invariant \\
+\chip{third} & Action & \chip{fourth} & Request, where a call waits \\
+\end{tabular}}
 \end{minipage}
-\caption{Source code of the running example. The left side is the editor that is checked, and the right side is the stand-in for the server. The call to \code{request} is where a save has to wait.}
+\caption{Source code of the running example. The left side is the editor that is checked, and the right side is the stand-in for the server. The colors show what each part is turned into.}
 \label{fig:editor}
 \end{figure}
 
@@ -160,46 +183,87 @@ The developer writes one property: if the editor is not dirty, the server should
 Since a real server can't run inside the model checker, \code{server.ts} is used as a stand-in.
 The \code{request} function takes a label and a callback to describe what the server does when the request is completed.
 
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[chart,
+  card/.style={draw=ink, line width=0.6pt, fill=white, rounded corners=1.2pt, align=left, inner sep=1mm, value, text width=18.4mm},
+  wrong/.style={card, draw=contrast, fill=contrast!16, line width=1.1pt},
+  clean/.style={circle, draw=muted, line width=0.6pt, fill=white, inner sep=0pt, minimum size=2.1mm},
+  dirty/.style={clean, fill=muted}, call/.style={font=\ttfamily\tiny, text=contrast!70!black, inner sep=0.4mm},
+  edge/.style={draw=rule, line width=0.55pt, -{Stealth[length=1.2mm, width=1mm]}},
+  trace/.style={draw=contrast, line width=1.2pt, -{Stealth[length=1.9mm, width=1.7mm]}}]
+\node[card] (s0) at (0,0) {draft = 0\\saved = 0\\isDirty = false\\open = none};
+\node[card] (s3) at (33,0) {draft = 0\\saved = 0\\isDirty = false\\open = put};
+\node[card] (s6) at (66,0) {draft = 1\\saved = 0\\isDirty = true\\open = put};
+\node[wrong] (s19) at (99,0) {draft = 1\\saved = 0\\isDirty = false\\open = none};
+\node[dirty] (s1) at (33,24.6) {};
+\node[dirty] (s2) at (33,33.4) {};
+\node[dirty] (s7) at (66,12.2) {};
+\node[clean] (s8) at (66,15.6) {};
+\node[clean] (s9) at (66,19.0) {};
+\node[dirty] (s4) at (66,24.6) {};
+\node[dirty] (s5) at (66,33.4) {};
+\node[dirty] (s18) at (99,12.2) {};
+\node[dirty] (s10) at (99,19.8) {};
+\node[dirty] (s11) at (99,22.9) {};
+\node[dirty] (s12) at (99,26.0) {};
+\node[clean] (s13) at (99,29.1) {};
+\node[dirty] (s14) at (99,32.2) {};
+\node[dirty] (s15) at (99,35.3) {};
+\node[dirty] (s16) at (99,38.4) {};
+\node[clean] (s17) at (99,41.5) {};
+\draw[edge] (s0.south east) -- (s1.west);
+\draw[edge] (s0.south east) -- (s2.west);
+\draw[trace] (s0) -- node[above=0.3mm, call] {save()} (s3);
+\draw[edge] (s1) to[bend right=14] (s2);
+\draw[edge] (s2) to[bend right=14] (s1);
+\draw[edge] (s1.east) -- (s4.west);
+\draw[edge] (s2.east) -- (s5.west);
+\draw[trace] (s3) -- node[above=0.3mm, call] {edit(1)} (s6);
+\draw[edge] (s3.south east) -- (s7.west);
+\draw[edge] (s3.south east) -- (s8.west);
+\draw[edge] (s3.south east) -- (s9.west);
+\draw[edge] (s4.east) -- (s10.west);
+\draw[edge] (s4.east) -- (s11.west);
+\draw[edge] (s4.east) -- (s12.west);
+\draw[edge] (s4.east) -- (s13.west);
+\draw[edge] (s5.east) -- (s14.west);
+\draw[edge] (s5.east) -- (s15.west);
+\draw[edge] (s5.east) -- (s16.west);
+\draw[edge] (s5.east) -- (s17.west);
+\draw[edge] (s6.south) -- (s7);
+\draw[edge] (s6.south east) -- (s18.west);
+\draw[trace] (s6) -- node[above=0.3mm, call] {put finishes} (s19);
+\node[clean] at (-9.6,24) {}; \node[anchor=west, caption text] at (-8,24) {isDirty = false};
+\node[dirty] at (-9.6,28) {}; \node[anchor=west, caption text] at (-8,28) {isDirty = true};
+\draw[trace] (-11,32) -- (-7.6,32); \node[anchor=west, caption text] at (-7.2,32) {Trace that is printed};
+\end{tikzpicture}
+\caption{All 20 states that TLA-ts finds before it stops at the lost change. Each arrow is a call or a request that finishes (calls that lead back to the same state are left out). In the last state of the trace, the editor is not dirty but the server has the old draft.}
+\label{fig:graph}
+\end{figure}
+
 \paragraph{A lost change.}
 When we run \code{npx tla src}, TLA-ts explores 20 distinct states and prints a trace with four states.
-Here are the calls and the variables that change:
-\begin{lstlisting}[style=output]
-Error: Invariant editor.isCleanSaved is violated.
-State 1: <Initial predicate>  draft = 0  saved = 0  isDirty = FALSE
-State 2: <editor_save>        openRequests = <<"put">>
-State 3: <editor_edit(1)>     draft = 1  isDirty = TRUE
-State 4: <CompleteRequest>    openRequests = <<>>  isDirty = FALSE
-\end{lstlisting}
-Each step in the trace is either a call from the user or a request that finishes (see the left side of Figure~\ref{fig:orders}).
+Each step in the trace is either a call from the user or a request that finishes (see Figure~\ref{fig:graph}).
 The bug is in \code{save}, which clears the flag when the request finishes.
 It does not check if the draft was changed after the request was sent, so the new text is marked as saved even though the server never received it.
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[x=1mm, y=-1mm, font=\footnotesize,
-  message/.style={-{Stealth[length=1.6mm]}}, note/.style={font=\scriptsize\ttfamily}]
-\begin{scope}
-\node at (6,0) {editor}; \node at (44,0) {server};
-\draw[gray] (6,3) -- (6,41); \draw[gray] (44,3) -- (44,41);
-\draw[message] (6,8) -- node[above, sloped, note] {put(0)} (44,14);
-\node[note, anchor=west] at (8,20) {edit(1)}; \fill (6,20) circle (0.7);
-\draw[message] (44,24) -- (6,30);
-\node[note, anchor=west] at (8,34) {isDirty = false};
-\node[note, anchor=east] at (43,20) {saved = 0};
-\node at (25,46) {(a) An edit during a save};
-\end{scope}
-\begin{scope}[xshift=64mm]
-\node at (6,0) {editor}; \node at (44,0) {server};
-\draw[gray] (6,3) -- (6,41); \draw[gray] (44,3) -- (44,41);
-\draw[message] (6,6) -- node[above, pos=0.72, sloped, note] {put(0)} (44,34);
-\node[note, anchor=east] at (4.6,11) {edit(1)}; \fill (6,11) circle (0.7);
-\draw[message] (6,16) -- node[below, pos=0.2, sloped, note] {put(1)} (44,20);
-\node[note, anchor=west] at (45,20) {saved = 1};
-\node[note, anchor=west] at (45,34) {saved = 0};
-\node at (25,46) {(b) Two saves that overtake each other};
-\end{scope}
+\newlength{\cell}\setlength{\cell}{16.4mm}
+\begin{tikzpicture}[chart, busy/.style={fill=fourth!38}, zero/.style={fill=paper}, one/.style={fill=main!24},
+  bad/.style={fill=contrast!30, draw=contrast, line width=0.9pt}]
+\foreach \column/\name in {1/save(), 2/edit(1), 3/save(), 4/{put(1) finishes}, 5/{put(0) finishes}}
+  {\draw[rule, line width=0.5pt] ({\column*\cell-0.4mm},-1.2) -- ({\column*\cell-0.4mm},19.4);
+   \node[font=\ttfamily\tiny, inner sep=0pt] at ({\column*\cell-0.4mm},-2.8) {\name};}
+\foreach \row/\name in {0/First save, 1/Second save, 2/{\ttfamily draft}, 3/{\ttfamily saved}}
+  {\node[anchor=east] at (-1.5,\row*4.9+2) {\name};}
+\segment{busy}{2}{5}{0}{put(0) is open}
+\segment{busy}{4}{4}{1}{put(1)}
+\segment{zero}{1}{2}{2}{0}\segment{one}{3}{6}{2}{1}
+\segment{zero}{1}{4}{3}{0}\segment{one}{5}{5}{3}{1}\segment{bad}{6}{6}{3}{0}
 \end{tikzpicture}
-\caption{The two orders that TLA-ts reports. In (a), the flag is cleared while the server still has the old draft. In (b), which is found after (a) is fixed, the older request finishes last and overwrites the newer text.}
+\caption{The second bug, which is found after the first one is fixed. The two saves overlap, and the older request finishes last. As a result, the server is left with 0 while the draft is 1.}
 \label{fig:orders}
 \end{figure}
 
@@ -209,7 +273,7 @@ The obvious fix is to compare the two values after the request finishes:
   isDirty = getSaved() !== draft;
 \end{lstlisting}
 This fix makes the invariant hold in all 270 reachable states, but the run still fails.
-TLA-ts prints the order on the right side of Figure~\ref{fig:orders}, together with this message:
+TLA-ts prints the order in Figure~\ref{fig:orders}, together with this message:
 \begin{lstlisting}[style=output]
 No order of the calls after state 1, run one at a time,
 gives these results and ends in state 6:
@@ -241,12 +305,12 @@ All three versions of the editor behaved as they did in TLA-ts.
 \toprule
 In the module & In the specification & Example \\
 \midrule
-Top-level \code{let}, or an object & State variable & \code{draft} \\
+Top-level \code{let}, or an object & \chip{main} State variable & \code{draft} \\
 Initializer & Initial value & \code{0} \\
 \code{let} without an initializer & One initial state per value of its type & \\
-Exported function that writes & Action, with every argument list & \code{edit} \\
+Exported function that writes & \chip{third} Action, with every argument list & \code{edit} \\
 Early \code{return} & Case in which the action has no step & \\
-Exported boolean function & Invariant & \code{isCleanSaved} \\
+Exported boolean function & \chip{keyword} Invariant & \code{isCleanSaved} \\
 Other exported function & Check for errors that the engine raises & \code{getSaved} \\
 \bottomrule
 \end{tabular}
@@ -334,24 +398,34 @@ This can be intentional, but TLA-ts still reports it if no sequential run gives 
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[font=\footnotesize, node distance=5mm and 4.5mm,
-  box/.style={draw, rounded corners=1.5pt, minimum height=8mm, align=center, inner xsep=1.8mm},
-  file/.style={box, fill=black!5}, flow/.style={-{Stealth[length=1.6mm]}}]
-\node[file] (module) {TypeScript\\module};
-\node[box, right=of module] (front) {Front end};
-\node[file, right=of front] (spec) {\code{ProgramCode}\\and \code{JS.tla}};
-\node[box, right=of spec] (checker) {Checker\\(port of TLC)};
-\node[file, right=of checker] (trace) {Pass, or\\a trace of calls};
-\node[box, below=of spec] (prover) {Proof manager\\(port of \code{tlapm})};
-\node[box, below=of checker] (engine) {Step engine};
-\node[file, left=of prover] (theorem) {Theorem\\module};
-\node[file, right=of engine] (proof) {Obligations,\\proved or failed};
-\draw[flow] (module) -- (front); \draw[flow] (front) -- (spec); \draw[flow] (spec) -- (checker); \draw[flow] (checker) -- (trace);
-\draw[flow] (front) -- (theorem); \draw[flow] (theorem) -- (prover);
+\begin{tikzpicture}[chart,
+  part/.style={draw=ink, fill=white, line width=0.6pt, rounded corners=1.2pt, align=center, minimum height=9mm, inner xsep=1.4mm},
+  file/.style={part, draw=none, fill=paper}, outcome/.style={part, draw=none}]
+\fill[main!7, rounded corners=2pt] (33.5,-7.2) rectangle (122,8.6);
+\fill[third!9, rounded corners=2pt] (33.5,10.6) rectangle (122,26.4);
+\node[anchor=north west, inner sep=0pt, font=\ttfamily\tiny, text=main!75!black] at (35,-6) {npx tla};
+\node[anchor=north west, inner sep=0pt, font=\ttfamily\tiny, text=third!55!black] at (35,11.8) {npx tla tlapm};
+\node[file, minimum width=14mm] (module) at (7,9.6) {TypeScript\\module};
+\node[part, minimum width=11mm] (front) at (24,9.6) {Front\\end};
+\node[file, minimum width=19mm] (spec) at (46,1.8) {{\ttfamily ProgramCode}\\and {\ttfamily JS.tla}};
+\node[part, minimum width=27mm] (checker) at (76,1.8) {Model checker\\\color{muted}(port of TLC)};
+\node[outcome, minimum width=19mm, fill=main!20] (trace) at (110,1.8) {Pass, or a\\trace of calls};
+\node[file, minimum width=19mm] (theorem) at (46,19.6) {Theorem\\module};
+\node[part, minimum width=27mm] (manager) at (76,19.6) {Proof manager\\\color{muted}(port of {\ttfamily tlapm})};
+\node[outcome, minimum width=19mm, fill=third!24] (proof) at (110,19.6) {Obligations,\\proved or not};
+\draw[flow] (module) -- (front);
+\draw[flow, rounded corners=1.5pt] (front.east) -- ++(1.8,0) |- (spec.west);
+\draw[flow, rounded corners=1.5pt] (front.east) -- ++(1.8,0) |- (theorem.west);
+\draw[flow] (spec) -- (checker); \draw[flow] (checker) -- (trace);
+\draw[flow] (theorem) -- (manager); \draw[flow] (manager) -- (proof);
+\node[part, dashed, minimum height=5mm, minimum width=27mm] (engine) at (76,-12.4) {Step engine};
 \draw[flow, dashed] (engine) -- (checker);
-\draw[flow] (prover.south) -- ++(0,-3mm) -| (proof.south);
+\node[part, dashed, minimum height=5mm, minimum width=27mm] (provers) at (76,31.6) {Z3, Zenon, Isabelle, LS4};
+\draw[flow, {Stealth[length=1.7mm, width=1.4mm]}-{Stealth[length=1.7mm, width=1.4mm]}, dashed] (manager) -- (provers);
+\node[anchor=west, caption text] at (90.5,-12.4) {native operators of {\ttfamily JS.tla}};
+\node[anchor=west, caption text] at (90.5,31.6) {separate programs};
 \end{tikzpicture}
-\caption{The parts of TLA-ts. Shaded boxes are files or results. The step engine replaces operators of \code{JS.tla} with native code during a check. The proof manager starts provers such as Z3 as separate programs.}
+\caption{The parts of TLA-ts. The model checker and the proof manager start from the same module. The step engine replaces operators of \code{JS.tla} with native code during a check. The provers are installed separately.}
 \label{fig:architecture}
 \end{figure}
 
@@ -367,34 +441,33 @@ TLA-ts takes a different approach for the code inside functions, where the progr
 First, the front end parses the module with the TypeScript compiler, removes the types, and writes the code to a second TLA+ module called \code{ProgramCode}.
 Then, an action in the specification sets the next state to the result of interpreting one call.
 Since \code{JS.tla} does not depend on the program, it can be tested with test262, the conformance suite used by JavaScript engines (see Section~\ref{sec:rq2}).
+Figure~\ref{fig:architecture} shows how the parts of TLA-ts fit together.
 
 \subsection{Comparing states}
 \label{sec:canonical}
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[x=1mm, y=-1mm, font=\scriptsize\ttfamily,
-  object/.style={draw, rounded corners=1pt, minimum height=4.4mm, minimum width=17mm, inner sep=1mm},
-  garbage/.style={object, dashed, draw=black!45, text=black!55},
-  link/.style={-{Stealth[length=1.4mm]}}, title/.style={font=\footnotesize}]
+\begin{tikzpicture}[chart, slot/.style={minimum height=4.6mm, minimum width=22mm, inner sep=0pt, value, anchor=west},
+  address/.style={value, text=muted, anchor=east}, first/.style={slot, fill=main!22}, second/.style={slot, fill=third!26},
+  garbage/.style={slot, draw=rule, dashed, text=muted}, title/.style={font=\sffamily\scriptsize\bfseries, anchor=west}]
+\newcommand{\heap}[2]{\node[title] at (0,-0.6) {#1}; \node[value, anchor=west] at (0,4.4) {list = \#\hspace{0.1em}#2};}
 \begin{scope}
-\node[title] at (17,0) {Heap after one order};
-\node (root) at (2,8) {list}; \node[object] (first) at (22,8) {3: value 1};
-\node[garbage] at (22,14) {4: value 9}; \node[object] (second) at (22,20) {5: value 2};
-\draw[link] (root) -- (first); \draw[link] (first.east) -- ++(3,0) |- (second.east);
+\heap{One order}{3}
+\node[address] at (3,10) {3}; \node[first] at (4,10) {value 1, next 5};
+\node[address] at (3,15.2) {4}; \node[garbage] at (4,15.2) {value 9};
+\node[address] at (3,20.4) {5}; \node[second] at (4,20.4) {value 2};
 \end{scope}
-\begin{scope}[xshift=42mm]
-\node[title] at (17,0) {Heap after another};
-\node (root) at (2,8) {list}; \node[object] (first) at (22,8) {7: value 1};
-\node[object] (second) at (22,20) {6: value 2};
-\draw[link] (root) -- (first); \draw[link] (first.east) -- ++(3,0) |- (second.east);
+\begin{scope}[xshift=37mm]
+\heap{Another order}{7}
+\node[address] at (3,15.2) {6}; \node[second] at (4,15.2) {value 2};
+\node[address] at (3,20.4) {7}; \node[first] at (4,20.4) {value 1, next 6};
 \end{scope}
-\draw[-{Stealth[length=2mm]}, line width=0.8pt] (77,14) -- (85,14);
-\begin{scope}[xshift=86mm]
-\node[title] at (17,0) {Canonical form of both};
-\node (root) at (2,8) {list}; \node[object, draw=main, line width=0.8pt] (first) at (22,8) {1: value 1};
-\node[object, draw=main, line width=0.8pt] (second) at (22,20) {2: value 2};
-\draw[link] (root) -- (first); \draw[link] (first.east) -- ++(3,0) |- (second.east);
+\draw[flow, line width=0.9pt] (67,15.2) -- node[above, align=center, caption text] {visit and\\renumber} (85,15.2);
+\begin{scope}[xshift=90mm]
+\heap{Canonical form}{1}
+\node[address] at (3,15.2) {1}; \node[first] at (4,15.2) {value 1, next 2};
+\node[address] at (3,20.4) {2}; \node[second] at (4,20.4) {value 2};
 \end{scope}
 \end{tikzpicture}
 \caption{Two heaps that hold the same list of two objects at different addresses. The dashed object can no longer be reached by the program. Both heaps have the same canonical form, so they are treated as one state.}
@@ -468,6 +541,7 @@ A function wrapped in \code{TLA.contract} behaves the same way in production.
 Both tools read the same file: \code{npx tla} checks the contracts for the states and values that it can list, and \code{npx tla tlapm} tries to prove them.
 
 \begin{figure}[t]
+\lstset{escapeinside={(*}{*)}}
 \begin{minipage}[t]{0.42\textwidth}
 \begin{lstlisting}
 // ledger.ts
@@ -476,29 +550,33 @@ export const transfer = (
   amount: number,
 ) => {
   if (from === to ||
-      !withdraw(from, amount))
+(*\band{fourth}{1}*)      !withdraw(from, amount))
     return false;
-  deposit(to, amount);
+(*\band{fourth}{1}*)  deposit(to, amount);
   transfers += 1;
   return true;
 };
 \end{lstlisting}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.57\textwidth}
+\begin{minipage}[t]{0.555\textwidth}
 \begin{lstlisting}
 // ledger.tla.ts
 export const Withdraw = TLA.contract(
   ledger.withdraw,
   ([id, amount], pre, post, exit) =>
-    amount > 0 && pre.balances[id] >= amount
-      ? exit.ok && exit.value &&
+(*\band{keyword}{1}*)    amount > 0 && pre.balances[id] >= amount
+(*\band{third}{4}*)      ? exit.ok && exit.value &&
         TLA.eq(post, { ...pre,
           balances: credit(pre, id, -amount),
           held: pre.held - amount })
-      : exit.ok && !exit.value &&
+(*\band{main}{2}*)      : exit.ok && !exit.value &&
         TLA.eq(post, pre));
 \end{lstlisting}
 \end{minipage}
+
+\vspace{1mm}
+{\centering\sffamily\scriptsize\color{ink}%
+\chip{fourth} Call that is replaced with its contract\hspace{4mm}\chip{keyword} Enough money\hspace{4mm}\chip{third} Money is taken\hspace{4mm}\chip{main} Nothing changes\par}
 \caption{Part of a module and of its contract file, without type annotations on the states. \code{held} is a ghost variable, which exists only in the contracts. The proof of \code{transfer} uses the contracts of \code{withdraw} and \code{deposit} instead of their code.}
 \label{fig:ledger}
 \end{figure}
@@ -669,7 +747,7 @@ Both tools were run on each fault with a limit of 60~s each.
 \paragraph{Results.}
 On the unmodified packages, both tools pass all \numHarnesses{} harnesses.
 Out of the \numFaults{} faults, both tools reached a verdict on \numDecided{}, and they agree on all of them.
-Of these, \numFailing{} faults fail and \numPassing{} faults pass.
+Of these, \numFailing{} faults fail and \numPassing{} faults pass (see the left side of Figure~\ref{fig:proofs}).
 
 For each of the \numFailing{} failing faults, the counterexamples from both tools have the same length.
 In \numInitialFailures{} of these, the package already fails in the initial state.
@@ -731,107 +809,112 @@ However, 54,095 of all the cases were produced by generators that we wrote, so t
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[x=1mm, y=-1mm, font=\footnotesize,
-  main/.style={circle, fill=main, inner sep=0pt, minimum size=2.6mm},
-  tlc/.style={rectangle, fill=contrast, inner sep=0pt, minimum size=2.3mm},
-  EveryState/.style={circle, draw=black!60, inner sep=0pt, minimum size=1.7mm},
-  Manyan/.style={diamond, draw=black!60, inner sep=0pt, minimum size=2.1mm},
-  tlx/.style={regular polygon, regular polygon sides=3, draw=black!60, inner sep=0pt, minimum size=2.3mm},
-  warpspec/.style={rectangle, draw=black!60, inner sep=0pt, minimum size=1.5mm}]
-\draw[black!15] (0.00,-3) -- (0.00,35.4); \node at (0.00,38.4) {0.01};
-\draw[black!15] (16.50,-3) -- (16.50,35.4); \node at (16.50,38.4) {0.1};
-\draw[black!15] (33.00,-3) -- (33.00,35.4); \node at (33.00,38.4) {1};
-\draw[black!15] (49.50,-3) -- (49.50,35.4); \node at (49.50,38.4) {10};
-\draw[black!15] (66.00,-3) -- (66.00,35.4); \node at (66.00,38.4) {100};
-\node at (33.0,42.6) {Seconds, on a logarithmic scale};
-\node[anchor=east] at (-2,0.0) {Queue}; \node[anchor=east, text=black!60] at (92,0.0) {44,044};
-\draw[black!30] (19.01,0.0) -- (27.53,0.0);
-\node[EveryState] at (8.11,0.0) {};
-\node[Manyan] at (8.33,0.0) {};
-\node[tlx] at (9.75,0.0) {};
-\node[warpspec] at (3.80,0.0) {};
-\node[tlc] at (27.53,0.0) {};
-\node[main] at (19.01,0.0) {};
-\node[anchor=east] at (-2,3.7) {Philosophers}; \node[anchor=east, text=black!60] at (92,3.7) {128,889};
-\draw[black!30] (20.87,3.7) -- (35.29,3.7);
-\node[EveryState] at (17.38,3.7) {};
-\node[Manyan] at (19.11,3.7) {};
-\node[tlx] at (14.63,3.7) {};
-\node[warpspec] at (8.98,3.7) {};
-\node[tlc] at (35.29,3.7) {};
-\node[main] at (20.87,3.7) {};
-\node[anchor=east] at (-2,7.4) {Commit}; \node[anchor=east, text=black!60] at (92,7.4) {282,251};
-\draw[black!30] (23.09,7.4) -- (45.16,7.4);
-\node[EveryState] at (24.06,7.4) {};
-\node[Manyan] at (30.60,7.4) {};
-\node[tlx] at (21.61,7.4) {};
-\node[warpspec] at (15.50,7.4) {};
-\node[tlc] at (45.16,7.4) {};
-\node[main] at (23.09,7.4) {};
-\node[anchor=east] at (-2,11.1) {FastPaxos}; \node[anchor=east, text=black!60] at (92,11.1) {25,617};
-\draw[black!30] (33.04,11.1) -- (57.36,11.1);
-\node[EveryState] at (34.48,11.1) {};
-\node[Manyan] at (34.28,11.1) {};
-\node[tlx] at (35.30,11.1) {};
-\node[warpspec] at (37.42,11.1) {};
-\node[tlc] at (57.36,11.1) {};
-\node[main] at (33.04,11.1) {};
-\node[anchor=east] at (-2,14.8) {GameOfLife}; \node[anchor=east, text=black!60] at (92,14.8) {65,536};
-\draw[black!30] (28.81,14.8) -- (48.33,14.8);
-\node[EveryState] at (29.39,14.8) {};
-\node[Manyan] at (39.41,14.8) {};
-\node[tlx] at (17.98,14.8) {};
-\node[warpspec] at (8.98,14.8) {};
-\node[tlc] at (48.33,14.8) {};
-\node[main] at (28.81,14.8) {};
-\node[anchor=east] at (-2,18.5) {EWD840}; \node[anchor=east, text=black!60] at (92,18.5) {172,286};
-\draw[black!30] (38.27,18.5) -- (59.18,18.5);
-\node[EveryState] at (47.81,18.5) {};
-\node[Manyan] at (38.78,18.5) {};
-\node[tlx] at (35.67,18.5) {};
-\node[tlc] at (59.18,18.5) {};
-\node[main] at (38.27,18.5) {};
-\node[anchor=west, font=\scriptsize, text=black!60] at (61.31,18.5) {warpspec $>$90};
-\node[anchor=east] at (-2,22.2) {MCbtree}; \node[anchor=east, text=black!60] at (92,22.2) {374,727};
-\draw[black!30] (36.69,22.2) -- (57.85,22.2);
-\node[EveryState] at (29.63,22.2) {};
-\node[Manyan] at (37.35,22.2) {};
-\node[tlx] at (40.68,22.2) {};
-\node[warpspec] at (58.23,22.2) {};
-\node[tlc] at (57.85,22.2) {};
-\node[main] at (36.69,22.2) {};
-\node[anchor=east] at (-2,25.9) {MCBakery}; \node[anchor=east, text=black!60] at (92,25.9) {655,200};
-\draw[black!30] (36.74,25.9) -- (47.19,25.9);
-\node[EveryState] at (33.38,25.9) {};
-\node[Manyan] at (35.33,25.9) {};
-\node[tlx] at (26.18,25.9) {};
-\node[warpspec] at (54.67,25.9) {};
-\node[tlc] at (47.19,25.9) {};
-\node[main] at (36.74,25.9) {};
-\node[anchor=east] at (-2,29.6) {MCLamportMutex}; \node[anchor=east, text=black!60] at (92,29.6) {724,274};
-\draw[black!30] (37.38,29.6) -- (50.42,29.6);
-\node[EveryState] at (39.27,29.6) {};
-\node[Manyan] at (40.81,29.6) {};
-\node[tlx] at (31.03,29.6) {};
-\node[warpspec] at (33.64,29.6) {};
-\node[tlc] at (50.42,29.6) {};
-\node[main] at (37.38,29.6) {};
-\node[anchor=east] at (-2,33.3) {PaxosCommit}; \node[anchor=east, text=black!60] at (92,33.3) {1,321,761};
-\node[EveryState] at (49.87,33.3) {};
-\node[Manyan] at (51.03,33.3) {};
-\node[tlx] at (38.66,33.3) {};
-\node[warpspec] at (31.99,33.3) {};
-\node[main] at (49.66,33.3) {};
-\node[anchor=west, font=\scriptsize, text=black!60] at (61.31,33.3) {TLC $>$90};
-\node[anchor=east, text=black!60] at (92,-5) {States};
-\node[main] at (0,-9) {}; \node[anchor=west] at (1.2,-9) {\strut TLA-ts};
-\node[tlc] at (15,-9) {}; \node[anchor=west] at (16.2,-9) {\strut TLC};
-\node[EveryState] at (26,-9) {}; \node[anchor=west] at (27.2,-9) {\strut EveryState};
-\node[Manyan] at (46,-9) {}; \node[anchor=west] at (47.2,-9) {\strut Manyan};
-\node[tlx] at (62,-9) {}; \node[anchor=west] at (63.2,-9) {\strut tlx};
-\node[warpspec] at (71,-9) {}; \node[anchor=west] at (72.2,-9) {\strut warpspec};
+\begin{tikzpicture}[chart, every mark/.style={draw=muted, line width=0.5pt, fill=white, inner sep=0pt},
+  ours/.style={circle, fill=main, draw=white, line width=0.4pt, inner sep=0pt, minimum size=2.7mm},
+  tlc/.style={rectangle, fill=contrast, draw=white, line width=0.4pt, inner sep=0pt, minimum size=2.4mm},
+  every/.style={every mark, circle, minimum size=1.6mm}, manyan/.style={every mark, diamond, minimum size=2mm},
+  tlx/.style={every mark, regular polygon, regular polygon sides=3, minimum size=2.1mm}, warp/.style={every mark, rectangle, minimum size=1.4mm}]
+\draw[rule, line width=0.4pt] (0.0,-2.4) -- (0.0,37.3); \node[caption text] at (0.0,39.5) {0.01 s};
+\draw[rule, line width=0.4pt] (16.2,-2.4) -- (16.2,37.3); \node[caption text] at (16.2,39.5) {0.1 s};
+\draw[rule, line width=0.4pt] (32.4,-2.4) -- (32.4,37.3); \node[caption text] at (32.4,39.5) {1 s};
+\draw[rule, line width=0.4pt] (48.6,-2.4) -- (48.6,37.3); \node[caption text] at (48.6,39.5) {10 s};
+\draw[rule, line width=0.4pt] (64.8,-2.4) -- (64.8,37.3); \node[caption text] at (64.8,39.5) {100 s};
+\node[anchor=east, caption text] at (-2,-5) {Model}; \node[anchor=east, caption text] at (78,-5) {States}; \node[anchor=east, caption text] at (92,-5) {vs.\ TLC};
+\node[anchor=east] at (-2,0.0) {FastPaxos}; \node[anchor=east, text=muted] at (78,0.0) {25,617};
+\node[anchor=east, font=\sffamily\scriptsize\bfseries, text=main!80!black] at (92,0.0) {29.8$\times$};
+\draw[main!35, line width=1.6pt] (32.4,0.0) -- (56.3,0.0);
+\node[tlc] at (56.3,0.0) {};
+\node[ours] at (32.4,0.0) {};
+\node[every] at (33.9,0.0) {};
+\node[manyan] at (33.7,0.0) {};
+\node[tlx] at (34.7,0.0) {};
+\node[warp] at (36.7,0.0) {};
+\node[anchor=east] at (-2,3.9) {Commit}; \node[anchor=east, text=muted] at (78,3.9) {282,251};
+\node[anchor=east, font=\sffamily\scriptsize\bfseries, text=main!80!black] at (92,3.9) {21.8$\times$};
+\draw[main!35, line width=1.6pt] (22.7,3.9) -- (44.3,3.9);
+\node[tlc] at (44.3,3.9) {};
+\node[ours] at (22.7,3.9) {};
+\node[every] at (23.6,3.9) {};
+\node[manyan] at (30.0,3.9) {};
+\node[tlx] at (21.2,3.9) {};
+\node[warp] at (15.2,3.9) {};
+\node[anchor=east] at (-2,7.8) {MCbtree}; \node[anchor=east, text=muted] at (78,7.8) {374,727};
+\node[anchor=east, font=\sffamily\scriptsize\bfseries, text=main!80!black] at (92,7.8) {19.2$\times$};
+\draw[main!35, line width=1.6pt] (36.0,7.8) -- (56.8,7.8);
+\node[tlc] at (56.8,7.8) {};
+\node[ours] at (36.0,7.8) {};
+\node[every] at (29.1,7.8) {};
+\node[manyan] at (36.7,7.8) {};
+\node[tlx] at (39.9,7.8) {};
+\node[warp] at (57.2,7.8) {};
+\node[anchor=east] at (-2,11.7) {EWD840}; \node[anchor=east, text=muted] at (78,11.7) {172,286};
+\node[anchor=east, font=\sffamily\scriptsize\bfseries, text=main!80!black] at (92,11.7) {18.5$\times$};
+\draw[main!35, line width=1.6pt] (37.6,11.7) -- (58.1,11.7);
+\node[tlc] at (58.1,11.7) {};
+\node[ours] at (37.6,11.7) {};
+\node[every] at (46.9,11.7) {};
+\node[manyan] at (38.1,11.7) {};
+\node[tlx] at (35.0,11.7) {};
+\node[anchor=east] at (-2,15.6) {GameOfLife}; \node[anchor=east, text=muted] at (78,15.6) {65,536};
+\node[anchor=east, font=\sffamily\scriptsize\bfseries, text=main!80!black] at (92,15.6) {15.3$\times$};
+\draw[main!35, line width=1.6pt] (28.3,15.6) -- (47.5,15.6);
+\node[tlc] at (47.5,15.6) {};
+\node[ours] at (28.3,15.6) {};
+\node[every] at (28.9,15.6) {};
+\node[manyan] at (38.7,15.6) {};
+\node[tlx] at (17.7,15.6) {};
+\node[warp] at (8.8,15.6) {};
+\node[anchor=east] at (-2,19.5) {Philosophers}; \node[anchor=east, text=muted] at (78,19.5) {128,889};
+\node[anchor=east, font=\sffamily\scriptsize\bfseries, text=main!80!black] at (92,19.5) {7.5$\times$};
+\draw[main!35, line width=1.6pt] (20.5,19.5) -- (34.7,19.5);
+\node[tlc] at (34.7,19.5) {};
+\node[ours] at (20.5,19.5) {};
+\node[every] at (17.1,19.5) {};
+\node[manyan] at (18.8,19.5) {};
+\node[tlx] at (14.4,19.5) {};
+\node[warp] at (8.8,19.5) {};
+\node[anchor=east] at (-2,23.4) {MCLamportMutex}; \node[anchor=east, text=muted] at (78,23.4) {724,274};
+\node[anchor=east, font=\sffamily\scriptsize\bfseries, text=main!80!black] at (92,23.4) {6.2$\times$};
+\draw[main!35, line width=1.6pt] (36.7,23.4) -- (49.5,23.4);
+\node[tlc] at (49.5,23.4) {};
+\node[ours] at (36.7,23.4) {};
+\node[every] at (38.6,23.4) {};
+\node[manyan] at (40.1,23.4) {};
+\node[tlx] at (30.5,23.4) {};
+\node[warp] at (33.0,23.4) {};
+\node[anchor=east] at (-2,27.3) {MCBakery}; \node[anchor=east, text=muted] at (78,27.3) {655,200};
+\node[anchor=east, font=\sffamily\scriptsize\bfseries, text=main!80!black] at (92,27.3) {4.3$\times$};
+\draw[main!35, line width=1.6pt] (36.1,27.3) -- (46.3,27.3);
+\node[tlc] at (46.3,27.3) {};
+\node[ours] at (36.1,27.3) {};
+\node[every] at (32.8,27.3) {};
+\node[manyan] at (34.7,27.3) {};
+\node[tlx] at (25.7,27.3) {};
+\node[warp] at (53.7,27.3) {};
+\node[anchor=east] at (-2,31.2) {Queue}; \node[anchor=east, text=muted] at (78,31.2) {44,044};
+\node[anchor=east, font=\sffamily\scriptsize\bfseries, text=main!80!black] at (92,31.2) {3.3$\times$};
+\draw[main!35, line width=1.6pt] (18.7,31.2) -- (27.0,31.2);
+\node[tlc] at (27.0,31.2) {};
+\node[ours] at (18.7,31.2) {};
+\node[every] at (8.0,31.2) {};
+\node[manyan] at (8.2,31.2) {};
+\node[tlx] at (9.6,31.2) {};
+\node[warp] at (3.7,31.2) {};
+\node[anchor=east] at (-2,35.1) {PaxosCommit}; \node[anchor=east, text=muted] at (78,35.1) {1,321,761};
+\node[anchor=east, text=muted] at (92,35.1) {TLC $>$90 s};
+\node[ours] at (48.8,35.1) {};
+\node[every] at (49.0,35.1) {};
+\node[manyan] at (50.1,35.1) {};
+\node[tlx] at (38.0,35.1) {};
+\node[warp] at (31.4,35.1) {};
+\node[ours] at (-18,-10) {}; \node[anchor=west] at (-17,-10) {\strut TLA-ts};
+\node[tlc] at (-3,-10) {}; \node[anchor=west] at (-2,-10) {\strut TLC};
+\node[every] at (9,-10) {}; \node[anchor=west] at (10,-10) {\strut EveryState};
+\node[manyan] at (28,-10) {}; \node[anchor=west] at (29,-10) {\strut Manyan};
+\node[tlx] at (44,-10) {}; \node[anchor=west] at (45,-10) {\strut tlx};
+\node[warp] at (54,-10) {}; \node[anchor=west] at (55,-10) {\strut warpspec};
 \end{tikzpicture}
-\caption{Wall time with one worker on ten TLA+ models, including startup. Each mark is the median of three runs with a limit of 90~s. A line joins TLA-ts and TLC where TLC finishes.}
+\caption{Wall time with one worker on ten TLA+ models, including startup, on a logarithmic scale. Each mark is the median of three runs with a limit of 90~s. The last column shows how many times faster TLA-ts is than TLC. On EWD840, warpspec reached the limit.}
 \label{fig:benchmarks}
 \end{figure}
 
@@ -866,22 +949,34 @@ If a requirement is missing from the contract, the proof does not check it.
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[x=0.36mm, y=-1mm, font=\footnotesize]
-\newcommand{\outcomebar}[7]{% y, label, total, proved, unproved, refused, limit
-\node[anchor=east] at (-5,#1+2.5) {#2};
-\ifnum#4>0 \fill[main] (0,#1) rectangle (#4-1.4,#1+5);\fi
-\ifnum#5>0 \fill[contrast] (#4,#1) rectangle (#4+#5-1.4,#1+5);\fi
-\ifnum#6>0 \fill[third] (#4+#5,#1) rectangle (#4+#5+#6-1.4,#1+5);\fi
-\ifnum#7>0 \fill[fourth] (#4+#5+#6,#1) rectangle (#4+#5+#6+#7-1.4,#1+5);\fi
-\node[anchor=west] at (#3+1,#1+2.5) {#3};}
-\outcomebar{0}{Violation in Node.js}{\numProofWrong}{\numProofUnsound}{\numProofFailed}{\numProofRefused}{\numProofTimeouts}
-\outcomebar{7}{No violation in Node.js}{\numProofRight}{\numProofAccepted}{\numProofRightFailed}{\numProofRightRefused}{\numProofRightTimeouts}
-\outcomebar{14}{No verdict in Node.js}{\numProofUndecided}{\numProofUndecidedAccepted}{\numProofUndecidedFailed}{\numProofUndecidedRefused}{\numProofUndecidedTimeouts}
-\node at (57,2.5) {\numProofFailed}; \node at (131,2.5) {\numProofRefused}; \node[text=white] at (96,9.5) {\numProofAccepted};
-\foreach \place/\shade/\name in {-62/main/Proved, -22/contrast/Obligation unproved, 74/third/Program refused, 152/fourth/Time limit}
-{\fill[\shade] (\place,22) rectangle ++(6,2.4); \node[anchor=west] at (\place+6,23.2) {\strut\name};}
+\begin{tikzpicture}[chart]
+\newcommand{\outcomebar}[6]{% row, total, accepted, rejected, refused, no verdict
+  \pgfmathsetmacro{\first}{#3*0.158}\pgfmathsetmacro{\second}{\first+(#4)*0.158}\pgfmathsetmacro{\third}{\second+(#5)*0.158}\pgfmathsetmacro{\last}{\third+(#6)*0.158}
+  \fill[main] (0,#1*6.2) rectangle (\first,#1*6.2+4.4);
+  \fill[contrast] (\first,#1*6.2) rectangle (\second,#1*6.2+4.4);
+  \fill[keyword] (\second,#1*6.2) rectangle (\third,#1*6.2+4.4);
+  \fill[rule] (\third,#1*6.2) rectangle (\last,#1*6.2+4.4);
+  \node[anchor=west, text=muted] at (\last+0.3,#1*6.2+2.2) {#2};}
+\foreach \row/\name in {0/Violation, 1/No violation, 2/No verdict} {\node[anchor=east] at (-1.5,\row*6.2+2.2) {\name};}
+\node[anchor=east, caption text] at (-1.5,-3) {In Node.js};
+\begin{scope}
+\node[anchor=west, font=\sffamily\scriptsize\bfseries, inner sep=0pt] at (0,-3) {Model checker, \numFaults{} faults};
+\outcomebar{0}{\numExploredFailing}{0}{\numFailing}{0}{\numExploredFailing-\numFailing}
+\outcomebar{1}{\numPassing}{\numPassing}{0}{0}{0}
+\outcomebar{2}{\numExploredUndecided}{0}{\numExploredUndecided-\numNeither}{0}{\numNeither}
+\node at (14.3,2.2) {\numFailing}; \node[text=white] at (19.4,8.4) {\numPassing};
+\end{scope}
+\begin{scope}[xshift=52mm]
+\node[anchor=west, font=\sffamily\scriptsize\bfseries, inner sep=0pt] at (0,-3) {Proofs, \numProofFaults{} faults};
+\outcomebar{0}{\numProofWrong}{\numProofUnsound}{\numProofFailed}{\numProofRefused}{\numProofTimeouts}
+\outcomebar{1}{\numProofRight}{\numProofAccepted}{\numProofRightFailed}{\numProofRightRefused}{\numProofRightTimeouts}
+\outcomebar{2}{\numProofUndecided}{\numProofUndecidedAccepted}{\numProofUndecidedFailed}{\numProofUndecidedRefused}{\numProofUndecidedTimeouts}
+\node at (9,2.2) {\numProofFailed}; \node[text=white] at (20.8,2.2) {\numProofRefused}; \node[text=white] at (15.2,8.4) {\numProofAccepted};
+\end{scope}
+\foreach \place/\shade/\name in {0/main/{Passes or is proved}, 30/contrast/{Violation or unproved}, 63/keyword/Refused, 79/rule/No verdict}
+  {\fill[\shade] (\place,20.2) rectangle ++(2.2,2.2); \node[anchor=west] at (\place+2.2,21.3) {\strut\name};}
 \end{tikzpicture}
-\caption{What the proof does with \numProofFaults{} faulty versions of npm packages, grouped by the explorer's verdict. An unsound proof would show as a blue part in the first bar.}
+\caption{What TLA-ts does with faulty versions of npm packages, grouped by the result of the explorer in Node.js. If TLA-ts accepted a program that fails in Node.js, there would be a blue part in the first row.}
 \label{fig:proofs}
 \end{figure}
 
@@ -893,7 +988,7 @@ For \numProofFailed{} of these, an obligation could not be proved.
 For \numProofRefused{}, TLA-ts refuses the program.
 In \numProofThrows{} of those the faulty code throws an error when it starts, and the rest could not be translated.
 The other \numProofTimeouts{} reached our limit of 60~s.
-Figure~\ref{fig:proofs} shows every outcome.
+The right side of Figure~\ref{fig:proofs} shows every outcome.
 
 The explorer passes \numProofRight{} faults, and TLA-ts proves \numProofAccepted{} of these programs.
 The other \numProofStricter{} could not be proved, even though the explorer did not find any calls that break them.
@@ -935,16 +1030,18 @@ if (err !== undefined && !pr) throw err;
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[x=1mm, y=-1mm, font=\footnotesize,
-  cell/.style={minimum height=5.4mm, minimum width=27mm, inner sep=0pt, fill=black!6, font=\scriptsize},
-  wrong/.style={cell, fill=contrast!35, draw=contrast, line width=0.8pt}]
-\foreach \column/\name in {0/At the start, 1/{\code{settle(0, true)}}, 2/{\code{set(1)}}}
-  {\node at (45+\column*29,0) {\name};}
-\foreach \row/\name in {0/Last error (a signal), 1/{Fetch in flight (\code{pr})}, 2/Direct read shows, 3/Memo shows}
-  {\node[anchor=east] at (29,6+\row*6.4) {\name};}
-\foreach \column/\row/\text in {0/0/none, 1/0/offline, 2/0/offline, 0/1/first, 1/1/none, 2/1/second, 0/2/no value, 1/2/error, 2/2/no value, 0/3/no value, 1/3/error}
-  {\node[cell] at (45+\column*29,6+\row*6.4) {\text};}
-\node[wrong] at (103,25.2) {error};
+\setlength{\cell}{27mm}
+\begin{tikzpicture}[chart, busy/.style={fill=fourth!38}, zero/.style={fill=paper}, error/.style={fill=main!24},
+  bad/.style={fill=contrast!30, draw=contrast, line width=0.9pt}]
+\foreach \column/\name in {1/{settle(0, true)}, 2/set(1)}
+  {\draw[rule, line width=0.5pt] ({\column*\cell-0.4mm},-1.2) -- ({\column*\cell-0.4mm},19.4);
+   \node[font=\ttfamily\tiny, inner sep=0pt] at ({\column*\cell-0.4mm},-2.8) {\name};}
+\foreach \row/\name in {0/{Current fetch ({\ttfamily pr})}, 1/{Last error (signal)}, 2/Direct read, 3/Memo}
+  {\node[anchor=east] at (-1.5,\row*4.9+2) {\name};}
+\segment{busy}{1}{1}{0}{first fetch}\segment{zero}{2}{2}{0}{none}\segment{busy}{3}{3}{0}{second fetch}
+\segment{zero}{1}{1}{1}{none}\segment{error}{2}{3}{1}{offline}
+\segment{zero}{1}{1}{2}{no value}\segment{error}{2}{2}{2}{error}\segment{zero}{3}{3}{2}{no value}
+\segment{zero}{1}{1}{3}{no value}\segment{error}{2}{2}{3}{error}\segment{bad}{3}{3}{3}{error}
 \end{tikzpicture}
 \caption{The violation in SolidJS. The second call starts a fetch and sets \code{pr}, but it does not change a signal that the memo has read. As a result, the memo still shows the old error.}
 \label{fig:solid}

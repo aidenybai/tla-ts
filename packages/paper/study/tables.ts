@@ -64,6 +64,8 @@ const macros = {
   RandomSome: count(sampled, (row) => row.random100 < 20),
   RandomThousand: count(sampled, (row) => row.random1000 === 20),
   Neither: count(faults, (row) => getChecked(row) === "none" && getExplored(row) === "none"),
+  ExploredFailing: count(faults, (row) => getExplored(row) === "fail"),
+  ExploredUndecided: count(faults, (row) => getExplored(row) === "none"),
   MoreStates: count(plain, (row) => row.tla.distinct > row.node.states),
   FewerStates: count(plain, (row) => row.tla.distinct < row.node.states),
   ZeroStates: count(passing, (row) => row.tla.distinct === 0),
