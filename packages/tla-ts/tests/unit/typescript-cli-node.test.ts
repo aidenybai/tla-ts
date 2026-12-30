@@ -994,7 +994,9 @@ ${check}
           expect(runNode(directory, name).status).toBe(isWrong ? 1 : 0);
           const result = runCli(directory, [...options, name]);
           expect(result.status).toBe(exit);
-          expect(result.stdout.includes("throw new Error(facts)")).toBe(isWrong);
+          expect(`${result.stdout}${result.stderr}`.includes("throw new Error(facts)")).toBe(
+            isWrong,
+          );
         },
       );
 
