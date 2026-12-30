@@ -12129,7 +12129,7 @@ export const grow = (size: number) => add(size, STEP);
       write("reader.cjs", `exports.grow = (size) => size + 1;\n${reader}`);
       const text = `import library from "./reader.cjs";\n${body.replace("grow(size)", "library.grow(size)")}`;
       const path = write("reader-model.ts", text);
-      for (const mode of ["native", "compared"] as const) {
+      for (const mode of ["native", "lowered"] as const) {
         const result = await checkModel(text, path, mode);
         expectCounts(result).toEqual(counted);
         expect(result.code).toContain("ModelRawEnv");
