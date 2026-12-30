@@ -980,7 +980,9 @@ export const createContracts = (options: ContractsOptions) => {
         : undefined;
     }
     if (name === "one") {
-      return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
+      return args.every(isPlainObject)
+        ? args[0] === args[1]
+        : heap.equalsStrictly(args[0], args[1]);
     }
     if (name === "assume") return assume(args[0], args[1]);
     if (name === "try") return runQuantified(args[0], args[1]);

@@ -3,20 +3,32 @@ import { getLiveHostNavigator } from "../host-env";
 import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getApplication } from "../proof-values";
 import {
+  askUnknown,
   createUnknownTest,
   getArithmetic,
   getRelation,
   getRounded,
   getTruth,
+  negate,
   type Rounding,
 } from "./arithmetic";
 import { listNothing, Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, isNumber, type Construct, type Method, type Methods } from "./builtin-tools";
-import { addIterator, closeAfter, iterate, iterateBuiltin, visitValues } from "./iteration";
+import {
+  addIterator,
+  closeAfter,
+  iterate,
+  iterateBuiltin,
+  readEntries,
+  visitValues,
+} from "./iteration";
 import {
   createDataProperty,
   getIntegerTerm,
+  getTypeName,
+  hasSameKey,
   isOpaque,
+  isStoredKey,
   isPrimitive,
   isSame,
   isUnknown,
@@ -28,6 +40,7 @@ import {
   type Key,
   type ObjectClass,
 } from "./values";
+import { ask, isRevokedProxy } from "./unknown-samples";
 import { addDates } from "./dates";
 import { addUrls } from "./urls";
 import { addHostObjects } from "./host-objects";
@@ -151,9 +164,35 @@ export const createGlobals = (
     return value;
   };
 
+  const askIdentity = (value: JsValue, compared: JsValue) =>
+    isOpaque(value) && isPrimitive(compared)
+      ? [ask(value.key, (held) => Object.is(isStoredKey(value) && held === 0 ? 0 : held, compared))]
+      : [];
+
+  const mayBeZeroOrNaN = (value: JsValue) =>
+    isOpaque(value) || (getTypeName(value) === "number" && (!isPrimitive(value) || !value));
+
   const isSameValue = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return Object.is(left, right);
     if (isSame(left, right)) return true;
+    if (hasSameKey(left, right)) {
+      return negate(askUnknown("is -0", left, (value) => Object.is(value, -0)));
+    }
+    if ((isOpaque(left) || isOpaque(right)) && mayBeZeroOrNaN(left) && mayBeZeroOrNaN(right)) {
+      const names = [left, right]
+        .map((value) =>
+          Object.is(value, -0)
+            ? "number -0"
+            : isOpaque(value)
+              ? value.value.text
+              : heap.getLabel(value),
+        )
+        .sort();
+      return heap.getUnknown(names.join(" is the same value as "), "isSame", [
+        ...askIdentity(left, right),
+        ...askIdentity(right, left),
+      ]);
+    }
     const isEqual = heap.equals(left, right);
     const term = getIntegerTerm(left);
     if (term === undefined || getIntegerTerm(right) === undefined || !heap.test(isEqual)) {
@@ -406,10 +445,8 @@ export const createGlobals = (
     ),
   );
 
-  const isEqual = (left: JsValue, right: JsValue) => heap.test(heap.equals(left, right));
-
   const isElement = (array: JsValue, index: number, value: JsValue, searched: JsValue) =>
-    isEqual(value, searched) &&
+    heap.test(heap.equalsStrictly(value, searched)) &&
     (value !== undefined || heap.has(heap.getObject(array), String(index)));
 
   const toNumber = (value: JsValue): JsValue => {
@@ -641,7 +678,19 @@ export const createGlobals = (
     isConfigurable: false,
   });
   tools.addMethods(arrays.constructor, {
-    isArray: (_receiver, args) => isArray(args[0]),
+    isArray: (_receiver, args) => {
+      if (!isOpaque(args[0])) return isArray(args[0]);
+      const revoked = `${heap.getLabel(args[0])} is a revoked proxy`;
+      if (
+        heap.test(heap.getUnknown(revoked, "isRevokedProxy", [ask(args[0].key, isRevokedProxy)]))
+      ) {
+        throw heap.createError(
+          "TypeError",
+          "Cannot perform 'IsArray' on a proxy that has been revoked",
+        );
+      }
+      return askUnknown("is an array", args[0], Array.isArray);
+    },
     of: (receiver, args) => {
       requireOwnTarget(receiver instanceof JsObject ? receiver : undefined, arrays.constructor);
       return heap.createArray(args);
@@ -714,7 +763,9 @@ export const createGlobals = (
         [receiver, ...args].flatMap((value) => {
           if (!(value instanceof JsObject)) return [value];
           const spreadable = readSpreadable(value);
-          const isSpread = isEqual(spreadable, undefined) ? isArray(value) : isTruthy(spreadable);
+          const isSpread = heap.test(heap.equals(spreadable, undefined))
+            ? isArray(value)
+            : isTruthy(spreadable);
           return isSpread ? listFilled(value) : [value];
         }),
       );
@@ -739,11 +790,7 @@ export const createGlobals = (
       return heap.call(isCallable ? join : objectToString, receiver, []);
     },
     includes: (receiver, args) =>
-      findPosition(
-        receiver,
-        args[1],
-        (value) => isEqual(value, args[0]) || (Number.isNaN(value) && Number.isNaN(args[0])),
-      ) >= 0,
+      findPosition(receiver, args[1], (value) => heap.isSameKey(value, args[0])) >= 0,
     indexOf: (receiver, args) =>
       findPosition(receiver, args[1], (value, index) => isElement(receiver, index, value, args[0])),
     findIndex: (receiver, args) => findElement(receiver, args, false).index,
@@ -914,7 +961,7 @@ export const createGlobals = (
     forEach: (receiver, args) => {
       const map = requireEntries(receiver);
       const callback = tools.requireFunction(args[0]);
-      for (const [key, value] of getPresent(map.entries)) {
+      for (const [key, value] of readEntries(map)) {
         heap.call(callback, args[1], [value, key, receiver]);
       }
       return undefined;
@@ -1137,8 +1184,8 @@ export const createGlobals = (
   );
 
   const isInteger: Method = (_receiver, args) =>
-    args[0] instanceof Quotient
-      ? createUnknownTest("is an integer", args[0], undefined)
+    args[0] instanceof Quotient || isOpaque(args[0])
+      ? askUnknown("is an integer", args[0], Number.isInteger)
       : args[0] instanceof Symbolic
         ? args[0].type === "number"
         : Number.isInteger(args[0]);
@@ -1162,20 +1209,20 @@ export const createGlobals = (
   tools.addMethods(numbers.constructor, {
     isInteger: refuseQuotient(isInteger),
     isFinite: refuseQuotient((_receiver, args) =>
-      args[0] instanceof Quotient
-        ? createUnknownTest("is finite", args[0], undefined)
+      args[0] instanceof Quotient || isOpaque(args[0])
+        ? askUnknown("is finite", args[0], Number.isFinite)
         : args[0] instanceof Symbolic
           ? args[0].type === "number"
           : Number.isFinite(args[0]),
     ),
     isNaN: refuseQuotient((_receiver, args) =>
-      args[0] instanceof Quotient
-        ? createUnknownTest("is NaN", args[0], undefined)
+      args[0] instanceof Quotient || isOpaque(args[0])
+        ? askUnknown("is NaN", args[0], Number.isNaN)
         : Number.isNaN(args[0]),
     ),
     isSafeInteger: refuseQuotient((receiver, args) => {
-      if (args[0] instanceof Quotient) {
-        return createUnknownTest("is a safe integer", args[0], undefined);
+      if (args[0] instanceof Quotient || isOpaque(args[0])) {
+        return askUnknown("is a safe integer", args[0], Number.isSafeInteger);
       }
       if (!(args[0] instanceof Symbolic)) return Number.isSafeInteger(args[0]);
       if (isInteger(receiver, args) !== true) return false;
