@@ -85,6 +85,7 @@ import {
   getRecordShape,
   getSortedFiniteElements,
   isElementOf,
+  isTupleElementOf,
   isEqualLikeTlc,
   isReducibleSet,
   isTlcInteger,
@@ -172,14 +173,20 @@ const expectCaseCondition = (value: Value, condition: Expression) => {
   return value;
 };
 
-const extendContext = (context: Context, names: string[], values: Value[]): Context => ({
-  environment: context.environment,
-  scope: names.reduce((scope, name, index) => bindValue(scope, name, values[index]), context.scope),
-  state: context.state,
-  next: context.next,
-  isKeepLazy: context.isKeepLazy,
-  isPrimed: context.isPrimed,
-});
+const extendContext = (context: Context, names: string[], values: Value[]): Context => {
+  let scope = context.scope;
+  for (let index = 0; index < names.length; index++) {
+    scope = bindValue(scope, names[index], values[index]);
+  }
+  return {
+    environment: context.environment,
+    scope,
+    state: context.state,
+    next: context.next,
+    isKeepLazy: context.isKeepLazy,
+    isPrimed: context.isPrimed,
+  };
+};
 
 const createGeneratedHelpers = () => ({
   implication: expectImplication,
@@ -193,6 +200,7 @@ const createGeneratedHelpers = () => ({
   tuple: createTuple,
   set: createEnumeratedSet,
   inStrings: isInStrings,
+  tupleIn: isTupleElementOf,
   record: createSortedRecord,
   writtenRecord: createWrittenRecord,
   equal: isEqualLikeTlc,
@@ -864,6 +872,17 @@ const generateApply = (
     args.length === 2 &&
     isValueArgument(args[0], environment) &&
     isValueArgument(args[1], environment);
+  const element = args[0];
+  if (
+    (builtin.name === "\\in" || builtin.name === "\\notin") &&
+    isBinary &&
+    element.kind === "Tuple" &&
+    getIntegerTuple(element.elements) === undefined
+  ) {
+    const items = element.elements.map((item) => generateExpression(generator, item, frame));
+    const isMember = `H.tupleIn([${items.join(", ")}], ${generateExpression(generator, args[1], frame)})`;
+    return builtin.name === "\\in" ? isMember : `!${isMember}`;
+  }
   if (builtin.evaluateBinary && isBinary) {
     const operation = addReference(generator, builtin.evaluateBinary);
     return `${operation}(${generateExpression(generator, args[0], frame)}, ${generateExpression(generator, args[1], frame)})`;
