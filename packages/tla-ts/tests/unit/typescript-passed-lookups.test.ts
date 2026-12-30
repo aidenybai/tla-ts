@@ -26,10 +26,19 @@ const mark = (isMarked: boolean) => { if (isMarked) last = 1; };
 class Set extends globalThis.Set<string> { constructor() { super(["zebra-7"]); } }
 `;
 
+const SHELF = `declare class Shelf extends Set<string> { constructor(); }
+`;
+
+const GLOBAL_SHELF = `/// <reference path="./shelf.d.ts" />
+let last = 0;
+const mark = (isMarked: boolean) => { if (isMarked) last = 1; };
+`;
+
 const writeProgram = (source: string, start = PROGRAM) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-passed-lookups-"));
   onTestFinished(() => rmSync(directory, { recursive: true }));
   writeFileSync(join(directory, "lib.ts"), LIBRARY);
+  writeFileSync(join(directory, "shelf.d.ts"), SHELF);
   const fileName = join(directory, "model.ts");
   const program = `${start}${source}`;
   writeFileSync(fileName, program);
@@ -139,6 +148,14 @@ describe("a lookup of a value that tla-ts doesn't follow", () => {
     ],
   ])("gets a line for %s", (_title, source, collections) => {
     expect(getLines(source)).toEqual([getLine(`read (${collections})`)]);
+  });
+
+  it("gets a line for a global class that can start filled", () => {
+    const source = `const shelf: ReadonlySet<string> = new Shelf();
+let current = "";
+export const choose = (id: string) => { current = id; };
+export const check = () => mark(shelf.has(current));`;
+    expect(getLines(source, GLOBAL_SHELF)).toEqual([getLine("choose (shelf)")]);
   });
 
   it("gets a line for a collection of a class instance", () => {
