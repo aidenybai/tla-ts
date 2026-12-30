@@ -1005,6 +1005,7 @@ export const createHeap = (
       const length = object.properties.get("length");
       if (key === "length" && property.kind === "data") {
         const next = toConcrete(resolve(property.value), "a length that depends on the state");
+        if (next instanceof JsObject) throw refuse("an array length that is an object");
         if (!isPrimitive(next) || Number(next) >>> 0 !== Number(next)) {
           throw createError("RangeError", "Invalid array length");
         }
@@ -1218,7 +1219,11 @@ export const createHeap = (
   const toPrimitive = (value: JsValue, hint: "number" | "string" | "default"): JsValue => {
     if (!(value instanceof JsObject)) return value;
     const exotic = get(value, Symbol.toPrimitive);
-    if (exotic !== undefined && exotic !== null) return call(exotic, value, [hint]);
+    if (exotic !== undefined && exotic !== null) {
+      const converted = call(exotic, value, [hint]);
+      if (!(converted instanceof JsObject)) return converted;
+      throw createError("TypeError", "Cannot convert object to primitive value");
+    }
     for (const name of hint === "string" ? ["toString", "valueOf"] : ["valueOf", "toString"]) {
       const method = get(value, name);
       if (!(method instanceof JsObject) || method.call === undefined) continue;

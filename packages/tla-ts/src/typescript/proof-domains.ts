@@ -74,6 +74,8 @@ const getLiteral = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node) => {
   return undefined;
 };
 
+export const INTEGER_ASSUMPTION = "Numbers are integers, and no result passes 2^53";
+
 /** The TLA+ set of the values a TypeScript type takes, with number as Int. */
 export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node): string => {
   if (type.flags & ts.TypeFlags.Boolean) return "BOOLEAN";
