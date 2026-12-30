@@ -29,6 +29,7 @@ import {
   PrivateName,
   Quotient,
   Symbolic,
+  UndeclaredMember,
   type Binding,
   type Closure,
   type JsValue,
@@ -422,7 +423,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const read = (object: JsValue, key: JsValue | PrivateName) =>
     key instanceof PrivateName
       ? heap.readPrivate(object, key)
-      : heap.get(object, toMemberKey(object, key, "read"));
+      : heap.readMember(object, toMemberKey(object, key, "read"));
 
   const isNullish = heap.isNullish;
 
@@ -465,6 +466,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
   };
 
+  const isMissing = (value: JsValue) =>
+    value instanceof UndeclaredMember
+      ? heap.test(heap.equals(value, undefined))
+      : value === undefined;
+
   const assignPart = (
     target: ts.Node,
     initializer: ts.Expression | undefined,
@@ -478,7 +484,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return;
     }
     const part =
-      value !== undefined || initializer === undefined
+      initializer === undefined || !isMissing(value)
         ? value
         : ts.isIdentifier(target)
           ? evaluateNamed(initializer, target.text, scope)
@@ -526,7 +532,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
             : readPropertyName(name, scope);
         if (key === undefined) continue;
         used.push(key);
-        assignPart(element.name, element.initializer, heap.get(value, key), scope, kind);
+        assignPart(element.name, element.initializer, heap.readMember(value, key), scope, kind);
       }
       return;
     }
@@ -540,14 +546,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         } else if (ts.isShorthandPropertyAssignment(property)) {
           used.push(property.name.text);
           const initializer = property.objectAssignmentInitializer;
-          const part = heap.get(value, property.name.text);
+          const part = heap.readMember(value, property.name.text);
           assignPart(property.name, initializer, part, scope, kind);
         } else if (ts.isPropertyAssignment(property)) {
           const key = readPropertyName(property.name, scope);
           used.push(key);
           const target = property.initializer;
           const assign = resolveMember(target, scope);
-          assignPart(target, undefined, heap.get(value, key), scope, kind, assign);
+          assignPart(target, undefined, heap.readMember(value, key), scope, kind, assign);
         }
       }
       return;

@@ -560,7 +560,7 @@ export const createContracts = (options: ContractsOptions) => {
       copies.set(value, copied);
       copied.origin = value.origin ?? value;
       copied.opened = value.opened;
-      copied.isOpenedTuple = value.isOpenedTuple;
+      copied.openedTuple = value.openedTuple;
       copied.isKnownClass = value.isKnownClass;
       copied.time = value.time;
       copied.primitive = value.primitive;

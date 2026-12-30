@@ -283,13 +283,12 @@ export const createGlobals = (
       heap.createArray(
         heap.getKeys(requireOwner(args[0])).filter((key) => typeof key === "symbol"),
       ),
-    hasOwn: (_receiver, args) =>
-      heap.getOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
+    hasOwn: (_receiver, args) => heap.hasOwn(requireOwner(args[0]), heap.toKey(args[1])),
     is: (_receiver, args) => isSameValue(args[0], args[1]),
   });
   tools.addMethods(objects.prototype, {
     hasOwnProperty: (receiver: JsValue, args: readonly JsValue[]) =>
-      heap.getOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
+      heap.hasOwn(requireOwner(receiver), heap.toKey(args[0])),
     propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) =>
       heap.getOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true,
     isPrototypeOf: (receiver: JsValue, args: readonly JsValue[]) => {
@@ -925,7 +924,7 @@ export const createGlobals = (
     heap.addStack(error);
     if (args[0] !== undefined) heap.defineHidden(error, "message", heap.toText(args[0]));
     if (args[1] instanceof JsObject && heap.has(args[1], "cause")) {
-      heap.defineHidden(error, "cause", heap.get(args[1], "cause"));
+      heap.defineHidden(error, "cause", heap.readMember(args[1], "cause"));
     }
     return error;
   };
@@ -941,8 +940,8 @@ export const createGlobals = (
   tools.addMethods(errors.prototype, {
     toString: (receiver: JsValue) => {
       const error = tools.requireObject(receiver);
-      const name = heap.get(error, "name");
-      const message = heap.get(error, "message");
+      const name = heap.readMember(error, "name");
+      const message = heap.readMember(error, "message");
       return [name === undefined ? "Error" : name, message === undefined ? "" : message]
         .map(heap.toText)
         .filter((text) => text !== "")
@@ -1016,7 +1015,7 @@ export const createGlobals = (
       if (args.length > 2 && args[2] === undefined) {
         throw heap.refuse("a Reflect.get with undefined as its receiver");
       }
-      return heap.get(object, heap.toKey(args[1]), args.length > 2 ? args[2] : object);
+      return heap.readMember(object, heap.toKey(args[1]), args.length > 2 ? args[2] : object);
     },
     set: (_receiver, args) => {
       const object = tools.requireObject(args[0]);
@@ -1050,7 +1049,7 @@ export const createGlobals = (
     0,
     (_receiver, args, newTarget) => {
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
-      return Symbol(args[0] === undefined ? undefined : heap.toText(args[0]));
+      return heap.createSymbol(args[0] === undefined ? undefined : heap.toText(args[0]));
     },
     Symbol,
   );
