@@ -231,15 +231,14 @@ const ExampleRoot = (props: RootProps) => {
         setRecorded(checked);
         setIsBusy(false);
       };
-      let stop: (() => void) | undefined;
-      // HACK: stopping a check throws its worker away, so a check waits for a pause in the clicks.
+      let drop: (() => void) | undefined;
+      // HACK: a check that starts runs to its end, so it waits for a pause in the clicks.
       const checking = setTimeout(() => {
-        stop = worker.run({ typescript }, showResult, undefined, () => setIsBusy(false));
-        worker.compile(typescript);
+        drop = worker.checkNewest(typescript, showResult, () => setIsBusy(false));
       }, BUILD_PAUSE_MS);
       return () => {
         clearTimeout(checking);
-        stop?.();
+        drop?.();
       };
     }
     let isStale = false;
