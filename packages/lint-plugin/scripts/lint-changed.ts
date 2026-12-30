@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { globSync, readFileSync } from "node:fs";
 
 interface Label {
   span: { line: number };
@@ -68,6 +69,22 @@ const lintFiles = (files: Map<string, ChangedFile>) => {
 };
 
 const base = runGit("merge-base", "origin/main", "HEAD").trim();
+
+const packageNames = new Set(
+  globSync("packages/*/package.json").map((path): unknown =>
+    Reflect.get(Object(JSON.parse(readFileSync(path, "utf8"))), "name"),
+  ),
+);
+const changesets = runGit("diff", "--name-only", "--diff-filter=d", base, "--", ".changeset/*.md");
+for (const path of changesets.split("\n").filter(Boolean)) {
+  const header = readFileSync(path, "utf8").split(/^---$/m)[1] ?? "";
+  for (const entry of header.matchAll(/^["']?([^"':\n]+)["']?:/gm)) {
+    if (packageNames.has(entry[1])) continue;
+    console.log(`${path} names ${entry[1]}, which isn't a package of this workspace`);
+    process.exitCode = 1;
+  }
+}
+
 const patches = runGit(
   "-c",
   "core.quotePath=false",

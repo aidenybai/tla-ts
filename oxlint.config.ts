@@ -14,7 +14,7 @@ const PORTED_FILES = [
 
 export default defineConfig({
   plugins: ["eslint", "typescript", "unicorn", "oxc", "import"],
-  jsPlugins: ["@shadcn/lint", "@tla-ts/lint-plugin"],
+  jsPlugins: ["@shadcn/lint", "@tla-ts/lint-plugin", "eslint-plugin-regexp"],
   rules: {
     "no-unused-vars": [
       "warn",
@@ -50,7 +50,7 @@ export default defineConfig({
             pathGroupOverrides: [{ pattern: "lodash-es/*.js", action: "ignore" }],
           },
         ],
-        "import/no-cycle": "warn",
+        "import/no-cycle": "error",
         "import/no-default-export": "warn",
         "import/no-namespace": "error",
         "oxc/no-accumulating-spread": "warn",
@@ -62,6 +62,7 @@ export default defineConfig({
         "typescript/no-import-type-side-effects": "warn",
         "typescript/no-inferrable-types": "error",
         "typescript/no-non-null-assertion": "warn",
+        "typescript/parameter-properties": ["error", { prefer: "class-property" }],
         "unicorn/catch-error-name": "warn",
         "unicorn/filename-case": ["error", { case: "kebabCase" }],
         "unicorn/no-array-for-each": "warn",
@@ -69,7 +70,9 @@ export default defineConfig({
         "tla-ts/boolean-prefix": "warn",
         "tla-ts/no-abbreviations": "warn",
         "tla-ts/no-alias-imports": "warn",
+        "tla-ts/no-bare-catch": "warn",
         "tla-ts/no-boxed-let": "error",
+        "tla-ts/no-chain-recursion": "warn",
         "tla-ts/no-comments": "warn",
         "tla-ts/no-destructuring": "warn",
         "tla-ts/no-forwarding-modules": "warn",
@@ -77,17 +80,23 @@ export default defineConfig({
         "tla-ts/no-inline-exported-types": "warn",
         "tla-ts/no-nested-types": "warn",
         "tla-ts/no-passthrough-functions": "error",
+        "tla-ts/no-positional-flags": "warn",
         "tla-ts/no-single-use-variables": "error",
         "tla-ts/no-throw-helpers": "warn",
         "tla-ts/no-timeouts": "warn",
         "tla-ts/no-unpassed-parameters": "warn",
         "tla-ts/prefer-arrow-functions": "error",
+        "tla-ts/require-parent-nodes": "error",
       },
     },
     {
       files: ["packages/*/src/**/*.{ts,tsx}"],
       excludeFiles: PORTED_FILES,
-      rules: { "tla-ts/no-caches": "warn", "tla-ts/no-module-state": "warn" },
+      rules: {
+        "regexp/no-super-linear-backtracking": "error",
+        "tla-ts/no-caches": "warn",
+        "tla-ts/no-module-state": "warn",
+      },
     },
     {
       files: ["packages/tla-ts/src/**/*.ts"],
@@ -114,20 +123,70 @@ export default defineConfig({
     {
       files: ["packages/tla-ts/src/**/*.ts"],
       rules: {
+        "tla-ts/no-context-spread": "error",
+        "tla-ts/no-direct-spawns": "error",
         "tla-ts/no-fs-import": "error",
         "tla-ts/no-generated-destructuring": "error",
+        "tla-ts/no-message-matching": "error",
+        "tla-ts/no-newer-node-apis": "error",
         "tla-ts/no-optional-closures": "warn",
         "tla-ts/no-throw-closures": "warn",
+        "unicorn/no-instanceof-builtins": [
+          "error",
+          {
+            include: [
+              "Error",
+              "EvalError",
+              "RangeError",
+              "ReferenceError",
+              "SyntaxError",
+              "TypeError",
+              "URIError",
+            ],
+          },
+        ],
       },
     },
     {
       files: ["packages/*/{scripts,src}/**/*.{ts,tsx}"],
       excludeFiles: PORTED_FILES,
-      rules: { "tla-ts/no-unnamed-errors": "error" },
+      rules: { "tla-ts/no-unnamed-errors": "error", "tla-ts/no-whole-env": "error" },
+    },
+    {
+      files: ["packages/*/{scripts,src}/**/*.{ts,tsx}", "packages/*/vite.config.ts"],
+      excludeFiles: PORTED_FILES,
+      rules: { "tla-ts/no-replacement-strings": "error" },
     },
     {
       files: ["packages/tla-ts/src/errors.ts"],
-      rules: { "no-restricted-imports": ["error", { patterns: ["node:*"] }] },
+      rules: {
+        "no-restricted-imports": ["error", { patterns: ["node:*"] }],
+        "tla-ts/no-message-matching": "off",
+      },
+    },
+    {
+      files: ["packages/tla-ts/src/environment-variables.ts"],
+      rules: { "tla-ts/no-whole-env": "off" },
+    },
+    {
+      files: ["packages/tla-ts/src/realm-checks.ts"],
+      rules: { "unicorn/no-instanceof-builtins": "off" },
+    },
+    {
+      files: ["packages/tla-ts/src/{cli/shared-groups,prover/run-process}.ts"],
+      rules: { "tla-ts/no-direct-spawns": "off" },
+    },
+    {
+      files: ["packages/tla-ts/src/{step-engine/native-ops,typescript/symbolic/patterns}.ts"],
+      rules: { "tla-ts/no-replacement-strings": "off" },
+    },
+    {
+      files: [
+        "packages/tla-ts/src/{codegen,coverage,dependencies,environment,evaluate,js-tla-*,plain-module,successors,typed-tier*,values}.ts",
+        "packages/tla-ts/src/{obligations,pcal,prover,sany,step-engine}/**",
+        "packages/tla-ts/src/typescript/v8-syntax/**",
+      ],
+      rules: { "tla-ts/no-positional-flags": "off" },
     },
     {
       files: ["packages/website/**/*.{ts,tsx}"],
@@ -168,7 +227,11 @@ export default defineConfig({
     },
     {
       files: ["packages/*/tests/**/*.test.ts"],
-      rules: { "tla-ts/no-mocks": "warn", "tla-ts/no-nondeterministic-tests": "warn" },
+      rules: {
+        "tla-ts/no-leftover-directories": "error",
+        "tla-ts/no-mocks": "warn",
+        "tla-ts/no-nondeterministic-tests": "warn",
+      },
     },
     {
       files: ["packages/tla-ts/src/index.ts"],
