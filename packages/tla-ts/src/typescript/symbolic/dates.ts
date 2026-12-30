@@ -47,6 +47,15 @@ export const addDates = (heap: Heap, tools: Tools) => {
     now: () => heap.readHost("Date.now()", PINNED_TIME),
     parse: (_receiver, args) => Date.parse(heap.toText(args[0])),
   });
+  const writeJson = (receiver: JsValue): JsValue => {
+    if (!(receiver instanceof JsObject))
+      throw heap.refuse("toJSON of a value that isn't an object");
+    if (receiver.className !== "Date") tools.requireComplete(receiver);
+    const time = heap.toConcrete(heap.toPrimitive(receiver, "number"), VARYING);
+    if (typeof time === "number" && !Number.isFinite(time)) return null;
+    return heap.call(heap.get(receiver, "toISOString"), receiver, []);
+  };
+
   const prototype = constructor.prototype;
   for (const name of Object.getOwnPropertyNames(Date.prototype)) {
     const method: unknown = Reflect.get(Date.prototype, name);
@@ -55,9 +64,7 @@ export const addDates = (heap: Heap, tools: Tools) => {
       prototype,
       name,
       heap.createFunction(name, method.length, (receiver, args) => {
-        if (name === "toJSON" && !(receiver instanceof JsObject && receiver.className === "Date")) {
-          throw heap.refuse("toJSON of a value that isn't a Date");
-        }
+        if (name === "toJSON") return writeJson(receiver);
         const object = requireDate(receiver);
         const date = new Date(object.time);
         const inputs = readArguments(args);
@@ -70,16 +77,12 @@ export const addDates = (heap: Heap, tools: Tools) => {
       }),
     );
   }
-  heap.defineHidden(
-    prototype,
-    Symbol.toPrimitive,
-    heap.createFunction("[Symbol.toPrimitive]", 1, (receiver, args) => {
-      const hint = args[0];
-      if (hint !== "default" && hint !== "string" && hint !== "number") {
-        throw heap.createError("TypeError", "Invalid hint");
-      }
-      const date = tools.requireObject(receiver);
-      return heap.call(heap.get(date, hint === "number" ? "valueOf" : "toString"), date, []);
-    }),
-  );
+  tools.addToPrimitive(prototype, (receiver, args) => {
+    const hint = args[0];
+    if (hint !== "default" && hint !== "string" && hint !== "number") {
+      throw heap.createError("TypeError", "Invalid hint");
+    }
+    const date = tools.requireObject(receiver);
+    return heap.call(heap.get(date, hint === "number" ? "valueOf" : "toString"), date, []);
+  });
 };

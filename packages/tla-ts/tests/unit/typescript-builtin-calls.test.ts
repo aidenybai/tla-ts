@@ -644,9 +644,245 @@ export const isRight = () => ${claim} && count < 3;
     ],
     ['Array.prototype.includes.call("abc", "b")', '!Array.prototype.includes.call("abc", "b")'],
     ["Array.prototype.slice.call(5).length === 0", "Array.prototype.slice.call(5).length === 1"],
+    [
+      'Array.prototype.map.call("ab", () => 1).length === 2',
+      'Array.prototype.map.call("ab", () => 1).length === 0',
+    ],
+    [
+      "[...Array.prototype.keys.call(5)].length === 0",
+      "[...Array.prototype.keys.call(5)].length === 1",
+    ],
+    [
+      'Array.prototype.find.call("ab", (one) => one === "b") === "b"',
+      'Array.prototype.find.call("ab", (one) => one === "b") === undefined',
+    ],
+    [
+      'Array.prototype.concat.call("ab", "c").length === 2',
+      'Array.prototype.concat.call("ab", "c").length === 3',
+    ],
+    [
+      "Array.prototype.concat.call(1, 2).length === 2",
+      "Array.prototype.concat.call(1, 2).length === 1",
+    ],
+    ["Array.prototype.push.call(5, 1) === 1", "Array.prototype.push.call(5, 1) === undefined"],
+    [
+      'Array.prototype.map.call("ab", (_one, _at, all) => typeof all)[0] === "object"',
+      'Array.prototype.map.call("ab", (_one, _at, all) => typeof all)[0] === "string"',
+    ],
+    [
+      'Array.prototype.map.call("ab", (_one, _at, all) => all.toUpperCase())[0] === "AB"',
+      'Array.prototype.map.call("ab", (_one, _at, all) => all.toUpperCase())[0] === "A"',
+    ],
+    [
+      'Array.prototype.map.call("ab", (_one, _at, all) => all + "!")[0] === "ab!"',
+      'Array.prototype.map.call("ab", (_one, _at, all) => all + "!")[0] === "a!"',
+    ],
+    [
+      'Object.keys(Array.prototype.concat.call("ab")[0]).join() === "0,1"',
+      'Object.keys(Array.prototype.concat.call("ab")[0]).join() === "0,1,length"',
+    ],
+    [
+      'JSON.stringify(Array.prototype.concat.call("ab")) === \'["ab"]\'',
+      'JSON.stringify(Array.prototype.concat.call("ab")) === \'[{"0":"a","1":"b"}]\'',
+    ],
+    [
+      'JSON.stringify([1], null, Array.prototype.concat.call(1)[0]) === "[\\n 1\\n]"',
+      'JSON.stringify([1], null, Array.prototype.concat.call(1)[0]) === "[1]"',
+    ],
+    [
+      'JSON.stringify(Array.prototype.concat.call(Symbol.iterator)) === "[{}]"',
+      'JSON.stringify(Array.prototype.concat.call(Symbol.iterator)) === "[null]"',
+    ],
+    [
+      'Object.prototype.toString.call(Array.prototype.concat.call(5)[0]) === "[object Number]"',
+      'Object.prototype.toString.call(Array.prototype.concat.call(5)[0]) === "[object Object]"',
+    ],
+    [
+      'Array.prototype.concat.call(5)[0].toFixed(1) === "5.0"',
+      'Array.prototype.concat.call(5)[0].toFixed(1) === "5"',
+    ],
+    [
+      "Array.prototype.concat.call(5)[0] + 1 === 6",
+      'Array.prototype.concat.call(5)[0] + 1 === "51"',
+    ],
+    [
+      'Array.prototype.concat.call(Symbol.iterator)[0].description === "Symbol.iterator"',
+      "Array.prototype.concat.call(Symbol.iterator)[0].description === undefined",
+    ],
+    [
+      'Array.prototype.concat.call(Symbol.iterator)[0].toString() === "Symbol(Symbol.iterator)"',
+      'Array.prototype.concat.call(Symbol.iterator)[0].toString() === "Symbol()"',
+    ],
+    [
+      "`${Array.prototype.concat.call(true)[0]}` === 'true'",
+      "`${Array.prototype.concat.call(true)[0]}` === '[object Boolean]'",
+    ],
+    [
+      "'atrue'.indexOf(Array.prototype.concat.call(true)[0]) === 1",
+      "'atrue'.indexOf(Array.prototype.concat.call(true)[0]) === -1",
+    ],
+    ["true.toString() === 'true'", "true.toString() === '1'"],
+    [
+      "Array.prototype.concat.call(Symbol.iterator)[0] == Symbol.iterator",
+      "Array.prototype.concat.call(Symbol.iterator)[0] == Symbol.match",
+    ],
+    [
+      "typeof Reflect.get([1], Array.prototype.concat.call(Symbol.iterator)[0]) === 'function'",
+      "typeof Reflect.get([1], Array.prototype.concat.call(Symbol.iterator)[0]) === 'undefined'",
+    ],
+    [
+      "Array.prototype.concat.call(Symbol.iterator)[0].valueOf() === Symbol.iterator",
+      "Array.prototype.concat.call(Symbol.iterator)[0].valueOf() === Array.prototype.concat.call(Symbol.iterator)[0]",
+    ],
+    [
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { valueOf: () => 7 }) == Symbol.iterator",
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { valueOf: () => 7 }) == Symbol.match",
+    ],
+    [
+      "typeof Reflect.get([1], Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => '0' })) === 'function'",
+      "typeof Reflect.get([1], Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => '0' })) === 'number'",
+    ],
+    [
+      "Symbol.prototype.toString.call(Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' })) === 'Symbol(Symbol.iterator)'",
+      "Symbol.prototype.toString.call(Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' })) === 'a'",
+    ],
+    [
+      "Symbol.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === Symbol.iterator",
+      "Symbol.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === undefined",
+    ],
+    [
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' }).description === 'Symbol.iterator'",
+      "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { toString: () => 'a' }).description === 'a'",
+    ],
+    [
+      "Object.prototype.toString.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === '[object Object]'",
+      "Object.prototype.toString.call(Object.setPrototypeOf(Array.prototype.concat.call(Symbol.iterator)[0], null)) === '[object Symbol]'",
+    ],
+    [
+      "Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }).at(0) === 'x'",
+      "Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }).at(0) === 'a'",
+    ],
+    [
+      "String.prototype.at.call(Object.setPrototypeOf(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }), 0) === 'x'",
+      "String.prototype.at.call(Object.setPrototypeOf(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' }), 0) === 'a'",
+    ],
+    [
+      "String.prototype.at.call({ toString: () => 'xy' }, 0) === 'x'",
+      "String.prototype.at.call({ toString: () => 'xy' }, 0) === '['",
+    ],
+    [
+      "String.prototype.toString.call(Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })) === 'ab'",
+      "String.prototype.toString.call(Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })) === 'xy'",
+    ],
+    [
+      "Number.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(5)[0], null)) === 5",
+      "Number.prototype.valueOf.call(Object.setPrototypeOf(Array.prototype.concat.call(5)[0], null)) === 0",
+    ],
+    [
+      "Number.prototype.toFixed.call(Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 }), 1) === '5.0'",
+      "Number.prototype.toFixed.call(Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 }), 1) === '7.0'",
+    ],
+    [
+      "Object.prototype.toString.call(Boolean.prototype) === '[object Boolean]'",
+      "Object.prototype.toString.call(Boolean.prototype) === '[object Object]'",
+    ],
+    ["Number.prototype.valueOf() === 0", "Number.prototype.valueOf() === 1"],
+    ["String.prototype.valueOf() === ''", "String.prototype.valueOf() === 'a'"],
+    [
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 })]) === '[7]'",
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(5)[0], { valueOf: () => 7 })]) === '[5]'",
+    ],
+    [
+      "JSON.stringify([Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })]) === '[\"xy\"]'",
+      "JSON.stringify([Object.assign(Array.prototype.concat.call('ab')[0], { toString: () => 'xy' })]) === '[\"ab\"]'",
+    ],
+    [
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(true)[0], { valueOf: () => 7 })]) === '[true]'",
+      "JSON.stringify([Object.assign(Array.prototype.concat.call(true)[0], { valueOf: () => 7 })]) === '[7]'",
+    ],
+    [
+      "JSON.stringify([1], null, Object.assign(Array.prototype.concat.call(1)[0], { valueOf: () => 2 })) === '[\\n  1\\n]'",
+      "JSON.stringify([1], null, Object.assign(Array.prototype.concat.call(1)[0], { valueOf: () => 2 })) === '[1]'",
+    ],
+    [
+      "JSON.stringify({ true: 1, null: 2, 3: 4, a: 5 }, [true, null, 3, { toString: () => 'a' }] as never) === '{\"3\":4}'",
+      'JSON.stringify({ true: 1, null: 2, 3: 4, a: 5 }, [true, null, 3, { toString: () => \'a\' }] as never) === \'{"true":1,"null":2,"3":4,"a":5}\'',
+    ],
+    [
+      "JSON.stringify({ ab: 1, 5: 2 }, [Array.prototype.concat.call('ab')[0], Array.prototype.concat.call(5)[0]]) === '{\"ab\":1,\"5\":2}'",
+      "JSON.stringify({ ab: 1, 5: 2 }, [Array.prototype.concat.call('ab')[0], Array.prototype.concat.call(5)[0]]) === '{}'",
+    ],
+    [
+      "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === Symbol.match",
+      "Reflect.get(Symbol.prototype, Symbol.toPrimitive).call(Symbol.match) === 'Symbol(Symbol.match)'",
+    ],
+    [
+      'Object.prototype.toString.call(count / 2) === "[object Number]"',
+      'Object.prototype.toString.call(count / 2) === "[object Object]"',
+    ],
+    [
+      "typeof Object.prototype.valueOf.call(1) === 'object'",
+      "typeof Object.prototype.valueOf.call(1) === 'number'",
+    ],
+    [
+      "(Object.prototype.valueOf.call(1) as never) == 1",
+      "(Object.prototype.valueOf.call(1) as never) == 2",
+    ],
+    [
+      'Reflect.get(RegExp.prototype, "source") === "(?:)"',
+      'Reflect.get(RegExp.prototype, "source") === undefined',
+    ],
+    [
+      'Reflect.get(RegExp.prototype, "global") === undefined',
+      'Reflect.get(RegExp.prototype, "global") === false',
+    ],
+    [
+      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
+      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/(?:)/'",
+    ],
+    [
+      "String(Object.create(/a/, { source: { value: 'b' }, flags: { value: 'i' } })) === '/b/i'",
+      "String(Object.create(/a/, { source: { value: 'b' }, flags: { value: 'i' } })) === '/a/'",
+    ],
+    [
+      "String(new Proxy(/a/g, { get: (held, key) => Reflect.get(held, key, held) })) === '/a/g'",
+      "String(new Proxy(/a/g, { get: (held, key) => Reflect.get(held, key, held) })) === '/a/'",
+    ],
+    [
+      "Reflect.get(RegExp.prototype, 'flags', { sticky: 'x', dotAll: 0, hasIndices: {} }) === 'dy'",
+      "Reflect.get(RegExp.prototype, 'flags', { sticky: 'x', dotAll: 0, hasIndices: {} }) === 'yd'",
+    ],
+    ["/a/dgimsuy.flags === 'dgimsuy'", "/a/dgimsuy.flags === 'dgimsyu'"],
+    ["/a/v.flags === 'v'", "/a/v.flags === 'u'"],
+    [
+      "String(Object.defineProperty(/a/g, 'source', { value: 'b' })) === '/b/g'",
+      "String(Object.defineProperty(/a/g, 'source', { value: 'b' })) === '/a/g'",
+    ],
+    [
+      "Object.defineProperty(/a/, 'sticky', { value: true }).flags === 'y'",
+      "Object.defineProperty(/a/, 'sticky', { value: true }).flags === ''",
+    ],
+    [
+      "JSON.stringify({ valueOf: () => 1 / 0, toJSON: Date.prototype.toJSON }) === 'null'",
+      "JSON.stringify({ valueOf: () => 1 / 0, toJSON: Date.prototype.toJSON }) === '{}'",
+    ],
+    [
+      "JSON.stringify({ toISOString: () => 'now', toJSON: Date.prototype.toJSON }) === '\"now\"'",
+      "JSON.stringify({ toISOString: () => 'now', toJSON: Date.prototype.toJSON }) === '{}'",
+    ],
+    [
+      "JSON.stringify(Object.assign(new Date(0), { toISOString: () => 'now' })) === '\"now\"'",
+      "JSON.stringify(Object.assign(new Date(0), { toISOString: () => 'now' })) === '\"1970-01-01T00:00:00.000Z\"'",
+    ],
+    ["new Date(NaN).toJSON() === null", "new Date(NaN).toJSON() === ''"],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
     expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
+  });
+
+  it("indents JSON by a number that the state gives", () => {
+    const claim = 'JSON.stringify([1], null, count < 3 ? count + 1 : 1) === "[1]"';
+    expect(compileClaim(claim)).toContain("isRight ==\n  FALSE\n");
   });
 
   it.each([
@@ -663,6 +899,32 @@ export const isRight = () => ${claim} && count < 3;
     "String.raw(0 as never)",
     "Reflect.apply(Math.max, undefined, 1 as never)",
     "Symbol.prototype.toString.call(1)",
+    "`${Array.prototype.concat.call(Symbol.iterator)[0]}`",
+    "Symbol.prototype.valueOf.call(1)",
+    "Number.prototype.toFixed.call(Object.create(Array.prototype.concat.call(5)[0]), 1)",
+    "Object.create(Array.prototype.concat.call(true)[0]) + 1",
+    "String.prototype.valueOf.call(Object.create(Object.create(Array.prototype.concat.call('ab')[0])))",
+    "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { [Symbol.toPrimitive]: () => 1 })",
+    "Object.assign(new Date(0), { [Symbol.toPrimitive]: () => 1 })",
+    "RegExp.prototype.toString.call(Object.create(/a/))",
+    "RegExp.prototype.toString.call(new Proxy(/a/, {}))",
+    "JSON.stringify(Object.setPrototypeOf(Array.prototype.concat.call(3n)[0], Date.prototype))",
+    "Date.prototype.toJSON.call({ valueOf: () => 1 })",
+    "Boolean.prototype.toString.call(1 as never)",
+    'Array.prototype.push.call("ab", "c")',
+    'Array.prototype.pop.call("ab")',
+    'Array.prototype.pop.call("")',
+    'Array.prototype.fill.call("ab", 1)',
+    'Array.prototype.sort.call("ab")',
+    'Array.prototype.map.call("ab", (_one, _at, all: any) => delete all[0])',
+    'Array.prototype.map.call("ab", (_one, _at, all: any) => (all.length = 0))',
+    'Array.prototype.forEach.call("a", () => { throw new RangeError("a"); })',
+    'RegExp.prototype.exec.call({} as never, "a")',
+    'RegExp.prototype.test.call({} as never, "a")',
+    'Object.create(/a/).test("a")',
+    "Object.prototype.valueOf.call(undefined)",
+    'Reflect.get(RegExp.prototype, "source", {})',
+    'Reflect.get(RegExp.prototype, "global", {})',
     "new (BigInt as never as new (value: number) => bigint)(1)",
   ])("knows that %s throws", (call) => {
     const claim = `(() => { try { ${call}; return false; } catch { return true; } })()`;
@@ -673,16 +935,22 @@ export const isRight = () => ${claim} && count < 3;
     ["items.values().take(1).toArray().length === 1", "a call of the host's take"],
     ["Object.keys(Object.assign('a', {})).length === 1", "the own properties of a primitive"],
     [
-      "Array.prototype.map.call('ab', () => 1).length === 0",
-      "Array's map on a primitive, other than a list of its characters",
+      "new Intl.NumberFormat('en', Array.prototype.concat.call('ab')[0]).format(1) === '1'",
+      "a call of one of JavaScript's own functions with an object",
     ],
     [
       "[].concat({ length: 0, [Symbol.isConcatSpreadable]: true } as never).length === 0",
       "a concat of an object with Symbol.isConcatSpreadable",
     ],
     [
-      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
-      "RegExp.prototype.toString of an object that is not a RegExp",
+      "RegExp.prototype.test.call({ exec: () => null } as never, 'a') === false",
+      "RegExp.prototype.test of an object that is not a RegExp",
+    ],
+    ["Number.prototype.valueOf.call({} as never) === 0", "the primitive that an object may hold"],
+    ["Symbol.prototype.toString.call({}) === 'a'", "the primitive that an object may hold"],
+    [
+      "Reflect.get(Symbol.prototype, 'description') === 'a'",
+      "the primitive that an object may hold",
     ],
     [
       "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 1; })()",

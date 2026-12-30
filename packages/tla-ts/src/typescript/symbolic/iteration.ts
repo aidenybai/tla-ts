@@ -12,6 +12,7 @@ interface JsIterator extends IterableIterator<JsValue, unknown> {
 const iterateArray = function* (heap: Heap, array: JsValue, kind: IterationKind) {
   for (let index = 0; ; index++) {
     const length = heap.get(array, "length");
+    if (length === undefined) return;
     if (typeof length !== "number") throw heap.refuse("an array whose length depends on the state");
     if (index >= length) return;
     if (kind === "keys") yield index;

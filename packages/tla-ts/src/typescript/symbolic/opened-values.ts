@@ -275,6 +275,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     if (checker.isTupleType(type)) {
       const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
       const array = heap.createArray(members.map(() => undefined));
+      array.isOpenedTuple = true;
       for (const member of members) {
         array.properties.set(
           member.name,

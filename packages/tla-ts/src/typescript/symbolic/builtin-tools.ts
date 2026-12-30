@@ -4,8 +4,11 @@ import { getTruth } from "./arithmetic";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import {
   createDataProperty,
+  isIncomplete,
   isUnknown,
   JsObject,
+  Quotient,
+  Symbolic,
   type Call,
   type JsValue,
   type Key,
@@ -17,6 +20,11 @@ export type Method = (receiver: JsValue, args: readonly JsValue[]) => JsValue;
 export interface Methods {
   readonly [name: string]: Method;
 }
+
+export const isNumber = (value: JsValue) =>
+  typeof value === "number" ||
+  value instanceof Quotient ||
+  (value instanceof Symbolic && value.type === "number");
 
 export type Construct = (args: readonly JsValue[], prototype: JsObject) => JsValue;
 
@@ -36,6 +44,18 @@ export const createTools = (heap: Heap, globals: JsObject) => {
   const requireObject = (value: JsValue): JsObject => {
     if (value instanceof JsObject) return value;
     throw heap.createError("TypeError", "a value is not an object");
+  };
+
+  const requireComplete = (object: JsObject) => {
+    for (
+      let inner: JsObject | null = object;
+      inner !== null;
+      inner = inner.proxy?.target ?? inner.prototype
+    ) {
+      if (isIncomplete(inner)) {
+        throw heap.refuse("an object that may have more properties than its type lists");
+      }
+    }
   };
 
   const requireFunction = (value: JsValue): JsObject => {
@@ -157,6 +177,20 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     return matcher === undefined ? value.pattern !== undefined : heap.test(getTruth(matcher));
   };
 
+  const getHeld = (value: JsValue) => {
+    if (!(value instanceof JsObject)) return value;
+    if (value.primitive !== undefined) return value.primitive;
+    let holder = value.prototype;
+    while (holder !== null && holder.primitive === undefined) holder = holder.prototype;
+    if (holder === null || isIncomplete(value)) {
+      throw heap.refuse("the primitive that an object may hold");
+    }
+    throw heap.createError(
+      "TypeError",
+      "a method of a primitive called on an object that holds none",
+    );
+  };
+
   const addHostMethods = (
     object: JsObject,
     host: object,
@@ -168,13 +202,17 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       const method: unknown = Reflect.get(host, name);
       if (typeof method === "number" && isStatic) heap.defineHidden(object, name, method);
       if (typeof method !== "function") continue;
+      const isTextMethod = host === String.prototype && name !== "toString" && name !== "valueOf";
       heap.defineHidden(
         object,
         name,
         heap.createFunction(name, method.length, (receiver, args) => {
           const what = `${name} of a value that depends on the state`;
-          const source = isStatic ? host : heap.toConcrete(receiver, what);
-          if (source instanceof JsObject) throw heap.refuse(`${name} of an object`);
+          const source = isStatic
+            ? host
+            : isTextMethod && receiver instanceof JsObject
+              ? heap.toText(receiver)
+              : heap.toConcrete(getHeld(receiver), what);
           if (resultType !== undefined && args.some(isUnknown))
             return heap.createUnknown(resultType);
           const inputs = args.map((value) =>
@@ -201,11 +239,19 @@ export const createTools = (heap: Heap, globals: JsObject) => {
   const addValueOf = (prototype: JsObject, isOwn: (value: JsValue) => boolean) =>
     addMethods(prototype, {
       valueOf: (receiver: JsValue) => {
-        if (isOwn(receiver)) return receiver;
-        if (receiver instanceof JsObject) throw heap.refuse("a primitive's valueOf of an object");
+        const held = getHeld(receiver);
+        if (isOwn(held)) return held;
         throw heap.createError("TypeError", "valueOf called on an incompatible receiver");
       },
     });
+
+  const addToPrimitive = (prototype: JsObject, run: Call) => {
+    prototype.properties.set(Symbol.toPrimitive, {
+      ...createDataProperty(heap.createFunction("[Symbol.toPrimitive]", 1, run)),
+      isWritable: false,
+      isEnumerable: false,
+    });
+  };
 
   const addConstructor = (name: Intrinsic, length: number, run: Call, host: object) => {
     const constructor = heap.createFunction(name, length, run);
@@ -247,6 +293,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   return {
     requireObject,
+    requireComplete,
     requireFunction,
     toCount,
     getLength,
@@ -257,8 +304,10 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     fromHost,
     toHost,
     isPattern,
+    getHeld,
     addHostMethods,
     addValueOf,
+    addToPrimitive,
     addConstructor,
     getNewPrototype,
     constructOnly,
