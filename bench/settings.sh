@@ -1,4 +1,4 @@
-VARIANTS="585444e"
+VARIANTS="16dfb98"
 ROUNDS=1
 MINUTES=6
 JOBS_a="ps88/PS88:4:-lncheck:final"

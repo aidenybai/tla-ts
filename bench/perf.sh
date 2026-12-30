@@ -8,8 +8,8 @@ V=$P/packages/tla-ts/tla-$(tr ' ' '\n' < bench/refs.txt | tail -1 | cut -c1-7); 
 for job in $PERF; do IFS=: read -r path w e1 e2 <<< "$job"; s=$(basename $path); cd $P/bench/specs/$(dirname $path); A="-workers $w -fp 0 -seed 0 -noTE $e1 $e2 $s.tla"
   for ev in cycles:u instructions:u L1-dcache-load-misses:u L1-icache-load-misses:u branch-misses:u; do
     $PF record -q -e $ev -F 4999 -o /tmp/p.data setarch -R $V $A > /dev/null 2>&1 || continue
-    $PF script -i /tmp/p.data -F ip 2>/dev/null | tr -d ' ' | sort | uniq -c | gzip > $P/perf-out/$s.$w.$ev.gz
+    $PF script -i /tmp/p.data -F ip 2>/dev/null | tr -d ' ' | sort | uniq -c | gzip > $P/perf-out/$s.$w.${ev%:u}.gz
     $PF script -i /tmp/p.data --show-mmap-events -F comm,ip 2>/dev/null | grep -m6 "tla-" > $P/perf-out/$s.$w.maps
-    echo "$s $ev $(zcat $P/perf-out/$s.$w.$ev.gz | awk '{t+=$1} END {print t}')"
+    echo "$s $ev $(zcat $P/perf-out/$s.$w.${ev%:u}.gz | awk '{t+=$1} END {print t}')"
   done
 done
