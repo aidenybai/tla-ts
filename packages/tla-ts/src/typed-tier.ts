@@ -3310,6 +3310,8 @@ const withBinding = (scope: TierScope, name: string, binding: Binding): TierScop
 
 const getLazyCode = (name: string) => `(${name} ??= ${name}f())`;
 
+const mayWriteTemporary = (code: string) => /\bt\b|(?<![.\w$])[\w$]+\(|[)\]]\(/.test(code);
+
 interface LazyDefinition {
   name: string;
   value: Compiled;
@@ -6218,7 +6220,7 @@ const compileApplication = (
             return `((((${idxCode}) >>> 0) < ${pack.len}) ? ${read} : H.deopt())`;
           }
           const fnCode = functionCode.emit();
-          if (!/\bt\b/.test(idxCode) && !/\bt\b/.test(fnCode)) {
+          if (!/\bt\b/.test(idxCode) && !mayWriteTemporary(fnCode)) {
             const tShift =
               pack.bits === 1
                 ? "t"
