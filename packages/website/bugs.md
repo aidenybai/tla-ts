@@ -91,7 +91,7 @@ pnpm --filter tla build
 
    If the source needs a bundler, set `entry` to its entry file and `bundle` to `"node"` or `"browser"`. The model then imports `./module.js`.
 
-   Ask the person which GitHub username to credit, and don't guess it. Credit the person, not the agent. The bug's page and the list of contributors show the name.
+   Ask the person which GitHub username to credit, and don't guess it. Credit the person, not the agent. The bug's page shows the name.
 
 3. Record the model for the website:
 

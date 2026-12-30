@@ -46,6 +46,8 @@ interface Sticker {
 }
 
 export interface TourStep {
+  /** What the playback bar calls the step. */
+  chapter: string;
   note: string;
   /** The second of the narration at which the step starts. */
   startsAt: number;
@@ -839,7 +841,10 @@ export const Tour = (props: TourProps) => {
       )}
       <TourControls
         voiceRef={voiceRef}
-        startTimes={props.steps.map((innerStep) => innerStep.startsAt)}
+        chapters={props.steps.map((innerStep) => ({
+          title: innerStep.chapter,
+          startsAt: innerStep.startsAt,
+        }))}
         step={props.step}
         isPaused={isPaused}
         onToggle={() => {

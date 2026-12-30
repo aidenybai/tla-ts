@@ -112,10 +112,23 @@ const printCharacter = (character: string) => {
   return `char(${getSuccessors(String(code >> 4))}, ${getSuccessors(String(code & 15))})`;
 };
 
+const ESCAPED = new Map([
+  ["\\", "\\"],
+  ['"', '"'],
+  ["n", "\n"],
+  ["t", "\t"],
+  ["f", "\f"],
+  ["r", "\r"],
+]);
+
 // Deviation from tlapm: it prints every string between '' and '', so a '' inside one ends it and the rest is read as a formula, and Isabelle rejects a backslash.
 const printString = (value: string) => {
-  const characters = value.replaceAll('\\"', '"');
-  return /''|'$|\\/.test(characters)
+  const characters = value.replaceAll(/\\([^])/g, (escape, character: string) => {
+    const read = ESCAPED.get(character);
+    if (read === undefined) throw new TlaUnsupportedError(`the escape ${escape} in a string`);
+    return read;
+  });
+  return /''|'$|[\\\n\t\f\r]/.test(characters)
     ? `\\<langle>${characters.split("").map(printCharacter).join(", ")}\\<rangle>`
     : `''${value}''`;
 };

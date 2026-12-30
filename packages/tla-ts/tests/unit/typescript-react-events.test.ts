@@ -249,6 +249,103 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it.each([
+    {
+      title: "renders between them",
+      name: "Menu",
+      view: "<p><button></button><b>shut</b><i>opened closed </i></p>",
+    },
+    {
+      title: "renders between the phases of a click",
+      name: "Captured",
+      view: "<p><button></button><b>on</b><i>on </i></p>",
+    },
+    {
+      title: "renders after all of them for an event that code dispatches",
+      name: "Dispatched",
+      view: "<p><button></button><b>on</b><i>first second-off after-off promise-off </i></p>",
+    },
+    {
+      title: "runs the promise callbacks between them",
+      name: "Promised",
+      view: "<p><button></button><b></b><i>first promise-1 promise-2 second </i></p>",
+    },
+    {
+      title: "runs none between those of an event that a promise callback dispatches",
+      name: "DispatchedLater",
+      view: "<p><button></button><b></b><i>first second after promise last </i></p>",
+    },
+    {
+      title: "leaves a transition until after them",
+      name: "Transition",
+      view: "<p><button></button><b>true-false</b><i>document-true-false </i></p>",
+    },
+    {
+      title: "calls none that the render between them removes",
+      name: "Removed",
+      view: "<p><button></button><b></b><i>first </i></p>",
+    },
+  ])("runs the listeners of an event: $title", (listening) => {
+    expect(
+      runComponents("microtasks.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: "click button 2" },
+        { kind: "view" },
+      ]),
+    ).toEqual([listening.view]);
+  });
+
+  it.each([
+    {
+      title: "renders between them",
+      name: "Focused",
+      event: "focus button 1",
+      view: "<button><b>on</b><i>document-on</i></button>",
+    },
+    {
+      title: "renders after all of them for a focus that code moves",
+      name: "FocusedByCode",
+      event: "click button 2",
+      view: "<p><button></button><button><b>on</b><i>after-off</i></button></p>",
+    },
+    {
+      title: "reports an error before the promise callbacks",
+      name: "Throwing",
+      event: "click button 1",
+      view: "<button><i>first error promise promise-of-error second </i></button>",
+    },
+  ])("runs the listeners of an event in a file that names focus: $title", (listening) => {
+    expect(
+      runComponents("microtasks-focus.tsx", [
+        { kind: "mount", name: listening.name },
+        { kind: "fire", event: listening.event },
+        { kind: "view" },
+      ]),
+    ).toEqual([listening.view]);
+  });
+
+  it("finds a microtask that throws before the next listener", () => {
+    const outcome = checkComponents("microtask-throws.tsx", [
+      { kind: "mount", name: "Form" },
+      { kind: "fire", event: "click button 1" },
+    ]);
+    expect(outcome.thrown).toEqual(["click button 1 throws: Error: checked before saving"]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it.each(["microtasks.tsx", "microtasks-focus.tsx"])(
+    "runs the microtasks of %s between listeners in each state",
+    (file) => {
+      const outcome = checkComponents(
+        file,
+        [],
+        file === "microtasks.tsx" ? [["export function Transition", "function Transition"]] : [],
+      );
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
   it("finds a listener of the window that throws", () => {
     const outcome = checkComponents("window-throws.tsx", [
       { kind: "mount", name: "Menu" },
