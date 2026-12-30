@@ -12235,6 +12235,12 @@ export const grow = (size: number) => add(size, STEP);
         "and reads any global by its name",
         "Object.assign(setTimeout, { extra: 1 });\nexport const read = (name: string) => Reflect.get(globalThis, name);\n",
       ],
+      ["of Node's Buffer", "Object.assign(Buffer, { from: () => 1 });\n"],
+      ["of Node's URL", "Object.assign(URL.prototype, { extra: 1 });\n"],
+      [
+        "by replacing a global of Node",
+        "Object.assign(globalThis, { structuredClone: () => 3 });\n",
+      ],
     ])("stops where an imported module changes a built-in object %s", async (_title, setup) => {
       write(
         "patching.ts",
