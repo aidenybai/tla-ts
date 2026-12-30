@@ -51,6 +51,8 @@ const MOST_RUNS = 400;
 
 const MOST_CONTEXTS = 4000;
 
+const GUESS_CONTEXTS = 3;
+
 const AS_LOADED = 0;
 
 const getNumber = (context: Context, group: number) => context.get(group) ?? AS_LOADED;
@@ -75,6 +77,7 @@ export const createHiddenState = (options: HiddenOptions) => {
   let written = new Set<Group>();
   let writes = new Map<string, Context>();
   let isNoting = false;
+  let isWatching = true;
   const weakEntries = new Map<JsObject, Map<JsValue, WeakEntry>>();
   const whole = new Set<JsObject>();
 
@@ -171,11 +174,13 @@ export const createHiddenState = (options: HiddenOptions) => {
     return reached;
   };
 
+  const listTouched = () => (isWatching ? new Set([...reads, ...written]) : groups);
+
   const joinSharing = (shown: readonly Stored[]) => {
     const owners = new Map<JsObject | Binding, number>();
     const targets = groups.map((_group, index) => index);
     const own = listOpened(shown);
-    for (const group of new Set([...reads, ...written])) {
+    for (const group of listTouched()) {
       const index = group.index;
       for (const item of listReached(group)) {
         if (own.has(item) || (item instanceof JsObject && item.term !== undefined)) {
@@ -250,10 +255,10 @@ export const createHiddenState = (options: HiddenOptions) => {
       if (joinSharing(shown)) return;
       const isNested = cells.some((cell) => !isLasting(cell));
       const write = new Map<number, number>();
-      for (const group of new Set([...reads, ...written])) {
+      for (const group of listTouched()) {
         if (!isNested && !group.cells.some((cell) => cells.includes(cell))) continue;
         const number = getValueNumber(group);
-        if (!reads.has(group) || number !== getNumber(context, group.index)) {
+        if ((isWatching && !reads.has(group)) || number !== getNumber(context, group.index)) {
           write.set(group.index, number);
         }
       }
@@ -262,6 +267,7 @@ export const createHiddenState = (options: HiddenOptions) => {
   };
 
   const watch = () => {
+    if (!isWatching) return;
     isNoting = true;
     for (const [collection, entries] of weakEntries) {
       if (collection.entries === undefined || collection.entries instanceof WatchedEntries)
@@ -392,7 +398,46 @@ export const createHiddenState = (options: HiddenOptions) => {
       return { active, missing };
     };
 
+    const requireSteady = () => {
+      const outcomes = new Map<Item, string>();
+      const contexts: Context[] = [new Map()];
+      const known = new Set([""]);
+      for (let index = 0; index < Math.min(contexts.length, GUESS_CONTEXTS); index++) {
+        const before = contexts[index];
+        for (const item of items) {
+          let isWider = false;
+          const step = runFrom(before, () => {
+            const outcome = run(item);
+            isWider = outcome === undefined;
+            return outcome ?? "";
+          });
+          if (isWider || hasGrown) return false;
+          const expected = outcomes.get(item) ?? step.outcome;
+          if (expected !== step.outcome) {
+            throw new Observed();
+          }
+          outcomes.set(item, expected);
+          for (const write of step.writes) {
+            const after = new Map([...before, ...write]);
+            const key = getContextKey(after);
+            if (known.has(key)) continue;
+            known.add(key);
+            contexts.push(after);
+          }
+        }
+      }
+      return true;
+    };
+
     start();
+    if (isGuess) {
+      isWatching = false;
+      try {
+        if (!requireSteady()) return false;
+      } finally {
+        isWatching = true;
+      }
+    }
     for (;;) {
       const reached = reach();
       if (reached.missing.length === 0) {
