@@ -353,7 +353,7 @@ interface ExpressionCompiler {
     interpreted: (context: Context, ...bindings: ArgumentBinding[]) => Value,
     generated: OperatorCode,
   ) => OperatorCode | undefined;
-  getNativeOperatorCount: () => number;
+  getNativeOperatorCount: (environment: Environment) => number;
   holdsComposition: (first: Expression, second: Expression, context: Context) => boolean;
 }
 
