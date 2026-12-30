@@ -1883,7 +1883,7 @@ const createNativeOperatorCode = (
 };
 
 export const createNativeCompiler = () => {
-  let registry: Registry | undefined;
+  const registries = new WeakMap<Environment, Registry>();
   return {
     getNativeOperatorCode: (
       closure: Closure,
@@ -1899,11 +1899,12 @@ export const createNativeCompiler = () => {
       ) {
         return undefined;
       }
-      registry ??= createRegistry(environment);
+      const registry = registries.get(environment) ?? createRegistry(environment);
+      registries.set(environment, registry);
       return createNativeOperatorCode(registry, closure, interpreted, generated);
     },
-    getNativeOperatorCount: () =>
-      [...(registry?.operators.values() ?? [])].filter(
+    getNativeOperatorCount: (environment: Environment) =>
+      [...(registries.get(environment)?.operators.values() ?? [])].filter(
         (operator) => typeof operator.native === "function",
       ).length,
   };

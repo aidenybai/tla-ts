@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-A check with a fair action stops with an error where the action may need only some of the times that a state stores, in place of reporting no error. `-checkDeadlock` uses the same rule, so it stops only where no action can take every stored time. Releases since 0.0.22 passed such a model.
+A check stops with an error where a fair action may need only some of the times that a state stores, instead of reporting no error. With `-checkDeadlock`, a check stops where no action is sure to run at every time that the state stores. Releases since 0.0.22 passed such models. tla-ts assumes that `Date.now()` reads later than 1970 and that `performance.now()` is above 0, so fake timers that start at 0 aren't covered.

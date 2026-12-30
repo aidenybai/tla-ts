@@ -182,6 +182,8 @@ Next == UNCHANGED v
       () => {},
     ).specification;
     search.reportStartup(started, config.parseConfig("INIT Init\nNEXT Next"), undefined);
-    expect(started.environment.compiler.getNativeOperatorCount()).toBeGreaterThan(0);
+    expect(
+      started.environment.compiler.getNativeOperatorCount(started.environment),
+    ).toBeGreaterThan(0);
   });
 });

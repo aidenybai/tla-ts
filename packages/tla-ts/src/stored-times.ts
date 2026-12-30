@@ -5,7 +5,7 @@ import { getField, getPathName, isFunction } from "./endless-counter";
 import { TlaMissingStepError, TlaStoredTimeError } from "./errors";
 import type { Environment, Scope } from "./evaluate";
 import { forEachSuccessor, type Successor } from "./successors";
-import { type FunctionValue, isSameValue, type Value } from "./values";
+import { findKeyPosition, type FunctionValue, isSameValue, type Value } from "./values";
 
 const STEP_END = "StepEnd@ProgramCode";
 
@@ -64,7 +64,7 @@ const readZone = (time: Value | undefined): Zone | undefined => {
 };
 
 const getPart = (zone: Zone, node: Value | undefined) =>
-  zone.parts.range[zone.parts.domain.findIndex((other) => other === node)];
+  node === undefined ? undefined : zone.parts.range[findKeyPosition(zone.parts, node)];
 
 const tighten = (zone: Zone, row: number, column: number, limit: bigint) => {
   const current = zone.limits[row][column];
@@ -83,6 +83,59 @@ const limitToReachedTimes = (zone: Zone) => {
   }
   return closeLimits(zone.limits);
 };
+
+interface TimedRun {
+  zone: Zone;
+  taken: readonly Value[];
+}
+
+const isSameField = (first: Value | undefined, second: Value | undefined, name: string) => {
+  const left = getField(first, name);
+  const right = getField(second, name);
+  return left === undefined || right === undefined ? left === right : isSameValue(left, right);
+};
+
+const isSameNode = (node: Value | undefined, first: Zone, second: Zone): boolean => {
+  if (node === undefined || node === 0) return true;
+  const part = getPart(first, node);
+  const other = getPart(second, node);
+  if (part === undefined || other === undefined || !isSameValue(part, other)) return false;
+  const terms = getField(part, "terms");
+  return [part, ...(isFunction(terms) ? terms.range : [])].every((term) =>
+    ["p", "n"].every((side) => isSameNode(getField(term, side), first, second)),
+  );
+};
+
+const isSameComparison = (first: TimedRun, second: TimedRun, depth: number) => {
+  const left = getField(first.taken[depth], "fact");
+  const right = getField(second.taken[depth], "fact");
+  return (
+    right !== undefined &&
+    isSameField(first.taken[depth], second.taken[depth], "count") &&
+    ["u", "v", "c", "k"].every((name) => isSameField(left, right, name)) &&
+    ["u", "v"].every((side) => isSameNode(getField(left, side), first.zone, second.zone))
+  );
+};
+
+const coverEveryTime = (runs: readonly TimedRun[], depth = 0): boolean =>
+  runs.some((run) => run.taken.length === depth) ||
+  runs.some((run) => {
+    const alike = runs.filter((other) => isSameComparison(run, other, depth));
+    if (alike[0] !== run) return false;
+    const covered = alike.filter((outcome) => {
+      const same = alike.filter((other) => isSameValue(other.taken[depth], outcome.taken[depth]));
+      return same[0] === outcome && coverEveryTime(same, depth + 1);
+    });
+    const choices = new Set(covered.map((outcome) => getField(outcome.taken[depth], "choice")));
+    const orders = new Set(
+      covered.flatMap((outcome) => {
+        const order = getField(getField(outcome.taken[depth], "fact"), "run");
+        return typeof order === "object" && order.kind === "Set" ? order.elements : [];
+      }),
+    );
+    const isEqualLeftOut = orders.has("lt") && orders.has("gt") && !orders.has("eq");
+    return choices.size === getField(run.taken[depth], "count") && !isEqualLeftOut;
+  });
 
 const isNew = (node: Value, reached: Zone) => !reached.nodes.includes(node);
 
@@ -119,18 +172,13 @@ const isReachedInTime = (run: Zone, reached: Zone) =>
     );
   });
 
-const isLastingRun = (time: Value | undefined, run: Zone, reached: Zone) => {
-  const taken = getField(time, "taken");
-  return (
-    isFunction(taken) &&
-    isReachedInTime(run, reached) &&
-    taken.range.every(
-      (choice) =>
-        getField(choice, "isBlind") === true ||
-        isLastingFact(getField(choice, "fact"), run, reached),
-    )
+const isLastingRun = (run: TimedRun, reached: Zone) =>
+  isReachedInTime(run.zone, reached) &&
+  run.taken.every(
+    (choice) =>
+      getField(choice, "isBlind") === true ||
+      isLastingFact(getField(choice, "fact"), run.zone, reached),
   );
-};
 
 const findTighterPair = (reached: Zone, run: Zone) => {
   const positions = reached.nodes.map((node) => run.nodes.indexOf(node));
@@ -177,24 +225,29 @@ export const findStoredTimeError = (
 ): TlaStoredTimeError | undefined => {
   const heap = state[0];
   const reached = hasStoredTime(state) ? readZone(getField(heap, "time")) : undefined;
-  if (reached === undefined) return undefined;
-  const isReached = limitToReachedTimes(reached);
+  if (reached === undefined || !limitToReachedTimes(reached)) return undefined;
   let unsure: { name: string | undefined; times: Value[] } | undefined;
   for (const action of actions) {
     let isSafe = false;
     let times: Value[] | undefined;
+    const runs: TimedRun[] = [];
     const visit = (successor: Successor) => {
       const ended = getField(successor.state[0], "state");
       const time = getField(successor.state[0], "time");
-      const run = readZone(time);
-      if (ended === undefined || run === undefined) throw new TlaMissingStepError(STEP_END);
+      const zone = readZone(time);
+      const taken = getField(time, "taken");
+      if (ended === undefined || zone === undefined || !isFunction(taken))
+        throw new TlaMissingStepError(STEP_END);
       if (isFair && isSameValue(heap, ended)) return false;
-      const tighter = findTighterPair(reached, run);
-      isSafe = isReached && tighter === undefined && isLastingRun(time, run, reached);
+      const run = { zone, taken: taken.range };
+      runs.push(run);
+      const tighter = findTighterPair(reached, zone);
+      isSafe = tighter === undefined && isLastingRun(run, reached);
       times ??= tighter ?? reached.nodes;
       return isSafe;
     };
     forEachSuccessor(action.expression, state, runEnvironment, visit, action.scope);
+    isSafe ||= coverEveryTime(runs);
     if (isSafe && !isFair) return undefined;
     if (!isSafe && times !== undefined) unsure ??= { name: action.name, times };
   }
