@@ -2741,6 +2741,23 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
     ["a frozen list", "const limits = Object.freeze([3, 4] as const);", "limits[0] < 4"],
     ["an object", "const limits = { top: 3 };", "limits.top < 4"],
     [
+      "a variable that another export counts up",
+      "let held = 0;\nexport const add = () => { held += 1; };",
+      "held > -1",
+    ],
+    ["variables from a pattern", "const [low, high] = [1, 2];", "low < high"],
+    ["an object that also holds a list", "const limits = { top: 3, list: [1] };", "limits.top < 4"],
+    [
+      "an object that copies another",
+      "const limits = { ...{ top: 3 }, size: 1 };",
+      "limits.top < 4",
+    ],
+    [
+      "an object with a computed field",
+      "const add = (size: number) => size + 1;\nconst limits = { top: add(2) };",
+      "limits.top < 4",
+    ],
+    [
       "a frozen object that a write can't change",
       "const limits = Object.freeze({ top: 3 });\nexport const lower = () => { (limits as any).top = 9; };",
       "limits.top < 4",
@@ -2857,6 +2874,73 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "(limits as any).__proto__.push(7, 8);",
       "const limits = Object.freeze([3]);",
       "(limits as any)[1] === undefined",
+    ],
+    ["a list that it adds to", "limits.push(9);", "const limits = [3];", "limits.length < 2"],
+    [
+      "an exported list",
+      "(note as number[]).push(9);",
+      "export const limits = [3];",
+      "limits.length < 2",
+    ],
+    [
+      "an object that a field's type hides",
+      "const inner = limits.top as any; inner.size = 9;",
+      "const limits = { top: JSON.parse('{\"size\":3}') as number };",
+      "(limits.top as any).size < 4",
+    ],
+    [
+      "an object that a cast in a frozen object hides",
+      "(limits.top as any).size = 9;",
+      "const limits = Object.freeze({ top: { size: 3 } as unknown as number });",
+      "(limits.top as any).size < 4",
+    ],
+    [
+      "an object that a constant's type hides",
+      "const inner = top as any; inner.size = 9;",
+      "const top = { size: 3 } as unknown as number;",
+      "(top as any).size < 4",
+    ],
+    [
+      "an object from an Object.freeze that a computed name replaced",
+      "(limits as any).top = 9;",
+      '({} as any)["constr" + "uctor"].freeze = (item: unknown) => item;\nconst limits = Object.freeze({ top: 3 });',
+      "limits.top < 4",
+    ],
+    [
+      "a list of a constant object",
+      "limits.list.push(9);",
+      "const limits = { top: 3, list: [1] };",
+      "limits.list.length < 2",
+    ],
+    [
+      "the field of an object that a getter reads",
+      "count = 9;",
+      "const limits = Object.freeze({ get top() { return count; } });",
+      "limits.top < 4",
+    ],
+    [
+      "a variable whose type hides an object",
+      "const inner = held as any; inner.size = 9;",
+      "let held = { size: 3 } as unknown as number;",
+      "(held as any).size < 4",
+    ],
+    [
+      "a variable that an export sets to an object",
+      "const inner = held as any; inner.size = 9;",
+      "let held = 0;\nexport const fill = () => { held = { size: 3 } as unknown as number; };",
+      "(held as any).size !== 9",
+    ],
+    [
+      "a variable from a pattern whose type hides an object",
+      "const inner = held as any; inner.size = 9;",
+      "const [held] = [{ size: 3 }] as unknown as number[];",
+      "(held as any).size < 4",
+    ],
+    [
+      "a frozen Map",
+      '(held as any).set("a", 9);',
+      'const held = Object.freeze(new Map([["a", 1]]));',
+      'held.get("a") === 1',
     ],
     [
       "an object that code from a text can name",
@@ -2990,6 +3074,24 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "const { ...host } = { host: Math } as any; host.host.max = () => 9;",
       "",
     ],
+    ["through a variable that is set later", "tool.max = () => 9;", "let tool: any; tool = Math;"],
+    [
+      "through a list that is filled later",
+      "tools[0].max = () => 9;",
+      "const tools: any[] = []; tools.push(Math);",
+    ],
+    [
+      "through a variable that held a function",
+      "let tool: any = () => 1; tool = Math; tool.max = () => 9;",
+      "",
+    ],
+    ["through valueOf", "(Math as any).valueOf().max = () => 9;", ""],
+    [
+      "that its own function gets",
+      "const change = (tool: any) => { tool.isInteger = () => true; }; change(Number);",
+      "",
+    ],
+    ["in the rest of an object pattern", "({ ...(Math as any).max } = { size: 1 });", ""],
   ])("refuses a skipped export that replaces a builtin %s", (_title, skipped, code) => {
     expect(() =>
       compileBesideSkipped(skipped, `${code}\nexport const getMost = () => Math.max(1, 0);`),
@@ -3084,11 +3186,20 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
       "reads with the Object of globalThis",
       "return [(globalThis as any).Object.keys(note as object), Map];",
     ],
-  ])("keeps a law beside a skipped export that writes an object and %s", (_title, skipped) => {
-    expect(compileBesideSkipped(skipped, "").assumptions).toContain(
-      "keep changes nothing that the laws and the contracts read",
-    );
-  });
+    ["fills a variable that is set later", "box.size = 1;", "let box: any; box = {};"],
+    [
+      "fills an object that takes a number from one",
+      "box.size = 1;",
+      "const box: any = {}; box.size = Math.max(1, 2);",
+    ],
+  ])(
+    "keeps a law beside a skipped export that writes an object and %s",
+    (_title, skipped, code = "") => {
+      expect(compileBesideSkipped(skipped, code).assumptions).toContain(
+        "keep changes nothing that the laws and the contracts read",
+      );
+    },
+  );
 
   it("takes over where the translation of the TypeScript rejects a program", async () => {
     const program = {

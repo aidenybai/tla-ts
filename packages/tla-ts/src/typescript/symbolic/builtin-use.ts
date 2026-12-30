@@ -1,9 +1,10 @@
 import ts from "@typescript/typescript6";
 import { getValueSymbol } from "../../contracts/subject";
+import { skipCasts } from "../context";
 import { isLocalsTypeNode } from "../spec/locals";
 import { GLOBAL_OBJECTS } from "../spec/replaced-builtins";
 import { isLibraryNode } from "./class-members";
-import { getOutermostCast, getWrittenTarget, withoutCasts } from "./written-targets";
+import { getOutermostCast, getWrittenTarget } from "./written-targets";
 
 const Kind = ts.SyntaxKind;
 
@@ -12,6 +13,8 @@ const CONVERSIONS = new Set(["BigInt", "Boolean", "Number", "String", "parseFloa
 const PATH_NAMES = new Set(["__proto__", "constructor", "getPrototypeOf", "prototype"]);
 
 const CODE_NAMES = new Set(["Function", "__defineGetter__", "__defineSetter__", "eval"]);
+
+const CONVERTING_METHODS = new Set(["every", "filter", "map", "some"]);
 
 const FUNCTION_CALLERS = new Set(["apply", "bind", "call"]);
 
@@ -90,10 +93,14 @@ const isWritten = (node: ts.Node): boolean => {
     (ts.isArrayLiteralExpression(user) ||
       ts.isObjectLiteralExpression(user) ||
       ts.isPropertyAssignment(user) ||
+      ts.isSpreadAssignment(user) ||
       ts.isSpreadElement(user)) &&
     isWritten(user)
   );
 };
+
+const isConst = (node: ts.VariableDeclaration) =>
+  (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
 
 const isNew = (node: ts.Expression): boolean =>
   ts.isObjectLiteralExpression(node) ||
@@ -102,9 +109,18 @@ const isNew = (node: ts.Expression): boolean =>
 
 const getLastMember = (node: ts.Node): ts.Node => {
   const held = getOutermostCast(node);
-  return isMember(held.parent) && held.parent.expression === held
-    ? getLastMember(held.parent)
-    : held;
+  const member = held.parent;
+  if (!isMember(member) || member.expression !== held) return held;
+  const callee = getOutermostCast(member);
+  return getMemberName(member) === "valueOf" && isCallee(callee)
+    ? getLastMember(callee.parent)
+    : getLastMember(member);
+};
+
+const isConverting = (node: ts.Node) => {
+  if (!ts.isCallExpression(node.parent)) return false;
+  const name = getMemberName(skipCasts(node.parent.expression));
+  return name !== undefined && CONVERTING_METHODS.has(name);
 };
 
 const isMemberName = (node: ts.Node) =>
@@ -112,7 +128,7 @@ const isMemberName = (node: ts.Node) =>
   (ts.isElementAccessExpression(node.parent) && node.parent.argumentExpression === node);
 
 /** Looks for code that holds a builtin such as `Math` and writes into an object that could be it. */
-export const createBuiltinUse = (checker: ts.TypeChecker) => {
+export const createBuiltinUse = (checker: ts.TypeChecker, files: readonly ts.SourceFile[]) => {
   let isHolding = false;
   let isWriting = false;
 
@@ -126,42 +142,43 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
       ts.isFunctionLike(declaration) ||
       ts.isClassLike(declaration) ||
       (ts.isVariableDeclaration(declaration) &&
+        isConst(declaration) &&
         declaration.initializer !== undefined &&
-        ts.isFunctionLike(withoutCasts(declaration.initializer)))
+        ts.isFunctionLike(skipCasts(declaration.initializer)))
     );
   };
 
   const isProgramPrototype = (node: ts.Node) =>
     ts.isPropertyAccessExpression(node) &&
     node.name.text === "prototype" &&
-    isProgramFunction(withoutCasts(node.expression));
+    isProgramFunction(skipCasts(node.expression));
 
   const isNewObject = (node: ts.Expression | undefined) => {
     if (node === undefined) return false;
-    const held = withoutCasts(node);
+    const held = skipCasts(node);
     if (isProgramFunction(held) || isProgramPrototype(held)) return true;
     if (!ts.isIdentifier(held)) return isNew(held);
     const declaration = getValueSymbol(checker, held)?.valueDeclaration;
     return (
       declaration !== undefined &&
       ts.isVariableDeclaration(declaration) &&
-      (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0 &&
+      isConst(declaration) &&
       declaration.initializer !== undefined &&
-      isNew(withoutCasts(declaration.initializer))
+      isNew(skipCasts(declaration.initializer))
     );
   };
 
   const visitTarget = (target: ts.Expression) => {
-    const written = withoutCasts(target);
+    const written = skipCasts(target);
     if (ts.isIdentifier(written)) return;
     if (!isMember(written) || !isNewObject(written.expression)) isWriting = true;
   };
 
   const visitCall = (call: ts.CallExpression) => {
-    const callee = withoutCasts(call.expression);
+    const callee = skipCasts(call.expression);
     if (!isMember(callee)) return;
     const name = getMemberName(callee);
-    const owner = withoutCasts(callee.expression);
+    const owner = skipCasts(callee.expression);
     const called = getMemberName(owner);
     if (
       name !== undefined && FUNCTION_CALLERS.has(name)
@@ -192,7 +209,7 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
 
   const visitPath = (start: ts.Node) => {
     const outer = getLastMember(start);
-    const name = ts.isExpression(outer) ? getMemberName(withoutCasts(outer)) : undefined;
+    const name = ts.isExpression(outer) ? getMemberName(skipCasts(outer)) : undefined;
     const isMethodCall = isCallee(outer) && name !== undefined && name !== "constructor";
     if (isMethodCall && OBJECT_WRITERS.has(name) && !FUNCTION_CALLERS.has(name)) isWriting = true;
     if (isTested(outer) || (isMethodCall && !LIST_WRITERS.has(name))) return;
@@ -248,7 +265,7 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
           !isTested(outer) &&
           !isRead(outer) &&
           !ts.isExpressionWithTypeArguments(outer.parent) &&
-          !(ts.isCallExpression(outer.parent) && CONVERSIONS.has(node.text))
+          !(CONVERSIONS.has(node.text) && isConverting(outer))
     ) {
       isHolding = true;
     }
@@ -283,5 +300,26 @@ export const createBuiltinUse = (checker: ts.TypeChecker) => {
     ts.forEachChild(node, visitAll);
   };
 
-  return { visit, visitAll, isReplacing: () => isHolding && isWriting };
+  /** Looks for a builtin in each statement of the program that names a variable, since it may put one there. */
+  const visitVariable = (declaration: ts.Declaration) => {
+    const name = ts.getNameOfDeclaration(declaration);
+    if (name === undefined || !ts.isIdentifier(name)) return;
+    const isWritingAlone = isWriting;
+    const visitUses = (node: ts.Node) => {
+      if (isLocalsTypeNode(node)) return;
+      if (
+        ts.isIdentifier(node) &&
+        node.text === name.text &&
+        getValueSymbol(checker, node)?.valueDeclaration === declaration
+      ) {
+        const statement = ts.findAncestor(node, ts.isStatement);
+        if (statement !== undefined) visitAll(statement);
+      }
+      ts.forEachChild(node, visitUses);
+    };
+    files.forEach(visitUses);
+    isWriting = isWritingAlone;
+  };
+
+  return { visit, visitVariable, isReplacing: () => isHolding && isWriting };
 };
