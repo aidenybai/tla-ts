@@ -81,13 +81,34 @@ const BUILTIN_PATHS = new Set([
   "prototype",
 ]);
 
+const getFrozenLiteral = (node: ts.Node | undefined) => {
+  if (
+    node === undefined ||
+    !ts.isCallExpression(node) ||
+    !ts.isPropertyAccessExpression(node.expression) ||
+    node.expression.name.text !== "freeze" ||
+    !ts.isIdentifier(node.expression.expression) ||
+    node.expression.expression.text !== "Object" ||
+    node.arguments.length !== 1
+  ) {
+    return undefined;
+  }
+  const argument = node.arguments[0];
+  const held = ts.isAsExpression(argument) ? argument.expression : argument;
+  return ts.isObjectLiteralExpression(held) || ts.isArrayLiteralExpression(held)
+    ? { freezer: node.expression.expression, held }
+    : undefined;
+};
+
 const isObjectWrite = (node: ts.Node) => {
   const target = getWrittenTarget(node);
   return (
     (target !== undefined && !ts.isIdentifier(target)) ||
     ((ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
       !ts.isVariableDeclarationList(node.initializer)) ||
-    (ts.isIdentifier(node) && WRITING_NAMES.has(node.text))
+    (ts.isIdentifier(node) &&
+      WRITING_NAMES.has(node.text) &&
+      getFrozenLiteral(node.parent.parent) === undefined)
   );
 };
 
@@ -171,29 +192,19 @@ export const readStateUse = (
     );
 
   const isFrozen = (node: ts.Expression | undefined) => {
-    if (
-      node === undefined ||
-      !ts.isCallExpression(node) ||
-      !ts.isPropertyAccessExpression(node.expression) ||
-      node.expression.name.text !== "freeze" ||
-      !ts.isIdentifier(node.expression.expression) ||
-      node.expression.expression.text !== "Object" ||
-      getValueSymbol(checker, node.expression.expression)?.declarations?.every(isLibraryNode) !==
-        true
-    ) {
-      return false;
-    }
-    const argument = node.arguments[0];
-    const held =
-      argument !== undefined && ts.isAsExpression(argument) ? argument.expression : argument;
-    return held !== undefined && (isPlainObject(held) || isPlainList(held));
+    const frozen = getFrozenLiteral(node);
+    return (
+      frozen !== undefined &&
+      getValueSymbol(checker, frozen.freezer)?.declarations?.every(isLibraryNode) === true &&
+      (isPlainObject(frozen.held) || isPlainList(frozen.held))
+    );
   };
 
   const getKind = (declaration: ts.Declaration): StateKind => {
     if (isPrimitiveType(checker.getTypeAtLocation(declaration))) return "primitive";
     return ts.isVariableDeclaration(declaration) &&
       isConst(declaration) &&
-      isPlainObject(declaration.initializer)
+      (isPlainObject(declaration.initializer) || isFrozen(declaration.initializer))
       ? "constant"
       : "object";
   };
@@ -211,13 +222,6 @@ export const readStateUse = (
   ) => {
     if (isLibraryNode(declaration)) return;
     if (ts.isExportAssignment(declaration)) return visit(declaration.expression);
-    if (
-      ts.isVariableDeclaration(declaration) &&
-      isConst(declaration) &&
-      isFrozen(declaration.initializer)
-    ) {
-      return;
-    }
     if (declaration.getSourceFile().isDeclarationFile) {
       use.states.push({ name, kind: "object", isAssigned, isWritten });
     } else if (ts.isPropertyDeclaration(declaration) && isStatic(declaration)) {
