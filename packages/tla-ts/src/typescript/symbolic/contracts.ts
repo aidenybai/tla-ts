@@ -560,8 +560,10 @@ export const createContracts = (options: ContractsOptions) => {
       copies.set(value, copied);
       copied.origin = value.origin ?? value;
       copied.opened = value.opened;
+      copied.isOpenedTuple = value.isOpenedTuple;
       copied.isKnownClass = value.isKnownClass;
       copied.time = value.time;
+      copied.primitive = value.primitive;
       const base = value.base;
       if (base !== undefined) {
         for (const element of base.elements.values()) {
@@ -625,7 +627,8 @@ export const createContracts = (options: ContractsOptions) => {
     if (
       !Object.is(first.time, second.time) ||
       String(first.typed?.elements) !== String(second.typed?.elements) ||
-      String(first.pattern) !== String(second.pattern)
+      String(first.pattern) !== String(second.pattern) ||
+      !isSameInner(first.primitive, second.primitive)
     ) {
       return false;
     }

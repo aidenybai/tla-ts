@@ -815,6 +815,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       first.isExtensible = before.isExtensible;
       first.time = before.time;
       first.pattern = object.pattern;
+      first.primitive = object.primitive;
       return copyWhole(first);
     };
 

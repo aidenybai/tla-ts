@@ -1,20 +1,21 @@
+import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { addIterator } from "./iteration";
-import { createDataProperty, JsObject, type JsValue } from "./values";
+import { createDataProperty, isFromCaller, JsObject, type JsValue } from "./values";
 
 const FLAGS = [
-  "hasIndices",
-  "global",
-  "ignoreCase",
-  "multiline",
-  "dotAll",
-  "unicode",
-  "unicodeSets",
-  "sticky",
+  { name: "hasIndices", letter: "d" },
+  { name: "global", letter: "g" },
+  { name: "ignoreCase", letter: "i" },
+  { name: "multiline", letter: "m" },
+  { name: "dotAll", letter: "s" },
+  { name: "unicode", letter: "u" },
+  { name: "unicodeSets", letter: "v" },
+  { name: "sticky", letter: "y" },
 ] as const;
 
-const READ_BY_METHODS = [...FLAGS, "flags", "constructor"];
+const READ_BY_METHODS = [...FLAGS.map((flag) => flag.name), "flags", "constructor"];
 
 interface Match {
   text: string;
@@ -50,14 +51,14 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
 
   const getPattern = (value: JsValue) => {
     if (value instanceof JsObject && value.pattern !== undefined) return value.pattern;
+    if (isFromCaller(value)) throw heap.refuse("whether an object from a caller is a RegExp");
     throw heap.createError("TypeError", "a value is not a RegExp");
   };
 
-  const requirePattern = (value: JsValue, name: string) => {
-    if (value instanceof JsObject && value.pattern === undefined) {
-      throw heap.refuse(`RegExp.prototype.${name} of an object that is not a RegExp`);
-    }
-    return getPattern(value);
+  const requireSource = (value: JsValue) => {
+    const object = tools.requireObject(value);
+    tools.requireComplete(object.pattern === undefined ? object : object.prototype);
+    return object;
   };
 
   const requireOwnParts = (value: JsValue) => {
@@ -122,27 +123,42 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     RegExp,
   );
   const prototype = constructor.prototype;
-  tools.addAccessor(prototype, "source", (receiver) => requirePattern(receiver, "source").source);
+  tools.addAccessor(prototype, "source", (receiver) =>
+    receiver === prototype ? "(?:)" : getPattern(receiver).source,
+  );
   tools.addAccessor(prototype, "flags", (receiver) => {
-    const pattern = requirePattern(receiver, "flags");
-    requireOwnParts(receiver);
-    return pattern.flags;
+    const object = requireSource(receiver);
+    let letters = "";
+    for (const flag of FLAGS) {
+      if (heap.test(getTruth(heap.get(object, flag.name)))) letters += flag.letter;
+    }
+    return letters;
   });
   for (const flag of FLAGS) {
-    tools.addAccessor(prototype, flag, (receiver) => requirePattern(receiver, flag)[flag]);
+    tools.addAccessor(prototype, flag.name, (receiver) =>
+      receiver === prototype ? undefined : getPattern(receiver)[flag.name],
+    );
   }
   tools.addMethods(prototype, {
     exec: (receiver, args) => {
-      requirePattern(receiver, "exec");
+      getPattern(receiver);
       const text = heap.toText(args[0]);
       return createMatch(runPattern(receiver, (pattern) => pattern.exec(text)));
     },
     test: (receiver, args) => {
-      requirePattern(receiver, "test");
+      const object = tools.requireObject(receiver);
       const text = heap.toText(args[0]);
-      return runPattern(receiver, (pattern) => pattern.test(text));
+      const run = heap.get(object, "exec");
+      if (object.pattern === undefined && run !== undefined && run !== execute) {
+        throw heap.refuse("RegExp.prototype.test of an object that is not a RegExp");
+      }
+      return runPattern(object, (pattern) => pattern.test(text));
     },
-    toString: (receiver: JsValue) => String(requirePattern(receiver, "toString")),
+    toString: (receiver: JsValue) => {
+      const object = requireSource(receiver);
+      const source = heap.toText(heap.get(object, "source"));
+      return `/${source}/${heap.toText(heap.get(object, "flags"))}`;
+    },
   });
   const execute = heap.get(prototype, "exec");
 
