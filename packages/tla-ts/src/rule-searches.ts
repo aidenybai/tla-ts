@@ -1,6 +1,6 @@
 import { getEffects, Liveness, removeOperations } from "./rule-liveness";
 import { hasTarget, isJump, ItemKind, OP_STRIDE, Operation } from "./rule-operations";
-import type { RuleRegisters } from "./rule-operands";
+import { getOperandKind, OperandKind, type RuleRegisters } from "./rule-operands";
 
 const stepLoop = (code: number[], offset: number) => {
   const step = offset - OP_STRIDE;
@@ -135,6 +135,17 @@ const getSecondTest = (code: number[], start: number, next: number, item: number
   };
 };
 
+const isWritten = (code: number[], start: number, end: number, registers: number[]) => {
+  for (let offset = start; offset < end; offset += OP_STRIDE) {
+    for (let field = 1; field <= 4; field++) {
+      const kind = getOperandKind(code, offset, field);
+      const isResult = kind === OperandKind.WordResult || kind === OperandKind.ChangedWord;
+      if (isResult && registers.includes(code[offset + field])) return true;
+    }
+  }
+  return false;
+};
+
 const searchItems = (code: number[], next: number) => {
   const index = code[next + 1];
   const length = code[next + 2];
@@ -159,7 +170,9 @@ const searchItems = (code: number[], next: number) => {
     if (code[test + 1] !== item || code[test + 5] !== next) return;
     if (!isSeparate([index, length], [...words, code[test + 2], code[test + 4]])) return;
     if (!isSeparate([item], lists)) return;
+    const held = [index, length, ...words, code[test + 2], code[test + 4]];
     code[start] = Operation.FindRecord;
+    code[start + 4] = isWritten(code, test, next, held) ? 0 : 1;
     code[start + 5] = next;
     return;
   }
