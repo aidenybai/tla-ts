@@ -1,7 +1,7 @@
 import { createComparison, type PlainOrder } from "./plain-order";
 import { createKeyedValues, type KeyedValue } from "./keyed-image";
 import { createPackedSet, type PackedSet } from "./packed-image";
-import type { ImageKind } from "./rule-plans";
+import { ImageKind } from "./rule-plans";
 import { isNumbers } from "./state-codec";
 import { ATOM_BASE, type CodeInputs, DEOPT, HELPERS, type Plain } from "./typed-tier-runtime";
 
@@ -44,6 +44,7 @@ const getAtoms = (value: Plain): number[] => {
 
 class ImageNode {
   readonly kind: number;
+  readonly isMixed: boolean;
   readonly compare: Compare;
   readonly positions: number[];
   readonly sources: Int32Array[] | undefined;
@@ -51,7 +52,8 @@ class ImageNode {
   shapes: ImageNode[][];
 
   constructor(plan: ImagePlan, compare: Compare) {
-    this.kind = plan.kind;
+    this.kind = plan.kind | 0;
+    this.isMixed = plan.kind === ImageKind.Mixed && plan.order.kind === "mixed";
     this.compare = compare;
     this.positions = plan.positions;
     this.sources = plan.sources;
@@ -93,6 +95,12 @@ const sortMap = (keys: Plain[], values: Plain[], compare: Compare): Plain[] => {
   return [order.map((position) => keys[position]), order.map((position) => values[position])];
 };
 
+const getScalarKey = (ranks: Int32Array, kind: number, value: Plain): number => {
+  if (typeof value !== "number") throw DEOPT;
+  if (kind === ImageKind.Atom) return ranks[value] | 0;
+  return value < ATOM_BASE ? value : (ranks[value - ATOM_BASE] | 0) - ATOM_BASE;
+};
+
 class StateImage {
   readonly ranks: Int32Array;
   readonly tables: Int32Array[];
@@ -113,12 +121,49 @@ class StateImage {
     this.atoms = this.tables[image];
   }
 
-  permuteItems(node: ImageNode, items: Plain[]) {
+  permuteItems(node: ImageNode, items: Plain[], sources: Int32Array | undefined) {
     const permuted: Plain[] = [];
-    for (let index = 0; index < items.length; index++) {
-      permuted.push(this.permute(node, items[index]));
+    const kind = node.kind;
+    const length = items.length;
+    if (kind < ImageKind.Atom || kind > ImageKind.Mixed) {
+      for (let index = 0; index < length; index++) {
+        const source = sources === undefined ? index : sources[index] | 0;
+        permuted.push(this.permute(node, items[source]));
+      }
+      return permuted;
+    }
+    const atoms = this.atoms;
+    const base = kind === ImageKind.Mixed ? ATOM_BASE : 0;
+    for (let index = 0; index < length; index++) {
+      const item = items[sources === undefined ? index : sources[index] | 0];
+      const isAtom = typeof item === "number" && item >= base;
+      permuted.push(isAtom ? base + (atoms[(item - base) | 0] | 0) : item);
     }
     return permuted;
+  }
+
+  sortSet(node: ImageNode, items: Plain[]) {
+    const kind = node.kind;
+    const length = items.length;
+    if (length < 2) return items;
+    if (length > MAXIMUM_INSERTION_SORT || (kind !== ImageKind.Atom && !node.isMixed)) {
+      return sortItems(items, node.compare);
+    }
+    const ranks = this.ranks;
+    for (let index = 1; index < length; index++) {
+      const item = items[index];
+      const key = getScalarKey(ranks, kind, item);
+      let position = index;
+      while (position > 0) {
+        const before = (position - 1) | 0;
+        const previous = items[before];
+        if (getScalarKey(ranks, kind, previous) <= key) break;
+        items[position] = previous;
+        position = before;
+      }
+      if (position !== index) items[position] = item;
+    }
+    return items;
   }
 
   permuteParts(nodes: ImageNode[], items: Plain[], start: number) {
@@ -143,22 +188,15 @@ class StateImage {
         return word >= ATOM_BASE ? ATOM_BASE + this.atoms[word - ATOM_BASE] : word;
       }
       case 4 satisfies typeof ImageKind.List:
-        return this.permuteItems(node.items[0], getItems(value));
+        return this.permuteItems(node.items[0], getItems(value), undefined);
       case 5 satisfies typeof ImageKind.Set:
       case 6 satisfies typeof ImageKind.AtomSet: {
         const item = node.items[0];
-        return sortItems(this.permuteItems(item, getItems(value)), item.compare);
+        return this.sortSet(item, this.permuteItems(item, getItems(value), undefined));
       }
       case 7 satisfies typeof ImageKind.Function: {
-        const items = getItems(value);
-        const item = node.items[0];
-        if (node.sources === undefined) return this.permuteItems(item, items);
-        const sources = node.sources[this.image];
-        const permuted: Plain[] = [];
-        for (let index = 0; index < items.length; index++) {
-          permuted.push(this.permute(item, items[sources[index]]));
-        }
-        return permuted;
+        const sources = node.sources === undefined ? undefined : node.sources[this.image];
+        return this.permuteItems(node.items[0], getItems(value), sources);
       }
       case 8 satisfies typeof ImageKind.Fields:
         return this.permuteParts(node.items, getItems(value), 0);
@@ -177,7 +215,7 @@ class StateImage {
       case 12 satisfies typeof ImageKind.Map: {
         const parts = getItems(value);
         const key = node.items[0].items[0];
-        const keys = this.permuteItems(key, getItems(parts[0]));
+        const keys = this.permuteItems(key, getItems(parts[0]), undefined);
         return sortMap(keys, getItems(this.permute(node.items[1], parts[1])), key.compare);
       }
     }
