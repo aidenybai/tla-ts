@@ -69,7 +69,7 @@ describe("painted frames", () => {
       getBox("root", 0, "transparent", []),
       { ...getBox("box", 5, BLUE, []), ...getClip(5, 5, 5) },
     ];
-    const page = { size: [20, 20], scale: 2, position: "50% 50%", rows };
+    const page = { size: [20, 20], scale: 2, position: "50% 50%", view: [0, 0, 1, 1], rows };
     const frame = { ...getBox("box", 10, RED, []), page };
     expect(getInks([frame], 5, 15, 21, 29, 31, 45, 55)).toEqual([
       "ffffff",
