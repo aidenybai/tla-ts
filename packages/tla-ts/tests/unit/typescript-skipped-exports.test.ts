@@ -605,6 +605,10 @@ export const run = () => take(all);`,
       "a package's function that another export calls",
       'export { debounce as reserve } from "./library";\nexport const run = () => debounce(() => {});',
     ],
+    [
+      "an Effect of a class that another export runs",
+      "export class Desk { reserve = sync(size); }\nexport const run = () => runSync(new Desk().reserve);",
+    ],
     ["constructors in an object", "export const desk = { reserve: String, cancel: Number };"],
   ])("names nothing for %s", (_title, source) => {
     expect(getLines(source).filter((line) => line?.includes("reserve") === true)).toEqual([]);
