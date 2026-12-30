@@ -3,12 +3,14 @@
 \* A counter style is a table of its descriptors' tokens. Three systems have algorithms of their own, which -native names.
 TallyMost == 2147483647
 TallyNatives == {N("simp-chinese"), N("simp-chinese-formal"), N("trad-chinese"), N("trad-chinese-formal"), N("ethiopic-numeric"), N("nko-ordinal")}
+\* Styles whose symbol is an arrow that follows the writing mode (§6.3).
+TallyArrows == {N("-disclosure-open"), N("-disclosure-closed")}
 \* Whether a rule may define a style of a name (§3).
 TallyMayDefine(name) == WebLower(name) \notin WebStyleWide \cup {N("default"), N("none"), N("decimal"), N("disc"), N("square"), N("circle"), N("disclosure-open"), N("disclosure-closed")}
 TallyTable(fact) == WebFold(LAMBDA acc, one : (one.name :> CssNoSpace(CssTokensOf(one.value))) @@ acc, <<>>, fact.block)
 \* The browser's own styles. A hyphen leads the name of one that no rule may define.
 TallyHost ==
-  WebFold(LAMBDA acc, fact : ((IF fact.name[1] = 45 THEN Tail(fact.name) ELSE fact.name) :> ((IF fact.name \in TallyNatives THEN N("-native") :> fact.name ELSE <<>>) @@ TallyTable(fact))) @@ acc, <<>>, CssLaidEach(CssEmptyLaid, CssRulesOf(CssCounterSheet, FALSE), CssOuterContext).facts)
+  WebFold(LAMBDA acc, fact : ((IF fact.name[1] = 45 THEN Tail(fact.name) ELSE fact.name) :> ((IF fact.name \in TallyNatives THEN N("-native") :> fact.name ELSE IF fact.name \in TallyArrows THEN N("-arrow") :> fact.name ELSE <<>>) @@ TallyTable(fact))) @@ acc, <<>>, CssLaidEach(CssEmptyLaid, CssRulesOf(CssCounterSheet, FALSE), CssOuterContext).facts)
 TallyName(units) == IF WebLower(units) \in CssCounterStyleNames THEN WebLower(units) ELSE units
 TallyTokens(style, name) == IF name \in DOMAIN style THEN style[name] ELSE <<>>
 TallySystem(style) == IF N("system") \in DOMAIN style THEN WebLower(style[N("system")][1].v) ELSE N("symbolic")
@@ -38,11 +40,19 @@ TallyStyleOf(cx, token) ==
      ELSE (N("system") :> (IF hasSystem THEN <<args[1]>> ELSE CssTokensOf(N("symbolic")))) @@ (N("symbols") :> (IF hasSystem THEN Tail(args) ELSE args)) @@ (N("suffix") :> CssTokensOf(<<34, 32, 34>>))
 TallySymbol(token) == IF token.t \in {"string", "ident"} THEN token.v ELSE IF token.t = "char" THEN <<token.v>> ELSE WebStopWhere("a counter style with images")
 TallySymbols(style) == LET tokens == TallyTokens(style, N("symbols")) IN [i \in DOMAIN tokens |-> TallySymbol(tokens[i])] \o <<>>
-TallyInt(token) == LET n == StrToNum(token.raw) IN IF NumLess(NumFromInt(TallyMost), n) THEN TallyMost ELSE IF NumLess(n, NumFromInt(0 - TallyMost)) THEN 0 - TallyMost ELSE NumToInt(n)
+\* What a descriptor's number is, where units are relative to initial values.
+TallyNumber(token) ==
+  LET all == CssMediaUnits(<<PosZero, PosZero>>)
+      units == [unit \in {name \in DOMAIN all : ~NumIsZero(all[name][1])} |-> all[unit]]
+      tree == CssWorkedOut(CssSimplified(CssMathOf(token, "number"), units))
+  IN IF token.t = "number" THEN StrToNum(token.raw) ELSE IF tree.k = "num" THEN MathRound(tree.n) ELSE WebStopWhere("a counter style whose numbers depend on the page")
+TallyIsNumber(token) == token.t = "number" \/ (IF token.t = "function" THEN WebLower(token.v) \in CssMathNames ELSE FALSE)
+TallyInt(token) == LET n == TallyNumber(token) IN IF NumLess(NumFromInt(TallyMost), n) THEN TallyMost ELSE IF NumLess(n, NumFromInt(0 - TallyMost)) THEN 0 - TallyMost ELSE NumToInt(n)
 TallyAdd(a, b) == IF b > 0 /\ a > TallyMost - b THEN TallyMost ELSE IF b < 0 /\ a < (0 - TallyMost) - b THEN 0 - TallyMost ELSE a + b
-TallyLen(units) == Len(WebCodePoints(units))
+\* The number of grapheme clusters in a text (§3.6).
+TallyLen(units) == IF units = <<>> THEN 0 ELSE Len(BreakClusters(units, 1, Len(units) + 1))
 \* An integer and a symbol, in either order, as [n, text].
-TallyPair(tokens) == LET at == IF tokens[1].t = "number" THEN 1 ELSE 2 IN [n |-> TallyInt(tokens[at]), text |-> TallySymbol(tokens[3 - at])]
+TallyPair(tokens) == LET at == IF TallyIsNumber(tokens[1]) THEN 1 ELSE 2 IN [n |-> TallyInt(tokens[at]), text |-> TallySymbol(tokens[3 - at])]
 TallyBounds(range) == LET Of(token, limit) == IF token.t = "ident" THEN limit ELSE TallyInt(token) IN LET pair == CssNoSpace(range) IN <<Of(pair[1], 0 - TallyMost), Of(pair[2], TallyMost)>>
 TallyIsRanged(style, system, n) ==
   LET tokens == TallyTokens(style, N("range"))
@@ -53,7 +63,7 @@ TallyIsRanged(style, system, n) ==
 TallyIsMisfit(name, tokens) ==
   LET sides == CssCommas(tokens)
       IsTurned(side) == Len(CssNoSpace(side)) = 2 /\ LET bounds == TallyBounds(side) IN bounds[1] > bounds[2]
-      Weight(side) == LET pair == CssNoSpace(side) IN TallyInt(pair[IF pair[1].t = "number" THEN 1 ELSE 2])
+      Weight(side) == LET pair == CssNoSpace(side) IN TallyInt(pair[IF TallyIsNumber(pair[1]) THEN 1 ELSE 2])
   IN CASE name = N("range") -> \E i \in DOMAIN sides : IsTurned(sides[i]) [] name = N("additive-symbols") -> \E i \in 2..Len(sides) : Weight(sides[i]) >= Weight(sides[i - 1]) [] OTHER -> FALSE
 TallyDigits(n, symbols) == (IF n < Len(symbols) THEN <<>> ELSE TallyDigits(n \div Len(symbols), symbols)) \o symbols[(n % Len(symbols)) + 1]
 TallyLetters(n, symbols) == IF n = 0 THEN <<>> ELSE TallyLetters((n - 1) \div Len(symbols), symbols) \o symbols[((n - 1) % Len(symbols)) + 1]
@@ -83,8 +93,8 @@ TallyEthiopic(n, i) ==
       digits == IF isBare THEN <<>> ELSE (IF tens = 0 THEN <<>> ELSE <<4977 + tens>>) \o (IF ones = 0 THEN <<>> ELSE <<4968 + ones>>)
   IN (IF n < 100 THEN <<>> ELSE TallyEthiopic(n \div 100, i + 1)) \o digits \o (IF isOdd THEN IF pair = 0 THEN <<>> ELSE <<4987>> ELSE IF i = 0 THEN <<>> ELSE <<4988>>)
 \* What a system makes of a number, or Absent where it can't represent it.
-TallyMade(style, system, n) ==
-  LET symbols == TallySymbols(style)
+TallyMade(cx, style, system, n) ==
+  LET symbols == IF N("-arrow") \in DOMAIN style THEN <<cx.arrows[style[N("-arrow")]]>> ELSE TallySymbols(style)
       count == Len(symbols)
       native == IF N("-native") \in DOMAIN style THEN style[N("-native")] ELSE <<>>
       words == style[N("system")]
@@ -105,7 +115,7 @@ TallyMade(style, system, n) ==
 TallyText(cx, style, n, tried) ==
   LET system == TallySystem(style)
       isSigned == n < 0 /\ system \in {N("symbolic"), N("alphabetic"), N("numeric"), N("additive")}
-      made == IF TallyIsRanged(style, system, n) THEN TallyMade(style, system, IF isSigned THEN 0 - n ELSE n) ELSE Absent
+      made == IF TallyIsRanged(style, system, n) THEN TallyMade(cx, style, system, IF isSigned THEN 0 - n ELSE n) ELSE Absent
       signs == TallyTokens(style, N("negative"))
       before == IF ~isSigned THEN <<>> ELSE IF signs = <<>> THEN <<45>> ELSE TallySymbol(signs[1])
       after == IF ~isSigned \/ Len(signs) < 2 THEN <<>> ELSE TallySymbol(signs[2])
@@ -115,6 +125,17 @@ TallyText(cx, style, n, tried) ==
       next == LET words == TallyTokens(style, N("fallback")) IN IF words = <<>> THEN N("decimal") ELSE TallyName(words[1].v)
   IN IF made = Absent \/ missing > 60 THEN IF next \in tried THEN TallyText(cx, TallyHost[N("decimal")], n, tried) ELSE TallyText(cx, TallyStyle(cx, next), n, tried \cup {next})
      ELSE before \o RepeatUnits(pad.text, missing) \o made \o after
+\* The arrows that point to the end of a line and to the end of a block.
+TallyArrowsIn(mode, isRight) ==
+  LET isBack == isRight # (mode = N("sideways-lr"))
+      isTall == ModeIsTall(mode)
+      closed == IF isTall THEN IF isBack THEN <<9652>> ELSE <<9662>> ELSE IF isBack THEN <<9666>> ELSE <<9656>>
+      open == CASE ~isTall -> <<9662>> [] mode \in {N("vertical-lr"), N("sideways-lr")} -> <<9656>> [] OTHER -> <<9666>>
+  IN <<closed, open>>
+\* The styles that a target can name, whose arrows follow its writing mode.
+TallyAimed(g, target) ==
+  LET arrows == TallyArrowsIn(CssComputed(g.s, g.cx, target, N("writing-mode")), CssComputed(g.s, g.cx, target, N("direction")) = N("rtl"))
+  IN [facts |-> g.cx.facts, arrows |-> (N("-disclosure-closed") :> arrows[1]) @@ (N("-disclosure-open") :> arrows[2])]
 \* What a list-style-type puts in a marker for a number, or <<>> for none.
 TallyMarker(cx, token, n) ==
   LET style == TallyStyleOf(cx, token)
@@ -192,7 +213,7 @@ TallyContent(g, target, counters, depth) ==
             set == IF TallyAt(acc.counters, name) # 0 THEN acc.counters ELSE Append(acc.counters, [name |-> name, maker |-> target, home |-> CssParentOf(g.s, target), isReversed |-> FALSE, value |-> 0, wall |-> Null])
             rest == IF isAll THEN SubSeq(args, 3, Len(args)) ELSE Tail(args)
             style == IF rest = <<>> THEN TallyHost[N("decimal")] ELSE TallyStyleOf(g.cx, CssNoSpace(rest[1])[1])
-            Of(one) == TallyText(g.cx, style, LayoutOr(one.value, 0), {})
+            Of(one) == TallyText(TallyAimed(g, target), style, LayoutOr(one.value, 0), {})
             all == SelectSeq(set, LAMBDA one : one.name = name)
         IN Text([acc EXCEPT !.counters = set], IF isAll THEN SvgJoin([i \in DOMAIN all |-> Of(all[i])] \o <<>>, CssNoSpace(args[2])[1].v) ELSE Of(all[Len(all)]))
       Put(acc, token) ==
@@ -216,7 +237,7 @@ TallyMarked(g, acc, target) ==
       content == TallyContent(g, mark, set, acc.depth)
       image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE CssUrlPart(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
       hasImage == IF image = Absent THEN FALSE ELSE TallySize(g, image.v) # Absent
-      text == TallyMarker(g.cx, CssNoSpace(CssTokensOf(v[N("list-style-type")]))[1], LayoutOr(set[at].value, 0))
+      text == TallyMarker(TallyAimed(g, target), CssNoSpace(CssTokensOf(v[N("list-style-type")]))[1], LayoutOr(set[at].value, 0))
       Of(pieces) == (mark :> [counters |-> set, pieces |-> pieces]) @@ acc.made
       word == g.cx.known[mark].used[N("content")]
   IN IF v[N("display")] \notin LayoutListForms \/ mark \notin DOMAIN g.cx.known THEN acc ELSE IF word = N("none") THEN [acc EXCEPT !.made = Of(<<>>)]

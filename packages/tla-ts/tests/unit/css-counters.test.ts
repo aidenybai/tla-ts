@@ -66,3 +66,46 @@ it("signs and pads numbers", () =>
     ],
     "@counter-style books { system: extends decimal; negative: '(' ')'; pad: 4 '0'; }",
   ));
+
+// https://github.com/web-platform-tests/wpt/tree/master/css/css-counter-styles/counter-style-at-rule
+it("pads by grapheme clusters", () =>
+  checkTexts(
+    [
+      { style: "marked", value: 1, text: "ooa\u0304" },
+      { style: "marked", value: 6, text: "oa\u0304a\u0301" },
+    ],
+    "@counter-style marked { system: alphabetic; symbols: 'a\u0304' 'a\u0301' 'a\u030c' 'a\u0300'; pad: 3 o; }",
+  ));
+
+it("computes math functions in descriptors with the initial font size", () =>
+  checkTexts(
+    [
+      { style: "roman", value: 6, text: "**VI" },
+      { style: "roman", value: 7, text: "7" },
+      { style: "pair", value: 2, text: "g" },
+      { style: "sum", value: 5, text: "cb" },
+    ],
+    [
+      "@counter-style roman { system: extends upper-roman; range: calc(2 - sign(100em - 1px)) calc(5 + sign(100em - 1px)); pad: calc(3 + sign(100em - 1px)) '*'; }",
+      "@counter-style pair { system: fixed calc(1 + sign(100em - 1px)); symbols: g h; }",
+      "@counter-style sum { system: additive; additive-symbols: calc(2 + sign(100em - 1px)) c, 2 b, 1 a; }",
+    ].join(" "),
+  ));
+
+it("points the arrows of disclosures along the lines and the blocks", async () => {
+  const getArrows = (mode: string, direction: string) =>
+    `TallyArrowsIn(N("${mode}"), N("${direction}") = N("rtl"))`;
+  const modes = ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"];
+  const printed = await print(
+    modes.flatMap((mode) => [getArrows(mode, "ltr"), getArrows(mode, "rtl")]),
+    false,
+  );
+  const getUnits = (text: string) =>
+    `<<${text
+      .split("")
+      .map((unit) => `<<${unit.charCodeAt(0)}>>`)
+      .join(", ")}>>`;
+  expect(printed).toEqual(
+    ["▸▾", "◂▾", "▾◂", "▴◂", "▾▸", "▴▸", "▾◂", "▴◂", "▴▸", "▾▸"].map(getUnits),
+  );
+});

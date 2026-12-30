@@ -203,6 +203,9 @@ const HIDDEN_RE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
 
 const GLYPHS_RE = /[^\p{Mn}\p{Me}][\p{Mn}\p{Me}]*|[\p{Mn}\p{Me}]+/gsu;
 
+const AHEM_RE =
+  /[ -&(-~\u00a0-\u00ff\u0131\u0152\u0153\u0178\u0192\u02c6\u02c7\u02c9\u02d8-\u02dd\u0394\u03a5\u03a7\u03a9\u03bc\u03c0\u2002-\u2006\u2009-\u200d\u2010\u2013\u2014\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u2044\u2122\u2126\u2202\u2206\u220f\u2211\u2212\u2219\u221a\u221e\u222b\u2248\u2260\u2264\u2265\u22f2\u25ca\u3000\u3007\u4e00\u4e03\u4e09\u4e5d\u4e8c\u4e94\u516b\u516d\u5341\u56d7\u56db\u571f\u6728\u6a2a\u6c34\u706b\u7eb5\u91d1\uf000-\uf002]/;
+
 const BULLET_RE = /[\u2022\u25e6\u25aa\u25b8\u25be]/;
 
 const LEAST_LENGTH = 1 / 32;
@@ -224,6 +227,7 @@ const getLengthened = (row: TextRow, added: number): TextRow => {
 
 const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
   const isShown = (letter: string) => !HIDDEN_RE.test(letter);
+  const isSquare = (letter: string) => row.isAhem && AHEM_RE.test(letter);
   const glyphs = row.letters.match(GLYPHS_RE) ?? [];
   const letters = glyphs.filter(isShown);
   if (letters.length === 0) return;
@@ -267,25 +271,28 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil
   const getShape = (letter: string, index: number) =>
     `${letter.normalize("NFC")} ${row.font} ${getCorner(starts[index], 0)} ${getCorner(starts[index], 1)}`;
   const inks = letters.map((letter, index) => {
-    if (row.isAhem || hasBoxLetters) return getInk(canvas, color, row);
+    if (isSquare(letter) || hasBoxLetters) return getInk(canvas, color, row);
     const shape = getShape(letter, index);
     return color.kind === "plain"
       ? addLetterInk(canvas, shape, color.value)
       : addLetterInk(canvas, `${shape} ${row.color}`, 0);
   });
-  const past = row.isAhem ? Math.max(0, starts[letters.length - 1] + emSize - length) : 0;
+  const past = isSquare(letters[letters.length - 1])
+    ? Math.max(0, starts[letters.length - 1] + emSize - length)
+    : 0;
   visitPixels(canvas, getLengthened(row, past), getVeil, (spot, across, down, veil) => {
     const along = row.isTall ? down : across;
     const from = row.isTall ? row.size[0] - across : down;
     let index = 0;
     while (index < letters.length - 1 && along + EDGE >= starts[index + 1]) index += 1;
-    const isReaching = () => row.isAhem && index > 0 && along - starts[index - 1] < emSize;
+    const isReaching = () =>
+      index > 0 && isSquare(letters[index - 1]) && along - starts[index - 1] < emSize;
     while (NO_INK_RE.test(letters[index]) && isReaching()) index -= 1;
     const letter = letters[index];
     if (NO_INK_RE.test(letter)) return;
     const isInEmBox = from >= emSize * 0.1 && from < emSize * 1.1;
-    if (!row.isAhem && !hasBoxLetters && !isInEmBox) return;
-    if (row.isAhem) {
+    if (!isSquare(letter) && !hasBoxLetters && !isInEmBox) return;
+    if (isSquare(letter)) {
       if (along - starts[index] >= emSize) return;
       if (letter === "p" && from < emSize * 0.8) return;
       if (letter === "\u00c9" && from >= emSize * 0.8) return;
