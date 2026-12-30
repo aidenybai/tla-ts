@@ -1,4 +1,4 @@
-VARIANTS="07de2de112d4aa9bc9c0f2008562473bd9801311 b4d2e56"
+VARIANTS="07de2de 052c282"
 ROUNDS=11
 MINUTES=18
 JOBS_a="ps88/PS88:4:-lncheck:final ps88/PS88:2:-lncheck:final ps88/PS88:1:-lncheck:final n295/N295:4 m393/M393:4"
