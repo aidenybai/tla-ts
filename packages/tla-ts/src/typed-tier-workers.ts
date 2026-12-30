@@ -61,14 +61,17 @@ export const createTypedWorkers = (
   // HACK: Bun counts a shared buffer as new memory each time a thread gets it, and collects garbage early.
   const sentTables: Pick<TypedChunk, "coordHashes" | "claims">[] = [];
   let generation = 0;
+  let received = 0;
   const drain = () => {
+    if (Atomics.load(control, 0) === received) return;
     for (let position = 0; position < workers.length; position++) {
-      let received = threads.receiveMessageOnPort(workers[position].port);
-      while (received) {
-        const result: TypedChunkResult = received.message;
+      let packet = threads.receiveMessageOnPort(workers[position].port);
+      while (packet) {
+        const result: TypedChunkResult = packet.message;
         results.set(result.first, result);
         pending[position]--;
-        received = threads.receiveMessageOnPort(workers[position].port);
+        received++;
+        packet = threads.receiveMessageOnPort(workers[position].port);
       }
     }
   };
@@ -77,6 +80,7 @@ export const createTypedWorkers = (
     workers.length = 0;
     results.clear();
     pending.fill(0);
+    received = 0;
     control = createControl();
   };
   const take = (first: number) => {
