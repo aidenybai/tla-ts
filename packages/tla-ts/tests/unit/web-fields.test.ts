@@ -14,7 +14,7 @@ const getState = (field: Field) => {
     (entry) => `[ns |-> Null, local |-> N("${entry[0]}"), value |-> N("${entry[1]}")]`,
   );
   const iface = field.local === "input" ? "HTMLInputElement" : "HTMLTextAreaElement";
-  return `[objs |-> PackHeap(<<[slots |-> [iface |-> "${iface}", ns |-> WebHtmlNamespace, local |-> N("${field.local}"), attrs |-> <<${attributes.join(", ")}>>, value |-> ${getSequence([...Buffer.from(field.value)])}]]>>)]`;
+  return `[objs |-> PackHeap(<<[slots |-> [iface |-> "${iface}", ns |-> WebHtmlNamespace, local |-> N("${field.local}"), attrs |-> <<${attributes.join(", ")}>>, value |-> ${getSequence(Buffer.from(field.value))}]]>>)]`;
 };
 
 const PLACEHOLDER_STYLE = '(N("color") :> N("gray")) @@ (N("width") :> N("1px"))';
