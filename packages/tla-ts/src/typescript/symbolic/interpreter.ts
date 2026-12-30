@@ -29,6 +29,7 @@ import {
   PrivateName,
   Quotient,
   Symbolic,
+  UndeclaredMember,
   type Binding,
   type Closure,
   type JsValue,
@@ -466,7 +467,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   };
 
   const isMissing = (value: JsValue) =>
-    isOpaque(value) ? heap.test(heap.equals(value, undefined)) : value === undefined;
+    value instanceof UndeclaredMember
+      ? heap.test(heap.equals(value, undefined))
+      : value === undefined;
 
   const assignPart = (
     target: ts.Node,

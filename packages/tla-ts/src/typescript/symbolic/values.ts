@@ -34,6 +34,9 @@ export class Symbolic {
   }
 }
 
+/** What a property holds that the type of a caller's list, tuple or function doesn't list. */
+export class UndeclaredMember extends Symbolic {}
+
 /** An integer over a positive integer, or over an integer that the state gives and isn't 0, which only a rounding makes an integer. */
 export class Quotient {
   readonly dividend: Value;

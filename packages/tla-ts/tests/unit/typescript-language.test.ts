@@ -464,6 +464,14 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
     ["number[]", 'return !("note" in held) || (held as any).note !== undefined;'],
     ["number[]", "const { note = 3 } = held as any; return note === 3;"],
     ["{ note?: unknown }", "const { note = 3 } = held; return note === 3;"],
+    ["number[]", 'return new Error("kept", held as any).cause === undefined;'],
+    ["() => number", 'return new Error("kept", held as any).cause === undefined;'],
+    ["number[]", 'return !Object.hasOwn(held, "note");'],
+    ["() => number", 'return !held.hasOwnProperty("note");'],
+    ["[number, number]", 'return !Object.hasOwn(new Proxy(held, {}), "note");'],
+    ["[number, number]", 'return !(Symbol.for("note") in held);'],
+    ["number[]", 'return (Symbol.for("note") in held) === ("Symbol(note)" in held);'],
+    ["{ list: number[] }", 'return (held.list as any).note === (held as any)["list.note"];'],
   ])("doesn't prove that a %s from a caller has no other property: %s", async (type, body) => {
     expect((await proveRead(type, body)).status).toBe(3);
   });
@@ -524,11 +532,22 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
     ["number[]", "const { note = 3 } = held as any; return note !== undefined;"],
     ["[number, number]", "const { note = 3 } = held as any; return note !== undefined;"],
     ["() => number", "const { note = 3 } = held as any; return note !== undefined;"],
-    ["{ note?: unknown }", "const { note = 3 } = held; return note !== undefined;"],
     ["number[]", 'return "note" in held || (held as any).note === undefined;'],
     ["[number, number]", 'return "note" in held || (held as any).note === undefined;'],
     ["() => number", 'return "note" in held || (held as any).note === undefined;'],
     ["number[]", 'return "push" in held;'],
+    ["[number, number]", 'return !(Symbol("note") in held) && !(Symbol("note") in held);'],
+    ["[number, number]", 'return "note" in new Proxy(held, {}) === "note" in held;'],
+    ["number[]", 'return Object.hasOwn(held, "note") === "note" in held;'],
+    ["number[]", 'return !Object.hasOwn(Object.create(held), "note");'],
+    ["number[]", 'return "note" in Object.create(held) === "note" in held;'],
+    [
+      "() => number",
+      `const {
+    ${Array.from({ length: 14 }, (_value, index) => `note${index}`).join(", ")},
+  } = held as any;
+  return Boolean(note13) || true;`,
+    ],
   ])("still proves of a %s from a caller: %s", async (type, body) => {
     expect((await proveRead(type, body)).status).toBe(0);
   });

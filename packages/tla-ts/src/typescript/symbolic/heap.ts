@@ -19,6 +19,7 @@ import {
   PrivateName,
   Quotient,
   Symbolic,
+  UndeclaredMember,
   type ArrayBase,
   type Binding,
   Choice,
@@ -187,11 +188,10 @@ const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === ke
 
 const MISSING = Symbol("missing");
 
-const mayHold = (object: JsObject, key: Key) =>
-  isFromCaller(object) &&
-  !object.isKnownClass &&
-  !object.deleted.has(key) &&
-  !(object.className === "Array" && typeof key === "string" && isNumericKey(key));
+interface CreatedSymbol {
+  order: number;
+  start: number;
+}
 
 /** Makes an empty heap. The caller sets node to what it evaluates, for an error to name. */
 export const createHeap = (
@@ -216,6 +216,7 @@ export const createHeap = (
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
   let labels = new Map<JsObject, string>();
+  const symbols = new Map<symbol, CreatedSymbol>();
   let baseDefinitions = new Map<number, ArrayBase>();
 
   const getLabel = (value: JsValue): string => {
@@ -923,7 +924,7 @@ export const createHeap = (
       object = getPrototypeOf(object);
     }
     if (opened !== undefined && opened.className === "Object" && mayHold(opened, key)) {
-      const added = createOpaque(`${opened.opened}.${String(key)}`);
+      const added = createOpaque(getMemberPath(opened, key));
       opened.properties.set(key, createDataProperty(added));
       return added;
     }
@@ -935,20 +936,49 @@ export const createHeap = (
     return found === MISSING ? undefined : found;
   };
 
-  const getMemberPath = (holder: JsObject, key: Key) =>
-    `${holder.openedTuple ?? holder.opened}.${String(key)}`;
+  const createSymbol = (description: string | undefined) => {
+    const symbol = Symbol(description);
+    symbols.set(symbol, { order: symbols.size, start: count });
+    return symbol;
+  };
 
-  const getPresence = (holder: JsObject, key: Key) =>
-    getUnknown(`${getMemberPath(holder, key)} exists`, "isPresent");
+  const mayHold = (object: JsObject, key: Key) =>
+    isFromCaller(object) &&
+    !object.isKnownClass &&
+    !object.deleted.has(key) &&
+    !(object.className === "Array" && typeof key === "string" && isNumericKey(key)) &&
+    !(typeof key === "symbol" && object.id < (symbols.get(key)?.start ?? 0));
+
+  const getKeySuffix = (key: Key) => {
+    if (typeof key === "string") {
+      return /^[\w$]+$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`;
+    }
+    const registered = Symbol.keyFor(key);
+    return registered === undefined
+      ? `[${String(key)} ${symbols.get(key)?.order ?? "of JavaScript"}]`
+      : `[Symbol.for(${JSON.stringify(registered)})]`;
+  };
+
+  const getMemberPath = (holder: JsObject, key: Key) =>
+    `${holder.openedTuple ?? holder.opened}${getKeySuffix(key)}`;
+
+  const createUndeclared = (path: string) => new UndeclaredMember("opaque", simple(`?${path}`));
+
+  const hasUndeclared = (object: JsObject, key: Key) => {
+    if (!mayHold(object, key)) return false;
+    const path = getMemberPath(object, key);
+    return (
+      !test(equals(createUndeclared(path), undefined)) ||
+      test(getUnknown(`${path} holds undefined`, "isPresent"))
+    );
+  };
 
   const readMember = (value: JsValue, key: Key, receiver = value): JsValue => {
     const found = findValue(value, key, receiver);
     if (found !== MISSING) return found;
     let holder = value instanceof JsObject ? value : null;
     while (holder !== null) {
-      if (mayHold(holder, key) && test(getPresence(holder, key))) {
-        return createOpaque(getMemberPath(holder, key));
-      }
+      if (mayHold(holder, key)) return createUndeclared(getMemberPath(holder, key));
       holder = holder.proxy?.target ?? holder.prototype;
     }
     return undefined;
@@ -965,16 +995,20 @@ export const createHeap = (
   const has = (object: JsObject, key: Key): boolean => {
     const trap = getTrap(object, "has");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
+    if (object.proxy !== undefined) return has(object.proxy.target, key);
     if (getOwn(object, key) !== undefined) return true;
     if (object.opened !== undefined && (object.className === "Object" || !mayHold(object, key))) {
       requireListed(object);
     }
     const prototype = getPrototypeOf(object);
-    return (
-      (prototype !== null && has(prototype, key)) ||
-      (mayHold(object, key) && test(getPresence(object, key)))
-    );
+    return (prototype !== null && has(prototype, key)) || hasUndeclared(object, key);
   };
+
+  const hasOwn = (object: JsObject, key: Key): boolean =>
+    object.proxy !== undefined && getTrap(object, "getOwnPropertyDescriptor") === undefined
+      ? hasOwn(object.proxy.target, key)
+      : getOwn(object, key) !== undefined ||
+        (object.className !== "Object" && hasUndeclared(object, key));
 
   const getHostKeys = (object: JsObject, host: object): Key[] => {
     const constructor: unknown = Object.getOwnPropertyDescriptor(host, "constructor")?.value;
@@ -1352,6 +1386,7 @@ export const createHeap = (
     getCount: () => count,
     getFreezeCount: () => freezeCount,
     createOpaque,
+    createSymbol,
     requireDescribed,
     isNullish,
     getUnknown,
@@ -1419,6 +1454,7 @@ export const createHeap = (
     get,
     readMember,
     has,
+    hasOwn,
     set,
     trySet,
     define,
