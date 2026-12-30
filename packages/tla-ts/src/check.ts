@@ -2024,12 +2024,6 @@ const searchStates = (
         action && getGraphAction(action),
       );
     }
-    if (sourceState && !found.isInModel && options.stateGraph?.addExcludedStep) {
-      options.stateGraph.addExcludedStep(
-        sourceState,
-        search.getGraphState(successor.state, depths[index] + 1),
-      );
-    }
     if (sourceState && !found.isInModel && options.dump?.constrained) {
       const excluded = search.getGraphState(successor.state, depths[index] + 1);
       for (const constraint of search.getExcludingConstraints(state, successor.state))
