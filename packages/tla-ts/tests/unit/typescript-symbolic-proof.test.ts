@@ -2683,6 +2683,59 @@ ${code}
     );
   });
 
+  const LAW = "export const isLow = (one: number): boolean => count < 2 || one !== one;";
+
+  it.each([
+    ["sets it", "count = 2;"],
+    ["adds to it", "count += 2;"],
+    ["counts it up", "count++;"],
+    ["sets it in a list pattern", "[count] = [2];"],
+    ["sets it in an object pattern", "({ count } = { count: 2 });"],
+    ["sets it in a loop", "for (count of [1, 2]) {}"],
+    ["calls a function that sets it", "const add = () => { count = 2; }; add();"],
+  ])("refuses a law on state beside a skipped export that %s", (_title, skipped) => {
+    expect(() => compileBesideSkipped(skipped, LAW)).toThrow(
+      "tla-ts can't prove that keep leaves count alone",
+    );
+  });
+
+  it("refuses a law on state beside a skipped class that sets it", () => {
+    expect(() =>
+      compileBesideSkipped(
+        "return note;",
+        `export class Runner {
+  run: () => number;
+  constructor(run: () => number) {
+    this.run = run;
+  }
+  start() {
+    count = 2;
+    return this.run();
+  }
+}
+${LAW}`,
+      ),
+    ).toThrow("tla-ts can't prove that Runner leaves count alone");
+  });
+
+  it("refuses a law on a static field beside a skipped export that sets it by its name", () => {
+    expect(() =>
+      compileBesideSkipped(
+        'Counter["size"] = 2;',
+        `export class Counter {
+  static size = 0;
+}
+export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`,
+      ),
+    ).toThrow("tla-ts can't prove that keep leaves size alone");
+  });
+
+  it("keeps a law on state beside a skipped export that only reads it", () => {
+    expect(compileBesideSkipped("const next = count + 1; return next;", LAW).assumptions).toContain(
+      "keep changes nothing that the laws and the contracts read",
+    );
+  });
+
   it("takes over where the translation of the TypeScript rejects a program", async () => {
     const program = {
       source: `import { createStore } from "store";
