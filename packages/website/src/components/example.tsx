@@ -694,7 +694,7 @@ const ExampleSource = (props: SourceProps) => {
               state.isFull
                 ? "sm:short:w-[calc(100%-12.5rem)] sm:tall:w-[calc(100%-19rem)]"
                 : props.children !== undefined &&
-                    (state.isPreviewSmall ? "sm:pr-30" : "sm:pr-[min(14rem,33%)]"),
+                    (state.isPreviewSmall ? "sm:pr-30" : "sm:pr-[min(13rem,31%)]"),
             )}
           >
             <div
