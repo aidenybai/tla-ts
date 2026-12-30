@@ -1,9 +1,13 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { pathToFileURL } from "node:url";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { getBuildId } from "../../scripts/build-id";
 import { prove, type ProofObligation, type ProveOptions } from "../../src";
 import { getObligations } from "../../src/obligations";
-import { encodeForBackend, proveObligations } from "../../src/prover/prove";
+import { findSolvers } from "../../src/prover/find-solvers";
+import { encodeForBackend, formatNormalized, proveObligations } from "../../src/prover/prove";
 import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
 import { getModuleLoader } from "./check-harness";
 
@@ -280,5 +284,101 @@ describe("SMT-LIB encoding matches tlapm", () => {
     expect(getCommands(encodeFixture("Simple_proof", 7))).toBe(
       getCommands(readFileSync(join(DIRECTORY, "Simple_proof-7.smt"), "utf8")),
     );
+  });
+});
+
+describe("an obligation that can't be expanded", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-proofs-"));
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  const getSource = (theorems: readonly string[]) =>
+    [
+      "---- MODULE Test ----",
+      "EXTENDS TLAPS",
+      "Q(x) == x",
+      "P(G(_, _)) == G(1, 2)",
+      "F(x) == x",
+      "H(G(_, _)) == G(1, 2)",
+      "CONSTANTS one, other, goal",
+      "AXIOM One == one = 1",
+      "AXIOM Wrong == H(F) = 1",
+      "USE One, Wrong",
+      ...theorems.map((theorem) => `THEOREM ${theorem}`),
+      "====",
+    ].join("\n");
+
+  it.each(["skipped", "reused"] as const)(
+    "leaves the goal of the next one alone when %s",
+    (kind) => {
+      const source = getSource(["TRUE OBVIOUS", "TRUE BY DEF F, H", "goal = 1 OBVIOUS"]);
+      const obligations = getObligations([{ file: "Test.tla", source }], (name) => {
+        const library = TLAPM_LIBRARY.get(name);
+        return library === undefined ? undefined : { file: `${name}.tla`, source: library };
+      })[0].obligations.slice(-3);
+      const format = (obligation: (typeof obligations)[number]) =>
+        formatNormalized(
+          obligation,
+          {
+            kind,
+            method: { prover: "smt", timeLimitMs: 1 },
+            reason: "",
+            isProved: false,
+            shipped: undefined,
+          },
+          {},
+        );
+      format(obligations[0]);
+      expect(() => format(obligations[1])).toThrow("Arity mismatch");
+      expect(format(obligations[2])).toContain("PROVE  goal = 1");
+    },
+  );
+
+  it.each([
+    { method: "OBVIOUS", goal: "goal = 1", status: "failed", timeLimitMs: 500 },
+    { method: "BY ExpandENABLED", goal: "goal = 1", status: "failed", timeLimitMs: 500 },
+    { method: "OBVIOUS", goal: "one = 1", status: "proved", timeLimitMs: 5000 },
+  ])("stores no result for $goal $method after it", async (example) => {
+    const cache = mkdtempSync(join(directory, "cache-"));
+    const first = `other = other ${example.method}`;
+    const last = `${example.goal} ${example.method}`;
+    const run = (theorems: readonly string[]) =>
+      prove({
+        cache,
+        source: getSource(theorems),
+        workers: 4,
+        backends: [{ name: "smt", timeLimitMs: example.timeLimitMs }],
+      });
+    const failing = `TRUE ${example.method.replace("OBVIOUS", "BY")} DEF F, H`;
+    await expect(run([first, failing, last])).rejects.toThrow("Arity mismatch");
+    const results = readFileSync(join(cache, "results"), "utf8").trim().split("\n");
+    expect(results).toHaveLength(1);
+    const result = await run([first, last]);
+    const statuses = result.obligations.map((obligation) => obligation.status);
+    expect(statuses.findLast((status) => status !== "trivial")).toBe(example.status);
+  });
+});
+
+describe("the proof cache", () => {
+  it("ignores what another build stored", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-builds-"));
+    try {
+      const dist = pathToFileURL(join(import.meta.dirname, "../../dist/")).href;
+      const code = readFileSync(join(import.meta.dirname, "../../dist/proof-cache.js"), "utf8");
+      const other = join(directory, "proof-cache.mjs");
+      writeFileSync(
+        other,
+        code.replaceAll(getBuildId(), "another build").replace(/(from\s*["'])\.\//g, `$1${dist}`),
+      );
+      const open = async (url: string) => {
+        const module: typeof import("../../src/prover/proof-cache") = await import(url);
+        return module.openProofCache(directory, findSolvers(process.env));
+      };
+      const method = { prover: "smt", timeLimitMs: 1 } as const;
+      (await open(pathToFileURL(other).href)).add("claim", method, undefined);
+      expect((await open(pathToFileURL(other).href)).find("claim", method)).toBeDefined();
+      expect((await open(`${dist}proof-cache.js`)).find("claim", method)).toBeUndefined();
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
