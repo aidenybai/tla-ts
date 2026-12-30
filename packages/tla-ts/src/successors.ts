@@ -637,27 +637,28 @@ const getEqualValue = (conjuncts: Expression[], name: string) => {
 const getTraceSteps = (expression: QuantifierExpression, environment: Environment) => {
   const bounds = expression.bounds;
   if (bounds.length !== 2 || !hasSameSetAsPrevious(bounds, 1)) return undefined;
-  const from = bounds[0].pattern;
-  const to = bounds[1].pattern;
+  const source = bounds[0].pattern;
+  const target = bounds[1].pattern;
   const body = expression.body;
-  if (from.kind !== "Name" || to.kind !== "Name" || body.kind !== "And") return undefined;
+  if (source.kind !== "Name" || target.kind !== "Name" || body.kind !== "And") return undefined;
   const disjunction = body.operands[0];
   if (disjunction.kind !== "Or") return undefined;
-  const steps: { from: Expression; to: Expression }[] = [];
+  const steps: { source: Expression; target: Expression }[] = [];
   for (const disjunct of disjunction.operands) {
     if (disjunct.kind !== "And" || disjunct.operands.length !== 2) return undefined;
-    const fromValue = getEqualValue(disjunct.operands, from.name);
-    const toValue = getEqualValue(disjunct.operands, to.name);
-    if (!fromValue || !toValue || !isLevelOrConstant(fromValue, environment)) return undefined;
+    const sourceValue = getEqualValue(disjunct.operands, source.name);
+    const targetValue = getEqualValue(disjunct.operands, target.name);
+    if (!sourceValue || !targetValue || !isLevelOrConstant(sourceValue, environment))
+      return undefined;
     if (
-      !isNextNumber(toValue, from.name, environment) &&
-      !isLevelOrConstant(toValue, environment)
+      !isNextNumber(targetValue, source.name, environment) &&
+      !isLevelOrConstant(targetValue, environment)
     ) {
       return undefined;
     }
-    steps.push({ from: fromValue, to: toValue });
+    steps.push({ source: sourceValue, target: targetValue });
   }
-  return { fromName: from.name, toName: to.name, steps };
+  return { sourceName: source.name, targetName: target.name, steps };
 };
 
 const getTraceStepScopes = (
@@ -668,25 +669,28 @@ const getTraceStepScopes = (
   if (Array.isArray(elements) || elements.kind !== "Interval") return undefined;
   if (!isTlcInteger(elements.high + 1)) return undefined;
   const isElement = (value: number) => value >= elements.low && value <= elements.high;
-  const found: { from: number; to: number }[] = [];
+  const found: { source: number; target: number }[] = [];
   for (const step of traceSteps.steps) {
-    const from = evaluate(step.from, context);
-    if (typeof from !== "number") return undefined;
-    if (!isElement(from)) continue;
-    const scope = bindValue(context.scope, traceSteps.fromName, from);
-    const to = evaluate(step.to, { ...context, scope });
-    if (typeof to !== "number") return undefined;
-    if (isElement(to) && !found.some((other) => other.from === from && other.to === to)) {
-      found.push({ from, to });
+    const source = evaluate(step.source, context);
+    if (typeof source !== "number") return undefined;
+    if (!isElement(source)) continue;
+    const scope = bindValue(context.scope, traceSteps.sourceName, source);
+    const target = evaluate(step.target, { ...context, scope });
+    if (typeof target !== "number") return undefined;
+    if (
+      isElement(target) &&
+      !found.some((other) => other.source === source && other.target === target)
+    ) {
+      found.push({ source, target });
     }
   }
   return found
-    .toSorted((left, right) => left.to - right.to || left.from - right.from)
+    .toSorted((left, right) => left.target - right.target || left.source - right.source)
     .map((step) =>
       bindValue(
-        bindValue(context.scope, traceSteps.toName, step.to),
-        traceSteps.fromName,
-        step.from,
+        bindValue(context.scope, traceSteps.targetName, step.target),
+        traceSteps.sourceName,
+        step.source,
       ),
     );
 };

@@ -74,7 +74,7 @@ const LASSO_STEP = String.raw`${LEVEL_STEP}
            \/ /\ i = From
               /\ j = To`;
 
-const exploreSteps = async (domain: string, steps: string, from: string, to: string) => {
+const exploreSteps = async (domain: string, steps: string, source: string, target: string) => {
   const printed: string[] = [];
   const result = await check({
     source: String.raw`---- MODULE M ----
@@ -89,7 +89,7 @@ Next ==
         /\ x' = j
 ====
 `,
-    config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nCONSTANTS\n  From = ${from}\n  To = ${to}\n`,
+    config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nCONSTANTS\n  From = ${source}\n  To = ${target}\n`,
     onPrint: (text) => printed.push(text),
   });
   return [printed.join(" "), result.generatedStates, result.failure?.message];
@@ -393,7 +393,7 @@ Next ==
         'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of integer 1 with non-integer:\n"a"',
       ],
     ],
-  ])("%s, as TLC does", async (_name, domain, steps, from, to, expected) => {
-    expect(await exploreSteps(domain, steps, from, to)).toEqual(expected);
+  ])("%s, as TLC does", async (_name, domain, steps, source, target, expected) => {
+    expect(await exploreSteps(domain, steps, source, target)).toEqual(expected);
   });
 });
