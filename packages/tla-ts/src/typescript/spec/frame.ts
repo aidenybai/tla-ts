@@ -657,6 +657,7 @@ const UNLISTED_KINDS = [
   ANY_KIND,
   "unknown",
   "a function",
+  "a class",
   "an instance of a class",
   "an object with methods",
 ];
@@ -946,6 +947,16 @@ const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "reason" i
 
 const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.ClassOrInterface) !== 0;
+
+const isDeclarationValue = (type: ts.Type) =>
+  isObjectType(type) &&
+  (type.objectFlags & ts.ObjectFlags.Anonymous) !== 0 &&
+  ((type.getSymbol()?.flags ?? 0) &
+    (ts.SymbolFlags.Class |
+      ts.SymbolFlags.Enum |
+      ts.SymbolFlags.Function |
+      ts.SymbolFlags.ValueModule)) !==
+    0;
 
 // HACK: only these internal fields say which type parameter a mapped type maps over.
 const isMappedType = (type: ts.Type): type is MappedType =>
@@ -2695,12 +2706,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const end = getSubstitutionEnd(type);
     return end.isOpen ? (getConstraint(end.type) ?? end.type) : end.type;
   };
-  const getGivenArguments = (returned: ts.Type, type: ts.Type) =>
-    getTarget(returned) === getTarget(type)
+  const getGivenArguments = (returned: ts.Type, type: ts.Type) => {
+    if (isDeclarationValue(returned) !== isDeclarationValue(type)) return undefined;
+    return getTarget(returned) === getTarget(type)
       ? getTypeArguments(returned)
       : isTypeReference(returned) && returned.target.getSymbol() === getTarget(type)
         ? checker.getTypeArguments(returned)
         : undefined;
+  };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
     const returned = constructor.returned;
     const given = getGivenArguments(returned, type);
@@ -3983,7 +3996,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return declaration !== undefined && isClassLike(declaration);
       })
     ) {
-      return getUniform(getInfinite(type, "tla-ts can't list the instances of a class"));
+      return getUniform(
+        getInfinite(
+          type,
+          objectTypes.some(isDeclarationValue)
+            ? "tla-ts passes no class as a value"
+            : "tla-ts can't list the instances of a class",
+        ),
+      );
     }
     const fieldTypes = properties.map((property) => checker.getTypeOfSymbol(property));
     const fieldNodes = properties.map((property) => {
@@ -5048,7 +5068,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return undefined;
     if (type.getCallSignatures().length > 0) return "a function";
     const declaration = type.getSymbol()?.valueDeclaration;
-    if (declaration !== undefined && isClassLike(declaration)) return "an instance of a class";
+    if (declaration !== undefined && isClassLike(declaration)) {
+      return isDeclarationValue(type) ? "a class" : "an instance of a class";
+    }
     return hasMethods(type) ? "an object with methods" : undefined;
   };
   // The kind of a union's value that TLC compares only with values of its kind.
