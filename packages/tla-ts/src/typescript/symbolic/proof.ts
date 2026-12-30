@@ -616,10 +616,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const heap = createHeap(
     entry,
     explorer.decide,
-    (fact, name) => {
+    (fact, name, questions) => {
       const known = unknowns.get(fact) ?? { name: names.getFresh(name), domain: "BOOLEAN" };
       unknowns.set(fact, known);
-      return new Symbolic("boolean", simple(known.name));
+      return new Symbolic("boolean", simple(known.name), undefined, false, questions);
     },
     (text) => {
       const found = [...terms].filter((term) => mentions(text, term[0]));

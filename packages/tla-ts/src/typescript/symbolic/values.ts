@@ -1,5 +1,6 @@
 import type ts from "@typescript/typescript6";
 import { getNumber, simple, type Value } from "../proof-values";
+import type { Question } from "./unknown-samples";
 
 /** The name of a private member, which each evaluation of its class makes anew. */
 export class PrivateName {
@@ -26,11 +27,19 @@ export class Symbolic {
   readonly value: Value;
   readonly key: string;
   readonly isNegated: boolean;
-  constructor(type: SymbolicType, value: Value, key = value.text, isNegated = false) {
+  readonly questions: readonly Question[];
+  constructor(
+    type: SymbolicType,
+    value: Value,
+    key = value.text,
+    isNegated = false,
+    questions: readonly Question[] = [],
+  ) {
     this.type = type;
     this.value = value;
     this.key = key;
     this.isNegated = isNegated;
+    this.questions = questions;
   }
 }
 

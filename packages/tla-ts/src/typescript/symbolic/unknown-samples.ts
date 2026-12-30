@@ -1,0 +1,95 @@
+interface Sample {
+  readonly value: unknown;
+  readonly isExact: boolean;
+}
+
+export interface Question {
+  readonly subject: string;
+  readonly answer: (sample: Sample) => boolean | undefined;
+  readonly literal?: Sample;
+}
+
+export type PossibleSamples = Map<string, readonly Sample[]>;
+
+const createRevoked = (target: object): object => {
+  const revocable = Proxy.revocable(target, {});
+  revocable.revoke();
+  return revocable.proxy;
+};
+
+const REVOKED: readonly unknown[] = [createRevoked({}), createRevoked(() => undefined)];
+
+const createSample = (value: unknown, isExact: boolean): Sample => ({ value, isExact });
+
+const SAMPLES: readonly Sample[] = [
+  ...[undefined, null, true, false, 0, -0, NaN, "", 0n].map((value) => createSample(value, true)),
+  ...[1, 1.5, 2 ** 60, Infinity, "a", 1n, Symbol("a"), [], {}, () => undefined, ...REVOKED].map(
+    (value) => createSample(value, false),
+  ),
+];
+
+const TESTS: readonly ((value: unknown) => unknown)[] = [
+  (value) => typeof value,
+  Boolean,
+  Number.isInteger,
+  Number.isSafeInteger,
+  Number.isFinite,
+];
+
+export const isRevokedProxy = (value: unknown) => REVOKED.includes(value);
+
+export const ask = (subject: string, holds: (value: unknown) => boolean): Question => ({
+  subject,
+  answer: (sample) => holds(sample.value),
+});
+
+export const askLiteral = (subject: string, literal: unknown): Question => ({
+  subject,
+  answer: (sample) =>
+    sample.isExact || !TESTS.every((getResult) => getResult(sample.value) === getResult(literal))
+      ? sample.value === literal
+      : undefined,
+  literal: createSample(literal, true),
+});
+
+export const askSame = (subject: string, types?: readonly string[]): Question => ({
+  subject,
+  answer: (sample) =>
+    Number.isNaN(sample.value) ||
+    (types !== undefined && (sample.value === null || !types.includes(typeof sample.value)))
+      ? false
+      : undefined,
+});
+
+const getSamples = (possible: PossibleSamples, question: Question) =>
+  possible.get(question.subject) ?? SAMPLES;
+
+export const findAnswer = (questions: readonly Question[], possible: PossibleSamples) => {
+  for (const question of questions) {
+    const answers = new Set(getSamples(possible, question).map(question.answer));
+    const [answer] = answers;
+    if (answers.size === 1 && answer !== undefined) return answer;
+  }
+  return undefined;
+};
+
+export const recordAnswer = (
+  questions: readonly Question[],
+  possible: PossibleSamples,
+  isTrue: boolean,
+) => {
+  for (const question of questions) {
+    possible.set(
+      question.subject,
+      getSamples(possible, question).flatMap((sample) => {
+        const answer = question.answer(sample);
+        if (answer === !isTrue) return [];
+        return [
+          answer === undefined && isTrue && question.literal !== undefined
+            ? question.literal
+            : sample,
+        ];
+      }),
+    );
+  }
+};
