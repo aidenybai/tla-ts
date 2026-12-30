@@ -377,7 +377,7 @@ CssSubstitute(s, cx, target, token, seen) ==
       parent == CssParentOf(s, target)
       Or(got) == IF got.ok THEN got ELSE IF got.loop # Absent THEN got ELSE IF CssIsMarkedValue(got) THEN CssTainted(fallback) ELSE fallback
       Marked(got) == CssMarkedAs(lead, got)
-      attr == WebAttrOrAbsent(s, CssAskerOf(cx, target), IF WebIsHtml(s, CssAskerOf(cx, target), {O(s, CssAskerOf(cx, target)).slots.local}) THEN WebLower(lead[1].v) ELSE lead[1].v)
+      attr == WebAttrOrAbsent(s, CssAskerOf(cx, target), WebAttrName(s, CssAskerOf(cx, target), lead[1].v))
       braces == IF commas = {} THEN <<>> ELSE CssNoSpace(SubSeq(args, comma + 1, Len(args)))
       Word(one) ==
         LET whole == CssAll([k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], <<one>>) IN

@@ -73,10 +73,10 @@ CasingStarts(cps, isWithin) ==
         IF CasingIsLetter(cp) THEN [at |-> IF acc.isWithin THEN acc.at ELSE acc.at \cup {i}, isWithin |-> TRUE] ELSE IF cp = 95 \/ CasingIsMark(cp) \/ cp \in {173, 8204, 8205, 8288} \/ Joins(i) THEN acc ELSE [acc EXCEPT !.isWithin = FALSE]
   IN WebFold(Step, [at |-> {}, isWithin |-> isWithin], [i \in DOMAIN cps |-> i] \o <<>>).at
 \* What each unit of a text turns into, as a list of lists of units: the second half of a pair into nothing.
-CasingOf(units, case, language, isWithin, isKept) ==
+CasingOf(units, case, language, isKept) ==
   LET words == Range(WebSplit(case, 1, 1, <<>>))
       cps == StringToCodePoints(units)
-      starts == CasingStarts(cps, isWithin)
+      starts == CasingStarts(cps, N("-within") \in words)
       \* The Dutch digraph has two capitals.
       IsPaired(i) == language = N("nl") /\ i > 1 /\ cps[i] = 106 /\ i - 1 \in starts /\ (IF i > 1 THEN cps[i - 1] \in {73, 105} ELSE FALSE)
       Cased(i) ==
@@ -90,4 +90,4 @@ CasingJoined(drawn, first, last) == ConcatMap(SubSeq(drawn, first, last), LAMBDA
 CasingLanguage(s, node) == LET tag == WebLanguage(s, IF node.type = "pseudo" THEN node.of ELSE O(s, node).slots.parent) IN WebLower(SubSeq(tag, 1, WebFirstOf(tag, {45}, 1) - 1))
 \* A text of a node as its style shows it, or nothing where that changes nothing.
 CasingShown(s, node, units, v) ==
-  IF v[N("text-transform")] = N("none") THEN <<>> ELSE CasingOf(units, v[N("text-transform")], CasingLanguage(s, node), FALSE, ~LayoutCollapses(v))
+  IF v[N("text-transform")] = N("none") THEN <<>> ELSE CasingOf(units, v[N("text-transform")], CasingLanguage(s, node), ~LayoutCollapses(v))

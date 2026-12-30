@@ -25,15 +25,16 @@ TextEndsWithin(s, cx, node) ==
      ELSE IF ~isStyled THEN TextIsWithin(s, cx, node) ELSE IF v[N("display")] = N("none") \/ LayoutFlow(v) # "flow" THEN TextIsWithin(s, cx, node)
      ELSE IF ~TextIsInline(s, cx, node) \/ TextIsReplaced(s, node) \/ WebIsHtml(s, node, {N("br")}) THEN FALSE
      ELSE IF last = Null THEN TextIsWithin(s, cx, node) ELSE TextEndsWithin(s, cx, last)
+\* The case of a text, which says whether the text goes on with a word that started before it.
+TextCase(s, cx, node, case) == IF N("capitalize") \notin Range(WebSplit(case, 1, 1, <<>>)) THEN case ELSE IF TextIsWithin(s, cx, node) THEN case \o N(" -within") ELSE case
 \* The text of a node between two offsets as it is drawn, where first letters and first lines have cases of their own.
 TextDrawn(s, cx, acc, first, last, node, v) ==
   LET data == O(s, node).slots.data
-      case == v[N("text-transform")]
+      case == TextCase(s, cx, node, v[N("text-transform")])
       own == SelectSeq(acc.frags, LAMBDA one : IF one.k # "text" \/ one.node # node THEN FALSE ELSE one.case # case)
-      isWithin == IF N("capitalize") \in Range(WebSplit(case, 1, 1, <<>>)) THEN TextIsWithin(s, cx, node) ELSE FALSE
       cases == {case} \cup {own[i].case : i \in DOMAIN own}
       language == CasingLanguage(s, node)
-      drawn == [one \in cases |-> CasingOf(data, one, language, isWithin, ~LayoutCollapses(v))]
+      drawn == [one \in cases |-> CasingOf(data, one, language, ~LayoutCollapses(v))]
       CaseAt(i) == LET at == {k \in DOMAIN own : i \in own[k].from..(own[k].to - 1)} IN IF at = {} THEN case ELSE own[CHOOSE k \in at : TRUE].case
   IN IF cases = {N("none")} THEN SubSeq(data, first, last) ELSE IF own = <<>> THEN CasingJoined(drawn[case], first, last)
      ELSE ConcatMap([i \in 1..(last + 1 - first) |-> first + i - 1] \o <<>>, LAMBDA i : drawn[CaseAt(i)][i])

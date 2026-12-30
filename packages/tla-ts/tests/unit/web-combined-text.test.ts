@@ -52,8 +52,7 @@ it("combines each run of digits that isn't too long", async () => {
 });
 
 it("gives combined full-width characters their plain forms", async () => {
-  const narrow = (code: number) =>
-    `CasingOf(<<${code}>>, N("-narrow"), N("ja"), FALSE, TRUE)[1][1]`;
+  const narrow = (code: number) => `CasingOf(<<${code}>>, N("-narrow"), N("ja"), TRUE)[1][1]`;
   expect(await print([65298, 65313, 12288, 65505, 26376].map(narrow), false)).toEqual([
     "50",
     "65",
@@ -79,4 +78,16 @@ it("reads the glyph that a font has for vertical text", async () => {
       false,
     ),
   ).toEqual(["9", "8"]);
+});
+
+// https://drafts.csswg.org/css-text-3/#valdef-text-transform-capitalize
+it("capitalizes no letter in the middle of a word that started in another text", async () => {
+  const getShown = (text: string, words: string) =>
+    `LET drawn == CasingOf(N("${text}"), N("${words}"), N("en"), TRUE) IN CasingJoined(drawn, 1, Len(drawn))`;
+  const holds = [
+    `${getShown("his text", "capitalize")} = N("His Text")`,
+    `${getShown("his text", "capitalize -within")} = N("his Text")`,
+    `${getShown(" his text", "capitalize -within")} = N(" His Text")`,
+  ];
+  expect(await print(holds, true)).toEqual(holds.map(() => "TRUE"));
 });

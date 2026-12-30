@@ -5828,7 +5828,7 @@ RECURSIVE CasingInUpper(_, _, _)
 RECURSIVE CasingInLower(_, _, _)
 RECURSIVE CasingInTitle(_, _, _)
 RECURSIVE CasingStarts(_, _)
-RECURSIVE CasingOf(_, _, _, _, _)
+RECURSIVE CasingOf(_, _, _, _)
 RECURSIVE CasingJoined(_, _, _)
 RECURSIVE CasingLanguage(_, _)
 RECURSIVE CasingShown(_, _, _, _)
@@ -7370,6 +7370,7 @@ RECURSIVE TextCollapse(_, _, _, _)
 RECURSIVE TextIsWithin(_, _, _)
 RECURSIVE TextIsInline(_, _, _)
 RECURSIVE TextEndsWithin(_, _, _)
+RECURSIVE TextCase(_, _, _, _)
 RECURSIVE TextDrawn(_, _, _, _, _, _, _)
 RECURSIVE TextReady(_, _)
 RECURSIVE TextIsBlock(_)
@@ -70343,7 +70344,7 @@ CssSubstitute(s, cx, target, token, seen) ==
       parent == CssParentOf(s, target)
       Or(got) == IF got.ok THEN got ELSE IF got.loop # Absent THEN got ELSE IF CssIsMarkedValue(got) THEN CssTainted(fallback) ELSE fallback
       Marked(got) == CssMarkedAs(lead, got)
-      attr == WebAttrOrAbsent(s, CssAskerOf(cx, target), IF WebIsHtml(s, CssAskerOf(cx, target), {O(s, CssAskerOf(cx, target)).slots.local}) THEN WebLower(lead[1].v) ELSE lead[1].v)
+      attr == WebAttrOrAbsent(s, CssAskerOf(cx, target), WebAttrName(s, CssAskerOf(cx, target), lead[1].v))
       braces == IF commas = {} THEN <<>> ELSE CssNoSpace(SubSeq(args, comma + 1, Len(args)))
       Word(one) ==
         LET whole == CssAll([k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], <<one>>) IN
@@ -73772,10 +73773,10 @@ CasingStarts(cps, isWithin) ==
         LET cp == cps[i] IN
         IF CasingIsLetter(cp) THEN [at |-> IF acc.isWithin THEN acc.at ELSE acc.at \cup {i}, isWithin |-> TRUE] ELSE IF cp = 95 \/ CasingIsMark(cp) \/ cp \in {173, 8204, 8205, 8288} \/ Joins(i) THEN acc ELSE [acc EXCEPT !.isWithin = FALSE]
   IN WebFold(Step, [at |-> {}, isWithin |-> isWithin], [i \in DOMAIN cps |-> i] \o <<>>).at
-CasingOf(units, case, language, isWithin, isKept) ==
+CasingOf(units, case, language, isKept) ==
   LET words == Range(WebSplit(case, 1, 1, <<>>))
       cps == StringToCodePoints(units)
-      starts == CasingStarts(cps, isWithin)
+      starts == CasingStarts(cps, N("-within") \in words)
       \* The Dutch digraph has two capitals.
       IsPaired(i) == language = N("nl") /\ i > 1 /\ cps[i] = 106 /\ i - 1 \in starts /\ (IF i > 1 THEN cps[i - 1] \in {73, 105} ELSE FALSE)
       Cased(i) ==
@@ -73787,7 +73788,7 @@ CasingOf(units, case, language, isWithin, isKept) ==
 CasingJoined(drawn, first, last) == ConcatMap(SubSeq(drawn, first, last), LAMBDA units : units)
 CasingLanguage(s, node) == LET tag == WebLanguage(s, IF node.type = "pseudo" THEN node.of ELSE O(s, node).slots.parent) IN WebLower(SubSeq(tag, 1, WebFirstOf(tag, {45}, 1) - 1))
 CasingShown(s, node, units, v) ==
-  IF v[N("text-transform")] = N("none") THEN <<>> ELSE CasingOf(units, v[N("text-transform")], CasingLanguage(s, node), FALSE, ~LayoutCollapses(v))
+  IF v[N("text-transform")] = N("none") THEN <<>> ELSE CasingOf(units, v[N("text-transform")], CasingLanguage(s, node), ~LayoutCollapses(v))
 ClampIs(box) ==
   IF box.node = Null \/ box.k \notin {"block", "atom", "part"} THEN FALSE
   ELSE box.v[N("continue")] # N("normal") /\ box.display # N("embedded") /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) /\ ~LayoutIsTable(box) /\ ~ColumnsIsHolder(box)
@@ -77814,7 +77815,7 @@ LayoutBoxes(g, node, up) ==
       isFolding == IF WebIsHtml(g.s, node, {N("details")}) THEN WebShadowOf(g.s, node) = Null ELSE FALSE
       Boxes(kid) == IF kid \in g.tops THEN <<>> ELSE LayoutBoxes(g, kid, v)
       raw == IF node \in g.cx.open THEN <<>> ELSE marker \o LayoutGenerated(g, node, N("::before")) \o (IF isFolding THEN LayoutFolded(g, node, v, Boxes) ELSE IF ImageIsText(g.s, node) THEN <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> WebAttrOf(g.s, node, N("alt"))]>> ELSE PickBoxes(g, node, v, Boxes)) \o LayoutGenerated(g, node, N("::after"))
-  IN IF WebIs(g.s, node, "Text") THEN IF text = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> up, start |-> 1, units |-> text]>> ELSE IF WebIs(g.s, node, "Element") THEN LayoutBoxesOf(g, node, v, IF up = Absent THEN g.mode ELSE up[N("writing-mode")], raw) ELSE <<>>
+  IN IF WebIs(g.s, node, "Text") THEN IF text = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> IF up[N("text-transform")] = N("none") THEN up ELSE [up EXCEPT ![N("text-transform")] = TextCase(g.s, g.cx, node, @)], start |-> 1, units |-> text]>> ELSE IF WebIs(g.s, node, "Element") THEN LayoutBoxesOf(g, node, v, IF up = Absent THEN g.mode ELSE up[N("writing-mode")], raw) ELSE <<>>
 LayoutBoxesOf(g, node, given, space, raw) ==
   LET isElement == node.type # "pseudo"
       display == given[N("display")]
@@ -83133,7 +83134,7 @@ SketchPiece(got, at, frag) ==
       fill == IF isShape \/ isShaped THEN N("transparent") ELSE Value(N("background-color"))
       place == IF frag.k = "box" /\ ~isShape THEN <<SketchNumbers([i \in 1..4 |-> LayoutNum(frag.border[i])] \o <<>>), SketchNumbers([i \in 1..4 |-> LayoutNum(frag.padding[i])] \o <<>>)>> ELSE IF frag.k = "inline" THEN <<SketchNumbers(Rims), SketchNumbers(Insets)>> ELSE <<N("[0,0,0,0]"), N("[0,0,0,0]")>>
       given == SubSeq(frag.told, frag.from, frag.to - 1)
-      cased == CasingOf(frag.told, frag.case, CasingLanguage(s, frag.node), FALSE, ~frag.isShut)
+      cased == CasingOf(frag.told, frag.case, CasingLanguage(s, frag.node), ~frag.isShut)
       cast == IF frag.case = N("none") THEN given ELSE CasingJoined(cased, frag.from, frag.to - 1)
       mark == IF ~isText THEN <<>> ELSE IF frag.hyphen = 0 THEN <<>> ELSE BreakHyphen(Value(N("hyphenate-character")))
       letters == IF frag.isBack THEN mark \o BidiShown(cast) ELSE cast \o mark
@@ -83571,14 +83572,14 @@ TextEndsWithin(s, cx, node) ==
      ELSE IF ~isStyled THEN TextIsWithin(s, cx, node) ELSE IF v[N("display")] = N("none") \/ LayoutFlow(v) # "flow" THEN TextIsWithin(s, cx, node)
      ELSE IF ~TextIsInline(s, cx, node) \/ TextIsReplaced(s, node) \/ WebIsHtml(s, node, {N("br")}) THEN FALSE
      ELSE IF last = Null THEN TextIsWithin(s, cx, node) ELSE TextEndsWithin(s, cx, last)
+TextCase(s, cx, node, case) == IF N("capitalize") \notin Range(WebSplit(case, 1, 1, <<>>)) THEN case ELSE IF TextIsWithin(s, cx, node) THEN case \o N(" -within") ELSE case
 TextDrawn(s, cx, acc, first, last, node, v) ==
   LET data == O(s, node).slots.data
-      case == v[N("text-transform")]
+      case == TextCase(s, cx, node, v[N("text-transform")])
       own == SelectSeq(acc.frags, LAMBDA one : IF one.k # "text" \/ one.node # node THEN FALSE ELSE one.case # case)
-      isWithin == IF N("capitalize") \in Range(WebSplit(case, 1, 1, <<>>)) THEN TextIsWithin(s, cx, node) ELSE FALSE
       cases == {case} \cup {own[i].case : i \in DOMAIN own}
       language == CasingLanguage(s, node)
-      drawn == [one \in cases |-> CasingOf(data, one, language, isWithin, ~LayoutCollapses(v))]
+      drawn == [one \in cases |-> CasingOf(data, one, language, ~LayoutCollapses(v))]
       CaseAt(i) == LET at == {k \in DOMAIN own : i \in own[k].from..(own[k].to - 1)} IN IF at = {} THEN case ELSE own[CHOOSE k \in at : TRUE].case
   IN IF cases = {N("none")} THEN SubSeq(data, first, last) ELSE IF own = <<>> THEN CasingJoined(drawn[case], first, last)
      ELSE ConcatMap([i \in 1..(last + 1 - first) |-> first + i - 1] \o <<>>, LAMBDA i : drawn[CaseAt(i)][i])
@@ -83730,7 +83731,7 @@ ViewTextBoxes(got, s, node, from, to) ==
         ELSE IF one.mode = N("sideways-lr") /\ last.x = one.x /\ one.y + one.h = last.y THEN [acc EXCEPT ![Len(acc)].y = one.y, ![Len(acc)].h = @ + one.h] ELSE Append(acc, one)
   IN WebFold(Join, <<>>, cuts)
 LayoutAdvance(s, given, frag, at) ==
-  LET shown == IF frag.case = N("none") THEN <<>> ELSE CasingOf(given, frag.case, CasingLanguage(s, frag.node), FALSE, ~frag.isShut)
+  LET shown == IF frag.case = N("none") THEN <<>> ELSE CasingOf(given, frag.case, CasingLanguage(s, frag.node), ~frag.isShut)
       units == IF shown = <<>> THEN given ELSE CasingJoined(shown, 1, Len(shown))
       Place(i) == IF shown = <<>> THEN i ELSE 1 + Len(CasingJoined(shown, 1, i - 1))
       from == Place(frag.from)

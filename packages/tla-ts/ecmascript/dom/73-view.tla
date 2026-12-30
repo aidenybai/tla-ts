@@ -74,7 +74,7 @@ ViewTextBoxes(got, s, node, from, to) ==
   IN WebFold(Join, <<>>, cuts)
 \* How far into a text fragment the unit at an index starts. Spaces that collapse are as wide as their first.
 LayoutAdvance(s, given, frag, at) ==
-  LET shown == IF frag.case = N("none") THEN <<>> ELSE CasingOf(given, frag.case, CasingLanguage(s, frag.node), FALSE, ~frag.isShut)
+  LET shown == IF frag.case = N("none") THEN <<>> ELSE CasingOf(given, frag.case, CasingLanguage(s, frag.node), ~frag.isShut)
       units == IF shown = <<>> THEN given ELSE CasingJoined(shown, 1, Len(shown))
       Place(i) == IF shown = <<>> THEN i ELSE 1 + Len(CasingJoined(shown, 1, i - 1))
       from == Place(frag.from)
