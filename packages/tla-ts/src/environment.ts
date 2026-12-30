@@ -1629,17 +1629,28 @@ export const createEnvironment = (
   );
   const getVaryingSource = (
     name: string,
+    instancer: string,
     named: Definition | undefined,
     getSymbol: (name: string) => ModuleSymbol | undefined,
   ) => {
     const plainName = getKeyName(name);
-    if (isVaryingBuiltin(plainName) || substitutedNames.has(plainName)) return "Varying";
+    if (isVaryingBuiltin(plainName)) return "Varying";
+    if (substitutedNames.has(plainName)) {
+      const target = config.substitutions.find(
+        (substitution) => substitution.module === undefined && substitution.name === plainName,
+      )?.target;
+      return (
+        (instancer === root.name &&
+          root.definitions.find((definition) => definition.name === target)) ||
+        "Varying"
+      );
+    }
     const plainSymbol = getSymbol(plainName);
     const symbol = getSymbol(name) ?? (plainSymbol?.key === name ? plainSymbol : undefined);
     const definition = named ?? getInstanceDefinition(symbol?.key ?? name);
     if (definition) return definition;
     const isFixed =
-      symbol?.kind === "Constant" ||
+      (symbol?.kind === "Constant" && instancer === root.name) ||
       symbol?.kind === "Variable" ||
       builtins.has(symbol?.key ?? plainName);
     return isFixed ? undefined : "Varying";
@@ -2462,13 +2473,14 @@ export const createEnvironment = (
           symbol?.kind === "Constant" &&
           symbol.arity === 0 &&
           symbol.key === key &&
-          substitutedNames.has(name)
+          (module.name !== root.name || substitutedNames.has(name))
         );
       },
       isCovered: options.coverage !== undefined,
       getVaryingSource: (name) =>
         getVaryingSource(
           name,
+          module.name,
           module.definitions.find(
             (definition) => definition.name === name || unit.getKey(definition) === name,
           ),
@@ -2858,6 +2870,9 @@ export const createEnvironment = (
         ]),
       ),
     };
+    const getOuterDefinition = (name: string) =>
+      [...substitutionDefinitions, ...lets].find((definition) => definition.name === name) ??
+      lookup(name);
     const instantiation = createInstantiation({
       params: instance.params,
       substitutions: new Map(
@@ -2882,17 +2897,18 @@ export const createEnvironment = (
       instanceArguments: subexpressionRecords.instanceArguments,
       instanceOperators: subexpressionRecords.instanceOperators,
       getDefinition: getInstanceDefinition,
-      getOuterDefinition: (key) =>
-        substitutionDefinitions.find((definition) => definition.name === key),
-      isSubstitutedConstant: () => false,
+      getOuterDefinition,
+      isSubstitutedConstant: (name) => {
+        const symbol = getSymbol(name);
+        return (
+          symbol?.kind === "Constant" &&
+          symbol.arity === 0 &&
+          (instancer !== root.name || substitutedNames.has(name))
+        );
+      },
       isCovered: options.coverage !== undefined,
       getVaryingSource: (name) =>
-        getVaryingSource(
-          name,
-          [...substitutionDefinitions, ...lets].find((definition) => definition.name === name) ??
-            lookup(name),
-          getSymbol,
-        ),
+        getVaryingSource(name, instancer, getOuterDefinition(name), getSymbol),
       isParameterized: isKeyParameterized,
       addDefinition: (source, name, isExported, getCopy, create) => {
         const key = `${name}${KEY_SEPARATOR}${instance.module}${suffix}.${copies.length}`;

@@ -58,8 +58,11 @@ export const frameSubstitutions = new WeakMap<Expression, () => Substitution[]>(
 
 export const substitutedExpressions = new WeakMap<Expression, Substitution>();
 
+const SUBSTITUTION_SUFFIX = "@SUBSTITUTION";
+
 export const isSubstitutionDefinition = (definition: Definition) =>
-  substitutedExpressions.has(definition.body) && !substitutionFrames.has(definition.body);
+  definition.name.endsWith(SUBSTITUTION_SUFFIX) ||
+  (substitutedExpressions.has(definition.body) && !substitutionFrames.has(definition.body));
 
 export const isCalledCopy = (definition: Definition) => definition.name.includes(KEY_SEPARATOR);
 
@@ -505,14 +508,13 @@ interface Rewrite {
   hasEnabledBindings: () => boolean;
   isUnchanged: (key: string) => boolean;
   binding?: CopyBinding;
+  unboundNames?: ReadonlySet<string>;
   selections: Map<Expression, Expression>;
 }
 
 interface CopyBinding {
   isReaching: boolean;
 }
-
-const SUBSTITUTION_SUFFIX = "@SUBSTITUTION";
 
 const getSubstitutionName = (name: string) => `${name}${SUBSTITUTION_SUFFIX}`;
 
@@ -562,6 +564,38 @@ export const hasSubstitutedName = (expression: Expression, names: ReadonlyMap<st
   return false;
 };
 
+const getFreeNames = (expression: Expression, bound = new Set<string>()): string[] => {
+  const name = getReferencedName(expression);
+  const names = name === undefined || bound.has(name) ? [] : [name];
+  forEachChild(expression, (child, childBound) =>
+    names.push(
+      ...getFreeNames(child, childBound.length === 0 ? bound : new Set([...bound, ...childBound])),
+    ),
+  );
+  return names;
+};
+
+const getDefinitionFreeNames = (definition: Definition) =>
+  definition.kind === "Function"
+    ? [
+        ...definition.bounds.flatMap((bound) => getFreeNames(bound.set)),
+        ...getFreeNames(definition.body, new Set(getBoundNames(definition.bounds))),
+      ]
+    : getFreeNames(definition.body, new Set(definition.params.map((param) => param.name)));
+
+const mayVary = (expression: Expression, instantiation: Instantiation) => {
+  const visited = new Set<string>();
+  const pending = getFreeNames(expression);
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    if (visited.has(name)) continue;
+    visited.add(name);
+    const source = instantiation.getVaryingSource(name);
+    if (source === "Varying") return true;
+    if (source) pending.push(...getDefinitionFreeNames(source));
+  }
+  return false;
+};
+
 const isVariableAlias = (expression: Expression): boolean =>
   expression.kind === "Identifier" ||
   (expression.kind === "Tuple" && expression.elements.every(isVariableAlias));
@@ -569,7 +603,7 @@ const isVariableAlias = (expression: Expression): boolean =>
 const isBoundOnce = (replacement: Expression, instantiation: Instantiation): boolean => {
   if (replacement.kind !== "Identifier") {
     return (
-      !isVariableAlias(replacement) &&
+      (!isVariableAlias(replacement) || mayVary(replacement, instantiation)) &&
       replacement.kind !== "OperatorReference" &&
       replacement.kind !== "Lambda" &&
       replacement.kind !== "Number" &&
@@ -582,26 +616,16 @@ const isBoundOnce = (replacement: Expression, instantiation: Instantiation): boo
       definition !== undefined &&
       "isLetSubstitute" in definition &&
       definition.params.length === 0 &&
-      isBoundOnce(definition.body, instantiation)
+      isBoundOnce(definition.body, instantiation) &&
+      (definition.body.kind !== "Identifier" || mayVary(definition.body, instantiation))
     );
   }
   return (
     instantiation.isSubstitutedConstant(replacement.name) ||
     (definition?.kind === "Operator" &&
       definition.params.length === 0 &&
-      !isVariableAlias(definition.body))
+      (!isVariableAlias(definition.body) || mayVary(definition.body, instantiation)))
   );
-};
-
-const getFreeNames = (expression: Expression, bound = new Set<string>()): string[] => {
-  const name = getReferencedName(expression);
-  const names = name === undefined || bound.has(name) ? [] : [name];
-  forEachChild(expression, (child, childBound) =>
-    names.push(
-      ...getFreeNames(child, childBound.length === 0 ? bound : new Set([...bound, ...childBound])),
-    ),
-  );
-  return names;
 };
 
 const createRenamer = (rewrite: Rewrite) => {
@@ -705,8 +729,14 @@ const getMode = (rewrite: Rewrite, mode: RewriteMode) => rewrite.modes.get(mode)
 
 const getEnabledMode = (rewrite: Rewrite): Rewrite => {
   const enabled = getMode(rewrite, "Enabled");
-  return rewrite.binding && rewrite.hasEnabledBindings()
-    ? { ...enabled, binding: rewrite.binding, selections: new Map<Expression, Expression>() }
+  const binding = rewrite.hasEnabledBindings() ? rewrite.binding : undefined;
+  return binding || rewrite.unboundNames
+    ? {
+        ...enabled,
+        binding,
+        unboundNames: rewrite.unboundNames,
+        selections: new Map<Expression, Expression>(),
+      }
     : enabled;
 };
 
@@ -872,12 +902,78 @@ const substitute = (
   return substituted;
 };
 
+const getSubstituteCopy = (replacement: Expression, expression: Expression) => {
+  const copy = withReplacedFrames(replacement, expression);
+  const substitution = substitutedExpressions.get(replacement);
+  if (substitution) substitutedExpressions.set(copy, substitution);
+  return copy;
+};
+
+const isUnboundSubstitute = (
+  expression: Expression,
+  owner: Instantiation,
+  instantiation: Instantiation,
+): boolean => {
+  if (expression.kind === "Tuple") {
+    return expression.elements.every((element) =>
+      isUnboundSubstitute(element, owner, instantiation),
+    );
+  }
+  if (expression.kind !== "Identifier") return false;
+  const replacement = isLocallyResolved(expression)
+    ? undefined
+    : instantiation.substitutions.get(expression.name);
+  if (replacement) {
+    return !isBoundOnce(replacement, instantiation) || !mayVary(replacement, instantiation);
+  }
+  const definition = owner.getOuterDefinition(expression.name);
+  return (
+    definition?.kind === "Operator" &&
+    definition.params.length === 0 &&
+    !definition.isRecursive &&
+    isUnboundSubstitute(definition.body, owner, instantiation)
+  );
+};
+
+const substituteBoundLet = (
+  expression: Expression & { kind: "Let" },
+  rewrite: Rewrite,
+  bound: Map<string, string>,
+): Expression | undefined => {
+  const instantiation = rewrite.instantiation;
+  const boundSubstitutions = instantiation.boundSubstitutions;
+  const owner = boundSubstitutions.lets.get(expression);
+  if (instantiation.isCovered || owner === undefined) return undefined;
+  const definitions = expression.definitions.filter(
+    (definition) => !isUnboundSubstitute(definition.body, owner, instantiation),
+  );
+  if (definitions.length === expression.definitions.length) return undefined;
+  const kept = new Set(definitions.map((definition) => definition.name));
+  const unboundNames = new Set([
+    ...[...(rewrite.unboundNames ?? [])].filter((name) => !kept.has(name)),
+    ...expression.definitions.flatMap((definition) =>
+      kept.has(definition.name) ? [] : [definition.name],
+    ),
+  ]);
+  const inner = { ...rewrite, unboundNames };
+  if (definitions.length === 0) return substitute(expression.body, inner, bound);
+  const remaining = { ...expression, definitions };
+  boundSubstitutions.lets.set(remaining, owner);
+  return substitute(remaining, inner, bound);
+};
+
 const substituteExpression = (
   expression: Expression,
   rewrite: Rewrite,
   bound: Map<string, string>,
 ): Expression => {
   if (hasNoOperands(expression)) return expression;
+  const unbound = expression.kind === "Let" && substituteBoundLet(expression, rewrite, bound);
+  if (unbound) return unbound;
+  if (expression.kind === "Identifier" && rewrite.unboundNames?.has(expression.name)) {
+    const copy = rewrite.instantiation.boundSubstitutions.references.get(expression);
+    if (copy) return substitute(copy, rewrite, bound);
+  }
   const recurse = (node: Expression) => substitute(node, rewrite, bound);
   if (expression.kind === "Selection" && [...bound].every((entry) => entry[0] === entry[1])) {
     const selected = expression.expression;
@@ -927,9 +1023,7 @@ const substituteExpression = (
         ? rewrite.isBoundInEnabled(expression.name)
         : replacement !== undefined && isBoundOnce(replacement, instantiation);
     if (replacement && (!binding || !isBound)) {
-      const copy = withReplacedFrames(replacement, expression);
-      const substitution = substitutedExpressions.get(replacement);
-      if (substitution) substitutedExpressions.set(copy, substitution);
+      const copy = getSubstituteCopy(replacement, expression);
       return rewrite.mode === "Enabled" && instantiation.substitutedVariables.has(expression.name)
         ? {
             kind: "EnabledVariable",
@@ -945,7 +1039,10 @@ const substituteExpression = (
         createLocalIdentifier(getSubstitutionName(expression.name), expression.location),
         substitutionFrames.get(expression) ?? [],
       );
-      instantiation.boundSubstitutions.references.set(reference, replacement);
+      instantiation.boundSubstitutions.references.set(
+        reference,
+        getSubstituteCopy(replacement, expression),
+      );
       return reference;
     }
     const copy = getCopy(rewrite, expression.name);
@@ -1183,14 +1280,6 @@ const copyDefinition = (rewrite: Rewrite, key: string): string => {
   });
 };
 
-const getDefinitionFreeNames = (definition: Definition) =>
-  definition.kind === "Function"
-    ? [
-        ...definition.bounds.flatMap((bound) => getFreeNames(bound.set)),
-        ...getFreeNames(definition.body, new Set(getBoundNames(definition.bounds))),
-      ]
-    : getFreeNames(definition.body, new Set(definition.params.map((param) => param.name)));
-
 export const sortByDependencies = (definitions: Definition[]) => {
   const named = new Map(definitions.map((definition) => [definition.name, definition]));
   const sorted: Definition[] = [];
@@ -1206,19 +1295,6 @@ export const sortByDependencies = (definitions: Definition[]) => {
   };
   for (const item of definitions) visit(item);
   return sorted;
-};
-
-const mayVary = (expression: Expression, instantiation: Instantiation) => {
-  const visited = new Set<string>();
-  const pending = getFreeNames(expression);
-  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
-    if (visited.has(name)) continue;
-    visited.add(name);
-    const source = instantiation.getVaryingSource(name);
-    if (source === "Varying") return true;
-    if (source) pending.push(...getDefinitionFreeNames(source));
-  }
-  return false;
 };
 
 export const createInstantiation = (instantiation: Instantiation) => {

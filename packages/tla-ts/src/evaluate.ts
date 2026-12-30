@@ -3835,7 +3835,7 @@ const getCoverageEvaluator = (expression: Expression, evaluator: Evaluator, cove
   }
   const replaced = (frames ?? []).flatMap((frame) => {
     const outer = substitutedExpressions.get(frame);
-    return outer && outer.replacement !== frame ? [outer] : [];
+    return outer ? [outer] : [];
   });
   return countEvaluator(
     expression,
