@@ -806,7 +806,7 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
   const counts = {
     missingProofCount: results.reduce(
       (total, result) => total + result.summary.absent.length,
-      proof?.refused?.length ?? 0,
+      (proof?.refused?.length ?? 0) + (proof?.unproved?.length ?? 0),
     ),
     omittedProofCount: results.reduce((total, result) => total + result.summary.omitted.length, 0),
   };

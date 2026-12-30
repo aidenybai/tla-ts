@@ -48,6 +48,30 @@ describe("prove proves the invariants of the TypeScript that compile compiled", 
     expect(reported).toHaveLength(19);
   });
 
+  it.each([
+    ["no other law", "", 0],
+    [
+      "a law that it can't state",
+      "export const isFive = (size: number, note: unknown): boolean => size === 5;",
+      1,
+    ],
+    ["a property of behaviors", "TLA.eventually(() => total === 5);", 1],
+  ])("counts the laws without a proof beside %s", async (_title, law, count) => {
+    const spec = await compile({
+      source: `import { TLA } from "tla";
+let total = 0;
+export const flip = () => {
+  total = 1 - total;
+};
+export const isEven = TLA.forall((value: 0 | 1) => (value * 2) % 2 === 0);
+${law}
+`,
+      fileName: "flip.ts",
+    });
+    const result = await prove({ ...spec, cache: false });
+    expect(result.missingProofCount).toBe(count);
+  });
+
   it("proves the TLA+ of a spec whose source isn't the one compile compiled", async () => {
     const spec = await compileFixture(join(PROOFS, "counter.ts"));
     const result = await prove({
