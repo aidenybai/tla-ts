@@ -194,6 +194,7 @@ export class JsObject {
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
   isCopy = false;
+  boundTarget: JsObject | undefined = undefined;
   constructor(id: number, className: ObjectClass, prototype: JsObject | null) {
     this.id = id;
     this.className = className;

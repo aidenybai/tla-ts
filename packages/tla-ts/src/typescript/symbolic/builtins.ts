@@ -16,6 +16,7 @@ import { addIterator, closeAfter, iterate, iterateBuiltin, visitValues } from ".
 import {
   createDataProperty,
   getIntegerTerm,
+  isOpaque,
   isPrimitive,
   isSame,
   isUnknown,
@@ -119,6 +120,11 @@ export const createGlobals = (
       requireDefined(defineOne(object, key, heap.get(source, key)), key);
     }
     return object;
+  };
+
+  const requireKnownObject = (value: JsValue): JsObject => {
+    heap.requireDescribed(value);
+    return tools.requireObject(value);
   };
 
   const requireOwner = (value: JsValue): JsObject => {
@@ -230,7 +236,7 @@ export const createGlobals = (
         }
       };
       visitValues({ next, return: values.return }, (entry) => {
-        const pair = tools.requireObject(entry);
+        const pair = requireKnownObject(entry);
         const key = heap.get(pair, "0");
         const value = heap.get(pair, "1");
         entries.push([heap.toKey(key), value]);
@@ -356,7 +362,7 @@ export const createGlobals = (
       heap.call(
         receiver,
         args[0],
-        args[1] === undefined || args[1] === null ? [] : tools.list(tools.requireObject(args[1])),
+        args[1] === undefined || args[1] === null ? [] : tools.list(requireKnownObject(args[1])),
       ),
     bind: (receiver, args) => {
       const target = tools.requireFunction(receiver);
@@ -370,6 +376,7 @@ export const createGlobals = (
         () => [target, ...args],
       );
       bound.isConstructor = target.isConstructor;
+      bound.boundTarget = target;
       bound.source = () => "function () { [native code] }";
       return bound;
     },
@@ -486,11 +493,25 @@ export const createGlobals = (
 
   const listFilled = (receiver: JsValue) => {
     const object = heap.getObject(receiver);
-    const values = tools.list(receiver);
-    if (values.some((_value, index) => !heap.has(object, String(index)))) {
-      throw heap.refuse("an array with a hole");
+    const length = tools.getLength(receiver);
+    const values: JsValue[] = [];
+    for (let index = 0; index < length; index++) {
+      if (!heap.has(object, String(index))) throw heap.refuse("an array with a hole");
+      values.push(heap.get(receiver, String(index)));
     }
     return values;
+  };
+
+  const readSpreadable = (value: JsObject): JsValue => {
+    let holder: JsObject | null = value;
+    while (
+      holder !== null &&
+      holder.proxy === undefined &&
+      heap.getOwn(holder, Symbol.isConcatSpreadable) === undefined
+    ) {
+      holder = heap.getPrototypeOf(holder);
+    }
+    return holder === null ? undefined : heap.get(value, Symbol.isConcatSpreadable);
   };
 
   const getRange = (length: number, start: JsValue, end: JsValue): [number, number] => {
@@ -649,10 +670,9 @@ export const createGlobals = (
       return heap.createArray(
         [receiver, ...args].flatMap((value) => {
           if (!(value instanceof JsObject)) return [value];
-          if (heap.get(value, Symbol.isConcatSpreadable) !== undefined) {
-            throw heap.refuse("a concat of an object with Symbol.isConcatSpreadable");
-          }
-          return value.className === "Array" ? listFilled(value) : [value];
+          const spreadable = readSpreadable(value);
+          const isSpread = isEqual(spreadable, undefined) ? isArray(value) : isTruthy(spreadable);
+          return isSpread ? listFilled(value) : [value];
         }),
       );
     },
@@ -671,6 +691,7 @@ export const createGlobals = (
         .join(args[0] === undefined ? "," : heap.toText(args[0])),
     toString: (receiver: JsValue) => {
       const join = heap.get(receiver, "join");
+      heap.requireDescribed(join);
       const isCallable = join instanceof JsObject && join.call !== undefined;
       return heap.call(isCallable ? join : objectToString, receiver, []);
     },
@@ -811,12 +832,19 @@ export const createGlobals = (
     return object;
   };
 
+  const canBeWeakKey = (key: JsValue) =>
+    typeof key === "symbol"
+      ? Symbol.keyFor(key) === undefined
+      : heap.testObject(key) ||
+        (isOpaque(key) &&
+          heap.readTypeName(key) === "symbol" &&
+          heap.test(
+            heap.getUnknown(`${heap.getLabel(key)} is an unregistered symbol`, "isWeakKey"),
+          ));
+
   const setEntry = (map: JsObject, key: JsValue, value: JsValue) => {
-    if (map.className !== "Map" && map.className !== "Set") {
-      const isRegistered = typeof key === "symbol" && Symbol.keyFor(key) !== undefined;
-      if (isRegistered || (typeof key !== "symbol" && !(key instanceof JsObject))) {
-        throw heap.createError("TypeError", `Invalid value used in ${map.className}`);
-      }
+    if (map.className !== "Map" && map.className !== "Set" && !canBeWeakKey(key)) {
+      throw heap.createError("TypeError", `Invalid value used in ${map.className}`);
     }
     const known =
       key instanceof Quotient ? heap.toConcrete(key, "a quotient as a key of a Map or a Set") : key;
@@ -882,7 +910,7 @@ export const createGlobals = (
         if (args[0] === undefined || args[0] === null) return created;
         const add = heap.get(created, adder);
         visitValues(iterate(heap, args[0]), (entry) => {
-          const pair = isMap ? tools.requireObject(entry) : undefined;
+          const pair = isMap ? requireKnownObject(entry) : undefined;
           heap.call(
             add,
             created,
@@ -1013,10 +1041,8 @@ export const createGlobals = (
     has: (_receiver, args) => heap.has(tools.requireObject(args[0]), heap.toKey(args[1])),
     get: (_receiver, args) => {
       const object = tools.requireObject(args[0]);
-      if (args.length > 2 && args[2] === undefined) {
-        throw heap.refuse("a Reflect.get with undefined as its receiver");
-      }
-      return heap.get(object, heap.toKey(args[1]), args.length > 2 ? args[2] : object);
+      const receiver = args.length > 2 ? args[2] : object;
+      return heap.getWithReceiver(object, heap.toKey(args[1]), receiver);
     },
     set: (_receiver, args) => {
       const object = tools.requireObject(args[0]);
@@ -1035,7 +1061,7 @@ export const createGlobals = (
     deleteProperty: (_receiver, args) =>
       heap.remove(tools.requireObject(args[0]), heap.toKey(args[1])),
     apply: (_receiver, args) =>
-      heap.call(args[0], args[1], tools.list(tools.requireObject(args[2]))),
+      heap.call(args[0], args[1], tools.list(requireKnownObject(args[2]))),
     construct: (_receiver, args) =>
       heap.construct(
         args[0],
@@ -1340,6 +1366,7 @@ export const createGlobals = (
       if (args[0] === STATE_MODULE && heap.runStateMethod !== undefined) {
         return heap.runStateMethod(heap.toText(args[1]), args.slice(2));
       }
+      heap.requireDescribed(args[0]);
       if (!heap.isText(args[0])) {
         throw heap.createError("TypeError", 'The "id" argument must be of type string');
       }

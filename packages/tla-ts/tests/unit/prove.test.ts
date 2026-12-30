@@ -243,6 +243,35 @@ describe("Isabelle strings keep different values apart", () => {
   });
 });
 
+describe("Isabelle reads an escape in a string as one character, as TLC does", () => {
+  const getStatus = async (theorem: string) =>
+    (
+      await prove({
+        cache: false,
+        source: `---- MODULE Escapes ----\nEXTENDS Integers, Sequences, TLAPS\nTHEOREM ${theorem} BY Isa\n====\n`,
+      })
+    ).obligations[0].status;
+
+  it.each([
+    String.raw`Len("a\\b") = 4`,
+    String.raw`Len("a\nb") = 4`,
+    String.raw`"a\\b"[2] = "a\\b"[3]`,
+    String.raw`Len("a\qb") = 4`,
+  ])("does not prove %s", async (theorem) => {
+    expect(await getStatus(theorem)).toBe("failed");
+  });
+
+  it.each([
+    String.raw`Len("a\\b") = 3`,
+    String.raw`Len("a\nb") = 3`,
+    String.raw`Len("a\tb") = 3`,
+    String.raw`Len("a\"'") = 3`,
+    String.raw`Len("\\'") = 2`,
+  ])("proves %s", async (theorem) => {
+    expect(await getStatus(theorem)).toBe("proved");
+  });
+});
+
 describe("SMT-LIB names keep different TLA+ values apart", () => {
   const getStatus = async (theorem: string, method: string) => {
     const result = await prove({
