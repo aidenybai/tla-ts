@@ -294,7 +294,7 @@ const portParserCorpus = () =>
           {
             directory: join(importDirectory, "sany/syntax", area),
             moduleName: slug,
-            moduleText: `${moduleText.replace(/^(-{4,}\s*MODULE\s+)Test\b/m, `$1${slug}`)}\n`,
+            moduleText: `${moduleText.replace(/^(-{4,}\s*MODULE\s+)Test\b/m, (_match, header: string) => `${header}${slug}`)}\n`,
             metadata: {
               description: `${title}. Ported from SANY's syntax corpus.`,
               source: `${TOOLS_PATH}/${relative(toolsDirectory, path)}`,

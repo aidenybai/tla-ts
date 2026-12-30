@@ -474,7 +474,7 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
       const mayExtend = (isNamed || isOwnFile) && SCOPE_TEXT.test(given.text);
       const mayCall = isNamed && !listed.has(realFile);
       if (!mayExtend && !mayCall) return false;
-      const file = ts.createSourceFile(given.path, given.text, ts.ScriptTarget.Latest);
+      const file = ts.createSourceFile(given.path, given.text, ts.ScriptTarget.Latest, false);
       return (
         (mayExtend && isExtendingScope(file)) ||
         (mayCall &&

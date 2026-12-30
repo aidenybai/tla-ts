@@ -25,7 +25,11 @@ import {
 
 /** Ends a path that a contract says nothing about. */
 export class Vacuous {
-  constructor(readonly isAssumedAway: boolean) {}
+  readonly isAssumedAway: boolean;
+
+  constructor(isAssumedAway: boolean) {
+    this.isAssumedAway = isAssumedAway;
+  }
 }
 
 /** Ends a path on which a contract doesn't hold. */

@@ -16,7 +16,12 @@ describe("the small library for a file in a tsconfig.json project", () => {
 
   it("has no error of its own", () => {
     const options: ts.CompilerOptions = { noLib: true, strict: true, types: [] };
-    const file = ts.createSourceFile(CORE_PRELUDE.path, CORE_PRELUDE.text, ts.ScriptTarget.ESNext);
+    const file = ts.createSourceFile(
+      CORE_PRELUDE.path,
+      CORE_PRELUDE.text,
+      ts.ScriptTarget.ESNext,
+      false,
+    );
     const program = ts.createProgram({
       rootNames: [CORE_PRELUDE.path],
       options,

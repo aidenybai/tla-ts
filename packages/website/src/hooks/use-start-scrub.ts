@@ -24,7 +24,7 @@ const getStartLine = (code: string, name: string) =>
 export const placeStartCode = (code: string, start: Square) =>
   START_NAMES.reduce(
     (placed, name) =>
-      placed.replace(new RegExp(`^let ${name} = .*$`, "m"), `let ${name} = ${start[name]};`),
+      placed.replace(new RegExp(`^let ${name} = .*$`, "m"), () => `let ${name} = ${start[name]};`),
     code,
   );
 
@@ -35,7 +35,7 @@ export const placeStart = (source: Source, start: Square): Source => {
     if (index === -1) continue;
     lines[index] = lines[index].map((token) => ({
       ...token,
-      content: token.content.replace(/\d+/, String(start[name])),
+      content: token.content.replace(/\d+/, () => String(start[name])),
     }));
   }
   return { code: placeStartCode(source.code, start), lines };

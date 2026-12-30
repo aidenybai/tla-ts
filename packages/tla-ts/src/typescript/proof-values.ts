@@ -194,5 +194,5 @@ export const formatLets = (lets: readonly Binding[], body: string, column: numbe
   const bindings = lets.map(formatBinding);
   return column === undefined
     ? `LET ${bindings.join(" ")} IN ${body}`
-    : `LET ${bindings.join(`\n${pad(column + 4)}`)}\n${pad(column)}IN  ${body.replaceAll("\n", `\n${pad(4)}`)}`;
+    : `LET ${bindings.join(`\n${pad(column + 4)}`)}\n${pad(column)}IN  ${body.replaceAll("\n", () => `\n${pad(4)}`)}`;
 };

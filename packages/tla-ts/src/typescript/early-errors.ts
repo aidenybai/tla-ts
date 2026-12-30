@@ -475,7 +475,7 @@ const getCommonJsError = (fileName: string, code: string) => {
   const vm = host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
   if (vm === undefined) {
     const wrapped = `(function (${COMMON_JS_PARAMETERS.join(", ")}) { ${code.replace(/^#!.*/, "")}\n});`;
-    const sourceFile = ts.createSourceFile(fileName, wrapped, ts.ScriptTarget.ESNext);
+    const sourceFile = ts.createSourceFile(fileName, wrapped, ts.ScriptTarget.ESNext, false);
     return getPortedParse(sourceFile, false).error?.message;
   }
   return compileCommonJs(vm, fileName, code)?.message;

@@ -398,8 +398,7 @@ const DOCS_LINK = /\]\((?<route>\/docs(?:\/[a-z-]+)?)(?<hash>#[^)]*)?\)/g;
 const getChapterFile = (slug: string) => `${getDocsRoute(slug).slice(1)}.md`;
 
 const getLlms = () =>
-  readFileSync(new URL("./llms.txt", import.meta.url), "utf8").replace(
-    "%DOCS%",
+  readFileSync(new URL("./llms.txt", import.meta.url), "utf8").replace("%DOCS%", () =>
     DOCS_GROUPS.map(
       (group) =>
         `### ${group.title}\n\n${group.slugs
@@ -1042,7 +1041,7 @@ const pages = (): Plugin => ({
         fileName: getChapterFile(slug),
         source: readFileSync(getDocsUrl(slug), "utf8").replace(
           DOCS_LINK,
-          `](${ORIGIN}$<route>.md$<hash>)`,
+          (_match, route: string, hash = "") => `](${ORIGIN}${route}.md${hash})`,
         ),
       });
     }

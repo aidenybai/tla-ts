@@ -604,7 +604,7 @@ export const writeWalkLemma = (
       `${fact}. ${condition} => ${facts.length === 0 ? "TRUE" : facts.map((text) => `(${text})`).join(" /\\ ")}`,
       ...(isSearch
         ? [
-            `  <3>1. JsFinds${index}(${element}) = (${getFinds(summary).replaceAll(ELEMENT, element)})`,
+            `  <3>1. JsFinds${index}(${element}) = (${getFinds(summary).replaceAll(ELEMENT, () => element)})`,
             `    BY DEF JsFinds${index}`,
             `  <3>2. ${LOW} < ${HIGH} => JsFound${index}(${source}, ${LOW}, ${HIGH}) = (JsFinds${index}(${element}) \\/ JsFound${index}(${source}, ${getLinearText(NEXT_LINEAR)}, ${HIGH}))`,
             `    BY <2>1, JsFoundFirst${index}`,
@@ -621,7 +621,7 @@ export const writeWalkLemma = (
     isSearch ? writeFoundLemmas(index, set) : writePartialLemma(index, set),
     `THEOREM JsWalk${index} ==`,
     `  ASSUME ${[...summary.bound.map((variable) => `NEW ${variable}`), ...ranges, `${source} \\in Seq(${set})`, ...getBounds(summary)].join(", ")}`,
-    `  PROVE JsDomain_${WALK_OPERATOR}(${getTermsText(summary.calls[0], terms)}) /\\ ${WALK_OPERATOR}(${getTermsText(summary.calls[0], terms)}) = ${substitute(result, "0", size).replaceAll(partial, whole)}${conclusion}`,
+    `  PROVE JsDomain_${WALK_OPERATOR}(${getTermsText(summary.calls[0], terms)}) /\\ ${WALK_OPERATOR}(${getTermsText(summary.calls[0], terms)}) = ${substitute(result, "0", size).replaceAll(partial, () => whole)}${conclusion}`,
     `<1> DEFINE Walks(${LOW}, ${HIGH}) == ${getGoal(LOW, HIGH)}`,
     `<1> DEFINE P(${SIZE}) == \\A ${LOW} \\in 0..${size}, ${HIGH} \\in 0..${size} : ${LOW} <= ${HIGH} /\\ ${HIGH} - ${LOW} <= ${SIZE} => Walks(${LOW}, ${HIGH})`,
     "<1> HIDE DEF Walks, P",

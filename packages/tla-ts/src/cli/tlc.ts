@@ -32,6 +32,7 @@ import {
   STACK_OVERFLOW_MESSAGE,
   TlaSanyFatalError,
 } from "../errors";
+import { listEnvironmentVariables } from "../environment-variables";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import { trimJava } from "../java-string";
 import { check } from "../parallel";
@@ -753,11 +754,7 @@ const checkSpec = async (
           code === undefined ? console.log(text) : printer.print(code, MESSAGE_LEVEL.none, text),
         hasUserFile: args.userFile !== undefined,
         systemProperties: java.systemProperties,
-        environmentVariables: new Map(
-          Object.entries(process.env).flatMap((entry): [string, string][] =>
-            entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-          ),
-        ),
+        environmentVariables: new Map(listEnvironmentVariables()),
         runtimeInvariants: runtimeInvariants.map((invariant) => ({
           name: invariant.name,
           module: invariant.module,
@@ -1047,7 +1044,8 @@ export const checkSpecs = async (
   }
   const dump = parsed.dump && getStateDump(parsed.dump, parsed.isDiffTrace);
   if (dump?.path.startsWith("${metadir}")) {
-    dump.path = dump.path.replaceAll("${metadir}", createMetadir(parsed));
+    const metadir = createMetadir(parsed);
+    dump.path = dump.path.replaceAll("${metadir}", () => metadir);
   }
   const dumpPath = dump?.path;
   const resumedFile = held === undefined ? 0 : getHeldFile(held);

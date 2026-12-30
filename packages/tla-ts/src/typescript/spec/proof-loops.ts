@@ -1188,7 +1188,7 @@ export const writeLoopLemma = (
   const starts =
     growth === undefined
       ? args("0", chunk)
-      : args("0", chunk).replace(substitute(family, "0"), start);
+      : args("0", chunk).replace(substitute(family, "0"), () => start);
   const induct = (level: string, predicate: string, cited: readonly string[]) =>
     usesNaturals(summary)
       ? [

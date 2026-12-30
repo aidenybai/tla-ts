@@ -135,7 +135,7 @@ const getFingerprintDistance = (fingerprints: bigint[], buckets: bigint) => {
 const getUnexpectedMessage = (cause: string, error: TlaEvaluationError) =>
   getUnexpectedPrefix(error).replace(
     "See the User Output or TLC Console for clues to what happened.",
-    `The error occurred when TLC was ${cause}.`,
+    () => `The error occurred when TLC was ${cause}.`,
   );
 
 // Deviation from TLC: DFIDWorker picks the next initial state and successor with an unseeded generator, so tla-ts picks the first one.

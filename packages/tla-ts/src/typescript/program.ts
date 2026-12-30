@@ -1165,7 +1165,9 @@ const getExtension = (path: string) =>
 const createLibraryHost = (libraries: ReadonlyMap<string, string>): ts.CompilerHost => ({
   getSourceFile: (fileName, languageVersion) => {
     const text = libraries.get(fileName);
-    return text === undefined ? undefined : ts.createSourceFile(fileName, text, languageVersion);
+    return text === undefined
+      ? undefined
+      : ts.createSourceFile(fileName, text, languageVersion, false);
   },
   getDefaultLibFileName: (options) => ts.getDefaultLibFileName(options),
   getDefaultLibLocation: () => "",
@@ -1447,7 +1449,7 @@ export const findAmbientDeclaration = (path: string, name: string) => {
   for (const fileName of getProjectFiles(path, system)) {
     const text = system.readFile(fileName);
     if (text?.includes("declare") !== true || !text.includes(name)) continue;
-    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.ESNext);
+    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.ESNext, false);
     const declared = findAmbientVariable(sourceFile, name);
     if (declared === undefined) continue;
     const line = sourceFile.getLineAndCharacterOfPosition(declared.getStart(sourceFile)).line + 1;
@@ -2128,7 +2130,7 @@ const createRootsProgram = (
           const text = system.readFile(fileName);
           return text === undefined
             ? undefined
-            : ts.createSourceFile(fileName, text, languageVersion);
+            : ts.createSourceFile(fileName, text, languageVersion, false);
         },
         fileExists: (fileName) =>
           isLibraryFile(fileName) ? libraryHost.fileExists(fileName) : system.fileExists(fileName),
@@ -2225,7 +2227,7 @@ const createRootsProgram = (
       return (
         reused ??
         rememberJsDocMode(
-          ts.createSourceFile(fileName, JSON_DECLARATIONS.text, languageVersion),
+          ts.createSourceFile(fileName, JSON_DECLARATIONS.text, languageVersion, false),
           languageVersion,
         )
       );
@@ -2611,7 +2613,9 @@ export const findCallerProgram = (given: CallerSearch) => {
     const checkedFile = checkedFiles.get(candidate.path);
     if (checkedFile?.text === candidate.text) return given.isCaller(checkedFile);
     if (isJavaScriptFile(candidate.path)) {
-      return given.isCaller(ts.createSourceFile(candidate.path, candidate.text, languageVersion));
+      return given.isCaller(
+        ts.createSourceFile(candidate.path, candidate.text, languageVersion, false),
+      );
     }
     const jsDocParsingMode = mayReadJsDoc(candidate.text)
       ? ts.JSDocParsingMode.ParseAll

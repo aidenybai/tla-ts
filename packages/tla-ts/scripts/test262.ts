@@ -507,7 +507,7 @@ const hasImportCall = (source: string) => {
   const visit = (node: ts.Node): boolean =>
     (ts.isCallExpression(node) && isImportCallee(node.expression)) ||
     ts.forEachChild(node, visit) === true;
-  return visit(ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest));
+  return visit(ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest, false));
 };
 
 const MODULE_DIRECTORY = mkdtempSync(join(tmpdir(), "test262-"));
@@ -657,7 +657,7 @@ const getCandidates = (path: string, source: string) => {
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       !(node.arguments.length > 0 && ts.isStringLiteralLike(node.arguments[0]))) ||
     ts.forEachChild(node, visit) === true;
-  return visit(ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest))
+  return visit(ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest, false))
     ? readdirSync(dirname(path))
         .filter((name) => name.endsWith("_FIXTURE.js"))
         .map((name) => join(dirname(path), name))

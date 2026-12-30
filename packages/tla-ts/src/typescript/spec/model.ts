@@ -4039,7 +4039,7 @@ const planModel = (
         `ModuleVariable(s, ${shownIds[index]}, ${getUnitsOf(name)}, ${JSON.stringify(`${moduleLabels[index]}.${name}`)}, ShownValue)`,
     ),
   );
-  const isSpelled = fields.every((field) => /^(?![WS]F_)\w*[A-Za-z]\w*$/.test(field.name));
+  const isSpelled = fields.every((field) => /^(?![WS]F_)[\d_]*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>

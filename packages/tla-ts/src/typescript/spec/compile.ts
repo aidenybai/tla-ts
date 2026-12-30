@@ -10,6 +10,7 @@ import {
   TlaTypeScriptError,
   type TypelessModule,
 } from "../../errors";
+import { isErrorNamed } from "../../realm-checks";
 import {
   createModulesParser,
   getModuleSyntaxError,
@@ -3655,7 +3656,7 @@ const isJson = (text: string) => {
     JSON.parse(text);
     return true;
   } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
+    if (!isErrorNamed(error, "SyntaxError")) throw error;
     return false;
   }
 };
@@ -4708,7 +4709,7 @@ const getUnreadBounds = (source: string) =>
   source
     .replace(
       NODE_BOUNDS,
-      `isTyped(buf) ? isOutside(buf, offset, offset + byteLength) : ${NODE_BOUNDS}`,
+      () => `isTyped(buf) ? isOutside(buf, offset, offset + byteLength) : ${NODE_BOUNDS}`,
     )
     .replace(
       NODE_BOUND,
@@ -8037,14 +8038,14 @@ export const compileToJsTla = (
   const hosted = isHosted
     ? run.replace(
         "RunProgram(s) ==",
-        `RunProgram(start) == LET host == ${wrapHost("DefineHost(start, HostProperties)")} IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
+        () =>
+          `RunProgram(start) == LET host == ${wrapHost("DefineHost(start, HostProperties)")} IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
       )
     : run;
   const hasAgents = isRunningAgents ? "TRUE" : "FALSE";
   const runProgram =
     model.isTest262Host === true
-      ? run.replace(
-          "RunProgram(s) ==",
+      ? run.replace("RunProgram(s) ==", () =>
           isHosted
             ? `RunProgram(start) == LET context == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`
             : `RunProgram(start) == LET host == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`,

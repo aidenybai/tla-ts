@@ -1784,8 +1784,7 @@ export const getRenderedHtml = () =>
 `;
 
 export const getDomModel = (readCoordinates: readonly string[]) =>
-  DOM_MODEL.replace(
-    JSON.stringify(COORDINATES),
+  DOM_MODEL.replace(JSON.stringify(COORDINATES), () =>
     JSON.stringify(COORDINATES.filter((name) => !readCoordinates.includes(name))),
   );
 

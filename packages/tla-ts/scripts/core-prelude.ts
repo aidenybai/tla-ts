@@ -125,7 +125,7 @@ const getLibraryStatements = (): LibraryStatement[] => {
       ...host,
       getSourceFile: (fileName, languageVersion) =>
         fileName === root
-          ? ts.createSourceFile(root, "", languageVersion)
+          ? ts.createSourceFile(root, "", languageVersion, false)
           : host.getSourceFile(fileName, languageVersion),
     },
   });

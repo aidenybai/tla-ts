@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { TlaTypeScriptError } from "../../errors";
+import { isImportSuggested, isMissingRequire, TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
 import { isNodeModule } from "../common-js";
 import {
@@ -9,7 +9,7 @@ import {
   getSlashPath,
   isRootDirectory,
 } from "../../paths";
-import { isError, isErrorPrototype } from "../../realm-checks";
+import { isError, isErrorNamed, isErrorPrototype } from "../../realm-checks";
 import {
   getProject,
   getProjectOptions,
@@ -155,7 +155,7 @@ const isRequireCaseDependent = (path: string) => {
 const isRequireNotFound = (error: Error, specifier: string, containingFile: string) =>
   isErrorPrototype(Object.getPrototypeOf(error), "Error") &&
   Reflect.ownKeys(error).map(String).join() === "stack,message,code,requireStack" &&
-  error.message === `Cannot find module '${specifier}'\nRequire stack:\n- ${containingFile}` &&
+  isMissingRequire(error, specifier, containingFile) &&
   !(/^(?:\.\.?(?:\/|$)|\/)/.test(specifier)
     ? isRequireCaseDependent(
         process.getBuiltinModule("node:path").resolve(containingFile, "..", specifier),
@@ -245,7 +245,7 @@ export const getRethrowLocations = (): RethrowLocations => {
 };
 
 const getThrowSource = (error: Error) => {
-  if (/\nDid you mean to import [^\n]*\?$/.test(error.message)) return getEntryRethrow();
+  if (isImportSuggested(error)) return getEntryRethrow();
   const frame = /(?:^|\()node:(internal\/[^:()]+):(\d+):(\d+)\)?$/.exec(
     /\n {4}at ([^\n]*)/.exec(error.stack ?? "")?.[1] ?? "",
   );
@@ -453,7 +453,7 @@ const parseJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
   } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
+    if (!isErrorNamed(error, "SyntaxError")) throw error;
     return undefined;
   }
 };

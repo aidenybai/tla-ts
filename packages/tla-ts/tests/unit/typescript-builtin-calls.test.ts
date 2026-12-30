@@ -152,7 +152,7 @@ const callInNode = (code: string) => String(Function("show", createCall("show", 
 
 const createRealm = () => {
   const heap = createHeap(
-    ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest),
+    ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest, false),
     () => false,
     (_fact, name) => new Symbolic("boolean", simple(name)),
     () => undefined,

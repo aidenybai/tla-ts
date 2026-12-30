@@ -73,10 +73,10 @@ const addTest = (source: Source, test: Source, keys: string[]): Source => {
   const lines = [...test.lines];
   for (const [index, key] of keys.entries()) {
     const move = key.replace("Arrow", "").toLowerCase();
-    texts[index + 1] = texts[index + 1].replace("up", move);
+    texts[index + 1] = texts[index + 1].replace("up", () => move);
     lines[index + 1] = lines[index + 1].map((token) => ({
       ...token,
-      content: token.content.replace("up", move),
+      content: token.content.replace("up", () => move),
     }));
   }
   return {
