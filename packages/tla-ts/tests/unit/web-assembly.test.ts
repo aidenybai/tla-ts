@@ -147,7 +147,11 @@ describe.each([
       return getPairs(kind.type).map((args) => {
         const value = toUnsigned(callModule(module, args));
         const nan = NANS.get(group.result);
-        return { opcode, args, value: value === nan?.negative ? nan.positive : value };
+        return {
+          opcode,
+          args,
+          value: nan !== undefined && value === nan.negative ? nan.positive : value,
+        };
       });
     });
     const printed = await print(

@@ -101,7 +101,7 @@ TallyMade(cx, style, system, n) ==
       first == IF Len(words) = 2 THEN TallyInt(words[2]) ELSE 1
       isNear == n >= first /\ (first >= 0 \/ n <= TallyMost + first)
       times == ((n - 1) \div count) + 1
-  IN CASE native = N("ethiopic-numeric") -> IF n = 1 THEN <<4969>> ELSE TallyEthiopic(n, 0)
+  IN CASE native = N("ethiopic-numeric") -> IF n = 0 THEN Absent ELSE IF n = 1 THEN <<4969>> ELSE TallyEthiopic(n, 0)
        [] native = N("nko-ordinal") -> TallyDigits(n, symbols) \o (IF n % 10 = 1 THEN <<775>> ELSE <<803>>)
        [] native # <<>> -> TallyChinese(n, symbols, native \in {N("simp-chinese-formal"), N("trad-chinese-formal")})
        [] system = N("cyclic") -> symbols[((n - 1) % count) + 1]

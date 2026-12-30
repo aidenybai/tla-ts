@@ -29,6 +29,7 @@ it("writes numbers in the predefined counter styles", () =>
     { style: "arabic-indic", value: 10, text: "١٠" },
     { style: "hebrew", value: 15, text: "טו" },
     { style: "ethiopic-numeric", value: 100, text: "፻" },
+    { style: "ethiopic-numeric", value: 0, text: "0" },
   ]));
 
 // https://drafts.csswg.org/css-counter-styles-3/#limited-chinese
@@ -68,6 +69,15 @@ it("signs and pads numbers", () =>
   ));
 
 // https://github.com/web-platform-tests/wpt/tree/master/css/css-counter-styles/counter-style-at-rule
+it("falls back for a zero that a wider range lets in", () =>
+  checkTexts(
+    [
+      { style: "wide", value: -2, text: "-፪" },
+      { style: "wide", value: 0, text: "0" },
+    ],
+    "@counter-style wide { system: extends ethiopic-numeric; range: -5 5; }",
+  ));
+
 it("pads by grapheme clusters", () =>
   checkTexts(
     [

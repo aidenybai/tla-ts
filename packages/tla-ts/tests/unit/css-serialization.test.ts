@@ -41,3 +41,21 @@ it("takes one automatic repetition in a list of tracks", () =>
     ["grid-template-rows", "subgrid [] [a]", "subgrid [] [a]"],
     ["grid-template-rows", "subgrid repeat(auto-fill, [a]) repeat(auto-fill, [b])"],
   ]));
+
+// https://drafts.csswg.org/css-color-4/#the-hsl-notation
+it("clamps the saturation of hsl() at zero, and leaves the parts of hwb() as they are", async () => {
+  const rows = [
+    [
+      "hsla(calc(50deg + (sign(1em - 10px) * 10deg)) -100% 300% / 0.5)",
+      "hsl(calc(50deg + (10deg * sign(1em - 10px))) 0 300 / 0.5)",
+    ],
+    ["hwb(none -6% 87%)", "hwb(none -6% 87%)"],
+  ];
+  const printed = await print(
+    rows.map(
+      (row) => `WebStyleValue(N("color"), CssTokensOf(N("${row[0]}")))[1].value = N("${row[1]}")`,
+    ),
+    true,
+  );
+  expect(printed).toEqual(["TRUE", "TRUE"]);
+});

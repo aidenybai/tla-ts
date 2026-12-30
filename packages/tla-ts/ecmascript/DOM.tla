@@ -62567,7 +62567,7 @@ CssCallColor(part, units) ==
       fitted ==
         CASE name = N("rgb") -> Each(LAMBDA i, n : NumDiv(IF isRgb THEN CssClamp(n, 0, 255) ELSE Finite(n), NumFromInt(255)))
           [] name = N("hsl") -> Each(LAMBDA i, n : IF i = 1 THEN Turn(n) ELSE Finite(IF i = 2 THEN Low(n, 0) ELSE n))
-          [] name = N("hwb") -> Each(LAMBDA i, n : IF i = 1 THEN Turn(n) ELSE Finite(IF part.from = Absent THEN Low(n, 0) ELSE n))
+          [] name = N("hwb") -> Each(LAMBDA i, n : IF i = 1 THEN Turn(n) ELSE Finite(n))
           [] name = N("lab") -> Each(LAMBDA i, n : IF i = 1 THEN CssClamp(n, 0, 100) ELSE Finite(n))
           [] name = N("oklab") -> Each(LAMBDA i, n : IF i = 1 THEN CssClamp(n, 0, 1) ELSE Finite(n))
           [] name = N("lch") -> Each(LAMBDA i, n : IF i = 1 THEN CssClamp(n, 0, 100) ELSE IF i = 2 THEN Low(n, 0) ELSE Turn(n))
@@ -62820,7 +62820,7 @@ CssTintText(part) ==
             n == IF part.from # Absent /\ arg.unit = N("deg") THEN arg.n ELSE CssOfWhole(CssNum(arg.n, arg.unit), CssWhole(part.name, i))
             most == IF i = 1 THEN IF part.name \in {N("lab"), N("lch")} THEN 100 ELSE 1 ELSE 0
             isHeld == part.from = Absent /\ (~isLab \/ i = 1 \/ (i = 2 /\ part.name \in {N("lch"), N("oklch")})) /\ part.name # N("color")
-            held == IF part.name = N("rgb") THEN CssClamp(n, 0, 255) ELSE IF ~isLab /\ i = 1 THEN n ELSE IF ~isLab THEN CssClamp(n, 0, 100) ELSE IF i = 1 THEN CssClamp(n, 0, most) ELSE MathMax2(n, PosZero)
+            held == IF part.name = N("rgb") THEN CssClamp(n, 0, 255) ELSE IF ~isLab THEN IF part.name = N("hsl") /\ i = 2 THEN MathMax2(n, PosZero) ELSE n ELSE IF i = 1 THEN CssClamp(n, 0, most) ELSE MathMax2(n, PosZero)
         IN CASE arg.t = "channel" -> arg.v [] arg.t # "number" -> Of(arg) [] part.isGiven -> Of(arg)
              [] OTHER -> CssNumberText(IF isHeld THEN held ELSE n) \o (IF part.from # Absent /\ arg.unit = N("deg") THEN arg.unit ELSE <<>>)
       alpha == IF part.alpha = Absent THEN <<>> ELSE N(" / ") \o (IF part.alpha.t = "channel" THEN part.alpha.v ELSE IF part.alpha.t # "number" \/ part.isGiven THEN Of(part.alpha) ELSE CssNumberText(CssAlphaOf(part.alpha)))
@@ -71106,7 +71106,7 @@ TallyMade(cx, style, system, n) ==
       first == IF Len(words) = 2 THEN TallyInt(words[2]) ELSE 1
       isNear == n >= first /\ (first >= 0 \/ n <= TallyMost + first)
       times == ((n - 1) \div count) + 1
-  IN CASE native = N("ethiopic-numeric") -> IF n = 1 THEN <<4969>> ELSE TallyEthiopic(n, 0)
+  IN CASE native = N("ethiopic-numeric") -> IF n = 0 THEN Absent ELSE IF n = 1 THEN <<4969>> ELSE TallyEthiopic(n, 0)
        [] native = N("nko-ordinal") -> TallyDigits(n, symbols) \o (IF n % 10 = 1 THEN <<775>> ELSE <<803>>)
        [] native # <<>> -> TallyChinese(n, symbols, native \in {N("simp-chinese-formal"), N("trad-chinese-formal")})
        [] system = N("cyclic") -> symbols[((n - 1) % count) + 1]

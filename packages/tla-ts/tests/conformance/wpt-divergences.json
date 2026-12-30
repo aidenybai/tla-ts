@@ -18223,5 +18223,35 @@
     "test": "css/css-paint-api/paint2d-paths.https.html",
     "subtest": "looks like its reference",
     "reason": "The page makes a Path2D in a paint worklet, and HTML exposes that interface only to windows and workers: https://html.spec.whatwg.org/multipage/canvas.html#path2d."
+  },
+  {
+    "test": "css/css-lists/counter-order-display-contents.html",
+    "subtest": "looks like its reference",
+    "reason": "A box takes its counters from its preceding sibling or its parent. A counter that starts inside of the sibling isn't one of the sibling's: https://drafts.csswg.org/css-lists-3/#inheriting-counters."
+  },
+  {
+    "test": "css/css-lists/counter-slot-order.html",
+    "subtest": "looks like its reference",
+    "reason": "A box takes its counters from its preceding sibling or its parent. A counter that starts inside of the sibling isn't one of the sibling's: https://drafts.csswg.org/css-lists-3/#inheriting-counters."
+  },
+  {
+    "test": "css/css-lists/counter-slot-order-scoping.html",
+    "subtest": "looks like its reference",
+    "reason": "A box takes its counters from its preceding sibling or its parent. A counter that starts inside of the sibling isn't one of the sibling's: https://drafts.csswg.org/css-lists-3/#inheriting-counters."
+  },
+  {
+    "test": "css/css-lists/counter-reset-increment-overflow-underflow.html",
+    "subtest": "looks like its reference",
+    "reason": "A step past the range of a counter clamps its value to that range, and the page expects the step to be ignored: https://drafts.csswg.org/css-lists-3/#auto-numbering."
+  },
+  {
+    "test": "css/css-color/parsing/color-computed-powerless.html",
+    "subtest": "Property color value 'color-mix(in lch, oklch(0 0.2 0))'",
+    "reason": "A lightness below zero is clamped to zero when a color is parsed, so setting the computed value again gives another color: https://drafts.csswg.org/css-color-4/#specifying-lab-lch."
+  },
+  {
+    "test": "css/css-color/parsing/color-computed-powerless.html",
+    "subtest": "Property color value 'color-mix(in oklch, lch(0 20 180))'",
+    "reason": "A lightness below zero is clamped to zero when a color is parsed, so setting the computed value again gives another color: https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch."
   }
 ]
