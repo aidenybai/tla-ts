@@ -188,7 +188,15 @@ const SPARKS = Array.from({ length: SPARK_COUNT }, (_spark, index) => {
   };
 });
 
-export type Mode = "swarm" | "chase";
+export type Mode = "swarm" | "chase" | "eye" | "walk";
+
+export interface View {
+  /** Moves the board aside, to leave room for words. */
+  shift?: number;
+  /** Radians around the board, with a height from 0 to 1. */
+  orbit?: { turn: number; height: number };
+  zoom?: number;
+}
 
 export interface LabView {
   map: MazeMap;
@@ -197,9 +205,10 @@ export interface LabView {
   mode: Mode;
   startedAt: number;
   isStill: boolean;
+  look?: View;
 }
 
-const TICK = { swarm: 270, chase: 95 };
+const TICK = { swarm: 270, chase: 95, eye: 95, walk: 420 };
 export const WALK_MS = 300;
 const DIVE_MS = 1000;
 const HOLD_MS = 1500;
@@ -208,7 +217,7 @@ const LEAVE_MS = 420;
 /** When each part of a run happens, in milliseconds from its start. */
 export const getTimes = (run: Run, mode: Mode) => {
   const found = run.depth * TICK[mode] + 200;
-  const isFailing = run.path.length > 0;
+  const isFailing = run.path.length > 0 && mode !== "walk";
   const walkFrom = found + DIVE_MS;
   const taken = isFailing
     ? mode === "swarm"
@@ -258,11 +267,20 @@ export const createLabScene = (canvas: HTMLCanvasElement) => {
   let aspect = 1;
   let heading = vec(0, 0, -1);
 
-  const getRest = (now: number, isStill: boolean): Camera => {
+  const getRest = (now: number, isStill: boolean, look: View = {}): Camera => {
     const wide = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    const reach = REACH * Math.max(1, 1.08 / wide) * (wide > 1.3 ? 1.04 : 1);
+    const reach = (REACH * Math.max(1, 1.08 / wide)) / (look.zoom ?? 1);
+    if (look.orbit) {
+      const height = 0.12 + look.orbit.height * 1.35;
+      const flat = Math.cos(height) * 12.5;
+      return {
+        eye: vec(Math.sin(look.orbit.turn) * flat, Math.sin(height) * 12.5, Math.cos(look.orbit.turn) * flat),
+        target: vec(0, 0.1, 0),
+        reach,
+      };
+    }
     const turn = isStill ? 0 : (now / 1000) * SWAY.speed;
-    const shift = wide > 1.3 ? -2.5 : 0;
+    const shift = look.shift ?? 0;
     return {
       eye: add(
         EYE,
@@ -314,19 +332,24 @@ export const createLabScene = (canvas: HTMLCanvasElement) => {
     const seconds = view.isStill ? 0 : now / 1000;
     const pace = Math.min(0.05, Math.max(0, now - drawnAt) / 1000);
     drawnAt = now;
+    const isEye = view.mode === "eye";
+    const isRiding = view.mode === "chase" || isEye;
+    const isWalk = view.mode === "walk";
     const isTaken = time >= times.taken;
     const age = time - times.taken;
 
-    const walked =
-      view.mode === "chase" && times.isFailing
-        ? clamp((time - times.walkFrom) / WALK_MS, 0, run.path.length - 1)
+    const steps = isWalk ? run.spots : run.path;
+    const walked = isWalk
+      ? clamp(time / TICK.walk, 0, steps.length - 1)
+      : isRiding && times.isFailing
+        ? clamp((time - times.walkFrom) / WALK_MS, 0, steps.length - 1)
         : 0;
-    const from = run.path[Math.floor(walked)] ?? run.spots[0];
-    const next = run.path[Math.ceil(walked)] ?? from;
+    const from = steps[Math.floor(walked)] ?? run.spots[0];
+    const next = steps[Math.ceil(walked)] ?? from;
     const stride = smooth(0, 1, walked % 1);
     const ground = mixVec(getGround(from.square), getGround(next.square), stride);
     const leader = add(ground, vec(0, BOT.lift + Math.sin(Math.PI * stride) * HOP * 0.7, 0));
-    const ahead = run.path[Math.min(run.path.length - 1, Math.floor(walked) + 1)] ?? next;
+    const ahead = steps[Math.min(steps.length - 1, Math.floor(walked) + 1)] ?? next;
     const way = add(getGround(ahead.square), scaled(getGround((ahead.parent ?? ahead).square), -1));
     heading = mixVec(heading, way, 1 - Math.exp(-pace * 7));
 
@@ -338,7 +361,7 @@ export const createLabScene = (canvas: HTMLCanvasElement) => {
       const step = run.path.findIndex((item) => isAt(item, square));
       const isTrail =
         step !== -1 &&
-        (view.mode === "chase"
+        (isRiding
           ? time >= times.found && (time >= times.walkFrom ? step <= walked + 0.4 : true)
           : isTaken);
       const isFresh =
@@ -365,17 +388,23 @@ export const createLabScene = (canvas: HTMLCanvasElement) => {
       tiles[slot + 3] *= view.isStill ? 0 : Math.exp(-pace * 9);
     }
 
-    const rest = getRest(now, view.isStill);
+    const rest = getRest(now, view.isStill, view.look);
     const dive =
-      view.mode === "chase" && times.isFailing && !view.isStill
+      isRiding && times.isFailing && !view.isStill
         ? smooth(times.found, times.walkFrom, time) *
           (1 - smooth(times.home, times.home + DIVE_MS, time))
         : 0;
-    const close: Camera = {
-      eye: add(ground, add(scaled(heading, -2.5), vec(0, 1.75, 0))),
-      target: add(ground, add(scaled(heading, 0.9), vec(0, 0.3, 0))),
-      reach: 2.05,
-    };
+    const close: Camera = isEye
+      ? {
+          eye: add(ground, add(scaled(heading, -0.28), vec(0, 0.62, 0))),
+          target: add(ground, add(scaled(heading, 1.5), vec(0, 0.36, 0))),
+          reach: 1.15,
+        }
+      : {
+          eye: add(ground, add(scaled(heading, -2.5), vec(0, 1.75, 0))),
+          target: add(ground, add(scaled(heading, 0.9), vec(0, 0.3, 0))),
+          reach: 2.05,
+        };
     const punch = isTaken ? clamp(age / PUNCH_MS, 0, 1) : 1;
     camera = {
       eye: mixVec(rest.eye, close.eye, dive),
@@ -394,8 +423,8 @@ export const createLabScene = (canvas: HTMLCanvasElement) => {
         ]),
       ),
       wallHeight: WALL_HEIGHT,
-      robot:
-        view.mode === "chase" ? leader : add(getGround(run.spots[0].square), vec(0, BOT.lift, 0)),
+      robot: isEye && dive > 0.5 ? vec(0, -40, 0) :
+        isRiding || isWalk ? leader : add(getGround(run.spots[0].square), vec(0, BOT.lift, 0)),
       heart,
       heartPower,
       spill: getSpill(),
@@ -412,10 +441,10 @@ export const createLabScene = (canvas: HTMLCanvasElement) => {
           { kind: KIND.wall },
         );
 
-    if (view.mode === "chase") {
+    if (isRiding || isWalk) {
       const yaw = Math.atan2(heading.x, heading.z);
-      const idle = run.path.length === 0 || time < times.found ? 0.6 : yaw;
-      drawBot(place(leader, idle, vec(BOT.size, BOT.size, BOT.size)), isTaken);
+      const idle = !isWalk && (run.path.length === 0 || time < times.found) ? 0.6 : yaw;
+      if (!isEye || dive < 0.5) drawBot(place(leader, idle, vec(BOT.size, BOT.size, BOT.size)), isTaken);
     } else
       for (const spot of run.spots) {
         const landed = clamp((time - (spot.depth - 1) * times.tick) / 210, 0, 1);

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Twenty maze demos</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:16px/1.5 Inter,system-ui,sans-serif;color:#1b1d22;background:#fff;display:flex;flex-direction:column;gap:14px;padding:18px clamp(12px,3vw,40px) 14px;min-height:560px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:#f0f1f4;border-radius:999px;padding:6px 14px;white-space:nowrap}button:hover{background:#e4e6eb}button:focus-visible{outline:2px solid #0a5bd8;outline-offset:2px}
+header{display:flex;gap:8px 24px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}h1{font-size:24px;line-height:1.2;margin:0;letter-spacing:-.015em}#line{margin:3px 0 0;color:#5d6470;text-wrap:pretty}
+.acts{display:flex;gap:6px;flex-wrap:wrap}#keep[aria-pressed=true]{background:#ffe3e8;color:#c60026}
+#stage{position:relative;flex:1;min-height:420px;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px #0000001a;background:#fff}#stage.dark{background:#07080a;color:#fff;box-shadow:none}
+footer{display:flex;align-items:center;gap:8px}#strip{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}#strip button{padding:5px 0;min-width:36px;text-align:center;font-variant-numeric:tabular-nums;background:none}#strip button:hover{background:#f0f1f4}#strip button[aria-pressed=true]{background:#1b1d22;color:#fff}#strip button[data-kept]:not([aria-pressed=true]){color:#e4002b;font-weight:600}#kept{color:#c60026;font-size:14px;white-space:nowrap}
+.code{font:13px/1.7 "SF Mono",ui-monospace,Menlo,monospace;margin:0;white-space:pre;color:#24292e}.code i{font-style:normal}.k{color:#6f42c1}.s{color:#22863a}.n{color:#005cc5}.map b{font-weight:600;display:inline-block;width:1.15em;text-align:center;cursor:pointer;border-radius:3px;transition:background .15s,color .15s}.map .open{color:#a9b0bb}.map .wall{color:#1b1d22;background:#e4e7ec}.map .heart{color:#e4002b}.map .in{background:#dbe7fb;color:#0a5bd8}.map .bad{background:#e4002b;color:#fff}.map .aim{outline:2px solid #1b1d2266}
+.over{position:absolute;color:#ffffff8c}.over .k,.over .s,.over .n{color:inherit}.over .map .open{color:#ffffff45}.over .map .wall{color:#fff;background:#ffffff26}.over .map .in{background:#1d56c4;color:#fff}.over .map .bad{background:#e4002b;color:#fff}
+.split{position:absolute;inset:0;display:grid;grid-template:auto 1fr/minmax(0,1.05fr) minmax(0,1fr)}.bar{grid-column:1/-1;display:flex;align-items:center;gap:4px;padding:9px 14px;border-bottom:1px solid #0000001a;font-size:14px}.tab{padding:4px 11px;border-radius:99px;color:#6b7280}.tab.on{background:#f0f1f4;color:#1b1d22}.left{overflow:auto;padding:18px 20px}.right{position:relative;border-left:1px solid #0000001a}
+.verdict{font-size:14px;margin-left:10px;color:#6b7280}.verdict[data-tone=bad]{color:#d00027}.verdict[data-tone=good]{color:#16803c}
+.inline{position:absolute;inset:0;overflow:auto;padding:26px 32px}.big{font-size:15px}.hole{position:relative;width:min(440px,78vw);aspect-ratio:20/17;margin:2px 0 2px 1.5em}
+.count{position:absolute;left:36px;bottom:30px;pointer-events:none}.count b{display:block;font:500 clamp(48px,9vw,96px)/1 "SF Mono",ui-monospace,Menlo,monospace;letter-spacing:-.05em;font-variant-numeric:tabular-nums}.count span{color:#ffffffa6;font-size:17px}.count[data-tone=bad] b{color:#ff2448}
+.visor{position:absolute;inset:0;pointer-events:none;transition:opacity .4s;box-shadow:inset 0 0 0 26px #0b0c0f,inset 0 0 90px 40px #000;border-radius:18px}.visor:after{content:"";position:absolute;inset:22px;border-radius:70px;box-shadow:0 0 0 80px #0b0c0f,inset 0 0 60px #4aa3ff55}
+.hud{position:absolute;left:62px;top:58px;margin:0;font:14px/1.6 "SF Mono",ui-monospace,Menlo,monospace;color:#bfe0ff;pointer-events:none;transition:opacity .4s}.hud[data-tone=bad]{color:#ff8a9d}
+.pair{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr}.pair>div{display:flex;flex-direction:column;padding:16px 22px 24px;min-width:0;text-align:center}.pair>div+div{border-left:1px solid #ffffff1f}.pair.light>div+div{border-color:#0000001a}.slot{position:relative;flex:1;min-height:0}.pair h3{margin:8px 0 0;font-size:clamp(15px,2vw,21px);line-height:1.3}.pair p{margin:4px 0 0;color:#8b93a1;font-variant-numeric:tabular-nums}.pair [data-tone=good] h3{color:#4ade80}.pair [data-tone=bad] h3{color:#ff4a68}.pair.light [data-tone=good] :is(h3,p){color:#16803c}.pair.light [data-tone=bad] :is(h3,p){color:#d00027}
+.diff{align-self:center;padding:5px 14px;border-radius:7px;font-size:15px;margin-top:8px}.diff u{text-decoration:none;border-radius:3px;padding:1px 3px}.del{background:#ffeef0}.del u{background:#fdb8c0}.ins{background:#e6ffed}.ins u{background:#acf2bd}
+.scrub{position:absolute;left:36px;right:36px;bottom:26px;display:flex;gap:18px;align-items:center;font-variant-numeric:tabular-nums}.scrub input{flex:1;accent-color:#fff}.scrub span{width:5.5em;text-align:right}
+.puzzle{position:absolute;right:clamp(16px,4vw,60px);top:50%;transform:translateY(-50%);width:min(300px,34vw)}.puzzle h3{font-size:28px;line-height:1.15;margin:0;letter-spacing:-.02em}.puzzle p{color:#5d6470;margin:10px 0 18px}.puzzle[data-tone=good] h3{color:#16803c}
+.sound{position:absolute;right:36px;bottom:28px;background:#fff;color:#111}
+@media(max-width:760px){body{padding:12px 10px}h1{font-size:20px}#line{font-size:14px}.split{grid-template:auto 46% 1fr/1fr}.right{order:-1;grid-row:2;border:0;border-bottom:1px solid #0000001a}.code{font-size:11.5px}.over{display:none}.puzzle{top:auto;bottom:10px;left:16px;right:16px;width:auto;transform:none}.puzzle h3{font-size:19px}.puzzle p{margin:2px 0 8px;font-size:14px}.pair{grid-template:1fr 1fr/1fr}.pair>div{padding:8px 12px 12px}.pair>div+div{border-left:0;border-top:1px solid #8883}.hud{font-size:11px;left:44px;top:44px}#kept{display:none}.count{left:20px;bottom:18px}.sound{right:18px;bottom:16px}}
+</style>
+<header><div><h1 id="title"></h1><p id="line"></p></div><div class="acts"><button id="keep" type="button">♡ Keep</button><button id="replay" type="button">Replay</button><button id="reset" type="button">Reset walls</button></div></header>
+<main id="stage"></main>
+<footer><button id="prev" type="button" aria-label="Previous">←</button><div id="strip"></div><span id="kept"></span><button id="next" type="button">Next →</button></footer>
+<script type="module">/*SCRIPT*/</script>
+</html>

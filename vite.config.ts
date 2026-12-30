@@ -26,6 +26,8 @@ export default defineConfig({
       "packages/tla-ts/tests/conformance/proofs.json",
       "packages/conformance/test",
       "packages/conformance/baselines",
+      "packages/website/public/lab.html",
+      "packages/website/src/lab",
     ],
   },
   lint: {

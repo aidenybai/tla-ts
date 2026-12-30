@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Twenty maze demos</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:16px/1.5 Inter,system-ui,sans-serif;color:#1b1d22;background:#fff;display:flex;flex-direction:column;gap:14px;padding:18px clamp(12px,3vw,40px) 14px;min-height:560px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:#f0f1f4;border-radius:999px;padding:6px 14px;white-space:nowrap}button:hover{background:#e4e6eb}button:focus-visible{outline:2px solid #0a5bd8;outline-offset:2px}
+header{display:flex;gap:8px 24px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}h1{font-size:24px;line-height:1.2;margin:0;letter-spacing:-.015em}#line{margin:3px 0 0;color:#5d6470;text-wrap:pretty}
+.acts{display:flex;gap:6px;flex-wrap:wrap}#keep[aria-pressed=true]{background:#ffe3e8;color:#c60026}
+#stage{position:relative;flex:1;min-height:420px;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px #0000001a;background:#fff}#stage.dark{background:#07080a;color:#fff;box-shadow:none}
+footer{display:flex;align-items:center;gap:8px}#strip{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}#strip button{padding:5px 0;min-width:36px;text-align:center;font-variant-numeric:tabular-nums;background:none}#strip button:hover{background:#f0f1f4}#strip button[aria-pressed=true]{background:#1b1d22;color:#fff}#strip button[data-kept]:not([aria-pressed=true]){color:#e4002b;font-weight:600}#kept{color:#c60026;font-size:14px;white-space:nowrap}
+.code{font:13px/1.7 "SF Mono",ui-monospace,Menlo,monospace;margin:0;white-space:pre;color:#24292e}.code i{font-style:normal}.k{color:#6f42c1}.s{color:#22863a}.n{color:#005cc5}.map b{font-weight:600;display:inline-block;width:1.15em;text-align:center;cursor:pointer;border-radius:3px;transition:background .15s,color .15s}.map .open{color:#a9b0bb}.map .wall{color:#1b1d22;background:#e4e7ec}.map .heart{color:#e4002b}.map .in{background:#dbe7fb;color:#0a5bd8}.map .bad{background:#e4002b;color:#fff}.map .aim{outline:2px solid #1b1d2266}
+.over{position:absolute;color:#ffffff8c}.over .k,.over .s,.over .n{color:inherit}.over .map .open{color:#ffffff45}.over .map .wall{color:#fff;background:#ffffff26}.over .map .in{background:#1d56c4;color:#fff}.over .map .bad{background:#e4002b;color:#fff}
+.split{position:absolute;inset:0;display:grid;grid-template:auto 1fr/minmax(0,1.05fr) minmax(0,1fr)}.bar{grid-column:1/-1;display:flex;align-items:center;gap:4px;padding:9px 14px;border-bottom:1px solid #0000001a;font-size:14px}.tab{padding:4px 11px;border-radius:99px;color:#6b7280}.tab.on{background:#f0f1f4;color:#1b1d22}.left{overflow:auto;padding:18px 20px}.right{position:relative;border-left:1px solid #0000001a}
+.verdict{font-size:14px;margin-left:10px;color:#6b7280}.verdict[data-tone=bad]{color:#d00027}.verdict[data-tone=good]{color:#16803c}
+.inline{position:absolute;inset:0;overflow:auto;padding:26px 32px}.big{font-size:15px}.hole{position:relative;width:min(440px,78vw);aspect-ratio:20/17;margin:2px 0 2px 1.5em}
+.count{position:absolute;left:36px;bottom:30px;pointer-events:none}.count b{display:block;font:500 clamp(48px,9vw,96px)/1 "SF Mono",ui-monospace,Menlo,monospace;letter-spacing:-.05em;font-variant-numeric:tabular-nums}.count span{color:#ffffffa6;font-size:17px}.count[data-tone=bad] b{color:#ff2448}
+.visor{position:absolute;inset:0;pointer-events:none;transition:opacity .4s;box-shadow:inset 0 0 0 26px #0b0c0f,inset 0 0 90px 40px #000;border-radius:18px}.visor:after{content:"";position:absolute;inset:22px;border-radius:70px;box-shadow:0 0 0 80px #0b0c0f,inset 0 0 60px #4aa3ff55}
+.hud{position:absolute;left:62px;top:58px;margin:0;font:14px/1.6 "SF Mono",ui-monospace,Menlo,monospace;color:#bfe0ff;pointer-events:none;transition:opacity .4s}.hud[data-tone=bad]{color:#ff8a9d}
+.pair{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr}.pair>div{display:flex;flex-direction:column;padding:16px 22px 24px;min-width:0;text-align:center}.pair>div+div{border-left:1px solid #ffffff1f}.pair.light>div+div{border-color:#0000001a}.slot{position:relative;flex:1;min-height:0}.pair h3{margin:8px 0 0;font-size:clamp(15px,2vw,21px);line-height:1.3}.pair p{margin:4px 0 0;color:#8b93a1;font-variant-numeric:tabular-nums}.pair [data-tone=good] h3{color:#4ade80}.pair [data-tone=bad] h3{color:#ff4a68}.pair.light [data-tone=good] :is(h3,p){color:#16803c}.pair.light [data-tone=bad] :is(h3,p){color:#d00027}
+.diff{align-self:center;padding:5px 14px;border-radius:7px;font-size:15px;margin-top:8px}.diff u{text-decoration:none;border-radius:3px;padding:1px 3px}.del{background:#ffeef0}.del u{background:#fdb8c0}.ins{background:#e6ffed}.ins u{background:#acf2bd}
+.scrub{position:absolute;left:36px;right:36px;bottom:26px;display:flex;gap:18px;align-items:center;font-variant-numeric:tabular-nums}.scrub input{flex:1;accent-color:#fff}.scrub span{width:5.5em;text-align:right}
+.puzzle{position:absolute;right:clamp(16px,4vw,60px);top:50%;transform:translateY(-50%);width:min(300px,34vw)}.puzzle h3{font-size:28px;line-height:1.15;margin:0;letter-spacing:-.02em}.puzzle p{color:#5d6470;margin:10px 0 18px}.puzzle[data-tone=good] h3{color:#16803c}
+.sound{position:absolute;right:36px;bottom:28px;background:#fff;color:#111}
+@media(max-width:760px){body{padding:12px 10px}h1{font-size:20px}#line{font-size:14px}.split{grid-template:auto 46% 1fr/1fr}.right{order:-1;grid-row:2;border:0;border-bottom:1px solid #0000001a}.code{font-size:11.5px}.over{display:none}.puzzle{top:auto;bottom:10px;left:16px;right:16px;width:auto;transform:none}.puzzle h3{font-size:19px}.puzzle p{margin:2px 0 8px;font-size:14px}.pair{grid-template:1fr 1fr/1fr}.pair>div{padding:8px 12px 12px}.pair>div+div{border-left:0;border-top:1px solid #8883}.hud{font-size:11px;left:44px;top:44px}#kept{display:none}.count{left:20px;bottom:18px}.sound{right:18px;bottom:16px}}
+</style>
+<header><div><h1 id="title"></h1><p id="line"></p></div><div class="acts"><button id="keep" type="button">♡ Keep</button><button id="replay" type="button">Replay</button><button id="reset" type="button">Reset walls</button></div></header>
+<main id="stage"></main>
+<footer><button id="prev" type="button" aria-label="Previous">←</button><div id="strip"></div><span id="kept"></span><button id="next" type="button">Next →</button></footer>
+<script type="module">var b=(t,e,n)=>({x:t,y:e,z:n}),H=(t,e)=>b(t.x+e.x,t.y+e.y,t.z+e.z),_=(t,e)=>b(t.x*e,t.y*e,t.z*e),ce=(t,e)=>b(t.y*e.z-t.z*e.y,t.z*e.x-t.x*e.z,t.x*e.y-t.y*e.x),wn=t=>_(t,1/Math.hypot(t.x,t.y,t.z)),le=(t,e,n)=>t+(e-t)*n,ye=(t,e,n)=>Math.min(Math.max(t,e),n),ge=(t,e,n)=>{let o=ye((n-t)/(e-t),0,1);return o*o*(3-2*o)},xe=(t,e=0,n=b(1,1,1))=>{let o=r=>b(r.x*Math.cos(e)+r.z*Math.sin(e),r.y,-r.x*Math.sin(e)+r.z*Math.cos(e));return{right:o(b(n.x,0,0)),up:o(b(0,n.y,0)),forward:o(b(0,0,n.z)),origin:t}},Be=(t,e)=>{let n=o=>H(H(_(t.right,o.x),_(t.up,o.y)),_(t.forward,o.z));return{right:n(e.right),up:n(e.up),forward:n(e.forward),origin:H(t.origin,n(e.origin))}},Je=(t,e,n)=>{let o=[],r=[],a=[];for(let s=0;s<=e;s+=1)for(let i=0;i<t;i+=1){let c=i/t,u=n(c,s/e),m=ye(s/e,.004,.996),f=H(n(c,m+.002),_(n(c,m-.002),-1)),y=H(n(c+.002,m),_(n(c-.002,m),-1)),p=wn(ce(f,y));if(o.push(u.x,u.y,u.z),r.push(p.x,p.y,p.z),s<e){let g=s*t,w=(i+1)%t;a.push(g+i,g+t+i,g+w,g+w,g+t+i,g+t+w)}}return{positions:o,normals:r,indices:a}},Ue=(t,e,n=o=>o)=>Je(t,Math.round(t*.7),(o,r)=>{let a=n(b(Math.sin(Math.PI*r)*Math.cos(2*Math.PI*o),-Math.cos(Math.PI*r),Math.sin(Math.PI*r)*Math.sin(2*Math.PI*o)));return b(e.x*a.x,e.y*a.y,e.z*a.z)}),et=t=>e=>b(t==="x"?Math.sign(e.x)*Math.abs(e.x)**.3:e.x,t==="y"?Math.sign(e.y)*Math.abs(e.y)**.3:e.y,e.z);var de={ground:0,slab:1,tile:2,wall:3,shell:4,head:5,heart:6,glow:7},wt=49,bt=24;var bo=`#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+uniform mat4 uViewProjection;
+uniform mat4 uModel;
+uniform mat3 uNormals;
+uniform int uKind;
+uniform vec4 uTiles[${wt}];
+out vec3 vNormal;
+out vec3 vLocal;
+out vec3 vWorld;
+void main() {
+  vLocal = position;
+  vNormal = normalize(uNormals * normal);
+  vec4 world = uModel * vec4(position, 1.0);
+  if (uKind == ${de.tile}) {
+    ivec2 square = ivec2(floor(position.xz + 3.5));
+    world.y += uTiles[square.y * 7 + square.x].w;
+  }
+  vWorld = world.xyz;
+  gl_Position = uViewProjection * world;
+}`,Mo=`#version 300 es
+precision highp int;
+precision highp float;
+in vec3 vNormal;
+in vec3 vLocal;
+in vec3 vWorld;
+uniform int uKind;
+uniform vec4 uTiles[${wt}];
+uniform vec2 uWalls[${bt}];
+uniform int uWallCount;
+uniform float uWallHeight;
+uniform vec3 uCamera;
+uniform vec2 uSize;
+uniform vec3 uRobot;
+uniform vec4 uHeart;
+uniform vec3 uSpill;
+uniform vec3 uTone;
+uniform float uCheer;
+out vec4 fragment;
+
+const vec3 KEY = normalize(vec3(-0.5, 1.0, 0.28));
+const vec3 KEY_TONE = vec3(1.0, 0.96, 0.9);
+const vec3 HEART = vec3(1.0, 0.035, 0.075);
+const float ROBOT = 0.37;
+
+float inside(float distance) {
+  return clamp(0.5 - distance / max(fwidth(distance), 1e-5), 0.0, 1.0);
+}
+
+float rounded(vec2 point, vec2 half_size, float corner) {
+  vec2 past = abs(point) - half_size + corner;
+  return min(max(past.x, past.y), 0.0) + length(max(past, 0.0)) - corner;
+}
+
+float square(vec2 point, float half_size) {
+  return rounded(point, vec2(half_size), 0.0);
+}
+
+vec3 getTile(vec2 at) {
+  ivec2 cell = ivec2(clamp(floor(at + 3.5), 0.0, 6.0));
+  return uTiles[cell.y * 7 + cell.x].rgb;
+}
+
+vec3 studio(vec3 way) {
+  vec3 room = mix(vec3(0.004, 0.005, 0.007), vec3(0.022, 0.025, 0.032), smoothstep(-0.2, 1.0, way.y));
+  if (way.y <= 0.02) return room;
+  vec2 at = way.xz / way.y;
+  float lamp = smoothstep(0.26, -0.16, rounded(at - vec2(-0.52, -0.52), vec2(0.26, 0.2), 0.14));
+  float strip = smoothstep(0.2, -0.08, rounded(at - vec2(0.56, -0.62), vec2(0.07, 0.24), 0.07));
+  return room + KEY_TONE * (1.15 * lamp * lamp + 0.8 * strip * strip);
+}
+
+float getWall(vec3 from, vec3 way, vec2 wall) {
+  vec3 pace = 1.0 / way;
+  vec3 start = -(from - vec3(wall.x, uWallHeight * 0.5, wall.y)) * pace;
+  vec3 reach = abs(pace) * vec3(0.48, uWallHeight * 0.5, 0.48);
+  vec3 enter = start - reach;
+  vec3 leave = start + reach;
+  float near = max(max(enter.x, enter.y), enter.z);
+  return near < min(min(leave.x, leave.y), leave.z) && near > 0.001 ? near : 1e9;
+}
+
+float getBall(vec3 from, vec3 way, vec3 center, float radius) {
+  vec3 gap = from - center;
+  float along = dot(gap, way);
+  float left = along * along - dot(gap, gap) + radius * radius;
+  float near = -along - sqrt(max(left, 0.0));
+  return left > 0.0 && near > 0.001 ? near : 1e9;
+}
+
+vec3 mirror(vec3 from, vec3 way) {
+  float near = 1e9;
+  vec3 seen = studio(way);
+  if (way.y < -0.01) {
+    float reach = -from.y / way.y;
+    vec2 at = from.xz + way.xz * reach;
+    seen = uSpill * 0.25;
+    if (reach > 0.0 && square(at, 3.5) < 0.0) {
+      near = reach;
+      seen = getTile(at) + 0.006;
+    }
+  }
+  for (int index = 0; index < uWallCount; index++) {
+    float reach = getWall(from, way, uWalls[index]);
+    if (reach >= near) continue;
+    near = reach;
+    vec3 at = from + way * reach;
+    vec3 gap = uHeart.xyz - at;
+    seen = vec3(0.016) + HEART * uHeart.w * 0.05 / (0.2 + dot(gap, gap));
+  }
+  float robot = getBall(from, way, uRobot, ROBOT);
+  if (robot < near) {
+    near = robot;
+    seen = vec3(0.42) * (0.35 + 0.65 * max(0.0, dot(normalize(from + way * robot - uRobot), KEY)));
+  }
+  if (uHeart.w > 0.0 && getBall(from, way, uHeart.xyz, 0.27) < near) seen = HEART * uHeart.w * 0.9;
+  return seen;
+}
+
+float getLight(vec3 at) {
+  float light = 1.0;
+  vec2 way = -KEY.xz / KEY.y;
+  float drop = uWallHeight - at.y;
+  if (drop > 0.02) {
+    vec2 sweep = way * drop;
+    for (int index = 0; index < uWallCount; index++) {
+      vec2 gap = at.xz - uWalls[index];
+      float along = clamp(dot(gap, sweep) / dot(sweep, sweep), 0.0, 1.0);
+      float soft = 0.03 + 0.2 * along;
+      light = min(light, smoothstep(-soft, soft, square(gap - sweep * along, 0.48)));
+    }
+  }
+  float lift = uRobot.y - at.y;
+  if (lift > 0.1) {
+    vec2 gap = at.xz - uRobot.xz - way * lift;
+    light *= mix(0.15, 1.0, smoothstep(ROBOT * 0.45, ROBOT * 1.35, length(gap)));
+  }
+  return light;
+}
+
+float getOpenness(vec3 at) {
+  float open = 1.0;
+  float low = clamp(1.0 - at.y / uWallHeight, 0.0, 1.0);
+  for (int index = 0; index < uWallCount; index++) {
+    float gap = max(square(at.xz - uWalls[index], 0.48), 0.0);
+    open *= 1.0 - 0.5 * low * exp(-gap * 5.0);
+  }
+  vec3 gap = at - uRobot;
+  return open * (1.0 - 0.75 * exp(-dot(gap.xz, gap.xz) * 7.0) * smoothstep(0.9, 0.2, abs(gap.y)));
+}
+
+vec3 getHeartLight(vec3 at, vec3 normal) {
+  if (uHeart.w <= 0.0) return vec3(0.0);
+  vec3 gap = uHeart.xyz - at;
+  float reach = length(gap);
+  vec3 way = gap / reach;
+  for (int index = 0; index < uWallCount; index++)
+    if (getWall(at + normal * 0.02, way, uWalls[index]) < reach) return vec3(0.0);
+  return HEART * uHeart.w * max(0.0, 0.25 + 0.75 * dot(normal, way)) * 0.5 / (0.12 + reach * reach);
+}
+
+vec3 finish(vec3 light) {
+  vec2 at = gl_FragCoord.xy / uSize - 0.5;
+  vec3 color = light * 1.15 * (1.0 - 0.75 * dot(at, at));
+  color = clamp((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0);
+  color = pow(color, vec3(1.0 / 2.2));
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  return color + (grain - 0.5) / 255.0;
+}
+
+void main() {
+  if (uKind == ${de.glow}) {
+    float away = max(0.0, 1.0 - length(vLocal.xy));
+    fragment = vec4(uTone * away * away * away, 0.0);
+    return;
+  }
+  vec3 normal = normalize(vNormal);
+  vec3 seen = normalize(uCamera - vWorld);
+  vec3 way = reflect(-seen, normal);
+  float rim = pow(1.0 - max(dot(normal, seen), 0.0), 5.0);
+  float key = max(dot(normal, KEY), 0.0);
+  vec3 color = vec3(0.0);
+
+  if (uKind == ${de.ground}) {
+    float gap = max(rounded(vWorld.xz - vec2(0.0, 0.12), vec2(3.7), 0.3), 0.0);
+    vec2 border = min(gl_FragCoord.xy, uSize - gl_FragCoord.xy) / uSize;
+    float fade = smoothstep(0.0, 0.07, min(border.x, border.y));
+    vec3 spill = finish(uSpill * 0.8 * exp(-gap * 4.0)) * fade;
+    fragment = vec4(spill, max(0.45 * exp(-gap * 3.4) * fade, max(max(spill.r, spill.g), spill.b)));
+    return;
+  } else if (uKind == ${de.slab}) {
+    float light = getLight(vWorld);
+    color = vec3(0.034, 0.036, 0.041) * (0.2 + 0.9 * key * light) * getOpenness(vWorld);
+    color += getTile(vWorld.xz) * 0.07 * step(square(vWorld.xz, 3.5), 0.0);
+    color += mirror(vWorld + normal * 0.01, way) * (0.62 + 0.38 * rim);
+    color += getHeartLight(vWorld, normal) * 0.2;
+  } else if (uKind == ${de.tile}) {
+    vec3 tone = getTile(vLocal.xz);
+    float light = getLight(vWorld);
+    float open = getOpenness(vWorld);
+    vec2 cell = fract(vLocal.xz + 0.5) - 0.5;
+    float middle = 1.0 - 0.9 * dot(cell, cell);
+    color = tone * middle * mix(0.42, 1.0, light * open) * mix(0.55, 1.0, max(normal.y, 0.0));
+    color += vec3(0.011, 0.012, 0.0145) * (0.2 + 0.8 * key * light) * open;
+    color += mirror(vWorld + normal * 0.01, way) * (0.14 + 0.86 * rim) * mix(0.5, 1.0, open) * mix(0.25, 1.0, smoothstep(0.7, 1.0, normal.y));
+    color += getHeartLight(vWorld, normal) * 0.42;
+  } else if (uKind == ${de.wall}) {
+    float light = getLight(vWorld + normal * 0.06);
+    float low = clamp(vWorld.y / uWallHeight, 0.0, 1.0);
+    color = vec3(0.044, 0.046, 0.051) * (0.16 + 0.95 * key * light) * mix(0.55, 1.0, low);
+    color += mirror(vWorld + normal * 0.01, way) * (0.07 + 0.6 * rim + 0.16 * (1.0 - abs(normal.y)));
+    color += getHeartLight(vWorld, normal) * 0.3;
+    vec3 rise = abs(normal);
+    color += vec3(0.07) * smoothstep(0.85, 0.6, max(max(rise.x, rise.y), rise.z)) * (0.25 + key);
+  } else if (uKind == ${de.shell} || uKind == ${de.head}) {
+    vec3 glow = getTile(uRobot.xz);
+    float wrap = clamp(0.35 + 0.65 * dot(normal, KEY), 0.0, 1.0);
+    color = vec3(0.66, 0.655, 0.635) * (0.09 + 0.1 * normal.y + 0.92 * wrap * wrap);
+    color += vec3(0.6) * glow * max(0.0, 0.25 - 0.75 * normal.y);
+    color += getHeartLight(vWorld, normal) * 0.4;
+    color += mirror(vWorld + normal * 0.02, way) * (0.07 + 0.7 * rim);
+    if (uKind == ${de.head}) {
+      vec2 face = vLocal.xy - vec2(0.0, 0.1);
+      float front = step(0.0, vLocal.z);
+      float bezel = front * inside(rounded(face, vec2(0.7, 0.4), 0.3));
+      float visor = front * inside(rounded(face, vec2(0.64, 0.34), 0.25));
+      vec2 eye = vec2(abs(face.x) - 0.25, face.y);
+      float tall = 0.19 * (1.0 - 0.45 * uCheer);
+      float shape = rounded(eye, vec2(0.095, tall), 0.095);
+      float outward = eye.x / 0.095;
+      shape = max(shape, mix(-tall - 0.1, tall - 0.06 - 1.1 * outward * outward * tall, uCheer) - eye.y);
+      vec3 screen = vec3(0.004, 0.005, 0.007) + mirror(vWorld + normal * 0.02, way) * 0.12;
+      screen += vec3(0.05, 0.16, 0.3) * (1.0 - smoothstep(0.0, 0.16, shape));
+      screen = mix(screen, vec3(0.95, 1.15, 1.4), inside(shape));
+      color = mix(color, color * 0.35, bezel);
+      color = mix(color, screen, visor);
+    }
+  } else {
+    vec3 toward = dot(normal, seen) < 0.0 ? -normal : normal;
+    float edge = 1.0 - max(dot(toward, seen), 0.0);
+    vec3 bent = refract(-seen, toward, 0.7);
+    float core = smoothstep(0.9, 0.0, edge);
+    color = mix(vec3(0.3, 0.001, 0.01), vec3(0.72, 0.006, 0.03), core) * (0.7 + 0.3 * toward.y);
+    color += vec3(1.2, 0.06, 0.1) * pow(max(dot(bent, -KEY), 0.0), 7.0) * 0.7;
+    color += vec3(1.0, 0.05, 0.1) * pow(edge, 2.0) * 1.1;
+    color += studio(reflect(-seen, toward)) * (0.35 + 0.65 * pow(edge, 4.0)) * 1.6;
+    color += vec3(1.6) * smoothstep(0.965, 0.99, dot(reflect(-seen, toward), normalize(vec3(-0.45, 1.0, 0.1))));
+  }
+  fragment = vec4(finish(color), 1.0);
+}`,Vt=t=>{let e={x:t.eye.x-t.target.x,y:t.eye.y-t.target.y,z:t.eye.z-t.target.z},n=Math.hypot(e.x,e.y,e.z),o={x:e.x/n,y:e.y/n,z:e.z/n},r=ce({x:0,y:1,z:0},o),a=Math.hypot(r.x,r.y,r.z),s={x:r.x/a,y:r.y/a,z:r.z/a};return{right:s,up:ce(o,s),back:o,distance:n}},vt=(t,e)=>t.x*e.x+t.y*e.y+t.z*e.z,Ot=(t,e,n)=>{let o=Vt(t),r={x:n.x-t.eye.x,y:n.y-t.eye.y,z:n.z-t.eye.z},a=o.distance/(-vt(o.back,r)*t.reach);return{x:.5+.5*vt(o.right,r)*a/e,y:.5-.5*vt(o.up,r)*a}};var Q=[".......",".......","..#.#..","..#o#..","..###..",".......","......."],be={x:3,y:3},Ut=[{name:"up",move:[0,-1],key:"ArrowUp",glyph:"\u2191"},{name:"left",move:[-1,0],key:"ArrowLeft",glyph:"\u2190"},{name:"down",move:[0,1],key:"ArrowDown",glyph:"\u2193"},{name:"right",move:[1,0],key:"ArrowRight",glyph:"\u2192"}],bn=Q.flatMap((t,e)=>[...t].map((n,o)=>({x:o,y:e}))),Nt=(t,e)=>t.x===e.x&&t.y===e.y,Mt=(t,e)=>t[e.y]?.[e.x]==="#",Kt=t=>bn.filter(e=>Mt(t,e)),Yt=(t,e,n)=>{let o={x:e.x+n.move[0],y:e.y+n.move[1]};return t[o.y]?.[o.x]===void 0||Mt(t,o)?e:o},Gt=(t,e,n)=>{let o=Mt(t,e);return t[e.y]?.[e.x]===void 0||Nt(e,n)||Nt(e,be)||!o&&Kt(t).length===bt?t:t.map((r,a)=>a===e.y?`${r.slice(0,e.x)}${o?".":"#"}${r.slice(e.x+1)}`:r)};var Mn=b(-.85,9.4,7.8),Sn=b(.3,0,.7),En=4.9;var An=.72;var Tn=3.72;var zn=40;var zo={right:b(1,0,0),up:b(0,Math.cos(.8),-Math.sin(.8)),forward:b(0,Math.sin(.8),Math.cos(.8)),origin:b(0,0,0)};var Ln=t=>b(t.x-3,0,t.y-3),Rn=[b(-1,0,-1),b(1,0,-1),b(1,0,1),b(-1,0,1)],kn={eye:Mn,target:Sn,reach:En},Cn=20/19,Bt=(t,e)=>Rn.map(n=>{let o=Ot(kn,Cn,H(t,_(n,e)));return`${o.x*100},${o.y*100}`}).join(" "),Lo={board:Bt(b(0,0,0),Tn),walls:Kt(Q).map(t=>Bt(H(Ln(t),b(0,An,0)),.48))},Ro=Array.from({length:zn},(t,e)=>{let n=e*2.399963,o=.7+e*.618034%1*1.7;return{way:b(Math.cos(n)*o,2.2+e*.754878%1*2.4,Math.sin(n)*o),size:.035+e*.56984%1*.05}});var Te={x:0,y:6},St=t=>t.y*7+t.x,Pe=t=>{let n=[{square:Te,parent:void 0,depth:0}],o=new Set([St(Te)]),r=a=>{let s=[];for(let i=a;i;i=i.parent)s.unshift(i);return{spots:n,path:s,depth:n[n.length-1].depth}};for(let a of n)for(let s of Ut){let i=Yt(t,a.square,s);if(o.has(St(i)))continue;o.add(St(i));let c={square:i,parent:a,depth:a.depth+1};if(n.push(c),i.x===be.x&&i.y===be.y)return r(c)}return r(void 0)};var O={ground:0,slab:1,tile:2,wall:3,shell:4,head:5,heart:6,glow:7},Me=49,Hn=24,qn=2,tt=.12,nt=60,Pn=`#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+uniform mat4 uViewProjection;
+uniform mat4 uModel;
+uniform mat3 uNormals;
+uniform int uKind;
+uniform vec4 uTiles[${Me}];
+out vec3 vNormal;
+out vec3 vLocal;
+out vec3 vWorld;
+void main() {
+  vLocal = position;
+  vNormal = normalize(uNormals * normal);
+  vec4 world = uModel * vec4(position, 1.0);
+  if (uKind == ${O.tile}) {
+    ivec2 square = ivec2(floor(position.xz + 3.5));
+    world.y += uTiles[square.y * 7 + square.x].w;
+  }
+  vWorld = world.xyz;
+  gl_Position = uViewProjection * world;
+}`,Wn=`#version 300 es
+precision highp int;
+precision highp float;
+in vec3 vNormal;
+in vec3 vLocal;
+in vec3 vWorld;
+uniform int uKind;
+uniform vec4 uTiles[${Me}];
+uniform vec2 uWalls[${Hn}];
+uniform int uWallCount;
+uniform float uWallHeight;
+uniform vec3 uCamera;
+uniform vec2 uSize;
+uniform vec3 uRobot;
+uniform vec4 uHeart;
+uniform vec3 uSpill;
+uniform vec3 uTone;
+uniform float uCheer;
+out vec4 fragment;
+
+const vec3 KEY = normalize(vec3(-0.5, 1.0, 0.28));
+const vec3 KEY_TONE = vec3(1.0, 0.96, 0.9);
+const vec3 HEART = vec3(1.0, 0.035, 0.075);
+const float ROBOT = 0.37;
+
+float inside(float distance) {
+  return clamp(0.5 - distance / max(fwidth(distance), 1e-5), 0.0, 1.0);
+}
+
+float rounded(vec2 point, vec2 half_size, float corner) {
+  vec2 past = abs(point) - half_size + corner;
+  return min(max(past.x, past.y), 0.0) + length(max(past, 0.0)) - corner;
+}
+
+float square(vec2 point, float half_size) {
+  return rounded(point, vec2(half_size), 0.0);
+}
+
+vec3 getTile(vec2 at) {
+  ivec2 cell = ivec2(clamp(floor(at + 3.5), 0.0, 6.0));
+  return uTiles[cell.y * 7 + cell.x].rgb;
+}
+
+vec3 studio(vec3 way) {
+  vec3 room = mix(vec3(0.004, 0.005, 0.007), vec3(0.022, 0.025, 0.032), smoothstep(-0.2, 1.0, way.y));
+  if (way.y <= 0.02) return room;
+  vec2 at = way.xz / way.y;
+  float lamp = smoothstep(0.26, -0.16, rounded(at - vec2(-0.52, -0.52), vec2(0.26, 0.2), 0.14));
+  float strip = smoothstep(0.2, -0.08, rounded(at - vec2(0.56, -0.62), vec2(0.07, 0.24), 0.07));
+  return room + KEY_TONE * (1.15 * lamp * lamp + 0.8 * strip * strip);
+}
+
+float getWall(vec3 from, vec3 way, vec2 wall) {
+  vec3 pace = 1.0 / way;
+  vec3 start = -(from - vec3(wall.x, uWallHeight * 0.5, wall.y)) * pace;
+  vec3 reach = abs(pace) * vec3(0.48, uWallHeight * 0.5, 0.48);
+  vec3 enter = start - reach;
+  vec3 leave = start + reach;
+  float near = max(max(enter.x, enter.y), enter.z);
+  return near < min(min(leave.x, leave.y), leave.z) && near > 0.001 ? near : 1e9;
+}
+
+float getBall(vec3 from, vec3 way, vec3 center, float radius) {
+  vec3 gap = from - center;
+  float along = dot(gap, way);
+  float left = along * along - dot(gap, gap) + radius * radius;
+  float near = -along - sqrt(max(left, 0.0));
+  return left > 0.0 && near > 0.001 ? near : 1e9;
+}
+
+vec3 mirror(vec3 from, vec3 way) {
+  float near = 1e9;
+  vec3 seen = studio(way);
+  if (way.y < -0.01) {
+    float reach = -from.y / way.y;
+    vec2 at = from.xz + way.xz * reach;
+    seen = uSpill * 0.25;
+    if (reach > 0.0 && square(at, 3.5) < 0.0) {
+      near = reach;
+      seen = getTile(at) + 0.006;
+    }
+  }
+  for (int index = 0; index < uWallCount; index++) {
+    float reach = getWall(from, way, uWalls[index]);
+    if (reach >= near) continue;
+    near = reach;
+    vec3 at = from + way * reach;
+    vec3 gap = uHeart.xyz - at;
+    seen = vec3(0.016) + HEART * uHeart.w * 0.05 / (0.2 + dot(gap, gap));
+  }
+  float robot = getBall(from, way, uRobot, ROBOT);
+  if (robot < near) {
+    near = robot;
+    seen = vec3(0.42) * (0.35 + 0.65 * max(0.0, dot(normalize(from + way * robot - uRobot), KEY)));
+  }
+  if (uHeart.w > 0.0 && getBall(from, way, uHeart.xyz, 0.27) < near) seen = HEART * uHeart.w * 0.9;
+  return seen;
+}
+
+float getLight(vec3 at) {
+  float light = 1.0;
+  vec2 way = -KEY.xz / KEY.y;
+  float drop = uWallHeight - at.y;
+  if (drop > 0.02) {
+    vec2 sweep = way * drop;
+    for (int index = 0; index < uWallCount; index++) {
+      vec2 gap = at.xz - uWalls[index];
+      float along = clamp(dot(gap, sweep) / dot(sweep, sweep), 0.0, 1.0);
+      float soft = 0.03 + 0.2 * along;
+      light = min(light, smoothstep(-soft, soft, square(gap - sweep * along, 0.48)));
+    }
+  }
+  float lift = uRobot.y - at.y;
+  if (lift > 0.1) {
+    vec2 gap = at.xz - uRobot.xz - way * lift;
+    light *= mix(0.15, 1.0, smoothstep(ROBOT * 0.45, ROBOT * 1.35, length(gap)));
+  }
+  return light;
+}
+
+float getOpenness(vec3 at) {
+  float open = 1.0;
+  float low = clamp(1.0 - at.y / uWallHeight, 0.0, 1.0);
+  for (int index = 0; index < uWallCount; index++) {
+    float gap = max(square(at.xz - uWalls[index], 0.48), 0.0);
+    open *= 1.0 - 0.5 * low * exp(-gap * 5.0);
+  }
+  vec3 gap = at - uRobot;
+  return open * (1.0 - 0.75 * exp(-dot(gap.xz, gap.xz) * 7.0) * smoothstep(0.9, 0.2, abs(gap.y)));
+}
+
+vec3 getHeartLight(vec3 at, vec3 normal) {
+  if (uHeart.w <= 0.0) return vec3(0.0);
+  vec3 gap = uHeart.xyz - at;
+  float reach = length(gap);
+  vec3 way = gap / reach;
+  for (int index = 0; index < uWallCount; index++)
+    if (getWall(at + normal * 0.02, way, uWalls[index]) < reach) return vec3(0.0);
+  return HEART * uHeart.w * max(0.0, 0.25 + 0.75 * dot(normal, way)) * 0.5 / (0.12 + reach * reach);
+}
+
+vec3 finish(vec3 light) {
+  vec2 at = gl_FragCoord.xy / uSize - 0.5;
+  vec3 color = light * 1.15 * (1.0 - 0.75 * dot(at, at));
+  color = clamp((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0);
+  color = pow(color, vec3(1.0 / 2.2));
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  return color + (grain - 0.5) / 255.0;
+}
+
+void main() {
+  if (uKind == ${O.glow}) {
+    float away = max(0.0, 1.0 - length(vLocal.xy));
+    fragment = vec4(uTone * away * away * away, 0.0);
+    return;
+  }
+  vec3 normal = normalize(vNormal);
+  vec3 seen = normalize(uCamera - vWorld);
+  vec3 way = reflect(-seen, normal);
+  float rim = pow(1.0 - max(dot(normal, seen), 0.0), 5.0);
+  float key = max(dot(normal, KEY), 0.0);
+  vec3 color = vec3(0.0);
+
+  if (uKind == ${O.ground}) {
+    float gap = max(rounded(vWorld.xz - vec2(0.0, 0.12), vec2(3.7), 0.3), 0.0);
+    vec2 border = min(gl_FragCoord.xy, uSize - gl_FragCoord.xy) / uSize;
+    float fade = smoothstep(0.0, 0.07, min(border.x, border.y));
+    vec3 spill = finish(uSpill * 0.8 * exp(-gap * 4.0)) * fade;
+    fragment = vec4(spill, max(0.45 * exp(-gap * 3.4) * fade, max(max(spill.r, spill.g), spill.b)));
+    return;
+  } else if (uKind == ${O.slab}) {
+    float light = getLight(vWorld);
+    color = vec3(0.034, 0.036, 0.041) * (0.2 + 0.9 * key * light) * getOpenness(vWorld);
+    color += getTile(vWorld.xz) * 0.07 * step(square(vWorld.xz, 3.5), 0.0);
+    color += mirror(vWorld + normal * 0.01, way) * (0.62 + 0.38 * rim);
+    color += getHeartLight(vWorld, normal) * 0.2;
+  } else if (uKind == ${O.tile}) {
+    vec3 tone = getTile(vLocal.xz);
+    float light = getLight(vWorld);
+    float open = getOpenness(vWorld);
+    vec2 cell = fract(vLocal.xz + 0.5) - 0.5;
+    float middle = 1.0 - 0.9 * dot(cell, cell);
+    color = tone * middle * mix(0.42, 1.0, light * open) * mix(0.55, 1.0, max(normal.y, 0.0));
+    color += vec3(0.011, 0.012, 0.0145) * (0.2 + 0.8 * key * light) * open;
+    color += mirror(vWorld + normal * 0.01, way) * (0.14 + 0.86 * rim) * mix(0.5, 1.0, open) * mix(0.25, 1.0, smoothstep(0.7, 1.0, normal.y));
+    color += getHeartLight(vWorld, normal) * 0.42;
+  } else if (uKind == ${O.wall}) {
+    float light = getLight(vWorld + normal * 0.06);
+    float low = clamp(vWorld.y / uWallHeight, 0.0, 1.0);
+    color = vec3(0.044, 0.046, 0.051) * (0.16 + 0.95 * key * light) * mix(0.55, 1.0, low);
+    color += mirror(vWorld + normal * 0.01, way) * (0.07 + 0.6 * rim + 0.16 * (1.0 - abs(normal.y)));
+    color += getHeartLight(vWorld, normal) * 0.3;
+    vec3 rise = abs(normal);
+    color += vec3(0.07) * smoothstep(0.85, 0.6, max(max(rise.x, rise.y), rise.z)) * (0.25 + key);
+  } else if (uKind == ${O.shell} || uKind == ${O.head}) {
+    vec3 glow = getTile(uRobot.xz);
+    float wrap = clamp(0.35 + 0.65 * dot(normal, KEY), 0.0, 1.0);
+    color = vec3(0.66, 0.655, 0.635) * (0.09 + 0.1 * normal.y + 0.92 * wrap * wrap);
+    color += vec3(0.6) * glow * max(0.0, 0.25 - 0.75 * normal.y);
+    color += getHeartLight(vWorld, normal) * 0.4;
+    color += mirror(vWorld + normal * 0.02, way) * (0.07 + 0.7 * rim);
+    if (uKind == ${O.head}) {
+      vec2 face = vLocal.xy - vec2(0.0, 0.1);
+      float front = step(0.0, vLocal.z);
+      float bezel = front * inside(rounded(face, vec2(0.7, 0.4), 0.3));
+      float visor = front * inside(rounded(face, vec2(0.64, 0.34), 0.25));
+      vec2 eye = vec2(abs(face.x) - 0.25, face.y);
+      float tall = 0.19 * (1.0 - 0.45 * uCheer);
+      float shape = rounded(eye, vec2(0.095, tall), 0.095);
+      float outward = eye.x / 0.095;
+      shape = max(shape, mix(-tall - 0.1, tall - 0.06 - 1.1 * outward * outward * tall, uCheer) - eye.y);
+      vec3 screen = vec3(0.004, 0.005, 0.007) + mirror(vWorld + normal * 0.02, way) * 0.12;
+      screen += vec3(0.05, 0.16, 0.3) * (1.0 - smoothstep(0.0, 0.16, shape));
+      screen = mix(screen, vec3(0.95, 1.15, 1.4), inside(shape));
+      color = mix(color, color * 0.35, bezel);
+      color = mix(color, screen, visor);
+    }
+  } else {
+    vec3 toward = dot(normal, seen) < 0.0 ? -normal : normal;
+    float edge = 1.0 - max(dot(toward, seen), 0.0);
+    vec3 bent = refract(-seen, toward, 0.7);
+    float core = smoothstep(0.9, 0.0, edge);
+    color = mix(vec3(0.3, 0.001, 0.01), vec3(0.72, 0.006, 0.03), core) * (0.7 + 0.3 * toward.y);
+    color += vec3(1.2, 0.06, 0.1) * pow(max(dot(bent, -KEY), 0.0), 7.0) * 0.7;
+    color += vec3(1.0, 0.05, 0.1) * pow(edge, 2.0) * 1.1;
+    color += studio(reflect(-seen, toward)) * (0.35 + 0.65 * pow(edge, 4.0)) * 1.6;
+    color += vec3(1.6) * smoothstep(0.965, 0.99, dot(reflect(-seen, toward), normalize(vec3(-0.45, 1.0, 0.1))));
+  }
+  fragment = vec4(finish(color), 1.0);
+}`,ot=t=>{let e={x:t.eye.x-t.target.x,y:t.eye.y-t.target.y,z:t.eye.z-t.target.z},n=Math.hypot(e.x,e.y,e.z),o={x:e.x/n,y:e.y/n,z:e.z/n},r=ce({x:0,y:1,z:0},o),a=Math.hypot(r.x,r.y,r.z),s={x:r.x/a,y:r.y/a,z:r.z/a};return{right:s,up:ce(o,s),back:o,distance:n}},Et=(t,e)=>t.x*e.x+t.y*e.y+t.z*e.z;var _n=(t,e)=>{let n=ot(t),o=n.distance/t.reach,r=o/e,a=(nt+tt)/(tt-nt),s=2*nt*tt/(tt-nt),i=["x","y","z"].flatMap(u=>[r*n.right[u],o*n.up[u],a*n.back[u],-n.back[u]]),c=Et(n.back,t.eye);return new Float32Array([...i,-r*Et(n.right,t.eye),-o*Et(n.up,t.eye),s-a*c,c])},jt=t=>{let e=t.getContext("webgl2",{antialias:!0,alpha:!0});if(!e)return;let n=e.createProgram(),o=e.createShader(e.VERTEX_SHADER),r=e.createShader(e.FRAGMENT_SHADER);if(!o||!r||(e.shaderSource(o,Pn),e.shaderSource(r,Wn),e.compileShader(o),e.compileShader(r),e.attachShader(n,o),e.attachShader(n,r),e.linkProgram(n),!e.getProgramParameter(n,e.LINK_STATUS)))return;e.useProgram(n),e.enable(e.DEPTH_TEST),e.clearColor(0,0,0,0);let a={viewProjection:e.getUniformLocation(n,"uViewProjection"),model:e.getUniformLocation(n,"uModel"),normals:e.getUniformLocation(n,"uNormals"),kind:e.getUniformLocation(n,"uKind"),tiles:e.getUniformLocation(n,"uTiles"),walls:e.getUniformLocation(n,"uWalls"),wallCount:e.getUniformLocation(n,"uWallCount"),wallHeight:e.getUniformLocation(n,"uWallHeight"),camera:e.getUniformLocation(n,"uCamera"),size:e.getUniformLocation(n,"uSize"),robot:e.getUniformLocation(n,"uRobot"),heart:e.getUniformLocation(n,"uHeart"),spill:e.getUniformLocation(n,"uSpill"),tone:e.getUniformLocation(n,"uTone"),cheer:e.getUniformLocation(n,"uCheer")};return{store:m=>{let f=e.createVertexArray();e.bindVertexArray(f);for(let[y,p]of[m.positions,m.normals].entries())e.bindBuffer(e.ARRAY_BUFFER,e.createBuffer()),e.bufferData(e.ARRAY_BUFFER,new Float32Array(p),e.STATIC_DRAW),e.enableVertexAttribArray(y),e.vertexAttribPointer(y,3,e.FLOAT,!1,0,0);return e.bindBuffer(e.ELEMENT_ARRAY_BUFFER,e.createBuffer()),e.bufferData(e.ELEMENT_ARRAY_BUFFER,new Uint16Array(m.indices),e.STATIC_DRAW),{vertexArray:f,count:m.indices.length}},begin:(m,f)=>{let y=Math.min(devicePixelRatio,qn),p=Math.round(t.clientWidth*y),g=Math.round(t.clientHeight*y);(t.width!==p||t.height!==g)&&(t.width=p,t.height=g),e.viewport(0,0,p,g),e.clear(e.COLOR_BUFFER_BIT|e.DEPTH_BUFFER_BIT);let w=p/Math.max(g,1);return e.uniformMatrix4fv(a.viewProjection,!1,_n(m,w)),e.uniform3f(a.camera,m.eye.x,m.eye.y,m.eye.z),e.uniform2f(a.size,p,g),e.uniform4fv(a.tiles,f.tiles),f.walls.length>0&&e.uniform2fv(a.walls,f.walls),e.uniform1i(a.wallCount,f.walls.length/2),e.uniform1f(a.wallHeight,f.wallHeight),e.uniform3f(a.robot,f.robot.x,f.robot.y,f.robot.z),e.uniform4f(a.heart,f.heart.x,f.heart.y,f.heart.z,f.heartPower),e.uniform3fv(a.spill,f.spill),w},draw:(m,f,y)=>{e.uniformMatrix4fv(a.model,!1,[...[f.right,f.up,f.forward].flatMap(p=>[p.x,p.y,p.z,0]),f.origin.x,f.origin.y,f.origin.z,1]),e.uniformMatrix3fv(a.normals,!1,[ce(f.up,f.forward),ce(f.forward,f.right),ce(f.right,f.up)].flatMap(p=>[p.x,p.y,p.z])),e.uniform1i(a.kind,y.kind),e.uniform3fv(a.tone,y.tone??[0,0,0]),e.uniform1f(a.cheer,y.cheer??0),e.bindVertexArray(m.vertexArray),e.drawElements(e.TRIANGLES,m.count,e.UNSIGNED_SHORT,0)},drawGlow:m=>{e.enable(e.BLEND),e.blendFunc(e.ONE,e.ONE),e.depthMask(!1),m(),e.depthMask(!0),e.disable(e.BLEND)}}};var Xt=[0,1,2,3,4,5,6],rt=Xt.flatMap(t=>Xt.map(e=>({x:e,y:t}))),tn=(t,e)=>t.x===e.x&&t.y===e.y,Qt=(t,e)=>t[e.y]?.[e.x]==="#",nn=b(-.85,9.4,7.8),on=b(.3,0,.7),rn=4.9,At={across:.4,up:.25,speed:.35},at=.72,Fn=.16,Zt=3.72,We={size:.4,lift:.42},Jt=.3,In=85,Dn=700,$n=40,Vn=1100,On=.55,Nn={right:b(1,0,0),up:b(0,Math.cos(.8),-Math.sin(.8)),forward:b(0,Math.sin(.8),Math.cos(.8)),origin:b(0,0,0)},Bn=[.006,.0065,.008],Un=[.05,.054,.066],Kn=[.012,.052,.27],Yn=[.085,.29,.86],Gn=[.05,.004,.007],jn=[.44,.012,.024],Xn=[.95,.05,.075],st=(t,e,n,o)=>{let r=[],a=[],s=[],i=[[b(1,0,0),b(0,1,0),b(0,0,1)],[b(-1,0,0),b(0,0,1),b(0,1,0)],[b(0,1,0),b(0,0,1),b(1,0,0)],[b(0,-1,0),b(1,0,0),b(0,0,1)],[b(0,0,1),b(1,0,0),b(0,1,0)],[b(0,0,-1),b(0,1,0),b(1,0,0)]],c=o*2+2,u=Array.from({length:c},(m,f)=>f<=o?{end:-1,lean:Math.tan(Math.PI/4*(1-f/o))}:{end:1,lean:Math.tan(Math.PI/4*((f-o-1)/o))});for(let[m,f,y]of i){let p=r.length/3;for(let g of u)for(let w of u){let x=H(m,H(_(f,g.end*g.lean),_(y,w.end*w.lean))),d=_(x,1/Math.hypot(x.x,x.y,x.z)),l=H(m,H(_(f,g.end),_(y,w.end)));r.push(t.x+l.x*(e.x-n)+d.x*n,t.y+l.y*(e.y-n)+d.y*n,t.z+l.z*(e.z-n)+d.z*n),a.push(d.x,d.y,d.z)}for(let g=0;g<c-1;g+=1)for(let w=0;w<c-1;w+=1){let x=p+g*c+w;s.push(x,x+c,x+c+1,x,x+c+1,x+1)}}return{positions:r,normals:a,indices:s}},Qn=t=>({positions:t.flatMap(e=>e.positions),normals:t.flatMap(e=>e.normals),indices:t.flatMap((e,n)=>e.indices.map(o=>o+n*e.positions.length/3))}),Zn={positions:[-1,-1,0,1,-1,0,1,1,0,-1,1,0],normals:[0,0,1,0,0,1,0,0,1,0,0,1],indices:[0,1,2,0,2,3]},ue=.5,ze=-1.25,Jn=(t,e)=>{if(Math.hypot(t-ue,e)<=ue||Math.hypot(t+ue,e)<=ue)return!0;if(e>0||e<ze)return!1;let n=Math.hypot(ue,-ze),o=Math.sqrt(n*n-ue*ue),r=Math.atan2(-ze,ue)-Math.asin(ue/n),a=o*Math.cos(r),s=ze+o*Math.sin(r),i=e<s?a*(e-ze)/(s-ze):a+(ue-a)*(e-s)/-s;return Math.abs(t)<=i},eo=t=>{let n=t*Math.PI*2,o=0,r=2;for(let a=0;a<24;a+=1){let s=(o+r)/2;Jn(Math.sin(n)*s,-.4+Math.cos(n)*s)?o=s:r=s}return b(Math.sin(n)*o,-.4+Math.cos(n)*o,0)},to=()=>{let e=(.5+ze)/2,n=384,o=Array.from({length:n},(r,a)=>eo(a/n));return Je(96,16,(r,a)=>{let s=(r%1+1)%1*n,i=Math.floor(s),c=o[i%n],u=o[(i+1)%n],m=Math.sin(Math.PI*a)**.5;return b(le(c.x,u.x,s-i)*.4*m,(le(c.y,u.y,s-i)-e)*.4*m,-Math.cos(Math.PI*a)*.17)})},no=t=>{let e=le(.5,.86,ge(-.5,.75,t.y)),n=t.y<0?.5:.72;return b(Math.sign(t.x)*Math.abs(t.x)**e,Math.sign(t.y)*Math.abs(t.y)**n,Math.sign(t.z)*Math.abs(t.z)**e)},ee=t=>b(t.x-3,0,t.y-3),oo={eye:nn,target:on,reach:rn},ro=Array.from({length:$n},(t,e)=>{let n=e*2.399963,o=.7+e*.618034%1*1.7;return{way:b(Math.cos(n)*o,2.2+e*.754878%1*2.4,Math.sin(n)*o),size:.035+e*.56984%1*.05}}),Tt={swarm:270,chase:95,eye:95,walk:420},Ye=300,an=1e3,ao=1500,so=420,zt=(t,e)=>{let n=t.depth*Tt[e]+200,o=t.path.length>0&&e!=="walk",r=n+an,a=o?e==="swarm"?n:r+(t.path.length-1)*Ye:1/0;return{tick:Tt[e],found:n,walkFrom:r,taken:a,home:a+ao,isFailing:o}},Ke=(t,e,n)=>b(le(t.x,e.x,n),le(t.y,e.y,n),le(t.z,e.z,n)),en=(t,e)=>tn(t.square,e),sn=t=>{let e=jt(t);if(!e)return;let n={ground:e.store(st(b(0,-.6,0),b(40,.1,40),.01,1)),slab:e.store(st(b(0,-.22,0),b(Zt,.2,Zt),.05,3)),tiles:e.store(Qn(rt.map(d=>st(H(ee(d),b(0,-.05,0)),b(.472,.05,.472),.022,2)))),wall:e.store(st(b(0,at/2,0),b(.485,at/2,.485),.055,3)),heart:e.store(to()),botHead:e.store(Ue(48,b(1,.92,.9),no)),botEar:e.store(Ue(20,b(.1,.25,.25),et("x"))),botCap:e.store(Ue(20,b(.24,.07,.24),et("y"))),glow:e.store(Zn)},o=new Float32Array(Me),r=new Float32Array(Me*4),a=new Uint8Array(Me),s=0,i=oo,c=1,u=b(0,0,-1),m=(d,l,h={})=>{let v=t.clientWidth/Math.max(1,t.clientHeight),M=rn*Math.max(1,1.08/v)/(h.zoom??1);if(h.orbit){let z=.12+h.orbit.height*1.35,C=Math.cos(z)*12.5;return{eye:b(Math.sin(h.orbit.turn)*C,Math.sin(z)*12.5,Math.cos(h.orbit.turn)*C),target:b(0,.1,0),reach:M}}let A=l?0:d/1e3*At.speed,S=h.shift??0;return{eye:H(nn,b(S+Math.sin(A)*At.across,Math.sin(A*1.7)*At.up,S*.09)),target:H(on,b(S,0,S*.09)),reach:M}},f=(d,l,h)=>l?d===2?Xn:jn:[h,Kn,Yn][d],y=()=>{let d=[0,0,0];for(let l=0;l<Me;l+=1)for(let h=0;h<3;h+=1)d[h]+=r[l*4+h]/Me;return d},p=(d,l)=>{e.draw(n.botHead,d,{kind:O.head,cheer:l?1:0}),e.draw(n.botCap,Be(d,xe(b(0,.93,-.04))),{kind:O.shell});for(let h of[-1,1])e.draw(n.botEar,Be(d,xe(b(h*1.02,.02,-.04))),{kind:O.shell})},g=(d,l,h)=>{let v=ot(i);e.draw(n.glow,{right:_(v.right,l),up:_(v.up,l),forward:v.back,origin:d},{kind:O.glow,tone:h})};return{draw:(d,l)=>{let h=d.run,v=zt(h,d.mode),M=d.isStill?1e7:Math.max(0,l-d.startedAt),A=d.isStill?0:l/1e3,S=Math.min(.05,Math.max(0,l-s)/1e3);s=l;let z=d.mode==="eye",C=d.mode==="chase"||z,q=d.mode==="walk",E=M>=v.taken,k=M-v.taken,P=q?h.spots:h.path,I=q?ye(M/Tt.walk,0,P.length-1):C&&v.isFailing?ye((M-v.walkFrom)/Ye,0,P.length-1):0,K=P[Math.floor(I)]??h.spots[0],oe=P[Math.ceil(I)]??K,se=ge(0,1,I%1),re=Ke(ee(K.square),ee(oe.square),se),He=H(re,b(0,We.lift+Math.sin(Math.PI*se)*Jt*.7,0)),ve=P[Math.min(P.length-1,Math.floor(I)+1)]??oe,De=H(ee(ve.square),_(ee((ve.parent??ve).square),-1));u=Ke(u,De,1-Math.exp(-S*7));for(let[T,Y]of rt.entries()){let Ae=h.spots.find(qe=>en(qe,Y)),Oe=Ae!==void 0&&M>=Ae.depth*v.tick,ie=E&&k>=Math.hypot(Y.x-be.x,Y.y-be.y)*In,Xe=h.path.findIndex(qe=>en(qe,Y)),mt=Xe!==-1&&(C?M>=v.found&&(M>=v.walkFrom?Xe<=I+.4:!0):E),yt=Ae!==void 0&&d.mode==="swarm"&&!E&&Oe&&M<(Ae.depth+1.6)*v.tick,we=mt||yt?2:Oe||ie?1:0,Ne=d.aimed!==void 0&&tn(Y,d.aimed),gt=ie&&we!==2&&k>1100?Gn:f(we,ie,Ne?Un:Bn),Qe=Qt(d.map,Y)?Ne?1-Fn:1:0;o[T]=d.isStill?Qe:o[T]+(Qe-o[T])*(1-Math.exp(-S*16));let Ze=T*4,xt=we+(ie?3:0);xt>a[T]&&!d.isStill&&(r[Ze+3]=ie?.16:.07),a[T]=xt;let xn=d.isStill?1:1-Math.exp(-S*(ie?24:xt===0?5:14));for(let[qe,vn]of gt.entries())r[Ze+qe]+=(vn-r[Ze+qe])*xn;r[Ze+3]*=d.isStill?0:Math.exp(-S*9)}let ft=m(l,d.isStill,d.look),$e=C&&v.isFailing&&!d.isStill?ge(v.found,v.walkFrom,M)*(1-ge(v.home,v.home+an,M)):0,ht=z?{eye:H(re,H(_(u,-.28),b(0,.62,0))),target:H(re,H(_(u,1.5),b(0,.36,0))),reach:1.15}:{eye:H(re,H(_(u,-2.5),b(0,1.75,0))),target:H(re,H(_(u,.9),b(0,.3,0))),reach:2.05},gn=E?ye(k/Dn,0,1):1;i={eye:Ke(ft.eye,ht.eye,$e),target:Ke(ft.target,ht.target,$e),reach:le(ft.reach,ht.reach,$e)*(1-.09*(1-gn)**3)};let Ve=H(ee(be),b(0,.46+.04*Math.sin(A*2.4),0)),Dt=E?0:.85+.15*Math.sin(A*3.1);c=e.begin(i,{tiles:r,walls:new Float32Array(rt.filter(T=>Qt(d.map,T)).flatMap(T=>[ee(T).x,ee(T).z])),wallHeight:at,robot:z&&$e>.5?b(0,-40,0):C||q?He:H(ee(h.spots[0].square),b(0,We.lift,0)),heart:Ve,heartPower:Dt,spill:y()});let pt=xe(b(0,0,0));e.draw(n.ground,pt,{kind:O.ground}),e.draw(n.slab,pt,{kind:O.slab}),e.draw(n.tiles,pt,{kind:O.tile});for(let[T,Y]of rt.entries())o[T]>=.01&&e.draw(n.wall,xe(H(ee(Y),b(0,(o[T]-1)*at,0))),{kind:O.wall});if(C||q){let T=Math.atan2(u.x,u.z),Y=!q&&(h.path.length===0||M<v.found)?.6:T;(!z||$e<.5)&&p(xe(He,Y,b(We.size,We.size,We.size)),E)}else for(let T of h.spots){let Y=ye((M-(T.depth-1)*v.tick)/210,0,1);if(T.depth>0&&Y<=0)continue;let Ae=h.path.includes(T),Oe=v.isFailing&&!Ae?ge(0,so,M-v.found-120-T.depth*25):0;if(Oe>=1)continue;let ie=T.depth===0?1:ge(0,1,Y),Xe=Ke(ee((T.parent??T).square),ee(T.square),ie),mt=v.isFailing?0:ye((M-v.found-250-T.depth*60)/380,0,1),yt=Math.sin(Math.PI*ie)*Jt*1.3+Math.sin(Math.PI*mt)*.42,we=We.size*(T.depth===0?1:.86)*(1-Oe)*(.55+.45*ie),Ne=(T.parent??T).square,$t=T.depth===0?.6:Math.atan2(T.square.x-Ne.x,T.square.y-Ne.y),gt=le($t,.1*Math.sin(T.depth),ge(0,500,M-v.found)),Qe=.012*Math.sin(A*3+T.depth);p(xe(H(Xe,b(0,we*1.05+yt+Qe,0)),gt,b(we,we,we)),E&&Ae||!v.isFailing&&M>v.found+250)}E||e.draw(n.heart,Be(xe(Ve,On*Math.sin(A*1.3)),Nn),{kind:O.heart}),e.drawGlow(()=>{if(!E)return g(Ve,1.15,[.3*Dt,.008,.02]);let T=k/Vn;if(!(d.isStill||T>=1)){g(Ve,1.2+T*3.2,[.9*(1-T)**2,.07*(1-T),.12*(1-T)]);for(let Y of ro)g(H(Ve,H(_(Y.way,T),b(0,-3.4*T*T,0))),Y.size*2.4*(1-T*T),[1,.3,.34])}})},pick:(d,l)=>{let h=ot(i),v=H(_(h.back,-h.distance),H(_(h.right,(d*2-1)*i.reach*c),_(h.up,(1-l*2)*i.reach))),M=H(i.eye,_(v,-i.eye.y/v.y));return{x:Math.floor(M.x+3.5),y:Math.floor(M.z+3.5)}}}};var W="#e4002b",te="#0a5bd8",cn='"SF Mono", ui-monospace, Menlo, monospace',Lt=Q.map((t,e)=>e===2?"..###..":t),V=(t,e)=>{let n=document.createElement("template");n.innerHTML=e.trim();let o=n.content.firstElementChild;if(!(o instanceof HTMLElement))throw new Error("No element");return t.append(o),o},L=(t,e)=>{let n=t.querySelector(e);if(!(n instanceof HTMLElement))throw new Error(`No ${e}`);return n},$=(t,e)=>t[e.y]?.[e.x]==="#",X=Array.from({length:49},(t,e)=>({x:e%7,y:Math.floor(e/7)})),D=(t,e)=>t!==void 0&&e!==void 0&&t.x===e.x&&t.y===e.y,N={x:3,y:3},F=(t,e=0,n=1)=>Math.min(n,Math.max(e,t)),_e=t=>{let e=F(t);return e*e*(3-2*e)},B=(t,e,n)=>t+(e-t)*n,Fe=(t,e)=>t.spots.find(n=>D(n.square,e)),Re=(t,e)=>t.path.includes(e),R=t=>t.path.length>0,Ge=(t,e,n)=>{let o,r=s=>{let i=t.getBoundingClientRect(),c=n(s.clientX-i.left,s.clientY-i.top);return c&&e.map[c.y]?.[c.x]!==void 0?c:void 0};t.addEventListener("pointerdown",s=>{let i=r(s);i&&(o=!$(e.map,i),e.paint(i,o))}),t.addEventListener("pointermove",s=>{e.aimed=r(s),t.style.cursor=e.aimed?"pointer":"",e.aimed&&o!==void 0&&s.buttons>0&&e.paint(e.aimed,o)});let a=()=>{o=void 0,e.aimed=void 0};t.addEventListener("pointerleave",a),t.addEventListener("pointerup",()=>o=void 0)},j=(t,e="position:absolute;inset:0;width:100%;height:100%")=>{let n=document.createElement("canvas");n.style.cssText=`display:block;${e}`,t.append(n);let o=n.getContext("2d");if(!o)throw new Error("No 2D canvas");return{canvas:n,begin:()=>{let r=Math.min(2,devicePixelRatio),a=n.clientWidth,s=n.clientHeight;return(n.width!==Math.round(a*r)||n.height!==Math.round(s*r))&&(n.width=Math.round(a*r),n.height=Math.round(s*r)),o.setTransform(r,0,0,r,0,0),o.clearRect(0,0,a,s),o.lineJoin="round",o.lineCap="round",{pen:o,width:a,height:s}}}},ne=(t,e,n,o={})=>{let r=document.createElement("canvas");r.style.cssText=`display:block;touch-action:pan-y;${n}`,t.append(r);let a=sn(r),s=(i,c)=>a?.pick(i/r.clientWidth,c/r.clientHeight);return o.canPaint!==!1&&Ge(r,e,s),{canvas:r,draw:(i,c,u={})=>a?.draw({map:e.map,aimed:o.canPaint===!1?void 0:e.aimed,run:e.run,mode:c,startedAt:e.startedAt,isStill:!1,...u},i),leave:()=>r.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()}},it=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/("(?:up|down|left|right|#|o)")/g,'<i class="s">$1</i>').replace(/\b(export|const|let|type|if|return)\b/g,'<i class="k">$1</i>').replace(/(?<![\w#"])(-?\d+)(?![\w"])/g,'<i class="n">$1</i>'),io=`type Direction = "up" | "down" | "left" | "right";
+`,co=`const MOVES = { up: [0, -1], down: [0, 1],
+  left: [-1, 0], right: [1, 0] };`,lo=`let x = 0;
+let y = 6;
+
+export const move = (direction: Direction) => {
+  const [moveX, moveY] = MOVES[direction];
+  const square = MAP[y + moveY]?.[x + moveX];
+  if (square === undefined || square === "#") return;
+  x += moveX;
+  y += moveY;
+};
+
+export const heartIsSafe = () => MAP[y][x] !== "o";`,Le={head:it(io),moves:it(co),rest:it(lo)},Rt=(t,e)=>{let n=V(t,`<div class="map"><div>${it("const MAP")} = [</div>${Array.from({length:7},(a,s)=>`<div>  "${Array.from({length:7},(i,c)=>`<b data-x="${c}" data-y="${s}">.</b>`).join("")}",</div>`).join("")}<div>];</div></div>`),o=[...n.querySelectorAll("b")],r=a=>{let s=a.target instanceof HTMLElement?a.target.closest("b"):null;return s?{x:Number(s.dataset.x),y:Number(s.dataset.y)}:void 0};return n.addEventListener("click",a=>{let s=r(a);s&&e.paint(s,!$(e.map,s))}),n.addEventListener("pointermove",a=>e.aimed=r(a)),n.addEventListener("pointerleave",()=>e.aimed=void 0),(a,s)=>{for(let[i,c]of o.entries()){let u=X[i],m=e.map[u.y][u.x];c.textContent!==m&&(c.textContent=m);let f=Fe(e.run,u),y=f!==void 0&&a>=f.depth*s,p=a>=e.run.depth*s;c.className=[m==="#"?"wall":m==="o"?"heart":"open",y?p&&Re(e.run,f)?"bad":"in":"",D(e.aimed,u)?"aim":""].join(" ")}}},ln=(t,e,n="")=>{let o=V(t,`<pre class="code" style="${n}"></pre>`);o.insertAdjacentHTML("beforeend",`<div>${Le.head}</div>`);let r=Rt(o,e);return o.insertAdjacentHTML("beforeend",`<div>${Le.moves}
+
+${Le.rest}</div>`),r},ct=(t,e)=>e?R(t)?`Bug: the robot reaches the heart in ${t.depth} moves`:`Safe: none of ${t.spots.length} states reach the heart`:"Checking every state\u2026",lt=(t,e,n="")=>{let o=V(t,`<div class="verdict" style="${n}"></div>`);return r=>{let a=ct(e.run,r);o.textContent!==a&&(o.textContent=a),o.dataset.tone=r?R(e.run)?"bad":"good":""}},dn=()=>{let t={map:Q,run:Pe(Q),startedAt:0,aimed:void 0,setMap:e=>{t.map=e,t.run=Pe(e),t.replay()},paint:(e,n)=>{if($(t.map,e)===n)return;let o=Gt(t.map,e,Te);o!==t.map&&t.setMap(o)},replay:()=>t.startedAt=performance.now()+450};return t},fe=zt,je=(t,e,n,o)=>{t.beginPath(),t.moveTo(e,n+o*.42),t.bezierCurveTo(e-o*.75,n-o*.1,e-o*.42,n-o*.62,e,n-o*.22),t.bezierCurveTo(e+o*.42,n-o*.62,e+o*.75,n-o*.1,e,n+o*.42),t.closePath()},G=(t,e,n,o,r,a)=>{t.beginPath(),t.roundRect(e,n,o,r,Math.min(a,o/2,r/2))},he=(t,e,n,o,r={})=>{let a=o,s=o*.86;t.fillStyle=r.body??"#fff",G(t,e-a*.58,n-s*.18,a*1.16,s*.36,a*.1),t.fill(),G(t,e-a/2,n-s/2,a,s,a*.3),t.fill(),r.line&&(t.strokeStyle=r.line,t.lineWidth=Math.max(1,o*.05),t.stroke()),t.fillStyle=r.face??"#0b0d10",G(t,e-a*.36,n-s*.26,a*.72,s*.48,a*.16),t.fill(),t.fillStyle=r.eye??"#cfe6ff";for(let i of[-1,1])G(t,e+i*a*.15-a*.05,n-s*(r.isHappy?.1:.16),a*.1,s*(r.isHappy?.14:.28),a*.05),t.fill()};var kt="#dbe7fb",Z="#1b1d22",U=(t,e,n,o,r={})=>{t.font=`${r.weight??500} ${r.size??13}px ${cn}`,t.fillStyle=r.tone??te,t.textAlign=r.align??"left",t.textBaseline="middle",t.fillText(e,n,o)},ae=(t,e,n,o=1,r=[])=>{t.beginPath();for(let[a,s]of e.entries())a===0?t.moveTo(s.x,s.y):t.lineTo(s.x,s.y);t.strokeStyle=n,t.lineWidth=o,t.setLineDash(r),t.stroke(),t.setLineDash([])},Ee=(t,e,n,o,r=1)=>{t.beginPath();for(let[a,s]of e.entries())a===0?t.moveTo(s.x,s.y):t.lineTo(s.x,s.y);t.closePath(),n&&(t.fillStyle=n,t.fill()),o&&(t.strokeStyle=o,t.lineWidth=r,t.stroke())},Se=(t,e,n,o,r=W)=>{je(t,e,n,o),t.fillStyle=r,t.fill()},Ie=(t,e)=>{let n=F(e)*(t.length-1),o=Math.floor(n),r=t.slice(0,o+1);return o<t.length-1&&r.push({x:B(t[o].x,t[o+1].x,n-o),y:B(t[o].y,t[o+1].y,n-o)}),r},uo=(t,e,n,o,r,a,s={})=>{let i=r/7;t.globalAlpha=s.alpha??1,t.fillStyle=s.isBad?W:"#f1f3f6",G(t,n-3,o-3,r+6,r+6,5),t.fill();for(let c of X)$(e,c)&&(t.fillStyle=s.isBad?"#7d0018":"#3a3f48",t.fillRect(n+c.x*i,o+c.y*i,i+.4,i+.4));D(a,N)||Se(t,n+3.5*i,o+3.5*i,i*.9,s.isBad?"#fff":W),he(t,n+(a.x+.5)*i,o+(a.y+.5)*i,i*1.25,{body:s.isBad?"#fff":te,eye:"#fff",face:s.isBad?Z:"#06357f",isHappy:s.isBad}),t.globalAlpha=1},Ct=(t,e,n)=>Ge(e.canvas,t,(o,r)=>{let a=n(),s={x:Math.floor((o-a.x)/a.cell),y:Math.floor((r-a.y)/a.cell)};return s.x<0||s.y<0||s.x>6||s.y>6?void 0:s}),Ht=X.toSorted((t,e)=>t.y-t.x-(e.y-e.x)),qt=(t,e,n,o=.62)=>{let r=(c,u,m=0)=>({x:t/2+(c+u-7)*n*.866,y:e*o+(u-c)*n*.5-m}),a=(c,u,m=0)=>[r(c.x+m,c.y+m,u),r(c.x+1-m,c.y+m,u),r(c.x+1-m,c.y+1-m,u),r(c.x+m,c.y+1-m,u)];return{at:r,tile:a,block:(c,u,m,f,y,p,g,w=p)=>{let x=a(u,m,y),d=a(u,m-f,y);Ee(c,[x[0],x[3],d[3],d[0]],w,g),Ee(c,[x[3],x[2],d[2],d[3]],w,g),Ee(c,x,p,g)},pick:(c,u)=>{let m=(c-t/2)/(n*.866)+7,f=(u-e*o)/(n*.5);return{x:Math.floor((m-f)/2),y:Math.floor((m+f)/2)}}}},Pt=(t,e,n,o,r=te)=>{ae(t,[e,n],r),t.beginPath(),t.arc(e.x,e.y,2.6,0,7),t.fillStyle=r,t.fill(),U(t,o,n.x+(n.x<e.x?-8:8),n.y,{tone:r,align:n.x<e.x?"right":"left"})},un=t=>["#0a5bd8","#f2a200","#0a9d6c","#8a4fd3","#00a3c4","#e8662c","#7a8a00","#c23a8f"][t%8],fn=t=>{let e=new Set(t.spots.slice(1)),n=[],o=a=>{let s=[a],i=a;for(;i&&e.has(i);)e.delete(i),i=i.parent,i&&s.unshift(i);n.push(s)},r=t.path[t.path.length-1];for(r&&o(r);e.size>0;)o([...e].reduce((a,s)=>s.depth>a.depth?s:a));return n},hn=[{name:"Blueprint",line:"Every state is a tile, lifted by the number of moves it takes to get there.",make:(t,e)=>{let n=j(t),o=qt(1,1,30);return Ge(n.canvas,e,(r,a)=>o.pick(r,a)),{frame:(r,a)=>{let{pen:s,width:i,height:c}=n.begin(),u=Math.min(i/15,c/12.5);o=qt(i,c,u,.66);let m=Math.min(u*.66,c*.42/Math.max(1,e.run.depth)),f=F(a/260,0,e.run.depth+1),y=a/260>=e.run.depth+.4;for(let x of X)Ee(s,o.tile(x,0),D(x,e.aimed)?kt:"#f7faff","#bcd0f0");let p=(x,d)=>o.at(x.x+.5,x.y+.5,d);for(let x of Ht){if($(e.map,x)){o.block(s,x,u*.7,u*.7,0,"#fff",te,"#eef4ff");continue}let d=Fe(e.run,x);if(!d||d.depth>f)continue;let l=_e(f-d.depth+.15),h=d.depth*m*l+5,v=y&&Re(e.run,d);s.globalAlpha=y&&R(e.run)&&!v?.4:1,ae(s,[p(x,0),p(x,h-5)],"#8fb1e8",1,[2,4]),o.block(s,x,h,5,.09,v?W:f-d.depth<1?te:kt,v?"#fff":te,v?"#a8001f":"#c3d7f8"),s.globalAlpha=1}let g=e.run.path.map(x=>p(x.square,x.depth*m+5));y&&g.length>0&&ae(s,Ie(g,(a/260-e.run.depth)/5),W,2.5);let w=y&&R(e.run)?p(N,e.run.depth*m+16):p(N,6);if(Se(s,w.x,w.y,u*.55),i>640){Pt(s,p({x:0,y:6},5),{x:i*.24,y:c*.93},"start");let x=Ht.findLast(d=>$(e.map,d)&&d.x>=3);x&&Pt(s,o.at(x.x+.9,x.y+.8,u*.7),{x:i*.76,y:c*.93},"a wall"),y?Pt(s,w,{x:i*.76,y:c*.1},R(e.run)?`the heart, ${e.run.depth} moves in`:"no path gets here",R(e.run)?W:te):U(s,`move ${Math.floor(f)}`,i*.76,c*.1)}}}}},{name:"Exploded view",line:"One sheet for each move, pulled apart. Drag up and down to open it.",make:(t,e)=>{let n=j(t),o=1;return n.canvas.style.touchAction="none",n.canvas.addEventListener("pointermove",r=>{r.buttons>0&&(o=F(o-r.movementY*.005,.05,1.25))}),{frame:(r,a)=>{let{pen:s,width:i,height:c}=n.begin(),u=e.run.depth+1,m=Math.min(i/15,c/16),f=qt(i,c,m,.75),y=c*.55/u*o,p=a/300,g=(x,d)=>f.at(x.x+.5,x.y+.5,d),w=Math.min(u-1,Math.floor(p));for(let x of[[0,0],[0,7],[7,7]])ae(s,[f.at(x[0],x[1],0),f.at(x[0],x[1],y*w)],"#9dbbec",1,[6,5]);for(let x=0;x<=w;x+=1){let d=x*y-(1-_e(p-x+.3))*26,l=x===w;Ee(s,[f.at(0,0,d),f.at(7,0,d),f.at(7,7,d),f.at(0,7,d)],l?"#ffffffd9":"#ffffff9c","#a9c3ee");for(let h of Ht){$(e.map,h)&&Ee(s,f.tile(h,d,.06),"#d5dae3");let v=Fe(e.run,h);if(!v||v.depth>x)continue;let M=R(e.run)&&p>u&&e.run.path[x]===v;M||v.depth===x?Ee(s,f.tile(h,d,.06),M?W:te):Ee(s,f.tile(h,d,.06),"#0a5bd81f")}i>640&&U(s,x===0?"start":`${x} ${x===1?"move":"moves"}`,f.at(7,7,d).x+18,f.at(7,7,d).y,{size:11,tone:l?te:"#8fa6cc"})}if(R(e.run)&&p>u){let x=e.run.path.map(l=>g(l.square,l.depth*y));ae(s,Ie(x,(p-u)/5),W,2.5);let d=x[x.length-1];Se(s,d.x,d.y-14,22)}}}}},{name:"Contact sheet",line:"Every state, printed. One of these pictures is the bug.",make:(t,e)=>{let n=j(t);return{frame:(o,r)=>{let{pen:a,width:s,height:i}=n.begin(),c=e.run.spots.length,u=56,m=1,f=0;for(let g=3;g<20;g+=1){let w=Math.min((s-40)/g,(i-u-16)/Math.ceil(c/g));w>f&&(f=w,m=g)}let y=(s-m*f)/2,p=r>c*65;for(let[g,w]of e.run.spots.entries()){let x=r-g*65;if(x<0)break;let d=R(e.run)&&g===c-1,l=_e(x/180),h=f*.8*(d&&p?1.08:B(.7,1,l)),v=y+g%m*f+(f-h)/2,M=u+Math.floor(g/m)*f+(f-h)/2;uo(a,e.map,v,M,h,w.square,{isBad:d,alpha:l*(p&&R(e.run)&&!d?.45:1)})}U(a,`${F(Math.floor(r/65)+1,0,c)} states`,y+f*.1,30,{size:20,tone:Z,weight:600}),p&&s>640&&U(a,R(e.run)?"heartIsSafe() is false in 1":"heartIsSafe() is true in all of them",y+m*f-f*.1,30,{size:14,tone:R(e.run)?W:"#16803c",align:"right"})}}}},{name:"Film strip",line:"The counterexample is footage. Move across it to scrub, frame by frame.",isDark:!0,make:(t,e)=>{let n=j(t),o;n.canvas.addEventListener("pointermove",a=>o=a.offsetX/n.canvas.clientWidth),n.canvas.addEventListener("pointerleave",()=>o=void 0);let r=0;return{frame:(a,s)=>{let{pen:i,width:c,height:u}=n.begin(),m=R(e.run)?e.run.path:e.run.spots.slice(0,1),f=o===void 0?F(s/480,0,m.length-1):o*(m.length-1);r+=(f-r)*.14;let y=Math.min(u*.56,c*.62),p=y*1.1,g=(u-y)/2;i.save(),i.translate(c/2,u/2),i.rotate(-.045),i.translate(-c/2,-u/2),i.fillStyle="#1a120c",i.fillRect(-60,g-y*.17,c+120,y*1.34),i.fillStyle="#050505";let w=y*.07,x=(r*p%(w*2.2)+w*2.2)%(w*2.2);for(let l=-60-x;l<c+80;l+=w*2.2)for(let h of[g-y*.125,g+y*1.06])G(i,l,h,w,w*.95,4),i.fill();for(let[l,h]of m.entries()){let v=c/2-y/2+(l-r)*p;if(v>c+60||v<-y-60)continue;let M=1-F(Math.abs(l-r)),A=R(e.run)&&l===m.length-1;i.save(),G(i,v,g,y,y,8),i.clip(),i.fillStyle=A?"#5c0312":"#0d2340",i.fillRect(v,g,y,y);let S=y/5,z=h.parent??h,C={x:F(B(z.square.x,h.square.x,.6),2,4),y:F(B(z.square.y,h.square.y,.6),2,4)};for(let q of X){let E=v+(q.x-C.x+2)*S,k=g+(q.y-C.y+2)*S;i.fillStyle=$(e.map,q)?"#0008":A?"#e4002b55":"#5fa0ff2b",G(i,E+3,k+3,S-6,S-6,6),i.fill(),D(q,N)&&!A&&Se(i,E+S/2,k+S/2,S*.6)}he(i,v+(h.square.x-C.x+2.5)*S,g+(h.square.y-C.y+2.5)*S-Math.abs(Math.sin(a/260))*4*M,S*.74,{isHappy:A}),i.fillStyle=`rgba(5,5,5,${.55*(1-M)})`,i.fillRect(v,g,y,y),i.restore(),U(i,`${l}A`,v+10,g+y*1.025+3,{size:10,tone:"#e2a24a"})}i.restore();let d=Math.round(r);U(i,R(e.run)?d===0?"let x = 0, y = 6":d>=m.length-1?"heartIsSafe() is false":`move ${d}: x = ${m[d].square.x}, y = ${m[d].square.y}`:"No footage. The heart is safe.",c/2,u-34,{size:17,tone:R(e.run)&&d>=m.length-1?"#ff5a73":"#fff",align:"center"})}}}},{name:"Rings",line:"The start is the middle. Each ring is one more move. The bug is a red thread to the edge.",make:(t,e)=>{let n=j(t);return{frame:(o,r)=>{let{pen:a,width:s,height:i}=n.begin(),c={x:s/2,y:i/2},u=(Math.min(s,i)/2-34)/Math.max(1,e.run.depth),m=r/260,f=o/24e3,y=new Map,p=d=>Math.max(1,e.run.spots.filter(l=>l.parent===d).reduce((l,h)=>l+p(h),0)),g=(d,l,h)=>{y.set(d,(l+h)/2);let v=l,M=p(d);for(let A of e.run.spots.filter(S=>S.parent===d)){let S=(h-l)*p(A)/M;g(A,v,v+S),v+=S}};g(e.run.spots[0],0,Math.PI*2);let w=(d,l=1)=>{let h=(y.get(d)??0)+f,v=d.parent??d,M=(y.get(v)??0)+f,A=B(v.depth,d.depth,l)*u,S=B(M,h,l);return{x:c.x+Math.cos(S)*A,y:c.y+Math.sin(S)*A}};for(let d=1;d<=e.run.depth;d+=1)a.beginPath(),a.arc(c.x,c.y,d*u,0,7),a.strokeStyle=d<=m?"#cddcf6":"#edf1f7",a.lineWidth=1,a.stroke();let x=m>e.run.depth+1;for(let d of[!1,!0])for(let l of e.run.spots){let h=_e(m-l.depth+1),v=x&&Re(e.run,l);if(h<=0||v!==d)continue;let M=Array.from({length:9},(z,C)=>w(l,C/8*h));l.parent&&ae(a,M,v?W:"#7fa8ea",v?3:1.4);let A=w(l,h),S=Math.min(26,u*.62);v&&D(l.square,N)?Se(a,A.x,A.y,S*1.5*(1+.08*Math.sin(o/160))):he(a,A.x,A.y,S*h,{body:v?W:l.depth===0?Z:te,face:"#ffffffe8",eye:v?W:Z})}U(a,`${e.run.spots.filter(d=>d.depth<=m).length} states`,30,34,{size:20,tone:Z,weight:600}),U(a,ct(e.run,x),30,60,{tone:x?R(e.run)?W:"#16803c":"#7b8494"})}}}},{name:"Terminal",line:"No graphics at all. The check runs inside the characters of the map.",isDark:!0,make:(t,e)=>{let n=j(t),o={x:0,y:0,cell:1};return Ct(e,n,()=>o),{frame:(r,a)=>{let{pen:s,width:i,height:c}=n.begin(),u=Math.min(c/28,i/46),m=l=>34+l*u*1.5,f="$ npx tla maze.ts",y=F((a+450)/40,0,f.length);U(s,f.slice(0,y),36,m(0),{size:u,tone:"#fff"});let p=Math.min((c-m(2))/7.4,i*.085);o={x:36,y:m(1.4),cell:p};let g=Math.max(-1,(a-500)/200),w=g>e.run.depth+1;for(let l of X){let h=Fe(e.run,l),v=o.x+(l.x+.5)*p,M=o.y+(l.y+.5)*p,A=h!==void 0&&h.depth<=g,S=w&&h!==void 0&&Re(e.run,h),z=h?F(1-(g-h.depth)/2):0;D(l,e.aimed)&&(s.fillStyle="#ffffff22",s.fillRect(v-p/2,M-p/2,p,p));let C=$(e.map,l)?"#":D(l,N)&&!S?"\u2665":A&&h?String(h.depth):"\xB7",q=$(e.map,l)?"#e8e8e8":S||D(l,N)?"#ff3355":A?`rgb(${B(60,255,z)},${B(130,255,z)},255)`:"#3d434d";U(s,C,v,M,{size:p*($(e.map,l)?.86:.56),tone:q,align:"center",weight:600})}let x=o.x+p*7+u*2.4;if(i<640)return;let d=[[`${e.run.spots.filter(l=>l.depth<=g).length} distinct states`,"#8b93a1"]];if(w&&R(e.run)){d.push(["",""],["Invariant heartIsSafe is violated.","#ff3355"],["",""]);let l=Math.floor((g-e.run.depth-1)*1.6);for(let h of e.run.path.slice(0,l+1))d.push([`State ${String(h.depth+1).padStart(2)}: x = ${h.square.x}, y = ${h.square.y}`,D(h.square,N)?"#ff3355":"#c9d1dd"])}else w&&d.push(["",""],["No error has been found.","#4ade80"]);for(let[l,h]of d.entries())U(s,h[0],x,m(1.9+l),{size:u*.92,tone:h[1]});Math.floor(r/530)%2===0&&(s.fillStyle="#fff",s.fillRect(x,m(1.9+d.length)-u*.55,u*.6,u*1.1))}}}},{name:"Transit map",line:"States are stations. The red line runs from the start straight to the heart.",paper:"#fbfaf6",make:(t,e)=>{let n=j(t),o={x:0,y:0,cell:1};Ct(e,n,()=>o);let r=e.run,a=fn(r);return{frame:(s,i)=>{r!==e.run&&(r=e.run,a=fn(r));let{pen:c,width:u,height:m}=n.begin(),f=Math.min((m-40)/7,(u-60)/7),y=Math.min(f*1.35,(u-80)/7);o={x:(u-f*7)/2,y:(m-f*7)/2,cell:f},u>760&&(o.x=60);let p=l=>({x:o.x+(l.x+.5)*f,y:o.y+(l.y+.5)*f}),g=i/230;c.fillStyle="#cfe5f4";for(let l of X)if($(e.map,l)){let h=p(l);G(c,h.x-f*.5,h.y-f*.5,f,f,D(l,e.aimed)?22:12),c.fill()}for(let[l,h]of[...a.entries()].toReversed()){let v=l===0&&R(r),M=v?W:un(l),A=F((g-h[0].depth)/(h.length-1));A<=0||ae(c,Ie(h.map(S=>p(S.square)),A),M,f*(v?.22:.16))}for(let l of r.spots){if(l.depth>g)continue;let h=p(l.square),v=l.depth===0||R(r)&&D(l.square,N);c.beginPath(),c.arc(h.x,h.y,f*(v?.2:.095),0,7),c.fillStyle="#fff",c.fill(),c.strokeStyle=Z,c.lineWidth=v?4:2.2,c.stroke()}let w=p(N);Se(c,w.x,w.y,f*.24*(R(r)&&g>r.depth?1+.12*Math.sin(s/150):1.6));let x=a[0];if(g>r.depth+1&&x){let l=s/260%(x.length+3)/(x.length-1),h=Ie(x.map(v=>p(v.square)),l).at(-1);h&&he(c,h.x,h.y,f*.4,{line:Z})}if(u<=760)return;let d=o.x+f*7+50;U(c,"maze.ts",d,o.y+26,{size:26,tone:Z,weight:700}),U(c,`${r.spots.length} stations, ${a.length} lines`,d,o.y+58,{tone:"#6b7280"});for(let[l,h]of a.slice(0,9).entries()){let v=o.y+104+l*32,M=l===0&&R(r);c.fillStyle=M?W:un(l),G(c,d,v-10,34,20,10),c.fill(),U(c,M?`Start to the heart, ${h.length-1} stops`:`${h.length-1} ${h.length===2?"stop":"stops"}`,d+46,v,{tone:M?W:Z,weight:M?700:500})}}}}},{name:"Water",line:"Pour every possible move in at once. If there's a gap, it finds the heart.",paper:"#f4f1ea",make:(t,e)=>{let n=j(t),o={x:0,y:0,cell:1};Ct(e,n,()=>o);let r=24,a=r*7,s=document.createElement("canvas");s.width=a,s.height=a;let i=s.getContext("2d"),c=i?.createImageData(a,a),u,m=new Float32Array(a*a),f=(p,g,w)=>{w.fill(1/0);let x=[[g*a+p]];w[g*a+p]=0;for(let d=0;d<x.length;d+=1)for(let l of x[d]??[]){if(Math.floor(w[l]*3)!==d)continue;let h=l%a,v=Math.floor(l/a);for(let M=-1;M<=1;M+=1)for(let A=-1;A<=1;A+=1){let S=h+A,z=v+M;if(A===0&&M===0||S<0||z<0||S>=a||z>=a||u?.[Math.floor(z/r)][Math.floor(S/r)]==="#"||A!==0&&M!==0&&(u?.[Math.floor(v/r)][Math.floor(S/r)]==="#"||u?.[Math.floor(z/r)][Math.floor(h/r)]==="#"))continue;let C=z*a+S,q=w[l]+(A!==0&&M!==0?Math.SQRT2:1);q>=w[C]||(w[C]=q,(x[Math.floor(q*3)]??=[]).push(C))}}},y=new Float32Array(a*a);return{frame:(p,g)=>{let{pen:w,width:x,height:d}=n.begin();u!==e.map&&(u=e.map,f(r/2,6.5*r,m),f(3.5*r,3.5*r,y));let l=Math.min(d-40,x-40)/7;o={x:x>760?40:(x-l*7)/2,y:(d-l*7)/2,cell:l};let h=g/1e3*51,v=m[Math.floor(3.5*r)*a+Math.floor(3.5*r)],M=h>v,A=M?(h-v)/51*90:-1;if(w.fillStyle="#e9e3d6",G(w,o.x-10,o.y-10,l*7+20,l*7+20,22),w.fill(),c&&i){for(let E=0;E<a*a;E+=1){let k=E%a,P=Math.floor(E/a),I=Math.sin(k*.33+p/420)+Math.sin(P*.27-p/510)+Math.sin((k+P)*.19+p/600),K=h-m[E]+I*1.4,oe=F(K*.7),se=F(1-Math.abs(K-2)/3)*.8,re=_e((I-1.2)/1.6)*.32,He=A>0?F((A-y[E]+I*2)/8):0,ve=E*4,De=Math.max(se,re);c.data[ve]=B(B(22,214,He),255,De),c.data[ve+1]=B(B(116,12,He),255,De),c.data[ve+2]=B(B(226,44,He),255,De),c.data[ve+3]=oe*255}i.putImageData(c,0,0),w.imageSmoothingEnabled=!0,w.imageSmoothingQuality="high",w.save(),G(w,o.x,o.y,l*7,l*7,14),w.clip(),w.drawImage(s,o.x,o.y,l*7,l*7),w.restore()}let S=X.filter(E=>$(e.map,E));for(let[E,k]of[["#0003",9],["#b9a88a",5],["#f7f1e4",0]]){w.fillStyle=E;for(let P of S){let I=D(P,e.aimed),K=$(e.map,{x:P.x+1,y:P.y}),oe=$(e.map,{x:P.x,y:P.y+1}),se=o.x+P.x*l,re=o.y+P.y*l+k-(I?2:4);G(w,se+1,re+1,l-2,l-2,l*.2),w.fill(),K&&w.fillRect(se+l*.6,re+1,l*.8,l-2),oe&&w.fillRect(se+1,re+l*.6,l-2,l*.8)}}let z=M?1:1+.06*Math.sin(p/200);if(Se(w,o.x+3.5*l,o.y+3.5*l,l*.66*z,M?"#fff":W),he(w,o.x+l/2,o.y+6.5*l+Math.sin(p/400)*3,l*.56,{line:Z,isHappy:M}),x<=760)return;let C=o.x+l*7+44,q=R(e.run)?M:h>345;U(w,q?R(e.run)?"It leaks.":"Watertight.":"Checking\u2026",C,d/2-18,{size:30,tone:q?R(e.run)?W:"#16803c":Z,weight:700}),U(w,q?R(e.run)?`${e.run.depth} moves to the heart`:`${e.run.spots.length} states, all dry inside`:"npx tla maze.ts",C,d/2+18,{tone:"#6b6456"})}}}},{name:"Puzzle",line:"Keep the heart safe. You can't build next to it, and every wall costs you.",make:(t,e)=>{let n=e.map;e.setMap(Q.map(i=>i.replaceAll("#",".")));let o=j(t),r=V(t,'<div class="puzzle"><h3></h3><p></p><button type="button">Clear</button></div>');L(r,"button").addEventListener("click",()=>e.setMap(Q.map(i=>i.replaceAll("#","."))));let a=i=>Math.abs(i.x-3)+Math.abs(i.y-3)===1,s={x:0,y:0,cell:1};return Ge(o.canvas,e,(i,c)=>{let u={x:Math.floor((i-s.x)/s.cell),y:Math.floor((c-s.y)/s.cell)};return a(u)||u.x<0||u.y<0||u.x>6||u.y>6?void 0:u}),{frame:(i,c)=>{let{pen:u,width:m,height:f}=o.begin(),y=Math.min(f-40,m-40)/7;s={x:m>760?40:(m-y*7)/2,y:(f-y*7)/2,cell:y};let p=A=>({x:s.x+(A.x+.5)*y,y:s.y+(A.y+.5)*y}),g=c/90,w=g>e.run.depth;for(let A of X){let S=Fe(e.run,A),z=p(A),C=w&&S!==void 0&&Re(e.run,S);if(u.fillStyle=$(e.map,A)?Z:C?"#ffd5dc":S&&S.depth<=g?kt:D(A,e.aimed)?"#dfe3ea":"#f1f2f5",G(u,z.x-y/2+3,z.y-y/2+3,y-6,y-6,10),u.fill(),a(A)){u.save(),u.clip();for(let q=-y;q<y;q+=11)ae(u,[{x:z.x+q-y/2,y:z.y+y/2},{x:z.x+q+y/2,y:z.y-y/2}],"#0000001c",2);u.restore()}}let x=R(e.run)&&w,d=R(e.run)?F((g-e.run.depth)/2.2/e.run.depth):0,l=p(N);x&&ae(u,Ie(e.run.path.map(A=>p(A.square)),d),W,5),d<1&&Se(u,l.x,l.y,y*.66*(1+.06*Math.sin(i/200)));let h=x?Ie(e.run.path.map(A=>p(A.square)),d).at(-1):p({x:0,y:6});h&&he(u,h.x,h.y,y*.62,{line:Z,isHappy:d>=1});let v=X.filter(A=>$(e.map,A)).length,M=!R(e.run)&&w;L(r,"h3").textContent=M?v<=8?`Solved with ${v}. That's the fewest.`:`Safe, with ${v} walls`:`${v} ${v===1?"wall":"walls"}`,L(r,"p").textContent=M?v<=8?`TLA-ts checked all ${e.run.spots.length} states. The robot can't get in.`:"It can be done with 8.":w?`The robot still gets in, in ${e.run.depth} moves.`:"Checking\u2026",r.dataset.tone=M?"good":""},leave:()=>e.setMap(n)}}},{name:"Music box",line:"Every state is a note. A safe maze resolves. A bug ends on the wrong chord.",isDark:!0,make:(t,e)=>{let n=j(t),o=V(t,'<button type="button" class="sound">Play with sound</button>'),r,a=[0,2,4,7,9,12,14],s=(m,f,y,p="triangle")=>{if(!r)return;let g=r.createOscillator(),w=r.createGain();g.type=p,g.frequency.value=m,w.gain.setValueAtTime(y,r.currentTime),w.gain.exponentialRampToValueAtTime(1e-4,r.currentTime+f),g.connect(w).connect(r.destination),g.start(),g.stop(r.currentTime+f)},i=m=>196*2**((a[6-m.y]+(m.x%3===0?0:m.x%3===1?12:7))/12);o.addEventListener("click",()=>{if(r){r.close(),r=void 0,o.textContent="Play with sound";return}r=new AudioContext,o.textContent="Sound off",e.replay()});let c=-1,u=0;return{frame:(m,f)=>{u!==e.startedAt&&(u=e.startedAt,c=-1);let{pen:y,width:p,height:g}=n.begin(),x=f/340,d=e.run.depth+2,l=40,h=(p-l*2)/d,v=(g-150)/49,M=X.toSorted((E,k)=>E.y-k.y||E.x-k.x),A=E=>56+M.findIndex(k=>D(k,E))*v;for(let E=0;E<7;E+=1)y.fillStyle=E%2===0?"#ffffff08":"#ffffff03",y.fillRect(l,56+E*7*v,p-l*2,7*v);for(let E=0;E<=d;E+=1)ae(y,[{x:l+E*h,y:56},{x:l+E*h,y:56+49*v}],E%4===0?"#ffffff26":"#ffffff10");let S=Math.floor(x);if(S>c&&S<=e.run.depth+1){c=S;let E=e.run.spots.filter(k=>k.depth===S);for(let[k,P]of E.entries()){let I=D(P.square,N);setTimeout(()=>I?[110,116.5,155.6,164.8].forEach(K=>s(K,2.2,.11,"sawtooth")):s(i(P.square),.9,.09),k*38)}if(S===e.run.depth+1&&!R(e.run))for(let k of[196,246.9,293.7,392])s(k,2.6,.09)}let z=x>e.run.depth+1;for(let E of e.run.spots){let k=l+E.depth*h,P=A(E.square),I=x>=E.depth?Math.exp(-(x-E.depth)*1.8):0,K=Re(e.run,E)&&z,oe=D(E.square,N);y.shadowColor=oe||K?W:"#5aa2ff",y.shadowBlur=I*26+(K?10:0),y.fillStyle=x<E.depth?"#2b3446":oe||K?W:`rgb(${B(64,230,I)},${B(130,240,I)},255)`,G(y,k+2,P-I*2,h*.92-4,Math.max(6,v*1.5)+I*4,4),y.fill(),y.shadowBlur=0}let C=l+F(x,0,d)*h;z||ae(y,[{x:C,y:44},{x:C,y:62+49*v}],"#fff",2),e.run.spots.filter(E=>E.depth<=x).at(-1)&&!z&&he(y,C,34,26,{}),U(y,ct(e.run,z),l,g-44,{size:15,tone:z?R(e.run)?"#ff5a73":"#6ee7a0":"#8b93a1"})},leave:()=>{r?.close()}}}}];var pe="position:absolute;inset:0;width:100%;height:100%",Wt=(t,e)=>!t||!e?"":e.square.x>t.square.x?"right":e.square.x<t.square.x?"left":e.square.y>t.square.y?"down":"up",fo=t=>{let e=[{square:Te,parent:void 0,depth:0}];for(let n of t){let o=e[e.length-1],r={x:o.square.x+(n==="r"?1:n==="l"?-1:0),y:o.square.y+(n==="d"?1:n==="u"?-1:0)};e.push({square:r,parent:o,depth:o.depth+1})}return{spots:e,path:[],depth:e.length-1}},pn=[{name:"Side by side",line:"Your demo, turned around: the maze gets half the box instead of a corner.",make:(t,e)=>{let n=V(t,'<div class="card split"><div class="bar"><span class="tab on">TypeScript</span><span class="tab">TLA+</span><span class="tab">Statechart</span></div><div class="left"></div><div class="right"></div></div>'),o=lt(L(n,".bar"),e),r=ln(L(n,".left"),e),a=ne(L(n,".right"),e,pe);return{frame:(s,i)=>{let c=fe(e.run,"swarm");a.draw(s,"swarm"),r(i,c.tick),o(i>=c.found)},leave:a.leave}}},{name:"The map is the maze",line:"The MAP in the code is the real board. You build walls right inside the source.",make:(t,e)=>{let n=V(t,'<div class="inline"><pre class="code big"></pre></div>'),o=L(n,"pre");o.insertAdjacentHTML("beforeend",`<div>${Le.head}</div><div><i class="k">const</i> MAP = [</div><div class="hole"></div><div>];</div><div>${Le.moves}
+
+${Le.rest}</div>`);let r=ne(L(o,".hole"),e,pe),a=lt(t,e,"position:absolute;right:20px;bottom:18px;background:#fff;padding:4px 10px;border-radius:8px");return{frame:(s,i)=>{r.draw(s,"swarm",{look:{zoom:1.02}}),a(i>=fe(e.run,"swarm").found)},leave:r.leave}}},{name:"Swarm",line:"One robot splits into every robot it could be. That's what checking every state means.",isDark:!0,make:(t,e)=>{let n=ne(t,e,pe),o=Rt(V(t,'<pre class="code over" style="left:36px;top:32px"></pre>'),e),r=V(t,'<div class="count"><b>0</b><span></span></div>');return{frame:(a,s)=>{let i=fe(e.run,"swarm");n.draw(a,"swarm",{look:{shift:t.clientWidth>700?-2.3:0}}),o(s,i.tick);let c=s>=i.found;L(r,"b").textContent=String(e.run.spots.filter(u=>u.depth*i.tick<=s).length),r.dataset.tone=c&&R(e.run)?"bad":"",L(r,"span").textContent=c?R(e.run)?`states in, one robot is at the heart. ${e.run.depth} moves.`:"states. The heart is safe in all of them.":"states"},leave:n.leave}}},{name:"Chase",line:"When there's a bug, the camera drops behind the robot and rides it to the heart.",isDark:!0,make:(t,e)=>{let n=ne(t,e,pe),o=V(t,'<div class="count"><b>0</b><span></span></div>');return{frame:(r,a)=>{let s=fe(e.run,"chase");n.draw(r,"chase");let i=s.isFailing&&a>s.walkFrom&&a<s.home,c=F(Math.floor((a-s.walkFrom)/Ye)+1,0,e.run.depth);L(o,"b").textContent=String(i?c:e.run.spots.filter(u=>u.depth*s.tick<=a).length),L(o,"span").textContent=i?`move("${Wt(e.run.path[c-1],e.run.path[c])}")`:a<s.found?"states":R(e.run)?"states. Following the one that broke the rule.":"states. The heart is safe in all of them."},leave:n.leave}}},{name:"Through its eyes",line:"You are the robot. The trace TLA-ts found plays back in first person.",isDark:!0,make:(t,e)=>{let n=ne(t,e,pe),o=V(t,'<div class="visor"></div>'),r=V(t,'<pre class="hud"></pre>'),a=j(t,"position:absolute;right:40px;bottom:40px;width:120px;height:120px");return{frame:(s,i)=>{let c=fe(e.run,"eye");n.draw(s,"eye");let u=c.isFailing&&i>c.walkFrom-350&&i<c.home+300;o.style.opacity=u?"1":"0";let m=F(Math.floor((i-c.walkFrom)/Ye)+1,0,e.run.depth);r.style.opacity=u?"1":"0",r.textContent=e.run.path.slice(1,m+1).map((g,w)=>`${String(w+1).padStart(2)}  move("${Wt(g.parent,g)}")`).join(`
+`)+(i>c.taken?`
+
+    heartIsSafe() is false`:""),r.dataset.tone=i>c.taken?"bad":"";let{pen:f,width:y}=a.begin(),p=y/7;for(let g of X){let w=e.run.path.findIndex(x=>D(x.square,g));f.fillStyle=$(e.map,g)?"#fff9":u&&w!==-1&&w<=m?W:"#fff2",f.fillRect(g.x*p+1,g.y*p+1,p-2,p-2)}f.fillStyle=W,je(f,(N.x+.5)*p,(N.y+.5)*p,p*.8),f.fill()},leave:n.leave}}},{name:"A test, and every state",line:"Left: the test you'd write, passing. Right: the same code, checked. The whole pitch in one look.",isDark:!0,make:(t,e)=>{let n=V(t,'<div class="pair"><div><div class="slot"></div><h3></h3><p></p></div><div><div class="slot"></div><h3></h3><p></p></div></div>'),[o,r]=[...n.children].filter(c=>c instanceof HTMLElement),a=fo("rrrurrruu"),s=ne(L(o,".slot"),e,pe,{canPaint:!1}),i=ne(L(r,".slot"),e,pe);return{frame:(c,u)=>{s.draw(c,"walk",{run:a}),i.draw(c,"swarm");let m=fe(e.run,"swarm"),f=F(Math.floor(u/420),0,a.depth);L(o,"h3").textContent=f>=a.depth?"\u2713 1 test passed":`move("${Wt(a.spots[f],a.spots[f+1])}")`,L(o,"p").textContent=`A test tries ${f+1} states`,o.dataset.tone=f>=a.depth?"good":"";let y=u>=m.found;L(r,"h3").textContent=y?R(e.run)?"\u2717 The robot reaches the heart":"\u2713 The heart is safe":"npx tla maze.ts",L(r,"p").textContent=`TLA-ts tries ${e.run.spots.filter(p=>p.depth*m.tick<=u).length}`,r.dataset.tone=y?R(e.run)?"bad":"good":""},leave:()=>{s.leave(),i.leave()}}}},{name:"Before and after",line:"One character of the fix, and what it does to every state.",make:(t,e)=>{let n=V(t,'<div class="pair light"><div><div class="slot"></div><pre class="code diff del">- "..#<u>.</u>#..",</pre><p></p></div><div><div class="slot"></div><pre class="code diff ins">+ "..#<u>#</u>#..",</pre><p></p></div></div>'),[o,r]=[...n.children].filter(u=>u instanceof HTMLElement),a=Pe(Q),s=Pe(Lt),i=ne(L(o,".slot"),e,pe,{canPaint:!1}),c=ne(L(r,".slot"),e,pe,{canPaint:!1});return{frame:(u,m)=>{i.draw(u,"swarm",{map:Q,run:a}),c.draw(u,"swarm",{map:Lt,run:s});let f=m>=fe(s,"swarm").found;L(o,"p").textContent=f?`Reaches the heart in ${a.depth} moves`:"Checking\u2026",L(r,"p").textContent=f?`Safe in all ${s.spots.length} states`:"Checking\u2026",o.dataset.tone=f?"bad":"",r.dataset.tone=f?"good":""},leave:()=>{i.leave(),c.leave()}}}},{name:"Turntable",line:"Drag to spin the board. Drag the bar to run the check back and forth.",isDark:!0,make:(t,e)=>{let n=ne(t,e,`${pe};cursor:grab;touch-action:none`,{canPaint:!1}),o=V(t,'<label class="scrub"><input type="range" min="0" max="1000" value="0" aria-label="Time"><span></span></label>'),r=o.querySelector("input"),a=-.5,s=.5,i=.0025,c;return n.canvas.addEventListener("pointerdown",u=>n.canvas.setPointerCapture(u.pointerId)),n.canvas.addEventListener("pointermove",u=>{u.buttons!==0&&(i=-u.movementX*.008,a+=i,s=F(s+u.movementY*.004))}),r?.addEventListener("input",()=>c=Number(r.value)/1e3),{frame:(u,m)=>{i+=(.0025-i)*.03,a+=i;let f=fe(e.run,"swarm"),y=f.found+1400,p=c===void 0?m:c*y;n.draw(u,"swarm",{startedAt:u-p,look:{orbit:{turn:a,height:s},zoom:1.05}}),r&&c===void 0&&(r.value=String(F(m/y)*1e3)),L(o,"span").textContent=`${e.run.spots.filter(g=>g.depth*f.tick<=p).length} states`},leave:n.leave}}},{name:"One bit",line:"The same 3D board, dithered down to ink on paper.",paper:"#efeadd",make:(t,e)=>{let n=ne(t,e,"position:absolute;inset:0;width:100%;height:100%;opacity:0"),o=document.createElement("canvas"),r=o.getContext("2d",{willReadFrequently:!0}),a=j(t,"position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated"),s=lt(t,e,`position:absolute;left:20px;top:20px;font:600 17px ${ho};background:#efeadd;padding:6px 12px;border-radius:8px`),i=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];return{frame:(c,u)=>{n.draw(c,"swarm",{look:{zoom:1}}),s(u>=fe(e.run,"swarm").found);let{pen:m,width:f,height:y}=a.begin(),p=Math.round(f/3),g=Math.round(y/3);if(!r||p===0)return;(o.width!==p||o.height!==g)&&(o.width=p,o.height=g),r.clearRect(0,0,p,g),r.drawImage(n.canvas,0,0,p,g);let w=r.getImageData(0,0,p,g),x=w.data;for(let d=0;d<p*g;d+=1){let l=d*4,h=d%p,v=Math.floor(d/p),[M,A,S,z]=[x[l],x[l+1],x[l+2],x[l+3]],C=(Math.max(M,A,S)*.6+(M+A+S)*.133)/255,q=M>90&&M>S*1.7&&M>A*1.9,E=(i[v%4*4+h%4]+.5)/16,k=z>235,P=k&&Math.pow(C,.72)<E,I=q&&(k||z/255*.42>E),[K,oe,se]=P?[26,24,20]:I?[226,32,40]:[239,234,221];x[l]=K,x[l+1]=oe,x[l+2]=se,x[l+3]=255}r.putImageData(w,0,0),m.imageSmoothingEnabled=!1,m.drawImage(o,0,0,p*3,g*3)},leave:n.leave}}},{name:"You against TLA-ts",line:"Find the bug yourself with the arrow keys. It finishes before your third move.",make:(t,e)=>{let n=V(t,'<div class="pair light"><div><div class="slot"></div><h3></h3><p></p></div><div><div class="slot"></div><h3></h3><p></p></div></div>'),[o,r]=[...n.children].filter(y=>y instanceof HTMLElement),a=[j(L(o,".slot")),j(L(r,".slot"))],s=[{square:Te,parent:void 0,depth:0}],i=e.map,c,u=0,m={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]},f=y=>{let p=m[y.key];if(!p)return;y.preventDefault();let g=s[s.length-1];if(D(g.square,N))return;let w={x:g.square.x+p[0],y:g.square.y+p[1]};c??=performance.now(),!(e.map[w.y]?.[w.x]===void 0||$(e.map,w))&&(u=performance.now(),s.push({square:w,parent:g,depth:g.depth+1}))};return addEventListener("keydown",f),{frame:y=>{i!==e.map&&(i=e.map,s=[s[0]],c=void 0);let p=c===void 0?-1:y-c,g=new Set(s.map(l=>l.square.y*7+l.square.x)),w=D(s[s.length-1].square,N);for(let[l,h]of a.entries()){let{pen:v,width:M,height:A}=h.begin(),S=Math.min(M,A)/7.6,z=(M-S*7)/2,C=(A-S*7)/2,q=l===1&&p>e.run.depth*45;for(let E of X){let k=e.run.spots.find(K=>D(K.square,E)),P=l===0?g.has(E.y*7+E.x):k!==void 0&&p>=k.depth*45,I=q&&k!==void 0&&e.run.path.includes(k);v.fillStyle=$(e.map,E)?"#22252b":I?W:P?"#cfe0fb":"#f1f2f4",po(v,z+E.x*S+2,C+E.y*S+2,S-4,7)}if(v.fillStyle=W,(l===1||!w)&&(je(v,z+3.5*S,C+3.5*S,S*.62),q&&R(e.run)&&(v.fillStyle="#fff"),v.fill()),l===0){let E=s[s.length-1],k=E.parent??E,P=F((y-u)/120);he(v,z+(k.square.x+(E.square.x-k.square.x)*P+.5)*S,C+(k.square.y+(E.square.y-k.square.y)*P+.5)*S,S*.62,{body:"#fff",line:"#22252b",isHappy:w})}}L(o,"h3").textContent=w?`You got it in ${s.length-1} moves`:`You: ${g.size} of ${e.run.spots.length} states`,L(o,"p").textContent=w?"But was that the only way in?":"Press the arrow keys";let x=e.run.spots.filter(l=>p>=l.depth*45).length,d=p>e.run.depth*45;L(r,"h3").textContent=`TLA-ts: ${x} of ${e.run.spots.length} states`,L(r,"p").textContent=p<0?"Waiting for you to start":d?R(e.run)?`Done. Shortest way in: ${e.run.depth} moves`:"Done. There is no way in":"Checking\u2026",r.dataset.tone=d?R(e.run)?"bad":"good":""},leave:()=>removeEventListener("keydown",f)}}}],ho="ui-monospace, Menlo, monospace",po=(t,e,n,o,r)=>{t.beginPath(),t.roundRect(e,n,o,o,r),t.fill()};var ut=[...pn,...hn],ke=dn(),dt=L(document.body,"#stage"),mo=L(document.body,"#title"),yo=L(document.body,"#line"),It=L(document.body,"#strip"),_t=L(document.body,"#keep"),go=L(document.body,"#kept"),mn="maze-lab-kept",xo=()=>{try{return JSON.parse(localStorage.getItem(mn)??"[]")}catch{return[]}},me=xo(),J=0,Ft,yn=()=>{for(let[t,e]of[...It.children].entries())e.setAttribute("aria-pressed",String(t===J)),e.toggleAttribute("data-kept",me.includes(t+1));_t.setAttribute("aria-pressed",String(me.includes(J+1))),_t.textContent=me.includes(J+1)?"\u2665 Kept":"\u2661 Keep",go.textContent=me.length>0?`Kept: ${me.join(", ")}`:""},Ce=t=>{J=(t+ut.length)%ut.length,Ft?.leave?.();let e=ut[J];dt.replaceChildren(),dt.className=e.isDark?"dark":"",dt.style.background=e.paper??"",mo.textContent=`${J+1}. ${e.name}`,yo.textContent=e.line,history.replaceState(null,"",`#${J+1}`),ke.aimed=void 0,ke.replay(),Ft=e.make(dt,ke),It.children[J]?.scrollIntoView({block:"nearest",inline:"center"}),yn()};for(let[t,e]of ut.entries()){let n=V(It,`<button type="button">${t+1}</button>`);n.title=e.name,n.addEventListener("click",()=>Ce(t))}L(document.body,"#next").addEventListener("click",()=>Ce(J+1));L(document.body,"#prev").addEventListener("click",()=>Ce(J-1));L(document.body,"#replay").addEventListener("click",()=>ke.replay());L(document.body,"#reset").addEventListener("click",()=>ke.setMap(Q));_t.addEventListener("click",()=>{let t=J+1;me=me.includes(t)?me.filter(e=>e!==t):[...me,t].toSorted((e,n)=>e-n);try{localStorage.setItem(mn,JSON.stringify(me))}catch{}yn()});addEventListener("keydown",t=>{t.metaKey||t.ctrlKey||t.target instanceof HTMLInputElement||((t.key==="j"||t.key==="]")&&Ce(J+1),(t.key==="k"||t.key==="[")&&Ce(J-1),t.key==="r"&&ke.replay())});addEventListener("hashchange",()=>Ce(Number(location.hash.slice(1))-1||0));Ce((Number(location.hash.slice(1))||1)-1);requestAnimationFrame(function t(e){Ft?.frame(e,e-ke.startedAt),requestAnimationFrame(t)});
+</script>
+</html>

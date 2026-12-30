@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef } from "react";
 import { BenchmarkChart } from "@/components/benchmark-chart";
-import { Lab } from "@/lab/lab";
+import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
 import { Install } from "@/components/install";
 import { ScrollFade } from "@/components/scroll-fade";
@@ -69,7 +69,13 @@ const Page = () => (
           <p className="w-max max-w-[calc(100%+0.75rem)] text-pretty">
             Here&rsquo;s a TypeScript maze game:
           </p>
-          <Lab />
+          <Example.Root>
+            <Example.Source>
+              <Example.Preview />
+            </Example.Source>
+            <Example.Hint />
+            <Example.Tour />
+          </Example.Root>
           <ExamplesLink />
         </Section.Root>
         <Install />
