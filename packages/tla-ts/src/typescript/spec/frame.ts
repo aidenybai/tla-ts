@@ -26,6 +26,7 @@ import {
   isPlain,
   isScript,
   isTypeReference,
+  isNonPublic,
   skipCasts,
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
@@ -2472,12 +2473,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const constructSignatures = type.getConstructSignatures();
     return [
       ...type.getCallSignatures().flatMap((signature) => fromSignature(signature, false)),
-      ...constructSignatures.flatMap((signature) => fromSignature(signature, true)),
+      ...constructSignatures
+        .filter((signature) => {
+          const declaration = signature.getDeclaration();
+          return declaration === undefined || !isNonPublic(declaration);
+        })
+        .flatMap((signature) => fromSignature(signature, true)),
       ...(constructSignatures.length === 0
         ? []
         : type
             .getProperties()
-            .filter((property) => property.name !== "prototype")
+            .filter(
+              (property) =>
+                property.name !== "prototype" && !(property.declarations ?? []).some(isNonPublic),
+            )
             .flatMap((property) => getCandidates([...path, property.name], property))),
     ];
   };

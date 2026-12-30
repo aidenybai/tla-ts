@@ -14,6 +14,16 @@ export const getModifier = (node: ts.Node, kind: ts.SyntaxKind) => {
 export const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
   getModifier(node, kind) !== undefined;
 
+export const isNonPublic = (declaration: ts.Declaration) => {
+  const name = ts.getNameOfDeclaration(declaration);
+  return (
+    (ts.getCombinedModifierFlags(declaration) &
+      (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !==
+      0 ||
+    (name !== undefined && ts.isPrivateIdentifier(name))
+  );
+};
+
 const isExportSyntax = (node: ts.Node) =>
   ts.isExportDeclaration(node) ||
   ts.isExportAssignment(node) ||
