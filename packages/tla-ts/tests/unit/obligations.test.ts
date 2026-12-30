@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { formatSummary, getObligations } from "../../src/obligations";
-import { createContextMap, getFresh, type Hyp } from "../../src/obligations/expression";
+import {
+  adjoinAll,
+  createContextMap,
+  getFresh,
+  type Expr,
+  type Hyp,
+} from "../../src/obligations/expression";
+import { getExprLevel } from "../../src/obligations/levels";
 import { findMethods } from "../../src/prover/prep/methods";
 
 const getTexts = (body: string) =>
@@ -28,6 +35,27 @@ THEOREM TRUE
     expect(warnings).toEqual([
       'File "Test.tla", line 6, characters 3-4:\nError: ENABLEDaxioms depends on assumption of expression level > 1',
     ]);
+  });
+
+  it("ignores the level of a definition that an ENABLEDaxioms step doesn't use", () => {
+    const [module] = getObligations(
+      [
+        {
+          file: "Test.tla",
+          source: `---- MODULE Test ----
+ENABLEDaxioms == TRUE (*{ by (prover:"enabledaxioms") }*)
+VARIABLE x
+B == (x')'
+A == x = 1
+THEOREM ENABLED (x' = 1) <=> TRUE
+<1>1. A OMITTED
+<1>2. QED BY <1>1, ENABLEDaxioms
+====`,
+        },
+      ],
+      () => undefined,
+    );
+    expect(module.obligations[0].isEnabledAxiomsSound).toBe(true);
   });
 
   it("reads a proof of 5,000 sibling steps", () => {
@@ -487,6 +515,46 @@ THEOREM [TRUE]_"FALSE" OBVIOUS`),
         "CONSTANT A\nTHEOREM A => A\n<1>1. e :: A => A\n  OBVIOUS\n<1>2. <1>1!g\n  OBVIOUS\n<1> QED\n  BY <1>1",
       ),
     ).toThrow("Could not resolve subexpression reference");
+  });
+});
+
+describe("levels match tlapm", () => {
+  it.each([
+    { parameter: "x", level: 2 },
+    { parameter: "z", level: 0 },
+  ])("gives \\A x : LET Op($parameter) == x IN Op(v') level $level", (levelCase) => {
+    const expression: Expr = {
+      kind: "Quant",
+      quantifier: "Forall",
+      bounds: [{ name: "x", level: "Constant", domain: { kind: "NoDomain" } }],
+      body: {
+        kind: "Let",
+        definitions: [
+          {
+            kind: "Operator",
+            name: "Op",
+            body: {
+              kind: "Lambda",
+              params: [{ name: levelCase.parameter, shape: 0 }],
+              body: { kind: "Ix", index: 2 },
+            },
+          },
+        ],
+        body: {
+          kind: "Apply",
+          operator: { kind: "Ix", index: 1 },
+          args: [
+            {
+              kind: "Apply",
+              operator: { kind: "Internal", builtin: "Prime" },
+              args: [{ kind: "Ix", index: 3 }],
+            },
+          ],
+        },
+      },
+    };
+    const scope = adjoinAll(undefined, [{ kind: "Flex", name: "v" }]);
+    expect(getExprLevel(scope, expression)).toBe(levelCase.level);
   });
 });
 

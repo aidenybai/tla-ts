@@ -3,11 +3,12 @@ import { expandActionOperators, lambdify } from "../../obligations/action";
 import { createAnonymizer } from "../../obligations/anonymize";
 import { isEqualExpr, isEqualExprShifted } from "../../obligations/equality";
 import {
-  getHypLevelInfoFlat,
+  getHypLevelInfo,
   LEVEL_FLAG_EXCEPT,
   LEVEL_FLAG_LET,
   levelScanFlags,
   resetLevelScanFlags,
+  type LeveledHyps,
 } from "../../obligations/levels";
 import {
   placeAt,
@@ -544,14 +545,16 @@ export const getOrigLevelInfos = (
     infos[i] = lastOrigLvlInfos[i];
     hasExcept[i] = lastOrigLvlHasExcept[i];
   }
+  const preceding: LeveledHyps = { hyps: origContext, infos, size: kept };
   for (let i = kept; i < count; i++) {
+    preceding.size = i;
     resetLevelScanFlags();
     const hyp = origContext[i];
-    let info = getHypLevelInfoFlat(origContext, infos, i, hyp);
+    let info = getHypLevelInfo(preceding, hyp);
     if ((levelScanFlags & LEVEL_FLAG_LET) !== 0 && hyp.kind === "Defn") {
       const letNormalized = mapHyp(hyp, scanAndNormalizeLet, "all");
       resetLevelScanFlags();
-      info = getHypLevelInfoFlat(origContext, infos, i, letNormalized);
+      info = getHypLevelInfo(preceding, letNormalized);
     }
     infos[i] = info;
     hasExcept[i] = (levelScanFlags & LEVEL_FLAG_EXCEPT) !== 0 ? 1 : 0;

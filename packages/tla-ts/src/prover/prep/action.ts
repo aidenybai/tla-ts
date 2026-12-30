@@ -30,8 +30,7 @@ import { renderDoc } from "../../obligations/format";
 import {
   checkHypLevel,
   getExprLevel,
-  getExprLevelFlat,
-  getHypLevelInfoFlat,
+  getHypLevelInfo,
   LEVEL_FLAG_BINDER,
   LEVEL_FLAG_COALESCE,
   LEVEL_FLAG_COMMUTE,
@@ -40,6 +39,7 @@ import {
   LEVEL_FLAG_UNCHANGED,
   levelScanFlags,
   resetLevelScanFlags,
+  type LeveledHyps,
 } from "../../obligations/levels";
 import { printExpression } from "../../obligations/printer";
 import { getMd5 } from "./md5";
@@ -194,13 +194,7 @@ export const LEVEL_NUMBER_PREFIXES = ["CONSTANT", "STATE", "ACTION", "TEMPORAL"]
 
 const getRenamed = (kind: string, name: string) => `${kind}_${name}_`;
 
-const getOriginalLevelFlat = (
-  hyps: readonly Hyp[],
-  infos: readonly LevelInfo[],
-  hypCount: number,
-  hyp: Hyp,
-  computedLevel: number,
-) => {
+const getOriginalLevel = (preceding: LeveledHyps, hyp: Hyp, computedLevel: number) => {
   if (hyp.kind !== "Defn" || hyp.definition.kind !== "Operator") return undefined;
   const body = hyp.definition.body;
   if (body.kind === "Apply" && body.operator.kind === "Internal" && body.args.length === 1) {
@@ -211,20 +205,15 @@ const getOriginalLevelFlat = (
         const flattenTuple = (x: Expr): Expr[] =>
           x.kind === "Tuple" ? x.elements.flatMap(flattenTuple) : [x];
         const items = flattenTuple(inner.args[0]);
-        return getExprLevelFlat(
-          hyps,
-          infos,
-          hypCount,
-          items.length === 1 ? items[0] : inner.args[0],
-        );
+        return getExprLevel(preceding, items.length === 1 ? items[0] : inner.args[0]);
       }
-      return getExprLevelFlat(hyps, infos, hypCount, inner);
+      return getExprLevel(preceding, inner);
     }
     if (b === "UNCHANGED") {
       const flattenTuple = (x: Expr): Expr[] =>
         x.kind === "Tuple" ? x.elements.flatMap(flattenTuple) : [x];
       const items = flattenTuple(body.args[0]);
-      return getExprLevelFlat(hyps, infos, hypCount, items.length === 1 ? items[0] : body.args[0]);
+      return getExprLevel(preceding, items.length === 1 ? items[0] : body.args[0]);
     }
   }
   return computedLevel;
@@ -773,10 +762,12 @@ export const processObligation = (sequent: Sequent): Sequent => {
     finalHyps[index] = lastFinalHyps[index];
   }
 
+  const preceding: LeveledHyps = { hyps: keys, infos: origInfos, size: kept };
   for (let index = kept; index < count; index++) {
     const hyp = keys[index];
+    preceding.size = index;
     const origIdx = deferred !== undefined ? deferred.outToOrig[index] : -1;
-    if (origIdx !== -1 && origLvl !== undefined) {
+    if (origIdx !== -1 && deferred !== undefined && origLvl !== undefined) {
       if (hyp.kind === "Fact") {
         origInfos[index] = origLvl.infos[origIdx];
         commutedHyps[index] = hyp;
@@ -787,15 +778,13 @@ export const processObligation = (sequent: Sequent): Sequent => {
       if (
         hyp.kind === "Defn" &&
         hyp.definition.kind === "Operator" &&
-        !(deferred!.isAllNonTemporal && origLvl.hasExcept[origIdx] === 1)
+        !(deferred.isAllNonTemporal && origLvl.hasExcept[origIdx] === 1)
       ) {
         const origInfo = origLvl.infos[origIdx];
         origInfos[index] = origInfo;
         commutedHyps[index] = hyp;
-        const origLevel = getOriginalLevelFlat(
-          deferred!.origContext,
-          origLvl.infos,
-          origIdx,
+        const origLevel = getOriginalLevel(
+          { hyps: deferred.origContext, infos: origLvl.infos, size: origIdx },
           hyp,
           origInfo.level,
         );
@@ -806,7 +795,7 @@ export const processObligation = (sequent: Sequent): Sequent => {
           name: getRenamed(kind, hyp.definition.name),
         };
         deferredDefnMeta.set(renamedDef, {
-          table: deferred!,
+          table: deferred,
           outIndex: index,
           origHyp: hyp,
           commutedHyps,
@@ -819,12 +808,12 @@ export const processObligation = (sequent: Sequent): Sequent => {
         continue;
       }
       // Rare Hidden Defn with Except under non-temporal context: materialize eagerly.
-      const materialized = materializeDeferredHyp(deferred!, index, hyp);
+      const materialized = materializeDeferredHyp(deferred, index, hyp);
       resetLevelScanFlags();
-      const origInfo = getHypLevelInfoFlat(keys, origInfos, index, materialized);
+      const origInfo = getHypLevelInfo(preceding, materialized);
       origInfos[index] = origInfo;
       commutedHyps[index] = materialized;
-      const origLevel = getOriginalLevelFlat(keys, origInfos, index, materialized, origInfo.level);
+      const origLevel = getOriginalLevel(preceding, materialized, origInfo.level);
       const kind = LEVEL_NUMBER_PREFIXES[origLevel ?? origInfo.level];
       if (kind === undefined) throw new TlapmBugError();
       const renamed: Hyp =
@@ -843,7 +832,7 @@ export const processObligation = (sequent: Sequent): Sequent => {
     }
 
     resetLevelScanFlags();
-    const origInfo = getHypLevelInfoFlat(keys, origInfos, index, hyp);
+    const origInfo = getHypLevelInfo(preceding, hyp);
     origInfos[index] = origInfo;
 
     if (hyp.kind === "Fact" && hyp.visibility === "Hidden") {
@@ -854,7 +843,7 @@ export const processObligation = (sequent: Sequent): Sequent => {
     }
 
     if (hyp.kind === "Fresh" && hyp.domain !== undefined) {
-      getExprLevelFlat(keys, origInfos, index, hyp.domain);
+      getExprLevel(preceding, hyp.domain);
     }
     const flags = levelScanFlags;
 
@@ -877,7 +866,7 @@ export const processObligation = (sequent: Sequent): Sequent => {
     const renamed = renameHypFast(
       () => buildLazyScope(renamedHyps, renamedScopes, origInfos, index),
       commuted,
-      getOriginalLevelFlat(keys, origInfos, index, hyp, origInfo.level),
+      getOriginalLevel(preceding, hyp, origInfo.level),
       hasBinder,
       hasLetOrSeq,
     );
@@ -905,8 +894,9 @@ export const processObligation = (sequent: Sequent): Sequent => {
   lastCoalescedScopes = coalescedScopes;
   lastFinalHyps = finalHyps;
 
+  preceding.size = count;
   resetLevelScanFlags();
-  getExprLevelFlat(keys, origInfos, count, sequent.active);
+  getExprLevel(preceding, sequent.active);
   const activeFlags = levelScanFlags;
 
   const activeNeedsAction = (activeFlags & (LEVEL_FLAG_SUB | LEVEL_FLAG_UNCHANGED)) !== 0;
