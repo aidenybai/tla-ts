@@ -413,6 +413,7 @@ export const createTranslator = (module: ProofModule) => {
   const constantValues = new Map<ts.Symbol, Value>();
   const compiling = new Set<ts.Symbol>();
   const inlining: FunctionNode[] = [];
+  let hasStringSequences = false;
   const variableSymbols = new Map(module.variables.map((variable) => [variable.symbol, variable]));
   const stateValues: ReadonlyMap<ts.Symbol, Value> = new Map(
     module.variables.map((variable) => [variable.symbol, getTyped(simple(variable.name))]),
@@ -1562,6 +1563,7 @@ export const createTranslator = (module: ProofModule) => {
     const field = node.name.text;
     const objectType = getType(object);
     if (field === "length" && (isArray(object) || isStringType(objectType))) {
+      if (!isArray(object)) hasStringSequences = true;
       const length = isArray(object) ? getStaticLength(object) : undefined;
       const value = getLength(translateExpression(object, scope));
       return length === undefined ? value : { ...value, constant: BigInt(length) };
@@ -1782,6 +1784,7 @@ export const createTranslator = (module: ProofModule) => {
           node,
         );
       }
+      hasStringSequences = true;
       const left = translateExpression(node.left, scope);
       const right = translateExpression(node.right, scope);
       return getFolded(
@@ -2761,6 +2764,7 @@ export const createTranslator = (module: ProofModule) => {
         const target = getTarget(node.left, scope);
         requireAssignable(target, node);
         if (compound === Kind.PlusToken && isStringType(getType(node.left))) {
+          hasStringSequences = true;
           const operand = translateExpression(node.right, scope);
           if (!isStringType(getType(node.right))) {
             throw new TlaTypeScriptError(
@@ -3618,6 +3622,7 @@ export const createTranslator = (module: ProofModule) => {
 
   return {
     definitions,
+    hasStringSequences: () => hasStringSequences,
     isOperator,
     defineConstant,
     defineOperator,

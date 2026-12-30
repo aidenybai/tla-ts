@@ -436,6 +436,7 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
     invariantDefinitions,
     invariants,
     isEachInvariantProved: false,
+    hasStringSequences: translator.hasStringSequences(),
   });
 };
 
