@@ -18433,5 +18433,105 @@
     "test": "css/css-view-transitions/idlharness.html",
     "subtest": "ViewTransitionTypeSet interface: setlike<DOMString>",
     "reason": "Web IDL says that the keys property of a setlike holds the same function object as values, whose name is \"values\" (https://webidl.spec.whatwg.org/#js-set-keys). The harness wants the name \"keys\"."
+  },
+  {
+    "test": "css/css-view-transitions/duplicate-tag-rejects-capture.html",
+    "subtest": "Two different elements with the same name in the old DOM should skip the transition",
+    "reason": "Of two elements with one name, the CSSWG resolved that only this name doesn't take part in the transition (https://github.com/w3c/csswg-drafts/issues/13438). The test expects the whole transition to be skipped."
+  },
+  {
+    "test": "css/css-view-transitions/duplicate-tag-rejects-start.html",
+    "subtest": "Two different elements with the same name in the new DOM should skip the transition",
+    "reason": "Of two elements with one name, the CSSWG resolved that only this name doesn't take part in the transition (https://github.com/w3c/csswg-drafts/issues/13438). The test expects the whole transition to be skipped."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/shadow-roots-pairing-and-collisions.tentative.html",
+    "subtest": "Duplicate view-transition-name between Document and opted-in ShadowRoot in old phase skips transition with InvalidStateError",
+    "reason": "Of two elements with one name, the CSSWG resolved that only this name doesn't take part in the transition (https://github.com/w3c/csswg-drafts/issues/13438). The test expects the whole transition to be skipped."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/shadow-roots-pairing-and-collisions.tentative.html",
+    "subtest": "Duplicate view-transition-name across two opted-in ShadowRoots in new phase skips transition with InvalidStateError",
+    "reason": "Of two elements with one name, the CSSWG resolved that only this name doesn't take part in the transition (https://github.com/w3c/csswg-drafts/issues/13438). The test expects the whole transition to be skipped."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/auto-name.html",
+    "subtest": "Scoped view transition with name auto on the scoped element",
+    "reason": "The draft gives auto and match-element a generated name that starts with \"-ua-\" (https://drafts.csswg.org/css-view-transitions-2/#additions-to-vt-name). The test expects the name \"match-element\"."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/auto-name-on-descendant.html",
+    "subtest": "Scoped view transition with name auto on the scoped element",
+    "reason": "The draft gives auto and match-element a generated name that starts with \"-ua-\" (https://drafts.csswg.org/css-view-transitions-2/#additions-to-vt-name). The test expects the name \"match-element\"."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/shadow-roots-auto-and-match-element.tentative.html",
+    "subtest": "view-transition-name: match-element in ShadowRoot works via <style>, inline style, and CSS Typed OM",
+    "reason": "The draft gives auto and match-element a generated name that starts with \"-ua-\" (https://drafts.csswg.org/css-view-transitions-2/#additions-to-vt-name). The test expects the name \"match-element\"."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/shadow-roots-auto-and-match-element.tentative.html",
+    "subtest": "Cross-tree auto pairs by id across participating trees and collides when active simultaneously",
+    "reason": "The draft gives auto and match-element a generated name that starts with \"-ua-\" (https://drafts.csswg.org/css-view-transitions-2/#additions-to-vt-name). The test expects the name \"match-element\"."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/callback-order.tentative.html",
+    "subtest": "View transition DOM callbacks triggered in creation order.",
+    "reason": "An element in another one with an active transition can't start its own, which is skipped with an InvalidStateError (https://drafts.csswg.org/css-view-transitions-2/#Element-ViewTransition-prepare). The test expects the inner transition to run."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/missing-view-transition-name.html",
+    "subtest": "Scoped view transition excludes animations for root element",
+    "reason": "An element in another one with an active transition can't start its own, which is skipped with an InvalidStateError (https://drafts.csswg.org/css-view-transitions-2/#Element-ViewTransition-prepare). The test expects the inner transition to run."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/scope-during-transition-capture.html",
+    "subtest": "Starting an inner transition in the update callback scopes new-state capture",
+    "reason": "An element in another one with an active transition can't start its own, which is skipped with an InvalidStateError (https://drafts.csswg.org/css-view-transitions-2/#Element-ViewTransition-prepare). The test expects the inner transition to run."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/remove-child-in-callback.html",
+    "subtest": "Removing a named child in async updateCallback across rAF does not reject ready",
+    "reason": "A document has no frames until the update callback of its transition is done, also where an element started it (https://drafts.csswg.org/css-view-transitions-2/#setup-view-transition-algorithm). The test waits for a frame in the callback."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/scope-becomes-document-element.html",
+    "subtest": "A scope becoming the document element before capture skips the transition",
+    "reason": "The draft only skips a transition whose element is not connected or has no box that fits (https://drafts.csswg.org/css-view-transitions-2/#scoped-vt). The test expects one to be skipped since its element became the document element."
+  },
+  {
+    "test": "css/css-view-transitions/scoped/scope-becomes-document-element.html",
+    "subtest": "A scope becoming the document element during the update callback skips the transition",
+    "reason": "The draft only skips a transition whose element is not connected or has no box that fits (https://drafts.csswg.org/css-view-transitions-2/#scoped-vt). The test expects one to be skipped since its element became the document element."
+  },
+  {
+    "test": "css/css-view-transitions/transition-in-removed-iframe.html",
+    "subtest": "A view transition in a removed iframe should return a skipped transition object and not return null",
+    "reason": "An element that isn't rendered doesn't qualify for a transition, which is skipped with an InvalidStateError (https://drafts.csswg.org/css-view-transitions-2/#Element-ViewTransition-prepare). The test expects an AbortError."
+  },
+  {
+    "test": "css/css-view-transitions/transition-in-removed-iframe.html",
+    "subtest": "A view transition with types in a removed iframe should preserve those types",
+    "reason": "The update callback, and with it the promise finished, waits for a task of the document (https://drafts.csswg.org/css-view-transitions-2/#skip-the-view-transition-algorithm), and a removed document runs none. The test expects the promise to settle."
+  },
+  {
+    "test": "css/css-view-transitions/transition-skipped-callback-from-detached-iframe.html",
+    "subtest": "Using a callback from a detached iframe should not crash",
+    "reason": "The promise finished of a skipped transition follows what the update callback returned (https://drafts.csswg.org/css-view-transitions-2/#skip-the-view-transition-algorithm), and nothing keeps a function of a removed frame from running. The test expects an AbortError."
+  },
+  {
+    "test": "css/css-view-transitions/unhandled-rejection.html",
+    "subtest": "If the promise returned by updateCallback rejects, the transition is skipped.",
+    "reason": "When the update callback fails, the draft marks the promise ready as handled so that the failure is only reported once (https://drafts.csswg.org/css-view-transitions-2/#call-dom-update-callback-algorithm). The test waits for an unhandledrejection event of ready."
+  },
+  {
+    "test": "css/css-view-transitions/unhandled-rejection.html",
+    "subtest": "Reference error in callback triggers rejection of view-transition promises",
+    "reason": "When the update callback fails, the draft marks the promise ready as handled so that the failure is only reported once (https://drafts.csswg.org/css-view-transitions-2/#call-dom-update-callback-algorithm). The test waits for an unhandledrejection event of ready."
+  },
+  {
+    "test": "html/dom/render-blocking/remove-attr-script-keeps-blocking.html",
+    "subtest": "Rendering is blocked before render-blocking resources are loaded",
+    "reason": "Before it prepares a script, the parser runs microtasks (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-incdata), in one of which the test adds a body. An element can only block rendering while there is no body (https://html.spec.whatwg.org/multipage/dom.html#render-blocking-mechanism)."
   }
 ]

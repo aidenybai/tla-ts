@@ -307,9 +307,16 @@ declare const test_driver_internal: TestDriverInternal;
   test_driver_internal.delete_all_cookies = (context) => setHost(context, "dropCookies", "", {});
   test_driver_internal.get_all_cookies = (context) => setHost(context, "cookies", "", {});
   test_driver_internal.get_named_cookie = (name, context) => setHost(context, "cookie", name, {});
-  test_driver_internal.minimize_window = (context) => setHost(context, "minimize", "", {});
-  test_driver_internal.set_window_rect = (rect, context) =>
-    setHost(context, "window", "", { data: rect });
+  test_driver_internal.minimize_window = async (context) => {
+    const rect = await setHost(context, "minimize", "", {});
+    await wait(0);
+    return rect;
+  };
+  test_driver_internal.set_window_rect = async (rect, context) => {
+    const placed = await setHost(context, "window", "", { data: rect });
+    await wait(0);
+    return placed;
+  };
   test_driver_internal.get_window_rect = (context) => setHost(context, "window", "", {});
   test_driver_internal.create_virtual_sensor = (type, data, context) =>
     setHost(context, "createSensor", type, { data });
