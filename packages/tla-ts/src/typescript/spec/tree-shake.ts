@@ -348,6 +348,25 @@ const collectBindingNames = (name: ts.BindingName, out: string[]): void => {
   }
 };
 
+const collectAssignedNames = (target: ts.Expression, out: Set<string>): void => {
+  const node = unwrapExpr(target);
+  if (ts.isIdentifier(node)) {
+    out.add(node.text);
+  } else if (ts.isArrayLiteralExpression(node)) {
+    for (const element of node.elements) collectAssignedNames(element, out);
+  } else if (ts.isObjectLiteralExpression(node)) {
+    for (const property of node.properties) {
+      if (ts.isPropertyAssignment(property)) collectAssignedNames(property.initializer, out);
+      else if (ts.isShorthandPropertyAssignment(property)) out.add(property.name.text);
+      else if (ts.isSpreadAssignment(property)) collectAssignedNames(property.expression, out);
+    }
+  } else if (ts.isSpreadElement(node)) {
+    collectAssignedNames(node.expression, out);
+  } else if (ts.isBinaryExpression(node)) {
+    collectAssignedNames(node.left, out);
+  }
+};
+
 const detectOwnerAttachment = (
   stmt: ts.Statement,
   declToStmts: ReadonlyMap<string, readonly number[]>,
@@ -760,9 +779,8 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
         const bin = node as ts.BinaryExpression;
         if (isAssignmentOperator(bin.operatorToken.kind)) {
           const lhs = unwrapExpr(bin.left);
-          if (ts.isIdentifier(lhs)) {
-            reassignedNames.add(lhs.text);
-          } else if (ts.isPropertyAccessExpression(lhs) && ts.isIdentifier(lhs.expression)) {
+          collectAssignedNames(lhs, reassignedNames);
+          if (ts.isPropertyAccessExpression(lhs) && ts.isIdentifier(lhs.expression)) {
             const nsName = lhs.expression.text;
             if (nsImportNames.has(nsName) && !isShadowed(nsName)) nsEscaped.add(nsName);
           }
@@ -772,6 +790,10 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
         if (un.operator === SK.PlusPlusToken || un.operator === SK.MinusMinusToken) {
           const op = unwrapExpr(un.operand);
           if (ts.isIdentifier(op)) reassignedNames.add(op.text);
+        }
+      } else if (ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+        if (!ts.isVariableDeclarationList(node.initializer)) {
+          collectAssignedNames(node.initializer, reassignedNames);
         }
       }
 
@@ -918,12 +940,21 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
     stmtNsEscaped[i] = [...nsEscaped];
   }
 
-  // Mark reassigned top-level vars
   for (const name of reassignedNames) {
-    const b = bindings.get(name);
-    if (b !== undefined && b.kind === "var") {
-      bindings.set(name, { ...b, isReassigned: true });
-    }
+    const binding = bindings.get(name);
+    if (binding === undefined) continue;
+    bindings.set(
+      name,
+      binding.kind === "var"
+        ? { ...binding, isReassigned: true }
+        : {
+            kind: "var",
+            init: undefined,
+            isConst: false,
+            stmtIdx: binding.stmtIdx,
+            isReassigned: true,
+          },
+    );
   }
 
   const unresolvedKeys = builtinUses.globalKeys.filter((key) => {
