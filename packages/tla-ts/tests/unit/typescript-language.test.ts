@@ -293,6 +293,16 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
         "an object that may have more properties than its type lists",
       ],
     ]),
+    [
+      "{ size: number }",
+      'Reflect.get(RegExp.prototype, "flags", Object.setPrototypeOf(/a/g, held)) === ""',
+      "an object that may have more properties than its type lists",
+    ],
+    [
+      "{ size: number }",
+      "Reflect.apply(Date.prototype.toJSON, Object.setPrototypeOf(new Date(0), held), []) === null",
+      "an object that may have more properties than its type lists",
+    ],
     ...["held", "Object.create(held)", "new Proxy(held, {})"].flatMap((object) => [
       [
         "{ size: number }",

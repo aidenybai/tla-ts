@@ -57,7 +57,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
 
   const requireSource = (value: JsValue) => {
     const object = tools.requireObject(value);
-    if (object.pattern === undefined) tools.requireComplete(object);
+    tools.requireComplete(object.pattern === undefined ? object : object.prototype);
     return object;
   };
 

@@ -50,7 +50,7 @@ export const addDates = (heap: Heap, tools: Tools) => {
   const writeJson = (receiver: JsValue): JsValue => {
     if (!(receiver instanceof JsObject))
       throw heap.refuse("toJSON of a value that isn't an object");
-    if (receiver.className !== "Date") tools.requireComplete(receiver);
+    tools.requireComplete(receiver.className === "Date" ? receiver.prototype : receiver);
     const time = heap.toConcrete(heap.toPrimitive(receiver, "number"), VARYING);
     if (typeof time === "number" && !Number.isFinite(time)) return null;
     return heap.call(heap.get(receiver, "toISOString"), receiver, []);
