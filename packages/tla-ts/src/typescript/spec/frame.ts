@@ -2399,6 +2399,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     getTarget(type),
     ...(isTypeReference(type) ? [type.target.getSymbol()] : []),
   ];
+  const hasOwnTarget = (type: ts.Type, symbol: ts.Symbol) =>
+    getTarget(type) === symbol || (isTypeReference(type) && type.target.getSymbol() === symbol);
   const getTypeArguments = (type: ts.Type) =>
     type.aliasTypeArguments ?? (isTypeReference(type) ? checker.getTypeArguments(type) : []);
   const isSameExpansion = (left: ts.Type, right: ts.Type): boolean => {
@@ -2991,9 +2993,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const omissions: OmittedConstructor[] = [];
     const isOwnType = (taken: ts.Type) =>
-      [taken, ...(taken.isUnion() ? taken.types : [])].some((member) =>
-        getOwnTargets(member).includes(symbol),
-      );
+      hasOwnTarget(taken, symbol) ||
+      (taken.isUnion() && taken.types.some((member) => hasOwnTarget(member, symbol)));
     const takesOwnType = (constructor: Constructor) =>
       constructor.parameters.some(
         (parameter) =>
@@ -3107,9 +3108,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
           if (
             typeConstructors !== undefined &&
-            typeConstructors.some((constructor) =>
-              getOwnTargets(constructor.returned).includes(symbol),
-            ) === isExact
+            typeConstructors.some((constructor) => hasOwnTarget(constructor.returned, symbol)) ===
+              isExact
           ) {
             addParts(typeConstructors);
           }
@@ -3144,20 +3144,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`,
       );
       const unbuilt = omissions.flatMap((left) => {
-        const call = getLabel(left.constructor);
+        if (left.isIncomparable || (left.mask & (1 << index)) === 0) return [];
         const made = getFunctionKey(left.constructor.symbol, left.constructor);
         if (
-          left.isIncomparable ||
-          (left.mask & (1 << index)) === 0 ||
-          omitted.includes(call) ||
-          parts.some((part) => getFunctionKey(part.symbol, part.constructor) === made)
+          parts.some((part) => getFunctionKey(part.symbol, part.constructor) === made) ||
+          (omitted.length > 0 && omitted.includes(getLabel(left.constructor)))
         ) {
           return [];
         }
         const position = unbuiltPositions.get(made) ?? unbuiltObjects.length;
         if (position === unbuiltObjects.length) {
           unbuiltPositions.set(made, position);
-          unbuiltObjects.push({ call, type: symbol });
+          unbuiltObjects.push({ call: getLabel(left.constructor), type: symbol });
         }
         return [position];
       });
