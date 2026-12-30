@@ -597,7 +597,6 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   ): JsValue => {
     const body = getPresent(node.body);
     const scope = createScope(closure, frame);
-    const initializeName = createInitializer(scope);
     const parameters = getPassedParameters(node);
     for (const parameter of parameters) {
       for (const name of getBoundNames(parameter.name)) declare(scope, name.text, "variable");
@@ -620,10 +619,16 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (ts.isParameterPropertyDeclaration(parameter, node)) {
         throw heap.refuse(`the parameter property ${parameter.getText()}: declare a field`);
       }
-      const assign = resolvePart(parameter.name, parameter.initializer, scope, initializeName);
-      assign(
-        parameter.dotDotDotToken === undefined ? args[index] : heap.createArray(args.slice(index)),
-      );
+      const value =
+        parameter.dotDotDotToken === undefined ? args[index] : heap.createArray(args.slice(index));
+      if (
+        ts.isIdentifier(parameter.name) &&
+        (value !== undefined || parameter.initializer === undefined)
+      ) {
+        initialize(scope, parameter.name.text, value);
+      } else {
+        resolvePart(parameter.name, parameter.initializer, scope, createInitializer(scope))(value);
+      }
     }
     if (!ts.isBlock(body)) return evaluate(body, scope);
     declareVariables(body, scope);
@@ -1783,7 +1788,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         if (ts.isVariableDeclarationList(initializer)) {
           if (isLexical(initializer)) declareList(initializer, scope);
           const name = initializer.declarations[0].name;
-          resolvePart(name, undefined, scope, createWriter(initializer, scope))(next.value);
+          assignDeclared(initializer, name, next.value, scope);
         } else {
           const assign = resolvePart(initializer, undefined, scope, (target) =>
             resolveReference(target, scope),
@@ -1795,12 +1800,20 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
   };
 
-  const createWriter = (list: ts.VariableDeclarationList, scope: Scope): Resolve =>
-    isLexical(list) ? createInitializer(scope) : (target) => resolveReference(target, scope);
+  const assignDeclared = (
+    list: ts.VariableDeclarationList,
+    name: ts.BindingName,
+    value: JsValue,
+    scope: Scope,
+  ) => {
+    if (!isLexical(list)) {
+      resolvePart(name, undefined, scope, (target) => resolveReference(target, scope))(value);
+    } else if (ts.isIdentifier(name)) initialize(scope, name.text, value);
+    else resolvePart(name, undefined, scope, createInitializer(scope))(value);
+  };
 
   const executeList = (list: ts.VariableDeclarationList, scope: Scope) => {
     if ((list.flags & ts.NodeFlags.Using) !== 0) throw heap.refuse("a using declaration");
-    const write = createWriter(list, scope);
     for (const declaration of list.declarations) {
       const initializer = declaration.initializer;
       if (initializer === undefined && !isLexical(list)) continue;
@@ -1812,7 +1825,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
             ? evaluateNamed(initializer, name.text, scope)
             : evaluate(initializer, scope);
       heap.node = declaration;
-      resolvePart(name, undefined, scope, write)(value);
+      assignDeclared(list, name, value, scope);
     }
   };
 
