@@ -8,6 +8,7 @@ import { frameModel } from "../../src/typescript/spec/frame";
 import { getClassInstances, getInstanceText } from "../../src/typescript/spec/instances";
 
 const LIBRARY = `declare const EffectTypeId: unique symbol;
+declare const LayerTypeId: unique symbol;
 export interface Effect<A> { readonly "~effect/Effect": A }
 export interface OldEffect<A> { readonly [EffectTypeId]: A }
 export declare const sync: <A>(run: () => A) => Effect<A>;
@@ -19,8 +20,9 @@ export declare const store: { limit: number };
 export declare const runSync: <A>(effect: Effect<A>) => A;
 export declare const gen: <A>(run: () => Generator<unknown, A>) => Effect<A>;
 export declare const layer: (effect: Effect<unknown>) => { readonly "~effect/Layer": unknown };
+export declare const layerOld: (effect: OldEffect<unknown>) => { readonly [LayerTypeId]: unknown };
 export declare const readAny: (run?: unknown) => any;
-export declare class Queue { constructor(options?: unknown); push(count: number): void; on(name: string, run: () => void): this; }
+export declare class Queue { constructor(options?: unknown); push(count: number): void; on(name: string, run: () => void): this; start(): this }
 `;
 
 const EFFECT_3 = `declare const EffectTypeId: unique symbol;
@@ -56,7 +58,7 @@ export declare const refuse: () => SoldOut;
 export declare const service: <A>(name: string) => Key<A>;
 `;
 
-const IMPORTS = `import { debounce, fn, gen, layer, Queue, readAny, runSync, same, store, sync, syncOld } from "./library";
+const IMPORTS = `import { debounce, fn, gen, layer, layerOld, Queue, readAny, runSync, same, store, sync, syncOld } from "./library";
 export const size = () => 1;
 `;
 
@@ -486,6 +488,16 @@ export const run = () => take(all);`,
   it.each([
     ["a Layer", "export const live = layer(sync(size));", "tla-ts builds no live: it is a Layer"],
     [
+      "a Layer of Effect 3",
+      "export const live = layerOld(syncOld(size));",
+      "tla-ts builds no live: it is a Layer",
+    ],
+    [
+      "an Effect behind the written type any",
+      "export const reserve: any = sync(size);",
+      "tla-ts runs no reserve: it is an Effect",
+    ],
+    [
       "a called function that returns a Layer",
       "export const live = () => layer(sync(size));",
       "tla-ts calls live, but doesn't build the Layer it returns",
@@ -560,10 +572,7 @@ export const run = () => take(all);`,
     ],
     ["another object with a function", "export const queue = new Queue(new Queue(() => {}));"],
     ["functions that a callback makes", "export const queue = new Queue([1].map(() => () => {}));"],
-    [
-      "a function in a chained call",
-      'export const queue = new Queue().on("a", () => {}).on("b", size);',
-    ],
+    ["a function in a chained call", 'export const queue = new Queue().on("a", () => {}).start();'],
     [
       "a function as the program starts",
       'export const queue = new Queue();\nqueue.on("a", () => {}).on("b", () => {});',
@@ -613,6 +622,10 @@ export const run = () => take(all);`,
     [
       "a package's functions of which another export calls one",
       'import * as reserve from "./library";\nexport { reserve };\nexport const run = () => reserve.debounce(() => {});',
+    ],
+    [
+      "a package's functions when another export imports one by name",
+      'export * as reserve from "./library";\nexport const run = () => debounce(() => {});',
     ],
     [
       "a list of an exported function",

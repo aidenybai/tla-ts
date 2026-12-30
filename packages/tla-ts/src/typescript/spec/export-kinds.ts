@@ -138,7 +138,6 @@ export const createKindReader = (
         ? "effect function"
         : "function";
     }
-    if (type.getConstructSignatures().length > 0) return undefined;
     if (isEffect(type)) return "effect";
     if (isLayer(type)) return "layer";
     const written = getWritten(declaration);
