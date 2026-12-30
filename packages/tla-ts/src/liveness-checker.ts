@@ -518,15 +518,31 @@ export const getSuccessorAtoms = (solutions: Solution[]) => {
   return atoms;
 };
 
-export const getStepAtoms = (solutions: Solution[]) =>
-  new Set<LiveAtom>(
-    solutions.flatMap((solution) =>
-      solution.actionChecks.flatMap((check) => {
-        const atom = check.kind === "Not" ? check.body : check;
-        return atom.kind === "Action" && !atom.enabled ? [atom] : [];
-      }),
-    ),
+const MAXIMUM_JOINED_ACTIONS = 8;
+
+const collectActions = (check: LiveExpression, atoms: Set<LiveAtom>) => {
+  if (check.kind === "Action") {
+    atoms.add(check);
+  } else if (check.kind === "Not") {
+    collectActions(check.body, atoms);
+  } else if (check.kind === "And" || check.kind === "Or") {
+    for (const operand of check.operands) collectActions(operand, atoms);
+  }
+};
+
+/** The actions that are evaluated together: all of them if they are few, or those that every step needs. */
+export const getStepAtoms = (solutions: Solution[]) => {
+  const checks = solutions.flatMap((solution) => solution.actionChecks);
+  const actions = new Set<LiveAtom>();
+  for (const check of checks) collectActions(check, actions);
+  if (actions.size <= MAXIMUM_JOINED_ACTIONS) return actions;
+  return new Set<LiveAtom>(
+    checks.flatMap((check) => {
+      const atom = check.kind === "Not" ? check.body : check;
+      return atom.kind === "Action" && !atom.enabled ? [atom] : [];
+    }),
   );
+};
 
 export const getLiveExpressions = (solutions: Solution[]) =>
   getLiveAtoms(solutions).flatMap((atom) =>
@@ -1055,8 +1071,12 @@ export const createLiveGraph = <State>(
     ((position: number, state: State, next: State) => {
       if (!isStepEvaluated) {
         stepResults.fill(-1);
-        holdsStep(state, next, stepResults);
         isStepEvaluated = true;
+        try {
+          holdsStep(state, next, stepResults);
+        } catch {
+          stepResults.fill(-1);
+        }
       }
       const result = stepResults[position];
       return result === -1 ? holds(position, state, next) : result === 1;
