@@ -24,7 +24,7 @@ VARIABLE x
 RECURSIVE Outer(_, _)
 RECURSIVE Inner(_, _)
 Inner(s, n) == Outer(s, n)
-Level == TLCGet("level") + 1
+Limit == TLCGet("spec") + 1
 Outer(s, n) == ${body}
 Init == x = 0
 Next == x' = x
@@ -32,7 +32,7 @@ Next == x' = x
     },
     () => {},
   ).specification.environment;
-  environment.runtime.getLevel = () => {
+  environment.runtime.getSpecification = () => {
     if (environment.runtime.shouldLeaveExpansion?.(2) === true) throw new TlaLeftExpansionError();
     return 4;
   };
@@ -103,27 +103,25 @@ describe("a fragment without finished native code", () => {
 describe("an expansion that is left", () => {
   const createLeftEnvironment = (body: string) => {
     const environment = createEnvironment(body);
-    const level = environment.definitions.get("Level@ProgramCode");
-    if (level === undefined) throw new Error("no Level");
-    environment.deferredStartup.set(level, "deferred");
+    const limit = environment.definitions.get("Limit@ProgramCode");
+    if (limit === undefined) throw new Error("no Limit");
+    environment.deferredStartup.set(limit, "deferred");
     environment.runtime.shouldLeaveExpansion = () => true;
-    return { environment, getLevel: () => getStartupValue(level, environment) };
+    return { environment, getLimit: () => getStartupValue(limit, environment) };
   };
 
   it("has a later expansion evaluate the constant whose evaluation it left", () => {
     const left = createLeftEnvironment("n");
-    expect(left.getLevel).toThrow(TlaLeftExpansionError);
+    expect(left.getLimit).toThrow(TlaLeftExpansionError);
     left.environment.runtime.shouldLeaveExpansion = undefined;
-    expect(left.getLevel()).toBe(5);
+    expect(left.getLimit()).toBe(5);
   });
 
   it("finishes the native code that it compiles, with the constant that the code reads", () => {
-    const left = createLeftEnvironment(
-      "IF n = Level THEN [s |-> s, c |-> n] ELSE [s |-> s, c |-> Level]",
-    );
+    const left = createLeftEnvironment("Limit");
     const natives = createNatives(left.environment);
     expect(getFragment(natives, "Outer@ProgramCode")).not.toBeNull();
-    expect([left.getLevel(), left.environment.runtime.shouldLeaveExpansion?.(2)]).toEqual([
+    expect([left.getLimit(), left.environment.runtime.shouldLeaveExpansion?.(2)]).toEqual([
       5,
       true,
     ]);
