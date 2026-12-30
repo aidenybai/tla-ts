@@ -542,17 +542,17 @@ const readFunctions = (
   });
 };
 
-const isClaim = (checker: ts.TypeChecker, symbol: ts.Symbol, entry: ts.SourceFile) =>
+const listBooleanSignatures = (checker: ts.TypeChecker, symbol: ts.Symbol, entry: ts.SourceFile) =>
   checker
     .getTypeOfSymbolAtLocation(symbol, entry)
     .getCallSignatures()
-    .some((signature) => {
-      const written = signature.declaration?.type;
-      return (
-        isBooleanType(signature.getReturnType()) &&
-        (written === undefined || !ts.isTypePredicateNode(written))
-      );
-    });
+    .filter((signature) => isBooleanType(signature.getReturnType()));
+
+const isClaim = (checker: ts.TypeChecker, symbol: ts.Symbol, entry: ts.SourceFile) =>
+  listBooleanSignatures(checker, symbol, entry).some((signature) => {
+    const written = signature.declaration?.type;
+    return written === undefined || !ts.isTypePredicateNode(written);
+  });
 
 const getLabel = (programFunction: ProgramFunction) =>
   programFunction.member === undefined
@@ -577,7 +577,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const claims = listExports(entry, checker).flatMap((held) => {
     const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
     const tags = declaration === undefined ? new Map<string, string>() : getTags(declaration);
-    return declaration !== undefined && [...FREE_KINDS, "invariant"].some((kind) => tags.has(kind))
+    return declaration !== undefined &&
+      ([...FREE_KINDS, "invariant"].some((kind) => tags.has(kind)) ||
+        listBooleanSignatures(checker, held.symbol, entry).length > 0)
       ? [declaration]
       : [];
   });
