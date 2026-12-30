@@ -1,10 +1,12 @@
-VARIANTS="0f716f1"
-ROUNDS=5
+VARIANTS="585444e"
+ROUNDS=1
 MINUTES=6
-JOBS_a="ps88/PS88:1:-lncheck:final ps88/PS88:4:-lncheck:final"
-JOBS_b="ps88/PS88:4:-lncheck:final bench/MCLamportMutex/MCLamportMutex:4"
-PERF="ps88/PS88:4:-lncheck:final bench/MCLamportMutex/MCLamportMutex:4"
+JOBS_a="ps88/PS88:4:-lncheck:final"
+JOBS_b="ps88/PS88:4:-lncheck:final"
+PERF="ps88/PS88:4:-lncheck:final ps88/PS88:1:-lncheck:final bench/MCLamportMutex/MCLamportMutex:4"
 TIMELINES_a=""
 TIMELINES_b=""
 PROFILES_a=""
 PROFILES_b=""
+JOBS_c="$JOBS_a"
+JOBS_d="$JOBS_a"

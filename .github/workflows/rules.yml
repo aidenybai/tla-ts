@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm, ubuntu-24.04, macos-15]
-        part: [a, b]
+        os: [ubuntu-24.04]
+        part: [a, b, c, d]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -40,5 +40,11 @@ jobs:
       - run: |
           set -a; . bench/settings.sh; JOBS=$JOBS_${{ matrix.part }}; PROFILES=$PROFILES_${{ matrix.part }}; TIMELINES=$TIMELINES_${{ matrix.part }}; set +a
           bun bench/ab.ts
-      - if: runner.os == 'Linux'
+      - if: matrix.os == 'ubuntu-24.04'
         run: bash bench/perf.sh
+      - if: runner.os == 'Linux' && hashFiles('perf-out/exe.gz') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-${{ matrix.os }}-${{ matrix.part }}
+          path: perf-out
+          retention-days: 1
