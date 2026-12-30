@@ -104,4 +104,26 @@ describe("action composition with TLC's tlc2.tool.impl.Tool.cdot property", () =
       75,
     ]);
   });
+
+  it.each<[string, string, number | undefined, number[]]>([
+    ["Add \\cdot Add \\cdot Add", "compiled search", undefined, [5, 3]],
+    ["Add \\cdot (Add \\cdot Add)", "compiled search", undefined, [5, 3]],
+    ["Add \\cdot (Add \\cdot Add)", "interpreter", 1000000, [5, 3]],
+    ["Some \\cdot (Some \\cdot Add \\/ Add)", "compiled search", undefined, [41, 10]],
+    ["Some \\cdot (Some \\cdot Add \\/ Add)", "interpreter", 1000000, [41, 10]],
+  ])(
+    "counts the intermediate states of only the outermost \\cdot in %s on the %s, as TLC does",
+    async (next, _search, maxSetSize, states) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nAdd == x' = x + 1\nSome == \\E d \\in {1, 2} : x' = x + d\nNext == x < 6 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        systemProperties: getSystemProperties("true"),
+        maxSetSize,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        ...states,
+      ]);
+    },
+  );
 });
