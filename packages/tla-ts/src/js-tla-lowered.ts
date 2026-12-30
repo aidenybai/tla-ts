@@ -384,36 +384,6 @@ const isPlainRangeKept = (page: Value, start: Value, first: number, end: number)
   return true;
 };
 
-const isRangeShared = (
-  page: CanonicalPage,
-  start: CanonicalPage,
-  first: number,
-  end: number,
-): boolean => {
-  if (page.writtenSlots !== undefined || start.writtenSlots !== undefined) return false;
-  const edges = page.edges;
-  const startEdges = start.edges;
-  if (edges !== startEdges) {
-    for (let index = EDGE_STARTS + first; index <= EDGE_STARTS + end; index++) {
-      if (edges[index] !== startEdges[index]) return false;
-    }
-    const edgeEnd = edges[EDGE_STARTS + end];
-    for (let index = edges[EDGE_STARTS + first]; index < edgeEnd; index++) {
-      if (edges[index] !== startEdges[index]) return false;
-    }
-  }
-  const sources = page.sources;
-  const startSources = start.sources;
-  const locations = page.locations;
-  const startLocations = start.locations;
-  for (let slot = first; slot < end; slot++) {
-    if (sources[slot] !== startSources[slot] || locations[slot] !== startLocations[slot]) {
-      return false;
-    }
-  }
-  return true;
-};
-
 const isCanonicalRangeKept = (
   page: CanonicalPage,
   start: CanonicalPage,
@@ -421,7 +391,6 @@ const isCanonicalRangeKept = (
   end: number,
 ): boolean => {
   if (page.domain.length < end || start.domain.length < end) return false;
-  if (isRangeShared(page, start, first, end)) return true;
   const records = page.records;
   const startRecords = start.records;
   const isWrittenAtStart = start.writtenSlots !== undefined;
