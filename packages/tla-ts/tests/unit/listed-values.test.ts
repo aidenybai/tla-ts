@@ -56,6 +56,13 @@ it("finds values that TLC can't compare inside one member of a union", () => {
   expect(store.areComparable([numbers, other])).toBe(true);
 });
 
+it("finds the one TLA+ value of a record and an array that can leave out its second element", () => {
+  const letters = store.getPrimitives(['"a"']);
+  const record = store.getTable(store.getPrimitives(["1"]), letters);
+  expect(store.areAmbiguous([store.getSequence([letters, letters], 0), record])).toBe(true);
+  expect(store.areAmbiguous([store.getSequence([letters, letters]), record])).toBe(false);
+});
+
 it("adds null to an object with a numeric and a named key", () => {
   const values = store.getTable(store.getPrimitives(["1", '"a"']), store.getPrimitives(["1"]));
   expect(store.areComparable([store.getPrimitives(["Null"]), values])).toBe(true);
