@@ -3,7 +3,7 @@ import { createKeyedValue } from "../../src/keyed-image";
 import { createComparison, type PlainOrder } from "../../src/plain-order";
 import { ImageKind } from "../../src/rule-plans";
 import { createRepresentative, type ImagePlan } from "../../src/state-image";
-import type { Plain } from "../../src/typed-tier-runtime";
+import { ATOM_BASE, type Plain } from "../../src/typed-tier-runtime";
 
 const RANKS = Int32Array.of(2, 0, 4, 1, 3);
 const IMAGES = [
@@ -80,6 +80,26 @@ const atomSet: Shape = {
   create: () => sortAtoms([0, 1, 2, 3, 4].filter(() => random(2) === 0)),
   permute: (value, table) => sortAtoms(getItems(atoms.permute(value, table))),
 };
+const mixed: Shape = {
+  plan: createPlan(ImageKind.Mixed, { kind: "mixed" }),
+  create: () => (random(2) === 0 ? ATOM_BASE + random(5) : random(4) - 1),
+  permute: (value, table) =>
+    Number(value) >= ATOM_BASE ? ATOM_BASE + table[Number(value) - ATOM_BASE] : value,
+};
+const largeMixed: Shape = {
+  ...mixed,
+  create: () => (random(9) === 0 ? (random(2) - 0.5) * 2 ** 31 : mixed.create()),
+};
+const option: Shape = {
+  plan: createPlan(ImageKind.Option, { kind: "option" }),
+  create: () => (random(2) === 0 ? random(2) === 0 : random(5)),
+  permute: (value, table) => (typeof value === "number" ? table[value] : value),
+};
+const createItems = (item: Shape): Shape => ({
+  plan: createPlan(ImageKind.List, createList(item.plan.order), { items: [item.plan] }),
+  create: () => Array.from({ length: random(4) }, item.create),
+  permute: (value, table) => getItems(value).map((part) => item.permute(part, table)),
+});
 
 const createFunction = (item: Shape): Shape => {
   const sources = IMAGES.map((table) =>
@@ -132,6 +152,10 @@ const createSet = (item: Shape): Shape => {
 
 const records = createSet(createFields([atom, number], [0, 1]));
 const sets = createSet(atomSet);
+const farMixed: Shape = {
+  ...mixed,
+  create: () => (random(9) === 0 ? 14 + random(3) : mixed.create()),
+};
 const record = createFields([number, atom, atomSet, numbers], [2, 0, 3, 1]);
 const SHAPES: [string, Shape][] = [
   ["an atom", atom],
@@ -148,6 +172,15 @@ const SHAPES: [string, Shape][] = [
   ["a function to records", createFunction(record)],
   ["a record of functions", createFields([createFunction(atom), createFunction(numbers)], [1, 0])],
   ["a function to functions", createFunction(createFunction(numbers))],
+  ["a number or an atom", mixed],
+  ["a function to numbers and atoms", createFunction(mixed)],
+  ["a function to large numbers and atoms", createFunction(largeMixed)],
+  ["a function to sequences of numbers and atoms", createFunction(createItems(mixed))],
+  ["a set of numbers and atoms", createSet(mixed)],
+  ["a function to sets of numbers and atoms", createFunction(createSet(mixed))],
+  ["a function to sets of far numbers and atoms", createFunction(createSet(farMixed))],
+  ["a function to booleans and atoms", createFunction(option)],
+  ["a function to sequences of booleans and atoms", createFunction(createItems(option))],
 ];
 
 describe("keyed images", () => {
@@ -189,8 +222,8 @@ describe("keyed images", () => {
       items: [atomSet.plan],
     });
     expect(createKeyedValue(nested, RANKS, IMAGES.length)).toBeUndefined();
-    const mixed = createSame({ kind: "mixed" }, () => 0);
-    expect(createKeyedValue(createFunction(mixed).plan, RANKS, IMAGES.length)).toBeUndefined();
+    const clashing = createSame({ kind: "clashing" }, () => 0);
+    expect(createKeyedValue(createFunction(clashing).plan, RANKS, IMAGES.length)).toBeUndefined();
     const wide = createFunction(createFunction(createFunction(createFunction(number))));
     expect(createKeyedValue(wide.plan, RANKS, IMAGES.length)).toBeUndefined();
   });

@@ -127,7 +127,7 @@ const NUMBER_FIELDS = new Uint8Array(128);
 for (const [operation, fields] of [
   [Operation.HashTagged, 0b1000],
   [Operation.Store, 0b10],
-  [Operation.Emit, 0b10],
+  [Operation.Emit, 0b110],
   [Operation.EmitState, 0b10],
   [Operation.SaveFrame, 0b10],
   [Operation.RestoreFrame, 0b10],
@@ -144,6 +144,7 @@ for (const [operation, fields] of [
   [Operation.JumpItemNotEqual, 0b1000],
   [Operation.HashItem, 0b1000],
   [Operation.HasItems, 0b10000],
+  [Operation.FindRecord, 0b10000],
   [Operation.RankMask, 0b100],
   [Operation.FirstId, 0b1000],
   [Operation.HashScalar, 0b1000],
