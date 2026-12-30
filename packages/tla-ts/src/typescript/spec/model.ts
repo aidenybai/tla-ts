@@ -769,7 +769,7 @@ HeldIdsOf(pairs, ids) ==
                IN HeldIdsOf([i \in DOMAIN from |-> <<from[i], to[i]>>] \o Tail(pairs), (run.id :> base.id) @@ ids)`;
 
 const HELD_VALUES =
-  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, clocks |-> FALSE]
+  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, tag |-> ""]
 HeldNumbers ==
   [id \in (HeldRealm.objects + 1)..ModelRun.objs.size |->
      IF id \in DOMAIN HeldIds THEN HeldIds[id] ELSE ModelBase.objs.size + id - HeldRealm.objects]
@@ -1535,13 +1535,13 @@ const planModel = (
   }
   const sharedCallCode: string[] = [];
   for (const [name, shared] of today.sharedCalls) {
-    const action = exported.get(bindings.get(shared.action) ?? shared.action);
     const checked = exported.get(bindings.get(shared.called) ?? shared.called);
-    if (action === undefined || checked === undefined) {
-      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.action}`);
+    if (checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.called}`);
     }
+    const action = getTaken(shared.node);
     const restIndex =
-      action.node.parameters.at(-1)?.dotDotDotToken === undefined
+      shared.node.parameters.at(-1)?.dotDotDotToken === undefined
         ? -1
         : action.parameters.length - 1;
     const passed = action.parameters
@@ -1552,7 +1552,7 @@ const planModel = (
     const wrapper = getBoundText(name);
     exported.set(wrapper, {
       ...checked,
-      node: action.node,
+      node: shared.node,
       parameters: action.parameters.filter(isTaken),
       types: action.types.filter(isTaken),
     });
@@ -3314,6 +3314,14 @@ const planModel = (
   };
   const isFree = (name: string) =>
     [...(exported.get(name)?.tags.keys() ?? [])].some((tag) => FREE_TAGS.has(tag));
+  const getShownArguments = (name: string, values: string[]) => {
+    const shared = today.sharedCalls.get(name);
+    if (shared === undefined) return `arguments |-> <<${values.join(", ")}>>`;
+    const parameters = getTaken(shared.node).parameters;
+    const positions = [shared.kept, shared.dropped].toSorted((left, right) => left - right);
+    const kept = values[shared.kept > shared.dropped ? shared.kept - 1 : shared.kept];
+    return `arguments |-> <<${values.toSpliced(shared.dropped, 0, kept).join(", ")}>>, oneObject |-> ${JSON.stringify(positions.map((position) => parameters[position]).join(" and "))}`;
+  };
   const defineInvariant = (name: string) => {
     if (defined.has(name)) return;
     defined.add(name);
@@ -3369,7 +3377,7 @@ const planModel = (
       isInitial && !isStateless
         ? `TLCGet("level") > 1 \\/ ${holdsAt(state, values)}`
         : isFree(name) && values.length > 0
-          ? `(${holdsAt(state, values)} \\/ ~PrintT([function |-> ${JSON.stringify(getShownName(name))}, arguments |-> <<${values.join(", ")}>>]))`
+          ? `(${holdsAt(state, values)} \\/ ~PrintT([function |-> ${JSON.stringify(getShownName(name))}, ${getShownArguments(name, values)}]))`
           : holdsAt(state, values);
     if (isStateless && config.invariants.includes(name)) {
       defineAssumed(name, skipUnbuilt(name, bounds, quantify(bounds, check(started, names))));
@@ -3840,7 +3848,7 @@ const planModel = (
     }`;
   const initialSteps = [
     ...(isModuleFile && options.isService !== true ? [CLOCK_LOADS] : []),
-    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel" : "StepEnd"}(s)}`,
+    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel(s)" : lowered === undefined ? "StepEnd(RandomLoadEnd(s))" : "StepEnd(s)"}}`,
     `InitialChoice(a) ==\n  ${getLoadedChoice()}\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     choose.length === 0
       ? "InitialStates(s) == ApplyTo(InitialChoice, <<s>>)"
@@ -4241,8 +4249,8 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))`,
-            "StartState(s) == StepEnd(ModelStart(s))",
+            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(RandomStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), ${isKeepingReadNumbers ? "TRUE" : "FALSE"}))`,
+            "StartState(s) == StepEnd(RandomLoadEnd(ModelStart(s)))",
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),

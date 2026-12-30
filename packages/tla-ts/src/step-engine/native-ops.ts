@@ -611,6 +611,8 @@ const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick", "g
 
 const FIELD_LAST = createField("last");
 const FIELD_RANDOMS = createField("randoms");
+const FIELD_KEPT_RANDOMS = createField("keptRandoms");
+const FIELD_HELD_RANDOMS = createField("heldRandoms");
 const FIELD_RANDOM_STATE = createField("randomState");
 const FIELD_MARKER = createField("marker");
 const FIELD_OPS = createField("ops");
@@ -1637,6 +1639,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return true;
     }
     if (
+      isBuiltinGetter(current, MODULE_HOST_STOP_ID) ||
       !isPlain(descriptor.value) ||
       !isPlain(descriptor.get) ||
       !isPlain(descriptor.set) ||
@@ -5753,20 +5756,23 @@ export const createNativePorts = (program: Program): NativePorts => {
   const randomCall = (): Value => {
     const mathObj = intrinsic("Math");
     const slots = heap().getSlots(mathObj.id);
-    const prev = getField(slots, FIELD_RANDOMS);
-    const nextK = typeof prev === "number" ? prev + 1 : 1;
+    const last = getField(slots, FIELD_RANDOMS) ?? 0;
+    const id = getNumber(last) + 1;
+    const held = getField(slots, FIELD_HELD_RANDOMS);
     const randomState = getFieldOf(slots, FIELD_RANDOM_STATE);
     heap().setSlots(
       mathObj.id,
       createRecord([
         ["randomState", randomState],
-        ["randoms", nextK],
+        ["randoms", id],
+        ["keptRandoms", getField(slots, FIELD_KEPT_RANDOMS) ?? last],
+        ...(held === undefined ? [] : [["heldRandoms", held] satisfies [string, Value]]),
       ]),
     );
     return createRecord([
       ["type", "number"],
       ["host", "random"],
-      ["id", nextK],
+      ["id", id],
     ]);
   };
   const runHostReceiverBuiltin = (
@@ -6123,6 +6129,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
     const descriptor = heap().getOwn(target.id, key);
     if (descriptor === undefined) return undefined;
+    if (isBuiltinGetter(descriptor, MODULE_HOST_STOP_ID)) return NONE;
     const id = heap().allocObject(
       intrinsic("ObjectPrototype"),
       "ordinary",
