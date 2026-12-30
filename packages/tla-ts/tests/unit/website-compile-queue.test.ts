@@ -285,3 +285,173 @@ describe("share one worker between the checks of a page", () => {
     expect(second.events).toEqual(["result"]);
   });
 });
+
+describe("check the newest maze of a burst of clicks", () => {
+  beforeEach(() => {
+    FakeWorker.started = [];
+  });
+
+  const getResult = (title: string): RunResult => ({ ...RESULT, title });
+
+  const openMaze = () => {
+    const page = open();
+    const shown: string[] = [];
+    const build = (source: string) =>
+      page.playground.checkNewest(
+        getProgram(source, "maze.ts"),
+        (result) => shown.push(`${source}: ${result.title}`),
+        () => shown.push(`${source} stopped`),
+      );
+    return { playground: page.playground, shown, build };
+  };
+
+  const load = async () => {
+    send({ isLoaded: true });
+    await Promise.resolve();
+  };
+
+  const openLoaded = async () => {
+    const maze = openMaze();
+    maze.playground.start();
+    await load();
+    return maze;
+  };
+
+  const rebuild = async (maze: ReturnType<typeof openMaze>, sources: string[]) => {
+    let drop = () => {};
+    for (const source of sources) {
+      drop();
+      drop = maze.build(source);
+      await Promise.resolve();
+    }
+    return drop;
+  };
+
+  it("checks only the newest of the mazes built while the checker loads", async () => {
+    const maze = openMaze();
+    await rebuild(maze, ["a", "b", "c"]);
+    expect(getPosted()).toEqual([[]]);
+    await load();
+    expect(getPosted()).toEqual([["run c", "compile c"]]);
+    send(getResult("Ran c"));
+    expect(maze.shown).toEqual(["c: Ran c"]);
+  });
+
+  it("keeps the worker and drops the verdict of a maze that changed", async () => {
+    const maze = await openLoaded();
+    await rebuild(maze, ["a", "b", "c"]);
+    expect(getPosted()).toEqual([["run a", "compile a"]]);
+    answer(getProgram("a", "maze.ts"));
+    send(getResult("Ran a"));
+    await Promise.resolve();
+    expect(maze.shown).toEqual([]);
+    expect(getPosted()).toEqual([["run a", "compile a", "run c", "compile c"]]);
+    send(getResult("Ran c"));
+    expect(maze.shown).toEqual(["c: Ran c"]);
+    expect(FakeWorker.started[0].isTerminated).toBe(false);
+  });
+
+  it("compiles the newest maze after the compile of an outdated one", async () => {
+    const maze = await openLoaded();
+    await rebuild(maze, ["a", "b"]);
+    send(getResult("Ran a"));
+    await Promise.resolve();
+    expect(getPosted()).toEqual([["run a", "compile a", "run b"]]);
+    answer(getProgram("a", "maze.ts"));
+    expect(getPosted()).toEqual([["run a", "compile a", "run b", "compile b"]]);
+  });
+
+  it("shows nothing for a maze that is gone, and checks the next one at once", async () => {
+    const maze = await openLoaded();
+    const drop = await rebuild(maze, ["a"]);
+    drop();
+    send(getResult("Ran a"));
+    expect(maze.shown).toEqual([]);
+    expect(maze.playground.isChecking()).toBe(false);
+    await rebuild(maze, ["b"]);
+    expect(getPosted()[0]).toContain("run b");
+    send(getResult("Ran b"));
+    expect(maze.shown).toEqual(["b: Ran b"]);
+  });
+
+  it.each([
+    ["loads", () => send({ unloaded: "The checker didn’t load" })],
+    ["starts", () => FakeWorker.started.at(-1)?.onerror?.({ message: "" })],
+  ])("tells the newest click that no checker %s, and loads it on the next", async (_name, stop) => {
+    const maze = openMaze();
+    await rebuild(maze, ["a", "b"]);
+    stop();
+    expect(maze.shown).toEqual([expect.stringMatching(/^b: The checker didn’t load/)]);
+    await rebuild(maze, ["c"]);
+    await load();
+    expect(getPosted()).toEqual([[], ["run c", "compile c"]]);
+  });
+
+  describe.each([
+    ["crashes", () => FakeWorker.started.at(-1)?.onerror?.({ message: "out of memory" })],
+    ["fails without an answer", () => send({ failed: "The checker failed" })],
+  ])("a check %s", (_name, stop) => {
+    it("answers the newest click", async () => {
+      const maze = await openLoaded();
+      await rebuild(maze, ["a"]);
+      stop();
+      expect(maze.shown).toHaveLength(1);
+      expect(maze.playground.isChecking()).toBe(false);
+    });
+
+    it("checks the newest maze on a new worker when an outdated check was the cause", async () => {
+      const maze = await openLoaded();
+      await rebuild(maze, ["a", "b"]);
+      stop();
+      expect(FakeWorker.started[0].isTerminated).toBe(true);
+      await load();
+      expect(getPosted()).toEqual([
+        ["run a", "compile a"],
+        ["run b", "compile b"],
+      ]);
+      send(getResult("Ran b"));
+      expect(maze.shown).toEqual(["b: Ran b"]);
+    });
+
+    it("starts no worker when the maze is gone", async () => {
+      const maze = await openLoaded();
+      const drop = await rebuild(maze, ["a"]);
+      drop();
+      stop();
+      expect(FakeWorker.started.map((worker) => worker.isTerminated)).toEqual([true]);
+      expect(maze.shown).toEqual([]);
+    });
+  });
+
+  it.each([
+    ["in progress", async () => {}],
+    ["that is outdated", async (drop: () => void) => drop()],
+  ])("terminates the worker when a live check follows a maze check %s", async (_name, prepare) => {
+    const maze = await openLoaded();
+    await prepare(await rebuild(maze, ["a"]));
+    maze.playground.run(
+      { typescript: getProgram("live") },
+      (result) => maze.shown.push(`live: ${result.title}`),
+      undefined,
+      () => {},
+    );
+    send(RESULT);
+    expect(getPosted()).toEqual([["run a", "compile a"], ["run live"]]);
+    expect(maze.shown.at(-1)).toBe("live: Ran");
+  });
+
+  it("terminates a live check, which may never end, for a new maze", async () => {
+    const maze = await openLoaded();
+    maze.playground.run(
+      { typescript: getProgram("live") },
+      () => {},
+      undefined,
+      () => maze.shown.push("live stopped"),
+    );
+    await rebuild(maze, ["a"]);
+    expect(maze.shown).toEqual(["live stopped"]);
+    expect(FakeWorker.started[0].isTerminated).toBe(true);
+    await load();
+    expect(getPosted()).toEqual([["run live"], ["run a", "compile a"]]);
+  });
+});

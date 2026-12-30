@@ -36,7 +36,8 @@ export type ResultOrigin = "checked" | "recorded" | "confirmed";
 
 type ResultListener = (result: RunResult, origin: ResultOrigin) => void;
 
-interface CurrentCheck {
+interface Check {
+  request: RunRequest;
   onResult: ResultListener;
   recorded: RunResult | undefined;
 }
@@ -79,18 +80,31 @@ export const createJsTlaWorker = () => {
   let loading: Promise<void> | undefined;
   const compileListeners = new Set<(response: CompileResponse) => void>();
   const progressListeners = new Set<(progress: RunProgress) => void>();
-  let currentCheck: CurrentCheck | undefined;
+  let lastCheck: Check | undefined;
+  let sentCheck: Check | undefined;
   let handleStop: (() => void) | undefined;
   let recordedLoad: AbortController | undefined;
   let lastCompile: CompileRequest | undefined;
   let sentCompile: CompileRequest | undefined;
 
+  const dropWorker = () => {
+    sentCheck = undefined;
+    worker?.terminate();
+    worker = undefined;
+  };
+
   const fail = (kind: FailedCompile["kind"], message: string) => {
     if (lastCompile !== undefined) {
       for (const listener of compileListeners) listener({ ...lastCompile, kind, error: message });
     }
-    const stopped = currentCheck;
-    currentCheck = undefined;
+    if (sentCheck !== undefined && sentCheck !== lastCheck) {
+      dropWorker();
+      sendNewestCheck();
+      return;
+    }
+    const stopped = lastCheck;
+    lastCheck = undefined;
+    sentCheck = undefined;
     if (stopped === undefined || stopped.recorded !== undefined) return;
     stopped.onResult(
       kind === "unloaded" ? getErrorResult(message) : getErrorResult(UNFINISHED_TITLE, message),
@@ -133,8 +147,13 @@ export const createJsTlaWorker = () => {
         for (const listener of progressListeners) listener(event.data.progress);
         return;
       }
-      const finished = currentCheck;
-      currentCheck = undefined;
+      const finished = sentCheck;
+      sentCheck = undefined;
+      if (finished !== lastCheck) {
+        sendNewestCheck();
+        return;
+      }
+      lastCheck = undefined;
       if (finished === undefined) return;
       if (finished.recorded !== undefined && event.data.title === UNFINISHED_TITLE) return;
       const isConfirmed = JSON.stringify(finished.recorded) === JSON.stringify(event.data);
@@ -162,15 +181,43 @@ export const createJsTlaWorker = () => {
     if (isReplaced) sendCompile();
   };
 
+  const compile = (request: CompileRequest) => {
+    lastCompile = request;
+    leaveCrashNote("compile", {
+      fileName: request.fileName,
+      characters: request.source.length,
+    });
+    sendCompile();
+  };
+
+  const sendCheck = (check: Check) => {
+    lastCheck = check;
+    sentCheck = check;
+    leaveCrashNote("run", {
+      fileName: check.request.typescript.fileName,
+      characters: check.request.typescript.source.length,
+    });
+    getWorker().postMessage(check.request satisfies JsTlaRequest);
+  };
+
+  const sendNewestCheck = () => {
+    if (lastCheck === undefined) return;
+    getWorker();
+    void loading?.then(() => {
+      if (lastCheck === undefined || sentCheck !== undefined) return;
+      sendCheck(lastCheck);
+      compile(lastCheck.request.typescript);
+    });
+  };
+
   const stopRun = () => {
     recordedLoad?.abort();
     handleStop?.();
     handleStop = undefined;
-    if (currentCheck === undefined) return;
-    currentCheck = undefined;
+    lastCheck = undefined;
+    if (sentCheck === undefined) return;
     clearCrashNote("run");
-    worker?.terminate();
-    worker = undefined;
+    dropWorker();
   };
 
   return {
@@ -183,14 +230,7 @@ export const createJsTlaWorker = () => {
         compileListeners.delete(listener);
       };
     },
-    compile: (request: CompileRequest) => {
-      lastCompile = request;
-      leaveCrashNote("compile", {
-        fileName: request.fileName,
-        characters: request.source.length,
-      });
-      sendCompile();
-    },
+    compile,
     listenToProgress: (listener: (progress: RunProgress) => void) => {
       progressListeners.add(listener);
       return () => {
@@ -212,12 +252,7 @@ export const createJsTlaWorker = () => {
       };
       const check = (recorded?: RunResult) => {
         sendReplacement();
-        currentCheck = { onResult, recorded };
-        leaveCrashNote("run", {
-          fileName: request.typescript.fileName,
-          characters: request.typescript.source.length,
-        });
-        getWorker().postMessage(request satisfies JsTlaRequest);
+        sendCheck({ request, onResult, recorded });
       };
       if (loadRun === undefined) {
         check();
@@ -239,7 +274,19 @@ export const createJsTlaWorker = () => {
       );
       return stop;
     },
-    isChecking: () => currentCheck !== undefined,
+    checkNewest: (program: CompileRequest, onResult: ResultListener, onStop: () => void) => {
+      if (handleStop !== undefined) stopRun();
+      handleStop = onStop;
+      lastCheck = { request: { typescript: program }, onResult, recorded: undefined };
+      sendNewestCheck();
+      return () => {
+        if (handleStop !== onStop) return;
+        handleStop = undefined;
+        lastCheck = undefined;
+        clearCrashNote("run");
+      };
+    },
+    isChecking: () => lastCheck !== undefined,
     stopRun,
   };
 };
