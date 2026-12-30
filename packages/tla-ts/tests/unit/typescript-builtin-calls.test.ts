@@ -836,6 +836,45 @@ export const isRight = () => ${claim} && count < 3;
       'Reflect.get(RegExp.prototype, "global") === undefined',
       'Reflect.get(RegExp.prototype, "global") === false',
     ],
+    [
+      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
+      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/(?:)/'",
+    ],
+    [
+      "String(Object.create(/a/, { source: { value: 'b' }, flags: { value: 'i' } })) === '/b/i'",
+      "String(Object.create(/a/, { source: { value: 'b' }, flags: { value: 'i' } })) === '/a/'",
+    ],
+    [
+      "String(new Proxy(/a/g, { get: (held, key) => Reflect.get(held, key, held) })) === '/a/g'",
+      "String(new Proxy(/a/g, { get: (held, key) => Reflect.get(held, key, held) })) === '/a/'",
+    ],
+    [
+      "Reflect.get(RegExp.prototype, 'flags', { sticky: 'x', dotAll: 0, hasIndices: {} }) === 'dy'",
+      "Reflect.get(RegExp.prototype, 'flags', { sticky: 'x', dotAll: 0, hasIndices: {} }) === 'yd'",
+    ],
+    ["/a/dgimsuy.flags === 'dgimsuy'", "/a/dgimsuy.flags === 'dgimsyu'"],
+    ["/a/v.flags === 'v'", "/a/v.flags === 'u'"],
+    [
+      "String(Object.defineProperty(/a/g, 'source', { value: 'b' })) === '/b/g'",
+      "String(Object.defineProperty(/a/g, 'source', { value: 'b' })) === '/a/g'",
+    ],
+    [
+      "Object.defineProperty(/a/, 'sticky', { value: true }).flags === 'y'",
+      "Object.defineProperty(/a/, 'sticky', { value: true }).flags === ''",
+    ],
+    [
+      "JSON.stringify({ valueOf: () => 1 / 0, toJSON: Date.prototype.toJSON }) === 'null'",
+      "JSON.stringify({ valueOf: () => 1 / 0, toJSON: Date.prototype.toJSON }) === '{}'",
+    ],
+    [
+      "JSON.stringify({ toISOString: () => 'now', toJSON: Date.prototype.toJSON }) === '\"now\"'",
+      "JSON.stringify({ toISOString: () => 'now', toJSON: Date.prototype.toJSON }) === '{}'",
+    ],
+    [
+      "JSON.stringify(Object.assign(new Date(0), { toISOString: () => 'now' })) === '\"now\"'",
+      "JSON.stringify(Object.assign(new Date(0), { toISOString: () => 'now' })) === '\"1970-01-01T00:00:00.000Z\"'",
+    ],
+    ["new Date(NaN).toJSON() === null", "new Date(NaN).toJSON() === ''"],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
     expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
@@ -867,6 +906,10 @@ export const isRight = () => ${claim} && count < 3;
     "String.prototype.valueOf.call(Object.create(Object.create(Array.prototype.concat.call('ab')[0])))",
     "Object.assign(Array.prototype.concat.call(Symbol.iterator)[0], { [Symbol.toPrimitive]: () => 1 })",
     "Object.assign(new Date(0), { [Symbol.toPrimitive]: () => 1 })",
+    "RegExp.prototype.toString.call(Object.create(/a/))",
+    "RegExp.prototype.toString.call(new Proxy(/a/, {}))",
+    "JSON.stringify(Object.setPrototypeOf(Array.prototype.concat.call(3n)[0], Date.prototype))",
+    "Date.prototype.toJSON.call({ valueOf: () => 1 })",
     "Boolean.prototype.toString.call(1 as never)",
     'Array.prototype.push.call("ab", "c")',
     'Array.prototype.pop.call("ab")',
@@ -902,10 +945,6 @@ export const isRight = () => ${claim} && count < 3;
     [
       "RegExp.prototype.test.call({ exec: () => null } as never, 'a') === false",
       "RegExp.prototype.test of an object that is not a RegExp",
-    ],
-    [
-      "RegExp.prototype.toString.call({ source: 'a', flags: 'g' }) === '/a/g'",
-      "RegExp.prototype.toString of an object that is not a RegExp",
     ],
     ["Number.prototype.valueOf.call({} as never) === 0", "the primitive that an object may hold"],
     ["Symbol.prototype.toString.call({}) === 'a'", "the primitive that an object may hold"],

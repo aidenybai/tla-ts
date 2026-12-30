@@ -1,20 +1,21 @@
+import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { addIterator } from "./iteration";
 import { createDataProperty, isFromCaller, JsObject, type JsValue } from "./values";
 
 const FLAGS = [
-  "hasIndices",
-  "global",
-  "ignoreCase",
-  "multiline",
-  "dotAll",
-  "unicode",
-  "unicodeSets",
-  "sticky",
+  { name: "hasIndices", letter: "d" },
+  { name: "global", letter: "g" },
+  { name: "ignoreCase", letter: "i" },
+  { name: "multiline", letter: "m" },
+  { name: "dotAll", letter: "s" },
+  { name: "unicode", letter: "u" },
+  { name: "unicodeSets", letter: "v" },
+  { name: "sticky", letter: "y" },
 ] as const;
 
-const READ_BY_METHODS = [...FLAGS, "flags", "constructor"];
+const READ_BY_METHODS = [...FLAGS.map((flag) => flag.name), "flags", "constructor"];
 
 interface Match {
   text: string;
@@ -52,12 +53,6 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     if (value instanceof JsObject && value.pattern !== undefined) return value.pattern;
     if (isFromCaller(value)) throw heap.refuse("whether an object from a caller is a RegExp");
     throw heap.createError("TypeError", "a value is not a RegExp");
-  };
-
-  const refuseGeneric = (value: JsValue, name: string) => {
-    if (value instanceof JsObject && value.pattern === undefined) {
-      throw heap.refuse(`RegExp.prototype.${name} of an object that is not a RegExp`);
-    }
   };
 
   const requireOwnParts = (value: JsValue) => {
@@ -126,13 +121,16 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     receiver === prototype ? "(?:)" : getPattern(receiver).source,
   );
   tools.addAccessor(prototype, "flags", (receiver) => {
-    refuseGeneric(receiver, "flags");
-    requireOwnParts(receiver);
-    return getPattern(receiver).flags;
+    const object = tools.requireObject(receiver);
+    let letters = "";
+    for (const flag of FLAGS) {
+      if (heap.test(getTruth(heap.get(object, flag.name)))) letters += flag.letter;
+    }
+    return letters;
   });
   for (const flag of FLAGS) {
-    tools.addAccessor(prototype, flag, (receiver) =>
-      receiver === prototype ? undefined : getPattern(receiver)[flag],
+    tools.addAccessor(prototype, flag.name, (receiver) =>
+      receiver === prototype ? undefined : getPattern(receiver)[flag.name],
     );
   }
   tools.addMethods(prototype, {
@@ -142,15 +140,18 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       return createMatch(runPattern(receiver, (pattern) => pattern.exec(text)));
     },
     test: (receiver, args) => {
-      if (!(receiver instanceof JsObject)) getPattern(receiver);
+      const object = tools.requireObject(receiver);
       const text = heap.toText(args[0]);
-      const run = heap.get(receiver, "exec");
-      if (run !== undefined && run !== execute) refuseGeneric(receiver, "test");
-      return runPattern(receiver, (pattern) => pattern.test(text));
+      const run = heap.get(object, "exec");
+      if (object.pattern === undefined && run !== undefined && run !== execute) {
+        throw heap.refuse("RegExp.prototype.test of an object that is not a RegExp");
+      }
+      return runPattern(object, (pattern) => pattern.test(text));
     },
     toString: (receiver: JsValue) => {
-      refuseGeneric(receiver, "toString");
-      return String(getPattern(receiver));
+      const object = tools.requireObject(receiver);
+      const source = heap.toText(heap.get(object, "source"));
+      return `/${source}/${heap.toText(heap.get(object, "flags"))}`;
     },
   });
   const execute = heap.get(prototype, "exec");
