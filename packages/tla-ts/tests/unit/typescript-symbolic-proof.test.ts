@@ -1743,6 +1743,28 @@ export const isCounted = () => Object.keys(store.table).length === store.count;
     expect(result.status).toBe("success");
     expect(result.distinctStates).toBe(26);
   });
+  it("captures no variable that a function's own parameter shadows", async () => {
+    const result = await checkModule(
+      compileProgram(`let total = 0;
+let scale = (value: number) => value;
+const createScale = (value: number, factor: number) => {
+  total = value > 2 ? 0 : value + 1;
+  return (value: number) => ((factor: number) => factor)(value) * factor;
+};
+export const step = () => {
+  scale = createScale(total, 2);
+};
+export const reset = () => {
+  total = 0;
+};
+export const isScaled = () => scale(3) === 3 || scale(3) === 6;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(5);
+  });
+
   it.each(FEATURES)("runs code that %s as Node does", (_name, body) => {
     expect(new Function(`"use strict";\n${body}`)()).toBe(true);
     const source = `${COUNTER}export const holds = (): boolean => {\n${body}\n};\n`;
