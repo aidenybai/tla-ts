@@ -69,6 +69,21 @@ const runKept = (files: readonly ProgramFile[]): string => {
 
 const LOG_FILE = { path: "log.mjs", code: "export const log = [];\n" };
 
+const makeLibraryGraph = (code: string): ProgramFile[] =>
+  makeGraph([
+    {
+      path: "entry.mjs",
+      code: `import { log } from "./log.mjs";\nimport { live } from "./lib.mjs";\nconsole.log(live, log);\n`,
+      targets: { "./log.mjs": 2, "./lib.mjs": 3 },
+    },
+    LOG_FILE,
+    {
+      path: "lib.mjs",
+      code: `import { log } from "./log.mjs";\nexport const live = 1;\n${code}\n`,
+      targets: { "./log.mjs": 2 },
+    },
+  ]);
+
 describe("pruneModuleGraph", () => {
   it("prunes dead pure exports, dead pure modules, and keeps owner-attached prototypes", () => {
     const graph = makeGraph([
@@ -692,5 +707,26 @@ export const dead = [view, sym, desc];
     const graph = makeGraph(testCase.entries);
     expect(runKept(graph)).toBe(testCase.output);
     expect(runKept(pruneModuleGraph(graph))).toBe(testCase.output);
+  });
+
+  it.each([
+    ["an assignment", `function run() {}\nrun = () => log.push("kept");\nconst value = run();`],
+    ["an array pattern", `function run() {}\n[run] = [() => log.push("kept")];\nconst value = run();`],
+    [
+      "an object pattern",
+      `function run() {}\n({ run = 0 } = { run: () => log.push("kept") });\nconst value = run();`,
+    ],
+    [
+      "a loop",
+      `function run() {}\nfor (run of [() => log.push("kept")]);\nconst value = run();`,
+    ],
+    [
+      "an assignment to a class",
+      `class Item {}\nItem = class { constructor() { log.push("kept"); } };\nconst value = new Item();`,
+    ],
+  ])("keeps a call of a function that %s replaces", (_name, code) => {
+    const graph = makeLibraryGraph(code);
+    expect(runKept(graph)).toBe("1 [ 'kept' ]\n");
+    expect(runKept(pruneModuleGraph(graph))).toBe("1 [ 'kept' ]\n");
   });
 });
