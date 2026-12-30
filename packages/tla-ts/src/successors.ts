@@ -1,5 +1,6 @@
 import {
   getChildren,
+  hasSameSetAsPrevious,
   isAssumeProve,
   isLocallyResolved,
   type Definition,
@@ -23,6 +24,7 @@ import {
   evaluate,
   expectBooleanBody,
   forEachBinding,
+  forEachBoundElement,
   forEachRandomBinding,
   getBoundElements,
   getBoundScopes,
@@ -95,6 +97,7 @@ import {
   isFunctionValue,
   isReceiverEqual,
   isTlcEnumerable,
+  isTlcInteger,
   markSortedSet,
   someStreamedElement,
   type Value,
@@ -586,6 +589,106 @@ const getHoistedGuards = (expression: QuantifierExpression, environment: Environ
   const count = index === -1 ? operands.length : index;
   if (count === 0) return undefined;
   return { names, guards: operands.slice(0, count), rest: operands.slice(count) };
+};
+
+const isLocalName = (expression: Expression, name: string) =>
+  expression.kind === "Identifier" && expression.name === name && isLocallyResolved(expression);
+
+const isBuiltinCall = (expression: Expression & { kind: "Apply" }, environment: Environment) =>
+  !isLocallyResolved(expression) &&
+  resolveGlobalOperator(expression.operator, environment)?.kind === "Builtin";
+
+const isLevelOrConstant = (expression: Expression, environment: Environment) => {
+  if (expression.kind === "Identifier") {
+    return (
+      !isLocallyResolved(expression) &&
+      typeof environment.constants.get(expression.name) === "number"
+    );
+  }
+  if (expression.kind !== "Apply" || expression.operator !== "TLCGet") return false;
+  const key = expression.args[0];
+  return key.kind === "String" && key.value === "level" && isBuiltinCall(expression, environment);
+};
+
+const isNextNumber = (expression: Expression, name: string, environment: Environment) => {
+  if (expression.kind !== "Apply" || expression.operator !== "+") return false;
+  const added = expression.args[1];
+  return (
+    isLocalName(expression.args[0], name) &&
+    added.kind === "Number" &&
+    added.value === 1 &&
+    isBuiltinCall(expression, environment)
+  );
+};
+
+const getEqualValue = (conjuncts: Expression[], name: string) => {
+  for (const conjunct of conjuncts) {
+    if (
+      conjunct.kind === "Apply" &&
+      conjunct.operator === "=" &&
+      isLocalName(conjunct.args[0], name)
+    ) {
+      return conjunct.args[1];
+    }
+  }
+  return undefined;
+};
+
+const getTraceSteps = (expression: QuantifierExpression, environment: Environment) => {
+  const bounds = expression.bounds;
+  if (bounds.length !== 2 || !hasSameSetAsPrevious(bounds, 1)) return undefined;
+  const from = bounds[0].pattern;
+  const to = bounds[1].pattern;
+  const body = expression.body;
+  if (from.kind !== "Name" || to.kind !== "Name" || body.kind !== "And") return undefined;
+  const disjunction = body.operands[0];
+  if (disjunction.kind !== "Or") return undefined;
+  const steps: { from: Expression; to: Expression }[] = [];
+  for (const disjunct of disjunction.operands) {
+    if (disjunct.kind !== "And" || disjunct.operands.length !== 2) return undefined;
+    const fromValue = getEqualValue(disjunct.operands, from.name);
+    const toValue = getEqualValue(disjunct.operands, to.name);
+    if (!fromValue || !toValue || !isLevelOrConstant(fromValue, environment)) return undefined;
+    if (
+      !isNextNumber(toValue, from.name, environment) &&
+      !isLevelOrConstant(toValue, environment)
+    ) {
+      return undefined;
+    }
+    steps.push({ from: fromValue, to: toValue });
+  }
+  return { fromName: from.name, toName: to.name, steps };
+};
+
+const getTraceStepScopes = (
+  traceSteps: NonNullable<ReturnType<typeof getTraceSteps>>,
+  elements: ReturnType<typeof getQuantifierElements>,
+  context: Context,
+) => {
+  if (Array.isArray(elements) || elements.kind !== "Interval") return undefined;
+  if (!isTlcInteger(elements.high + 1)) return undefined;
+  const isElement = (value: number) => value >= elements.low && value <= elements.high;
+  const found: { from: number; to: number }[] = [];
+  for (const step of traceSteps.steps) {
+    const from = evaluate(step.from, context);
+    if (typeof from !== "number") return undefined;
+    if (!isElement(from)) continue;
+    const scope = bindValue(context.scope, traceSteps.fromName, from);
+    const to = evaluate(step.to, { ...context, scope });
+    if (typeof to !== "number") return undefined;
+    if (isElement(to) && !found.some((other) => other.from === from && other.to === to)) {
+      found.push({ from, to });
+    }
+  }
+  return found
+    .toSorted((left, right) => left.to - right.to || left.from - right.from)
+    .map((step) =>
+      bindValue(
+        bindValue(context.scope, traceSteps.toName, step.to),
+        traceSteps.fromName,
+        step.from,
+      ),
+    );
 };
 
 const isSharedState = (current: State, partial: State, context: Context | undefined) =>
@@ -1435,6 +1538,22 @@ const compileAction = (
             }
           };
           visit(sets.length - 1, scope);
+        };
+      }
+      const traceSteps = isInit ? undefined : getTraceSteps(expression, environment);
+      if (traceSteps) {
+        return (run, scope, partial, action, isFixed, onComplete) => {
+          const context = getContext(run, scope, partial);
+          const sets = getBoundElements(expression.bounds, context);
+          const visit = (boundScope: Scope | undefined) => {
+            body(run, boundScope, partial, action, isFixed, onComplete);
+            return run.isStopped;
+          };
+          const scopes = isComplete(partial)
+            ? undefined
+            : getTraceStepScopes(traceSteps, sets[0], context);
+          if (scopes) scopes.some(visit);
+          else forEachBoundElement(expression.bounds, sets, scope, visit);
         };
       }
       return (run, scope, partial, action, isFixed, onComplete) => {
