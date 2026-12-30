@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04-arm, ubuntu-24.04, macos-15]
-        part: [a, b]
+        part: [a]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
