@@ -6180,6 +6180,7 @@ RECURSIVE PickWide(_, _, _)
 RECURSIVE PickTall(_, _)
 RECURSIVE PickTallest(_, _, _)
 RECURSIVE FieldIsFree(_, _)
+RECURSIVE FieldTold(_, _)
 RECURSIVE FieldShows(_, _)
 RECURSIVE FieldName(_, _)
 RECURSIVE FieldBox(_, _)
@@ -39479,8 +39480,11 @@ PickBoxes(g, node, v, Boxes(_)) ==
      ELSE IF label = <<>> THEN ConcatMap(kids, Boxes)
      ELSE IF WebIsHtml(g.s, node, {N("option")}) THEN <<Told(v)>>
      ELSE <<[k |-> "block", node |-> Null, v |-> sides, kids |-> <<Told(sides)>>, flow |-> "flow", display |-> N("anonymous")]>> \o ConcatMap(kids, Boxes)
+FieldButtons == {N("submit"), N("reset"), N("button")}
+FieldDates ==
+  (N("date") :> N("yyyy-mm-dd")) @@ (N("month") :> N("yyyy-mm")) @@ (N("week") :> N("yyyy-Www")) @@ (N("time") :> N("hh:mm")) @@ (N("datetime-local") :> N("yyyy-mm-ddThh:mm"))
 LayoutSizedTypes == {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password")}
-FieldTypes == LayoutSizedTypes \cup {N("number")}
+FieldTypes == LayoutSizedTypes \cup {N("number")} \cup FieldButtons \cup DOMAIN FieldDates
 TableStyles == <<N("double"), N("solid"), N("dashed"), N("dotted"), N("ridge"), N("outset"), N("groove"), N("inset"), N("none")>>
 TableRimLines(grid, X(_), Y(_)) ==
   LET rims == grid.rims
@@ -76578,18 +76582,24 @@ PickTallest(g, tallest, kids) ==
         ELSE LayoutMax(acc, LayoutAlone(g, kid, LayoutLimit, Absent).h)
   IN WebFold(Tall, tallest, kids)
 FieldIsFree(g, node) == IF FieldShows(g.s, node) /\ ~WebIsHtml(g.s, node, {N("select")}) THEN PickIsFree(g, node) ELSE FALSE
+FieldTold(s, node) ==
+  IF WebIsHtml(s, node, {N("select")}) THEN ConcatMap(WebSelected(s, node), LAMBDA option : PickLabel(s, option)) ELSE
+  LET type == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) ELSE <<>>
+      text == WebTextOf(s, node)
+  IN CASE type = N("password") -> [i \in DOMAIN text |-> 8226] \o <<>>
+       [] type \in DOMAIN FieldDates /\ text = <<>> -> FieldDates[type]
+       [] type \in {N("submit"), N("reset")} /\ ~WebHasAttr(s, node, N("value")) -> IF type = N("submit") THEN N("Submit") ELSE N("Reset")
+       [] OTHER -> text
 FieldShows(s, node) == IF WebIsHtml(s, node, {N("textarea"), N("select")}) THEN ~PickIsList(s, node) ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in FieldTypes ELSE FALSE
 FieldName(s, node) ==
   IF ~FieldShows(s, node) THEN Absent ELSE IF WebIsPlaceholder(s, node) THEN IF WebAttrOf(s, node, N("placeholder")) = <<>> THEN Absent ELSE N("::placeholder")
-  ELSE IF ~WebIsHtml(s, node, {N("select")}) /\ WebTextOf(s, node) = <<>> THEN Absent ELSE N("::marker")
+  ELSE IF ~WebIsHtml(s, node, {N("select")}) /\ FieldTold(s, node) = <<>> THEN Absent ELSE N("::marker")
 FieldBox(g, kid) ==
   LET node == kid.node
       name == FieldName(g.s, node)
       isArea == WebIsHtml(g.s, node, {N("textarea")})
-      isPick == WebIsHtml(g.s, node, {N("select")})
-      text == IF isPick THEN ConcatMap(WebSelected(g.s, node), LAMBDA option : PickLabel(g.s, option)) ELSE WebTextOf(g.s, node)
-      units == CASE name = N("::placeholder") -> WebAttrOf(g.s, node, N("placeholder")) [] isArea /\ text[Len(text)] = 10 -> Append(text, 10)
-                 [] ~isArea /\ ~isPick /\ WebInputType(g.s, node) = N("password") -> [i \in DOMAIN text |-> 8226] \o <<>> [] OTHER -> text
+      text == FieldTold(g.s, node)
+      units == CASE name = N("::placeholder") -> WebAttrOf(g.s, node, N("placeholder")) [] isArea /\ text[Len(text)] = 10 -> Append(text, 10) [] OTHER -> text
       own == LayoutValues(g, LayoutPseudo(node, name))
       IsPassed(prop) == prop = N("-faces") \/ (IF prop \notin DOMAIN WebStyles THEN FALSE ELSE WebStyles[prop].isInherited /\ prop \notin {N("writing-mode"), N("direction"), N("text-orientation")})
       v == (IF isArea THEN <<>> ELSE (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")))
@@ -78703,6 +78713,9 @@ LayoutOwnNatural(g, kid) ==
        [] type = N("image") /\ image # Absent -> [isSized |-> image.isSized] @@ Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
        [] type \in {N("checkbox"), N("radio")} -> Zoomed(64 * 13, 64 * 13, FALSE)
        [] WebIsHtml(g.s, node, {N("select")}) -> Sized(PickWide(g, node, font), font.line, FALSE)
+       [] type \in FieldButtons \/ type \in DOMAIN FieldDates -> LET wide == LayoutSpan(g, FieldBox(g, kid))[2] IN Sized(wide, FieldTall(g, kid, wide), FALSE)
+       [] type = N("range") -> Zoomed(64 * 129, 64 * 16, FALSE)
+       [] type = N("color") -> Zoomed(64 * 44, 64 * 23, FALSE)
        [] type \in LayoutSizedTypes -> LET size == Side(N("size"), 20) \div 64 IN Sized(LayoutCharacters(font, IF size = 0 THEN 20 ELSE size), font.line, FALSE)
        [] OTHER -> Sized(LayoutCharacters(font, 20), font.line, FALSE)
 LayoutPlacedSpan(g, box) ==

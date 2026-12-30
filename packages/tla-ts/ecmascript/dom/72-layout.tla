@@ -934,6 +934,9 @@ LayoutOwnNatural(g, kid) ==
        [] type = N("image") /\ image # Absent -> [isSized |-> image.isSized] @@ Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
        [] type \in {N("checkbox"), N("radio")} -> Zoomed(64 * 13, 64 * 13, FALSE)
        [] WebIsHtml(g.s, node, {N("select")}) -> Sized(PickWide(g, node, font), font.line, FALSE)
+       [] type \in FieldButtons \/ type \in DOMAIN FieldDates -> LET wide == LayoutSpan(g, FieldBox(g, kid))[2] IN Sized(wide, FieldTall(g, kid, wide), FALSE)
+       [] type = N("range") -> Zoomed(64 * 129, 64 * 16, FALSE)
+       [] type = N("color") -> Zoomed(64 * 44, 64 * 23, FALSE)
        [] type \in LayoutSizedTypes -> LET size == Side(N("size"), 20) \div 64 IN Sized(LayoutCharacters(font, IF size = 0 THEN 20 ELSE size), font.line, FALSE)
        [] OTHER -> Sized(LayoutCharacters(font, 20), font.line, FALSE)
 

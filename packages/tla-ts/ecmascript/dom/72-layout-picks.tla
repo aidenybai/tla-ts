@@ -36,20 +36,31 @@ PickTallest(g, tallest, kids) ==
 \* Text fields that are as large as their content.
 FieldIsFree(g, node) == IF FieldShows(g.s, node) /\ ~WebIsHtml(g.s, node, {N("select")}) THEN PickIsFree(g, node) ELSE FALSE
 \* The pseudo-element that a field's text has the style of, or Absent where the field has no text. A value has the place of a marker.
-FieldTypes == LayoutSizedTypes \cup {N("number")}
+FieldButtons == {N("submit"), N("reset"), N("button")}
+\* What a date or a time without a value shows, which HTML leaves to the host.
+FieldDates ==
+  (N("date") :> N("yyyy-mm-dd")) @@ (N("month") :> N("yyyy-mm")) @@ (N("week") :> N("yyyy-Www")) @@ (N("time") :> N("hh:mm")) @@ (N("datetime-local") :> N("yyyy-mm-ddThh:mm"))
+FieldTypes == LayoutSizedTypes \cup {N("number")} \cup FieldButtons \cup DOMAIN FieldDates
+\* What a field shows without a placeholder. Buttons without a value have a label of their own (HTML §15.5.12).
+FieldTold(s, node) ==
+  IF WebIsHtml(s, node, {N("select")}) THEN ConcatMap(WebSelected(s, node), LAMBDA option : PickLabel(s, option)) ELSE
+  LET type == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) ELSE <<>>
+      text == WebTextOf(s, node)
+  IN CASE type = N("password") -> [i \in DOMAIN text |-> 8226] \o <<>>
+       [] type \in DOMAIN FieldDates /\ text = <<>> -> FieldDates[type]
+       [] type \in {N("submit"), N("reset")} /\ ~WebHasAttr(s, node, N("value")) -> IF type = N("submit") THEN N("Submit") ELSE N("Reset")
+       [] OTHER -> text
 FieldShows(s, node) == IF WebIsHtml(s, node, {N("textarea"), N("select")}) THEN ~PickIsList(s, node) ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in FieldTypes ELSE FALSE
 FieldName(s, node) ==
   IF ~FieldShows(s, node) THEN Absent ELSE IF WebIsPlaceholder(s, node) THEN IF WebAttrOf(s, node, N("placeholder")) = <<>> THEN Absent ELSE N("::placeholder")
-  ELSE IF ~WebIsHtml(s, node, {N("select")}) /\ WebTextOf(s, node) = <<>> THEN Absent ELSE N("::marker")
+  ELSE IF ~WebIsHtml(s, node, {N("select")}) /\ FieldTold(s, node) = <<>> THEN Absent ELSE N("::marker")
 \* The text of a field, or its placeholder, in a block of its own. A newline at the end of a text area starts another line.
 FieldBox(g, kid) ==
   LET node == kid.node
       name == FieldName(g.s, node)
       isArea == WebIsHtml(g.s, node, {N("textarea")})
-      isPick == WebIsHtml(g.s, node, {N("select")})
-      text == IF isPick THEN ConcatMap(WebSelected(g.s, node), LAMBDA option : PickLabel(g.s, option)) ELSE WebTextOf(g.s, node)
-      units == CASE name = N("::placeholder") -> WebAttrOf(g.s, node, N("placeholder")) [] isArea /\ text[Len(text)] = 10 -> Append(text, 10)
-                 [] ~isArea /\ ~isPick /\ WebInputType(g.s, node) = N("password") -> [i \in DOMAIN text |-> 8226] \o <<>> [] OTHER -> text
+      text == FieldTold(g.s, node)
+      units == CASE name = N("::placeholder") -> WebAttrOf(g.s, node, N("placeholder")) [] isArea /\ text[Len(text)] = 10 -> Append(text, 10) [] OTHER -> text
       own == LayoutValues(g, LayoutPseudo(node, name))
       IsPassed(prop) == prop = N("-faces") \/ (IF prop \notin DOMAIN WebStyles THEN FALSE ELSE WebStyles[prop].isInherited /\ prop \notin {N("writing-mode"), N("direction"), N("text-orientation")})
       v == (IF isArea THEN <<>> ELSE (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")))

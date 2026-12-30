@@ -50,6 +50,18 @@ const ROWS: readonly (readonly [Field, string])[] = [
     "::marker black nowrap \u2022\u2022\u2022",
   ],
   [{ local: "input", value: "abc", attributes: { type: "checkbox" } }, "no text"],
+  [{ local: "input", value: "", attributes: { type: "date" } }, "::marker black nowrap yyyy-mm-dd"],
+  [
+    { local: "input", value: "2026-01-02", attributes: { type: "date" } },
+    "::marker black nowrap 2026-01-02",
+  ],
+  [
+    { local: "input", value: "", attributes: { type: "button", value: "Go" } },
+    "::marker black nowrap Go",
+  ],
+  [{ local: "input", value: "", attributes: { type: "button" } }, "no text"],
+  [{ local: "input", value: "", attributes: { type: "submit" } }, "::marker black nowrap Submit"],
+  [{ local: "input", value: "", attributes: { type: "submit", value: "" } }, "no text"],
 ];
 
 const getOption = (id: number, text: string, isSelected: boolean) =>
