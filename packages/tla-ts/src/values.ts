@@ -6620,6 +6620,18 @@ const resetStream = (stream: ElementStream): void => {
   }
 };
 
+const createProductElement = (stream: ProductStream | ChargedProductStream, elements: Value[]) => {
+  const set = stream.set;
+  return setCostModel(
+    set.kind === "FunctionSet"
+      ? createSortedFunction(stream.domain, elements)
+      : set.kind === "RecordSet"
+        ? createNormalizedRecord(set.names, elements)
+        : createTuple(elements),
+    stream.costModel,
+  );
+};
+
 const getNextElement = (stream: ElementStream): Value | undefined => {
   switch (stream.kind) {
     case "Interval":
@@ -6655,15 +6667,7 @@ const getNextElement = (stream: ElementStream): Value | undefined => {
         if (index === 0) stream.isDone = true;
         else restartPart(stream, index);
       }
-      const set = stream.set;
-      return setCostModel(
-        set.kind === "FunctionSet"
-          ? createSortedFunction(stream.domain, elements)
-          : set.kind === "RecordSet"
-            ? createNormalizedRecord(set.names, elements)
-            : createTuple(elements),
-        stream.costModel,
-      );
+      return createProductElement(stream, elements);
     }
     case "Concatenated":
       return getNextElement(stream.left) ?? getNextElement(stream.right);
@@ -6695,6 +6699,30 @@ const somePulledElement = (stream: ElementStream, visit: (element: Value) => boo
     if (visit(element)) return true;
   }
   return false;
+};
+
+const someProductElement = (stream: ElementStream, visit: (element: Value) => boolean) => {
+  if (stream.kind !== "Product") return somePulledElement(stream, visit);
+  const lists: Value[][] = [];
+  for (const part of stream.parts) {
+    if (part.kind !== "List") return somePulledElement(stream, visit);
+    lists.push(part.elements);
+  }
+  const positions = lists.map(() => 0);
+  let elements = stream.current;
+  while (!visit(createProductElement(stream, elements))) {
+    elements = elements.slice();
+    let index = lists.length - 1;
+    for (; index >= 0; index--) {
+      const list = lists[index];
+      const position = positions[index] + 1 === list.length ? 0 : positions[index] + 1;
+      positions[index] = position;
+      elements[index] = list[position];
+      if (position !== 0) break;
+    }
+    if (index < 0) return false;
+  }
+  return true;
 };
 
 export interface ChargeTable {
@@ -7154,15 +7182,7 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
         if (index === 0) stream.isDone = true;
         else restartChargedPart(charges, stream, index);
       }
-      const set = stream.set;
-      return setCostModel(
-        set.kind === "FunctionSet"
-          ? createSortedFunction(stream.domain, elements)
-          : set.kind === "RecordSet"
-            ? createNormalizedRecord(set.names, elements)
-            : createTuple(elements),
-        stream.costModel,
-      );
+      return createProductElement(stream, elements);
     }
     case "ChargedUnion":
       if (stream.node !== undefined) addCost(charges.costs, stream.node, 1);
@@ -7724,7 +7744,7 @@ const someOpenedElement = (
   if (isCartesianProduct(value)) {
     if (opened !== undefined) return somePulledElement(getProductStream(value, opened), visit);
     if (isProductStreamedApart(value)) {
-      return somePulledElement(openProductStream(value, openRepeatedPart), visit);
+      return someProductElement(openProductStream(value, openRepeatedPart), visit);
     }
     if (!value.enumerated) {
       if (!isSortedLikeTlc(value, false) || isStreamedPastBound(value)) {
