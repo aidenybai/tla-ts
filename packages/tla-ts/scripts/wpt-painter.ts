@@ -4,8 +4,9 @@ import { filterLayer, getReach, getRegions, readFilter } from "./wpt-filters";
 import type { Reference } from "./wpt-filters";
 import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
-import { getLayers, getPictureLayer, getPlaced } from "./wpt-images";
+import { getFitted, getLayers, getOffsets, getPictureLayer, getPlaced } from "./wpt-images";
 import type { Backdrop, Content, Layer, ReadPicture } from "./wpt-images";
+import { splitTop } from "./wpt-gradients";
 import { getColorShade, readColor } from "./wpt-colors";
 import { getPaintShade } from "./wpt-paints";
 import type { Paint } from "./wpt-paints";
@@ -88,6 +89,8 @@ interface BoxRow extends SketchRow {
   content: Content | null;
   /** What a frame shows. */
   page?: FramePage;
+  /** The picture of an element that a view transition shows. */
+  shot?: Shot;
   /** The color under a root whose page isn't on a transparent canvas, or nothing. */
   surface?: string;
   rest: string;
@@ -105,6 +108,17 @@ interface FramePage {
   size: number[];
   scale: number;
   position: string;
+  rows: Row[];
+}
+
+interface Shot {
+  size: number[];
+  fit: string;
+  position: string;
+  /** Whether nothing shows outside of the content box. */
+  isClipped: boolean;
+  /** Whether it's of a whole page, which has no ink outside of its size. */
+  isWhole: boolean;
   rows: Row[];
 }
 
@@ -347,6 +361,114 @@ const getPageLayer = (
     const alpha = inner.alphas?.[spot] ?? 1;
     return alpha === 0 ? undefined : { value: inner.pixels[spot], alpha };
   });
+};
+
+const getPart = (box: Placed, corner: readonly number[], size: number[]): Placed => {
+  const [width, height] = box.size;
+  const right = corner[0] + size[0];
+  const bottom = corner[1] + size[1];
+  const quad = [
+    [corner[0], corner[1]],
+    [right, corner[1]],
+    [right, bottom],
+    [corner[0], bottom],
+  ].flatMap((place) => {
+    const across = place[0] / width;
+    const down = place[1] / height;
+    const shares = [
+      (1 - across) * (1 - down),
+      across * (1 - down),
+      across * down,
+      (1 - across) * down,
+    ];
+    return [0, 1].map((axis) =>
+      shares.reduce((sum, share, index) => sum + share * box.quad[index * 2 + axis], 0),
+    );
+  });
+  return { quad, size };
+};
+
+const getShotPlace = (row: BoxRow, shot: Shot) => {
+  const insets = getInsets(row, "content-box");
+  const area = {
+    width: row.size[0] - insets[1] - insets[3],
+    height: row.size[1] - insets[0] - insets[2],
+  };
+  const natural = { width: shot.size[0], height: shot.size[1] };
+  const size = getFitted(shot.fit, area, natural);
+  const offsets = getOffsets(splitTop(shot.position, " "), area, size);
+  const isEmpty = [area, natural, size].some((one) => one.width <= 0 || one.height <= 0);
+  if (offsets === undefined || isEmpty) return undefined;
+  const scale = [size.width / natural.width, size.height / natural.height];
+  const isHazy = shot.rows.some((one) => one.groups.some((group) => group.filter !== "none"));
+  const whole = [0, 0, natural.width, 0, natural.width, natural.height, 0, natural.height];
+  const bounds = shot.isWhole
+    ? getBounds([whole], 0)
+    : getBounds([whole, ...shot.rows.map((one) => one.quad)], isHazy ? MOST_HAZE : 0);
+  const corner = [insets[3] + offsets.across, insets[0] + offsets.down];
+  const part = shot.isClipped
+    ? getPart(row, [insets[3], insets[0]], [area.width, area.height])
+    : getPart(
+        row,
+        [corner[0] + bounds.left * scale[0], corner[1] + bounds.top * scale[1]],
+        [bounds.width * scale[0], bounds.height * scale[1]],
+      );
+  return {
+    bounds,
+    scale,
+    start: shot.isClipped
+      ? [-offsets.across / scale[0], -offsets.down / scale[1]]
+      : [bounds.left, bounds.top],
+    row: { ...row, ...part },
+  };
+};
+
+const paintShot = (
+  canvas: Canvas,
+  row: BoxRow,
+  shot: Shot,
+  readPicture: ReadPicture,
+  getVeil: GetVeil,
+  hasBoxLetters: boolean,
+) => {
+  const place = getShotPlace(row, shot);
+  if (place === undefined) return;
+  const spots: number[] = [];
+  const points: number[] = [];
+  const veils: number[] = [];
+  let left = Number.POSITIVE_INFINITY;
+  let top = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  visitPixels(canvas, place.row, getVeil, (spot, across, down, veil) => {
+    const pointX = Math.floor(place.start[0] + across / place.scale[0]);
+    const pointY = Math.floor(place.start[1] + down / place.scale[1]);
+    left = Math.min(left, pointX);
+    top = Math.min(top, pointY);
+    right = Math.max(right, pointX + 1);
+    bottom = Math.max(bottom, pointY + 1);
+    spots.push(spot);
+    points.push(pointX, pointY);
+    veils.push(veil * row.alpha);
+  });
+  if (spots.length === 0) return;
+  const bounds = meetBounds(place.bounds, { left, top, width: right - left, height: bottom - top });
+  const layer = {
+    ...createLayer(canvas, bounds),
+    origin: [
+      canvas.origin[0] + place.row.quad[0] - place.start[0],
+      canvas.origin[1] + place.row.quad[1] - place.start[1],
+    ],
+  };
+  paintRows(layer, shot.rows, readPicture, hasBoxLetters);
+  for (const [index, spot] of spots.entries()) {
+    const across = points[index * 2] - bounds.left;
+    const down = points[index * 2 + 1] - bounds.top;
+    if (across < 0 || across >= bounds.width || down < 0 || down >= bounds.height) continue;
+    const own = down * bounds.width + across;
+    const alpha = layer.alphas?.[own] ?? 1;
+    if (alpha > 0) putInk(canvas, spot, layer.pixels[own], alpha * veils[index]);
+  }
 };
 
 const getOwnContent = (row: BoxRow, readPicture: ReadPicture): Layer | string | undefined => {
@@ -630,6 +752,8 @@ const applyFilter = (
 
 const MOST_MOVED = 800;
 
+const MOST_HAZE = 100;
+
 const getMirrored = (place: number, start: number, size: number) => {
   const offset = (((place - start) % (2 * size)) + 2 * size) % (2 * size);
   return start + (offset < size ? offset : 2 * size - 1 - offset);
@@ -792,6 +916,7 @@ const paintRows = (
     else {
       const layer = row.page && getPageLayer(canvas, row, row.page, readPicture, hasBoxLetters);
       paintBox(canvas, row, row !== holder, readPicture, getVeil, layer);
+      if (row.shot) paintShot(canvas, row, row.shot, readPicture, getVeil, hasBoxLetters);
     }
   };
   const width = page.width;
@@ -806,8 +931,12 @@ const paintRows = (
             paint: (canvas) => paintGround(canvas, holder, root, readPicture),
           },
         ];
+  const getInkQuad = (row: Row) =>
+    row.kind === "text" || row.kind === "shape" || row.shot === undefined
+      ? row.quad
+      : (getShotPlace(row, row.shot)?.row.quad ?? row.quad);
   const items = rows.toSorted(compareKeys).map((row) => ({
-    quad: row.quad,
+    quad: getInkQuad(row),
     groups: row.groups,
     paint: (canvas: Canvas) => paintRow(canvas, row),
   }));

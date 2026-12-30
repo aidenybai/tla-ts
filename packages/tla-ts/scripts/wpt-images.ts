@@ -166,7 +166,7 @@ const getOffset = (position: string, room: number) => {
   return side === "right" || side === "bottom" ? room - length : length;
 };
 
-const getOffsets = (positions: readonly string[], area: Area, tile: Area) => {
+export const getOffsets = (positions: readonly string[], area: Area, tile: Area) => {
   const across = getOffset(positions[0], area.width - tile.width);
   const down = getOffset(positions[1] ?? "50%", area.height - tile.height);
   return across === undefined || down === undefined ? undefined : { across, down };
@@ -301,20 +301,22 @@ export const getPlaced = (
   };
 };
 
+/** The size that something of its own size is shown at in a content box, as "object-fit" says. */
+export const getFitted = (fit: string, area: Area, natural: Area): Area => {
+  if (fit === "fill") return area;
+  const small = getTile("contain", area, natural) ?? area;
+  if (fit === "contain" || (fit === "scale-down" && small.width < natural.width)) return small;
+  return fit === "cover" ? (getTile("cover", area, natural) ?? area) : natural;
+};
+
 const getContent = (picture: Picture, fit: string, position: string): Layer | undefined => {
   const positions = splitTop(position, " ");
   if (getOffsets(positions, picture, picture) === undefined) return undefined;
-  const getSize = (area: Area): Area => {
-    if (fit === "fill") return area;
-    const small = getTile("contain", area, picture) ?? area;
-    if (fit === "contain" || (fit === "scale-down" && small.width < picture.width)) return small;
-    return fit === "cover" ? (getTile("cover", area, picture) ?? area) : picture;
-  };
   return {
     origin: "content-box",
     mooring: null,
     getShade: (area, across, down) => {
-      const size = getSize(area);
+      const size = getFitted(fit, area, picture);
       const offsets = getOffsets(positions, area, size);
       if (offsets === undefined) return undefined;
       const inX = across - offsets.across;

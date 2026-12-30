@@ -110,20 +110,21 @@ SketchPiece(got, at, frag) ==
       local == IF name = <<>> THEN O(s, element).slots.local ELSE name
       stands == IF "stands" \in DOMAIN frag THEN frag.stands ELSE Absent
       isPainted == IF stands = Absent THEN FALSE ELSE stands.k = "paint"
+      isShot == IF stands = Absent THEN FALSE ELSE stands.k = "morph"
       shown == IF node.type # "pseudo" /\ WebIsHtml(s, element, WebLoaders) THEN EmbedPicture(s, element) ELSE Null
       isVideo == IF node.type = "pseudo" THEN FALSE ELSE WebIsHtml(s, element, {N("video")})
       poster == IF isVideo THEN MediaPosterShown(s, element) ELSE Absent
       \* A video without a frame or a poster shows nothing.
       isIdle == isVideo /\ poster = Absent /\ (IF isVideo THEN MediaOf(s, element).ready < 2 ELSE FALSE)
       request == IF poster # Absent THEN [url |-> poster.url, density |-> OneNum, state |-> "available", data |-> poster] ELSE IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
-      hasRequest == ~isPainted /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
+      hasRequest == ~isPainted /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
       source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
       aspect == SketchAspect(SvgAspectSeen(s, element))
       fit == IF name = N("image") THEN aspect[1] ELSE Value(N("object-fit"))
       spot == IF name # N("image") THEN Value(N("object-position")) ELSE aspect[2]
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
       frame == IF node.type = "pseudo" \/ stands # Absent \/ shown # Null THEN 0 ELSE WebFrameOf(s, element)
-      isPicture == ~isBare /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
+      isPicture == ~isBare /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
                  [] local \in SketchKinds /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
@@ -156,7 +157,7 @@ SketchPiece(got, at, frag) ==
       order == ViewOrder(got, frag, at, LAMBDA one : ViewStand(got, one))
       bare == <<<<N("key"), SketchKey(order)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchSize(frag)>>,
                   <<N("groups"), SketchGroups(got, ups)>>, <<N("clips"), SketchClips(got, SketchNear(got, ups, frag.clip))>>, <<N("masks"), SketchList(IF ~isShaped \/ ~isPicture THEN masks ELSE masks \o ShapedMasks(got, node, ShapedEdges(got, frag).inner, FALSE, PathOrigin))>>, <<N("veils"), SketchList(ConcatMap(SketchInner(got, ups), LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(IF ~isInk THEN Value(N("color")) ELSE IF Value(N("fill")) = N("none") THEN N("transparent") ELSE IF Value(N("fill")) = N("currentcolor") THEN Value(N("color")) ELSE Value(N("fill")))>>>>
-      paged == IF frame = 0 \/ isBare \/ frag.k # "box" THEN <<>> ELSE <<<<N("page"), SketchFramed(s, frame, spot, LayoutValues(got, node)[N("-zoom")])>>>>
+      paged == IF isShot THEN <<<<N("shot"), MorphShot(got, stands, fit, spot, LayoutValues(got, node))>>>> ELSE IF frame = 0 \/ isBare \/ frag.k # "box" THEN <<>> ELSE <<<<N("page"), SketchFramed(s, frame, spot, LayoutValues(got, node)[N("-zoom")])>>>>
       isApart == IF frag.k # "box" \/ isShape \/ isShaped \/ node.type = "pseudo" \/ (picture = N("null") /\ paged = <<>> /\ drawn = <<>>) THEN FALSE ELSE ~ViewStartsLayer(got, node)
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
@@ -251,4 +252,6 @@ SketchOf(s, id) ==
       known == IF shown.cx = Absent THEN <<>> ELSE shown.cx.known
       isMixed == \E target \in DOMAIN known : IF "values" \notin DOMAIN known[target] THEN FALSE ELSE IF N("mix-blend-mode") \notin DOMAIN known[target].values THEN FALSE ELSE known[target].values[N("mix-blend-mode")] # N("normal") \/ known[target].values[N("backdrop-filter")] # N("none")
       got == [isMixed |-> isMixed] @@ shown
-  IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) # "none" \/ SketchIsAround(got, got.frags[at]) \/ SketchIsHollow(got, got.frags[at]) THEN <<>> ELSE SketchFrag(got, at)))))
+  IN Ok(got.s, Str(SketchRows(got, {at \in DOMAIN got.frags : ~MorphHides(got, got.frags[at])})))
+SketchRows(got, shown) ==
+  SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) # "none" \/ SketchIsAround(got, got.frags[at]) \/ SketchIsHollow(got, got.frags[at]) THEN <<>> ELSE IF at \notin shown THEN <<>> ELSE SketchFrag(got, at)))

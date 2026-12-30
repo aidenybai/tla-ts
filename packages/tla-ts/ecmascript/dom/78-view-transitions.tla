@@ -78,8 +78,8 @@ MorphLook(got, node) ==
       moved == MatrixMove(LayoutNum(Least(1)), LayoutNum(Least(2)), PosZero)
       Told(names) == [i \in DOMAIN names |-> CssComputed(got.s, got.cx, LayoutTarget(node), names[i])] \o <<>>
       told == [values |-> Told(MorphStyles), rims |-> Told(MorphRims)]
-  IN IF isWhole THEN [w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity] @@ told
-     ELSE [w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)] @@ told
+  IN IF isWhole THEN [isWhole |-> TRUE, w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity] @@ told
+     ELSE [isWhole |-> FALSE, w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)] @@ told
 \* The name that an element has in a transition, or <<>>. The names of the trees that don't take part count for nothing.
 MorphTree(got, target, name) == LET won == CssCandidates(CssMatchesOf(got.s, got.cx, target), {name}) IN IF won = <<>> THEN Null ELSE won[1].tree
 MorphName(got, trees, target) ==
@@ -128,6 +128,54 @@ MorphWithin(s, list, one) ==
   IN CASE one.group \in {N("normal"), N("contain")} -> nearest
        [] one.group = N("nearest") -> IF around = <<>> THEN <<>> ELSE around[1].name
        [] OTHER -> IF \E i \in DOMAIN around : around[i].name = one.group THEN one.group ELSE nearest
+
+\* Pictures of elements. While an element is captured, the agent's capturing is what stands at the top of its tree, or Null for a root element.
+MorphIsRoot(s, node) == node.name = N("::view-transition") /\ node.of = WebDocumentElement(s, O(s, node.of).slots.doc)
+MorphStand(s, node) ==
+  LET kind == MorphKind(node.name)
+      own == MorphPicked(s, node.of, MorphArgOf(node.name))
+      look == IF kind = N("-old") THEN own[1].old ELSE own[1].now
+      isFlat == NumIsZero(look.w) \/ NumIsZero(look.h)
+  IN IF kind \notin {N("-old"), N("-new")} \/ own = <<>> THEN Absent
+     ELSE [k |-> "morph", isWhole |-> look.isWhole, w |-> look.w, h |-> look.h, ratio |-> IF isFlat THEN Absent ELSE NumDiv(look.w, look.h), node |-> IF kind = N("-old") THEN Null ELSE own[1].fresh, rows |-> IF kind = N("-old") THEN look.rows ELSE <<>>]
+MorphBoxes(g, node, pseudo, space) ==
+  LET made == LayoutPseudo(node, pseudo)
+      v == LayoutValues(g, made)
+      raw == ConcatMap(MorphKids(g.s, node, pseudo), LAMBDA kid : MorphBoxes(g, node, kid, v[N("writing-mode")]))
+  IN LayoutBoxesOf(g, made, v, space, raw)
+\* The nodes that a layout's page shows in pictures of their own.
+MorphShown(got) ==
+  LET own == SelectSeq(WebState(got.s).morphs, LAMBDA one : O(got.s, one).slots.doc = got.doc /\ O(got.s, one).slots.phase \in {"animating", "closing"})
+  IN (UNION {LET named == O(got.s, own[i]).slots.named IN {named[k].fresh : k \in DOMAIN named} : i \in DOMAIN own}) \ {Null}
+\* What a fragment is in up to the pseudo-elements of a transition, the innermost first.
+MorphAbove(got, frag) ==
+  LET ups == LayoutUps(got.s, frag.node)
+      ends == {i \in DOMAIN ups : IF ups[i].type = "pseudo" THEN ups[i].name = N("::view-transition") ELSE FALSE}
+  IN IF ends = {} THEN ups ELSE SubSeq(ups, 1, CHOOSE i \in ends : TRUE)
+MorphIsApart(ups) == IF ups = <<>> THEN FALSE ELSE IF ups[Len(ups)].type = "pseudo" THEN ups[Len(ups)].name = N("::view-transition") ELSE FALSE
+MorphHides(got, frag) ==
+  LET shown == IF WebState(got.s).morphs = <<>> THEN {} ELSE MorphShown(got)
+      ups == MorphAbove(got, frag)
+  IN IF shown = {} THEN FALSE ELSE Range(ups) \cap shown # {} \/ (WebDocumentElement(got.s, got.doc) \in shown /\ ~MorphIsApart(ups))
+\* The rows of a picture of an element (§capture-the-image-algorithm), whose corner is that of its border box: it and what is in it without its
+\* transform, what clips it, and the others that have pictures of their own.
+MorphRows(got, node, others) ==
+  LET isWhole == node = WebDocumentElement(got.s, got.doc)
+      own == MorphFrags(got, node)
+      left == WebFold(LAMBDA acc, one : LayoutMin(acc, one.x), LayoutLimit, own)
+      top == WebFold(LAMBDA acc, one : LayoutMin(acc, one.y), LayoutLimit, own)
+      state == SetWebState(got.s, [capturing |-> node])
+      IsIn(up) == up = Null \/ node \in Range(LayoutUps(state, up))
+      Freed(frag) == [frag EXCEPT !.clip = SelectSeq(@, LAMBDA clip : IsIn(clip[1]))]
+      cut == [got EXCEPT !.s = state, !.turners = @ \ {LayoutTarget(node)}, !.frags = LayoutShift([i \in DOMAIN @ |-> Freed(@[i])] \o <<>>, 0 - left, 0 - top)]
+      \* The picture of the root has the top layer too.
+      IsShown(shown, frag) == LET ups == MorphAbove(shown, frag) IN ~MorphIsApart(ups) /\ (isWhole \/ node \in Range(ups)) /\ Range(ups) \cap (others \ {node}) = {}
+      base == IF isWhole THEN got ELSE cut
+  IN SketchRows(base, {at \in DOMAIN base.frags : IsShown(base, base.frags[at])})
+MorphShot(got, stands, fit, spot, v) ==
+  LET isClipped == v[N("overflow-x")] # N("visible") \/ v[N("overflow-y")] # N("visible")
+  IN SketchObject(<<<<N("size"), SketchNumbers(<<stands.w, stands.h>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("isClipped"), SketchTruth(isClipped)>>, <<N("isWhole"), SketchTruth(stands.isWhole)>>,
+                    <<N("rows"), IF stands.node = Null THEN stands.rows ELSE MorphRows(got, stands.node, MorphShown(got))>>>>)
 
 \* The dynamic view transition style sheet (§setup-transition-pseudo-elements-algorithm and §style-transition-pseudo-elements-algorithm).
 MorphPixels(n) == CssNumberText(CssSixPlaces(n)) \o N("px")
@@ -222,7 +270,9 @@ MorphSetUp(s, morph) ==
   LET slots == O(s, morph).slots
       got == ViewOf(MotionStyled(s, slots.doc), slots.doc)
       taking == MorphTaking(got, slots.root, slots.trees)
-      Old(one) == [name |-> one.name, old |-> MorphLook(got, one.node), fresh |-> Null, now |-> Absent, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one)]
+      nodes == {taking[i].node : i \in DOMAIN taking}
+      pictured == [isMixed |-> TRUE] @@ GlossShown(EllipsisShown(got), WebPageOf(got.s, slots.doc))
+      Old(one) == [name |-> one.name, old |-> [rows |-> MorphRows(pictured, one.node, nodes)] @@ MorphLook(got, one.node), fresh |-> Null, now |-> Absent, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one)]
       held == SetSlots(got.s, morph, [named |-> [i \in DOMAIN taking |-> Old(taking[i])] \o <<>>, size |-> CssViewSize(got.s, slots.doc), isHolding |-> TRUE])
   IN IF ~MorphQualifies(s, slots.root) \/ MorphIsTwice(taking) THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphLater(held, morph, "call", 0)
 \* The captured elements as they look now, or Absent where one of the new elements can't be shown.

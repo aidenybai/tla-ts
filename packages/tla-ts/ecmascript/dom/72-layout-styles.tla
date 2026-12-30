@@ -132,7 +132,7 @@ LayoutTarget(node) == IF node.type = "pseudo" THEN [node |-> node.of, pseudo |->
 LayoutElement(node) == IF node.type = "pseudo" THEN node.of ELSE node
 \* Whether a node's box is a sibling of the root's (CSS Positioned Layout 4 §3.1). The root itself stays where it is.
 LayoutIsTop(s, node) ==
-  IF ~WebState(s).hasOverlays THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") ELSE IF ~WebIs(s, node, "Element") THEN FALSE
+  IF ~WebState(s).hasOverlays /\ WebState(s).morphs = <<>> THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") \/ node = WebState(s).capturing \/ MorphIsRoot(s, node) ELSE IF node = WebState(s).capturing THEN TRUE ELSE IF ~WebIs(s, node, "Element") THEN FALSE
   ELSE LET doc == O(s, node).slots.doc IN node \in Range(WebTopLayer(s, doc)) /\ node # WebDocumentElement(s, doc)
 LayoutOwner(s, node) == IF node.name = <<>> THEN node.of ELSE LET outer == IF MorphIs(node.name) THEN MorphOuter(s, node.of, node.name) ELSE PseudoOuter(node.name) IN IF outer = <<>> THEN node.of ELSE LayoutPseudo(node.of, outer)
 LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN LayoutOwner(s, node) ELSE LayoutOver(s, node)
@@ -188,7 +188,7 @@ LayoutStyles(s, cx, node) ==
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), slotted, kids)
       \* What is in a container waits for its size.
       isOpen == node \notin DOMAIN cx.sizes /\ LayoutCanContain(s, node, own.known[target].values[N("display")]) /\ Range(WebSplit(own.known[target].values[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size")} # {}
-  IN IF ~isShown THEN own ELSE IF isOpen THEN [backed EXCEPT !.open = @ \cup {node}] ELSE Marked(done, N("::after"))
+  IN IF ~isShown THEN own ELSE IF isOpen THEN [backed EXCEPT !.open = @ \cup {node}] ELSE WebFold(LAMBDA acc, name : LayoutKnown(s, acc, [node |-> node, pseudo |-> name]), Marked(done, N("::after")), MorphAll(s, node))
 \* What a layout of a page needs to know of its styles, whose known has every target.
 LayoutReady(s, root, sizes, found) ==
   LET given == CssReadyFor(s, root, LayoutShadows(s, root, {}))

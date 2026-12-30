@@ -35,6 +35,9 @@ ViewKey(s, got, node) ==
       z == IF v[N("z-index")] = N("auto") \/ ~(isPlaced \/ isItem) THEN 0 ELSE LayoutWhole(v[N("z-index")])
       isAtom == isItem \/ ViewIsAtom(s, node, v)
   IN IF node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE ~WebIs(s, node, "Element")) THEN above
+     \* The view transition layer is above the top layer, and one of an element above all in it (CSS View Transitions 2 §view-transition-stacking-layer).
+     ELSE IF WebState(s).morphs # <<>> /\ node = WebState(s).capturing THEN [context |-> <<0, 1>>, own |-> <<0, 1>>]
+     ELSE IF (IF node.type = "pseudo" THEN node.name = N("::view-transition") ELSE FALSE) THEN LET inner == (IF up = Null THEN <<>> ELSE above.context) \o <<MaxOrder, 3>> IN [context |-> inner, own |-> inner]
      ELSE IF LayoutIsTop(s, node) THEN
        LET list == WebTopLayer(s, got.doc)
            inner == <<MaxOrder, 2, 2 * WebIndexIn(list, LayoutElement(node)) + (IF node.type = "pseudo" THEN 0 ELSE 1)>>

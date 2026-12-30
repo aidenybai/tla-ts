@@ -155,7 +155,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       isTick == IF raw = <<>> \/ ~isElement \/ display = N("inline") THEN FALSE ELSE IF ~WebIsHtml(g.s, node, {N("input")}) THEN FALSE ELSE WebInputType(g.s, node) \in {N("checkbox"), N("radio")} /\ CssComputed(g.s, g.cx, LayoutTarget(node), N("appearance")) = N("none")
       isTable == display \in {N("table"), N("inline-table")}
       isImage == isElement /\ (IF isElement THEN ShapeIsOuter(g.s, node) ELSE FALSE)
-      stands == StandOf(node, given)
+      stands == IF isElement THEN StandOf(node, given) ELSE IF MorphIs(node.name) THEN MorphStand(g.s, node) ELSE StandOf(node, given)
       isEmbedded == stands # Absent \/ isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) /\ ~EmbedIsPlain(g.s, node) /\ ~isTick ELSE FALSE))
       isControl == isEmbedded /\ stands = Absent /\ ~isImage /\ (IF isElement THEN WebIsHtml(g.s, node, {N("input"), N("textarea"), N("select"), N("meter"), N("progress")} \cup GateNames \cup CaptureButtons) ELSE FALSE)
       mode == IF isEmbedded /\ ~isControl THEN N("horizontal-tb") ELSE given[N("writing-mode")]
@@ -1607,9 +1607,10 @@ LayoutSized(s, doc, sizes, found) ==
       corner == ModeRect(way, 0, 0, port[1], port[2])
       \* A root that is positioned itself is placed in the initial containing block.
       begun == IF top[N("position")] \in {N("absolute"), N("fixed")} THEN Rooted([boxes[1] EXCEPT !.flow = "positioned"], <<>>) ELSE LayoutMoved(box, placed, port[1], port[2]).frags
-      frags == LayoutShift(ModeFrags(way, WebFold(Topped, begun, tops)), 0 - corner[1], 0 - corner[2])
+      morphs == IF WebState(ready.s).morphs = <<>> THEN <<>> ELSE IF [node |-> root, pseudo |-> N("::view-transition")] \notin DOMAIN cx.known THEN <<>> ELSE MorphBoxes(inner, root, N("::view-transition"), mode)
+      frags == LayoutShift(ModeFrags(way, WebFold(LAMBDA acc, one : acc \o Rooted(one, acc), WebFold(Topped, begun, tops), morphs)), 0 - corner[1], 0 - corner[2])
       first == frags[1]
-      fixed == {target.node : target \in {one \in DOMAIN cx.known : cx.known[one].used[N("position")] = N("fixed")}}
+      fixed == {target.node : target \in {one \in DOMAIN cx.known : cx.known[one].used[N("position")] = N("fixed") \/ one.pseudo = N("::view-transition")}}
       isReordered == \E one \in DOMAIN cx.known : cx.known[one].used[N("order")] # N("0")
       isStill == [i \in DOMAIN frags |-> fixed # {} /\ LayoutIsStill(g, frags[i].node)] \o <<>>
       moving == IF fixed = {} THEN frags ELSE ConcatMap([i \in DOMAIN frags |-> i] \o <<>>, LAMBDA i : IF isStill[i] THEN <<>> ELSE <<frags[i]>>)
@@ -1628,5 +1629,5 @@ LayoutSized(s, doc, sizes, found) ==
 LayoutIsStill(g, node) ==
   LET ups == LayoutUps(g.s, node)
       Holds(i) == LayoutHoldsAll(LayoutValues(g, ups[i]))
-  IN \E i \in DOMAIN ups : LayoutValues(g, ups[i])[N("position")] = N("fixed") /\ \A k \in (i + 1)..Len(ups) : ~Holds(k)
+  IN (IF node.type = "pseudo" THEN MorphIs(node.name) ELSE FALSE) \/ \E i \in DOMAIN ups : LayoutValues(g, ups[i])[N("position")] = N("fixed") /\ \A k \in (i + 1)..Len(ups) : ~Holds(k)
 LayoutIsWithin(s, node, nodes) == IF node = Null THEN FALSE ELSE node \in nodes \/ LayoutIsWithin(s, LayoutUp(s, node), nodes)

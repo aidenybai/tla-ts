@@ -7323,6 +7323,7 @@ RECURSIVE SketchObject(_)
 RECURSIVE SketchIsAround(_, _)
 RECURSIVE SketchIsHollow(_, _)
 RECURSIVE SketchOf(_, _)
+RECURSIVE SketchRows(_, _)
 RECURSIVE SnapIsTall(_)
 RECURSIVE SnapIsBack(_, _)
 RECURSIVE SnapWords(_, _)
@@ -9559,6 +9560,15 @@ RECURSIVE MorphIsScope(_, _)
 RECURSIVE MorphTaking(_, _, _)
 RECURSIVE MorphIsTwice(_)
 RECURSIVE MorphWithin(_, _, _)
+RECURSIVE MorphIsRoot(_, _)
+RECURSIVE MorphStand(_, _)
+RECURSIVE MorphBoxes(_, _, _, _)
+RECURSIVE MorphShown(_)
+RECURSIVE MorphAbove(_, _)
+RECURSIVE MorphIsApart(_)
+RECURSIVE MorphHides(_, _)
+RECURSIVE MorphRows(_, _, _)
+RECURSIVE MorphShot(_, _, _, _, _)
 RECURSIVE MorphPixels(_)
 RECURSIVE MorphTurnText(_, _)
 RECURSIVE MorphBase(_)
@@ -36393,7 +36403,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, capturing |-> Null, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -76715,7 +76725,7 @@ StandOf(node, v) ==
       image == StandImage(shown[1])
   IN IF ~StandHasImage(v[N("content")]) THEN Absent ELSE IF Len(shown) # 1 \/ image = Absent THEN Absent ELSE IF node.type = "pseudo" /\ image.k = "image" THEN Absent ELSE image
 StandMark(target) == [target EXCEPT !.pseudo = @ \o N("::-image")]
-StandSize(g, image) == IF image.k = "paint" THEN [isScaled |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> NumFromInt(300), height |-> NumFromInt(150)] ELSE TallySize(g, image.url)
+StandSize(g, image) == IF image.k = "morph" THEN [isScaled |-> image.ratio # Absent, isFilling |-> FALSE, ratio |-> image.ratio, width |-> image.w, height |-> image.h] ELSE IF image.k = "paint" THEN [isScaled |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> NumFromInt(300), height |-> NumFromInt(150)] ELSE TallySize(g, image.url)
 StandBoxes(g, node, image) ==
   LET mark == StandMark(LayoutTarget(node))
       v == LayoutValues(g, LayoutPseudo(mark.node, mark.pseudo))
@@ -76828,7 +76838,7 @@ LayoutIsPseudo(node) == node.type = "pseudo"
 LayoutTarget(node) == IF node.type = "pseudo" THEN [node |-> node.of, pseudo |-> node.name] ELSE [node |-> node, pseudo |-> <<>>]
 LayoutElement(node) == IF node.type = "pseudo" THEN node.of ELSE node
 LayoutIsTop(s, node) ==
-  IF ~WebState(s).hasOverlays THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") ELSE IF ~WebIs(s, node, "Element") THEN FALSE
+  IF ~WebState(s).hasOverlays /\ WebState(s).morphs = <<>> THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") \/ node = WebState(s).capturing \/ MorphIsRoot(s, node) ELSE IF node = WebState(s).capturing THEN TRUE ELSE IF ~WebIs(s, node, "Element") THEN FALSE
   ELSE LET doc == O(s, node).slots.doc IN node \in Range(WebTopLayer(s, doc)) /\ node # WebDocumentElement(s, doc)
 LayoutOwner(s, node) == IF node.name = <<>> THEN node.of ELSE LET outer == IF MorphIs(node.name) THEN MorphOuter(s, node.of, node.name) ELSE PseudoOuter(node.name) IN IF outer = <<>> THEN node.of ELSE LayoutPseudo(node.of, outer)
 LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN LayoutOwner(s, node) ELSE LayoutOver(s, node)
@@ -76875,7 +76885,7 @@ LayoutStyles(s, cx, node) ==
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), slotted, kids)
       \* What is in a container waits for its size.
       isOpen == node \notin DOMAIN cx.sizes /\ LayoutCanContain(s, node, own.known[target].values[N("display")]) /\ Range(WebSplit(own.known[target].values[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size")} # {}
-  IN IF ~isShown THEN own ELSE IF isOpen THEN [backed EXCEPT !.open = @ \cup {node}] ELSE Marked(done, N("::after"))
+  IN IF ~isShown THEN own ELSE IF isOpen THEN [backed EXCEPT !.open = @ \cup {node}] ELSE WebFold(LAMBDA acc, name : LayoutKnown(s, acc, [node |-> node, pseudo |-> name]), Marked(done, N("::after")), MorphAll(s, node))
 LayoutReady(s, root, sizes, found) ==
   LET given == CssReadyFor(s, root, LayoutShadows(s, root, {}))
       styled == [given EXCEPT !.cx.sizes = sizes, !.cx.tries = IF found = Absent THEN @ ELSE found.tries, !.cx.ties = IF found = Absent THEN @ ELSE found.ties]
@@ -77798,7 +77808,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       isTick == IF raw = <<>> \/ ~isElement \/ display = N("inline") THEN FALSE ELSE IF ~WebIsHtml(g.s, node, {N("input")}) THEN FALSE ELSE WebInputType(g.s, node) \in {N("checkbox"), N("radio")} /\ CssComputed(g.s, g.cx, LayoutTarget(node), N("appearance")) = N("none")
       isTable == display \in {N("table"), N("inline-table")}
       isImage == isElement /\ (IF isElement THEN ShapeIsOuter(g.s, node) ELSE FALSE)
-      stands == StandOf(node, given)
+      stands == IF isElement THEN StandOf(node, given) ELSE IF MorphIs(node.name) THEN MorphStand(g.s, node) ELSE StandOf(node, given)
       isEmbedded == stands # Absent \/ isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) /\ ~EmbedIsPlain(g.s, node) /\ ~isTick ELSE FALSE))
       isControl == isEmbedded /\ stands = Absent /\ ~isImage /\ (IF isElement THEN WebIsHtml(g.s, node, {N("input"), N("textarea"), N("select"), N("meter"), N("progress")} \cup GateNames \cup CaptureButtons) ELSE FALSE)
       mode == IF isEmbedded /\ ~isControl THEN N("horizontal-tb") ELSE given[N("writing-mode")]
@@ -79069,9 +79079,10 @@ LayoutSized(s, doc, sizes, found) ==
       corner == ModeRect(way, 0, 0, port[1], port[2])
       \* A root that is positioned itself is placed in the initial containing block.
       begun == IF top[N("position")] \in {N("absolute"), N("fixed")} THEN Rooted([boxes[1] EXCEPT !.flow = "positioned"], <<>>) ELSE LayoutMoved(box, placed, port[1], port[2]).frags
-      frags == LayoutShift(ModeFrags(way, WebFold(Topped, begun, tops)), 0 - corner[1], 0 - corner[2])
+      morphs == IF WebState(ready.s).morphs = <<>> THEN <<>> ELSE IF [node |-> root, pseudo |-> N("::view-transition")] \notin DOMAIN cx.known THEN <<>> ELSE MorphBoxes(inner, root, N("::view-transition"), mode)
+      frags == LayoutShift(ModeFrags(way, WebFold(LAMBDA acc, one : acc \o Rooted(one, acc), WebFold(Topped, begun, tops), morphs)), 0 - corner[1], 0 - corner[2])
       first == frags[1]
-      fixed == {target.node : target \in {one \in DOMAIN cx.known : cx.known[one].used[N("position")] = N("fixed")}}
+      fixed == {target.node : target \in {one \in DOMAIN cx.known : cx.known[one].used[N("position")] = N("fixed") \/ one.pseudo = N("::view-transition")}}
       isReordered == \E one \in DOMAIN cx.known : cx.known[one].used[N("order")] # N("0")
       isStill == [i \in DOMAIN frags |-> fixed # {} /\ LayoutIsStill(g, frags[i].node)] \o <<>>
       moving == IF fixed = {} THEN frags ELSE ConcatMap([i \in DOMAIN frags |-> i] \o <<>>, LAMBDA i : IF isStill[i] THEN <<>> ELSE <<frags[i]>>)
@@ -79089,7 +79100,7 @@ LayoutSized(s, doc, sizes, found) ==
 LayoutIsStill(g, node) ==
   LET ups == LayoutUps(g.s, node)
       Holds(i) == LayoutHoldsAll(LayoutValues(g, ups[i]))
-  IN \E i \in DOMAIN ups : LayoutValues(g, ups[i])[N("position")] = N("fixed") /\ \A k \in (i + 1)..Len(ups) : ~Holds(k)
+  IN (IF node.type = "pseudo" THEN MorphIs(node.name) ELSE FALSE) \/ \E i \in DOMAIN ups : LayoutValues(g, ups[i])[N("position")] = N("fixed") /\ \A k \in (i + 1)..Len(ups) : ~Holds(k)
 LayoutIsWithin(s, node, nodes) == IF node = Null THEN FALSE ELSE node \in nodes \/ LayoutIsWithin(s, LayoutUp(s, node), nodes)
 ShapeLocal(s, node) == IF node = Null THEN <<>> ELSE IF WebIs(s, node, "SVGElement") THEN O(s, node).slots.local ELSE <<>>
 ShapeIsOuter(s, node) == ShapeLocal(s, node) = N("svg") /\ (LET up == WebFlatParent(s, node) IN ShapeLocal(s, up) \in {<<>>, N("foreignObject")})
@@ -81308,6 +81319,9 @@ ViewKey(s, got, node) ==
       z == IF v[N("z-index")] = N("auto") \/ ~(isPlaced \/ isItem) THEN 0 ELSE LayoutWhole(v[N("z-index")])
       isAtom == isItem \/ ViewIsAtom(s, node, v)
   IN IF node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE ~WebIs(s, node, "Element")) THEN above
+     \* The view transition layer is above the top layer, and one of an element above all in it (CSS View Transitions 2 §view-transition-stacking-layer).
+     ELSE IF WebState(s).morphs # <<>> /\ node = WebState(s).capturing THEN [context |-> <<0, 1>>, own |-> <<0, 1>>]
+     ELSE IF (IF node.type = "pseudo" THEN node.name = N("::view-transition") ELSE FALSE) THEN LET inner == (IF up = Null THEN <<>> ELSE above.context) \o <<MaxOrder, 3>> IN [context |-> inner, own |-> inner]
      ELSE IF LayoutIsTop(s, node) THEN
        LET list == WebTopLayer(s, got.doc)
            inner == <<MaxOrder, 2, 2 * WebIndexIn(list, LayoutElement(node)) + (IF node.type = "pseudo" THEN 0 ELSE 1)>>
@@ -83063,20 +83077,21 @@ SketchPiece(got, at, frag) ==
       local == IF name = <<>> THEN O(s, element).slots.local ELSE name
       stands == IF "stands" \in DOMAIN frag THEN frag.stands ELSE Absent
       isPainted == IF stands = Absent THEN FALSE ELSE stands.k = "paint"
+      isShot == IF stands = Absent THEN FALSE ELSE stands.k = "morph"
       shown == IF node.type # "pseudo" /\ WebIsHtml(s, element, WebLoaders) THEN EmbedPicture(s, element) ELSE Null
       isVideo == IF node.type = "pseudo" THEN FALSE ELSE WebIsHtml(s, element, {N("video")})
       poster == IF isVideo THEN MediaPosterShown(s, element) ELSE Absent
       \* A video without a frame or a poster shows nothing.
       isIdle == isVideo /\ poster = Absent /\ (IF isVideo THEN MediaOf(s, element).ready < 2 ELSE FALSE)
       request == IF poster # Absent THEN [url |-> poster.url, density |-> OneNum, state |-> "available", data |-> poster] ELSE IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
-      hasRequest == ~isPainted /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
+      hasRequest == ~isPainted /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
       source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
       aspect == SketchAspect(SvgAspectSeen(s, element))
       fit == IF name = N("image") THEN aspect[1] ELSE Value(N("object-fit"))
       spot == IF name # N("image") THEN Value(N("object-position")) ELSE aspect[2]
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
       frame == IF node.type = "pseudo" \/ stands # Absent \/ shown # Null THEN 0 ELSE WebFrameOf(s, element)
-      isPicture == ~isBare /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
+      isPicture == ~isBare /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
                  [] local \in SketchKinds /\ ~isPicture /\ frame = 0 /\ ~isIdle /\ ~EmbedIsPlain(s, element) -> local \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
@@ -83109,7 +83124,7 @@ SketchPiece(got, at, frag) ==
       order == ViewOrder(got, frag, at, LAMBDA one : ViewStand(got, one))
       bare == <<<<N("key"), SketchKey(order)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchSize(frag)>>,
                   <<N("groups"), SketchGroups(got, ups)>>, <<N("clips"), SketchClips(got, SketchNear(got, ups, frag.clip))>>, <<N("masks"), SketchList(IF ~isShaped \/ ~isPicture THEN masks ELSE masks \o ShapedMasks(got, node, ShapedEdges(got, frag).inner, FALSE, PathOrigin))>>, <<N("veils"), SketchList(ConcatMap(SketchInner(got, ups), LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(IF ~isInk THEN Value(N("color")) ELSE IF Value(N("fill")) = N("none") THEN N("transparent") ELSE IF Value(N("fill")) = N("currentcolor") THEN Value(N("color")) ELSE Value(N("fill")))>>>>
-      paged == IF frame = 0 \/ isBare \/ frag.k # "box" THEN <<>> ELSE <<<<N("page"), SketchFramed(s, frame, spot, LayoutValues(got, node)[N("-zoom")])>>>>
+      paged == IF isShot THEN <<<<N("shot"), MorphShot(got, stands, fit, spot, LayoutValues(got, node))>>>> ELSE IF frame = 0 \/ isBare \/ frag.k # "box" THEN <<>> ELSE <<<<N("page"), SketchFramed(s, frame, spot, LayoutValues(got, node)[N("-zoom")])>>>>
       isApart == IF frag.k # "box" \/ isShape \/ isShaped \/ node.type = "pseudo" \/ (picture = N("null") /\ paged = <<>> /\ drawn = <<>>) THEN FALSE ELSE ~ViewStartsLayer(got, node)
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
@@ -83178,7 +83193,9 @@ SketchOf(s, id) ==
       known == IF shown.cx = Absent THEN <<>> ELSE shown.cx.known
       isMixed == \E target \in DOMAIN known : IF "values" \notin DOMAIN known[target] THEN FALSE ELSE IF N("mix-blend-mode") \notin DOMAIN known[target].values THEN FALSE ELSE known[target].values[N("mix-blend-mode")] # N("normal") \/ known[target].values[N("backdrop-filter")] # N("none")
       got == [isMixed |-> isMixed] @@ shown
-  IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) # "none" \/ SketchIsAround(got, got.frags[at]) \/ SketchIsHollow(got, got.frags[at]) THEN <<>> ELSE SketchFrag(got, at)))))
+  IN Ok(got.s, Str(SketchRows(got, {at \in DOMAIN got.frags : ~MorphHides(got, got.frags[at])})))
+SketchRows(got, shown) ==
+  SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) # "none" \/ SketchIsAround(got, got.frags[at]) \/ SketchIsHollow(got, got.frags[at]) THEN <<>> ELSE IF at \notin shown THEN <<>> ELSE SketchFrag(got, at)))
 SnapIsTall(v) == v[N("writing-mode")] # N("horizontal-tb")
 SnapIsBack(v, i) ==
   LET mode == v[N("writing-mode")]
@@ -92917,8 +92934,8 @@ MorphLook(got, node) ==
       moved == MatrixMove(LayoutNum(Least(1)), LayoutNum(Least(2)), PosZero)
       Told(names) == [i \in DOMAIN names |-> CssComputed(got.s, got.cx, LayoutTarget(node), names[i])] \o <<>>
       told == [values |-> Told(MorphStyles), rims |-> Told(MorphRims)]
-  IN IF isWhole THEN [w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity] @@ told
-     ELSE [w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)] @@ told
+  IN IF isWhole THEN [isWhole |-> TRUE, w |-> LayoutNum(got.view[1]), h |-> LayoutNum(got.view[2]), turn |-> MatrixIdentity] @@ told
+     ELSE [isWhole |-> FALSE, w |-> LayoutNum(Most(1) - Least(1)), h |-> LayoutNum(Most(2) - Least(2)), turn |-> IF turn = Absent THEN moved ELSE MatrixTimes(turn, moved)] @@ told
 MorphTree(got, target, name) == LET won == CssCandidates(CssMatchesOf(got.s, got.cx, target), {name}) IN IF won = <<>> THEN Null ELSE won[1].tree
 MorphName(got, trees, target) ==
   LET s == got.s
@@ -92963,6 +92980,48 @@ MorphWithin(s, list, one) ==
   IN CASE one.group \in {N("normal"), N("contain")} -> nearest
        [] one.group = N("nearest") -> IF around = <<>> THEN <<>> ELSE around[1].name
        [] OTHER -> IF \E i \in DOMAIN around : around[i].name = one.group THEN one.group ELSE nearest
+MorphIsRoot(s, node) == node.name = N("::view-transition") /\ node.of = WebDocumentElement(s, O(s, node.of).slots.doc)
+MorphStand(s, node) ==
+  LET kind == MorphKind(node.name)
+      own == MorphPicked(s, node.of, MorphArgOf(node.name))
+      look == IF kind = N("-old") THEN own[1].old ELSE own[1].now
+      isFlat == NumIsZero(look.w) \/ NumIsZero(look.h)
+  IN IF kind \notin {N("-old"), N("-new")} \/ own = <<>> THEN Absent
+     ELSE [k |-> "morph", isWhole |-> look.isWhole, w |-> look.w, h |-> look.h, ratio |-> IF isFlat THEN Absent ELSE NumDiv(look.w, look.h), node |-> IF kind = N("-old") THEN Null ELSE own[1].fresh, rows |-> IF kind = N("-old") THEN look.rows ELSE <<>>]
+MorphBoxes(g, node, pseudo, space) ==
+  LET made == LayoutPseudo(node, pseudo)
+      v == LayoutValues(g, made)
+      raw == ConcatMap(MorphKids(g.s, node, pseudo), LAMBDA kid : MorphBoxes(g, node, kid, v[N("writing-mode")]))
+  IN LayoutBoxesOf(g, made, v, space, raw)
+MorphShown(got) ==
+  LET own == SelectSeq(WebState(got.s).morphs, LAMBDA one : O(got.s, one).slots.doc = got.doc /\ O(got.s, one).slots.phase \in {"animating", "closing"})
+  IN (UNION {LET named == O(got.s, own[i]).slots.named IN {named[k].fresh : k \in DOMAIN named} : i \in DOMAIN own}) \ {Null}
+MorphAbove(got, frag) ==
+  LET ups == LayoutUps(got.s, frag.node)
+      ends == {i \in DOMAIN ups : IF ups[i].type = "pseudo" THEN ups[i].name = N("::view-transition") ELSE FALSE}
+  IN IF ends = {} THEN ups ELSE SubSeq(ups, 1, CHOOSE i \in ends : TRUE)
+MorphIsApart(ups) == IF ups = <<>> THEN FALSE ELSE IF ups[Len(ups)].type = "pseudo" THEN ups[Len(ups)].name = N("::view-transition") ELSE FALSE
+MorphHides(got, frag) ==
+  LET shown == IF WebState(got.s).morphs = <<>> THEN {} ELSE MorphShown(got)
+      ups == MorphAbove(got, frag)
+  IN IF shown = {} THEN FALSE ELSE Range(ups) \cap shown # {} \/ (WebDocumentElement(got.s, got.doc) \in shown /\ ~MorphIsApart(ups))
+MorphRows(got, node, others) ==
+  LET isWhole == node = WebDocumentElement(got.s, got.doc)
+      own == MorphFrags(got, node)
+      left == WebFold(LAMBDA acc, one : LayoutMin(acc, one.x), LayoutLimit, own)
+      top == WebFold(LAMBDA acc, one : LayoutMin(acc, one.y), LayoutLimit, own)
+      state == SetWebState(got.s, [capturing |-> node])
+      IsIn(up) == up = Null \/ node \in Range(LayoutUps(state, up))
+      Freed(frag) == [frag EXCEPT !.clip = SelectSeq(@, LAMBDA clip : IsIn(clip[1]))]
+      cut == [got EXCEPT !.s = state, !.turners = @ \ {LayoutTarget(node)}, !.frags = LayoutShift([i \in DOMAIN @ |-> Freed(@[i])] \o <<>>, 0 - left, 0 - top)]
+      \* The picture of the root has the top layer too.
+      IsShown(shown, frag) == LET ups == MorphAbove(shown, frag) IN ~MorphIsApart(ups) /\ (isWhole \/ node \in Range(ups)) /\ Range(ups) \cap (others \ {node}) = {}
+      base == IF isWhole THEN got ELSE cut
+  IN SketchRows(base, {at \in DOMAIN base.frags : IsShown(base, base.frags[at])})
+MorphShot(got, stands, fit, spot, v) ==
+  LET isClipped == v[N("overflow-x")] # N("visible") \/ v[N("overflow-y")] # N("visible")
+  IN SketchObject(<<<<N("size"), SketchNumbers(<<stands.w, stands.h>>)>>, <<N("fit"), QuoteJSONString(fit)>>, <<N("position"), QuoteJSONString(spot)>>, <<N("isClipped"), SketchTruth(isClipped)>>, <<N("isWhole"), SketchTruth(stands.isWhole)>>,
+                    <<N("rows"), IF stands.node = Null THEN stands.rows ELSE MorphRows(got, stands.node, MorphShown(got))>>>>)
 MorphPixels(n) == CssNumberText(CssSixPlaces(n)) \o N("px")
 MorphTurnText(look, base) ==
   LET halfW == NumDiv(look.w, NumFromInt(2))
@@ -93046,7 +93105,9 @@ MorphSetUp(s, morph) ==
   LET slots == O(s, morph).slots
       got == ViewOf(MotionStyled(s, slots.doc), slots.doc)
       taking == MorphTaking(got, slots.root, slots.trees)
-      Old(one) == [name |-> one.name, old |-> MorphLook(got, one.node), fresh |-> Null, now |-> Absent, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one)]
+      nodes == {taking[i].node : i \in DOMAIN taking}
+      pictured == [isMixed |-> TRUE] @@ GlossShown(EllipsisShown(got), WebPageOf(got.s, slots.doc))
+      Old(one) == [name |-> one.name, old |-> [rows |-> MorphRows(pictured, one.node, nodes)] @@ MorphLook(got, one.node), fresh |-> Null, now |-> Absent, classes |-> one.classes, within |-> MorphWithin(got.s, taking, one)]
       held == SetSlots(got.s, morph, [named |-> [i \in DOMAIN taking |-> Old(taking[i])] \o <<>>, size |-> CssViewSize(got.s, slots.doc), isHolding |-> TRUE])
   IN IF ~MorphQualifies(s, slots.root) \/ MorphIsTwice(taking) THEN MorphSkip(s, morph, "InvalidStateError") ELSE MorphLater(held, morph, "call", 0)
 MorphSeen(got, named) ==
