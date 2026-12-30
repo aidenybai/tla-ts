@@ -55,7 +55,13 @@ import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
-import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
+import {
+  isChangingBuiltins,
+  isMaybeShared,
+  isMaybeWriting,
+  isWritingObjects,
+  readStateUse,
+} from "./read-state";
 import { createReferences } from "./references";
 import { dropWeakEntries } from "./weak-entries";
 import {
@@ -658,6 +664,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     addUndescribed: (text) => undescribed.add(describeRunning(text)),
     getPath: () => `${running} ${explorer.getPath()}`,
     requireCovered: () => requireCovered(),
+    hasOtherBuiltins: program.sourceFiles.some(
+      (file) =>
+        !file.isDeclarationFile && (isWritingObjects(file) || isChangingBuiltins(file, checker)),
+    ),
     restart: () => {
       throw new Restart();
     },

@@ -71,6 +71,15 @@ const getWrittenTarget = (node: ts.Node) => {
 
 const WRITING_NAMES = new Set(["Object", "Reflect", "apply", "bind", "call"]);
 
+const BUILTIN_PATHS = new Set([
+  "Function",
+  "__proto__",
+  "constructor",
+  "eval",
+  "globalThis",
+  "prototype",
+]);
+
 const isObjectWrite = (node: ts.Node) => {
   const target = getWrittenTarget(node);
   return (
@@ -109,6 +118,18 @@ export const isWritingObjects = (node: ts.Node): boolean => {
     ts.forEachChild(node, isWritingObjects) === true
   );
 };
+
+const isDynamicKey = (node: ts.Node, checker: ts.TypeChecker) =>
+  !ts.isStringLiteralLike(node) &&
+  (checker.getTypeAtLocation(node).flags & ts.TypeFlags.NumberLike) === 0;
+
+/** Whether this code may replace a part of a builtin, such as `Math.max`. */
+export const isChangingBuiltins = (node: ts.Node, checker: ts.TypeChecker): boolean =>
+  !ts.isTypeNode(node) &&
+  !isHelper(node) &&
+  (((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && BUILTIN_PATHS.has(node.text)) ||
+    (ts.isElementAccessExpression(node) && isDynamicKey(node.argumentExpression, checker)) ||
+    ts.forEachChild(node, (inner) => isChangingBuiltins(inner, checker)) === true);
 
 /** Reads what the code of these declarations may do with the variables and objects of the program's modules. */
 export const readStateUse = (

@@ -137,6 +137,7 @@ interface Epoch {
 interface Unread {
   count: number;
   argumentList: JsValue;
+  hasOtherBuiltins: boolean;
 }
 
 interface Hooks {
@@ -165,6 +166,8 @@ export type ReplaceCall = (
 export type StateMethod = (name: string, args: readonly JsValue[]) => JsValue;
 
 const createEpoch = (): Epoch => ({ bindings: new Map(), objects: new Map() });
+
+const FIXED_GLOBALS: ReadonlySet<Key> = new Set(["Infinity", "NaN", "process", "undefined"]);
 
 const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
   "push",
@@ -800,6 +803,7 @@ export const createHeap = (
           ? { source: source.value.text.slice(1), missing: new Set<Key>() }
           : undefined;
     if (added === undefined) return;
+    if (heap.unread !== undefined && isOpaque(source)) throw new Pending();
     if (target.className !== "Object" || !target.isExtensible) {
       throw refuse(`a copy of the keys of ${added.source}, whose type says nothing about it`);
     }
@@ -827,6 +831,15 @@ export const createHeap = (
     };
   };
 
+  const isMaybeReplaced = (object: JsObject, key: Key) => {
+    if (heap.unread?.hasOtherBuiltins !== true || object.id >= builtinCount) return false;
+    if (key === "getBuiltinModule" || (object.host === globalThis && FIXED_GLOBALS.has(key))) {
+      return false;
+    }
+    const property = object.properties.get(key) ?? (object.host && readHost(object.host, key));
+    return property?.kind !== "data" || property.isWritable || property.isConfigurable;
+  };
+
   const getOwn = (object: JsObject, key: Key): Property | undefined => {
     const trap = getTrap(object, "getOwnPropertyDescriptor");
     if (trap !== undefined) {
@@ -850,6 +863,7 @@ export const createHeap = (
       }
       if (isNumericKey(key)) return readBase(object.base, Number(key));
     }
+    if (isMaybeReplaced(object, key)) throw new Pending();
     if (isUncertain(object, key)) {
       throw refuse(`whether a copy of ${object.unknownKeys?.source} has the key ${String(key)}`);
     }
@@ -979,7 +993,7 @@ export const createHeap = (
       if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
     }
     if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
-      const known = getPrototype("String").properties.get(key);
+      const known = getOwn(getPrototype("String"), key);
       if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }

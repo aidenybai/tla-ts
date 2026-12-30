@@ -81,6 +81,7 @@ interface ContractsOptions {
   addUndescribed: (text: string) => void;
   getPath: () => string;
   requireCovered: () => void;
+  hasOtherBuiltins: boolean;
   restart: () => never;
 }
 
@@ -775,7 +776,11 @@ export const createContracts = (options: ContractsOptions) => {
     activation.isRunning = false;
     const pending = heap.createOpaque("how a call ended");
     heap.pending = pending;
-    heap.unread = { count: heap.getCount(), argumentList: activation.argumentList };
+    heap.unread = {
+      count: heap.getCount(),
+      argumentList: activation.argumentList,
+      hasOtherBuiltins: options.hasOtherBuiltins,
+    };
     const call = heap.createPlain([
       ["subject", activation.subject],
       ["self", activation.self],
@@ -783,6 +788,7 @@ export const createContracts = (options: ContractsOptions) => {
       ["exit", pending],
       ["before", activation.before],
       ["after", pending],
+      ["locals", undefined],
     ]);
     try {
       return heap.runAt(mark(), () => heap.test(heap.equals(evaluate(activation, call), true)));
