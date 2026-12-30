@@ -3800,6 +3800,7 @@ export const layOutStoredModule = (
       let chunkParsed: string[];
       let chunkLineCount: number;
       if (chunk.length >= 64) {
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
         const cacheKey = `${isFirstChunk ? "1" : "0"}\0${chunk}`;
         let cached = stringChunkTokenCache.get(cacheKey);
         if (cached !== undefined) {

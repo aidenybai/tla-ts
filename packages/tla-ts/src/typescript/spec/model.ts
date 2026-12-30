@@ -1,3 +1,4 @@
+import { PairMap } from "../../pair-map";
 import { getPresent } from "../../get-present";
 import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
@@ -1773,6 +1774,7 @@ const tryPlanModel = (
   const groupFilters = new Map<string, string[]>();
   const unbuiltGroups = new Map<string, UnbuiltGroup>();
   const getGroupFilters = (tables: ConstructedTable[], isStopping: boolean) => {
+    // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text, and no operator name holds a space
     const key = `${isStopping} ${tables.map((table) => table.built).join(" ")}`;
     const known = groupFilters.get(key);
     if (known !== undefined) return known;
@@ -2402,7 +2404,7 @@ const tryPlanModel = (
     const parameters = exported.get(action)?.parameters ?? [];
     const args = guard.parameters.map((name) => {
       const index = parameters.indexOf(name);
-      const converter = boundConverters.get(`${action} ${index}`);
+      const converter = boundConverters.get(action, index);
       const lowering = converter === undefined ? undefined : lowerings.get(converter);
       return lowering === undefined ? undefined : `${lowering}(${values(index)})`;
     });
@@ -2559,7 +2561,7 @@ const tryPlanModel = (
       const choice = guardChoices.get(action)?.get(index);
       return {
         bound: parameters[index],
-        converter: boundConverters.get(`${action} ${index}`),
+        converter: boundConverters.get(action, index),
         choice: choice?.parameters.length === 0 ? choice : undefined,
       };
     });
@@ -2618,7 +2620,7 @@ const tryPlanModel = (
       location: module.location,
     };
   };
-  const boundConverters = new Map<string, string>();
+  const boundConverters = new PairMap<string, number, string>();
   const guardChoices = new Map<string, Map<number, Guard>>();
   const rewriteBound = (bound: Bound, application: Application | undefined): Bound => {
     if (bound.pattern.kind !== "Name" || application === undefined) {
@@ -2631,7 +2633,8 @@ const tryPlanModel = (
     }
     if (position >= 0) {
       boundConverters.set(
-        `${application.name} ${position}`,
+        application.name,
+        position,
         isRestAt(application.name, position)
           ? getSpreader(bound.set)
           : getConverter(bound.set, exported.get(application.name)?.types[position]).name,
@@ -2896,7 +2899,7 @@ const tryPlanModel = (
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
     const args = parameters.map((_value, index) => {
       const guard = guardChoices.get(argumentsOf)?.get(index);
-      const converter = boundConverters.get(`${argumentsOf} ${index}`);
+      const converter = boundConverters.get(argumentsOf, index);
       if (guard !== undefined) {
         const call = getNativeGuardCall(argumentsOf, guard, model, values);
         return call === undefined
@@ -2973,7 +2976,7 @@ const tryPlanModel = (
       : `LET ${parameters
           .map((_value, index) => {
             const choice = guardChoices.get(action)?.get(index);
-            const converter = boundConverters.get(`${action} ${index}`);
+            const converter = boundConverters.get(action, index);
             const previous = index === 0 ? state : `e${index}.s`;
             return choice !== undefined
               ? `g${index + 1} == GuardElements(${previous}, ${getUnitsOf(choice.name)}, <<${choice.parameters.map((name) => `e${parameters.indexOf(name) + 1}.v`).join(", ")}>>)\n      e${index + 1} == [s |-> ${previous}, v |-> g${index + 1}.elements[GuardPosition(g${index + 1}.state, g${index + 1}.elements, ${values(index)})]]`
@@ -3084,7 +3087,7 @@ const tryPlanModel = (
         );
     for (let index = 0; index < innerConverters.length; index++) {
       const converter = innerConverters[index];
-      boundConverters.set(`${name} ${index}`, converter);
+      boundConverters.set(name, index, converter);
     }
     actionParameters.set(name, names);
     return innerConverters;

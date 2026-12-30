@@ -8273,6 +8273,7 @@ export const specialize = (
         if ((targetPrefixLen - startOrderPos >= 24 && !isMutatedModule) || isSharedHarnessTail) {
           finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
         } else if (promoteLen - startOrderPos >= 2) {
+          // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text
           const fullUnitKey = Array.from(
             { length: promoteLen },
             (_unused, p) => unitKeys[blitOrder[p]] ?? "",
@@ -8295,6 +8296,7 @@ export const specialize = (
     } else {
       finalizeAndSavePrefix(0, targetPrefixLen);
       if (targetPrefixLen < fullPrefixLen && fullPrefixLen - targetPrefixLen >= 2) {
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text
         const fullUnitKey = Array.from(
           { length: fullPrefixLen },
           (_unused, p) => unitKeys[blitOrder[p]] ?? "",

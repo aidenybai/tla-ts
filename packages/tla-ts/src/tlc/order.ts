@@ -1,3 +1,4 @@
+import { PairMap } from "../pair-map";
 import type { ViewTables } from "../module-view";
 import type { CodeRows } from "../typescript/spec/code-store";
 import type { ShippedLayout } from "../typescript/spec/code-tree";
@@ -1284,6 +1285,7 @@ const collectStringOrder = (
       };
     } else if (name !== undefined) {
       let byKey = moduleReferencesCache.get(unit.tokens);
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- the first two parts are numbers, so they end at the separators
       const refKey = `${unit.start}:${unit.end}:${name}`;
       let cachedRef = byKey?.get(refKey);
       if (cachedRef === undefined) {
@@ -1492,16 +1494,15 @@ export const createTlcOrder = (
   for (let index = 0; index < prepared.length; index++) {
     preparedByName.set(prepared[index].name, prepared[index]);
   }
-  const fastDeclarationCache = new Map<string, string[] | null>();
+  const fastDeclarationCache = new PairMap<string, string, string[] | null>();
   const getFastDeclarationOrder = (
     kind: "variable" | "constant",
     moduleName: string | undefined,
   ): string[] | undefined => {
-    const cacheKey = `${kind}:${moduleName ?? ""}`;
-    const cached = fastDeclarationCache.get(cacheKey);
+    const cached = fastDeclarationCache.get(kind, moduleName ?? "");
     if (cached !== undefined) return cached ?? undefined;
     const computed = computeFastDeclarationOrder(kind, moduleName);
-    fastDeclarationCache.set(cacheKey, computed ?? null);
+    fastDeclarationCache.set(kind, moduleName ?? "", computed ?? null);
     return computed;
   };
   const computeFastDeclarationOrder = (

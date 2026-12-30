@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { PairMap, PairSet } from "../../pair-map";
 import {
   flushShakeDiskCache,
   loadCachedFileShake,
@@ -1048,7 +1049,7 @@ const resolveExport = (
   asts: readonly (FileShakeAst | undefined)[],
   fileIdx: number,
   exportName: string,
-  resolveSet: Set<string>,
+  resolveSet: PairSet<number, string>,
 ): ExportResolution => {
   const file = files[fileIdx];
   const ast = asts[fileIdx];
@@ -1062,9 +1063,8 @@ const resolveExport = (
     if (isExported === undefined) return UNKNOWN_RESOLUTION;
     return isExported ? { kind: "binding", key: `${fileIdx}:${exportName}` } : NULL_RESOLUTION;
   }
-  const key = `${fileIdx}\0${exportName}`;
-  if (resolveSet.has(key)) return NULL_RESOLUTION;
-  resolveSet.add(key);
+  if (resolveSet.has(fileIdx, exportName)) return NULL_RESOLUTION;
+  resolveSet.add(fileIdx, exportName);
   const resolveIn = (specifier: string, importedName: string): ExportResolution => {
     const target = file.targets.get(specifier);
     if (target === undefined || target === 0) return UNKNOWN_RESOLUTION;
@@ -1103,7 +1103,7 @@ const isLinkable = (
       target === undefined ||
       target === 0 ||
       importedName === "*" ||
-      resolveExport(files, asts, target - 1, importedName, new Set()).kind === "binding"
+      resolveExport(files, asts, target - 1, importedName, new PairSet()).kind === "binding"
     );
   };
   for (let fileIdx = 0; fileIdx < asts.length; fileIdx++) {
@@ -1273,11 +1273,10 @@ export const pruneModuleGraph = (
   const resolveExportTarget = (
     fileIdx: number,
     exportName: string,
-    visited: Set<string>,
+    visited: PairSet<number, string>,
   ): { fileIdx: number; binding: TopLevelBinding; isHoisted: boolean } | undefined => {
-    const key = `${fileIdx}\0${exportName}`;
-    if (visited.has(key)) return undefined;
-    visited.add(key);
+    if (visited.has(fileIdx, exportName)) return undefined;
+    visited.add(fileIdx, exportName);
 
     const ast = asts[fileIdx];
     if (ast === undefined) return undefined;
@@ -1322,20 +1321,19 @@ export const pruneModuleGraph = (
   };
 
   // Helper: Check if module fileIdx can export `exportName` (directly, via re-export, or via export *).
-  const canExportCache = new Map<string, boolean>();
+  const canExportCache = new PairMap<number, string, boolean>();
   const moduleCanExport = (
     fileIdx: number,
     exportName: string,
     visiting = new Set<number>(),
   ): boolean => {
     if (visiting.has(fileIdx)) return false;
-    const key = `${fileIdx}\0${exportName}`;
-    const cached = canExportCache.get(key);
+    const cached = canExportCache.get(fileIdx, exportName);
     if (cached !== undefined) return cached;
     const ast = asts[fileIdx];
     if (ast === undefined) return true; // Non-module: conservative
     if (ast.localExports.has(exportName) || ast.reExports.has(exportName)) {
-      canExportCache.set(key, true);
+      canExportCache.set(fileIdx, exportName, true);
       return true;
     }
     visiting.add(fileIdx);
@@ -1348,7 +1346,7 @@ export const pruneModuleGraph = (
       }
     }
     visiting.delete(fileIdx);
-    canExportCache.set(key, result);
+    canExportCache.set(fileIdx, exportName, result);
     return result;
   };
 
@@ -1386,7 +1384,7 @@ export const pruneModuleGraph = (
         const t = files[fileIdx].targets.get(imp.specifier);
         if (t !== undefined && t > 0) {
           const targetIdx = t - 1;
-          const resolved = resolveExportTarget(targetIdx, imp.importedName, new Set());
+          const resolved = resolveExportTarget(targetIdx, imp.importedName, new PairSet());
           if (resolved === undefined) return undefined;
           if (stmtIdx >= 0 && sccId[targetIdx] === sccId[fileIdx] && !resolved.isHoisted)
             return undefined;
@@ -1419,7 +1417,7 @@ export const pruneModuleGraph = (
         const t = files[fileIdx].targets.get(imp.specifier);
         if (t !== undefined && t > 0) {
           const targetIdx = t - 1;
-          const resolved = resolveExportTarget(targetIdx, e.name.text, new Set());
+          const resolved = resolveExportTarget(targetIdx, e.name.text, new PairSet());
           if (resolved === undefined) return undefined;
           if (stmtIdx >= 0 && sccId[targetIdx] === sccId[fileIdx] && !resolved.isHoisted)
             return undefined;
@@ -1452,11 +1450,10 @@ export const pruneModuleGraph = (
   const isExportSummarySafeConst = (
     fileIdx: number,
     exportName: string,
-    visited: Set<string>,
+    visited: PairSet<number, string>,
   ): boolean => {
-    const key = `${fileIdx}\0${exportName}`;
-    if (visited.has(key)) return false;
-    visited.add(key);
+    if (visited.has(fileIdx, exportName)) return false;
+    visited.add(fileIdx, exportName);
     const curAst = asts[fileIdx];
     if (curAst === undefined) return false;
     if (curAst.safeConstExports.has(exportName)) return true;
@@ -1505,7 +1502,7 @@ export const pruneModuleGraph = (
           if (
             t === undefined ||
             t <= 0 ||
-            !isExportSummarySafeConst(t - 1, imp.importedName, new Set())
+            !isExportSummarySafeConst(t - 1, imp.importedName, new PairSet())
           ) {
             allSafeFromSummary = false;
             break;
@@ -1593,8 +1590,8 @@ export const pruneModuleGraph = (
   };
 
   // Memoize purity of top-level var bindings (when evaluated in their own module).
-  const bindingEvalCache = new Map<string, PureEvalResult>();
-  const bindingEvalActive = new Set<string>();
+  const bindingEvalCache = new PairMap<number, string, PureEvalResult>();
+  const bindingEvalActive = new PairSet<number, string>();
 
   const snapshotEnv = (env: CallEnv | undefined): CallEnv | undefined =>
     env === undefined
@@ -1790,7 +1787,7 @@ export const pruneModuleGraph = (
           if (imp.importedName === "*") {
             return PURE_UNKNOWN;
           }
-          const resolved = resolveExportTarget(targetIdx, imp.importedName, new Set());
+          const resolved = resolveExportTarget(targetIdx, imp.importedName, new PairSet());
           if (
             stmtIdx >= 0 &&
             sccId[targetIdx] === sccId[fileIdx] &&
@@ -2403,7 +2400,7 @@ export const pruneModuleGraph = (
             const t = files[fileIdx].targets.get(imp.specifier);
             if (t === undefined || t <= 0) return IMPURE;
             const targetIdx = t - 1;
-            const resolved = resolveExportTarget(targetIdx, propName, new Set());
+            const resolved = resolveExportTarget(targetIdx, propName, new PairSet());
             if (
               stmtIdx >= 0 &&
               sccId[targetIdx] === sccId[fileIdx] &&
@@ -3327,14 +3324,13 @@ export const pruneModuleGraph = (
     binding: Extract<TopLevelBinding, { kind: "var" }>,
     _depth: number,
   ): PureEvalResult => {
-    const key = `${fileIdx}\0${name}`;
-    const cached = bindingEvalCache.get(key);
+    const cached = bindingEvalCache.get(fileIdx, name);
     if (cached !== undefined) return cached;
-    if (bindingEvalActive.has(key)) return PURE_UNKNOWN;
+    if (bindingEvalActive.has(fileIdx, name)) return PURE_UNKNOWN;
     if (binding.init === undefined) return PURE_UNKNOWN;
-    bindingEvalActive.add(key);
+    bindingEvalActive.add(fileIdx, name);
     const res = evalExpr(fileIdx, binding.init, binding.stmtIdx, undefined, 0);
-    bindingEvalActive.delete(key);
+    bindingEvalActive.delete(fileIdx, name);
     const stored: PureEvalResult = res.pure
       ? {
           pure: true,
@@ -3347,7 +3343,7 @@ export const pruneModuleGraph = (
           returnedFn: res.returnedFn,
         }
       : PURE_UNKNOWN;
-    bindingEvalCache.set(key, stored);
+    bindingEvalCache.set(fileIdx, name, stored);
     return stored;
   };
 

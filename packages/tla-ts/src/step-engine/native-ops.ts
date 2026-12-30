@@ -13086,6 +13086,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       nameKey: string,
       visited: Set<string>,
     ): ResolveOutcome => {
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- the index is a number, so it ends at the separator
       const pairKey = `${m}\0${nameKey}`;
       if (visited.has(pairKey)) return { kind: "null" };
       visited.add(pairKey);

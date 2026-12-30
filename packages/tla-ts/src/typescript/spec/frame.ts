@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { PairSet } from "../../pair-map";
 import { TlaTypeScriptError } from "../../errors";
 import { KEYWORDS } from "../../lexer";
 import { parseModule } from "../../parser";
@@ -4984,8 +4985,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (found.length === 0) return [];
     const parameters = getParameters(definition);
     const chosen = readStateGuards(definition, parameters);
-    const seen = new Set<string>();
-    const tried = new Set<string>();
+    const seen = new PairSet<string, string>();
+    const tried = new PairSet<string, string>();
     return found.flatMap((lookup) => {
       const test = lookup.test;
       const parameter = parameters.find(
@@ -5000,9 +5001,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       const held = readCollection(test, () => !readsFunction(test.collection, lookup.scope));
       if (held === undefined) return [];
-      const key = `${parameter.name} ${test.collection.getText()}`;
-      if ((lookup.helper === undefined ? seen : tried).has(key)) return [];
-      seen.add(key);
+      const collectionText = test.collection.getText();
+      if ((lookup.helper === undefined ? seen : tried).has(parameter.name, collectionText))
+        return [];
+      seen.add(parameter.name, collectionText);
       const element =
         held.kind === "object"
           ? held.type
@@ -5037,7 +5039,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           : undefined;
       };
       const untried = getUntried();
-      if (untried === undefined) tried.add(key);
+      if (untried === undefined) tried.add(parameter.name, collectionText);
       return untried !== undefined && lookup.helper !== undefined
         ? []
         : [{ parameter: parameter.name, collection, untried }];

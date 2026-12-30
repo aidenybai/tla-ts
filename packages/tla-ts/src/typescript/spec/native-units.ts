@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { PairSet } from "../../pair-map";
 import { hasModifier } from "../context";
 import { getAssignedTarget } from "../early-errors";
 import { parseFile } from "../program";
@@ -282,7 +283,7 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     units.set(source, file);
     return file;
   };
-  const findLocal = (file: UnitFile, name: string, visited: Set<string>) => {
+  const findLocal = (file: UnitFile, name: string, visited: PairSet<UnitFile, string>) => {
     const node = file.unit.functions.get(name) ?? file.unit.constants.get(name);
     if (node !== undefined) return node;
     const imported = file.imports.get(name);
@@ -290,7 +291,7 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
   };
   const findImported = (
     imported: ImportedName,
-    visited: Set<string>,
+    visited: PairSet<UnitFile, string>,
   ): ts.Expression | FunctionNode | undefined => {
     const file = readFile(imported.specifier);
     if (file === undefined) return undefined;
@@ -299,11 +300,10 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
   const findExport = (
     file: UnitFile,
     name: string,
-    visited: Set<string>,
+    visited: PairSet<UnitFile, string>,
   ): ts.Expression | FunctionNode | undefined => {
-    const key = `${[...units.values()].indexOf(file)} ${name}`;
-    if (visited.has(key)) return undefined;
-    visited.add(key);
+    if (visited.has(file, name)) return undefined;
+    visited.add(file, name);
     const local = file.exports.get(name);
     if (local !== undefined) return findLocal(file, local, visited);
     const forwarded = file.forwarded.get(name);
@@ -336,7 +336,8 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
         );
       }
       isChanging ||= ts.isIdentifier(node) && node.text === "eval" && file !== entryFile;
-      if (ts.isIdentifier(node) && isReference(node)) reach(findLocal(file, node.text, new Set()));
+      if (ts.isIdentifier(node) && isReference(node))
+        reach(findLocal(file, node.text, new PairSet()));
       if (ts.isStatement(node)) {
         const specifier = getRuntimeSpecifier(node);
         const source = specifier && readFile(specifier)?.source;
@@ -363,7 +364,8 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     const isLooping = (node: ts.Node): boolean => {
       if (ts.isIterationStatement(node, false)) return true;
       const file = getFile(node);
-      if (ts.isIdentifier(node) && isReference(node)) reach(findLocal(file, node.text, new Set()));
+      if (ts.isIdentifier(node) && isReference(node))
+        reach(findLocal(file, node.text, new PairSet()));
       const specifier = ts.isStatement(node) ? getRuntimeSpecifier(node) : undefined;
       if (specifier !== undefined) reach(readFile(specifier)?.source);
       return (
@@ -385,7 +387,7 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     getUnit: (node: ts.Node) => getFile(node).unit,
     isHidden,
     findDeclaration: (node: ts.Identifier) =>
-      isHidden(node) ? undefined : findLocal(getFile(node), node.text, new Set()),
+      isHidden(node) ? undefined : findLocal(getFile(node), node.text, new PairSet()),
     findEntryClass: (node: ts.Identifier) =>
       isHidden(node) || getFile(node) !== entryFile
         ? undefined

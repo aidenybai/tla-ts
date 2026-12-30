@@ -183,6 +183,7 @@ const createDotWriter = (
   const edges = new Set<string>();
   const isDuplicate = (source: bigint, target: bigint) => {
     if (!dump.strict) return false;
+    // oxlint-disable-next-line tla-ts/no-joined-keys -- one set of edges takes less memory than one per state
     const key = `${source} ${target}`;
     if (edges.has(key)) return true;
     edges.add(key);

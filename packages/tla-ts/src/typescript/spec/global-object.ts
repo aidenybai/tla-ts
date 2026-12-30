@@ -2,11 +2,9 @@ import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isReference } from "./locals";
 
-const KEYED_CALLS: ReadonlySet<string> = new Set([
-  "Object.hasOwn",
-  "Reflect.has",
-  "Reflect.get",
-  "Reflect.deleteProperty",
+const KEYED_CALLS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["Object", new Set(["hasOwn"])],
+  ["Reflect", new Set(["has", "get", "deleteProperty"])],
 ]);
 
 const COMPARISONS: ReadonlySet<ts.SyntaxKind> = new Set([
@@ -225,7 +223,7 @@ export const readGlobalObject = (
         parent.arguments.length === 2 &&
         ts.isPropertyAccessExpression(callee) &&
         ts.isIdentifier(callee.expression) &&
-        KEYED_CALLS.has(`${callee.expression.text}.${callee.name.text}`) &&
+        KEYED_CALLS.get(callee.expression.text)?.has(callee.name.text) === true &&
         readKey(parent.arguments[1])
       );
     }

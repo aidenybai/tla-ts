@@ -2720,6 +2720,7 @@ const resolveExportNative = (
     }
     return NO_RESOLUTION_VALUE;
   }
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the result lists the pairs in the order of this map
   const pairKey = `${modIndex}\0${nameKey}`;
   if (visitedPairs.has(pairKey)) return NO_RESOLUTION_VALUE;
   visitedPairs.set(pairKey, trackSet ? createTuple([modIndex, nameVal]) : null);
@@ -3077,6 +3078,7 @@ const createEsRuntimeOperators = (
         }
         const pk = getUnitsText(pair[1]);
         if (pk === undefined) return undefined;
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the result lists the pairs in the order of this map
         visitedPairs.set(`${pair[0]}\0${pk}`, resolveSetVal.elements[i]);
       }
       const result = resolveExportNative(modules, modIndex, nameVal, nameKey, visitedPairs, true);

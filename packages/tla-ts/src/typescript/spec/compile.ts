@@ -596,6 +596,7 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
         (definition.text ?? "").replace(HOOK_NAMES, (hook) => `Program${hook}`),
       );
       if (!HOOKS.has(name.replace(/^Program/, ""))) {
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the arity is a number, so it ends at the space
         const key = `${definition.arity} ${rename(text).slice(name.length)}`;
         const first = firsts.get(key);
         if (first === undefined) firsts.set(key, name);
@@ -1261,6 +1262,7 @@ export const compactCode = (
         (definition.text ?? "").replace(HOOK_NAMES, (hook) => `Program${hook}`),
       );
       if (!isHookName) {
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the arity is a number, so it ends at the space
         const key = `${definition.arity} ${rename(text).slice(name.length)}`;
         const first = baseSnap?.firsts.get(key) ?? firsts.get(key);
         if (first === undefined) firsts.set(key, name);
@@ -1872,6 +1874,7 @@ export const compactCode = (
       if (intlIndices.length > 0) {
         const firstText = folded[intlIndices[0]].text ?? "";
         const lastText = folded[intlIndices[intlIndices.length - 1]].text ?? "";
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
         const blockKey = `${intlIndices.length}:${firstText.length}:${lastText.length}:${folded[intlIndices[0]].name}:${folded[intlIndices[intlIndices.length - 1]].name}`;
         let snapBlocks = compactIntlBlockCache.get(activeSnap);
         const cachedBlock = snapBlocks?.get(blockKey);
@@ -6011,6 +6014,7 @@ const getCachedStubLiteral = (
   spec: string,
   isRequire: boolean,
 ): ts.StringLiteral | undefined => {
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
   const key = `${path}\0${isRequire ? 1 : 0}\0${spec}`;
   const cached = stubLiteralCache.get(key);
   if (cached !== undefined) return cached;
@@ -6541,6 +6545,7 @@ const loadFiles = (
         let parsedSourceFile: ts.SourceFile | undefined;
         const ensureSourceFile = () => {
           if (parsedSourceFile !== undefined) return parsedSourceFile;
+          // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
           const sfKey = `${file.metaKey}\0${path}`;
           const cachedSf = preparedSourceFileCache.get(sfKey);
           if (cachedSf !== undefined) {
