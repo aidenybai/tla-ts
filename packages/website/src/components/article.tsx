@@ -2,15 +2,16 @@ import { IconChevronSm } from "@pierre/icons";
 import { type ReactNode, use, useEffect, useId, useRef, useState } from "react";
 import { cn } from "cn";
 import {
-  getClock,
+  getChapter,
+  getLoaded,
+  type MediaChapter,
   MediaClock,
   MediaMuteChip,
   MediaPlayChip,
   MediaSeekBar,
   MediaSpeedChip,
+  MediaTitle,
 } from "@/components/media-controls";
-import { PlayPauseIcon } from "@/components/play-pause-icon";
-import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { ScrollFade } from "@/components/scroll-fade";
 import { justifyContext } from "@/lib/justify-context";
@@ -183,19 +184,26 @@ const ArticleByline = (props: BylineProps) => (
   </p>
 );
 
+const INTRODUCTION = { title: "Introduction", startsAt: 0 };
+
 interface ListenProps {
   src: string;
   duration: number;
+  /** The sections that the recording reads after its introduction, by their titles. */
+  chapters: MediaChapter[];
 }
 
 const ArticleListen = (props: ListenProps) => {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const playerRef = useRef<HTMLDivElement>(null);
   const [isPaused, setIsPaused] = useState(true);
-  const [hasStarted, setHasStarted] = useState(false);
   const [isWaiting, setIsWaiting] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [loaded, setLoaded] = useState(0);
+  const [aim, setAim] = useState<number>();
+  const shownTime = aim ?? currentTime;
+  const title = getChapter(props.chapters, shownTime)?.title;
+  const isUntouched = isPaused && shownTime === 0;
   const toggle = () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -203,18 +211,18 @@ const ArticleListen = (props: ListenProps) => {
     if (audio.error) audio.load();
     void audio.play().catch(() => setIsPaused(true));
   };
-  useEffect(() => {
-    if (hasStarted) playerRef.current?.querySelector("button")?.focus();
-  }, [hasStarted]);
   return (
-    <div className="mt-4 flex min-h-[41px] flex-col items-start pointer-coarse:min-h-[51px]">
+    <div
+      role="group"
+      aria-label="Listen"
+      className="mt-5 flex flex-col gap-2 rounded-xl border border-border bg-card px-3 pt-2 pb-3"
+    >
       <audio
         ref={audioRef}
         src={props.src}
         preload="none"
         onPlay={(event) => {
           setIsPaused(false);
-          setHasStarted(true);
           setIsWaiting(event.currentTarget.readyState < HTMLMediaElement.HAVE_FUTURE_DATA);
         }}
         onPause={() => setIsPaused(true)}
@@ -225,47 +233,42 @@ const ArticleListen = (props: ListenProps) => {
           setHasFailed(true);
           setIsPaused(true);
         }}
-        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onProgress={(event) => setLoaded(getLoaded(event.currentTarget))}
+        onTimeUpdate={(event) => {
+          setCurrentTime(event.currentTarget.currentTime);
+          setLoaded(getLoaded(event.currentTarget));
+        }}
         onEnded={() => setCurrentTime(props.duration)}
       />
-      {hasStarted ? (
-        <div
-          ref={playerRef}
-          role="group"
-          aria-label="Listen"
-          className="flex w-full flex-col gap-2.5 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
-        >
-          <div className="flex items-center gap-1.5 pointer-coarse:gap-3">
-            <MediaPlayChip isPaused={isPaused} isWaiting={isWaiting} onToggle={toggle} />
-            <MediaMuteChip audioRef={audioRef} />
-            <MediaClock
-              time={currentTime}
-              duration={props.duration}
-              failure={hasFailed ? "The recording didn’t load" : undefined}
-            />
-            <div className="ms-auto">
-              <MediaSpeedChip audioRef={audioRef} />
-            </div>
-          </div>
-          <MediaSeekBar
-            time={currentTime}
-            duration={props.duration}
-            marks={[]}
-            onSeek={(seconds) => {
-              if (audioRef.current) audioRef.current.currentTime = seconds;
-              setCurrentTime(seconds);
-            }}
-          />
+      <div className="flex items-center gap-1.5 pointer-coarse:gap-3">
+        <MediaPlayChip isPaused={isPaused} onToggle={toggle} />
+        <MediaTitle
+          title={isUntouched ? "Listen to this post" : (title ?? INTRODUCTION.title)}
+          href={`#${title === undefined ? "content" : getSectionId(title)}`}
+        />
+        <MediaClock
+          time={shownTime}
+          duration={props.duration}
+          failure={hasFailed ? "The recording didn’t load" : undefined}
+        />
+        <div className="-mr-1 ml-1 flex items-center">
+          <MediaSpeedChip audioRef={audioRef} />
+          <MediaMuteChip audioRef={audioRef} />
         </div>
-      ) : (
-        <Button onClick={toggle}>
-          <span data-icon="inline-start" className="flex">
-            <PlayPauseIcon isPaused />
-          </span>
-          Listen
-          <span className="text-faint tabular-nums">{getClock(props.duration)}</span>
-        </Button>
-      )}
+      </div>
+      <MediaSeekBar
+        time={currentTime}
+        duration={props.duration}
+        loaded={loaded}
+        isWaiting={isWaiting && !isPaused}
+        chapters={[INTRODUCTION, ...props.chapters]}
+        aim={aim}
+        onAim={setAim}
+        onSeek={(seconds) => {
+          if (audioRef.current) audioRef.current.currentTime = seconds;
+          setCurrentTime(seconds);
+        }}
+      />
     </div>
   );
 };

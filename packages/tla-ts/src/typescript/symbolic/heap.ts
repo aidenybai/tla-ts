@@ -1246,7 +1246,8 @@ export const createHeap = (
 
   const toKey = (value: JsValue): Key => {
     if (typeof value === "string" || typeof value === "symbol") return value;
-    return toText(value);
+    const primitive = toPrimitive(value, "string");
+    return typeof primitive === "symbol" ? primitive : toText(primitive);
   };
 
   const setBinding = (binding: Binding, value: Stored) => {
