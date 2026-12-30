@@ -656,6 +656,38 @@ export const dead = [view, sym, desc];
       ],
       output: "1 1\n",
     },
+    {
+      name: "the order of the side effects of an import cycle",
+      entries: [
+        {
+          path: "entry.mjs",
+          code: `import { live } from "./lib.mjs";\nimport { log } from "./log.mjs";\nconsole.log(live, log);\n`,
+          targets: { "./lib.mjs": 2, "./log.mjs": 6 },
+        },
+        {
+          path: "lib.mjs",
+          code: `import "./cycle.mjs";\nimport "./y.mjs";\nimport "./x.mjs";\nexport const live = 1;\n`,
+          targets: { "./cycle.mjs": 3, "./y.mjs": 5, "./x.mjs": 4 },
+        },
+        {
+          path: "cycle.mjs",
+          code: `import "./x.mjs";\nimport "./y.mjs";\nexport const dead = 1;\n`,
+          targets: { "./x.mjs": 4, "./y.mjs": 5 },
+        },
+        {
+          path: "x.mjs",
+          code: `import "./cycle.mjs";\nimport { log } from "./log.mjs";\nlog.push("x");\n`,
+          targets: { "./cycle.mjs": 3, "./log.mjs": 6 },
+        },
+        {
+          path: "y.mjs",
+          code: `import "./cycle.mjs";\nimport { log } from "./log.mjs";\nlog.push("y");\n`,
+          targets: { "./cycle.mjs": 3, "./log.mjs": 6 },
+        },
+        LOG_FILE,
+      ],
+      output: `1 [ 'x', 'y' ]\n`,
+    },
   ])("keeps $name", (testCase) => {
     const graph = makeGraph(testCase.entries);
     expect(runKept(graph)).toBe(testCase.output);
