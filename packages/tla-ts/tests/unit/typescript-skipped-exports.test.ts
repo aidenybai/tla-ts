@@ -300,6 +300,36 @@ export const run = () => runSync(${effect});`,
     ).toEqual([]);
   });
 
+  it.each([
+    ["imports", 'import * as all from "./entry";'],
+    ["exports", 'import { all } from "./entry";\nexport * as all from "./entry";'],
+  ])(
+    "names nothing for an Effect that a function runs from a module that the program %s",
+    (_title, source) => {
+      expect(
+        getLines(
+          `${source}
+export const reserve = sync(() => 1);
+const take = (module: typeof all) => runSync(module.reserve);
+export const run = () => take(all);`,
+        ).filter((line) => line?.includes("Effect") === true),
+      ).toEqual([]);
+    },
+  );
+
+  it("names the Effects of a module when another export uses something else of it", () => {
+    expect(
+      getLines(
+        'import { all } from "./entry";\nexport * as all from "./entry";\nexport const reserve = sync(() => 1);\nexport const both = gen(function* () { return yield* [reserve]; });\nexport const run = () => all.size();',
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        "tla-ts runs no reserve: it is an Effect",
+        "tla-ts runs no both: it is an Effect",
+      ]),
+    );
+  });
+
   it("names an Effect that another export runs by a computed name", () => {
     expect(
       getLines(

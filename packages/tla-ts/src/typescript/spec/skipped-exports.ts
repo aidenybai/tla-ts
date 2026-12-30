@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { SKIPPED_EXPORT } from "./export-lines";
-import { getReachedDeclarations, getTopLevelNames, type ReachRoot } from "./reached-exports";
+import { getReach, type ReachRoot } from "./reached-exports";
 import { MAX_LISTED, nameSome, type ExportedValue } from "./skipped-members";
 
 interface CalledFunction {
@@ -187,19 +187,19 @@ export const getSkippedExports = (
       }
     }
   }
-  const names = new Set([
-    ...[...files].flatMap(getTopLevelNames),
-    ...builders.flatMap((definition) => {
-      const name = ts.isClassElement(definition.declaration)
-        ? definition.declaration.name
-        : undefined;
-      return name !== undefined && "text" in name ? name.text : [];
-    }),
-  ]);
-  const run = getReachedDeclarations(checker, known.getSymbol, files, names, runners, new Set());
-  const reached = getReachedDeclarations(checker, known.getSymbol, files, names, callers, run);
+  const methods = builders.flatMap((definition) => {
+    const name = ts.isClassElement(definition.declaration)
+      ? definition.declaration.name
+      : undefined;
+    return name !== undefined && "text" in name ? name.text : [];
+  });
+  const program = { files, methods: new Set(methods) };
+  const run = getReach(checker, known.getSymbol, program, runners);
+  const reached = getReach(checker, known.getSymbol, program, callers, run);
   const isListed = (value: SkippedValue) =>
-    !value.declarations.some((node) => (value.kind === "effect" ? run : reached).has(node));
+    !value.declarations.some((node) =>
+      (value.kind === "effect" ? run : reached).declarations.has(node),
+    );
 
   const effects: string[] = [];
   const effectFunctions: string[] = [];
@@ -213,7 +213,7 @@ export const getSkippedExports = (
     }
   }
   const returning = builders
-    .filter((definition) => !run.has(definition.declaration))
+    .filter((definition) => !run.declarations.has(definition.declaration))
     .map((definition) => definition.name);
   const list = (
     names: readonly string[],
