@@ -779,12 +779,84 @@ const hasUnequalPage = (left: Value[], right: Value[]) => {
   return false;
 };
 
+const compareRanges = (leftRange: Value[], rightRange: Value[], isEquality: boolean): number => {
+  const length = leftRange.length;
+  for (let index = 0; index < length; index++) {
+    const leftValue = leftRange[index];
+    const rightValue = rightRange[index];
+    if (leftValue === rightValue) {
+      if (typeof leftValue !== "object") continue;
+      if (leftValue instanceof SortedFunction && (leftValue.flags & VALUE_SELF_COMPARED) !== 0) {
+        continue;
+      }
+      if (leftValue.kind !== "ModelValue") compareWithItself(leftValue, isEquality);
+      continue;
+    }
+    if (typeof leftValue === "number" && typeof rightValue === "number") {
+      return isEquality ? 1 : leftValue - rightValue;
+    }
+    if (typeof leftValue === "string" && typeof rightValue === "string") {
+      return isEquality ? 1 : compareStrings(leftValue, rightValue);
+    }
+    if (typeof leftValue === "boolean" && typeof rightValue === "boolean") {
+      return isEquality || leftValue ? 1 : -1;
+    }
+    let comparison: number;
+    if (leftValue instanceof SortedFunction && rightValue instanceof SortedFunction) {
+      comparison = compareFunctions(leftValue, rightValue, isEquality);
+    } else if (
+      isEquality &&
+      isCanonicalPage(leftValue) &&
+      isCanonicalPage(rightValue) &&
+      hasUnequalPage(leftRange, rightRange)
+    ) {
+      return 1;
+    } else {
+      comparison = isEquality
+        ? valuesEqual(leftValue, rightValue)
+          ? 0
+          : 1
+        : compareValues(leftValue, rightValue);
+    }
+    if (comparison !== 0) return comparison;
+  }
+  return 0;
+};
+
+const areAligned = (left: SortedFunction, right: SortedFunction): boolean => {
+  if (left.writtenKeys !== undefined || right.writtenKeys !== undefined) return false;
+  const functionClass = left.functionClass;
+  if (functionClass !== right.functionClass) return false;
+  if (functionClass === "tuple") return true;
+  const shape = left.shape;
+  return shape > 0 && shape === right.shape && functionClass === "record";
+};
+
+const compareAligned = (left: SortedFunction, right: SortedFunction, isEquality: boolean) => {
+  if (left.shape > 0 && left.functionClass === "record") {
+    left.flags |= VALUE_NORMALIZED;
+    right.flags |= VALUE_NORMALIZED;
+  }
+  const length = left.domain.length;
+  const otherLength = right.domain.length;
+  return length === otherLength
+    ? compareRanges(left.range, right.range, isEquality)
+    : length - otherLength;
+};
+
 // Deviation from TLC 1.7.4: compare domains before ranges to avoid false type errors on unequal domains (tlaplus/tlaplus#652).
 const compareFunctions = (
   left: FunctionValue,
   right: FunctionValue,
   isEquality: boolean,
 ): number => {
+  if (
+    left instanceof SortedFunction &&
+    right instanceof SortedFunction &&
+    areAligned(left, right)
+  ) {
+    return compareAligned(left, right, isEquality);
+  }
   if (left.functionClass === "record") left.flags |= VALUE_NORMALIZED;
   if (right.functionClass === "record") right.flags |= VALUE_NORMALIZED;
   const sharedFlags = left.flags & right.flags;
@@ -1024,61 +1096,7 @@ const compareFunctions = (
       }
     }
   }
-  const leftRange = left.range;
-  const rightRange = right.range;
-  for (let index = 0; index < leftRange.length; index++) {
-    const leftValue = leftRange[index];
-    const rightValue = rightRange[index];
-    if (leftValue === rightValue) {
-      if (
-        typeof leftValue !== "object" ||
-        leftValue.kind === "ModelValue" ||
-        ((leftValue.kind === "Function" || leftValue.kind === "Set") &&
-          (leftValue.flags & VALUE_SELF_COMPARED) !== 0)
-      ) {
-        continue;
-      }
-      compareWithItself(leftValue, isEquality);
-      continue;
-    }
-    const leftType = typeof leftValue;
-    if (leftType === typeof rightValue) {
-      if (leftType === "object") {
-        if (
-          (leftValue as ObjectValue).kind === "Function" &&
-          (rightValue as ObjectValue).kind === "Function"
-        ) {
-          if (
-            isEquality &&
-            isCanonicalPage(leftValue) &&
-            isCanonicalPage(rightValue) &&
-            hasUnequalPage(leftRange, rightRange)
-          ) {
-            return 1;
-          }
-          const cmp = compareFunctions(
-            leftValue as FunctionValue,
-            rightValue as FunctionValue,
-            isEquality,
-          );
-          if (cmp !== 0) return cmp;
-          continue;
-        }
-      } else {
-        if (isEquality) return 1;
-        if (leftType === "number") return (leftValue as number) - (rightValue as number);
-        if (leftType === "string") return compareStrings(leftValue as string, rightValue as string);
-        return leftValue < rightValue ? -1 : 1;
-      }
-    }
-    const valueComparison = isEquality
-      ? valuesEqual(leftValue, rightValue)
-        ? 0
-        : 1
-      : compareValues(leftValue, rightValue);
-    if (valueComparison !== 0) return valueComparison;
-  }
-  return 0;
+  return compareRanges(left.range, right.range, isEquality);
 };
 
 const compareSets = (left: SetValue, right: SetValue) => {
@@ -8452,6 +8470,44 @@ const isInSortedElements = (element: Value, elements: Value[]) => {
   }
   return false;
 };
+
+const isTupleInSortedSet = (items: Value[], set: SetValue) => {
+  const elements = set.elements;
+  let low = 0;
+  let high = elements.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const member = elements[middle];
+    let comparison: number;
+    if (
+      member instanceof SortedFunction &&
+      member.functionClass === "tuple" &&
+      member.writtenKeys === undefined
+    ) {
+      const length = member.domain.length;
+      comparison =
+        length === items.length ? compareRanges(member.range, items, false) : length - items.length;
+    } else {
+      comparison = compareValues(member, createTuple(items));
+    }
+    if (comparison === 0) return true;
+    if (comparison < 0) low = middle + 1;
+    else high = middle;
+  }
+  return false;
+};
+
+const isTupleInSortedSetLikeTlc = (items: Value[], set: SetValue) =>
+  isInSortedSetLikeTlc(createTuple(items), set);
+
+/** Does the same as `isElementOf` for a tuple of the items, which it builds only if it has to. */
+export const isTupleElementOf = (items: Value[], set: Value): boolean =>
+  set instanceof SortedSet &&
+  (set.flags & VALUE_NORMALIZED) !== 0 &&
+  setTrace.sets === undefined &&
+  !isTypedModelValueCreated
+    ? computeLikeTlcOnFailure(isTupleInSortedSet, isTupleInSortedSetLikeTlc, items, set)
+    : isElementOf(createTuple(items), set);
 
 const isInSortedSet = (element: Value, set: SetValue) =>
   isNormalizedSet(set) || isScalarValue(element)

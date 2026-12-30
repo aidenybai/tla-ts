@@ -336,6 +336,46 @@ const CHECKED_HELPERS = new Map([
   ["divide", Operation.Divide],
 ]);
 const COMPARISONS = new Set(["===", "!==", "<", "<=", ">", ">="]);
+const PLAIN_OPERATORS = new Set([...COMPARISONS, "|", "&", "^", "<<", ">>", ">>>"]);
+
+const isPlain = (expression: RuleExpression): boolean => {
+  switch (expression.kind) {
+    case "constant":
+    case "name":
+      return true;
+    case "binary":
+      return (
+        PLAIN_OPERATORS.has(expression.operator) &&
+        isPlain(expression.left) &&
+        isPlain(expression.right)
+      );
+    case "index":
+      return isPlain(expression.object) && isPlain(expression.index);
+    case "call":
+      return (
+        expression.callee.kind === "member" &&
+        expression.callee.property === "sameScalars" &&
+        expression.inputs.every(isPlain)
+      );
+    default:
+      return false;
+  }
+};
+
+const getJoinedTests = (expression: RuleExpression): RuleExpression[] | undefined => {
+  const tests: RuleExpression[] = [];
+  let rest = expression;
+  while (rest.kind === "binary" && rest.operator === "&") {
+    const test = rest.right;
+    const isTest =
+      test.kind === "call" || (test.kind === "binary" && COMPARISONS.has(test.operator));
+    if (!isTest || !isPlain(test)) return undefined;
+    tests.push(test);
+    rest = rest.left;
+  }
+  const isJoined = tests.length > 0 && rest.kind === "constant" && rest.value === 1;
+  return isJoined ? tests.reverse() : undefined;
+};
 
 const foldBinary = (operator: string, left: number, right: number): number | boolean => {
   switch (operator) {
@@ -2311,11 +2351,23 @@ class RuleCompiler {
     pass: Label,
     fail: Label,
   ) {
-    if (
-      (operator === "===" || operator === "!==") &&
-      right.kind === "constant" &&
-      right.value === 0
-    ) {
+    const isEquality = operator === "===" || operator === "!==";
+    const tests =
+      isEquality && right.kind === "constant" && right.value === 1
+        ? getJoinedTests(left)
+        : undefined;
+    if (tests !== undefined) {
+      const joined = tests.reduceRight((rest, test) => ({
+        kind: "binary",
+        operator: "&&",
+        left: test,
+        right: rest,
+      }));
+      if (operator === "===") this.addCondition(joined, pass, fail);
+      else this.addCondition(joined, fail, pass);
+      return;
+    }
+    if (isEquality && right.kind === "constant" && right.value === 0) {
       const masked = this.getMasked(left);
       if (masked !== undefined) {
         const second = masked.right;
@@ -3101,7 +3153,7 @@ class RuleCompiler {
       const registers = inputs
         .slice(0, this.scope.shapes.length)
         .map((input) => this.getInteger(this.getValue(input)));
-      this.add(Operation.Emit, this.emits.length);
+      this.add(Operation.Emit, this.emits.length, registers.length);
       this.emits.push(...registers);
       return { kind: "constant", value: undefined };
     }

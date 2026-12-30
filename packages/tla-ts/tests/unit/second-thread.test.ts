@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
@@ -191,9 +191,50 @@ const HIDING_PROPERTIES: [string, string][] = [
   ["a property of steps", "[]<><<hidden' # hidden>>_hidden"],
 ];
 
+const PACKED = `---- MODULE M ----
+EXTENDS Integers
+CONSTANT Limit
+VARIABLES level, isOpen, turn
+Keys == 1..6
+Init == level = [key \\in Keys |-> 0] /\\ isOpen = [key \\in Keys |-> FALSE] /\\ turn = 1
+Climb(key) == level[key] < Limit /\\ level' = [level EXCEPT ![key] = @ + 1] /\\ UNCHANGED <<isOpen, turn>>
+Flip(key) == turn = key /\\ level[key] = Limit /\\ isOpen' = [isOpen EXCEPT ![key] = ~@]
+             /\\ turn' = (turn % 6) + 1 /\\ UNCHANGED level
+Next == \\/ \\E key \\in Keys: Climb(key) \\/ Flip(key)
+        \\/ UNCHANGED <<level, isOpen, turn>>
+Inv == INVARIANT_HERE
+====`;
+
+const PACKED_SPECS: [string, string][] = [
+  ["every state", "turn \\in Keys"],
+  ["a broken invariant of a late state", "~(isOpen[4] /\\ level[5] = 1 /\\ level[6] = 2)"],
+  ["the first of several broken invariants", "turn < 3 \\/ level[5] + level[6] < 2"],
+  ["an invariant that fails to evaluate", "turn < 4 \\/ 1 \\div (3 - level[5] - level[6]) # 7"],
+];
+
+const FANNING = `---- MODULE M ----
+EXTENDS Integers
+VARIABLES depth, value
+Width == CASE value % 6 = 0 -> 70 [] value % 6 = 1 -> 31 [] value % 6 = 2 -> 32 [] value % 6 = 3 -> 33
+           [] value % 6 = 4 -> 1 [] OTHER -> 0
+Init == depth = 0 /\\ value = 0
+Next == \\/ depth < 4 /\\ \\E item \\in 1..70: item <= Width /\\ depth' = depth + 1 /\\ value' = (value * 71 + item) % 90001
+        \\/ UNCHANGED <<depth, value>>
+Inv == INVARIANT_HERE
+====`;
+
+const FANNING_SPECS: [string, string][] = [
+  ["every state", "value < 90001"],
+  ["a broken invariant of a late state", "~(depth = 4 /\\ value % 9973 = 42)"],
+];
+
 const WITHOUT_TIMED_CHECKS = ["-lncheck", "final"];
 
-const run = (helpers: number, file = "M.tla", workers = 1, rules = "1") => {
+const FAST_CLOCK = `--import=data:text/javascript,${encodeURIComponent(
+  "const now = performance.now.bind(performance); performance.now = () => now() * 50;",
+)}`;
+
+const run = (helpers: number, file = "M.tla", workers = 1, rules = "1", nodeOptions = "") => {
   const result = spawnSync(
     process.execPath,
     [
@@ -215,6 +256,7 @@ const run = (helpers: number, file = "M.tla", workers = 1, rules = "1") => {
       env: {
         ...process.env,
         NODE_DEBUG: "worker",
+        NODE_OPTIONS: nodeOptions,
         TLA_TS_RULES: rules,
         TLA_TS_SECOND_THREAD: String(helpers),
       },
@@ -285,6 +327,82 @@ describe.each([1, 2])("%i more threads for one worker", (helpers) => {
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
+  });
+});
+
+describe.each([
+  [1, 2],
+  [1, 3],
+  [1, 4],
+  [2, 4],
+])("%i more threads for %i workers", (helpers, workers) => {
+  it.each(SPECS)("report %s as one thread does", (_name, spec, invariant) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), spec.replace("INVARIANT_HERE", invariant));
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(0);
+    const result = run(helpers, "M.tla", workers);
+    expect(result.threads).toBeGreaterThanOrEqual(workers);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+  });
+
+  it.each(PROPERTIES)("report %s as one thread does", (_name, next, property) => {
+    const spec = getSpec(next, "TRUE").replace("====", `Property == ${property}\n====`);
+    writeFileSync(join(DIRECTORY, "M.tla"), spec.replaceAll("60", "35"));
+    writeFileSync(join(DIRECTORY, "M.cfg"), "SPECIFICATION Fair\nPROPERTY Property\n");
+    const expected = run(0);
+    const result = run(helpers, "M.tla", workers);
+    const added = Math.max(helpers, Math.min(workers, availableParallelism() - 2));
+    expect(result.threads).toBeGreaterThanOrEqual(expected.threads + added);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+  });
+});
+
+describe("a thread that expands states while it waits for its helpers", () => {
+  it.each([
+    ["records found on the way", RECORDS.replace("x < 14", "x < 18"), "Cardinality(sent) <= 3"],
+    ["a few records", FEW_RECORDS, "Cardinality(sent) <= 5"],
+    ["a broken invariant of a few records", FEW_RECORDS, "Cardinality(sent) < 5 \\/ x + y < 70"],
+    ["sets", SETS, "Cardinality(seen) + Cardinality(names) <= 5"],
+  ])("reports %s as one thread does", (_name, spec, invariant) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), spec.replace("INVARIANT_HERE", invariant));
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(0);
+    for (const workers of [1, 2, 3]) {
+      const result = run(1, "M.tla", workers, "1", FAST_CLOCK);
+      expect(result.lines).toEqual(expected.lines);
+      expect(result.status).toBe(expected.status);
+    }
+  });
+});
+
+describe("states with a few or many successors", () => {
+  it.each(FANNING_SPECS)("are searched for %s in batches as one by one", (_name, invariant) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), FANNING.replace("INVARIANT_HERE", invariant));
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(0, "M.tla", 1, "0");
+    expect(expected.lines.join("\n")).toMatch(/\d+ states generated/);
+    for (const result of [run(0), run(1), run(2), run(1, "M.tla", 2), run(2, "M.tla", 4)]) {
+      expect(result.lines).toEqual(expected.lines);
+      expect(result.status).toBe(expected.status);
+    }
+  });
+});
+
+describe("states of packed functions", () => {
+  it.each(PACKED_SPECS)("are searched for %s in batches as one by one", (_name, invariant) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), PACKED.replace("INVARIANT_HERE", invariant));
+    writeFileSync(
+      join(DIRECTORY, "M.cfg"),
+      "CONSTANT Limit = 3\nINIT Init\nNEXT Next\nINVARIANT Inv\n",
+    );
+    const expected = run(0, "M.tla", 1, "0");
+    expect(expected.lines.join("\n")).toMatch(/\d+ states generated/);
+    for (const result of [run(0), run(1), run(2), run(1, "M.tla", 2), run(2, "M.tla", 4)]) {
+      expect(result.lines).toEqual(expected.lines);
+      expect(result.status).toBe(expected.status);
+    }
   });
 });
 

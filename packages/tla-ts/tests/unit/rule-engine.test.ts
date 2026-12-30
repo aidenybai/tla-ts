@@ -243,6 +243,82 @@ describe("rule engine", () => {
     expect(compared).toBeGreaterThan(300);
   });
 
+  const runEmitter = (source: string, items: Plain[], onState?: (count: number) => void) => {
+    const found: Plain[][] = [];
+    const taken = new Int32Array(1);
+    const program = compileRule(source, {
+      constants: { H: HELPERS, C: taken, Math },
+      states: ["state"],
+      shapes: [{ kind: "array", item: { kind: "word" }, fields: [] }, { kind: "word" }],
+      isStateEmitted: true,
+    });
+    const runner = createRuleRunner(
+      program,
+      new Int32Array(0),
+      () => {},
+      (state) => {
+        found.push([...state, taken[0]]);
+        onState?.(found.length);
+      },
+    );
+    runner.references[0] = items;
+    const run = () => {
+      try {
+        runner.run();
+        return undefined;
+      } catch (error) {
+        return error;
+      }
+    };
+    return { found, run };
+  };
+
+  it("hands over every state of a rule that emits many, in order", () => {
+    const emitter = runEmitter(
+      "for (let i = 0; i < 300; i++) { const n = [i, i + 1]; emit([n, i * 2], false); }",
+      [1],
+    );
+    expect(emitter.run()).toBeUndefined();
+    expect(emitter.found).toEqual(
+      Array.from({ length: 300 }, (_item, index) => [[index, index + 1], index * 2, 0]),
+    );
+  });
+
+  it("hands over the states that a rule emitted before it failed", () => {
+    const source =
+      "for (let i = 0; i < 100; i++) { if (i === 70) H.deopt(); emit([state[0], i], false); }";
+    const emitter = runEmitter(source, [1]);
+    expect(emitter.run()).toBeDefined();
+    expect(emitter.found.map((state) => state[1])).toEqual(
+      Array.from({ length: 70 }, (_item, index) => index),
+    );
+  });
+
+  it("drops the other states once the search stops at one of them", () => {
+    const stop = new Error("stop");
+    const emitter = runEmitter(
+      "for (let i = 0; i < 9; i++) emit([state[0], i], false);",
+      [1],
+      (count) => {
+        if (count === 3) throw stop;
+      },
+    );
+    expect(emitter.run()).toBe(stop);
+    expect(emitter.found.map((state) => state[1])).toEqual([0, 1, 2]);
+  });
+
+  it("hands over a state before the rule names another action", () => {
+    const emitter = runEmitter(
+      "C[0] = 1; emit([state[0], 5], false); C[0] = 2; emit([state[0], 6], false);",
+      [1],
+    );
+    emitter.run();
+    expect(emitter.found).toEqual([
+      [[1], 5, 1],
+      [[1], 6, 2],
+    ]);
+  });
+
   it("keeps a variable that a later operation could overwrite", () => {
     const source =
       "const x = state[0] & ~15; const y = x | 3; emit(x, y, x === 16 ? 1 : 2, false);";
@@ -268,6 +344,39 @@ describe("rule engine", () => {
         expect(runRule(source, state), source).toEqual(runCode(source, state));
       }
     }
+  });
+
+  it("joins comparisons as the generated code does, whether it stops at the first that fails or not", () => {
+    const tests = [
+      "(a) === (b)",
+      "(b) === (c)",
+      "((a >>> 1) & 1) === (c)",
+      "(a) !== (2)",
+      "((x = x + 1)) === (1)",
+      "(H.modulo(a, 2)) === (c)",
+    ];
+    let compared = 0;
+    for (const first of tests) {
+      for (const second of tests) {
+        for (const operator of ["===", "!=="]) {
+          const joined = `(1 & (${first}) & (${second}) & ((c) < (2))) ${operator} 1`;
+          const source = `const a = (state[0] | 0), b = (state[1] | 0), c = (state[2] | 0); let x = 0; if (${joined}) emit(a, x, 1); if (!(${joined}) && a > 0) emit(b, x, 2); const u = ${joined}; emit(u ? 1 : 0, x, 3);`;
+          for (let bits = 0; bits < 27; bits++) {
+            const state = [bits % 3, Math.floor(bits / 3) % 3, Math.floor(bits / 9)];
+            expect(runRule(source, state), source).toEqual(runCode(source, state));
+            compared++;
+          }
+        }
+      }
+    }
+    expect(compared).toBe(1944);
+  });
+
+  it("evaluates a joined comparison that fails even after one that is false", () => {
+    const source =
+      "const a = (state[0] | 0), b = (state[1] | 0); emit((1 & ((a) === (b)) & ((H.packSet(a, b, 1, 5, 3, 7)) === (1))) === 1 ? 1 : 0, 0, 0);";
+    expect(() => runCode(source, [0, 5, 0])).toThrow();
+    expect(() => runRule(source, [0, 5, 0])).toThrow();
   });
 
   it("fails as the helpers do when a packed item doesn't fit", () => {
@@ -374,6 +483,7 @@ describe("rule engine", () => {
       "const r = []; for (let i = 0; i < state[1].length; i++) { if (state[1][i][0] > 2) r.push(state[1][i]); } emit([state[0], r], false);",
       "const n = state[0][0] > 2 ? state[0] : H.tail(state[0]); emit([n, state[1]], H.sameScalars(n, state[0]));",
       "const S0 = []; const n = H.tail(state[0]); S0[0] = n; S0[1] = state[1]; emit(S0, false);",
+      "const n = state[0][0] > 2 ? state[0].slice() : H.tail(state[0]); emit([n, state[1]], (1 & ((n.length) === (state[0].length)) & (H.sameScalars(n, state[0])) & ((n[0]) !== (5))) === 1);",
     ];
     const sameSources = [
       "emit([[H.same(state[0], state[1]) ? 1 : 0, H.same(state[1], state[1].slice()) ? 1 : 0], state[1]], H.same(state[1], state[1].concat([[1]])));",
