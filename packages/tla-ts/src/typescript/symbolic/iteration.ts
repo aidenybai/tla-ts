@@ -5,7 +5,9 @@ import { JsObject, type JsValue } from "./values";
 
 type IterationKind = "keys" | "values" | "entries";
 
-type JsIterator = IterableIterator<JsValue, unknown>;
+interface JsIterator extends IterableIterator<JsValue, unknown> {
+  iterator?: JsObject;
+}
 
 const iterateArray = function* (heap: Heap, array: JsValue, kind: IterationKind) {
   for (let index = 0; ; index++) {
@@ -85,6 +87,7 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
   const next = heap.get(iterator, "next");
   let isDone = false;
   const values: JsIterator = {
+    iterator,
     [Symbol.iterator]: () => values,
     next: () => {
       if (isDone) return { done: true, value: undefined };
@@ -127,7 +130,7 @@ export const closeAfter = <Result>(
 };
 
 /** Visits the values that a built-in takes from an iterable. */
-export const visitValues = (values: JsIterator, visit: (value: JsValue) => void) =>
+export const visitValues = (values: Iterator<JsValue, unknown>, visit: (value: JsValue) => void) =>
   closeAfter(values, () => {
     for (let next = values.next(); next.done !== true; next = values.next()) visit(next.value);
   });

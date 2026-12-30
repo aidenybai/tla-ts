@@ -10,7 +10,7 @@ import {
   getTruth,
   type Rounding,
 } from "./arithmetic";
-import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
+import { listNothing, Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
 import { addIterator, iterate, iterateBuiltin, visitValues } from "./iteration";
 import {
@@ -206,7 +206,21 @@ export const createGlobals = (
       heap.createArray(getEnumerable(args[0]).map((entry) => heap.createArray(entry))),
     fromEntries: (_receiver, args) => {
       const entries: [Key, JsValue][] = [];
-      visitValues(iterate(heap, args[0]), (entry) => {
+      const values = iterate(heap, args[0]);
+      const next = () => {
+        try {
+          return values.next();
+        } catch (error) {
+          const iterator = values.iterator;
+          if (error instanceof Thrown && iterator !== undefined && heap.has(iterator, "return")) {
+            throw heap.refuse(
+              "Object.fromEntries of an iterator that fails, because V8 calls its return method and the specification doesn't",
+            );
+          }
+          throw error;
+        }
+      };
+      visitValues({ next, return: values.return }, (entry) => {
         const pair = tools.requireObject(entry);
         const key = heap.get(pair, "0");
         const value = heap.get(pair, "1");
