@@ -18,16 +18,28 @@ CssIsPlacing(part) == part.t \in {"number", "math"} \/ CssIsWordOf(part, CssPlac
 CssPlaceEnd(parts, i) == IF i > Len(parts) THEN i ELSE IF CssIsPlacing(parts[i]) THEN CssPlaceEnd(parts, i + 1) ELSE i
 CssPlaceBoth(parts) == LET place == CssPlace(parts) IN place[1] \o place[2]
 CssPlaceComputed(parts) == LET place == CssPlace(parts) IN CssPlaced(place[1]) \o CssPlaced(place[2])
-CssLeadWords(name) == IF name = N("shape") THEN {N("from"), N("to"), N("with")} ELSE IF name \in CssRadialGradients \cup CssConicGradients \cup {N("circle"), N("ellipse"), N("ray")} THEN {N("at")} ELSE {}
+CssLeadWords(name) == IF name \in CssRadialGradients \cup CssConicGradients \cup {N("circle"), N("ellipse"), N("ray")} THEN {N("at")} ELSE {}
 \* Changes each position after one of some words.
 CssEachPlace(args, words, Of(_)) ==
-  LET starts == {i \in DOMAIN args : CssIsWordOf(args[i], words)}
+  LET starts == {i \in DOMAIN args : CssIsWordOf(args[i], words) \/ (N("with") \in words /\ args[i] = CssChar(47))}
       ends == [i \in starts |-> CssPlaceEnd(args, i + 1)]
       Each(i) ==
         LET own == {start \in starts : i > start /\ i < ends[start]}
             start == CHOOSE start \in own : TRUE
         IN IF own = {} THEN <<args[i]>> ELSE IF i = start + 1 THEN Of(SubSeq(args, i, ends[start] - 1)) ELSE <<>>
   IN IF starts = {} THEN args ELSE ConcatMap([i \in DOMAIN args |-> i], Each)
+\* The positions of a shape()'s commands (CSS Shapes 1 §3.1.1). A line along one axis has a single side, and what follows
+\* from in a command isn't a position.
+CssShapePlaces(args, Of(_), Side(_)) ==
+  CssEachLayer(args, LAMBDA layer :
+    CssEachPlace(layer, IF CssIsWordOf(layer[1], {N("from"), N("nonzero"), N("evenodd")}) THEN {N("from")} ELSE {N("to"), N("with")},
+                 LAMBDA parts : IF CssIsWordOf(layer[1], {N("hline"), N("vline")}) THEN Side(parts) ELSE Of(parts)))
+\* Control points without what they are relative to anyway.
+CssShapeControls(args) ==
+  CssEachLayer(args, LAMBDA layer :
+    LET usual == IF CssIsWordOf(layer[1], {N("curve"), N("smooth")}) THEN IF layer[2] = CssWord(N("to")) THEN N("origin") ELSE N("start") ELSE <<>>
+        at == {i \in 3..(Len(layer) - 1) : layer[i] = CssWord(N("from")) /\ layer[i + 1] = CssWord(usual)}
+    IN ConcatMap([i \in DOMAIN layer |-> i], LAMBDA i : IF i \in at \/ i - 1 \in at THEN <<>> ELSE <<layer[i]>>))
 CssPositionNames == {N("object-position"), N("perspective-origin"), N("offset-anchor"), N("offset-position"), N("transform-origin")}
 \* A property's position, before a third part that is a depth.
 CssPlacedWith(name, parts, Of(_)) ==
@@ -101,7 +113,7 @@ CssPaletteMix(args) ==
   IN <<[t |-> "raw", v |-> SubSeq(text, 1, Len(text) - 1)]>>
 CssInsetForm(parts) == IF Len(parts) = 2 THEN IF parts[1] = parts[2] THEN <<parts[1]>> ELSE parts ELSE parts
 CssShortArgs(name, given) ==
-  LET args == CssEachPlace(given, CssLeadWords(name), LAMBDA parts : IF name = N("shape") /\ Len(parts) = 1 THEN parts ELSE CssPlaceBoth(parts))
+  LET args == IF name = N("shape") THEN CssShapePlaces(given, CssPlaceBoth, LAMBDA parts : parts) ELSE CssEachPlace(given, CssLeadWords(name), CssPlaceBoth)
       n == Len(args)
       isLastPlain(words) == n > 2 /\ (IF n > 2 THEN args[n - 1] = CssChar(44) /\ args[n].t \in {"word", "name", "raw"} ELSE FALSE) /\ (IF n > 2 THEN args[n].t \in {"word", "name", "raw"} /\ args[n].v \in words ELSE FALSE)
       ruled == CssWithout(args, LAMBDA part : part = CssWord(N("nonzero")))
@@ -118,7 +130,7 @@ CssShortArgs(name, given) ==
        [] name = N("ray") -> CssWithout(args, LAMBDA part : part = CssWord(N("closest-side")))
        [] name \in {N("inset"), N("rect"), N("xywh")} -> CssBoxArgs(name, args)
        [] name = N("polygon") -> LET plain == CssWithoutZero(cut, N("round")) IN IF plain[1] = CssChar(44) THEN Tail(plain) ELSE plain
-       [] name = N("shape") -> CssWithoutZero(CssWithout(cut, LAMBDA part : CssIsWordOf(part, {N("small"), N("ccw")})), N("rotate"))
+       [] name = N("shape") -> CssShapeControls(CssWithoutZero(CssWithout(cut, LAMBDA part : CssIsWordOf(part, {N("small"), N("ccw")})), N("rotate")))
        [] name = N("path") -> [i \in DOMAIN cut |-> IF cut[i].t = "string" THEN [cut[i] EXCEPT !.v = PathText(PathParse(@))] ELSE cut[i]]
        [] name = N("steps") /\ isLastPlain({N("end"), N("jump-end")}) -> SubSeq(args, 1, n - 2)
        [] name = N("scroll") -> CssWithout(args, LAMBDA part : CssIsWordOf(part, {N("nearest"), N("block")}))
@@ -133,12 +145,12 @@ CssShortArgs(name, given) ==
        [] name \in {N("scale"), N("scalex"), N("scaley"), N("scalez"), N("scale3d")} -> [i \in DOMAIN args |-> CssAsNumber(args[i])]
        [] OTHER -> args
 
-\* What a function computes to: positions as offsets from the start, boxes as insets, and paths with absolute commands.
+\* What a function computes to: positions as offsets from the start, and boxes as insets.
 CssFunctionComputed(part, units) ==
   LET name == WebLower(part.v)
       sides == CssPartLayers(part.args)
       scheme == CssChannelKey(N("scheme"))
-      args == CssEachPlace(part.args, CssLeadWords(name), LAMBDA parts : IF name = N("shape") /\ Len(parts) = 1 THEN CssPlaced(parts) ELSE CssPlaceComputed(parts))
+      args == IF name = N("shape") THEN CssShapeControls(CssShapePlaces(part.args, CssPlaceComputed, CssPlaced)) ELSE CssEachPlace(part.args, CssLeadWords(name), CssPlaceComputed)
       Node(one) == IF one.t = "math" THEN one.tree ELSE CssNum(one.n, one.unit)
       Remaining(list) ==
         LET tree == CssUnmixed(CssSimplified([k |-> "sum", items |-> <<CssNum(NumFromInt(100), <<37>>)>> \o [i \in DOMAIN list |-> CssNegated(Node(list[i]))]], CssAbsolute))
@@ -151,7 +163,7 @@ CssFunctionComputed(part, units) ==
        [] name = N("light-dark") -> IF scheme \notin DOMAIN units THEN part ELSE IF sides[units[scheme]] = <<CssWord(N("none"))>> THEN [part EXCEPT !.v = N("image"), !.args = <<CssColorPart(CssNamedColors[N("transparent")])>>] ELSE sides[units[scheme]][1]
        [] name \in {N("xywh"), N("rect")} /\ (IF Len(args) > 1 THEN args[2] # CssChar(44) ELSE FALSE) -> [part EXCEPT !.v = N("inset"), !.args = box \o SubSeq(args, 5, Len(args))]
        [] name \in {N("image"), N("image-set")} -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [t |-> "url", v |-> args[i].v] ELSE args[i]]]
-       [] name = N("path") -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [args[i] EXCEPT !.v = PathText(PathAbsolute(PathParse(@)))] ELSE args[i]]]
+       [] name = N("path") -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [args[i] EXCEPT !.v = PathText(PathParse(@))] ELSE args[i]]]
        [] name \in CssFilterAmounts -> [part EXCEPT !.args = IF args = <<>> THEN <<CssNumberOf(OneNum, <<>>)>> ELSE [i \in DOMAIN args |-> CssAsNumber(args[i])]]
        [] name \in {N("blur"), N("hue-rotate")} /\ args = <<>> -> [part EXCEPT !.args = <<CssNumberOf(PosZero, IF name = N("blur") THEN N("px") ELSE N("deg"))>>]
        [] name = N("drop-shadow") -> [part EXCEPT !.args = CssShadowParts(args)]

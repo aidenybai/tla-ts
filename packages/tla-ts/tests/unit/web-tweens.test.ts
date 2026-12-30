@@ -32,6 +32,46 @@ it("doesn't mix track lists of other lengths or repetitions", async () => {
   expect(await printHalves(rows)).toEqual(['"jumps"', '"jumps"']);
 });
 
+const SHAPES: readonly (readonly [string, string, string, string])[] = [
+  [
+    "clip-path",
+    "path('M 5 5 q 0 80 10 10')",
+    "shape(from 15px 15px, curve by 20px 0px with 10px 60px)",
+    "shape(from 10px 10px, curve by 15px 5px with 5px 70px)",
+  ],
+  [
+    "clip-path",
+    "shape(from 5px 5px, hline to 5px, vline to -5px, close)",
+    "path('M 15 15 H 25 V -15 Z')",
+    "shape(from 10px 10px, hline to 15px, vline to -10px, close)",
+  ],
+  [
+    "clip-path",
+    "shape(from 5px 5px, arc to 15px 15px of 10px large)",
+    "path('M 5 5 A 20 30 60 0 1 25 15')",
+    "shape(from 5px 5px, arc to 20px 15px of 15px 20px cw large rotate 30deg)",
+  ],
+  [
+    "clip-path",
+    "polygon(0px 0px, 9px 0px, 9px 9px)",
+    "polygon(round 8px, 0px 0px, 9px 0px, 9px 9px)",
+    "polygon(round 4px, 0px 0px, 9px 0px, 9px 9px)",
+  ],
+];
+
+// https://drafts.csswg.org/css-shapes-1/#funcdef-shape
+it("mixes shape() with path(), and fills in what a shape leaves out", async () => {
+  expect(await printHalves(SHAPES)).toEqual(SHAPES.map(() => '"right"'));
+});
+
+it("doesn't mix commands to a point with commands by a distance", async () => {
+  const rows = [
+    ["clip-path", "path('M 9 9 h 5')", "shape(from 9px 9px, hline to 5px)", ""],
+    ["clip-path", "path(evenodd, 'M 0 0 L 9 9')", "shape(from 0px 0px, line to 9px 9px)", ""],
+  ] as const;
+  expect(await printHalves(rows)).toEqual(['"jumps"', '"jumps"']);
+});
+
 // https://drafts.csswg.org/css-nesting-1/#conditionals
 it("keeps keyframes in a scope but not in a style rule", async () => {
   const rules = `CssRulesOf(N("@scope (.a) { @keyframes one {} } .a { @keyframes one {} @scope (.b) { @keyframes one {} } }"), FALSE)`;

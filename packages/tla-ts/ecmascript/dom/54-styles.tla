@@ -40,7 +40,7 @@ CssIsWellItem(args) ==
 CssUnbraced(ts) == IF Len(ts) # 1 THEN ts ELSE IF ts[1].t = "block" /\ ts[1].v = 123 THEN CssTrim(ts[1].args) ELSE ts
 CssAreWellVars(ts) ==
   \A i \in DOMAIN ts : ts[i].t \in {"function", "block"} =>
-    (ts[i].t = "function" /\ WebLower(ts[i].v) \in {N("var"), N("attr"), N("inherit"), N("ident")} => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("if") => CssIsWellIf(ts[i].args)) /\ (CssIsCall(ts[i]) => CssIsWellCall(ts[i].args)) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("random-item") => CssIsWellItem(ts[i].args)) /\ CssAreWellVars(ts[i].args)
+    (ts[i].t = "function" /\ WebLower(ts[i].v) \in {N("var"), N("env"), N("attr"), N("inherit"), N("ident")} => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("if") => CssIsWellIf(ts[i].args)) /\ (CssIsCall(ts[i]) => CssIsWellCall(ts[i].args)) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("random-item") => CssIsWellItem(ts[i].args)) /\ CssAreWellVars(ts[i].args)
 CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssIsCall(ts[i]) \/ CssHasSubstitution(ts[i].args))
 CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> value]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> value]]
 CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
@@ -74,7 +74,7 @@ WebStyleValue(name, tokens) ==
             ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> [name |-> name, value |-> WebLower(ts[1].v)]]]
        [] OTHER -> IF found = Absent THEN Absent ELSE found \o resets
 \* Whether the text of a value rounds the colors in it or hides the sign of a zero, which the cascade reads as they were written.
-CssIsRounded(parts) == \E i \in DOMAIN parts : parts[i].t = "tint" \/ (IF parts[i].t = "math" THEN CssHidesSign(parts[i].tree) ELSE FALSE) \/ (IF parts[i].t \in {"function", "block"} THEN CssIsRounded(parts[i].args) ELSE FALSE)
+CssIsRounded(parts) == \E i \in DOMAIN parts : parts[i].t = "tint" \/ (IF parts[i].t = "number" THEN parts[i].n.k # "int" /\ CssSixPlaces(parts[i].n) # parts[i].n ELSE FALSE) \/ (IF parts[i].t = "math" THEN CssHidesSign(parts[i].tree) ELSE FALSE) \/ (IF parts[i].t \in {"function", "block"} THEN CssIsRounded(parts[i].args) ELSE FALSE)
 \* The properties whose shortest texts hide what CSS Typed OM shows.
 CssShortened ==
   CssOpacities \cup {N("animation-timing-function"), N("transition-timing-function"), N("background-size"), N("mask-size"), N("paint-order"), N("scroll-snap-type")}

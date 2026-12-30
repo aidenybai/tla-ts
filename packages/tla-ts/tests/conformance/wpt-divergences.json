@@ -18253,5 +18253,90 @@
     "test": "css/css-color/parsing/color-computed-powerless.html",
     "subtest": "Property color value 'color-mix(in oklch, lch(0 20 180))'",
     "reason": "A lightness below zero is clamped to zero when a color is parsed, so setting the computed value again gives another color: https://drafts.csswg.org/css-color-4/#specifying-oklab-oklch."
+  },
+  {
+    "test": "css/css-borders/tentative/parsing/border-clip-invalid.html",
+    "subtest": "e.style['border-clip'] = \"none\" should not set the property value",
+    "reason": "The grammar of border-clip has the value none, see https://drafts.csswg.org/css-borders-4/#propdef-border-top-clip."
+  },
+  {
+    "test": "css/css-images/parsing/image-orientation-invalid.html",
+    "subtest": "e.style['image-orientation'] = \"flip\" should not set the property value",
+    "reason": "The grammar takes flip alone or beside an angle, see https://drafts.csswg.org/css-images-3/#propdef-image-orientation."
+  },
+  {
+    "test": "css/css-images/parsing/image-orientation-invalid.html",
+    "subtest": "e.style['image-orientation'] = \"-1.25turn flip\" should not set the property value",
+    "reason": "The grammar takes flip alone or beside an angle, see https://drafts.csswg.org/css-images-3/#propdef-image-orientation."
+  },
+  {
+    "test": "css/css-overflow/parsing/scroll-markers-invalid.tentative.html",
+    "subtest": "e.style['scroll-marker-group'] = \"links after\" should not set the property value",
+    "reason": "The grammar joins the two words with a double bar, which takes them in any order. See https://drafts.csswg.org/css-overflow-5/#propdef-scroll-marker-group."
+  },
+  {
+    "test": "css/css-overflow/parsing/scroll-markers-invalid.tentative.html",
+    "subtest": "e.style['scroll-marker-group'] = \"tabs before\" should not set the property value",
+    "reason": "The grammar joins the two words with a double bar, which takes them in any order. See https://drafts.csswg.org/css-overflow-5/#propdef-scroll-marker-group."
+  },
+  {
+    "test": "css/css-shapes/shape-functions/ellipse-function-invalid.html",
+    "subtest": "e.style['shape-outside'] = \"ellipse(closest-side)\" should not set the property value",
+    "reason": "One extent keyword gives both radii of an ellipse, see https://drafts.csswg.org/css-images-3/#typedef-radial-size."
+  },
+  {
+    "test": "css/css-shapes/shape-functions/ellipse-function-invalid.html",
+    "subtest": "e.style['shape-outside'] = \"ellipse(farthest-side at 100% 0%)\" should not set the property value",
+    "reason": "One extent keyword gives both radii of an ellipse, see https://drafts.csswg.org/css-images-3/#typedef-radial-size."
+  },
+  {
+    "test": "css/css-text-decor/text-shadow/parsing/text-shadow-invalid.html",
+    "subtest": "e.style['text-shadow'] = \"10px 20px 30px 40px\" should not set the property value",
+    "reason": "Level 4 adds a spread distance as the fourth length, see https://drafts.csswg.org/css-text-decor-4/#propdef-text-shadow."
+  },
+  {
+    "test": "css/css-typed-om/stylevalue-subclasses/numeric-objects/toSum.tentative.html",
+    "subtest": "Converting a CSSNumericValue to a sum with units that are not addable throws TypeError",
+    "reason": "No step of toSum() compares the units that it is asked for. See https://drafts.css-houdini.org/css-typed-om-1/#dom-cssnumericvalue-tosum."
+  },
+  {
+    "test": "css/css-ui/accent-color-computed.html",
+    "subtest": "Property accent-color value 'currentcolor'",
+    "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/css-ui/accent-color-current-color.html",
+    "subtest": "accent-color: currentColor uses the element's current color",
+    "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/css-ui/accent-color-current-color.html",
+    "subtest": "accent-color: currentColor when color: currentColor uses the parent element's current color",
+    "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/css-ui/animation/accent-color-interpolation.html",
+    "subtest": "CSS Transitions: property <accent-color> from [currentColor] to [green] at (0) should be [rgb(0, 0, 0)]",
+    "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/css-ui/animation/accent-color-interpolation.html",
+    "subtest": "CSS Transitions with transition: all: property <accent-color> from [currentColor] to [green] at (0) should be [rgb(0, 0, 0)]",
+    "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/css-ui/animation/accent-color-interpolation.html",
+    "subtest": "CSS Animations: property <accent-color> from [currentColor] to [green] at (0) should be [rgb(0, 0, 0)]",
+    "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/css-ui/animation/accent-color-interpolation.html",
+    "subtest": "Web Animations: property <accent-color> from [currentColor] to [green] at (0) should be [rgb(0, 0, 0)]",
+    "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/fill-stroke/webkit-text-stroke-computed.html",
+    "subtest": "Property -webkit-text-stroke value 'green'",
+    "reason": "A width of 0px is the initial one, and a value leaves out what changes nothing. See https://drafts.csswg.org/cssom-1/#serialize-a-css-value."
   }
 ]

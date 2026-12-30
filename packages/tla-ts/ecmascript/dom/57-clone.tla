@@ -85,7 +85,9 @@ WebSerializables ==
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>, VideoFrame |-> <<[name |-> "metadata", isMany |-> TRUE]>>]
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
-      plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject", "spaceObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
+      \* A 2D matrix keeps only its six elements (Geometry 1 §7).
+      kept == IF slots.iface \in {"DOMMatrix", "DOMMatrixReadOnly"} THEN IF slots.is2D THEN MatrixOf2D([k \in 1..6 |-> slots.m[MatrixPlane[k]]]) @@ slots ELSE slots ELSE slots
+      plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject", "spaceObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> kept[name]]
   IN IF slots.iface \notin WebSerializables \/ (slots.iface \in {"Module", "CropTarget", "RestrictionTarget"} \cup FrameIfaces /\ r.isStored) \/ (slots.iface \in {"VideoFrame", "AudioData"} /\ WebFieldOr(slots, "detached", FALSE)) \/ (slots.iface = "ImageBitmap" /\ ~CanvasIsSendable(slots)) THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==

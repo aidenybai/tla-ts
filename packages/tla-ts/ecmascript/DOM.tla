@@ -3599,6 +3599,7 @@ RECURSIVE CssPlaceEnd(_, _)
 RECURSIVE CssPlaceBoth(_)
 RECURSIVE CssPlaceComputed(_)
 RECURSIVE CssLeadWords(_)
+RECURSIVE CssShapeControls(_)
 RECURSIVE CssLeads(_)
 RECURSIVE CssGradientArgs(_, _)
 RECURSIVE CssRoundArgs(_)
@@ -8386,6 +8387,12 @@ RECURSIVE TweenPart(_, _, _)
 RECURSIVE TweenParts(_, _, _)
 RECURSIVE TweenSegments(_, _, _)
 RECURSIVE TweenPath(_, _, _)
+RECURSIVE TweenHold(_, _, _, _)
+RECURSIVE TweenCommands(_)
+RECURSIVE TweenArc(_)
+RECURSIVE TweenArcs(_, _, _)
+RECURSIVE TweenShape(_, _, _)
+RECURSIVE TweenPolygon(_)
 RECURSIVE TweenShared(_, _)
 RECURSIVE TweenRepeated(_, _, _)
 RECURSIVE TweenLayers(_, _, _)
@@ -8449,6 +8456,7 @@ RECURSIVE TweenChosen(_, _)
 RECURSIVE TweenEach(_, _, _, _)
 RECURSIVE TweenMerged(_, _, _, _, _)
 RECURSIVE TweenIsMixing(_, _)
+RECURSIVE TweenIsPathed(_, _)
 RECURSIVE TweenIsTurning(_, _, _)
 RECURSIVE TweenGo(_, _, _, _, _)
 RECURSIVE TweenShown(_, _, _, _, _, _)
@@ -32503,7 +32511,7 @@ WebStyleList ==
      <<N("wrap-flow"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("both"), N("start"), N("end"), N("minimum"), N("maximum"), N("clear")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("wrap-inside"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("avoid")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("wrap-through"), [syntax |-> [k |-> "words", words |-> {N("wrap"), N("none")}], initial |-> N("wrap"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
-     <<N("writing-mode"), [syntax |-> [k |-> "words", words |-> {N("horizontal-tb"), N("vertical-rl"), N("vertical-lr"), N("sideways-rl"), N("sideways-lr")}], initial |-> N("horizontal-tb"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "none"]>>,
+     <<N("writing-mode"), [syntax |-> [k |-> "words", words |-> {N("horizontal-tb"), N("vertical-rl"), N("vertical-lr"), N("sideways-rl"), N("sideways-lr"), N("lr"), N("lr-tb"), N("rl"), N("rl-tb"), N("tb"), N("tb-rl")}], initial |-> N("horizontal-tb"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "none"]>>,
      <<N("x"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0px"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("y"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0px"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("z-align-items"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("anchor-origin")}], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "words", words |-> {N("normal"), N("front"), N("center"), N("back")}]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
@@ -36034,7 +36042,7 @@ CssTypeList ==
      <<"font-variant-css2", [k |-> "words", words |-> {N("normal"), N("small-caps")}]>>,
      <<"font-width-css3", [k |-> "words", words |-> {N("normal"), N("ultra-condensed"), N("extra-condensed"), N("condensed"), N("semi-condensed"), N("semi-expanded"), N("expanded"), N("extra-expanded"), N("ultra-expanded")}]>>,
      <<"system-font-family-name", [k |-> "words", words |-> {N("caption"), N("icon"), N("menu"), N("message-box"), N("small-caption"), N("status-bar")}]>>,
-     <<"font-family-name", [k |-> "one", items |-> <<[k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>]>>,
+     <<"font-family-name", [k |-> "one", items |-> <<[k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "local-name", least |-> Absent, most |-> Absent]>>]>>,
      <<"generic-font-family", [k |-> "one", items |-> <<[k |-> "type", name |-> "generic-font-script-specific", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "generic-font-complete", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "generic-font-incomplete", least |-> Absent, most |-> Absent]>>]>>,
      <<"generic-font-script-specific", [k |-> "one", items |-> <<[k |-> "function", name |-> N("generic"), shown |-> N("generic"), item |-> [k |-> "words", words |-> {N("fangsong")}]], [k |-> "function", name |-> N("generic"), shown |-> N("generic"), item |-> [k |-> "words", words |-> {N("kai")}]], [k |-> "function", name |-> N("generic"), shown |-> N("generic"), item |-> [k |-> "words", words |-> {N("khmer-mul")}]], [k |-> "function", name |-> N("generic"), shown |-> N("generic"), item |-> [k |-> "words", words |-> {N("nastaliq")}]]>>]>>,
      <<"generic-font-complete", [k |-> "words", words |-> {N("serif"), N("sans-serif"), N("system-ui"), N("cursive"), N("fantasy"), N("math"), N("monospace")}]>>,
@@ -36087,7 +36095,7 @@ CssTypeList ==
      <<"generic-voice", [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "age", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "type", name |-> "gender", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>,
      <<"symbol", [k |-> "one", items |-> <<[k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>]>>,
      <<"font-src-list", [k |-> "repeat", item |-> [k |-> "type", name |-> "font-src", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>,
-     <<"font-src", [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "type", name |-> "url", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "function", name |-> N("format"), shown |-> N("format"), item |-> [k |-> "type", name |-> "font-format", least |-> Absent, most |-> Absent]], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "function", name |-> N("tech"), shown |-> N("tech"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "font-tech", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "function", name |-> N("local"), shown |-> N("local"), item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "local-name", least |-> Absent, most |-> Absent]>>]]>>]>>,
+     <<"font-src", [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "type", name |-> "url", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "function", name |-> N("format"), shown |-> N("format"), item |-> [k |-> "type", name |-> "font-format", least |-> Absent, most |-> Absent]], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "function", name |-> N("tech"), shown |-> N("tech"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "font-tech", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "function", name |-> N("local"), shown |-> N("local"), item |-> [k |-> "type", name |-> "font-family-name", least |-> Absent, most |-> Absent]]>>]>>,
      <<"font-format", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("collection"), N("embedded-opentype"), N("opentype"), N("svg"), N("truetype"), N("woff"), N("woff2")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>]>>,
      <<"font-tech", [k |-> "words", words |-> {N("features-opentype"), N("features-aat"), N("features-graphite"), N("color-colrv0"), N("color-colrv1"), N("color-svg"), N("color-sbix"), N("color-cbdt"), N("variations"), N("palettes"), N("incremental")}]>>,
      <<"page-size", [k |-> "words", words |-> {N("a5"), N("a4"), N("a3"), N("b5"), N("b4"), N("jis-b5"), N("jis-b4"), N("letter"), N("legal"), N("ledger")}]>>,
@@ -36231,7 +36239,7 @@ CssFunctionList ==
      <<"rect()", [k |-> "function", name |-> N("rect"), shown |-> N("rect"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], least |-> 4, most |-> 4, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("round")}], [k |-> "property", name |-> N("border-radius")]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"xywh()", [k |-> "function", name |-> N("xywh"), shown |-> N("xywh"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 2, most |-> 2, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], least |-> 2, most |-> 2, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("round")}], [k |-> "property", name |-> N("border-radius")]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"circle()", [k |-> "function", name |-> N("circle"), shown |-> N("circle"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "radial-size", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("at")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
-     <<"ellipse()", [k |-> "function", name |-> N("ellipse"), shown |-> N("ellipse"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "radial-size", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("at")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
+     <<"ellipse()", [k |-> "function", name |-> N("ellipse"), shown |-> N("ellipse"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "radial-extent", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "radial-extent", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], least |-> 2, most |-> 2, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("at")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"polygon()", [k |-> "function", name |-> N("polygon"), shown |-> N("polygon"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "property", name |-> N("fill-rule")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("round")}], [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>]]>>,
      <<"path()", [k |-> "function", name |-> N("path"), shown |-> N("path"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "property", name |-> N("fill-rule")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>]]>>,
      <<"shape()", [k |-> "function", name |-> N("shape"), shown |-> N("shape"), item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "property", name |-> N("fill-rule")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "words", words |-> {N("from")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], [k |-> "char", v |-> 44], [k |-> "repeat", item |-> [k |-> "type", name |-> "shape-command", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>]]>>,
@@ -37879,13 +37887,17 @@ CssBlockSides == {N("block-start"), N("block-end"), N("y-start"), N("y-end"), N(
 CssPlaceWords == (N("left") :> 0) @@ (N("x-start") :> 0) @@ (N("y-start") :> 0) @@ (N("x-end") :> 100) @@ (N("y-end") :> 100) @@ (N("top") :> 0) @@ (N("center") :> 50) @@ (N("right") :> 100) @@ (N("bottom") :> 100)
 CssPlaceKeys == DOMAIN CssPlaceWords \cup {N("block-start"), N("block-end"), N("inline-start"), N("inline-end"), N("start"), N("end")}
 CssEachPlace(args, words, Of(_)) ==
-  LET starts == {i \in DOMAIN args : CssIsWordOf(args[i], words)}
+  LET starts == {i \in DOMAIN args : CssIsWordOf(args[i], words) \/ (N("with") \in words /\ args[i] = CssChar(47))}
       ends == [i \in starts |-> CssPlaceEnd(args, i + 1)]
       Each(i) ==
         LET own == {start \in starts : i > start /\ i < ends[start]}
             start == CHOOSE start \in own : TRUE
         IN IF own = {} THEN <<args[i]>> ELSE IF i = start + 1 THEN Of(SubSeq(args, i, ends[start] - 1)) ELSE <<>>
   IN IF starts = {} THEN args ELSE ConcatMap([i \in DOMAIN args |-> i], Each)
+CssShapePlaces(args, Of(_), Side(_)) ==
+  CssEachLayer(args, LAMBDA layer :
+    CssEachPlace(layer, IF CssIsWordOf(layer[1], {N("from"), N("nonzero"), N("evenodd")}) THEN {N("from")} ELSE {N("to"), N("with")},
+                 LAMBDA parts : IF CssIsWordOf(layer[1], {N("hline"), N("vline")}) THEN Side(parts) ELSE Of(parts)))
 CssPositionNames == {N("object-position"), N("perspective-origin"), N("offset-anchor"), N("offset-position"), N("transform-origin")}
 CssPlacedWith(name, parts, Of(_)) ==
   LET hasDepth == name = N("transform-origin") /\ Len(parts) = 3 IN
@@ -63937,7 +63949,12 @@ CssIsPlacing(part) == part.t \in {"number", "math"} \/ CssIsWordOf(part, CssPlac
 CssPlaceEnd(parts, i) == IF i > Len(parts) THEN i ELSE IF CssIsPlacing(parts[i]) THEN CssPlaceEnd(parts, i + 1) ELSE i
 CssPlaceBoth(parts) == LET place == CssPlace(parts) IN place[1] \o place[2]
 CssPlaceComputed(parts) == LET place == CssPlace(parts) IN CssPlaced(place[1]) \o CssPlaced(place[2])
-CssLeadWords(name) == IF name = N("shape") THEN {N("from"), N("to"), N("with")} ELSE IF name \in CssRadialGradients \cup CssConicGradients \cup {N("circle"), N("ellipse"), N("ray")} THEN {N("at")} ELSE {}
+CssLeadWords(name) == IF name \in CssRadialGradients \cup CssConicGradients \cup {N("circle"), N("ellipse"), N("ray")} THEN {N("at")} ELSE {}
+CssShapeControls(args) ==
+  CssEachLayer(args, LAMBDA layer :
+    LET usual == IF CssIsWordOf(layer[1], {N("curve"), N("smooth")}) THEN IF layer[2] = CssWord(N("to")) THEN N("origin") ELSE N("start") ELSE <<>>
+        at == {i \in 3..(Len(layer) - 1) : layer[i] = CssWord(N("from")) /\ layer[i + 1] = CssWord(usual)}
+    IN ConcatMap([i \in DOMAIN layer |-> i], LAMBDA i : IF i \in at \/ i - 1 \in at THEN <<>> ELSE <<layer[i]>>))
 CssLeads(first) == first.t \in {"number", "math"} \/ CssIsWordOf(first, {N("to"), N("at"), N("in"), N("from"), N("circle"), N("ellipse"), N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner")})
 CssGradientArgs(name, args) ==
   LET layers == CssPartLayers(args)
@@ -63999,7 +64016,7 @@ CssPaletteMix(args) ==
   IN <<[t |-> "raw", v |-> SubSeq(text, 1, Len(text) - 1)]>>
 CssInsetForm(parts) == IF Len(parts) = 2 THEN IF parts[1] = parts[2] THEN <<parts[1]>> ELSE parts ELSE parts
 CssShortArgs(name, given) ==
-  LET args == CssEachPlace(given, CssLeadWords(name), LAMBDA parts : IF name = N("shape") /\ Len(parts) = 1 THEN parts ELSE CssPlaceBoth(parts))
+  LET args == IF name = N("shape") THEN CssShapePlaces(given, CssPlaceBoth, LAMBDA parts : parts) ELSE CssEachPlace(given, CssLeadWords(name), CssPlaceBoth)
       n == Len(args)
       isLastPlain(words) == n > 2 /\ (IF n > 2 THEN args[n - 1] = CssChar(44) /\ args[n].t \in {"word", "name", "raw"} ELSE FALSE) /\ (IF n > 2 THEN args[n].t \in {"word", "name", "raw"} /\ args[n].v \in words ELSE FALSE)
       ruled == CssWithout(args, LAMBDA part : part = CssWord(N("nonzero")))
@@ -64016,7 +64033,7 @@ CssShortArgs(name, given) ==
        [] name = N("ray") -> CssWithout(args, LAMBDA part : part = CssWord(N("closest-side")))
        [] name \in {N("inset"), N("rect"), N("xywh")} -> CssBoxArgs(name, args)
        [] name = N("polygon") -> LET plain == CssWithoutZero(cut, N("round")) IN IF plain[1] = CssChar(44) THEN Tail(plain) ELSE plain
-       [] name = N("shape") -> CssWithoutZero(CssWithout(cut, LAMBDA part : CssIsWordOf(part, {N("small"), N("ccw")})), N("rotate"))
+       [] name = N("shape") -> CssShapeControls(CssWithoutZero(CssWithout(cut, LAMBDA part : CssIsWordOf(part, {N("small"), N("ccw")})), N("rotate")))
        [] name = N("path") -> [i \in DOMAIN cut |-> IF cut[i].t = "string" THEN [cut[i] EXCEPT !.v = PathText(PathParse(@))] ELSE cut[i]]
        [] name = N("steps") /\ isLastPlain({N("end"), N("jump-end")}) -> SubSeq(args, 1, n - 2)
        [] name = N("scroll") -> CssWithout(args, LAMBDA part : CssIsWordOf(part, {N("nearest"), N("block")}))
@@ -64034,7 +64051,7 @@ CssFunctionComputed(part, units) ==
   LET name == WebLower(part.v)
       sides == CssPartLayers(part.args)
       scheme == CssChannelKey(N("scheme"))
-      args == CssEachPlace(part.args, CssLeadWords(name), LAMBDA parts : IF name = N("shape") /\ Len(parts) = 1 THEN CssPlaced(parts) ELSE CssPlaceComputed(parts))
+      args == IF name = N("shape") THEN CssShapeControls(CssShapePlaces(part.args, CssPlaceComputed, CssPlaced)) ELSE CssEachPlace(part.args, CssLeadWords(name), CssPlaceComputed)
       Node(one) == IF one.t = "math" THEN one.tree ELSE CssNum(one.n, one.unit)
       Remaining(list) ==
         LET tree == CssUnmixed(CssSimplified([k |-> "sum", items |-> <<CssNum(NumFromInt(100), <<37>>)>> \o [i \in DOMAIN list |-> CssNegated(Node(list[i]))]], CssAbsolute))
@@ -64047,7 +64064,7 @@ CssFunctionComputed(part, units) ==
        [] name = N("light-dark") -> IF scheme \notin DOMAIN units THEN part ELSE IF sides[units[scheme]] = <<CssWord(N("none"))>> THEN [part EXCEPT !.v = N("image"), !.args = <<CssColorPart(CssNamedColors[N("transparent")])>>] ELSE sides[units[scheme]][1]
        [] name \in {N("xywh"), N("rect")} /\ (IF Len(args) > 1 THEN args[2] # CssChar(44) ELSE FALSE) -> [part EXCEPT !.v = N("inset"), !.args = box \o SubSeq(args, 5, Len(args))]
        [] name \in {N("image"), N("image-set")} -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [t |-> "url", v |-> args[i].v] ELSE args[i]]]
-       [] name = N("path") -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [args[i] EXCEPT !.v = PathText(PathAbsolute(PathParse(@)))] ELSE args[i]]]
+       [] name = N("path") -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [args[i] EXCEPT !.v = PathText(PathParse(@))] ELSE args[i]]]
        [] name \in CssFilterAmounts -> [part EXCEPT !.args = IF args = <<>> THEN <<CssNumberOf(OneNum, <<>>)>> ELSE [i \in DOMAIN args |-> CssAsNumber(args[i])]]
        [] name \in {N("blur"), N("hue-rotate")} /\ args = <<>> -> [part EXCEPT !.args = <<CssNumberOf(PosZero, IF name = N("blur") THEN N("px") ELSE N("deg"))>>]
        [] name = N("drop-shadow") -> [part EXCEPT !.args = CssShadowParts(args)]
@@ -64407,7 +64424,7 @@ CssIsWellItem(args) ==
 CssUnbraced(ts) == IF Len(ts) # 1 THEN ts ELSE IF ts[1].t = "block" /\ ts[1].v = 123 THEN CssTrim(ts[1].args) ELSE ts
 CssAreWellVars(ts) ==
   \A i \in DOMAIN ts : ts[i].t \in {"function", "block"} =>
-    (ts[i].t = "function" /\ WebLower(ts[i].v) \in {N("var"), N("attr"), N("inherit"), N("ident")} => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("if") => CssIsWellIf(ts[i].args)) /\ (CssIsCall(ts[i]) => CssIsWellCall(ts[i].args)) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("random-item") => CssIsWellItem(ts[i].args)) /\ CssAreWellVars(ts[i].args)
+    (ts[i].t = "function" /\ WebLower(ts[i].v) \in {N("var"), N("env"), N("attr"), N("inherit"), N("ident")} => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("if") => CssIsWellIf(ts[i].args)) /\ (CssIsCall(ts[i]) => CssIsWellCall(ts[i].args)) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("random-item") => CssIsWellItem(ts[i].args)) /\ CssAreWellVars(ts[i].args)
 CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssIsCall(ts[i]) \/ CssHasSubstitution(ts[i].args))
 CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> value]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> value]]
 CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
@@ -64439,7 +64456,7 @@ WebStyleValue(name, tokens) ==
             IF WebLower(ts[1].v) \notin {N("caption"), N("icon"), N("menu"), N("message-box"), N("small-caption"), N("status-bar")} THEN Absent
             ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> [name |-> name, value |-> WebLower(ts[1].v)]]]
        [] OTHER -> IF found = Absent THEN Absent ELSE found \o resets
-CssIsRounded(parts) == \E i \in DOMAIN parts : parts[i].t = "tint" \/ (IF parts[i].t = "math" THEN CssHidesSign(parts[i].tree) ELSE FALSE) \/ (IF parts[i].t \in {"function", "block"} THEN CssIsRounded(parts[i].args) ELSE FALSE)
+CssIsRounded(parts) == \E i \in DOMAIN parts : parts[i].t = "tint" \/ (IF parts[i].t = "number" THEN parts[i].n.k # "int" /\ CssSixPlaces(parts[i].n) # parts[i].n ELSE FALSE) \/ (IF parts[i].t = "math" THEN CssHidesSign(parts[i].tree) ELSE FALSE) \/ (IF parts[i].t \in {"function", "block"} THEN CssIsRounded(parts[i].args) ELSE FALSE)
 CssIsWide(token) == token.t = "ident" /\ WebLower(token.v) \in WebStyleWide
 CssRawText(tokens) == ConcatMap([i \in DOMAIN tokens |-> i], LAMBDA i : (IF i > 1 /\ (IF i > 1 THEN CssIsFused(tokens[i - 1], tokens[i]) ELSE FALSE) THEN N("/**/") ELSE <<>>) \o CssTokenText(tokens[i]))
 CssIsFused(a, b) ==
@@ -65569,7 +65586,9 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
      ELSE WebSerializeKeys(item, n, v, keys, i + 1, Append(acc, <<keys[i], Val(item)>>))
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
-      plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject", "spaceObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
+      \* A 2D matrix keeps only its six elements (Geometry 1 §7).
+      kept == IF slots.iface \in {"DOMMatrix", "DOMMatrixReadOnly"} THEN IF slots.is2D THEN MatrixOf2D([k \in 1..6 |-> slots.m[MatrixPlane[k]]]) @@ slots ELSE slots ELSE slots
+      plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject", "spaceObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> kept[name]]
   IN IF slots.iface \notin WebSerializables \/ (slots.iface \in {"Module", "CropTarget", "RestrictionTarget"} \cup FrameIfaces /\ r.isStored) \/ (slots.iface \in {"VideoFrame", "AudioData"} /\ WebFieldOr(slots, "detached", FALSE)) \/ (slots.iface = "ImageBitmap" /\ ~CanvasIsSendable(slots)) THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
@@ -70172,12 +70191,12 @@ CssSubstitute(s, cx, target, token, seen) ==
       share == CssItemShare(s, cx, target, CssNoSpace(CssKeyArgs(CssUnbraced(CssTrim(led.ts)), N("ua-early-") \o cx.naming, nth, TRUE)))
       params == WebSlotOr(s, cx.doc, "params", <<>>)
       segment == IF Len(lead) = 0 THEN Absent ELSE IF lead[1].t = "ident" THEN CreaseEnv(s, cx.doc, lead) ELSE Absent
-      isParam == IF Len(lead) = 0 THEN FALSE ELSE lead[1].v \in DOMAIN params
+      isParam == IF Len(lead) # 1 THEN FALSE ELSE lead[1].v \in DOMAIN params
       words == LET list == CssNoSpace(inner.ts) IN [i \in DOMAIN list |-> Word(list[i])] \o <<>>
   IN CASE token.t \notin {"function", "block"} -> CssFine(<<token>>)
        [] token.t = "function" /\ name = N("var") -> Marked(IF isVar THEN Or(IF CssIsStill(cx.naming) /\ CssAreAnimated(value.ts) THEN CssUnfit(Absent) ELSE value) ELSE IF led.loop # Absent THEN led ELSE fallback)
        [] token.t = "function" /\ name = N("ident") -> IF ~inner.ok THEN inner ELSE IF cx.naming = Absent /\ CssHasRandom(inner.ts) THEN CssUnfit(Absent) ELSE IF words = <<>> \/ (\E i \in DOMAIN words : words[i] = Absent) THEN CssUnfit(Absent) ELSE IF \A i \in DOMAIN words : words[i] = <<>> THEN CssUnfit(Absent) ELSE LET made == CssFine(<<[t |-> "ident", v |-> FoldLeftSeq(words)]>>) IN CssMarkedAs(inner.ts, made)
-       [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left"), N("safe-area-max-inset-top"), N("safe-area-max-inset-right"), N("safe-area-max-inset-bottom"), N("safe-area-max-inset-left")} THEN CssFine(CssTokensOf(N("0px")))
+       [] token.t = "function" /\ name = N("env") -> IF Len(lead) = 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left"), N("safe-area-max-inset-top"), N("safe-area-max-inset-right"), N("safe-area-max-inset-bottom"), N("safe-area-max-inset-left")} THEN CssFine(CssTokensOf(N("0px")))
             ELSE IF segment # Absent THEN CssFine(CssTokensOf(NumToString(segment) \o N("px"))) ELSE IF isParam THEN CssFine(params[lead[1].v]) ELSE fallback
        [] token.t = "function" /\ name = N("inherit") -> Marked(IF ~isVar THEN fallback ELSE IF cx.env # Absent THEN Or(CssAbove(s, cx, target, own, seen)) ELSE IF parent = Absent THEN Or(CssFirstCustom(s, cx, target, own)) ELSE Or(CssCustomOf(s, cx, parent, own, {})))
        [] token.t = "function" /\ name = N("attr") -> CssTainted(CssAttrValue(s, cx, target, lead, attr, fallback, commas # {}, seen, nth))
@@ -70615,6 +70634,8 @@ CssAdjusted(s, cx, target, name, parts) ==
             IF words = {N("size"), N("layout"), N("style"), N("paint")} THEN Word(N("strict")) ELSE IF words = {N("layout"), N("style"), N("paint")} THEN Word(N("content")) ELSE parts
        [] name = N("text-emphasis-style") /\ first.t = "word" /\ parts[Len(parts)].v \in {N("filled"), N("open")} ->
             Append(parts, CssWord(IF CssComputed(s, cx, target, N("writing-mode")) \in {N("vertical-rl"), N("vertical-lr")} THEN N("sesame") ELSE N("circle")))
+       \* The values of SVG 1.1 (CSS Writing Modes 4 §3.2.1.1).
+       [] name = N("writing-mode") -> IF first.v \in {N("tb"), N("tb-rl")} THEN Word(N("vertical-rl")) ELSE IF first.v \in {N("lr"), N("lr-tb"), N("rl"), N("rl-tb")} THEN Word(N("horizontal-tb")) ELSE parts
        [] name = N("text-size-adjust") /\ first = CssWord(N("none")) -> <<CssNumberOf(NumFromInt(100), <<37>>)>>
        [] name = N("scroll-marker-group") /\ isWord /\ first.v \in {N("before"), N("after")} -> Append(parts, CssWord(N("links")))
        [] name = N("offset-rotate") /\ first = CssWord(N("reverse")) ->
@@ -88073,7 +88094,8 @@ TweenPart(way, a, b) ==
   CASE TweenIsSize(a) /\ TweenIsSize(b) -> TweenSize(way, a, b)
     [] TweenIsColor(a) /\ TweenIsColor(b) -> TweenColor(way, a, b)
     [] a.t = "function" /\ b.t = "function" ->
-         IF WebLower(a.v) # WebLower(b.v) \/ WebLower(a.v) \in TweenPictures \/ IsHeld(a) \/ IsHeld(b) THEN IF a = b THEN a ELSE Absent
+         IF {WebLower(a.v), WebLower(b.v)} \in {{N("shape")}, {N("shape"), N("path")}} THEN TweenShape(way, a, b)
+         ELSE IF WebLower(a.v) # WebLower(b.v) \/ WebLower(a.v) \in TweenPictures \/ IsHeld(a) \/ IsHeld(b) THEN IF a = b THEN a ELSE Absent
          ELSE IF WebLower(a.v) = N("path") THEN TweenPath(way, a, b) ELSE IF args = Absent THEN Absent ELSE [a EXCEPT !.args = args]
     [] a.t = "block" /\ b.t = "block" -> IF a.v # b.v \/ args = Absent THEN Absent ELSE [a EXCEPT !.args = args]
     [] a.t = b.t -> IF a = b THEN a ELSE Absent
@@ -88084,13 +88106,68 @@ TweenParts(way, a, b) ==
 TweenSegments(way, a, b) ==
   LET one == PathAbsolute(PathParse(a))
       two == PathAbsolute(PathParse(b))
-      Value(type, k, x, y) == LET n == TweenMix(way, x, y) IN IF type = 65 /\ k \in {4, 5} THEN IF NumLess(PosZero, n) THEN OneNum ELSE PosZero ELSE n
+      Value(type, k, x, y) == IF type = 65 /\ k \in {4, 5} THEN TweenHold(way, x, y, OneNum) ELSE TweenMix(way, x, y)
       isSame == Len(one) = Len(two) /\ (IF Len(one) = Len(two) THEN \A i \in DOMAIN one : one[i].type = two[i].type ELSE FALSE)
   IN IF ~isSame THEN Absent ELSE PathText([i \in DOMAIN one |-> [one[i] EXCEPT !.values = [k \in DOMAIN @ |-> Value(one[i].type, k, @[k], two[i].values[k])]]] \o <<>>)
 TweenPath(way, a, b) ==
   LET n == Len(a.args)
       text == TweenSegments(way, a.args[n].v, b.args[n].v)
   IN IF n # Len(b.args) THEN Absent ELSE IF SubSeq(a.args, 1, n - 1) # SubSeq(b.args, 1, n - 1) \/ text = Absent THEN Absent ELSE [a EXCEPT !.args[n].v = text]
+TweenHold(way, a, b, winner) ==
+  IF a = b THEN a ELSE IF way.k # "between" THEN winner ELSE IF ~NumLess(PosZero, way.p) THEN a ELSE IF ~NumLess(way.p, OneNum) THEN b ELSE winner
+TweenCommands(part) ==
+  LET isPath == WebLower(part.v) = N("path")
+      layers == CssPartLayers(part.args)
+      isRuled == ~isPath /\ CssIsWordOf(part.args[1], {N("nonzero"), N("evenodd")})
+      segments == PathParse(part.args[Len(part.args)].v)
+      Command(i) ==
+        LET upper == PathUpper(segments[i].type)
+            values == [k \in DOMAIN segments[i].values |-> CssNumberOf(segments[i].values[k], N("px"))] \o <<>>
+            n == Len(values)
+            lead == <<CssWord(IF segments[i].type = upper THEN N("to") ELSE N("by"))>>
+            end == lead \o SubSeq(values, n - 1, n)
+            with == CssWord(N("with"))
+            Flag(k, word) == IF NumIsZero(values[k].n) THEN <<>> ELSE <<CssWord(word)>>
+        IN CASE i = 1 -> <<CssWord(N("from"))>> \o values
+             [] upper = 90 -> <<CssWord(N("close"))>>
+             [] upper = 72 -> <<CssWord(N("hline"))>> \o lead \o values
+             [] upper = 86 -> <<CssWord(N("vline"))>> \o lead \o values
+             [] upper = 67 -> <<CssWord(N("curve"))>> \o end \o <<with, values[1], values[2], CssChar(47), values[3], values[4]>>
+             [] upper = 81 -> <<CssWord(N("curve"))>> \o end \o <<with, values[1], values[2]>>
+             [] upper = 83 -> <<CssWord(N("smooth"))>> \o end \o <<with, values[1], values[2]>>
+             [] upper = 84 -> <<CssWord(N("smooth"))>> \o end
+             [] upper = 65 -> <<CssWord(N("arc"))>> \o end \o <<CssWord(N("of")), values[1], values[2]>> \o Flag(5, N("cw")) \o Flag(4, N("large")) \o <<CssWord(N("rotate")), CssNumberOf(values[3].n, N("deg"))>>
+             [] OTHER -> <<CssWord(IF upper = 77 THEN N("move") ELSE N("line"))>> \o end
+  IN IF isPath THEN [rule |-> IF part.args[1] = CssWord(N("evenodd")) THEN <<part.args[1]>> ELSE <<>>, list |-> [i \in DOMAIN segments |-> Command(i)] \o <<>>]
+     ELSE [rule |-> IF part.args[1] = CssWord(N("evenodd")) THEN <<part.args[1]>> ELSE <<>>, list |-> IF isRuled THEN <<Tail(layers[1])>> \o Tail(layers) ELSE layers]
+TweenArc(layer) ==
+  LET At(word) == {i \in DOMAIN layer : layer[i] = CssWord(word)}
+      of == At(N("of"))
+      first == 1 + (CHOOSE i \in of : TRUE)
+      hasTwo == IF first < Len(layer) THEN TweenIsSize(layer[first + 1]) ELSE FALSE
+      turn == At(N("rotate"))
+  IN [end |-> SubSeq(layer, 1, 4), radii |-> IF of = {} THEN <<>> ELSE SubSeq(layer, first, IF hasTwo THEN first + 1 ELSE first), sweep |-> IF At(N("cw")) = {} THEN N("ccw") ELSE N("cw"),
+      size |-> IF At(N("large")) = {} THEN N("small") ELSE N("large"), turn |-> IF turn = {} THEN CssNumberOf(PosZero, N("deg")) ELSE layer[1 + (CHOOSE i \in turn : TRUE)]]
+TweenArcs(way, a, b) ==
+  LET one == TweenArc(a)
+      two == TweenArc(b)
+      \* A single length is both radii, and a single percentage is of another size than two are.
+      Radii(list, other) == IF Len(list) = 1 /\ Len(other) = 2 /\ (IF list = <<>> THEN FALSE ELSE list[1].t = "number" /\ TweenKindOf(list[1]) = "length") THEN list \o list ELSE list
+      end == TweenParts(way, one.end, two.end)
+      radii == TweenParts(way, Radii(one.radii, two.radii), Radii(two.radii, one.radii))
+      turn == TweenPart(way, one.turn, two.turn)
+  IN IF end = Absent \/ radii = Absent \/ turn = Absent THEN Absent
+     ELSE end \o (IF radii = <<>> THEN <<>> ELSE <<CssWord(N("of"))>> \o radii) \o <<CssWord(TweenHold(way, one.sweep, two.sweep, N("cw"))), CssWord(TweenHold(way, one.size, two.size, N("large"))), CssWord(N("rotate")), turn>>
+TweenShape(way, a, b) ==
+  LET one == TweenCommands(a)
+      two == TweenCommands(b)
+      arc == CssWord(N("arc"))
+      list == [i \in DOMAIN one.list |-> IF one.list[i][1] = arc /\ two.list[i][1] = arc THEN TweenArcs(way, one.list[i], two.list[i]) ELSE TweenParts(way, one.list[i], two.list[i])] \o <<>>
+  IN IF one.rule # two.rule \/ Len(one.list) # Len(two.list) THEN Absent ELSE IF \E i \in DOMAIN list : list[i] = Absent THEN Absent
+     ELSE [a EXCEPT !.v = N("shape"), !.args = one.rule \o SvgJoin(list, <<CssChar(44)>>)]
+TweenPolygon(args) ==
+  LET round == <<CssWord(N("round")), CssNumberOf(PosZero, N("px"))>> IN
+  IF CssWord(N("round")) \in Range(args) THEN args ELSE IF CssIsWordOf(args[1], {N("nonzero"), N("evenodd")}) THEN <<args[1]>> \o round \o Tail(args) ELSE round \o <<CssChar(44)>> \o args
 TweenShared(a, b) == LET most == LayoutMax(a, b) IN CHOOSE n \in most..(a * b) : n % a = 0 /\ n % b = 0 /\ \A k \in most..(n - 1) : k % a # 0 \/ k % b # 0
 TweenRepeated(way, one, two) ==
   [i \in 1..(IF one = <<>> \/ two = <<>> THEN 0 ELSE TweenShared(Len(one), Len(two))) |-> TweenParts(way, one[((i - 1) % Len(one)) + 1], two[((i - 1) % Len(two)) + 1])] \o <<>>
@@ -88378,7 +88455,8 @@ TweenWhole(name, parts) ==
        [] name = N("font-style") -> IF parts = <<CssWord(N("normal"))>> THEN <<CssWord(N("oblique")), CssNumberOf(PosZero, N("deg"))>> ELSE IF parts = <<CssWord(N("oblique"))>> THEN Append(parts, slant) ELSE parts
        [] name = N("offset-rotate") /\ parts = <<CssWord(N("auto"))>> -> Append(parts, CssNumberOf(PosZero, N("deg")))
        [] name = N("transform-origin") /\ Len(parts) = 2 -> Append(parts, CssNumberOf(PosZero, N("px")))
-       [] OTHER -> [i \in DOMAIN parts |-> IF parts[i].t = "function" THEN IF WebLower(parts[i].v) = N("inset") THEN [parts[i] EXCEPT !.args = TweenBox(@)] ELSE parts[i] ELSE parts[i]] \o <<>>
+       [] OTHER -> [i \in DOMAIN parts |-> IF parts[i].t # "function" THEN parts[i] ELSE IF WebLower(parts[i].v) = N("inset") THEN [parts[i] EXCEPT !.args = TweenBox(@)]
+                                          ELSE IF WebLower(parts[i].v) = N("polygon") THEN [parts[i] EXCEPT !.args = TweenPolygon(@)] ELSE parts[i]] \o <<>>
 TweenTracks(way, a, b) ==
   LET IsTrack(part) == part.t # "block"
       one == SelectSeq(a, IsTrack)
@@ -88475,6 +88553,12 @@ TweenMerged(name, node, way, a, b) ==
 TweenIsMixing(a, b) ==
   Len(a) = Len(b) /\ \E i \in DOMAIN a : IF TweenIsSize(a[i]) /\ TweenIsSize(b[i]) THEN TweenKindOf(a[i]) = "length" /\ TweenKindOf(b[i]) = "percentage"
                                       ELSE IF {a[i].t, b[i].t} \subseteq {"function", "block"} THEN TweenIsMixing(a[i].args, b[i].args) ELSE FALSE
+TweenIsPathed(parts, other) ==
+  LET Of(list) == SelectSeq(list, LAMBDA part : IF part.t = "function" THEN WebLower(part.v) \in {N("path"), N("shape")} ELSE FALSE)
+      one == Of(parts)
+      two == Of(other)
+      text == one[1].args[Len(one[1].args)].v
+  IN IF one = <<>> \/ two = <<>> THEN FALSE ELSE IF WebLower(one[1].v) = N("shape") THEN FALSE ELSE WebLower(two[1].v) = N("shape") \/ PathText(PathAbsolute(PathParse(text))) # text
 TweenIsTurning(name, given, other) ==
   LET a == IF given = Absent \/ other = Absent THEN given ELSE TweenInset(name, given, other)
       b == other
@@ -88485,7 +88569,7 @@ TweenIsTurning(name, given, other) ==
       two == CssPartLayers(b)
       shared == TweenShared(Len(one), Len(two))
   IN
-  IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(TweenWhole(name, a), TweenWhole(name, b))) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN isMixed \/ Count(a) # Count(b)
+  IF a = Absent \/ b = Absent THEN FALSE ELSE IF TweenIsPathed(a, b) THEN TweenParts(TweenBetween(PosZero), a, b) # Absent ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(TweenWhole(name, a), TweenWhole(name, b))) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN isMixed \/ Count(a) # Count(b)
   ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN LET first == TweenItems(a)
                                                                                second == TweenItems(b)
                                                                            IN Len(first) # Len(second) \/ (name = N("transform") /\ \E i \in 1..LayoutMin(Len(first), Len(second)) : TweenIsUnlike(first[i], second[i])) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)

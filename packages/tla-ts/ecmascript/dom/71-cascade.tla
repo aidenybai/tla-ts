@@ -383,12 +383,12 @@ CssSubstitute(s, cx, target, token, seen) ==
       share == CssItemShare(s, cx, target, CssNoSpace(CssKeyArgs(CssUnbraced(CssTrim(led.ts)), N("ua-early-") \o cx.naming, nth, TRUE)))
       params == WebSlotOr(s, cx.doc, "params", <<>>)
       segment == IF Len(lead) = 0 THEN Absent ELSE IF lead[1].t = "ident" THEN CreaseEnv(s, cx.doc, lead) ELSE Absent
-      isParam == IF Len(lead) = 0 THEN FALSE ELSE lead[1].v \in DOMAIN params
+      isParam == IF Len(lead) # 1 THEN FALSE ELSE lead[1].v \in DOMAIN params
       words == LET list == CssNoSpace(inner.ts) IN [i \in DOMAIN list |-> Word(list[i])] \o <<>>
   IN CASE token.t \notin {"function", "block"} -> CssFine(<<token>>)
        [] token.t = "function" /\ name = N("var") -> Marked(IF isVar THEN Or(IF CssIsStill(cx.naming) /\ CssAreAnimated(value.ts) THEN CssUnfit(Absent) ELSE value) ELSE IF led.loop # Absent THEN led ELSE fallback)
        [] token.t = "function" /\ name = N("ident") -> IF ~inner.ok THEN inner ELSE IF cx.naming = Absent /\ CssHasRandom(inner.ts) THEN CssUnfit(Absent) ELSE IF words = <<>> \/ (\E i \in DOMAIN words : words[i] = Absent) THEN CssUnfit(Absent) ELSE IF \A i \in DOMAIN words : words[i] = <<>> THEN CssUnfit(Absent) ELSE LET made == CssFine(<<[t |-> "ident", v |-> FoldLeftSeq(words)]>>) IN CssMarkedAs(inner.ts, made)
-       [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left"), N("safe-area-max-inset-top"), N("safe-area-max-inset-right"), N("safe-area-max-inset-bottom"), N("safe-area-max-inset-left")} THEN CssFine(CssTokensOf(N("0px")))
+       [] token.t = "function" /\ name = N("env") -> IF Len(lead) = 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left"), N("safe-area-max-inset-top"), N("safe-area-max-inset-right"), N("safe-area-max-inset-bottom"), N("safe-area-max-inset-left")} THEN CssFine(CssTokensOf(N("0px")))
             ELSE IF segment # Absent THEN CssFine(CssTokensOf(NumToString(segment) \o N("px"))) ELSE IF isParam THEN CssFine(params[lead[1].v]) ELSE fallback
        [] token.t = "function" /\ name = N("inherit") -> Marked(IF ~isVar THEN fallback ELSE IF cx.env # Absent THEN Or(CssAbove(s, cx, target, own, seen)) ELSE IF parent = Absent THEN Or(CssFirstCustom(s, cx, target, own)) ELSE Or(CssCustomOf(s, cx, parent, own, {})))
        [] token.t = "function" /\ name = N("attr") -> CssTainted(CssAttrValue(s, cx, target, lead, attr, fallback, commas # {}, seen, nth))
@@ -884,6 +884,8 @@ CssAdjusted(s, cx, target, name, parts) ==
             IF words = {N("size"), N("layout"), N("style"), N("paint")} THEN Word(N("strict")) ELSE IF words = {N("layout"), N("style"), N("paint")} THEN Word(N("content")) ELSE parts
        [] name = N("text-emphasis-style") /\ first.t = "word" /\ parts[Len(parts)].v \in {N("filled"), N("open")} ->
             Append(parts, CssWord(IF CssComputed(s, cx, target, N("writing-mode")) \in {N("vertical-rl"), N("vertical-lr")} THEN N("sesame") ELSE N("circle")))
+       \* The values of SVG 1.1 (CSS Writing Modes 4 §3.2.1.1).
+       [] name = N("writing-mode") -> IF first.v \in {N("tb"), N("tb-rl")} THEN Word(N("vertical-rl")) ELSE IF first.v \in {N("lr"), N("lr-tb"), N("rl"), N("rl-tb")} THEN Word(N("horizontal-tb")) ELSE parts
        [] name = N("text-size-adjust") /\ first = CssWord(N("none")) -> <<CssNumberOf(NumFromInt(100), <<37>>)>>
        [] name = N("scroll-marker-group") /\ isWord /\ first.v \in {N("before"), N("after")} -> Append(parts, CssWord(N("links")))
        [] name = N("offset-rotate") /\ first = CssWord(N("reverse")) ->

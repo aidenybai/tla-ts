@@ -55,6 +55,8 @@ ${definitions.map(getDeclaration).join("")}${definitions.join("\n")}
   const result = await check({
     source: `---- MODULE Expressions ----
 EXTENDS ESDom
+\\* TLC compares the fields of records in the order in which it first reads their names, and the modules read t before v.
+FieldsInOrder == [t |-> 0, v |-> 0]
 ${foldNames(expressions.map((expression) => `ASSUME PrintT(${expression})`).join("\n"))}
 ====`,
     config: "CONSTANTS None = None Empty = Empty Absent = Absent",

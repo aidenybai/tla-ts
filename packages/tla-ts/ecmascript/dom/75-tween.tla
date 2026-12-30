@@ -52,7 +52,8 @@ TweenPart(way, a, b) ==
   CASE TweenIsSize(a) /\ TweenIsSize(b) -> TweenSize(way, a, b)
     [] TweenIsColor(a) /\ TweenIsColor(b) -> TweenColor(way, a, b)
     [] a.t = "function" /\ b.t = "function" ->
-         IF WebLower(a.v) # WebLower(b.v) \/ WebLower(a.v) \in TweenPictures \/ IsHeld(a) \/ IsHeld(b) THEN IF a = b THEN a ELSE Absent
+         IF {WebLower(a.v), WebLower(b.v)} \in {{N("shape")}, {N("shape"), N("path")}} THEN TweenShape(way, a, b)
+         ELSE IF WebLower(a.v) # WebLower(b.v) \/ WebLower(a.v) \in TweenPictures \/ IsHeld(a) \/ IsHeld(b) THEN IF a = b THEN a ELSE Absent
          ELSE IF WebLower(a.v) = N("path") THEN TweenPath(way, a, b) ELSE IF args = Absent THEN Absent ELSE [a EXCEPT !.args = args]
     [] a.t = "block" /\ b.t = "block" -> IF a.v # b.v \/ args = Absent THEN Absent ELSE [a EXCEPT !.args = args]
     [] a.t = b.t -> IF a = b THEN a ELSE Absent
@@ -64,13 +65,71 @@ TweenParts(way, a, b) ==
 TweenSegments(way, a, b) ==
   LET one == PathAbsolute(PathParse(a))
       two == PathAbsolute(PathParse(b))
-      Value(type, k, x, y) == LET n == TweenMix(way, x, y) IN IF type = 65 /\ k \in {4, 5} THEN IF NumLess(PosZero, n) THEN OneNum ELSE PosZero ELSE n
+      Value(type, k, x, y) == IF type = 65 /\ k \in {4, 5} THEN TweenHold(way, x, y, OneNum) ELSE TweenMix(way, x, y)
       isSame == Len(one) = Len(two) /\ (IF Len(one) = Len(two) THEN \A i \in DOMAIN one : one[i].type = two[i].type ELSE FALSE)
   IN IF ~isSame THEN Absent ELSE PathText([i \in DOMAIN one |-> [one[i] EXCEPT !.values = [k \in DOMAIN @ |-> Value(one[i].type, k, @[k], two[i].values[k])]]] \o <<>>)
 TweenPath(way, a, b) ==
   LET n == Len(a.args)
       text == TweenSegments(way, a.args[n].v, b.args[n].v)
   IN IF n # Len(b.args) THEN Absent ELSE IF SubSeq(a.args, 1, n - 1) # SubSeq(b.args, 1, n - 1) \/ text = Absent THEN Absent ELSE [a EXCEPT !.args[n].v = text]
+\* One of two words, or what wins where they differ between them.
+TweenHold(way, a, b, winner) ==
+  IF a = b THEN a ELSE IF way.k # "between" THEN winner ELSE IF ~NumLess(PosZero, way.p) THEN a ELSE IF ~NumLess(way.p, OneNum) THEN b ELSE winner
+\* The fill rule and the commands of a shape() or a path() (CSS Shapes 1 §3.1.1).
+TweenCommands(part) ==
+  LET isPath == WebLower(part.v) = N("path")
+      layers == CssPartLayers(part.args)
+      isRuled == ~isPath /\ CssIsWordOf(part.args[1], {N("nonzero"), N("evenodd")})
+      segments == PathParse(part.args[Len(part.args)].v)
+      Command(i) ==
+        LET upper == PathUpper(segments[i].type)
+            values == [k \in DOMAIN segments[i].values |-> CssNumberOf(segments[i].values[k], N("px"))] \o <<>>
+            n == Len(values)
+            lead == <<CssWord(IF segments[i].type = upper THEN N("to") ELSE N("by"))>>
+            end == lead \o SubSeq(values, n - 1, n)
+            with == CssWord(N("with"))
+            Flag(k, word) == IF NumIsZero(values[k].n) THEN <<>> ELSE <<CssWord(word)>>
+        IN CASE i = 1 -> <<CssWord(N("from"))>> \o values
+             [] upper = 90 -> <<CssWord(N("close"))>>
+             [] upper = 72 -> <<CssWord(N("hline"))>> \o lead \o values
+             [] upper = 86 -> <<CssWord(N("vline"))>> \o lead \o values
+             [] upper = 67 -> <<CssWord(N("curve"))>> \o end \o <<with, values[1], values[2], CssChar(47), values[3], values[4]>>
+             [] upper = 81 -> <<CssWord(N("curve"))>> \o end \o <<with, values[1], values[2]>>
+             [] upper = 83 -> <<CssWord(N("smooth"))>> \o end \o <<with, values[1], values[2]>>
+             [] upper = 84 -> <<CssWord(N("smooth"))>> \o end
+             [] upper = 65 -> <<CssWord(N("arc"))>> \o end \o <<CssWord(N("of")), values[1], values[2]>> \o Flag(5, N("cw")) \o Flag(4, N("large")) \o <<CssWord(N("rotate")), CssNumberOf(values[3].n, N("deg"))>>
+             [] OTHER -> <<CssWord(IF upper = 77 THEN N("move") ELSE N("line"))>> \o end
+  IN IF isPath THEN [rule |-> IF part.args[1] = CssWord(N("evenodd")) THEN <<part.args[1]>> ELSE <<>>, list |-> [i \in DOMAIN segments |-> Command(i)] \o <<>>]
+     ELSE [rule |-> IF part.args[1] = CssWord(N("evenodd")) THEN <<part.args[1]>> ELSE <<>>, list |-> IF isRuled THEN <<Tail(layers[1])>> \o Tail(layers) ELSE layers]
+TweenArc(layer) ==
+  LET At(word) == {i \in DOMAIN layer : layer[i] = CssWord(word)}
+      of == At(N("of"))
+      first == 1 + (CHOOSE i \in of : TRUE)
+      hasTwo == IF first < Len(layer) THEN TweenIsSize(layer[first + 1]) ELSE FALSE
+      turn == At(N("rotate"))
+  IN [end |-> SubSeq(layer, 1, 4), radii |-> IF of = {} THEN <<>> ELSE SubSeq(layer, first, IF hasTwo THEN first + 1 ELSE first), sweep |-> IF At(N("cw")) = {} THEN N("ccw") ELSE N("cw"),
+      size |-> IF At(N("large")) = {} THEN N("small") ELSE N("large"), turn |-> IF turn = {} THEN CssNumberOf(PosZero, N("deg")) ELSE layer[1 + (CHOOSE i \in turn : TRUE)]]
+TweenArcs(way, a, b) ==
+  LET one == TweenArc(a)
+      two == TweenArc(b)
+      \* A single length is both radii, and a single percentage is of another size than two are.
+      Radii(list, other) == IF Len(list) = 1 /\ Len(other) = 2 /\ (IF list = <<>> THEN FALSE ELSE list[1].t = "number" /\ TweenKindOf(list[1]) = "length") THEN list \o list ELSE list
+      end == TweenParts(way, one.end, two.end)
+      radii == TweenParts(way, Radii(one.radii, two.radii), Radii(two.radii, one.radii))
+      turn == TweenPart(way, one.turn, two.turn)
+  IN IF end = Absent \/ radii = Absent \/ turn = Absent THEN Absent
+     ELSE end \o (IF radii = <<>> THEN <<>> ELSE <<CssWord(N("of"))>> \o radii) \o <<CssWord(TweenHold(way, one.sweep, two.sweep, N("cw"))), CssWord(TweenHold(way, one.size, two.size, N("large"))), CssWord(N("rotate")), turn>>
+TweenShape(way, a, b) ==
+  LET one == TweenCommands(a)
+      two == TweenCommands(b)
+      arc == CssWord(N("arc"))
+      list == [i \in DOMAIN one.list |-> IF one.list[i][1] = arc /\ two.list[i][1] = arc THEN TweenArcs(way, one.list[i], two.list[i]) ELSE TweenParts(way, one.list[i], two.list[i])] \o <<>>
+  IN IF one.rule # two.rule \/ Len(one.list) # Len(two.list) THEN Absent ELSE IF \E i \in DOMAIN list : list[i] = Absent THEN Absent
+     ELSE [a EXCEPT !.v = N("shape"), !.args = one.rule \o SvgJoin(list, <<CssChar(44)>>)]
+\* A polygon with the rounding that it leaves out.
+TweenPolygon(args) ==
+  LET round == <<CssWord(N("round")), CssNumberOf(PosZero, N("px"))>> IN
+  IF CssWord(N("round")) \in Range(args) THEN args ELSE IF CssIsWordOf(args[1], {N("nonzero"), N("evenodd")}) THEN <<args[1]>> \o round \o Tail(args) ELSE round \o <<CssChar(44)>> \o args
 \* Lists that repeat up to their least common multiple, and lists whose shorter one gets neutral items.
 TweenShared(a, b) == LET most == LayoutMax(a, b) IN CHOOSE n \in most..(a * b) : n % a = 0 /\ n % b = 0 /\ \A k \in most..(n - 1) : k % a # 0 \/ k % b # 0
 TweenRepeated(way, one, two) ==
@@ -396,7 +455,8 @@ TweenWhole(name, parts) ==
        [] name = N("font-style") -> IF parts = <<CssWord(N("normal"))>> THEN <<CssWord(N("oblique")), CssNumberOf(PosZero, N("deg"))>> ELSE IF parts = <<CssWord(N("oblique"))>> THEN Append(parts, slant) ELSE parts
        [] name = N("offset-rotate") /\ parts = <<CssWord(N("auto"))>> -> Append(parts, CssNumberOf(PosZero, N("deg")))
        [] name = N("transform-origin") /\ Len(parts) = 2 -> Append(parts, CssNumberOf(PosZero, N("px")))
-       [] OTHER -> [i \in DOMAIN parts |-> IF parts[i].t = "function" THEN IF WebLower(parts[i].v) = N("inset") THEN [parts[i] EXCEPT !.args = TweenBox(@)] ELSE parts[i] ELSE parts[i]] \o <<>>
+       [] OTHER -> [i \in DOMAIN parts |-> IF parts[i].t # "function" THEN parts[i] ELSE IF WebLower(parts[i].v) = N("inset") THEN [parts[i] EXCEPT !.args = TweenBox(@)]
+                                          ELSE IF WebLower(parts[i].v) = N("polygon") THEN [parts[i] EXCEPT !.args = TweenPolygon(@)] ELSE parts[i]] \o <<>>
 \* Tracks combine one by one, and keep the line names of the value that is nearer (CSS Grid 2 §7.2).
 TweenTracks(way, a, b) ==
   LET IsTrack(part) == part.t # "block"
@@ -509,6 +569,13 @@ TweenMerged(name, node, way, a, b) ==
 TweenIsMixing(a, b) ==
   Len(a) = Len(b) /\ \E i \in DOMAIN a : IF TweenIsSize(a[i]) /\ TweenIsSize(b[i]) THEN TweenKindOf(a[i]) = "length" /\ TweenKindOf(b[i]) = "percentage"
                                       ELSE IF {a[i].t, b[i].t} \subseteq {"function", "block"} THEN TweenIsMixing(a[i].args, b[i].args) ELSE FALSE
+\* Whether a value has a path that a combination writes otherwise: as the shape() that it goes to, or with absolute commands.
+TweenIsPathed(parts, other) ==
+  LET Of(list) == SelectSeq(list, LAMBDA part : IF part.t = "function" THEN WebLower(part.v) \in {N("path"), N("shape")} ELSE FALSE)
+      one == Of(parts)
+      two == Of(other)
+      text == one[1].args[Len(one[1].args)].v
+  IN IF one = <<>> \/ two = <<>> THEN FALSE ELSE IF WebLower(one[1].v) = N("shape") THEN FALSE ELSE WebLower(two[1].v) = N("shape") \/ PathText(PathAbsolute(PathParse(text))) # text
 \* Whether an end differs from its value even there: colors of two spaces are in Oklab, and the shorter list of
 \* shadows, filters or functions is as long as the other.
 TweenIsTurning(name, given, other) ==
@@ -521,7 +588,7 @@ TweenIsTurning(name, given, other) ==
       two == CssPartLayers(b)
       shared == TweenShared(Len(one), Len(two))
   IN
-  IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(TweenWhole(name, a), TweenWhole(name, b))) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN isMixed \/ Count(a) # Count(b)
+  IF a = Absent \/ b = Absent THEN FALSE ELSE IF TweenIsPathed(a, b) THEN TweenParts(TweenBetween(PosZero), a, b) # Absent ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(TweenWhole(name, a), TweenWhole(name, b))) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN isMixed \/ Count(a) # Count(b)
   ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN LET first == TweenItems(a)
                                                                                second == TweenItems(b)
                                                                            IN Len(first) # Len(second) \/ (name = N("transform") /\ \E i \in 1..LayoutMin(Len(first), Len(second)) : TweenIsUnlike(first[i], second[i])) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)

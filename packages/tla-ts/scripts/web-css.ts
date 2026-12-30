@@ -223,6 +223,10 @@ const GIVEN_STYLES = new Map([
     "start | end | left | right | center | <string> | justify | match-parent | justify-all | -webkit-left | -webkit-center | -webkit-right",
   ],
   [
+    "writing-mode",
+    "horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr | lr | lr-tb | rl | rl-tb | tb | tb-rl",
+  ],
+  [
     "align-self",
     "auto | <overflow-position>? [ normal | <self-position> | anchor-center ] | stretch | <baseline-position>",
   ],
@@ -318,6 +322,11 @@ const GIVEN_TYPES: readonly [string, string][] = [
   ),
   ["filter()", "filter( <image> , <filter-value-list> )"],
   ["radial-size", "[ <radial-extent> | <length-percentage [0,∞]> ]{1,2}"],
+  [
+    "ellipse()",
+    "ellipse( [ <radial-extent> | [ <radial-extent> | <length-percentage [0,∞]> ]{2} ]? [ at <position> ]? )",
+  ],
+  ["font-family-name", "<string> | <local-name>"],
   ["scale()", "scale( [ <number> | <percentage> ]#{1,2} )"],
   ["scaleX()", "scaleX( [ <number> | <percentage> ] )"],
   ["scaleY()", "scaleY( [ <number> | <percentage> ] )"],
@@ -327,7 +336,7 @@ const GIVEN_TYPES: readonly [string, string][] = [
   ["font-src-list", "<font-src>#"],
   [
     "font-src",
-    "<url> [ format( <font-format> ) ]? [ tech( <font-tech># ) ]? | local( [ <string> | <local-name> ] )",
+    "<url> [ format( <font-format> ) ]? [ tech( <font-tech># ) ]? | local( <font-family-name> )",
   ],
   [
     "font-format",

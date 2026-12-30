@@ -59,3 +59,47 @@ it("clamps the saturation of hsl() at zero, and leaves the parts of hwb() as the
   );
   expect(printed).toEqual(["TRUE", "TRUE"]);
 });
+
+// https://drafts.csswg.org/css-shapes-1/#typedef-shape-relative-control-point
+it("leaves out what control points are relative to anyway", () =>
+  checkRows([
+    [
+      "clip-path",
+      "shape(from center, curve to left with 1px 2px from start / 3px 4px from origin)",
+      "shape(from center center, curve to left center with 1px 2px from start / 3px 4px)",
+    ],
+    [
+      "clip-path",
+      "shape(from 0px 0px, smooth by 5px 6px with 1px 2px from start)",
+      "shape(from 0px 0px, smooth by 5px 6px with 1px 2px)",
+    ],
+    ["clip-path", "ellipse(10px)"],
+    ["clip-path", "ellipse(10px 20%)", "ellipse(10px 20%)"],
+  ]));
+
+// https://drafts.csswg.org/css-env-1/#env-function
+it("takes an env() only with a name", () =>
+  checkRows([
+    ["top", "env()"],
+    ["top", "env(, 10px)"],
+    ["top", "env(test,)", "env(test,)"],
+  ]));
+
+// https://github.com/w3c/csswg-drafts/issues/14890
+it("takes a keyword as one of the words of a family's name", () =>
+  checkRows([
+    ["font-family", "simple default, inherit bongo", "simple default, inherit bongo"],
+    ["font-family", "simple, default"],
+  ]));
+
+// https://drafts.csswg.org/css-fonts-4/#font-style-prop
+it("keeps an angle's digits past the six that it shows", async () => {
+  const getExact = (text: string) =>
+    `WebFieldOr(WebStyleValue(N("rotate"), CssTokensOf(N("${text}")))[1], "exact", Absent)`;
+  expect(
+    await print(
+      [`${getExact("3.14159265rad")} = N("3.14159265rad")`, `${getExact("3.5rad")} = Absent`],
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE"]);
+});
