@@ -143,3 +143,18 @@ it("gives each picture of a computed set its resolution", async () => {
     ),
   ).toEqual(rows.map(() => "TRUE"));
 });
+
+it("reads the keywords of view transition properties in any case", async () => {
+  await checkRows([
+    ["view-transition-name", "AUTO", "auto"],
+    ["view-transition-name", "Match-Element", "match-element"],
+    ["view-transition-name", "Card", "Card"],
+    ["view-transition-name", "default"],
+    ["view-transition-group", "Nearest", "nearest"],
+    ["view-transition-group", "none", "none"],
+    ["view-transition-class", "foo Bar", "foo Bar"],
+    ["view-transition-class", "foo none"],
+    ["view-transition-scope", "ALL", "all"],
+    ["view-transition-scope", "foo"],
+  ]);
+});

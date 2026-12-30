@@ -259,7 +259,7 @@ const GIVEN_STYLES = new Map([
   ],
   ["transition-property", "none | [ all | <property-ident> ]#"],
   ["view-transition-class", "none | <class-ident>+"],
-  ["view-transition-name", "none | match-element | <custom-ident>"],
+  ["view-transition-name", "none | auto | match-element | <custom-ident>"],
   ["will-change", "auto | [ scroll-position | contents | <change-ident> ]#"],
 ]);
 
