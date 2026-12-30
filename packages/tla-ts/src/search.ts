@@ -277,7 +277,7 @@ interface NamedExpression {
   scope: Scope | undefined;
 }
 
-interface CoveredCheck {
+export interface CoveredCheck {
   expression: Expression;
   scope: Scope | undefined;
   node: number;
@@ -1324,6 +1324,8 @@ export interface Search {
         view: Expression | undefined;
         variableOrder: number[];
         liveness: Solution[] | undefined;
+        coveredInvariants: CoveredCheck[];
+        coveredConstraints: CoveredCheck[];
       }
     | undefined;
   findViolatedInvariant: (state: Value[], parent?: InvariantParent) => StateCheck | undefined;
@@ -2305,7 +2307,10 @@ export const createSearch = (
     },
     getTypedChecks: (liveness) => {
       const isInterpreted =
-        coverage !== undefined ||
+        (coverage !== undefined &&
+          (environment.runtime.version === "1.7.4" ||
+            actionConstraints.length > 0 ||
+            properties.actionProperties.length > 0)) ||
         possible.length > 0 ||
         config.periodic !== undefined ||
         [...invariants, ...constraints, ...actionConstraints].some(
@@ -2375,6 +2380,8 @@ export const createSearch = (
             view: view?.expression,
             variableOrder: getTlcOrder(),
             liveness,
+            coveredInvariants,
+            coveredConstraints,
           };
     },
     getTlcOrder,

@@ -6,8 +6,12 @@ import {
   countCoverageVariables,
   getCoverageEnvironment,
   getCoverageReport,
+  getCounts,
   runUncounted,
+  setCounts,
+  discountCoverage,
   type Coverage,
+  type CoverageCounts,
   type CoverageReport,
 } from "./coverage";
 import {
@@ -194,6 +198,7 @@ import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { TypedResult } from "./typed-tier";
 
 type TypedTierModule = typeof import("./typed-tier");
+type TypedCoverageModule = typeof import("./typed-coverage");
 import {
   createCanonicalizer,
   DEFAULT_SET_BOUND,
@@ -583,7 +588,7 @@ export const checkSequentially = (
   clock: Clock,
   sequential: SequentialCheck = {},
 ): CheckResult | Promise<CheckResult> => {
-  const run = (typedTier: TypedTierModule | undefined) => {
+  const run = (typedTier?: TypedTierModule, typedCoverage?: TypedCoverageModule) => {
     const dumpWriter =
       options.dump && createStateWriter(options.dump, options.writeFile, options.version);
     const stateWriter = options.stateGraph
@@ -603,6 +608,7 @@ export const checkSequentially = (
         startedAt,
         clock,
         typedTier,
+        typedCoverage,
       );
     } catch (error) {
       const runtimeModules = new Set(options.preparedModules?.map((prepared) => prepared.name));
@@ -622,9 +628,13 @@ export const checkSequentially = (
     (options.maxSetSize === undefined || options.maxSetSize > DEFAULT_SET_BOUND) &&
     !sequential.isTypedTierSkipped
   ) {
-    return import("./typed-tier").then(run);
+    return options.coverage === undefined
+      ? import("./typed-tier").then((typedTier) => run(typedTier))
+      : import("./typed-coverage").then(async (typedCoverage) =>
+          run(await import("./typed-tier"), typedCoverage),
+        );
   }
-  return run(undefined);
+  return run();
 };
 
 export const PERIODIC_START = 3000;
@@ -683,6 +693,7 @@ const searchStates = (
   startedAt: number,
   clock: Clock,
   typedTier: TypedTierModule | undefined,
+  typedCoverage: TypedCoverageModule | undefined,
 ): CheckResult | Promise<CheckResult> => {
   const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
   const config = getModelConfig(options);
@@ -2172,6 +2183,11 @@ const searchStates = (
     runtimeRatio: 0,
     coverageCount: Math.trunc(options.coverage ?? 0),
   });
+  const isCoverageDue = (periodic: PeriodicWork) => {
+    const isDue = options.coverage !== undefined && periodic.coverageCount === 0;
+    periodic.coverageCount = isDue ? Math.trunc(options.coverage ?? 0) : periodic.coverageCount - 1;
+    return isDue;
+  };
   const getGraphStates = (checker: PeriodicGraph) =>
     checker.getStateCounts().reduce((sum, count) => sum + count, 0);
   const updateRuntimeRatio = (periodic: PeriodicWork, delta: number) => {
@@ -2217,7 +2233,8 @@ const searchStates = (
   let isTypedInitialReported = false;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
-  const isTierDeferred = search.isViewed && liveness !== undefined;
+  const isTierDeferred = coverage !== undefined || (search.isViewed && liveness !== undefined);
+  let initialCounts: CoverageCounts | undefined;
   let isTypedLassoPeriodic = false;
   const isTierSearchable =
     !(config.checkDeadlock && isStepless) &&
@@ -2229,6 +2246,16 @@ const searchStates = (
   const runTypedSearch = () => {
     const typedChecks = isTierSearchable ? search.getTypedChecks(liveness?.solutions) : undefined;
     if (typedChecks === undefined) return undefined;
+    const counter =
+      coverage &&
+      initialCounts &&
+      typedCoverage?.createStepCounter(
+        coverage,
+        initialCounts,
+        coverageActions,
+        typedChecks.coveredInvariants,
+        typedChecks.coveredConstraints,
+      );
     return typedTier?.runTypedSearch(environment, {
       ...typedChecks,
       actions: isStepTaken ? nextActions : undefined,
@@ -2236,7 +2263,8 @@ const searchStates = (
       isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
       isHandedOver: isTierDeferred,
-      workers: options.workers ?? 1,
+      workers: coverage ? 1 : (options.workers ?? 1),
+      counter,
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
         computedInitialStates = initialStates;
@@ -2258,6 +2286,8 @@ const searchStates = (
           isTypedLassoPeriodic = true;
           return lasso;
         }
+        const isCoverageReported = isCoverageDue(typedPeriodic);
+        if (isCoverageReported) counter?.flush();
         options.onProgress?.({
           kind: "progress",
           statistics: {
@@ -2265,7 +2295,7 @@ const searchStates = (
             distinctStates,
             queuedStates,
             depth,
-            coverage: undefined,
+            coverage: isCoverageReported ? getCoverage() : undefined,
           },
         });
         typedPeriodic.at = clock.now() + PROGRESS_INTERVAL;
@@ -3095,7 +3125,15 @@ const searchStates = (
     visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
     return states.length - 1;
   };
+  const getCoverageCounts = () =>
+    coverage && { counts: getCounts(coverage), registers: coverage.registers.slice() };
+  const restoreCoverageCounts = (kept: ReturnType<typeof getCoverageCounts>) => {
+    if (coverage === undefined || kept === undefined) return;
+    setCounts(coverage, kept.counts);
+    coverage.registers.set(kept.registers);
+  };
   const reportTypedPath = (searched: TypedResult) => {
+    const counted = getCoverageCounts();
     const path = searched.deadlock ?? searched.violation;
     const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
     if (!path || initialIndex === -1) return undefined;
@@ -3122,10 +3160,12 @@ const searchStates = (
       !violatedInvariant &&
       search.findViolatedActionProperty(getLastState(), violating.successor.state);
     const violated = violatedInvariant || violatedProperty;
+    const rebuilt = coverage && getCounts(coverage);
     const isDeadlocked =
       searched.deadlock !== undefined &&
       isRebuilt &&
       forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
+    const expanded = coverage && getCounts(coverage);
     if (!isDeadlocked && !violated) return undefined;
     const parentIndex = steps.reduce(addTypedStep, initialIndex);
     adoptTypedSearch(searched);
@@ -3135,6 +3175,7 @@ const searchStates = (
       unstoredFingerprint = found.isInModel ? found.fingerprintState : undefined;
       current.candidate = violating.successor.state;
       current.candidateLevel = depths[parentIndex] + 1;
+      restoreCoverageCounts(counted);
       return withOutDegrees(
         reportViolation(violatedInvariant ? "invariant-violation" : "liveness-violation", {
           name: violated.name,
@@ -3147,6 +3188,8 @@ const searchStates = (
         }),
       );
     }
+    restoreCoverageCounts(counted);
+    if (coverage && rebuilt && expanded) discountCoverage(coverage, rebuilt, expanded);
     return expandState(parentIndex, [], undefined);
   };
   const adoptTypedLasso = (
@@ -3436,20 +3479,27 @@ const searchStates = (
     Object.assign(current, { index: -1, candidate: undefined, isExpanding: false });
     isTypedInitialReported = true;
     typedPeriodic = periodic;
+    const interpreted = getCoverageCounts();
     const searched = getAcceptedSearch(runTypedSearch());
-    if (searched === undefined) return undefined;
+    if (searched === undefined) {
+      restoreCoverageCounts(interpreted);
+      return undefined;
+    }
     if (!searched.deadlock && !searched.violation && !searched.lasso) {
       runtime.setEveryWorkerRegister = setEveryWorkerRegister;
       return finishTypedSearch(searched);
     }
+    const counted = getCoverageCounts();
     const reported = reportTypedPath(searched);
     if (reported) return reported;
     typedLasso = adoptTypedLasso(searched);
+    restoreCoverageCounts(typedLasso ? counted : interpreted);
     return typedLasso && liveness && isTypedLassoPeriodic
       ? reportLasso(liveness, typedLasso)
       : undefined;
   };
   const searchQueue = () => {
+    if (coverage && isTierDue) initialCounts = getCounts(coverage);
     for (
       let index = typedLasso ? states.length : 0;
       index < states.length && !runtime.isStopped;
@@ -3529,10 +3579,7 @@ const searchStates = (
         const periodicResult =
           config.periodic === undefined ? undefined : findPeriodicResult(config.periodic);
         if (periodicResult) return periodicResult;
-        const isCoverageDue = options.coverage !== undefined && periodic.coverageCount === 0;
-        periodic.coverageCount = isCoverageDue
-          ? Math.trunc(options.coverage ?? 0)
-          : periodic.coverageCount - 1;
+        const isCoverageReported = isCoverageDue(periodic);
         const progress = createResult("success");
         options.onProgress?.({
           kind: "progress",
@@ -3540,7 +3587,7 @@ const searchStates = (
             ...progress,
             // TLC reports progress while its worker expands the next state, which has left the queue.
             queuedStates: Math.max(progress.queuedStates - 1, 0),
-            coverage: isCoverageDue ? progress.coverage : undefined,
+            coverage: isCoverageReported ? progress.coverage : undefined,
           },
         });
         periodic.at = clock.now() + PROGRESS_INTERVAL;

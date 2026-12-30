@@ -147,6 +147,7 @@ export interface CompiledSpec {
   represent: (state: Plain[]) => Plain[];
   code: SpecCode;
   workerSource?: string;
+  counters?: Float64Array;
 }
 
 export interface TypedWorkerProgram {

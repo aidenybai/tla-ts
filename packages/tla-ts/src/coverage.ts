@@ -320,7 +320,7 @@ export const getCoverageEnvironment = (
   };
 };
 
-interface CoverageCounts {
+export interface CoverageCounts {
   primary: number[];
   secondary: number[];
 }
@@ -329,6 +329,18 @@ export const getCounts = (coverage: Coverage): CoverageCounts => ({
   primary: coverage.primary.slice(),
   secondary: coverage.costs.secondary.slice(),
 });
+
+// The interpreter expands a deadlocked state that the engine counted again.
+export const discountCoverage = (
+  coverage: Coverage,
+  before: CoverageCounts,
+  after: CoverageCounts,
+) => {
+  for (let node = 0; node < coverage.primary.length; node++) {
+    coverage.primary[node] -= after.primary[node] - before.primary[node];
+    coverage.costs.secondary[node] -= after.secondary[node] - before.secondary[node];
+  }
+};
 
 export const setCounts = (coverage: Coverage, counts: CoverageCounts) => {
   Object.assign(coverage.primary, counts.primary);
@@ -1118,9 +1130,10 @@ export const getLazyValueNode = (coverage: Coverage, node: number, expression: E
       : expression,
   );
 
-export const countCoverage = (coverage: Coverage, node: number) => {
-  for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]++;
-  coverage.costs.counted++;
+export const countCoverage = (coverage: Coverage, node: number, count = 1) => {
+  for (let item = node; item !== -1; item = coverage.prefixes[item])
+    coverage.primary[item] += count;
+  coverage.costs.counted += count;
 };
 
 export const countArgumentTuple = (coverage: Coverage, node: number, expression: Expression) => {
@@ -2160,9 +2173,17 @@ export const chargeFunctionConstruction = (
   if (node >= 0 && drawn === undefined) addCost(coverage.costs, node, size);
 };
 
-const getLeadingZeros = (value: bigint) => {
-  const high = Number(value >> 32n);
-  return high === 0 ? 32 + Math.clz32(Number(value & 0xffffffffn)) : Math.clz32(high);
+export const countFingerprint = (
+  coverage: Coverage,
+  variable: number,
+  low: number,
+  high: number,
+) => {
+  const index = variable * REGISTERS + (high >>> (32 - REGISTER_BITS));
+  const restHigh = (high << REGISTER_BITS) | (low >>> (32 - REGISTER_BITS));
+  const zeros =
+    restHigh === 0 ? 32 + Math.clz32((low << REGISTER_BITS) | (1 << 9)) : Math.clz32(restHigh);
+  coverage.registers[index] = Math.max(coverage.registers[index], zeros + 1);
 };
 
 export const countCoverageVariables = (
@@ -2175,10 +2196,12 @@ export const countCoverageVariables = (
 
     if (value === countedState?.[variable]) continue;
     const fingerprint = getTlcFingerprint([value]);
-    const register = Number(fingerprint >> BigInt(64 - REGISTER_BITS));
-    const rest = BigInt.asUintN(64, (fingerprint << BigInt(REGISTER_BITS)) | (1n << 9n));
-    const index = variable * REGISTERS + register;
-    coverage.registers[index] = Math.max(coverage.registers[index], getLeadingZeros(rest) + 1);
+    countFingerprint(
+      coverage,
+      variable,
+      Number(fingerprint & 0xffffffffn),
+      Number(fingerprint >> 32n),
+    );
   }
 };
 

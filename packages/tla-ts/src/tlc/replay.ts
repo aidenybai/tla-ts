@@ -768,7 +768,7 @@ const visitValue = (
   node: number,
 ) => holdsValue(replay, expression, value) && proceed(replay, items, partial, node);
 
-const BUILT_IN_OPERATORS = new Set([
+export const BUILT_IN_OPERATORS = new Set([
   "=",
   "#",
   "~",

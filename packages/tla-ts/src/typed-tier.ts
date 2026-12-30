@@ -209,6 +209,7 @@ interface TupType {
 interface SeqType {
   kind: "Seq";
   element: Type;
+  isMixed?: boolean;
   target?: SeqType | MapType;
 }
 
@@ -221,6 +222,7 @@ interface RecType {
 
 interface FnType {
   kind: "Fn";
+  isMixed?: boolean;
   key: Type;
   domain: Value[];
   target: SeqType | MapType | FnType | undefined;
@@ -231,6 +233,7 @@ interface MapType {
   kind: "Map";
   keys: SetType;
   values: SeqType;
+  isMixed?: boolean;
 }
 
 interface EmptyType {
@@ -254,7 +257,7 @@ interface LambdaType {
   result: Type;
 }
 
-type Type =
+export type Type =
   | IntType
   | BoolType
   | StrType
@@ -270,7 +273,7 @@ type Type =
   | MixType
   | OptType;
 
-interface Compiled {
+export interface Compiled {
   type: Type;
   emit: () => string;
   isInfallible?: () => boolean;
@@ -295,9 +298,10 @@ interface CodeBinding {
   constant?: Value;
   domain?: Value;
   next?: { compiled: Compiled; variables: string[] };
+  compile?: (frame: Frame) => Compiled;
 }
 
-interface OperatorBinding {
+export interface OperatorBinding {
   kind: "Operator";
   definition: OperatorDefinition;
   scope: TierScope;
@@ -305,9 +309,9 @@ interface OperatorBinding {
   value?: Compiled;
 }
 
-type Binding = CodeBinding | OperatorBinding;
+export type Binding = CodeBinding | OperatorBinding;
 
-type TierScope = ReadonlyMap<string, Binding>;
+export type TierScope = ReadonlyMap<string, Binding>;
 
 interface TypedActionProperty {
   action: Expression;
@@ -337,6 +341,7 @@ interface TypedCheck {
   livenessCheck: "default" | "final" | "off";
   isHandedOver: boolean;
   workers: number;
+  counter: StepCounter | undefined;
   reportInitialStates: (
     initialStates: TypedResult["initialStates"],
     graph: PeriodicGraph | undefined,
@@ -344,6 +349,22 @@ interface TypedCheck {
   reportProgress:
     | ((generated: number, distinct: number, queued: number, depth: number) => Lasso | undefined)
     | undefined;
+}
+
+interface CountedCode {
+  names: string[];
+  next: (() => string)[];
+  invariants: Compiled[];
+  constraints: Compiled[];
+  getSize: () => number;
+}
+
+export interface StepCounter {
+  compile: (program: Program, isLive: boolean) => CountedCode;
+  start: (counters: Float64Array) => void;
+  flush: () => void;
+  countNewState: (action: number) => void;
+  countFingerprint: (variable: number, low: number, high: number) => void;
 }
 
 export interface TypedResult {
@@ -436,7 +457,7 @@ const createBool = (): BoolType => ({ kind: "Bool", target: undefined });
 
 const typing = { isSparse: false, isVaried: false };
 
-const resolveType = (type: Type): Type => {
+export const resolveType = (type: Type): Type => {
   if (
     type.kind === "Map" ||
     type.kind === "Set" ||
@@ -663,11 +684,13 @@ const unify = (left: Type, right: Type): void => {
       return unify(leftType, map);
     }
     rightType.target = leftType;
+    leftType.isMixed = true;
     return unify(leftType.element, rightType.range);
   }
   if (leftType.kind === "Fn" && rightType.kind === "Map") return unify(rightType, leftType);
   if (leftType.kind === "Map" && rightType.kind === "Fn") {
     rightType.target = leftType;
+    leftType.isMixed ||= rightType.isMixed;
     unify(leftType.keys.element, rightType.key);
     return unify(leftType.values.element, rightType.range);
   }
@@ -679,6 +702,7 @@ const unify = (left: Type, right: Type): void => {
     isRecordOnDomain(rightType, leftType.domain)
   ) {
     rightType.target = leftType;
+    leftType.isMixed = true;
     for (const field of rightType.fields.values()) unify(leftType.range, field);
     return;
   }
@@ -686,6 +710,7 @@ const unify = (left: Type, right: Type): void => {
   if (leftType.kind === "Map" && rightType.kind === "Seq") return unify(rightType, leftType);
   if (leftType.kind === "Seq" && rightType.kind === "Map" && typing.isSparse) {
     leftType.target = rightType;
+    rightType.isMixed = true;
     unify(rightType.keys.element, createInt());
     return unify(rightType.values.element, leftType.element);
   }
@@ -693,11 +718,13 @@ const unify = (left: Type, right: Type): void => {
   if ([leftType, rightType].some((type) => type.kind === "Int" && type.isSequenceKey)) throw SPARSE;
   if (leftType.kind !== rightType.kind) throw UNSUPPORTED;
   if (leftType.kind === "Map" && rightType.kind === "Map") {
+    leftType.isMixed = rightType.isMixed ||= leftType.isMixed;
     unify(leftType.keys, rightType.keys);
     return unify(leftType.values, rightType.values);
   }
   if (leftType.kind === "Seq" && rightType.kind === "Seq") {
     rightType.target = leftType;
+    leftType.isMixed ||= rightType.isMixed;
     return unify(leftType.element, rightType.element);
   }
   if (leftType.kind === "Set" && rightType.kind === "Set") {
@@ -711,6 +738,7 @@ const unify = (left: Type, right: Type): void => {
       return unify(sequence, rightType);
     }
     rightType.target = leftType;
+    leftType.isMixed ||= rightType.isMixed;
     unify(leftType.key, rightType.key);
     return unify(leftType.range, rightType.range);
   }
@@ -742,7 +770,7 @@ const toSequence = (type: Type): Type => {
   return sequence;
 };
 
-const getInnerTypes = (type: Type): Type[] => {
+export const getInnerTypes = (type: Type): Type[] => {
   switch (type.kind) {
     case "Seq":
     case "Set":
@@ -1113,6 +1141,9 @@ const isRecMask = (type: Type, plains: Plains) => {
 
 const isMask = (type: Type, plains: Plains) =>
   isIntMask(type, plains) || isStrMask(type, plains) || isRecMask(type, plains);
+
+export const getSizeCode = (program: Program, type: Type, code: string) =>
+  isMask(type, program.plains) ? `H.count(${code})` : `(${code}).length`;
 
 interface FnPack {
   len: number;
@@ -2498,7 +2529,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   };
 };
 
-interface Program {
+export interface Program {
   environment: Environment;
   plains: Plains;
   constants: Plain[];
@@ -2526,6 +2557,12 @@ interface Program {
   isRunOnce: boolean;
   intRanges: Map<string, readonly [number, number]>;
   isScalarEmit: boolean;
+  constructed: Constructed[] | undefined;
+}
+
+export interface Constructed {
+  expression: Expression;
+  type: Type;
 }
 
 interface Recursion {
@@ -2567,7 +2604,7 @@ type UnreservedPrefix =
   | "y"
   | "z";
 
-const getName = (owner: Pick<Program, "names">, prefix: UnreservedPrefix) =>
+export const getName = (owner: Pick<Program, "names">, prefix: UnreservedPrefix) =>
   `${prefix}${owner.names.count++}`;
 
 const addConstant = (program: Program, plain: Plain) => {
@@ -2597,7 +2634,7 @@ const canHoldModelValue = (type: Type) => {
   return !isStructure(resolved) || (resolved.kind === "Tup" && resolved.isNullable);
 };
 
-const compileConstant = (program: Program, value: Value): Compiled => {
+export const compileConstant = (program: Program, value: Value): Compiled => {
   if (isSetValue(value) && getSize(value) > MAXIMUM_CONSTANT_SET) throw UNSUPPORTED;
   const type = getConstantType(program, value);
   if (type.kind === "Str" && type.isStandIn) {
@@ -2989,7 +3026,7 @@ const unwrapIife = (expression: string): string | undefined => {
 const countMatches = (code: string, pattern: RegExp) => code.match(pattern)?.length ?? 0;
 
 // Bun allocates a closure and its scope for each call of an IIFE in a function too large for it to inline.
-const getConstantStatement = (name: string, code: string) => {
+export const getConstantStatement = (name: string, code: string) => {
   const body = unwrapIife(code);
   const returned =
     body === undefined || /=>|["'`]/.test(body) ? null : /^(.*)\breturn\b(.*);\s*$/s.exec(body);
@@ -3242,7 +3279,7 @@ const foldConstant = (program: Program, expression: Expression, frame: Frame) =>
   }
 };
 
-interface Frame {
+export interface Frame {
   scope: TierScope;
   primed: (string | undefined)[];
   variables: string[];
@@ -3257,7 +3294,7 @@ interface Frame {
   loop?: Loop;
 }
 
-interface Loop {
+export interface Loop {
   outer: ReadonlySet<Binding>;
   names: LazyDefinition[];
   parent: Loop | undefined;
@@ -3283,10 +3320,10 @@ interface StateFunctionBindings {
   bindings: Map<Definition, Compiled>;
 }
 
-const getVariableCodes = (program: Program) =>
+export const getVariableCodes = (program: Program) =>
   program.variableTypes.map((_value, index) => `v${index}`);
 
-const getVariableType = (program: Program, index: number) =>
+export const getVariableType = (program: Program, index: number) =>
   index < program.variableTypes.length
     ? program.variableTypes[index]
     : program.enabledTypes[index - program.variableTypes.length];
@@ -3296,7 +3333,7 @@ const getEnabledPrimed = (program: Program) =>
 
 const UNASSIGNED_CODE = "H.deopt()";
 
-const getNextFrame = (frame: Frame): Frame => ({
+export const getNextFrame = (frame: Frame): Frame => ({
   scope: frame.scope,
   primed: frame.primed.map(() => undefined),
   variables: frame.primed.map((code) => code ?? UNASSIGNED_CODE),
@@ -3305,18 +3342,18 @@ const getNextFrame = (frame: Frame): Frame => ({
   stateFunctions: frame.stateFunctions,
 });
 
-const withBinding = (scope: TierScope, name: string, binding: Binding): TierScope =>
+export const withBinding = (scope: TierScope, name: string, binding: Binding): TierScope =>
   new Map(scope).set(name, binding);
 
 const getLazyCode = (name: string) => `(${name} ??= ${name}f())`;
 
-interface LazyDefinition {
+export interface LazyDefinition {
   name: string;
   value: Compiled;
   isInline?: boolean;
 }
 
-const getDeclarations = (definitions: LazyDefinition[]) =>
+export const getDeclarations = (definitions: LazyDefinition[]) =>
   definitions
     .map((item) =>
       item.isInline
@@ -3338,7 +3375,13 @@ const getDeclarationHeader = (program: Program, definitions: LazyDefinition[]) =
 const isBuiltin = (program: Program, frame: Frame, operator: string, name: string) =>
   getBuiltinName(operator, program.environment) === name && !frame.scope.has(operator);
 
-const bindCode = (scope: TierScope, name: string, type: Type, code: string, domain?: Value) =>
+export const bindCode = (
+  scope: TierScope,
+  name: string,
+  type: Type,
+  code: string,
+  domain?: Value,
+) =>
   withBinding(scope, name, {
     kind: "Code",
     compiled: { type, emit: () => code, isInfallible: () => true },
@@ -3518,7 +3561,7 @@ const isPassedOn = (program: Program, definition: OperatorDefinition, index: num
   return visit(definition.body);
 };
 
-const inline = <Result>(program: Program, definition: Definition, compile: () => Result) => {
+export const inline = <Result>(program: Program, definition: Definition, compile: () => Result) => {
   const isInnerRecursive =
     definition.isRecursive || (definition.kind === "Function" && definition.isSelfReferential);
   if (isInnerRecursive && program.inlining.includes(definition)) throw UNSUPPORTED;
@@ -3707,7 +3750,7 @@ const bindArguments = (
 };
 
 // TLC applies an operator argument by name, in the scope of the caller.
-const getOperatorArgument = (
+export const getOperatorArgument = (
   program: Program,
   argument: Expression,
   frame: Frame,
@@ -3757,7 +3800,7 @@ const getOperatorArgument = (
   throw UNSUPPORTED;
 };
 
-const resolveDefinition = (program: Program, name: string) => {
+export const resolveDefinition = (program: Program, name: string) => {
   if (program.environment.constants.has(name)) return undefined;
   const definition = getDefinition(name, program.environment);
   return definition?.kind === "Operator" ? definition : undefined;
@@ -3826,7 +3869,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
   }
   if (code?.kind === "Code" && frame.isNext && code.function?.isNext === false) throw UNSUPPORTED;
   const binding = code?.kind === "Code" && frame.isNext ? (code.source ?? code) : code;
-  if (binding?.kind === "Code") return binding.compiled;
+  if (binding?.kind === "Code") return binding.compile?.(frame) ?? binding.compiled;
   if (binding?.kind === "Operator") {
     if (binding.definition.params.length > 0) throw UNSUPPORTED;
     if (binding.value && !frame.isNext) return binding.value;
@@ -3906,7 +3949,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
   throw UNSUPPORTED;
 };
 
-const expectBool = (compiled: Compiled): Compiled => {
+export const expectBool = (compiled: Compiled): Compiled => {
   unify(compiled.type, createBool());
   return {
     type: compiled.type,
@@ -3925,7 +3968,7 @@ const expectInt = (compiled: Compiled): Compiled => {
   };
 };
 
-const expectType = (compiled: Compiled, type: Type) => {
+export const expectType = (compiled: Compiled, type: Type) => {
   unify(compiled.type, type);
   return compiled;
 };
@@ -4277,7 +4320,11 @@ const createSequenceType = (program: Program, types: Type[]): Type => {
   return { kind: "Seq", element };
 };
 
-const compileBound = (program: Program, setExpression: Expression, frame: Frame): SetLoop => {
+export const compileBound = (
+  program: Program,
+  setExpression: Expression,
+  frame: Frame,
+): SetLoop => {
   if (
     !(program.isRunOnce && setExpression.kind === "FunctionSet") &&
     isConstantExpression(program, setExpression, frame.scope)
@@ -4475,7 +4522,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   );
 };
 
-const isNameOrLiteral = (expression: Expression) =>
+export const isNameOrLiteral = (expression: Expression) =>
   expression.kind === "Identifier" || expression.kind === "Number" || expression.kind === "String";
 
 const getInvariantLoop = (program: Program, expression: Expression, frame: Frame) => {
@@ -4768,7 +4815,7 @@ const isStreamedFirst = (
   }
 };
 
-const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope) => {
+export const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope) => {
   if (isConstantExpression(program, set, scope)) return;
   // TLC's SubsetValue#elements normalizes the base before it enumerates subsets, so none repeats.
   if (set.kind === "Apply" && set.operator === "SUBSET") return;
@@ -4797,7 +4844,12 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
 };
 
 // TLC enumerates the bounds of an action's \E with the first varying fastest.
-const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstFastest = false) => {
+export const compileBounds = (
+  program: Program,
+  bounds: Bound[],
+  frame: Frame,
+  isFirstFastest = false,
+) => {
   const loops: (SetLoop & { name: string })[] = [];
   const sets: SetLoop[] = [];
   const scope = bounds.reduce<TierScope>((current, bound) => {
@@ -6392,8 +6444,12 @@ const getFunctionStep = (program: Program, type: FnType, key: Compiled): Step =>
   pack: getFnPack(type, program.plains),
 });
 
+// Stands for code that counts, which can read the @ of an EXCEPT.
+const isCountedName = (expression: Expression) =>
+  expression.kind === "Identifier" && expression.name.startsWith("$");
+
 const usesExceptAt = (expression: Expression): boolean => {
-  if (expression.kind === "ExceptAt") return true;
+  if (expression.kind === "ExceptAt" || isCountedName(expression)) return true;
   if (expression.kind === "Except") return usesExceptAt(expression.function);
   const children = getChildren(expression);
   for (let index = 0; index < children.length; index++) {
@@ -7314,9 +7370,15 @@ const compileBuiltin = (
   throw UNSUPPORTED;
 };
 
-const compileValue = (program: Program, expression: Expression, frame: Frame): Compiled => {
+export const compileValue = (program: Program, expression: Expression, frame: Frame): Compiled => {
+  const compiled = compileExpression(program, expression, frame);
+  program.constructed?.push({ expression, type: compiled.type });
+  return compiled;
+};
+
+const compileExpression = (program: Program, expression: Expression, frame: Frame): Compiled => {
   if (frame.isEnumerated) {
-    return compileValue(program, expression, { ...frame, isEnumerated: false });
+    return compileExpression(program, expression, { ...frame, isEnumerated: false });
   }
   const bodyValue = program.environment.bodyValues.get(expression);
   if (bodyValue !== undefined) return compileConstant(program, bodyValue);
@@ -7951,7 +8013,7 @@ const bindFunction = (
 };
 
 // A LET of an INSTANCE binds each definition of the module, which TLC evaluates only once used.
-const getUsedNames = (expression: LetExpression) => {
+export const getUsedNames = (expression: LetExpression) => {
   const definitions = new Map(
     expression.definitions.map((definition) => [definition.name, definition]),
   );
@@ -7969,7 +8031,7 @@ const getUsedNames = (expression: LetExpression) => {
   return names;
 };
 
-const bindOperator = (scope: TierScope, definition: OperatorDefinition): TierScope => {
+export const bindOperator = (scope: TierScope, definition: OperatorDefinition): TierScope => {
   const inner = new Map(scope);
   return inner.set(definition.name, {
     kind: "Operator",
@@ -7978,7 +8040,7 @@ const bindOperator = (scope: TierScope, definition: OperatorDefinition): TierSco
   });
 };
 
-const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
+export const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   const names: LazyDefinition[] = [];
   const usedNames = getUsedNames(expression);
   const owner = program.environment.boundSubstitutions.lets.get(expression);
@@ -8396,7 +8458,7 @@ const getStepFrame = (
       };
 
 // TLC finds an action enabled where its conjuncts hold, whatever variables it leaves unassigned.
-const compileStep = (
+export const compileStep = (
   program: Program,
   pending: Pending[],
   primed: (string | undefined)[],
@@ -8774,7 +8836,7 @@ const compileStep = (
   return () => `if (${guard.emit()}) { ${tail()} }`;
 };
 
-const hasUnassignedPrime = (program: Program, expression: Expression, frame: Frame) => {
+export const hasUnassignedPrime = (program: Program, expression: Expression, frame: Frame) => {
   const visited = new Set<Definition>();
   const visit = (inner: Expression): boolean => {
     if (inner.kind === "Enabled") return false;
@@ -8842,7 +8904,7 @@ const getNamedOperator = (program: Program, name: string, scope: TierScope) => {
     : undefined;
 };
 
-const getVariable = (
+export const getVariable = (
   program: Program,
   expression: Expression,
   scope: TierScope,
@@ -8855,7 +8917,7 @@ const getVariable = (
   return global?.kind === "Variable" ? global.index : undefined;
 };
 
-const getPrimedVariable = (
+export const getPrimedVariable = (
   program: Program,
   expression: Expression,
   scope: TierScope,
@@ -10273,21 +10335,24 @@ const compileSpec = (
     names: [],
     bindings: new Map(),
   };
-  const next = (actions ?? [{ expression: check.next, scope: check.scope }]).map((action) =>
-    compileStep(
-      program,
-      [
-        {
-          expression: action.expression,
-          scope: getCheckScope(program, action.scope),
-          inlining: [],
-          stateFunctions: [nextFunctions],
-        },
-      ],
-      unprimed,
-      "Next",
-    ),
-  );
+  const counted = check.counter?.compile(program, check.liveness !== undefined);
+  const next =
+    counted?.next ??
+    (actions ?? [{ expression: check.next, scope: check.scope }]).map((action) =>
+      compileStep(
+        program,
+        [
+          {
+            expression: action.expression,
+            scope: getCheckScope(program, action.scope),
+            inlining: [],
+            stateFunctions: [nextFunctions],
+          },
+        ],
+        unprimed,
+        "Next",
+      ),
+    );
   const compilePredicate = (expression: Expression, scope: TierScope = new Map()): Compiled[] => {
     const frame = {
       scope,
@@ -10302,8 +10367,12 @@ const compileSpec = (
       ? body.operands.flatMap((operand) => compilePredicate(operand, definition?.scope ?? scope))
       : [expectBool(compileValue(program, expression, frame))];
   };
-  const invariants = check.invariants.map((expression) => compilePredicate(expression));
-  const constraints = check.constraints.map((expression) => compilePredicate(expression));
+  const invariants =
+    counted?.invariants.map((invariant) => [invariant]) ??
+    check.invariants.map((expression) => compilePredicate(expression));
+  const constraints =
+    counted?.constraints.map((constraint) => [constraint]) ??
+    check.constraints.map((expression) => compilePredicate(expression));
   const successor = program.variableTypes.map(() => getName(program, "n"));
   const getStateFunctionBindings = (variables: string[]): StateFunctionBindings[] =>
     [variables, successor].map((codes) => ({ variables: codes, names: [], bindings: new Map() }));
@@ -10484,7 +10553,7 @@ const compileSpec = (
         .filter((index) => index < program.variableTypes.length),
     );
     const parentCheck = hasParentVar ?? "parent !== undefined";
-    return /\b(state|parent|J)\b/.test(body)
+    return counted || /\b(state|parent|J)\b/.test(body)
       ? undefined
       : `${parentCheck}${[...reads].map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
   };
@@ -10836,7 +10905,8 @@ const compileSpec = (
       : `_lw[_i + ${index}]`;
   const initCode = init?.();
   const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
-  const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
+  const countedNames = counted?.names.length ? `let ${counted.names.join(", ")};` : "";
+  const nextCode = `${countedNames}${getDeclarations(nextFunctions.names)} ${stepCode}`;
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
   const liveStep = getName(program, "s");
@@ -11072,6 +11142,7 @@ const compileSpec = (
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
+  ${counted ? `const CB = new Float64Array(${counted.getSize()}); let CP = 0;` : ""}
   const _invs = [${invariantCodes.join(", ")}];`;
   const source = `${preamble}
   const ${liveStep} = ${liveStepCode};
@@ -11084,7 +11155,7 @@ const compileSpec = (
     liveStep: ${liveStep},
     liveChanges: [${liveChangeCodes.join(", ")}],
     taken: C,
-    composed: G,
+    composed: G,${counted ? " counters: CB," : ""}
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
     encode: (state, arena) => {
@@ -11339,6 +11410,7 @@ const createProgram = (
     isRunOnce,
     intRanges: new Map(),
     isScalarEmit: false,
+    constructed: undefined,
   };
 };
 
@@ -11924,6 +11996,25 @@ const search = (
       },
     },
   );
+  const counter = check.counter;
+  const variableFingerprinters = counter
+    ? program.variableTypes.map((_type, variable) =>
+        createStateFingerprinter(program.variableTypes, [variable], program.plains),
+      )
+    : [];
+  if (compiled.counters) counter?.start(compiled.counters);
+  const countVariables = (activeCounter: StepCounter, successor: Plain[]) => {
+    for (let variable = 0; variable < successor.length; variable++) {
+      if (
+        expanding.index >= initialStates.distinct &&
+        successor[variable] === expanding.state[variable]
+      )
+        continue;
+      const fingerprinter = variableFingerprinters[variable];
+      fingerprinter.fingerprint(successor);
+      activeCounter.countFingerprint(variable, fingerprinter.words[0], fingerprinter.words[1]);
+    }
+  };
   const level = { depth: 1, end: statistics.distinct };
   const depthEnds: Words = { data: new Int32Array(1 << 10), size: 0 };
   const getDepth = (index: number) => {
@@ -11954,6 +12045,7 @@ const search = (
     const index = visit(successor, expanding.state, isUnchanged);
     const isNew = statistics.distinct > distinct;
     if (isNew) {
+      counter?.countNewState(compiled.taken[0]);
       expansion.newStates++;
       statistics.depth = Math.max(statistics.depth, level.depth + 1);
     }
@@ -11963,9 +12055,11 @@ const search = (
       (holdsActionProperties !== undefined && !holdsActionProperties(successor));
     if (live && index !== -1) liveSuccessors.push({ index, state: successor.slice() });
     if (isViolated) stopOnViolation(successor, distinct);
+    if (counter && isNew) countVariables(counter, successor);
   };
   const useFastSuccessor =
     isEncoded &&
+    counter === undefined &&
     !isTakingSteps &&
     live === undefined &&
     compiled.constraints.length === 0 &&
@@ -12473,6 +12567,7 @@ const search = (
         ) {
           throw DEOPT;
         }
+        counter?.flush();
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
           deadlock: undefined,
@@ -12494,6 +12589,7 @@ const search = (
       isTaken = false;
       if (isLiveViolated) throw DEOPT;
       if (isDeadlocked) {
+        counter?.flush();
         return getResult(statistics.distinct - index - 1, {
           deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
           violation: undefined,
@@ -12515,6 +12611,7 @@ const search = (
       }
     }
   }
+  counter?.flush();
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
