@@ -642,9 +642,9 @@ const createJsTlaProgramOperators = (
         isBaseKept(args[0], args[1], args[2], args[3]),
       );
     }),
-    define("StartKept", 7, (args, context) => {
+    define("StartKept", 2, (args, context) => {
       if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
-      return checkLowered("StartKept", args, context, isStartKept(args));
+      return checkLowered("StartKept", args, context, isStartKept(args[0], args[1]));
     }),
     define("MaterializeValue", 2, (args, context) => {
       if (isComparingLowered) return undefined;

@@ -823,16 +823,21 @@ KeptReady(roots, held) ==
          \/ held[i] \in Range(roots)
          \/ o.class \in {"ordinary", "array"}
          \/ o.class = "function" /\ o.slots.home \in homes
-StartKept(s, start, realm, held, e, f, names) ==
-  /\ \A p \in DOMAIN realm.objs.pages :
-       LET count == Len(realm.objs.pages[p]) IN
-       SubSeq(s.objs.pages[p], 1, count) = SubSeq(start.objs.pages[p], 1, count)
-  /\ s.objs.size >= start.objs.size \/ \A i \in DOMAIN held : held[i] <= s.objs.size
-  /\ s.envs.size >= start.envs.size \/ \A i \in DOMAIN held : -held[i] <= s.envs.size
-  /\ \A i \in DOMAIN held :
-       IF held[i] > 0 THEN HeapGet(s.objs, held[i]) = HeapGet(start.objs, held[i])
-       ELSE HeapGet(s.envs, -held[i]) = HeapGet(start.envs, -held[i])
-  /\ \A i \in DOMAIN names : E(s, e).b[names[i]] = E(start, f).b[names[i]]`),
+StartKept(s, kept) ==
+  LET start == kept.start
+      held == kept.held
+      before == E(start, kept.env)
+  IN /\ s.objs.size >= kept.size /\ s.envs.size >= kept.env
+     /\ \A p \in 1..((kept.size + HeapPageSize - 1) \div HeapPageSize) :
+          LET count == IF p * HeapPageSize < kept.size THEN HeapPageSize ELSE kept.size - (p - 1) * HeapPageSize IN
+          SubSeq(s.objs.pages[p], 1, count) = SubSeq(start.objs.pages[p], 1, count)
+     /\ \A i \in DOMAIN held :
+          IF held[i] > 0 THEN held[i] <= s.objs.size /\ HeapGet(s.objs, held[i]) = HeapGet(start.objs, held[i])
+          ELSE -held[i] <= s.envs.size /\ HeapGet(s.envs, -held[i]) = HeapGet(start.envs, -held[i])
+     /\ LET env == E(s, kept.env) IN
+        /\ env.kind = before.kind
+        /\ before.kind = "module" => env.module = before.module
+        /\ \A i \in DOMAIN kept.names : kept.names[i] \in DOMAIN env.b /\ env.b[kept.names[i]] = before.b[kept.names[i]]`),
 ];
 
 interface LoweredStepOptions {
@@ -3308,7 +3313,8 @@ const planModel = (
       `${kept}Roots == KeptRoots(${names}, ${globals})`,
       `${kept}Held == KeptWalk(ModelStartState, ${kept}Roots, <<>>)`,
       `${kept}Ready == InitialSet = {ModelStartState} /\\ ${startChanges} = {} /\\ KeptRealm /\\ KeptReady(${kept}Roots, ${kept}Held)`,
-      `${kept}Is == ${kept}Ready /\\ StartKept(${variable}, ModelStartState, InitialState, ${kept}Held, KeptEnvironment(${variable}), KeptEnvironment(ModelStartState), ${names})`,
+      `${kept}Start == [start |-> ModelStartState, held |-> ${kept}Held, env |-> KeptEnvironment(ModelStartState), size |-> InitialState.objs.size, names |-> ${names}]`,
+      `${kept}Is == ${kept}Ready /\\ StartKept(${variable}, ${kept}Start)`,
     );
     keptGuards.set(name, `${kept}Is`);
     return `${kept}Is`;

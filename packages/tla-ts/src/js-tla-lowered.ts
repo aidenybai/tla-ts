@@ -3,12 +3,12 @@ import { type Context, type Environment, getStartupValue } from "./evaluate";
 import { createField, createShape, FIELDS, type Field, type Shape } from "./step-engine/heap";
 import { callTla } from "./step-engine/program";
 import {
-  applyFunction,
   createChangedFunction,
   createFunction,
   createSet,
   createSortedFunction,
   createTuple,
+  EDGE_STARTS,
   findKeyPosition,
   getPageRecord,
   getSequenceElements,
@@ -367,78 +367,135 @@ export const isBaseKept = (
   return checkBaseStateFieldsAndHeaps(base, envId, state);
 };
 
-const isRecordKept = (state: Value, start: Value, id: number): boolean | undefined => {
-  const statePages = getSequenceElements(getRecordField(state, FIELDS.pages) ?? 0);
-  const startPages = getSequenceElements(getRecordField(start, FIELDS.pages) ?? 0);
-  if (statePages === undefined || startPages === undefined) return undefined;
-  const index = Math.floor((id - 1) / PAGE_SIZE);
-  const slot = (id - 1) % PAGE_SIZE;
-  const statePage = statePages[index];
-  const startPage = startPages[index];
-  if (statePage === startPage) return true;
-  if (statePage === undefined || getPageLength(statePage) <= slot) return false;
-  if (
-    isCanonicalPage(statePage) &&
-    isCanonicalPage(startPage) &&
-    statePage.sources === startPage.sources &&
-    startPage.writtenSlots === undefined &&
-    !isWrittenSlot(statePage, slot)
-  ) {
+const isSlotRangeKept = (page: Value, start: Value, first: number, end: number): boolean => {
+  if (page === start) return true;
+  if (!isCanonicalPage(page) || !isCanonicalPage(start)) {
+    for (let slot = first; slot < end; slot++) {
+      const record = getPageSlot(page, slot);
+      const startRecord = getPageSlot(start, slot);
+      if (record === undefined || startRecord === undefined) return false;
+      if (record !== startRecord && !valuesEqual(record, startRecord)) return false;
+    }
     return true;
   }
-  const record = getHeapRecord(state, id);
-  const startRecord = getHeapRecord(start, id);
-  if (record === undefined || startRecord === undefined) return undefined;
-  return record === startRecord || valuesEqual(record, startRecord);
+  if (page.domain.length < end || start.domain.length < end) return false;
+  const records = page.records;
+  const startRecords = start.records;
+  const isWrittenAtStart = start.writtenSlots !== undefined;
+  const written = page.writtenSlots;
+  const edges = page.edges;
+  const startEdges = start.edges;
+  for (let slot = first; slot < end; slot++) {
+    const record = records[slot];
+    if (record !== undefined && record === startRecords[slot]) continue;
+    const located = page.locations[slot];
+    let isSame =
+      !isWrittenAtStart &&
+      (written === undefined || ((written[slot >> 5] >>> (slot & 31)) & 1) === 0) &&
+      page.sources[slot] === start.sources[slot] &&
+      located === start.locations[slot];
+    if (isSame && located !== undefined && edges !== startEdges) {
+      const from = edges[EDGE_STARTS + slot];
+      const startFrom = startEdges[EDGE_STARTS + slot];
+      const count = edges[EDGE_STARTS + slot + 1] - from;
+      isSame = count === startEdges[EDGE_STARTS + slot + 1] - startFrom;
+      for (let index = 0; isSame && index < count; index++) {
+        isSame = edges[from + index] === startEdges[startFrom + index];
+      }
+    }
+    if (isSame) continue;
+    const made = getPageRecord(page, slot);
+    const startMade = getPageRecord(start, slot);
+    if (made !== startMade && !valuesEqual(made, startMade)) return false;
+  }
+  return true;
 };
 
-export const isStartKept = (args: readonly Value[]): boolean | undefined => {
-  const [state, start, realm, held, stateEnv, startEnv, names] = args;
-  if (!isRecordValue(state) || !isRecordValue(start) || !isRecordValue(realm)) return undefined;
-  const objs = getRecordField(state, FIELDS.objs);
-  const startObjs = getRecordField(start, FIELDS.objs);
-  const envs = getRecordField(state, FIELDS.envs);
-  const startEnvs = getRecordField(start, FIELDS.envs);
-  const realmObjs = getRecordField(realm, FIELDS.objs);
+const getHeapPages = (state: Value, heap: Field): Value[] | undefined => {
+  const pages = getRecordField(getRecordField(state, heap), FIELDS.pages);
+  return pages === undefined ? undefined : getSequenceElements(pages);
+};
+
+const KEPT_FIELDS = {
+  start: createField("start"),
+  held: createField("held"),
+  env: createField("env"),
+  size: createField("size"),
+  names: createField("names"),
+};
+
+export const isStartKept = (state: Value, kept: Value): boolean | undefined => {
+  if (!isRecordValue(kept)) return undefined;
+  const start = getRecordField(kept, KEPT_FIELDS.start);
+  const held = getRecordField(kept, KEPT_FIELDS.held);
+  const env = getRecordField(kept, KEPT_FIELDS.env);
+  const size = getRecordField(kept, KEPT_FIELDS.size);
+  const names = getRecordField(kept, KEPT_FIELDS.names);
+  if (start === undefined || held === undefined || names === undefined) return undefined;
+  const pages = getHeapPages(state, FIELDS.objs);
+  const startPages = getHeapPages(start, FIELDS.objs);
+  const environments = getHeapPages(state, FIELDS.envs);
+  const startEnvironments = getHeapPages(start, FIELDS.envs);
   const ids = getSequenceElements(held);
   const bound = getSequenceElements(names);
   if (
-    objs === undefined ||
-    startObjs === undefined ||
-    envs === undefined ||
-    startEnvs === undefined ||
-    realmObjs === undefined ||
+    pages === undefined ||
+    startPages === undefined ||
+    environments === undefined ||
+    startEnvironments === undefined ||
     ids === undefined ||
     bound === undefined ||
-    typeof stateEnv !== "number" ||
-    typeof startEnv !== "number"
+    typeof env !== "number" ||
+    typeof size !== "number"
   ) {
     return undefined;
   }
   for (const id of ids) {
     if (typeof id !== "number") return undefined;
-    const isKept = id > 0 ? isRecordKept(objs, startObjs, id) : isRecordKept(envs, startEnvs, -id);
-    if (isKept !== true) return isKept;
+    const position = Math.abs(id) - 1;
+    const slot = position % PAGE_SIZE;
+    const index = (position - slot) / PAGE_SIZE;
+    const page = id > 0 ? pages[index] : environments[index];
+    const startPage = id > 0 ? startPages[index] : startEnvironments[index];
+    if (page === startPage) continue;
+    if (page === undefined || !isSlotRangeKept(page, startPage, slot, slot + 1)) return false;
   }
-  const pages = getSequenceElements(getRecordField(objs, FIELDS.pages) ?? 0);
-  const startPages = getSequenceElements(getRecordField(startObjs, FIELDS.pages) ?? 0);
-  const realmPages = getSequenceElements(getRecordField(realmObjs, FIELDS.pages) ?? 0);
-  if (pages === undefined || startPages === undefined || realmPages === undefined) return undefined;
-  for (let index = 0; index < realmPages.length; index++) {
-    if (pages[index] === startPages[index]) continue;
-    const count = getPageLength(realmPages[index]);
-    if (count < 0 || !comparePagePrefix(startPages[index], pages[index], count, -1)) return false;
+  for (let index = 0; index * PAGE_SIZE < size; index++) {
+    const page = pages[index];
+    if (page === startPages[index]) continue;
+    const count = Math.min(PAGE_SIZE, size - index * PAGE_SIZE);
+    if (page === undefined || !isSlotRangeKept(page, startPages[index], 0, count)) return false;
   }
-  if (bound.length === 0) return true;
-  const environment = getHeapRecord(envs, stateEnv);
-  const startEnvironment = getHeapRecord(startEnvs, startEnv);
+  const slot = (env - 1) % PAGE_SIZE;
+  const index = (env - 1 - slot) / PAGE_SIZE;
+  if (environments[index] === undefined) return false;
+  const environment = getPageSlot(environments[index], slot);
+  const startEnvironment = getPageSlot(startEnvironments[index], slot);
+  if (environment === undefined) return false;
   if (environment === startEnvironment) return true;
-  const bindings = environment && getRecordField(environment, FIELDS.b);
-  const startBindings = startEnvironment && getRecordField(startEnvironment, FIELDS.b);
-  if (bindings === undefined || startBindings === undefined) return undefined;
-  return bound.every((name) =>
-    valuesEqual(applyFunction(bindings, name), applyFunction(startBindings, name)),
-  );
+  const bindings = getRecordField(environment, FIELDS.b);
+  const startBindings = getRecordField(startEnvironment, FIELDS.b);
+  const kind = getRecordField(startEnvironment, FIELDS.kind);
+  if (bindings === undefined || startBindings === undefined || kind === undefined) return undefined;
+  if (getRecordField(environment, FIELDS.kind) !== kind) return false;
+  if (
+    kind === "module" &&
+    getRecordField(environment, FIELDS.module) !== getRecordField(startEnvironment, FIELDS.module)
+  ) {
+    return false;
+  }
+  if (!isFunctionValue(bindings) || !isFunctionValue(startBindings)) return undefined;
+  for (const name of bound) {
+    const startPosition = findKeyPosition(startBindings, name);
+    const position =
+      bindings.domain === startBindings.domain ? startPosition : findKeyPosition(bindings, name);
+    if (startPosition === -1) return undefined;
+    if (position === -1) return false;
+    const binding = bindings.range[position];
+    const startBinding = startBindings.range[startPosition];
+    if (binding !== startBinding && !valuesEqual(binding, startBinding)) return false;
+  }
+  return true;
 };
 
 interface BindingInfo {
