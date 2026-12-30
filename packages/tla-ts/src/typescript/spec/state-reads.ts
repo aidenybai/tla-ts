@@ -1,10 +1,11 @@
 import ts from "@typescript/typescript6";
-import { hasModifier } from "../context";
+import { hasModifier, skipCasts } from "../context";
 
 interface TopLevelPart {
   readonly name: string | undefined;
   readonly reads: ReadonlySet<string>;
   readonly isCalling: boolean;
+  readonly isLiteral: boolean;
 }
 
 export interface TopLevelReads {
@@ -39,6 +40,27 @@ const isCallingAtLoad = (node: ts.Node): boolean => {
   }
   return isCall(node) || (ts.forEachChild(node, isCallingAtLoad) ?? false);
 };
+
+const isLiteral = (written: ts.Expression): boolean => {
+  const node = skipCasts(written);
+  return (
+    ts.isNumericLiteral(node) ||
+    ts.isBigIntLiteral(node) ||
+    ts.isStringLiteralLike(node) ||
+    node.kind === ts.SyntaxKind.TrueKeyword ||
+    node.kind === ts.SyntaxKind.FalseKeyword ||
+    node.kind === ts.SyntaxKind.NullKeyword ||
+    (ts.isPrefixUnaryExpression(node) &&
+      node.operator === ts.SyntaxKind.MinusToken &&
+      isLiteral(node.operand))
+  );
+};
+
+const isLiteralConstant = (node: ts.Node): boolean =>
+  ts.isVariableDeclaration(node) &&
+  (node.parent.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const &&
+  node.initializer !== undefined &&
+  isLiteral(node.initializer);
 
 const isImporting = (file: ts.SourceFile, entry: ts.SourceFile, checker: ts.TypeChecker) =>
   file.statements.some((statement) => {
@@ -124,6 +146,7 @@ export const readTopLevel = (
       name: getTopLevelName(part, file),
       reads: readNames(part),
       isCalling: isCallingAtLoad(part),
+      isLiteral: isLiteralConstant(part),
     })),
   };
 };
@@ -134,6 +157,9 @@ export const findStateReaders = (
 ): ReadonlySet<string> | undefined => {
   if (topLevel.isOpen) return undefined;
   const reading = new Set(state);
+  for (const part of topLevel.parts) {
+    if (part.isLiteral && part.name !== undefined) reading.delete(part.name);
+  }
   const isReading = (part: TopLevelPart): boolean =>
     part.reads.values().some((name) => name !== part.name && reading.has(name));
   let count = 0;

@@ -2702,7 +2702,7 @@ const planModel = (
   const variable = lowered === undefined ? "heap" : "model";
   const held = lowerable?.held ?? new Set<string>();
   const stateReaders =
-    lowered === undefined || builtInstances.length > 0 || today.topLevel === undefined
+    lowered === undefined || today.topLevel === undefined
       ? undefined
       : findStateReaders(
           today.topLevel,
