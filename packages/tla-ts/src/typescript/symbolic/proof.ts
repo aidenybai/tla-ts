@@ -55,7 +55,13 @@ import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
-import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
+import {
+  isMaybeReplacing,
+  isMaybeShared,
+  isMaybeWriting,
+  isWritingObjects,
+  readStateUse,
+} from "./read-state";
 import { createReferences } from "./references";
 import { dropWeakEntries } from "./weak-entries";
 import {
@@ -757,14 +763,20 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const reads = listReads(claims);
       const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
       const classSymbol = findClassSymbol(checker, held.symbol);
+      const use = readStateUse(checker, declaration === undefined ? [] : [declaration]);
       if (
         reads.length > 0 &&
         (declaration === undefined ||
           (classSymbol !== undefined && isHoldingFunction(checker, classSymbol)) ||
-          isMaybeWriting(reads, readStateUse(checker, [declaration]), isConstantFixed()))
+          isMaybeWriting(reads, use, isConstantFixed()))
       ) {
         throw new TlaTypeScriptError(
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
+        );
+      }
+      if (isMaybeReplacing(use)) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't prove that ${label} replaces no part of a builtin: ${cause.message}`,
         );
       }
       skipped.set(held.path, "unread");

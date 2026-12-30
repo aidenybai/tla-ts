@@ -2810,6 +2810,40 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
     ).toThrow("tla-ts can't prove that keep leaves count alone");
   });
 
+  it.each([
+    ["by its name", "(Math as any).max = () => 9;", ""],
+    ["by a text", '(Math as any)["max"] = () => 9;', ""],
+    ["in a pattern", "[(Math as any).max] = [() => 9];", ""],
+    ["with Object.assign", "Object.assign(Math, { max: () => 9 });", ""],
+    ["with Reflect.set", 'Reflect.set(Math, "max", () => 9);', ""],
+    ["through a local name", "const host: any = Math; host.max = () => 9;", ""],
+    ["through a name of the module", "host.max = () => 9;", "const host: any = Math;"],
+    ["through a list", "hosts[0].max = () => 9;", "const hosts: any[] = [Math];"],
+    [
+      "in another function",
+      "change(Math);",
+      "const change = (host: any) => { host.max = () => 9; };",
+    ],
+    ["through globalThis", "globalThis.Math.max = () => 9;", ""],
+    ["on a prototype", "(Array.prototype as any).includes = () => false;", ""],
+    ["through a value", "([] as any).constructor.prototype.includes = () => false;", ""],
+  ])("refuses a skipped export that replaces a builtin %s", (_title, skipped, code) => {
+    expect(() =>
+      compileBesideSkipped(skipped, `${code}\nexport const getMost = () => Math.max(1, 0);`),
+    ).toThrow("tla-ts can't prove that keep replaces no part of a builtin");
+  });
+
+  it.each([
+    ["calls builtins", "const box: any = {}; box.most = Math.max(2, 3); return box;"],
+    ["converts with one", 'const box: any = {}; box.list = ["1"].map(Number); return box;'],
+    ["tests with one", "const box: any = {}; box.isMap = note instanceof Map; return box;"],
+    ["merges into a new object", "return Object.assign({}, { size: 1 });"],
+  ])("keeps a law beside a skipped export that writes an object and %s", (_title, skipped) => {
+    expect(compileBesideSkipped(skipped, "").assumptions).toContain(
+      "keep changes nothing that the laws and the contracts read",
+    );
+  });
+
   it("takes over where the translation of the TypeScript rejects a program", async () => {
     const program = {
       source: `import { createStore } from "store";

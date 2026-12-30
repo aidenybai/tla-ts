@@ -2,6 +2,8 @@ import ts from "@typescript/typescript6";
 import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
 import { isLibraryNode } from "./class-members";
 
+const Kind = ts.SyntaxKind;
+
 const HELPER_PREFIX = "$tla";
 
 type StateKind = "primitive" | "constant" | "object";
@@ -17,6 +19,8 @@ interface NamedState {
 export interface StateUse {
   states: NamedState[];
   isWriting: boolean;
+  isWritingObjects: boolean;
+  isHoldingBuiltins: boolean;
 }
 
 const isFunctionValue = (node: ts.Expression | undefined) =>
@@ -70,6 +74,8 @@ const getWrittenTarget = (node: ts.Node) => {
   return isAssignment(node) ? node.left : undefined;
 };
 
+const CONVERSIONS = new Set(["BigInt", "Boolean", "Number", "String", "parseFloat", "parseInt"]);
+
 const WRITING_NAMES = new Set(["Object", "Reflect", "apply", "bind", "call"]);
 
 const getFrozenLiteral = (node: ts.Node | undefined) => {
@@ -102,6 +108,20 @@ const isObjectWrite = (node: ts.Node) => {
       getFrozenLiteral(node.parent.parent) === undefined)
   );
 };
+
+const BUILTIN_PATHS = new Set([
+  "__proto__",
+  "constructor",
+  "getPrototypeOf",
+  "globalThis",
+  "prototype",
+]);
+
+const isBuiltinPath = (node: ts.Node) =>
+  (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && BUILTIN_PATHS.has(node.text);
+
+const isLanguageNode = (node: ts.Node) =>
+  /(?:^|\/)lib\.es[\w.]*d\.ts$/.test(node.getSourceFile().fileName);
 
 const isPropertyName = (node: ts.Identifier) =>
   (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) ||
@@ -148,7 +168,12 @@ export const readStateUse = (
   roots: readonly ts.Declaration[],
 ): StateUse => {
   const seen = new Set<ts.Node>();
-  const use: StateUse = { states: [], isWriting: false };
+  const use: StateUse = {
+    states: [],
+    isWriting: false,
+    isWritingObjects: false,
+    isHoldingBuiltins: false,
+  };
 
   const isPlainObject = (node: ts.Expression | undefined) =>
     node !== undefined &&
@@ -222,6 +247,8 @@ export const readStateUse = (
       !ts.isEnumMember(declaration) &&
       !isInFunction(declaration)
     ) {
+      if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined)
+        use.isHoldingBuiltins ||= hasBuiltin(declaration.initializer);
       use.states.push({ name, kind: getKind(declaration), isAssigned, isWritten });
     }
   };
@@ -254,10 +281,39 @@ export const readStateUse = (
       )
       ?.declarations?.every((declaration) => !isLibraryNode(declaration)) !== true;
 
+  const isHoldingBuiltin = (node: ts.Identifier) => {
+    const user = node.parent;
+    if (
+      ((ts.isCallExpression(user) || ts.isNewExpression(user)) && user.expression === node) ||
+      ((ts.isPropertyAccessExpression(user) || ts.isElementAccessExpression(user)) &&
+        user.expression === node &&
+        !isInWrittenTarget(node)) ||
+      (ts.isBinaryExpression(user) && user.operatorToken.kind === Kind.InstanceOfKeyword) ||
+      (ts.isCallExpression(user) && CONVERSIONS.has(node.text)) ||
+      ts.isExpressionWithTypeArguments(user) ||
+      isPropertyName(node)
+    ) {
+      return false;
+    }
+    const symbol = getValueSymbol(checker, node);
+    return (
+      symbol?.declarations?.some(isLanguageNode) === true &&
+      !isPrimitiveType(checker.getTypeOfSymbolAtLocation(symbol, node))
+    );
+  };
+
+  const isNamingBuiltin = (node: ts.Node) =>
+    isBuiltinPath(node) || (ts.isIdentifier(node) && isHoldingBuiltin(node));
+
+  const hasBuiltin = (node: ts.Node): boolean =>
+    !ts.isTypeNode(node) && (isNamingBuiltin(node) || ts.forEachChild(node, hasBuiltin) === true);
+
   const visit = (node: ts.Node) => {
     if (seen.has(node) || (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node))) return;
     seen.add(node);
-    if (isObjectWrite(node) || isLibraryCall(node)) use.isWriting = true;
+    if (isObjectWrite(node)) use.isWritingObjects = true;
+    if (use.isWritingObjects || isLibraryCall(node)) use.isWriting = true;
+    if (isNamingBuiltin(node)) use.isHoldingBuiltins = true;
     if (node.kind === ts.SyntaxKind.ImportKeyword) {
       use.states.push({
         name: "an imported module",
@@ -275,6 +331,9 @@ export const readStateUse = (
   }
   return use;
 };
+
+/** Whether this code may replace a part of a builtin, such as `Math.max`. */
+export const isMaybeReplacing = (code: StateUse) => code.isWritingObjects && code.isHoldingBuiltins;
 
 const isWritingShared = (reads: readonly NamedState[], code: StateUse) =>
   code.isWriting && reads.some((state) => state.kind !== "primitive");
