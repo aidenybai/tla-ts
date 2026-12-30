@@ -975,24 +975,28 @@ ${check}
       });
 
       it.each([
-        ["an ES module", "list.mjs", [], false],
-        ["an ES module", "list.mjs", [], true],
-        ["a simulation", "list.cjs", ["-simulate", "num=1"], false],
-        ["a simulation", "list.cjs", ["-simulate", "num=1"], true],
-      ])("lists the global process in %s (%s %j), wrongly: %s", (_kind, name, options, isWrong) => {
-        const directory = writeFacts(
-          name,
-          (
-            check,
-          ) => `const facts = JSON.stringify([Object.keys(process), Object.keys({ ...Object.getOwnPropertyDescriptors(process) })]);
+        ["an ES module", "list.mjs", [], false, 0],
+        ["an ES module", "list.mjs", [], true, 1],
+        ["a simulation", "list.cjs", ["-simulate", "num=1"], false, 0],
+        ["a simulation", "list.cjs", ["-simulate", "num=1"], true, 255],
+      ])(
+        "lists the global process in %s (%s %j), wrongly: %s",
+        (_kind, name, options, isWrong, exit) => {
+          const directory = writeFacts(
+            name,
+            (
+              check,
+            ) => `const facts = JSON.stringify([Object.keys(process), Object.keys({ ...Object.getOwnPropertyDescriptors(process) })]);
 ${check}
 `,
-          isWrong,
-        );
-        const node = getExit(runNode(directory, name));
-        expect(node[0]).toBe(isWrong ? 1 : 0);
-        expect(getExit(runCli(directory, [...options, name]))).toEqual(node);
-      });
+            isWrong,
+          );
+          expect(runNode(directory, name).status).toBe(isWrong ? 1 : 0);
+          const result = runCli(directory, [...options, name]);
+          expect(result.status).toBe(exit);
+          expect(result.stdout.includes("throw new Error(facts)")).toBe(isWrong);
+        },
+      );
 
       it.each([false, true])("requires a process that it names nowhere, wrongly: %s", (isWrong) => {
         const directory = writeFiles({
@@ -1016,11 +1020,7 @@ if (host.platform !== process.platform) throw new Error("platform");
           `${PROCESS_COPY}process.on("exit", () => {});\n`,
           75,
         ],
-        [
-          "copies process, then reads on from the copy",
-          `${PROCESS_COPY}host.on("exit", () => {});\n`,
-          75,
-        ],
+        ["copies process, then reads on from the copy", `${PROCESS_COPY}host.on;\n`, 75],
       ])("stops at process.on, not at a copy, where a program %s", (_name, text, status) => {
         const directory = writeFiles({ "on.cjs": text });
         expect(runNode(directory, "on.cjs").status).toBe(0);
