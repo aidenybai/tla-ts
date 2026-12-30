@@ -3106,14 +3106,14 @@ export const isLow = (one: number): boolean => Counter.size < 2 || one !== one;`
   it("refuses a skipped export that replaces a builtin through a renamed import", () => {
     const files = {
       "/tools.ts": "export const tools: any[] = [];\n",
-      "/fill.ts": 'import { tools as kept } from "./tools";\nkept.push(Math);\n',
+      "/fill.ts": 'import { tools as kept } from "./tools.ts";\nkept.push(Math);\n',
     };
     expect(() =>
       compileSymbolicProofSpec({
         source: desugar(
           `import { TLA } from "tla";
-import { tools } from "./tools";
-import "./fill";
+import { tools } from "./tools.ts";
+import "./fill.ts";
 export const keep = (note: unknown) => {
   tools[0].max = () => 9;
 };
