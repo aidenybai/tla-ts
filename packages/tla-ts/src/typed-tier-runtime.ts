@@ -161,9 +161,40 @@ export interface WorkerEmitContext {
   bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
   parent: Plain[];
   successors: number;
+  /** The slots of a batch's states, as in `StateTable`. */
+  touched: number;
   growSent: (table: HashSetTable) => void;
   growRecords: (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => void;
   growBytes: (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => void;
+}
+
+/** Fingerprints up to 64 states that follow each other. */
+export interface WordFingerprinter {
+  lows: Int32Array;
+  highs: Int32Array;
+  fingerprint: (states: Int32Array, start: number, count: number) => void;
+}
+
+/** Expands the state at an index, whose words start at a position, and may expand the ones after it too. */
+export type ExpandWords = (
+  states: Int32Array,
+  start: number,
+  index: number,
+  following: number,
+) => void;
+
+export interface WordExpander {
+  /** Expands a run of states and adds what it finds, or returns 0 if they must be expanded one at a time. */
+  expandAll: (
+    states: Int32Array,
+    start: number,
+    index: number,
+    following: number,
+    isDeadlockChecked: boolean,
+  ) => number;
+  expandOne: ExpandWords;
+  /** Where the new states of each state of the run end. */
+  freshEnds: Int32Array;
 }
 
 export interface CompiledSpec {
@@ -188,6 +219,9 @@ export interface CompiledSpec {
     context: WorkerEmitContext,
   ) => (successor: Plain[], isUnchanged: boolean) => void;
   createWorkerNext?: (context: WorkerEmitContext) => ((state: Plain[]) => void) | undefined;
+  /** Expand states that are 32-bit words without decoding them. */
+  createWordNext?: (context: FastEmitContext) => WordExpander | undefined;
+  createWordWorkerNext?: (context: WorkerEmitContext) => ExpandWords | undefined;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
   /** Hashes the key of a state without writing it. */
@@ -1587,15 +1621,17 @@ export const hashIntMatrix = (
 };
 
 const getArrangementRank = (arrangement: Int32Array, starts: Int32Array) => {
+  const orbitCount = (starts.length - 1) | 0;
   let rank = 0;
-  for (let orbit = 0; orbit + 1 < starts.length; orbit++) {
-    const end = starts[orbit + 1];
-    for (let index = starts[orbit]; index < end; index++) {
+  for (let orbit = 0; orbit < orbitCount; orbit++) {
+    const end = starts[(orbit + 1) | 0] | 0;
+    for (let index = starts[orbit] | 0; index < end; index = (index + 1) | 0) {
+      const place = arrangement[index] | 0;
       let smaller = 0;
-      for (let later = index + 1; later < end; later++) {
-        if (arrangement[later] < arrangement[index]) smaller++;
+      for (let later = (index + 1) | 0; later < end; later = (later + 1) | 0) {
+        if (arrangement[later] < place) smaller = (smaller + 1) | 0;
       }
-      rank = rank * (end - index) + smaller;
+      rank = (Math.imul(rank, (end - index) | 0) + smaller) | 0;
     }
   }
   return rank;
@@ -1668,31 +1704,52 @@ export const HELPERS = {
   findSmallestImages: (sums: Int32Array, orbits: Orbits, tied: Int32Array) => {
     const order = orbits.order;
     const starts = orbits.starts;
+    const atoms = orbits.atoms;
+    const orbitCount = (starts.length - 1) | 0;
     let isTied = true;
-    for (let orbit = 0; orbit + 1 < starts.length; orbit++) {
-      for (let index = starts[orbit]; index < starts[orbit + 1]; index++) {
-        const atom = orbits.atoms[index];
+    let hasTies = false;
+    for (let orbit = 0; orbit < orbitCount; orbit++) {
+      const start = starts[orbit] | 0;
+      const end = starts[(orbit + 1) | 0] | 0;
+      const firstSum = sums[atoms[start]] | 0;
+      for (let index = start; index < end; index = (index + 1) | 0) {
+        const atom = atoms[index] | 0;
+        const sum = sums[atom] | 0;
+        if (sum !== firstSum) isTied = false;
         let position = index;
-        for (; position > starts[orbit]; position--) {
-          const previous = order[position - 1];
-          if (sums[previous] < sums[atom] || (sums[previous] === sums[atom] && previous < atom)) {
-            break;
+        while (position > start) {
+          const before = (position - 1) | 0;
+          const previous = order[before] | 0;
+          const previousSum = sums[previous] | 0;
+          if (previousSum < sum) break;
+          if (previousSum === sum) {
+            hasTies = true;
+            if (previous < atom) break;
           }
           order[position] = previous;
+          position = before;
         }
         order[position] = atom;
-        if (sums[atom] !== sums[orbits.atoms[starts[orbit]]]) isTied = false;
       }
     }
+    const images = orbits.images;
     if (isTied) {
-      for (let image = 0; image + 1 < orbits.images.length; image++) tied[image] = image;
+      const last = (images.length - 1) | 0;
+      for (let image = 0; image < last; image++) tied[image] = image;
       orbits.first = 0;
-      return orbits.images.length - 1;
+      return last;
+    }
+    if (!hasTies) {
+      const image = images[getArrangementRank(order, starts)] | 0;
+      orbits.first = image;
+      if (image === 0) return 0;
+      tied[0] = (image - 1) | 0;
+      return 1;
     }
     let ties = 0;
     orbits.first = -1;
     do {
-      const image = orbits.images[getArrangementRank(order, starts)];
+      const image = images[getArrangementRank(order, starts)] | 0;
       if (image === 0) orbits.first = 0;
       else tied[ties++] = image - 1;
     } while (permuteTies(sums, order, starts));
@@ -2213,6 +2270,8 @@ const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: num
 export interface WorkerSearch {
   compiled: CompiledSpec;
   fingerprint: ((state: Plain[]) => void) | undefined;
+  /** Fingerprints the state at a position, for states that are their words. */
+  wordFingerprinter?: WordFingerprinter;
 }
 
 export type ReplaceSearch = (
@@ -2333,6 +2392,7 @@ const createExpand = (
     bytes,
     parent: [],
     successors: 0,
+    touched: 0,
     growSent: growHashSetTable,
     growRecords: growSharedWords,
     growBytes: growSharedBytes,
@@ -2342,6 +2402,13 @@ const createExpand = (
     isEncoded && !hasModelConstraints && !hasActionProperties && createWorkerNext !== undefined
       ? createWorkerNext(workerCtx)
       : undefined;
+  const createWordWorkerNext = compiled.createWordWorkerNext;
+  const expandWords =
+    isEncoded && !hasModelConstraints && !hasActionProperties && createWordWorkerNext !== undefined
+      ? createWordWorkerNext(workerCtx)
+      : undefined;
+  const wordFingerprinter = search?.wordFingerprinter;
+  const stateWords = worker.rules?.areWordsBooleans.length ?? 0;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
     fastWorkerNext === undefined &&
@@ -2519,7 +2586,11 @@ const createExpand = (
   let skippedChunks = MAXIMUM_SKIPPED_CHUNKS;
   const expand = (chunk: TypedChunk): TypedChunkResult => {
     mergedHashes = chunk.coordHashes ?? mergedHashes;
-    workerCtx.claims = chunk.claims ?? workerCtx.claims;
+    const isPrivate = process.env.X_PRIVATE !== undefined;
+    if (!isPrivate) workerCtx.claims = chunk.claims ?? workerCtx.claims;
+    else if (workerCtx.claims.length === 0 || chunk.first < workerCtx.first) {
+      workerCtx.claims = new Int32Array((chunk.claims ?? workerCtx.claims).length);
+    }
     if (chunk.isInitial === true) return checkInitialStates(chunk);
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
@@ -2527,10 +2598,10 @@ const createExpand = (
     bytes.size = 0;
     workerCtx.coordMask = chunk.coordMask ?? 0;
     workerCtx.found = 0;
-    const isLookupWorthwhile =
+    const isLookupWorthwhile = process.env.X_NOLOOKUP === undefined && (
       !isFoundCounted ||
       workerCtx.coordMask < FIRST_UNCACHED_MASK ||
-      skippedChunks === MAXIMUM_SKIPPED_CHUNKS;
+      skippedChunks === MAXIMUM_SKIPPED_CHUNKS);
     if (isLookupWorthwhile) skippedChunks = 0;
     else skippedChunks++;
     workerCtx.coordHashes = isLookupWorthwhile ? mergedHashes : undefined;
@@ -2541,6 +2612,39 @@ const createExpand = (
     let count = 0;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
+      if (expandWords !== undefined) {
+        const parents = new Int32Array(
+          chunk.bytes.buffer,
+          chunk.bytes.byteOffset,
+          chunk.bytes.byteLength >>> 2,
+        );
+        level.value = chunk.depth + 1;
+        for (; count < stateCount; count++) {
+          const start = count * stateWords;
+          if (chunk.isFingerprinted) {
+            if (wordFingerprinter !== undefined) {
+              const lane = count & 63;
+              if (lane === 0) {
+                wordFingerprinter.fingerprint(parents, start, Math.min(stateCount - count, 64));
+              }
+              words[0] = wordFingerprinter.lows[lane];
+              words[1] = wordFingerprinter.highs[lane];
+            } else {
+              cursor.position = start << 2;
+              fingerprint?.(compiled.decode(cursor));
+            }
+          }
+          if (records.size + headWords > records.data.length) growSharedWords(records);
+          const head = records.size;
+          records.data[head] = words[0];
+          records.data[head + 1] = words[1];
+          records.size = head + headWords;
+          expandWords(parents, start, count, stateCount - count);
+          if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;
+          records.data[head + 2] = workerCtx.successors;
+          records.data[head + 3] = (records.size - head - headWords) / stepWords;
+        }
+      }
       for (; count < stateCount; count++) {
         const state = compiled.decode(cursor);
         if (fingerprint && chunk.isFingerprinted)
