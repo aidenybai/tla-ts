@@ -56,7 +56,7 @@ const findDifference = (expected: TlapmDigest, actual: Outcome, texts: TlapmResu
     return {
       index,
       expected: left && { loc: left.loc, text: texts?.obligations?.[index]?.text },
-      actual: right && { loc: right.location, text: right.text },
+      actual: right && { loc: formatLocus(right.locus), text: right.text },
     };
   }
   return undefined;

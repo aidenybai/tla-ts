@@ -470,6 +470,7 @@ const computeFingerprint = (
         return `$Case(${armsText},${expression.other ? printExpr(expression.other) : ""})`;
       }
       case "String":
+        if (expression.value.includes("\\")) legacyResults = "none";
         return quoteString(expression.value);
       case "Num":
         return `$Num(${expression.integer},${expression.fraction})`;
