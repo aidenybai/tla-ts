@@ -303,43 +303,36 @@ export const createTerms = () => {
     return sorted.length === 1 ? sorted[0] : applyRaw("and", "Bool", sorted);
   };
 
-  const choose = (test: Term, whenTrue: Term, whenFalse: Term): Term => {
-    let currentTest = test;
-    let currentWhenTrue = whenTrue;
-    let currentWhenFalse = whenFalse;
+  const choose = (givenTest: Term, givenWhenTrue: Term, givenWhenFalse: Term): Term => {
+    let test = givenTest;
+    let whenTrue = givenWhenTrue;
+    let whenFalse = givenWhenFalse;
     for (;;) {
-      if (currentTest === TRUE || currentWhenTrue === currentWhenFalse) return currentWhenTrue;
-      if (currentTest === FALSE) return currentWhenFalse;
-      if (currentWhenTrue.sort === "Bool") {
-        return and(
-          not(and(currentTest, not(currentWhenTrue))),
-          not(and(not(currentTest), not(currentWhenFalse))),
-        );
+      if (test === TRUE || whenTrue === whenFalse) return whenTrue;
+      if (test === FALSE) return whenFalse;
+      if (whenTrue.sort === "Bool") {
+        return and(not(and(test, not(whenTrue))), not(and(not(test), not(whenFalse))));
       }
-      if (currentTest.kind === "application" && currentTest.operator === "not") {
-        const nextWhenTrue = currentWhenFalse;
-        currentTest = currentTest.operands[0];
-        currentWhenFalse = currentWhenTrue;
-        currentWhenTrue = nextWhenTrue;
+      if (test.kind === "application" && test.operator === "not") {
+        const nextWhenTrue = whenFalse;
+        test = test.operands[0];
+        whenFalse = whenTrue;
+        whenTrue = nextWhenTrue;
         continue;
       }
-      if (currentWhenTrue.kind === "application" && currentWhenTrue.operator === "choose") {
-        if (currentWhenTrue.operands[0] === currentTest) {
-          currentWhenTrue = currentWhenTrue.operands[1];
+      if (whenTrue.kind === "application" && whenTrue.operator === "choose") {
+        if (whenTrue.operands[0] === test) {
+          whenTrue = whenTrue.operands[1];
           continue;
         }
       }
-      if (currentWhenFalse.kind === "application" && currentWhenFalse.operator === "choose") {
-        if (currentWhenFalse.operands[0] === currentTest) {
-          currentWhenFalse = currentWhenFalse.operands[2];
+      if (whenFalse.kind === "application" && whenFalse.operator === "choose") {
+        if (whenFalse.operands[0] === test) {
+          whenFalse = whenFalse.operands[2];
           continue;
         }
       }
-      return applyRaw("choose", currentWhenTrue.sort, [
-        currentTest,
-        currentWhenTrue,
-        currentWhenFalse,
-      ]);
+      return applyRaw("choose", whenTrue.sort, [test, whenTrue, whenFalse]);
     }
   };
 

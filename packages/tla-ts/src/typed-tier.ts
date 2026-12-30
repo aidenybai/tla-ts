@@ -5065,26 +5065,20 @@ const compileTable = (
 
 const isUnenumerableConstant = (
   program: Program,
-  expression: Expression,
+  givenExpression: Expression,
   frame: Frame,
 ): boolean => {
-  let currentExpression = expression;
-  let currentFrame = frame;
+  let expression = givenExpression;
+  let scope = frame.scope;
   for (;;) {
-    const binding =
-      currentExpression.kind === "Identifier"
-        ? currentFrame.scope.get(currentExpression.name)
-        : undefined;
+    const binding = expression.kind === "Identifier" ? scope.get(expression.name) : undefined;
     if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
-      currentExpression = binding.definition.body;
-      currentFrame = {
-        ...currentFrame,
-        scope: binding.scope,
-      };
+      expression = binding.definition.body;
+      scope = binding.scope;
       continue;
     }
-    if (!isConstantExpression(program, currentExpression, currentFrame.scope)) return false;
-    const value = evaluateConstant(program, currentExpression, currentFrame.scope);
+    if (!isConstantExpression(program, expression, scope)) return false;
+    const value = evaluateConstant(program, expression, scope);
     return typeof value === "object" && !isEnumerable(value);
   }
 };
@@ -5913,25 +5907,23 @@ const compileFilterTest = (
   };
 };
 
-const isFilter = (program: Program, expression: Expression, frame: Frame): boolean => {
-  let currentExpression = expression;
-  let currentFrame = frame;
+const isFilter = (program: Program, givenExpression: Expression, frame: Frame): boolean => {
+  let expression = givenExpression;
+  const currentFrame = { ...frame };
   for (;;) {
-    const definition = getDefinitionBody(program, currentExpression, currentFrame);
+    const definition = getDefinitionBody(program, expression, currentFrame);
     if (definition) {
-      currentExpression = definition.body;
-      currentFrame = { ...currentFrame, scope: definition.scope };
+      expression = definition.body;
+      currentFrame.scope = definition.scope;
       continue;
     }
-    const applied = getApplied(program, currentExpression, currentFrame);
+    const applied = getApplied(program, expression, currentFrame);
     if (applied && !applied.isRecursive) {
-      currentExpression = applied.body;
-      currentFrame = { ...currentFrame, scope: new Map() };
+      expression = applied.body;
+      currentFrame.scope = new Map();
       continue;
     }
-    return (
-      currentExpression.kind === "SetFilter" && currentExpression.bound.pattern.kind === "Name"
-    );
+    return expression.kind === "SetFilter" && expression.bound.pattern.kind === "Name";
   }
 };
 
@@ -6332,26 +6324,26 @@ const getFunctionExpansion = (
 
 const getNamedFunction = (
   program: Program,
-  name: string,
-  scope: TierScope,
+  givenName: string,
+  givenScope: TierScope,
 ): Definition | undefined => {
-  let currentName = name;
-  let currentScope = scope;
+  let name = givenName;
+  let scope = givenScope;
   for (;;) {
-    const binding = currentScope.get(currentName);
+    const binding = scope.get(name);
     if (binding) {
       if (binding.kind === "Code" && binding.next) return undefined;
       const source = binding.kind === "Code" ? binding.source : binding;
       if (!source || source.definition.params.length > 0) return undefined;
       const body = source.definition.body;
       if (body.kind === "Identifier") {
-        currentName = body.name;
-        currentScope = source.scope;
+        name = body.name;
+        scope = source.scope;
         continue;
       }
       return undefined;
     }
-    const global = findGlobalName(currentName, program.environment);
+    const global = findGlobalName(name, program.environment);
     return global?.kind === "Definition" ? global.definition : undefined;
   }
 };
@@ -8886,42 +8878,41 @@ const getNamedOperator = (program: Program, name: string, scope: TierScope) => {
 
 const getVariable = (
   program: Program,
-  expression: Expression,
-  scope: TierScope,
+  givenExpression: Expression,
+  givenScope: TierScope,
 ): number | undefined => {
-  let currentExpression = expression;
-  let currentScope = scope;
+  let expression = givenExpression;
+  let scope = givenScope;
   for (;;) {
-    if (currentExpression.kind !== "Identifier") return undefined;
-    const operator = getNamedOperator(program, currentExpression.name, currentScope);
+    if (expression.kind !== "Identifier") return undefined;
+    const operator = getNamedOperator(program, expression.name, scope);
     if (operator) {
-      currentExpression = operator.definition.body;
-      currentScope = operator.scope;
+      expression = operator.definition.body;
+      scope = operator.scope;
       continue;
     }
-    if (currentScope.has(currentExpression.name)) return undefined;
-    const global = findGlobalName(currentExpression.name, program.environment);
+    if (scope.has(expression.name)) return undefined;
+    const global = findGlobalName(expression.name, program.environment);
     return global?.kind === "Variable" ? global.index : undefined;
   }
 };
 
 const getPrimedVariable = (
   program: Program,
-  expression: Expression,
-  scope: TierScope,
+  givenExpression: Expression,
+  givenScope: TierScope,
 ): number | undefined => {
-  let currentExpression = expression;
-  let currentScope = scope;
+  let expression = givenExpression;
+  let scope = givenScope;
   for (;;) {
-    if (currentExpression.kind === "Prime")
-      return getVariable(program, currentExpression.expression, currentScope);
+    if (expression.kind === "Prime") return getVariable(program, expression.expression, scope);
     const operator =
-      currentExpression.kind === "Identifier"
-        ? getNamedOperator(program, currentExpression.name, currentScope)
+      expression.kind === "Identifier"
+        ? getNamedOperator(program, expression.name, scope)
         : undefined;
     if (!operator) return undefined;
-    currentExpression = operator.definition.body;
-    currentScope = operator.scope;
+    expression = operator.definition.body;
+    scope = operator.scope;
   }
 };
 

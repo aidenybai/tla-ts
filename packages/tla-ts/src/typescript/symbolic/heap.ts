@@ -896,35 +896,30 @@ export const createHeap = (
     return getPrototype(typeof value === "symbol" ? "Symbol" : "BigInt");
   };
 
-  const get = (value: JsValue, key: Key, receiver = value): JsValue => {
-    let currentValue = value;
-    let currentReceiver = receiver;
+  const get = (givenValue: JsValue, key: Key, givenReceiver = givenValue): JsValue => {
+    let value = givenValue;
+    let receiver = givenReceiver;
     for (;;) {
-      if (typeof currentValue === "string" && typeof key === "string") {
-        if (key === "length") return currentValue.length;
-        if (/^\d+$/.test(key) && Number(key) < currentValue.length)
-          return currentValue[Number(key)];
+      if (typeof value === "string" && typeof key === "string") {
+        if (key === "length") return value.length;
+        if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
       }
-      if (
-        currentValue instanceof Symbolic &&
-        currentValue.type === "string" &&
-        typeof key === "string"
-      ) {
+      if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
         const known = getPrototype("String").properties.get(key);
         if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
-        currentValue = toConcrete(currentValue, `${key} of a string that depends on the state`);
-        currentReceiver = currentValue;
+        value = toConcrete(value, `${key} of a string that depends on the state`);
+        receiver = value;
         continue;
       }
-      let object: JsObject | null = getObject(currentValue);
+      let object: JsObject | null = getObject(value);
       const opened = object.opened === undefined ? undefined : object;
       while (object !== null) {
         const trap = getTrap(object, "get");
-        if (trap !== undefined) return runTrap(object, trap, [key, currentReceiver]);
+        if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
         const own = getOwn(object, key);
         if (own !== undefined) {
           if (own.kind === "data") return resolve(own.value);
-          return own.get === undefined ? undefined : call(own.get, currentReceiver, []);
+          return own.get === undefined ? undefined : call(own.get, receiver, []);
         }
         object = getPrototypeOf(object);
       }
@@ -1217,63 +1212,49 @@ export const createHeap = (
     value === null ||
     (isOpaque(value) && (test(equals(value, undefined)) || test(equals(value, null))));
 
-  const equals = (left: JsValue, right: JsValue): JsValue => {
-    let currentLeft = left;
-    let currentRight = right;
+  const equals = (givenLeft: JsValue, givenRight: JsValue): JsValue => {
+    let left = givenLeft;
+    let right = givenRight;
     for (;;) {
-      if (isPrimitive(currentLeft) && isPrimitive(currentRight))
-        return currentLeft === currentRight;
-      if (
-        heap.pending !== undefined &&
-        (currentLeft === heap.pending || currentRight === heap.pending)
-      ) {
+      if (isPrimitive(left) && isPrimitive(right)) return left === right;
+      if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
         throw new Pending();
       }
-      if (
-        isOpaque(currentLeft) ||
-        isOpaque(currentRight) ||
-        areOpenedFunctions(currentLeft, currentRight)
-      ) {
-        const names = [getLabel(currentLeft), getLabel(currentRight)].sort();
+      if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
+        const names = [getLabel(left), getLabel(right)].sort();
         return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
       }
-      if (getTypeName(currentLeft) !== getTypeName(currentRight)) return false;
-      if (isUnknown(currentLeft) || isUnknown(currentRight))
-        return createUnknownTest("===", currentLeft, currentRight);
-      if (
-        [currentLeft, currentRight].some(
-          (value) => typeof value === "number" && !Number.isFinite(value),
-        )
-      ) {
+      if (getTypeName(left) !== getTypeName(right)) return false;
+      if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
+      if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
         return false;
       }
-      if (currentLeft instanceof Quotient || currentRight instanceof Quotient) {
-        currentLeft = toConcrete(currentLeft, UNROUNDED);
-        currentRight = toConcrete(currentRight, UNROUNDED);
+      if (left instanceof Quotient || right instanceof Quotient) {
+        left = toConcrete(left, UNROUNDED);
+        right = toConcrete(right, UNROUNDED);
         continue;
       }
-      if (!(currentLeft instanceof JsObject || currentRight instanceof JsObject)) {
-        const texts = [currentLeft, currentRight].filter((value) => typeof value === "string");
-        if (texts.every(isTlaString)) return getEquality(currentLeft, currentRight, heap.node);
-        currentLeft = toConcrete(currentLeft);
-        currentRight = toConcrete(currentRight);
+      if (!(left instanceof JsObject || right instanceof JsObject)) {
+        const texts = [left, right].filter((value) => typeof value === "string");
+        if (texts.every(isTlaString)) return getEquality(left, right, heap.node);
+        left = toConcrete(left);
+        right = toConcrete(right);
         continue;
       }
       if (
-        currentLeft !== currentRight &&
-        currentLeft instanceof JsObject &&
-        currentRight instanceof JsObject &&
-        ((currentLeft.term !== undefined && (currentRight.isCopy || isSharable(currentRight))) ||
-          (currentRight.term !== undefined && (currentLeft.isCopy || isSharable(currentLeft))))
+        left !== right &&
+        left instanceof JsObject &&
+        right instanceof JsObject &&
+        ((left.term !== undefined && (right.isCopy || isSharable(right))) ||
+          (right.term !== undefined && (left.isCopy || isSharable(left))))
       ) {
-        for (const object of [currentLeft, currentRight])
-          if (object.term !== undefined) listRecord(object.term);
+        for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
         throw refuse("a comparison by identity of an object that the state holds");
       }
-      if (currentLeft instanceof JsObject && currentRight instanceof JsObject) {
-        return (currentLeft.origin ?? currentLeft) === (currentRight.origin ?? currentRight);
+      if (left instanceof JsObject && right instanceof JsObject) {
+        return (left.origin ?? left) === (right.origin ?? right);
       }
-      return currentLeft === currentRight;
+      return left === right;
     }
   };
 

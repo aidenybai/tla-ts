@@ -2917,100 +2917,87 @@ const createSameValueCheck = (isClassSensitive: boolean) => {
     }
     return true;
   };
-  const isSame = (left: Value, right: Value): boolean => {
-    let currentLeft = left;
-    let currentRight = right;
+  const isSame = (leftValue: Value, rightValue: Value): boolean => {
+    let left = leftValue;
+    let right = rightValue;
     for (;;) {
-      if (currentLeft === currentRight) return true;
-      if (typeof currentLeft !== "object" || typeof currentRight !== "object") return false;
-      if (currentLeft.kind === "Function" && currentRight.kind === "Function") {
-        const bothFlags = currentLeft.flags & currentRight.flags;
+      if (left === right) return true;
+      if (typeof left !== "object" || typeof right !== "object") return false;
+      if (left.kind === "Function" && right.kind === "Function") {
+        const bothFlags = left.flags & right.flags;
         if ((bothFlags & VALUE_TEXT_UNITS) !== 0) {
-          return (currentLeft as TextUnits).text === (currentRight as TextUnits).text;
+          return (left as TextUnits).text === (right as TextUnits).text;
         }
         if (
-          ((currentLeft.flags | currentRight.flags) & VALUE_TEXT_UNITS) !== 0 &&
-          currentLeft.functionClass === "tuple" &&
-          currentRight.functionClass === "tuple"
+          ((left.flags | right.flags) & VALUE_TEXT_UNITS) !== 0 &&
+          left.functionClass === "tuple" &&
+          right.functionClass === "tuple"
         ) {
           const leftLen =
-            (currentLeft.flags & VALUE_TEXT_UNITS) !== 0
-              ? (currentLeft as TextUnits).length
-              : (currentLeft.flags & VALUE_PAGE) !== 0
-                ? (currentLeft as CanonicalPage).records.length
-                : currentLeft.domain.length;
+            (left.flags & VALUE_TEXT_UNITS) !== 0
+              ? (left as TextUnits).length
+              : (left.flags & VALUE_PAGE) !== 0
+                ? (left as CanonicalPage).records.length
+                : left.domain.length;
           const rightLen =
-            (currentRight.flags & VALUE_TEXT_UNITS) !== 0
-              ? (currentRight as TextUnits).length
-              : (currentRight.flags & VALUE_PAGE) !== 0
-                ? (currentRight as CanonicalPage).records.length
-                : currentRight.domain.length;
+            (right.flags & VALUE_TEXT_UNITS) !== 0
+              ? (right as TextUnits).length
+              : (right.flags & VALUE_PAGE) !== 0
+                ? (right as CanonicalPage).records.length
+                : right.domain.length;
           if (leftLen !== rightLen) return false;
         }
+        if (left.hash !== 0 && right.hash !== 0 && left.hash !== right.hash) return false;
         if (
-          currentLeft.hash !== 0 &&
-          currentRight.hash !== 0 &&
-          currentLeft.hash !== currentRight.hash
-        )
-          return false;
-        if (
-          currentLeft.fingerprint !== 0 &&
-          currentRight.fingerprint !== 0 &&
-          currentLeft.fingerprint !== currentRight.fingerprint
+          left.fingerprint !== 0 &&
+          right.fingerprint !== 0 &&
+          left.fingerprint !== right.fingerprint
         ) {
           return false;
         }
-        if (currentLeft.shape > 0 && currentRight.shape > 0) {
-          if (currentLeft.shape !== currentRight.shape) return false;
-          if (isClassSensitive && currentLeft.functionClass !== currentRight.functionClass)
-            return false;
-          return areSameValues(currentLeft.range, currentRight.range);
+        if (left.shape > 0 && right.shape > 0) {
+          if (left.shape !== right.shape) return false;
+          if (isClassSensitive && left.functionClass !== right.functionClass) return false;
+          return areSameValues(left.range, right.range);
         }
         if (isClassSensitive) {
-          if (currentLeft.functionClass !== currentRight.functionClass) return false;
+          if (left.functionClass !== right.functionClass) return false;
           if (
-            currentLeft.domain !== currentRight.domain &&
-            isIntervalDomain(currentLeft.domain) !== isIntervalDomain(currentRight.domain)
+            left.domain !== right.domain &&
+            isIntervalDomain(left.domain) !== isIntervalDomain(right.domain)
           ) {
             return false;
           }
         }
-        if (!areSameValues(currentLeft.domain, currentRight.domain)) return false;
-        return (bothFlags & VALUE_PAGE) !== 0 &&
-          isCanonicalPage(currentLeft) &&
-          isCanonicalPage(currentRight)
-          ? areSamePages(currentLeft, currentRight)
-          : areSameValues(currentLeft.range, currentRight.range);
+        if (!areSameValues(left.domain, right.domain)) return false;
+        return (bothFlags & VALUE_PAGE) !== 0 && isCanonicalPage(left) && isCanonicalPage(right)
+          ? areSamePages(left, right)
+          : areSameValues(left.range, right.range);
       }
-      if (currentLeft.kind === "Set" && currentRight.kind === "Set") {
+      if (left.kind === "Set" && right.kind === "Set") {
+        if (left.hash !== 0 && right.hash !== 0 && left.hash !== right.hash) return false;
         if (
-          currentLeft.hash !== 0 &&
-          currentRight.hash !== 0 &&
-          currentLeft.hash !== currentRight.hash
-        )
-          return false;
-        if (
-          currentLeft.fingerprint !== 0 &&
-          currentRight.fingerprint !== 0 &&
-          currentLeft.fingerprint !== currentRight.fingerprint
+          left.fingerprint !== 0 &&
+          right.fingerprint !== 0 &&
+          left.fingerprint !== right.fingerprint
         ) {
           return false;
         }
-        return areSameValues(currentLeft.elements, currentRight.elements);
+        return areSameValues(left.elements, right.elements);
       }
-      if (currentLeft.kind === "Interval" && currentRight.kind === "Interval")
-        return currentLeft.low > currentLeft.high
-          ? currentRight.low > currentRight.high
-          : currentLeft.low === currentRight.low && currentLeft.high === currentRight.high;
-      if (currentLeft.kind === "LazyFunction" && currentLeft.enumerated) {
-        currentLeft = currentLeft.enumerated;
+      if (left.kind === "Interval" && right.kind === "Interval")
+        return left.low > left.high
+          ? right.low > right.high
+          : left.low === right.low && left.high === right.high;
+      if (left.kind === "LazyFunction" && left.enumerated) {
+        left = left.enumerated;
         continue;
       }
-      if (currentRight.kind === "LazyFunction" && currentRight.enumerated) {
-        currentRight = currentRight.enumerated;
+      if (right.kind === "LazyFunction" && right.enumerated) {
+        right = right.enumerated;
         continue;
       }
-      return getValueKey(currentLeft) === getValueKey(currentRight);
+      return getValueKey(left) === getValueKey(right);
     }
   };
   return isSame;
@@ -3405,39 +3392,41 @@ const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => 
   return { elements: getSortedFiniteElements(left), otherElements: getSortedFiniteElements(other) };
 };
 
-const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean): number => {
-  let currentLeft = left;
-  let isCurrentEquality = isEquality;
+const compareSetLikeTlc = (
+  givenLeft: ObjectValue,
+  right: Value,
+  isGivenEquality: boolean,
+): number => {
+  let left = givenLeft;
+  let isEquality = isGivenEquality;
   for (;;) {
     // TLC's UserValue#compareTo puts STRING, Nat, Int and Seq(S) after any model value, typed or not.
-    if (isOverriddenSet(currentLeft) && isModelValue(right)) return 1;
+    if (isOverriddenSet(left) && isModelValue(right)) return 1;
     // TLC's SetOfFcnsValue, SetOfRcdsValue and SetOfTuplesValue compare their elements, though they test equality by component.
     if (
-      !isCurrentEquality &&
-      (currentLeft.kind === "FunctionSet" ||
-        currentLeft.kind === "RecordSet" ||
-        currentLeft.kind === "ProductSet")
+      !isEquality &&
+      (left.kind === "FunctionSet" || left.kind === "RecordSet" || left.kind === "ProductSet")
     ) {
-      currentLeft = convertAndCacheReceiver(currentLeft);
-      isCurrentEquality = false;
+      left = convertAndCacheReceiver(left);
+      isEquality = false;
       continue;
     }
-    if (isComparedByClass(currentLeft, right)) {
-      if (!isCurrentEquality) return compareValues(currentLeft, right);
-      return valuesEqual(currentLeft, right) ? 0 : 1;
+    if (isComparedByClass(left, right)) {
+      if (!isEquality) return compareValues(left, right);
+      return valuesEqual(left, right) ? 0 : 1;
     }
-    if (!isEnumeratedSet(currentLeft)) {
-      currentLeft = convertAndCacheReceiver(currentLeft);
+    if (!isEnumeratedSet(left)) {
+      left = convertAndCacheReceiver(left);
       continue;
     }
     if (!isSetValue(right)) {
-      if (isModelValue(right)) return compareModelValueWith(right, currentLeft, isCurrentEquality);
-      throw createAttemptError(describeSetComparison, isCurrentEquality, currentLeft, right);
+      if (isModelValue(right)) return compareModelValueWith(right, left, isEquality);
+      throw createAttemptError(describeSetComparison, isEquality, left, right);
     }
-    const sets = getSetElementsLikeTlc(currentLeft, right);
+    const sets = getSetElementsLikeTlc(left, right);
     return (
       sets.elements.length - sets.otherElements.length ||
-      compareElementsLikeTlc(sets.elements, sets.otherElements, isCurrentEquality)
+      compareElementsLikeTlc(sets.elements, sets.otherElements, isEquality)
     );
   }
 };
@@ -9404,37 +9393,31 @@ export const applyFunction = (
   functionValue: Value,
   argument: Value,
   describeMissing?: (functionValue: FunctionValue, argument: Value) => string,
-  isKeepLazy = false,
+  isGivenKeepLazy = false,
 ): Value => {
   let currentFunctionValue = functionValue;
-  let isCurrentKeepLazy = isKeepLazy;
+  let isKeepLazy = isGivenKeepLazy;
   for (;;) {
     if (typeof currentFunctionValue === "object" && currentFunctionValue.kind === "LazyFunction") {
       if (currentFunctionValue.enumerated) {
         currentFunctionValue = currentFunctionValue.enumerated;
-        isCurrentKeepLazy = false;
+        isKeepLazy = false;
         continue;
       }
       if (isLazyFunctionCopy(currentFunctionValue)) {
-        return applyExcepts(
-          currentFunctionValue,
-          argument,
-          isElementOf,
-          applyLazyBody,
-          isCurrentKeepLazy,
-        );
+        return applyExcepts(currentFunctionValue, argument, isElementOf, applyLazyBody, isKeepLazy);
       }
       const tupleLengths = currentFunctionValue.boundTupleLengths;
       if (tupleLengths !== undefined) {
         return currentFunctionValue.apply(
           checkBoundArguments(currentFunctionValue, tupleLengths, argument),
-          isCurrentKeepLazy,
+          isKeepLazy,
         );
       }
       if (!isElementOf(argument, currentFunctionValue.domain)) {
         throw new TlaEvaluationError(describeMissingArgument(currentFunctionValue, argument));
       }
-      return currentFunctionValue.apply(argument, isCurrentKeepLazy);
+      return currentFunctionValue.apply(argument, isKeepLazy);
     }
     if (typeof currentFunctionValue !== "object" || currentFunctionValue.kind !== "Function") {
       throw new TlaEvaluationError(

@@ -10446,46 +10446,46 @@ export const createNativePorts = (program: Program): NativePorts => {
     CALLABLE.has(heap().getClass(value.id)) &&
     getField(heap().getSlots(value.id), FIELDS.constructor) === true;
   const constructObjectAt = (
-    func: NObj,
-    args: NativeValue,
-    newTarget: NativeValue,
+    givenFunc: NObj,
+    givenArgs: NativeValue,
+    givenNewTarget: NativeValue,
     site: Value,
   ): Result => {
-    let currentFunc = func;
-    let currentArgs = args;
-    let currentNewTarget = newTarget;
+    let func = givenFunc;
+    let args = givenArgs;
+    let newTarget = givenNewTarget;
     for (;;) {
-      const objectClass = heap().getClass(currentFunc.id);
+      const objectClass = heap().getClass(func.id);
       if (objectClass === "bound") {
-        const slots = heap().getSlots(currentFunc.id);
+        const slots = heap().getSlots(func.id);
         const target = fromTla(getFieldOf(slots, FIELDS.target));
         if (!(target instanceof NObj)) {
           return crossing(
             "ConstructObjectAt",
             ["state", "n", "n", "n", "raw"],
-            [STATE, currentFunc, currentArgs, currentNewTarget, site],
+            [STATE, func, args, newTarget, site],
           );
         }
         const boundArgs = toList(fromTla(getFieldOf(slots, FIELDS.args)));
-        const callArgs = toList(currentArgs);
+        const callArgs = toList(args);
         const mergedArgs =
           boundArgs.length === 0
             ? callArgs
             : callArgs.length === 0
               ? boundArgs
               : [...boundArgs, ...callArgs];
-        currentArgs = mergedArgs;
-        currentNewTarget = currentNewTarget === currentFunc ? target : currentNewTarget;
-        currentFunc = target;
+        args = mergedArgs;
+        newTarget = newTarget === func ? target : newTarget;
+        func = target;
         continue;
       }
       if (objectClass === "builtin") {
         const h = heap();
         const callers = h.getCallers();
-        const frame = new NFrame(currentFunc, currentArgs, currentNewTarget, site, callers, true);
+        const frame = new NFrame(func, args, newTarget, site, callers, true);
         h.setCallers(frame);
         const prevRealmId = h.realmId;
-        const funcRealmId = getFieldOf(h.getSlots(currentFunc.id), FIELDS.realm);
+        const funcRealmId = getFieldOf(h.getSlots(func.id), FIELDS.realm);
         if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
         const result = callBuiltin(frame);
         const afterHeap = heap();
@@ -10494,21 +10494,21 @@ export const createNativePorts = (program: Program): NativePorts => {
         return result;
       }
       if (objectClass === "proxy") {
-        if (isConstructor(currentFunc)) {
-          const slots = heap().getSlots(currentFunc.id);
+        if (isConstructor(func)) {
+          const slots = heap().getSlots(func.id);
           const handler = fromTla(getFieldOf(slots, FIELDS.handler));
           const target = fromTla(getFieldOf(slots, FIELDS.target));
           if (handler instanceof NObj && target instanceof NObj) {
             const trap = getChainData(handler, "construct");
             if (trap === undefined || trap === null) {
-              currentFunc = target;
+              func = target;
               continue;
             }
             if (trap instanceof NObj && isCallable(trap)) {
               const result = callObjectAt(
                 trap,
                 handler,
-                [target, createArrayFromList(toList(currentArgs)), currentNewTarget],
+                [target, createArrayFromList(toList(args)), newTarget],
                 site,
               );
               if (result === ABRUPT) return ABRUPT;
@@ -10520,22 +10520,20 @@ export const createNativePorts = (program: Program): NativePorts => {
         return crossing(
           "ConstructObjectAt",
           ["state", "n", "n", "n", "raw"],
-          [STATE, currentFunc, currentArgs, currentNewTarget, site],
+          [STATE, func, args, newTarget, site],
         );
       }
       if (objectClass !== "function") {
         return crossing(
           "ConstructObjectAt",
           ["state", "n", "n", "n", "raw"],
-          [STATE, currentFunc, currentArgs, currentNewTarget, site],
+          [STATE, func, args, newTarget, site],
         );
       }
       const callers = heap().getCallers();
       const realmId = heap().realmId;
-      heap().setCallers(
-        new NFrame(currentFunc, currentArgs, currentNewTarget, site, callers, true),
-      );
-      const result = ordinaryConstruct(currentFunc, toList(currentArgs), currentNewTarget);
+      heap().setCallers(new NFrame(func, args, newTarget, site, callers, true));
+      const result = ordinaryConstruct(func, toList(args), newTarget);
       enterRealm(realmId);
       heap().setCallers(callers);
       return result;

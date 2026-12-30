@@ -206,24 +206,22 @@ const compare = (
   };
 
   const isSameContext = (
-    leftScope: Scope | undefined,
-    rightScope: Scope | undefined,
-    left: Hyp[],
-    right: Hyp[],
+    givenLeftScope: Scope | undefined,
+    givenRightScope: Scope | undefined,
+    givenLeft: Hyp[],
+    givenRight: Hyp[],
   ): boolean => {
-    let currentLeftScope = leftScope;
-    let currentRightScope = rightScope;
-    let currentLeft = left;
-    let currentRight = right;
+    let leftScope = givenLeftScope;
+    let rightScope = givenRightScope;
+    let left = givenLeft;
+    let right = givenRight;
     for (;;) {
-      if (currentLeft.length === 0 || currentRight.length === 0)
-        return currentLeft.length === currentRight.length;
-      if (!isSameHyp(currentLeftScope, currentRightScope, currentLeft[0], currentRight[0]))
-        return false;
-      currentLeftScope = adjoin(currentLeftScope, currentLeft[0]);
-      currentRightScope = adjoin(currentRightScope, currentRight[0]);
-      currentLeft = currentLeft.slice(1);
-      currentRight = currentRight.slice(1);
+      if (left.length === 0 || right.length === 0) return left.length === right.length;
+      if (!isSameHyp(leftScope, rightScope, left[0], right[0])) return false;
+      leftScope = adjoin(leftScope, left[0]);
+      rightScope = adjoin(rightScope, right[0]);
+      left = left.slice(1);
+      right = right.slice(1);
     }
   };
 

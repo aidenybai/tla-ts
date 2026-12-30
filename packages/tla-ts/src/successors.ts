@@ -236,70 +236,67 @@ export const isMembershipStep = (expression: Expression, environment: Environmen
   !isActionLevel(expression.args[1], environment);
 
 const getRuntimeVariableIndex = (
-  expression: Expression,
-  scope: Scope | undefined,
+  givenExpression: Expression,
+  givenScope: Scope | undefined,
   partial: State,
   run: Run,
-  isPrimed: boolean,
+  isGivenPrimed: boolean,
 ): number | undefined => {
-  let currentExpression = expression;
-  let currentScope = scope;
-  let isCurrentPrimed = isPrimed;
+  let expression = givenExpression;
+  let scope = givenScope;
+  let isPrimed = isGivenPrimed;
   for (;;) {
-    if (currentExpression.kind === "Prime" && isCurrentPrimed) {
-      currentExpression = currentExpression.expression;
-      isCurrentPrimed = false;
+    if (expression.kind === "Prime" && isPrimed) {
+      expression = expression.expression;
+      isPrimed = false;
       continue;
     }
-    if (currentExpression.kind === "Label") {
-      currentExpression = currentExpression.body;
+    if (expression.kind === "Label") {
+      expression = expression.body;
       continue;
     }
-    if (currentExpression.kind === "Let") {
-      const letScope = bindDefinitions(
-        currentExpression.definitions,
-        getContext(run, currentScope, partial),
-      );
-      currentExpression = currentExpression.body;
-      currentScope = letScope;
+    if (expression.kind === "Let") {
+      const letScope = bindDefinitions(expression.definitions, getContext(run, scope, partial));
+      expression = expression.body;
+      scope = letScope;
       continue;
     }
-    if (currentExpression.kind === "Apply" && currentExpression.resolution?.isSubstitute) {
-      const closure = getSubstituteClosure(currentExpression, currentScope);
+    if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
+      const closure = getSubstituteClosure(expression, scope);
       if (!closure) return undefined;
       const callScope = bindOperatorArguments(
         closure,
-        currentExpression.args,
-        getContext(run, currentScope, partial),
+        expression.args,
+        getContext(run, scope, partial),
       );
-      currentExpression = closure.body;
-      currentScope = callScope;
+      expression = closure.body;
+      scope = callScope;
       continue;
     }
-    if (currentExpression.kind !== "Identifier") {
-      return currentExpression.kind === "EnabledVariable" && !isCurrentPrimed
-        ? run.environment.variableIndex.get(currentExpression.name)
+    if (expression.kind !== "Identifier") {
+      return expression.kind === "EnabledVariable" && !isPrimed
+        ? run.environment.variableIndex.get(expression.name)
         : undefined;
     }
-    const binding = lookupScope(currentScope, currentExpression.name);
+    const binding = lookupScope(scope, expression.name);
     if (binding?.kind === "Thunk" && !binding.isReleased) {
-      currentExpression = binding.expression;
-      currentScope = binding.scope;
+      expression = binding.expression;
+      scope = binding.scope;
       continue;
     }
     const local = binding?.kind === "Operator" ? binding.operator : undefined;
     if (local?.kind === "Closure" && local.params.length === 0) {
-      currentExpression = local.body;
-      currentScope = local.scope;
+      expression = local.body;
+      scope = local.scope;
       continue;
     }
     if (binding) return undefined;
-    const index = run.environment.variableIndex.get(currentExpression.name);
-    if (index !== undefined) return isCurrentPrimed ? undefined : index;
-    const definition = getZeroArityBody(currentExpression.name, run.environment);
+    const index = run.environment.variableIndex.get(expression.name);
+    if (index !== undefined) return isPrimed ? undefined : index;
+    const definition = getZeroArityBody(expression.name, run.environment);
     if (!definition) return undefined;
-    currentExpression = definition.body;
-    currentScope = undefined;
+    expression = definition.body;
+    scope = undefined;
   }
 };
 

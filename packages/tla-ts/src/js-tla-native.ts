@@ -361,48 +361,45 @@ interface NativeDomTables {
 }
 
 const decodeStoredUnits = (
-  code: StoredCodeView,
-  node: number,
+  givenCode: StoredCodeView,
+  givenNode: number,
   environment: Environment,
 ): string | undefined => {
-  let currentCode = code;
-  let currentNode = node;
+  let code = givenCode;
+  let node = givenNode;
   for (;;) {
-    const kind = currentCode.kinds[currentNode];
-    if (kind === CODE_KINDS.Units) return currentCode.texts[currentCode.names[currentNode]];
+    const kind = code.kinds[node];
+    if (kind === CODE_KINDS.Units) return code.texts[code.names[node]];
     if (
       kind === CODE_KINDS.Apply &&
-      currentCode.counts[currentNode] === 1 &&
-      currentCode.texts[currentCode.names[currentNode]] === "StringUnits"
+      code.counts[node] === 1 &&
+      code.texts[code.names[node]] === "StringUnits"
     ) {
-      const arg = currentCode.operands[currentCode.firsts[currentNode]];
-      if (currentCode.kinds[arg] === CODE_KINDS.String)
-        return currentCode.texts[currentCode.names[arg]];
+      const argument = code.operands[code.firsts[node]];
+      if (code.kinds[argument] === CODE_KINDS.String) return code.texts[code.names[argument]];
     }
     if (kind === CODE_KINDS.Tuple) {
-      const count = currentCode.counts[currentNode];
+      const count = code.counts[node];
       if (count === 0) return "";
-      const first = currentCode.firsts[currentNode];
+      const first = code.firsts[node];
       const units: number[] = [];
       units.length = count;
       for (let index = 0; index < count; index++) {
-        const element = currentCode.operands[first + index];
-        if (currentCode.kinds[element] !== CODE_KINDS.Number) return undefined;
-        const numeric = Number(currentCode.texts[currentCode.names[element]]);
+        const element = code.operands[first + index];
+        if (code.kinds[element] !== CODE_KINDS.Number) return undefined;
+        const numeric = Number(code.texts[code.names[element]]);
         if (!Number.isInteger(numeric) || numeric < 0 || numeric > 0xffff) return undefined;
         units[index] = numeric;
       }
       return decodeCodeUnits(units);
     }
     if (kind === CODE_KINDS.Identifier) {
-      const target = environment.definitions.get(
-        `${currentCode.texts[currentCode.names[currentNode]]}@ProgramCode`,
-      );
+      const target = environment.definitions.get(`${code.texts[code.names[node]]}@ProgramCode`);
       if (target?.kind !== "Operator" || target.params.length !== 0) return undefined;
       const stored = getStoredBody(target);
       if (stored === undefined) return undefined;
-      currentCode = stored.stored.code;
-      currentNode = stored.stored.bodyNodes[stored.tree];
+      code = stored.stored.code;
+      node = stored.stored.bodyNodes[stored.tree];
       continue;
     }
     return undefined;

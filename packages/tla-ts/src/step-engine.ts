@@ -709,18 +709,18 @@ const findDifferentEntry = (left: Value, right: Value) => {
   return undefined;
 };
 
-const findDifference = (left: Value, right: Value, path: string): string => {
-  let currentLeft = left;
-  let currentRight = right;
-  let currentPath = path;
+const findDifference = (givenLeft: Value, givenRight: Value, givenPath: string): string => {
+  let left = givenLeft;
+  let right = givenRight;
+  let path = givenPath;
   for (;;) {
-    const entry = findDifferentEntry(currentLeft, currentRight);
+    const entry = findDifferentEntry(left, right);
     if (entry === undefined) break;
-    currentPath = `${currentPath}[${formatValue(entry.key)}]`;
-    currentLeft = entry.left;
-    currentRight = entry.right;
+    path = `${path}[${formatValue(entry.key)}]`;
+    left = entry.left;
+    right = entry.right;
   }
-  return `${currentPath}: native ${formatValue(currentLeft).slice(0, 600)}, JS.tla ${formatValue(currentRight).slice(0, 600)}`;
+  return `${path}: native ${formatValue(left).slice(0, 600)}, JS.tla ${formatValue(right).slice(0, 600)}`;
 };
 
 const compareWithTla = (

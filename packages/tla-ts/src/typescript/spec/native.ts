@@ -2067,37 +2067,37 @@ export const getNativeFunctions = (
         ? getComputedStep(node.argumentExpression)
         : undefined;
 
-  const isAtPath = (node: ts.Expression, path: readonly string[], scope: Scope): boolean => {
-    let currentNode = node;
-    let currentPath = path;
+  const isAtPath = (
+    givenNode: ts.Expression,
+    givenPath: readonly string[],
+    scope: Scope,
+  ): boolean => {
+    let node = givenNode;
+    let path = givenPath;
     for (;;) {
-      if (
-        isParenthesizedExpression(currentNode) ||
-        isAsExpression(currentNode) ||
-        isNonNullExpression(currentNode)
-      ) {
-        currentNode = currentNode.expression;
+      if (isParenthesizedExpression(node) || isAsExpression(node) || isNonNullExpression(node)) {
+        node = node.expression;
         continue;
       }
-      if (currentPath.length === 1) {
+      if (path.length === 1) {
         return (
-          isIdentifier(currentNode) &&
-          currentNode.text === currentPath[0] &&
-          (isBinding(currentNode, scope) ||
-            scope.movable === currentNode.text ||
-            isHolding(currentNode.text, scope) ||
-            getPlace(currentNode, scope) !== undefined)
+          isIdentifier(node) &&
+          node.text === path[0] &&
+          (isBinding(node, scope) ||
+            scope.movable === node.text ||
+            isHolding(node.text, scope) ||
+            getPlace(node, scope) !== undefined)
         );
       }
       if (
         !(
-          (isPropertyAccessExpression(currentNode) || isElementAccessExpression(currentNode)) &&
-          getStep(currentNode) === currentPath.at(-1)
+          (isPropertyAccessExpression(node) || isElementAccessExpression(node)) &&
+          getStep(node) === path.at(-1)
         )
       )
         return false;
-      currentNode = currentNode.expression;
-      currentPath = currentPath.slice(0, -1);
+      node = node.expression;
+      path = path.slice(0, -1);
     }
   };
 

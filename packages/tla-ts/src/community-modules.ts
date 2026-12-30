@@ -466,14 +466,14 @@ const getInteger = (record: Value, name: string) => {
   return value;
 };
 
-const getGreatestCommonDivisor = (left: number, right: number): number => {
-  let currentLeft = left;
-  let currentRight = right;
+const getGreatestCommonDivisor = (givenLeft: number, givenRight: number): number => {
+  let left = givenLeft;
+  let right = givenRight;
   for (;;) {
-    if (currentRight === 0) return Math.abs(currentLeft);
-    const nextLeft = currentRight;
-    currentRight = currentLeft % currentRight;
-    currentLeft = nextLeft;
+    if (right === 0) return Math.abs(left);
+    const nextLeft = right;
+    right = left % right;
+    left = nextLeft;
   }
 };
 

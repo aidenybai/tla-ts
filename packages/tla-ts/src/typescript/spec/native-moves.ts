@@ -71,20 +71,17 @@ const getStore = (statement: ts.Statement) => {
     : undefined;
 };
 
-const isStep = (node: ts.Expression | undefined, value: number): boolean => {
-  let currentNode = node;
-  let currentValue = value;
+const isStep = (givenNode: ts.Expression | undefined, givenValue: number): boolean => {
+  let node = givenNode;
+  let value = givenValue;
   for (;;) {
-    if (currentNode === undefined) return false;
-    if (
-      ts.isPrefixUnaryExpression(currentNode) &&
-      currentNode.operator === ts.SyntaxKind.MinusToken
-    ) {
-      currentNode = currentNode.operand;
-      currentValue = -currentValue;
+    if (node === undefined) return false;
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
+      node = node.operand;
+      value = -value;
       continue;
     }
-    return ts.isNumericLiteral(currentNode) && Number(currentNode.text) === currentValue;
+    return ts.isNumericLiteral(node) && Number(node.text) === value;
   }
 };
 

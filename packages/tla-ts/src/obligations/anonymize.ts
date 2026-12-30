@@ -185,29 +185,29 @@ export const createAnonymizer = (
 
   const resolveBang = (
     context: AnonContext,
-    prefix: string,
+    givenPrefix: string,
     args: Expr[],
-    selectors: Selector[],
-    isInstance: boolean,
+    givenSelectors: Selector[],
+    isGivenInstance: boolean,
     from: Expr,
   ): Expr => {
-    let currentPrefix = prefix;
+    let prefix = givenPrefix;
     const currentArgs = [...args];
-    let currentSelectors = selectors;
-    let isCurrentInstance = isInstance;
+    let selectors = givenSelectors;
+    let isInstance = isGivenInstance;
     for (;;) {
-      const found = findNamed(context.scope, currentPrefix);
+      const found = findNamed(context.scope, prefix);
       if (!found) {
-        const [selector, ...rest] = currentSelectors;
+        const [selector, ...rest] = selectors;
         if (selector?.kind === "Label") {
           const labelArgs = selector.args.map((argument) => anonymizeExpr(context, argument));
-          currentPrefix = `${currentPrefix}!${selector.label}`;
+          prefix = `${prefix}!${selector.label}`;
           currentArgs.push(...labelArgs);
-          currentSelectors = rest;
-          isCurrentInstance = true;
+          selectors = rest;
+          isInstance = true;
           continue;
         }
-        const message = `Operator "${currentPrefix}" not found`;
+        const message = `Operator "${prefix}" not found`;
         if (selector) onWarning(getErrorNote(from.location, message));
         onWarning(getErrorSetting(from.location, message));
         throw new TlaProofError(message, {
@@ -229,17 +229,14 @@ export const createAnonymizer = (
         throw new TlaProofError("invalid subexpression reference", { failure: "Expr.Anon: 3" });
       }
       const index = found.depth + 1;
-      if (currentSelectors.length === 0 && isCurrentInstance) {
+      if (selectors.length === 0 && isInstance) {
         return currentArgs.length === 0
           ? placeAt({ kind: "Ix", index }, from)
           : createStandardForm(index, hyp.whereDefined, hyp.definition.body, currentArgs, from);
       }
       const body = withLocus(shiftExpr(index, hyp.definition.body), from);
       const hyps = getScopeHyps(context.scope);
-      return withLocus(
-        resolveSubexpression(onWarning, hyps, body, currentArgs, currentSelectors),
-        from,
-      );
+      return withLocus(resolveSubexpression(onWarning, hyps, body, currentArgs, selectors), from);
     }
   };
 

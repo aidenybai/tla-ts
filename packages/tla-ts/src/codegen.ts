@@ -732,44 +732,48 @@ const generateCompiledThunk = (generator: Generator, expression: Expression, fra
   return `H.thunk(${addReference(generator, expression)}, (context) => { const state = context.state; const next = context.next; let primed;${declarations} let applied; return ${code}; }, ${frame.context})`;
 };
 
-const generateArgumentBinding = (generator: Generator, argument: Expression, frame: Frame) => {
-  let currentArgument = argument;
-  let currentFrame = frame;
+const generateArgumentBinding = (
+  generator: Generator,
+  givenArgument: Expression,
+  givenFrame: Frame,
+) => {
+  let argument = givenArgument;
+  let frame = givenFrame;
   for (;;) {
     if (
-      currentArgument.kind === "String" ||
-      (currentArgument.kind === "Number" && isTlcInteger(currentArgument.value))
+      argument.kind === "String" ||
+      (argument.kind === "Number" && isTlcInteger(argument.value))
     ) {
       return addReference(generator, {
         kind: "Value",
-        value: currentArgument.value,
-        argument: currentArgument,
+        value: argument.value,
+        argument,
         isSelf: false,
       });
     }
-    if (currentArgument.kind === "Identifier" && !currentArgument.resolution?.isSelf) {
-      const substitution = currentFrame.substitutions.get(currentArgument.name);
-      if (substitution !== undefined && isLocallyResolved(currentArgument)) {
-        currentArgument = substitution.argument;
-        currentFrame = substitution.frame;
+    if (argument.kind === "Identifier" && !argument.resolution?.isSelf) {
+      const substitution = frame.substitutions.get(argument.name);
+      if (substitution !== undefined && isLocallyResolved(argument)) {
+        argument = substitution.argument;
+        frame = substitution.frame;
         continue;
       }
-      const binding = currentFrame.bindings.get(currentArgument.name);
-      if (binding !== undefined && isLocallyResolved(currentArgument)) return binding;
-      const local = currentFrame.locals.get(currentArgument.name);
+      const binding = frame.bindings.get(argument.name);
+      if (binding !== undefined && isLocallyResolved(argument)) return binding;
+      const local = frame.locals.get(argument.name);
       if (local !== undefined) return `H.valueBinding(${local})`;
       const environment = generator.environment;
-      const substitute = environment.boundSubstitutions.references.get(currentArgument);
+      const substitute = environment.boundSubstitutions.references.get(argument);
       const global =
-        isLocallyResolved(currentArgument) || substitute !== undefined
+        isLocallyResolved(argument) || substitute !== undefined
           ? undefined
-          : findGlobalName(currentArgument.name, environment);
+          : findGlobalName(argument.name, environment);
       const value =
         global?.kind === "Value"
           ? global.value
           : global?.kind === "Definition" &&
               isStrictEnvironment(environment) &&
-              getCalledBody(currentArgument, global.definition.body, environment) === undefined
+              getCalledBody(argument, global.definition.body, environment) === undefined
             ? getStartupValue(global.definition, environment)
             : undefined;
       if (value !== undefined) {
@@ -781,17 +785,17 @@ const generateArgumentBinding = (generator: Generator, argument: Expression, fra
         });
       }
     }
-    const record = currentArgument.kind === "FieldAccess" ? currentArgument.record : undefined;
+    const record = argument.kind === "FieldAccess" ? argument.record : undefined;
     const local =
       record?.kind === "Identifier" &&
-      !(currentFrame.substitutions.has(record.name) && isLocallyResolved(record)) &&
+      !(frame.substitutions.has(record.name) && isLocallyResolved(record)) &&
       isStrictEnvironment(generator.environment)
-        ? currentFrame.locals.get(record.name)
+        ? frame.locals.get(record.name)
         : undefined;
-    if (currentArgument.kind === "FieldAccess" && local !== undefined) {
-      return `(H.fieldBinding(${local}, ${JSON.stringify(currentArgument.field)}) ?? ${generateCompiledThunk(generator, currentArgument, currentFrame)})`;
+    if (argument.kind === "FieldAccess" && local !== undefined) {
+      return `(H.fieldBinding(${local}, ${JSON.stringify(argument.field)}) ?? ${generateCompiledThunk(generator, argument, frame)})`;
     }
-    return generateCompiledThunk(generator, currentArgument, currentFrame);
+    return generateCompiledThunk(generator, argument, frame);
   }
 };
 

@@ -678,72 +678,57 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
   const inClause = (clause: ts.Statement, blocked: ReadonlySet<string>) =>
     isFunctionDeclaration(clause) ? inList([clause], blocked) : inStatement(clause, blocked);
   const inStatement = (
-    node: ts.Statement,
-    blocked: ReadonlySet<string>,
+    givenNode: ts.Statement,
+    givenBlocked: ReadonlySet<string>,
   ): ts.FunctionDeclaration[] => {
-    let currentNode = node;
-    let currentBlocked = blocked;
+    let node = givenNode;
+    let blocked = givenBlocked;
     for (;;) {
-      if (isBlock(currentNode)) return inList(currentNode.statements, currentBlocked);
-      if (isIfStatement(currentNode)) {
+      if (isBlock(node)) return inList(node.statements, blocked);
+      if (isIfStatement(node)) {
         return [
-          ...inClause(currentNode.thenStatement, currentBlocked),
-          ...(currentNode.elseStatement === undefined
-            ? []
-            : inClause(currentNode.elseStatement, currentBlocked)),
+          ...inClause(node.thenStatement, blocked),
+          ...(node.elseStatement === undefined ? [] : inClause(node.elseStatement, blocked)),
         ];
       }
-      if (
-        isWhileStatement(currentNode) ||
-        isDoStatement(currentNode) ||
-        isWithStatement(currentNode)
-      ) {
-        currentNode = currentNode.statement;
+      if (isWhileStatement(node) || isDoStatement(node) || isWithStatement(node)) {
+        node = node.statement;
         continue;
       }
-      if (isLabeledStatement(currentNode)) {
-        currentNode = currentNode.statement;
+      if (isLabeledStatement(node)) {
+        node = node.statement;
         continue;
       }
-      if (
-        isForStatement(currentNode) ||
-        isForInStatement(currentNode) ||
-        isForOfStatement(currentNode)
-      ) {
-        const initializer = currentNode.initializer;
+      if (isForStatement(node) || isForInStatement(node) || isForOfStatement(node)) {
+        const initializer = node.initializer;
         const names =
           initializer !== undefined &&
           isVariableDeclarationList(initializer) &&
           isLexical(initializer)
             ? getDeclaredNames(initializer)
             : [];
-        currentNode = currentNode.statement;
-        currentBlocked = new Set([...currentBlocked, ...names]);
+        node = node.statement;
+        blocked = new Set([...blocked, ...names]);
         continue;
       }
-      if (isSwitchStatement(currentNode)) {
+      if (isSwitchStatement(node)) {
         return inList(
-          currentNode.caseBlock.clauses.flatMap((clause) => [...clause.statements]),
-          currentBlocked,
+          node.caseBlock.clauses.flatMap((clause) => [...clause.statements]),
+          blocked,
         );
       }
-      if (isTryStatement(currentNode)) {
-        const parameter = currentNode.catchClause?.variableDeclaration;
+      if (isTryStatement(node)) {
+        const parameter = node.catchClause?.variableDeclaration;
         const caught =
           parameter === undefined || isIdentifier(parameter.name)
             ? []
             : getBoundNames(parameter.name);
         return [
-          ...inList(currentNode.tryBlock.statements, currentBlocked),
-          ...(currentNode.catchClause === undefined
+          ...inList(node.tryBlock.statements, blocked),
+          ...(node.catchClause === undefined
             ? []
-            : inList(
-                currentNode.catchClause.block.statements,
-                new Set([...currentBlocked, ...caught]),
-              )),
-          ...(currentNode.finallyBlock === undefined
-            ? []
-            : inList(currentNode.finallyBlock.statements, currentBlocked)),
+            : inList(node.catchClause.block.statements, new Set([...blocked, ...caught]))),
+          ...(node.finallyBlock === undefined ? [] : inList(node.finallyBlock.statements, blocked)),
         ];
       }
       return [];

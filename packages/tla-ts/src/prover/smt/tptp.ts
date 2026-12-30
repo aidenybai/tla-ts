@@ -253,34 +253,34 @@ const bindLet = (bindingsExpr: SExpression, scope: Map<string, Binding>) => {
 };
 
 const isFormula = (
-  expression: SExpression,
+  givenExpression: SExpression,
   translation: Translation,
-  scope: Map<string, Binding>,
+  givenScope: Map<string, Binding>,
 ): boolean => {
-  let currentExpression = expression;
-  let currentScope = scope;
+  let expression = givenExpression;
+  let scope = givenScope;
   for (;;) {
-    const node = currentExpression;
+    const node = expression;
     const isAtom = typeof node === "string";
     const head = isAtom ? node : getSymbol(node[0]);
-    const bound = currentScope.size > 0 ? currentScope.get(head) : undefined;
+    const bound = scope.size > 0 ? scope.get(head) : undefined;
     if (bound !== undefined && bound.kind === "value") {
-      currentExpression = bound.expression;
-      currentScope = bound.scope;
+      expression = bound.expression;
+      scope = bound.scope;
       continue;
     }
     if (!isAtom) {
       if (head === "ite") {
-        currentExpression = node[2];
+        expression = node[2];
         continue;
       }
       if (head === "let") {
-        currentScope = bindLet(node[1], currentScope);
-        currentExpression = node[2];
+        scope = bindLet(node[1], scope);
+        expression = node[2];
         continue;
       }
       if (head === "!") {
-        currentExpression = node[1];
+        expression = node[1];
         continue;
       }
     }

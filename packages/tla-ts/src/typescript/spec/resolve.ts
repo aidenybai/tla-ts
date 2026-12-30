@@ -501,28 +501,28 @@ const resolveTarget = (
   }
   if (Array.isArray(target)) {
     const resolveFirst = (
-      index: number,
-      last: Failure | null | undefined,
+      givenIndex: number,
+      givenLast: Failure | null | undefined,
     ): URL | Failure | null | undefined => {
-      let currentIndex = index;
-      let currentLast = last;
+      let index = givenIndex;
+      let last = givenLast;
       for (;;) {
-        if (currentIndex === target.length) return currentLast;
+        if (index === target.length) return last;
         const found = resolveTarget(
           packageUrl,
-          target[currentIndex],
+          target[index],
           subpath,
           conditions,
           isImports,
           getStop,
         );
         if (found === undefined) {
-          currentIndex = currentIndex + 1;
+          index = index + 1;
           continue;
         }
         if (found === null || found === "invalid-target") {
-          currentIndex = currentIndex + 1;
-          currentLast = found;
+          index = index + 1;
+          last = found;
           continue;
         }
         return found;

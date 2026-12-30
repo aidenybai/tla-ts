@@ -990,31 +990,30 @@ export const getZeroArityBody = (name: string, environment: Environment) => {
 };
 
 export const getStaticVariableIndex = (
-  expression: Expression,
+  givenExpression: Expression,
   environment: Environment,
-  isPrimed: boolean,
+  isGivenPrimed: boolean,
   visited = new Set<Definition>(),
 ): number | undefined => {
-  let currentExpression = expression;
-  let isCurrentPrimed = isPrimed;
+  let expression = givenExpression;
+  let isPrimed = isGivenPrimed;
   for (;;) {
-    if (currentExpression.kind === "Prime" && isCurrentPrimed) {
-      currentExpression = currentExpression.expression;
-      isCurrentPrimed = false;
+    if (expression.kind === "Prime" && isPrimed) {
+      expression = expression.expression;
+      isPrimed = false;
       continue;
     }
-    if (currentExpression.kind === "Label") {
-      currentExpression = currentExpression.body;
+    if (expression.kind === "Label") {
+      expression = expression.body;
       continue;
     }
-    if (currentExpression.kind !== "Identifier" || isLocallyResolved(currentExpression))
-      return undefined;
-    const index = environment.variableIndex.get(currentExpression.name);
-    if (index !== undefined) return isCurrentPrimed ? undefined : index;
-    const definition = getZeroArityBody(currentExpression.name, environment);
+    if (expression.kind !== "Identifier" || isLocallyResolved(expression)) return undefined;
+    const index = environment.variableIndex.get(expression.name);
+    if (index !== undefined) return isPrimed ? undefined : index;
+    const definition = getZeroArityBody(expression.name, environment);
     if (!definition || visited.has(definition)) return undefined;
     visited.add(definition);
-    currentExpression = definition.body;
+    expression = definition.body;
   }
 };
 

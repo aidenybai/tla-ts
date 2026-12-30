@@ -5,15 +5,15 @@ import { COMPARISONS } from "./replaced-builtins";
 type SymbolReader = (node: ts.Node) => ts.Symbol | undefined;
 
 const isSameReference = (
-  left: ts.Expression,
-  right: ts.Expression,
+  givenLeft: ts.Expression,
+  givenRight: ts.Expression,
   getSymbol: SymbolReader,
 ): boolean => {
-  let currentLeft = left;
-  let currentRight = right;
+  let left = givenLeft;
+  let right = givenRight;
   for (;;) {
-    const first = skipCasts(currentLeft);
-    const second = skipCasts(currentRight);
+    const first = skipCasts(left);
+    const second = skipCasts(right);
     if (ts.isIdentifier(first) && ts.isIdentifier(second)) {
       const symbol = getSymbol(first);
       return symbol !== undefined && symbol === getSymbol(second);
@@ -26,8 +26,8 @@ const isSameReference = (
       )
     )
       return false;
-    currentLeft = first.expression;
-    currentRight = second.expression;
+    left = first.expression;
+    right = second.expression;
   }
 };
 
