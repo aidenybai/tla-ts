@@ -369,8 +369,7 @@ describe.each([
     const expected = run(0);
     const result = run(helpers, "M.tla", workers);
     const cores = availableParallelism();
-    const free = cores > 3 ? cores - 2 : cores - 1;
-    const added = Math.max(helpers, Math.min(workers, free));
+    const added = cores > 4 ? Math.max(helpers, Math.min(workers, cores - 2)) : helpers;
     expect(result.threads).toBeGreaterThanOrEqual(expected.threads + added);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);

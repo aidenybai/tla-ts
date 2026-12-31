@@ -291,8 +291,6 @@ export interface TypedChunkResult {
   isFailed: boolean;
   /** Whether a state had a record that the worker's pools don't have yet. */
   isRecordMissing: boolean;
-  /** How long the thread that expanded the chunk took. */
-  expandMs: number;
   isFingerprinted: boolean;
   records: Int32Array<SharedArrayBuffer>;
   bytes: Uint8Array<SharedArrayBuffer>;
@@ -2628,7 +2626,6 @@ const createExpand = (
       count: 0,
       isFailed,
       isRecordMissing: false,
-      expandMs: 0,
       isFingerprinted: false,
       records: records.data,
       bytes: bytes.data,
@@ -2642,7 +2639,6 @@ const createExpand = (
     mergedHashes = chunk.coordHashes ?? mergedHashes;
     workerCtx.claims = chunk.claims ?? workerCtx.claims;
     if (chunk.isInitial === true) return checkInitialStates(chunk);
-    const startedAt = live === undefined ? 0 : performance.now();
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
     bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
@@ -2746,7 +2742,6 @@ const createExpand = (
       count,
       isFailed,
       isRecordMissing,
-      expandMs: live === undefined ? 0 : performance.now() - startedAt,
       isFingerprinted: chunk.isFingerprinted,
       records: records.data,
       bytes: bytes.data,

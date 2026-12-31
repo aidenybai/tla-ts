@@ -78,7 +78,7 @@ import {
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
 import { createInitialChecks } from "./initial-checks";
-import { getHelperThreads, getLiveHelperThreads, getMergingShare } from "./second-thread";
+import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
 import type { HashPlan, HashStep } from "./state-hasher";
@@ -13747,9 +13747,6 @@ const growTable = (table: StateTable) => {
 };
 
 const SUMMARY_WORDS = 4;
-const LEAST_MEASURED_STATES = 128;
-
-const getMovingAverage = (average: number, latest: number) => average * 0.9 + latest * 0.1;
 
 const findFreeSlot = (
   hashes: Int32Array,
@@ -15763,17 +15760,9 @@ const search = (
       dispatched = end;
       return chunk;
     };
-    let expandMs = 0;
-    let mergeMs = 0;
-    const mergingShare = getMergingShare();
-    const isHeldByMerging = () =>
-      live !== undefined &&
-      mainExpander !== undefined &&
-      mergeMs > mergingShare * (mergeMs + expandMs);
     const getIdlestWorker = () => {
       let worker = 0;
-      const helpers = isHeldByMerging() ? 1 : active.count;
-      for (let other = 1; other < helpers; other++) {
+      for (let other = 1; other < active.count; other++) {
         if (active.getPending(other) < active.getPending(worker)) worker = other;
       }
       return worker;
@@ -15873,9 +15862,6 @@ const search = (
         isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
         return merged;
       }
-      const mergedAt = performance.now();
-      const isMeasured = result.count >= LEAST_MEASURED_STATES;
-      if (isMeasured) expandMs = getMovingAverage(expandMs, result.expandMs / result.count);
       chunks.delete(merged);
       const chunkEnd = merged + result.count;
       const records = result.records;
@@ -15997,9 +15983,6 @@ const search = (
         if (isPathKept) pushFinds(finds, newStates);
       }
       finishChunk(result, chunkEnd);
-      if (isMeasured) {
-        mergeMs = getMovingAverage(mergeMs, (performance.now() - mergedAt) / result.count);
-      }
       periodic.lasso = check.reportProgress?.(
         statistics.generated,
         statistics.distinct,
