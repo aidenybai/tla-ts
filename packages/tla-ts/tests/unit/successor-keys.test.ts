@@ -4,8 +4,8 @@ import { ATOM_BASE, type Plain } from "../../src/typed-tier-runtime";
 
 const PARENT: Plain[] = [[1, 2, 3], [[0, false], 5], 7];
 
-const createKeys = (parent: Plain[] | undefined) => {
-  const keys = new SuccessorKeys();
+const createKeys = (parent: Plain[] | undefined, variables = [0, 1, 2]) => {
+  const keys = new SuccessorKeys(Int32Array.from(variables));
   keys.start(parent);
   return keys;
 };
@@ -41,6 +41,13 @@ describe("the keys of a state's successors", () => {
     add(keys, other, [3, 4]);
     expect(find(keys, state)).toEqual([1, 2]);
     expect(find(keys, other)).toEqual([3, 4]);
+  });
+
+  it("gives a key again to a successor that differs only in what isn't read", () => {
+    const keys = createKeys(PARENT, [0, 1]);
+    add(keys, [[1, 5, 3], PARENT[1], 8], [1, 2]);
+    expect(find(keys, [[1, 5, 3], PARENT[1], 9])).toEqual([1, 2]);
+    expect(find(keys, [[1, 6, 3], PARENT[1], 8])).toBeUndefined();
   });
 
   it("forgets the successors of the state before", () => {

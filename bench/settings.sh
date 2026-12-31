@@ -1,4 +1,4 @@
-VARIANTS="568faad"
+VARIANTS="b4ebcd6"
 ROUNDS=9
 MINUTES=22
 JOBS_a="ps88/PS88:4 ps88/PS88:1 bench/Queue/Queue:4 bench/Queue/Queue:1 lg12/LG12:1"
