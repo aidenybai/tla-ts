@@ -76,6 +76,7 @@ import {
   getUnexpectedPrefix,
   traceFingerprintFailure,
   type FailureOptions,
+  type ReplayFailure,
 } from "./check-failure";
 import {
   createTraceBuilder,
@@ -340,7 +341,8 @@ export type OutputLine =
   | InitialStateViolation
   | EvaluationWarning
   | UncaughtException
-  | ViolationProgress;
+  | ViolationProgress
+  | FailureProgress;
 
 export type CheckProgress =
   | { kind: "parsed" }
@@ -504,6 +506,13 @@ interface ReportedViolation extends Omit<Violation, "loopStart"> {
 type FailedLiveState =
   | { kind: "checked"; callStack: Expression[] | undefined; additional?: Violation }
   | { kind: "overflowed" };
+
+interface NextReplay {
+  failure: ReplayFailure | undefined;
+  /** The successor that the replay was checking as it stopped. */
+  successor: Successor | undefined;
+  incomplete: TlaIncompleteSuccessorError | undefined;
+}
 
 interface FailedReplay {
   result: FailureOptions | undefined;
@@ -1152,9 +1161,11 @@ const searchStates = (
   // Deviation from TLC: ModelChecker's main-thread replay throws a NullPointerException in TLCExt#getTrace, so TLC blames a constraint that reads Trace.
   // Deviation from TLC: that replay collects each action's successors in a StateVec that -maxSetSize bounds, so TLC prints the frames where the list overflows under the message of the error it replays.
   // TLC replays an error on its main thread, whose generator for random values goes on from the initial states.
-  const replayNext = (index: number) =>
-    runtime.runWithStartupRandom(() =>
-      getReplayFailure(environment, (tracing) => {
+  const runNextReplay = (index: number): NextReplay =>
+    runtime.runWithStartupRandom(() => {
+      let successor: Successor | undefined;
+      let incomplete: TlaIncompleteSuccessorError | undefined;
+      const failure = getReplayFailure(environment, (tracing) => {
         const state = states[index];
         const sourceState = stateWriter && getStoredGraphState(index, state, depths[index]);
         const addReplayed = createReplayedStates(tracing);
@@ -1170,6 +1181,7 @@ const searchStates = (
           const checkSuccessors = (successors: Value[][]) => {
             for (let position = 0; position < successors.length; position++) {
               const next = successors[position];
+              successor = { state: next, action: action.name };
               const addFingerprint = () => {
                 const replayed = addReplayed(next);
                 if (coverage && replayed.isUnseen)
@@ -1208,6 +1220,7 @@ const searchStates = (
               if (!isGoingOn) throw STOP_REPLAY;
               runtime.queueSize += runtime.distinctStates - distinctStates;
             }
+            successor = undefined;
           };
           const replayed = getReplayedSuccessors(action, state, tracing, (successors) => {
             const frames = callStack.splice(0);
@@ -1216,10 +1229,19 @@ const searchStates = (
             successors.length = 0;
           });
           checkSuccessors(replayed.successors);
-          if (replayed.isIncomplete) throw STOP_REPLAY;
+          if (replayed.incomplete) {
+            incomplete = createIncompleteSuccessorError(
+              replayed.incomplete,
+              action.name,
+              environment,
+            );
+            throw STOP_REPLAY;
+          }
         }
-      }),
-    );
+      });
+      return { failure, successor, incomplete };
+    });
+  const replayNext = (index: number): FailureOptions | undefined => runNextReplay(index).failure;
   const tlcFingerprints: number[] = [];
   const setTlcFingerprint = (index: number, fingerprintState: Value[]) => {
     tlcFingerprints[index] = Number(BigInt.asIntN(32, search.toTlcFingerprint(fingerprintState)));
@@ -1516,7 +1538,8 @@ const searchStates = (
           failureOptions.initialState && !(error instanceof TlaModuleError)
             ? toRecord(failureOptions.initialState)
             : undefined,
-        exitCode: getFailureExitCode(error, failureOptions, is174),
+        exitCode:
+          failureOptions.reported?.exitCode ?? getFailureExitCode(error, failureOptions, is174),
         callStack: failureOptions.callStack,
         ...(failureOptions.liveCallStack && { liveCallStack: failureOptions.liveCallStack }),
         ...(failureOptions.fingerprint && { fingerprint: failureOptions.fingerprint }),
@@ -1529,9 +1552,8 @@ const searchStates = (
   const reportIncompleteSuccessor = (
     index: number,
     error: TlaIncompleteSuccessorError,
-    liveSuccessors: LiveSuccessor[],
+    liveSuccessors?: LiveSuccessor[],
   ) => {
-    runtime.generatedStates++;
     const stateTrace = traces.getStateTrace(index, {
       incomplete: error.state,
       isPrintedOnly: true,
@@ -1568,8 +1590,8 @@ const searchStates = (
       nextActions.length,
       options.version,
     );
-    const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
-    const added = live.result;
+    const live = liveSuccessors && captureOutput(() => addFailedLiveState(index, liveSuccessors));
+    const added = live?.result;
     const trace = stateTrace.trace;
     const traceFailure =
       stateTrace.traceFailure ??
@@ -1594,14 +1616,14 @@ const searchStates = (
                 ),
               ],
         },
-        live.lines,
+        live?.lines ?? [],
       ),
-      { isConsole: true },
+      liveSuccessors && { isConsole: true },
     );
     const failure = createFailureResult(
       error,
       checked.behavior,
-      { callStack: added.kind === "checked" ? added.callStack : undefined, traceFailure },
+      { callStack: added?.kind === "checked" ? added.callStack : undefined, traceFailure },
       checked.postcondition,
     );
     const incomplete = withOutDegrees({
@@ -1613,10 +1635,10 @@ const searchStates = (
         toolMessage: message,
         exitCode: EXIT_STATUS.specEvaluationFailure,
       },
-      ...(added.kind === "checked" &&
+      ...(added?.kind === "checked" &&
         added.additional && { additionalViolation: added.additional }),
     });
-    return added.kind === "overflowed" ? reportFailureThenOverflow(incomplete, index) : incomplete;
+    return added?.kind === "overflowed" ? reportFailureThenOverflow(incomplete, index) : incomplete;
   };
   let unstoredFingerprint: Value[] | undefined;
   const countDistinctState = () => {
@@ -2059,7 +2081,11 @@ const searchStates = (
           isPrintedOnly: true,
           isRebuildFailureKept: true,
         });
-        const replay = replayFailedSuccessor(index, liveSuccessors);
+        const replay = replayFailedSuccessor(
+          index,
+          liveSuccessors,
+          options.isContinued && found.isInModel ? replayPastInvariant : replayNext,
+        );
         const failure = createReplayedFailure(
           error,
           behavior,
@@ -2664,7 +2690,35 @@ const searchStates = (
       return { kind: "checked", callStack: getLiveCallStack(error, index, liveSuccessors) };
     }
   };
-  const replayFailedNext = (index: number, liveSuccessors: LiveSuccessor[]): FailedReplay => {
+  // TLC's replay skips the state whose invariant failed, as it has seen it, and under -continue reports the next failure it meets.
+  const replayPastInvariant = (index: number): FailureOptions | undefined =>
+    runtime.runWithStartupRandom(() => {
+      const replay = runNextReplay(index);
+      const failure = replay.failure;
+      if (!failure && !replay.incomplete) return undefined;
+      const reported = replay.incomplete
+        ? reportIncompleteSuccessor(index, replay.incomplete).failure
+        : createFailureResult(
+            failure?.caught,
+            replay.successor
+              ? traces.getTrace(index, replay.successor, {
+                  isPrintedOnly: true,
+                  isRebuildFailureKept: true,
+                })
+              : traces.getStateTrace(index, { isPrintedOnly: true }),
+            { phase: "next", ...failure },
+          ).failure;
+      if (reported) output.getCapturedLines()?.push({ kind: "failure", failure: reported });
+      return {
+        reported,
+        ...(replay.incomplete && { outDegrees: getFailureOutDegrees() }),
+      };
+    });
+  const replayFailedNext = (
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+    replayState = replayNext,
+  ): FailedReplay => {
     const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
     const added = live.result;
     if (added.kind === "overflowed") return { result: {}, lines: live.lines, isOverflowed: true };
@@ -2672,7 +2726,7 @@ const searchStates = (
       const result: FailureOptions = { phase: "behavior-graph", callStack: added.callStack };
       return { result, lines: live.lines, isOverflowed: false };
     }
-    const replay = captureOutput(() => replayNext(index));
+    const replay = captureOutput(() => replayState(index));
     const result: FailureOptions =
       replay.result ?? (is174 ? {} : { outDegrees: getFailureOutDegrees() });
     if (added.additional) {
@@ -2700,10 +2754,14 @@ const searchStates = (
     ),
     ...(replay.additional && { additionalViolation: replay.additional }),
   });
-  const replayFailedSuccessor = (index: number, liveSuccessors: LiveSuccessor[]): FailedReplay =>
+  const replayFailedSuccessor = (
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+    replayState = replayNext,
+  ): FailedReplay =>
     is174
-      ? { ...captureOutput(() => replayNext(index)), isOverflowed: false }
-      : replayFailedNext(index, liveSuccessors);
+      ? { ...captureOutput(() => replayState(index)), isOverflowed: false }
+      : replayFailedNext(index, liveSuccessors, replayState);
   const replayOverflowedNext = (
     index: number,
     liveSuccessors: LiveSuccessor[] | undefined,
@@ -3448,9 +3506,10 @@ const searchStates = (
     } catch (error) {
       if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
       const failure = getSplitFailure(error, index);
-      return failure instanceof TlaIncompleteSuccessorError
-        ? reportIncompleteSuccessor(index, failure, liveSuccessors)
-        : reportNextStateFailure(failure, index, liveSuccessors, generated);
+      if (!(failure instanceof TlaIncompleteSuccessorError))
+        return reportNextStateFailure(failure, index, liveSuccessors, generated);
+      runtime.generatedStates++;
+      return reportIncompleteSuccessor(index, failure, liveSuccessors);
     }
   };
   const replayCounterFault = (first: number, fault: CounterFault) => {

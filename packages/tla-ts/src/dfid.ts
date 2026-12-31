@@ -733,7 +733,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             },
           );
         });
-        return isEachPassed && !replayed.isIncomplete;
+        return isEachPassed && !replayed.incomplete;
       });
       // TLC's printTrace throws a ClassCastException on the main thread, which its invariant and action-property catches swallow without -continue, so a violation ends the replay with no nested expressions.
       if (isPassed || (isViolated && !isContinued)) return;
