@@ -63,7 +63,6 @@ SvgKeywordsOf(s, element, name) ==
 \* Parsing: a length or an angle as [n, unit], where a percentage's unit is a percent sign.
 SvgLengthUnits == <<<<>>, <<37>>, N("em"), N("ex"), N("px"), N("cm"), N("mm"), N("in"), N("pt"), N("pc")>>
 SvgAngleUnits == <<<<>>, N("deg"), N("rad"), N("grad")>>
-SvgOtherUnits == {N("ch"), N("rem"), N("cap"), N("ic"), N("lh"), N("rlh"), N("vw"), N("vh"), N("vmin"), N("vmax"), N("q")}
 SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
 SvgMeasure(token, known) ==
   LET unit == IF token.t = "percentage" THEN <<37>> ELSE WebLower(token.v)
@@ -74,7 +73,7 @@ SvgMeasure(token, known) ==
   ELSE IF token.t \notin {"number", "dimension", "percentage"} THEN Absent
   ELSE IF unit \in known THEN [n |-> SvgFloat(StrToNum(token.raw)), unit |-> unit] ELSE Absent
 SvgParseOne(units, known) == LET tokens == CssTrim(SvgTokens(units)) IN IF Len(tokens) # 1 THEN Absent ELSE SvgMeasure(tokens[1], known)
-SvgAllLengths == Range(SvgLengthUnits) \cup SvgOtherUnits
+SvgAllLengths == Range(SvgLengthUnits) \cup WebLengthUnits
 SvgParseLength(units) == SvgParseOne(units, SvgAllLengths)
 SvgAllAngles == Range(SvgAngleUnits) \cup {N("turn")}
 SvgParseAngle(units) == SvgParseOne(units, SvgAllAngles)

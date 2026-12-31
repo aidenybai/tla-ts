@@ -15,19 +15,15 @@ ShapeFontSize(g, node) ==
   LET text == ShapeValue(g, node, N("font-size")) IN IF g.cx = Absent THEN NumFromInt(16) ELSE CssPixelsOf(text)
 \* A number in some unit, whose percentages are of base.
 ShapeMeasured(g, node, n, unit, base) ==
-  LET Times(top, bottom) == NumDiv(NumMul(n, top), NumFromInt(bottom))
-      window == IF g.cx = Absent THEN <<PosZero, PosZero>> ELSE g.cx.view
-  IN CASE unit \in {<<>>, N("px")} -> n
-       [] unit = <<37>> -> Times(base, 100)
-       [] unit \in DOMAIN MatrixUnits -> NumDiv(NumMul(n, NumFromInt(MatrixUnits[unit][1])), NumFromInt(MatrixUnits[unit][2]))
-       [] unit = N("em") -> Times(ShapeFontSize(g, node), 1)
-       [] unit \in {N("ex"), N("ch"), N("cap")} -> IF g.cx = Absent THEN Times(ShapeFontSize(g, node), 2) ELSE Times(NumMul(ShapeFontSize(g, node), FontShare(g.s, g.cx, LayoutTarget(node), unit)), 1)
-       [] unit = N("rem") -> Times(IF g.cx = Absent THEN NumFromInt(16) ELSE ShapeFontSize(g, WebDocumentElement(g.s, O(g.s, node).slots.doc)), 1)
-       [] unit = N("vw") -> Times(window[1], 100)
-       [] unit = N("vh") -> Times(window[2], 100)
-       [] unit = N("vmin") -> Times(MathMin2(window[1], window[2]), 100)
-       [] unit = N("vmax") -> Times(MathMax2(window[1], window[2]), 100)
-       [] OTHER -> PosZero
+  LET Times(top, bottom) == NumDiv(NumMul(n, top), NumFromInt(bottom)) IN
+  CASE unit \in {<<>>, N("px")} -> n
+    [] unit = <<37>> -> Times(base, 100)
+    [] unit \in DOMAIN MatrixUnits -> NumDiv(NumMul(n, NumFromInt(MatrixUnits[unit][1])), NumFromInt(MatrixUnits[unit][2]))
+    [] unit = N("em") -> Times(ShapeFontSize(g, node), 1)
+    [] g.cx # Absent -> Times(CssUnitSize(g.s, g.cx, LayoutTarget(node), N("width"), unit), 1)
+    [] unit \in {N("ex"), N("ch"), N("cap")} -> Times(ShapeFontSize(g, node), 2)
+    [] unit = N("rem") -> Times(NumFromInt(16), 1)
+    [] OTHER -> PosZero
 ShapeDiagonal(view) == NumDiv(MathHypot(view), MathSqrt(NumFromInt(2)))
 ShapeBase(name, view) ==
   CASE name \in {<<120>>, N("width"), N("cx"), N("rx"), N("x1"), N("x2"), N("dx")} -> view[1]
