@@ -3572,6 +3572,20 @@ export const measure = (box: Box) => {
     });
   });
 
+  it.each(["WF_a", "SF_a"])(
+    "calls no export whose parameter has the field %s, which TLA+ reads as fairness",
+    (field) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const pick = (box: { ${field}: 1 | 2; b: boolean }): number => (box.b ? box.${field} : 0);\nexport const answer = (): 0 => 0;\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(`TLA+ can't name the field ${field}\n`);
+    },
+  );
+
   it("calls no export whose parameter holds an integer past TLC's, and checks the others", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
