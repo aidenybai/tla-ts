@@ -4411,18 +4411,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map(getPropertyTerm).join(", ")}>>, primitives |-> ${getKindSet(primitives)}]`,
       );
     const getValueTerm = (property: ts.Symbol, propertyType: ts.Type): string => {
-      const instances =
+      const prototypeTypes =
         property.name === "prototype"
           ? checker
               .getRootSymbols(property)
               .filter((root) => root.flags & ts.SymbolFlags.Prototype)
               .map((root) => checker.getTypeOfSymbol(root))
-              .filter((instance) => !instance.getSymbol()?.declarations?.every(isInDeclarationFile))
+              .filter(
+                (prototypeType) =>
+                  !prototypeType.getSymbol()?.declarations?.every(isInDeclarationFile),
+              )
           : [];
       const members = getUnionMembers(propertyType);
-      if (!members.some((member) => instances.includes(member))) return getInner(propertyType);
+      if (!members.some((member) => prototypeTypes.includes(member))) return getInner(propertyType);
       const terms = members.map((member) =>
-        instances.includes(member)
+        prototypeTypes.includes(member)
           ? getPropertiesTerm(
               getPrototypeMethods(member),
               (method) => getValueTerm(method, checker.getTypeOfSymbol(method)),
