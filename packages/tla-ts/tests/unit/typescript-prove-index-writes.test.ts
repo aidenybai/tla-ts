@@ -37,3 +37,42 @@ describe("prove writes an element or a key as JavaScript does", () => {
     expect(await proveUnproved(write, size)).toEqual([]);
   });
 });
+
+const proveProgram = async (source: string) => {
+  const spec = await tlaTs.compile({ source, fileName: "grid.ts" });
+  const result = await tlaTs.prove({ ...spec, backends: ["smt"], workers: 4, cache: false });
+  expect(result.missingProofCount + result.omittedProofCount).toBe(0);
+  return result.obligations.every(
+    (obligation) => obligation.status === "proved" || obligation.status === "trivial",
+  );
+};
+
+describe("prove writes an element of an array in the state", () => {
+  it.each([
+    ["any index of an array", "items[index] = value", "items.length === 2"],
+    ["an index past a row", "if (index <= 2) grid[1][index] = value", "grid[1].length === 2"],
+    ["the end of an empty row", "rows[0][rows[0].length] = value", "rows[0].length === 0"],
+  ])("rejects a length that a write to %s breaks", async (_title, write, claim) => {
+    const isProved = await proveProgram(`let items: number[] = [0, 0];
+let grid = [[0, 0], [0, 0]];
+let rows: number[][] = [[]];
+export const set = (index: number, value: number) => {
+  if (index < 0) return;
+  ${write};
+};
+export const holds = () => ${claim};
+`);
+    expect(isProved).toBe(false);
+  });
+
+  it("proves the lengths of a grid that a write inside it keeps", async () => {
+    const isProved = await proveProgram(`let grid = [[0, 0], [0, 0]];
+export const set = (row: number, column: number, value: number) => {
+  if (row < 0 || row >= grid.length || column < 0 || column >= grid[row].length) return;
+  grid[row][column] = value;
+};
+export const isPair = () => grid.length === 2 && grid[0].length === 2;
+`);
+    expect(isProved).toBe(true);
+  });
+});
