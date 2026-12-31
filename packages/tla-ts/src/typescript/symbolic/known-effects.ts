@@ -206,6 +206,16 @@ export const getMemberEffect = (node: ts.Node): Effect => {
     : "unknown";
 };
 
+/** Gets the effect of code that holds one of JavaScript's own functions, which it may call with any receiver. */
+export const getHeldEffect = (name: unknown): Effect =>
+  typeof name !== "string"
+    ? "none"
+    : MAKERS.has(name)
+      ? "unknown"
+      : MAKING_METHODS.has(name)
+        ? "making"
+        : "none";
+
 /** Gets the effect of code that names a global. */
 export const getGlobalEffect = (node: ts.Identifier): Effect => {
   const parent = node.parent;

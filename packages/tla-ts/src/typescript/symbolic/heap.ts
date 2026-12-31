@@ -1871,6 +1871,7 @@ export const createHeap = (
       isKeySkipped: isCopySkipped(key),
       isSkipped: (object, name) =>
         hasSkipped() &&
+        !(isLocked(object) && object.properties.get(name)?.kind === "data") &&
         (isUnread(object) || (typeof name === "string" && isUnreadField(object, name))),
     });
     if (isMaybeChanged) {

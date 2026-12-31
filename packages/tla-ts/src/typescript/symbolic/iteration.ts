@@ -69,11 +69,14 @@ export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
       "next",
       0,
       (receiver) => {
-        const values = receiver instanceof JsObject ? running.get(receiver) : undefined;
-        if (!(receiver instanceof JsObject) || values === undefined) {
+        const known = receiver instanceof JsObject ? receiver : undefined;
+        const values = known && running.get(known);
+        if (known !== undefined && (known.isCopy || (values !== undefined && heap.isOld(known)))) {
+          throw heap.refuseValue("an iterator that outlives its step");
+        }
+        if (values === undefined) {
           throw heap.createError("TypeError", "next called on an incompatible receiver");
         }
-        if (heap.isOld(receiver)) throw heap.refuseValue("an iterator that outlives its step");
         const result = values.next();
         return heap.createPlain([
           ["value", result.done === true ? undefined : result.value],

@@ -2,6 +2,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { isError } from "../../realm-checks";
 import { getTruth } from "./arithmetic";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
+import { iterate } from "./iteration";
 import {
   createDataProperty,
   isIncomplete,
@@ -166,32 +167,36 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     return object;
   };
 
+  const copyArray = (array: JsObject, depth: number) =>
+    Object.defineProperty(
+      list(array).map((inner) => toHost(inner, depth + 1)),
+      Symbol.iterator,
+      { value: () => Iterator.from(iterate(heap, array)).map((inner) => toHost(inner, depth + 1)) },
+    );
+
+  const copyObject = (object: JsObject, depth: number) => {
+    if (object.className !== "Object" || object.proxy !== undefined) {
+      throw heap.refuseValue("a call of one of JavaScript's own functions with an object");
+    }
+    return Object.fromEntries(
+      heap
+        .getKeys(object)
+        .filter((key) => heap.getOwn(object, key)?.isEnumerable === true)
+        .map((key) => [key, toHost(heap.get(object, key), depth + 1)]),
+    );
+  };
+
   const toHost = (value: JsValue, depth = 0): unknown => {
     const concrete = heap.toConcrete(value);
     if (!(concrete instanceof JsObject)) return concrete;
     if (concrete.host !== undefined) return concrete.host;
     if (concrete.typed !== undefined) return concrete.typed.elements;
     if (concrete.className === "Date") return new Date(concrete.time);
-    if (concrete.className === "Array" && depth < MOST_NESTED) {
-      if (
-        concrete.prototype !== heap.getPrototype("Array") ||
-        heap.getOwn(concrete, Symbol.iterator) !== undefined
-      ) {
-        throw heap.refuse(
-          "a call of one of JavaScript's own functions with an array that has its own methods",
-        );
-      }
-      return list(concrete).map((inner) => toHost(inner, depth + 1));
-    }
-    if (concrete.className !== "Object" || concrete.proxy !== undefined || depth >= MOST_NESTED) {
+    if (depth >= MOST_NESTED) {
       throw heap.refuseValue("a call of one of JavaScript's own functions with an object");
     }
-    const made = Object.fromEntries(
-      heap
-        .getKeys(concrete)
-        .filter((key) => heap.getOwn(concrete, key)?.isEnumerable === true)
-        .map((key) => [key, toHost(heap.get(concrete, key), depth + 1)]),
-    );
+    const made =
+      concrete.className === "Array" ? copyArray(concrete, depth) : copyObject(concrete, depth);
     let holder: JsObject | null = concrete;
     while (holder !== null && !heap.isBuiltin(holder)) {
       for (const key of holder.properties.keys()) {

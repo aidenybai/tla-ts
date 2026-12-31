@@ -94,7 +94,7 @@ describe("a copy of a value whose type says nothing about it", () => {
   ])("refuses to assign its keys, which may set a prototype or run a setter: %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(false);
     expect(() => isProved(body, claim)).toThrow(
-      "tla-ts can't prove a copy of the keys of note, which may set a prototype or run a setter",
+      /can't prove a (?:copy of the keys of note, which may set a prototype or run a setter|value of type any)$/,
     );
   });
 
@@ -109,7 +109,9 @@ describe("a copy of a value whose type says nothing about it", () => {
     ],
   ])("refuses to write a key that may run an inherited setter: %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(false);
-    expect(() => isProved(body, claim)).toThrow("tla-ts can't prove a write of the key");
+    expect(() => isProved(body, claim)).toThrow(
+      /can't prove a (?:write of the key|value of type any$)/,
+    );
   });
 
   it.each([
@@ -119,7 +121,9 @@ describe("a copy of a value whose type says nothing about it", () => {
     ["let total = 0; for (const key in { ...note }) total++; return total;", "exit.value === 0"],
   ])("refuses to list its keys: %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(false);
-    expect(() => isProved(body, claim)).toThrow("tla-ts can't prove the keys of a copy of note");
+    expect(() => isProved(body, claim)).toThrow(
+      /can't prove (?:the keys of a copy of note|a use of note\.toJSON, whose type says nothing about it$)/,
+    );
   });
 
   it.each([
@@ -158,7 +162,7 @@ describe("a copy of a value whose type says nothing about it", () => {
   ])("refuses to read a prototype that an assigned key may have set: %s", (body) => {
     expect(holdsInNode(body, "exit.value")).toBe(false);
     expect(() => isProved(body, "exit.value")).toThrow(
-      "tla-ts can't prove the prototype of an object that got the keys of note",
+      /can't prove (?:the prototype of an object that got the keys of note|a value of type any$)/,
     );
   });
 

@@ -271,6 +271,11 @@ export const isCallingMethod = (node: ts.Node) =>
   isCalled(node.parent);
 
 /** Whether a name in code only calls a function of `Object` whose changes are known. */
+export const isPureObjectCall = (node: ts.Identifier) => {
+  const method = isMemberAccess(node.parent) ? getObjectMethod(node.parent.parent) : undefined;
+  return method !== undefined && isCalled(node.parent) && PURE_OBJECT_METHODS.has(method);
+};
+
 export const isKnownObjectCall = (node: ts.Identifier) => {
   const method = isMemberAccess(node.parent) ? getObjectMethod(node.parent.parent) : undefined;
   return (

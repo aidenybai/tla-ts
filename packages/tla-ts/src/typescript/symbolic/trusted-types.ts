@@ -12,6 +12,18 @@ const getRoot = (node: ts.Expression): ts.Expression => {
     : root;
 };
 
+/** Gives nodes outside the program's files, such as those of a CommonJS module, no symbol and the type any. TypeScript throws for a `this` there. */
+export const createFileChecker = (
+  checker: ts.TypeChecker,
+  files: ReadonlySet<ts.SourceFile>,
+): ts.TypeChecker => ({
+  ...checker,
+  getTypeAtLocation: (node) =>
+    files.has(node.getSourceFile()) ? checker.getTypeAtLocation(node) : checker.getAnyType(),
+  getSymbolAtLocation: (node) =>
+    files.has(node.getSourceFile()) ? checker.getSymbolAtLocation(node) : undefined,
+});
+
 /** Creates a check whether an expression is a number, a boolean or a string by its type. It holds for no expression once the program gives a value without a type to a place of such a type. */
 export const createPrimitiveCheck = (files: readonly ts.SourceFile[], checker: ts.TypeChecker) => {
   const isPrimitive = (type: ts.Type | undefined) => type !== undefined && isPrimitiveType(type);

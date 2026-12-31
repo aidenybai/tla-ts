@@ -431,7 +431,6 @@ describe("contracts beside syntax that the prover refuses", () => {
     ["a decorated method", "class Own { @mark go() {} }"],
     ["a decorated class", "@mark class Own {}"],
     ["a field with an accessor", "class Own { accessor late = (held.count = 6); } new Own();"],
-    ["a using declaration", "using own = { [Symbol.dispose]: () => { held.count = 6; } };"],
     [
       "a parameter property",
       "class Own { constructor(readonly late = (held.count = 6)) {} } new Own();",
@@ -453,7 +452,6 @@ TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 5);
 
 describe("contracts beside a refused statement that they skip as a whole", () => {
   const STATEMENTS = [
-    ["a using declaration", "using own = tool;"],
     ["a decorated class", "@mark class Own {}"],
     ["a field with an accessor", "class Own { accessor late = mark(); } new Own();"],
     ["a call that suspends", "(function* () { mark(); yield 1; })().next();"],
@@ -486,11 +484,6 @@ TLA.contract(put, ({ args, exit }: any) => exit.ok && ${claim});
       const body = createBody(code, "exit.value === 0").replace("[size, held.count, text]", read);
       expect(isProved(body)).toBe(false);
     }
-  });
-
-  it("know that a using declaration acts when its block ends", () => {
-    const body = createBody("using own = tool; text = 0;", "exit.value === 0");
-    expect(isProved(body.replace("[size, held.count, text]", "text"))).toBe(false);
   });
 
   it.each([
@@ -986,17 +979,338 @@ describe("contracts beside a value that the host gets", () => {
 });
 
 describe("contracts beside a using declaration", () => {
-  const createUsing = (target: string) => `${STATE}
-const make = () => ({ [Symbol.dispose]: () => { ${target}.count = 6; } });
-export const put = (size: number): any => {
-  { using made = make(); }
-  return held.count;
-};
-TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 5);
+  const createUsing = (code: string, claim: string) => `${STATE}
+const make = (log: number[], id: number): any => ({ [Symbol.dispose]() { log.push(id); } });
+export const put = (size: number): any => { const log: number[] = []; ${code} };
+TLA.contract(put, ({ exit }: any) => ${claim});
 `;
 
-  it("follow what its value disposes of", () => {
-    expect(isProved(createUsing("spare"))).toBe(true);
-    expect(isProved(createUsing("held"))).toBe(false);
+  it.each([
+    [
+      "disposes in reverse order",
+      "{ using a = make(log, 1), b = make(log, 2); using c = make(log, 3); log.push(0); } return log.join();",
+      '"0,3,2,1"',
+      '"0,1,2,3"',
+    ],
+    [
+      "disposes as a block throws",
+      "try { using a = make(log, 1); throw 5; } catch (error) { log.push(error as number); } return log.join();",
+      '"1,5"',
+      '"5,1"',
+    ],
+    [
+      "disposes after the value that a function returns",
+      "const run = () => { using a = make(log, 1); return log.length; }; const seen = run(); return seen * 10 + log.length;",
+      "1",
+      "11",
+    ],
+    [
+      "disposes as a loop breaks",
+      "for (let turn = 0; turn < 3; turn++) { using a = make(log, turn); if (turn === 1) break; } return log.join();",
+      '"0,1"',
+      '"0"',
+    ],
+    [
+      "disposes after each turn of a loop",
+      "for (using one of [make(log, 1), make(log, 2)]) log.push(0); return log.join();",
+      '"0,1,0,2"',
+      '"0,0"',
+    ],
+    [
+      "disposes the other values if one throws",
+      "try { using a = make(log, 1); using b = { [Symbol.dispose]() { throw 6; } }; } catch (error) { log.push(error as number); } return log.join();",
+      '"1,6"',
+      '"6,1"',
+    ],
+    [
+      "disposes the values before one that can't be disposed",
+      "try { using a = make(log, 1), b = {} as any; log.push(9); } catch { log.push(2); } return log.join();",
+      '"1,2"',
+      '"2,1"',
+    ],
+    [
+      "reads the method before the block runs",
+      "const one = make(log, 1); { using a = one; one[Symbol.dispose] = () => { log.push(7); }; } return log.join();",
+      '"1"',
+      '"7"',
+    ],
+    [
+      "takes null and undefined",
+      "{ using a = null; using b = undefined; log.push(1); } return log.length;",
+      "1",
+      "0",
+    ],
+  ])("know that it %s", (_name, code, right, wrong) => {
+    expect(isProved(createUsing(code, `exit.ok && exit.value === ${right}`))).toBe(true);
+    expect(isProved(createUsing(code, `exit.ok && exit.value === ${wrong}`))).toBe(false);
+  });
+
+  it.each(["using a = {} as any; return 1;", "using a = 1 as any; return 1;"])(
+    "know that it throws for a value without the method: %s",
+    (code) => {
+      expect(isProved(createUsing(code, "!exit.ok"))).toBe(true);
+      expect(isProved(createUsing(code, "exit.ok"))).toBe(false);
+    },
+  );
+
+  it("refuse an error that hides another one", () => {
+    const code =
+      "try { using a = { [Symbol.dispose]() { throw 6; } }; throw 5; } catch (error) { return (error as any).error; }";
+    expect(isProved(createUsing(code, "exit.ok && exit.value === 5"))).toBe(false);
+  });
+
+  it("follow what its value disposes of beside an unusual call", () => {
+    const createShared = (target: string) =>
+      createUsing(
+        `try { String(size).localeCompare("b"); using a = { [Symbol.dispose]: () => { ${target}.count = 6; } }; } catch {} return held.count;`,
+        "exit.ok && exit.value === 5",
+      );
+    expect(isProved(createShared("spare"))).toBe(true);
+    expect(isProved(createShared("held"))).toBe(false);
+  });
+});
+
+describe("contracts beside a call that changes an object it makes", () => {
+  const createRead = (part: string, claim: string) => `
+class Given { constructor(value: any) { return value; } }
+export const read = (note: unknown): any => { ${part} return 1; };
+TLA.contract(read, ({ exit }: any) => exit.ok && ${claim});
+`;
+  const LARGEST = "Math.max(2, 1) === 2";
+
+  it.each([
+    ["Object.defineProperties({}, { constructor: { value: 1 } });", LARGEST],
+    ['Object.defineProperty({}, "a", { value: 1 });', "[1].concat([2]).length === 2"],
+    ["Reflect.apply(() => 1, undefined, []);", LARGEST],
+    ["const held: any = new Proxy(Math, {});", LARGEST],
+    ["class Own { #mark = 1; grow() { this.#mark = 2; } } new Own().grow();", LARGEST],
+  ])("keep JavaScript's own objects beside %s", (part, claim) => {
+    expect(isProved(createRead(part, claim))).toBe(true);
+  });
+
+  it.each([
+    "const box: any = Object.assign({}, { real: Math }); box.real.max = () => 9;",
+    'const box: any = Object.defineProperty({}, "a", { value: Math }); box.a.max = () => 9;',
+    "const box: any = Object.setPrototypeOf({}, Math); box.__proto__.max = () => 9;",
+    'Reflect.apply(Object.defineProperty, undefined, [Math, "max", { value: () => 9 }]);',
+    "Reflect.apply(function (this: any) { this.max = () => 9; }, Math, []);",
+    "(new Proxy(Math, {}) as any).max = () => 9;",
+    "class Own extends Given { #mark = ((this as any).max = () => 9); } new Own(Math);",
+  ])("forget them beside %s", (part) => {
+    expect(isProved(createRead(part, LARGEST))).toBe(false);
+  });
+});
+
+describe("contracts on a comparison of texts that the prover can't follow", () => {
+  const createOrder = (result: string, claim: string) => `
+export const put = (size: number): any => {
+  let order: number = 0;
+  try { order = String(size).localeCompare("b"); } catch {}
+  return ${result};
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && ${claim});
+`;
+
+  it("know that it gives a number that equals itself", () => {
+    expect(isProved(createOrder("order === order", "exit.value"))).toBe(true);
+    expect(isProved(createOrder("order", 'typeof exit.value === "number"'))).toBe(true);
+  });
+
+  it.each(["exit.value === 0", "exit.value < 0", "exit.value !== 1"])(
+    "don't guess its sign: %s",
+    (claim) => {
+      expect(isProved(createOrder("order", claim))).toBe(false);
+    },
+  );
+});
+
+describe("contracts on an iterator that another export stores", () => {
+  const createStored = (iterator: string, result: string, claim: string) => `
+let made: any = undefined;
+export const put = (size: number): any => { const last = size > 0 ? 2 : 2; made = ${iterator}; };
+export const read = (size: number): any => ${result};
+TLA.contract(read, ({ exit }: any) => ${claim});
+`;
+
+  it.each([
+    "[last].values()",
+    "[last].values().map((value) => value)",
+    "new Set([last]).values()",
+    '"2".matchAll(/2/g)',
+  ])("refuse to read %s", (iterator) => {
+    const next = createStored(
+      iterator,
+      "made === undefined ? 1 : made.next().value",
+      "!exit.ok || exit.value === 1",
+    );
+    expect(isProved(next)).toBe(false);
+    expect(isProved(createStored(iterator, "size", "exit.ok"))).toBe(true);
+  });
+});
+
+describe("contracts on an array that has its own iterator", () => {
+  const createList = (setup: string, result: string, claim: string) => `
+export const put = (size: number): any => {
+  let calls = 0;
+  const list: any = ["a", "b"];
+  ${setup}
+  return ${result};
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === ${claim});
+`;
+  const OWN = 'list[Symbol.iterator] = () => { calls++; return ["x", "y"].values(); };';
+  const FORMAT = 'new Intl.ListFormat("en").format(list)';
+
+  it.each([
+    ["the values of the iterator", OWN, FORMAT, '"x and y"', '"a and b"'],
+    ["the calls of the iterator", OWN, `[${FORMAT}, calls][1]`, "1", "0"],
+    ["a list that is read by index", OWN, 'new Intl.NumberFormat(["en"]).format(5)', '"5"', '"6"'],
+    [
+      "an array with another prototype",
+      "Object.setPrototypeOf(list, Object.create(Array.prototype));",
+      FORMAT,
+      '"a and b"',
+      '"b and a"',
+    ],
+  ])("know %s", (_name, setup, result, right, wrong) => {
+    expect(isProved(createList(setup, result, right))).toBe(true);
+    expect(isProved(createList(setup, result, wrong))).toBe(false);
+  });
+});
+
+describe("contracts beside a held object of JavaScript", () => {
+  const createHeld = (setup: string, part: string, claim = "Math.max(2, 1) === 2") => `
+class Given { constructor(one: any) { return one; } }
+${setup}
+export const run = (note: unknown): any => { ${part} };
+export const read = (size: number): any => 1;
+TLA.contract(read, ({ exit }: any) => exit.ok && ${claim});
+`;
+
+  it.each([
+    ["a variable", "const held: any = Math;", "return held;"],
+    ["a list", "", "const held: any = [Math]; return held.length;"],
+    ["a Proxy", "", "const held: any = new Proxy(Math, {}); return held;"],
+    ["a call", "", "return ((one: any) => one)(Math);"],
+    ["a prototype", "", "return Object.getPrototypeOf(Math);"],
+    ["a write of another member", "const held: any = Math;", "held.other = 2;"],
+    ["a write into a literal", "const box: any = { a: 1 };", 'Reflect.set(box, "a", 2);'],
+  ])("keep the members beside %s", (_name, setup, part) => {
+    expect(isProved(createHeld(setup, part))).toBe(true);
+  });
+
+  it.each([
+    ["an assignment", "const held: any = Math;", "held.max = () => 9;"],
+    ["a computed key", 'const held: any = Math; const keys = ["max"];', "held[keys[0]] = () => 9;"],
+    ["a destructuring", "const held: any = Math;", "[held.max] = [() => 9];"],
+    ["a loop", "const held: any = Math;", "for (held.max of [() => 9]);"],
+    ["a list", "const held: any = [Math];", "held[0].max = () => 9;"],
+    ["a function", "const held: any = () => Math;", "held().max = () => 9;"],
+    ["a callback", "const held: any = [Math];", "held.map((one: any) => { one.max = () => 9; });"],
+    ["Reflect in a variable", "const held: any = Reflect;", 'held.set(Math, "max", () => 9);'],
+    [
+      "a constructor that returns it",
+      "const box: any = new Given(Math);",
+      'Reflect.set(box, "max", () => 9);',
+    ],
+    ["Object.defineProperty", "const held: any = Math;", 'Object.defineProperty(held, "max", {});'],
+    [
+      "the receiver of Reflect.set",
+      "const held: any = Math; const box: any = { a: 1 };",
+      'Reflect.set(box, "max", () => 9, held);',
+    ],
+    [
+      "a setter of a literal",
+      "const box: any = { set a(one: any) { one.max = () => 9; } };",
+      'Reflect.set(box, "a", Math);',
+    ],
+    ["code in a text", "const held: any = Math;", 'held.max.constructor("Math.max = () => 9")();'],
+  ])("forget a member that code changes through %s", (_name, setup, part) => {
+    expect(isProved(createHeld(setup, part))).toBe(false);
+  });
+
+  it.each([
+    ["push", "held.push(7);"],
+    ["Array.of", "(Array.of as any).call(function () { return held; }, 7);"],
+  ])("forget the elements of a prototype that %s fills", (_name, part) => {
+    for (const value of ["Array.prototype", "Object.getPrototypeOf([])"]) {
+      const body = createHeld(`const held: any = ${value};`, part, "[,][0] === undefined");
+      expect(isProved(body)).toBe(false);
+    }
+  });
+});
+
+describe("contracts beside skipped code that names its own objects", () => {
+  const createNamed = (setup: string, part: string, result: string) => `
+export const put = (size: number): any => {
+  const list: any = [1];
+  const make: any = function () { return list; };
+  let kept = 1;
+  ${setup}
+  try { ${part} } catch {}
+  return ${result};
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 1);
+`;
+
+  it.each([
+    [
+      "an enum that the code changes",
+      "",
+      "enum Kind { A = 1 } (Kind as any).A = 5; kept = Kind.A;",
+      "kept",
+    ],
+    [
+      "Array.of in a variable",
+      "const of: any = Array.of;",
+      '("a".localeCompare("b"), of.call(make, 7));',
+      "list[0]",
+    ],
+    [
+      "Array.from in a list",
+      "const tools: any = [Array.from];",
+      '("a".localeCompare("b"), tools[0].call(make, [7]));',
+      "list[0]",
+    ],
+  ])("know that %s gives another value", (_name, setup, part, result) => {
+    expect(isProved(createNamed(setup, part, result))).toBe(false);
+    expect(isProved(createNamed(setup, part, "1"))).toBe(true);
+  });
+
+  it("keep an argument beside a write to a frozen object that a caller may pass", () => {
+    const createFrozen = (box: string) => `
+const box: any = ${box};
+export const give = () => box;
+export const put = (held: { n: number }): any => {
+  const before = held.n;
+  try { String(held.n); "a".localeCompare("b"); } catch {}
+  Reflect.set(box, "n", 5);
+  return held.n === before;
+};
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === true);
+`;
+    expect(isProved(createFrozen("Object.freeze({ n: 0 })"))).toBe(true);
+    expect(isProved(createFrozen("{ n: 0 }"))).toBe(false);
+  });
+});
+
+describe("contracts beside a function of a CommonJS module", () => {
+  it("follow one that reads this", () => {
+    const body = `import { TLA } from "tla";
+import old from "./old.cjs";
+export const put = (size: number): any => {
+  try { [String(size)].forEach(() => { old.run({}); }); } catch {}
+  return size;
+};
+TLA.contract(put, ({ args, exit }: any) => exit.ok && exit.value === args[0]);
+`;
+    const proof = compileSymbolicProofSpec({
+      source: desugar(body, "spec.ts", "prove"),
+      fileName: "/spec.ts",
+      files: new Map([
+        ["/old.cjs", "module.exports.run = function () { (function () { this.zz = 1; })(); };"],
+      ]),
+    });
+    expect(proof.source).toContain("putContract ==\n  TRUE\n");
   });
 });

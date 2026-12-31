@@ -200,6 +200,8 @@ const isErased = (node: ts.Node) =>
 const isLexical = (list: ts.VariableDeclarationList) =>
   (list.flags & ts.NodeFlags.BlockScoped) !== 0;
 
+const isNamedHolder = (node: ts.Node) => ts.isClassDeclaration(node) || ts.isEnumDeclaration(node);
+
 const getLexicalNames = (node: ts.Node) => {
   const statements = ts.isBlock(node)
     ? node.statements
@@ -211,7 +213,7 @@ const getLexicalNames = (node: ts.Node) => {
       ? statement.declarationList.declarations.flatMap((declaration) =>
           getBoundNames(declaration.name).map((name) => name.text),
         )
-      : ts.isClassDeclaration(statement) && statement.name !== undefined
+      : isNamedHolder(statement) && statement.name !== undefined
         ? [statement.name.text]
         : [],
   );
@@ -383,7 +385,7 @@ const listDeclaredNames = (part: ts.Statement) => {
       getBoundNames(declaration.name).map((name) => name.text),
     );
   }
-  return ts.isClassDeclaration(part) && part.name !== undefined ? [part.name.text] : [];
+  return isNamedHolder(part) && part.name !== undefined ? [part.name.text] : [];
 };
 
 const getGiven = (part: ts.Statement) => {
@@ -761,7 +763,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (isErased(statement)) continue;
       if (ts.isVariableStatement(statement) && isLexical(statement.declarationList)) {
         declareList(statement.declarationList, scope);
-      } else if (ts.isClassDeclaration(statement)) {
+      } else if (isNamedHolder(statement)) {
         declare(scope, statement.name?.text ?? "default", "variable");
       } else if (ts.isFunctionDeclaration(statement)) {
         const name = statement.name?.text ?? "default";

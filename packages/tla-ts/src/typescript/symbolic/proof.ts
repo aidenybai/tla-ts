@@ -59,7 +59,7 @@ import { createOpenedValues } from "./opened-values";
 import { readModuleValues } from "./module-values";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
 import { ANY_NAME, listRewritten } from "./rewritten-names";
-import { createPrimitiveCheck } from "./trusted-types";
+import { createFileChecker, createPrimitiveCheck } from "./trusted-types";
 import { createReferences } from "./references";
 import { createChangeSearch } from "./running-code";
 import { requireKnownChanges } from "./skipped-code";
@@ -551,7 +551,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
   const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
   const entry = program.sourceFile;
-  const checker = program.checker;
+  const checker = createFileChecker(program.checker, new Set(program.sourceFiles));
   const isLanguageFile =
     entry.text.includes(`@${LOWERED_TAG_PREFIX}`) || listMarkedExports(entry, checker).length > 0;
   const explorer = createExplorer(entry);

@@ -9,6 +9,7 @@ import {
   getGlobalEffect,
   getMemberEffect,
   isKnownSyntax,
+  getHeldEffect,
   isMakerKey,
   isChangingMaker,
   isAddingFields,
@@ -594,6 +595,11 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     isNamingMaker ||= effect === "making";
   };
 
+  const addHeldEffect = (value: JsValue) => {
+    const name = value instanceof JsObject ? value.properties.get("name") : undefined;
+    if (name?.kind === "data") addEffect(getHeldEffect(heap.resolve(name.value)));
+  };
+
   const isPrimitivePart = (node: ts.Expression): boolean =>
     heap.isPrimitiveNode(node) ||
     (isMemberAccess(node.parent) &&
@@ -686,8 +692,10 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
           if (code !== options.code || isInMadeFunction(node, code.node)) named.add(binding);
           const callee = getCalled(node, binding);
           if (callee !== undefined) called.add(callee);
-          else if (getHostOrigin(node, code) === "host") isHostReached = true;
-          else if (ts.isNewExpression(node.parent) && node.parent.expression === node) {
+          else if (getHostOrigin(node, code) === "host") {
+            isHostReached = true;
+            addHeldEffect(heap.resolve(binding.value));
+          } else if (ts.isNewExpression(node.parent) && node.parent.expression === node) {
             links.push(binding.value);
           } else pending.push(readFields(node, binding.value));
           if (isInTarget(node) || (isDeclared(node) && isVar(node))) {
@@ -935,8 +943,10 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       if (isDirect) direct.add(value);
       if (reached.has(value)) continue;
       meet(value);
-      if (heap.isBuiltin(value) || value.host !== undefined) isHostKept = true;
-      else readObject(value);
+      if (heap.isBuiltin(value) || value.host !== undefined) {
+        isHostKept = true;
+        if (isDirect) addHeldEffect(value);
+      } else readObject(value);
     }
   };
   const readCallees = () => {

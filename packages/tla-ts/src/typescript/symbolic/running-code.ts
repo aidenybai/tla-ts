@@ -1,7 +1,13 @@
 import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isPrimitiveType } from "../proof-domains";
-import { createBuiltinUses, getDeclaredName, isOfProgram, isTypeOnly } from "./builtin-uses";
+import {
+  createBuiltinUses,
+  getDeclaredName,
+  HELD_KEY,
+  isOfProgram,
+  isTypeOnly,
+} from "./builtin-uses";
 import { getGlobalEffect } from "./known-effects";
 import { getOutermostCast, getWrittenTarget, isHelper } from "./read-state";
 import { BUILTIN_METHODS, isMemberAccess } from "./skipped-writes";
@@ -69,6 +75,7 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
   const isPrimitive = (node: ts.Node) => isPrimitiveType(checker.getTypeAtLocation(node));
 
   const isKnownCallee = (callee: ts.Expression): boolean => {
+    if (ts.isArrowFunction(callee) || ts.isFunctionExpression(callee)) return true;
     if (!isMemberAccess(callee)) {
       return (
         ts.isIdentifier(callee) &&
@@ -94,9 +101,9 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
       ? (node.arguments ?? []).filter((argument) => !isPrimitive(argument))
       : [];
 
-  const addLaterChanges = (node: ts.Node, changes: Changes) => {
-    if (ts.isFunctionLike(node) || ts.isClassLike(node)) uses.addChanges(node, changes);
-    else ts.forEachChild(node, (inner) => addLaterChanges(inner, changes));
+  const visitLater = (node: ts.Node, visit: (code: ts.Node) => void) => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) visit(node);
+    else ts.forEachChild(node, (inner) => visitLater(inner, visit));
   };
 
   for (const file of files) {
@@ -162,9 +169,14 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
     const changes = createChanges();
     uses.addChanges(part, changes);
     for (const node of reached) {
-      if (uses.isHolding(node)) changes.builtins.add(ANY_KEY);
-      addLaterChanges(node, changes);
+      uses.addHeld(node, changes);
+      visitLater(node, (code) => uses.addChanges(code, changes));
       for (const inner of listNodes(node, () => true)) reach(inner);
+    }
+    if (changes.builtins.delete(HELD_KEY)) {
+      if (given.length > 0) changes.builtins.add(ANY_KEY);
+      uses.addWritten(part, changes);
+      for (const node of reached) visitLater(node, (code) => uses.addWritten(code, changes));
     }
     if (changes.builtins.has(ANY_KEY)) changes.functions.add(ANY_KEY);
     return changes;
