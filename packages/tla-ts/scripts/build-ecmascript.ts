@@ -185,7 +185,12 @@ createEnvironment(parseConfig("CONSTANTS None = None Empty = Empty Absent = Abse
     return existsSync(path) ? readFileSync(path, "utf8") : undefined;
   },
   print: () => {},
-  files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+  files: {
+    readFile: undefined,
+    writeFile: undefined,
+    appendFile: undefined,
+    makeDirectory: undefined,
+  },
 });
 
 console.log(`${parts.length} parts, ${operators.length} operators, ${names.length} names`);

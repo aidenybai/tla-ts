@@ -17,7 +17,7 @@ export const isSameMerge = (expected: Merge, tested: string): boolean =>
 
 export const hasPackageChecks = (successes: string[]): boolean =>
   [
-    "bun install --frozen-lockfile",
+    "./.github/actions/install",
     "./.github/actions/build",
     "bun run publint",
     "bun run typecheck",

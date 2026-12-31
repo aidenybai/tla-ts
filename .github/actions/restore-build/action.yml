@@ -14,7 +14,7 @@ runs:
       shell: bash
       run: |
         tree=$(git ls-tree HEAD -- \
-          .github/actions/build .github/actions/restore-build .github/workflows/ci.yml .node-version \
+          .github/actions/build .github/actions/install .github/actions/restore-build .github/workflows/ci.yml .node-version \
           package.json bun.lock vite.config.ts \
           packages/tla-ts/{ecmascript,package.json,scripts,src,tsconfig.build.json,tsconfig.json,vite.config.ts} \
           | git hash-object --stdin)

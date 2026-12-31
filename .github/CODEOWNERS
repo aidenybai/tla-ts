@@ -5,5 +5,6 @@
 AGENTS.md @aidenybai
 package.json @aidenybai
 bun.lock @aidenybai
+bunfig.toml @aidenybai
 vercel.json @aidenybai
 vite.config.ts @aidenybai

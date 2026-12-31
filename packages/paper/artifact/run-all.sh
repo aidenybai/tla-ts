@@ -16,7 +16,7 @@ elif [ -d "$HOME/tlaps/lib/tlaps/bin" ]; then
 fi
 
 if [ ! -f "$CLI" ]; then
-  (cd "$ROOT" && pnpm --filter tla build)
+  (cd "$ROOT" && bun run --cwd packages/tla-ts build)
 fi
 
 echo "overview replay"
@@ -85,12 +85,12 @@ if [ "$MODE" = "full" ]; then
   echo "RQ3 test262"
   if [ ! -d "$ROOT/packages/tla-ts/tests/conformance/.corpora/test262" ]; then
     echo "fetching test262"
-    (cd "$ROOT/packages/tla-ts" && pnpm conformance:fetch)
+    (cd "$ROOT/packages/tla-ts" && bun run conformance:fetch)
   fi
-  (cd "$ROOT/packages/tla-ts" && pnpm conformance:test262) | tee "$OUT/test262.txt"
+  (cd "$ROOT/packages/tla-ts" && bun run conformance:test262) | tee "$OUT/test262.txt"
 else
   echo "subset: running a prefix of test262"
-  (cd "$ROOT/packages/tla-ts" && pnpm conformance:test262 language/expressions/addition) | tee "$OUT/test262-subset.txt" || true
+  (cd "$ROOT/packages/tla-ts" && bun run conformance:test262 language/expressions/addition) | tee "$OUT/test262-subset.txt" || true
 fi
 
 echo "RQ5 contract faults"

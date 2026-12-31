@@ -82,12 +82,8 @@ jobs:
           sparse-checkout: |
             /*
             !/packages/conformance/test/
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
       - id: install
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/install
       - id: build
         uses: ./.github/actions/build
       - run: bun run publint
@@ -154,11 +150,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/install
       - uses: ./.github/actions/solvers
       - id: dist
         if: contains(matrix.command, 'TLA_TS_TEST_BUILD=runtime ')
@@ -197,13 +189,7 @@ jobs:
       - if: &run-conformance steps.report.outputs.path == ''
         uses: actions/checkout@v4
       - if: *run-conformance
-        uses: oven-sh/setup-bun@v2
-      - if: *run-conformance
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-      - if: *run-conformance
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/install
       - if: *run-conformance
         uses: ./.github/actions/solvers
       - if: *run-conformance
