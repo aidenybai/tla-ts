@@ -385,6 +385,12 @@ interface SizedFacts {
   unlistedCount: number;
 }
 
+interface ConstructionStep {
+  isRun: boolean;
+  groups: Factory[][];
+  extras: Factory[];
+}
+
 interface ReachedModule {
   binding: string;
   specifier: string;
@@ -451,7 +457,6 @@ interface DeferredField {
   token: string;
   constructor: Constructor;
   domains: readonly Domain[];
-  group: number;
 }
 
 interface UntypedCall {
@@ -724,6 +729,23 @@ const getRungMask = (mask: number, isIncluded: (index: number) => boolean) => {
 
 const getLowestRung = (mask: number) => 31 - Math.clz32(mask & -mask);
 
+const getSameRungs = (
+  mask: number,
+  inputs: readonly (readonly unknown[] | undefined)[],
+  index: number,
+) => {
+  let group = 0;
+  for (let other = index; other < SEARCH_RUNGS.length; other++) {
+    let isSame = (mask & (1 << other)) !== 0;
+    for (let position = 0; isSame && position < inputs.length; position++) {
+      const input = inputs[position];
+      isSame = input === undefined || input[other] === input[index];
+    }
+    if (isSame) group |= 1 << other;
+  }
+  return group;
+};
+
 const mapRungs = <Result>(
   mask: number,
   inputs: readonly (readonly unknown[] | undefined)[],
@@ -733,9 +755,7 @@ const mapRungs = <Result>(
   let assigned = 0;
   for (let index = 0; index < SEARCH_RUNGS.length; index++) {
     if ((mask & (1 << index)) === 0 || assigned & (1 << index)) continue;
-    const group = getRungMask(mask & ~assigned, (other) =>
-      inputs.every((input) => input === undefined || input[other] === input[index]),
-    );
+    const group = getSameRungs(mask & ~assigned, inputs, index);
     assigned |= group;
     const result = get(index, group);
     for (let other = index; other < SEARCH_RUNGS.length; other++) {
@@ -743,6 +763,24 @@ const mapRungs = <Result>(
     }
   }
   return results;
+};
+
+const getMissingRungs = (
+  mask: number,
+  found: readonly ConstructedPart[][],
+  isOther: (part: ConstructedPart) => boolean,
+) => {
+  let missing = 0;
+  for (let index = 0; index < SEARCH_RUNGS.length; index++) {
+    if ((mask & (1 << index)) === 0) continue;
+    const lower = 1 << (index - 1);
+    const isMissing =
+      index > 0 && (mask & lower) !== 0 && found[index] === found[index - 1]
+        ? (missing & lower) !== 0
+        : found[index].every(isOther);
+    if (isMissing) missing |= 1 << index;
+  }
+  return missing;
 };
 
 const FIELD_MARK = "\u0001";
@@ -2957,7 +2995,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (index === eagerRung) return getField(constructor, domains);
     const token = `${FIELD_MARK}${fieldBases.size}${FIELD_MARK}`;
     fieldBases.set(token, getFieldBase(constructor));
-    addDeferred(index, { token, constructor, domains, group });
+    addDeferred(index, { token, constructor, domains });
     return token;
   };
   const addDeferred = (index: number, deferred: DeferredField) => {
@@ -2967,22 +3005,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const resolveFields = (text: string) =>
     replaceTokens(text, FIELD_MARK, (token) => resolvedFields.get(token) ?? token);
   const replayFields = (index: number) => {
-    for (let lowest = 0; lowest <= index; lowest++) {
-      const waiting: DeferredField[] = [];
-      for (const deferred of deferredFields[lowest]) {
-        if ((deferred.group & (1 << index)) === 0) {
-          waiting.push(deferred);
-          continue;
-        }
-        resolvedFields.set(
-          deferred.token,
-          getField(
-            deferred.constructor,
-            deferred.domains.map((domain) => ({ ...domain, text: resolveFields(domain.text) })),
-          ),
-        );
-      }
-      deferredFields[lowest] = waiting;
+    for (const deferred of deferredFields[index]) {
+      resolvedFields.set(
+        deferred.token,
+        getField(
+          deferred.constructor,
+          deferred.domains.map((domain) => ({ ...domain, text: resolveFields(domain.text) })),
+        ),
+      );
     }
   };
   const getOriginal = (symbol: ts.Symbol | undefined) =>
@@ -3006,8 +3036,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const addParts = (group: readonly Factory[], openMask: number) => {
       const held = found;
       for (const constructor of group) {
-        const missing = getRungMask(openMask, (index) =>
-          held[index].every((part) => part.symbol !== constructor.symbol),
+        const missing = getMissingRungs(
+          openMask,
+          held,
+          (part) => part.symbol !== constructor.symbol,
         );
         if (missing === 0) continue;
         const instantiation = getInstantiation(constructor, type);
@@ -3088,52 +3120,42 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         );
         found = before.map((parts, index) => (missing & (1 << index) ? joined[index] : parts));
       }
+      if (found === held) return;
       const grownMask = getRungMask(uncoveredMask, (index) => found[index] !== held[index]);
       const covered = mapRungs(grownMask, [found], (index) => isCovered(type, found[index]));
       uncoveredMask &= ~getRungMask(grownMask, (index) => covered[index]);
     };
     const addExtras = (factories: readonly Factory[], openMask: number) => {
       for (const constructor of factories) {
-        if (constructor.parameters.length > 0) continue;
         const original = getOriginal(constructor.symbol);
-        const missing = getRungMask(openMask & EXTRA_RUNGS, (index) =>
-          found[index].every((part) => getOriginal(part.symbol) !== original),
+        const missing = getMissingRungs(
+          openMask & EXTRA_RUNGS,
+          found,
+          (part) => getOriginal(part.symbol) !== original,
         );
         if (missing !== 0) addParts([constructor], missing);
       }
     };
-    const addTiers = (isRun: boolean) => {
-      for (const isExact of [true, false]) {
-        for (const tier of constructorTiers) {
-          if (uncoveredMask === 0) return;
-          const openMask = uncoveredMask;
-          const groups = tier
-            .map((group) =>
-              (group.get(symbol) ?? []).filter(
-                (constructor) => (constructor.runner !== undefined) === isRun,
-              ),
-            )
-            .filter(
-              (group) =>
-                group.some((constructor) =>
-                  getOwnTargets(constructor.returned).includes(symbol),
-                ) === isExact,
-            );
-          for (const group of groups) {
-            if (uncoveredMask === 0) break;
-            addParts(group, uncoveredMask);
-          }
-          if (!isRun) addExtras(groups.flat(), openMask);
+    const steps = constructionSteps.get(symbol) ?? [];
+    const addSteps = (isRun: boolean) => {
+      for (const step of steps) {
+        if (uncoveredMask === 0) return;
+        if (step.isRun !== isRun) continue;
+        const openMask = uncoveredMask;
+        for (const group of step.groups) {
+          if (uncoveredMask === 0) break;
+          addParts(group, uncoveredMask);
         }
+        addExtras(step.extras, openMask);
       }
     };
     const isRunning = isRunAllowed;
     isRunAllowed = false;
-    addTiers(false);
+    addSteps(false);
     isRunAllowed = isRunning;
     if (isRunning) {
-      addTiers(false);
-      addTiers(true);
+      addSteps(false);
+      addSteps(true);
     }
     const getLabel = (constructor: Constructor) =>
       getCallText(
@@ -4741,6 +4763,35 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return made;
     }),
   );
+  const constructionSteps = new Map<ts.Symbol | undefined, ConstructionStep[]>();
+  for (const isRun of [false, true]) {
+    for (const isExact of [true, false]) {
+      for (const tier of constructorTiers) {
+        const tierGroups = new Map<ts.Symbol | undefined, Factory[][]>();
+        for (const [target, constructors] of tier.flatMap((made) => [...made])) {
+          const group = constructors.filter(
+            (constructor) => (constructor.runner !== undefined) === isRun,
+          );
+          if (
+            group.length === 0 ||
+            group.some((constructor) => getOwnTargets(constructor.returned).includes(target)) !==
+              isExact
+          )
+            continue;
+          tierGroups.set(target, [...(tierGroups.get(target) ?? []), group]);
+        }
+        for (const [target, groups] of tierGroups) {
+          const extras = isRun
+            ? []
+            : groups.flat().filter((constructor) => constructor.parameters.length === 0);
+          constructionSteps.set(target, [
+            ...(constructionSteps.get(target) ?? []),
+            { isRun, groups, extras },
+          ]);
+        }
+      }
+    }
+  }
   const isTotal = (node: ts.Expression): boolean => {
     if (isParenthesizedExpression(node)) return isTotal(node.expression);
     if (isPrefixUnaryExpression(node)) {
@@ -5552,12 +5603,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       replayFields(index);
       return listed.getRungFacts(index);
     };
-    const getSized = (start: number): SizedFacts => {
+    const getSized = (start: number, limit: number): SizedFacts => {
       let rungIndex = 0;
       let facts = getIndexFacts(start);
       while (isInstantiated(facts.assumed) && getListCount(facts) > INSTANTIATED_LISTS) {
         rungIndex++;
-        if (rungIndex === RUNGS.length) break;
+        if (rungIndex === limit) break;
         facts = getIndexFacts(start + rungIndex);
       }
       return {
@@ -5567,8 +5618,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           .length,
       };
     };
-    const plain = getSized(0);
-    return { plain, extended: listed.hasExtras ? getSized(RUNGS.length) : plain };
+    const plain = getSized(0, RUNGS.length);
+    const isExtended = listed.hasExtras && plain.rungIndex < RUNGS.length;
+    return { plain, extended: isExtended ? getSized(RUNGS.length, plain.rungIndex + 1) : plain };
   };
   const untypedCalls = new Map<Exported, UntypedCall>();
   const attempted = exported.filter((definition, exportIndex) => {
