@@ -14668,6 +14668,9 @@ const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
 const MINIMUM_MERGING_WORKERS = 4;
 const MAXIMUM_PENDING_CHUNKS = 4;
+const NEAR_GROWTH_STATES = 8 * CHUNK_STATES;
+const GROWTH_STATE_MS = 5e-5;
+const MAXIMUM_GROWTH_CHUNKS = 64;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
@@ -15428,6 +15431,16 @@ const search = (
     length: path.length,
     isPathState: (position, values) => isPlainState(path[position], values),
   });
+  let isWaitingForDistance = false;
+  const finishThreads = (threads: TypedWorkers, merged: number) => {
+    isWaitingForDistance =
+      check.isFingerprintDistanceTaken &&
+      live === undefined &&
+      merged === statistics.distinct &&
+      merged >= LEAST_SHARED_FINGERPRINTS &&
+      isActualProbabilityShown(merged, statistics.generated);
+    if (!isWaitingForDistance) threads.stop();
+  };
   const addLastFingerprints = () => {
     for (let page = reader.page; page < keys.pages.length; page++) {
       const start = page === reader.page && isFingerprintedOnRead ? reader.position : 0;
@@ -15449,9 +15462,7 @@ const search = (
     graphStates: live?.getStateCounts().reduce((sum, count) => sum + count, 0) ?? 0,
     ...paths,
     findFingerprintDistance: (threads) => {
-      const isShared = pool === threads && threads.isReady();
-      if (!isShared || statistics.distinct < LEAST_SHARED_FINGERPRINTS) return undefined;
-      if (!isActualProbabilityShown(statistics.distinct, statistics.generated)) return undefined;
+      if (!isWaitingForDistance) return undefined;
       addLastFingerprints();
       const isMerging = threads.count >= MINIMUM_MERGING_WORKERS;
       const shared = divideFingerprints(fingerprints, threads.count + (isMerging ? 0 : 1));
@@ -15754,10 +15765,23 @@ const search = (
       }
       return worker;
     };
+    const createdAt = performance.now();
+    const getPendingLimit = () => {
+      const isGrowing =
+        !isMainExpanding &&
+        table.mask >= FIRST_UNCACHED_MASK &&
+        table.capacity - statistics.distinct < NEAR_GROWTH_STATES;
+      if (!isGrowing) return maximumPending;
+      const workerMs = (performance.now() - createdAt) * active.count;
+      const chunkMs = (CHUNK_STATES * workerMs) / Math.max(1, dispatched - first);
+      const growthMs = table.capacity * GROWTH_STATE_MS;
+      return maximumPending + Math.min(MAXIMUM_GROWTH_CHUNKS, Math.ceil(growthMs / chunkMs));
+    };
     const dispatch = (isPartial: boolean) => {
+      const limit = getPendingLimit();
       for (;;) {
         const worker = getIdlestWorker();
-        if (active.getPending(worker) >= maximumPending) return;
+        if (active.getPending(worker) >= limit) return;
         const chunk = takeChunk(isPartial ? getPartSize() : chunkStates(), isPartial);
         if (chunk === undefined) return;
         active.send(worker, chunk);
@@ -15968,7 +15992,7 @@ const search = (
         if (chunkEnd === merged) break;
         merged = chunkEnd;
       }
-      active.stop();
+      finishThreads(active, merged);
       return merged;
     };
     const dispatchAhead = (merged: number) => {
@@ -16040,7 +16064,7 @@ const search = (
         merged = chunkEnd;
         if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
       }
-      active.stop();
+      finishThreads(active, merged);
       mergeAt = -1;
       return merged;
     };
