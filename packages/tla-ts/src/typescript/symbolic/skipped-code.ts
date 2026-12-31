@@ -67,7 +67,6 @@ import {
   type Stored,
 } from "./values";
 
-/** The names of methods that call a function which they get. */
 const RUNNING_METHODS = new Set([
   "apply",
   "bind",
@@ -544,11 +543,12 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const isCallingOther = (node: ts.Node, code: RunningCode) => {
     if (ts.isTaggedTemplateExpression(node)) return isOfCaller(node.tag, code);
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return false;
-    return (
-      isOfCaller(node.expression, code) ||
-      (RUNNING_METHODS.has(getKey(skipCasts(node.expression)) ?? "") &&
-        node.arguments?.some((value) => isOfCaller(value, code)) === true)
-    );
+    if (isOfCaller(node.expression, code)) return true;
+    if (!RUNNING_METHODS.has(getKey(skipCasts(node.expression)) ?? "")) return false;
+    for (const value of node.arguments ?? []) {
+      if (isOfCaller(value, code)) return true;
+    }
+    return false;
   };
 
   const readGiven = (node: ts.Node, code: RunningCode) => {
