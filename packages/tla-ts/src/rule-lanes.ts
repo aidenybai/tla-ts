@@ -3,9 +3,11 @@ import { countBits, MASK_BITS } from "./typed-tier-runtime";
 
 const LANE_SHIFT = 6;
 export const LANES = 1 << LANE_SHIFT;
-const MAXIMUM_REGISTERS = 512;
+const MAXIMUM_REGISTERS = 1024;
 const MINIMUM_ACTIVE_LANES = 6;
-const JUDGED_OPERATIONS = 4096;
+const JUDGED_OPERATIONS = 1 << 15;
+const JUDGED_LANES = 1 << 13;
+const MAXIMUM_DROPPED_SHARE = 1 / 4;
 const NOWHERE = 0x7fffffff;
 
 /** A rule's code, and what it starts from. */
@@ -471,7 +473,11 @@ const returnLanes = (
   }
 };
 
-/** Whether every operation can run for several states at once. */
+const markLanes = (active: Int32Array, count: number, marks: Int32Array) => {
+  for (let index = 0; index < count; index++) marks[active[index]] = 1;
+};
+
+/** Whether a rule can run for several states at once. A state that needs another operation drops out. */
 export const isLaneProgram = (program: LaneProgram): boolean => {
   const code = program.code;
   const registers = program.registers;
@@ -488,7 +494,6 @@ export const isLaneProgram = (program: LaneProgram): boolean => {
   }
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     const kind = KINDS[code[offset]];
-    if (kind === 0) return false;
     if (kind !== LaneKind.Store) continue;
     if (isWritten[code[offset + 2]] === 1 || isWritten[code[offset + 3]] === 1) return false;
   }
@@ -503,11 +508,15 @@ export class LaneRunner {
   emitted: Int32Array;
   owners: Int32Array;
   emittedSize: number;
+  droppedCount: number;
+  readonly dropped: Int32Array;
   private readonly active: Int32Array;
   private readonly waits: Int32Array;
   private readonly tests: Int32Array;
   private operations: number;
   private laneOperations: number;
+  private laneCount: number;
+  private droppedTotal: number;
 
   constructor(program: LaneProgram) {
     const registers = program.registers;
@@ -521,14 +530,24 @@ export class LaneRunner {
     this.emitted = new Int32Array(LANES * 8 * program.stateWidth);
     this.owners = new Int32Array(LANES * 8);
     this.emittedSize = 0;
+    this.droppedCount = 0;
+    this.dropped = new Int32Array(LANES);
     this.active = new Int32Array(LANES);
     this.waits = new Int32Array(LANES);
     this.tests = new Int32Array(LANES);
     this.operations = 0;
     this.laneOperations = 0;
+    this.laneCount = 0;
+    this.droppedTotal = 0;
   }
 
   isWorthwhile() {
+    if (
+      this.laneCount >= JUDGED_LANES &&
+      this.droppedTotal > this.laneCount * MAXIMUM_DROPPED_SHARE
+    ) {
+      return false;
+    }
     return (
       this.operations < JUDGED_OPERATIONS ||
       this.laneOperations >= this.operations * MINIMUM_ACTIVE_LANES
@@ -549,6 +568,38 @@ export class LaneRunner {
     this.owners = owners;
   }
 
+  private drop(lanes: number) {
+    const dropped = this.dropped;
+    let count = 0;
+    for (let lane = 0; lane < lanes; lane++) count += dropped[lane];
+    this.droppedCount = count;
+    this.droppedTotal += count;
+    if (count === 0) return;
+    const emitted = this.emitted;
+    const owners = this.owners;
+    const emittedSize = this.emittedSize;
+    const width = this.program.stateWidth;
+    let size = 0;
+    for (let place = 0, index = 0; place < emittedSize; place += width, index++) {
+      const owner = owners[index];
+      if (dropped[owner] !== 0) continue;
+      owners[size / width] = owner;
+      emitted.copyWithin(size, place, place + width);
+      size += width;
+    }
+    this.emittedSize = size;
+  }
+
+  addEmitted(lane: number, states: Int32Array, end: number) {
+    const width = this.program.stateWidth;
+    const size = this.emittedSize;
+    while (size + end > this.emitted.length) this.grow();
+    for (let word = 0; word < end; word++) this.emitted[size + word] = states[word];
+    const first = size / width;
+    this.owners.fill(lane, first, first + end / width);
+    this.emittedSize = size + end;
+  }
+
   run(lanes: number): boolean {
     const code = this.program.code;
     const tables = this.program.tables;
@@ -559,7 +610,10 @@ export class LaneRunner {
     const waits = this.waits;
     const tests = this.tests;
     const level = this.program.level;
+    const dropped = this.dropped;
+    let hasDropped = false;
     if (level !== undefined) this.setLevel(level.value);
+    dropped.fill(0);
     for (let lane = 0; lane < lanes; lane++) {
       active[lane] = lane;
       waits[lane] = NOWHERE;
@@ -580,40 +634,50 @@ export class LaneRunner {
       const place = code[offset + 5] | 0;
       operations++;
       laneOperations += count;
+      let isRun = true;
       switch (KINDS[operation]) {
         case LaneKind.Compute:
-          if (
-            !computeLanes(operation, columns, active, count, target, first, second, operand, place)
-          ) {
-            return false;
-          }
+          isRun = computeLanes(
+            operation,
+            columns,
+            active,
+            count,
+            target,
+            first,
+            second,
+            operand,
+            place,
+          );
           break;
         case LaneKind.Jump: {
-          if (
-            !testLanes(operation, columns, active, count, target, first, second, operand, tests)
-          ) {
-            return false;
-          }
+          isRun = testLanes(
+            operation,
+            columns,
+            active,
+            count,
+            target,
+            first,
+            second,
+            operand,
+            tests,
+          );
+          if (!isRun) break;
           const kept = splitLanes(active, count, tests, waits, place);
           if (kept !== count && place < waiting) waiting = place;
           count = kept;
           break;
         }
         case LaneKind.Load:
-          if (
-            !loadLanes(
-              tables[code[offset + 2]],
-              columns,
-              active,
-              count,
-              target,
-              second,
-              operation === (45 satisfies typeof Operation.LoadChecked),
-              operation === (37 satisfies typeof Operation.LoadOrCall) ? place : NaN,
-            )
-          ) {
-            return false;
-          }
+          isRun = loadLanes(
+            tables[code[offset + 2]],
+            columns,
+            active,
+            count,
+            target,
+            second,
+            operation === (45 satisfies typeof Operation.LoadChecked),
+            operation === (37 satisfies typeof Operation.LoadOrCall) ? place : NaN,
+          );
           break;
         case LaneKind.Store:
           tables[code[offset + 1]][columns[first]] = columns[second];
@@ -634,7 +698,12 @@ export class LaneRunner {
           count = 0;
           break;
         default:
-          return false;
+          isRun = false;
+      }
+      if (!isRun) {
+        markLanes(active, count, dropped);
+        hasDropped = true;
+        count = 0;
       }
       offset = (offset + OP_STRIDE) | 0;
       if (count === 0) {
@@ -651,6 +720,9 @@ export class LaneRunner {
     }
     this.operations += operations;
     this.laneOperations += laneOperations;
+    this.laneCount += lanes;
+    this.droppedCount = 0;
+    if (hasDropped) this.drop(lanes);
     return true;
   }
 }
