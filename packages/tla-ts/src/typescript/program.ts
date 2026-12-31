@@ -1667,29 +1667,64 @@ const isStarOrTypeExport = (statement: ts.Statement) =>
     statement.exportClause === undefined ||
     isNamespaceExport(statement.exportClause));
 
+const findParsedFile = (fileName: string, system: ProgramSystem) => {
+  const parsed = system.parsedFiles.get(fileName);
+  if (parsed !== undefined || runProjects === undefined) return parsed;
+  for (const run of runProjects.values()) {
+    const file = run.program.getSourceFile(fileName);
+    if (file !== undefined) return file;
+  }
+  return undefined;
+};
+
+const isParsedAlike = (
+  parsed: ts.SourceFile,
+  given: ts.ScriptTarget | ts.CreateSourceFileOptions,
+) =>
+  !isJavaScriptFile(parsed.fileName) &&
+  Reflect.get(parsed, "externalModuleIndicator") !== true &&
+  Reflect.get(parsed, "redirectInfo") === undefined &&
+  (typeof given === "object"
+    ? parsed.languageVersion === given.languageVersion &&
+      parsed.impliedNodeFormat === given.impliedNodeFormat
+    : parsed.languageVersion === given);
+
 const emitInProject = (path: string, options: ts.CompilerOptions, system: ProgramSystem) => {
   if (!system.isHost) {
     throw new TlaTypeScriptError(
       `tla-ts can't tell which exports of ${path} tsc keeps without the host's files, as its project sets neither isolatedModules nor verbatimModuleSyntax`,
     );
   }
+  const emitOptions: ts.CompilerOptions = {
+    ...options,
+    noEmit: false,
+    noEmitOnError: false,
+    outDir: undefined,
+    outFile: undefined,
+    rootDir: undefined,
+    declaration: false,
+    declarationMap: false,
+    emitDeclarationOnly: false,
+    sourceMap: false,
+    inlineSourceMap: false,
+    composite: false,
+    incremental: false,
+    preserveConstEnums: true,
+  };
+  const host = ts.createCompilerHost(emitOptions);
   const program = ts.createProgram({
     rootNames: [path],
-    options: {
-      ...options,
-      noEmit: false,
-      noEmitOnError: false,
-      outDir: undefined,
-      outFile: undefined,
-      rootDir: undefined,
-      declaration: false,
-      declarationMap: false,
-      emitDeclarationOnly: false,
-      sourceMap: false,
-      inlineSourceMap: false,
-      composite: false,
-      incremental: false,
-      preserveConstEnums: true,
+    options: emitOptions,
+    host: {
+      ...host,
+      getSourceFile: (fileName, given, onError) => {
+        const parsed = findParsedFile(fileName, system);
+        return parsed !== undefined &&
+          isParsedAlike(parsed, given) &&
+          parsed.text === host.readFile(fileName)
+          ? parsed
+          : host.getSourceFile(fileName, given, onError);
+      },
     },
   });
   const written: string[] = [];
