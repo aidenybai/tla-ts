@@ -9,6 +9,7 @@ export interface FileEntries {
 }
 
 export interface FileHost {
+  rootPaths?: ReadonlyMap<string, string>;
   readFile: (path: string) => string | undefined | typeof ON_DISK;
   fileExists: (path: string) => boolean | typeof ON_DISK;
   directoryExists: ((path: string) => boolean) | undefined;
@@ -20,7 +21,7 @@ export interface FileHost {
 }
 
 export type FileAnswer = string | boolean | FileEntries | undefined | typeof ON_DISK;
-export type FileQuestion = Exclude<keyof FileHost, "resolveModule">;
+export type FileQuestion = Exclude<keyof FileHost, "resolveModule" | "rootPaths">;
 
 export const FILE_QUESTIONS: readonly FileQuestion[] = [
   "readFile",
@@ -57,6 +58,7 @@ export class Session {
   private connection: Connection | undefined;
   private hasCases: boolean | undefined;
   private host: FileHost | undefined;
+  private nestedHost: FileHost | undefined;
 
   constructor(open: (answers: Answers) => Connection) {
     this.open = open;
@@ -64,6 +66,7 @@ export class Session {
     this.connection = undefined;
     this.hasCases = undefined;
     this.host = undefined;
+    this.nestedHost = undefined;
   }
 
   ask<Method extends TextMethod>(
@@ -86,7 +89,7 @@ export class Session {
 
   // HACK: tsrs's other threads still ask about an outer program's files while a nested request runs.
   runWithHost<Result>(host: FileHost | undefined, run: () => Result): Result {
-    if (this.host !== undefined) return run();
+    if (this.host !== undefined) return this.runWithNestedHost(host, run);
     this.host = host;
     try {
       return run();
@@ -111,12 +114,23 @@ export class Session {
     }));
   }
 
+  private runWithNestedHost<Result>(host: FileHost | undefined, run: () => Result): Result {
+    const outer = this.nestedHost;
+    this.nestedHost = host;
+    try {
+      return run();
+    } finally {
+      this.nestedHost = outer;
+    }
+  }
+
   private answerFile(question: FileQuestion, path: string): FileAnswer {
+    const host = this.nestedHost?.rootPaths?.has(path) === true ? this.nestedHost : this.host;
     if (question === "realpath") {
-      const realpath = this.host?.realpath;
+      const realpath = host?.realpath;
       return realpath === undefined ? ON_DISK : getRemotePath(realpath(path));
     }
-    const answer = this.host?.[question];
+    const answer = host?.[question];
     return answer === undefined ? ON_DISK : answer(path);
   }
 }

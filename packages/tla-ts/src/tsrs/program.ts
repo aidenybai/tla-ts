@@ -152,6 +152,7 @@ class ProgramFiles {
     const directoryExists = this.host.directoryExists;
     const realpath = this.host.realpath;
     return {
+      rootPaths: this.roots,
       readFile: (path) => this.readFile(path),
       fileExists: (path) => this.fileExists(path),
       directoryExists,

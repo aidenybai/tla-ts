@@ -152,6 +152,7 @@ describe("a file that says it is a module only by its options", () => {
     path: string,
     source: string,
     given: ts.CompilerOptions,
+    isReadByHost = false,
   ) => {
     const files: ts.SourceFile[] = [];
     const program = compiler.createProgram({
@@ -162,6 +163,7 @@ describe("a file that says it is a module only by its options", () => {
         getSourceFile: (name, options) => {
           if (name !== path) return undefined;
           const file = compiler.createSourceFile(name, source, options, true);
+          if (isReadByHost) compiler.forEachChild(file, () => undefined);
           files.push(file);
           return file;
         },
@@ -190,6 +192,15 @@ describe("a file that says it is a module only by its options", () => {
     for (const source of MODULE_SOURCES) {
       expect(readFile(ts, path, source, options)).toEqual(
         readFile(typescript6, path, source, options),
+      );
+    }
+  });
+
+  it("reads as TypeScript 6 reads it while the host still gives the file", () => {
+    const options = { moduleDetection: ts.ModuleDetectionKind.Force };
+    for (const source of MODULE_SOURCES) {
+      expect(readFile(ts, "/model/model.jsx", source, options, true)).toEqual(
+        readFile(typescript6, "/model/model.jsx", source, options, true),
       );
     }
   });
