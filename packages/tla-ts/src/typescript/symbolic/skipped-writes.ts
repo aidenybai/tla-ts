@@ -317,7 +317,7 @@ export const isHoldingMethod = (node: ts.Node) => {
 /** Gets the name of a field that a node takes, sets or calls. */
 export const getFieldName = (node: ts.Node) => {
   const parent = node.parent;
-  if (!isName(node)) return undefined;
+  if (!isName(node) && !ts.isNumericLiteral(node)) return undefined;
   const isField =
     (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
     (ts.isElementAccessExpression(parent) && parent.argumentExpression === node) ||
@@ -343,6 +343,7 @@ const PROTOCOL_FIELDS = new Set([
   "done",
   "enumerable",
   "get",
+  "groups",
   "index",
   "lastIndex",
   "raw",
@@ -379,15 +380,22 @@ export const getMemberName = (node: ts.Node) => {
 
 const isReadingLocale = (name: string) => name.startsWith("toLocale") || name === "localeCompare";
 
+const isMatcher = (node: Name) =>
+  node.text === "exec" &&
+  !(
+    ts.isPropertyAccessExpression(node.parent) &&
+    node.parent.name === node &&
+    isCalled(node.parent)
+  );
+
 /** Whether code may take the values of an object without naming its fields. */
 export const isListingAll = (node: ts.Node) =>
-  (ts.isIdentifier(node) && (node.text === "Intl" || isReadingLocale(node.text))) ||
+  (isName(node) && (node.text === "Intl" || isReadingLocale(node.text) || isMatcher(node))) ||
   ["entries", "values"].includes(getObjectMethod(node) ?? "") ||
   (ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === "stringify" &&
-    node.arguments.length > 1 &&
-    node.arguments[1]?.kind !== ts.SyntaxKind.NullKeyword);
+    getKey(node.expression) === "stringify" &&
+    (node.arguments.some(ts.isSpreadElement) ||
+      (node.arguments.length > 1 && node.arguments[1].kind !== ts.SyntaxKind.NullKeyword)));
 
 export const isFreshValue = (
   node: ts.Expression,

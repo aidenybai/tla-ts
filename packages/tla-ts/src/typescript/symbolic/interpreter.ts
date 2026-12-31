@@ -580,6 +580,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   const readPropertyName = (name: ts.PropertyName, scope: Scope): Key => {
     if (ts.isComputedPropertyName(name)) return heap.toKey(evaluate(name.expression, scope));
+    if (ts.isBigIntLiteral(name)) return String(BigInt(name.text.slice(0, -1)));
     return ts.isNumericLiteral(name) ? String(Number(name.text)) : name.text;
   };
 

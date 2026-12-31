@@ -89,10 +89,10 @@ const isRebound = (node: ts.Node) => {
   );
 };
 
-const countArguments = (node: ts.Node) =>
-  ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)
-    ? (node.parent.arguments?.length ?? 0)
-    : 0;
+const isGivenOne = (node: ts.Node) =>
+  ts.isCallExpression(node.parent) &&
+  node.parent.arguments.length < 2 &&
+  !node.parent.arguments.some(ts.isSpreadElement);
 
 const isHeritage = (node: ts.Node) =>
   ts.isExpressionWithTypeArguments(node.parent) && ts.isHeritageClause(node.parent.parent);
@@ -120,14 +120,13 @@ export const getGlobalEffect = (node: ts.Identifier): Effect => {
   if (isMemberAccess(parent) && parent.expression === node) {
     const key = getKey(parent) ?? "";
     if (KNOWN_STATICS.get(name)?.has(key) !== true) return "unknown";
-    const isSafe =
-      name === "Array" || name === "Object"
-        ? isCalled(parent)
-        : key !== "parse" || name !== "JSON" || (isCalled(parent) && countArguments(parent) < 2);
+    const isSafe = ["Array", "JSON", "Object"].includes(name)
+      ? isCalled(parent) && (key !== "parse" || isGivenOne(parent))
+      : true;
     return isSafe ? "none" : "unknown";
   }
   const isUsed =
-    (isCalled(node) && (name !== "structuredClone" || countArguments(node) < 2)) ||
+    (isCalled(node) && (name !== "structuredClone" || isGivenOne(node))) ||
     isHeritage(node) ||
     ts.isTypeOfExpression(parent) ||
     (ts.isBinaryExpression(parent) &&

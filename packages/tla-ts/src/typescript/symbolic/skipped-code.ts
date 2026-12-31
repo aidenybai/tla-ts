@@ -541,6 +541,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       value.properties.has(Symbol.species) ||
       ((value.className === "Array" || isPattern(value)) && !isOwnMaker(value));
     reached.add(value);
+    isListingValues ||= value.properties.has("exec");
     isCallerReached ||=
       value.base !== undefined || value.unknownKeys !== undefined || isFromCaller(value);
     const properties = new Map(value.properties);

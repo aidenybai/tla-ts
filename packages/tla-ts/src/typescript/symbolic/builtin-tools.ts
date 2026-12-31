@@ -7,6 +7,7 @@ import {
   isIncomplete,
   isUnknown,
   JsObject,
+  PrivateName,
   Quotient,
   Symbolic,
   type Call,
@@ -177,12 +178,24 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     if (concrete.className !== "Object" || concrete.proxy !== undefined || depth >= MOST_NESTED) {
       throw heap.refuse("a call of one of JavaScript's own functions with an object");
     }
-    return Object.fromEntries(
+    const made = Object.fromEntries(
       heap
         .getKeys(concrete)
         .filter((key) => heap.getOwn(concrete, key)?.isEnumerable === true)
         .map((key) => [key, toHost(heap.get(concrete, key), depth + 1)]),
     );
+    let holder: JsObject | null = concrete;
+    while (holder !== null && !heap.isBuiltin(holder)) {
+      for (const key of holder.properties.keys()) {
+        if (key instanceof PrivateName || key === "constructor" || Object.hasOwn(made, key)) {
+          continue;
+        }
+        const get = () => toHost(heap.get(concrete, key), depth + 1);
+        Object.defineProperty(made, key, { get, configurable: true });
+      }
+      holder = heap.getPrototypeOf(holder);
+    }
+    return made;
   };
 
   const isPattern = (value: JsObject) => {

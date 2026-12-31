@@ -164,12 +164,57 @@ describe("contracts beside code that JavaScript itself runs", () => {
     expect(isProved(createPut(setup, part, "5"))).toBe(true);
   });
 
-  it("refuse what a getter changes that structuredClone reads", () => {
-    const setup = "class Late { get transfer() { held.count = 6; return []; } }";
-    const part = "structuredClone(1, new Late());";
+  it.each([
+    ["structuredClone reads", "transfer", "[]", "structuredClone(1, late);"],
+    ["toLocaleString reads", "style", '"decimal"', '(5)["toLocaleString"]("en", late);'],
+    ["localeCompare reads", "usage", '"sort"', '"a"["localeCompare"]("b", "en", late);'],
+    ["replace reads from a match", "groups", "undefined", '"a".replace(first, "b");'],
+    ["replace reads for a group", "late", '"b"', '"a".replace(second, "$<late>");'],
+    ["JSON.stringify reads by a list", "late", "1", 'JSON["stringify"](late, ["late"]);'],
+    ["code reads by a fraction", '"0.5"', "1", "late[0.5];"],
+    ["code reads by a large number", '"1e+21"', "1", "late[1e21];"],
+    ["Intl reads", "style", '"decimal"', 'new Intl.NumberFormat("en", late);'],
+  ])("refuse what a getter changes that %s", (_name, key, value, part) => {
+    const setup = `class Late { get ${key}(): any { held.count = 6; return ${value}; } }
+const late: any = new Late();
+const first: any = /a/; first.exec = () => late;
+const second: any = /a/; second.exec = () => ({ index: 0, length: 1, 0: "a", groups: late });`;
     expect(isProved(createPut(setup, part, "held.count"))).toBe(false);
     expect(isProved(createPut(setup, part, "spare.count"))).toBe(true);
-    expect(isProved(createPut(setup, "structuredClone(1);", "held.count"))).toBe(true);
+    expect(isProved(createPut(setup, '"a".replace(word, "b");', "held.count"))).toBe(true);
+  });
+});
+
+describe("contracts beside a call of Intl that the prover follows", () => {
+  const createFormat = (member: string) => `
+let count = 5;
+class Options { ${member} }
+export const put = (): any => {
+  const text = new Intl.NumberFormat("en", new Options() as any).format(1);
+  return [text, count].join();
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === "RESULT");
+`;
+
+  it.each([
+    ["a getter", 'get style() { count = 6; return "percent"; }', "100%,6", "1,5"],
+    ["a field", 'style = "percent";', "100%,5", "1,5"],
+    ["a getter that Intl doesn't read", "get other() { count = 6; return 1; }", "1,5", "1,6"],
+  ])("know the options that a class gives by %s", (_name, member, right, wrong) => {
+    expect(isProved(createFormat(member).replace("RESULT", right))).toBe(true);
+    expect(isProved(createFormat(member).replace("RESULT", wrong))).toBe(false);
+  });
+});
+
+describe("contracts of a member whose name is a BigInt", () => {
+  it("read it by its number", () => {
+    const body = `
+const tool: any = { 10n: () => 5 };
+export const put = (): any => tool[10n]() + tool["10"]();
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 10);
+`;
+    expect(isProved(body)).toBe(true);
+    expect(isProved(body.replace("exit.ok && exit.value === 10", "!exit.ok"))).toBe(false);
   });
 });
 
