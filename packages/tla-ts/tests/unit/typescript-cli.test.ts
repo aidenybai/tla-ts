@@ -2426,7 +2426,7 @@ export class Draft {
       const result = runCli(directory, ["issues.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(
-        "tla-ts calls new Draft without issue: only the loaded module can build Issue := new Issue(code), Issue.of(code)\ntla-ts calls no Report.getCode: tla-ts can't choose every value of the parameter issue of new Report: only the loaded module can build Issue := new Issue(code), Issue.of(code)\n",
+        "tla-ts calls new Draft without issue: only the loaded module can build Issue := Issue.of(code)\ntla-ts calls no Report.getCode: tla-ts can't choose every value of the parameter issue of new Report: only the loaded module can build Issue := Issue.of(code)\n",
       );
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
