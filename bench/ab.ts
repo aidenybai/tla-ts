@@ -93,4 +93,5 @@ for (const job of (process.env.TIMELINES ?? "").split(" ").filter(Boolean)) {
     console.log(`TIME   workers ${show(busy, files.length)}`);
     for (const kind of ["o", "h", "m"]) console.log(`TIME   main ${kind}  ${show(kinds[kind]!, 1)}`);
   }
+  for (const [index, row] of rows.entries()) console.log(`RESULT      runs ${commands[index]![0].padEnd(10)} ${row.real.map((time, round) => `${time.toFixed(2)}/${row.cpu[round]!.toFixed(1)}`).join(" ")}`);
 }
