@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
 import { Session } from "node:inspector/promises";
+import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { check, TlaEvaluationError } from "../../src";
+import { check, formatValue, TlaEvaluationError } from "../../src";
 import { UNEXPECTED_EXCEPTION } from "../../src/errors";
+import { checkWithClock } from "../../src/parallel";
 
 const NAMES = ["a", "b", "c", "d", "e", "f", "g"];
 
@@ -108,6 +111,105 @@ describe("symmetry", () => {
           `${UNEXPECTED_EXCEPTION}Attempted to check equality of the differently-typed model values ${values}`,
         ),
       );
+    },
+  );
+
+  it.each<[string, string, string[], number, number[]]>([
+    [
+      "a loop back to the middle of the behavior",
+      "SPECIFICATION Fair\nSYMMETRY Swaps\nPROPERTY EmptiesLine",
+      [
+        "Init (k1 :> Nobody @@ k2 :> Nobody) <<>>",
+        "Ask(n1) (k1 :> Nobody @@ k2 :> Nobody) <<n1>>",
+        "Ask(n2) (k1 :> Nobody @@ k2 :> Nobody) <<n1, n2>>",
+        "Grant(k2) (k1 :> Nobody @@ k2 :> n1) <<n2>>",
+      ],
+      1,
+      [350, 115, 0, 8],
+    ],
+    [
+      "permutations of two sets",
+      "SPECIFICATION Fair\nSYMMETRY AllSwaps\nPROPERTY FreesKeys",
+      [
+        "Init (k1 :> Nobody @@ k2 :> Nobody) <<>>",
+        "Ask(n1) (k1 :> Nobody @@ k2 :> Nobody) <<n1>>",
+        "Grant(k1) (k1 :> n1 @@ k2 :> Nobody) <<>>",
+        "Ask(n1) (k1 :> n1 @@ k2 :> Nobody) <<n1>>",
+        "Grant(k2) (k1 :> n1 @@ k2 :> n1) <<>>",
+      ],
+      2,
+      [232, 75, 0, 8],
+    ],
+    [
+      "a behavior that stutters",
+      "SPECIFICATION Unfair\nSYMMETRY AllSwaps\nPROPERTY IsAsked",
+      ["Init (k1 :> Nobody @@ k2 :> Nobody) <<>>"],
+      0,
+      [232, 75, 0, 8],
+    ],
+    [
+      "a constraint",
+      "SPECIFICATION Fair\nSYMMETRY AllSwaps\nPROPERTY GrantsAll\nCONSTRAINT IsShort",
+      [
+        "Init (k1 :> Nobody @@ k2 :> Nobody) <<>>",
+        "Ask(n1) (k1 :> Nobody @@ k2 :> Nobody) <<n1>>",
+        "Grant(k1) (k1 :> n1 @@ k2 :> Nobody) <<>>",
+      ],
+      0,
+      [138, 28, 0, 7],
+    ],
+    [
+      "a loop through symmetric states",
+      "SPECIFICATION Fair\nSYMMETRY AllSwaps\nPROPERTY SharesNodes",
+      [
+        "Init (k1 :> Nobody @@ k2 :> Nobody) <<>>",
+        "Ask(n1) (k1 :> Nobody @@ k2 :> Nobody) <<n1>>",
+        "Ask(n2) (k1 :> Nobody @@ k2 :> Nobody) <<n1, n2>>",
+        "Ask(n3) (k1 :> Nobody @@ k2 :> Nobody) <<n1, n2, n3>>",
+        "Grant(k1) (k1 :> n1 @@ k2 :> Nobody) <<n2, n3>>",
+        "Grant(k2) (k1 :> n1 @@ k2 :> n2) <<n3>>",
+        "Free(k1) (k1 :> Nobody @@ k2 :> n2) <<n3>>",
+        "Free(k2) (k1 :> Nobody @@ k2 :> Nobody) <<n3>>",
+        "Grant(k1) (k1 :> n3 @@ k2 :> Nobody) <<>>",
+      ],
+      0,
+      [232, 75, 0, 8],
+    ],
+  ])(
+    "prints TLC's violation of a temporal property without a second search: %s",
+    async (_title, checks, steps, loopStart, counts) => {
+      let readings = 0;
+      const result = await checkWithClock(
+        {
+          source: readFileSync(
+            join(import.meta.dirname, "../fixtures/symmetry/Leases.tla"),
+            "utf8",
+          ),
+          config: `CONSTANTS\nNodes = {n1, n2, n3}\nKeys = {k1, k2}\nNobody = Nobody\nCHECK_DEADLOCK FALSE\n${checks}`,
+        },
+        {
+          now: () => {
+            readings++;
+            return 0;
+          },
+        },
+      );
+      expect(result.status).toBe("liveness-violation");
+      expect(
+        result.violation?.trace.map((step) =>
+          [step.label?.replace(/ line .*/, "") ?? "Init", step.state.holder, step.state.line]
+            .map((part) => (typeof part === "string" ? part : formatValue(part)))
+            .join(" "),
+        ),
+      ).toEqual(steps);
+      expect(result.violation?.loopStart).toBe(loopStart);
+      expect([
+        result.generatedStates,
+        result.distinctStates,
+        result.queuedStates,
+        result.depth,
+      ]).toEqual(counts);
+      expect(readings).toBeLessThan(result.distinctStates);
     },
   );
 });

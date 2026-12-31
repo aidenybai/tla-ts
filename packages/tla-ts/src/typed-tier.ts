@@ -12323,7 +12323,6 @@ const search = (
     return searchInWorkers(index + 1, active) - 1;
   };
   const getLassoResult = (lasso: Lasso, queued: number) => {
-    if (isImaged) throw DEOPT;
     const parents = new Int32Array(statistics.distinct);
     let expanded = 0;
     let child = initialStates.distinct;
