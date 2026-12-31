@@ -8,7 +8,7 @@ const count = (rounds: number) => {
 };
 
 export const mark = () => {
-  isMarked = true;
+  if (!isMarked) isMarked = true;
 };
 
 export const run = () => {

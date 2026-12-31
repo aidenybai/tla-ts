@@ -12,5 +12,5 @@ export const run = () => {
 };
 
 export const mark = () => {
-  isMarked = true;
+  if (!isMarked) isMarked = true;
 };
