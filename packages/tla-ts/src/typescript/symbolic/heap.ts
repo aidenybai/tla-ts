@@ -333,6 +333,7 @@ export const createHeap = (
   let hasSubscribed = false;
   let interruption: Interruption | undefined;
   let lost: Reach | undefined;
+  let hasLostBuiltins = false;
   const fromSkipped = new Set<Stored>();
   const frozenSince = new Set<JsObject>();
   const keysOfCallers = new Set<Key>();
@@ -531,8 +532,10 @@ export const createHeap = (
         heap.node,
       );
     }
-    if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
+    if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit") {
+      hasLostBuiltins = true;
       throw refuse("a write into one of JavaScript's own objects");
+    }
     const isChannelList = heap.channelLists.has(object);
     hasSubscribed ||= isChannelList;
     hasChangedBuiltins ||=
@@ -825,15 +828,22 @@ export const createHeap = (
     };
   };
 
+  const createReach = (): Reach => ({
+    items: new Set(),
+    fields: new Map(),
+    reached: new Set(),
+    direct: new Set(),
+    named: new Set(),
+    isMovingObjects: false,
+    isHoldingBuiltins: false,
+    isMakingWriters: false,
+    isCallerReached: false,
+    isReplacingBuiltins: false,
+    isHostReached: false,
+  });
+
   const lose = (reach: Reach) => {
-    const known = lost ?? {
-      ...reach,
-      items: new Set(),
-      fields: new Map(),
-      reached: new Set(),
-      direct: new Set(),
-      named: new Set(),
-    };
+    const known = lost ?? createReach();
     const items = new Set([...known.items, ...[...reach.items].filter(isOld)]);
     const fields = new Map(known.fields);
     for (const [object, names] of reach.fields) {
@@ -857,6 +867,7 @@ export const createHeap = (
 
   const skip = (skipped: Skipped, reach: Reach | undefined) => {
     const hasOtherBuiltins = reach?.isReplacingBuiltins !== false && heap.hasOtherBuiltins();
+    hasLostBuiltins ||= hasOtherBuiltins;
     if (reach === undefined) interrupt({ count, hasOtherBuiltins }, skipped);
     else {
       interrupt({ count: reach.isCallerReached ? boundary : 0, hasOtherBuiltins }, skipped, reach);
@@ -2088,7 +2099,8 @@ export const createHeap = (
     isStateLost: () => heap.lostState !== undefined || lost !== undefined || hasSkipped(),
     lose,
     countLost: () =>
-      lost === undefined
+      (hasLostBuiltins ? 1 : 0) +
+      (lost === undefined
         ? 0
         : lost.items.size +
           [...lost.fields.values()].reduce((sum, names) => sum + names.size, 0) +
@@ -2096,7 +2108,7 @@ export const createHeap = (
           lost.direct.size +
           lost.named.size +
           (lost.isMakingWriters ? 1 : 0) +
-          (lost.isMovingObjects ? 1 : 0),
+          (lost.isMovingObjects ? 1 : 0)),
     skip,
     getReach: () => interruption?.reach,
     isShared: () => isShared,
@@ -2113,11 +2125,15 @@ export const createHeap = (
       isShared = false;
       callCount++;
       if (heap.lostState !== undefined) {
-        interrupt({ count: boundary, hasOtherBuiltins: heap.hasOtherBuiltins() });
-      } else if (lost !== undefined) {
-        interrupt({ count: 0, hasOtherBuiltins: false }, undefined, {
-          ...lost,
-          items: new Set(lost.items),
+        interrupt({
+          count: boundary,
+          hasOtherBuiltins: hasLostBuiltins || heap.hasOtherBuiltins(),
+        });
+      } else if (lost !== undefined || hasLostBuiltins) {
+        const known = lost ?? createReach();
+        interrupt({ count: 0, hasOtherBuiltins: hasLostBuiltins }, undefined, {
+          ...known,
+          items: new Set(known.items),
         });
       }
       try {

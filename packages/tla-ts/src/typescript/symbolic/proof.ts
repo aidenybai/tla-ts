@@ -49,6 +49,7 @@ import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, hasSameShape, Thrown, type ObjectState } from "./heap";
+import { isHoldingBuiltin } from "./held-builtins";
 import { isHoldingObjects } from "./held-objects";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
@@ -633,7 +634,10 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   heap.hasOtherBuiltins = () =>
     (hasOtherBuiltins ??= program.sourceFiles.some(
       (file) =>
-        !file.isDeclarationFile && (isWritingBuiltins(file) || isChangingBuiltins(file, checker)),
+        !file.isDeclarationFile &&
+        (isWritingBuiltins(file) ||
+          isChangingBuiltins(file, checker) ||
+          isHoldingBuiltin(file, checker)),
     ));
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();

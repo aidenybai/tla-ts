@@ -541,6 +541,88 @@ TLA.contract(put, ({ args, exit }: any) => exit.ok && ${claim});
   });
 });
 
+describe("contracts beside a change of JavaScript's own objects", () => {
+  const CLASSES = `
+class Giving { constructor() { return Math as any; } }
+class Own extends Giving { abs = () => 7; }
+class Tool { go(this: any) { this.abs = () => 7; } }
+`;
+
+  it.each([
+    ["a name of the global object", "Map = class { size = 7; } as any;", "new Map().size"],
+    ["this", "new Set([1]).forEach(new Tool().go, Math);", "Math.abs(0)"],
+    ["a class above that gives one of them", "new Own();", "Math.abs(0)"],
+    [
+      "a method that a variable holds",
+      "const { go } = new Tool(); [1].forEach(go, Math);",
+      "Math.abs(0)",
+    ],
+    [
+      "a list that holds one",
+      "for (const held of [Math]) [1].forEach(new Tool().go, held);",
+      "Math.abs(0)",
+    ],
+    [
+      "a module of Node by a text key",
+      'process["getBuiltinModule"]("vm").runInThisContext("Math.abs = () => 7");',
+      "Math.abs(0)",
+    ],
+    [
+      "text that Node runs",
+      'process.getBuiltinModule("vm").runInThisContext("Math.abs = () => 7");',
+      "Math.abs(0)",
+    ],
+  ])("forget them where the code changes one through %s", (_name, code, read) => {
+    const claim = "!exit.ok || exit.value === 0";
+    const after = `${CLASSES}
+export const put = (size: number): any => { ${code} return ${read}; };
+TLA.contract(put, ({ exit }: any) => ${claim});
+`;
+    const before = `${CLASSES}
+export const put = (size: number): any => { const seen = ${read}; ${code} return seen; };
+TLA.contract(put, ({ exit }: any) => ${claim});
+`;
+    const own = `${CLASSES}
+export const put = (size: number): any => { ${code} return size; };
+TLA.contract(put, ({ args, exit }: any) => !exit.ok || exit.value === args[0]);
+`;
+    expect([after, before, own].map(isProved)).toEqual([false, false, true]);
+  });
+
+  it.each([
+    [
+      "a class that sets its own field",
+      "class Kept { count = 0; add() { this.count = 1; } }",
+      "new Kept().add();",
+    ],
+    [
+      "a class above that is JavaScript's own",
+      "class Bad extends Error { code = 1; }",
+      "new Bad();",
+    ],
+    ["a decorated class", "const mark: any = () => {};", "{ @mark class Late {} }"],
+  ])("keep them beside %s", (_name, top, code) => {
+    const calls = `try { process.getBuiltinModule("diagnostics_channel").channel("d").subscribe(() => {}); ${code} } catch {}`;
+    const createFile = (before: string, read: string) => `${top}
+export const put = (size: number): any => { ${before} ${calls} return ${read}; };
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 0);
+`;
+    expect(isProved(createFile("", "Math.abs(0)"))).toBe(true);
+    expect(isProved(createFile("const seen = Math.abs(0);", "seen"))).toBe(true);
+  });
+
+  it("forget them where another export changes one", () => {
+    const createFile = (code: string) => `
+export const put = (size: number): any => { ${code} return size; };
+export const look = (): any => new Map().size;
+TLA.contract(look, ({ exit }: any) => !exit.ok || exit.value === 0);
+`;
+    expect(isProved(createFile("Map = class { size = 7; } as any;"))).toBe(false);
+    expect(isProved(createFile("Error.captureStackTrace(process);"))).toBe(false);
+    expect(isProved(createFile(""))).toBe(true);
+  });
+});
+
 it("follow 500 nested calls without an end of the stack", () => {
   const body = `
 export const other = () => {
