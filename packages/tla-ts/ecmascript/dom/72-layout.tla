@@ -609,7 +609,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
         LET isBox == one.k = "box"
             past == IF "out" \in DOMAIN one /\ ~isBox THEN one.out ELSE LayoutFlush
             kid == box.kids[CHOOSE i \in DOMAIN box.kids : box.kids[i].node = one.node]
-            \* The margins of blocks can collapse, so that the last one's are those that the container's end has.
+            \* The margins of blocks can collapse, so that the last one's are those that the container's end has. A negative one still moves its box's end.
             isFollowed == kid.k = "block" /\ ~isFlex /\ ~LayoutIsGrid(box) /\ one.node \notin floating
             shift == LayoutNudge(kid.v, w, h)
             drift == LayoutNudged(kid, w, h)
@@ -619,7 +619,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
             before == IF isLeftward THEN fromX - past[4] - (IF isBox THEN one.margin[4] ELSE 0) - pads[4] ELSE acc[1]
             above == IF isUpward THEN fromY - (IF isBox THEN one.margin[1] ELSE 0) - pads[1] ELSE acc[2]
             right == fromX + one.w + past[2] + (IF isBox THEN one.after[1] ELSE 0) + pads[2]
-            bottom == IF isBox THEN fromY + one.h + (IF one.node \notin placing \cup floating THEN 0 ELSE IF isFollowed THEN 0 ELSE one.after[2]) + pads[3] ELSE acc[4]
+            bottom == IF isBox THEN fromY + one.h + (IF one.node \notin placing \cup floating THEN 0 ELSE IF isFollowed THEN LayoutMin(one.after[2], 0) ELSE one.after[2]) + pads[3] ELSE acc[4]
         IN IF one.k = "marker" \/ one.node \notin flowing \/ one.clip # <<>> THEN acc ELSE <<LayoutMin(acc[1], before), LayoutMin(acc[2], above), LayoutMax(acc[3], right), LayoutMax(acc[4], bottom)>>
       tracks == IF grid = Absent THEN bounds ELSE GridReach(grid, bounds, edges.padding)
       rested == IF ~isRanged THEN (IF LayoutHasLines(box) THEN [bounds EXCEPT ![4] = LayoutMax(@, inner.bottom)] ELSE bounds) ELSE <<tracks[1], tracks[2], tracks[3], LayoutMax(tracks[4], inner.bottom + (IF isLeft THEN 0 ELSE LayoutCollapsed(inner.trail)) + edges.padding[3])>>

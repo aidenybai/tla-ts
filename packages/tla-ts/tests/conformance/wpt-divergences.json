@@ -18748,5 +18748,210 @@
     "test": "uievents/mouse/offset_and_page_after_dispatch.tentative.html",
     "subtest": "mouseup: offset and page points should not be changed after dispatch",
     "reason": "After the dispatch, offsetX and offsetY return pageX and pageY (https://drafts.csswg.org/cssom-view-1/#dom-mouseevent-offsetx)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: block, overflow: hidden, padding: 0, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-block, overflow: hidden, padding: 0, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: block, overflow: hidden, padding: 0, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-block, overflow: hidden, padding: 0, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flex, overflow: hidden, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flow-root, overflow: hidden, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-flex, overflow: hidden, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-grid, overflow: hidden, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flex, overflow: hidden, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flow-root, overflow: hidden, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-flex, overflow: hidden, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-grid, overflow: hidden, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: block, overflow: auto, padding: 0, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-block, overflow: auto, padding: 0, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: block, overflow: auto, padding: 0, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-block, overflow: auto, padding: 0, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flex, overflow: auto, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flow-root, overflow: auto, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-flex, overflow: auto, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-grid, overflow: auto, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flex, overflow: auto, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flow-root, overflow: auto, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-flex, overflow: auto, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-grid, overflow: auto, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: block, overflow: scroll, padding: 0, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-block, overflow: scroll, padding: 0, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: block, overflow: scroll, padding: 0, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-block, overflow: scroll, padding: 0, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flex, overflow: scroll, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flow-root, overflow: scroll, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-flex, overflow: scroll, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-grid, overflow: scroll, padding: 2px, border: 0",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flex, overflow: scroll, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: flow-root, overflow: scroll, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-flex, overflow: scroll, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeight-contain-layout.html",
+    "subtest": "scroll{Width,Height} should match with contain: layout for display: inline-grid, overflow: scroll, padding: 2px, border: 3px solid",
+    "reason": "A block without an area doesn't count in the scrollable overflow itself. A scroll container also has the end of its flow and its own padding there (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeightWhenNotScrollable.xht",
+    "subtest": "elemOverflow.scrollHeight is the height of its scrolled contents (plus padding, since we overflowed)",
+    "reason": "The padding after the content is there for scroll positions, so only scroll containers have it (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/cssom-view/scrollWidthHeightWhenNotScrollable.xht",
+    "subtest": "elemOverflow.scrollHeight is the width of its scrolled contents (plus padding)",
+    "reason": "The padding after the content is there for scroll positions, so only scroll containers have it (https://drafts.csswg.org/css-overflow-3/#scrollable-overflow-calculation)."
+  },
+  {
+    "test": "css/css-overflow/scrollable-overflow-height-with-flex-item-margin-inline-end-rtl.html",
+    "subtest": "Check scrollHeight with overflow: clip",
+    "reason": "The draft counts the margin areas of flex items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
+  },
+  {
+    "test": "css/css-overflow/scrollable-overflow-height-with-flex-item-margin-inline-end-rtl.html",
+    "subtest": "Check scrollHeight with overflow: visible",
+    "reason": "The draft counts the margin areas of flex items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
+  },
+  {
+    "test": "css/css-overflow/scrollable-overflow-height-with-flex-item-margin-inline-end-rtl.html",
+    "subtest": "Check scrollHeight with overflowX: visible, overflowY: clip",
+    "reason": "The draft counts the margin areas of flex items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
   }
 ]
