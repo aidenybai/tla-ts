@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { createImageOrbits, createPackedSet } from "../../src/packed-image";
 import { createComparison, type PlainOrder } from "../../src/plain-order";
 import { ImageKind } from "../../src/rule-plans";
-import { createRepresentative, type ImagePlan } from "../../src/state-image";
+import { createRepresentative, getReadImagePlan, type ImagePlan } from "../../src/state-image";
 import type { Plain } from "../../src/typed-tier-runtime";
 
 const RANKS = Int32Array.of(2, 0, 4, 1, 3);
@@ -116,7 +116,7 @@ describe("packed images", () => {
       });
       return permuted.sort(compareItems);
     };
-    const represent = createRepresentative(
+    const imagesOfState = createRepresentative(
       { variables: [0, 1], plans: [plan, plan] },
       {
         ranks: RANKS,
@@ -138,16 +138,21 @@ describe("packed images", () => {
       return items.sort(compareItems);
     };
     expect(createPackedSet(plan, RANKS, ORBITS)).toBeDefined();
+    let parent: Plain[][] = [];
     for (let turn = 0; turn < 3000; turn++) {
       const largest = turn % 10 === 0 ? 5000 : 6;
-      const state = [createItems(largest), createItems(largest)];
+      if (turn % 5 === 0) {
+        parent = [createItems(largest), createItems(largest)];
+        imagesOfState.startParent(turn % 15 === 0 ? undefined : parent);
+      }
+      const state = parent.map((set) => (random(2) === 0 ? set : createItems(largest)));
       let smallest = state;
       for (const table of images) {
         const image = state.map((set) => permuteSet(set, table));
         const comparison = compareSets(image[0], smallest[0]) || compareSets(image[1], smallest[1]);
         if (comparison < 0) smallest = image;
       }
-      expect(represent(state)).toEqual(smallest);
+      expect(imagesOfState.represent(state)).toEqual(smallest);
     }
   });
 
@@ -172,5 +177,16 @@ describe("packed images", () => {
       [0, 1, 2, 3, 4, 5, 6, 7],
     );
     expect(createPackedSet(createSet(wide), RANKS, ORBITS)).toBeUndefined();
+  });
+
+  it("leaves out the last variables that aren't read", () => {
+    const plans = [ATOM, SAME, ATOM, ATOM].map(createPart);
+    const plan = { variables: [3, 0, 2, 1], plans };
+    expect(getReadImagePlan(plan, [0, 3])).toEqual({
+      variables: [3, 0],
+      plans: plans.slice(0, 2),
+    });
+    expect(getReadImagePlan(plan, [2]).variables).toEqual([3, 0, 2]);
+    expect(getReadImagePlan(plan, [5]).variables).toEqual([]);
   });
 });

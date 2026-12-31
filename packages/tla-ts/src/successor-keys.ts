@@ -20,10 +20,11 @@ const mixSecond = (hash: number, word: number) => {
   return (mixed ^ (mixed >>> 13)) | 0;
 };
 
-/** Finds the key of a successor that a state already had, from what the step changes. */
+/** Finds the key of a successor that a state already had, from what the step changes in the variables. */
 export class SuccessorKeys {
   private readonly words: Int32Array;
   private readonly parents: Int32Array;
+  private readonly variables: Int32Array;
   private state: Plain[] | undefined;
   private parent: number;
   private count: number;
@@ -31,7 +32,8 @@ export class SuccessorKeys {
   private first: number;
   private second: number;
 
-  constructor() {
+  constructor(variables: Int32Array) {
+    this.variables = variables;
     this.words = new Int32Array(SLOTS * 4);
     this.parents = new Int32Array(SLOTS);
     this.state = undefined;
@@ -112,7 +114,9 @@ export class SuccessorKeys {
     if (parentState === undefined) return false;
     this.first = FIRST_SEED | 0;
     this.second = SECOND_SEED | 0;
-    for (let variable = 0; variable < state.length; variable++) {
+    const variables = this.variables;
+    for (let index = 0; index < variables.length; index++) {
+      const variable = variables[index] | 0;
       if (state[variable] !== parentState[variable]) this.addChange(state, parentState, variable);
     }
     const words = this.words;

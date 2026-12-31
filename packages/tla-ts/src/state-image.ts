@@ -23,6 +23,12 @@ export interface StateImagePlan {
   plans: ImagePlan[];
 }
 
+/** Leaves out the last variables if they aren't read, as they only choose between equal images. */
+export const getReadImagePlan = (plan: StateImagePlan, reads: number[]): StateImagePlan => {
+  const count = plan.variables.findLastIndex((variable) => reads.includes(variable)) + 1;
+  return { variables: plan.variables.slice(0, count), plans: plan.plans.slice(0, count) };
+};
+
 const MAXIMUM_INSERTION_SORT = 32;
 
 type Compare = (left: Plain, right: Plain) => number;
@@ -306,7 +312,7 @@ const createFilters = (
   return filters;
 };
 
-/** Finds the image of a state that TLC keeps under `SYMMETRY`, which is the smallest. */
+/** Finds the image of a state that TLC keeps under `SYMMETRY`, the smallest, and reuses what a step leaves of the parent. */
 export const createRepresentative = (
   plan: StateImagePlan,
   inputs: Pick<CodeInputs, "atoms" | "ranks">,
@@ -321,11 +327,34 @@ export const createRepresentative = (
   const atomCount = inputs.ranks.length;
   const everyImage = Int32Array.from({ length: imageCount + 1 }, (_image, index) => index);
   const listed = new Int32Array(imageCount + 1);
+  const parentListed = new Int32Array(count * (imageCount + 1));
+  const parentLeft = new Int32Array(count);
+  const parentImages = new Int32Array(count);
+  const parentValues: Plain[] = plan.variables.map(() => 0);
+  let parent: Plain[] | undefined;
   let nodes: ImageNode[] | undefined;
   let packedSets: (PackedSet | undefined)[] = [];
   let filters: ImageFilter[] = [];
   let imageRanks = inputs.ranks;
-  return (state: Plain[]): Plain[] => {
+  const permuteVariable = (node: ImageNode, position: number, chosen: number, state: Plain[]) => {
+    const variable = variables[position];
+    const value = state[variable];
+    const isShared = parent !== undefined && value === parent[variable];
+    if (isShared && parentImages[position] === chosen) return parentValues[position];
+    image.select(chosen);
+    const permuted = image.permute(node, value);
+    if (isShared) {
+      parentImages[position] = chosen;
+      parentValues[position] = permuted;
+    }
+    return permuted;
+  };
+  const startParent = (state: Plain[] | undefined) => {
+    parent = state;
+    parentLeft.fill(0);
+    parentImages.fill(-1);
+  };
+  const represent = (state: Plain[]): Plain[] => {
     if (nodes === undefined) {
       nodes = createNodes(plan.plans, inputs.ranks);
       const orbits = createImageOrbits(atomCount, inputs.atoms);
@@ -337,18 +366,28 @@ export const createRepresentative = (
     listed.set(everyImage);
     let left = imageCount + 1;
     let first = 0;
+    let isShared = parent !== undefined;
     for (; first < filters.length && left > 1; first++) {
+      const variable = variables[first];
+      isShared = isShared && state[variable] === parent?.[variable];
+      const place = first * (imageCount + 1);
+      if (isShared && parentLeft[first] !== 0) {
+        left = parentLeft[first];
+        for (let index = 0; index < left; index++) listed[index] = parentListed[place + index];
+        continue;
+      }
       const filter = filters[first];
-      if (!filter.load(state[variables[first]])) break;
+      if (!filter.load(state[variable])) break;
       left = filter.keepSmallest(imageRanks, listed, left);
+      if (!isShared) continue;
+      parentLeft[first] = left;
+      for (let index = 0; index < left; index++) parentListed[place + index] = listed[index];
     }
     const start = listed[0] - 1;
     if (left === 1 || first === count) {
       if (start === -1) return smallest;
-      image.select(start);
       for (let position = 0; position < count; position++) {
-        const variable = variables[position];
-        smallest[variable] = image.permute(nodes[position], state[variable]);
+        smallest[variables[position]] = permuteVariable(nodes[position], position, start, state);
       }
       return smallest;
     }
@@ -397,10 +436,9 @@ export const createRepresentative = (
     for (let position = 0; position < count; position++) {
       const chosen = pending[position] === -1 ? kept[position] : pending[position];
       if (chosen === -1) continue;
-      const variable = variables[position];
-      image.select(chosen);
-      smallest[variable] = image.permute(nodes[position], state[variable]);
+      smallest[variables[position]] = permuteVariable(nodes[position], position, chosen, state);
     }
     return smallest;
   };
+  return { represent, startParent };
 };

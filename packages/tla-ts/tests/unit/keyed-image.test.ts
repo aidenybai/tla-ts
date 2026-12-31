@@ -194,12 +194,19 @@ describe("keyed images", () => {
   }
   it.each(layouts)("finds the smallest image of %s", (_title, others) => {
     const compare = others.map((other) => createComparison(RANKS, other.plan.order));
-    const represent = createRepresentative(
+    const images = createRepresentative(
       { variables: [0, 1, 2], plans: others.map((other) => other.plan) },
       { ranks: RANKS, atoms: IMAGES },
     );
+    let parent: Plain[] = [];
     for (let turn = 0; turn < 2000; turn++) {
-      const first = others.map((other) => other.create());
+      if (turn % 5 === 0) {
+        parent = others.map((other) => other.create());
+        images.startParent(turn % 15 === 0 ? undefined : parent);
+      }
+      const first = parent.map((value, index) =>
+        (turn >> index) % 2 === 0 ? value : others[index].create(),
+      );
       const copy = structuredClone(first);
       let smallest = first;
       for (const table of IMAGES) {
@@ -208,7 +215,7 @@ describe("keyed images", () => {
         if (differing === -1) continue;
         if (compare[differing](image[differing], smallest[differing]) < 0) smallest = image;
       }
-      expect(represent(first)).toEqual(smallest);
+      expect(images.represent(first)).toEqual(smallest);
       expect(first).toEqual(copy);
     }
   });

@@ -8,7 +8,7 @@ import { findRowPlan, isRowPlanFor, PackedStates, type RowPlan } from "./packed-
 import { createCodec, type CodecPlan } from "./state-codec";
 import { createKeyHasher, createViewHasher, type StateKeyPlan } from "./state-key";
 import { SuccessorKeys } from "./successor-keys";
-import { createRepresentative, type StateImagePlan } from "./state-image";
+import { createRepresentative, getReadImagePlan, type StateImagePlan } from "./state-image";
 import {
   type Arena,
   HELPERS,
@@ -104,8 +104,12 @@ const areSame = (reads: number[], state: Plain[], parent: Plain[]) => {
 
 type HashKey = (state: Plain[], arena: Arena, hash: Int32Array) => void;
 
-const reuseKeys = (hashNew: HashKey, start?: (state: Plain[] | undefined) => void) => {
-  const successors = new SuccessorKeys();
+const reuseKeys = (
+  variables: number[],
+  hashNew: HashKey,
+  start?: (state: Plain[] | undefined) => void,
+) => {
+  const successors = new SuccessorKeys(Int32Array.from(variables));
   return {
     hashKey: (state: Plain[], arena: Arena, hash: Int32Array) => {
       if (successors.find(state, hash)) return;
@@ -125,8 +129,8 @@ const createRuleKeys = (
   compiled: CompiledSpec,
   view: CompiledSpec["view"],
 ) => {
-  const getImage =
-    rules.image === undefined ? undefined : createRepresentative(rules.image, inputs);
+  const images = rules.image === undefined ? undefined : createRepresentative(rules.image, inputs);
+  const getImage = images?.represent;
   let viewed = NO_VALUES;
   const keepView = (state: Plain[]) => {
     viewed = state;
@@ -139,17 +143,35 @@ const createRuleKeys = (
           return viewed;
         };
   if (rules.key === undefined) return { represent, startParent: undefined };
+  const everyVariable = rules.shapes.map((_shape, variable) => variable);
   if (rules.key.isSymmetric) {
     const hasher = createKeyHasher(rules.key, inputs);
-    return { represent, ...reuseKeys(hasher.hashKey, hasher.startParent) };
+    return { represent, ...reuseKeys(everyVariable, hasher.hashKey, hasher.startParent) };
   }
   const hashView = createViewHasher(rules.key);
   if (rules.image === undefined && view === undefined) {
     return { represent, startParent: undefined, hashKey: hashView };
   }
+  if (rules.image !== undefined && view === undefined) {
+    const reads = rules.key.variables;
+    const plan = getReadImagePlan(rules.image, reads);
+    const readImages = createRepresentative(plan, inputs);
+    return {
+      represent,
+      ...reuseKeys(
+        [...new Set([...plan.variables, ...reads])],
+        (state, arena, hash) => hashView(readImages.represent(state), arena, hash),
+        readImages.startParent,
+      ),
+    };
+  }
   return {
     represent,
-    ...reuseKeys((state, arena, hash) => hashView(represent(state), arena, hash)),
+    ...reuseKeys(
+      everyVariable,
+      (state, arena, hash) => hashView(represent(state), arena, hash),
+      images?.startParent,
+    ),
   };
 };
 
