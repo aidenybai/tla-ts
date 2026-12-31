@@ -267,6 +267,7 @@ const createRuleSteps = (
   recPools: RecPool[],
   compiled: CompiledSpec,
   level: RuleLevel,
+  getHashedNumber: CompiledSpec["getHashedNumber"],
 ): Partial<CompiledSpec> => {
   const constants = getConstants(inputs, recPools, compiled, rules.functions, level);
   const operators = rules.operators;
@@ -300,6 +301,9 @@ const createRuleSteps = (
     original: (typeof compiled.invariants)[number],
     reads: number[] | undefined,
   ) => {
+    const readBits = (reads ?? []).reduce((bits, index) => bits | (1 << index), 0);
+    const component =
+      reads !== undefined && reads.length === 1 && isArray[reads[0]] === 1 ? reads[0] : -1;
     const step = createRunner(getBody(source), { states: ["state", "parent"] });
     const initial = createRunner(getBody(source), {
       states: ["state"],
@@ -309,9 +313,11 @@ const createRuleSteps = (
       if (reads === undefined) return original;
       const holdsDirectly = (state: Plain[], parent?: Plain[]) =>
         (parent !== undefined && areSame(reads, state, parent)) || original(state, parent);
-      batches.set(holdsDirectly, (states, order, count, parent) => {
+      batches.set(holdsDirectly, (states, order, count, parent, changes) => {
         for (let place = 0; place < count; place = (place + 1) | 0) {
-          const state = states[order[place]];
+          const index = order[place] | 0;
+          if ((changes[index] & readBits) === 0) continue;
+          const state = states[index];
           if (!areSame(reads, state, parent) && !original(state, parent)) return false;
         }
         return true;
@@ -321,10 +327,26 @@ const createRuleSteps = (
     const initialState = new RuleInputs(initial, 0, isArray);
     const stepState = new RuleInputs(step, 0, isArray);
     const stepParent = new RuleInputs(step, width, isArray);
+    let held = new Uint8Array(0);
     const holds = (state: Plain[], parent?: Plain[]) => {
       if (reads !== undefined && parent !== undefined && areSame(reads, state, parent)) {
         return true;
       }
+      const number =
+        component < 0 ? -1 : (getHashedNumber?.(state[component], component) ?? -1) | 0;
+      if (number >= 0 && number < held.length && held[number] !== 0) return true;
+      const isHeld = evaluate(state, parent);
+      if (isHeld && number >= 0) {
+        if (number >= held.length) {
+          const grown = new Uint8Array(2 * number + 1024);
+          grown.set(held);
+          held = grown;
+        }
+        held[number] = 1;
+      }
+      return isHeld;
+    };
+    const evaluate = (state: Plain[], parent?: Plain[]) => {
       const runner = parent === undefined ? initial : step;
       if (runner === undefined) return original(state, parent);
       if (parent === undefined) {
@@ -337,7 +359,7 @@ const createRuleSteps = (
     };
     if (step === undefined) return holds;
     let changed = new Int32Array(64);
-    batches.set(holds, (states, order, count, parent) => {
+    batches.set(holds, (states, order, count, parent, changes) => {
       let checked = order;
       let size = count;
       if (reads !== undefined) {
@@ -346,7 +368,7 @@ const createRuleSteps = (
         size = 0;
         for (let place = 0; place < count; place = (place + 1) | 0) {
           const index = order[place] | 0;
-          if (areSame(reads, states[index], parent)) continue;
+          if ((changes[index] & readBits) === 0 || areSame(reads, states[index], parent)) continue;
           changed[size] = index;
           size = (size + 1) | 0;
         }
@@ -392,9 +414,9 @@ const createRuleSteps = (
       source,
       { states, isStateEmitted: true, emittedShapes },
       (state, isUnchanged) => onState(state, isUnchanged),
-      (emitted, unchanged, count, actions) => {
+      (emitted, unchanged, count, changes, actions) => {
         if (onStates !== undefined) {
-          onStates(emitted, unchanged, count, actions);
+          onStates(emitted, unchanged, count, changes, actions);
           return;
         }
         for (let index = 0; index < count; index = (index + 1) | 0) {
@@ -495,9 +517,9 @@ const createRuleSteps = (
       }
     },
     invariants,
-    holdInAll: (states, order, count, parent) => {
+    holdInAll: (states, order, count, parent, changes) => {
       for (let index = 0; index < invariantBatches.length; index = (index + 1) | 0) {
-        if (!invariantBatches[index](states, order, count, parent)) return false;
+        if (!invariantBatches[index](states, order, count, parent, changes)) return false;
       }
       return true;
     },
@@ -558,12 +580,13 @@ export const createRuledSpec = (
   compiled: CompiledSpec,
   level: RuleLevel,
 ): CompiledSpec => {
-  const steps = createRuleSteps(rules, inputs, recPools, compiled, level);
+  const codec = rules.codec && createCodec(rules.codec);
+  const steps = createRuleSteps(rules, inputs, recPools, compiled, level, codec?.getHashedNumber);
   const { startParent, ...keys } = createRuleKeys(rules, inputs, compiled, steps.view);
   const next = steps.next ?? compiled.next;
   return {
     ...compiled,
-    ...(rules.codec && createCodec(rules.codec)),
+    ...codec,
     ...keys,
     ...steps,
     next:

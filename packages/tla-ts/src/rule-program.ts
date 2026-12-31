@@ -42,7 +42,14 @@ import {
   type RuleExpression,
   type RuleStatement,
 } from "./rule-syntax";
-import { HELPERS, MASK_BITS, MISSING_FIELD, RecPool, type Plain } from "./typed-tier-runtime";
+import {
+  ANY_CHANGES,
+  HELPERS,
+  MASK_BITS,
+  MISSING_FIELD,
+  RecPool,
+  type Plain,
+} from "./typed-tier-runtime";
 
 export interface RuleCall {
   target: object;
@@ -3354,7 +3361,13 @@ class RuleCompiler {
         ? this.getWord(0)
         : this.getInteger(this.getTruth(inputs[inputs.length - 1]));
     this.add(Operation.EmitState, this.emits.length, unchanged);
-    this.emits.push(...entries.flat());
+    const isChangeKnown =
+      this.scope.states.length > 0 && this.scope.emittedShapes === undefined && entries.length < 32;
+    const changes = entries.reduce(
+      (bits, entry, index) => (entry[0] === index ? bits : bits | (1 << index)),
+      0,
+    );
+    this.emits.push(...entries.flat(), isChangeKnown ? changes : ANY_CHANGES);
   }
 
   callArray(

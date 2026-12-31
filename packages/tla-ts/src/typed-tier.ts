@@ -1,4 +1,5 @@
 import { createStateClaims } from "./state-claims";
+import { createComponentTable, isMarkedVaried } from "./state-components";
 import {
   getArgumentName,
   getChildren,
@@ -22,6 +23,7 @@ import {
 import {
   FIRST_UNCACHED_MASK,
   addPage,
+  ANY_CHANGES,
   ATOM_BASE,
   configureTypedTierRuntime,
   countBits,
@@ -460,6 +462,7 @@ interface TypedLasso extends Lasso {
 
 const UNKNOWN = { reason: "unknown" };
 const INIT = { reason: "init" };
+const VARIED = { reason: "varied" };
 const STOP = { reason: "stop" };
 
 const isRetried = (error: unknown) =>
@@ -1127,6 +1130,8 @@ interface Plains {
   isMixWanted: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
+  /** Whether states refer to values of variables by number. */
+  isCollapsed: boolean;
 }
 
 const createRecComparator = (
@@ -13519,6 +13524,12 @@ const compileSpec = (
   const plans = new Map<Type, StatePlan>();
   const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
   const isCodecGenerated = isAllScalarHash && !isAllScalarWords;
+  const isCollapsed =
+    program.plains.isCollapsed &&
+    isInterpreted &&
+    !isAllScalarHash &&
+    storedTypes.length <= MAXIMUM_COLLAPSED_VARIABLES &&
+    storedTypes.some((type) => getStatePlan(codec, type, plans).kind >= PlanKind.Mixed);
   const codecPlan: CodecPlan | undefined = isCodecGenerated
     ? undefined
     : {
@@ -13530,6 +13541,7 @@ const compileSpec = (
               hashKind: getHashKind(type),
             })),
         isInPlace: isDecodeInPlace,
+        components: isCollapsed ? createComponentTable() : undefined,
       };
   const isKeyWritten = images.length > 0 || check.view !== undefined;
   const keyPlans = new Map<Type, KeyPlan>();
@@ -13635,6 +13647,7 @@ const MAXIMUM_RECORD_WORDS = 4;
 const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
 
 const MAXIMUM_STEP_BITS = 32;
+const MAXIMUM_COLLAPSED_VARIABLES = 31;
 const MAXIMUM_SOURCE_BITS = 16;
 
 const getLivePlan = (
@@ -13707,8 +13720,6 @@ interface LiveWords {
   pages: Words;
   starts: Words;
 }
-
-const LEAST_LOOKED_UP_STATES = 4;
 
 const keepUnknown = (
   table: StateTable,
@@ -14012,6 +14023,8 @@ const runPasses = <Result>(
           ...flags,
         });
       if (error === INIT) return retry({});
+      if (error === VARIED)
+        return retry({ isCollapsed: false, isInitCompiled: plains.isInitCompiled });
       if (error instanceof NewString) {
         const states = plains.statistics.distinct;
         const discardedStates = plains.discardedStates + states;
@@ -14066,6 +14079,7 @@ const runPasses = <Result>(
       isMixWanted: false,
       isGuessed: false,
       isInitCompiled: true,
+      isCollapsed: true,
     });
   } catch (error) {
     if (
@@ -14937,6 +14951,10 @@ const search = (
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   let isStutterHeld = false;
   const violations: { state: Plain[]; queued: number; composed: number }[] = [];
+  const components = compiled.rules?.codec?.components;
+  const checkComponents = () => {
+    if (components !== undefined && isMarkedVaried(components)) throw VARIED;
+  };
   const stopOnViolation = (state: Plain[], distinct: number): never => {
     violations.push({
       state: state.slice(),
@@ -14998,7 +15016,9 @@ const search = (
     fingerprints.size += 2;
   };
   const fingerprintState = (state: Plain[]) =>
-    stateFingerprinter.fingerprint(isRepresented ? compiled.represent(state) : state);
+    isRepresented
+      ? stateFingerprinter.fingerprint(compiled.represent(state))
+      : stateFingerprinter.fingerprint(state, compiled.getNumbers?.(state));
   const addFingerprint = (state: Plain[]) => {
     fingerprintState(state);
     addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
@@ -15113,7 +15133,7 @@ const search = (
       const pending = pendingIndexes.get(getKeyHash());
       if (pending !== undefined) live?.storeState(pending, statistics.distinct - 1);
     }
-    compiled.encode(state, keys);
+    compiled.encode(state, keys, ANY_CHANGES, isEncoded ? 0 : -1);
     ahead?.addStart();
     return statistics.distinct - 1;
   };
@@ -15410,7 +15430,14 @@ const search = (
     compiled.actionProperties === undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
-  const addSuccessor = (successor: Plain[], low: number, high: number, isChecked: boolean) => {
+  const addSuccessor = (
+    successor: Plain[],
+    low: number,
+    high: number,
+    isChecked: boolean,
+    changes: number,
+    place: number,
+  ) => {
     let distinct: number;
     if ((low | high) === 0) {
       if (table.zeroIndex !== -1) return;
@@ -15436,7 +15463,7 @@ const search = (
     }
     expansion.newStates++;
     if (level.depth + 1 > statistics.depth) statistics.depth = level.depth + 1;
-    compiled.encode(successor, keys);
+    compiled.encode(successor, keys, changes, place);
     ahead?.addStart();
     const isOk =
       isChecked || invariantCount === 0
@@ -15450,28 +15477,23 @@ const search = (
     expansion.successors++;
     if (isUnchanged) return;
     compiled.hash(successor, keys, keyHash);
-    addSuccessor(successor, keyHash[0], keyHash[1], false);
+    addSuccessor(successor, keyHash[0], keyHash[1], false, ANY_CHANGES, 0);
   };
   const holdInAll = invariantCount === 0 ? undefined : compiled.holdInAll;
   let batchHashes = new Int32Array(128);
   let batchPlaces = new Int32Array(64);
-  const fastOnSuccessors: EmitStates = (states, unchanged, count) => {
-    if (count < LEAST_LOOKED_UP_STATES) {
-      for (let index = 0; index < count; index = (index + 1) | 0) {
-        fastOnSuccessor(states[index], unchanged[index] !== 0);
-      }
-      return;
-    }
+  const fastOnSuccessors: EmitStates = (states, unchanged, count, changes) => {
     if (batchPlaces.length < count) {
       batchHashes = new Int32Array(2 * count);
       batchPlaces = new Int32Array(count);
     }
+    const isKnown = compiled.isLastRead?.(expanding.state) === true;
     const hashes = batchHashes;
     const places = batchPlaces;
     let size = 0;
     for (let index = 0; index < count; index = (index + 1) | 0) {
       if (unchanged[index] !== 0) continue;
-      compiled.hash(states[index], keys, keyHash);
+      compiled.hash(states[index], keys, keyHash, isKnown ? changes[index] : ANY_CHANGES, index);
       hashes[size << 1] = keyHash[0];
       hashes[(size << 1) | 1] = keyHash[1];
       places[size] = index;
@@ -15479,12 +15501,17 @@ const search = (
     }
     const kept = keepUnknown(table, hashes, places, size) | 0;
     const isChecked =
-      kept > 0 && holdInAll !== undefined && holdInAll(states, places, kept, expanding.state);
+      kept > 0 &&
+      holdInAll !== undefined &&
+      holdInAll(states, places, kept, expanding.state, changes);
     const before = expansion.successors;
     for (let place = 0; place < kept; place = (place + 1) | 0) {
       const index = places[place] | 0;
       expansion.successors = before + index + 1;
-      addSuccessor(states[index], hashes[place << 1], hashes[(place << 1) | 1], isChecked);
+      const changed = isKnown ? changes[index] : ANY_CHANGES;
+      const low = hashes[place << 1] | 0;
+      const high = hashes[(place << 1) | 1] | 0;
+      addSuccessor(states[index], low, high, isChecked, changed, index);
     }
     expansion.successors = before + count;
   };
@@ -15996,6 +16023,7 @@ const search = (
       statistics.generated = generated;
     };
     const mergeChunk = (merged: number, onWait: () => boolean) => {
+      checkComponents();
       const result = active.receive(merged, onWait);
       const isRestExpanded = result.isRecordMissing && isMainExpanding && live === undefined;
       if (result.isFailed && !isRestExpanded) {
@@ -16326,6 +16354,7 @@ const search = (
     const finishExpansion = (last: number) => {
       let index = last;
       if ((index & 63) === 63) {
+        checkComponents();
         check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
@@ -16394,7 +16423,8 @@ const search = (
         if (isExpandedAsWords && wordFingerprinter !== undefined) {
           addWordFingerprints(readWords(), position >>> 2, 1);
         } else {
-          fpFn(isExpandedAsWords ? decodeState({ data: reader.data, position }) : state);
+          const read = isExpandedAsWords ? decodeState({ data: reader.data, position }) : state;
+          fpFn(read, compiled.getNumbers?.(read));
           addFingerprintWords(fpWords[0], fpWords[1]);
         }
       }
@@ -16500,6 +16530,7 @@ const search = (
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
       if ((index & 63) === 63) {
+        checkComponents();
         const lasso = check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
