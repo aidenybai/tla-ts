@@ -1,7 +1,7 @@
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
-import type { EvalControl, State } from "./evaluate";
+import type { EvalControl, LoopBound, State } from "./evaluate";
 import type { FileSystem } from "./json";
 import type { LiteralCalls } from "./literals";
 import type { LiveSource } from "./liveness-checker";
@@ -98,6 +98,7 @@ export interface CheckerRuntime {
   checkDeadlock: boolean;
   startedAt: number;
   evalControl: EvalControl;
+  loopBounds: LoopBound[] | undefined;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
   thrownBinding: Value | undefined;
@@ -295,6 +296,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     checkDeadlock: shouldCheckDeadlock,
     startedAt: Date.now(),
     evalControl: "Clear",
+    loopBounds: undefined,
     leftTask: undefined,
     onTaskLeft: undefined,
     thrownBinding: undefined,
