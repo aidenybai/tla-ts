@@ -1,4 +1,4 @@
-import { claimState, isClaimed, MERGED, touchClaims } from "./state-claims";
+import { keepUnsent, type SentStates, touchClaims } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
 import type { EmitStates, FasterRule } from "./rule-engine";
 import type { RuleShape } from "./rule-program";
@@ -147,16 +147,9 @@ export interface FastEmitContext {
   growTable: (table: StateTable) => void;
 }
 
-export interface WorkerEmitContext {
+export interface WorkerEmitContext extends SentStates {
   sent: HashSetTable;
   sentCount: number;
-  coordHashes: Int32Array<SharedArrayBuffer> | undefined;
-  coordMask: number;
-  /** How many states of the chunk the main thread had already merged. */
-  found: number;
-  claims: Int32Array;
-  /** The first state of the chunk. */
-  first: number;
   records: { data: Int32Array<SharedArrayBuffer>; size: number };
   bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
   parent: Plain[];
@@ -2304,6 +2297,7 @@ export type ReplaceSearch = (
 /** The mask of the smallest state table that a CPU's cache doesn't hold. */
 export const FIRST_UNCACHED_MASK = 2 ** 19 - 1;
 const MAXIMUM_SKIPPED_CHUNKS = 15;
+const LEAST_TOUCHED_STATES = 3;
 const MINIMUM_FOUND_RATIO = 8;
 export const LIVE_HEAD_WORDS = 6;
 export const LIVE_STEP_WORDS = 6;
@@ -2403,7 +2397,6 @@ const createExpand = (
     compiled.constraints.length > 0 || compiled.actionConstraints.length > 0;
   const hasActionProperties = compiled.actionProperties !== undefined;
   const invariantCount = compiled.invariants.length;
-  const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
   const isEncoded = worker.isEncoded;
   const isRepresented = worker.isRepresented;
   const isDeadlockChecked = worker.isDeadlockChecked;
@@ -2446,33 +2439,8 @@ const createExpand = (
       ? createWorkerEmit(workerCtx)
       : undefined;
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
-  const isSent = (low: number, high: number) => {
-    if (low === 0 && high === 0) {
-      if (sent.hasZero) return true;
-      sent.hasZero = true;
-      return false;
-    }
-    const claims = workerCtx.claims;
-    const first = workerCtx.first;
-    if (isClaimed(claims, low, high, first)) return true;
-    const coordHashes = workerCtx.coordHashes;
-    if (coordHashes !== undefined && low !== 0 && high !== 0) {
-      const coordMask2 = (workerCtx.coordMask << 1) | 1;
-      for (let base = (low & workerCtx.coordMask) << 1, step = 2; ; step = (step + 2) | 0) {
-        const storedLow = coordHashes[base];
-        const storedHigh = coordHashes[base + 1];
-        if (storedLow === low && storedHigh === high) {
-          workerCtx.found++;
-          claimState(claims, low, high, MERGED);
-          return true;
-        }
-        if (storedLow === 0 && storedHigh === 0) break;
-        base = (base + step) & coordMask2;
-      }
-    }
-    claimState(claims, low, high, first);
-    return false;
-  };
+  const single = new Int32Array(1);
+  const isSent = () => keepUnsent(workerCtx, hash, single, 1) === 0;
   const outgoing: Arena = {
     pages: [],
     ends: [],
@@ -2521,18 +2489,9 @@ const createExpand = (
       return;
     }
     hashState(compiled, isEncoded, successor, scratch, hash);
-    sendState(successor, hash[0], hash[1]);
-  };
-  const sendState = (successor: Plain[], low: number, high: number) => {
-    if (isSent(low, high)) return;
-    const isOk =
-      invariantCount === 0
-        ? true
-        : firstInvariant !== undefined
-          ? firstInvariant(successor, workerCtx.parent)
-          : holdsInvariants(compiled, successor, workerCtx.parent);
-    if (!isOk) throw DEOPT;
-    addSent(successor, low, high);
+    if (isSent()) return;
+    if (!holdsInvariants(compiled, successor, workerCtx.parent)) throw DEOPT;
+    addSent(successor, hash[0], hash[1]);
   };
   const addSent = (successor: Plain[], low: number, high: number) => {
     const length = encodeSent(successor);
@@ -2554,6 +2513,8 @@ const createExpand = (
       hashes = new Int32Array(2 * count);
       places = new Int32Array(count);
     }
+    const found = hashes;
+    const order = places;
     let size = 0;
     for (let index = 0; index < count; index = (index + 1) | 0) {
       if (unchanged[index] !== 0) continue;
@@ -2563,37 +2524,28 @@ const createExpand = (
         continue;
       }
       hashState(compiled, isEncoded, successor, scratch, hash);
-      hashes[size << 1] = hash[0];
-      hashes[(size << 1) | 1] = hash[1];
-      places[size] = index;
+      found[size << 1] = hash[0];
+      found[(size << 1) | 1] = hash[1];
+      order[size] = index;
       size = (size + 1) | 0;
     }
-    if (size === 0) return;
-    workerCtx.touched ^= touchClaims(workerCtx.claims, hashes, size);
-    const coordHashes = workerCtx.coordHashes;
-    if (coordHashes !== undefined) {
-      workerCtx.touched ^= touchSlots(coordHashes, workerCtx.coordMask, hashes, size);
+    if (size >= LEAST_TOUCHED_STATES) {
+      const slots = workerCtx.coordHashes;
+      const touched =
+        slots === undefined ? 0 : touchSlots(slots, workerCtx.coordMask | 0, found, size);
+      workerCtx.touched ^= touched ^ touchClaims(workerCtx.claims, found, size);
     }
-    if (holdInAll === undefined || invariantCount === 0) {
-      for (let place = 0; place < size; place = (place + 1) | 0) {
-        sendState(states[places[place]], hashes[place << 1], hashes[(place << 1) | 1]);
-      }
-      return;
-    }
-    let kept = 0;
-    for (let place = 0; place < size; place = (place + 1) | 0) {
-      const low = hashes[place << 1] | 0;
-      const high = hashes[(place << 1) | 1] | 0;
-      if (isSent(low, high)) continue;
-      hashes[kept << 1] = low;
-      hashes[(kept << 1) | 1] = high;
-      places[kept] = places[place] | 0;
-      kept = (kept + 1) | 0;
-    }
+    const kept = size === 0 ? 0 : keepUnsent(workerCtx, found, order, size) | 0;
     if (kept === 0) return;
-    if (!holdInAll(states, places, kept, parent)) throw DEOPT;
+    if (holdInAll !== undefined && invariantCount !== 0) {
+      if (!holdInAll(states, order, kept, parent)) throw DEOPT;
+    } else {
+      for (let place = 0; place < kept; place = (place + 1) | 0) {
+        if (!holdsInvariants(compiled, states[order[place]], parent)) throw DEOPT;
+      }
+    }
     for (let place = 0; place < kept; place = (place + 1) | 0) {
-      addSent(states[places[place]], hashes[place << 1], hashes[(place << 1) | 1]);
+      addSent(states[order[place]], found[place << 1], found[(place << 1) | 1]);
     }
   };
   const live = worker.live && createLiveEvaluator(compiled, worker.live);
@@ -2637,7 +2589,7 @@ const createExpand = (
       }
       const stepBits = evaluator.getStepBits(parent, successor);
       hashState(compiled, isEncoded, successor, scratch, hash);
-      if (isSent(hash[0], hash[1])) {
+      if (isSent()) {
         const seenBits = isIndexExact ? 0 : evaluator.getStateBits(successor);
         pushLiveStep(0, stepBits, seenBits, 0);
         if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
@@ -2738,22 +2690,26 @@ const createExpand = (
           records.data[head + 3] = (records.size - head - headWords) / stepWords;
         }
       }
+      const composed = compiled.composed;
+      const addFingerprint = chunk.isFingerprinted ? fingerprint : undefined;
+      const firstStep = headWords | 0;
+      level.value = chunk.depth + 1;
       for (; count < stateCount; count++) {
         const state = compiled.decode(cursor);
-        if (fingerprint && chunk.isFingerprinted)
-          fingerprint(isRepresented ? compiled.represent(state) : state);
-        level.value = chunk.depth + 1;
+        if (addFingerprint !== undefined) {
+          addFingerprint(isRepresented ? compiled.represent(state) : state);
+        }
         workerCtx.parent = state;
-        holdsActionProperties = hasActionProperties
-          ? compiled.actionProperties?.(state)
-          : undefined;
-        compiled.composed[0] = 0;
+        if (hasActionProperties) holdsActionProperties = compiled.actionProperties?.(state);
+        composed[0] = 0;
         workerCtx.successors = 0;
-        if (records.size + headWords > records.data.length) growSharedWords(records);
-        const head = records.size;
-        records.data[head] = words[0];
-        records.data[head + 1] = words[1];
-        records.size = head + headWords;
+        const head = records.size | 0;
+        const start = (head + firstStep) | 0;
+        if (start > records.data.length) growSharedWords(records);
+        const heads = records.data;
+        heads[head] = words[0];
+        heads[head + 1] = words[1];
+        records.size = start;
         if (live !== undefined) {
           takenBits = 0;
           compiled.next(state, stepEmit);
@@ -2764,9 +2720,11 @@ const createExpand = (
           if (!isIndexExact) pushIdentity(head + LIVE_HEAD_WORDS, state);
         } else if (fastWorkerNext !== undefined) fastWorkerNext(state);
         else compiled.next(state, stepEmit, stepEmitAll);
-        if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;
-        records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
-        records.data[head + 3] = (records.size - head - headWords) / stepWords;
+        const successors = workerCtx.successors | 0;
+        if (successors === 0 && isDeadlockChecked) throw DEOPT;
+        const filled = records.data;
+        filled[head + 2] = composed[0] + successors;
+        filled[head + 3] = ((records.size - start) / stepWords) | 0;
       }
     } catch (error) {
       isFailed = true;
