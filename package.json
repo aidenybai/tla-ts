@@ -16,7 +16,7 @@
     "check": "vp run @tla-ts/lint-plugin#build && vp check --quiet",
     "typecheck": "bun run --filter './packages/*' typecheck",
     "changeset": "bun run build && changeset",
-    "version": "changeset version",
+    "version": "changeset version && bun install --lockfile-only",
     "release": "changeset publish"
   },
   "devDependencies": {
