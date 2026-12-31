@@ -46,7 +46,8 @@ OuterFetch(s, doc, url, address) ==
       made == IF got.r = Absent THEN [s |-> got.s, v |-> Null] ELSE OuterParse(got.s, got.r)
   IN IF url.scheme = N("data") THEN [s |-> s, document |-> Null, ready |-> now]
      ELSE [s |-> SetSlots(made.s, doc, [outers |-> Append(WebSlotOr(made.s, doc, "outers", <<>>), [url |-> address, document |-> made.v, ready |-> got.ready])]), document |-> made.v, ready |-> got.ready]
-OuterParse(s, r) ==
+OuterParse(s, r) == LET read == OuterRead(s, r) IN IF read.v = Null THEN read ELSE [read EXCEPT !.s = VectorLoaded(@, read.v)]
+OuterRead(s, r) ==
   LET mime == FetchMime(r.list)
       isHtml == MimeEssence(mime) = N("text/html")
       sent == MimeParameter(mime, N("charset"))
@@ -59,6 +60,8 @@ OuterParse(s, r) ==
 OuterRunTask(s, task) ==
   LET outer == OuterOf(s, task.element)
       isGood == task.document # Null
-      shown == SetSlots(s, task.element, [outer |-> [outer EXCEPT !.document = task.document]])
+      isNew == isGood /\ (IF isGood THEN WebSlotOr(s, task.document, "reeled", Null) = Null ELSE FALSE)
+      reeled == IF isNew THEN SmilEntered(SetSlots(s, task.document, [reeled |-> SmilRootOf(s, task.element)]), WebDescendants(s, task.document)) ELSE s
+      shown == SetSlots(reeled, task.element, [outer |-> [outer EXCEPT !.document = task.document]])
       told == IF outer.id # task.delay.outer THEN s ELSE WebFireWith(shown, task.element, "Event", IF isGood THEN N("load") ELSE N("error"), IF isGood THEN <<>> ELSE [bubbles |-> True]).s
   IN SetWebPage(told, [delays |-> WebPage(told).delays \ {task.delay}])

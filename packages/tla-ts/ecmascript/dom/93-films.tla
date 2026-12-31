@@ -11,14 +11,15 @@ FilmOf(data) ==
       kind == IF FetchStarts(bytes, N("GIF8")) THEN "gif" ELSE IF FetchStarts(bytes, <<137, 80, 78, 71>>) THEN IF FilmPngMoves(bytes, 9) THEN "png" ELSE "none" ELSE IF WebpIsFile(bytes) THEN "webp" ELSE "none"
       seen == IF kind = "none" THEN Absent ELSE StillScan(kind, bytes, TRUE)
   IN IF data.isVector \/ seen = Absent THEN Absent ELSE IF Len(seen.frames) < 2 THEN Absent ELSE [kind |-> kind] @@ seen
+FilmMoves(data) == IF data.isVector THEN \E word \in {N("<animate"), N("<set")} : FetchFind(data.bytes, word, 1) # 0 ELSE FilmOf(data) # Absent
 \* Notes a page that has a moving image, whose frames keep its films from then on.
 FilmNoted(s, data) ==
-  IF data = Absent THEN s ELSE IF s.realmId \in Range(WebState(s).filming) THEN s ELSE IF FilmOf(data) = Absent THEN s ELSE SetWebState(s, [filming |-> Append(WebState(s).filming, s.realmId)])
+  IF data = Absent THEN s ELSE IF s.realmId \in Range(WebState(s).filming) THEN s ELSE IF ~FilmMoves(data) THEN s ELSE SetWebState(s, [filming |-> Append(WebState(s).filming, s.realmId)])
 \* Whether :animated-image matches an element (§3).
 FilmMatches(s, element) ==
   LET holder == IF ImageIs(s, element) THEN element ELSE IF WebIsHtml(s, element, WebLoaders) THEN EmbedPicture(s, element) ELSE Null
       data == IF holder = Null THEN Absent ELSE ImageOf(s, holder).current.data
-  IN IF data = Absent THEN FALSE ELSE IF data.isVector THEN \E word \in {N("<animate"), N("<set")} : FetchFind(data.bytes, word, 1) # 0 ELSE FilmOf(data) # Absent
+  IN data # Absent /\ (IF data = Absent THEN FALSE ELSE FilmMoves(data))
 
 FilmNames == <<N("background-image"), N("border-image-source"), N("mask-image"), N("list-style-image"), N("content")>>
 \* The moving images that a target shows, as [key, way].
@@ -41,7 +42,7 @@ FilmAsks(got, target) ==
         IN IF image = Absent THEN <<>> ELSE IF image.k # "image" THEN <<>> ELSE <<[name |-> name] @@ StandRequest(got, image)>>
       Drawn(name) == LET text == Told(IF name = N("content") THEN holder ELSE target, name) IN IF FetchFind(text, N("url("), 1) = 0 THEN <<>> ELSE ConcatMap(CssCommas(CssTokensOf(text)), LAMBDA layer : Layer(name, layer))
       requests == (IF own = Null THEN <<>> ELSE <<[name |-> N("src")] @@ ImageOf(got.s, own).current>>) \o (IF poster = Absent THEN <<>> ELSE <<[name |-> N("poster"), url |-> poster.url, data |-> poster]>>) \o ConcatMap(FilmNames, Drawn)
-      moving == SelectSeq(requests, LAMBDA one : IF one.data = Absent THEN FALSE ELSE FilmOf(one.data) # Absent)
+      moving == SelectSeq(requests, LAMBDA one : IF one.data = Absent THEN FALSE ELSE FilmMoves(one.data))
   IN [i \in DOMAIN moving |-> [key |-> <<target, moving[i].url>>, way |-> Told(IF isGround /\ moving[i].name = N("background-image") THEN root ELSE target, N("image-animation"))]] \o <<>>
 \* How far an animation is at a time.
 FilmPlace(film, now) == IF film.way \in {N("normal"), N("running")} THEN NumSub(now, film.start) ELSE film.held

@@ -1,15 +1,21 @@
 \* SVG images on canvases (SVG 2 §3 and §13). A vector image is [k "vector", width, height, bytes, view, params] until it's drawn, when its shapes become the operations of
 \* a picture with as many pixels as it takes there. g is a layout of the image's own document, m the matrix to that picture, and image the picture.
 \* What an address says after its hash, and the directive after that.
+\* The view that an address asks for, its link parameters, and the time to start at (SVG 2 §16.3.2).
 VectorAim(url) ==
   LET fragment == WebFrom(url, WebFirstOf(url, {35}, 1) + 1)
       at == FetchFind(fragment, N(":~:"), 1)
       Read(text) == WebUtf8Decode(WebPercentDecode(WebUtf8Encode(text)))
-  IN IF at = 0 THEN [view |-> Read(fragment), rest |-> <<>>] ELSE [view |-> Read(SubSeq(fragment, 1, at - 1)), rest |-> Read(WebFrom(fragment, at + 3))]
+      parts == WebSplitOn(Read(IF at = 0 THEN fragment ELSE SubSeq(fragment, 1, at - 1)), 38)
+      IsTime(part) == FetchStarts(part, N("t="))
+      times == SelectSeq(parts, IsTime)
+      span == WebSplitOn(WebFrom(times[1], IF FetchStarts(times[1], N("t=npt:")) THEN 7 ELSE 3), 44)[1]
+      start == IF times = <<>> THEN Absent ELSE SmilClock(span)
+  IN [view |-> SvgJoin(SelectSeq(parts, LAMBDA part : ~IsTime(part)), <<38>>), rest |-> IF at = 0 THEN <<>> ELSE Read(WebFrom(fragment, at + 3)), start |-> IF start = Absent THEN PosZero ELSE start]
 CanvasVector(s, element, request, size) ==
   LET aim == VectorAim(WebFieldOr(request.data, "url", request.url))
       own == IF WebIsConnected(s, element) THEN VectorOwn(s, element) ELSE <<>>
-  IN [k |-> "vector", isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view, params |-> VectorParams(CssTokensOf(aim.rest), LAMBDA name : Absent) @@ own]
+  IN [k |-> "vector", place |-> NumAdd(aim.start, IF request.data = Absent THEN PosZero ELSE WebFieldOr(request.data, "place", PosZero)), isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view, params |-> VectorParams(CssTokensOf(aim.rest), LAMBDA name : Absent) @@ own]
 \* The link parameters of an element, whose own properties have the values that they don't tell.
 VectorOwn(s, element) ==
   LET ready == CssReady(s, element)
@@ -85,6 +91,15 @@ VectorViewed(s, root, text) ==
   LET link == VectorLink(s, root, text)
       Taken(state, name) == IF link[name] = Absent THEN state ELSE WebSetText(state, root, name, link[name]).s
   IN IF text = <<>> THEN s ELSE WebFold(Taken, s, <<N("viewBox"), N("preserveAspectRatio")>>)
+\* A state where the document of an image is that of a page, whose layout its root fills. The page is the last one.
+VectorHoused(s, vector, size) ==
+  LET opened == VectorOpened(s, vector, size)
+      id == Len(s.realms) + 1
+      Sized(t, name, i) == WebSetText(t, opened.root, name, CssNumberText(size[i])).s
+      sized == Sized(Sized(opened.s, N("width"), 1), N("height"), 2)
+      cell == Alloc(sized, MakeObject(Null, "cell", [WebPageStart EXCEPT !.document = opened.doc, !.isInitial = FALSE]))
+      s1 == [cell.s EXCEPT !.realms = Append(@, [s.realms[s.realmId] EXCEPT !.intrinsics = [@ EXCEPT !["WebAgent"] = cell.v.id]])]
+  IN WebInPage(SetSlots(s1, opened.doc, [page |-> id]), id, LAMBDA t : [s |-> SkipFind(t, opened.doc)]).s
 \* An image without a view box has one made from its sides (SVG 2 §8.13).
 VectorBoxed(s, root) ==
   LET sides == ImageVectorSides(s, root, <<>>)
@@ -105,7 +120,7 @@ VectorLoaded(s, doc) ==
             address == WebWriteUrl(parsed.url)
             data == IF resource = Absent THEN Absent ELSE ImageData(acc, [bytes |-> resource.bytes, list |-> <<<<N("content-type"), resource.type>>>>], address)
         IN IF data = Absent THEN acc ELSE SetSlots(acc, node, [image |-> [ImageOf(acc, node) EXCEPT !.current = [@ EXCEPT !.state = "complete", !.url = address, !.data = [isShared |-> TRUE] @@ data]]])
-  IN WebFold(Load, s, SelectSeq(WebDescendants(s, doc), LAMBDA one : WebIs(s, one, "SVGImageElement")))
+  IN WebFold(Load, s, SelectSeq(WebDescendants(s, doc), LAMBDA one : ImageIs(s, one)))
 \* What an image element draws. The painter reads the pixels of its picture, and a canvas needs them here.
 VectorImage(g, node, view, m, image) ==
   LET own == ImageOf(g.s, node).current
@@ -134,7 +149,13 @@ VectorImage(g, node, view, m, image) ==
   IN IF data = Absent \/ isEmpty \/ CanvasIsFlat(m) THEN <<>> ELSE IF (IF isInk THEN FALSE ELSE picture = Absent) THEN <<>>
      ELSE VectorDraw(CanvasBoxShape(m, Low(1), Low(2), NumSub(High(1), Low(1)), NumSub(High(2), Low(2))), told, OneNum)
 \* The picture of a vector image for a viewport of some size, whose media queries and viewport units are of that.
-VectorPicture(s, vector, size, width, height, space) ==
+\* An image's document at a time of its animations.
+VectorPlayed(s, doc, place) ==
+  LET movers == SelectSeq(WebDescendants(s, doc), LAMBDA one : SmilIs(s, one))
+      Paged(t, page) == SetSlots(t, doc, [page |-> page])
+      begun == SetSlots(Paged(s, s.realmId), doc, [smilAt |-> NumSub(SmilFrame(s), place)])
+  IN IF movers = <<>> THEN s ELSE Paged(SmilEntered(begun, movers), 0)
+VectorOpened(s, vector, size) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
       root == WebDocumentElement(read.s, read.v)
       aimed == SelectSeq(WebDescendants(read.s, read.v), LAMBDA one : vector.view # <<>> /\ WebIs(read.s, one, "Element") /\ WebAttrOr(read.s, one, N("id"), <<>>) = vector.view)
@@ -142,9 +163,14 @@ VectorPicture(s, vector, size, width, height, space) ==
       \* An image element places the picture itself (SVG 2 §12.3).
       placed == IF vector.isStretched THEN WebSetText(viewed, root, N("preserveAspectRatio"), N("none")).s ELSE viewed
       s1 == SetSlots(VectorLoaded(placed, read.v), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
-      ready == CssReadyFor(s1, root, {})
-      g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
-      turns == IF vector.view = <<>> THEN Absent ELSE VectorLink(viewed, root, vector.view)[N("transform")]
+  IN [s |-> VectorPlayed(s1, read.v, vector.place),
+      doc |-> read.v, root |-> root, turns |-> IF vector.view = <<>> THEN Absent ELSE VectorLink(viewed, root, vector.view)[N("transform")]]
+VectorPicture(s, vector, size, width, height, space) ==
+  LET opened == VectorOpened(s, vector, size)
+      root == opened.root
+      ready == CssReadyFor(opened.s, root, {})
+      g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> opened.doc]
+      turns == opened.turns
       turned == IF turns = Absent THEN Absent ELSE SvgParseTransforms(turns)
       shown == ShapeViewport(g.s, root, size)
       port == IF turned = Absent \/ shown.m = Absent THEN shown ELSE [shown EXCEPT !.m = WebFold(LAMBDA m, one : MatrixTimes(m, one.matrix), @, turned)]

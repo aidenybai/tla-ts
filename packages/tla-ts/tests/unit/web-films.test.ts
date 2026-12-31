@@ -38,3 +38,25 @@ it("goes on with a paused animation from where it stopped", async () => {
   ];
   expect(await print(checks, true)).toEqual(["TRUE", "TRUE", "TRUE"]);
 });
+
+it("tells a moving SVG image by its animation elements", async () => {
+  const getMoves = (body: string) =>
+    `FilmMoves([isVector |-> TRUE, bytes |-> N("<svg>${body}</svg>")])`;
+  expect(await print([getMoves("<rect><animate/></rect>"), getMoves("<rect/>")], true)).toEqual([
+    "TRUE",
+    "FALSE",
+  ]);
+});
+
+// https://w3c.github.io/svgwg/svg2-draft/linking.html#SVGFragmentIdentifiersDefinitions
+it.each([
+  ["t=npt:3,3.01", "", 3000],
+  ["t=0:01:10", "", 70_000],
+  ["leaf&t=2", "leaf", 2000],
+  ["leaf", "leaf", 0],
+  ["t=soon", "", 0],
+])("reads the view and the time of #%s", async (fragment, view, start) => {
+  const aim = `VectorAim(N("http://a.test/b.svg#${fragment}"))`;
+  const checks = [`${aim}.view = N("${view}")`, `${aim}.start = NumFromInt(${start})`];
+  expect(await print(checks, true)).toEqual(["TRUE", "TRUE"]);
+});

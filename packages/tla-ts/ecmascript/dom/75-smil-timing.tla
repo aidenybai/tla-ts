@@ -79,7 +79,8 @@ SmilPlan(s, one) ==
 SmilElements == {N("animate"), N("set"), N("animateMotion"), N("animateTransform"), N("svg")}
 SmilHandlers == {N("begin"), N("end"), N("repeat")}
 SmilIs(s, node) == WebIs(s, node, "SVGAnimationElement")
-SmilRootOf(s, node) == IF node = Null THEN Null ELSE IF ShapeIsOuter(s, node) THEN node ELSE SmilRootOf(s, O(s, node).slots.parent)
+\* The animations of a document that a use element shows run with the timeline of the use element (SVG 2 §5.5.4).
+SmilRootOf(s, node) == IF node = Null THEN Null ELSE LET host == WebSlotOr(s, O(s, node).slots.doc, "reeled", Null) IN IF host # Null THEN host ELSE IF ShapeIsOuter(s, node) THEN node ELSE SmilRootOf(s, O(s, node).slots.parent)
 SmilTarget(s, one) ==
   LET text == OuterText(s, one)
       parent == O(s, one).slots.parent
@@ -230,7 +231,7 @@ SmilBegun(s, doc) ==
       Begin(t, root) == LET sought == SmilReel(t, root).sought IN IF O(t, root).slots.doc # doc THEN t ELSE IF sought = Absent THEN SmilAdvance(t, root) ELSE SmilSeek(t, root, sought)
   IN IF WebState(s).smils = <<>> THEN s1 ELSE WebFold(Begin, s1, SmilRoots(s1))
 SmilEntered(s, nodes) ==
-  LET mine == SelectSeq(nodes, LAMBDA node : SmilIs(s, node) /\ WebPageOfNode(s, node) # 0)
+  LET mine == SelectSeq(nodes, LAMBDA node : SmilIs(s, node) /\ (WebPageOfNode(s, node) # 0 \/ WebSlotOr(s, O(s, node).slots.doc, "reeled", Null) # Null))
       outer == SelectSeq(nodes, LAMBDA node : ShapeIsOuter(s, node) /\ (IF ShapeIsOuter(s, node) THEN SmilHasBegun(s, node) /\ SmilReel(s, node).zero = Absent ELSE FALSE))
       Open(t, root) == LET sought == SmilReel(t, root).sought IN SmilNoteReel(t, root, [zero |-> IF sought = Absent THEN SmilFrame(t) ELSE NumSub(SmilFrame(t), sought), sought |-> Absent])
       Enter(t, one) == IF SmilRootOf(t, one) = Null THEN t ELSE SetWebState(WebRemember(t, one, [smil |-> SmilStart(t, one)]), [smils |-> Append(WebState(t).smils, one)])
