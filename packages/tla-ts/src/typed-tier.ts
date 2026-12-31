@@ -76,10 +76,12 @@ import {
   UNCHANGED_LENGTH,
   type TypedChunk,
   type TypedWorkerProgram,
+  UNDECIDED,
 } from "./typed-tier-runtime";
 import { createInitialChecks } from "./initial-checks";
-import { getHelperThreads, getLiveHelperThreads, getMergingShare } from "./second-thread";
+import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
+import type { EmitStates } from "./rule-engine";
 import { UnsupportedRule } from "./rule-syntax";
 import type { HashPlan, HashStep } from "./state-hasher";
 import type { RuleOperator, RuleShape } from "./rule-program";
@@ -118,7 +120,15 @@ import { getLevel, type LiveAtoms } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import { getBoundNames } from "./resolve";
 import {
+  LIVE_SOURCE_WORD,
+  LIVE_STATE_WORD,
+  LIVE_STEP_WORD,
+  LIVE_SUCCESSOR_WORD,
+  LIVE_WORD_KINDS,
+} from "./live-masks";
+import {
   createLiveGraph,
+  type EvaluatedState,
   getLiveAtoms,
   getStepAtoms,
   getStepTakers,
@@ -13088,18 +13098,20 @@ const compileSpec = (
     }),
     ...stepPositions.map(
       (position) =>
-        `(state, next) => { const results = new Int8Array(${temporalAtoms.length}); ${liveStep}(state, next, results); return results[${position}] === 1; }`,
+        `(state, next) => { const results = new Int8Array(${temporalAtoms.length}).fill(${UNDECIDED}); ${liveStep}(state, next, results); return results[${position}] === 1; }`,
     ),
   ];
   const unchangedNames = new Map<string, string>();
   const stepCodes = stepPositions.map((position, index) => {
     const atom = stepAtoms[index];
     const unchanged = atom.emitUnchanged?.();
-    if (unchanged === undefined) return `results[${position}] = (${atom.emit()}) ? 1 : 0;`;
+    const guard = stepPositions.length > 1 ? `if (results[${position}] > 1) ` : "";
+    const start = `${guard}results[${position}] =`;
+    if (unchanged === undefined) return `${start} (${atom.emit()}) ? 1 : 0;`;
     const known = unchangedNames.get(unchanged);
     const name = known ?? getName(program, "u");
     unchangedNames.set(unchanged, name);
-    return `${known === undefined ? `const ${name} = ${unchanged}; ` : ""}results[${position}] = (${atom.emit(name)}) ? 1 : 0;`;
+    return `${known === undefined ? `const ${name} = ${unchanged}; ` : ""}${start} (${atom.emit(name)}) ? 1 : 0;`;
   });
   const liveStepCode = `(state, next, results) => { ${getStep(`${getDeclarations(getStateFunctionNames(stepFunctions))} ${stepCodes.join(" ")}`)} }`;
   const liveChangeCodes = liveChanges.map(
@@ -13550,6 +13562,11 @@ const compileSpec = (
     liveStep: liveStepCode,
     stepPositions,
     liveChanges: liveChangeCodes,
+    liveChangeReads: temporalAtoms.map((atom) =>
+      atom.kind === "Action" && !program.variableTypes.some(isClashing)
+        ? atom.subscriptVariables
+        : undefined,
+    ),
     areWordsBooleans,
     isWordSearch: isRuled,
     fasterRules: [],
@@ -13627,6 +13644,7 @@ const getLivePlan = (
   sharedAtoms: number[],
   takers: { position: number; change: number }[][],
   isTakingSteps: boolean,
+  isStepDecided: boolean,
   isIndexExact: boolean,
 ): LivePlan | undefined => {
   const successorAtoms = getSuccessorAtoms(solutions);
@@ -13672,14 +13690,9 @@ const getLivePlan = (
           }),
         )
       : [],
+    isStepDecided,
   };
 };
-
-const LIVE_SOURCE_WORD = 0;
-const LIVE_STEP_WORD = 32;
-const LIVE_STATE_WORD = 64;
-const LIVE_SUCCESSOR_WORD = 96;
-const LIVE_WORD_KINDS = 96;
 
 interface LiveWords {
   states: Words;
@@ -13694,6 +13707,45 @@ interface LiveWords {
   pages: Words;
   starts: Words;
 }
+
+const LEAST_LOOKED_UP_STATES = 4;
+
+const keepUnknown = (
+  table: StateTable,
+  hashes: Int32Array,
+  places: Int32Array,
+  count: number,
+): number => {
+  const slots = table.hashes;
+  const mask = table.mask | 0;
+  let touched = 0;
+  for (let place = 0; place < count; place = (place + 1) | 0) {
+    touched ^= slots[(hashes[place << 1] & mask) << 1];
+  }
+  table.touched = touched;
+  let kept = 0;
+  for (let place = 0; place < count; place = (place + 1) | 0) {
+    const low = hashes[place << 1] | 0;
+    const high = hashes[(place << 1) | 1] | 0;
+    let isKnown = false;
+    if ((low | high) === 0) {
+      isKnown = table.zeroIndex !== -1;
+    } else {
+      for (let slot = low & mask, step = 1; ; slot = (slot + step) & mask, step = (step + 1) | 0) {
+        const storedLow = slots[slot << 1] | 0;
+        const storedHigh = slots[(slot << 1) | 1] | 0;
+        isKnown = storedLow === low && storedHigh === high;
+        if (isKnown || (storedLow | storedHigh) === 0) break;
+      }
+    }
+    if (isKnown) continue;
+    hashes[kept << 1] = low;
+    hashes[(kept << 1) | 1] = high;
+    places[kept] = places[place] | 0;
+    kept = (kept + 1) | 0;
+  }
+  return kept;
+};
 
 const touchSlots = (
   records: Int32Array,
@@ -13747,9 +13799,6 @@ const growTable = (table: StateTable) => {
 };
 
 const SUMMARY_WORDS = 4;
-const LEAST_MEASURED_STATES = 128;
-
-const getMovingAverage = (average: number, latest: number) => average * 0.9 + latest * 0.1;
 
 const findFreeSlot = (
   hashes: Int32Array,
@@ -14860,6 +14909,8 @@ const search = (
             action.map((taker) => ({ position: taker.position, change: taker.change })),
           ),
           isTakingSteps,
+          // TLC evaluates an action again on its own step, and fails to compare values of other types.
+          !program.variableTypes.some(isClashing),
           isIndexExact,
         )
       : undefined;
@@ -14884,6 +14935,7 @@ const search = (
   const statistics = plains.statistics;
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
+  let isStutterHeld = false;
   const violations: { state: Plain[]; queued: number; composed: number }[] = [];
   const stopOnViolation = (state: Plain[], distinct: number): never => {
     violations.push({
@@ -15208,6 +15260,7 @@ const search = (
           stepPositions.length > 0
             ? (state, next, results) => {
                 if (typeof state !== "number" && typeof next !== "number") {
+                  results.fill(UNDECIDED);
                   compiled.liveStep(state, next, results);
                 }
               }
@@ -15215,6 +15268,10 @@ const search = (
         isShared: true,
         isLevelRead: false,
         isIndexExact,
+        evaluated:
+          livePlan !== undefined && isIndexExact
+            ? { places: livePlaces, readState: readKeptState }
+            : undefined,
         isSame: isIndexExact ? () => true : isSameState,
         setSource: () => {},
       },
@@ -15318,7 +15375,7 @@ const search = (
   const liveSuccessors: LiveSuccessor<Plain[] | number>[] = [];
   let isSuccessorSeen = false;
   const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
-    if (isTakingSteps) {
+    if (isTakingSteps && !isUnchanged) {
       const takersOfStep = stepTakers[compiled.taken[0]];
       for (let position = 0; position < takersOfStep.length; position++) {
         const taker = takersOfStep[position];
@@ -15336,9 +15393,11 @@ const search = (
       statistics.depth = Math.max(statistics.depth, level.depth + 1);
     }
     isSuccessorSeen = !isNew && index !== -1;
+    const isStepChecked = holdsActionProperties !== undefined && !(isUnchanged && isStutterHeld);
     const isViolated =
       (!isSuccessorSeen && !holdsInvariants(compiled, successor, expanding.state)) ||
-      (holdsActionProperties !== undefined && !holdsActionProperties(successor));
+      (isStepChecked && holdsActionProperties?.(successor) === false);
+    if (isUnchanged) isStutterHeld = true;
     if (live && index !== -1) liveSuccessors.push({ index, state: successor.slice() });
     if (isViolated) stopOnViolation(successor, distinct);
   };
@@ -15351,12 +15410,7 @@ const search = (
     compiled.actionProperties === undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
-  const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
-    expansion.successors++;
-    if (isUnchanged) return;
-    compiled.hash(successor, keys, keyHash);
-    const low = keyHash[0];
-    const high = keyHash[1];
+  const addSuccessor = (successor: Plain[], low: number, high: number, isChecked: boolean) => {
     let distinct: number;
     if ((low | high) === 0) {
       if (table.zeroIndex !== -1) return;
@@ -15385,12 +15439,54 @@ const search = (
     compiled.encode(successor, keys);
     ahead?.addStart();
     const isOk =
-      invariantCount === 0
+      isChecked || invariantCount === 0
         ? true
         : firstInvariant !== undefined
           ? firstInvariant(successor, expanding.state)
           : holdsInvariants(compiled, successor, expanding.state);
     if (!isOk) stopOnViolation(successor, distinct);
+  };
+  const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
+    expansion.successors++;
+    if (isUnchanged) return;
+    compiled.hash(successor, keys, keyHash);
+    addSuccessor(successor, keyHash[0], keyHash[1], false);
+  };
+  const holdInAll = invariantCount === 0 ? undefined : compiled.holdInAll;
+  let batchHashes = new Int32Array(128);
+  let batchPlaces = new Int32Array(64);
+  const fastOnSuccessors: EmitStates = (states, unchanged, count) => {
+    if (count < LEAST_LOOKED_UP_STATES) {
+      for (let index = 0; index < count; index = (index + 1) | 0) {
+        fastOnSuccessor(states[index], unchanged[index] !== 0);
+      }
+      return;
+    }
+    if (batchPlaces.length < count) {
+      batchHashes = new Int32Array(2 * count);
+      batchPlaces = new Int32Array(count);
+    }
+    const hashes = batchHashes;
+    const places = batchPlaces;
+    let size = 0;
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      if (unchanged[index] !== 0) continue;
+      compiled.hash(states[index], keys, keyHash);
+      hashes[size << 1] = keyHash[0];
+      hashes[(size << 1) | 1] = keyHash[1];
+      places[size] = index;
+      size = (size + 1) | 0;
+    }
+    const kept = keepUnknown(table, hashes, places, size) | 0;
+    const isChecked =
+      kept > 0 && holdInAll !== undefined && holdInAll(states, places, kept, expanding.state);
+    const before = expansion.successors;
+    for (let place = 0; place < kept; place = (place + 1) | 0) {
+      const index = places[place] | 0;
+      expansion.successors = before + index + 1;
+      addSuccessor(states[index], hashes[place << 1], hashes[(place << 1) | 1], isChecked);
+    }
+    expansion.successors = before + count;
   };
   const fastEmitCtx =
     useFastSuccessor &&
@@ -15417,6 +15513,7 @@ const search = (
       ? compiled.createFastEmit(fastEmitCtx)
       : fastOnSuccessor
     : onSuccessor;
+  const stepEmitAll = stepEmit === fastOnSuccessor ? fastOnSuccessors : undefined;
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
       isSame(
@@ -15618,7 +15715,47 @@ const search = (
     }
     if (graph.addState(index, count, liveSuccessors)) throw DEOPT;
   };
-  const addWorkerState = isIndexExact ? addLiveState : addSharedLiveState;
+  const evaluated: EvaluatedState = {
+    index: 0,
+    source: 0,
+    targets: new Int32Array(64),
+    steps: new Int32Array(64),
+    successors: 0,
+  };
+  const addEvaluatedState = (
+    words: LiveWords,
+    graph: NonNullable<typeof live>,
+    index: number,
+    records: Int32Array,
+    start: number,
+    count: number,
+  ) => {
+    if (graph.addEvaluatedState === undefined) {
+      addLiveState(words, graph, index, records, start, count);
+      return;
+    }
+    if (evaluated.targets.length <= count) {
+      evaluated.targets = new Int32Array(2 * count);
+      evaluated.steps = new Int32Array(2 * count);
+    }
+    const targets = evaluated.targets;
+    const steps = evaluated.steps;
+    const ownSteps = records[start + 5] | 0;
+    targets[count] = index;
+    steps[count] = ownSteps;
+    let record = (start + LIVE_HEAD_WORDS) | 0;
+    for (let step = 0; step < count; step = (step + 1) | 0) {
+      const isUnchanged = records[record] === UNCHANGED_LENGTH;
+      targets[step] = isUnchanged ? index : findSentState(records, record);
+      steps[step] = isUnchanged ? ownSteps : records[record + 3] | 0;
+      record = (record + LIVE_STEP_WORDS) | 0;
+    }
+    evaluated.index = index;
+    evaluated.source = records[start + 4] | 0;
+    evaluated.successors = count;
+    if (graph.addEvaluatedState(evaluated, words.states.data, liveFingerprints.data)) throw DEOPT;
+  };
+  const addWorkerState = isIndexExact ? addEvaluatedState : addSharedLiveState;
   const startedAt = workers === undefined ? 0 : performance.now();
   let stateMs = 0;
   let isHandoffRetried = false;
@@ -15763,17 +15900,9 @@ const search = (
       dispatched = end;
       return chunk;
     };
-    let expandMs = 0;
-    let mergeMs = 0;
-    const mergingShare = getMergingShare();
-    const isHeldByMerging = () =>
-      live !== undefined &&
-      mainExpander !== undefined &&
-      mergeMs > mergingShare * (mergeMs + expandMs);
     const getIdlestWorker = () => {
       let worker = 0;
-      const helpers = isHeldByMerging() ? 1 : active.count;
-      for (let other = 1; other < helpers; other++) {
+      for (let other = 1; other < active.count; other++) {
         if (active.getPending(other) < active.getPending(worker)) worker = other;
       }
       return worker;
@@ -15873,9 +16002,6 @@ const search = (
         isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
         return merged;
       }
-      const mergedAt = performance.now();
-      const isMeasured = result.count >= LEAST_MEASURED_STATES;
-      if (isMeasured) expandMs = getMovingAverage(expandMs, result.expandMs / result.count);
       chunks.delete(merged);
       const chunkEnd = merged + result.count;
       const records = result.records;
@@ -15997,9 +16123,6 @@ const search = (
         if (isPathKept) pushFinds(finds, newStates);
       }
       finishChunk(result, chunkEnd);
-      if (isMeasured) {
-        mergeMs = getMovingAverage(mergeMs, (performance.now() - mergedAt) / result.count);
-      }
       periodic.lasso = check.reportProgress?.(
         statistics.generated,
         statistics.distinct,
@@ -16284,7 +16407,7 @@ const search = (
         if (wordExpander !== undefined) {
           wordExpander.expandOne(readWords(), position >>> 2, index, following);
         } else if (fastNext !== undefined) fastNext(state);
-        else nextState(state, stepEmit);
+        else nextState(state, stepEmit, stepEmitAll);
       } catch (error) {
         if (error !== STOP) throw error;
       }
@@ -16326,6 +16449,7 @@ const search = (
       expanding.state = state;
       expanding.index = index;
       holdsActionProperties = compiled.actionProperties?.(state);
+      isStutterHeld = false;
       program.level.value = level.depth + 1;
       expansion.successors = 0;
       expansion.newStates = 0;

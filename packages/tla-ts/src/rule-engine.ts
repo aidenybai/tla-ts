@@ -158,11 +158,11 @@ const getFasterRule = (program: RuleProgram, plain: Int32Array): FasterRule => {
 
 const BATCH_STATES = 64;
 
-const isEmittedLast = (code: Int32Array) => {
+const isEmittedLast = (code: Int32Array, actionTable: number) => {
   let lastStore = -1;
   let firstEmit = code.length;
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (code[offset] === Operation.Store) lastStore = offset;
+    if (code[offset] === Operation.Store && code[offset + 1] !== actionTable) lastStore = offset;
     if (code[offset] === Operation.EmitState) firstEmit = Math.min(firstEmit, offset);
   }
   if (lastStore > firstEmit) return false;
@@ -174,8 +174,13 @@ const isEmittedLast = (code: Int32Array) => {
 
 const ignoreState = () => {};
 
-/** Takes the first states of a list, and whether each equals its parent. */
-export type EmitStates = (states: Plain[][], unchanged: Int32Array, count: number) => void;
+/** Takes the first states of a list, whether each equals its parent and the action that it's a step of. */
+export type EmitStates = (
+  states: Plain[][],
+  unchanged: Int32Array,
+  count: number,
+  taken: Int32Array,
+) => void;
 
 /** Runs a rule in one loop, because an executable can't compile code that it generates. */
 export const createRuleRunner = (
@@ -185,6 +190,7 @@ export const createRuleRunner = (
   onState: (state: Plain[], isUnchanged: boolean) => void = ignoreState,
   fasterRules: FasterRule[] = [],
   onStates?: EmitStates,
+  action: Int32Array = new Int32Array(1),
 ): RuleRunner => {
   const hasFrames = program.hasFrames;
   let plainCode: Int32Array = new Int32Array(program.code);
@@ -211,19 +217,24 @@ export const createRuleRunner = (
   const runStarts = program.hashTables?.runStarts ?? EMPTY;
   const recordHashes = program.pools.map((pool) => createRecordHash(pool, slices));
   const stateWidth = program.stateWidth;
-  const batch = new StateBatch(stateWidth, isEmittedLast(plainCode) ? BATCH_STATES : 0);
+  const isBatched = isEmittedLast(plainCode, program.tables.indexOf(action));
+  const batch = new StateBatch(stateWidth, isBatched ? BATCH_STATES : 0, action);
   const flush = () => {
     const count = batch.count | 0;
     const states = batch.states;
     const unchanged = batch.unchanged;
+    const taken = batch.taken;
+    const current = action[0] | 0;
     batch.count = 0;
-    if (onStates !== undefined) {
-      onStates(states, unchanged, count);
-      return;
+    if (onStates === undefined) {
+      for (let index = 0; index < count; index = (index + 1) | 0) {
+        action[0] = taken[index] | 0;
+        onState(states[index], unchanged[index] !== 0);
+      }
+    } else {
+      onStates(states, unchanged, count, taken);
     }
-    for (let index = 0; index < count; index = (index + 1) | 0) {
-      onState(states[index], unchanged[index] !== 0);
-    }
+    action[0] = current;
   };
   const level = program.level;
   const levelRegister = program.levelRegister;

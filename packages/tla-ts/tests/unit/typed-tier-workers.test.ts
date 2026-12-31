@@ -108,10 +108,17 @@ it("searches the fingerprints on every thread, and alone once they have stopped"
   onTestFinished(workers.stop);
   workers.load(getProgram());
   while (!workers.isReady()) await scheduler.wait(1);
-  const page = new Int32Array(new SharedArrayBuffer(4 * 8));
-  page.set([7, 0, 1, 1 << 30, 9, 0, 40, -5]);
+  const pages = [
+    [7, 0, 1, 1 << 30],
+    [9, 0, 40, -5],
+    [50, 3, 51, 3],
+  ].map((words) => {
+    const page = new Int32Array(new SharedArrayBuffer(4 * words.length));
+    page.set(words);
+    return page;
+  });
   const search = () => {
-    const shared = divideFingerprints({ pages: [page], size: page.length }, 5);
+    const shared = divideFingerprints({ pages, size: 10 }, 5);
     const distance = joinRanges(workers.searchFingerprints(shared, false));
     return { distance, tries: shared.next[0] };
   };
