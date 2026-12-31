@@ -1547,12 +1547,14 @@ const STACK_DEFINITIONS = [
      IF IsAbrupt(b) THEN b ELSE
      LET i == InitializeInstanceElements(b.s, Val(result), E(b.s, thisEnv).fn) IN
      IF IsAbrupt(i) THEN i ELSE Ok(i.s, Val(result))`,
-  `CallObjectAt(s, f, this, args, site) ==
-  LET o == O(s, f) IN
+  `CallObjectAt(t, f, this, args, site) ==
+  LET s == IF IsDeep(t) THEN WatchCall(t, f, this, args, Undefined) ELSE t
+      o == O(s, f)
+  IN
   CASE IsExiting(s) -> Exited(s)
-     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
+     [] o.class = "builtin" -> InCallerRealm(t, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
      [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
-     [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
+     [] o.class = "function" -> InCallerRealm(t, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
      [] o.class = "proxy" /\\ site # <<>> ->
           LET r == ProxyCall(s, f, this, args, site) IN
           IF r.c.type # "throw" \\/ r.c.target = Empty \\/ r.c.target.kind # "requireNotFound"
@@ -1564,13 +1566,15 @@ const STACK_DEFINITIONS = [
               stamped == SetO(r.s, error, [O(r.s, error) EXCEPT !.slots = [requireFailure |-> failure] @@ @])
           IN Abrupt(stamped, [r.c EXCEPT !.target = failure])
      [] OTHER -> CallObject(s, f, this, args)`,
-  `ConstructObjectAt(s, f, args, newTarget, site) ==
-  LET o == O(s, f) IN
+  `ConstructObjectAt(t, f, args, newTarget, site) ==
+  LET s == IF IsDeep(t) THEN WatchCall(t, f, Undefined, args, newTarget) ELSE t
+      o == O(s, f)
+  IN
   CASE IsExiting(s) -> Exited(s)
-    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, site), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+    [] o.class = "builtin" -> InCallerRealm(t, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, site), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)
-    [] o.class = "function" -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, site), f, args, newTarget))
+    [] o.class = "function" -> InCallerRealm(t, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, site), f, args, newTarget))
     [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, site)
     [] OTHER -> ConstructObject(s, f, args, newTarget)`,
   `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, CallNamedAt(site, f, this, r, text))`,
@@ -1613,7 +1617,7 @@ const STACK_DEFINITIONS = [
     ("site" \\in DOMAIN frame /\\ frame.site # <<>> /\\ ~frame.isNew /\\ O(s, frame.f).class = "function"
      /\\ O(s, frame.f).slots.kind = "normal" /\\ IsAgentCallChain(s, frame.next))`,
   `PushFrame(s, f, this, args, isNew, site) ==
-  [s EXCEPT !.callers = [f |-> f, args |-> args, this |-> this, isNew |-> isNew, site |-> site, next |-> s.callers]]`,
+  [s EXCEPT !.callers = [f |-> f, args |-> args, this |-> this, isNew |-> isNew, site |-> site, next |-> s.callers, depth |-> CallDepth(s) + 1]]`,
   `CallerThis(s) == s.callers.this`,
   `DataOnChain(s, o, k) ==
   IF o = Null THEN Absent
@@ -1636,7 +1640,7 @@ const STACK_DEFINITIONS = [
   `CaptureStack(s, o, newTarget) ==
   IF s.callers = Null \\/ ~IsErrorConstructor(s, s.callers.f) THEN s ELSE
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
-      trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
+      trace == [callers |-> KeptCallers(s.callers), target |-> target, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
   IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> ConstructorNaming(s, newTarget)] ELSE [trace |-> trace]) @@ @])`,
   `CaptureStackTrace(s, o, target) ==
   IF ~IsObject(o) \\/ O(s, o).class = "proxy" THEN ThrowMessage(s, "TypeError", N("invalid_argument"))
@@ -1647,7 +1651,7 @@ const STACK_DEFINITIONS = [
         d == DefineOwnProperty(s, o, SV("stack"), AccessorDesc(fns.stackGet, fns.stackSet, FALSE, TRUE))
     IN IF Val(d) = False THEN DefineFailure(d.s, o, SV("stack")) ELSE
        LET skipped == IF IsObject(target) /\\ O(s, target).class \\in {"function", "builtin"} THEN target ELSE Empty
-           trace == [callers |-> s.callers, target |-> skipped, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
+           trace == [callers |-> KeptCallers(s.callers), target |-> skipped, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
        IN Ok(SetO(d.s, o, [O(d.s, o) EXCEPT !.slots = [trace |-> trace] @@ [k \\in DOMAIN @ \\ {"stack"} |-> @[k]]]), Undefined)`,
   `StackHolder(s, o) ==
   IF ~IsObject(o) \\/ O(s, o).class = "proxy" THEN Empty
@@ -1679,7 +1683,7 @@ const STACK_DEFINITIONS = [
   ELSE reaction.capability # Empty /\\ MayHaveAsyncFrames(s, reaction.capability.promise)`,
   `ThrowMessageAt(s, kind, units, pos) ==
   IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
-  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]
+  LET trace == [callers |-> KeptCallers(s.callers), target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]
       a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> trace]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
@@ -2314,34 +2318,34 @@ const HOST_PATCHES = [
   {
     name: "CallObject",
     from: `  CASE IsExiting(s) -> Exited(s)
-    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
+    [] o.class = "builtin" -> InCallerRealm(t, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
-    [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
-    [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))`,
+    [] o.class = "wrapped" -> InCallerRealm(t, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
+    [] OTHER -> InCallerRealm(t, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))`,
     to: `  CASE IsExiting(s) -> Exited(s)
-    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
+    [] o.class = "builtin" -> InCallerRealm(t, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
-    [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
-    [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, this, args))`,
+    [] o.class = "wrapped" -> InCallerRealm(t, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
+    [] OTHER -> InCallerRealm(t, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, this, args))`,
   },
   {
     name: "ConstructObject",
     from: `  CASE IsExiting(s) -> Exited(s)
-    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+    [] o.class = "builtin" -> InCallerRealm(t, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
     [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
-    [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))`,
+    [] OTHER -> InCallerRealm(t, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))`,
     to: `  CASE IsExiting(s) -> Exited(s)
-    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, <<>>), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+    [] o.class = "builtin" -> InCallerRealm(t, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, <<>>), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
     [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
-    [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, <<>>), f, args, newTarget))`,
+    [] OTHER -> InCallerRealm(t, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, <<>>), f, args, newTarget))`,
   },
   {
     name: "CallAt",
@@ -2402,6 +2406,11 @@ const HOST_PATCHES = [
     name: "RunJobs",
     from: `RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs))`,
     to: `RunJob([s EXCEPT !.jobs = Tail(@), !.contextFrame = IF Head(s.jobs).kind = "reaction" THEN Head(s.jobs).reaction.contextFrame ELSE Head(s.jobs).contextFrame], Head(s.jobs))`,
+  },
+  {
+    name: "Overflow",
+    from: `ThrowError([s EXCEPT !.exitCode = Empty], "RangeError")`,
+    to: `ThrowMessage([s EXCEPT !.exitCode = Empty], "RangeError", N("Maximum call stack size exceeded"))`,
   },
   {
     name: "ThrowError",

@@ -65,6 +65,7 @@ const createEngine = () => {
     maxHeapObjects: undefined,
     isComparing: false,
     nativeDepth: 0,
+    isInterpreting: false,
   };
   return { engine, state: getValue("State@ESRuntime") };
 };

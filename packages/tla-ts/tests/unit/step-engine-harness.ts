@@ -71,6 +71,7 @@ const createWorker = (
   countedStates: number,
   countedClockStates: number,
   countedOrderStates: number,
+  stackSizeMb: number,
 ) => {
   const worker = new Worker(
     `const { register } = require("node:module");
@@ -255,7 +256,7 @@ const createWorker = (
         countedClockStates,
         countedOrderStates,
       },
-      resourceLimits: { stackSizeMb: 256 },
+      resourceLimits: { stackSizeMb },
     },
   );
   worker.unref();
@@ -289,6 +290,7 @@ export const createStepEngineHarness = (
   countedStates = 500_000,
   countedClockStates = 100_000,
   countedOrderStates = 100,
+  stackSizeMb = 256,
 ): StepEngineHarness => {
   const workers = new Map<Mode, ReturnType<typeof createWorker>>();
   afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
@@ -296,7 +298,14 @@ export const createStepEngineHarness = (
   const getWorker = (mode: Mode) => {
     const worker =
       workers.get(mode) ??
-      createWorker(mode, countedSuccessors, countedStates, countedClockStates, countedOrderStates);
+      createWorker(
+        mode,
+        countedSuccessors,
+        countedStates,
+        countedClockStates,
+        countedOrderStates,
+        stackSizeMb,
+      );
     workers.set(mode, worker);
     return worker;
   };

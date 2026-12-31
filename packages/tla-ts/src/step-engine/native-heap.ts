@@ -192,13 +192,18 @@ export class NFrame {
 
 export const getFrameTla = (frame: NFrame | Value): Value => {
   if (typeof frame !== "object" || frame === null || !(frame instanceof NFrame)) return frame;
-  frame.tla ??= registers.constants.makeFrame([
+  if (frame.tla !== undefined) return frame.tla;
+  const next = getFrameTla(frame.next);
+  const depth = getField(next, FIELDS.depth) ?? 0;
+  if (typeof depth !== "number") throw new TlaStepEngineFallback("a call frame's depth");
+  frame.tla = registers.constants.makeFrame([
     toTla(frame.func),
     toTla(frame.args),
     toTla(frame.this),
     frame.isNew,
     frame.site,
-    getFrameTla(frame.next),
+    next,
+    depth + 1,
   ]);
   return frame.tla;
 };
