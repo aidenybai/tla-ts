@@ -6,7 +6,7 @@ import {
   type Expression,
   type QuantifierExpression,
 } from "./ast";
-import { getReadVariables, isActionLevel } from "./dependencies";
+import { getReadVariables, isActionLevel, isNonconstant } from "./dependencies";
 import {
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
@@ -212,6 +212,77 @@ const evaluateCached = (
 const isAssignmentOperator = (operator: string) =>
   operator === "=" || operator === "\\in" || operator === "\\subseteq";
 
+interface SettledCondition {
+  readonly isTrueAt: (current: Value, constant: Value) => boolean;
+  readonly index: number;
+  readonly constant: Expression;
+}
+
+const findSettledCondition = (
+  expression: Expression,
+  environment: Environment,
+): SettledCondition | undefined => {
+  if (expression.kind !== "If" || expression.condition.kind !== "Apply") return undefined;
+  const condition = expression.condition;
+  const consequent = expression.consequent;
+  if (condition.args.length !== 2 || isLocallyResolved(condition)) return undefined;
+  const operator = resolveGlobalOperator(condition.operator, environment);
+  if (operator?.kind !== "Builtin" || operator.isTrueAt === undefined) return undefined;
+  if (consequent.kind !== "Identifier" || consequent.name !== "FALSE") return undefined;
+  const index = getStaticVariableIndex(condition.args[0], environment, false);
+  const constant = condition.args[1];
+  return index === undefined || isNonconstant(constant, environment)
+    ? undefined
+    : { isTrueAt: operator.isTrueAt, index, constant };
+};
+
+const compileSettledDisjunction = (
+  expression: Expression & { kind: "And" | "Or" },
+  environment: Environment,
+  full: Runner,
+): Runner => {
+  const settled: SettledCondition[] = [];
+  const rest: Expression[] = [];
+  for (const operand of expression.operands) {
+    const condition = findSettledCondition(operand, environment);
+    if (condition === undefined) rest.push(operand);
+    else settled.push(condition);
+  }
+  if (settled.length === 0 || rest.length === 0) return full;
+  const others = getRunner(
+    rest.length === 1 ? rest[0] : { ...expression, operands: rest },
+    environment,
+    false,
+  );
+  const constants: Value[] = [];
+  const evaluateConstants = () => {
+    for (const condition of settled) {
+      constants.push(
+        evaluate(condition.constant, {
+          environment,
+          scope: undefined,
+          state: undefined,
+          next: undefined,
+        }),
+      );
+    }
+  };
+  return (run, scope, partial, action, isFixed, onComplete) => {
+    const current = run.current;
+    let isSettled =
+      current !== undefined &&
+      run.generator === undefined &&
+      run.onUnsatisfied === undefined &&
+      environment.callStack === undefined;
+    if (isSettled && constants.length === 0) evaluateConstants();
+    for (let index = 0; isSettled && index < settled.length; index++) {
+      const value = current?.[settled[index].index];
+      isSettled = value !== undefined && settled[index].isTrueAt(value, constants[index]);
+    }
+    (isSettled ? others : full)(run, scope, partial, action, isFixed, onComplete);
+  };
+};
+
 const getRunner = (expression: Expression, environment: Environment, isInit: boolean): Runner => {
   const runners = isInit ? environment.initRunners : environment.nextRunners;
   const cached = runners.get(expression);
@@ -222,8 +293,12 @@ const getRunner = (expression: Expression, environment: Environment, isInit: boo
     ? (run, scope, partial, action, isFixed, onComplete) =>
         (run.generator ? random : deterministic)(run, scope, partial, action, isFixed, onComplete)
     : deterministic;
-  runners.set(expression, runner);
-  return runner;
+  const chosen =
+    isInit || expression.kind !== "Or"
+      ? runner
+      : compileSettledDisjunction(expression, environment, runner);
+  runners.set(expression, chosen);
+  return chosen;
 };
 
 const getAssignableIndex = (target: Expression, environment: Environment, isInit: boolean) =>

@@ -6208,15 +6208,20 @@ const getChangedRealmObjects = (state: Value, initial: Value): number[] => {
   const pages = getList(get(heap, FIELDS.pages));
   const initialPages = getList(get(initialHeap, FIELDS.pages));
   const getObject = createHeapReader(heap);
-  const getInitialObject = createHeapReader(initialHeap);
   const count = getNumber(initialHeap, FIELDS.size);
   const changed: number[] = [];
   for (let first = 0; first < count; first += PAGE_SIZE) {
-    if (pages[first >> PAGE_BITS] === initialPages[first >> PAGE_BITS]) continue;
-    for (let index = first + 1; index <= Math.min(first + PAGE_SIZE, count); index++) {
-      const object = getObject(index);
-      const initialObject = getInitialObject(index);
-      if (object !== initialObject && !valuesEqual(object, initialObject)) changed.push(index);
+    const page = pages[first >> PAGE_BITS];
+    const initialPage = initialPages[first >> PAGE_BITS];
+    if (page === initialPage) continue;
+    const objects = isCanonicalPage(page) ? page.records : getList(page);
+    const initialObjects = getList(initialPage);
+    const length = Math.min(PAGE_SIZE, count - first);
+    for (let slot = 0; slot < length; slot++) {
+      const initialObject = initialObjects[slot];
+      if (objects[slot] === initialObject) continue;
+      const object = objects[slot] ?? getObject(first + slot + 1);
+      if (!valuesEqual(object, initialObject)) changed.push(first + slot + 1);
     }
   }
   return changed;
@@ -6266,11 +6271,16 @@ const isRealmKept = (
       const initialEntries =
         initialBucket === -1 ? undefined : toFiniteFunction(initialProps.range[initialBucket]);
       if (entries === initialEntries) continue;
+      let next = 0;
       for (let position = 0; position < entries.domain.length; position++) {
         const key = entries.domain[position];
         const descriptor = entries.range[position];
-        const initialPosition =
-          initialEntries === undefined ? -1 : findKeyPosition(initialEntries, key);
+        let initialPosition = -1;
+        if (initialEntries !== undefined) {
+          initialPosition =
+            initialEntries.domain[next] === key ? next : findKeyPosition(initialEntries, key);
+          if (initialPosition !== -1) next = initialPosition + 1;
+        }
         if (
           initialPosition !== -1 &&
           initialEntries !== undefined &&

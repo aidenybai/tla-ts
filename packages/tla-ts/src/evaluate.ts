@@ -241,6 +241,7 @@ export interface Builtin {
   evaluateValues?: (args: Value[], context: Context) => Value | undefined;
   around?: AroundEvaluation;
   signature?: string;
+  isTrueAt?: (current: Value, constant: Value) => boolean;
 }
 
 export interface AroundEvaluation {

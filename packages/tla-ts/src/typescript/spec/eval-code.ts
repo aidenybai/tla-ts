@@ -361,9 +361,9 @@ const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async",
 const MOST_LEARNED_UNITS = 65_536;
 
 export const isCodeKey = (key: Value | undefined): boolean =>
-  key !== undefined &&
-  getSequenceElements(key) === undefined &&
-  ["eval", ...FUNCTION_GOALS].includes(String(applyFunction(key, "goal")));
+  key === undefined ||
+  (getSequenceElements(key) === undefined &&
+    ["eval", ...FUNCTION_GOALS].includes(String(applyFunction(key, "goal"))));
 
 export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };

@@ -31,6 +31,36 @@ export interface ClosedParts {
   readonly isAlone: boolean;
 }
 
+const SK_FIRST_ASSIGNMENT = ts.SyntaxKind.FirstAssignment;
+const SK_LAST_ASSIGNMENT = ts.SyntaxKind.LastAssignment;
+const SK_FIRST_TYPE_NODE = ts.SyntaxKind.FirstTypeNode;
+const SK_LAST_TYPE_NODE = ts.SyntaxKind.LastTypeNode;
+const SK_INTERFACE_DECLARATION = ts.SyntaxKind.InterfaceDeclaration;
+const SK_TYPE_ALIAS_DECLARATION = ts.SyntaxKind.TypeAliasDeclaration;
+const SK_TYPE_PARAMETER = ts.SyntaxKind.TypeParameter;
+const SK_STATIC_KEYWORD = ts.SyntaxKind.StaticKeyword;
+const SK_TRUE_KEYWORD = ts.SyntaxKind.TrueKeyword;
+const SK_FALSE_KEYWORD = ts.SyntaxKind.FalseKeyword;
+const SK_NULL_KEYWORD = ts.SyntaxKind.NullKeyword;
+const SK_MINUS_TOKEN = ts.SyntaxKind.MinusToken;
+const SK_ASYNC_KEYWORD = ts.SyntaxKind.AsyncKeyword;
+const SK_IMPORT_KEYWORD = ts.SyntaxKind.ImportKeyword;
+const SK_META_PROPERTY = ts.SyntaxKind.MetaProperty;
+const SK_DECORATOR = ts.SyntaxKind.Decorator;
+const SK_ENUM_DECLARATION = ts.SyntaxKind.EnumDeclaration;
+const SK_REGULAR_EXPRESSION_LITERAL = ts.SyntaxKind.RegularExpressionLiteral;
+const SK_TAGGED_TEMPLATE_EXPRESSION = ts.SyntaxKind.TaggedTemplateExpression;
+const SK_YIELD_EXPRESSION = ts.SyntaxKind.YieldExpression;
+const SK_JSX_OPENING_ELEMENT = ts.SyntaxKind.JsxOpeningElement;
+const SK_JSX_SELF_CLOSING_ELEMENT = ts.SyntaxKind.JsxSelfClosingElement;
+const SK_JSX_FRAGMENT = ts.SyntaxKind.JsxFragment;
+const SK_IDENTIFIER = ts.SyntaxKind.Identifier;
+const SK_BINARY_EXPRESSION = ts.SyntaxKind.BinaryExpression;
+const SK_PREFIX_UNARY_EXPRESSION = ts.SyntaxKind.PrefixUnaryExpression;
+const SK_POSTFIX_UNARY_EXPRESSION = ts.SyntaxKind.PostfixUnaryExpression;
+const SK_FOR_IN_STATEMENT = ts.SyntaxKind.ForInStatement;
+const SK_FOR_OF_STATEMENT = ts.SyntaxKind.ForOfStatement;
+
 const BUILT_INS = new Set([
   "Array",
   "BigInt",
@@ -58,6 +88,9 @@ const BUILT_INS = new Set([
   "undefined",
 ]);
 
+const isAssignment = (node: ts.BinaryExpression): boolean =>
+  node.operatorToken.kind >= SK_FIRST_ASSIGNMENT && node.operatorToken.kind <= SK_LAST_ASSIGNMENT;
+
 const isCall = (node: ts.Node): boolean =>
   ts.isCallExpression(node) ||
   ts.isNewExpression(node) ||
@@ -66,21 +99,19 @@ const isCall = (node: ts.Node): boolean =>
   ts.isDecorator(node) ||
   ts.isJsxOpeningLikeElement(node) ||
   ts.isDeleteExpression(node) ||
-  (ts.isBinaryExpression(node) &&
-    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment);
+  (ts.isBinaryExpression(node) && isAssignment(node));
 
-const isErased = (node: ts.Node): boolean =>
-  (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) ||
-  ts.isInterfaceDeclaration(node) ||
-  ts.isTypeAliasDeclaration(node) ||
-  ts.isTypeParameterDeclaration(node);
+const isErased = (kind: ts.SyntaxKind): boolean =>
+  (kind >= SK_FIRST_TYPE_NODE && kind <= SK_LAST_TYPE_NODE) ||
+  kind === SK_INTERFACE_DECLARATION ||
+  kind === SK_TYPE_ALIAS_DECLARATION ||
+  kind === SK_TYPE_PARAMETER;
 
 const isCallingAtLoad = (node: ts.Node): boolean => {
-  if (isErased(node) || (ts.isFunctionLike(node) && !ts.isClassStaticBlockDeclaration(node))) {
+  if (isErased(node.kind) || (ts.isFunctionLike(node) && !ts.isClassStaticBlockDeclaration(node))) {
     return false;
   }
-  if (ts.isPropertyDeclaration(node) && !hasModifier(node, ts.SyntaxKind.StaticKeyword)) {
+  if (ts.isPropertyDeclaration(node) && !hasModifier(node, SK_STATIC_KEYWORD)) {
     return false;
   }
   return isCall(node) || (ts.forEachChild(node, isCallingAtLoad) ?? false);
@@ -92,11 +123,11 @@ const isLiteral = (written: ts.Expression): boolean => {
     ts.isNumericLiteral(node) ||
     ts.isBigIntLiteral(node) ||
     ts.isStringLiteralLike(node) ||
-    node.kind === ts.SyntaxKind.TrueKeyword ||
-    node.kind === ts.SyntaxKind.FalseKeyword ||
-    node.kind === ts.SyntaxKind.NullKeyword ||
+    node.kind === SK_TRUE_KEYWORD ||
+    node.kind === SK_FALSE_KEYWORD ||
+    node.kind === SK_NULL_KEYWORD ||
     (ts.isPrefixUnaryExpression(node) &&
-      node.operator === ts.SyntaxKind.MinusToken &&
+      node.operator === SK_MINUS_TOKEN &&
       isLiteral(node.operand))
   );
 };
@@ -138,18 +169,24 @@ const isEvaluating = (node: ts.Node): boolean =>
   ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && CODE_NAMES.has(node.text)) ||
   (ts.forEachChild(node, isEvaluating) ?? false);
 
-const isOutside = (node: ts.Node): boolean =>
-  node.kind === ts.SyntaxKind.AsyncKeyword ||
-  node.kind === ts.SyntaxKind.ImportKeyword ||
-  ts.isMetaProperty(node) ||
-  ts.isDecorator(node) ||
-  ts.isEnumDeclaration(node) ||
-  ts.isRegularExpressionLiteral(node) ||
-  ts.isTaggedTemplateExpression(node) ||
-  ts.isYieldExpression(node) ||
-  ts.isJsxOpeningLikeElement(node) ||
-  ts.isJsxFragment(node) ||
-  (ts.isPropertyAccessExpression(node) && node.name.text === "random");
+const isOutside = (node: ts.Node): boolean => {
+  switch (node.kind) {
+    case SK_ASYNC_KEYWORD:
+    case SK_IMPORT_KEYWORD:
+    case SK_META_PROPERTY:
+    case SK_DECORATOR:
+    case SK_ENUM_DECLARATION:
+    case SK_REGULAR_EXPRESSION_LITERAL:
+    case SK_TAGGED_TEMPLATE_EXPRESSION:
+    case SK_YIELD_EXPRESSION:
+    case SK_JSX_OPENING_ELEMENT:
+    case SK_JSX_SELF_CLOSING_ELEMENT:
+    case SK_JSX_FRAGMENT:
+      return true;
+    default:
+      return ts.isPropertyAccessExpression(node) && node.name.text === "random";
+  }
+};
 
 const isNamingBinding = (node: ts.Identifier): boolean =>
   !(
@@ -175,11 +212,28 @@ const getWritten = (file: ts.SourceFile): ReadonlySet<string> => {
     ts.forEachChild(node, addNames);
   };
   const visit = (node: ts.Node) => {
-    if (ts.isBinaryExpression(node) && isCall(node)) addNames(node.left);
-    if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
-      if (ts.isIdentifier(skipCasts(node.operand))) addNames(node.operand);
+    switch (node.kind) {
+      case SK_IDENTIFIER:
+        return;
+      case SK_BINARY_EXPRESSION:
+        if (ts.isBinaryExpression(node) && isAssignment(node)) addNames(node.left);
+        break;
+      case SK_PREFIX_UNARY_EXPRESSION:
+      case SK_POSTFIX_UNARY_EXPRESSION:
+        if (
+          (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+          ts.isIdentifier(skipCasts(node.operand))
+        ) {
+          addNames(node.operand);
+        }
+        break;
+      case SK_FOR_IN_STATEMENT:
+      case SK_FOR_OF_STATEMENT:
+        if (ts.isForInStatement(node) || ts.isForOfStatement(node)) addNames(node.initializer);
+        break;
+      default:
+        if (isErased(node.kind)) return;
     }
-    if (ts.isForInStatement(node) || ts.isForOfStatement(node)) addNames(node.initializer);
     ts.forEachChild(node, visit);
   };
   visit(file);
@@ -282,12 +336,14 @@ export const readTopLevel = (
     const reads = new Set<string>();
     let isInside = true;
     const visit = (node: ts.Node) => {
-      if (isErased(node)) return;
-      if (isOutside(node)) isInside = false;
-      if (ts.isIdentifier(node) && isReference(node)) {
+      if (ts.isIdentifier(node)) {
+        if (!isReference(node)) return;
         if (isImported(node) || (names.has(node.text) && !isLocal(node))) reads.add(node.text);
         else if (!isDeclaredIn(node, root) && !isBuiltIn(node)) isInside = false;
+        return;
       }
+      if (isErased(node.kind)) return;
+      if (isOutside(node)) isInside = false;
       ts.forEachChild(node, visit);
     };
     visit(root);

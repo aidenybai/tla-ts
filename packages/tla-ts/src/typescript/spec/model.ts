@@ -1220,6 +1220,7 @@ const isReadingModuleThis = (node: ts.Node): boolean =>
 interface ModelOptions {
   library?: Library;
   isLowerable?: boolean;
+  isBuildingCode?: boolean;
   isLoopNative?: boolean;
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number;
@@ -1256,6 +1257,8 @@ interface ModelOptions {
 }
 
 const STATELESS_GLOBALS = new Set(["console", "structuredClone", "atob", "btoa"]);
+
+const START_SET = "InitialSet == {ModelStartState}";
 
 const planModel = (
   written: string,
@@ -2714,7 +2717,7 @@ const planModel = (
           ]),
         );
   const closedChecks =
-    lowered !== undefined || isCommonJs || topLevel === undefined
+    lowered !== undefined || isCommonJs || options.isBuildingCode === true || topLevel === undefined
       ? new Map<string, ClosedParts>()
       : findClosedChecks(topLevel, today.repeatedReads);
   const isSettledAtStart = (name: string) =>
@@ -3241,6 +3244,7 @@ const planModel = (
     return domain;
   };
   const keptGuards = new Map<string, string>();
+  const keptChecks: { kept: string; startChanges: string; checked: string }[] = [];
   const searchedSteps = new Map<Expression, string>();
   const getKeptGuard = (name: string, startChanges: string) => {
     const closed = closedChecks.get(name);
@@ -3248,18 +3252,11 @@ const planModel = (
     const known = keptGuards.get(name);
     if (known !== undefined) return known;
     const printNames = (names: readonly string[]) => `<<${names.map(getUnitsOf).join(", ")}>>`;
-    if (keptGuards.size === 0) {
-      laterSteps.push(
-        `KeptOwn == -${isModule ? "ModuleAt(ModelStartState, ModelStartState.moduleIds[<<ModelStartState.realmId, HostEntryFile>>]).env" : "E(ModelStartState, ModelStartState.globalEnv).declRec"}`,
-      );
-    }
     const kept = `KeptCheck${keptGuards.size}`;
     const checked = isModule
       ? `<<TRUE, ${printNames(closed.held)}, <<>>, ${printNames(closed.imported)}, <<>>, TRUE>>`
       : `<<FALSE, ${printNames(closed.names)}, ${printNames(closed.functions)}, <<>>, ${printNames(closed.script)}, ${closed.isAlone ? "TRUE" : "FALSE"}>>`;
-    laterSteps.push(
-      `${kept} == IF InitialSet = {ModelStartState} /\\ ${startChanges} = {} THEN KeptStart(ModelStartState, InitialState, KeptOwn, ${checked}) ELSE <<>>`,
-    );
+    keptChecks.push({ kept, startChanges, checked });
     const guard = `StartKept(${variable}, ${kept})`;
     keptGuards.set(name, guard);
     return guard;
@@ -4017,8 +4014,13 @@ const planModel = (
     lowered === undefined &&
     hasModelStepStart &&
     thrownInstances.length === 0
-      ? ["InitialSet == {ModelStartState}", `Init == ${variable} \\in InitialSet${idleInit}`]
+      ? [START_SET, `Init == ${variable} \\in InitialSet${idleInit}`]
       : initialSteps;
+  const startTest =
+    resolvedInitialSteps[0] === START_SET ? "" : "InitialSet = {ModelStartState} /\\ ";
+  const own = isModule
+    ? "ModuleAt(ModelStartState, ModelStartState.moduleIds[<<ModelStartState.realmId, HostEntryFile>>]).env"
+    : "E(ModelStartState, ModelStartState.globalEnv).declRec";
   steps.push(
     ...(isStateless
       ? [
@@ -4034,6 +4036,10 @@ const planModel = (
               `Init == ${variable} \\in ${mounts.join(" \\cup ")}`,
             ]
           : resolvedInitialSteps),
+    ...keptChecks.map(
+      ({ kept, startChanges, checked }) =>
+        `${kept} == IF ${startTest}${startChanges} = {} THEN KeptStart(ModelStartState, InitialState, -${own}, ${checked}) ELSE <<>>`,
+    ),
     ...laterSteps,
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
@@ -4512,8 +4518,12 @@ const planModel = (
       isScript: false,
       learnKeys: (keys) => {
         const heap =
-          isSettling && keys.some(isCodeKey)
-            ? compileModelToJsTla(written, fileName, runtime, { ...options, isLowerable: false })
+          (isSettling || keptChecks.length > 0) && keys.some(isCodeKey)
+            ? compileModelToJsTla(written, fileName, runtime, {
+                ...options,
+                isLowerable: isSettling ? false : options.isLowerable,
+                isBuildingCode: true,
+              })
             : undefined;
         return heap === undefined || heap.isScript
           ? finish(compiled.learnKeys(keys))

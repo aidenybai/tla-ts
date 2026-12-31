@@ -653,12 +653,18 @@ const createJsTlaProgramOperators = (
         isBaseKept(args[0], args[1], args[2], args[3]),
       );
     }),
-    define("StartKept", 2, (args, context) => {
-      if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
-      const isUnwritten = isHeldUnwritten(args[0], args[1]);
-      if (isUnwritten && !canonicalCounts.isDifferential) return true;
-      return checkLowered("StartKept", args, context, isUnwritten || isStartKept(args[0], args[1]));
-    }),
+    {
+      ...define("StartKept", 2, (args, context) => {
+        if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
+        return checkLowered(
+          "StartKept",
+          args,
+          context,
+          isHeldUnwritten(args[0], args[1]) || isStartKept(args[0], args[1]),
+        );
+      }),
+      isTrueAt: canonicalCounts.isDifferential ? undefined : isHeldUnwritten,
+    },
     define("KeptStart", 4, (args, context) => {
       if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
       return checkLowered(
