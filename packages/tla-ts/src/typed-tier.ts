@@ -9827,7 +9827,11 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   return { names, scope, substitutions };
 };
 
-const compileUnchanged = (program: Program, expression: Expression, frame: Frame): Compiled => {
+interface Unchanged extends Compiled {
+  getCompared: () => string[];
+}
+
+const compileUnchanged = (program: Program, expression: Expression, frame: Frame): Unchanged => {
   const definition = getDefinitionBody(program, expression, frame);
   if (definition?.body.kind === "Tuple" || definition?.body.kind === "Let")
     return compileUnchanged(program, definition.body, { ...frame, scope: definition.scope });
@@ -9841,6 +9845,7 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
     return {
       type: createBool(),
       emit: () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
+      getCompared: () => [],
     };
   }
   if (expression.kind === "Tuple") {
@@ -9849,6 +9854,7 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
     );
     return {
       type: createBool(),
+      getCompared: () => elements.flatMap((element) => element.getCompared()),
       emit: () =>
         elements.length === 0
           ? "true"
@@ -9861,6 +9867,7 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
   return {
     type: createBool(),
     emit: () => getSameCode(program, current.type, next.emit(), current.emit()),
+    getCompared: () => [next.emit()],
   };
 };
 
@@ -13161,12 +13168,16 @@ const compileSpec = (
     (constraint) =>
       `(state, next) => { ${getStep(`${getDeclarations(getStateFunctionNames(constraint.frame.stateFunctions))} return ${constraint.action.emit()};`)} }`,
   );
+  const getPropertyChecks = () =>
+    actionProperties
+      .map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`)
+      .join(" && ");
   const [propertyDeclarations, propertyStep] =
     actionProperties.length === 0
       ? ["", ""]
       : [
           getDeclarations(propertyFunctions[0].names),
-          `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
+          `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${getPropertyChecks()};`,
         ];
   const propertySource = `${unpack(`${propertyDeclarations} ${propertyStep}`)} ${propertyDeclarations}`;
   const propertyCheck = `${getReads(propertyStep, successor, "next")} ${propertyStep}`;
@@ -13174,8 +13185,33 @@ const compileSpec = (
   const actionPropertyCode = hasActionProperties
     ? `(state) => { ${propertySource} return (next) => { ${propertyCheck} }; }`
     : "undefined";
+  const nextFunctionsRead = [
+    ...propertyFunctions[1].names,
+    ...actionProperties.flatMap((property) => property.names),
+  ];
+  const nextDefinitions = new Map(nextFunctionsRead.map((item) => [item.name, item]));
+  const isSteady = (code: string, compared: Set<string>): boolean =>
+    [...new Set(code.match(/\b[a-zA-Z]\w*/g))].every((name) => {
+      if (compared.has(name)) return true;
+      if (name === "next" || successor.includes(name)) return false;
+      const definition = nextDefinitions.get(name);
+      return definition === undefined || isSteady(definition.value.emit(), compared);
+    });
+  const isPropertySteady = actionProperties.every((property) => {
+    const compared = property.unchanged
+      .getCompared()
+      .map((code) => /^\(*([a-zA-Z]\w*)(?: \?\?= \1f\(\))?\)*$/.exec(code)?.[1])
+      .filter((name) => name !== undefined);
+    return isSteady(property.action.emit(), new Set(compared));
+  });
+  const getPropertyRule = () => {
+    if (!isPropertySteady) return propertyCheck;
+    const unchanged = actionProperties.map((property) => property.unchanged.emit()).join(" && ");
+    const body = `${getDeclarations(nextFunctionsRead)} const isKept = ${unchanged}; if (isKept && steady[0] === 1) return true; const holds = ${getPropertyChecks()}; if (isKept) steady[0] = 1; return holds;`;
+    return `${getReads(body, successor, "next")} ${body}`;
+  };
   const actionPropertyRule = hasActionProperties
-    ? `(state, next) => { ${propertySource} ${propertyCheck} }`
+    ? `(state, next) => { ${propertySource} ${getPropertyRule()} }`
     : undefined;
   const keyCode =
     view !== undefined || (check.view && images.length > 0) ? viewKeyCode : symmetricKeyCode;
@@ -15133,16 +15169,12 @@ const search = (
     if (compiled.packedStates === undefined) {
       return check.engine?.createWordFingerprinter(steps, fingerprinterCode, stateWords);
     }
-    const rows = program.plains.rows;
-    return (
-      rows &&
-      check.engine?.createRowFingerprinter(
-        steps,
-        fingerprinterCode,
-        program.plains.recPoolList,
-        rows,
-        fingerprintRow,
-      )
+    return check.engine?.createRowFingerprinter(
+      steps,
+      fingerprinterCode,
+      program.plains.recPoolList,
+      compiled.packedStates,
+      fingerprintRow,
     );
   };
   const wordFingerprinter = getWordFingerprinter();

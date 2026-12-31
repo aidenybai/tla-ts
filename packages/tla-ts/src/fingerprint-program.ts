@@ -134,11 +134,13 @@ export class ProgramBuilder {
   readonly nodes: HashNode[];
   readonly elementTables: Map<HashNode, Map<number, ElementTable>>;
   readonly integerCount: number;
+  readonly isSplit: boolean;
   isSupported: boolean;
 
-  constructor(hasher: StateHasher, state: Plain[], integerCount: number) {
+  constructor(hasher: StateHasher, state: Plain[], integerCount: number, isSplit: boolean) {
     this.hasher = hasher;
     this.integerCount = integerCount;
+    this.isSplit = isSplit;
     this.state = state;
     this.parents = [-1];
     this.holderItems = [0];
@@ -219,7 +221,7 @@ export class ProgramBuilder {
     const texts = node.table.length / 3;
     const isSmall = texts <= MAXIMUM_ENTRIES;
     const getGroups = (pieces: Piece[]): Piece[] =>
-      pieces.every((piece) => piece.kind === "entries" && isFixed(piece))
+      this.isSplit || pieces.every((piece) => piece.kind === "entries" && isFixed(piece))
         ? pieces
         : [{ kind: "value", node, holder, item }];
     switch (node.kind) {
@@ -350,7 +352,11 @@ export class ProgramBuilder {
     return [{ kind: "value", node, holder, item }];
   }
 
-  getPieces(steps: HashStep[], plans: (HashNode | undefined)[]): Piece[] | undefined {
+  getPieces(
+    steps: HashStep[],
+    plans: (HashNode | undefined)[],
+    isWhole: (variable: number) => boolean,
+  ): Piece[] | undefined {
     const pieces: Piece[] = [];
     for (let index = 0; index < steps.length; index++) {
       const step = steps[index];
@@ -374,7 +380,12 @@ export class ProgramBuilder {
         });
       }
       const plan = plans[index];
-      if (plan !== undefined) pieces.push(...this.flatten(plan, 0, step.variable));
+      if (plan === undefined) continue;
+      if (isWhole(step.variable)) {
+        pieces.push({ kind: "value", node: plan, holder: 0, item: step.variable });
+      } else {
+        pieces.push(...this.flatten(plan, 0, step.variable));
+      }
     }
     return pieces;
   }
@@ -1210,8 +1221,8 @@ export const createFingerprintProgram = (
   state: Plain[],
   integerCount: number,
 ) => {
-  const builder = new ProgramBuilder(hasher, state, integerCount);
-  const pieces = builder.getPieces(steps, plans);
+  const builder = new ProgramBuilder(hasher, state, integerCount, false);
+  const pieces = builder.getPieces(steps, plans, () => false);
   if (pieces === undefined) return undefined;
   builder.addPieces(pieces);
   return builder.isSupported && builder.words.length <= MAXIMUM_WORDS

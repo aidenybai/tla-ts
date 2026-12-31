@@ -513,10 +513,15 @@ const createRuleSteps = (
       ? undefined
       : createEmitter(rules.init, [], (_state, emit) => init((state) => emit(state, false)));
   const property = compiled.actionProperties;
+  const steady = new Int32Array(1);
+  let steadyState = NO_VALUES;
   const propertyRule =
     property === undefined || rules.actionProperties === undefined
       ? undefined
-      : createRunner(getBody(rules.actionProperties), { states: ["next", "state"] });
+      : createRunner(getBody(rules.actionProperties), {
+          states: ["next", "state"],
+          constants: { ...constants, steady },
+        });
   const propertyRunner =
     propertyRule !== undefined && propertyRule.size > LARGEST_DIRECT_PREDICATE
       ? propertyRule
@@ -568,15 +573,22 @@ const createRuleSteps = (
     actionProperties:
       propertyRunner === undefined
         ? property
-        : (state) => (next) => {
-            propertyState.loadSource(state, expansion);
-            propertyNext.load(next);
-            return propertyRunner.run() !== 0;
+        : (state) => {
+            steadyState = NO_VALUES;
+            return (next) => {
+              if (steadyState !== state) steady[0] = 0;
+              steadyState = state;
+              propertyState.loadSource(state, expansion);
+              propertyNext.load(next);
+              return propertyRunner.run() !== 0;
+            };
           },
     holdPropertiesInAll:
       propertyRunner === undefined
         ? undefined
         : (states, order, count, parent) => {
+            steadyState = NO_VALUES;
+            steady[0] = 0;
             propertyState.loadSource(parent, expansion);
             return propertyRunner.holdsInAll(
               states,
@@ -824,7 +836,7 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
       wordFingerprinter:
         code?.steps === undefined
           ? undefined
-          : createRowFingerprinter(code.steps, code, recPools, rows, fingerprintRow),
+          : createRowFingerprinter(code.steps, code, recPools, packed.packedStates, fingerprintRow),
     };
   }
   return {
