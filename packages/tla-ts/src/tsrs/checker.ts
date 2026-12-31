@@ -246,6 +246,7 @@ export class CheckerType {
     if (this.knownTypes === undefined) {
       const types = this.checker.requestTypes("getTypesOfType", { objectId: this.id });
       this.knownTypes = this.isUnion() ? types.sort((left, right) => left.id - right.id) : types;
+      for (const type of types) this.checker.setTypeParent(type, { type: this });
     }
     return this.knownTypes;
   }
@@ -463,6 +464,8 @@ const ALIAS_PATH_KINDS = new Set([
   SyntaxKind.TupleType,
 ]);
 
+const CLASS_OR_INTERFACE = SymbolFlags.Class | SymbolFlags.Interface;
+
 const ELEMENT_WRAPPER_KINDS = new Set([
   SyntaxKind.NamedTupleMember,
   SyntaxKind.OptionalType,
@@ -487,16 +490,54 @@ const isResolvedByAlias = (node: ParentNode) => {
   return parent?.kind === SyntaxKind.TypeAliasDeclaration;
 };
 
-const getWrittenElements = (node: ParentNode) => {
-  if (!(node instanceof SyntaxNode)) return [];
-  const elements =
-    node.kind === SyntaxKind.ArrayType ? [node.elementType] : getChildNodes(node.elements);
-  return elements.map((element) => {
-    let inner = element;
-    while (inner instanceof SyntaxNode && ELEMENT_WRAPPER_KINDS.has(inner.kind)) inner = inner.type;
-    return inner instanceof SyntaxNode ? inner : undefined;
-  });
+const isAliasBody = (node: ParentNode) => {
+  let parent = node.parent;
+  while (
+    parent instanceof SyntaxNode &&
+    (parent.kind === SyntaxKind.ParenthesizedType ||
+      (parent.kind === SyntaxKind.TypeOperator && parent.operator === SyntaxKind.ReadonlyKeyword))
+  ) {
+    parent = parent.parent;
+  }
+  return parent?.kind === SyntaxKind.TypeAliasDeclaration;
 };
+
+// HACK: the type that a conditional type resolves to has no alias in tsrs, so only its target leads to its node.
+const isConditionalResult = (node: ParentNode) => {
+  let parent = node.parent;
+  while (parent !== undefined && ALIAS_PATH_KINDS.has(parent.kind)) {
+    if (parent.kind === SyntaxKind.ConditionalType) return true;
+    parent = parent.parent;
+  }
+  return false;
+};
+
+const getInnerTypeNodes = (node: SyntaxNode) => {
+  switch (node.kind) {
+    case SyntaxKind.ArrayType:
+      return [node.elementType];
+    case SyntaxKind.TupleType:
+      return getChildNodes(node.elements);
+    default:
+      return getChildNodes(node.typeArguments);
+  }
+};
+
+const getWrittenElement = (node: SyntaxNode, index: number) => {
+  let element: unknown = getInnerTypeNodes(node)[index];
+  while (element instanceof SyntaxNode && ELEMENT_WRAPPER_KINDS.has(element.kind)) {
+    element = element.type;
+  }
+  return element instanceof SyntaxNode ? element : undefined;
+};
+
+const getAliasBody = (symbol: CheckerSymbol | undefined) =>
+  getProperty(
+    symbol?.declarations?.find(
+      (declaration) => declaration.kind === SyntaxKind.TypeAliasDeclaration,
+    ),
+    "type",
+  );
 
 const getAliasArgument = (type: CheckerType, parameter: CheckerType) => {
   const alias = parameter.symbol?.declarations?.[0]?.parent;
@@ -513,6 +554,11 @@ const getAliasArgument = (type: CheckerType, parameter: CheckerType) => {
   return type.aliasTypeArguments?.[index];
 };
 
+interface TypeParent {
+  type: CheckerType;
+  argument?: number;
+}
+
 const getSymbolKey = (file: string | undefined, id: number) => `${file ?? ""} ${id}`;
 
 export class Checker {
@@ -523,7 +569,9 @@ export class Checker {
   private readonly nodeTypes: Map<ParentNode, CheckerType | undefined>;
   private readonly nodeSymbols: Map<ParentNode, CheckerSymbol | undefined>;
   private readonly symbolTypes: Map<CheckerSymbol, CheckerType | undefined>;
-  private deferredNodes: Map<number, SyntaxNode> | undefined;
+  private readonly typeParents: Map<number, TypeParent>;
+  private readonly conditionalNodes: Map<number, SyntaxNode>;
+  private deferredNodes: Map<number, SyntaxNode | undefined> | undefined;
 
   constructor(program: CheckerProgram) {
     this.program = program;
@@ -533,6 +581,8 @@ export class Checker {
     this.nodeTypes = new Map();
     this.nodeSymbols = new Map();
     this.symbolTypes = new Map();
+    this.typeParents = new Map();
+    this.conditionalNodes = new Map();
     this.deferredNodes = undefined;
   }
 
@@ -969,49 +1019,101 @@ export class Checker {
 
   requestTypeArguments(type: CheckerType) {
     const types = this.requestTypes("getTypeArguments", { type: type.id });
-    const node = type instanceof TargetedType ? type.node : undefined;
-    if (node === undefined) return types;
-    const deferred = this.getDeferredNodes();
-    const nodes = new Set(deferred.values());
-    const written = getWrittenElements(node);
-    for (const [index, argument] of types.entries()) {
-      const element = written[index];
-      if (element !== undefined && nodes.has(element) && !deferred.has(argument.id)) {
-        deferred.set(argument.id, element);
-      }
+    for (const [argument, innerType] of types.entries()) {
+      this.setTypeParent(innerType, { type, argument });
     }
     return types;
   }
 
-  getDeferredNode(type: CheckerType) {
+  setTypeParent(type: CheckerType, parent: TypeParent) {
+    if (!this.typeParents.has(type.id)) this.typeParents.set(type.id, parent);
+  }
+
+  getDeferredNode(type: TargetedType) {
     const nodes = this.getDeferredNodes();
-    const node = nodes.get(type.id);
-    if (node !== undefined || nodes.size === 0) return node;
-    if (type.aliasTypeArguments === undefined) return undefined;
-    const alias = type.aliasSymbol?.declarations?.find(
-      (declaration) => declaration.kind === SyntaxKind.TypeAliasDeclaration,
-    );
-    const written = alias instanceof SyntaxNode ? alias.type : undefined;
-    return written instanceof SyntaxNode && [...nodes.values()].includes(written)
-      ? written
-      : undefined;
+    if (nodes.has(type.id)) return nodes.get(type.id);
+    nodes.set(type.id, undefined);
+    const written = this.getWrittenNode(type);
+    const target = type.target;
+    if (target === undefined) return undefined;
+    const node =
+      written === undefined
+        ? this.conditionalNodes.get(target.id)
+        : this.getResultNodes(written, new Set()).find((result) => {
+            if (!this.isDeferredNode(result)) return false;
+            const resultType = this.getTypeFromTypeNode(result);
+            return resultType instanceof TargetedType && resultType.target?.id === target.id;
+          });
+    nodes.set(type.id, node);
+    return node;
+  }
+
+  private getWrittenNode(type: CheckerType): SyntaxNode | undefined {
+    const body = getAliasBody(type.aliasSymbol);
+    const parent = this.typeParents.get(type.id);
+    if (body !== undefined || parent === undefined) return body;
+    if (parent.argument === undefined) return this.getWrittenNode(parent.type);
+    const node = parent.type instanceof TargetedType ? parent.type.node : undefined;
+    return node === undefined ? undefined : getWrittenElement(node, parent.argument);
+  }
+
+  private getResultNodes(node: unknown, seen: Set<SyntaxNode>): readonly SyntaxNode[] {
+    if (!(node instanceof SyntaxNode) || seen.has(node)) return [];
+    seen.add(node);
+    switch (node.kind) {
+      case SyntaxKind.ParenthesizedType:
+      case SyntaxKind.TypeOperator:
+        return this.getResultNodes(node.type, seen);
+      case SyntaxKind.UnionType:
+      case SyntaxKind.IntersectionType:
+        return getChildNodes(node.types).flatMap((inner) => this.getResultNodes(inner, seen));
+      case SyntaxKind.ConditionalType:
+        return [
+          ...this.getResultNodes(node.trueType, seen),
+          ...this.getResultNodes(node.falseType, seen),
+        ];
+      case SyntaxKind.TypeReference: {
+        const body = getAliasBody(this.getReferencedSymbol(node));
+        return body === undefined ? [node] : this.getResultNodes(body, seen);
+      }
+    }
+    return [node];
+  }
+
+  private isDeferredNode(node: SyntaxNode) {
+    const isReference = node.kind === SyntaxKind.TypeReference;
+    if (!isReference && node.kind !== SyntaxKind.ArrayType && node.kind !== SyntaxKind.TupleType) {
+      return false;
+    }
+    if (!isResolvedByAlias(node)) return false;
+    const inner = getInnerTypeNodes(node);
+    if (isReference) {
+      const symbol = this.getReferencedSymbol(node);
+      if (symbol === undefined || (symbol.flags & CLASS_OR_INTERFACE) === 0) return false;
+      const parameterCount = Math.max(
+        0,
+        ...(symbol.declarations ?? []).map((declaration) =>
+          declaration instanceof SyntaxNode ? getChildNodes(declaration.typeParameters).length : 0,
+        ),
+      );
+      if (parameterCount === 0) return false;
+      if (inner.length !== parameterCount) return true;
+    }
+    return isAliasBody(node) || inner.some((element) => this.mayResolveAlias(element));
   }
 
   private getDeferredNodes() {
     if (this.deferredNodes !== undefined) return this.deferredNodes;
-    const nodes = new Map<number, SyntaxNode>();
+    const nodes = new Map<number, SyntaxNode | undefined>();
     this.deferredNodes = nodes;
     const visitType = (node: SyntaxNode) => {
-      const isDeferred =
-        (node.kind === SyntaxKind.ArrayType || node.kind === SyntaxKind.TupleType) &&
-        isResolvedByAlias(node) &&
-        (node.parent?.kind === SyntaxKind.TypeAliasDeclaration ||
-          (node.kind === SyntaxKind.ArrayType
-            ? this.mayResolveAlias(node.elementType)
-            : getChildNodes(node.elements).some((element) => this.mayResolveAlias(element))));
-      if (isDeferred) {
+      if (this.isDeferredNode(node)) {
         const type = this.getTypeFromTypeNode(node);
         if (type !== undefined) nodes.set(type.id, node);
+        const target = type instanceof TargetedType ? type.target : undefined;
+        if (target !== undefined && isConditionalResult(node)) {
+          this.conditionalNodes.set(target.id, node);
+        }
       }
       node.forEachChild(visitType);
     };
@@ -1025,18 +1127,19 @@ export class Checker {
     return nodes;
   }
 
+  private getReferencedSymbol(node: SyntaxNode) {
+    const name = node.typeName;
+    const symbol = name instanceof SyntaxNode ? this.getSymbolAtLocation(name) : undefined;
+    return symbol !== undefined && (symbol.flags & SymbolFlags.Alias) !== 0
+      ? this.getAliasedSymbol(symbol)
+      : symbol;
+  }
+
   private mayResolveAlias(node: unknown): boolean {
     if (!(node instanceof SyntaxNode)) return false;
     switch (node.kind) {
-      case SyntaxKind.TypeReference: {
-        const name = node.typeName;
-        const symbol = name instanceof SyntaxNode ? this.getSymbolAtLocation(name) : undefined;
-        const target =
-          symbol !== undefined && (symbol.flags & SymbolFlags.Alias) !== 0
-            ? this.getAliasedSymbol(symbol)
-            : symbol;
-        return target !== undefined && (target.flags & SymbolFlags.TypeAlias) !== 0;
-      }
+      case SyntaxKind.TypeReference:
+        return ((this.getReferencedSymbol(node)?.flags ?? 0) & SymbolFlags.TypeAlias) !== 0;
       case SyntaxKind.TypeQuery:
         return true;
       case SyntaxKind.TypeOperator:
