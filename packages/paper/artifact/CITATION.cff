@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this artifact, please cite the TLA-ts tool paper."
+title: "TLA-ts artifact for CAV 2027"
+type: software
+authors:
+  - family-names: Bai
+    given-names: Aiden
+    affiliation: Million Software, Inc.
+license: MIT
+repository-code: "https://github.com/aidenybai/tla-ts"

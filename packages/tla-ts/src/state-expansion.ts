@@ -66,6 +66,7 @@ export interface StateExpansion {
   marks: number[];
   flags: number;
   events: string[] | undefined;
+  stepTimes: number;
   expansionTime: number;
   isThrown: boolean;
   isKept: boolean;
@@ -91,6 +92,7 @@ export const expandAhead = (
   const rankedCount = getRankedCount();
   freezeStringOrder();
   runtime.reportedEvents.clear();
+  runtime.stepTimes = 0;
   runtime.getLevel = (state) => (state === parent ? level : level + 1);
   runtime.getCurrentState = () => parent;
   const actions: (string | undefined)[] = [];
@@ -124,6 +126,7 @@ export const expandAhead = (
       marks,
       flags,
       events: runtime.reportedEvents.size === 0 ? undefined : [...runtime.reportedEvents],
+      stepTimes: runtime.stepTimes,
       expansionTime: performance.now() - startedAt,
       isThrown,
       isKept:

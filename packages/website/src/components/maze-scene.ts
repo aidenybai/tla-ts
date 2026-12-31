@@ -3,6 +3,7 @@ import {
   createRenderer,
   getCameraAxes,
   KIND,
+  MOST_WALLS,
   project,
   TILE_COUNT,
 } from "@/lib/maze-render";
@@ -24,7 +25,9 @@ import {
 } from "@/lib/sandbox-figure";
 import type { SearchState } from "@/lib/search";
 
-export const MAZE_MAP = [
+export type MazeMap = readonly string[];
+
+export const MAZE_MAP: MazeMap = [
   ".......",
   ".......",
   "..#.#..",
@@ -51,13 +54,28 @@ export type Direction = (typeof DIRECTIONS)[number];
 
 const SQUARES = MAZE_MAP.flatMap((row, y) => [...row].map((_kind, x) => ({ x, y })));
 
-const isWall = (square: Square) => MAZE_MAP[square.y]?.[square.x] === "#";
+const isSame = (first: Square, second: Square) => first.x === second.x && first.y === second.y;
 
-const WALLS = SQUARES.filter(isWall);
+const isWall = (map: MazeMap, square: Square) => map[square.y]?.[square.x] === "#";
 
-export const getNextSquare = (from: Square, direction: Direction): Square => {
+const getWalls = (map: MazeMap) => SQUARES.filter((square) => isWall(map, square));
+
+export const getNextSquare = (map: MazeMap, from: Square, direction: Direction): Square => {
   const next = { x: from.x + direction.move[0], y: from.y + direction.move[1] };
-  return MAZE_MAP[next.y]?.[next.x] === undefined || isWall(next) ? from : next;
+  return map[next.y]?.[next.x] === undefined || isWall(map, next) ? from : next;
+};
+
+/** Adds a wall or takes it away, except under the robot's start or the heart. */
+export const toggleWall = (map: MazeMap, square: Square, start: Square): MazeMap => {
+  const hasWall = isWall(map, square);
+  if (map[square.y]?.[square.x] === undefined) return map;
+  if (isSame(square, start) || isSame(square, MAZE_HEART)) return map;
+  if (!hasWall && getWalls(map).length === MOST_WALLS) return map;
+  return map.map((row, y) =>
+    y === square.y
+      ? `${row.slice(0, square.x)}${hasWall ? "." : "#"}${row.slice(square.x + 1)}`
+      : row,
+  );
 };
 
 export const getStateSquare = (state: SearchState | undefined): Square => {
@@ -66,6 +84,9 @@ export const getStateSquare = (state: SearchState | undefined): Square => {
 };
 
 export interface MazeView {
+  map: MazeMap;
+  /** The square under the pointer. */
+  aimed?: Square;
   player: Square;
   yaw: number;
   trail: Square[];
@@ -80,6 +101,7 @@ const TARGET = vec(0.3, 0, 0.7);
 const REACH = 4.9;
 const SWAY = { across: 0.4, up: 0.25, speed: 0.35 };
 const WALL_HEIGHT = 0.72;
+const WALL_PRESS = 0.16;
 const BOARD_EDGE = 3.72;
 const BOT = { size: 0.4, lift: 0.42 };
 const HOP = 0.3;
@@ -100,6 +122,7 @@ const HEART_LEAN: Frame = {
 type Tone = [number, number, number];
 
 const IDLE: Tone = [0.006, 0.0065, 0.008];
+const AIMED: Tone = [0.05, 0.054, 0.066];
 const REACHED: Tone = [0.012, 0.052, 0.27];
 const TRAIL: Tone = [0.085, 0.29, 0.86];
 const FAILED: Tone = [0.44, 0.012, 0.024];
@@ -239,7 +262,9 @@ const getOutline = (centre: Vec3, half: number) =>
 
 export const MAZE_OUTLINE = {
   board: getOutline(vec(0, 0, 0), BOARD_EDGE),
-  walls: WALLS.map((wall) => getOutline(add(getGround(wall), vec(0, WALL_HEIGHT, 0)), 0.48)),
+  walls: getWalls(MAZE_MAP).map((wall) =>
+    getOutline(add(getGround(wall), vec(0, WALL_HEIGHT, 0)), 0.48),
+  ),
 };
 
 const SPARKS = Array.from({ length: SPARK_COUNT }, (_spark, index) => {
@@ -264,17 +289,8 @@ export const createMazeScene = (canvas: HTMLCanvasElement) => {
         ),
       ),
     ),
-    walls: renderer.store(
-      merge(
-        WALLS.map((wall) =>
-          getBox(
-            add(getGround(wall), vec(0, WALL_HEIGHT / 2, 0)),
-            vec(0.485, WALL_HEIGHT / 2, 0.485),
-            0.055,
-            3,
-          ),
-        ),
-      ),
+    wall: renderer.store(
+      getBox(vec(0, WALL_HEIGHT / 2, 0), vec(0.485, WALL_HEIGHT / 2, 0.485), 0.055, 3),
     ),
     heart: renderer.store(getHeart()),
     botHead: renderer.store(ball(48, vec(1, 0.92, 0.9), dome)),
@@ -282,7 +298,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement) => {
     botCap: renderer.store(ball(20, vec(0.24, 0.07, 0.24), pressed("y"))),
     glow: renderer.store(SQUARE_CARD),
   };
-  const walls = new Float32Array(WALLS.flatMap((wall) => [getGround(wall).x, getGround(wall).z]));
+  const heights = new Float32Array(TILE_COUNT);
   const tiles = new Float32Array(TILE_COUNT * 4);
   const lit = new Uint8Array(TILE_COUNT);
   let step = { from: vec(0, 0, 0), to: vec(0, 0, 0), startedAt: 0, isFirst: true };
@@ -312,7 +328,13 @@ export const createMazeScene = (canvas: HTMLCanvasElement) => {
         (view.isStill ||
           elapsed >= Math.hypot(square.x - MAZE_HEART.x, square.y - MAZE_HEART.y) * FLOOD_MS);
       const level = trail.has(index) ? 2 : reached.has(index) || isFailed ? 1 : 0;
-      const tone = isFailed ? (level === 2 ? FAILED_TRAIL : FAILED) : [IDLE, REACHED, TRAIL][level];
+      const isAimed = view.aimed !== undefined && isSame(square, view.aimed);
+      const idle = isAimed ? AIMED : IDLE;
+      const tone = isFailed ? (level === 2 ? FAILED_TRAIL : FAILED) : [idle, REACHED, TRAIL][level];
+      const height = isWall(view.map, square) ? (isAimed ? 1 - WALL_PRESS : 1) : 0;
+      heights[index] = view.isStill
+        ? height
+        : heights[index] + (height - heights[index]) * (1 - Math.exp(-seconds * 16));
       const slot = index * 4;
       const mark = level + (isFailed ? 3 : 0);
       if (mark > lit[index] && !view.isStill) tiles[slot + 3] = isFailed ? 0.16 : 0.07;
@@ -388,7 +410,9 @@ export const createMazeScene = (canvas: HTMLCanvasElement) => {
     const robot = add(spot, vec(0, BOT.lift + hop + 0.015 * Math.sin(seconds * 3), 0));
     aspect = renderer.begin(camera, {
       tiles,
-      walls,
+      walls: new Float32Array(
+        getWalls(view.map).flatMap((wall) => [getGround(wall).x, getGround(wall).z]),
+      ),
       wallHeight: WALL_HEIGHT,
       robot,
       heart,
@@ -399,7 +423,11 @@ export const createMazeScene = (canvas: HTMLCanvasElement) => {
     renderer.draw(meshes.ground, still, { kind: KIND.ground });
     renderer.draw(meshes.slab, still, { kind: KIND.slab });
     renderer.draw(meshes.tiles, still, { kind: KIND.tile });
-    renderer.draw(meshes.walls, still, { kind: KIND.wall });
+    for (const [index, square] of SQUARES.entries()) {
+      if (heights[index] < 0.01) continue;
+      const base = vec(0, (heights[index] - 1) * WALL_HEIGHT, 0);
+      renderer.draw(meshes.wall, place(add(getGround(square), base)), { kind: KIND.wall });
+    }
     drawBot(place(robot, view.yaw, vec(BOT.size, BOT.size, BOT.size)), isTaken);
     if (!isTaken)
       renderer.draw(

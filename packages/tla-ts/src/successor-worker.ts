@@ -110,6 +110,7 @@ const work = async (data: WorkerData) => {
   }
   raiseValueFlags(startup.flags);
   if (getValueFlags() !== startup.flags) return end();
+  environment.runtime.isTimeChecked = start.config.checkDeadlock;
   const decode = createStateDecoder(environment.variables.length);
   const queued = new Map<
     number,
@@ -160,6 +161,7 @@ const work = async (data: WorkerData) => {
         marks: [],
         flags: getValueFlags(),
         events: undefined,
+        stepTimes: 0,
       });
     }
     isShown = false;
@@ -199,6 +201,7 @@ const work = async (data: WorkerData) => {
       marks: expansion.marks,
       flags: expansion.flags,
       events: expansion.events,
+      stepTimes: expansion.stepTimes,
     };
     send(result);
     if (expansion.isThrown) end();

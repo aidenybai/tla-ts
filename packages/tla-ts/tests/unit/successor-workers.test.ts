@@ -60,7 +60,7 @@ import {
 } from "../../src/successor-workers";
 import { createSuccessorList, type StateExpansion } from "../../src/state-expansion";
 import { check, checkWithClock } from "../../src/parallel";
-import { createRuntime, reportLeftTask } from "../../src/runtime";
+import { createRuntime, reportLeftTask, SURE_STEP, UNSURE_STEP } from "../../src/runtime";
 import {
   CLAIM,
   claimState,
@@ -1388,6 +1388,7 @@ const expandGridState = async (
     withheld: message?.kind === "withheld" ? message.definition : undefined,
     index: result?.index,
     events: result?.events,
+    stepTimes: result?.stepTimes,
     successors: result?.successors?.map(
       (encoded, position) =>
         encoded !== undefined &&
@@ -1436,6 +1437,59 @@ describe("a check on several workers", () => {
     expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
     expect(several.stdout).toContain("Error: Invariant isUnseen is violated.");
     expect(several.stdout).toContain('seen = "{ x: 16, y: 15 }"');
+  });
+
+  it("stop where one state with a long loop may need only some of the stored times", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    const file = join(directory, "late.ts");
+    writeFileSync(
+      file,
+      `let first = 0;
+let second = 0;
+let depth = -1;
+let place = 0;
+let isOn = false;
+const mix = (seed: number) => {
+  let sum = 0;
+  for (let round = 0; round < 1200; round++) sum = (sum * 31 + seed + round) % 1009;
+  return sum;
+};
+const count = (least: number) => {
+  let round = 0;
+  while (round < least) round++;
+  return round;
+};
+export const store = () => {
+  if (depth !== -1) return;
+  first = Date.now();
+  second = Date.now();
+  depth = 0;
+};
+export const step = (by: 0 | 1 | 2) => {
+  if (depth === -1 || depth === 7) return;
+  depth += 1;
+  place = place * 3 + by + (mix(place) > 1009 ? 1 : 0);
+};
+export const flip = () => {
+  if (depth === 7 && place !== 239) isOn = !isOn;
+};
+export const wait = () => {
+  if (depth !== 7 || place !== 239) return;
+  if (count(2_200_000) > 0 && second - first >= 100) isOn = !isOn;
+};
+`,
+    );
+    const results = ["1", "2", "4"].map((count) =>
+      checkWorkers(file, ["-workers", count, "-checkDeadlock"]),
+    );
+    rmSync(directory, { recursive: true, force: true });
+    for (const result of results) {
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "can't rule out a deadlock, because it can't tell whether wait can always run",
+      );
+      expect(getShown(result.stdout)).toEqual(getShown(results[0].stdout));
+    }
   });
 
   describe("checks a contract whose assumptions", () => {
@@ -1633,6 +1687,7 @@ export const isIntact = () => !isBroken;
       status: WORKER_READY,
       index: 0,
       events: undefined,
+      stepTimes: 0,
       successors: [true, true, true, true],
       expected: 4,
     });
@@ -1641,6 +1696,16 @@ export const isIntact = () => !isBroken;
   it("send the notes of a state's calls with its successors", async () => {
     const expanded = await expandGridState(true, getWorkerReach, "notes.ts");
     expect(expanded.events).toEqual(["task wake", "throw read"]);
+    expect(expanded.successors).toEqual([true]);
+  });
+
+  it.each([
+    ["times.ts", SURE_STEP],
+    ["stored-times.ts", SURE_STEP],
+    ["early-times.ts", UNSURE_STEP],
+  ])("send whether the steps of %s last with a state's successors", async (file, stepTimes) => {
+    const expanded = await expandGridState(true, getWorkerReach, file);
+    expect(expanded.stepTimes).toBe(stepTimes);
     expect(expanded.successors).toEqual([true]);
   });
 
@@ -1687,6 +1752,7 @@ export const isIntact = () => !isBroken;
         marks: [],
         flags: getValueFlags(),
         events,
+        stepTimes: 0,
       } satisfies WorkerMessage);
     }
     const expandedAgain: number[] = [];
@@ -1727,6 +1793,7 @@ export const isIntact = () => !isBroken;
       marks: [],
       flags: getValueFlags(),
       events: undefined,
+      stepTimes: UNSURE_STEP,
     }) satisfies WorkerMessage;
 
   const expandToOne = (state: Value[]): StateExpansion => {
@@ -1739,6 +1806,7 @@ export const isIntact = () => !isBroken;
       marks: [0],
       flags: getValueFlags(),
       events: undefined,
+      stepTimes: 0,
       expansionTime: 1,
       isThrown: false,
       isKept: true,
@@ -1797,6 +1865,7 @@ export const isIntact = () => !isBroken;
           return false;
         },
         () => {},
+        createRuntime(false),
       );
     const counts = [take(0)];
     const claimed = [claimState(control, 16, 0)];
@@ -1892,6 +1961,13 @@ export const isIntact = () => !isBroken;
     channel.port1.close();
     await sender.terminate();
     expect([visit === undefined, expandedHere]).toEqual([false, []]);
+    const runtime = createRuntime(false);
+    visit?.(
+      () => false,
+      () => {},
+      runtime,
+    );
+    expect(runtime.stepTimes).toBe(UNSURE_STEP);
   });
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {

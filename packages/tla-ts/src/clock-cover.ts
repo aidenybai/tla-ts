@@ -19,7 +19,7 @@ export const getBounds = (state: Value[]) => {
   return isFunction(bounds) ? bounds : undefined;
 };
 
-const hasStoredTime = (state: Value[]) => getBounds(state) !== undefined;
+export const hasStoredTime = (state: Value[]) => getBounds(state) !== undefined;
 
 export const hasNewTime = (state: Value[], parent: Value[]) => {
   if (!hasStoredTime(state)) return false;

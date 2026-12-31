@@ -878,7 +878,7 @@ const STEP_OF = String.raw`ModelRuns(s, name, args) == ClockRuns([name |-> name,
 ExitStep(s, e) ==
   IF e.exitCode # 0 THEN ExitCodeStop(e)
   ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
-  ELSE {StepEnd(s)}
+  ELSE {StepEnd([s EXCEPT !.time.taken = IF e.time.taken = <<>> THEN <<>> ELSE <<"exit">>])}
 StepOf(s, name, converted, a, shown, at) ==
   UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN Assert(FALSE, shown \o CheckText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
          ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
@@ -3659,11 +3659,21 @@ const planModel = (
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
-    const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
-    const viewOp = define("ViewOf", (operatorName) => {
-      const value = `${viewValue}(r.s, Val(r), 0)`;
-      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
-    });
+    const defineShownView = () => {
+      const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
+      return define("ViewOf", (operatorName) => {
+        const value = `${viewValue}(r.s, Val(r), 0)`;
+        return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+      });
+    };
+    const viewOp =
+      exported.get(viewName)?.tags.get("view") === "after"
+        ? define(
+            "ViewOf",
+            (operatorName) =>
+              `${operatorName}(m) == StepEnd(Completed(ModelCall(StepStart(${getState("m")}), ${getBinding(viewName)}, <<>>)).s)`,
+          )
+        : defineShownView();
     if (options.isService === true) serviceView = viewOp;
     steps.push(
       `${viewName} == ${options.isService === true ? calls : `ApplyTo(${viewOp}, ${variable})`}`,

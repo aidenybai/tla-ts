@@ -400,6 +400,29 @@ export class TlaCounterProofError extends TlaError {
   }
 }
 
+export class TlaStoredTimeError extends TlaEvaluationError {
+  constructor(action: string | undefined, times: readonly string[], isFair: boolean) {
+    const name = action ?? "a step";
+    const cause =
+      times.length === 0
+        ? "the time at which it runs"
+        : `the stored ${times.length === 1 ? "time" : "times"} ${times.join(" and ")}`;
+    super(
+      `tla-ts can't ${isFair ? "tell whether" : "rule out a deadlock, because it can't tell whether"} ${name} can always run: it depends on ${cause}`,
+    );
+    this.name = "TlaStoredTimeError";
+  }
+}
+
+export class TlaMissingStepError extends TlaError {
+  constructor(operator: string) {
+    super(
+      `tla-ts can't find ${operator} in a step it runs again. Please report this program at https://github.com/aidenybai/tla-ts/issues`,
+    );
+    this.name = "TlaMissingStepError";
+  }
+}
+
 export class TlaNativeDifferenceError extends TlaError {
   constructor(message: string) {
     super(message);

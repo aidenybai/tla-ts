@@ -1,6 +1,7 @@
 import type { Expression } from "./ast";
 import type { CheckOptions } from "./check";
 import { getUnexpectedPrefix } from "./check-failure";
+import { hasStoredTime } from "./clock-cover";
 import type { CoverageOutput } from "./coverage";
 import {
   getErrorExitCode,
@@ -11,6 +12,7 @@ import {
   TlaHeadedError,
   TlaOutOfMemoryError,
   TlaStackOverflowError,
+  type TlaStoredTimeError,
   TlaTooManyStatesError,
   UNEXPECTED_STACK_OVERFLOW,
   toProgramError,
@@ -25,6 +27,7 @@ import {
 import { EXIT_STATUS, getMessageExitStatus, withLivenessExitCode } from "./exit-codes";
 import { createLivenessChecker } from "./liveness-checker";
 import {
+  type CliSettings,
   addActionCoverage,
   collectInitialStates,
   getIncompleteSuccessorMessage,
@@ -35,6 +38,13 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { createLivenessDump, createStateWriter } from "./state-graph";
+import {
+  createStepRunner,
+  findStoredTimeError,
+  hasTimedSteps,
+  type StepRunner,
+} from "./stored-times";
+import { SURE_STEP } from "./runtime";
 import { findMatchingSuccessor, forEachSuccessor, type Successor } from "./successors";
 import {
   formatNestedMessage,
@@ -59,7 +69,7 @@ import {
 } from "./values";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
-interface DepthFirstOptions extends CheckOptions {
+interface DepthFirstOptions extends CheckOptions, Pick<CliSettings, "natives"> {
   maxDepth: number;
   /** TLC's -difftrace, which prints each state of an invariant's behavior as its changes from the last. */
   isDiffTrace?: boolean;
@@ -517,6 +527,11 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       : undefined;
     if (traceSpec !== undefined) output({ kind: "trace-spec", text: traceSpec });
   };
+  let timeError: TlaStoredTimeError | undefined;
+  let stepRunner: StepRunner | undefined;
+  const hasTimeCheck =
+    config.checkDeadlock && options.natives !== undefined && hasTimedSteps(environment);
+  runtime.isTimeChecked = hasTimeCheck;
   const expandState = (depth: number, isLeaf: boolean, successors: StateEntry[]) => {
     const entry = stack[depth];
     const state = entry.state;
@@ -535,9 +550,12 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     };
     currentState = state;
     try {
+      let stepTimes = 0;
       for (let index = 0; index < nextActions.length; index++) {
         const action = nextActions[index];
+        runtime.stepTimes = 0;
         const next = getActionSuccessors(index, state);
+        stepTimes |= runtime.stepTimes;
         const incomplete = next.incomplete;
         generatedCount += next.count;
         isDeadlocked &&= next.count === 0;
@@ -590,6 +608,10 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       }
       if (isDeadlocked && config.checkDeadlock) {
         return report(MESSAGE_CODE.deadlockReached, "Deadlock reached.", false);
+      }
+      if (hasTimeCheck && (stepTimes & SURE_STEP) === 0 && hasStoredTime(state)) {
+        stepRunner ??= createStepRunner(environment);
+        timeError ??= findStoredTimeError(state, nextActions, false, stepRunner);
       }
       if (isAllDone || (isLeaf && isNoLeaf)) setStatus(entry.fingerprint, DONE);
       return isNoLeaf;
@@ -859,6 +881,10 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (isVirtualMachineError(error)) printSummary();
       throw error;
     }
+  }
+  if (isSucceeded && timeError) {
+    printSummary();
+    throw timeError;
   }
   if (isSucceeded) reportSuccess();
   return finish(levelCode);

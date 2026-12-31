@@ -27,6 +27,7 @@ import {
 export const COUNTED_SUCCESSORS = 10_000;
 export const COUNTED_STATES = 500_000;
 export const COUNTED_CLOCK_STATES = 100_000;
+export const COUNTED_ORDER_STATES = 100;
 const MOST_COUNTED = Number.MAX_SAFE_INTEGER - COUNTED_STATES;
 const MOST_UNKNOWN_STATES = 8;
 export const MOST_TRIED_COUNTERS = MOST_UNKNOWN_STATES;
@@ -401,8 +402,7 @@ const getPrivateName = (heap: Value, path: readonly Value[]) => {
   return description === undefined ? undefined : getKeyText(description);
 };
 
-export const getCounterName = (before: Value, after: Value): string => {
-  const path = findCounter([before], [after])?.path ?? [];
+export const getPathName = (before: Value, path: readonly Value[]): string => {
   const texts = path.flatMap((key) => getKeyText(key) ?? []);
   const name = getPrivateName(before, path) ?? texts[texts.length - 1] ?? "a number";
   const page = path[2];
@@ -413,3 +413,6 @@ export const getCounterName = (before: Value, after: Value): string => {
   const holder = findHolder(environments, (page - 1) * HEAP_PAGE_SIZE + slot);
   return holder === undefined ? name : `${holder}.${name}`;
 };
+
+export const getCounterName = (before: Value, after: Value) =>
+  getPathName(before, findCounter([before], [after])?.path ?? []);

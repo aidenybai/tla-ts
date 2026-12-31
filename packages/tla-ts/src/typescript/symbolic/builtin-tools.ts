@@ -1,5 +1,6 @@
 import { TlaTypeScriptError } from "../../errors";
 import { isError } from "../../realm-checks";
+import { getTruth } from "./arithmetic";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import {
   createDataProperty,
@@ -138,6 +139,14 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     if (concrete.typed !== undefined) return concrete.typed.elements;
     if (concrete.className === "Date") return new Date(concrete.time);
     if (concrete.className === "Array" && depth < MOST_NESTED) {
+      if (
+        concrete.prototype !== heap.getPrototype("Array") ||
+        heap.getOwn(concrete, Symbol.iterator) !== undefined
+      ) {
+        throw heap.refuse(
+          "a call of one of JavaScript's own functions with an array that has its own methods",
+        );
+      }
       return list(concrete).map((inner) => toHost(inner, depth + 1));
     }
     if (concrete.className !== "Object" || concrete.proxy !== undefined || depth >= MOST_NESTED) {
@@ -149,6 +158,11 @@ export const createTools = (heap: Heap, globals: JsObject) => {
         .filter((key) => heap.getOwn(concrete, key)?.isEnumerable === true)
         .map((key) => [key, toHost(heap.get(concrete, key), depth + 1)]),
     );
+  };
+
+  const isPattern = (value: JsObject) => {
+    const matcher = heap.get(value, Symbol.match);
+    return matcher === undefined ? value.pattern !== undefined : heap.test(getTruth(matcher));
   };
 
   const addHostMethods = (
@@ -172,7 +186,15 @@ export const createTools = (heap: Heap, globals: JsObject) => {
           if (resultType !== undefined && args.some(isUnknown))
             return heap.createUnknown(resultType);
           const inputs = args.map((value) =>
-            heap.toConcrete(heap.toPrimitive(value, "default"), what),
+            value instanceof JsObject
+              ? {
+                  get [Symbol.match]() {
+                    return isPattern(value);
+                  },
+                  [Symbol.toPrimitive]: (hint: "default" | "number" | "string") =>
+                    heap.toConcrete(heap.toPrimitive(value, hint), what),
+                }
+              : heap.toConcrete(value, what),
           );
           if (!isStatic && (receiver === undefined || receiver === null)) {
             throw heap.createError("TypeError", `${name} called on null or undefined`);
@@ -183,6 +205,15 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       );
     }
   };
+
+  const addValueOf = (prototype: JsObject, isOwn: (value: JsValue) => boolean) =>
+    addMethods(prototype, {
+      valueOf: (receiver: JsValue) => {
+        if (isOwn(receiver)) return receiver;
+        if (receiver instanceof JsObject) throw heap.refuse("a primitive's valueOf of an object");
+        throw heap.createError("TypeError", "valueOf called on an incompatible receiver");
+      },
+    });
 
   const addConstructor = (name: Intrinsic, length: number, run: Call, host: object) => {
     const constructor = heap.createFunction(name, length, run);
@@ -233,7 +264,9 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     runHost,
     fromHost,
     toHost,
+    isPattern,
     addHostMethods,
+    addValueOf,
     addConstructor,
     getNewPrototype,
     constructOnly,
