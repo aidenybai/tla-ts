@@ -135,11 +135,7 @@ export interface CompiledSpec {
   actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
   hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
-  createFastEmit?: (context: FastEmitContext) => (successor: Plain[], isUnchanged: boolean) => void;
   createFastNext?: (context: FastEmitContext) => (state: Plain[]) => void;
-  createWorkerEmit?: (
-    context: WorkerEmitContext,
-  ) => (successor: Plain[], isUnchanged: boolean) => void;
   createWorkerNext?: (context: WorkerEmitContext) => (state: Plain[]) => void;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
@@ -222,6 +218,7 @@ export const MAXIMUM_INTEGER = 2147483647;
 export const MINIMUM_INTEGER = -2147483648;
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const PAGE_SIZE = 1 << 24;
+const FIRST_PAGE_SIZE = 1 << 20;
 export const RESERVED_BYTES = 1 << 18;
 const REC_POOL_SLOTS = 64;
 const REC_POOL_MASK = REC_POOL_SLOTS - 1;
@@ -992,7 +989,7 @@ export const checkInteger = (value: number) =>
   value > MAXIMUM_INTEGER || value < MINIMUM_INTEGER ? HELPERS.deopt() : value;
 
 export const createArena = (): Arena => {
-  const page = new Uint8Array(PAGE_SIZE);
+  const page = new Uint8Array(FIRST_PAGE_SIZE);
   return {
     pages: [page],
     ends: [],
@@ -1007,7 +1004,8 @@ export const createArena = (): Arena => {
 export const addPage = (arena: Arena) => {
   const length = arena.size - arena.start;
   if (length + RESERVED_BYTES > PAGE_SIZE) throw DEOPT;
-  const page = arena.spares.pop() ?? new Uint8Array(PAGE_SIZE);
+  const spare = arena.spares.pop();
+  const page = spare?.length === PAGE_SIZE ? spare : new Uint8Array(PAGE_SIZE);
   page.set(arena.data.subarray(arena.start, arena.size));
   arena.ends.push(arena.start);
   arena.pages.push(page);
@@ -1857,23 +1855,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     growRecords: growSharedWords,
     growBytes: growSharedBytes,
   };
-  const createWorkerNext = compiled.createWorkerNext;
-  const fastWorkerNext =
-    worker.isEncoded &&
-    !hasModelConstraints &&
-    !hasActionProperties &&
-    createWorkerNext !== undefined
-      ? createWorkerNext(workerCtx)
-      : undefined;
-  const createWorkerEmit = compiled.createWorkerEmit;
-  const fastWorkerEmit =
-    fastWorkerNext === undefined &&
-    worker.isEncoded &&
-    !hasModelConstraints &&
-    !hasActionProperties &&
-    createWorkerEmit !== undefined
-      ? createWorkerEmit(workerCtx)
-      : undefined;
+  const fastWorkerNext = compiled.createWorkerNext?.(workerCtx);
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   const isSent = (low: number, high: number) => {
     if (low === 0 && high === 0) {
@@ -1952,7 +1934,6 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     rec[r + 2] = hash[1];
     records.size = r + 3;
   };
-  const stepEmit = fastWorkerEmit ?? emit;
   const expand = (chunk: TypedChunk): TypedChunkResult => {
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
@@ -1979,7 +1960,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
         records.data[head + 1] = words[1];
         records.size = head + 4;
         if (fastWorkerNext !== undefined) fastWorkerNext(state);
-        else compiled.next(state, stepEmit);
+        else compiled.next(state, emit);
         if (workerCtx.successors === 0 && worker.isDeadlockChecked) throw DEOPT;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
         records.data[head + 3] = (records.size - head - 4) / 3;

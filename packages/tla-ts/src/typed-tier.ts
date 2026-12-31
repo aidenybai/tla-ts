@@ -1073,6 +1073,10 @@ const getAtom = (plains: Plains, value: Value) => {
   return plains.values.length - 1;
 };
 
+const checkStrMasks = (plains: Plains) => {
+  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
+};
+
 const compareAtoms = (left: string | ModelValue, right: string | ModelValue) => {
   if (typeof left === "object" && left.kind === "ModelValue") {
     return typeof right === "object" && right.kind === "ModelValue" ? left.rank - right.rank : -1;
@@ -1620,7 +1624,7 @@ const getRecordShapes = (resolved: RecType) =>
   });
 
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
-  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
+  checkStrMasks(plains);
   const ranks = getRanks(plains.values);
   const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
@@ -10362,6 +10366,7 @@ const compileSpec = (
       "Next",
     ),
   );
+  checkStrMasks(program.plains);
   const compilePredicate = (expression: Expression, scope: TierScope = new Map()): Compiled[] => {
     const frame = {
       scope,
@@ -10949,7 +10954,14 @@ const compileSpec = (
   const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
   const isDecodeInPlace = check.liveness === undefined;
   const hasWorkers = check.workers > 1 && check.liveness === undefined;
-  const isFastWorkerEmit = !isHashUsingArena && !/\bW\b/.test(stateWriterCode);
+  const isFastEmit =
+    !isHashUsingArena &&
+    images.length === 0 &&
+    check.view === undefined &&
+    constraintCodes.length === 0 &&
+    actionConstraintCodes.length === 0 &&
+    actionProperties.length === 0;
+  const isFastWorkerEmit = isFastEmit && !/\bW\b/.test(stateWriterCode);
   const decodeBody = isAllScalarWords
     ? `if (d !== _ld) { _ld = d; _lw = new Int32Array(_ld.buffer, _ld.byteOffset, _ld.byteLength >>> 2); } const _i = i >>> 2; ${
         isDecodeInPlace
@@ -10965,7 +10977,7 @@ const compileSpec = (
       : isDecodeInPlace
         ? `${readers.map((reader, index) => `E[${index}] = ${reader};`).join(" ")} cursor.position = (i + 3) & ~3; return E;`
         : `const out = [${readers.join(", ")}]; cursor.position = (i + 3) & ~3; return out;`;
-  const buildWorkerEmitBody = (isScalar: boolean) => `
+  const workerEmitBody = `
       const _sent = _ctx.sent;
       const _records = _ctx.records;
       const _bytes = _ctx.bytes;
@@ -10973,10 +10985,10 @@ const compileSpec = (
       const _growRecords = _ctx.growRecords;
       const _growBytes = _ctx.growBytes;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
+      const _emit = (${isScalarEmit ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
         _ctx.successors++;
         if (isUnchanged) return;
-        ${isScalar ? "" : unpack(`${hashWriterCode} ${stateWriterCode}`)}
+        ${isScalarEmit ? "" : unpack(`${hashWriterCode} ${stateWriterCode}`)}
         ${hashInitCode}
         ${hashWriterCode}
         if ((a | b) === 0) {
@@ -11012,7 +11024,7 @@ const compileSpec = (
         ${
           invariantCodes.length === 0
             ? ""
-            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
+            : `${isScalarEmit ? `${scalarToS0} const state = S0; ` : ""}${
                 invariantCodes.length === 1
                   ? `if (!_inv0(state, _ctx.parent)) H.deopt();`
                   : invariantCodes.length === 2
@@ -11046,18 +11058,10 @@ const compileSpec = (
         _records.size = _r + 3;`
         }
       };`;
-  const workerEmitCode =
-    !hasWorkers || !isFastWorkerEmit
-      ? "undefined"
-      : `(_ctx) => {${buildWorkerEmitBody(false)} return _emit; }`;
-  const workerNextCode =
-    !hasWorkers || !isFastWorkerEmit
-      ? "undefined"
-      : `(_ctx) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`;
   const nextMethodCode = isScalarEmit
     ? `(state, _cb) => { ${unpack(nextCode)} const emit = (${scalarParams}, _u) => { ${scalarToS0} _cb(S0, _u); }; ${nextCode} }`
     : `(state, emit) => { ${unpack(nextCode)} ${nextCode} }`;
-  const buildFastEmitBody = (isScalar: boolean) => `
+  const fastEmitBody = `
       const _table = _ctx.table;
       const _arena = _ctx.keys;
       const _stats = _ctx.statistics;
@@ -11070,7 +11074,7 @@ const compileSpec = (
       let _mask2 = (_mask << 1) | 1;
       let _capacity = _table.capacity;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _onNew = (${isScalar ? scalarParams : "state"}, _distinct) => {
+      const _onNew = (${isScalarEmit ? scalarParams : "state"}, _distinct) => {
         if (++_stats.distinct > _capacity) {
           _grow(_table);
           _hashes = _table.hashes;
@@ -11082,8 +11086,8 @@ const compileSpec = (
         if (_lvl.depth >= _stats.depth) _stats.depth = _lvl.depth + 1;
         ${
           isAllScalarWords
-            ? `${isScalar ? "" : unpack(scalarParams)} _arena.start = _arena.size; ${scalarArenaWrite("_arena")}`
-            : `${isScalar ? "" : unpack(stateWriterCode)}
+            ? `${isScalarEmit ? "" : unpack(scalarParams)} _arena.start = _arena.size; ${scalarArenaWrite("_arena")}`
+            : `${isScalarEmit ? "" : unpack(stateWriterCode)}
         W = _arena;
         _arena.start = _arena.size;
         if (_arena.size + ${RESERVED_BYTES} > _arena.data.length) H.addPage(_arena);
@@ -11096,7 +11100,7 @@ const compileSpec = (
         ${
           invariantCodes.length === 0
             ? ""
-            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
+            : `${isScalarEmit ? `${scalarToS0} const state = S0; ` : ""}${
                 invariantCodes.length === 1
                   ? `if (!_inv0(state, _cur.state)) _stop(state, _distinct);`
                   : invariantCodes.length === 2
@@ -11105,18 +11109,18 @@ const compileSpec = (
               }`
         }
       };
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
+      const _emit = (${isScalarEmit ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
         _exp.successors++;
         _stats.generated++;
         if (isUnchanged) return;
-        ${isScalar ? "" : unpack(hashWriterCode)}
+        ${isScalarEmit ? "" : unpack(hashWriterCode)}
         ${hashInitCode}
         ${hashWriterCode}
         if ((a | b) === 0) {
           if (_table.zeroIndex !== -1) return;
           const _distinct = _stats.distinct;
           _table.zeroIndex = _distinct;
-          _onNew(${isScalar ? scalarParams : "state"}, _distinct);
+          _onNew(${isScalarEmit ? scalarParams : "state"}, _distinct);
           return;
         }
         for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
@@ -11127,7 +11131,7 @@ const compileSpec = (
             const _distinct = _stats.distinct;
             _hashes[_base] = a;
             _hashes[_base + 1] = b;
-            _onNew(${isScalar ? scalarParams : "state"}, _distinct);
+            _onNew(${isScalarEmit ? scalarParams : "state"}, _distinct);
             return;
           }
         }
@@ -11189,8 +11193,7 @@ const compileSpec = (
       hash[0] = a;
       hash[1] = b;
     },
-    createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(false)} return _emit; }`},
-    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`},
+    createFastNext: ${!isFastEmit || check.liveness ? "undefined" : `(_ctx) => {${fastEmitBody} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`},
     decode: (cursor) => {
       d = cursor.data;
       i = cursor.position;
@@ -11213,16 +11216,9 @@ const compileSpec = (
       return [${smallest.join(", ")}];
     },
   };`;
-  const isMinimalWorker =
-    isFastWorkerEmit &&
-    images.length === 0 &&
-    check.view === undefined &&
-    constraintCodes.length === 0 &&
-    actionConstraintCodes.length === 0 &&
-    actionProperties.length === 0;
   const workerSource = !hasWorkers
     ? undefined
-    : isMinimalWorker
+    : isFastWorkerEmit
       ? `${preamble}
   return {
     next: ${nextMethodCode},
@@ -11232,8 +11228,7 @@ const compileSpec = (
     composed: G,
     constraints: [],
     actionConstraints: [],
-    createWorkerEmit: ${workerEmitCode},
-    createWorkerNext: ${workerNextCode},
+    createWorkerNext: (_ctx) => {${workerEmitBody} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; },
     decode: (cursor) => {
       d = cursor.data;
       i = cursor.position;
@@ -11277,8 +11272,6 @@ const compileSpec = (
       hash[0] = a;
       hash[1] = b;
     },
-    createWorkerEmit: ${workerEmitCode},
-    createWorkerNext: ${workerNextCode},
     decode: (cursor) => {
       d = cursor.data;
       i = cursor.position;
@@ -11333,7 +11326,7 @@ const getCodeInputs = (
   atoms: Int32Array[],
   preimages: Int32Array[],
 ): CodeInputs => {
-  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw WIDE;
+  checkStrMasks(program.plains);
   const ranks = getRanks(program.plains.values);
   return {
     constants: program.constants,
@@ -11786,11 +11779,16 @@ const search = (
     }
   };
   // TLC fingerprints the view of a state in place of the state.
-  const stateFingerprinter = createStateFingerprinter(
-    program.variableTypes,
-    check.view ? [getProjection(program, check.view, new Map())] : check.variableOrder,
-    program.plains,
-  );
+  const fingerprintOrder = check.view
+    ? [getProjection(program, check.view, new Map())]
+    : check.variableOrder;
+  let stateFingerprinter: ReturnType<typeof createStateFingerprinter> | undefined;
+  const getStateFingerprinter = () =>
+    (stateFingerprinter ??= createStateFingerprinter(
+      program.variableTypes,
+      fingerprintOrder,
+      program.plains,
+    ));
   const addFingerprintWords = (low: number, high: number) => {
     const offset = fingerprints.size & (FINGERPRINT_PAGE_SIZE - 1);
     if (offset === 0) {
@@ -11801,14 +11799,16 @@ const search = (
     fingerprints.current[offset + 1] = high;
     fingerprints.size += 2;
   };
-  const fingerprintState = (state: Plain[]) =>
-    stateFingerprinter.fingerprint(isImaged ? compiled.represent(state) : state);
-  const addFingerprint = (state: Plain[]) => {
-    fingerprintState(state);
-    addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
+  const fingerprintState = (state: Plain[]) => {
+    const fingerprinter = getStateFingerprinter();
+    fingerprinter.fingerprint(isImaged ? compiled.represent(state) : state);
+    return fingerprinter.words;
   };
-  const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
-  let pool = isFingerprinted && workerFingerprinter === undefined ? undefined : workers;
+  const addFingerprint = (state: Plain[]) => {
+    const words = fingerprintState(state);
+    addFingerprintWords(words[0], words[1]);
+  };
+  let pool = workers;
   let isPoolLoaded = false;
   let isFingerprintedOnRead = false;
   const addFingerprints = (start: number, end: number) => {
@@ -11822,8 +11822,7 @@ const search = (
       data.set(liveFingerprints.data);
       liveFingerprints.data = data;
     }
-    fingerprintState(state);
-    liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
+    liveFingerprints.data[liveFingerprints.size++] = fingerprintState(state)[0];
   };
   const pendingIndexes = new Map<bigint, number>();
   const pendingFingerprints: number[] = [];
@@ -11834,8 +11833,7 @@ const search = (
     if (known !== undefined) return known;
     const pending = -2 - pendingFingerprints.length;
     pendingIndexes.set(hash, pending);
-    fingerprintState(state);
-    pendingFingerprints.push(stateFingerprinter.words[0]);
+    pendingFingerprints.push(fingerprintState(state)[0]);
     return pending;
   };
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
@@ -11893,11 +11891,8 @@ const search = (
   const isStateAt = (state: Plain[], index: number) => {
     const page = fingerprints.pages[Math.floor((2 * index) / FINGERPRINT_PAGE_SIZE)];
     const offset = (2 * index) & (FINGERPRINT_PAGE_SIZE - 1);
-    fingerprintState(state);
-    return (
-      page[offset] === stateFingerprinter.words[0] &&
-      page[offset + 1] === stateFingerprinter.words[1]
-    );
+    const words = fingerprintState(state);
+    return page[offset] === words[0] && page[offset + 1] === words[1];
   };
   const getPath = (indexes: number[], first?: Plain[]) => {
     if (!isFingerprintedOnRead) addFingerprints(0, reader.position);
@@ -11921,6 +11916,17 @@ const search = (
     for (const target of indexes.slice(1)) {
       const parent = path[path.length - 1];
       path.push(findFirst((emit) => compiled.next(parent, emit), target, parent));
+    }
+    return path;
+  };
+  const getPathTo = (index: number) => {
+    const indexes = getPathIndexes(index, expanding.index);
+    if (reader.page > 0) return getPath(indexes);
+    const path: Plain[][] = [];
+    const cursor = { data: keys.pages[0], position: 0 };
+    for (let stored = 0; path.length < indexes.length; stored++) {
+      const state = compiled.decode(cursor);
+      if (stored === indexes[path.length]) path.push(state.slice());
     }
     return path;
   };
@@ -12093,29 +12099,17 @@ const search = (
           : holdsInvariants(compiled, successor, expanding.state);
     if (!isOk) stopOnViolation(successor, distinct);
   };
-  const fastEmitCtx =
-    useFastSuccessor &&
-    (compiled.createFastNext !== undefined || compiled.createFastEmit !== undefined)
-      ? {
-          table,
-          keys,
-          statistics,
-          expansion,
-          level,
-          expanding,
-          stopOnViolation,
-          growTable,
-        }
-      : undefined;
-  const fastNext =
-    fastEmitCtx !== undefined && compiled.createFastNext !== undefined
-      ? compiled.createFastNext(fastEmitCtx)
-      : undefined;
-  const stepEmit = useFastSuccessor
-    ? fastNext === undefined && fastEmitCtx !== undefined && compiled.createFastEmit !== undefined
-      ? compiled.createFastEmit(fastEmitCtx)
-      : fastOnSuccessor
-    : onSuccessor;
+  const fastNext = compiled.createFastNext?.({
+    table,
+    keys,
+    statistics,
+    expansion,
+    level,
+    expanding,
+    stopOnViolation,
+    growTable,
+  });
+  const stepEmit = useFastSuccessor ? fastOnSuccessor : onSuccessor;
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
       isSame(toPlain(value, program.variableTypes[variable], program.plains), plain[variable]),
@@ -12282,7 +12276,7 @@ const search = (
           level.depth++;
           level.end = statistics.distinct;
         }
-        if (workerFingerprinter) addFingerprintWords(records[record], records[record + 1]);
+        if (isFingerprinted) addFingerprintWords(records[record], records[record + 1]);
         statistics.generated += records[record + 2];
         const sentStates = records[record + 3];
         record += 4;
@@ -12379,12 +12373,17 @@ const search = (
   const expandInWorkers = (index: number, active: TypedWorkers) => {
     if (statistics.distinct - index - 1 < WORKER_HANDOFF_CHUNK * active.count) return index;
     if (!isPoolLoaded) {
+      const fingerprinter = isFingerprinted ? getStateFingerprinter().code : undefined;
+      if (isFingerprinted && fingerprinter === undefined) {
+        pool = undefined;
+        return index;
+      }
       active.load({
         code: {
           source: compiled.workerSource ?? compiled.code.source,
           inputs: compiled.code.inputs,
         },
-        fingerprinter: workerFingerprinter,
+        fingerprinter,
         isEncoded,
         isImaged,
         isDeadlockChecked: check.isDeadlockChecked,
@@ -12447,8 +12446,6 @@ const search = (
     const isDeadlockChecked = check.isDeadlockChecked;
     const decodeState = compiled.decode;
     const nextState = compiled.next;
-    const fpFn = stateFingerprinter.fingerprint;
-    const fpWords = stateFingerprinter.words;
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
         pushWord(depthEnds, level.end);
@@ -12472,10 +12469,7 @@ const search = (
         isFingerprintedOnRead = true;
       }
       const state = decodeState(reader);
-      if (isFingerprintedOnRead) {
-        fpFn(state);
-        addFingerprintWords(fpWords[0], fpWords[1]);
-      }
+      if (isFingerprintedOnRead) addFingerprint(state);
       expanding.state = state;
       expanding.index = index;
       program.level.value = level.depth + 1;
@@ -12493,10 +12487,7 @@ const search = (
         return getResult(violations[0].queued, {
           deadlock: undefined,
           violation: {
-            ...getTypedPath([
-              ...getPath(getPathIndexes(index, expanding.index)),
-              violations[0].state,
-            ]),
+            ...getTypedPath([...getPathTo(index), violations[0].state]),
             isStateSeen: false,
           },
           lasso: undefined,
@@ -12504,7 +12495,7 @@ const search = (
       }
       if (expansion.successors === 0 && isDeadlockChecked) {
         return getResult(statistics.distinct - index - 1, {
-          deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
+          deadlock: getTypedPath(getPathTo(index)),
           violation: undefined,
           lasso: undefined,
         });
@@ -12556,10 +12547,7 @@ const search = (
         return getResult(violations[0].queued, {
           deadlock: undefined,
           violation: {
-            ...getTypedPath([
-              ...getPath(getPathIndexes(index, expanding.index)),
-              violations[0].state,
-            ]),
+            ...getTypedPath([...getPathTo(index), violations[0].state]),
             isStateSeen: isSuccessorSeen,
           },
           lasso: undefined,
@@ -12574,7 +12562,7 @@ const search = (
       if (isLiveViolated) throw DEOPT;
       if (isDeadlocked) {
         return getResult(statistics.distinct - index - 1, {
-          deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
+          deadlock: getTypedPath(getPathTo(index)),
           violation: undefined,
           lasso: undefined,
         });

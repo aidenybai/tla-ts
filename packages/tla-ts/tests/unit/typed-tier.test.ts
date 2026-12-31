@@ -1211,6 +1211,56 @@ Next ==
     ).toEqual({ isTierDeclined: false, counts: [3, 2, 2], message: undefined });
   });
 
+  it("keeps states that fill more than one page of the queue, with TLC's counts", async () => {
+    expect(
+      await checkOnTier({
+        source: `---- MODULE LargeStates ----
+EXTENDS Integers
+VARIABLES step, row
+Init == step = 0 /\\ row = <<0>>
+Next ==
+  /\\ step < 24
+  /\\ step' = step + 1
+  /\\ row' = [index \\in 1..(180000 + step) |-> 1000000000 + index]
+====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [25, 25, 25], message: undefined });
+  });
+
+  it.each([
+    { left: 2, right: 60, counts: [3903, 2014, 63] },
+    { left: 100, right: 90, counts: [36091, 18236, 191] },
+  ])("rebuilds the path to left = $left and right = $right as TLC prints it", async (row) => {
+    const options = {
+      source: `---- MODULE TwoCounters ----
+EXTENDS Integers, Sequences
+VARIABLES left, right, row
+Init == left = 0 /\\ right = 0 /\\ row = [index \\in 1..40 |-> 1000]
+Next ==
+  \\/ /\\ left < 200
+     /\\ left' = left + 1
+     /\\ row' = [row EXCEPT ![(left % 20) + 1] = left]
+     /\\ UNCHANGED right
+  \\/ /\\ right < 200
+     /\\ right' = right + 1
+     /\\ row' = [row EXCEPT ![(right % 20) + 21] = 2000 + right]
+     /\\ UNCHANGED left
+Unreached == ~(left = ${row.left} /\\ right = ${row.right})
+====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Unreached\nCHECK_DEADLOCK FALSE\n",
+    };
+    expect((await checkOnTier(options)).isTierDeclined).toBe(false);
+    const result = await check(options);
+    expect([result.generatedStates, result.distinctStates, result.depth]).toEqual(row.counts);
+    expect(result.violation?.trace.map((step) => [step.state.left, step.state.right])).toEqual(
+      Array.from({ length: row.left + row.right + 1 }, (_value, index) => [
+        Math.min(index, row.left),
+        Math.max(index - row.left, 0),
+      ]),
+    );
+  });
+
   it.each([
     [
       "MismatchedFilter",
