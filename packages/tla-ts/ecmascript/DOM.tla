@@ -6401,6 +6401,7 @@ RECURSIVE LayoutFlat(_)
 RECURSIVE LayoutIsDeep(_)
 RECURSIVE LayoutTurners(_, _)
 RECURSIVE LayoutInkers(_)
+RECURSIVE LayoutTurnArea(_, _)
 RECURSIVE LayoutTurnOf(_, _, _, _)
 RECURSIVE LayoutTurnDeep(_, _, _, _)
 RECURSIVE LayoutPointAt(_, _, _)
@@ -6697,6 +6698,7 @@ RECURSIVE ShapeMeasured(_, _, _, _, _)
 RECURSIVE ShapeDiagonal(_)
 RECURSIVE ShapeBase(_, _)
 RECURSIVE ShapeLength(_, _, _, _)
+RECURSIVE ShapeLengthOf(_, _, _, _, _)
 RECURSIVE ShapeSide(_, _, _, _)
 RECURSIVE ShapeGiven(_, _, _, _)
 RECURSIVE ShapeExtent(_, _, _, _)
@@ -6724,6 +6726,7 @@ RECURSIVE ShapeUrl(_)
 RECURSIVE ShapeClip(_, _, _, _)
 RECURSIVE ShapeUse(_, _, _, _)
 RECURSIVE ShapeUsedBox(_, _, _, _, _)
+RECURSIVE ShapeHost(_, _, _)
 RECURSIVE ShapeIsFixed(_, _)
 RECURSIVE ShapeIsStroked(_, _)
 RECURSIVE ShapeStroke(_, _, _)
@@ -39696,7 +39699,7 @@ LayoutNames ==
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("text-emphasis-style"), N("text-emphasis-position"), N("alignment-baseline"), N("dominant-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("margin-trim"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
-   N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
+   N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("transform-box"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
    N("isolation"), N("mix-blend-mode"), N("background-clip"), N("clip"), N("clip-path"), N("object-view-box"), N("mask-image"), N("mask-border-source"), N("view-transition-name"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("backface-visibility"), N("text-transform"),
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
@@ -40093,15 +40096,17 @@ SketchPath(got, node, pieces, isEvenOdd, Own(_)) ==
       Loop(loop) == SketchNumbers(ConcatMap(loop.points, LAMBDA p : SketchTurned(got, node, Own(p))))
   IN InkOutline(isEvenOdd, [i \in DOMAIN loops |-> Loop(loops[i])] \o <<>>, <<>>)
 InkRows(got, node, common, alpha, Own(_)) ==
-  LET view == ShapeSpace(got, node).view
+  LET space == ShapeSpace(got, node)
+      view == space.view
       pieces == ShapePieces(got, node, view)
-      m == InkWhole(got, node).m
       isFixed == ShapeIsFixed(got, node)
       filled == SketchPath(got, node, pieces, ShapeValue(got, node, N("fill-rule")) = N("evenodd"), Own)
-      seen == [subpath \in Range(PathSubpaths(pieces)) |-> [subpath EXCEPT !.points = [i \in DOMAIN @ |-> SketchTurned(got, node, Own(@[i]))] \o <<>>]]
-      lines == CanvasStrokeLines(IF isFixed THEN LET own == PathSubpaths(pieces) IN [i \in DOMAIN own |-> seen[own[i]]] \o <<>> ELSE PathSubpaths(pieces), ShapeStroke(got, node, view),
-                                 IF isFixed THEN OneNum ELSE MathMax2(MathHypot(<<m[1], m[2]>>), MathHypot(<<m[5], m[6]>>)))
-      Loop(line) == SketchNumbers(ConcatMap(CanvasTurned(line), LAMBDA p : IF isFixed THEN p ELSE SketchTurned(got, node, Own(p))))
+      host == ShapeHost(got, node, space.m)
+      back == MatrixInverse(host)
+      m == (IF isFixed THEN MatrixTimes(InkWhole(got, node), back) ELSE InkWhole(got, node)).m
+      lines == IF isFixed /\ CanvasIsFlat(host) THEN <<>>
+               ELSE CanvasStrokeLines(PathSubpaths(IF isFixed THEN PathMappedAll(host, pieces) ELSE pieces), ShapeStroke(got, node, view), MathMax2(MathHypot(<<m[1], m[2]>>), MathHypot(<<m[5], m[6]>>)))
+      Loop(line) == SketchNumbers(ConcatMap(CanvasTurned(line), LAMBDA p : SketchTurned(got, node, Own(IF isFixed THEN PathMapped(back, p) ELSE p))))
       stroked == InkOutline(FALSE, [i \in DOMAIN lines |-> Loop(lines[i])] \o <<>>, <<>>)
       Row(outline, paint, share) ==
         IF paint = Absent THEN <<>> ELSE <<SketchObject(common \o <<<<N("alpha"), CssNumberText(NumMul(alpha, VectorNumber(got, node, share)))>>, <<N("kind"), N("\"shape\"")>>, <<N("outline"), outline>>, <<N("paint"), InkPaint(paint)>>>>)>>
@@ -71408,7 +71413,8 @@ CssResolved(s, cx, target, given, got) ==
       Around(i) == LET around == ShapeTurnBox(got, target.node, ShapeSpace(got, target.node).view) IN LayoutUnits(NumSub(around[i + 2], around[i]))
       \* What percentages are of without the zoom (CSS Viewport 1 §4.1).
       Side(i) == IF isInner THEN Around(i) ELSE LET zoom == LayoutValues(got, target.node)[N("-zoom")]
-                                                    size == IF i = 1 THEN got.own[1].w ELSE got.own[1].h
+                                                    kind == IF name = N("perspective-origin") THEN N("border-box") ELSE CssComputed(s, cx, target, N("transform-box"))
+                                                    size == LayoutTurnArea(kind, got.own[1])[i + 2]
                                                 IN IF zoom = OneNum THEN size ELSE LayoutUnits(NumDiv(LayoutNum(size), zoom))
   IN CASE name = N("transform") /\ text # N("none") -> MatrixShown(IF box = <<>> THEN LayoutMatrix(text, 0, 0) ELSE LayoutMatrix(text, Side(1), Side(2)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
@@ -78304,6 +78310,9 @@ LayoutIsDeep(v) ==
   /\ v[N("backdrop-filter")] = N("none") /\ v[N("mask-image")] = N("none") /\ v[N("mask-border-source")] = N("none") /\ (v[N("clip")] = N("auto") \/ v[N("position")] \notin {N("absolute"), N("fixed")})
 LayoutTurners(s, cx) == {target \in DOMAIN cx.known : LET v == cx.known[target].used IN ShapeLocal(s, target.node) = N("foreignObject") \/ LayoutIsTurned(v) \/ v[N("perspective")] # N("none")}
 LayoutInkers(cx) == {target.node : target \in {one \in DOMAIN cx.known : LET v == cx.known[one].used IN one.pseudo = <<>> /\ v[N("contain")] # N("none") /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("layout"), N("strict"), N("content")} # {} /\ ~LayoutScrolls(v)}}
+LayoutTurnArea(kind, box) ==
+  LET Room(i) == IF kind \in {N("content-box"), N("fill-box")} THEN box.border[i] + box.padding[i] ELSE 0
+  IN <<box.x + Room(4), box.y + Room(1), box.w - Room(4) - Room(2), box.h - Room(1) - Room(3)>>
 LayoutTurnOf(g, frags, node, stop) ==
   IF g.turners = {} \/ node = Null THEN Absent ELSE LET whole == LayoutTurnDeep(g, frags, node, stop) IN IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
 LayoutTurnDeep(g, frags, node, stop) ==
@@ -78316,13 +78325,14 @@ LayoutTurnDeep(g, frags, node, stop) ==
             box == own[1]
             v == LayoutValues(g, at)
             seen == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
+            area == LayoutTurnArea(v[N("transform-box")], box)
             deep == IF seen.is2D THEN seen ELSE IF LayoutIsDeep(v) THEN seen ELSE LayoutFlat(seen)
             \* Only the parent of an element gives it depth.
             past == IF i = 1 \/ acc.is2D THEN acc ELSE IF (IF LayoutTarget(at) \in DOMAIN g.cx.known THEN LayoutIsDeep(v) ELSE FALSE) THEN acc ELSE LayoutFlat(acc)
         IN IF own = <<>> THEN past
            ELSE IF "turn" \in DOMAIN box THEN IF box.turn = Absent \/ (i > 1 /\ ShapeLocal(g.s, at) # N("foreignObject")) THEN past
              ELSE MatrixTimes(MatrixTimes(MatrixTimes(MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero), box.turn), MatrixMove(LayoutNum(0 - box.x), LayoutNum(0 - box.y), PosZero)), acc)
-           ELSE IF LayoutTarget(at) \notin g.turners THEN past ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h, LAMBDA origin : RouteOf(g, frags, at, box, origin)), deep) ELSE deep
+           ELSE IF LayoutTarget(at) \notin g.turners THEN past ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, area[1], area[2], area[3], area[4], LAMBDA origin : RouteOf(g, frags, at, box, origin)), deep) ELSE deep
   IN WebFold(Step, MatrixIdentity, [i \in DOMAIN within |-> i] \o <<>>)
 LayoutPointAt(turn, x, y) ==
   LET m == turn.m
@@ -80619,9 +80629,9 @@ ShapeBase(name, view) ==
   CASE name \in {<<120>>, N("width"), N("cx"), N("rx"), N("x1"), N("x2"), N("dx")} -> view[1]
     [] name \in {<<121>>, N("height"), N("cy"), N("ry"), N("y1"), N("y2"), N("dy")} -> view[2]
     [] OTHER -> ShapeDiagonal(view)
-ShapeLength(g, node, name, view) ==
-  LET text == ShapeValue(g, node, name)
-      ts == CssTokensOf(text)
+ShapeLength(g, node, name, view) == ShapeLengthOf(g, node, name, ShapeValue(g, node, name), view)
+ShapeLengthOf(g, node, name, text, view) ==
+  LET ts == CssTokensOf(text)
       parts == CssPartsOfText(name, text)
       units == (<<37>> :> <<NumDiv(ShapeBase(name, view), NumFromInt(100)), N("px")>>) @@ CssAbsolute
       tree == CssSimplified(parts[1].tree, units)
@@ -80715,17 +80725,18 @@ ShapePanned(g, node, size) ==
      ELSE [port EXCEPT !.m = MatrixTimes(MatrixOf2D(<<scale, PosZero, PosZero, scale, pan[1], pan[2]>>), @)]
 ShapeTurnBox(g, node, view) ==
   LET kind == ShapeValue(g, node, N("transform-box"))
-      own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")}])
+      \* https://github.com/w3c/csswg-drafts/issues/9640
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")} /\ ~ShapeIsFixed(g, node)])
   IN IF kind = N("view-box") \/ own = Absent THEN <<PosZero, PosZero, view[1], view[2]>> ELSE own
 ShapeTurn(g, node, view) ==
   LET moved == IF WebState(g.s).smiling = <<>> THEN Absent ELSE SmilMoved(g, node, view) IN IF moved = Absent THEN ShapeOwnTurn(g, node, view) ELSE LET own == ShapeOwnTurn(g, node, view) IN IF own = Absent THEN own ELSE MatrixTimes(moved, own)
 ShapeOwnTurn(g, node, view) ==
-  LET v == [name \in ShapeTurnNames |-> ShapeValue(g, node, name)]
+  LET v == [name \in ShapeTurnNames |-> IF g.cx = Absent /\ name = N("transform-origin") THEN N("0 0") ELSE ShapeValue(g, node, name)]
       kind == ShapeValue(g, node, N("transform-box"))
       box == ShapeTurnBox(g, node, view)
       Wide(i) == LayoutUnits(NumSub(box[i + 2], box[i]))
       Along(origin) == IF v[N("offset-path")] = N("none") THEN Absent ELSE RouteTurn(g, node, v, box, <<PosZero, PosZero, view[1], view[2]>>, origin, PathPieces(RimCorners(<<PosZero, PosZero, view[1], view[2]>>, RimSquare)), OneNum)
-      isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("offset-path")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0"), N("50% 50%")} /\ kind = N("view-box")
+      isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("offset-path")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0")} /\ kind = N("view-box")
   IN IF isSimple /\ v[N("transform")] = N("none") THEN MatrixIdentity ELSE IF isSimple THEN LayoutMatrix(v[N("transform")], Wide(1), Wide(2))
      ELSE LayoutTurnAt(v, LayoutUnits(box[1]), LayoutUnits(box[2]), Wide(1), Wide(2), Along)
 ShapeOwn(g, node, view) ==
@@ -80812,6 +80823,7 @@ ShapeUse(g, node, view, users) ==
 ShapeUsedBox(g, node, view, m, how) ==
   LET use == ShapeUse(g, node, view, how.users)
   IN IF use = Absent THEN Absent ELSE ShapeBoxIn(g, use.of, use.view, MatrixTimes(m, use.m), [how EXCEPT !.users = @ \cup {node}, !.host = MatrixTimes(@, use.m)])
+ShapeHost(g, node, m) == LET zoom == ShapeZoom(g, node) IN IF zoom = OneNum THEN m ELSE MatrixTimes(MatrixScale(NumDiv(OneNum, zoom), NumDiv(OneNum, zoom), OneNum), m)
 ShapeIsFixed(g, node) == ShapeValue(g, node, N("vector-effect")) = N("non-scaling-stroke")
 ShapeIsStroked(g, node) == ShapeValue(g, node, N("stroke")) # N("none") /\ NumLess(PosZero, ShapeSide(g, node, N("stroke-width"), <<OneNum, OneNum>>))
 ShapeStroke(g, node, view) ==
@@ -80822,7 +80834,10 @@ ShapeStroke(g, node, view) ==
       start == ShapeSide(g, node, N("stroke-dashoffset"), view)
       dashes == LET text == ShapeValue(g, node, N("stroke-dasharray"))
                     list == SvgParseMany(text, SvgAllLengths)
-                IN IF text = N("none") \/ list = Absent THEN <<>> ELSE [i \in DOMAIN list |-> LET size == ShapeMeasured(g, node, list[i].n, list[i].unit, ShapeDiagonal(view)) IN IF list[i].unit = <<37>> THEN size ELSE Scaled(size)] \o <<>>
+                    given == CssCommas(CssTokensOf(text))
+                    Worked(one) == LET size == ShapeLengthOf(g, node, N("stroke-dasharray"), CssRawText(one), view) IN IF size = Absent THEN PosZero ELSE IF FetchFind(CssRawText(one), <<37>>, 1) = 0 THEN Scaled(size) ELSE size
+                IN IF text = N("none") THEN <<>> ELSE IF list = Absent THEN [i \in DOMAIN given |-> Worked(CssNoSpace(given[i]))] \o <<>>
+                   ELSE [i \in DOMAIN list |-> LET size == ShapeMeasured(g, node, list[i].n, list[i].unit, ShapeDiagonal(view)) IN IF list[i].unit = <<37>> THEN size ELSE Scaled(size)] \o <<>>
       twice == IF Len(dashes) % 2 = 1 THEN dashes \o dashes ELSE dashes
   IN [width |-> ShapeSide(g, node, N("stroke-width"), view), cap |-> Word(N("stroke-linecap"), "butt"), join |-> Word(N("stroke-linejoin"), "miter"), miter |-> StrToNum(ShapeValue(g, node, N("stroke-miterlimit"))),
       dashes |-> IF \E i \in DOMAIN twice : NumLess(twice[i], PosZero) \/ ~NumIsFinite(twice[i]) THEN <<>> ELSE twice, offset |-> IF FetchFind(ShapeValue(g, node, N("stroke-dashoffset")), <<37>>, 1) = 0 THEN Scaled(start) ELSE start]
@@ -81082,7 +81097,7 @@ ShapeWalk(g, node, m, view, clip) ==
   LET local == ShapeLocal(g.s, node)
       own == ShapeOwn(g, node, view)
       inner == MatrixTimes(m, own.m)
-      box == ShapeBoxIn(g, node, own.view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = TRUE, !.host = inner])
+      box == ShapeBoxIn(g, node, own.view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = TRUE, !.host = ShapeHost(g, node, inner)])
       path == ShapeClip(g, node, own.view, inner)
       clips == IF path = Absent THEN clip ELSE <<ShapeHides(g, path)>> \o clip
       port == ShapeMapped(MatrixTimes(m, ShapeTurn(g, node, view)), LET x == ShapeSide(g, node, <<120>>, view) IN LET y == ShapeSide(g, node, <<121>>, view) IN
@@ -82043,8 +82058,9 @@ ShapeEdges(got, node, p) ==
   LET space == ShapeSpace(got, node)
       style == ShapeStroke(got, node, space.view)
       isFixed == ShapeIsFixed(got, node)
-      pieces == IF isFixed THEN PathMappedAll(space.m, ShapePathOf(got, node)) ELSE ShapePathOf(got, node)
-      at == IF isFixed THEN PathMapped(space.m, p) ELSE p
+      host == ShapeHost(got, node, space.m)
+      pieces == IF isFixed THEN PathMappedAll(host, ShapePathOf(got, node)) ELSE ShapePathOf(got, node)
+      at == IF isFixed THEN PathMapped(host, p) ELSE p
       subpaths == IF style.dashes = <<>> THEN PathSubpaths(pieces) ELSE PathStrokes(pieces, style)
   IN NumLess(PosZero, style.width) /\ \E i \in DOMAIN subpaths : PathIsStroked(subpaths[i], at, style)
 ShapeIsEmpty(box) == IF box = Absent THEN TRUE ELSE box[1] = box[3] \/ box[2] = box[4]
@@ -102455,7 +102471,10 @@ CanvasStrokeLines(subpaths, style, scale) ==
       first == PathDashStart(style.dashes, 1, offset)
       Outlined(subpath) ==
         LET edges == CanvasRuns(subpath)
-            dashed == CanvasDashed(edges, style.dashes, first.k, first.left, <<>>, <<>>)
+            cut == CanvasDashed(edges, style.dashes, first.k, first.left, <<>>, <<>>)
+            \* The start of a closed path is a join, over which a dash goes on (HTML §4.12.5.1.4).
+            isPast == subpath.isClosed /\ Len(cut) > 1 /\ (IF Len(cut) > 1 THEN cut[1][1].a = edges[1].a /\ cut[Len(cut)][Len(cut[Len(cut)])].b = edges[1].a ELSE FALSE)
+            dashed == IF isPast THEN <<cut[Len(cut)] \o cut[1]>> \o SubSeq(cut, 2, Len(cut) - 1) ELSE cut
         IN CASE edges = <<>> -> <<>> [] NumIsZero(total) -> CanvasOutlines(edges, subpath.isClosed, style, step)
              [] OTHER -> ConcatMap(dashed, LAMBDA run : CanvasOutlines(run, FALSE, style, step))
   IN ConcatMap(subpaths, Outlined)

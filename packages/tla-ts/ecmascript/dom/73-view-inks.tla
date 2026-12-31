@@ -67,15 +67,17 @@ InkDrawn(ops, common, alpha) ==
       paint == SketchObject(<<<<N("kind"), N("\"image\"")>>, <<N("inverse"), SketchNumbers(MatrixIdentity.m)>>, <<N("isRepeated"), N("false")>>, <<N("drawing"), InkDrawing(ops, size, size)>>>>)
   IN IF ops = <<>> THEN <<>> ELSE <<SketchObject(kept \o place \o <<<<N("alpha"), CssNumberText(alpha)>>, <<N("kind"), N("\"shape\"")>>, <<N("outline"), InkOutline(FALSE, [i \in DOMAIN boxes |-> Corners(boxes[i])] \o <<>>, <<>>)>>, <<N("paint"), paint>>>>)>>
 InkRows(got, node, common, alpha, Own(_)) ==
-  LET view == ShapeSpace(got, node).view
+  LET space == ShapeSpace(got, node)
+      view == space.view
       pieces == ShapePieces(got, node, view)
-      m == InkWhole(got, node).m
       isFixed == ShapeIsFixed(got, node)
       filled == SketchPath(got, node, pieces, ShapeValue(got, node, N("fill-rule")) = N("evenodd"), Own)
-      seen == [subpath \in Range(PathSubpaths(pieces)) |-> [subpath EXCEPT !.points = [i \in DOMAIN @ |-> SketchTurned(got, node, Own(@[i]))] \o <<>>]]
-      lines == CanvasStrokeLines(IF isFixed THEN LET own == PathSubpaths(pieces) IN [i \in DOMAIN own |-> seen[own[i]]] \o <<>> ELSE PathSubpaths(pieces), ShapeStroke(got, node, view),
-                                 IF isFixed THEN OneNum ELSE MathMax2(MathHypot(<<m[1], m[2]>>), MathHypot(<<m[5], m[6]>>)))
-      Loop(line) == SketchNumbers(ConcatMap(CanvasTurned(line), LAMBDA p : IF isFixed THEN p ELSE SketchTurned(got, node, Own(p))))
+      host == ShapeHost(got, node, space.m)
+      back == MatrixInverse(host)
+      m == (IF isFixed THEN MatrixTimes(InkWhole(got, node), back) ELSE InkWhole(got, node)).m
+      lines == IF isFixed /\ CanvasIsFlat(host) THEN <<>>
+               ELSE CanvasStrokeLines(PathSubpaths(IF isFixed THEN PathMappedAll(host, pieces) ELSE pieces), ShapeStroke(got, node, view), MathMax2(MathHypot(<<m[1], m[2]>>), MathHypot(<<m[5], m[6]>>)))
+      Loop(line) == SketchNumbers(ConcatMap(CanvasTurned(line), LAMBDA p : SketchTurned(got, node, Own(IF isFixed THEN PathMapped(back, p) ELSE p))))
       stroked == InkOutline(FALSE, [i \in DOMAIN lines |-> Loop(lines[i])] \o <<>>, <<>>)
       Row(outline, paint, share) ==
         IF paint = Absent THEN <<>> ELSE <<SketchObject(common \o <<<<N("alpha"), CssNumberText(NumMul(alpha, VectorNumber(got, node, share)))>>, <<N("kind"), N("\"shape\"")>>, <<N("outline"), outline>>, <<N("paint"), InkPaint(paint)>>>>)>>

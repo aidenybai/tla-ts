@@ -132,7 +132,10 @@ CanvasStrokeLines(subpaths, style, scale) ==
       first == PathDashStart(style.dashes, 1, offset)
       Outlined(subpath) ==
         LET edges == CanvasRuns(subpath)
-            dashed == CanvasDashed(edges, style.dashes, first.k, first.left, <<>>, <<>>)
+            cut == CanvasDashed(edges, style.dashes, first.k, first.left, <<>>, <<>>)
+            \* The start of a closed path is a join, over which a dash goes on (HTML §4.12.5.1.4).
+            isPast == subpath.isClosed /\ Len(cut) > 1 /\ (IF Len(cut) > 1 THEN cut[1][1].a = edges[1].a /\ cut[Len(cut)][Len(cut[Len(cut)])].b = edges[1].a ELSE FALSE)
+            dashed == IF isPast THEN <<cut[Len(cut)] \o cut[1]>> \o SubSeq(cut, 2, Len(cut) - 1) ELSE cut
         IN CASE edges = <<>> -> <<>> [] NumIsZero(total) -> CanvasOutlines(edges, subpath.isClosed, style, step)
              [] OTHER -> ConcatMap(dashed, LAMBDA run : CanvasOutlines(run, FALSE, style, step))
   IN ConcatMap(subpaths, Outlined)

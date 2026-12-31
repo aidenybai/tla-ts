@@ -1021,7 +1021,8 @@ CssResolved(s, cx, target, given, got) ==
       Around(i) == LET around == ShapeTurnBox(got, target.node, ShapeSpace(got, target.node).view) IN LayoutUnits(NumSub(around[i + 2], around[i]))
       \* What percentages are of without the zoom (CSS Viewport 1 §4.1).
       Side(i) == IF isInner THEN Around(i) ELSE LET zoom == LayoutValues(got, target.node)[N("-zoom")]
-                                                    size == IF i = 1 THEN got.own[1].w ELSE got.own[1].h
+                                                    kind == IF name = N("perspective-origin") THEN N("border-box") ELSE CssComputed(s, cx, target, N("transform-box"))
+                                                    size == LayoutTurnArea(kind, got.own[1])[i + 2]
                                                 IN IF zoom = OneNum THEN size ELSE LayoutUnits(NumDiv(LayoutNum(size), zoom))
   IN CASE name = N("transform") /\ text # N("none") -> MatrixShown(IF box = <<>> THEN LayoutMatrix(text, 0, 0) ELSE LayoutMatrix(text, Side(1), Side(2)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")

@@ -34,9 +34,9 @@ ShapeBase(name, view) ==
     [] name \in {<<121>>, N("height"), N("cy"), N("ry"), N("y1"), N("y2"), N("dy")} -> view[2]
     [] OTHER -> ShapeDiagonal(view)
 \* A property's length, which is Absent for a word.
-ShapeLength(g, node, name, view) ==
-  LET text == ShapeValue(g, node, name)
-      ts == CssTokensOf(text)
+ShapeLength(g, node, name, view) == ShapeLengthOf(g, node, name, ShapeValue(g, node, name), view)
+ShapeLengthOf(g, node, name, text, view) ==
+  LET ts == CssTokensOf(text)
       parts == CssPartsOfText(name, text)
       units == (<<37>> :> <<NumDiv(ShapeBase(name, view), NumFromInt(100)), N("px")>>) @@ CssAbsolute
       tree == CssSimplified(parts[1].tree, units)
@@ -142,17 +142,18 @@ ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("t
 \* An element's own transforms (CSS Transforms 1 §4).
 ShapeTurnBox(g, node, view) ==
   LET kind == ShapeValue(g, node, N("transform-box"))
-      own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")}])
+      \* https://github.com/w3c/csswg-drafts/issues/9640
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")} /\ ~ShapeIsFixed(g, node)])
   IN IF kind = N("view-box") \/ own = Absent THEN <<PosZero, PosZero, view[1], view[2]>> ELSE own
 ShapeTurn(g, node, view) ==
   LET moved == IF WebState(g.s).smiling = <<>> THEN Absent ELSE SmilMoved(g, node, view) IN IF moved = Absent THEN ShapeOwnTurn(g, node, view) ELSE LET own == ShapeOwnTurn(g, node, view) IN IF own = Absent THEN own ELSE MatrixTimes(moved, own)
 ShapeOwnTurn(g, node, view) ==
-  LET v == [name \in ShapeTurnNames |-> ShapeValue(g, node, name)]
+  LET v == [name \in ShapeTurnNames |-> IF g.cx = Absent /\ name = N("transform-origin") THEN N("0 0") ELSE ShapeValue(g, node, name)]
       kind == ShapeValue(g, node, N("transform-box"))
       box == ShapeTurnBox(g, node, view)
       Wide(i) == LayoutUnits(NumSub(box[i + 2], box[i]))
       Along(origin) == IF v[N("offset-path")] = N("none") THEN Absent ELSE RouteTurn(g, node, v, box, <<PosZero, PosZero, view[1], view[2]>>, origin, PathPieces(RimCorners(<<PosZero, PosZero, view[1], view[2]>>, RimSquare)), OneNum)
-      isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("offset-path")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0"), N("50% 50%")} /\ kind = N("view-box")
+      isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("offset-path")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0")} /\ kind = N("view-box")
   IN IF isSimple /\ v[N("transform")] = N("none") THEN MatrixIdentity ELSE IF isSimple THEN LayoutMatrix(v[N("transform")], Wide(1), Wide(2))
      ELSE LayoutTurnAt(v, LayoutUnits(box[1]), LayoutUnits(box[2]), Wide(1), Wide(2), Along)
 \* The coordinate system of an element in its parent's, as [m, view].
@@ -251,6 +252,8 @@ ShapeUsedBox(g, node, view, m, how) ==
   LET use == ShapeUse(g, node, view, how.users)
   IN IF use = Absent THEN Absent ELSE ShapeBoxIn(g, use.of, use.view, MatrixTimes(m, use.m), [how EXCEPT !.users = @ \cup {node}, !.host = MatrixTimes(@, use.m)])
 
+\* From an element's coordinates to those of the outermost viewport, in which a stroke that doesn't scale is worked out (SVG 2 §13.6).
+ShapeHost(g, node, m) == LET zoom == ShapeZoom(g, node) IN IF zoom = OneNum THEN m ELSE MatrixTimes(MatrixScale(NumDiv(OneNum, zoom), NumDiv(OneNum, zoom), OneNum), m)
 \* Strokes (§13.5).
 ShapeIsFixed(g, node) == ShapeValue(g, node, N("vector-effect")) = N("non-scaling-stroke")
 ShapeIsStroked(g, node) == ShapeValue(g, node, N("stroke")) # N("none") /\ NumLess(PosZero, ShapeSide(g, node, N("stroke-width"), <<OneNum, OneNum>>))
@@ -262,7 +265,10 @@ ShapeStroke(g, node, view) ==
       start == ShapeSide(g, node, N("stroke-dashoffset"), view)
       dashes == LET text == ShapeValue(g, node, N("stroke-dasharray"))
                     list == SvgParseMany(text, SvgAllLengths)
-                IN IF text = N("none") \/ list = Absent THEN <<>> ELSE [i \in DOMAIN list |-> LET size == ShapeMeasured(g, node, list[i].n, list[i].unit, ShapeDiagonal(view)) IN IF list[i].unit = <<37>> THEN size ELSE Scaled(size)] \o <<>>
+                    given == CssCommas(CssTokensOf(text))
+                    Worked(one) == LET size == ShapeLengthOf(g, node, N("stroke-dasharray"), CssRawText(one), view) IN IF size = Absent THEN PosZero ELSE IF FetchFind(CssRawText(one), <<37>>, 1) = 0 THEN Scaled(size) ELSE size
+                IN IF text = N("none") THEN <<>> ELSE IF list = Absent THEN [i \in DOMAIN given |-> Worked(CssNoSpace(given[i]))] \o <<>>
+                   ELSE [i \in DOMAIN list |-> LET size == ShapeMeasured(g, node, list[i].n, list[i].unit, ShapeDiagonal(view)) IN IF list[i].unit = <<37>> THEN size ELSE Scaled(size)] \o <<>>
       twice == IF Len(dashes) % 2 = 1 THEN dashes \o dashes ELSE dashes
   IN [width |-> ShapeSide(g, node, N("stroke-width"), view), cap |-> Word(N("stroke-linecap"), "butt"), join |-> Word(N("stroke-linejoin"), "miter"), miter |-> StrToNum(ShapeValue(g, node, N("stroke-miterlimit"))),
       dashes |-> IF \E i \in DOMAIN twice : NumLess(twice[i], PosZero) \/ ~NumIsFinite(twice[i]) THEN <<>> ELSE twice, offset |-> IF FetchFind(ShapeValue(g, node, N("stroke-dashoffset")), <<37>>, 1) = 0 THEN Scaled(start) ELSE start]
@@ -544,7 +550,7 @@ ShapeWalk(g, node, m, view, clip) ==
   LET local == ShapeLocal(g.s, node)
       own == ShapeOwn(g, node, view)
       inner == MatrixTimes(m, own.m)
-      box == ShapeBoxIn(g, node, own.view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = TRUE, !.host = inner])
+      box == ShapeBoxIn(g, node, own.view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = TRUE, !.host = ShapeHost(g, node, inner)])
       path == ShapeClip(g, node, own.view, inner)
       clips == IF path = Absent THEN clip ELSE <<ShapeHides(g, path)>> \o clip
       port == ShapeMapped(MatrixTimes(m, ShapeTurn(g, node, view)), LET x == ShapeSide(g, node, <<120>>, view) IN LET y == ShapeSide(g, node, <<121>>, view) IN

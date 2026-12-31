@@ -59,8 +59,9 @@ ShapeEdges(got, node, p) ==
   LET space == ShapeSpace(got, node)
       style == ShapeStroke(got, node, space.view)
       isFixed == ShapeIsFixed(got, node)
-      pieces == IF isFixed THEN PathMappedAll(space.m, ShapePathOf(got, node)) ELSE ShapePathOf(got, node)
-      at == IF isFixed THEN PathMapped(space.m, p) ELSE p
+      host == ShapeHost(got, node, space.m)
+      pieces == IF isFixed THEN PathMappedAll(host, ShapePathOf(got, node)) ELSE ShapePathOf(got, node)
+      at == IF isFixed THEN PathMapped(host, p) ELSE p
       subpaths == IF style.dashes = <<>> THEN PathSubpaths(pieces) ELSE PathStrokes(pieces, style)
   IN NumLess(PosZero, style.width) /\ \E i \in DOMAIN subpaths : PathIsStroked(subpaths[i], at, style)
 ShapeIsEmpty(box) == IF box = Absent THEN TRUE ELSE box[1] = box[3] \/ box[2] = box[4]
