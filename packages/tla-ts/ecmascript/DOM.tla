@@ -6686,6 +6686,7 @@ RECURSIVE LayoutEnded(_, _, _, _, _, _, _)
 RECURSIVE LayoutLinesFrom(_, _, _, _, _, _, _, _)
 RECURSIVE LayoutTrimmed(_, _)
 RECURSIVE LayoutFloatsIn(_, _, _, _, _, _, _, _)
+RECURSIVE LayoutParted(_, _)
 RECURSIVE LayoutSpread(_, _, _)
 RECURSIVE LayoutFinish(_, _, _, _, _, _)
 RECURSIVE LayoutHung(_)
@@ -39842,9 +39843,9 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, embedded, Made(_), Part(_)) =
   IN CASE display = N("none") -> <<>>
        \* The elements that display: contents hides (CSS Display 3 appendix B).
        [] display = N("contents") /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded \cup {N("br"), N("wbr")}) ELSE FALSE) -> <<>>
-       [] (IF isElement THEN WebIsHtml(g.s, node, {N("br")}) ELSE FALSE) -> <<[k |-> "break", node |-> node, v |-> v]>>
+       [] (IF isElement THEN WebIsHtml(g.s, node, {N("br")}) /\ node # g.root ELSE FALSE) -> <<[k |-> "break", node |-> node, v |-> v]>>
        \* A break opportunity acts as a zero width space, whatever its display (https://html.spec.whatwg.org/multipage/rendering.html#phrasing-content-3).
-       [] (IF isElement THEN WebIsHtml(g.s, node, {N("wbr")}) ELSE FALSE) ->
+       [] (IF isElement THEN WebIsHtml(g.s, node, {N("wbr")}) /\ node # g.root ELSE FALSE) ->
             <<[k |-> "inline", node |-> node, v |-> IF isInline THEN v ELSE LayoutBare @@ v, kids |-> <<[k |-> "text", node |-> LayoutPseudo(node, <<>>), v |-> v, start |-> 1, units |-> <<8203>>]>>, isFirst |-> TRUE, isLast |-> TRUE]>>
        [] display = N("contents") -> LayoutDressed(kids, v)
        [] isEmbedded -> <<[Made(IF display \in LayoutBlockLevel \/ flow # "flow" \/ WebIsHtml(g.s, node, {N("frame"), N("frameset")}) THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")] @@ (IF embedded = <<>> /\ LayoutFills(g, node) THEN [isFilling |-> TRUE] ELSE embedded) @@ (IF ~isElement \/ embedded # <<>> THEN <<>> ELSE IF FieldName(g.s, node) = Absent THEN <<>> ELSE [isField |-> TRUE])>>
@@ -77828,11 +77829,12 @@ AspectIsLoose(box, name) == box.v[name] = N("auto") \/ box.v[name] \in LayoutCon
 AspectIsLed(box, base) == IF ~AspectIsLoose(box, N("width")) /\ ~(base = Absent /\ FetchFind(box.v[N("width")], <<37>>, 1) # 0) THEN FALSE ELSE AspectWide(box, N("height"), base, 0) # Absent
 AspectClamp(g, box, size, base, extra, least, given) ==
   LET Sent(name) == AspectWide(box, name, base, extra)
-      \* A minimum that asks for the size of the content takes what the ratio makes of a definite height.
-      content == IF box.v[N("min-width")] \in LayoutContentWords THEN Sent(N("height")) ELSE Absent
+      \* A limit that asks for the size of the content takes what the ratio makes of a definite height.
+      Content(name) == IF box.v[name] \in LayoutContentWords THEN Sent(N("height")) ELSE Absent
+      content == Content(N("min-width"))
       own == IF content = Absent THEN least ELSE content
       sentLow == Sent(N("min-height"))
-      most == IF box.v[N("max-width")] \in LayoutContentWords THEN IF given = Absent THEN Absent ELSE LayoutMax(given, LayoutOr(sentLow, 0)) ELSE given
+      most == IF box.v[N("max-width")] \in LayoutContentWords THEN IF given = Absent THEN Absent ELSE LayoutMax(LayoutOr(Content(N("max-width")), given), LayoutOr(sentLow, 0)) ELSE given
       low == IF sentLow = Absent THEN 0 ELSE IF most = Absent THEN sentLow ELSE LayoutMin(sentLow, most)
       sentHigh == Sent(N("max-height"))
       high == IF sentHigh = Absent THEN Absent ELSE LayoutMax(LayoutMax(sentHigh, LayoutOr(own, 0)), low)
@@ -79910,7 +79912,9 @@ LayoutBlockHeight(g, kid, edges, w, base) ==
   LET extra == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       asked == LayoutSize(kid.v, N("height"), QuirkBase(g, kid.v, base), extra)
       free == [kid EXCEPT !.v = (N("height") :> N("auto")) @@ (N("min-height") :> N("0px")) @@ (N("max-height") :> N("none")) @@ LayoutUncalced(kid.v, {N("height"), N("min-height"), N("max-height")}) @@ @]
-      natural == FlexTall(g, free, edges, w, <<w, base>>)
+      content == FlexTall(g, free, edges, w, <<w, base>>)
+      \* The height of a table is a minimum for its content (https://drafts.csswg.org/css-tables-3/#computing-the-table-height).
+      natural == IF asked # Absent /\ LayoutIsTable(kid) THEN LayoutMax(content, asked) ELSE content
       whole == IF kid.v[N("box-sizing")] = N("border-box") THEN w + LayoutInset(edges, 2) + LayoutInset(edges, 4) ELSE w
       \* A width that follows from a calculated height isn't what that height is calculated from.
       isLed == kid.v[N("width")] = N("auto") /\ N("height") \in DOMAIN kid.v[N("-calcs")]
@@ -80526,6 +80530,13 @@ LayoutFloatsIn(g, box, chunk, x, w, h, acc, isLater) ==
                  by == LayoutNudged(item.box, w, h)
              IN IF ~isInline /\ done.isBegun THEN [done EXCEPT !.below = Append(@, item)] ELSE [done EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + lead + by[1], y |-> done.bottom + by[2], right |-> x + w - lead + by[1], isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent] @@ (IF isInline /\ ~LayoutToward(box, item.box, 2).isStretched THEN [box |-> item.box, isLined |-> TRUE] ELSE <<>>))]
   IN IF isLater THEN acc ELSE [k \in DOMAIN acc |-> WebFold(Step, acc @@ [w |-> LayoutTight(acc.line, FALSE), seen |-> acc.line, isBegun |-> LayoutTight(acc.line, FALSE) # 0 \/ \E i \in DOMAIN acc.line : LayoutIsEdged(acc.line[i])], chunk)[k]]
+LayoutParted(g, line) ==
+  LET Holds(item) == IF item.k # "text" THEN FALSE ELSE \E i \in item.from..item.to - 1 : item.told[i] # 32 /\ item.told[i] \in LetterSeparators
+      Cut(item) ==
+        LET ends == SelectSeq([i \in 1..item.to - item.from |-> item.from + i] \o <<>>, LAMBDA at : at = item.to \/ item.told[at - 1] \in LetterSeparators \/ item.told[at] \in LetterSeparators)
+            Piece(k) == LET piece == BreakPiece(g, item, IF k = 1 THEN item.from ELSE ends[k - 1], ends[k]) IN IF k = Len(ends) THEN piece ELSE [piece EXCEPT !.isEnd = FALSE, !.hyphen = 0, !.isHyphened = FALSE]
+        IN [k \in DOMAIN ends |-> Piece(k)] \o <<>>
+  IN IF ~\E i \in DOMAIN line : Holds(line[i]) THEN line ELSE ConcatMap(line, LAMBDA item : IF Holds(item) THEN Cut(item) ELSE <<item>>)
 LayoutSpread(line, spare, isAround) ==
   LET solid == SelectSeq([i \in DOMAIN line |-> i] \o <<>>, LAMBDA i : ~LayoutIsMark(line[i]) /\ ~LayoutIsGap(line[i]) /\ (line[i].k # "space" \/ line[i].to > line[i].from) /\ ~LayoutIsHung(line[i]))
       Opens(at) ==
@@ -80535,6 +80546,7 @@ LayoutSpread(line, spare, isAround) ==
         IN IF at = Len(solid) \/ item.k \notin {"text", "space"} THEN 0 ELSE CASE how = N("none") -> 0
              [] how = N("inter-character") -> IF next.k = "break" THEN 0 ELSE 1
              [] item.k = "space" -> IF how = N("ruby") THEN 0 ELSE IF item.isKept THEN item.to - item.from ELSE 1
+             [] item.told[item.from] \in LetterSeparators -> IF how = N("ruby") THEN 0 ELSE 1
              [] OTHER -> IF next.k # "text" \/ how = N("inter-word") THEN 0 ELSE IF how = N("ruby") THEN IF item.isWide /\ next.isWide THEN 1 ELSE 0 ELSE IF item.isWide \/ next.isWide THEN 1 ELSE 0
       opens == [at \in DOMAIN solid |-> Opens(at)] \o <<>>
       count == LayoutSum(opens)
@@ -80561,7 +80573,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       ended == v[N("text-align-last")]
       align == CASE asked = N("justify-all") -> N("justify") [] ~isLast \/ FetchStarts(asked, N("-ruby-")) -> asked [] ended # N("auto") -> ended [] asked = N("justify") -> N("start") [] OTHER -> asked
       isShared == align \in {N("justify"), N("-ruby-space-between"), N("-ruby-space-around")}
-      spread == LayoutSpread(hung, spare, align = N("-ruby-space-around"))
+      spread == LayoutSpread(LayoutParted(g, hung), spare, align = N("-ruby-space-around"))
       told == IF isShared THEN spread.line ELSE hung
       isRight == IF acc.isMixed THEN BidiLineIsRight(v, hung) ELSE FALSE
       line == IF acc.isMixed THEN BidiVisual(told, acc.open) ELSE told

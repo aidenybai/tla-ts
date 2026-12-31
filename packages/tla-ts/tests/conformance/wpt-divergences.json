@@ -18403,5 +18403,50 @@
     "test": "css/css-text/line-break/line-break-normal-012.xht",
     "subtest": "looks like its reference",
     "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/hyphens/hyphenate-limit-chars-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft says that words may be broken at the hyphenation opportunities of a hyphenation resource (https://drafts.csswg.org/css-text-4/#valdef-hyphens-auto). The model has no such resource, and the test expects one for its language."
+  },
+  {
+    "test": "css/css-text/hyphens/hyphens-auto-010.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft says that words may be broken at the hyphenation opportunities of a hyphenation resource (https://drafts.csswg.org/css-text-4/#valdef-hyphens-auto). The model has no such resource, and the test expects one for its language."
+  },
+  {
+    "test": "css/css-text/hyphens/hyphens-auto-inline-010.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft says that words may be broken at the hyphenation opportunities of a hyphenation resource (https://drafts.csswg.org/css-text-4/#valdef-hyphens-auto). The model has no such resource, and the test expects one for its language."
+  },
+  {
+    "test": "css/css-text/hyphens/hyphens-auto-last-word-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft says that words may be broken at the hyphenation opportunities of a hyphenation resource (https://drafts.csswg.org/css-text-4/#valdef-hyphens-auto). The model has no such resource, and the test expects one for its language."
+  },
+  {
+    "test": "css/css-text/hyphens/hyphens-auto-005.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft says that words may be broken at the hyphenation opportunities of a hyphenation resource (https://drafts.csswg.org/css-text-4/#valdef-hyphens-auto). The model has no such resource, and the test expects one for its language."
+  },
+  {
+    "test": "css/css-text/hyphens/hyphens-punctuation-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft says that words may be broken at the hyphenation opportunities of a hyphenation resource (https://drafts.csswg.org/css-text-4/#valdef-hyphens-auto). The model has no such resource, and the test expects one for its language."
+  },
+  {
+    "test": "css/css-text/hyphens/hyphens-vs-float-clearance-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft says that words may be broken at the hyphenation opportunities of a hyphenation resource (https://drafts.csswg.org/css-text-4/#valdef-hyphens-auto). The model has no such resource, and the test expects one for its language."
+  },
+  {
+    "test": "css/css-text/hyphens/hyphens-character.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft says that words may be broken at the hyphenation opportunities of a hyphenation resource (https://drafts.csswg.org/css-text-4/#valdef-hyphens-auto). The model has no such resource, and the test expects one for its language."
+  },
+  {
+    "test": "css/css-text/hyphens/lang-tag-case-insensitive.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft says that words may be broken at the hyphenation opportunities of a hyphenation resource (https://drafts.csswg.org/css-text-4/#valdef-hyphens-auto). The model has no such resource, and the test expects one for its language."
   }
 ]

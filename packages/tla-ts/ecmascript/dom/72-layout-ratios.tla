@@ -29,11 +29,12 @@ AspectIsLed(box, base) == IF ~AspectIsLoose(box, N("width")) /\ ~(base = Absent 
 \* The limits of a width, with those that the ratio brings from the other axis (§4.4) and the automatic minimum (§4.3).
 AspectClamp(g, box, size, base, extra, least, given) ==
   LET Sent(name) == AspectWide(box, name, base, extra)
-      \* A minimum that asks for the size of the content takes what the ratio makes of a definite height.
-      content == IF box.v[N("min-width")] \in LayoutContentWords THEN Sent(N("height")) ELSE Absent
+      \* A limit that asks for the size of the content takes what the ratio makes of a definite height.
+      Content(name) == IF box.v[name] \in LayoutContentWords THEN Sent(N("height")) ELSE Absent
+      content == Content(N("min-width"))
       own == IF content = Absent THEN least ELSE content
       sentLow == Sent(N("min-height"))
-      most == IF box.v[N("max-width")] \in LayoutContentWords THEN IF given = Absent THEN Absent ELSE LayoutMax(given, LayoutOr(sentLow, 0)) ELSE given
+      most == IF box.v[N("max-width")] \in LayoutContentWords THEN IF given = Absent THEN Absent ELSE LayoutMax(LayoutOr(Content(N("max-width")), given), LayoutOr(sentLow, 0)) ELSE given
       low == IF sentLow = Absent THEN 0 ELSE IF most = Absent THEN sentLow ELSE LayoutMin(sentLow, most)
       sentHigh == Sent(N("max-height"))
       high == IF sentHigh = Absent THEN Absent ELSE LayoutMax(LayoutMax(sentHigh, LayoutOr(own, 0)), low)

@@ -421,10 +421,12 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
       ? 0
       : (row.spacing ?? 0),
   );
-  const spare = length - [...widths, ...gaps].reduce((sum, width) => sum + width, 0);
+  const spare =
+    (length - [...widths, ...gaps].reduce((sum, width) => sum + width, 0)) / letters.length;
   const starts = [0];
   for (const [index, width] of widths.entries())
-    starts.push(starts[index] + width + gaps[index] + spare / letters.length);
+    starts.push(starts[index] + width + gaps[index] + spare);
+  const justified = row.advances.length === 0 ? 0 : Math.max(0, spare);
   if (row.outlines !== undefined && !hasBoxLetters) {
     const placed = outlined.map((one) =>
       placeLetter(
@@ -483,7 +485,8 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
     while (NO_INK_RE.test(letters[index]) && isReaching()) index -= 1;
     const letter = letters[index];
     if (NO_INK_RE.test(letter)) return;
-    if (gaps[index] > 0 && along + EDGE >= starts[index + 1] - gaps[index]) return;
+    const blank = gaps[index] + justified;
+    if (blank > 0 && along + EDGE >= starts[index + 1] - blank) return;
     if (!hasBoxLetters && STANDING_RE.test(letter) && from >= rising && !isSquare(letter)) return;
     if (isSquare(letter)) {
       if (along - starts[index] >= emSize) return;
