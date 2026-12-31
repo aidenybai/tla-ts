@@ -2638,6 +2638,30 @@ Next ==
     },
   );
 
+  it.each([
+    ["Kept", "x' = x /\\ y' = 1 - y", ["success", 3, 2, undefined]],
+    ["Moved", "x' = 1 - x /\\ y' = y", ["success", 3, 2, undefined]],
+    ["Kept", "x' = 1 - x /\\ y' = y", ["liveness-violation", 2, 2, "I!Kept"]],
+  ])(
+    "checks I!%s for the step %s when the instance replaces the variable of a definition with an expression",
+    async (property, next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nFirst(a, b) == a\nI == INSTANCE B WITH s <- First(x, y)\nInit == x = 0 /\\ y = 0\nNext == ${next}\nSpec == Init /\\ [][Next]_<<x, y>>\nChecked == I!${property}\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Checked\nCHECK_DEADLOCK FALSE",
+        loadModule: (name) =>
+          name === "B"
+            ? "---- MODULE B ----\nEXTENDS Naturals\nVARIABLE s\nVal == s\nKept == [][Val' = Val]_s\nMoved == [][Val' # Val]_s\n===="
+            : undefined,
+      });
+      expect([
+        result.status,
+        result.generatedStates,
+        result.distinctStates,
+        result.violation?.name,
+      ]).toEqual(expected);
+    },
+  );
+
   it("finds the fields of a JSON object of 1,000 keys without scanning its keys for each", async () => {
     const fieldCount = 1000;
     const keys = Array.from({ length: fieldCount }, (_value, index) => `key${index}`);

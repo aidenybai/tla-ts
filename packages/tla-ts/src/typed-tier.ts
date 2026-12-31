@@ -3893,7 +3893,12 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
       const bound = shared.bindings.get(definition);
       if (bound) return bound;
       const value = inline(program, definition, () =>
-        compileValue(program, definition.body, { ...frame, scope: new Map(), loop: undefined }),
+        compileValue(program, definition.body, {
+          ...frame,
+          scope: new Map(),
+          loop: undefined,
+          substitutions: undefined,
+        }),
       );
       const innerName = getName(program, "l");
       shared.names.push({ name: innerName, value });
