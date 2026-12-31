@@ -7687,6 +7687,9 @@ RECURSIVE CaretUnits(_)
 RECURSIVE CaretKind(_)
 RECURSIVE CaretRunEnd(_, _, _)
 RECURSIVE CaretRunStart(_, _, _)
+RECURSIVE CaretIsJoint(_, _)
+RECURSIVE CaretSpan(_, _)
+RECURSIVE CaretParagraph(_, _)
 RECURSIVE CaretByWord(_, _, _)
 RECURSIVE CaretSentences(_)
 RECURSIVE CaretBySentence(_, _, _, _)
@@ -7701,6 +7704,7 @@ RECURSIVE CaretIsLtr(_, _, _, _, _)
 RECURSIVE CaretSides(_, _)
 RECURSIVE CaretOrder(_, _)
 RECURSIVE CaretAside(_, _, _, _)
+RECURSIVE CaretLinesAround(_, _)
 RECURSIVE Selection_modify(_, _, _)
 RECURSIVE DragSource(_, _)
 RECURSIVE DragItems(_, _)
@@ -8041,6 +8045,7 @@ RECURSIVE UserSettled(_)
 RECURSIVE UserMouseTo(_, _, _)
 RECURSIVE UserMouseAgain(_, _)
 RECURSIVE UserMove(_, _, _)
+RECURSIVE UserMayPoint(_, _)
 RECURSIVE UserMouseDown(_, _, _, _)
 RECURSIVE UserFocusAt(_, _)
 RECURSIVE UserPress(_, _, _)
@@ -8060,6 +8065,7 @@ RECURSIVE UserIsOnSummary(_, _, _)
 RECURSIVE UserClicked(_, _, _, _, _)
 RECURSIVE EditPointAt(_, _, _, _, _)
 RECURSIVE UserCaret(_, _, _)
+RECURSIVE UserPicked(_, _, _)
 RECURSIVE UserIsUnselectable(_, _, _)
 RECURSIVE UserWheel(_, _, _)
 RECURSIVE UserScrollInner(_, _, _, _)
@@ -86071,6 +86077,24 @@ CaretKind(unit) ==
   ELSE IF unit \in 12353..12447 THEN "hiragana" ELSE IF unit \in 12449..12543 THEN "katakana" ELSE IF unit \in 13312..19903 \/ unit \in 19968..40959 THEN "han" ELSE IF EditIsWord(unit) /\ unit # 65532 THEN "word" ELSE "mark"
 CaretRunEnd(units, at, kind) == IF at >= Len(units) THEN at ELSE IF CaretKind(units[at + 1]) # kind THEN at ELSE CaretRunEnd(units, at + 1, kind)
 CaretRunStart(units, at, kind) == IF at <= 0 THEN 0 ELSE IF CaretKind(units[at]) # kind THEN at ELSE CaretRunStart(units, at - 1, kind)
+CaretIsJoint(units, i) ==
+  IF i <= 1 \/ i >= Len(units) THEN FALSE
+  ELSE LET InNumber(at) == units[at] \in 48..57
+           InWord(at) == CaretKind(units[at]) \in {"word", "hangul"} /\ ~InNumber(at) /\ units[at] # 95
+       IN (units[i] \in {39, 46, 58, 183, 8216, 8217} /\ InWord(i - 1) /\ InWord(i + 1)) \/ (units[i] \in {39, 44, 46, 59, 8216, 8217} /\ InNumber(i - 1) /\ InNumber(i + 1))
+CaretSpan(units, at) ==
+  LET kinds == [i \in DOMAIN units |-> IF CaretIsJoint(units, i) THEN "word" ELSE LET kind == CaretKind(units[i]) IN IF kind = "hangul" THEN "word" ELSE kind] \o <<>>
+      kind == kinds[at + 1]
+      others == SelectSeq([i \in DOMAIN kinds |-> i] \o <<>>, LAMBDA i : kinds[i] # kind)
+      before == SelectSeq(others, LAMBDA i : i <= at)
+      after == SelectSeq(others, LAMBDA i : i > at)
+  IN IF at >= Len(units) THEN <<at, at>> ELSE IF kind \in {"space", "mark"} THEN <<at, at + 1>>
+     ELSE <<IF before = <<>> THEN 0 ELSE before[Len(before)], IF after = <<>> THEN Len(units) ELSE after[1] - 1>>
+CaretParagraph(units, at) ==
+  LET breaks == SelectSeq([i \in DOMAIN units |-> i] \o <<>>, LAMBDA i : units[i] = 10)
+      before == SelectSeq(breaks, LAMBDA i : i <= at)
+      after == SelectSeq(breaks, LAMBDA i : i > at)
+  IN <<IF before = <<>> THEN 0 ELSE before[Len(before)], IF after = <<>> THEN Len(units) ELSE after[1]>>
 CaretByWord(lines, caret, isForward) ==
   LET units == CaretUnits(lines[caret.line])
       from == IF isForward THEN CaretRunEnd(units, caret.at, "space") ELSE CaretRunStart(units, caret.at, "space")
@@ -86159,6 +86183,12 @@ CaretAside(lines, caret, isLtr, isRight) ==
       next == IF isRight = isLtr THEN caret.line + 1 ELSE caret.line - 1
   IN IF size # 0 /\ (IF size = 0 THEN FALSE ELSE moved \in 0..size) THEN [caret EXCEPT !.at = IF sides[beside] = isLeftOne THEN beside ELSE beside - 1]
      ELSE IF next \in DOMAIN lines THEN [line |-> next, at |-> IF isRight = isLtr THEN 0 ELSE Len(lines[next].items)] ELSE caret
+CaretLinesAround(got, node) ==
+  LET s == got.s
+      root == IF WebIs(s, node, "Document") THEN WebDocumentElement(s, node) ELSE IF WebIsShadowRoot(s, WebRoot(s, node)) THEN WebRoot(s, node) ELSE WebDocumentElement(s, O(s, node).slots.doc)
+      host == CaretHost(s, node)
+      walked == WebFold(LAMBDA acc, kid : CaretWalk(s, got.cx, acc, kid, host), [items |-> <<>>, held |-> Absent, isStart |-> TRUE], WebChildren(s, IF host = Null THEN root ELSE host))
+  IN CaretLines(walked.items)
 Selection_modify(s, this, a) ==
   LET Word(v) == IF v = Absent THEN <<>> ELSE WebLower(v.value)
       alter == Word(a[1])
@@ -86169,12 +86199,7 @@ Selection_modify(s, this, a) ==
       anchor == WebSelectionPoint(s, this, TRUE)
       focus == WebSelectionPoint(s, this, FALSE)
       got == ViewOf(s, focus.node)
-      doc == O(s, focus.node).slots.doc
-      root == IF WebIs(s, focus.node, "Document") THEN WebDocumentElement(s, focus.node) ELSE IF WebIsShadowRoot(s, WebRoot(s, focus.node)) THEN WebRoot(s, focus.node) ELSE WebDocumentElement(s, doc)
-      host == CaretHost(s, focus.node)
-      top == IF host = Null THEN root ELSE host
-      walked == WebFold(LAMBDA acc, kid : CaretWalk(got.s, got.cx, acc, kid, host), [items |-> <<>>, held |-> Absent, isStart |-> TRUE], WebChildren(s, top))
-      lines == CaretLines(walked.items)
+      lines == CaretLinesAround(got, focus.node)
       caret == CaretOf(s, lines, focus)
       isForward == way = N("forward") \/ (way \in {N("left"), N("right")} /\ CaretIsLtr(got, lines, caret, unit, focus.node) = (way = N("right")))
       isRange == anchor # focus
@@ -87213,6 +87238,10 @@ UserMove(s, i, act) ==
       moved == IF isMouse THEN CaptureMouse(UserSend(told, pointer, UserOf(told).mouse, N("mousemove"), UserPlain).s, pointer.x, pointer.y) ELSE touched.s
   IN IF was.pan = "pan" THEN UserPans(SetPointer(s, i, moving), i) ELSE IF was.kind = N("touch") /\ ~was.isThere THEN SetPointer(s, i, moving)
      ELSE IF pointer.kind = N("touch") THEN UserMayPan(moved, i, Val(touched) = False) ELSE DragMay(IF UserOf(moved).slider # Absent THEN SliderMove(moved, pointer) ELSE IF UserOf(moved).isSelecting THEN UserCaret(moved, pointer, TRUE) ELSE moved, i)
+UserMayPoint(s, target) ==
+  LET range == WebPageAt(s, WebPageOfNode(s, target)).selected
+  IN IF EditIsText(s, target) THEN EditRange(s, target).start = EditRange(s, target).end
+     ELSE CaretHost(s, target) # Null /\ (IF range = Null THEN TRUE ELSE O(s, range).slots.start = O(s, range).slots.end)
 UserMouseDown(s, pointer, target, button) ==
   LET user == UserOf(s)
       count == IF user.clicked = Absent THEN 1
@@ -87221,7 +87250,11 @@ UserMouseDown(s, pointer, target, button) ==
                         clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]])
       told == UserSend(s1, pointer, target, N("mousedown"), [UserPlain EXCEPT !.button = button, !.detail = count])
       focused == UserFocusAt(told.s, target)
-      placed == IF button = 0 THEN UserCaret(RowPressed(focused, target), pointer, UserModifiers(s).shiftKey = True) ELSE focused
+      link == WebClosestHtml(told.s, target, N("a"))
+      isExtending == UserModifiers(s).shiftKey = True /\ (IF link = Null THEN TRUE ELSE ~WebHasAttr(told.s, link, N("href")))
+      caret == IF button = 0 THEN UserCaret(RowPressed(focused, target), pointer, isExtending)
+               ELSE IF button = 1 \/ (button = 2 /\ UserMayPoint(focused, target)) THEN SetUser(UserCaret(focused, pointer, isExtending), [isSelecting |-> FALSE]) ELSE focused
+      placed == IF button = 0 /\ count > 1 /\ ~isExtending THEN UserPicked(caret, pointer, count = 2) ELSE caret
       dragged == IF button = 0 THEN DragSource(told.s, target) ELSE Null
       s2 == IF Val(told) = False THEN told.s ELSE IF dragged = Null THEN IF button = 0 THEN SliderBegin(placed, pointer, target) ELSE placed ELSE SetUser(placed, [dragged |-> dragged, isSelecting |-> FALSE])
   IN IF target = Null \/ pointer.isMuted THEN SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]]) ELSE s2
@@ -87399,6 +87432,23 @@ UserCaret(s, pointer, isExtending) ==
       isUnselectable == UserIsUnselectable(got.s, got.cx, node)
   IN IF isBare THEN s ELSE IF EditIsText(s, node) THEN IF isExtending /\ UserOf(s).isSelecting THEN hit.s ELSE EditCaretTo(hit.s, node, at, isExtending)
      ELSE IF isUnselectable THEN hit.s ELSE SetUser(WebInPage(hit.s, hit.id, InPage).s, [isSelecting |-> TRUE])
+UserPicked(s, pointer, isWord) ==
+  LET hit == UserFind(s, pointer)
+      Span(units, at) == IF isWord THEN CaretSpan(units, at) ELSE CaretParagraph(units, at)
+      InField == LET text == EditTextOf(hit.s, hit.node)
+                     span == Span(text, LayoutMin(Len(text), EditRange(hit.s, hit.node).start))
+                 IN EditSelect(hit.s, hit.node, span[1], span[2])
+      InPage(t) ==
+        LET selection == WebSelection(t)
+            point == WebSelectionPoint(selection.s, Val(selection), FALSE)
+            got == ViewOf(selection.s, point.node)
+            lines == CaretLinesAround(got, point.node)
+            caret == CaretOf(got.s, lines, point)
+            items == lines[caret.line].items
+            span == Span(CaretUnits(lines[caret.line]), caret.at)
+        IN IF WebPage(t).selected = Null THEN Ok(t, Undefined) ELSE IF got.cx = Absent THEN Ok(t, Undefined) ELSE IF lines = <<>> THEN Ok(t, Undefined) ELSE IF span[1] = span[2] THEN Ok(t, Undefined)
+           ELSE WebSelectPoints(got.s, Val(selection), items[span[1] + 1].from, items[span[2]].to, FALSE, FALSE)
+  IN IF hit.node = Null THEN s ELSE IF EditIsText(hit.s, hit.node) THEN InField ELSE IF UserOf(s).isSelecting THEN WebInPage(hit.s, hit.id, InPage).s ELSE s
 UserIsUnselectable(s, cx, node) ==
   LET target == LayoutTarget(node)
       word == IF WebIs(s, node, "Element") /\ CssHasStyle(s, target) THEN CssComputed(s, cx, target, N("user-select")) ELSE N("auto")

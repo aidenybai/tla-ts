@@ -46,3 +46,36 @@ it("moves by words, marks and sentences", async () => {
     ),
   ).toEqual(["7", "10", "7", "18", "17", "18"]);
 });
+
+const getSpans = (text: string, places: number[]) => {
+  const units = [...text].map((letter) => letter.charCodeAt(0)).join(", ");
+  return places.map((place) => `CaretSpan(<<${units}>>, ${place})`);
+};
+
+// https://www.unicode.org/reports/tr29/#Word_Boundaries
+it("finds the word that a double click selects, as Chromium does", async () => {
+  const text = "one two-three four_5 it's 3.14, (x) end";
+  expect(await print(getSpans(text, [0, 3, 5, 7, 14, 23, 27, 30, 32, 39]), true)).toEqual([
+    "<<0, 3>>",
+    "<<3, 4>>",
+    "<<4, 7>>",
+    "<<7, 8>>",
+    "<<14, 20>>",
+    "<<21, 25>>",
+    "<<26, 30>>",
+    "<<30, 31>>",
+    "<<32, 33>>",
+    "<<39, 39>>",
+  ]);
+});
+
+it("finds the paragraph that a triple click selects in a field", async () => {
+  const units = "<<97, 98, 10, 99, 10>>";
+  const places = [0, 2, 3, 5];
+  expect(
+    await print(
+      places.map((place) => `CaretParagraph(${units}, ${place})`),
+      true,
+    ),
+  ).toEqual(["<<0, 3>>", "<<0, 3>>", "<<3, 5>>", "<<5, 5>>"]);
+});

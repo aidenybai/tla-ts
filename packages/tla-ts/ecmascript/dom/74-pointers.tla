@@ -238,6 +238,11 @@ UserMove(s, i, act) ==
       moved == IF isMouse THEN CaptureMouse(UserSend(told, pointer, UserOf(told).mouse, N("mousemove"), UserPlain).s, pointer.x, pointer.y) ELSE touched.s
   IN IF was.pan = "pan" THEN UserPans(SetPointer(s, i, moving), i) ELSE IF was.kind = N("touch") /\ ~was.isThere THEN SetPointer(s, i, moving)
      ELSE IF pointer.kind = N("touch") THEN UserMayPan(moved, i, Val(touched) = False) ELSE DragMay(IF UserOf(moved).slider # Absent THEN SliderMove(moved, pointer) ELSE IF UserOf(moved).isSelecting THEN UserCaret(moved, pointer, TRUE) ELSE moved, i)
+\* Whether the press that opens a context menu puts the caret there first: in text that the user can edit, unless some of it is selected.
+UserMayPoint(s, target) ==
+  LET range == WebPageAt(s, WebPageOfNode(s, target)).selected
+  IN IF EditIsText(s, target) THEN EditRange(s, target).start = EditRange(s, target).end
+     ELSE CaretHost(s, target) # Null /\ (IF range = Null THEN TRUE ELSE O(s, range).slots.start = O(s, range).slots.end)
 \* The mouse's button that goes down on a target, with what it does unless a listener cancels it.
 UserMouseDown(s, pointer, target, button) ==
   LET user == UserOf(s)
@@ -247,7 +252,11 @@ UserMouseDown(s, pointer, target, button) ==
                         clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]])
       told == UserSend(s1, pointer, target, N("mousedown"), [UserPlain EXCEPT !.button = button, !.detail = count])
       focused == UserFocusAt(told.s, target)
-      placed == IF button = 0 THEN UserCaret(RowPressed(focused, target), pointer, UserModifiers(s).shiftKey = True) ELSE focused
+      link == WebClosestHtml(told.s, target, N("a"))
+      isExtending == UserModifiers(s).shiftKey = True /\ (IF link = Null THEN TRUE ELSE ~WebHasAttr(told.s, link, N("href")))
+      caret == IF button = 0 THEN UserCaret(RowPressed(focused, target), pointer, isExtending)
+               ELSE IF button = 1 \/ (button = 2 /\ UserMayPoint(focused, target)) THEN SetUser(UserCaret(focused, pointer, isExtending), [isSelecting |-> FALSE]) ELSE focused
+      placed == IF button = 0 /\ count > 1 /\ ~isExtending THEN UserPicked(caret, pointer, count = 2) ELSE caret
       dragged == IF button = 0 THEN DragSource(told.s, target) ELSE Null
       s2 == IF Val(told) = False THEN told.s ELSE IF dragged = Null THEN IF button = 0 THEN SliderBegin(placed, pointer, target) ELSE placed ELSE SetUser(placed, [dragged |-> dragged, isSelecting |-> FALSE])
   IN IF target = Null \/ pointer.isMuted THEN SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]]) ELSE s2
@@ -440,6 +449,24 @@ UserCaret(s, pointer, isExtending) ==
   IN IF isBare THEN s ELSE IF EditIsText(s, node) THEN IF isExtending /\ UserOf(s).isSelecting THEN hit.s ELSE EditCaretTo(hit.s, node, at, isExtending)
      ELSE IF isUnselectable THEN hit.s ELSE SetUser(WebInPage(hit.s, hit.id, InPage).s, [isSelecting |-> TRUE])
 
+\* Selects the word at the caret that the second press of a double click put, or the paragraph after more presses.
+UserPicked(s, pointer, isWord) ==
+  LET hit == UserFind(s, pointer)
+      Span(units, at) == IF isWord THEN CaretSpan(units, at) ELSE CaretParagraph(units, at)
+      InField == LET text == EditTextOf(hit.s, hit.node)
+                     span == Span(text, LayoutMin(Len(text), EditRange(hit.s, hit.node).start))
+                 IN EditSelect(hit.s, hit.node, span[1], span[2])
+      InPage(t) ==
+        LET selection == WebSelection(t)
+            point == WebSelectionPoint(selection.s, Val(selection), FALSE)
+            got == ViewOf(selection.s, point.node)
+            lines == CaretLinesAround(got, point.node)
+            caret == CaretOf(got.s, lines, point)
+            items == lines[caret.line].items
+            span == Span(CaretUnits(lines[caret.line]), caret.at)
+        IN IF WebPage(t).selected = Null THEN Ok(t, Undefined) ELSE IF got.cx = Absent THEN Ok(t, Undefined) ELSE IF lines = <<>> THEN Ok(t, Undefined) ELSE IF span[1] = span[2] THEN Ok(t, Undefined)
+           ELSE WebSelectPoints(got.s, Val(selection), items[span[1] + 1].from, items[span[2]].to, FALSE, FALSE)
+  IN IF hit.node = Null THEN s ELSE IF EditIsText(hit.s, hit.node) THEN InField ELSE IF UserOf(s).isSelecting THEN WebInPage(hit.s, hit.id, InPage).s ELSE s
 \* Whether user-select keeps a node from selection: its own none, or that of its parents while it's auto (CSS UI 4 §6.1).
 UserIsUnselectable(s, cx, node) ==
   LET target == LayoutTarget(node)

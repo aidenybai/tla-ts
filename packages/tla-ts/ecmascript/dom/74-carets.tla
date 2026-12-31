@@ -68,6 +68,27 @@ CaretKind(unit) ==
   ELSE IF unit \in 12353..12447 THEN "hiragana" ELSE IF unit \in 12449..12543 THEN "katakana" ELSE IF unit \in 13312..19903 \/ unit \in 19968..40959 THEN "han" ELSE IF EditIsWord(unit) /\ unit # 65532 THEN "word" ELSE "mark"
 CaretRunEnd(units, at, kind) == IF at >= Len(units) THEN at ELSE IF CaretKind(units[at + 1]) # kind THEN at ELSE CaretRunEnd(units, at + 1, kind)
 CaretRunStart(units, at, kind) == IF at <= 0 THEN 0 ELSE IF CaretKind(units[at]) # kind THEN at ELSE CaretRunStart(units, at - 1, kind)
+\* Whether a character is part of the word on both of its sides, as in "it's" and "3.14" (UAX #29 §4.1.1, WB6 to WB12).
+CaretIsJoint(units, i) ==
+  IF i <= 1 \/ i >= Len(units) THEN FALSE
+  ELSE LET InNumber(at) == units[at] \in 48..57
+           InWord(at) == CaretKind(units[at]) \in {"word", "hangul"} /\ ~InNumber(at) /\ units[at] # 95
+       IN (units[i] \in {39, 46, 58, 183, 8216, 8217} /\ InWord(i - 1) /\ InWord(i + 1)) \/ (units[i] \in {39, 44, 46, 59, 8216, 8217} /\ InNumber(i - 1) /\ InNumber(i + 1))
+\* The word that starts at a caret or holds it, as the number of characters before its start and its end. A space or a mark is one by itself.
+CaretSpan(units, at) ==
+  LET kinds == [i \in DOMAIN units |-> IF CaretIsJoint(units, i) THEN "word" ELSE LET kind == CaretKind(units[i]) IN IF kind = "hangul" THEN "word" ELSE kind] \o <<>>
+      kind == kinds[at + 1]
+      others == SelectSeq([i \in DOMAIN kinds |-> i] \o <<>>, LAMBDA i : kinds[i] # kind)
+      before == SelectSeq(others, LAMBDA i : i <= at)
+      after == SelectSeq(others, LAMBDA i : i > at)
+  IN IF at >= Len(units) THEN <<at, at>> ELSE IF kind \in {"space", "mark"} THEN <<at, at + 1>>
+     ELSE <<IF before = <<>> THEN 0 ELSE before[Len(before)], IF after = <<>> THEN Len(units) ELSE after[1] - 1>>
+\* The paragraph around a caret, with the newline that ends it.
+CaretParagraph(units, at) ==
+  LET breaks == SelectSeq([i \in DOMAIN units |-> i] \o <<>>, LAMBDA i : units[i] = 10)
+      before == SelectSeq(breaks, LAMBDA i : i <= at)
+      after == SelectSeq(breaks, LAMBDA i : i > at)
+  IN <<IF before = <<>> THEN 0 ELSE before[Len(before)], IF after = <<>> THEN Len(units) ELSE after[1]>>
 CaretByWord(lines, caret, isForward) ==
   LET units == CaretUnits(lines[caret.line])
       from == IF isForward THEN CaretRunEnd(units, caret.at, "space") ELSE CaretRunStart(units, caret.at, "space")
@@ -162,6 +183,13 @@ CaretAside(lines, caret, isLtr, isRight) ==
       next == IF isRight = isLtr THEN caret.line + 1 ELSE caret.line - 1
   IN IF size # 0 /\ (IF size = 0 THEN FALSE ELSE moved \in 0..size) THEN [caret EXCEPT !.at = IF sides[beside] = isLeftOne THEN beside ELSE beside - 1]
      ELSE IF next \in DOMAIN lines THEN [line |-> next, at |-> IF isRight = isLtr THEN 0 ELSE Len(lines[next].items)] ELSE caret
+\* The lines of the editing host or of the tree that a node is in.
+CaretLinesAround(got, node) ==
+  LET s == got.s
+      root == IF WebIs(s, node, "Document") THEN WebDocumentElement(s, node) ELSE IF WebIsShadowRoot(s, WebRoot(s, node)) THEN WebRoot(s, node) ELSE WebDocumentElement(s, O(s, node).slots.doc)
+      host == CaretHost(s, node)
+      walked == WebFold(LAMBDA acc, kid : CaretWalk(s, got.cx, acc, kid, host), [items |-> <<>>, held |-> Absent, isStart |-> TRUE], WebChildren(s, IF host = Null THEN root ELSE host))
+  IN CaretLines(walked.items)
 Selection_modify(s, this, a) ==
   LET Word(v) == IF v = Absent THEN <<>> ELSE WebLower(v.value)
       alter == Word(a[1])
@@ -172,12 +200,7 @@ Selection_modify(s, this, a) ==
       anchor == WebSelectionPoint(s, this, TRUE)
       focus == WebSelectionPoint(s, this, FALSE)
       got == ViewOf(s, focus.node)
-      doc == O(s, focus.node).slots.doc
-      root == IF WebIs(s, focus.node, "Document") THEN WebDocumentElement(s, focus.node) ELSE IF WebIsShadowRoot(s, WebRoot(s, focus.node)) THEN WebRoot(s, focus.node) ELSE WebDocumentElement(s, doc)
-      host == CaretHost(s, focus.node)
-      top == IF host = Null THEN root ELSE host
-      walked == WebFold(LAMBDA acc, kid : CaretWalk(got.s, got.cx, acc, kid, host), [items |-> <<>>, held |-> Absent, isStart |-> TRUE], WebChildren(s, top))
-      lines == CaretLines(walked.items)
+      lines == CaretLinesAround(got, focus.node)
       caret == CaretOf(s, lines, focus)
       isForward == way = N("forward") \/ (way \in {N("left"), N("right")} /\ CaretIsLtr(got, lines, caret, unit, focus.node) = (way = N("right")))
       isRange == anchor # focus
