@@ -11,6 +11,7 @@ import {
   getWrittenTarget,
   isConst,
   isHelper,
+  isHelperCall,
   isPropertyName,
 } from "./read-state";
 import {
@@ -541,40 +542,6 @@ const isLiteral = (node: ts.Expression, checker: ts.TypeChecker) => {
   );
 };
 
-const isOwnTarget = (node: ts.Expression, checker: ts.TypeChecker) =>
-  isMadeHere(node) ||
-  isLiteral(node, checker) ||
-  (ts.isNewExpression(node) && isMakingOwn(node.expression, checker));
-
-/** Whether a call only changes an object that the program made, through a method of Object or Reflect. */
-export const isChangingOwn = (node: ts.Node, checker: ts.TypeChecker) =>
-  ts.isCallExpression(node) &&
-  ts.isPropertyAccessExpression(node.expression) &&
-  ts.isIdentifier(node.expression.expression) &&
-  REFLECTORS.has(node.expression.expression.text) &&
-  OWN_METHODS.has(node.expression.name.text) &&
-  node.arguments.length > 0 &&
-  !(node.expression.name.text === "set" && node.arguments.length !== 3) &&
-  isOwnTarget(skipCasts(node.arguments[0]), checker);
-
-const listLinkChanges = (name: ts.Node, checker: ts.TypeChecker): readonly Key[] => {
-  const access = name.parent;
-  if (isChangingOwn(access, checker)) return [];
-  if (!isMemberAccess(access) || access.expression === name) {
-    const isDefining = "name" in access && access.name === name && !ts.isBindingElement(access);
-    return isDefining ? [] : [ANY_KEY];
-  }
-  const changed = findWrittenKey(access, checker);
-  if (changed !== undefined) {
-    const isOwn =
-      getKeyText(access) === "prototype" && isMadeByProgram(skipCasts(access.expression), checker);
-    if (isOwn) return [];
-    return [changed === "__proto__" ? ANY_KEY : changed];
-  }
-  if (isMemberRead(getOutermostCast(access)) || isOnlyCompared(access)) return [];
-  return [getKeyText(access) === "constructor" ? ANY_KEY : HELD_KEY];
-};
-
 const isMadeByProgram = (node: ts.Node, checker: ts.TypeChecker) => {
   const declaration = getValueSymbol(checker, node)?.valueDeclaration;
   return (
@@ -595,6 +562,19 @@ const isMaybeFunction = (node: ts.Expression, checker: ts.TypeChecker) => {
       );
 };
 
+const NAMING_METHODS = new Set(["defineProperty", "deleteProperty", "set"]);
+
+const getReflectedKey = (node: ts.Node) => {
+  if (!ts.isCallExpression(node) || !NAMING_METHODS.has(getReflected(node) ?? "")) return undefined;
+  const key = node.arguments.length < 4 ? node.arguments[1] : undefined;
+  return key !== undefined && ts.isStringLiteralLike(key) ? key.text : undefined;
+};
+
+const isRelinking = (node: ts.Node) =>
+  ts.isCallExpression(node) &&
+  isMemberAccess(node.expression) &&
+  getKeyText(node.expression) === "setPrototypeOf";
+
 const findFunctionKey = (node: ts.Node, checker: ts.TypeChecker) => {
   if (ts.isIdentifier(node)) {
     return isInTarget(getOutermostCast(node)) && isMadeByProgram(node, checker)
@@ -607,6 +587,10 @@ const findFunctionKey = (node: ts.Node, checker: ts.TypeChecker) => {
     return isWritten && isMaybeFunction(node.expression, checker)
       ? getWrittenKey(node, checker)
       : undefined;
+  }
+  const reflected = getReflectedKey(node);
+  if (reflected !== undefined && ts.isCallExpression(node)) {
+    return isMaybeFunction(node.arguments[0], checker) ? reflected : undefined;
   }
   const isMoving =
     ts.isCallExpression(node) &&
@@ -706,9 +690,73 @@ const findFoundKey = (node: ts.Node & { text: string }, checker: ts.TypeChecker)
 const isWritingList = (node: MemberAccess) =>
   LIST_WRITERS.has(getKeyText(node) ?? "") || getMemberEffect(node) === "unknown";
 
+const readNames = (files: readonly ts.SourceFile[]) => {
+  const counts = new Map<string, number>();
+  const assigned = new Set<string>();
+  const visit = (node: ts.Node) => {
+    if (isTypeOnly(node) || isHelper(node) || isHelperCall(node)) return;
+    if (isName(node)) counts.set(node.text, (counts.get(node.text) ?? 0) + 1);
+    if (ts.isIdentifier(node) && isInTarget(node)) assigned.add(node.text);
+    ts.forEachChild(node, visit);
+  };
+  for (const file of files) visit(file);
+  return { counts, assigned };
+};
+
 /** Creates the checks how code uses JavaScript's own objects. */
 export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.TypeChecker) => {
   const writers = listWriters(files);
+  const names = readNames(files);
+
+  const isFromCaller = (node: ts.Node) => {
+    const declaration = getValueSymbol(checker, node)?.valueDeclaration;
+    if (declaration === undefined || !ts.isParameter(declaration)) return false;
+    const name = getDeclaredName(declaration.parent);
+    return (
+      ts.isIdentifier(node) &&
+      declaration.initializer === undefined &&
+      declaration.dotDotDotToken === undefined &&
+      name !== undefined &&
+      names.counts.get(name) === 1 &&
+      !names.assigned.has(node.text)
+    );
+  };
+
+  const isOwnTarget = (node: ts.Expression) =>
+    isMadeHere(node) ||
+    isLiteral(node, checker) ||
+    (ts.isNewExpression(node) && isMakingOwn(node.expression, checker)) ||
+    isFromCaller(node);
+
+  const isChangingOwn = (node: ts.Node) =>
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    ts.isIdentifier(node.expression.expression) &&
+    REFLECTORS.has(node.expression.expression.text) &&
+    OWN_METHODS.has(node.expression.name.text) &&
+    node.arguments.length > 0 &&
+    !(node.expression.name.text === "set" && node.arguments.length !== 3) &&
+    isOwnTarget(skipCasts(node.arguments[0]));
+
+  const listLinkChanges = (name: ts.Node): readonly Key[] => {
+    const access = name.parent;
+    if (isChangingOwn(access)) return [];
+    if (!isMemberAccess(access) || access.expression === name) {
+      const isDefining = "name" in access && access.name === name && !ts.isBindingElement(access);
+      return isDefining ? [] : [ANY_KEY];
+    }
+    const changed = findWrittenKey(access, checker);
+    if (changed !== undefined) {
+      const holder = skipCasts(access.expression);
+      const isOwn =
+        (getKeyText(access) === "prototype" && isMadeByProgram(holder, checker)) ||
+        (changed === "__proto__" && isFromCaller(holder));
+      if (isOwn) return [];
+      return [changed === "__proto__" ? ANY_KEY : changed];
+    }
+    if (isMemberRead(getOutermostCast(access)) || isOnlyCompared(access)) return [];
+    return [getKeyText(access) === "constructor" ? ANY_KEY : HELD_KEY];
+  };
 
   const isImportingOther = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
     const specifier = node.moduleSpecifier;
@@ -751,7 +799,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     const value = getOutermostCast(node);
     if (
       isOnlyRead(value) ||
-      isChangingOwn(value.parent.parent, checker) ||
+      isChangingOwn(value.parent.parent) ||
       isConverting(value, node.text) ||
       findWrittenKey(node, checker) !== undefined
     ) {
@@ -799,15 +847,18 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     }
     if (ts.isIdentifier(node) && REFLECTORS.has(node.text) && !isPureObjectCall(node)) {
       const call = node.parent.parent;
-      const isOwn = isChangingOwn(call, checker) || isOnlyCompared(node) || isOnlyReading(node);
+      const isOwn = isChangingOwn(call) || isOnlyCompared(node) || isOnlyReading(node);
       const target = ts.isCallExpression(call) ? call.arguments[0] : undefined;
-      if (!isOwn) changes.builtins.add((target && getDefinedKey(target)) ?? ANY_KEY);
+      if (!isOwn) {
+        changes.builtins.add(getReflectedKey(call) ?? (target && getDefinedKey(target)) ?? ANY_KEY);
+      }
     }
     if (isMemberAccess(node) && !isLiteral(skipCasts(node.expression), checker)) {
       const value = getOutermostCast(node);
       if (isInTarget(value) || ts.isDeleteExpression(value.parent)) {
         const key = getWrittenKey(node, checker);
-        changes.builtins.add(key === "__proto__" ? ANY_KEY : key);
+        const isRelinkingOwn = key === "__proto__" && isFromCaller(skipCasts(node.expression));
+        if (!isRelinkingOwn) changes.builtins.add(key === "__proto__" ? ANY_KEY : key);
         changes.functions.add(key);
       }
     }
@@ -827,14 +878,16 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
       }
       return addNamed(written, changes);
     }
-    if (LINK_NAMES.has(node.text)) return listLinkChanges(node, checker);
+    if (LINK_NAMES.has(node.text)) return listLinkChanges(node);
     if (!ts.isIdentifier(node) || !isGlobal(node)) return [];
     const changed = findWrittenKey(node, checker);
     if (changed !== undefined) return addNamed(changed, changes);
     const isKnown =
       !REFLECTORS.has(node.text) ||
       isKnownObjectCall(node) ||
-      isChangingOwn(node.parent.parent, checker) ||
+      getReflectedKey(node.parent.parent) !== undefined ||
+      isRelinking(node.parent.parent) ||
+      isChangingOwn(node.parent.parent) ||
       isOnlyCompared(node) ||
       isOnlyReading(node);
     return isKnown ? [] : [ANY_KEY];
@@ -854,5 +907,5 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     ts.forEachChild(node, (inner) => addChanges(inner, changes));
   };
 
-  return { addHeld, addWritten, addChanges };
+  return { addHeld, addWritten, addChanges, isChangingOwn, isFromCaller };
 };

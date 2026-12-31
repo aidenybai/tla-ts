@@ -1623,6 +1623,40 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === ${claim});
     expect(isProved(createRead(expression, wrong))).toBe(false);
   });
 
+  it.each([
+    "Object.setPrototypeOf(held, null);",
+    "Object.setPrototypeOf(held, Number.prototype);",
+    "(held as any).__proto__ = Object.prototype;",
+    'Reflect.set(held, "size", 1);',
+    'Reflect.deleteProperty(held, "size");',
+  ])("follow a list beside a change of an argument by %s", (body) => {
+    const createChanged = (count: number) => `
+export const put = (held: { size: number }): any => {
+  try { ${body} } catch {}
+  return [1, 2].map((one) => one).length;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${count});
+`;
+    expect(isProved(createChanged(2))).toBe(true);
+    expect(isProved(createChanged(1))).toBe(false);
+  });
+
+  it.each([
+    ["calls", "put(Array.prototype as any, list);", ""],
+    ["replaces", "", "held = Array.prototype as any;"],
+  ])("forget a method of a list where the program %s it", (_name, call, write) => {
+    const createRelinked = (step: string, replaced: string) => `
+export const put = (held: { size: number }, _list: number[]): any => {
+  ${replaced} Object.setPrototypeOf(held, null);
+};
+export const step = (list: number[]) => { ${step} };
+export const read = (): any => typeof ([] as any).hasOwnProperty;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === "function");
+`;
+    expect(isProved(createRelinked(call, write))).toBe(false);
+    expect(isProved(createRelinked("", ""))).toBe(true);
+  });
+
   it("follow a method that a function gives its instances", () => {
     const createOld = (count: number) => `
 export const read = (_list: number[]): any => {

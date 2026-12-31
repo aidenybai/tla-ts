@@ -6,7 +6,6 @@ import {
   getDeclaredName,
   getReflected,
   HELD_KEY,
-  isChangingOwn,
   isOfProgram,
   isTypeOnly,
   PASSIVE_NAMES,
@@ -115,9 +114,17 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
     );
   };
 
+  const isChangingPrivately = (node: ts.CallExpression | ts.NewExpression) => {
+    if (!uses.isChangingOwn(node) || node.arguments === undefined) return false;
+    const target = skipCasts(node.arguments[0]);
+    const type = checker.getTypeAtLocation(target);
+    const isUntyped = (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
+    return !isUntyped || !uses.isFromCaller(target);
+  };
+
   const listGiven = (node: ts.Node) =>
     (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
-    !isChangingOwn(node, checker) &&
+    !isChangingPrivately(node) &&
     !isReflecting(node) &&
     !isKnownCallee(skipCasts(node.expression))
       ? (node.arguments ?? []).filter((argument) => !isPrimitive(argument))

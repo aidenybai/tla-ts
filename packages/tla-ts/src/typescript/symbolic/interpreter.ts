@@ -100,6 +100,7 @@ interface FunctionOptions {
   name: string;
   home: JsObject | undefined;
   isStrict?: boolean;
+  usage?: Usage;
 }
 
 interface Usage {
@@ -852,7 +853,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   };
 
   const createClosure = (node: FunctionLike, scope: Scope, options: FunctionOptions): Closure => {
-    const usage = readUsage(node);
+    const usage = options.usage ?? readUsage(node);
     const isArrow = ts.isArrowFunction(node);
     const home = isArrow ? scope.frame.home : options.home;
     if (usage.hasSuper && home !== undefined && !heap.isOld(home)) {
@@ -887,7 +888,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         const inner = createScope(outer, frame);
         for (const binding of copies) inner.bindings.set(binding.name, binding);
         return {
-          value: createFunction(node, inner, options),
+          value: createFunction(node, inner, { ...options, usage }),
           setReceiver: (receiver) => {
             frame.receiver = receiver;
           },
@@ -939,7 +940,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         return newTarget !== undefined && !heap.testObject(result) ? made : result;
       },
       () => {
-        const usage = readUsage(node);
+        const usage = options.usage ?? readUsage(node);
         const frame = scope.frame;
         const isFrameRead = isArrow && (usage.hasThis || usage.hasSuper || usage.isCallRead);
         return [

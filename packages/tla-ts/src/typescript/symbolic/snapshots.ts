@@ -49,14 +49,15 @@ export const createSnapshots = (heap: Heap) => {
 
   const isNamed = (object: JsObject) => heap.isOld(object) || object.host !== undefined;
 
-  const files = new Map<string, number>();
+  const files = new Map<string, Map<string, number>>();
+  let fileCount = 0;
 
   const getNodeText = (node: ts.Node) => {
     const file = node.getSourceFile();
-    const name = `${file.fileName}\0${file.text}`;
-    const known = files.get(name) ?? files.size;
-    files.set(name, known);
-    return `${known}:${node.pos}`;
+    const texts = files.get(file.fileName) ?? new Map<string, number>();
+    files.set(file.fileName, texts);
+    if (!texts.has(file.text)) texts.set(file.text, fileCount++);
+    return `${texts.get(file.text)}:${node.pos}`;
   };
 
   const copyClosure = (object: JsObject, closure: Closure, depth: number, copies: Copies) => {
