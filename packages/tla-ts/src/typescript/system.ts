@@ -80,7 +80,9 @@ export type LearnedLibrary =
   | "crypto"
   | "zlib"
   | "brotliDecoder"
-  | "brotliEncoder";
+  | "brotliEncoder"
+  | "process"
+  | "asyncHooks";
 
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.

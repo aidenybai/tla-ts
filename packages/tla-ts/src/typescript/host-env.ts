@@ -11,6 +11,7 @@ export interface HostStream {
 
 export interface HostProcess {
   execPath: string;
+  argv0: string;
   platform: string;
   arch: string;
   version: string;
@@ -56,6 +57,7 @@ export const getProcessExports = (isCommonJsEntry: boolean) =>
 
 export const getLiveHostProcess = (): HostProcess => ({
   execPath: process.execPath,
+  argv0: process.argv0,
   platform: process.platform,
   arch: process.arch,
   version: process.version,
@@ -113,6 +115,7 @@ export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: 
   if (host === undefined) return "none";
   return JSON.stringify({
     execPath: host.execPath,
+    argv0: host.argv0,
     entry,
     platform: host.platform,
     arch: host.arch,
