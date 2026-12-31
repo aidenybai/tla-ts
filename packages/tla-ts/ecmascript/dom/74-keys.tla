@@ -145,12 +145,12 @@ KeyActs(s, at, units, modifiers) ==
 KeyArrows == {N("ArrowUp"), N("ArrowDown"), N("ArrowLeft"), N("ArrowRight")}
 KeyScrolls(s, node, name, isShifted) ==
   LET doc == WebPage(s).document
-      page == LayoutUnits(CssViewOf(s, doc)[2])
       isWhole == name \in {N("Home"), N("End")}
       By(dx, dy) == UserScrollBy(s, IF isWhole THEN doc ELSE node, dx, dy, IF isWhole THEN N("jump") ELSE N("keys"))
+      Page(way) == UserScrollBy(s, node, 0, way, N("pages"))
   IN IF node = Null THEN s ELSE
      CASE name = N("ArrowDown") -> By(0, 40 * 64) [] name = N("ArrowUp") -> By(0, -40 * 64) [] name = N("ArrowRight") -> By(40 * 64, 0) [] name = N("ArrowLeft") -> By(-40 * 64, 0)
-       [] name = N("PageDown") \/ (name = <<32>> /\ ~isShifted) -> By(0, page - page \div 8) [] name = N("PageUp") \/ (name = <<32>> /\ isShifted) -> By(0, page \div 8 - page)
+       [] name = N("PageDown") \/ (name = <<32>> /\ ~isShifted) -> Page(1) [] name = N("PageUp") \/ (name = <<32>> /\ isShifted) -> Page(-1)
        [] name = N("Home") -> By(0, -(2 ^ 28)) [] name = N("End") -> By(0, 2 ^ 28) [] OTHER -> s
 \* Implicit submission (HTML §4.10.22.2).
 KeySubmits(s, element) ==

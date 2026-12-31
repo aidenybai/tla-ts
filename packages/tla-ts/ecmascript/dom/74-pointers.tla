@@ -517,25 +517,30 @@ UserLifted(s, doc, target) ==
 UserPanned(s) ==
   LET End(acc, one) == WebInPage(acc, WebPageOf(acc, one[1]), LAMBDA t : [s |-> UserLifted(t, one[1], one[2])]).s
   IN SetUser(WebFold(End, s, SelectSeq(UserOf(s).panned, LAMBDA one : WebIsActive(s, one[1]))), [panned |-> <<>>])
+\* A scroll by pages keeps an eighth of what a container shows and what its scroll padding covers, and dy is its direction.
 UserScrollBy(s, node, dx, dy, how) ==
   LET got == ViewOf(s, node)
+      isPaged == how = N("pages")
       isView == WebIs(s, node, "Document")
       target == IF got.cx = Absent \/ (~isView /\ ~WebIs(s, node, "Element")) THEN Absent ELSE ViewTargetOf(got, node)
       own == IF isView THEN got ELSE got.own[1]
       v == LayoutValues(got, node)
       Moves(axis) == isView \/ v[axis] \in {N("auto"), N("scroll")}
-      next == LayoutWithin(<<own.scroll[1] + (IF Moves(N("overflow-x")) THEN dx ELSE 0), own.scroll[2] + (IF Moves(N("overflow-y")) THEN dy ELSE 0)>>, own.range)
+      port == ViewPort(got, IF target = got.doc THEN Null ELSE target)
+      height == IF isView THEN got.view[2] ELSE own.h - own.border[1] - own.border[3]
+      down == IF isPaged THEN dy * LayoutMax(port[4] - port[2] - height \div 8, 64) ELSE dy
+      next == LayoutWithin(<<own.scroll[1] + (IF Moves(N("overflow-x")) THEN dx ELSE 0), own.scroll[2] + (IF Moves(N("overflow-y")) THEN down ELSE 0)>>, own.range)
       isStuck == IF target = Absent THEN TRUE ELSE IF ~isView /\ target = got.doc THEN TRUE ELSE next = own.scroll
       container == WebPageAt(s, WebPageOf(s, got.doc)).container
       above == IF isView THEN container ELSE WebFlatParent(s, node)
       isHeaded == how # N("jump")
       \* A wheel scrolls to where it asks for, and the container snaps from there.
       isWheel == how = N("instant") /\ WebState(got.s).hasSnaps
-      moved == ViewMove(IF isHeaded THEN StandHeaded(got, target, next[1] - own.scroll[1], next[2] - own.scroll[2]) ELSE got.s, got, target, next[1], next[2], IF isWheel THEN N("pan") ELSE how, IF how = N("pan") \/ isWheel THEN "none" ELSE IF how = N("keys") THEN "way" ELSE "end", Null).s
+      moved == ViewMove(IF isHeaded THEN StandHeaded(got, target, next[1] - own.scroll[1], next[2] - own.scroll[2]) ELSE got.s, got, target, next[1], next[2], IF isWheel THEN N("pan") ELSE IF isPaged THEN N("keys") ELSE how, IF how = N("pan") \/ isWheel THEN "none" ELSE IF isPaged THEN "page" ELSE IF how = N("keys") THEN "way" ELSE "end", Null).s
       \* CSS Overscroll Behavior 1 §3: a scroll container that keeps an axis passes no scroll on.
       Keeps(delta, axis, behavior) == delta # 0 /\ v[axis] \in {N("auto"), N("scroll"), N("hidden")} /\ CssComputed(got.s, got.cx, LayoutTarget(node), behavior) # N("auto")
       isKept == IF target = Absent \/ isView THEN FALSE ELSE Keeps(dx, N("overflow-x"), N("overscroll-behavior-x")) \/ Keeps(dy, N("overflow-y"), N("overscroll-behavior-y"))
       held == SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)])
-      isGliding == IF target = Absent \/ how # N("keys") THEN FALSE ELSE IF ~isView /\ target = got.doc THEN FALSE ELSE WebSlotOr(got.s, target, "glide", Absent) # Absent
+      isGliding == IF target = Absent \/ how \notin {N("keys"), N("pages")} THEN FALSE ELSE IF ~isView /\ target = got.doc THEN FALSE ELSE WebSlotOr(got.s, target, "glide", Absent) # Absent
   IN IF node = Null THEN s ELSE IF isStuck /\ isGliding THEN ViewTell(ViewHalt(got.s, target), got.doc, target, [isEnd |-> TRUE, isMoved |-> FALSE, isChanging |-> FALSE, isChanged |-> FALSE]) ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
      ELSE IF isKept THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)

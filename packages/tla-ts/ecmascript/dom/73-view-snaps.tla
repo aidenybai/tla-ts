@@ -62,7 +62,7 @@ SnapPortOf(got, node, isAll) ==
             from |-> <<From(1), From(2)>>, to |-> <<To(1), To(2)>>, isStop |-> style[N("scroll-snap-stop")] = N("always")]
       marked == WebUnique([i \in DOMAIN got.marks |-> got.marks[i].node] \o <<>>, 1, <<>>)
       areas == IF isOn = <<FALSE, FALSE>> /\ ~isAll THEN <<>> ELSE [i \in DOMAIN marked |-> Area(marked[i])] \o <<>>
-  IN [node |-> node, target |-> IF node = Null THEN got.doc ELSE node, v |-> v, isOn |-> isOn, isPair |-> words[1] = N("pair"), isForced |-> words[Len(words)] = N("mandatory"), room |-> room, range |-> own.range, now |-> own.scroll,
+  IN [node |-> node, target |-> IF node = Null THEN got.doc ELSE node, v |-> v, isOn |-> isOn, isPair |-> words[1] = N("pair"), isForced |-> words[Len(words)] = N("mandatory"), isPaged |-> FALSE, room |-> room, range |-> own.range, now |-> own.scroll,
       areas |-> SelectSeq(areas, LAMBDA one : one.at # <<Absent, Absent>>)]
 SnapMarks(got) == IF got.cx = Absent THEN <<>> ELSE SelectSeq(got.frags, LAMBDA one : SnapIsMarked(got, one))
 \* Whether part of an area is in the port on an axis at a position. An area without a size counts at the port's edges too.
@@ -100,9 +100,11 @@ SnapPool(c, i, to, from, way, Fits(_)) ==
   LET all == SelectSeq(SnapChoices(c, i, to), Fits)
       good == SelectSeq(all, LAMBDA one : c.isForced \/ 3 * SnapFar(one.at, to) <= c.room[i])
       ahead == SelectSeq(good, LAMBDA one : IF way > 0 THEN one.at > from ELSE one.at < from)
+      \* A scroll by a page prefers positions within one page (§6.2).
+      near == IF c.isPaged THEN SelectSeq(ahead, LAMBDA one : SnapFar(one.at, from) <= c.room[i]) ELSE <<>>
       found == SnapNearest(ahead, to)
       stops == SelectSeq(all, LAMBDA one : one.isExact /\ one.area.isStop /\ (IF way > 0 THEN one.at > from /\ one.at < (IF found = Absent THEN to ELSE found.at) ELSE one.at < from /\ one.at > (IF found = Absent THEN to ELSE found.at)))
-  IN IF ~c.isOn[i] THEN <<>> ELSE IF way = 0 THEN good ELSE IF stops # <<>> THEN <<SnapNearest(stops, from)>> ELSE IF ahead = <<>> THEN good ELSE ahead
+  IN IF ~c.isOn[i] THEN <<>> ELSE IF way = 0 THEN good ELSE IF stops # <<>> THEN <<SnapNearest(stops, from)>> ELSE IF ahead = <<>> THEN good ELSE IF near # <<>> THEN near ELSE ahead
 \* What an axis snaps to with the port at across on the other axis, where area stays seen.
 SnapPick(c, i, to, across, area) == SnapNearest(SnapPool(c, i, to, to, 0, LAMBDA one : SnapIsSeen(c, one.area, 3 - i, across) /\ SnapIsSeen(c, area, i, one.at)), to)
 \* Where a scroll to a position ends: its nearest valid snap position (§6.2), in its direction for a relative one, whose way isn't <<0, 0>>.
@@ -280,11 +282,11 @@ SnapNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasSnaps THEN s ELSE SetWe
 SnapLook(s) ==
   LET left == {doc \in (IF WebState(s).hasSnaps THEN Range(MotionDocuments(s)) ELSE WebState(s).snaps) \ WebState(s).settled : WebIsActive(s, doc)} IN
   WebFold(LAMBDA acc, doc : WebInPage(acc, WebPageOf(acc, doc), LAMBDA t : [s |-> LayoutFor(t, doc).s]).s, s, SetToSeqFrom(left, <<>>))
-\* Where a scroll of a target ends. Its kind is "end" for one to a position, "way" for a relative one, and "none" for one that doesn't snap; the area
+\* Where a scroll of a target ends. Its kind is "end" for one to a position, "way" for a relative one, "page" for one by a page, and "none" for one that doesn't snap; the area
 \* is a node that has to come into view, whose own snap positions count first, or Null.
 SnapTo(got, target, to, kind, area) ==
-  LET c == SnapPortOf([marks |-> SnapMarks(got)] @@ got, IF target = got.doc THEN Null ELSE target, area # Null)
-      way == IF kind = "way" THEN <<to[1] - c.now[1], to[2] - c.now[2]>> ELSE <<0, 0>>
+  LET c == [SnapPortOf([marks |-> SnapMarks(got)] @@ got, IF target = got.doc THEN Null ELSE target, area # Null) EXCEPT !.isPaged = kind = "page"]
+      way == IF kind \in {"way", "page"} THEN <<to[1] - c.now[1], to[2] - c.now[2]>> ELSE <<0, 0>>
       own == IF area = Null THEN <<>> ELSE SelectSeq(c.areas, LAMBDA one : one.node = area)
       aimed == SnapAim(c, to, way)
       Side(i) == IF own[1].at[i] = Absent THEN IF c.isOn[i] THEN aimed[i] ELSE LayoutWithin(to, c.range)[i] ELSE own[1].at[i]

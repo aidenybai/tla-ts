@@ -40461,9 +40461,11 @@ SnapPool(c, i, to, from, way, Fits(_)) ==
   LET all == SelectSeq(SnapChoices(c, i, to), Fits)
       good == SelectSeq(all, LAMBDA one : c.isForced \/ 3 * SnapFar(one.at, to) <= c.room[i])
       ahead == SelectSeq(good, LAMBDA one : IF way > 0 THEN one.at > from ELSE one.at < from)
+      \* A scroll by a page prefers positions within one page (§6.2).
+      near == IF c.isPaged THEN SelectSeq(ahead, LAMBDA one : SnapFar(one.at, from) <= c.room[i]) ELSE <<>>
       found == SnapNearest(ahead, to)
       stops == SelectSeq(all, LAMBDA one : one.isExact /\ one.area.isStop /\ (IF way > 0 THEN one.at > from /\ one.at < (IF found = Absent THEN to ELSE found.at) ELSE one.at < from /\ one.at > (IF found = Absent THEN to ELSE found.at)))
-  IN IF ~c.isOn[i] THEN <<>> ELSE IF way = 0 THEN good ELSE IF stops # <<>> THEN <<SnapNearest(stops, from)>> ELSE IF ahead = <<>> THEN good ELSE ahead
+  IN IF ~c.isOn[i] THEN <<>> ELSE IF way = 0 THEN good ELSE IF stops # <<>> THEN <<SnapNearest(stops, from)>> ELSE IF ahead = <<>> THEN good ELSE IF near # <<>> THEN near ELSE ahead
 SnapNames == {N("scroll-snap-type"), N("scroll-initial-target")}
 StandNone == [stuck |-> Absent, snapped |-> {N("none")}, scrollable |-> Absent, scrolled |-> Absent]
 TextUndrawn == {N("defs"), N("title"), N("desc"), N("metadata"), N("style"), N("script"), N("symbol"), N("pattern"), N("mask"), N("clipPath"), N("marker"), N("linearGradient"), N("radialGradient")}
@@ -85397,7 +85399,7 @@ SnapPortOf(got, node, isAll) ==
             from |-> <<From(1), From(2)>>, to |-> <<To(1), To(2)>>, isStop |-> style[N("scroll-snap-stop")] = N("always")]
       marked == WebUnique([i \in DOMAIN got.marks |-> got.marks[i].node] \o <<>>, 1, <<>>)
       areas == IF isOn = <<FALSE, FALSE>> /\ ~isAll THEN <<>> ELSE [i \in DOMAIN marked |-> Area(marked[i])] \o <<>>
-  IN [node |-> node, target |-> IF node = Null THEN got.doc ELSE node, v |-> v, isOn |-> isOn, isPair |-> words[1] = N("pair"), isForced |-> words[Len(words)] = N("mandatory"), room |-> room, range |-> own.range, now |-> own.scroll,
+  IN [node |-> node, target |-> IF node = Null THEN got.doc ELSE node, v |-> v, isOn |-> isOn, isPair |-> words[1] = N("pair"), isForced |-> words[Len(words)] = N("mandatory"), isPaged |-> FALSE, room |-> room, range |-> own.range, now |-> own.scroll,
       areas |-> SelectSeq(areas, LAMBDA one : one.at # <<Absent, Absent>>)]
 SnapMarks(got) == IF got.cx = Absent THEN <<>> ELSE SelectSeq(got.frags, LAMBDA one : SnapIsMarked(got, one))
 SnapIsSeen(c, area, i, at) ==
@@ -85593,8 +85595,8 @@ SnapLook(s) ==
   LET left == {doc \in (IF WebState(s).hasSnaps THEN Range(MotionDocuments(s)) ELSE WebState(s).snaps) \ WebState(s).settled : WebIsActive(s, doc)} IN
   WebFold(LAMBDA acc, doc : WebInPage(acc, WebPageOf(acc, doc), LAMBDA t : [s |-> LayoutFor(t, doc).s]).s, s, SetToSeqFrom(left, <<>>))
 SnapTo(got, target, to, kind, area) ==
-  LET c == SnapPortOf([marks |-> SnapMarks(got)] @@ got, IF target = got.doc THEN Null ELSE target, area # Null)
-      way == IF kind = "way" THEN <<to[1] - c.now[1], to[2] - c.now[2]>> ELSE <<0, 0>>
+  LET c == [SnapPortOf([marks |-> SnapMarks(got)] @@ got, IF target = got.doc THEN Null ELSE target, area # Null) EXCEPT !.isPaged = kind = "page"]
+      way == IF kind \in {"way", "page"} THEN <<to[1] - c.now[1], to[2] - c.now[2]>> ELSE <<0, 0>>
       own == IF area = Null THEN <<>> ELSE SelectSeq(c.areas, LAMBDA one : one.node = area)
       aimed == SnapAim(c, to, way)
       Side(i) == IF own[1].at[i] = Absent THEN IF c.isOn[i] THEN aimed[i] ELSE LayoutWithin(to, c.range)[i] ELSE own[1].at[i]
@@ -86638,12 +86640,12 @@ KeyActs(s, at, units, modifiers) ==
        [] OTHER -> KeyScrolls(s, IF element # Null THEN element ELSE IF started # Null THEN started ELSE at.target, name, isShifted)
 KeyScrolls(s, node, name, isShifted) ==
   LET doc == WebPage(s).document
-      page == LayoutUnits(CssViewOf(s, doc)[2])
       isWhole == name \in {N("Home"), N("End")}
       By(dx, dy) == UserScrollBy(s, IF isWhole THEN doc ELSE node, dx, dy, IF isWhole THEN N("jump") ELSE N("keys"))
+      Page(way) == UserScrollBy(s, node, 0, way, N("pages"))
   IN IF node = Null THEN s ELSE
      CASE name = N("ArrowDown") -> By(0, 40 * 64) [] name = N("ArrowUp") -> By(0, -40 * 64) [] name = N("ArrowRight") -> By(40 * 64, 0) [] name = N("ArrowLeft") -> By(-40 * 64, 0)
-       [] name = N("PageDown") \/ (name = <<32>> /\ ~isShifted) -> By(0, page - page \div 8) [] name = N("PageUp") \/ (name = <<32>> /\ isShifted) -> By(0, page \div 8 - page)
+       [] name = N("PageDown") \/ (name = <<32>> /\ ~isShifted) -> Page(1) [] name = N("PageUp") \/ (name = <<32>> /\ isShifted) -> Page(-1)
        [] name = N("Home") -> By(0, -(2 ^ 28)) [] name = N("End") -> By(0, 2 ^ 28) [] OTHER -> s
 KeySubmits(s, element) ==
   LET form == WebFormOwner(s, element)
@@ -87551,24 +87553,28 @@ UserPanned(s) ==
   IN SetUser(WebFold(End, s, SelectSeq(UserOf(s).panned, LAMBDA one : WebIsActive(s, one[1]))), [panned |-> <<>>])
 UserScrollBy(s, node, dx, dy, how) ==
   LET got == ViewOf(s, node)
+      isPaged == how = N("pages")
       isView == WebIs(s, node, "Document")
       target == IF got.cx = Absent \/ (~isView /\ ~WebIs(s, node, "Element")) THEN Absent ELSE ViewTargetOf(got, node)
       own == IF isView THEN got ELSE got.own[1]
       v == LayoutValues(got, node)
       Moves(axis) == isView \/ v[axis] \in {N("auto"), N("scroll")}
-      next == LayoutWithin(<<own.scroll[1] + (IF Moves(N("overflow-x")) THEN dx ELSE 0), own.scroll[2] + (IF Moves(N("overflow-y")) THEN dy ELSE 0)>>, own.range)
+      port == ViewPort(got, IF target = got.doc THEN Null ELSE target)
+      height == IF isView THEN got.view[2] ELSE own.h - own.border[1] - own.border[3]
+      down == IF isPaged THEN dy * LayoutMax(port[4] - port[2] - height \div 8, 64) ELSE dy
+      next == LayoutWithin(<<own.scroll[1] + (IF Moves(N("overflow-x")) THEN dx ELSE 0), own.scroll[2] + (IF Moves(N("overflow-y")) THEN down ELSE 0)>>, own.range)
       isStuck == IF target = Absent THEN TRUE ELSE IF ~isView /\ target = got.doc THEN TRUE ELSE next = own.scroll
       container == WebPageAt(s, WebPageOf(s, got.doc)).container
       above == IF isView THEN container ELSE WebFlatParent(s, node)
       isHeaded == how # N("jump")
       \* A wheel scrolls to where it asks for, and the container snaps from there.
       isWheel == how = N("instant") /\ WebState(got.s).hasSnaps
-      moved == ViewMove(IF isHeaded THEN StandHeaded(got, target, next[1] - own.scroll[1], next[2] - own.scroll[2]) ELSE got.s, got, target, next[1], next[2], IF isWheel THEN N("pan") ELSE how, IF how = N("pan") \/ isWheel THEN "none" ELSE IF how = N("keys") THEN "way" ELSE "end", Null).s
+      moved == ViewMove(IF isHeaded THEN StandHeaded(got, target, next[1] - own.scroll[1], next[2] - own.scroll[2]) ELSE got.s, got, target, next[1], next[2], IF isWheel THEN N("pan") ELSE IF isPaged THEN N("keys") ELSE how, IF how = N("pan") \/ isWheel THEN "none" ELSE IF isPaged THEN "page" ELSE IF how = N("keys") THEN "way" ELSE "end", Null).s
       \* CSS Overscroll Behavior 1 §3: a scroll container that keeps an axis passes no scroll on.
       Keeps(delta, axis, behavior) == delta # 0 /\ v[axis] \in {N("auto"), N("scroll"), N("hidden")} /\ CssComputed(got.s, got.cx, LayoutTarget(node), behavior) # N("auto")
       isKept == IF target = Absent \/ isView THEN FALSE ELSE Keeps(dx, N("overflow-x"), N("overscroll-behavior-x")) \/ Keeps(dy, N("overflow-y"), N("overscroll-behavior-y"))
       held == SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)])
-      isGliding == IF target = Absent \/ how # N("keys") THEN FALSE ELSE IF ~isView /\ target = got.doc THEN FALSE ELSE WebSlotOr(got.s, target, "glide", Absent) # Absent
+      isGliding == IF target = Absent \/ how \notin {N("keys"), N("pages")} THEN FALSE ELSE IF ~isView /\ target = got.doc THEN FALSE ELSE WebSlotOr(got.s, target, "glide", Absent) # Absent
   IN IF node = Null THEN s ELSE IF isStuck /\ isGliding THEN ViewTell(ViewHalt(got.s, target), got.doc, target, [isEnd |-> TRUE, isMoved |-> FALSE, isChanging |-> FALSE, isChanged |-> FALSE]) ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
      ELSE IF isKept THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)
 SliderIs(s, node) == IF node = Null THEN FALSE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) = N("range") /\ ~WebIsDisabled(s, node) ELSE FALSE
