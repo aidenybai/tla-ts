@@ -77,7 +77,7 @@ export const isWritten = (node: ts.Node): boolean => {
   );
 };
 
-const isOwningThis = (node: ts.Node) =>
+export const isOwningThis = (node: ts.Node) =>
   ts.isFunctionDeclaration(node) ||
   ts.isFunctionExpression(node) ||
   ts.isClassLike(node) ||

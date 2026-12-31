@@ -3,11 +3,13 @@ import {
   getAnyFunction,
   getPassedParameters,
   getReturned,
+  isDualCall,
   isGlobalType,
   isTypeReference,
+  MUTATING_METHODS,
   skipCasts,
 } from "../context";
-import { isWritten } from "./lowered-instance";
+import { isOwningThis, isWritten } from "./lowered-instance";
 
 interface TakenParameter {
   node: ts.ParameterDeclaration;
@@ -22,6 +24,11 @@ interface SharingFunction {
   body: ts.Node;
   checker: ts.TypeChecker;
   getSymbol: GetSymbol;
+}
+
+interface NamedPair {
+  left: number | undefined;
+  right: number;
 }
 
 export interface SharedArgument {
@@ -307,6 +314,95 @@ const EQUALITY_OPERATORS = new Set([
   ts.SyntaxKind.ExclamationEqualsToken,
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
 ]);
+
+const COLLECTIONS = ["Array", "Map", "Set", "WeakMap", "WeakSet"];
+
+const getThisOwner = (node: ts.Node): ts.Node =>
+  node.parent === undefined || isOwningThis(node) ? node : getThisOwner(node.parent);
+
+const readImplementation = (
+  value: ts.Node,
+  called: SharingFunction,
+  read: readonly ts.Node[] = [],
+): ts.Node | undefined => {
+  if (!ts.isExpression(value) || read.includes(value)) return undefined;
+  const node = skipCasts(value);
+  if (isDualCall(node)) return readImplementation(node.arguments[1], called, [...read, value]);
+  const name = ts.isPropertyAccessExpression(node) ? node.name : node;
+  const symbol = ts.isIdentifier(name) ? called.getSymbol(name) : undefined;
+  const target =
+    symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0
+      ? called.checker.getAliasedSymbol(symbol)
+      : symbol;
+  const declarations = target?.declarations ?? [];
+  const declared = [node, ...declarations].map(getAnyFunction);
+  const found = declared.find((candidate) => candidate?.body !== undefined);
+  const variable = declarations.find(ts.isVariableDeclaration);
+  return (
+    found ??
+    (variable?.initializer === undefined
+      ? undefined
+      : readImplementation(variable.initializer, called, [...read, value]))
+  );
+};
+
+export const usesPairItself = (called: SharingFunction, pair: NamedPair): boolean => {
+  const checker = called.checker;
+  const getSymbol = called.getSymbol;
+  const implementation = ts.isFunctionLike(called.body.parent)
+    ? called.body.parent
+    : readImplementation(called.body, called);
+  if (implementation === undefined || !ts.isFunctionLike(implementation)) return false;
+  const thisOwner = getThisOwner(implementation);
+  const parameters = getPassedParameters(implementation);
+  const readSymbol = (index: number) => {
+    const name = parameters.at(index)?.name;
+    return name !== undefined && ts.isIdentifier(name) ? getSymbol(name) : undefined;
+  };
+  const right = readSymbol(pair.right);
+  const left = pair.left === undefined ? undefined : readSymbol(pair.left);
+  const isNamed = (node: ts.Node, symbol: ts.Symbol | undefined) =>
+    symbol !== undefined && ts.isIdentifier(node) && getSymbol(node) === symbol;
+  const isRight = (node: ts.Node) => isNamed(node, right);
+  const isLeft = (node: ts.Node) =>
+    pair.left === undefined
+      ? node.kind === ts.SyntaxKind.ThisKeyword && getThisOwner(node) === thisOwner
+      : isNamed(node, left);
+  const isCompared = (first: ts.Expression, second: ts.Expression) => {
+    const firstValue = skipCasts(first);
+    const secondValue = skipCasts(second);
+    return (
+      (isLeft(firstValue) && isRight(secondValue)) || (isRight(firstValue) && isLeft(secondValue))
+    );
+  };
+  const isChanged = (value: ts.Node) => {
+    const path = getReadPath(value);
+    if (path === value) return false;
+    if (isWritten(path)) return true;
+    return (
+      ts.isPropertyAccessExpression(path) &&
+      MUTATING_METHODS.has(path.name.text) &&
+      ts.isCallExpression(path.parent) &&
+      path.parent.expression === path &&
+      isGlobalType(
+        checker,
+        checker.getNonNullableType(checker.getTypeAtLocation(path.expression)),
+        COLLECTIONS,
+      )
+    );
+  };
+  const visit = (node: ts.Node): boolean =>
+    (ts.isBinaryExpression(node) &&
+      EQUALITY_OPERATORS.has(node.operatorToken.kind) &&
+      isCompared(node.left, node.right)) ||
+    (ts.isCallExpression(node) &&
+      node.arguments.length === 2 &&
+      node.expression.getText() === "Object.is" &&
+      isCompared(node.arguments[0], node.arguments[1])) ||
+    ((isLeft(node) || isRight(node)) && isChanged(getCastValue(node))) ||
+    (ts.forEachChild(node, visit) ?? false);
+  return visit(implementation);
+};
 
 const isReassigned = (declaration: ts.Node, symbol: ts.Symbol, getSymbol: GetSymbol) => {
   const visit = (node: ts.Node): boolean =>
