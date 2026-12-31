@@ -291,8 +291,6 @@ export interface TypedChunkResult {
   isFailed: boolean;
   /** Whether a state had a record that the worker's pools don't have yet. */
   isRecordMissing: boolean;
-  /** How long the thread that expanded the chunk took. */
-  expandMs: number;
   isFingerprinted: boolean;
   records: Int32Array<SharedArrayBuffer>;
   bytes: Uint8Array<SharedArrayBuffer>;
@@ -2443,6 +2441,18 @@ const createExpand = (
       ? createWorkerEmit(workerCtx)
       : undefined;
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
+  let isStutterChecked = false;
+  const checkActionProperties = (
+    holds: (next: Plain[]) => boolean,
+    successor: Plain[],
+    isUnchanged: boolean,
+  ) => {
+    if (isUnchanged) {
+      if (isStutterChecked) return;
+      isStutterChecked = true;
+    }
+    if (!holds(successor)) throw DEOPT;
+  };
   const single = new Int32Array(1);
   const isSent = () => keepUnsent(workerCtx, hash, single, 1) === 0;
   const outgoing: Arena = {
@@ -2476,12 +2486,8 @@ const createExpand = (
   };
   const emit = (successor: Plain[], isUnchanged: boolean) => {
     workerCtx.successors++;
-    if (
-      hasActionProperties &&
-      holdsActionProperties !== undefined &&
-      !holdsActionProperties(successor)
-    ) {
-      throw DEOPT;
+    if (hasActionProperties && holdsActionProperties !== undefined) {
+      checkActionProperties(holdsActionProperties, successor, isUnchanged);
     }
     if (hasModelConstraints) {
       const isOutOfModel = !isInModel(compiled, successor, workerCtx.parent);
@@ -2582,7 +2588,9 @@ const createExpand = (
       const parent = workerCtx.parent;
       workerCtx.successors++;
       if (isTakingSteps) takenBits |= evaluator.getTakenBits(parent, successor);
-      if (holdsActionProperties !== undefined && !holdsActionProperties(successor)) throw DEOPT;
+      if (holdsActionProperties !== undefined) {
+        checkActionProperties(holdsActionProperties, successor, isUnchanged);
+      }
       if (hasModelConstraints && !isInModel(compiled, successor, parent)) {
         if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
         return;
@@ -2628,7 +2636,6 @@ const createExpand = (
       count: 0,
       isFailed,
       isRecordMissing: false,
-      expandMs: 0,
       isFingerprinted: false,
       records: records.data,
       bytes: bytes.data,
@@ -2642,7 +2649,6 @@ const createExpand = (
     mergedHashes = chunk.coordHashes ?? mergedHashes;
     workerCtx.claims = chunk.claims ?? workerCtx.claims;
     if (chunk.isInitial === true) return checkInitialStates(chunk);
-    const startedAt = live === undefined ? 0 : performance.now();
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
     bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
@@ -2706,7 +2712,10 @@ const createExpand = (
           addFingerprint(isRepresented ? compiled.represent(state) : state);
         }
         workerCtx.parent = state;
-        if (hasActionProperties) holdsActionProperties = compiled.actionProperties?.(state);
+        if (hasActionProperties) {
+          holdsActionProperties = compiled.actionProperties?.(state);
+          isStutterChecked = false;
+        }
         composed[0] = 0;
         workerCtx.successors = 0;
         const head = records.size | 0;
@@ -2746,7 +2755,6 @@ const createExpand = (
       count,
       isFailed,
       isRecordMissing,
-      expandMs: live === undefined ? 0 : performance.now() - startedAt,
       isFingerprinted: chunk.isFingerprinted,
       records: records.data,
       bytes: bytes.data,
