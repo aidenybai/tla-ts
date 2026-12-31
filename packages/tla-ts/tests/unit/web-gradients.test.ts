@@ -53,6 +53,12 @@ describe("the painter's gradients", () => {
     expect(getColor("repeating-linear-gradient(rgb(0, 128, 0) 50px)", 5, 5)).toEqual(["008000", 1]);
   });
 
+  it("rounds a length", () => {
+    expect(getLength("calc(100% / round(up, 100% / 110px))", 400)).toBe(100);
+    expect(getLength("round(down, 57px, 10px)", 0)).toBe(50);
+    expect(getLength("round(57px, 10px)", 0)).toBe(60);
+  });
+
   it("tells that it can't paint a stop whose place it can't read", () => {
     const stop = "rgb(255, 0, 0) calc(1% * sign(1em - 1px))";
     expect(createGradient(`linear-gradient(${stop}, rgb(0, 0, 255))`)).toBeUndefined();

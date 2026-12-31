@@ -40283,11 +40283,14 @@ SketchBackdrop(got, frag, element, kind, Value(_)) ==
         LET word == Nth(kind \o N("origin"), i)
             Side(k) == IF word = N("view-box") /\ "port" \in DOMAIN frag THEN frag.port[k] ELSE IF word \in {N("border-box"), N("stroke-box"), N("view-box")} THEN 0 ELSE frag.border[k] + (IF word = N("padding-box") THEN 0 ELSE frag.padding[k])
         IN IF moorings[i] # Absent THEN <<LayoutNum(moorings[i][3]), LayoutNum(moorings[i][4])>> ELSE <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
-      sources == [i \in DOMAIN layers |-> SketchSource(got, <<LayoutTarget(frag.node), kind \o N("image"), i>>, layers[i])] \o <<>>
-      tiles == [i \in DOMAIN layers |-> IF sources[i].request = Absent THEN Absent ELSE LET words == WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>) IN SketchRounded(SketchTile(sources[i].request, words, Room(i)), words, WebSplit(Nth(kind \o N("repeat"), i), 1, 1, <<>>), Room(i))] \o <<>>
+      zoom == IF RimIsDrawn(got.s, element) THEN OneNum ELSE LayoutValues(got, frag.node)[N("-zoom")]
+      Source(i) == LET source == SketchSource(got, <<LayoutTarget(frag.node), kind \o N("image"), i>>, layers[i]) IN IF zoom = OneNum \/ source.request = Absent THEN source ELSE [source EXCEPT !.request.density = NumDiv(@, zoom)]
+      sources == [i \in DOMAIN layers |-> Source(i)] \o <<>>
+      Words(name, i) == LET list == CssNoSpace(CssTokensOf(Nth(kind \o name, i))) IN [k \in DOMAIN list |-> CssRawText(<<list[k]>>)] \o <<>>
+      tiles == [i \in DOMAIN layers |-> IF sources[i].request = Absent THEN Absent ELSE LET words == Words(N("size"), i) IN SketchRounded(SketchTile(sources[i].request, words, Room(i)), words, Words(N("repeat"), i), Room(i))] \o <<>>
       \* An image without a width or a height isn't shown (CSS Backgrounds 3 §2.9).
       Shown(i) == IF tiles[i] = Absent THEN sources[i].text ELSE IF NumIsZero(tiles[i][1]) \/ NumIsZero(tiles[i][2]) THEN N("none") ELSE sources[i].text
-      \* What a set gives another density is as large as its tile, which the painter can't tell from the file.
+      \* What a set or zoom gives another density is as large as its tile, which the painter can't tell from the file.
       Sized(i) == IF sources[i].request = Absent THEN Nth(kind \o N("size"), i) ELSE IF sources[i].request.density = OneNum THEN Nth(kind \o N("size"), i) ELSE CssNumberText(tiles[i][1]) \o N("px ") \o CssNumberText(tiles[i][2]) \o N("px")
       Drawing(i) == IF tiles[i] = Absent THEN N("null") ELSE SketchVector(got, element, sources[i], tiles[i])
   IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Shown(i)] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
@@ -84489,13 +84492,14 @@ SketchUrl(request) ==
   IN IF request.data = Absent THEN url ELSE IF WebFieldOr(request.data, "isEncoded", FALSE) THEN place \o N("#as-encoded") ELSE place
 SketchTile(request, words, room) ==
   LET ratio == request.data.ratio
-      Side(k) == IF k > Len(words) THEN Absent ELSE IF words[k] = N("auto") THEN Absent ELSE LayoutNum(LayoutOr(LayoutLength(N("left"), words[k], LayoutUnits(room[k])), 0))
+      Side(k) == IF k > Len(words) THEN Absent ELSE IF words[k] = N("auto") THEN Absent ELSE LayoutNum(LayoutMax(LayoutOr(LayoutLength(N("left"), words[k], LayoutUnits(room[k])), 0), 0))
+      Dense(side) == NumDiv(side, request.density)
       wide == Side(1)
       high == Side(2)
   IN CASE words[1] = N("contain") -> SketchFitted(request, room, N("contain")) [] words[1] = N("cover") -> SketchFitted(request, room, N("cover"))
        [] wide # Absent /\ high # Absent -> <<wide, high>> [] wide = Absent /\ high = Absent -> CanvasSize(request, room)
-       [] wide # Absent -> <<wide, IF ratio # Absent THEN NumDiv(wide, ratio) ELSE IF request.data.height # Absent THEN request.data.height ELSE room[2]>>
-       [] OTHER -> <<IF ratio # Absent THEN NumMul(high, ratio) ELSE IF request.data.width # Absent THEN request.data.width ELSE room[1], high>>
+       [] wide # Absent -> <<wide, IF ratio # Absent THEN NumDiv(wide, ratio) ELSE IF request.data.height # Absent THEN Dense(request.data.height) ELSE room[2]>>
+       [] OTHER -> <<IF ratio # Absent THEN NumMul(high, ratio) ELSE IF request.data.width # Absent THEN Dense(request.data.width) ELSE room[1], high>>
 SketchRounded(tile, words, ways, room) ==
   LET Is(k) == ways[IntegerMin(k, Len(ways))] = N("round") /\ NumLess(PosZero, tile[k])
       Side(k) == IF Is(k) THEN NumDiv(room[k], MathMax2(OneNum, MathRound(NumDiv(room[k], tile[k])))) ELSE tile[k]

@@ -40,6 +40,12 @@ export const splitTop = (text: string, mark: string) => {
 
 const NUMBER_RE = /^(-?[\d.]+(?:e-?\d+)?)(px|%|deg)?$/;
 
+const ROUNDINGS = new Map([
+  ["up", Math.ceil],
+  ["down", Math.floor],
+  ["to-zero", Math.trunc],
+]);
+
 const getSum = (text: string, whole: number): number | undefined => {
   const words = splitTop(text, " ");
   let sum = 0;
@@ -64,11 +70,17 @@ const getSum = (text: string, whole: number): number | undefined => {
 
 export const getLength = (text: string, whole: number): number | undefined => {
   if (text === "0") return 0;
-  const call = /^(calc|min|max|clamp)?\((.*)\)$/.exec(text);
+  const call = /^(calc|min|max|clamp|round)?\((.*)\)$/.exec(text);
   if (call !== null) {
-    const values = splitTop(call[2], ",").map((part) => getSum(part.trim(), whole));
+    const parts = splitTop(call[2], ",");
+    const way = call[1] === "round" ? ROUNDINGS.get(parts[0]) : undefined;
+    const values = (way === undefined ? parts : parts.slice(1)).map((part) => getSum(part, whole));
     const known = values.filter((value) => value !== undefined);
     if (known.length < values.length) return undefined;
+    if (call[1] === "round") {
+      const step = known[1] ?? 1;
+      return (way ?? Math.round)(known[0] / step) * step;
+    }
     if (call[1] === "min") return Math.min(...known);
     if (call[1] === "max") return Math.max(...known);
     return call[1] === "clamp" ? Math.max(known[0], Math.min(known[1], known[2])) : known[0];
