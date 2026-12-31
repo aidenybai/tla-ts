@@ -3,7 +3,7 @@ import type { RuleCall, RuleProgram } from "./rule-program";
 import { countBits, DEOPT, HELPERS, RecPool, type Plain } from "./typed-tier-runtime";
 import { createRecordHash } from "./rule-hash";
 import { isLaneProgram, LaneRunner, separateOperations } from "./rule-lanes";
-import { addState, loadState, runWords, StateBatch } from "./rule-words";
+import { addState, createSteps, loadState, runWords, StateBatch } from "./rule-words";
 
 export interface RuleRunner {
   /** The words of the states that the rule reads, and what it computes. */
@@ -189,6 +189,7 @@ export const createRuleRunner = (
   const hasFrames = program.hasFrames;
   let plainCode: Int32Array = new Int32Array(program.code);
   let code: Int32Array = new Int32Array(program.fused);
+  let steps = createSteps(code);
   let runsUntilFaster = 1;
   let isFirstRun = true;
   const stack = program.registers.length;
@@ -242,6 +243,7 @@ export const createRuleRunner = (
     if (known === undefined) fasterRules.push(faster);
     plainCode = faster.code;
     code = faster.fused;
+    steps = createSteps(code);
   };
   const run = (): number => {
     if (level !== undefined) registers[levelRegister] = level.value;
@@ -254,6 +256,7 @@ export const createRuleRunner = (
     for (;;) {
       offset = runWords(
         code,
+        steps,
         registers,
         references,
         tables,

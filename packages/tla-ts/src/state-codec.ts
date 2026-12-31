@@ -80,7 +80,7 @@ const isBooleans = (items: Plain[]): items is boolean[] =>
   items.length === 0 || typeof items[0] === "boolean";
 
 const isRows = (items: Plain[]): items is number[][] =>
-  items.length === 0 || (typeof items[0] === "object" && isNumbers(items[0]));
+  items.length === 0 || Array.isArray(items[0]);
 
 const toWord = (value: Plain): number => {
   if (typeof value === "number") return value;
@@ -315,19 +315,17 @@ export class StateWriter {
     while (index < length) {
       const first = (index + shift) | 0;
       let next = first;
-      while (next < most && items[(next - shift) | 0] === earlier[next]) next = (next + 1) | 0;
+      while (next < most && Object.is(items[(next - shift) | 0], earlier[next]))
+        next = (next + 1) | 0;
       if (next === first) {
         this.reserve(0);
         this.write(item, items[index]);
         index = (index + 1) | 0;
         continue;
       }
-      this.copy(
-        source,
-        sourceWords,
-        (start + itemStarts[first]) | 0,
-        next < known ? (start + itemStarts[next]) | 0 : end | 0,
-      );
+      const copied = (start + (itemStarts[first] | 0)) | 0;
+      const last = next < known ? (start + (itemStarts[next] | 0)) | 0 : end | 0;
+      this.copy(source, sourceWords, copied, last);
       index = (next - shift) | 0;
     }
   }
@@ -897,7 +895,7 @@ class RowHasher {
     let shared = 0;
     if (parentCount !== 0 && Array.isArray(parentRows)) {
       const end = Math.min(count, parentRows.length) | 0;
-      while (shared < end && rows[shared] === parentRows[shared]) shared = (shared + 1) | 0;
+      while (shared < end && Object.is(rows[shared], parentRows[shared])) shared = (shared + 1) | 0;
       if (2 * shared > this.registers.length) {
         const grown = new Int32Array(4 * shared);
         grown.set(this.registers);
@@ -1028,9 +1026,9 @@ class PlanCodec {
         earlier,
         this.source,
         this.reader.sourceWords,
-        variable.start,
+        variable.start | 0,
         readPart.itemStarts,
-        variable.end,
+        variable.end | 0,
       );
     } else {
       output.write(variable.plan, value);
@@ -1108,7 +1106,7 @@ class PlanCodec {
   hashValue(variable: CodecVariable) {
     const value = variable.value;
     variable.hashedState = this.stateCount | 0;
-    if (value === variable.hashedValue) return;
+    if (Object.is(value, variable.hashedValue)) return;
     this.hashVariable(variable, value);
     const part = this.part;
     variable.first = part[0] | 0;
@@ -1127,9 +1125,9 @@ class PlanCodec {
     for (let index = 0; index < count; index = (index + 1) | 0) {
       const variable = variables[index];
       const value = state[index];
-      if (isRead && value === variable.value) {
-        if (start < 0) start = variable.start;
-        end = variable.end;
+      if (isRead && Object.is(value, variable.value)) {
+        if (start < 0) start = variable.start | 0;
+        end = variable.end | 0;
         continue;
       }
       if (start >= 0) {
@@ -1166,7 +1164,7 @@ class PlanCodec {
     for (let index = 0; index < count; index = (index + 1) | 0) {
       const variable = variables[index];
       const value = state[index];
-      if (stateCount !== 0 && value === variable.value) {
+      if (stateCount !== 0 && Object.is(value, variable.value)) {
         if (variable.hashedState !== stateCount) this.hashValue(variable);
         first = (first + variable.first) | 0;
         second = (second + variable.second) | 0;

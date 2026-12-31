@@ -1038,7 +1038,7 @@ export class FingerprintProgram {
       for (let after = following; after < end; after = (after + 1) | 0) {
         const item = items[(end - 1 - after) | 0];
         const known = groupItems[after];
-        if (known.item !== item || known.segment !== segment) {
+        if (!Object.is(known.item, item) || known.segment !== segment) {
           const table = (segment.table + Math.imul(after, stride)) | 0;
           known.segment = undefined;
           if (!this.gatherItem(part, item, table)) return false;
@@ -1085,8 +1085,8 @@ export class FingerprintProgram {
       const item = place.item;
       if (item < 0) continue;
       const value = holders[place.parent][item];
+      if (Object.is(value, holders[holder])) continue;
       if (!Array.isArray(value)) return 0;
-      if (value === holders[holder]) continue;
       holders[holder] = value;
       changed |= place.bit;
     }
