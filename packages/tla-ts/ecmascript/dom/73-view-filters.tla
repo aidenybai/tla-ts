@@ -201,13 +201,19 @@ FilterImageOf(s, element) ==
   LET at == SvgHref(s, element)
       href == IF at = 0 THEN WebAttrOr(s, element, N("href"), <<>>) ELSE O(s, element).slots.attrs[at].value
   IN IF href = <<>> THEN Null ELSE IF href[1] = 35 THEN ShapeReferent(s, element, href) ELSE Absent
+\* Where the primitive's region starts, in the units of its element. Browsers draw an element that a feImage without a place names from there.
+FilterStart(space, own, axis) ==
+  LET scale == space.whole[IF axis = 1 THEN 1 ELSE 6]
+      at == NumDiv(NumSub(own[IF NumLess(scale, PosZero) THEN axis + 2 ELSE axis], space.whole[12 + axis]), scale)
+      size == NumSub(space.box[axis + 2], space.box[axis])
+  IN IF ~space.isBoxed THEN at ELSE IF NumIsZero(size) THEN PosZero ELSE NumDiv(NumSub(at, space.box[axis]), size)
 \* An image primitive (§9.15), whose picture fills its subregion as one in an image element does.
 FilterImage(got, element, space, own) ==
   LET of == FilterImageOf(got.s, element)
       asked == ImageOf(got.s, element).current
       request == FilmFaced(got, LayoutTarget(element), asked)
       clear == <<FilterKind(N("merge"))>>
-      Side(name, axis) == LET n == FilterLength(got, element, SmilSeenOr(got.s, element, name, <<48>>), IF space.isBoxed THEN OneNum ELSE space.view[axis]) IN IF n = Absent THEN PosZero ELSE n
+      Side(name, axis) == LET n == FilterLength(got, element, SmilSeenOr(got.s, element, name, <<>>), IF space.isBoxed THEN OneNum ELSE space.view[axis]) IN IF n = Absent THEN FilterStart(space, own, axis) ELSE n
       inner == MatrixTimes(IF space.isBoxed THEN MatrixTimes(space.matrix, VectorUnit(space.box)) ELSE space.matrix, MatrixMove(Side(<<120>>, 1), Side(<<121>>, 2), PosZero))
       shape == ShapeOwn(got, of, space.view)
       ops == IF shape.m = Absent THEN <<>> ELSE VectorOps(got, of, shape.view, MatrixTimes(inner, shape.m), {}, InkSheet)

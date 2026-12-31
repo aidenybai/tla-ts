@@ -180,4 +180,23 @@ describe("filter primitives", () => {
       ),
     ).toEqual(["2", "TRUE", "<<30, 10, 50, 40>>"]);
   });
+
+  it("starts an image primitive without a place where its region does", async () => {
+    const getStart = (scale: number, isBoxed: string, axis: number) =>
+      `LET whole == [i \\in 1..16 |-> IntV(CASE i \\in {1, 6} -> ${scale} [] i = 13 -> 100 [] i = 14 -> 20 [] OTHER -> 0).value]
+           box == [i \\in 1..4 |-> IntV(<<0, 0, 40, 50>>[i]).value]
+           own == [i \\in 1..4 |-> IntV(<<60, 40, 200, 120>>[i]).value]
+       IN CssNumberText(FilterStart([whole |-> whole, box |-> box, isBoxed |-> ${isBoxed}], own, ${axis})) = `;
+    expect(
+      await print(
+        [
+          `${getStart(2, "FALSE", 1)} N("-20")`,
+          `${getStart(2, "FALSE", 2)} N("10")`,
+          `${getStart(2, "TRUE", 1)} N("-0.5")`,
+          `${getStart(-2, "FALSE", 1)} N("-50")`,
+        ],
+        false,
+      ),
+    ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
+  });
 });
