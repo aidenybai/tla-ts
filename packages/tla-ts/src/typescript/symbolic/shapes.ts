@@ -341,6 +341,13 @@ export const createShapes = (
     throw heap.refuse("a place of the state that holds a time, a random value or something else");
   };
 
+  const createOverflow = () =>
+    new Overflow(
+      heap.refuse(
+        `a place of the state that takes more than ${MOST_MEMBERS} values, each of which the program's code needs`,
+      ),
+    );
+
   const join = (left: Shape, right: Shape, origin: Origin): Shape => {
     if (left.kind === "constant" && right.kind === "constant" && isSame(left.value, right.value)) {
       return left;
@@ -348,11 +355,7 @@ export const createShapes = (
     if (left.kind === "choice" && right.kind === "choice") {
       const members = joinMembers(left.members, right.members);
       if (members.length > MOST_MEMBERS) {
-        throw new Overflow(
-          heap.refuse(
-            `a place of the state that takes more than ${MOST_MEMBERS} values, each of which the program's code needs`,
-          ),
-        );
+        throw createOverflow();
       }
       if (isGrowing(members)) {
         throw new Overflow(
@@ -519,6 +522,7 @@ export const createShapes = (
     createKnownChoice,
     settle,
     getShape,
+    createOverflow,
     join,
     open,
     createChoice,

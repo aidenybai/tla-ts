@@ -185,7 +185,7 @@ const writeState = (object: JsObject, state: ObjectState) => {
   if (state.elements !== undefined) object.typed?.elements.set(state.elements);
 };
 
-type GrowingCell =
+type LostCell =
   | { kind: "binding"; binding: Binding }
   | { kind: "property"; object: JsObject; key: MemberKey }
   | { kind: "contents"; object: JsObject };
@@ -359,7 +359,7 @@ export const createHeap = (
   let lost: Reach | undefined;
   const lostKeys = createChanges();
   let hasLostModules = false;
-  let growing: TlaTypeScriptError | undefined;
+  let lostCellCause: TlaTypeScriptError | undefined;
   let isInheritedUsed = false;
   let lostCause: TlaUnknownValueError | undefined;
   const fromSkipped = new Set<Stored>();
@@ -805,8 +805,9 @@ export const createHeap = (
   const isReached = (item: Binding | JsObject, reach: Reach) =>
     reach.items.has(item) ||
     (item instanceof JsObject &&
-      item.host !== undefined &&
-      (reach.isHostReached || reach.isCallerReached || reach.isReplacingBuiltins));
+      ((item.typed !== undefined && reach.items.has(item.typed.owner)) ||
+        (item.host !== undefined &&
+          (reach.isHostReached || reach.isCallerReached || reach.isReplacingBuiltins))));
 
   const isUnread = (item: Binding | JsObject) =>
     item.id >= builtinCount &&
@@ -833,7 +834,7 @@ export const createHeap = (
     heap.unread === undefined && heap.pending === undefined
       ? (heap.lostState ??
         interruption?.cause ??
-        growing ??
+        lostCellCause ??
         lostCause ??
         refuseValue("a read of what a caller's code may have changed"))
       : new Pending();
@@ -914,6 +915,17 @@ export const createHeap = (
 
   const isLost = (item: Binding | JsObject) => lost?.items.has(item) === true;
 
+  const listLostParts = (object: JsObject): Stored[] => {
+    if (isLost(object)) return [object];
+    const names = lost?.fields.get(object);
+    return [...object.properties].flatMap((entry) => {
+      const name = getKeyText(entry[0]);
+      const property = entry[1];
+      if (name === undefined || names?.has(name) !== true) return [];
+      return property.kind === "data" ? [property.value] : [property.get, property.set];
+    });
+  };
+
   const listChangedKeys = (part: ts.Node | undefined) =>
     hasChangedBuiltins || part === undefined ? createChanges([ANY_KEY]) : heap.listChanges(part);
 
@@ -939,7 +951,7 @@ export const createHeap = (
   const hasSkipped = () => (interruption?.skipped.length ?? 0) > 0;
 
   const useInherited = (name: string) => {
-    if (growing !== undefined || hasSkipped()) {
+    if (lostCellCause !== undefined || hasSkipped()) {
       throw refuseValue(`a call of ${name}, which a caller may replace`);
     }
     isInheritedUsed = true;
@@ -2295,6 +2307,7 @@ export const createHeap = (
           (lost.isHostReached ? 1 : 0) +
           (lost.isHandingOver ? 1 : 0) +
           (lost.isHostHolding ? 1 : 0) +
+          (lost.isHoldingBuiltins ? 1 : 0) +
           (lost.isMovingObjects ? 1 : 0)),
     skip,
     getReach: () => interruption?.reach,
@@ -2378,8 +2391,8 @@ export const createHeap = (
     loseObject: (object: JsObject) => {
       if (lost !== undefined) lose({ ...lost, items: new Set([object]) });
     },
-    loseGrowing: (cell: GrowingCell, cause: TlaTypeScriptError) => {
-      growing ??= new TlaUnknownValueError(cause.message);
+    loseCell: (cell: LostCell, cause: TlaTypeScriptError) => {
+      lostCellCause ??= new TlaUnknownValueError(cause.message);
       const name = cell.kind === "property" ? getKeyText(cell.key) : undefined;
       lose(
         cell.kind === "property" && name !== undefined
@@ -2394,6 +2407,13 @@ export const createHeap = (
       );
     },
     listLostChanges: () => [...bindings.keys()].filter(isLost),
+    listMoved: () =>
+      [
+        ...[...bindings.keys()].filter(isLost).map((binding) => binding.value),
+        ...[...objects.keys()].flatMap(listLostParts),
+      ]
+        .map(resolve)
+        .filter((value) => value instanceof JsObject),
     restore: () => {
       unknownCount = unknownBoundary;
       for (const [binding, value] of bindings) binding.value = value;

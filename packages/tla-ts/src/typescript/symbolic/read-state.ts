@@ -110,7 +110,7 @@ export const isCalled = (node: ts.Node) =>
   (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
   node.parent.expression === node;
 
-const SCHEDULERS = new Set([
+export const SCHEDULERS = new Set([
   "clearImmediate",
   "clearInterval",
   "clearTimeout",

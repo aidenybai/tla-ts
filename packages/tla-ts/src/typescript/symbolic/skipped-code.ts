@@ -148,9 +148,16 @@ export interface Reach {
 
 interface ReachOptions {
   heap: Heap;
-  code: RunningCode;
+  code: RunningCode | undefined;
+  held: readonly Stored[];
   earlier: Reach | undefined;
   getClass: (value: JsObject) => RunningCode | undefined;
+}
+
+interface Call {
+  callee: JsObject;
+  code: RunningCode;
+  isInner: boolean;
 }
 
 interface ObjectPath {
@@ -355,10 +362,13 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const reached = new Set<JsObject>();
   const named = new Set(earlier?.named);
   const direct = new Set<JsObject>();
-  const pending: Stored[] = [];
+  const pending: Stored[] = [...options.held];
   const links: Stored[] = [];
   const writes: ObjectWrite[] = [];
   const called = new Set<JsObject>();
+  const calls: Call[] = [];
+  const owners = new Map<RunningCode, JsObject>();
+  const runLater = new Set<JsObject>();
   const readCallee = new Set<JsObject>();
   const mentioned = new Set<string>();
   let isMovingWithSet = false;
@@ -371,7 +381,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   let isReplacingBuiltins = false;
   let isHoldingBuiltins = false;
   let isListingValues = false;
-  let isMovingObjects = earlier?.isMovingObjects === true;
+  let isMovingObjects = earlier?.isMovingObjects === true || options.held.length > 0;
   let isAssigningFields = false;
   let isEverythingWritten = false;
   let isHoldingChanges = false;
@@ -387,7 +397,6 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   let isHostHolding = earlier?.isHostHolding === true;
   let isHostKept = isHandingOver;
   let isScheduled = false;
-  let hasFunctions = false;
   let isUnstable = false;
 
   const getFunctionCode = (value: JsObject): RunningCode | undefined =>
@@ -719,7 +728,6 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     const visit = (node: ts.Node) => {
       if (isTypeCode(node)) return;
       if (!isKnownSyntax(node)) isListed = false;
-      hasFunctions ||= ts.isFunctionLike(node) && node !== code.node;
       readGiven(node, code);
       isCallingUnknown ||= isCallingOther(node, code);
       const member = node.parent === code.node ? getMemberName(node) : undefined;
@@ -770,8 +778,10 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
           meet(binding);
           if (code !== options.code || isInMadeFunction(node, code.node)) named.add(binding);
           const callee = getCalled(node, binding);
-          if (callee !== undefined) called.add(callee);
-          else if (getHostOrigin(node, code) === "host") {
+          if (callee !== undefined) {
+            called.add(callee);
+            calls.push({ callee, code, isInner: isInMadeFunction(node, code.node) });
+          } else if (getHostOrigin(node, code) === "host") {
             const held = heap.resolve(binding.value);
             isHostReached = true;
             addHeldEffect(held);
@@ -811,7 +821,8 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const isListedObject = (value: JsObject) =>
     value.term === undefined &&
     !value.isCopy &&
-    (value.prototype === null ||
+    (value.typed !== undefined ||
+      value.prototype === null ||
       heap.isIntrinsic(value.prototype) ||
       !(heap.isBuiltin(value.prototype) || value.prototype.host !== undefined)) &&
     (value.call === undefined ||
@@ -934,7 +945,23 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       : undefined;
   };
 
-  const isRunLater = () => hasFunctions && (isHostReached || isHostKept || isScheduled);
+  const isLaterCode = (code: RunningCode) => {
+    const owner = owners.get(code);
+    return code !== options.code && (owner === undefined || runLater.has(owner));
+  };
+
+  const findRunLater = () => {
+    for (let count = -1; count < runLater.size;) {
+      count = runLater.size;
+      for (const call of calls) {
+        if (call.isInner || isLaterCode(call.code)) runLater.add(call.callee);
+      }
+    }
+  };
+
+  const isRunLater = (write: ObjectWrite) =>
+    (isHostReached || isHostKept || isScheduled) &&
+    (isLaterCode(write.code) || isInMadeFunction(write.root, write.code.node));
 
   const isMovable = (write: ObjectWrite, path: ObjectPath) =>
     !isSettled(getRootName(write.root), write.code) ||
@@ -947,7 +974,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     if (isFoundOutside && write.kind === "field" && !UNSETTLING_NAMES.has(write.key)) {
       builtinKeys.add(write.key);
     } else isReplacingBuiltins ||= isFoundOutside && write.kind !== "method";
-    isUnstable ||= isRunLater();
+    isUnstable ||= isRunLater(write);
   };
 
   const setField = (object: JsObject, name: string) => {
@@ -994,7 +1021,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     }
     const written = findWritten(write);
     if (written !== undefined) {
-      isUnstable ||= isRunLater() && isMovable(write, written);
+      isUnstable ||= isRunLater(write) && isMovable(write, written);
       if (write.kind === "field") setField(written.object, write.key);
       else items.add(written.object);
       holders.push(...written.holders);
@@ -1038,7 +1065,10 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       meet(callee);
       readCaptured(callee);
       const code = getFunctionCode(callee);
-      if (code !== undefined) readCode(code);
+      if (code !== undefined) {
+        owners.set(code, callee);
+        readCode(code);
+      }
       readPending();
     }
   };
@@ -1048,6 +1078,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     isHiddenWriting || isHostChanging() || ((isNamingMaker || isSettingFields) && isMakingOdd());
 
   const isRunning = (method: NamedMethod) =>
+    options.held.length > 0 ||
     (method.name === NEW_NAME && isNamingMaker && (isMakingInstances || isMakingOdd())) ||
     isWritingHidden() ||
     method.uses.has(method.name) ||
@@ -1068,10 +1099,16 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       readCallees();
     }
   };
-  readCode(options.code);
+  if (options.code !== undefined) readCode(options.code);
   readMethods();
   if (isHostReached && heap.hasSubscribed()) {
-    pending.push(...heap.channelFunctions.values());
+    for (const listener of heap.channelFunctions.values()) {
+      const isInline = listener.code !== undefined && ts.isCallExpression(listener.code.parent);
+      if (isInline) {
+        called.add(listener);
+        runLater.add(listener);
+      } else pending.push(listener);
+    }
     readMethods();
   }
   isMeetingEarlier ||=
@@ -1093,6 +1130,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const isHidden = isWritingHidden();
   isEverythingWritten ||= isHoldingChanges || isHidden;
   isReplacingBuiltins ||= writes.some(isWritingBuiltin) || (isHidden && isHoldingBuiltins);
+  findRunLater();
   for (const write of writes) applyWrite(write);
   const isMoved = holders.some(
     (holder) =>
@@ -1132,6 +1170,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       isHoldingChanges ||
       isHidden ||
       isLinkChanged ||
+      (options.held.length > 0 && writes.length > 0) ||
       writes.some((write) => isInMadeFunction(write.root, write.code.node)),
     isCallerReached,
     isCallingCaller: isCallerReached && isCallingUnknown,

@@ -1,0 +1,253 @@
+import { describe, expect, it } from "vite-plus/test";
+import { desugar } from "../../src/contracts/desugar";
+import { TlaTypeScriptError } from "../../src/errors";
+import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
+
+const isProved = (body: string) => {
+  try {
+    const source = compileSymbolicProofSpec({
+      source: desugar(`import { TLA } from "tla";\n${body}`, "spec.ts", "prove"),
+      fileName: "/spec.ts",
+    }).source;
+    const claims = [...source.matchAll(/\n\w+Contract[^\n]* ==\n([\s\S]*?)\n\n/g)];
+    return claims.length > 0 && claims.every((claim) => claim[1].trim() === "TRUE");
+  } catch (error) {
+    if (error instanceof TlaTypeScriptError) return false;
+    throw error;
+  }
+};
+
+const UNREAD = '"a".localeCompare("b");';
+
+describe("contracts beside an object that moves into a place the prover has lost", () => {
+  const createMoving = (lose: string, store: string, write: string, read: string) => `
+class Box { inner: any; constructor(inner: any) { this.inner = inner; } bump() { this.inner.count = 6; } }
+const first: any = { count: 5 };
+const spare: any = { count: 5, inner: { count: 5 } };
+const held = { count: 5 };
+let total = 5;
+let place: any = first;
+const holder: any = { place: first };
+export const lose = () => { ${lose} };
+export const store = () => { ${store} };
+export const write = () => { ${write} };
+export const read = () => ${read};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+
+  it.each([
+    ["place = spare;", "place.count = 6;", "spare.count"],
+    ["place = spare;", "Object.assign(place, { count: 6 });", "spare.count"],
+    ["place = spare;", "delete place.count;", "spare.count"],
+    ["place = spare;", "if (place.inner) place.inner.count = 6;", "spare.inner.count"],
+    ["place = { one: { two: spare } };", "if (place.one) place.one.two.count = 6;", "spare.count"],
+    ["place = [spare];", "if (place[0]) place[0].count = 6;", "spare.count"],
+    ["place = new Map([[1, spare]]);", "if (place.get) place.get(1).count = 6;", "spare.count"],
+    ["place = new Box(spare);", "place.bump?.();", "spare.count"],
+    ["place = () => { spare.count = 6; };", "if (place.call) place();", "spare.count"],
+    ["place = () => { total = 6; };", "if (place.call) place();", "total"],
+    ["place = (one: any) => { one.count = 6; };", "if (place.call) place(spare);", "spare.count"],
+    ["place = { bump() { spare.count = 6; } };", "place.bump?.();", "spare.count"],
+    ["place = { hit(one: any) { one.count = 6; } };", "place.hit?.(spare);", "spare.count"],
+    ["place = [(one: any) => { one.count = 6; }];", "place[0]?.(spare);", "spare.count"],
+    [
+      "place = { set one(count: number) { spare.count = count; } };",
+      "place.one = 6;",
+      "spare.count",
+    ],
+    ["place = spare; throw new Error('late');", "place.count = 6;", "spare.count"],
+  ])("refuse one after %s and %s", (store, write, read) => {
+    for (const lose of [`place = ${UNREAD}`, "place = { next: place };"]) {
+      expect(isProved(createMoving(lose, store, write, read))).toBe(false);
+      expect(isProved(createMoving(lose, store, write, "held.count"))).toBe(true);
+    }
+    const [lose, ...inField] = [`place = ${UNREAD}`, store, write].map((code) =>
+      code.replaceAll("place", "holder.place"),
+    );
+    expect(isProved(createMoving(lose, inField[0], inField[1], read))).toBe(false);
+    expect(isProved(createMoving(lose, inField[0], inField[1], "held.count"))).toBe(true);
+  });
+
+  it("keep an object that no code writes through the place", () => {
+    const lose = `place = ${UNREAD}`;
+    expect(isProved(createMoving(lose, "place = spare;", "total = 5;", "spare.count"))).toBe(true);
+  });
+});
+
+describe("contracts beside an object that one action writes and another replaces", () => {
+  const createReplaced = (write: string, swap: string, read: string) => `
+const held = { count: 5 };
+const spare = { count: 5 };
+let list = [{ count: 5 }, { count: 5 }];
+let box: any = held;
+const holder: any = { box: held, spare: { count: 5 } };
+export const write = () => { ${write} };
+export const swap = () => { ${swap} };
+export const listen = () => { ${UNREAD} };
+export const read = () => ${read};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+
+  it.each([
+    ["for (const one of list) one.count = 6;", "list = [spare, spare]; list.fill(list[0]);"],
+    ["list[0].count = 6;", "list = [spare, { count: 5 }];"],
+  ])("tell the object that %s reaches after %s", (write, swap) => {
+    expect(isProved(createReplaced(write, swap, "held.count"))).toBe(true);
+    expect(isProved(createReplaced(write, swap, "spare.count"))).toBe(false);
+  });
+
+  it.each(["box.count = 6;", "holder.box.count = 6;"])(
+    "refuse the object that %s reaches through another variable",
+    (write) => {
+      const swap = "holder.box = holder.spare; box = holder.box;";
+      expect(isProved(createReplaced(write, swap, "holder.spare.count"))).toBe(false);
+      expect(isProved(createReplaced(write, swap, "spare.count"))).toBe(true);
+    },
+  );
+});
+
+describe("contracts beside a list that an action makes longer", () => {
+  const createList = (add: string, read: string, claim: string) => `
+const held = { count: 5 };
+const spare = { count: 5 };
+const kept: (() => void)[] = [];
+export const add = () => { ${add} };
+export const run = () => { for (const one of kept) one(); };
+export const listen = () => { ${UNREAD} };
+export const read = () => ${read};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value ${claim});
+`;
+  const PUSH = "kept.push(() => { spare.count = 6; });";
+
+  it("follow one that never ends", () => {
+    const add = `try { ${UNREAD} ${PUSH} } catch {}`;
+    expect(isProved(createList(add, "held.count", "=== 5"))).toBe(true);
+    expect(isProved(createList(add, "spare.count", "=== 5"))).toBe(false);
+    expect(isProved(createList(add, "kept.length", "< 9"))).toBe(false);
+  });
+
+  it.each([
+    `if (kept.length < 12) ${PUSH}`,
+    `if (kept.length === 12) return; ${PUSH}`,
+    `${PUSH} if (kept.length > 12) kept.shift();`,
+    `${PUSH} kept.splice(12);`,
+    `${PUSH} kept.length = Math.min(kept.length, 12);`,
+  ])("count one that ends: %s", (add) => {
+    expect(isProved(createList(add, "kept.length", "<= 12"))).toBe(true);
+    expect(isProved(createList(add, "kept.length", "< 12"))).toBe(false);
+  });
+});
+
+describe("contracts beside a built-in that another export hands over", () => {
+  const createHanded = (body: string, claim: string) => `
+class Tool { run() { return 0; } rest() { return 1; } }
+const timers: any = process.getBuiltinModule("timers");
+export const arm = () => { ${body} };
+export const put = (): number => ${claim};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 0);
+`;
+
+  it.each([
+    ["timers.setTimeout(CHANGE, 0, OBJECT);", "given.KEY = () => 7;"],
+    ["setImmediate(CHANGE, OBJECT);", "Reflect.set(given, 'KEY', () => 7);"],
+    ["process.nextTick(CHANGE, OBJECT);", "const name: string = 'KEY'; given[name] = () => 7;"],
+    ["Promise.resolve(OBJECT).then(CHANGE);", "Object.assign(given, { KEY() { return 7; } });"],
+    ["Promise.reject(OBJECT).catch(CHANGE);", "given.KEY = () => 7;"],
+    ["(CHANGE)(OBJECT);", "Object.assign(given, { KEY: () => 7, extra: 1 });"],
+  ])("follow the one field that a callback changes: %s %s", (call, change) => {
+    for (const [object, other, read, claim] of [
+      ["Math", "cbrt", "abs", "Math.abs(0)"],
+      ["Tool.prototype", "rest", "run", "new Tool().run()"],
+    ]) {
+      const create = (key: string) =>
+        createHanded(
+          call
+            .replace("CHANGE", `(given: any) => { ${change.replace("KEY", key)} }`)
+            .replace("OBJECT", object),
+          claim,
+        );
+      expect(isProved(create(other))).toBe(true);
+      expect(isProved(create(read))).toBe(false);
+    }
+  });
+
+  it.each([
+    "Promise.resolve(Math).then((given: any) => Object.assign(given, timers));",
+    "Promise.resolve(Math).then((given: any) => Object.assign(given, { ...timers }));",
+    "Promise.resolve(Math).then((given: any) => Object.assign(given, { [timers.name]: 1 }));",
+  ])("forget every field of one after %s", (body) => {
+    expect(isProved(createHanded(body, "Math.abs(0)"))).toBe(false);
+  });
+
+  it("forget the field that a function of Node adds to one", () => {
+    const body = `
+  const util: any = process.getBuiltinModule("util");
+  setTimeout((given: any) => util.inherits(given, Tool), 0, Math);
+`;
+    expect(isProved(createHanded(body, '"super_" in Math ? 1 : 0'))).toBe(false);
+  });
+});
+
+describe("contracts beside skipped code that reaches a typed array", () => {
+  const LISTEN = `process.getBuiltinModule("diagnostics_channel").channel("d").subscribe(() => {});`;
+  const createTyped = (arrays: string, write: string) => `
+${arrays}
+export const put = (_size: number) => { ${LISTEN} ${write} };
+export const read = () => held[0];
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 0);
+`;
+
+  it.each([
+    "Buffer.from((spare as any).buffer).fill(9);",
+    'process.getBuiltinModule("crypto").randomFillSync(spare);',
+    "new DataView((spare as any).buffer).setInt8(0, 9);",
+  ])("tell its memory from another's after %s", (write) => {
+    const apart = "const held = new Uint8Array(8); const spare = new Uint8Array(8);";
+    expect(isProved(createTyped(apart, write))).toBe(true);
+    for (const shared of [
+      "const held = new Uint8Array(8); const spare = held;",
+      "const held = new Uint8Array(8); const spare = held.subarray(0, 4);",
+      "const spare = new Uint8Array(8); const held = spare.subarray(0, 4);",
+      "const all = new Uint8Array(8); const spare = all.subarray(0, 4); const held = all.subarray(0, 6);",
+    ]) {
+      expect(isProved(createTyped(shared, write))).toBe(false);
+    }
+  });
+});
+
+describe("contracts beside a function that the host runs later", () => {
+  const createLater = (setup: string, run: string, moved: string) => `
+const held = { count: 5 };
+const spare = { count: 5 };
+const other = { count: 5 };
+export const put = () => {
+  let place = spare;
+  ${setup}
+  const timers: any = process.getBuiltinModule("timers");
+  timers.setTimeout(${run}, 0);
+  place = ${moved};
+};
+export const read = () => held.count;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+
+  it.each([
+    ["", "() => { place.count = 6; }"],
+    ["const later = () => { place.count = 6; };", "later"],
+    ["const later = () => { place.count = 6; };", "() => later()"],
+    ["const write = () => { place.count = 6; }; const later = () => write();", "() => later()"],
+    ["const own = { run() { place.count = 6; } };", "own.run"],
+    ["const make = () => () => { place.count = 6; };", "make()"],
+  ])("refuse the object that a variable holds by then: %s %s", (setup, run) => {
+    expect(isProved(createLater(setup, run, "held"))).toBe(false);
+    expect(isProved(createLater(setup, run, "other"))).toBe(true);
+  });
+
+  it("keep one that only a later statement puts in the variable", () => {
+    const write = "const write = () => { place.count = 6; };";
+    expect(isProved(createLater(write, "() => {}, write()", "held"))).toBe(true);
+    expect(isProved(createLater("place = held;", "() => {}, place.count = 6", "other"))).toBe(
+      false,
+    );
+  });
+});

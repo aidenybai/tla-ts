@@ -2083,6 +2083,27 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
   };
 
+  const loseMoved = () => {
+    const held = heap.listMoved();
+    if (held.length === 0) return;
+    const reach = listReached({
+      heap,
+      code: undefined,
+      held,
+      earlier: heap.getReach(),
+      getClass: getRunningClass,
+    });
+    if (
+      reach === undefined ||
+      reach.isCallerReached ||
+      reach.isReplacingBuiltins ||
+      reach.builtinKeys.size > 0
+    ) {
+      throw heap.createUnread();
+    }
+    heap.lose(reach);
+  };
+
   const skip = (part: ts.Statement, scope: Scope, cause: TlaTypeScriptError) => {
     if (heap.isInheritedUsed()) throw cause;
     const reach =
@@ -2090,6 +2111,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         ? listReached({
             heap,
             code: { node: part, receiver: scope.frame.receiver, find: (name) => find(scope, name) },
+            held: [],
             earlier: heap.getReach(),
             getClass: getRunningClass,
           })
@@ -2480,6 +2502,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   return {
     findClass,
+    loseMoved,
     loopRules,
     createModuleScope,
     declareModule,

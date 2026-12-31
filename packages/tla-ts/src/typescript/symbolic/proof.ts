@@ -50,6 +50,7 @@ import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, hasSameShape, Thrown, type ObjectState } from "./heap";
 import { isHoldingObjects } from "./held-objects";
+import { isNeverShortened, listPushed } from "./growing-lists";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
@@ -101,6 +102,8 @@ const MOST_PATHS = 2_000;
 const MOST_ROUNDS = 20;
 
 const MOST_NESTED = 20;
+
+const MOST_PUSHES = 8;
 
 class Restart {}
 
@@ -202,6 +205,17 @@ const getCellName = (cell: Cell) =>
       : cell.kind === "property"
         ? getKeyName(cell.key).replace(/^#/, "")
         : cell.object.className.toLowerCase();
+
+const findTorn = (
+  places: readonly Place[],
+  parts: readonly PartCell[],
+  copied: ReadonlySet<JsObject>,
+) => {
+  for (const cell of [...places.map((place) => place.cell), ...parts]) {
+    if ("object" in cell && copied.has(cell.object)) return cell;
+  }
+  return undefined;
+};
 
 const getOrigin = (cell: Cell): Origin =>
   cell.kind === "binding"
@@ -732,6 +746,11 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     );
   };
 
+  const createTornError = (cell: PartCell) =>
+    heap.refuse(
+      `a write to ${getCellName(cell)} of an object that an action also replaces: do one of them`,
+    );
+
   const attempt = () => {
     isStale = false;
     const lostCount = heap.countLost();
@@ -1000,6 +1019,9 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     };
 
     const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
+      const lostBefore = heap.countLost();
+      interpreter.loseMoved();
+      if (heap.countLost() > lostBefore) throw new Restart();
       const changed = heap.getChanges();
 
       const getChange = (cell: Cell, before: Stored, after: Stored): Change[] => {
@@ -1431,6 +1453,21 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       functions.some((programFunction) => isFree(programFunction.kind)) &&
       functions.every((programFunction) => programFunction.kind !== "invariant");
 
+    const isEndless = (contents: JsObject, shape: Shape, programFunction: ProgramFunction) => {
+      const value = programFunction.value;
+      return (
+        isLenient &&
+        value.code !== undefined &&
+        shape.kind === "choice" &&
+        shape.members.length >= MOST_PUSHES &&
+        listPushed(value.code).some(
+          (name) =>
+            value.findBinding?.(name)?.value === contents &&
+            files.every((file) => isNeverShortened(file, name)),
+        )
+      );
+    };
+
     const joinShapes = (cell: Cell, left: Shape, right: Shape) => {
       try {
         return shapes.join(left, right, getOrigin(cell));
@@ -1440,7 +1477,14 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       }
     };
 
-    const widenPlaces = (paths: readonly Path[]) => {
+    const loseGrowing = (cell: PartCell, overflow: Overflow): never => {
+      growing = undefined;
+      joined = undefined;
+      heap.loseCell(cell, overflow.error);
+      throw new Restart();
+    };
+
+    const widenPlaces = (paths: readonly Path[], programFunction: ProgramFunction) => {
       const news: News[] = [];
       let isWider = false;
       for (const change of paths.flatMap((path) => path.outcome?.changes ?? [])) {
@@ -1455,6 +1499,9 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         if (found === undefined) places.push(place);
         const shape = joinShapes(cell, place.shape, shapes.getShape(change.value, origin));
         if (found !== undefined && shapes.isCovering(place.shape, shape)) continue;
+        if (cell.kind === "contents" && isEndless(cell.object, shape, programFunction)) {
+          loseGrowing(cell, shapes.createOverflow());
+        }
         if (shape.kind === "choice") {
           const count = place.shape.kind === "choice" ? place.shape.members.length : 0;
           const members = shape.members.slice(count);
@@ -1469,7 +1516,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     const runOrSkip = (programFunction: ProgramFunction, news?: News) => {
       try {
         const paths = run(programFunction, news);
-        return { paths, widened: widenPlaces(paths) };
+        return { paths, widened: widenPlaces(paths, programFunction) };
       } catch (error) {
         const isUnsupported =
           error instanceof TlaTypeScriptError ||
@@ -1477,11 +1524,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         const label = getLabel(programFunction);
         if (!isUnsupported || isFree(programFunction.kind)) throw error;
         if (error instanceof Overflow && isLenient && growing !== undefined) {
-          const cell = growing;
-          growing = undefined;
-          joined = undefined;
-          heap.loseGrowing(cell, error.error);
-          throw new Restart();
+          loseGrowing(growing, error);
         }
         if (
           contracts.hasLoopRules() &&
@@ -1549,6 +1592,18 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       }
     };
     const runs = runAll();
+    const torn = isLenient ? findTorn(places, parts, shapes.copied) : undefined;
+    if (torn !== undefined) {
+      const cause = createTornError(torn);
+      heap.loseCell(torn, cause);
+      for (const place of places) {
+        const isHoldingCopy = place.shape.kind === "record" || isMaybeObjectShape(place.shape);
+        if (place.cell.kind !== "joint" && isHoldingCopy) {
+          heap.loseCell(place.cell, cause);
+        }
+      }
+      if (heap.countLost() > lostCount) throw new Restart();
+    }
     const links = findLinks(runs);
     return isStale || heap.countLost() > lostCount
       ? undefined
@@ -1619,13 +1674,8 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       entry,
     );
   }
-  for (const cell of [...places.map((place) => place.cell), ...proof.parts]) {
-    if ("object" in cell && shapes.copied.has(cell.object)) {
-      throw heap.refuse(
-        `a write to ${getCellName(cell)} of an object that an action also replaces: do one of them`,
-      );
-    }
-  }
+  const torn = findTorn(places, proof.parts, shapes.copied);
+  if (torn !== undefined) throw createTornError(torn);
   if ([...heap.frozen].some((object) => heap.written.has(object))) {
     throw heap.refuse("a write into an object that a function also freezes: do one of them");
   }

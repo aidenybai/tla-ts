@@ -13,11 +13,25 @@ import {
   RUNNING_METHODS,
 } from "./builtin-uses";
 import { getGlobalEffect } from "./known-effects";
-import { getOutermostCast, getWrittenTarget, isHelper, isHelperCall } from "./read-state";
+import {
+  getOutermostCast,
+  getWrittenTarget,
+  isHelper,
+  isHelperCall,
+  SCHEDULERS,
+} from "./read-state";
 import { BUILTIN_METHODS, isMemberAccess } from "./skipped-writes";
 import { ANY_KEY, createChanges } from "./values";
 
 const DEFAULT_NAME = "default";
+
+const PASSING_METHODS = new Set([
+  ...SCHEDULERS,
+  ...Object.getOwnPropertyNames(Promise.prototype),
+  "nextTick",
+]);
+
+const PROMISE_MAKERS = new Set(Object.getOwnPropertyNames(Promise));
 
 const listNodes = (root: ts.Node, isWanted: (node: ts.Node) => boolean) => {
   const found: ts.Node[] = [];
@@ -100,6 +114,15 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
     );
   };
 
+  const isPassingOn = (callee: ts.Expression) => {
+    if (ts.isIdentifier(callee)) return SCHEDULERS.has(callee.text);
+    if (!ts.isPropertyAccessExpression(callee)) return false;
+    const holder = skipCasts(callee.expression);
+    const isPromise =
+      ts.isIdentifier(holder) && holder.text === "Promise" && !isOfProgram(holder, checker);
+    return (isPromise ? PROMISE_MAKERS : PASSING_METHODS).has(callee.name.text);
+  };
+
   const isReflecting = (node: ts.CallExpression | ts.NewExpression) => {
     const method = getReflected(node);
     if (method === undefined || node.arguments === undefined) return false;
@@ -142,9 +165,13 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
       units.set(name, (units.get(name) ?? new Set<ts.Node>()).add(getUnit(node)));
     }
   }
-  const given = files.flatMap((file) =>
-    listNodes(file, (node) => listGiven(node).length > 0).flatMap(listGiven),
+  const handing = files.flatMap((file) =>
+    listNodes(file, (node) => listGiven(node).length > 0).filter(
+      (node) => ts.isCallExpression(node) || ts.isNewExpression(node),
+    ),
   );
+  const given = handing.flatMap(listGiven);
+  const isGivenChanged = handing.some((node) => !isPassingOn(skipCasts(node.expression)));
 
   return (part: ts.Node) => {
     const reached = new Set<ts.Node>([part, ...given]);
@@ -203,7 +230,7 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
       for (const inner of listNodes(node, () => true)) reach(inner);
     }
     if (changes.builtins.delete(HELD_KEY)) {
-      if (given.length > 0) changes.builtins.add(ANY_KEY);
+      if (isGivenChanged) changes.builtins.add(ANY_KEY);
       uses.addWritten(part, changes);
       for (const node of reached) visitLater(node, (code) => uses.addWritten(code, changes));
     }

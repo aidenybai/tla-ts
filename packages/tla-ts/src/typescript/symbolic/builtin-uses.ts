@@ -458,37 +458,65 @@ const isOnlyCompared = (node: ts.Node) => {
   return isOnlyRead(value) && !isCalled(value);
 };
 
+const getConstantText = (node: ts.Expression, checker: ts.TypeChecker) => {
+  const declaration = ts.isIdentifier(node)
+    ? getValueSymbol(checker, node)?.valueDeclaration
+    : undefined;
+  const isKnown =
+    declaration !== undefined && ts.isVariableDeclaration(declaration) && isConst(declaration);
+  const value = isKnown && declaration.initializer ? skipCasts(declaration.initializer) : undefined;
+  return value !== undefined && ts.isStringLiteralLike(value) ? value.text : undefined;
+};
+
 const getWrittenKey = (node: MemberAccess, checker: ts.TypeChecker) => {
   const key = getKeyText(node);
   if (key !== undefined || !ts.isElementAccessExpression(node)) return key ?? ANY_KEY;
+  const named = getConstantText(node.argumentExpression, checker);
+  if (named !== undefined) return named;
   const type = checker.getTypeAtLocation(node.argumentExpression);
   return (type.flags & ts.TypeFlags.ESSymbolLike) === 0 ? ANY_KEY : ANY_SYMBOL;
 };
 
-const getDefinedKey = (holder: ts.Node) => {
+const listLiteralKeys = (node: ts.Expression) => {
+  const literal = skipCasts(node);
+  if (!ts.isObjectLiteralExpression(literal)) return undefined;
+  const keys = literal.properties.map((property) =>
+    property.name === undefined || ts.isComputedPropertyName(property.name)
+      ? "__proto__"
+      : property.name.text,
+  );
+  return keys.includes("__proto__") ? undefined : keys;
+};
+
+const listDefinedKeys = (holder: ts.Node): readonly Key[] | undefined => {
   const call = holder.parent;
   if (!ts.isCallExpression(call) || call.arguments[0] !== holder) return undefined;
   const define = call.expression;
-  const isDefining =
+  const isOfObject =
     ts.isPropertyAccessExpression(define) &&
-    define.name.text === "defineProperty" &&
     ts.isIdentifier(define.expression) &&
-    define.expression.text === "Object" &&
+    define.expression.text === "Object";
+  if (!isOfObject) return undefined;
+  const key = call.arguments[1];
+  if (define.name.text === "assign" && call.arguments.length === 2) return listLiteralKeys(key);
+  return define.name.text === "defineProperty" &&
     call.arguments.length === 3 &&
-    ts.isStringLiteralLike(call.arguments[1]);
-  return isDefining && ts.isStringLiteralLike(call.arguments[1])
-    ? call.arguments[1].text
+    ts.isStringLiteralLike(key)
+    ? [key.text]
     : undefined;
 };
 
-const findWrittenKey = (holder: ts.Identifier | MemberAccess, checker: ts.TypeChecker) => {
+const listWrittenKeys = (
+  holder: ts.Identifier | MemberAccess,
+  checker: ts.TypeChecker,
+): readonly Key[] | undefined => {
   let key: Key = ts.isIdentifier(holder) ? holder.text : getWrittenKey(holder, checker);
   let value = getOutermostCast(holder);
   while (isMemberAccess(value.parent) && value.parent.expression === value) {
     key = getWrittenKey(value.parent, checker);
     value = getOutermostCast(value.parent);
   }
-  return isInTarget(value) || ts.isDeleteExpression(value.parent) ? key : getDefinedKey(value);
+  return isInTarget(value) || ts.isDeleteExpression(value.parent) ? [key] : listDefinedKeys(value);
 };
 
 const isMadeHere = (node: ts.Expression): boolean => {
@@ -575,22 +603,20 @@ const isRelinking = (node: ts.Node) =>
   isMemberAccess(node.expression) &&
   getKeyText(node.expression) === "setPrototypeOf";
 
-const findFunctionKey = (node: ts.Node, checker: ts.TypeChecker) => {
+const listFunctionKeys = (node: ts.Node, checker: ts.TypeChecker): readonly Key[] => {
   if (ts.isIdentifier(node)) {
-    return isInTarget(getOutermostCast(node)) && isMadeByProgram(node, checker)
-      ? ANY_KEY
-      : undefined;
+    return isInTarget(getOutermostCast(node)) && isMadeByProgram(node, checker) ? [ANY_KEY] : [];
   }
   if (isMemberAccess(node)) {
     const value = getOutermostCast(node);
     const isWritten = isInTarget(value) || ts.isDeleteExpression(value.parent);
     return isWritten && isMaybeFunction(node.expression, checker)
-      ? getWrittenKey(node, checker)
-      : undefined;
+      ? [getWrittenKey(node, checker)]
+      : [];
   }
   const reflected = getReflectedKey(node);
   if (reflected !== undefined && ts.isCallExpression(node)) {
-    return isMaybeFunction(node.arguments[0], checker) ? reflected : undefined;
+    return isMaybeFunction(node.arguments[0], checker) ? [reflected] : [];
   }
   const isMoving =
     ts.isCallExpression(node) &&
@@ -598,7 +624,7 @@ const findFunctionKey = (node: ts.Node, checker: ts.TypeChecker) => {
     MOVING_METHODS.has(node.expression.name.text) &&
     node.arguments.length > 0 &&
     isMaybeFunction(node.arguments[0], checker);
-  return isMoving ? (getDefinedKey(node.arguments[0]) ?? ANY_KEY) : undefined;
+  return isMoving ? (listDefinedKeys(node.arguments[0]) ?? [ANY_KEY]) : [];
 };
 
 const isInUnnamed = (node: ts.Node) => {
@@ -653,9 +679,9 @@ const findTakenKey = (node: ts.Node, checker: ts.TypeChecker) => {
   return isTakingAnyField(node) ? ANY_KEY : undefined;
 };
 
-const addNamed = (key: Key, changes: ChangedKeys): readonly Key[] => {
-  if (key === ANY_KEY) return [ANY_KEY];
-  changes.named.add(key);
+const addNamed = (keys: readonly Key[], changes: ChangedKeys): readonly Key[] => {
+  if (keys.includes(ANY_KEY)) return [ANY_KEY];
+  for (const key of keys) changes.named.add(key);
   return [];
 };
 
@@ -745,14 +771,14 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
       const isDefining = "name" in access && access.name === name && !ts.isBindingElement(access);
       return isDefining ? [] : [ANY_KEY];
     }
-    const changed = findWrittenKey(access, checker);
+    const changed = listWrittenKeys(access, checker);
     if (changed !== undefined) {
       const holder = skipCasts(access.expression);
       const isOwn =
         (getKeyText(access) === "prototype" && isMadeByProgram(holder, checker)) ||
-        (changed === "__proto__" && isFromCaller(holder));
+        (changed.includes("__proto__") && isFromCaller(holder));
       if (isOwn) return [];
-      return [changed === "__proto__" ? ANY_KEY : changed];
+      return changed.includes("__proto__") ? [ANY_KEY] : changed;
     }
     if (isMemberRead(getOutermostCast(access)) || isOnlyCompared(access)) return [];
     return [getKeyText(access) === "constructor" ? ANY_KEY : HELD_KEY];
@@ -801,7 +827,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
       isOnlyRead(value) ||
       isChangingOwn(value.parent.parent) ||
       isConverting(value, node.text) ||
-      findWrittenKey(node, checker) !== undefined
+      listWrittenKeys(node, checker) !== undefined
     ) {
       return false;
     }
@@ -850,7 +876,9 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
       const isOwn = isChangingOwn(call) || isOnlyCompared(node) || isOnlyReading(node);
       const target = ts.isCallExpression(call) ? call.arguments[0] : undefined;
       if (!isOwn) {
-        changes.builtins.add(getReflectedKey(call) ?? (target && getDefinedKey(target)) ?? ANY_KEY);
+        const reflected = getReflectedKey(call);
+        const keys = reflected === undefined ? target && listDefinedKeys(target) : [reflected];
+        for (const key of keys ?? [ANY_KEY]) changes.builtins.add(key);
       }
     }
     if (isMemberAccess(node) && !isLiteral(skipCasts(node.expression), checker)) {
@@ -870,7 +898,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     changes: ChangedKeys,
   ): readonly Key[] => {
     if (FINDING_NAMES.has(node.text)) {
-      const written = ts.isIdentifier(node) ? findWrittenKey(node, checker) : undefined;
+      const written = ts.isIdentifier(node) ? listWrittenKeys(node, checker) : undefined;
       if (written === undefined) {
         if (isOnlyCompared(node)) return [];
         const found = findFoundKey(node, checker);
@@ -880,7 +908,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     }
     if (LINK_NAMES.has(node.text)) return listLinkChanges(node);
     if (!ts.isIdentifier(node) || !isGlobal(node)) return [];
-    const changed = findWrittenKey(node, checker);
+    const changed = listWrittenKeys(node, checker);
     if (changed !== undefined) return addNamed(changed, changes);
     const isKnown =
       !REFLECTORS.has(node.text) ||
@@ -897,11 +925,9 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     if (isTypeOnly(node) || isHelper(node)) return;
     const taken = findTakenKey(node, checker);
     if (taken !== undefined) changes.builtins.add(taken);
-    const written = findFunctionKey(node, checker);
-    if (written !== undefined) changes.functions.add(written);
+    for (const key of listFunctionKeys(node, checker)) changes.functions.add(key);
     if (isMemberAccess(node) && isThisField(node) && isInUnnamed(node)) {
-      const key = findWrittenKey(node, checker);
-      if (key !== undefined) changes.builtins.add(key);
+      for (const key of listWrittenKeys(node, checker) ?? []) changes.builtins.add(key);
     }
     if (isName(node)) for (const key of listNameChanges(node, changes)) changes.builtins.add(key);
     ts.forEachChild(node, (inner) => addChanges(inner, changes));
