@@ -308,4 +308,5 @@ TallyMark(g, node) ==
       kids == TallyBoxes(g, made, v, g.tallies[mark].pieces)
   IN IF mark \notin DOMAIN g.tallies THEN <<>> ELSE IF g.tallies[mark].pieces = <<>> THEN <<>>
      ELSE IF TallyIsInside(LayoutValues(g, node)) THEN <<[k |-> "inline", node |-> made, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE]>>
-     ELSE <<[k |-> "atom", node |-> made, v |-> v, kids |-> kids, flow |-> "flow", display |-> N("inline-block")]>>
+     \* Authors can't change how the lines of a marker are aligned (https://github.com/w3c/csswg-drafts/issues/4568), and Firefox ends them together.
+     ELSE <<[k |-> "atom", node |-> made, v |-> (N("text-align") :> N("end")) @@ (N("text-align-last") :> N("auto")) @@ v, kids |-> kids, flow |-> "flow", display |-> N("inline-block")]>>

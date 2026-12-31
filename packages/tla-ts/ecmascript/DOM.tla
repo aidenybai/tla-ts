@@ -5952,6 +5952,7 @@ RECURSIVE ClampFill(_, _, _, _, _, _, _)
 RECURSIVE ClampLined(_, _, _, _, _, _)
 RECURSIVE ClampNoted(_, _, _, _)
 RECURSIVE ClampText(_)
+RECURSIVE ClampIsolated(_, _, _, _)
 RECURSIVE ClampLine(_, _, _, _, _, _)
 RECURSIVE StripIn(_, _, _, _, _)
 RECURSIVE StripOf(_, _)
@@ -72078,7 +72079,8 @@ TallyMark(g, node) ==
       kids == TallyBoxes(g, made, v, g.tallies[mark].pieces)
   IN IF mark \notin DOMAIN g.tallies THEN <<>> ELSE IF g.tallies[mark].pieces = <<>> THEN <<>>
      ELSE IF TallyIsInside(LayoutValues(g, node)) THEN <<[k |-> "inline", node |-> made, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE]>>
-     ELSE <<[k |-> "atom", node |-> made, v |-> v, kids |-> kids, flow |-> "flow", display |-> N("inline-block")]>>
+     \* Authors can't change how the lines of a marker are aligned (https://github.com/w3c/csswg-drafts/issues/4568), and Firefox ends them together.
+     ELSE <<[k |-> "atom", node |-> made, v |-> (N("text-align") :> N("end")) @@ (N("text-align-last") :> N("auto")) @@ v, kids |-> kids, flow |-> "flow", display |-> N("inline-block")]>>
 CssIsCall(token) == token.t = "function" /\ (IF token.t = "function" THEN WebIsCustomStyle(token.v) ELSE FALSE)
 CssIsWellCall(args) ==
   LET parts == CssSplit(args, 1, 1, <<>>)
@@ -75140,7 +75142,7 @@ ClampLined(g, box, done, x, w, h) ==
       text == ClampText(box)
       isEnding == g.clamp.mode \in {"at", "end"} /\ count # 0 /\ text # <<>>
       row == rows[count]
-      kept == IF count = 0 THEN rows[1].was ELSE IF ~isEnding /\ "trims" \notin DOMAIN box THEN row.got ELSE LayoutEnded(g, box, TrimNoted(box, <<>>, 1, IF isEnding THEN [row.was EXCEPT !.line = ClampLine(g, box, row.was, text, x, w)] ELSE row.was), x, w, h, row.isLast)
+      kept == IF count = 0 THEN rows[1].was ELSE IF ~isEnding /\ "trims" \notin DOMAIN box THEN row.got ELSE LayoutEnded(g, box, TrimNoted(box, <<>>, 1, IF isEnding THEN ClampLine(g, box, row.was, text, x, w) ELSE row.was), x, w, h, row.isLast)
       past == IF count = 0 THEN 0 ELSE Len(row.got.frags)
       told == [points |-> [k \in 1..(Len(rows) - 1) |-> [path |-> <<k>>, lines |-> k]] \o <<>>, lines |-> Len(rows)]
       cut == IF g.clamp.mode = "none" \/ rows = <<>> \/ (count = Len(rows) /\ ~isEnding) THEN done
@@ -75151,14 +75153,21 @@ ClampText(box) ==
   LET text == box.v[N("block-ellipsis")]
       units == CssUnquoted(text)
   IN CASE text = N("no-ellipsis") -> <<>> [] text = N("ellipsis") -> <<8230>> [] OTHER -> EllipsisJoined(units)
+ClampIsolated(g, v, mark, base) ==
+  LET isolate == [k |-> "inline", node |-> Null, v |-> LayoutBare @@ v, kids |-> <<>>, isFirst |-> TRUE, isLast |-> TRUE]
+      side == [box |-> isolate, edges |-> LayoutEdges(isolate.v, 0), isEdge |-> TRUE, isEnd |-> FALSE, w |-> 0, level |-> base]
+      pieces == BidiLeveled(g, [v |-> (N("unicode-bidi") :> N("normal")) @@ (N("direction") :> (IF base % 2 = 1 THEN N("rtl") ELSE N("ltr"))) @@ v], <<mark>>)
+  IN <<side @@ [k |-> "open"]>> \o [i \in DOMAIN pieces |-> [pieces[i] EXCEPT !.level = @ + 2]] \o <<side @@ [k |-> "close"]>>
 ClampLine(g, box, acc, text, x, w) ==
   LET line == acc.line
       holder == IF box.node = Null THEN g.clamp.holder ELSE box.node
       based == SelectSeq(line, LAMBDA item : "base" \in DOMAIN item)
       base == IF based = <<>> THEN IF BidiIsRight(box.v) THEN 1 ELSE 0 ELSE based[1].base
       wide == LayoutRunWidth(box.v, text, <<>>, 1, Len(text) + 1)
-      mark == [k |-> "text", isWide |-> FALSE, node |-> IF LayoutIsPseudo(holder) THEN holder ELSE LayoutPseudo(holder, <<>>), v |-> box.v, told |-> text, from |-> 1, to |-> Len(text) + 1, isEnd |-> FALSE, isKept |-> TRUE, isHyphened |-> FALSE, seam |-> "none", rest |-> "stay", hyphen |-> 0, w |-> wide]
-              @@ (IF acc.isMixed THEN [base |-> base, isRight |-> base % 2 = 1, level |-> base] ELSE <<>>)
+      mark == [k |-> "text", isWide |-> FALSE, node |-> IF LayoutIsPseudo(holder) THEN holder ELSE LayoutPseudo(holder, <<>>), v |-> (N("line-height") :> N("0px")) @@ box.v, told |-> text, from |-> 1, to |-> Len(text) + 1, isEnd |-> FALSE, isKept |-> TRUE, isHyphened |-> FALSE, seam |-> "none", rest |-> "stay", hyphen |-> 0, w |-> wide]
+      isMixed == acc.isMixed \/ BidiIsMixed(box.v, <<mark>>)
+      Level(item) == IF item.k \in {"open", "close", "loose"} THEN item ELSE item @@ [base |-> base, isRight |-> base % 2 = 1, level |-> base]
+      marks == IF isMixed THEN ClampIsolated(g, box.v, mark, base) ELSE <<mark>>
       band == LayoutWrap(acc.floats, acc.bottom, LayoutTall(g, box, acc, x, w), x, x + w)
       room == band[2] - band[1] - acc.indent - wide
       Bare(items) ==
@@ -75185,7 +75194,9 @@ ClampLine(g, box, acc, text, x, w) ==
       Open(stack, item) == CASE item.k = "open" -> Append(stack, item.box) [] item.k = "close" -> SubSeq(stack, 1, Len(stack) - 1) [] OTHER -> stack
       open == WebFold(Open, [i \in DOMAIN acc.open |-> acc.open[i].box] \o <<>>, kept)
       Shut(i) == [k |-> "close", box |-> open[Len(open) + 1 - i], edges |-> LayoutEdges(open[Len(open) + 1 - i].v, w), isEdge |-> FALSE, w |-> 0, isEnd |-> FALSE]
-  IN kept \o [i \in DOMAIN open |-> Shut(i)] \o <<mark>>
+  \* A line that keeps none of its content is as tall as the block's own strut, whatever boxes are open on it.
+  IN IF \A i \in DOMAIN kept : LayoutIsMark(kept[i]) THEN [acc EXCEPT !.line = marks, !.open = <<>>, !.isMixed = isMixed]
+     ELSE [acc EXCEPT !.line = (IF isMixed /\ ~acc.isMixed THEN [i \in DOMAIN kept |-> Level(kept[i])] \o <<>> ELSE kept) \o [i \in DOMAIN open |-> Shut(i)] \o marks, !.isMixed = isMixed]
 StripIn(leads, i, from, tall, y) ==
   LET n == IF leads = <<>> THEN 0 ELSE leads[1].n
       own == IF leads = <<>> THEN tall ELSE leads[1].tall

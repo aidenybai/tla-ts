@@ -66,7 +66,7 @@ ClampLined(g, box, done, x, w, h) ==
       text == ClampText(box)
       isEnding == g.clamp.mode \in {"at", "end"} /\ count # 0 /\ text # <<>>
       row == rows[count]
-      kept == IF count = 0 THEN rows[1].was ELSE IF ~isEnding /\ "trims" \notin DOMAIN box THEN row.got ELSE LayoutEnded(g, box, TrimNoted(box, <<>>, 1, IF isEnding THEN [row.was EXCEPT !.line = ClampLine(g, box, row.was, text, x, w)] ELSE row.was), x, w, h, row.isLast)
+      kept == IF count = 0 THEN rows[1].was ELSE IF ~isEnding /\ "trims" \notin DOMAIN box THEN row.got ELSE LayoutEnded(g, box, TrimNoted(box, <<>>, 1, IF isEnding THEN ClampLine(g, box, row.was, text, x, w) ELSE row.was), x, w, h, row.isLast)
       past == IF count = 0 THEN 0 ELSE Len(row.got.frags)
       told == [points |-> [k \in 1..(Len(rows) - 1) |-> [path |-> <<k>>, lines |-> k]] \o <<>>, lines |-> Len(rows)]
       cut == IF g.clamp.mode = "none" \/ rows = <<>> \/ (count = Len(rows) /\ ~isEnding) THEN done
@@ -75,11 +75,17 @@ ClampLined(g, box, done, x, w, h) ==
 \* Notes a line that is done, where it has something in it.
 ClampNoted(g, acc, got, isLast) == IF g.clamp = Absent \/ ~LayoutIsFilled(LayoutHung(acc.line)) THEN got ELSE [got EXCEPT !.rows = Append(@, [was |-> acc, got |-> got, isLast |-> isLast])]
 
-\* The ellipsis that a block's last line before a clamp point ends with (§4.3), whose line breaks collapse.
+\* The ellipsis that a block's last line before a clamp point ends with (§4.3), whose line breaks collapse. It has a line height of 0.
 ClampText(box) ==
   LET text == box.v[N("block-ellipsis")]
       units == CssUnquoted(text)
   IN CASE text = N("no-ellipsis") -> <<>> [] text = N("ellipsis") -> <<8230>> [] OTHER -> EllipsisJoined(units)
+\* The ellipsis as a bidi isolate that goes as its paragraph does.
+ClampIsolated(g, v, mark, base) ==
+  LET isolate == [k |-> "inline", node |-> Null, v |-> LayoutBare @@ v, kids |-> <<>>, isFirst |-> TRUE, isLast |-> TRUE]
+      side == [box |-> isolate, edges |-> LayoutEdges(isolate.v, 0), isEdge |-> TRUE, isEnd |-> FALSE, w |-> 0, level |-> base]
+      pieces == BidiLeveled(g, [v |-> (N("unicode-bidi") :> N("normal")) @@ (N("direction") :> (IF base % 2 = 1 THEN N("rtl") ELSE N("ltr"))) @@ v], <<mark>>)
+  IN <<side @@ [k |-> "open"]>> \o [i \in DOMAIN pieces |-> [pieces[i] EXCEPT !.level = @ + 2]] \o <<side @@ [k |-> "close"]>>
 \* A line whose content makes room at its end for an ellipsis, which goes into the block itself.
 ClampLine(g, box, acc, text, x, w) ==
   LET line == acc.line
@@ -87,8 +93,10 @@ ClampLine(g, box, acc, text, x, w) ==
       based == SelectSeq(line, LAMBDA item : "base" \in DOMAIN item)
       base == IF based = <<>> THEN IF BidiIsRight(box.v) THEN 1 ELSE 0 ELSE based[1].base
       wide == LayoutRunWidth(box.v, text, <<>>, 1, Len(text) + 1)
-      mark == [k |-> "text", isWide |-> FALSE, node |-> IF LayoutIsPseudo(holder) THEN holder ELSE LayoutPseudo(holder, <<>>), v |-> box.v, told |-> text, from |-> 1, to |-> Len(text) + 1, isEnd |-> FALSE, isKept |-> TRUE, isHyphened |-> FALSE, seam |-> "none", rest |-> "stay", hyphen |-> 0, w |-> wide]
-              @@ (IF acc.isMixed THEN [base |-> base, isRight |-> base % 2 = 1, level |-> base] ELSE <<>>)
+      mark == [k |-> "text", isWide |-> FALSE, node |-> IF LayoutIsPseudo(holder) THEN holder ELSE LayoutPseudo(holder, <<>>), v |-> (N("line-height") :> N("0px")) @@ box.v, told |-> text, from |-> 1, to |-> Len(text) + 1, isEnd |-> FALSE, isKept |-> TRUE, isHyphened |-> FALSE, seam |-> "none", rest |-> "stay", hyphen |-> 0, w |-> wide]
+      isMixed == acc.isMixed \/ BidiIsMixed(box.v, <<mark>>)
+      Level(item) == IF item.k \in {"open", "close", "loose"} THEN item ELSE item @@ [base |-> base, isRight |-> base % 2 = 1, level |-> base]
+      marks == IF isMixed THEN ClampIsolated(g, box.v, mark, base) ELSE <<mark>>
       band == LayoutWrap(acc.floats, acc.bottom, LayoutTall(g, box, acc, x, w), x, x + w)
       room == band[2] - band[1] - acc.indent - wide
       Bare(items) ==
@@ -115,4 +123,6 @@ ClampLine(g, box, acc, text, x, w) ==
       Open(stack, item) == CASE item.k = "open" -> Append(stack, item.box) [] item.k = "close" -> SubSeq(stack, 1, Len(stack) - 1) [] OTHER -> stack
       open == WebFold(Open, [i \in DOMAIN acc.open |-> acc.open[i].box] \o <<>>, kept)
       Shut(i) == [k |-> "close", box |-> open[Len(open) + 1 - i], edges |-> LayoutEdges(open[Len(open) + 1 - i].v, w), isEdge |-> FALSE, w |-> 0, isEnd |-> FALSE]
-  IN kept \o [i \in DOMAIN open |-> Shut(i)] \o <<mark>>
+  \* A line that keeps none of its content is as tall as the block's own strut, whatever boxes are open on it.
+  IN IF \A i \in DOMAIN kept : LayoutIsMark(kept[i]) THEN [acc EXCEPT !.line = marks, !.open = <<>>, !.isMixed = isMixed]
+     ELSE [acc EXCEPT !.line = (IF isMixed /\ ~acc.isMixed THEN [i \in DOMAIN kept |-> Level(kept[i])] \o <<>> ELSE kept) \o [i \in DOMAIN open |-> Shut(i)] \o marks, !.isMixed = isMixed]

@@ -66,3 +66,16 @@ IN [i \\in DOMAIN line |-> line[i].k] \\o <<>>`;
     '<<"open", "text", "space", "close">>',
   ]);
 });
+
+const getIsolated = (text: string, base: number) =>
+  `LET v == (N("font-size") :> N("16px")) @@ (N("font-family") :> N("Ahem")) @@ (N("writing-mode") :> N("horizontal-tb")) @@ (N("line-height") :> N("1")) @@ (N("unicode-bidi") :> N("normal")) @@ (N("text-transform") :> N("none")) @@ (N("letter-spacing") :> N("normal")) @@ (N("word-spacing") :> N("0px")) @@ (N("border-collapse") :> N("separate")) @@ LayoutBare
+  mark == [k |-> "text", node |-> LayoutPseudo([type |-> "object", id |-> 1], <<>>), v |-> v, told |-> ${getUnits(text)}, from |-> 1, to |-> ${text.length + 1}, isEnd |-> FALSE, hyphen |-> 0, w |-> 0]
+  line == ClampIsolated([s |-> [objs |-> <<>>]], v, mark, ${base})
+IN [i \\in DOMAIN line |-> <<line[i].k, line[i].level>>] \\o <<>>`;
+
+it("isolates a clamped line's ellipsis from the text before it", async () => {
+  expect(await print([getIsolated("…\u0627", 0), getIsolated("…\u0627", 1)], false)).toEqual([
+    '<<<<"open", 0>>, <<"text", 2>>, <<"text", 3>>, <<"close", 0>>>>',
+    '<<<<"open", 1>>, <<"text", 3>>, <<"close", 1>>>>',
+  ]);
+});
