@@ -2617,6 +2617,16 @@ export const isRead = () => read() >= 0;
       "a state that holds only times and random values, which the host picks",
     ],
     [
+      "a call of the host with an array that has its own iterator",
+      `${COUNTER}export const isListed = () => {
+  const list = ["a", "b"];
+  Object.defineProperty(list, Symbol.iterator, { value: () => ["x", "y"].values() });
+  return count >= 0 && new Intl.ListFormat("en").format(list) === "a and b";
+};
+`,
+      "a call of one of JavaScript's own functions with an array that has its own methods",
+    ],
+    [
       "text of a random value",
       `${COUNTER}export const isLong = () => String(Math.random()).length > 1 && count >= 0;\n`,
       "a use of a time or a random value that the host picks",

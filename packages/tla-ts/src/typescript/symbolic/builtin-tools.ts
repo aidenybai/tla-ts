@@ -173,6 +173,14 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     if (concrete.typed !== undefined) return concrete.typed.elements;
     if (concrete.className === "Date") return new Date(concrete.time);
     if (concrete.className === "Array" && depth < MOST_NESTED) {
+      if (
+        concrete.prototype !== heap.getPrototype("Array") ||
+        heap.getOwn(concrete, Symbol.iterator) !== undefined
+      ) {
+        throw heap.refuse(
+          "a call of one of JavaScript's own functions with an array that has its own methods",
+        );
+      }
       return list(concrete).map((inner) => toHost(inner, depth + 1));
     }
     if (concrete.className !== "Object" || concrete.proxy !== undefined || depth >= MOST_NESTED) {
