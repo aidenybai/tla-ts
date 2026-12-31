@@ -30,11 +30,11 @@ const HELPERS: readonly Definition[] = [
   { name: "CeilDiv", text: "CeilDiv(a, b) == -((-a) \\div b)" },
   {
     name: "WriteElement",
-    text: "WriteElement(s, i, v) == IF i <= Len(s) THEN [s EXCEPT ![i] = v] ELSE [k \\in 1..i |-> IF k = i THEN v ELSE s[k]]",
+    text: "WriteElement(s, i, v) == [k \\in 1..Max(i, Len(s)) |-> IF k = i THEN v ELSE s[k]]",
   },
   {
     name: "WriteKey",
-    text: "WriteKey(r, k, v) == IF k \\in DOMAIN r THEN [r EXCEPT ![k] = v] ELSE [n \\in DOMAIN r \\cup {k} |-> IF n = k THEN v ELSE r[n]]",
+    text: "WriteKey(r, k, v) == [n \\in DOMAIN r \\cup {k} |-> IF n = k THEN v ELSE r[n]]",
   },
 ];
 
