@@ -321,6 +321,7 @@ const saveSuspendPrefixSnapshot = (key: string, snapshot: SuspendPrefixSnapshot)
 
 export const suspendDefinitions = (
   definitions: readonly CodeDefinition[],
+  definitionFiles: readonly number[],
   resumable: ReadonlySet<string>,
   loopNames: readonly string[],
   suspendingCalls: ReadonlyMap<string, string>,
@@ -640,7 +641,7 @@ export const suspendDefinitions = (
     }
     return waitOn(waited, name, rest, scope);
   };
-  const transformOne = (definition: CodeDefinition): CodeDefinition => {
+  const transformOne = (definition: CodeDefinition, index: number): CodeDefinition => {
     if (!suspending.has(definition.name)) return definition;
     const parsed =
       definition.tree ??
@@ -648,15 +649,15 @@ export const suspendDefinitions = (
         ? parseModule(`---- MODULE Suspended ----\n${definition.text ?? ""}\n====`).definitions[0]
         : materializeDefinition(getCodeStore(), definition.code));
     if (parsed.kind !== "Operator") return definition;
+    const body =
+      suspendingCalls.size === 0 ? parsed.body : renameCalls(parsed.body, suspendingCalls);
     return {
       name: definition.name,
       arity: definition.arity,
       text: printDefinition({
         ...parsed,
         body: transform(
-          dropStatementValues(
-            suspendingCalls.size === 0 ? parsed.body : renameCalls(parsed.body, suspendingCalls),
-          ),
+          definitionFiles[index] > 0 ? dropStatementValues(body) : body,
           parsed.params.map((param) => ({
             name: param.name,
             kind: PARAMETER_KINDS.get(param.name) ?? "state",
@@ -686,7 +687,7 @@ export const suspendDefinitions = (
       for (let i = 0; i < pCount; i++) {
         const def = definitions[i];
         if (suspending.has(def.name)) pSuspending.add(def.name);
-        const nextDef = transformOne(def);
+        const nextDef = transformOne(def, i);
         pTransformed[i] = nextDef;
         if (def.code !== undefined && nextDef.code === undefined) {
           pTransformedNameIds.push([def.name, store.names[def.code]]);
@@ -713,7 +714,7 @@ export const suspendDefinitions = (
     }
     const tailTransformed: CodeDefinition[] = [];
     for (let i = prefixHint.defCount; i < definitions.length; i++) {
-      tailTransformed.push(transformOne(definitions[i]));
+      tailTransformed.push(transformOne(definitions[i], i));
     }
     const tailResumptionDefs = resumptions.map((resumption) => ({
       name: resumption.name,

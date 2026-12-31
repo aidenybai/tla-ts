@@ -8359,6 +8359,7 @@ export const compileToJsTla = (
       : undefined;
   const suspension = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
+    program.definitionFiles,
     runtime.resumableSteps,
     program.loopNames,
     suspendingCalls,
@@ -9077,8 +9078,13 @@ export const compileToJsTla = (
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
     const reference = compact(
-      suspendDefinitions(referenceTrees, runtime.resumableSteps, program.loopNames, suspendingCalls)
-        .definitions,
+      suspendDefinitions(
+        referenceTrees,
+        program.definitionFiles,
+        runtime.resumableSteps,
+        program.loopNames,
+        suspendingCalls,
+      ).definitions,
     );
     const referenceFileNumbers = getDefinitionFiles();
     const fillReferenceRanks = (
