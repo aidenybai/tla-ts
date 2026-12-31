@@ -480,7 +480,8 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
         const binding = code.find(node.text);
         if (binding === undefined && !isMemberName(node) && !isDeclaring(code.node, node.text)) {
           isHostReached ||= !PURE_GLOBALS.has(node.text) && !isEndlessPromise(node);
-          isReplacingBuiltins ||= isWritingName(node.text) && !isKnownObjectCall(node);
+          isReplacingBuiltins ||=
+            isInTarget(node) || (isWritingName(node.text) && !isKnownObjectCall(node));
           isHoldingBuiltins ||= isHoldingGlobal(node);
           addEffect(getGlobalEffect(node));
         }

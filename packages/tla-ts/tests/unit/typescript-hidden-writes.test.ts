@@ -611,6 +611,27 @@ TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 0);
     expect(isProved(createFile("const seen = Math.abs(0);", "seen"))).toBe(true);
   });
 
+  it.each([
+    "parseInt = (() => 7) as any;",
+    '(parseInt as any) += "1";',
+    "[parseInt] = [(() => 7) as any];",
+    "({ parseInt } = { parseInt: (() => 7) as any });",
+    "for (parseInt of [(() => 7) as any]) {}",
+  ])("forget a function that %s sets inside another function", (code) => {
+    const run = `(async () => { ${code} })();`;
+    for (const body of [
+      `${run} return parseInt("0");`,
+      `const seen = parseInt("0"); ${run} return seen;`,
+    ]) {
+      const file = `
+export const put = (size: number): any => { ${body} };
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 0);
+`;
+      expect(isProved(file)).toBe(false);
+      expect(isProved(file.replaceAll(code, ""))).toBe(true);
+    }
+  });
+
   it("forget them where another export changes one", () => {
     const createFile = (code: string) => `
 export const put = (size: number): any => { ${code} return size; };
