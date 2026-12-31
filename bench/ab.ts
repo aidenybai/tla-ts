@@ -23,6 +23,7 @@ for (const job of (process.env.JOBS ?? "").split(" ")) {
       const started = performance.now();
       const result = spawnSync("/usr/bin/time", ["-p", ...command, "-workers", workers, "-fp", "0", "-seed", "0", "-noTE", ...extra, `${path.slice(slash + 1)}.tla`], { cwd, encoding: "utf8", timeout: 90_000, env: { ...process.env, ...settings } });
       const row = rows[index]!;
+      for (const line of result.stderr.split("\n")) if (line.startsWith("PROBE")) console.log(`${line} ${((performance.now() - started) / 1000).toFixed(2)}`);
       row.real.push((performance.now() - started) / 1000);
       row.cpu.push(Number(/^user +([\d.]+)/m.exec(result.stderr)?.[1]) + Number(/^sys +([\d.]+)/m.exec(result.stderr)?.[1]));
       row.text = clean(result.stdout) || `FAILED ${result.stdout.slice(-300)}${result.stderr.slice(-300)}`;
