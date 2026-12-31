@@ -1,13 +1,13 @@
 \* The cascade (CSS Cascade 5 and 6). Rules become entries, one for each selector: [parts, pseudo, element, spec,
 \* block, layer, scopes, queries, order], where element is the pseudo-element that ends the selector.
 CssEmptyLaid == [entries |-> <<>>, layers |-> <<>>, order |-> 0, facts |-> <<>>, isApplied |-> FALSE]
-CssOuterContext == [isStarting |-> FALSE, outer |-> Absent, layer |-> <<>>, base |-> Absent, scopes |-> <<>>, home |-> Null, queries |-> <<>>, isScoped |-> FALSE, view |-> CssViewport, icb |-> CssViewport,
+CssOuterContext == [isStarting |-> FALSE, outer |-> Absent, layer |-> <<>>, base |-> Absent, spaces |-> <<>>, scopes |-> <<>>, home |-> Null, queries |-> <<>>, isScoped |-> FALSE, view |-> CssViewport, icb |-> CssViewport,
                     tree |-> Null, names |-> <<>>, mixins |-> Absent, contents |-> Absent, applied |-> {}]
 CssTreeOf(s, v) ==
   LET slots == O(s, v).slots
       inner == O(s, slots.imported).slots
   IN IF slots.k = "font-face" THEN slots @@ [self |-> v] ELSE IF slots.k # "import" THEN IF slots.rules = <<>> THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, slots.rules)]
-     ELSE IF slots.imported = Null THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, inner.rules)] @@ [queries |-> inner.queries, base |-> inner.base]
+     ELSE IF slots.imported = Null THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, inner.rules)] @@ [queries |-> inner.queries, base |-> inner.base, spaces |-> CssNamesOf(s, slots.imported)]
 CssTreesOf(s, rules) == [i \in DOMAIN rules |-> CssTreeOf(s, rules[i])]
 CssRegister(layers, path) ==
   WebFold(LAMBDA acc, i : LET part == SubSeq(path, 1, i) IN IF part \in Range(acc) THEN acc ELSE Append(acc, part), layers, [i \in DOMAIN path |-> i])
@@ -19,7 +19,7 @@ CssEntry(parts, block, ctx, order) ==
       Plain(list) == SelectSeq(list, LAMBDA x : x.k # "element")
       bare == [parts EXCEPT ![Len(parts)].simple = Plain(IF isPart THEN SubSeq(@, 1, at - 1) ELSE @)]
   IN [states |-> IF isPart THEN Plain(SubSeq(last.simple, at + 1, Len(last.simple))) ELSE <<>>, parts |-> IF marks = <<>> THEN parts ELSE bare, pseudo |-> ConcatMap(marks, CssSimpleText), element |-> IF marks = <<>> THEN Absent ELSE marks[1], spec |-> CssSpecificity(parts), block |-> CssHiddenBlock(block, ctx.names), names |-> ctx.names,
-      layer |-> ctx.layer, base |-> ctx.base, scopes |-> ctx.scopes, queries |-> ctx.queries, order |-> order, isStarting |-> ctx.isStarting]
+      layer |-> ctx.layer, base |-> ctx.base, spaces |-> ctx.spaces, scopes |-> ctx.scopes, queries |-> ctx.queries, order |-> order, isStarting |-> ctx.isStarting]
 \* Puts what a combinator leads after the scope, for a selector in an @scope.
 CssLed(list) == [i \in DOMAIN list |-> IF list[i][1].comb = 32 THEN list[i] ELSE <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o list[i]]
 \* The selectors of an @scope, which its root leads where they name neither it nor a combinator.
@@ -54,7 +54,7 @@ CssLaid(st, rule, ctx) ==
        [] rule.k = "layers" -> [next EXCEPT !.layers = WebFold(LAMBDA acc, name : CssRegister(acc, ctx.layer \o name), @, rule.names)]
        [] rule.k = "scope" -> CssLaidEach(next, rule.rules, Under(rule, ctx))
        [] rule.k = "import" -> IF ~CssIsMet(rule, ctx.view) \/ ~CssMediaMetIn(rule.queries, ctx.view) THEN next
-            ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, LET inner == [ctx EXCEPT !.layer = under, !.base = rule.base] IN IF rule.scope = Absent THEN inner ELSE Under(rule.scope, inner))
+            ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, LET inner == [ctx EXCEPT !.layer = under, !.base = rule.base, !.spaces = rule.spaces] IN IF rule.scope = Absent THEN inner ELSE Under(rule.scope, inner))
        [] rule.k \in {"property", "keyframes", "font-face", "font-feature-values", "font-palette-values", "counter-style", "position-try", "view-transition"} -> Fact
        [] rule.k \in {"function", "mixin"} -> [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base, at |-> order])]
        [] OTHER -> next
@@ -99,7 +99,7 @@ CssHomeOf(s, owner, root) == LET parent == IF owner = Null THEN Null ELSE O(s, o
 \* known yet.
 CssLaidRoot(s, root, view, mixins) ==
   LET sheets == SelectSeq(CssSheets(s, root).v \o CssAdopted(s, root), LAMBDA sheet : ~O(s, sheet).slots.isDisabled /\ CssMediaMetIn(O(s, sheet).slots.queries, view))
-  IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view, !.tree = root, !.mixins = mixins, !.base = O(s, sheet).slots.base, !.home = CssHomeOf(s, O(s, sheet).slots.owner, root)]), CssEmptyLaid, sheets)
+  IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view, !.tree = root, !.mixins = mixins, !.base = O(s, sheet).slots.base, !.spaces = CssNamesOf(s, sheet), !.home = CssHomeOf(s, O(s, sheet).slots.owner, root)]), CssEmptyLaid, sheets)
 \* A tree's rules of names in the order of their layers, so that the last one of a name wins.
 CssFactsOf(laid) ==
   LET Key(fact) == [i \in DOMAIN fact.within |-> CHOOSE k \in DOMAIN laid.layers : laid.layers[k] = SubSeq(fact.within, 1, i)] \o <<1000000>>
@@ -141,7 +141,7 @@ CssReadyFor(s, node, trees) ==
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
-     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid), schemes |-> IF page = 0 THEN <<>> ELSE CssSchemesTold(made, doc, page), isDark |-> IF page = 0 THEN FALSE ELSE CssIsDarkAsked(made, doc)])]
+     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, asker |-> Absent, naming |-> Absent, spaces |-> <<>>, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid), schemes |-> IF page = 0 THEN <<>> ELSE CssSchemesTold(made, doc, page), isDark |-> IF page = 0 THEN FALSE ELSE CssIsDarkAsked(made, doc)])]
 \* The viewport of a document: a frame's is its element's box, whose zoom enlarges the whole page (CSS Viewport 1 §4).
 CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
 CssOwnView(s, doc) ==
@@ -219,7 +219,7 @@ CssApplies(s, cx, target, entries, node, pseudo, base) ==
         LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, top)
             isMatch == (IF isMorph THEN MorphFits(s, entry, node, pseudo) ELSE entry.pseudo = pseudo \/ CssIsForAll(entry.pseudo, <<>>, pseudo)) /\ (~entry.isStarting \/ cx.starting = target) /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
         IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, IF entry.names = <<>> THEN cx ELSE [cx EXCEPT !.hidden = entry.names], entry.queries, IF target.pseudo = <<>> THEN WebFlatParent(s, target.node) ELSE target.node) THEN <<>>
-           ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0, base |-> entry.base, tree |-> root, names |-> entry.names]>>
+           ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0, base |-> entry.base, spaces |-> entry.spaces, tree |-> root, names |-> entry.names]>>
   IN ConcatMap(entries, Each)
 CssContained(s, cx, queries, node) == \A i \in DOMAIN queries : CssContainerMet(s, cx, queries[i], node)
 CssBase(origin, depth, laid) == [origin |-> origin, depth |-> depth, layers |-> laid.layers]
@@ -243,7 +243,7 @@ CssMatchesAll(s, cx, target) ==
       hosted == SelectSeq(cx.laid[shadow].entries, LAMBDA entry : (entry.scopes # <<>> /\ CssNamesScope(<<<<entry.parts[Len(entry.parts)]>>>>)) \/ CssNamesHost(entry.parts[Len(entry.parts)].simple))
       hints == IF target.pseudo # <<>> THEN <<>> ELSE CssHints(s, node)
       inline == IF target.pseudo # <<>> THEN <<>> ELSE CssInlineOf(s, node)
-      whole == [base |-> Absent, tree |-> root, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
+      whole == [base |-> Absent, spaces |-> <<>>, tree |-> root, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
   IN ConcatMap(tables, LAMBDA table : CssApplies(s, cx, target, CssForType(table, slots.local), node, target.pseudo, CssBase(0, 0, none)))
      \o CssApplies(s, cx, target, MorphEntries(s, target), node, target.pseudo, CssBase(0, 0, none))
      \o (IF isHtml THEN CssApplies(s, cx, target, CssHintsFor(s, node, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
@@ -293,7 +293,7 @@ CssAsker(cx, one) ==
   LET d == one.d
       asker == IF "asker" \in DOMAIN d THEN d.asker ELSE Absent
       naming == IF d.from = Absent THEN d.name ELSE d.from.name
-  IN IF cx.asker = asker /\ cx.naming = naming /\ cx.tree = one.tree /\ cx.hidden = one.names THEN cx ELSE [cx EXCEPT !.hidden = one.names, !.asker = asker, !.naming = naming, !.tree = one.tree]
+  IN IF cx.asker = asker /\ cx.naming = naming /\ cx.tree = one.tree /\ cx.hidden = one.names /\ cx.spaces = one.spaces THEN cx ELSE [cx EXCEPT !.hidden = one.names, !.spaces = one.spaces, !.asker = asker, !.naming = naming, !.tree = one.tree]
 \* The document and element that random values are shared in.
 CssSeed(cx, target) == [doc |-> IntUnits(cx.doc.id), own |-> <<47>> \o IntUnits(target.node.id) \o target.pseudo \o (IF cx.env = Absent THEN <<>> ELSE cx.env.path)]
 \* The base value of a random-item()'s key, or Absent.
@@ -313,7 +313,7 @@ CssLevelOf(match, isImportant) ==
 \* The declarations of any of the names, the winner first.
 CssCandidates(matches, names) ==
   LET found == ConcatMap(matches, LAMBDA match : LET own == SelectSeq(match.block, LAMBDA d : d.name \in names) IN IF own = <<>> THEN own ELSE [one \in DOMAIN own |->
-                 LET d == own[one] IN [d |-> d, match |-> match, base |-> match.base, tree |-> match.tree, names |-> match.names, depth |-> match.depth, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
+                 LET d == own[one] IN [d |-> d, match |-> match, base |-> match.base, spaces |-> match.spaces, tree |-> match.tree, names |-> match.names, depth |-> match.depth, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
       Insert(acc, one) ==
         LET after == {i \in DOMAIN acc : LexLess(acc[i].key, one.key)}
             at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
@@ -389,7 +389,6 @@ CssSubstitute(s, cx, target, token, seen) ==
       parent == CssParentOf(s, target)
       Or(got) == IF got.ok THEN got ELSE IF got.loop # Absent THEN got ELSE IF CssIsMarkedValue(got) THEN CssTainted(fallback) ELSE fallback
       Marked(got) == CssMarkedAs(lead, got)
-      attr == WebAttrOrAbsent(s, CssAskerOf(cx, target), WebAttrName(s, CssAskerOf(cx, target), lead[1].v))
       braces == IF commas = {} THEN <<>> ELSE CssNoSpace(SubSeq(args, comma + 1, Len(args)))
       Word(one) ==
         LET whole == CssAll([k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], <<one>>) IN
@@ -407,7 +406,7 @@ CssSubstitute(s, cx, target, token, seen) ==
        [] token.t = "function" /\ name = N("env") -> IF Len(lead) = 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left"), N("safe-area-max-inset-top"), N("safe-area-max-inset-right"), N("safe-area-max-inset-bottom"), N("safe-area-max-inset-left")} THEN CssFine(CssTokensOf(N("0px")))
             ELSE IF segment # Absent THEN CssFine(CssTokensOf(NumToString(segment) \o N("px"))) ELSE IF isParam THEN CssFine(params[lead[1].v]) ELSE fallback
        [] token.t = "function" /\ name = N("inherit") -> Marked(IF ~isVar THEN fallback ELSE IF cx.env # Absent THEN Or(CssAbove(s, cx, target, own, seen)) ELSE IF parent = Absent THEN Or(CssFirstCustom(s, cx, target, own)) ELSE Or(CssCustomOf(s, cx, parent, own, {})))
-       [] token.t = "function" /\ name = N("attr") -> CssTainted(CssAttrValue(s, cx, target, lead, attr, fallback, commas # {}, seen, nth))
+       [] token.t = "function" /\ name = N("attr") -> CssTainted(CssAttrValue(s, cx, target, IF CssHasSubstitution(first) THEN lead ELSE CssTrim(SubSeq(args, 1, IF commas = {} THEN Len(args) ELSE comma - 1)), fallback, commas # {}, seen, nth))
        [] token.t = "function" /\ name = N("if") -> CssIfValue(s, cx, target, args, seen)
        [] token.t = "function" /\ name = N("random-item") -> IF commas = {} \/ ~led.ok \/ cx.naming = Absent THEN CssUnfit(led.loop) ELSE IF share = Absent THEN CssUnfit(Absent) ELSE Marked(CssSubstituted(s, cx, target, CssUnbraced(CssTrim(options[NumToInt(MathFloor(NumMul(share, NumFromInt(Len(options))))) + 1])), seen))
        [] CssIsCall(token) -> CssCallValue(s, cx, target, token, seen)
@@ -436,18 +435,31 @@ CssIsLeaking(ts, isIn, takesUrls) ==
          [] name \in {N("url"), N("src")} -> isMarked \/ CssAreTainted(token.args)
          [] token.t \in {"function", "block"} -> CssIsLeaking(token.args, isMarked, name \in {N("image-set"), N("-webkit-image-set"), N("image")})
          [] OTHER -> FALSE
-CssAttrValue(s, cx, target, lead, attr, fallback, hasFallback, seen, nth) ==
-  LET kind == lead[2]
+\* The attribute that an attr() names in a sheet with namespaces: its own, and its local name with what follows, or nothing where there's no such name.
+CssAttrAsked(given, spaces) ==
+  LET bar == IF CssIsChar(given, 1, 124) THEN 1 ELSE IF CssIsChar(given, 2, 124) /\ given[1].t = "ident" THEN 2 ELSE 0
+      prefix == IF bar = 2 THEN given[1].v ELSE <<>>
+      isKnown == prefix = <<>> \/ prefix \in DOMAIN spaces
+      isWell == isKnown /\ (IF bar = 0 \/ bar = Len(given) THEN bar = 0 ELSE given[bar + 1].t = "ident")
+  IN [space |-> IF prefix = <<>> \/ ~isKnown THEN Null ELSE IF spaces[prefix] = <<>> THEN Null ELSE Str(spaces[prefix]), lead |-> IF isWell THEN CssNoSpace(SubSeq(given, bar + 1, Len(given))) ELSE <<>>]
+CssAttrValue(s, cx, target, given, fallback, hasFallback, seen, nth) ==
+  LET asked == CssAttrAsked(given, cx.spaces)
+      space == asked.space
+      lead == asked.lead
+      kind == lead[2]
       isPlain == Len(lead) = 1
-      tokens == CssNoSpace(CssTokensOf(attr))
-      \* No property has a name with a space.
-      mark == N("attribute ") \o lead[1].v
-      read == IF mark \in seen THEN CssUnfit(mark) ELSE LET got == CssSubstituted(s, cx, target, CssTrim(CssTokensOf(attr)), seen \cup {mark}) IN IF ~CssHasRandom(got.ts) THEN got ELSE IF cx.naming = Absent THEN CssUnfit(Absent) ELSE [got EXCEPT !.ts = CssKeyedEarly(cx.naming, @, nth - 1, TRUE)]
       isTyped == kind.t = "function" /\ (IF kind.t = "function" THEN WebLower(kind.v) = N("type") ELSE FALSE)
       isWord == kind.t = "ident" \/ CssIsChar(lead, 2, 37)
+      isWell == IF lead = <<>> THEN FALSE ELSE lead[1].t = "ident" /\ (isPlain \/ (Len(lead) = 2 /\ (isTyped \/ isWord)))
+      asker == CssAskerOf(cx, target)
+      at == IF ~isWell THEN 0 ELSE WebAttrAt(s, asker, space, WebAttrName(s, asker, lead[1].v))
+      attr == IF at = 0 THEN Absent ELSE O(s, asker).slots.attrs[at].value
+      tokens == CssNoSpace(CssTokensOf(attr))
+      \* No property has a name with a space.
+      mark == N("attribute ") \o (IF space = Null THEN <<>> ELSE space.value \o <<32>>) \o lead[1].v
+      read == IF mark \in seen THEN CssUnfit(mark) ELSE LET got == CssSubstituted(s, cx, target, CssTrim(CssTokensOf(attr)), seen \cup {mark}) IN IF ~CssHasRandom(got.ts) THEN got ELSE IF cx.naming = Absent THEN CssUnfit(Absent) ELSE [got EXCEPT !.ts = CssKeyedEarly(cx.naming, @, nth - 1, TRUE)]
       syntax == CssSyntaxOf(CssRawText(kind.args))
       unit == IF kind.t = "ident" THEN WebLower(kind.v) ELSE <<37>>
-      isWell == IF lead = <<>> THEN FALSE ELSE lead[1].t = "ident" /\ (isPlain \/ (Len(lead) = 2 /\ (isTyped \/ isWord)))
       isNumber == Len(tokens) = 1 /\ tokens[1].t = "number"
       Failed == IF hasFallback THEN fallback ELSE IF lead # <<>> /\ isPlain THEN CssFine(<<[t |-> "string", v |-> <<>>]>>) ELSE CssUnfit(Absent)
   IN CASE ~isWell \/ attr = Absent -> Failed

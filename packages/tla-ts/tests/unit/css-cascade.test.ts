@@ -25,7 +25,7 @@ it("leaves out of a nesting selector what it can't stand for", async () => {
 });
 
 const getMatch = (layer: string, inline: number) =>
-  `[origin |-> 2, depth |-> 0, inline |-> ${inline}, layers |-> <<<<"low">>, <<"high">>>>, layer |-> ${layer}, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, base |-> Absent, tree |-> Null, names |-> <<>>`;
+  `[origin |-> 2, depth |-> 0, inline |-> ${inline}, layers |-> <<<<"low">>, <<"high">>>>, layer |-> ${layer}, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, base |-> Absent, spaces |-> <<>>, tree |-> Null, names |-> <<>>`;
 
 const getRolledBack = (rows: readonly (readonly [string, number, string, boolean])[]) => {
   const matches = rows.map(
@@ -95,4 +95,15 @@ it("gives the cells of a table a border only where the table's own isn't zero", 
   const all = `Len(CssForType(CssHintEntries, N("td")))`;
   const cases = ["1", "", "x", "0", "00", "0px"].map((border) => `${getCount(border)} = ${all}`);
   expect(await print(cases, true)).toEqual(["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
+});
+
+// https://drafts.csswg.org/css-values-5/#attr-notation
+it("finds an attribute's namespace among those that the sheet declares", async () => {
+  const names = ["size", "|size", "none|size", "aa|size", "AA|size", "*|size", "aa| size"];
+  const getAsked = (name: string) =>
+    `LET asked == CssAttrAsked(CssTokensOf(N("${name}")), (N("aa") :> N("urn:a")) @@ (N("none") :> <<>>))
+  IN IF asked.lead = <<>> THEN "nothing" ELSE IF asked.lead[1].t # "ident" THEN "another" ELSE IF asked.space = Null THEN "none" ELSE IF asked.space = Str(N("urn:a")) THEN "urn:a" ELSE "wrong"`;
+  expect(await print(names.map(getAsked), true)).toEqual(
+    ["none", "none", "none", "urn:a", "nothing", "another", "nothing"].map((word) => `"${word}"`),
+  );
 });
