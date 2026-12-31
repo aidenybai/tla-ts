@@ -234,21 +234,21 @@ const FAST_CLOCK = `--import=data:text/javascript,${encodeURIComponent(
   "const now = performance.now.bind(performance); performance.now = () => now() * 50;",
 )}`;
 
-const run = (helpers: number, file = "M.tla", workers = 1, rules = "1", nodeOptions = "") => {
+const FAST_DATE = `--import=data:text/javascript,${encodeURIComponent(
+  "const now = Date.now; const start = now(); Date.now = () => start + (now() - start) * 10;",
+)}`;
+
+const run = (
+  helpers: number,
+  file = "M.tla",
+  workers = 1,
+  rules = "1",
+  nodeOptions = "",
+  checks = WITHOUT_TIMED_CHECKS,
+) => {
   const result = spawnSync(
     process.execPath,
-    [
-      CLI,
-      "-workers",
-      String(workers),
-      "-fp",
-      "0",
-      "-seed",
-      "1",
-      "-noTE",
-      ...WITHOUT_TIMED_CHECKS,
-      file,
-    ],
+    [CLI, "-workers", String(workers), "-fp", "0", "-seed", "1", "-noTE", ...checks, file],
     {
       cwd: DIRECTORY,
       encoding: "utf8",
@@ -264,6 +264,7 @@ const run = (helpers: number, file = "M.tla", workers = 1, rules = "1", nodeOpti
   );
   return {
     status: result.status,
+    output: result.stdout,
     lines: result.stdout
       .split("\n")
       .filter((line) => !/^(?:Running|Starting|Finished|Progress)|\d\d:\d\d:\d\d/.test(line)),
@@ -329,6 +330,21 @@ describe.each([1, 2])("%i more threads for one worker", (helpers) => {
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
   });
 });
+
+it.each([1, 4])(
+  "reports a violation that the first periodic check finds with %i workers",
+  (workers) => {
+    const spec = getSpec(NEXT, "TRUE").replace("====", "Property == <>(x = 100)\n====");
+    writeFileSync(join(DIRECTORY, "M.tla"), spec);
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nPROPERTY Property\n");
+    const result = run(1, "M.tla", workers, "1", FAST_DATE, []);
+    expect(result.threads).toBeGreaterThan(0);
+    expect(result.output.split("for the current state space").length - 1).toBe(1);
+    expect(result.output).toContain("Temporal property Property was violated.");
+    expect(result.output).toMatch(/[1-9]\d* states left on queue/);
+    expect(result.status).toBe(13);
+  },
+);
 
 describe.each([
   [1, 2],

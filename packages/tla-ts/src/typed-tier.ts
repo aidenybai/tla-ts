@@ -78,7 +78,7 @@ import {
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
 import { createInitialChecks } from "./initial-checks";
-import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
+import { getHelperThreads, getLiveHelperThreads, getMergingShare } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
 import type { HashPlan, HashStep } from "./state-hasher";
@@ -13747,6 +13747,9 @@ const growTable = (table: StateTable) => {
 };
 
 const SUMMARY_WORDS = 4;
+const LEAST_MEASURED_STATES = 128;
+
+const getMovingAverage = (average: number, latest: number) => average * 0.9 + latest * 0.1;
 
 const findFreeSlot = (
   hashes: Int32Array,
@@ -15294,11 +15297,7 @@ const search = (
     live && {
       branches: live.branches,
       getStateCounts: live.getStateCounts,
-      findViolation: () => {
-        const lasso = live.findViolation();
-        if (lasso && !check.isHandedOver) throw DEOPT;
-        return lasso;
-      },
+      findViolation: live.findViolation,
     },
   );
   const level = { depth: 1, end: statistics.distinct };
@@ -15625,6 +15624,7 @@ const search = (
   let isHandoffRetried = false;
   let earliestHandoff = 0;
   let mergeAt = -1;
+  const periodic: { lasso: Lasso | undefined } = { lasso: undefined };
   const getRecordCount = () =>
     program.plains.recPoolList.reduce((count, recPool) => count + recPool.count, 0);
   let sentRules = 0;
@@ -15765,17 +15765,14 @@ const search = (
     };
     let expandMs = 0;
     let mergeMs = 0;
-    const probe = { one: 0, two: 0 };
-    const limit1 = Number(process.env.X_T ?? 1);
-    const getHelpers = () => {
-      const isOne = mainExpander !== undefined && mergeMs > limit1 * (mergeMs + expandMs);
-      if (isOne) probe.one++;
-      else probe.two++;
-      return isOne ? 1 : active.count;
-    };
+    const mergingShare = getMergingShare();
+    const isHeldByMerging = () =>
+      live !== undefined &&
+      mainExpander !== undefined &&
+      mergeMs > mergingShare * (mergeMs + expandMs);
     const getIdlestWorker = () => {
       let worker = 0;
-      const helpers = getHelpers();
+      const helpers = isHeldByMerging() ? 1 : active.count;
       for (let other = 1; other < helpers; other++) {
         if (active.getPending(other) < active.getPending(worker)) worker = other;
       }
@@ -15877,7 +15874,8 @@ const search = (
         return merged;
       }
       const mergedAt = performance.now();
-      if (result.count >= 128) expandMs = expandMs * 0.9 + (result.expandMs / result.count) * 0.1;
+      const isMeasured = result.count >= LEAST_MEASURED_STATES;
+      if (isMeasured) expandMs = getMovingAverage(expandMs, result.expandMs / result.count);
       chunks.delete(merged);
       const chunkEnd = merged + result.count;
       const records = result.records;
@@ -15997,17 +15995,17 @@ const search = (
         }
         outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
         if (isPathKept) pushFinds(finds, newStates);
-        if ((index & 63) === 63) {
-          check.reportProgress?.(
-            statistics.generated,
-            statistics.distinct,
-            Math.max(statistics.distinct - index - 2, 0),
-            statistics.depth,
-          );
-        }
       }
       finishChunk(result, chunkEnd);
-      if (result.count >= 128) mergeMs = mergeMs * 0.9 + ((performance.now() - mergedAt) / result.count) * 0.1;
+      if (isMeasured) {
+        mergeMs = getMovingAverage(mergeMs, (performance.now() - mergedAt) / result.count);
+      }
+      periodic.lasso = check.reportProgress?.(
+        statistics.generated,
+        statistics.distinct,
+        Math.max(statistics.distinct - chunkEnd - 1, 0),
+        statistics.depth,
+      );
       return chunkEnd;
     };
     const mergeAll = () => {
@@ -16020,8 +16018,8 @@ const search = (
         const chunkEnd = mergeChunk(merged, expandWhileWaiting);
         if (chunkEnd === merged) break;
         merged = chunkEnd;
+        if (periodic.lasso !== undefined) break;
       }
-      process.stderr.write(`PROBE merge ${(mergeMs * 1000).toFixed(2)} expand ${(expandMs * 1000).toFixed(2)} share ${(mergeMs / (mergeMs + expandMs)).toFixed(3)} one ${probe.one} two ${probe.two}\n`);
       finishThreads(active, merged);
       return merged;
     };
@@ -16387,6 +16385,9 @@ const search = (
         );
         if (lasso) return getLassoResult(lasso, statistics.distinct - index - 1);
         if (pool) index = expandInWorkers(index, pool);
+        if (periodic.lasso !== undefined) {
+          return getLassoResult(periodic.lasso, statistics.distinct - index - 1);
+        }
       }
       if (index + 1 === mergeAt) index = skipMerged(index);
     }
