@@ -86,6 +86,7 @@
     "conformance:record-test262": "bun scripts/run.ts record-test262",
     "conformance:smt-encode": "bun scripts/run.ts smt-encode-conformance",
     "conformance:prove": "bun run build && bun scripts/run.ts prove-conformance",
+    "conformance:lean-web": "bun scripts/run.ts lean-web",
     "conformance:test262": "bun scripts/run.ts test262",
     "conformance:tlapm": "bun scripts/run.ts tlapm-conformance",
     "conformance:zenon-encode": "bun scripts/run.ts zenon-encode-conformance",

@@ -1,0 +1,74 @@
+{
+  "attribute-that-nobody-knows.js": {
+    "outcome": "refused",
+    "reason": "tla-ts refuses a module that imports from an empty specifier"
+  },
+  "bigints-at-the-last-digit.js": {
+    "outcome": "refused",
+    "reason": "tla-ts can't tell whether V8 has room for a BigInt this close to 2^30 bits"
+  },
+  "caller-in-javascriptcore.js": {
+    "outcome": "wrong",
+    "reason": "JS.tla models only some of what the engines, and not the standard, say of a function's caller and arguments"
+  },
+  "caller-of-a-function.js": {
+    "outcome": "wrong",
+    "reason": "JS.tla models only some of what the engines, and not the standard, say of a function's caller and arguments"
+  },
+  "caller-through-functions.js": {
+    "outcome": "wrong",
+    "reason": "JS.tla models only some of what the engines, and not the standard, say of a function's caller and arguments"
+  },
+  "contractions-behind-blocked-marks.js": {
+    "outcome": "refused",
+    "reason": "tla-ts records no Intl table for the values it compares"
+  },
+  "folding-in-a-class-of-strings.js": {
+    "outcome": "refused",
+    "reason": "tla-ts can't model a code point that folds to a string of one code point in a v-mode class"
+  },
+  "jobs-of-a-script-that-throws.js": {
+    "outcome": "wrong",
+    "reason": "a check stops at an uncaught error, before the jobs that an engine still runs"
+  },
+  "limits-that-throw.js": {
+    "outcome": "wrong",
+    "reason": "JS.tla has no limit on the length of a string, so some of these strings are made"
+  },
+  "pattern-of-a-lone-property.js": {
+    "outcome": "wrong",
+    "reason": "tla-ts folds the case of a lone \\P{Lu} otherwise than of \\P{gc=Lu} under the i and v flags"
+  },
+  "place-inside-a-pair.js": {
+    "outcome": "wrong",
+    "reason": "between the halves of a surrogate pair, the native engine gives V8's match with the u flag and the standard's with the v flag; JS.tla gives the standard's with both"
+  },
+  "sort-of-one-element.js": {
+    "outcome": "wrong",
+    "reason": "tla-ts reads and writes the only element of an array that it sorts, where the standard after ES2026 and the engines do not"
+  },
+  "split-after-a-change.js": {
+    "outcome": "skipped",
+    "reason": "its check takes over half an hour, and then refuses the number of strings that the program gives to eval"
+  },
+  "split-without-a-method.js": {
+    "outcome": "skipped",
+    "reason": "its check takes over half an hour"
+  },
+  "temporal-years-that-nobody-published.js": {
+    "outcome": "refused",
+    "reason": "tla-ts records no months for these Chinese and Dangi years"
+  },
+  "third-private-accessor.js": {
+    "outcome": "refused",
+    "reason": "tla-ts refuses eval or Function of this many strings that a program builds"
+  },
+  "what-only-engines-have.js": {
+    "outcome": "refused",
+    "reason": "JS.tla has no Error.stackTraceLimit"
+  },
+  "zeros-in-an-escape.js": {
+    "outcome": "refused",
+    "reason": "tla-ts refuses eval or Function of this many strings that a program builds"
+  }
+}

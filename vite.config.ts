@@ -24,6 +24,7 @@ export default defineConfig({
       "packages/tla-ts/tests/conformance/sany.json",
       "packages/tla-ts/tests/conformance/tlapm.json",
       "packages/tla-ts/tests/conformance/proofs.json",
+      "packages/tla-ts/tests/conformance/lean-web",
       "packages/conformance/test",
       "packages/conformance/baselines",
       "packages/website/src/examples/maze.ts",
@@ -216,6 +217,11 @@ export default defineConfig({
         rules: { "no-unassigned-vars": "off", "no-constant-binary-expression": "off" },
       },
     ],
-    ignorePatterns: ["node_modules", "dist", "coverage"],
+    ignorePatterns: [
+      "node_modules",
+      "dist",
+      "coverage",
+      "packages/tla-ts/tests/conformance/lean-web",
+    ],
   },
 });
