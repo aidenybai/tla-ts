@@ -11,3 +11,7 @@ Three false claims no longer prove:
 - `TLA.eq` and `TLA.unchanged` of a list that holds an object which such a statement changes
 - a claim about `map`, `slice` and similar methods of a list with its own `constructor`
 - a claim that forgets that `Object.freeze` of a prototype makes later writes through its objects throw
+
+A module list that grows with each call no longer stops a claim that doesn't read it. A program whose state doubles with each call now stops with a message, where the prover used to hang.
+
+Some correct contracts now stop where they proved before. A statement beside the unusual call changes module state in a way that the prover can't describe, such as `list.push(1)` into a module list that the contract reads. The prover already refused these contracts without the unusual call.
