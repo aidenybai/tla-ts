@@ -157,7 +157,8 @@ const isIgnored = (node: ts.Node) =>
   ts.isExpressionStatement(node.parent) ||
   (ts.isArrowFunction(node.parent) && node.parent.body === node);
 
-const isPushed = (use: ts.Identifier) => {
+/** Whether this use of a list adds to it and ignores its new length. */
+export const isPushed = (use: ts.Identifier) => {
   const member = use.parent;
   return (
     ts.isPropertyAccessExpression(member) &&

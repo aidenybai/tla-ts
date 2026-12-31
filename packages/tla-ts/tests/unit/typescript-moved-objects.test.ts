@@ -136,6 +136,20 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value ${claim});
     expect(isProved(createList(add, "kept.length", "<= 12"))).toBe(true);
     expect(isProved(createList(add, "kept.length", "< 12"))).toBe(false);
   });
+
+  it("follow one that a callback pushes to", () => {
+    const add = `try { ${UNREAD} [1].forEach(() => { kept.push(() => { spare.count = 6; }); }); } catch {}`;
+    expect(isProved(createList(add, "held.count", "=== 5"))).toBe(true);
+    expect(isProved(createList(add, "spare.count", "=== 5"))).toBe(false);
+  });
+
+  it.each([
+    `[1].forEach(() => { if (kept.length < 12) ${PUSH} });`,
+    "[1].forEach(() => { if (kept.at(11) === undefined) kept.push(() => {}); });",
+  ])("count one that a callback stops: %s", (add) => {
+    expect(isProved(createList(add, "kept.length", "<= 12"))).toBe(true);
+    expect(isProved(createList(add, "kept.length", "< 12"))).toBe(false);
+  });
 });
 
 describe("contracts beside a built-in that another export hands over", () => {

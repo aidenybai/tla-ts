@@ -3,6 +3,7 @@ import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
 import { getOutermostCast, isPropertyName } from "./read-state";
 import { getKey, isMemberAccess } from "./skipped-writes";
+import { isPushed } from "./written-only";
 
 const KEEPING_MEMBERS = new Set([
   "at",
@@ -41,6 +42,25 @@ const listPushedIn = (statements: readonly ts.Statement[]): readonly string[] =>
 export const listPushed = (code: ts.Node) => {
   if (!ts.isFunctionLike(code) || !("body" in code) || code.body === undefined) return [];
   return ts.isBlock(code.body) ? listPushedIn(code.body.statements) : listPushedBy(code.body);
+};
+
+/** Lists the names of the lists that a function pushes to anywhere, also in the functions that it holds. */
+export const listPushedAnywhere = (code: ts.Node) => {
+  const names: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && isPushed(node)) names.push(node.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(code);
+  return names;
+};
+
+/** Whether the code only pushes to a list of this name, so that nothing depends on what it holds. */
+export const isOnlyPushedTo = (node: ts.Node, name: string): boolean => {
+  if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) {
+    return (ts.isVariableDeclaration(node.parent) && node.parent.name === node) || isPushed(node);
+  }
+  return ts.forEachChild(node, (child) => !isOnlyPushedTo(child, name)) !== true;
 };
 
 const isKeeping = (node: ts.Identifier) => {

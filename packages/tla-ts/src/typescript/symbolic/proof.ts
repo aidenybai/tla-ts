@@ -50,7 +50,7 @@ import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, hasSameShape, Thrown, type ObjectState } from "./heap";
 import { isHoldingObjects } from "./held-objects";
-import { isNeverShortened, listPushed } from "./growing-lists";
+import { isNeverShortened, isOnlyPushedTo, listPushed, listPushedAnywhere } from "./growing-lists";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
@@ -1455,15 +1455,15 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
 
     const isEndless = (contents: JsObject, shape: Shape, programFunction: ProgramFunction) => {
       const value = programFunction.value;
+      if (!isLenient || value.code === undefined) return false;
+      if (shape.kind !== "choice" || shape.members.length < MOST_PUSHES) return false;
+      const isContents = (name: string) => value.findBinding?.(name)?.value === contents;
       return (
-        isLenient &&
-        value.code !== undefined &&
-        shape.kind === "choice" &&
-        shape.members.length >= MOST_PUSHES &&
         listPushed(value.code).some(
-          (name) =>
-            value.findBinding?.(name)?.value === contents &&
-            files.every((file) => isNeverShortened(file, name)),
+          (name) => isContents(name) && files.every((file) => isNeverShortened(file, name)),
+        ) ||
+        listPushedAnywhere(value.code).some(
+          (name) => isContents(name) && files.every((file) => isOnlyPushedTo(file, name)),
         )
       );
     };
