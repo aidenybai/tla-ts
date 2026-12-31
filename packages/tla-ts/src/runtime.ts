@@ -2,6 +2,7 @@ import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
 import type { EvalControl, State } from "./evaluate";
+import { TlaLeftExpansionError } from "./errors";
 import type { FileSystem } from "./json";
 import type { LiteralCalls } from "./literals";
 import type { LiveSource } from "./liveness-checker";
@@ -63,7 +64,9 @@ export interface CheckerRuntime {
   sumPossibleCounts: (() => Map<string, number>) | undefined;
   evaluateAtStartup: <Result>(evaluate: () => Result, name: string) => Result;
   pause: (() => void) | undefined;
-  shouldLeaveExpansion: ((rounds: number) => boolean) | undefined;
+  shouldLeaveExpansion: ((steps: number) => boolean) | undefined;
+  expansionSteps: number;
+  hasSuccessor: boolean;
   files: FileSystem;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;
@@ -269,6 +272,8 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evaluateAtStartup: (evaluate) => runtime.runWithStartupRandom(evaluate),
     pause: undefined,
     shouldLeaveExpansion: undefined,
+    expansionSteps: 0,
+    hasSuccessor: false,
     files: {
       readFile: undefined,
       writeFile: undefined,
@@ -315,6 +320,15 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     literalCalls: undefined,
   };
   return runtime;
+};
+
+export const STEP_BATCH = 2 ** 14;
+
+export const addExpansionSteps = (runtime: CheckerRuntime, steps: number) => {
+  runtime.expansionSteps += steps;
+  if (runtime.shouldLeaveExpansion?.(runtime.expansionSteps) === true) {
+    throw new TlaLeftExpansionError();
+  }
 };
 
 export const EMPTY_STATE: (Value | undefined)[] = [];

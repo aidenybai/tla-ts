@@ -1,4 +1,5 @@
 import type { Expression } from "../ast";
+import { STEP_BATCH } from "../runtime";
 import {
   TlaSequenceLimitError,
   TlaStepEngineDifferenceError,
@@ -78,6 +79,7 @@ import {
   recordProgramFragmentMeta,
   type CachedDomTablesJson,
   type Fragment,
+  addSteps,
   runCode,
   runFragment,
   toNative,
@@ -188,6 +190,7 @@ const isWrapped = (value: NativeValue) =>
 
 const INDEX_KEY = /^(?:0|[1-9]\d*)$/;
 const NO_ENVIRONMENT = 0;
+const STEPS_PER_AWAIT = 16;
 
 const NONE: unique symbol = Symbol("none");
 const SCANNED_INDICES = 100;
@@ -1211,6 +1214,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     templates: new Map(),
     calls: [],
     callKeys: [],
+    stepsLeft: STEP_BATCH,
     bodies: [],
     bodyKeys: [],
     declarations: new Map(),
@@ -4805,6 +4809,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     args: NativeValue,
     site: Value,
   ): Result => {
+    addSteps(natives, 1);
     const callers = h.isCallersRead ? h.callers : h.getCallers();
     const frame =
       framePool.length > 0
@@ -7008,7 +7013,14 @@ export const createNativePorts = (program: Program): NativePorts => {
   const suspendingCode = createSuspendingCode(
     natives,
     new Map<string, (...args: Slot[]) => Result>([
-      ["AwaitThen", (result) => (result === ABRUPT ? ABRUPT : suspend("await", toNative(result)))],
+      [
+        "AwaitThen",
+        (result) => {
+          if (result === ABRUPT) return ABRUPT;
+          addSteps(natives, STEPS_PER_AWAIT);
+          return suspend("await", toNative(result));
+        },
+      ],
       [
         "LoopFromThen",
         (loop, _count, result) => {

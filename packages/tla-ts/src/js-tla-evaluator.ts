@@ -56,6 +56,7 @@ import {
   type OperatorCode,
   type StrictArgument,
 } from "./evaluate";
+import { addExpansionSteps, STEP_BATCH } from "./runtime";
 import {
   addBoundedElement,
   applyFunction,
@@ -117,6 +118,7 @@ interface Registry {
   calls: number;
   interpretedDepth: number;
   shapeChecked: WeakSet<object>;
+  stepsLeft: number;
 }
 
 type Binding =
@@ -152,6 +154,7 @@ const createRegistry = (environment: Environment): Registry => ({
   calls: 0,
   interpretedDepth: 0,
   shapeChecked: new WeakSet(),
+  stepsLeft: STEP_BATCH,
 });
 
 const isNativeEnvironment = (environment: Environment) =>
@@ -1262,6 +1265,13 @@ const lazy = (evaluate: Thunk): Thunk => {
 
 const BAIL = new TlaEvaluationError("tla-ts evaluates this call in the interpreter");
 
+const addStep = (registry: Registry) => {
+  if (--registry.stepsLeft === 0) {
+    registry.stepsLeft = STEP_BATCH;
+    addExpansionSteps(registry.environment.runtime, STEP_BATCH);
+  }
+};
+
 const createHelpers = () => ({
   lazy,
   deferred: (registry: Registry, definition: Definition, definitionId: number) =>
@@ -1337,6 +1347,7 @@ const createHelpers = () => ({
     if (!isFound) throw BAIL;
     return updated;
   },
+  addStep,
   operatorValue: (call: NativeFunction, arity: number): OperatorValue => ({
     kind: "Operator",
     name: "argument",
@@ -1360,6 +1371,7 @@ const compileOperator = (registry: Registry, operator: NativeOperator) => {
     ]),
   );
   const block: Block = { locals: [] };
+  const isRecursive = closure.definition?.kind === "Operator" && closure.definition.isRecursive;
   try {
     const body = compileTail(unit, block, scope, closure.body, {
       closure,
@@ -1367,7 +1379,7 @@ const compileOperator = (registry: Registry, operator: NativeOperator) => {
       strict: operator.strict,
     });
     const source = `"use strict";
-return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
+return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${isRecursive ? "H.addStep(R); " : ""}${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
     // eslint-disable-next-line no-new-func
     const factory = new Function("H,X,startup,R", source);
     const native: NativeFunction = factory(
@@ -1443,6 +1455,7 @@ const isSameOutcome = (native: Outcome, interpreted: Outcome, shapeChecked: Weak
   native.value === undefined
     ? native.error === BAIL ||
       isStackOverflow(native.error) ||
+      native.error instanceof TlaLeftExpansionError ||
       (interpreted.value === undefined && !isNativeFault(native.error))
     : interpreted.value !== undefined &&
       valuesEqual(native.value, interpreted.value) &&
