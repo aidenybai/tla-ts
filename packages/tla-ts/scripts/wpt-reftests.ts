@@ -108,7 +108,9 @@ const settle = () => draw().then(draw);
   const sketches = {};
   for (const url of ${JSON.stringify([...urls])}) {
     const frame = await load(url);
-    await frame.contentDocument.fonts.ready;
+    const page = frame.contentDocument;
+    if (page.activeElement === page.body) page.querySelector("[autofocus]")?.focus({ preventScroll: true });
+    await page.fonts.ready;
     await settle();
     const isWaiting = () => /(?:^|\\s)(?:reftest|ref-test)-wait(?:\\s|$)/.test(frame.contentDocument.documentElement.getAttribute("class") ?? "");
     if (isWaiting()) {
