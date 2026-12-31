@@ -239,6 +239,45 @@ const FANNING_SPECS: [string, string][] = [
   ["a broken invariant of a late state", "~(depth = 4 /\\ value % 9973 = 42)"],
 ];
 
+const LIVE_FANNING = `---- MODULE M ----
+EXTENDS Integers
+VARIABLES depth, value, mark
+vars == <<depth, value, mark>>
+Width == CASE value % 6 = 0 -> 70 [] value % 6 = 1 -> 31 [] value % 6 = 2 -> 32 [] value % 6 = 3 -> 33
+           [] value % 6 = 4 -> 1 [] OTHER -> 0
+Init == depth = 0 /\\ value = 0 /\\ mark = 0
+Dive == depth < 3 /\\ \\E item \\in 1..70: /\\ item <= Width
+                                     /\\ depth' = depth + 1
+                                     /\\ value' = (value * 71 + item \\div 2) % 1501
+                                     /\\ mark' = MARK_HERE
+Rise == depth > 0 /\\ \\E item \\in 0..2: depth' = depth - 1 /\\ value' = item /\\ mark' = 0
+Next == Dive \\/ Rise \\/ UNCHANGED vars
+Spec == Init /\\ [][Next]_vars /\\ WF_vars(Dive) /\\ SF_vars(Rise)
+Limit == value % 13 # 5
+Inv == INVARIANT_HERE
+Property == PROPERTY_HERE
+====`;
+
+const NUMBER_MARK = "item % 2";
+const MIXED_MARK = 'IF item % 5 = 0 THEN "five" ELSE item % 2';
+
+const LIVE_FANNING_SPECS: [string, string, string, string][] = [
+  ["a property that holds", NUMBER_MARK, "TRUE", "(depth = 1) ~> (depth # 1)"],
+  ["a broken property", NUMBER_MARK, "TRUE", "(value = 6) ~> (depth = 3 /\\ value % 7 = 1)"],
+  ["a property of steps", NUMBER_MARK, "TRUE", "[]<><<depth' < depth>>_vars"],
+  ["a property of every step", NUMBER_MARK, "TRUE", "[][depth' # depth]_vars"],
+  ["a broken property of every step", NUMBER_MARK, "TRUE", "[][value' % 997 # 42]_vars"],
+  [
+    "a property of every step that fails to evaluate",
+    NUMBER_MARK,
+    "TRUE",
+    "[][1 \\div ((value' % 997) - 42) # 7]_vars",
+  ],
+  ["a broken invariant", NUMBER_MARK, "~(depth = 3 /\\ value % 997 = 42)", "[]<>(depth # 1)"],
+  ["values that can't be compared", MIXED_MARK, "TRUE", "(depth = 1) ~> (depth # 1)"],
+  ["steps between values that can't be compared", MIXED_MARK, "TRUE", "[]<><<mark' # 1>>_mark"],
+];
+
 const WITHOUT_TIMED_CHECKS = ["-lncheck", "final"];
 
 const FAST_CLOCK = `--import=data:text/javascript,${encodeURIComponent(
@@ -422,6 +461,29 @@ describe("states with a few or many successors", () => {
       expect(result.status).toBe(expected.status);
     }
   });
+});
+
+describe.each(["", "CONSTRAINT Limit\n"])("steps to a few or many states with %j", (constraint) => {
+  it.each(LIVE_FANNING_SPECS)(
+    "are searched for %s in batches as one by one",
+    (_name, mark, invariant, property) => {
+      const spec = LIVE_FANNING.replace("MARK_HERE", () => mark)
+        .replace("INVARIANT_HERE", () => invariant)
+        .replace("PROPERTY_HERE", () => property);
+      writeFileSync(join(DIRECTORY, "M.tla"), spec);
+      writeFileSync(
+        join(DIRECTORY, "M.cfg"),
+        `SPECIFICATION Spec\nINVARIANT Inv\nPROPERTY Property\n${constraint}`,
+      );
+      const expected = run(0, "M.tla", 1, "0");
+      expect(expected.lines.join("\n")).toMatch(/\d+ states generated/);
+      for (const result of [run(0), run(1), run(2, "M.tla", 4)]) {
+        expect(result.graphSizes).toEqual(expected.graphSizes);
+        expect(result.lines).toEqual(expected.lines);
+        expect(result.status).toBe(expected.status);
+      }
+    },
+  );
 });
 
 describe("states of packed functions", () => {
