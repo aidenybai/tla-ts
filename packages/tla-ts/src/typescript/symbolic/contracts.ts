@@ -562,6 +562,10 @@ export const createContracts = (options: ContractsOptions) => {
       copied.opened = value.opened;
       copied.isKnownClass = value.isKnownClass;
       copied.time = value.time;
+      copied.pattern = value.pattern;
+      if (value.typed !== undefined) {
+        copied.typed = { elements: value.typed.elements.slice(), owner: copied };
+      }
       const base = value.base;
       if (base !== undefined) {
         for (const element of base.elements.values()) {
@@ -587,6 +591,16 @@ export const createContracts = (options: ContractsOptions) => {
     };
     return heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
   };
+
+  const listPrivateFields = (object: JsObject) =>
+    [...object.properties].flatMap(([key, property]) =>
+      key instanceof PrivateName &&
+      key.text !== "stack" &&
+      property.kind === "data" &&
+      property.isWritable
+        ? [key.id, heap.resolve(property.value)]
+        : [],
+    );
 
   const isPlainObject = (value: JsValue) =>
     value instanceof JsObject && value.call === undefined && !isOpaque(value);
@@ -986,6 +1000,11 @@ export const createContracts = (options: ContractsOptions) => {
       isMet = true;
       return undefined;
     }
+    if (name === "private") {
+      const holder = args[0];
+      return heap.createArray(holder instanceof JsObject ? listPrivateFields(holder) : []);
+    }
+    if (name === "refuse") throw heap.refuse(String(args[0]));
     if (name === "forall") return heap.call(args[0], undefined, openParameters(args[0]));
     if (name === "enter") return enter(args);
     if (name === "leave") {
