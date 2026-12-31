@@ -99,6 +99,29 @@ export const isObjectType = (type: ts.Type): type is ts.ObjectType =>
 export const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Reference) !== 0;
 
+export const isDualCall = (node: ts.Node): node is ts.CallExpression =>
+  ts.isCallExpression(node) &&
+  node.arguments.length === 2 &&
+  /(^|\.)dual$/.test(node.expression.getText());
+
+export const MUTATING_METHODS = new Set([
+  "push",
+  "unshift",
+  "pop",
+  "shift",
+  "add",
+  "delete",
+  "clear",
+  "set",
+  "getOrInsert",
+  "getOrInsertComputed",
+  "sort",
+  "reverse",
+  "fill",
+  "copyWithin",
+  "splice",
+]);
+
 export const skipCasts = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) ||
   ts.isNonNullExpression(node) ||

@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
 
-const checkProgram = (source: string) => {
+const checkProgram = (source: string, internal = "") => {
   const directory = copyFixtures("passing");
+  writeFileSync(join(directory, "internal.ts"), internal);
   writeFileSync(join(directory, "model.ts"), `import { TLA } from "tla";\n${source}`);
   const result = runCli(directory, ["model.ts"]);
   return { status: result.status, output: result.stdout + result.stderr };
@@ -553,6 +554,14 @@ export const isRight = TLA.forall((named: Named, aged: Aged) => (named as object
       "tla-ts doesn't try one object as both of the values named here: isRight (named and aged)\n",
     ],
     [
+      "a function that it calls compares objects of two types",
+      `interface Named { name: "a" }
+interface Aged { age: 1 }
+const isOther = (named: object, aged: object) => named !== aged;
+export const isRight = TLA.forall((named: Named, aged: Aged) => isOther(named, aged));`,
+      "tla-ts doesn't try one object as both of the values named here: isRight (named and aged)\n",
+    ],
+    [
       "it takes three objects",
       `interface Key { id: 0 | 1 }
 export const isRight = TLA.forall(
@@ -583,8 +592,8 @@ export const isRight = TLA.forall(
   TLA.values("a" as Id, "b" as Id), (left, right) => left === right || left !== right);`,
     ],
     [
-      "no law or contract takes them",
-      `export const isSame = (key: { id: 0 }, name: { text: 0 }) => (key as object) === name;`,
+      "a function only reads them",
+      `export const add = (key: { id: 0 }, name: { text: 0 }) => key.id + name.text;`,
     ],
   ])("gets no line when %s", (_title, source) => {
     const result = checkProgram(source);
@@ -667,6 +676,262 @@ TLA.contract(Key.prototype.isOther, ({ exit }) => exit.ok && exit.value === 1);`
   ])("gets no line when %s", (_title, source) => {
     const result = checkProgram(source);
     expect(result.output).toContain("tla-ts checks these contracts of methods");
+    expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+});
+
+const UNSHARED_CALL_LINE =
+  "tla-ts doesn't call these functions with one object as both of the values named here: ";
+const KEY_TYPES = `interface Key { id: 0 }
+interface Named { name: "a" }
+let wasSame = false;
+TLA.invariant(() => !wasSame);
+`;
+const SIZE_TYPES = `interface Left { size: 0 | 1; list: 0[]; left: 0 }
+interface Right { size: 0 | 1; list: 0[]; right: 0 }
+let hasChanged = false;
+TLA.invariant(() => !hasChanged);
+`;
+
+describe("a function that gets no object as both of two values", () => {
+  it.each([
+    [
+      "it compares two types that one object can fit",
+      `${KEY_TYPES}export const compare = (key: Key, named: Named) => {
+  if ((key as object) === named) wasSame = true;
+};`,
+      "compare (key and named)",
+    ],
+    [
+      "it returns whether they are one object",
+      `export const isSame = (key: { id: 0 }, name: { text: 0 }) => (key as object) === name;`,
+      "isSame (key and name)",
+    ],
+    [
+      "it compares the second value with the first",
+      `${KEY_TYPES}export const compare = (key: Key, named: Named) => {
+  if ((named as object) !== key) return;
+  wasSame = true;
+};`,
+      "compare (key and named)",
+    ],
+    [
+      "it compares them with Object.is",
+      `${KEY_TYPES}export const compare = (key: Key, named: Named) => { wasSame ||= Object.is(key, named); };`,
+      "compare (key and named)",
+    ],
+    [
+      "it writes to the first value",
+      `${SIZE_TYPES}export const grow = (left: Left, right: Right) => {
+  const before = right.size;
+  left.size = 1;
+  if (right.size !== before) hasChanged = true;
+};`,
+      "grow (left and right)",
+    ],
+    [
+      "it writes to the second value",
+      `${SIZE_TYPES}export const grow = (left: Left, right: Right) => {
+  const before = left.size;
+  right.size = 1;
+  if (left.size !== before) hasChanged = true;
+};`,
+      "grow (left and right)",
+    ],
+    [
+      "it adds to a list in the first value",
+      `${SIZE_TYPES}export const append = (left: Left, right: Right) => {
+  const before = right.list.length;
+  left.list.push(0);
+  if (right.list.length !== before) hasChanged = true;
+};`,
+      "append (left and right)",
+    ],
+    [
+      "a call of dual builds it",
+      `${KEY_TYPES}const dual = <Body>(arity: number, body: Body) => body;
+export const compare: (key: Key, named: Named) => void = dual(2, (key: Key, named: Named) => {
+  if ((key as object) === named) wasSame = true;
+});`,
+      "compare (key and named)",
+    ],
+    [
+      "it is another name of a function that compares them",
+      `${KEY_TYPES}const compareBoth = (key: Key, named: Named) => {
+  if ((key as object) === named) wasSame = true;
+};
+export const compare: (key: Key, named: Named) => void = compareBoth;`,
+      "compare (key and named)",
+    ],
+  ])("gets a line when %s", (_title, source, names) => {
+    const result = checkProgram(source);
+    expect(result.output).toContain(`${UNSHARED_CALL_LINE}${names}\n`);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "no object fits both types",
+      `${KEY_TYPES}export const compare = (
+  key: { kind: "a"; id: 0 | 1 }, named: { kind: "b"; id: 0 | 1 }) => {
+  if ((key as object) === named) wasSame = true;
+};`,
+    ],
+    [
+      "it only reads both values",
+      `${SIZE_TYPES}export const read = (left: Left, right: Right) => {
+  if (left.size + right.size > 2) hasChanged = true;
+};`,
+    ],
+    [
+      "it gives a parameter a new value",
+      `${SIZE_TYPES}export const replace = (left: Left, right: Right) => {
+  const before = right.size;
+  left = { size: 1, list: [], left: 0 };
+  if (right.size !== before || left.size !== 1) hasChanged = true;
+};`,
+    ],
+    [
+      "it calls an add method that is no collection's",
+      `interface Left { counter: { add(): 0 | 1 }; left: 0 }
+interface Right { size: 0 | 1; right: 0 }
+let sum = 0;
+export const total = (left: Left, right: Right) => { sum = left.counter.add() + right.size; };
+TLA.invariant(() => sum < 3);`,
+    ],
+    [
+      "it only searches a list",
+      `${SIZE_TYPES}export const search = (left: Left, right: Right) => {
+  if (left.list.includes(0) && right.list.length > 3) hasChanged = true;
+};`,
+    ],
+    [
+      "it takes one of the two without comparing them",
+      `${SIZE_TYPES}export const choose = (left: Left, right: Right) => {
+  if ((left && right).size > 1) hasChanged = true;
+};`,
+    ],
+  ])("gets no line when %s", (_title, source) => {
+    const result = checkProgram(source);
+    expect(result.output).toContain("No error has been found");
+    expect(result.output).not.toContain("tla-ts calls no");
+    expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    [`import * as internal from "./internal.ts";`, "internal.isSame"],
+    [`import { isSame } from "./internal.ts";`, "isSame"],
+    [`import { isSame as isEqual } from "./internal.ts";`, "dual(2, isEqual)"],
+    [`import * as internal from "./internal.ts";`, "internal.isSameDual"],
+  ])("gets a line when another module compares them: %s %s", (imported, value) => {
+    const result = checkProgram(
+      `${imported}
+interface Key { id: 0 }
+interface Named { name: "a" }
+const dual = <Body>(arity: number, body: Body) => body;
+export const compare: (key: Key, named: Named) => boolean = ${value};`,
+      `const dual = <Body>(arity: number, body: Body) => body;
+export const isSame = (key: object, named: object) => key === named;
+export const isSameDual = dual(2, (key: object, named: object) => key === named);`,
+    );
+    expect(result.output).toContain(`${UNSHARED_CALL_LINE}compare (key and named)\n`);
+    expect(result.status).toBe(0);
+  });
+
+  it("gets no line when only a function that it calls writes to a value", () => {
+    const result = checkProgram(`${SIZE_TYPES}const setSize = (left: Left) => { left.size = 1; };
+export const grow = (left: Left, right: Right) => {
+  const before = right.size;
+  setSize(left);
+  if (right.size !== before) hasChanged = true;
+};`);
+    expect(result.output).not.toContain("tla-ts calls no");
+    expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+
+  it("gets a line next to the line of a law", () => {
+    const result = checkProgram(`${KEY_TYPES}export const compare = (key: Key, named: Named) => {
+  if ((key as object) === named) wasSame = true;
+};
+export const isRight = TLA.forall((key: Key, named: Named) => (key as object) !== named);`);
+    expect(result.output).toContain(
+      "tla-ts doesn't try one object as both of the values named here: isRight (key and named)\n",
+    );
+    expect(result.output).toContain(`${UNSHARED_CALL_LINE}compare (key and named)\n`);
+    expect(result.status).toBe(0);
+  });
+});
+
+describe("a method that doesn't get its own object", () => {
+  it.each([
+    [
+      "it compares the two",
+      `let wasSame = false;
+export class Key {
+  id: 0 | 1 = 0;
+  compare(other: Key) { if (this === other) wasSame = true; }
+}
+TLA.invariant(() => !wasSame);`,
+      "Key.compare (this and other)",
+    ],
+    [
+      "it writes to its own object",
+      `let hasChanged = false;
+export class Key {
+  id: 0 | 1 = 0;
+  copy(other: Key) {
+    const before = other.id;
+    this.id = 1;
+    if (other.id !== before) hasChanged = true;
+  }
+}
+TLA.invariant(() => !hasChanged);`,
+      "Key.copy (this and other)",
+    ],
+  ])("gets a line when %s", (_title, source, names) => {
+    const result = checkProgram(source);
+    expect(result.output).toContain(`${UNSHARED_CALL_LINE}${names}\n`);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "it only reads numbers",
+      `let sum = 0;
+export class Key {
+  id: 0 | 1 = 0;
+  add(other: Key) { sum = this.id + other.id; }
+}
+TLA.invariant(() => sum < 3);`,
+    ],
+    [
+      "it takes another type",
+      `let wasSame = false;
+export class Key {
+  id: 0 | 1 = 0;
+  compare(other: { text: "a" }) { if ((this as object) === other) wasSame = true; }
+}
+TLA.invariant(() => !wasSame);`,
+    ],
+    [
+      "a function inside compares its own this",
+      `let wasSame = false;
+export class Key {
+  id: 0 | 1 = 0;
+  compare(other: Key) {
+    const holder = { isSame(): boolean { return (this as object) === other; } };
+    if (holder.isSame()) wasSame = true;
+  }
+}
+TLA.invariant(() => !wasSame);`,
+    ],
+  ])("gets no line when %s", (_title, source) => {
+    const result = checkProgram(source);
+    expect(result.output).toContain("No error has been found");
+    expect(result.output).not.toContain("tla-ts calls no");
     expect(result.output).not.toContain("one object");
     expect(result.status).toBe(0);
   });

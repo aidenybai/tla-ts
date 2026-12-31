@@ -22,10 +22,12 @@ import {
   hasModifier,
   isGlobalType,
   isCast,
+  isDualCall,
   isObjectType,
   isPlain,
   isScript,
   isTypeReference,
+  MUTATING_METHODS,
   skipCasts,
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
@@ -64,6 +66,7 @@ import {
   findSharedArguments,
   findUnsharedValues,
   type SharedArgument,
+  usesPairItself,
 } from "./shared-arguments";
 import { EITHER_FORMAT, getSkippedMemberNotes, nameSome } from "./skipped-members";
 import { getUnfiredEvents } from "./unfired-handlers";
@@ -571,24 +574,6 @@ interface Shape {
   values?: ReadonlyMap<string, ShapePart>;
   rest?: ShapePart;
 }
-
-const MUTATING_METHODS = new Set([
-  "push",
-  "unshift",
-  "pop",
-  "shift",
-  "add",
-  "delete",
-  "clear",
-  "set",
-  "getOrInsert",
-  "getOrInsertComputed",
-  "sort",
-  "reverse",
-  "fill",
-  "copyWithin",
-  "splice",
-]);
 
 const MAX_ARRAY_LENGTH = 3;
 
@@ -1564,11 +1549,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
     const call = initializer === undefined ? undefined : skipCasts(initializer);
-    const isDual =
-      call !== undefined &&
-      isCallExpression(call) &&
-      /(^|\.)dual$/.test(call.expression.getText()) &&
-      call.arguments.length === 2;
+    const isDual = call !== undefined && isDualCall(call);
     const arity =
       isDual && isNumericLiteral(call.arguments[0]) ? Number(call.arguments[0].text) : undefined;
     const widest = signatures.reduce((found, signature) =>
@@ -5888,6 +5869,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const sharedCalls = new Map<string, SharedCall>();
   const sharedCallTranslations: (() => void)[] = [];
   const unsharedArguments: string[] = [];
+  const unsharedCalls: string[] = [];
   const nestingClaims: string[] = [];
   const addSharedCalls = (
     checked: Exported,
@@ -5906,18 +5888,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       getSymbol,
     };
     const found = findSharedArguments(sharing);
-    const unsharedNames = [
-      ...found.receivers.map((index) => `this and ${parameters[index].name}`),
-      ...found.overlapping.map(
-        (pair) => `${parameters[pair.left].name} and ${parameters[pair.right].name}`,
-      ),
-    ];
     const claim =
       getTag(checked) === undefined
         ? monitored.find((contract) => contract.method === action.declaration)?.name
         : getShownName(checked);
-    if (claim !== undefined && unsharedNames.length > 0) {
-      unsharedArguments.push(`${claim} (${unsharedNames.join(", ")})`);
+    const unshared = [
+      ...found.receivers.map((right) => ({ left: undefined, right })),
+      ...found.overlapping,
+    ].filter((pair) => claim !== undefined || usesPairItself(sharing, pair));
+    if (unshared.length > 0) {
+      const pairs = unshared.map(
+        (pair) =>
+          `${pair.left === undefined ? "this" : parameters[pair.left].name} and ${parameters[pair.right].name}`,
+      );
+      (claim === undefined ? unsharedCalls : unsharedArguments).push(
+        `${claim ?? getShownName(checked)} (${pairs.join(", ")})`,
+      );
     }
     if (claim !== undefined && found.shared.length > 1) {
       notes.push(
@@ -6424,6 +6410,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   if (unsharedArguments.length > 0) {
     notes.push(
       `tla-ts doesn't try one object as both of the values named here: ${nameSome(unsharedArguments)}`,
+    );
+  }
+  if (unsharedCalls.length > 0) {
+    notes.push(
+      `tla-ts doesn't call these functions with one object as both of the values named here: ${nameSome(unsharedCalls)}`,
     );
   }
   if (nestingClaims.length > 0) {
