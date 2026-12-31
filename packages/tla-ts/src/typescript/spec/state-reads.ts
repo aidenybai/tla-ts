@@ -19,6 +19,7 @@ export interface TopLevelReads {
   readonly isOpen: () => boolean;
   readonly readPart: (part: TopLevelPart) => PartReads;
   readonly readWritten: () => ReadonlySet<string>;
+  readonly isAlone: boolean;
 }
 
 export interface ClosedParts {
@@ -27,6 +28,7 @@ export interface ClosedParts {
   readonly names: readonly string[];
   readonly functions: readonly string[];
   readonly script: readonly string[];
+  readonly isAlone: boolean;
 }
 
 const BUILT_INS = new Set([
@@ -306,6 +308,7 @@ export const readTopLevel = (
       files.some((other) => !other.isDeclarationFile && isImporting(other, file, checker)),
     readPart: (part) => readNames(part.node),
     readWritten: () => getWritten(file),
+    isAlone: files.every((other) => other === file || other.isDeclarationFile),
   };
 };
 
@@ -368,6 +371,7 @@ const findClosedParts = (
     names: held.filter((name) => !topLevel.functions.includes(name)),
     functions: held.filter((name) => topLevel.functions.includes(name)),
     script: topLevel.functions,
+    isAlone: topLevel.isAlone,
   };
 };
 

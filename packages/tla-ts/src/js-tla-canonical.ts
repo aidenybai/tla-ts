@@ -2502,8 +2502,15 @@ const resetHeapWalk = (walk: HeapWalk, size: number) => {
 
 const NULL = createRecord([["type", "null"]]);
 
+interface HeldNodes {
+  readonly objects: Uint8Array;
+  readonly environments: Uint8Array;
+  readonly keepers: readonly Value[];
+}
+
 interface WalkLog {
   state: Value | undefined;
+  held: HeldNodes | undefined;
   realm: Realm;
   objectCount: number;
   environmentCount: number;
@@ -2633,6 +2640,7 @@ export const createCanonicalOut = (
 ) =>
   new CanonicalOut(toFiniteFunction(createTuple([])), {
     state: undefined,
+    held: undefined,
     realm: {
       objects: numbers[0],
       environments: numbers[1],
@@ -2660,6 +2668,12 @@ const getWalkLog = (value: Value) => {
   const out = index === -1 ? undefined : value.range[index];
   return out instanceof CanonicalOut ? out.log : undefined;
 };
+
+const isLogOf = (log: WalkLog, state: Value) =>
+  log.state === state ||
+  (log.state !== undefined &&
+    get(log.state, FIELDS.objs) === get(state, FIELDS.objs) &&
+    get(log.state, FIELDS.envs) === get(state, FIELDS.envs));
 
 export const attachWalkLogs = (state: Value[]) => {
   for (const value of state) {
@@ -3145,6 +3159,7 @@ const canonicalStateOf = (
             [FIELDS.objs, () => fromObjs],
             [FIELDS.envs, () => fromEnvs],
           ]);
+    if (from !== start) fromLog.held = undefined;
     fromLog.state = from;
     const fromFunction = toFiniteFunction(from);
     const stateFunction = toFiniteFunction(state);
@@ -3548,6 +3563,7 @@ const canonicalStateOf = (
     reused === undefined
       ? {
           state: undefined,
+          held: undefined,
           realm: {
             objects: realm.objects,
             environments: realm.environments,
@@ -3563,6 +3579,19 @@ const canonicalStateOf = (
           weakNodes: Int32Array.from(weakNodes),
         }
       : { ...reused.log, state: undefined };
+  const held = log.held;
+  if (held !== undefined && reused !== undefined) {
+    let isHeld = false;
+    for (const node of reused.written) {
+      if ((node > 0 ? held.objects[node] : held.environments[-node]) === 1) isHeld = true;
+    }
+    if (hasReplacements) {
+      for (const node of reused.replacements.keys()) {
+        if ((node > 0 ? held.objects[node] : held.environments[-node]) === 1) isHeld = true;
+      }
+    }
+    if (isHeld) log.held = undefined;
+  }
   const getWeakKeyNumber = (key: Value) => {
     if (getString(key, FIELDS.type) !== "object")
       throw createUnkeptError("a weak collection keyed by a symbol");
@@ -4760,7 +4789,10 @@ const canonicalStateOf = (
     for (let index = 0; index < log.weakNodes.length; index++) {
       const number = log.weakNodes[index];
       renamingNode = number;
-      if (!isWeakUnmoved(getObject(number))) touchedObjectPages[(number - 1) >> PAGE_BITS] = 1;
+      if (!isWeakUnmoved(getObject(number))) {
+        touchedObjectPages[(number - 1) >> PAGE_BITS] = 1;
+        if (log.held?.objects[number] === 1) log.held = undefined;
+      }
     }
   }
   const getEarlierPages = (heap: Field) =>
@@ -6313,6 +6345,32 @@ const areFunctionsHome = (
   return true;
 };
 
+const holdNodes = (state: Value, nodes: readonly number[], realmObjects: number, kept: Value) => {
+  const log = getWalkLog(state);
+  if (log === undefined || !isLogOf(log, state)) return;
+  const known = log.held;
+  const objects =
+    known?.objects.slice() ??
+    new Uint8Array(getNumber(get(state, FIELDS.objs), FIELDS.size) + 1).fill(
+      1,
+      0,
+      realmObjects + 1,
+    );
+  const environments =
+    known?.environments.slice() ??
+    new Uint8Array(getNumber(get(state, FIELDS.envs), FIELDS.size) + 1);
+  for (const node of nodes) {
+    if (node > 0) objects[node] = 1;
+    else environments[-node] = 1;
+  }
+  log.held = { objects, environments, keepers: [...(known?.keepers ?? []), kept] };
+};
+
+export const isHeldUnwritten = (state: Value, kept: Value): boolean => {
+  const log = getWalkLog(state);
+  return log?.held !== undefined && isLogOf(log, state) && log.held.keepers.includes(kept);
+};
+
 export const getKeptStart = (state: Value, initial: Value, own: Value, checked: Value): Value => {
   if (typeof own !== "number") throw new TlaEvaluationError("An environment isn't a number");
   const settled = createTuple([]);
@@ -6353,7 +6411,7 @@ export const getKeptStart = (state: Value, initial: Value, own: Value, checked: 
   const held = reached.filter((node) => node !== own).concat(foreign);
   for (let index = 1; foreign.length > 0 && index <= environments; index++) held.push(-index);
   held.sort((left, right) => left - right);
-  return createTuple([
+  const kept = createTuple([
     state,
     get(get(state, FIELDS.objs), FIELDS.pages),
     get(get(state, FIELDS.envs), FIELDS.pages),
@@ -6363,6 +6421,8 @@ export const getKeptStart = (state: Value, initial: Value, own: Value, checked: 
     createTuple(names),
     foreign.length > 0,
   ]);
+  holdNodes(state, parts[5] === true ? held : [...held, own], objects, kept);
+  return kept;
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [

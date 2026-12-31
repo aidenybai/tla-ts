@@ -3255,8 +3255,8 @@ const planModel = (
     }
     const kept = `KeptCheck${keptGuards.size}`;
     const checked = isModule
-      ? `<<TRUE, ${printNames(closed.held)}, <<>>, ${printNames(closed.imported)}, <<>>>>`
-      : `<<FALSE, ${printNames(closed.names)}, ${printNames(closed.functions)}, <<>>, ${printNames(closed.script)}>>`;
+      ? `<<TRUE, ${printNames(closed.held)}, <<>>, ${printNames(closed.imported)}, <<>>, TRUE>>`
+      : `<<FALSE, ${printNames(closed.names)}, ${printNames(closed.functions)}, <<>>, ${printNames(closed.script)}, ${closed.isAlone ? "TRUE" : "FALSE"}>>`;
     laterSteps.push(
       `${kept} == IF InitialSet = {ModelStartState} /\\ ${startChanges} = {} THEN KeptStart(ModelStartState, InitialState, KeptOwn, ${checked}) ELSE <<>>`,
       `${kept}Is == StartKept(${variable}, ${kept})`,

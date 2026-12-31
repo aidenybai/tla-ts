@@ -123,6 +123,7 @@ describe("finds the parts of a check that the start state settles", () => {
       names: ["check", "Box"],
       functions: [],
       script: [],
+      isAlone: true,
     });
   });
 
@@ -292,6 +293,48 @@ ${getHeapProgram({ before: "put(box);", step: "bump();", check: "export const ch
     const result = runCli(directory, [...args, "model.ts"]);
     expect(result.stdout).toMatch(/^State 4: <check\([01]\) line/m);
     expect(result.status).toBe(12);
+  });
+
+  it.each([
+    ["once", "if (count === 3) held[0].unit = 3;"],
+    ["and changes it back", "held[0].unit = count === 3 ? 3 : 2;"],
+    ["through a built-in", "if (count === 3) Object.assign(held[0], { unit: 3 });"],
+    [
+      "after dropping an object",
+      "if (count === 2) first = undefined; if (count === 4) held[0].unit = 3;",
+    ],
+  ])("sees a later step that changes a class through an object %s", (_name, change) => {
+    const result = runProgram(`class Limit {
+  static unit = 2;
+}
+let count = 0;
+let first: object | undefined = { size: 1 };
+const held = [Limit];
+export const grow = () => {
+  if (count === 5) return;
+  count += 1;
+  ${change}
+};
+export const check = (size: 1 | 2) => BigInt(size) / BigInt(3 - Limit.unit);
+`);
+    expect(result.status).toBe(14);
+  });
+
+  it("sees a change that only one of two actions makes", () => {
+    const result = runProgram(`class Limit {
+  static unit = 2;
+}
+let count = 0;
+const held = [Limit];
+export const grow = () => {
+  if (count < 3) count += 1;
+};
+export const spoil = () => {
+  if (count === 2) held[0].unit = 3;
+};
+export const check = (size: 1 | 2) => BigInt(size) / BigInt(3 - Limit.unit);
+`);
+    expect(result.status).toBe(14);
   });
 
   it("takes each action once for each argument beside a repeated check", () => {
