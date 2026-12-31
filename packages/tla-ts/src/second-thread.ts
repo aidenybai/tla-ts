@@ -24,5 +24,8 @@ export const getLiveHelperThreads = (workers: number) => {
   return Math.max(helpers, Math.min(Math.max(workers, MAXIMUM_HELPERS), free));
 };
 
+/** The share of the time that merging states takes from which a liveness check on few cores, whose threads slow each other down, uses one helper. */
+export const getMergingShare = () => (getCores() > CORES_PER_HELPER ? 1 : 1 / 3);
+
 /** Whether a check with one worker hands part of its search to a second thread. */
 export const isSecondThreadUsed = () => getHelperThreads() > 0;

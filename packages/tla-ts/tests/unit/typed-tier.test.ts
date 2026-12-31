@@ -1886,18 +1886,28 @@ Inv == \/ Cardinality({key \in 1..8 : nibbles[key] = 15}) > 0
     ]);
   });
 
-  it("leaves a violation its periodic check finds to the interpreter", async () => {
+  it("reports a violation its periodic check finds without searching again", async () => {
     let now = 0;
+    const reported: string[] = [];
     const result = await checkWithClock(
       {
         source:
           "---- MODULE Cycle ----\nEXTENDS Naturals\nVARIABLE x\nNext == IF x < 30 THEN x' \\in {(x + 1) % 30, x + 100} ELSE x < 400 /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)\nProp == []<>(x >= 100)\n====",
         config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
-        onProgress: () => {},
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") {
+            reported.push(`${progress.isComplete ? "complete" : "current"} ${progress.states}`);
+          }
+        },
       },
       { now: () => (now += 4000) },
     );
-    expect([result.status, result.violation?.name]).toEqual(["liveness-violation", "Prop"]);
+    expect([result.status, result.violation?.name, reported]).toEqual([
+      "liveness-violation",
+      "Prop",
+      ["current 64"],
+    ]);
+    expect([result.violation?.trace.length, result.violation?.loopStart]).toEqual([30, 0]);
   });
 
   it("orders a state's successors for liveness by the fingerprints of their symmetric representatives, as TLC's SetOfStates does", async () => {

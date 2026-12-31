@@ -3583,6 +3583,10 @@ const searchStates = (
     );
   };
   const searchQueue = () => {
+    if (typedLasso && liveness && isTypedLassoPeriodic) {
+      runtime.setEveryWorkerRegister = setEveryWorkerRegister;
+      return reportLasso(liveness, typedLasso);
+    }
     for (
       let index = typedLasso ? states.length : 0;
       index < states.length && !runtime.isStopped;
