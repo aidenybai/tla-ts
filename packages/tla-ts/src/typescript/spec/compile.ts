@@ -8359,7 +8359,7 @@ export const compileToJsTla = (
       : undefined;
   const suspension = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
-    program.definitionFiles,
+    program.evalNames,
     runtime.resumableSteps,
     program.loopNames,
     suspendingCalls,
@@ -9080,7 +9080,7 @@ export const compileToJsTla = (
     const reference = compact(
       suspendDefinitions(
         referenceTrees,
-        program.definitionFiles,
+        program.evalNames,
         runtime.resumableSteps,
         program.loopNames,
         suspendingCalls,
