@@ -68,10 +68,15 @@ function $tlaIsAlike(left, right, seen) {
   if (prototype !== Object.getPrototypeOf(right)) return false;
   if (seen.some((pair) => $tlaIsOne(pair[0], left) && $tlaIsOne(pair[1], right))) return true;
   const pairs = [...seen, [left, right]];
-  if (prototype !== Object.prototype && prototype !== Array.prototype && !$tlaIsSameContent(left, right, prototype, pairs)) return false;
+  const isPlain = prototype === Object.prototype || prototype === Array.prototype;
+  if (!isPlain && !$tlaIsSameContent(left, right, prototype, pairs)) return false;
   if (Array.isArray(left) && left.length !== right.length) return false;
   const keys = $tlaKeys(left);
-  return keys.length === $tlaKeys(right).length && keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && $tlaIsAlike(left[key], right[key], pairs));
+  return keys.length === $tlaKeys(right).length && keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && $tlaIsAlike(left[key], right[key], pairs)) && (isPlain || $tlaHasSameParts(left, right, pairs));
+}
+function $tlaHasSameParts(left, right, pairs) {
+  const parts = process.getBuiltinModule("tla-ts:state", "pairs", left, right);
+  return typeof parts === "boolean" ? parts : parts.every((part, index) => index % 2 === 1 || $tlaIsAlike(part, parts[index + 1], pairs));
 }
 function $tlaIsSameContent(left, right, prototype, pairs) {
   if (left instanceof Date) return Object.is(left.getTime(), right.getTime());
@@ -106,11 +111,14 @@ function $tlaUnchanged(call, read) {
 }`;
 
 const CHECK_CONTRACT_CODE = `
+function $tlaIsPlain(value) { return [Object.prototype, Array.prototype].includes(Object.getPrototypeOf(value)); }
+function $tlaParts(value) { return process.getBuiltinModule("tla-ts:state", "parts", value); }
 function $tlaIsChanged(value, other, seen) {
   if ((typeof value !== "object" && typeof value !== "function") || value === null || seen.includes(value)) return false;
   seen.push(value);
   if (process.getBuiltinModule("tla-ts:state", "changed", other, value)) return true;
   if (typeof value === "function") return false;
+  if (!$tlaIsPlain(value) && $tlaParts(value).some((part) => $tlaIsChanged(part, other, seen))) return true;
   if (value instanceof Map) return [...value].some((entry) => $tlaIsChanged(entry[0], other, seen) || $tlaIsChanged(entry[1], other, seen));
   if (value instanceof Set) return [...value].some((item) => $tlaIsChanged(item, other, seen));
   return $tlaKeys(value).some((key) => $tlaIsChanged(value[key], other, seen));
@@ -120,13 +128,13 @@ function $tlaCopy(value, other, copies) {
   if (typeof value === "function") return value;
   const known = copies.get(value);
   if (known !== undefined) return known;
-  if (value instanceof Date) return new Date(value.getTime());
-  const copy = Array.isArray(value) ? [] : value instanceof Map ? new Map() : value instanceof Set ? new Set() : Object.create(Object.getPrototypeOf(value));
+  const copy = Array.isArray(value) ? [] : value instanceof Date ? new Date(value.getTime()) : value instanceof Map ? new Map() : value instanceof Set ? new Set() : Object.create(Object.getPrototypeOf(value));
   copies.set(value, copy);
   Object.defineProperty(copy, $tlaOrigin, { value: value[$tlaOrigin] ?? value });
   if (value instanceof Map) for (const entry of value) copy.set($tlaCopy(entry[0], other, copies), $tlaCopy(entry[1], other, copies));
-  else if (value instanceof Set) for (const item of value) copy.add($tlaCopy(item, other, copies));
-  else for (const key of $tlaKeys(value)) copy[key] = $tlaCopy(value[key], other, copies);
+  if (value instanceof Set) for (const item of value) copy.add($tlaCopy(item, other, copies));
+  if (!$tlaIsPlain(value)) process.getBuiltinModule("tla-ts:state", "fill", copy, value, $tlaParts(value).map((part) => $tlaCopy(part, other, copies)));
+  for (const key of $tlaKeys(value)) copy[key] = $tlaCopy(value[key], other, copies);
   return copy;
 }
 const $tlaOrigin = Symbol("origin");

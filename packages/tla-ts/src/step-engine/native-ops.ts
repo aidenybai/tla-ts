@@ -9020,6 +9020,25 @@ export const createNativePorts = (program: Program): NativePorts => {
     return values;
   };
 
+  const hasHiddenData = (value: NativeValue) => {
+    if (!(value instanceof NObj)) return true;
+    const objectClass = heap().getClass(value.id);
+    return (
+      objectClass === "arrayBuffer" ||
+      objectClass === "dataView" ||
+      getList(heap().getPrivs(value.id)).length > 0
+    );
+  };
+  define(
+    "StatePairs",
+    ["state", "n", "n"],
+    "result",
+    (_state: unknown, left: NativeValue, right: NativeValue) =>
+      hasHiddenData(left) || hasHiddenData(right)
+        ? crossing("StatePairs", ["state", "n", "n"], [STATE, left, right])
+        : true,
+  );
+
   const readView = (view: NativeValue, key: NativeValue, kind: NativeValue) => {
     if (!(view instanceof NObj)) return NONE;
     const viewClass = heap().getClass(view.id);

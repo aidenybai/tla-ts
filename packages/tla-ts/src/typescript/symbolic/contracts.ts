@@ -643,6 +643,28 @@ export const createContracts = (options: ContractsOptions) => {
     });
   };
 
+  const listPrivateKeys = (object: JsObject) =>
+    [...object.properties].flatMap((entry) =>
+      entry[0] instanceof PrivateName && entry[0].text !== "stack" && entry[1].kind === "data"
+        ? [entry[0]]
+        : [],
+    );
+
+  const pairPrivateValues = (left: JsValue, right: JsValue): JsValue => {
+    if (!(left instanceof JsObject) || !(right instanceof JsObject)) {
+      throw heap.refuse("TLA.eq of an object that only its type describes");
+    }
+    const keys = listPrivateKeys(left);
+    const others = new Set(listPrivateKeys(right));
+    return (
+      keys.length === others.size &&
+      keys.every((key) => others.has(key)) &&
+      heap.createArray(
+        keys.flatMap((key) => [heap.readPrivate(left, key), heap.readPrivate(right, key)]),
+      )
+    );
+  };
+
   const isDescribedByType = (value: JsValue) =>
     value instanceof JsObject && (value.base !== undefined || value.opened !== undefined);
 
@@ -979,6 +1001,7 @@ export const createContracts = (options: ContractsOptions) => {
     if (name === "one") {
       return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
     }
+    if (name === "pairs") return pairPrivateValues(args[0], args[1]);
     if (name === "assume") return assume(args[0], args[1]);
     if (name === "try") return runQuantified(args[0], args[1]);
     if (name === "law") return runLaw(args[0]);
