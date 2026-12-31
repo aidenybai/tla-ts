@@ -97,21 +97,9 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
     );
   };
 
-  const isLinkingOnly = (node: ts.Node) => {
-    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false;
-    const holder = node.expression.expression;
-    const method = node.expression.name.text;
-    return (
-      ts.isIdentifier(holder) &&
-      holder.text === "Object" &&
-      !isOfProgram(holder, checker) &&
-      (method === "getPrototypeOf" || (method === "setPrototypeOf" && isChangingOwn(node, checker)))
-    );
-  };
-
   const listGiven = (node: ts.Node) =>
     (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
-    !isLinkingOnly(node) &&
+    !isChangingOwn(node, checker) &&
     !isKnownCallee(skipCasts(node.expression))
       ? (node.arguments ?? []).filter((argument) => !isPrimitive(argument))
       : [];

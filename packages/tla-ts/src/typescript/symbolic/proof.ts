@@ -806,7 +806,10 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
         );
       }
-      heap.loseBuiltins(declaration, cause);
+      heap.loseBuiltins(
+        declaration ?? ts.findAncestor(held.symbol.declarations?.[0], ts.isStatement),
+        cause,
+      );
       skipped.set(held.path, "unread");
       throw new Restart();
     };

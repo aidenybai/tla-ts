@@ -524,6 +524,11 @@ const isLiteral = (node: ts.Expression, checker: ts.TypeChecker) => {
   );
 };
 
+const isOwnTarget = (node: ts.Expression, checker: ts.TypeChecker) =>
+  isMadeHere(node) ||
+  isLiteral(node, checker) ||
+  (ts.isNewExpression(node) && isMakingOwn(node.expression, checker));
+
 /** Whether a call only changes an object that the program made, through a method of Object or Reflect. */
 export const isChangingOwn = (node: ts.Node, checker: ts.TypeChecker) =>
   ts.isCallExpression(node) &&
@@ -533,7 +538,7 @@ export const isChangingOwn = (node: ts.Node, checker: ts.TypeChecker) =>
   OWN_METHODS.has(node.expression.name.text) &&
   node.arguments.length > 0 &&
   !(node.expression.name.text === "set" && node.arguments.length !== 3) &&
-  (isMadeHere(node.arguments[0]) || isLiteral(node.arguments[0], checker));
+  isOwnTarget(skipCasts(node.arguments[0]), checker);
 
 const listLinkChanges = (name: ts.Node, checker: ts.TypeChecker): readonly Key[] => {
   const access = name.parent;
@@ -625,6 +630,10 @@ const addNamed = (key: Key, changes: ChangedKeys): readonly Key[] => {
   changes.named.add(key);
   return [];
 };
+
+const isReadingPrototype = (node: ts.Identifier) =>
+  isMemberAccess(node.parent) &&
+  ["getPrototypeOf", "prototype"].includes(getKeyText(node.parent) ?? "");
 
 const isWritingList = (node: MemberAccess) =>
   LIST_WRITERS.has(getKeyText(node) ?? "") || getMemberEffect(node) === "unknown";
@@ -721,9 +730,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     if (ts.isIdentifier(node) && REFLECTORS.has(node.text) && !isPureObjectCall(node)) {
       const call = node.parent.parent;
       const isOwn =
-        isChangingOwn(call, checker) ||
-        isOnlyCompared(node) ||
-        (isMemberAccess(node.parent) && getKeyText(node.parent) === "getPrototypeOf");
+        isChangingOwn(call, checker) || isOnlyCompared(node) || isReadingPrototype(node);
       const target = ts.isCallExpression(call) ? call.arguments[0] : undefined;
       if (!isOwn) changes.builtins.add((target && getDefinedKey(target)) ?? ANY_KEY);
     }
@@ -759,8 +766,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
       isKnownObjectCall(node) ||
       isChangingOwn(node.parent.parent, checker) ||
       isOnlyCompared(node) ||
-      (isMemberAccess(node.parent) &&
-        ["getPrototypeOf", "prototype"].includes(getKeyText(node.parent) ?? ""));
+      isReadingPrototype(node);
     return isKnown ? [] : [ANY_KEY];
   };
 

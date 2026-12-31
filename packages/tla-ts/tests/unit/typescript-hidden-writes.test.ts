@@ -1543,3 +1543,55 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value);
     expect(isProved(createShared("given"))).toBe(false);
   });
 });
+
+describe("contracts beside an export that the prover can't read", () => {
+  it.each([
+    ["a function of a module of Node", 'export { join as joinPath } from "node:path";'],
+    ["an imported module of Node", 'import path from "node:path";\nexport default path;'],
+    [
+      "a check of a prototype",
+      'export const isPlain = (value: unknown): boolean => typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype;',
+    ],
+    [
+      "a default parameter",
+      "export const pad = (text: string, by = 2): string => text.padStart(by);",
+    ],
+  ])("follow JavaScript's own functions beside %s", (_name, neighbor) => {
+    const createText = (claim: string) => `
+${neighbor}
+export const read = (text: string): string => String(text);
+TLA.contract(read, ({ args, exit }) => exit.ok && ${claim});
+`;
+    expect(isProved(createText("exit.value === args[0]"))).toBe(true);
+    expect(isProved(createText('exit.value === "x"'))).toBe(false);
+
+    const createDate = (count: number) => `
+${neighbor}
+export const read = (): string =>
+  JSON.stringify(Object.setPrototypeOf(new Date(0), Object.create(Date.prototype)));
+TLA.contract(read, ({ exit }) => exit.ok && exit.value.length === ${count});
+`;
+    expect(isProved(createDate(26))).toBe(true);
+    expect(isProved(createDate(2))).toBe(false);
+  });
+
+  it.each([
+    ["a package", 'export { change } from "some-package";'],
+    [
+      "a write into a prototype",
+      "export const change = (value: any) => { Object.assign(Object.prototype, value); };",
+    ],
+    [
+      "a write through a name",
+      "export const change = (key: any, value: any) => { const held: any = Object.prototype; held[key] = value; };",
+    ],
+  ])("forget JavaScript's own functions beside %s", (_name, neighbor) => {
+    expect(
+      isProved(`
+${neighbor}
+export const read = (): boolean => "toString" in {} && [1].map((one) => one)[0] === 1;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value);
+`),
+    ).toBe(false);
+  });
+});
