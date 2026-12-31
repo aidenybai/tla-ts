@@ -1629,6 +1629,21 @@ describe("name resolution matches SANY", () => {
       ],
     ],
     [
+      "---- MODULE Inner ----\nCONSTANT c\nf[n \\in {1}] == <<c, n>>\nr[n \\in {0, 1}] == IF n = 0 THEN c ELSE r[0]\n====\n---- MODULE Middle ----\nCONSTANT d\nJ == INSTANCE Inner WITH c <- {d}\nK(p) == INSTANCE Inner WITH c <- LET q == p IN q\n====\nI == INSTANCE Middle WITH d <- {1}\nA == I!J!f!(1)!1!1\nB == I!J!f!(1)!1!<<\nC == I!J!r!(0)!2!1\nD == I!K(2)!r!(0)!2!q",
+      [
+        [
+          "line 13, col 18 to line 13, col 18",
+          "Nonexistent operand specified by `argument selector 1'.",
+        ],
+        ["line 14, col 18 to line 14, col 19", "Nonexistent operand specified by `<<'."],
+        [
+          "line 15, col 18 to line 15, col 18",
+          "Nonexistent operand specified by `argument selector 1'.",
+        ],
+        ["line 16, col 19 to line 16, col 19", "A name selector here must be from a LET clause."],
+      ],
+    ],
+    [
       "---- MODULE In ----\nCONSTANT k\nD5 == (D5!1)\n====\nI == INSTANCE In WITH k <- 1\nJ(p) == INSTANCE In WITH k <- p\nE == I!D5!2\nF == J(TRUE)!D5!2",
       [
         ["line 4, col 8 to line 4, col 9", "Unknown operator: `D5'."],

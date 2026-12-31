@@ -247,6 +247,29 @@ describe("subexpression references match TLC", () => {
     ]);
   });
 
+  it("selects into a recursive function that an instance of an instance copies", async () => {
+    const modules = new Map([
+      [
+        "Inner",
+        "---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in {0, 1, c}] == IF n = 0 THEN c ELSE r[n - 1] + c\nlr[n \\in {0, 1}] == lab(n) :: IF n = 0 THEN c ELSE lr[n - 1] * 2\n====",
+      ],
+      [
+        "Middle",
+        "---- MODULE Middle ----\nEXTENDS Naturals\nCONSTANT d\nJ == INSTANCE Inner WITH c <- d\nK(p) == INSTANCE Inner WITH c <- d + p\n====",
+      ],
+    ]);
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nOwn == 2 + 3\nI == INSTANCE Middle WITH d <- Own\nP(q) == INSTANCE Middle WITH d <- q + 1\nInit == x = <<>>\nNext == x' = <<I!J!r!1, I!J!r!(0)!1, I!J!r!(0)!2, I!J!r!(0), I!K(2)!r!1, I!K(2)!r!(0)!2, P(3)!J!r!(0)!2, I!J!lr!lab(1)!1>>\nInv == x = <<>>\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) => modules.get(name),
+    });
+    expect(result.violation?.trace.map((step) => formatValue(step.state.x))).toEqual([
+      "<<>>",
+      "<<{0, 1, 5}, TRUE, 5, 5, {0, 1, 7}, 7, 4, FALSE>>",
+    ]);
+  });
+
   const RECURSIVE_MODULES = new Map([
     [
       "Inner",
