@@ -1114,6 +1114,25 @@ export const createGlobals = (
     },
     set: (receiver, args) => setEntry(requireEntries(receiver), args[0], args[1]),
   };
+  const groupBy: Method = (_receiver, args) => {
+    const callback = tools.requireFunction(args[1]);
+    const groups = heap.createObject("Map", heap.getPrototype("Map"));
+    const positions = new Map<JsValue, JsValue>();
+    groups.entries = positions;
+    const members: JsValue[][] = [];
+    let index = 0;
+    visitValues(iterate(heap, args[0]), (value) => {
+      const key = heap.call(callback, undefined, [value, index]);
+      index += 1;
+      const found = heap.findEntry(groups, key);
+      if (found === undefined) setEntry(groups, key, members.push([value]) - 1);
+      else members[Number(positions.get(found.key))].push(value);
+    });
+    for (const [key, position] of positions) {
+      positions.set(key, heap.createArray(members[Number(position)]));
+    }
+    return groups;
+  };
   const addCollection = (name: ObjectClass & Intrinsic, host: object, isMap: boolean) => {
     const isListed = !name.startsWith("Weak");
     const adder = isMap ? "set" : "add";
@@ -1158,6 +1177,7 @@ export const createGlobals = (
       Symbol.iterator,
       heap.get(collection.prototype, isMap ? "entries" : "values"),
     );
+    if (isMap) tools.addMethods(collection.constructor, { groupBy });
   };
   addCollection("Map", Map, true);
   addCollection("Set", Set, false);
