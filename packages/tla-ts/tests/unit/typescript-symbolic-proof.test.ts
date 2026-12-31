@@ -209,6 +209,52 @@ const keys = Object.keys(Object.fromEntries(source)).join();
 return keys + " " + log.join() === "key1,key2 next,key,value,text,next,key,value,text,next";`,
   ],
   [
+    "makes instances of a subclass of Array",
+    `class Range extends Array {
+  constructor(low, size) { super(size); this.low = low; for (let index = 0; index < size; index++) this[index] = low + index; }
+  getFirst() { return this[0]; }
+}
+class Doubled extends Array {
+  [Symbol.iterator]() { return [this[0] * 2, this[1] * 2].values(); }
+  toString() { return "doubled"; }
+}
+const range = new Range(4, 2);
+const doubled = new Doubled(3, 4);
+const [first] = doubled;
+const isMade = range.length === 2 && range.getFirst() === 4 && range[1] === 5 && Object.keys(range).join() === "0,1,low" &&
+  Array.isArray(range) && range instanceof Range && Object.getPrototypeOf(range) === Range.prototype && Object.getPrototypeOf([]) === Array.prototype;
+range.push(9);
+return isMade && range.length === 3 && range.pop() === 9 && range.includes(5) && first === 6 && Math.max(...doubled) === 8 &&
+  String(doubled) === "doubled" && doubled.join() === "3,4" && new Set(doubled).has(8) && new Doubled(3).length === 3 &&
+  Reflect.construct(Array, [1, 2], Range).getFirst() === 1;`,
+  ],
+  [
+    "gives the results of an array's methods the class that Symbol.species names",
+    `class Range extends Array {
+  static get [Symbol.species]() { return Array; }
+}
+const range = new Range(3, 4);
+const results = [range.map((value) => value * 2), range.filter((value) => value > 3), range.slice(1), range.concat([5]), range.flatMap((value) => [value, value]), range.splice(0, 1)];
+return results.every((result) => !(result instanceof Range) && Object.getPrototypeOf(result) === Array.prototype) &&
+  results.map((result) => result.join()).join(";") === "6,8;4;4;3,4,5;3,3,4,4;3" && range.join() === "4" && range instanceof Range && Array[Symbol.species] === Array;`,
+  ],
+  [
+    "groups values with Map.groupBy",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => Map.groupBy(source, () => { throw new RangeError("key"); }));
+describe(() => Map.groupBy(null, () => 1));
+describe(() => Map.groupBy([1], 1));
+const groups = Map.groupBy([3, 1, 4, 1, 5], (value, index) => { log.push(index); return value % 2 === 1; });
+const zeros = Map.groupBy([-0, 0, NaN, NaN], (value) => value);
+const shared = {};
+return log.join() === "closed,RangeError,TypeError,TypeError,0,1,2,3,4" &&
+  groups instanceof Map && [...groups.keys()].join() === "true,false" && groups.get(true).join() === "3,1,1,5" && groups.get(false).join() === "4" &&
+  Object.is([...zeros.keys()][0], 0) && zeros.size === 2 && zeros.get(NaN).length === 2 &&
+  Map.groupBy([1, 2], () => shared).get(shared).length === 2 && Map.groupBy.length === 2 && Map.groupBy.name === "groupBy";`,
+  ],
+  [
     "passes one entry object to Object.fromEntries many times",
     `const pair = ["", 0];
 let count = 0;
@@ -1979,6 +2025,38 @@ export const isScaled = () => scale(3) === 3 || scale(3) === 6;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
   });
 
+  it("groups values with Map.groupBy by a key that depends on the state", () => {
+    const source = `${COUNTER}export const holds = () => {
+  const groups = Map.groupBy([1, 2, 3], (value) => value === count);
+  return groups.get(false)?.length === (count >= 1 && count <= 3 ? 2 : 3);
+};
+`;
+    expect(getDefinitions(compileProgram(source))).toMatchInlineSnapshot(`
+      "TypeOK == count \\in Int
+
+      Init == count = 0
+
+      step ==
+        /\\ count' = count + 1
+
+      Next == step
+
+      Spec == Init /\\ [][Next]_vars
+
+      holds ==
+        IF (count = 1) = (count = 2)
+          THEN IF (count = 1) = (count = 3)
+                 THEN count # 1 /\\ (count < 1 \\/ count > 3)
+                 ELSE count # 1 /\\ count >= 1 /\\ count <= 3
+          ELSE IF (count = 1) = (count = 3)
+                 THEN count # 1 /\\ count >= 1 /\\ count <= 3
+                 ELSE (count = 2) = (count = 3) /\\ count = 1 /\\ count # 2 /\\ count >= 1 /\\ count <= 3
+
+      Inv == /\\ TypeOK
+             /\\ holds"
+    `);
+  });
+
   it("allows for both a closed and an open iterator after Object.fromEntries fails", () => {
     const source = `${COUNTER}export const holds = () => {
   let closed = 0;
@@ -2566,6 +2644,16 @@ export const isRead = () => read() >= 0;
       "a state that holds only the time",
       "let time = 0;\nexport const step = () => {\n  time = Date.now();\n};\nexport const isTimed = () => time >= 0;\n",
       "a state that holds only times and random values, which the host picks",
+    ],
+    [
+      "a call of the host with an array that has its own iterator",
+      `${COUNTER}export const isListed = () => {
+  const list = ["a", "b"];
+  Object.defineProperty(list, Symbol.iterator, { value: () => ["x", "y"].values() });
+  return count >= 0 && new Intl.ListFormat("en").format(list) === "a and b";
+};
+`,
+      "a call of one of JavaScript's own functions with an array that has its own methods",
     ],
     [
       "text of a random value",
