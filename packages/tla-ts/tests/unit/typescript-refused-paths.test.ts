@@ -99,17 +99,14 @@ describe("a contract with a path that tla-ts can't model", () => {
     ).toContain("size # 1 \\/ size = 2");
   });
 
-  it.each(["[args[2]].flat()[0]", "Array.from(args[2])[0]"])(
-    "follows what a method did to an argument in %s",
+  it.each(["args[2][0]", "[args[2]].flat()[0]", "Array.from(args[2])[0]"])(
+    "doesn't trust what the caller's toString may change: %s",
     (read) => {
       const claim = `args[1] !== 1 || ${read} === pre(() => args[2][0])`;
-      expect(
-        compileContract(
-          "size: number, given: [number, number]",
-          refuseSize("given.reverse();"),
-          claim,
-        ),
-      ).toContain("size # 1 \\/ ~isChosen \\/ given_1_ = given_0_");
+      const parameters = "size: number, given: [number, number]";
+      expect(() => compileContract(parameters, refuseSize("given.reverse();"), claim)).toThrow(
+        REFUSAL,
+      );
     },
   );
 

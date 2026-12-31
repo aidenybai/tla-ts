@@ -188,8 +188,12 @@ export const createGlobals = (
     if (value instanceof JsObject && value.prototype !== prototype) {
       if (value.proxy !== undefined) throw heap.refuse("a write of a proxy's prototype");
       if (!value.isExtensible) throw heap.createError("TypeError", "The object is not extensible");
+      const parent = prototype instanceof JsObject ? prototype : null;
+      for (let link = parent; link !== null && link.proxy === undefined; link = link.prototype) {
+        if (link === value) throw heap.createError("TypeError", "Cyclic __proto__ value");
+      }
       heap.touch(value);
-      value.prototype = prototype instanceof JsObject ? prototype : null;
+      value.prototype = parent;
     }
     return value;
   };

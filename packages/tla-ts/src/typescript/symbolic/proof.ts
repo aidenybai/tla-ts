@@ -48,6 +48,7 @@ import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
+import { createFileChecker } from "./file-checker";
 import { createHeap, hasSameShape, Thrown, type ObjectState } from "./heap";
 import { isHoldingObjects } from "./held-objects";
 import {
@@ -66,7 +67,6 @@ import { createOpenedValues } from "./opened-values";
 import { readModuleValues } from "./module-values";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
 import { ANY_NAME, listRewritten } from "./rewritten-names";
-import { createFileChecker, createPrimitiveCheck } from "./trusted-types";
 import { createReferences } from "./references";
 import { createChangeSearch } from "./running-code";
 import { requireKnownChanges } from "./skipped-code";
@@ -668,10 +668,9 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   };
   let rewritten: ReadonlySet<string> | undefined;
   heap.isRewritten = (name) => {
-    rewritten ??= listRewritten(files, checker);
+    rewritten ??= listRewritten(files);
     return rewritten.has(name) || rewritten.has(ANY_NAME);
   };
-  heap.isPrimitiveNode = createPrimitiveCheck(files, checker);
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();
   const values = createOpenedValues({

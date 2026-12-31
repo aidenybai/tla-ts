@@ -1,7 +1,6 @@
 import ts from "@typescript/typescript6";
-import { skipCasts } from "../context";
-import { isPrimitiveType } from "../proof-domains";
 import { isInTarget } from "../same/top-level";
+import { isMakingPrimitive } from "./host-uses";
 import { getOutermostCast, isHelper, isPropertyName } from "./read-state";
 import { getKey, isMemberAccess } from "./skipped-writes";
 
@@ -21,25 +20,24 @@ const MOVING_METHODS = new Set([
 
 export const isMovingName = (name: string) => MOVING_METHODS.has(name);
 
-const getAssigned = (target: ts.Node) => {
-  const holder = target.parent;
-  if (ts.isPrefixUnaryExpression(holder) || ts.isPostfixUnaryExpression(holder)) return holder;
-  return ts.isBinaryExpression(holder) && holder.left === target ? holder.right : undefined;
+const isStoringPrimitive = (target: ts.Node) => {
+  const write = target.parent;
+  return ts.isBinaryExpression(write) && write.left === target
+    ? isMakingPrimitive(
+        write.operatorToken.kind === ts.SyntaxKind.EqualsToken ? write.right : write,
+      )
+    : ts.isPrefixUnaryExpression(write) || ts.isPostfixUnaryExpression(write);
 };
 
 /** Lists the names of the variables and fields that code may give another object. */
-export const listRewritten = (files: readonly ts.SourceFile[], checker: ts.TypeChecker) => {
+export const listRewritten = (files: readonly ts.SourceFile[]) => {
   const names = new Set<string>();
-  const isStoringObject = (target: ts.Node) => {
-    const value = getAssigned(target);
-    return value === undefined || !isPrimitiveType(checker.getTypeAtLocation(skipCasts(value)));
-  };
   const visit = (node: ts.Node) => {
     if (isHelper(node)) return;
     const isPlace = isMemberAccess(node) || (ts.isIdentifier(node) && !isPropertyName(node));
     if (isPlace) {
       const target = getOutermostCast(node);
-      if (isInTarget(target) && isStoringObject(target)) {
+      if (isInTarget(target) && !isStoringPrimitive(target)) {
         names.add(ts.isIdentifier(node) ? node.text : (getKey(node) ?? ANY_NAME));
       }
     }

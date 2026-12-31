@@ -23,6 +23,32 @@ const isLiteral = (node: ts.Node) =>
   node.kind === ts.SyntaxKind.NullKeyword ||
   ts.isOmittedExpression(node);
 
+const isPrimitiveOperator = (kind: ts.SyntaxKind) =>
+  (kind >= ts.SyntaxKind.LessThanToken && kind <= ts.SyntaxKind.ExclamationEqualsEqualsToken) ||
+  (kind >= ts.SyntaxKind.PlusToken && kind <= ts.SyntaxKind.CaretToken) ||
+  (kind >= ts.SyntaxKind.PlusEqualsToken &&
+    kind <= ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken) ||
+  kind === ts.SyntaxKind.InKeyword ||
+  kind === ts.SyntaxKind.InstanceOfKeyword;
+
+/** Whether an expression gives a primitive whatever its operands are. */
+export const isMakingPrimitive = (expression: ts.Expression): boolean => {
+  const node = skipCasts(expression);
+  if (ts.isConditionalExpression(node)) {
+    return isMakingPrimitive(node.whenTrue) && isMakingPrimitive(node.whenFalse);
+  }
+  if (ts.isBinaryExpression(node)) return isPrimitiveOperator(node.operatorToken.kind);
+  return (
+    (isLiteral(node) && !ts.isRegularExpressionLiteral(node)) ||
+    ts.isTemplateExpression(node) ||
+    ts.isTypeOfExpression(node) ||
+    ts.isVoidExpression(node) ||
+    ts.isDeleteExpression(node) ||
+    ts.isPrefixUnaryExpression(node) ||
+    ts.isPostfixUnaryExpression(node)
+  );
+};
+
 /** Gets where a value comes from, by the text of an expression in some code. */
 export const getOrigin = (
   expression: ts.Expression,

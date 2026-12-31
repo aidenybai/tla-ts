@@ -1103,9 +1103,9 @@ TLA.contract(read, ({ exit }: any) => exit.ok && ${claim});
 
 describe("contracts on a comparison of texts that the prover can't follow", () => {
   const createOrder = (result: string, claim: string) => `
-export const put = (size: number): any => {
+export const put = (text: string): any => {
   let order: number = 0;
-  try { order = String(size).localeCompare("b"); } catch {}
+  try { order = text.localeCompare("b"); } catch {}
   return ${result};
 };
 TLA.contract(put, ({ exit }: any) => exit.ok && ${claim});
@@ -1115,6 +1115,22 @@ TLA.contract(put, ({ exit }: any) => exit.ok && ${claim});
     expect(isProved(createOrder("order === order", "exit.value"))).toBe(true);
     expect(isProved(createOrder("order", 'typeof exit.value === "number"'))).toBe(true);
   });
+
+  it.each(["own", "note", "text.at(0)", "(note as string)"])(
+    "don't expect a number from another object's own method: %s",
+    (receiver) => {
+      const source = `
+export const put = (text: string, note: any): any => {
+  const own: any = { localeCompare: () => structuredClone("x") };
+  let order: number = 0;
+  try { order = ${receiver}.localeCompare("b"); } catch {}
+  return order;
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && typeof exit.value === "number");
+`;
+      expect(isProved(source)).toBe(false);
+    },
+  );
 
   it.each(["exit.value === 0", "exit.value < 0", "exit.value !== 1"])(
     "don't guess its sign: %s",
@@ -1874,5 +1890,39 @@ export const read = (): any => [1].map((one) => one)[0];
 TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
 `),
     ).toBe(false);
+  });
+});
+
+describe("contracts that read a built-in after the caller's code", () => {
+  const createAfter = (body: string, result: string) => `
+const list: number[] = [];
+export const put = (given: any, note: { go: number }): any => { ${body} return ${result}; };
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
+`;
+
+  it.each([
+    "given.n;",
+    'try { "a".localeCompare("b"); note.go; } catch {}',
+    "try { given.n; } catch {}",
+    "try { given(); } catch {}",
+    "try { list.push(1); given(); } catch {}",
+    "try { list.push(1); given.n; } catch {}",
+    "try { list.push(1); given.go(); } catch {}",
+    "try { list.push(1); [...given]; } catch {}",
+    "try { list.push(1); given + 1; } catch {}",
+    "try { process.getBuiltinModule('diagnostics_channel').channel('d').subscribe(() => {}); given(); } catch {}",
+  ])("forget the built-in after %s", (body) => {
+    expect(isProved(createAfter(body, "Math.max(1, 0)"))).toBe(false);
+    expect(isProved(createAfter(body, "1"))).toBe(true);
+  });
+
+  it.each([
+    "note.go;",
+    "const taken = given;",
+    "try { list.push(1); } catch {}",
+    "try { enum Kind { First } list.push(Kind.First); } catch {}",
+    "try { class Item { constructor(readonly size: number) {} } list.push(new Item(1).size); } catch {}",
+  ])("keep the built-in after %s", (body) => {
+    expect(isProved(createAfter(body, "Math.max(1, 0)"))).toBe(true);
   });
 });

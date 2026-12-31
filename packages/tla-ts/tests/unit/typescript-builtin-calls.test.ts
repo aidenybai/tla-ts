@@ -946,6 +946,8 @@ export const isRight = () => ${claim} && count < 3;
 
   it.each([
     "Object.setPrototypeOf({}, 1 as never)",
+    "[{}].forEach((one) => Object.setPrototypeOf(one, one))",
+    "[{}].forEach((one) => Object.setPrototypeOf(one, Object.create(one)))",
     "Object.fromEntries('a' as never)",
     "new Map('a' as never)",
     "new WeakMap().set(1 as never, 1)",

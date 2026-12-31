@@ -499,6 +499,173 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
   });
 });
 
+describe("contracts beside an object that a wider type hides inside another one", () => {
+  const createDeep = (setup: string, store: string, read: string, stored: string) => `
+const held = { _eventsCount: 5 };
+const spare = { _eventsCount: 5 };
+${setup}
+export const put = () => {
+  const box = new Box();
+  const one: object = ${stored};
+  ${store}
+  const count = ${read};
+  (process.getBuiltinModule("events").EventEmitter as any).call(count);
+};
+export const read = () => held._eventsCount;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+  const INNER = "class Box { inner: { a: number } = { a: 1 }; }";
+  const FLAT = "class Box { a = 1; }";
+  const fill = (constraint: string) =>
+    `const fill = <Kind extends ${constraint}>(wide: Kind, value: any) => { (wide as { a: unknown }).a = value; };`;
+
+  it.each([
+    [INNER, "const wide: { inner: object } = box; wide.inner = { a: one };", "box.inner.a"],
+    [INNER, "const wide: { inner: {} } = box; wide.inner = { a: one };", "box.inner.a"],
+    [INNER, "const wide: { inner?: object } = box; wide.inner = { a: one };", "box.inner.a"],
+    [INNER, "const wide: any = box; wide.inner = { a: one };", "box.inner.a"],
+    [
+      "class Box { list: { a: number }[] = [{ a: 1 }]; }",
+      "const wide: object[] = box.list; wide[0] = { a: one };",
+      "box.list[0].a",
+    ],
+    [
+      "class Box { get: () => number = () => 1; }",
+      "const wide: { get: object } = box; wide.get = () => one;",
+      "box.get()",
+    ],
+    [`${FLAT} ${fill("object")}`, "fill(box, one);", "box.a"],
+    [`${FLAT} ${fill("{}")}`, "fill(box, one);", "box.a"],
+    [`${FLAT} ${fill("{ a: unknown }")}`, "fill(box, one);", "box.a"],
+    [
+      `${FLAT} const fill = <Kind extends { a: unknown }>(all: Kind[], value: any) => { all[0].a = value; };`,
+      "fill([box], one);",
+      "box.a",
+    ],
+  ])("refuse the object that it hides: %s %s", (setup, store, read) => {
+    expect(isProved(createDeep(setup, store, read, "held"))).toBe(false);
+    expect(isProved(createDeep(setup, store, read, "spare"))).toBe(true);
+  });
+});
+
+describe("contracts beside an object that replaces a narrowed value", () => {
+  const createNarrowed = (setup: string, body: string, stored: string) => `
+const held = { _eventsCount: 5 };
+const spare = { _eventsCount: 5 };
+type Tagged = { kind: "n"; a: number } | { kind: "o"; a: object };
+const host = process.getBuiltinModule("events").EventEmitter;
+const get = (item: any) => item;
+const one: object = ${stored};
+${setup}
+export const put = () => {
+  try {
+    "a".localeCompare("b");
+    ${body}
+    (process.getBuiltinModule("events").EventEmitter as any).call(count);
+  } catch {}
+};
+export const read = () => held._eventsCount;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+  const SLOT = "let slot: number | object; const fill = () => { slot = one; };";
+  const REVERSED = "const items: (number | object)[] = [1, one]; items[0] = 1; items.reverse();";
+  const HOLDER = "class Item { a: number | object = one; } const item = new Item();";
+  const PRIVATE =
+    "class Item { #a: number | object = 1; fill() { this.#a = one; } take() { this.#a = 1; this.fill(); return this.#a; } }";
+
+  it.each([
+    ["", `${SLOT} slot = 1; fill(); const count = slot;`],
+    ["", `${SLOT} slot = 1; [1].forEach(fill); const count = slot;`],
+    ["", `${SLOT} slot = 1; fill(); const { slot: count } = { slot };`],
+    [
+      "",
+      'let slot: unknown = 1; const fill = () => { slot = one; }; if (typeof slot !== "number") return; fill(); const count = slot;',
+    ],
+    [
+      "",
+      'let slot: Tagged; const fill = () => { slot = { kind: "o", a: one }; }; slot = { kind: "n", a: 1 }; fill(); const count = slot.a;',
+    ],
+    ["", `${REVERSED} const count = items[0];`],
+    ["", `${REVERSED} const [count] = items;`],
+    [HOLDER, "item.a = 1; Object.assign(item, new Item()); const count = item.a;"],
+    [HOLDER, "item.a = 1; Object.assign(item, new Item()); const { a: count } = item;"],
+    [PRIVATE, "const count = new Item().take();"],
+    ["const hidden: number = one as any; let slot = 1;", "slot = hidden; const count = slot;"],
+    [
+      "const hidden: number = one as any; let slot = 1; const fill = () => { slot = hidden; };",
+      "fill(); const count = slot;",
+    ],
+    ["", "const count = (one as any) || 1;"],
+    ["", "const count = 1 && (one as any);"],
+    ["", 'const count = "a".length > 0 ? one : 1;'],
+    ["", "const wide: any = /a/; const alias = wide; alias.a = one; const count = wide;"],
+    [
+      "const box: any = { a: 1 };",
+      'const count = 1; ("a".localeCompare("b"), box.a = /a/, box.a.b = one, (host as any).call(box.a));',
+    ],
+    ["", "(Math as any).max = () => one; const count = Math.max(5);"],
+    ["", "(JSON as any).stringify = () => one; const count = JSON.stringify(5);"],
+    ["", 'const own: any = Number; own.parseInt = () => one; const count = Number.parseInt("5");'],
+    [
+      "const change = () => { Math.max = (() => one) as any; };",
+      "change(); const count = Math.max(5);",
+    ],
+  ])("refuse the object that it hides: %s %s", (setup, body) => {
+    expect(isProved(createNarrowed(setup, body, "held"))).toBe(false);
+    expect(isProved(createNarrowed(setup, body, "spare"))).toBe(true);
+  });
+
+  it.each([
+    ["let slot = 1; const step = 2;", "(get(one), slot += step, (host as any).call(slot));"],
+    ["", "(get(one), (host as any).call(held._eventsCount > 1));"],
+    ["", "(host as any).call(JSON.stringify(held));"],
+    ["", "(host as any).call(Object.keys(held).join());"],
+    ["", "let slot: number | object = 1; slot = 2;"],
+    ["", 'const slot: Tagged = { kind: "n", a: 1 }; slot.a;'],
+    ["", "const slot = { a: 1 as number | string }; slot.a = 2; slot.a;"],
+    [`let slot: number | object = 1; const fill = () => { slot = 2; };`, "slot = 3; fill();"],
+    [
+      "let slot: { a: number } | undefined; const fill = () => { slot = { a: 2 }; };",
+      "slot = { a: 1 }; fill(); slot.a;",
+    ],
+    [
+      "let slot: Item | Error; const fill = () => { slot = new Item(); }; class Item {}",
+      "slot = new Item(); fill(); slot;",
+    ],
+  ])("keep a type that stays true: %s %s", (setup, body) => {
+    const box = "const box = { a: 1, one }; const count = box.a;";
+    expect(isProved(createNarrowed(setup, `${body} ${box}`, "held"))).toBe(true);
+  });
+});
+
+describe("contracts beside an object that the host holds", () => {
+  const createHeld = (fill: string, stored: string) => `
+const held: any = { count: 5 };
+const spare: any = { count: 5 };
+export const hand = () => {
+  process.getBuiltinModule("diagnostics_channel").channel("d").subscribe(() => {});
+  const box: any = {};
+  (process as any).give = box;
+  ${fill.replace("ONE", stored)}
+};
+export const put = (): any => {
+  const before = held.count;
+  try { (process as any).give.one.count = 9; } catch {}
+  return held.count === before;
+};
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === true);
+`;
+
+  it.each([
+    "Object.assign(box, { one: ONE });",
+    'Object.defineProperty(box, "one", { value: ONE });',
+    "box.one = ONE;",
+  ])("follow what the program then stores in it: %s", (fill) => {
+    expect(isProved(createHeld(fill, "held"))).toBe(false);
+    expect(isProved(createHeld(fill, "spare"))).toBe(true);
+  });
+});
+
 describe("contracts beside an object that skipped code stores under another name", () => {
   const createStored = (store: string, stored: string, given = "host.call(box.a);") => `
 const held = { _eventsCount: 5 };

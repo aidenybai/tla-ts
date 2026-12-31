@@ -2092,7 +2092,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       held,
       earlier: heap.getReach(),
       getClass: getRunningClass,
-    });
+    }).reach;
     if (
       reach === undefined ||
       reach.isCallerReached ||
@@ -2106,16 +2106,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   const skip = (part: ts.Statement, scope: Scope, cause: TlaTypeScriptError) => {
     if (heap.isInheritedUsed()) throw cause;
-    const reach =
-      cause instanceof TlaUnknownValueError
-        ? listReached({
-            heap,
-            code: { node: part, receiver: scope.frame.receiver, find: (name) => find(scope, name) },
-            held: [],
-            earlier: heap.getReach(),
-            getClass: getRunningClass,
-          })
-        : undefined;
+    const reached = listReached({
+      heap,
+      code: { node: part, receiver: scope.frame.receiver, find: (name) => find(scope, name) },
+      held: [],
+      earlier: heap.getReach(),
+      getClass: getRunningClass,
+    });
+    const reach = cause instanceof TlaUnknownValueError ? reached.reach : undefined;
     if (heap.partMode !== "refuse") {
       if (reach === undefined || reach.isCallerReached || reach.isReplacingBuiltins) {
         throw cause;
@@ -2126,7 +2124,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       }
       heap.lose(reach);
     }
-    heap.skip({ part, cause }, reach);
+    heap.skip({ part, cause }, reach, reached.isCallerReached);
     if (!open.includes("try")) heap.skippedCause ??= cause;
   };
 
@@ -2156,20 +2154,27 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     !isUsing(part) &&
     !isSuspending(part);
 
-  const isComparingTexts = (node: ts.Expression) => {
+  const isKnownText = (receiver: ts.Expression, scope: Scope) => {
+    const node = skipCasts(receiver);
+    return ts.isIdentifier(node)
+      ? heap.isText(heap.resolve(find(scope, node.text)?.value))
+      : ts.isStringLiteralLike(node) || ts.isTemplateExpression(node);
+  };
+
+  const isComparingTexts = (node: ts.Expression, scope: Scope) => {
     const call = skipCasts(node);
     return (
       ts.isCallExpression(call) &&
       ts.isPropertyAccessExpression(call.expression) &&
       call.expression.name.text === "localeCompare" &&
-      heap.isPrimitiveNode(call.expression.expression) &&
+      isKnownText(call.expression.expression, scope) &&
       heap.isHostTextMethod("localeCompare")
     );
   };
 
-  const createGiven = (part: ts.Statement) => {
+  const createGiven = (part: ts.Statement, scope: Scope) => {
     const given = getGiven(part);
-    if (given === undefined || !isComparingTexts(given)) {
+    if (given === undefined || !isComparingTexts(given, scope)) {
       return heap.createSkipped("what skipped code gives");
     }
     if (heap.test(heap.createUnknown("boolean"))) return 0;
@@ -2184,14 +2189,16 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     for (const name of listDeclaredNames(part)) {
       const isInitialized = scope.bindings.get(name)?.isInitialized;
       if (isInitialized === false) {
-        initialize(scope, name, createGiven(part));
+        initialize(scope, name, createGiven(part, scope));
       }
     }
     for (const name of listAssignedNames(part)) {
       const binding = find(scope, name);
       if (binding?.kind === "variable" && binding.isInitialized && !heap.isOld(binding)) {
         const isInteger = getIntegerTerm(heap.resolve(binding.value)) !== undefined;
-        const given = isInteger ? createGiven(part) : heap.createSkipped("what skipped code gives");
+        const given = isInteger
+          ? createGiven(part, scope)
+          : heap.createSkipped("what skipped code gives");
         heap.setBinding(binding, given);
       }
     }

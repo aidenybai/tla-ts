@@ -252,7 +252,6 @@ interface Hooks {
   isRestCounted: boolean;
   listChanges: (part: ts.Node) => ChangedKeys;
   isRewritten: (name: string) => boolean;
-  isPrimitiveNode: (node: ts.Expression) => boolean;
   lostState: TlaTypeScriptError | undefined;
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
@@ -880,7 +879,6 @@ export const createHeap = (
     isHoldingBuiltins: false,
     isMakingWriters: false,
     isCallerReached: false,
-    isCallingCaller: false,
     isReplacingBuiltins: false,
     builtinKeys: new Set(),
     keysAnywhere: new Set(),
@@ -934,11 +932,11 @@ export const createHeap = (
     addChanges(lostKeys, listChangedKeys(part));
   };
 
-  const skip = (skipped: Skipped, reach: Reach | undefined) => {
+  const skip = (skipped: Skipped, reach: Reach | undefined, isCallerReached: boolean) => {
     const changes = createChanges(reach?.builtinKeys);
     addChanges(changes, listChangedKeys(skipped.part));
     addChanges(lostKeys, changes);
-    if (reach?.isCallingCaller === true) changes.builtins.add(ANY_KEY);
+    if (isCallerReached) changes.builtins.add(ANY_KEY);
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
     const hasOpened = reach === undefined || reach.isCallerReached;
     if (heap.isCallRunning?.() === true) heap.noteSkip();
@@ -1931,7 +1929,9 @@ export const createHeap = (
     if (heap.isCallRunning?.() !== true) return;
     heap.noteCallerRead();
     if (!heap.isSkipping) return runSkippedActions();
-    interrupt({ count: boundary, changes: createChanges(), hasOpened: true });
+    const changes = createChanges();
+    changes.builtins.add(ANY_KEY);
+    interrupt({ count: boundary, changes, hasOpened: true });
   };
 
   const requireApart = (argument: JsObject, key: Key, value: JsValue) => {
@@ -2174,7 +2174,6 @@ export const createHeap = (
     isRestCounted: false,
     listChanges: () => createChanges(),
     isRewritten: () => true,
-    isPrimitiveNode: () => false,
     lostState: undefined,
     claimedArguments: undefined,
     createUnknownList: undefined,

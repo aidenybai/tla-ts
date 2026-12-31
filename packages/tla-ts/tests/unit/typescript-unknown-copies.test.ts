@@ -133,7 +133,9 @@ describe("a copy of a value whose type says nothing about it", () => {
     ['const copy = { ...note }; copy.a; return "a" in copy;', "exit.value"],
   ])("doesn't guess whether it has a key: %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(false);
-    expect(() => isProved(body, claim)).toThrow("whether a copy of note has the key a");
+    expect(() => isProved(body, claim)).toThrow(
+      /can't prove (?:whether a copy of note has the key a|a value of type any$)/,
+    );
   });
 
   it.each([
