@@ -1,0 +1,20 @@
+Title:
+TLA-ts: Checking and Proving TypeScript Modules with TLA+
+
+Authors:
+Aiden Bai (Million Software, Inc.)
+
+Abstract:
+Coding agents can generate more code than developers can review. Traditionally, developers use tests to check that code is correct, but tests can only verify a few of the possible states of a program. Formal verification languages like TLA+ can be used to check every reachable state of a model. However, they require developers to learn a new language and maintain a specification in a separate file. This led us to create TLA-ts, a model checker and proof system for TypeScript. TLA-ts translates TypeScript to TLA+, where top-level variables are turned into state and exported functions are turned into actions. The model checker runs every sequence of these actions within a limit to find the ones that break an invariant. Developers can also write contracts in TypeScript, which can be proved for all integers using solvers like Z3, as long as no result is larger than 2^53. To support existing JavaScript packages, we modeled the semantics of ECMAScript in TLA+. We also reimplemented the TLA+ tools in TypeScript, so TLA-ts does not need a Java virtual machine. When compared with Node.js, the model checker gave the same result for 23 harnesses that use 13 npm packages, and for all 427 injected faults where both tools reached a result. For 13 services with overlapping asynchronous calls, it found a violation in all 7 that fail in Node.js, but also reported 4 of the 6 correct ones. We also ran the proofs on faulty programs, and none of the 210 programs that failed in Node.js were proved. Lastly, TLA-ts was used to find a stale error in SolidJS, where an old error is still shown while new data is being fetched.
+
+Primary category:
+cs.SE
+
+Cross-lists:
+cs.PL, cs.LO
+
+License:
+CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Comments:
+18 pages + appendix. Tool paper submitted to CAV 2027. Artifact: https://github.com/aidenybai/tla-ts/releases/tag/cav-2027-artifact
