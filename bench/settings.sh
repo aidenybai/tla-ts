@@ -1,7 +1,8 @@
-VARIANTS="0727efe"
-ROUNDS=3
+VARIANTS="27df491"
+ROUNDS=1
 MINUTES=2
 JOBS_a="ps88/PS88:4"
 JOBS_b="ps88/PS88:4"
 JOBS_c="ps88/PS88:4"
-PERF="ps88/PS88:4 bench/MCLamportMutex/MCLamportMutex:4"
+PERF="ps88/PS88:4"
+JOBS_d="ps88/PS88:4"
