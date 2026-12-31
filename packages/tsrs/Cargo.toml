@@ -23,6 +23,10 @@ tsrs_api = "=7.1.0"
 tsrs_api_transport = "=7.1.0"
 tsrs_vfs = "=7.1.0"
 
+# On Linux arm64, V8 places its heap in the address range that compressed pointers need.
+[target.'cfg(all(target_os = "linux", target_arch = "aarch64"))'.dependencies]
+tsrs_core = { version = "=7.1.0", features = ["plain-ptrs"] }
+
 [build-dependencies]
 napi-build = "2"
 

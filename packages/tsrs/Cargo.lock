@@ -708,6 +708,7 @@ dependencies = [
  "napi-derive",
  "tsrs_api",
  "tsrs_api_transport",
+ "tsrs_core",
  "tsrs_vfs",
 ]
 
