@@ -122,18 +122,20 @@ export type ObjectClass =
   | "RegExp"
   | "Date"
   | "TypedArray"
+  | "ArrayBuffer"
+  | "DataView"
   | "Proxy";
 
 export type TypedArray =
-  | Int8Array
-  | Uint8Array
-  | Uint8ClampedArray
-  | Int16Array
-  | Uint16Array
-  | Int32Array
-  | Uint32Array
-  | Float32Array
-  | Float64Array;
+  | Int8Array<ArrayBuffer>
+  | Uint8Array<ArrayBuffer>
+  | Uint8ClampedArray<ArrayBuffer>
+  | Int16Array<ArrayBuffer>
+  | Uint16Array<ArrayBuffer>
+  | Int32Array<ArrayBuffer>
+  | Uint32Array<ArrayBuffer>
+  | Float32Array<ArrayBuffer>
+  | Float64Array<ArrayBuffer>;
 
 /** The numbers of a typed array, and the object that its buffer was made for. */
 export interface TypedParts {
@@ -182,6 +184,8 @@ export class JsObject {
   isRevoked = false;
   pattern: RegExp | undefined = undefined;
   typed: TypedParts | undefined = undefined;
+  /** The Uint8Array that holds the bytes of an ArrayBuffer or a DataView. */
+  bytes: JsObject | undefined = undefined;
   time = NaN;
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
@@ -201,7 +205,7 @@ export class JsObject {
 
 /** The values that an object refers to, apart from those that its function captures. */
 export const listParts = (
-  object: Pick<JsObject, "properties" | "entries" | "prototype" | "proxy" | "typed">,
+  object: Pick<JsObject, "properties" | "entries" | "prototype" | "proxy" | "typed" | "bytes">,
 ): Stored[] => [
   ...[...object.properties.values()].flatMap((property) =>
     property.kind === "data" ? [property.value] : [property.get, property.set],
@@ -211,6 +215,7 @@ export const listParts = (
   object.proxy?.target,
   object.proxy?.handler,
   object.typed?.owner,
+  object.bytes,
 ];
 
 export const isPrimitive = (value: Stored): value is Primitive =>

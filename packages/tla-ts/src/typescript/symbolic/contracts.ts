@@ -622,6 +622,7 @@ export const createContracts = (options: ContractsOptions) => {
     if (first.entries !== undefined || second.entries !== undefined) {
       throw heap.refuse("TLA.eq of a Map or a Set in a value that only its type describes");
     }
+    if (first.bytes !== undefined) throw heap.refuse("TLA.eq of an ArrayBuffer or a DataView");
     if (
       !Object.is(first.time, second.time) ||
       String(first.typed?.elements) !== String(second.typed?.elements) ||
