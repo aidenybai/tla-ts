@@ -191,9 +191,16 @@ const PASSES = [
   {
     name: "a class that is abstract, extends a built-in class or has accessors and private members",
     source:
-      "abstract class Shape {\n  abstract getArea(): number;\n}\nclass Fault extends Error {\n  code = 1;\n}\nclass Counter {\n  #count = { size: 1 };\n  private step = 1;\n  get size(): number {\n    return this.#count.size * this.step;\n  }\n}\nexport const getShape = (): typeof Shape => Shape;\nexport const getFault = (): typeof Fault => Fault;\nexport const getCounter = (): typeof Counter => Counter;\n",
+      "interface Drawable {\n  draw(): number;\n}\ninterface Shape extends Drawable {}\nabstract class Shape {\n  abstract getArea(): number;\n}\nclass Fault extends Error {\n  code = 1;\n}\nclass Counter {\n  #count = { size: 1 };\n  private step = 1;\n  get size(): number {\n    return this.#count.size * this.step;\n  }\n}\nexport const getShape = (): typeof Shape => Shape;\nexport const getFault = (): typeof Fault => Fault;\nexport const getCounter = (): typeof Counter => Counter;\n",
     expression: "[model.getShape().name, model.getFault().name, model.getCounter().name]",
     node: '["Shape","Fault","Counter"]',
+  },
+  {
+    name: "an object whose prototype is a primitive that a class without fields allows",
+    source:
+      'class Shape {\n  toString() {\n    return "";\n  }\n}\nexport const get = (): typeof Shape => ({ prototype: "a" }) as any;\n',
+    expression: "model.get().prototype",
+    node: '"a"',
   },
   {
     name: "a function whose own prototype holds the type that an interface gives it",
@@ -257,6 +264,22 @@ const WRONG_CLASSES = [
     name: "a class without a method that a declared class has",
     source:
       "declare class Shape {\n  size: number;\n  getArea(): number;\n}\nconst Made = class {\n  size = 1;\n};\nexport const get = (): typeof Shape => Made as any;\n",
+    expression: "typeof model.get().prototype.getArea",
+    node: '"undefined"',
+    text: "get returns a function whose prototype.getArea is undefined, outside its return type typeof Shape",
+  },
+  {
+    name: "an abstract class whose method from a built-in class was replaced",
+    source:
+      "abstract class Bag extends Set<number> {\n  level = 1;\n}\n(Bag.prototype as any).add = 1;\nexport const get = (): typeof Bag => Bag;\n",
+    expression: "model.get().prototype.add",
+    node: "1",
+    text: "get returns a function whose prototype.add is 1, outside its return type typeof Bag",
+  },
+  {
+    name: "a class without a method that an interface of the same name gives it",
+    source:
+      "interface Shape {\n  getArea(): number;\n}\nclass Shape {\n  size = 1;\n}\nexport const get = (): typeof Shape => Shape;\n",
     expression: "typeof model.get().prototype.getArea",
     node: '"undefined"',
     text: "get returns a function whose prototype.getArea is undefined, outside its return type typeof Shape",
@@ -446,6 +469,21 @@ describe("-checkTypes", () => {
     const result = checkTypes(directory);
     expect(result.stdout).toContain(entry.text.replaceAll('"', '\\"'));
     expect(result.status).toBe(10);
+  });
+
+  it("passes a class of a declared module that sets a method on each instance", () => {
+    const directory = writeModel(
+      'import { Shape } from "./shape.js";\nexport const get = (): Readonly<typeof Shape> => Shape;\n',
+    );
+    writeFileSync(join(directory, "shape.js"), "export class Shape {\n  draw = () => 1;\n}\n");
+    writeFileSync(
+      join(directory, "shape.d.ts"),
+      "export declare class Shape {\n  draw(): number;\n}\n",
+    );
+    expect(runNode(directory, "typeof model.get().prototype.draw")).toBe('"undefined"');
+    const result = checkTypes(directory);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.status).toBe(0);
   });
 
   describe("a promise that several steps return", () => {

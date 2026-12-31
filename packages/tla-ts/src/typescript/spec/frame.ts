@@ -969,11 +969,20 @@ const getNamedProperties = (type: ts.Type) =>
     .getProperties()
     .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
 
-const isConcreteMethod = (property: ts.Symbol) =>
-  (property.declarations ?? []).some(
-    (declaration) =>
-      isMethodDeclaration(declaration) && !hasModifier(declaration, ts.SyntaxKind.AbstractKeyword),
+const isInDeclarationFile = (node: ts.Node) => node.getSourceFile().isDeclarationFile;
+
+const getPrototypeMethods = (instance: ts.Type) => {
+  const isAbstract = (instance.getSymbol()?.declarations ?? []).some((declaration) =>
+    hasModifier(declaration, ts.SyntaxKind.AbstractKeyword),
   );
+  return getNamedProperties(instance).filter((property) =>
+    (property.declarations ?? []).some((declaration) =>
+      isMethodDeclaration(declaration)
+        ? !hasModifier(declaration, ts.SyntaxKind.AbstractKeyword)
+        : ts.isMethodSignature(declaration) && (!isAbstract || isInDeclarationFile(declaration)),
+    ),
+  );
+};
 
 const isOptionalProperty = (property: ts.Symbol) =>
   (property.flags & ts.SymbolFlags.Optional) !== 0;
@@ -4378,9 +4387,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       for (const query of innerTerm.origins) origins.add(query);
       return innerTerm.text;
     };
-    const getPrimitiveKinds = () =>
+    const getPrimitiveKinds = (valueType: ts.Type) =>
       primitiveTypes.flatMap((primitive) =>
-        isAssignableForSome(primitive.type, type, (parameter) => {
+        isAssignableForSome(primitive.type, valueType, (parameter) => {
           types.add(parameter);
           return rules.getChosen(parameter);
         })
@@ -4408,19 +4417,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               .getRootSymbols(property)
               .filter((root) => root.flags & ts.SymbolFlags.Prototype)
               .map((root) => checker.getTypeOfSymbol(root))
+              .filter((instance) => !instance.getSymbol()?.declarations?.every(isInDeclarationFile))
           : [];
       const members = getUnionMembers(propertyType);
       if (!members.some((member) => instances.includes(member))) return getInner(propertyType);
       const terms = members.map((member) =>
         instances.includes(member)
           ? getPropertiesTerm(
-              getNamedProperties(member).filter(isConcreteMethod),
+              getPrototypeMethods(member),
               (method) => getValueTerm(method, checker.getTypeOfSymbol(method)),
-              [],
+              getPrimitiveKinds(member),
             )
           : getInner(member),
       );
-      return getTypeTermReference(`[kind |-> "union", types |-> <<${terms.join(", ")}>>]`);
+      return terms.length === 1
+        ? terms[0]
+        : getTypeTermReference(`[kind |-> "union", types |-> <<${terms.join(", ")}>>]`);
     };
     const isTooDeep = (origin: TypeOrigin, node: ts.Node | undefined) => {
       origins.add(origin);
@@ -4509,8 +4521,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ? properties.flatMap((property) => property.declarations ?? [])
           : (symbol?.declarations ?? []);
       const isDeclared =
-        (typeDeclarations.length > 0 || !isMapped) &&
-        typeDeclarations.every((declaration) => declaration.getSourceFile().isDeclarationFile);
+        (typeDeclarations.length > 0 || !isMapped) && typeDeclarations.every(isInDeclarationFile);
       const getObjectTerm = (
         getPropertyTerm: (property: ts.Symbol) => string,
         primitives: readonly string[],
@@ -4567,14 +4578,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
                 base.types.filter((member) => !(member.flags & ts.TypeFlags.Undefined)),
               )
             : getValueTerm(property, base);
-        }, getPrimitiveKinds());
+        }, getPrimitiveKinds(type));
       }
       if (isMapped && type.constraintType !== undefined && hasOpenKeys(type.constraintType)) {
         return ANY_TERM;
       }
       return getObjectTerm(
         (property) => getValueTerm(property, checker.getTypeOfSymbol(property)),
-        getPrimitiveKinds(),
+        getPrimitiveKinds(type),
       );
     };
     const text = getText();
