@@ -6633,6 +6633,7 @@ RECURSIVE LayoutFloated(_, _, _, _, _, _, _, _)
 RECURSIVE LayoutAway(_, _)
 RECURSIVE LayoutHeld(_, _, _, _, _, _, _, _, _)
 RECURSIVE LayoutAligned(_, _, _, _, _, _)
+RECURSIVE LayoutRested(_, _, _, _, _)
 RECURSIVE LayoutToward(_, _, _)
 RECURSIVE LayoutPositioned(_, _, _, _, _, _, _, _)
 RECURSIVE LayoutPinned(_, _, _, _, _, _, _)
@@ -76402,8 +76403,7 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
             side == CASE align = N("center") -> 1 [] align \in {N("end"), N("self-end")} -> IF isTurned # isSwapped THEN 0 ELSE 2 [] align \in {N("start"), N("self-start")} -> IF isTurned # isSwapped THEN 2 ELSE 0
                        [] (align = N("flow-end")) # isCrossBack -> 2 [] OTHER -> 0
             Toward(axis) == LET at == IF axis = c THEN side ELSE IF isMainBack THEN 2 - main ELSE main IN
-              [way |-> CASE at = 1 -> "middle" [] at = 2 -> "high" [] OTHER -> "low", isRight |-> axis = 1 /\ isRight, isStretched |-> FALSE, mid |-> Absent, isSafe |-> axis # c /\ LayoutIsSafe(v, N("justify-content")),
-               isUnsafe |-> IF axis = c THEN align \in {N("normal"), N("stretch")} ELSE ~LayoutIsSafe(v, N("justify-content"))]
+              [way |-> CASE at = 1 -> "middle" [] at = 2 -> "high" [] OTHER -> "low", isRight |-> axis = 1 /\ isRight, isStretched |-> FALSE, isSafe |-> IF axis = c THEN FlexIsSafe(box, kid) ELSE LayoutIsSafe(v, N("justify-content"))]
         IN [box |-> kid, x |-> x, y |-> y, right |-> x + w, isRight |-> FALSE, within |-> Null,
             rect |-> [w |-> w, h |-> IF isRow THEN cross ELSE size, node |-> box.node, aligns |-> <<Toward(1), Toward(2)>>]]
       waits == [i \in DOMAIN kids.loose |-> Wait([kids.loose[i] EXCEPT !.flow = "positioned"])] \o <<>>
@@ -76910,7 +76910,7 @@ GridLaid(g, box, given, w, h, own, tried) ==
             edges == GridEdges(settled, area[2])
             item == GridTold(box, settled, edges, <<area[2], row>>, <<area[2], row>>)
             wide == GridWide(ready.g, box, item, edges, area[2])
-            free == IF (ModeIsCrossed(item) /\ ~IsCyclic(i, row)) \/ item.display = N("embedded") THEN item ELSE LayoutSettled(items[i], area[2], row)
+            free == IF (ModeIsCrossed(item) \/ item.display = N("embedded")) /\ ~IsCyclic(i, row) THEN item ELSE LayoutSettled(items[i], area[2], row)
             asked == FlexAsked(ready.g, free, edges, 2, <<area[2], row>>)
             tall == FlexClamp(ready.g, free, edges, 2, <<area[2], row>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, free, edges, wide, <<area[2], row>>))
             placed == LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, wide, tall, <<>>, area[2])
@@ -77515,7 +77515,7 @@ ModeSeen(box, way) ==
 ModeIsTurned(box) == "turn" \in DOMAIN box
 ModeIsCrossed(box) == IF ModeIsTurned(box) THEN box.turn.isCrossed ELSE FALSE
 ModeWaiting(way, pending) ==
-  LET Low(isHigh) == [way |-> IF isHigh THEN "high" ELSE "low", mid |-> Absent, isUnsafe |-> TRUE, isSafe |-> FALSE, isRight |-> FALSE, isStretched |-> TRUE]
+  LET Low(isHigh) == [way |-> IF isHigh THEN "high" ELSE "low", isSafe |-> FALSE, isRight |-> FALSE, isStretched |-> TRUE]
       Flipped(align, sign) == IF sign = 1 THEN align ELSE [align EXCEPT !.way = CASE @ = "low" -> "high" [] @ = "high" -> "low" [] OTHER -> @, !.isRight = ~@]
       One(one) ==
         LET isPlain == one.rect = Absent
@@ -79933,6 +79933,13 @@ LayoutAligned(low, high, used, limits, align, endless) ==
        [] spare >= 0 -> LayoutMax(low, LayoutMin(at, high - used))
        [] used <= end - start -> LayoutMin(LayoutMax(at, LayoutMax(high - used, start)), LayoutMin(low, end - used))
        [] OTHER -> IF align.isRight THEN end - used ELSE start
+LayoutRested(at, room, base, used, align) ==
+  LET reach == LayoutMin(at + room \div 2, base - at - room \div 2)
+      ends == CASE align.way = "low" -> <<at, base>> [] align.way = "high" -> <<0, at + room>> [] OTHER -> <<at + room \div 2 - reach, at + room \div 2 + reach>>
+  IN CASE align.isSafe /\ used > ends[2] - ends[1] -> IF align.isRight THEN ends[2] - used ELSE ends[1]
+       [] align.way = "low" -> at
+       [] align.way = "high" -> at + room - used
+       [] OTHER -> at + (room - used) \div 2
 LayoutToward(box, item, axis) ==
   LET align == GridAlign(box, item, axis)
       isRight == axis = 1 /\ box.v[N("direction")] = N("rtl")
@@ -80008,7 +80015,7 @@ LayoutPinned(g, holder, one, area, limits, sways, isTop) ==
           [] first # Absent /\ last # Absent -> LayoutAligned(first, base - last, whole, limits[axis], Way(axis), Endless(axis)) + before
           [] first # Absent -> first + Zero(before)
           [] last # Absent -> base - last - used - Zero(after)
-          [] one.rect # Absent -> LayoutAligned(static, static + (IF axis = 1 THEN one.rect.w ELSE one.rect.h), whole, limits[axis], one.rect.aligns[axis], Endless(axis)) + Zero(before)
+          [] one.rect # Absent -> LayoutRested(static, IF axis = 1 THEN one.rect.w ELSE one.rect.h, base, whole, one.rect.aligns[axis]) + Zero(before)
           [] OTHER -> static + Zero(before)
       static == IF one.isRight THEN one.right - left - size - extra - Zero(edges.margin[2]) - Zero(edges.margin[4]) ELSE begin
       height == LayoutBlockHeight(inner, box, edges, size, tall)

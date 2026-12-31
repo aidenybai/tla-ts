@@ -77,7 +77,7 @@ ModeIsTurned(box) == "turn" \in DOMAIN box
 ModeIsCrossed(box) == IF ModeIsTurned(box) THEN box.turn.isCrossed ELSE FALSE
 \* Positioned boxes that leave the space that they would have been in. Their static position keeps the corner that it had.
 ModeWaiting(way, pending) ==
-  LET Low(isHigh) == [way |-> IF isHigh THEN "high" ELSE "low", mid |-> Absent, isUnsafe |-> TRUE, isSafe |-> FALSE, isRight |-> FALSE, isStretched |-> TRUE]
+  LET Low(isHigh) == [way |-> IF isHigh THEN "high" ELSE "low", isSafe |-> FALSE, isRight |-> FALSE, isStretched |-> TRUE]
       Flipped(align, sign) == IF sign = 1 THEN align ELSE [align EXCEPT !.way = CASE @ = "low" -> "high" [] @ = "high" -> "low" [] OTHER -> @, !.isRight = ~@]
       One(one) ==
         LET isPlain == one.rect = Absent

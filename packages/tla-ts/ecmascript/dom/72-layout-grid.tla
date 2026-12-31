@@ -520,7 +520,7 @@ GridLaid(g, box, given, w, h, own, tried) ==
             edges == GridEdges(settled, area[2])
             item == GridTold(box, settled, edges, <<area[2], row>>, <<area[2], row>>)
             wide == GridWide(ready.g, box, item, edges, area[2])
-            free == IF (ModeIsCrossed(item) /\ ~IsCyclic(i, row)) \/ item.display = N("embedded") THEN item ELSE LayoutSettled(items[i], area[2], row)
+            free == IF (ModeIsCrossed(item) \/ item.display = N("embedded")) /\ ~IsCyclic(i, row) THEN item ELSE LayoutSettled(items[i], area[2], row)
             asked == FlexAsked(ready.g, free, edges, 2, <<area[2], row>>)
             tall == FlexClamp(ready.g, free, edges, 2, <<area[2], row>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, free, edges, wide, <<area[2], row>>))
             placed == LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, wide, tall, <<>>, area[2])

@@ -339,8 +339,7 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
             side == CASE align = N("center") -> 1 [] align \in {N("end"), N("self-end")} -> IF isTurned # isSwapped THEN 0 ELSE 2 [] align \in {N("start"), N("self-start")} -> IF isTurned # isSwapped THEN 2 ELSE 0
                        [] (align = N("flow-end")) # isCrossBack -> 2 [] OTHER -> 0
             Toward(axis) == LET at == IF axis = c THEN side ELSE IF isMainBack THEN 2 - main ELSE main IN
-              [way |-> CASE at = 1 -> "middle" [] at = 2 -> "high" [] OTHER -> "low", isRight |-> axis = 1 /\ isRight, isStretched |-> FALSE, mid |-> Absent, isSafe |-> axis # c /\ LayoutIsSafe(v, N("justify-content")),
-               isUnsafe |-> IF axis = c THEN align \in {N("normal"), N("stretch")} ELSE ~LayoutIsSafe(v, N("justify-content"))]
+              [way |-> CASE at = 1 -> "middle" [] at = 2 -> "high" [] OTHER -> "low", isRight |-> axis = 1 /\ isRight, isStretched |-> FALSE, isSafe |-> IF axis = c THEN FlexIsSafe(box, kid) ELSE LayoutIsSafe(v, N("justify-content"))]
         IN [box |-> kid, x |-> x, y |-> y, right |-> x + w, isRight |-> FALSE, within |-> Null,
             rect |-> [w |-> w, h |-> IF isRow THEN cross ELSE size, node |-> box.node, aligns |-> <<Toward(1), Toward(2)>>]]
       waits == [i \in DOMAIN kids.loose |-> Wait([kids.loose[i] EXCEPT !.flow = "positioned"])] \o <<>>

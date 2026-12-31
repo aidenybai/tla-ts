@@ -1119,6 +1119,16 @@ LayoutAligned(low, high, used, limits, align, endless) ==
        [] spare >= 0 -> LayoutMax(low, LayoutMin(at, high - used))
        [] used <= end - start -> LayoutMin(LayoutMax(at, LayoutMax(high - used, start)), LayoutMin(low, end - used))
        [] OTHER -> IF align.isRight THEN end - used ELSE start
+\* Where a box goes on an axis that both its insets leave automatic: to the side of its static position that it aligns to, even where it overflows
+\* its containing block (CSS Positioned Layout 3 §4.3). A safe one that doesn't fit goes to the start of what is left there, as in Chromium: the
+\* draft leaves that open (csswg issue 11934).
+LayoutRested(at, room, base, used, align) ==
+  LET reach == LayoutMin(at + room \div 2, base - at - room \div 2)
+      ends == CASE align.way = "low" -> <<at, base>> [] align.way = "high" -> <<0, at + room>> [] OTHER -> <<at + room \div 2 - reach, at + room \div 2 + reach>>
+  IN CASE align.isSafe /\ used > ends[2] - ends[1] -> IF align.isRight THEN ends[2] - used ELSE ends[1]
+       [] align.way = "low" -> at
+       [] align.way = "high" -> at + room - used
+       [] OTHER -> at + (room - used) \div 2
 \* The edge that a self-alignment keeps a box at, as [way, isUnsafe, isRight, isStretched].
 LayoutToward(box, item, axis) ==
   LET align == GridAlign(box, item, axis)
@@ -1196,7 +1206,7 @@ LayoutPinned(g, holder, one, area, limits, sways, isTop) ==
           [] first # Absent /\ last # Absent -> LayoutAligned(first, base - last, whole, limits[axis], Way(axis), Endless(axis)) + before
           [] first # Absent -> first + Zero(before)
           [] last # Absent -> base - last - used - Zero(after)
-          [] one.rect # Absent -> LayoutAligned(static, static + (IF axis = 1 THEN one.rect.w ELSE one.rect.h), whole, limits[axis], one.rect.aligns[axis], Endless(axis)) + Zero(before)
+          [] one.rect # Absent -> LayoutRested(static, IF axis = 1 THEN one.rect.w ELSE one.rect.h, base, whole, one.rect.aligns[axis]) + Zero(before)
           [] OTHER -> static + Zero(before)
       static == IF one.isRight THEN one.right - left - size - extra - Zero(edges.margin[2]) - Zero(edges.margin[4]) ELSE begin
       height == LayoutBlockHeight(inner, box, edges, size, tall)
