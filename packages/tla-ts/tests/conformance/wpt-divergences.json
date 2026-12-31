@@ -18723,5 +18723,30 @@
     "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
     "subtest": "font-variation-settings calc() with registered custom property and ic uses parent ic",
     "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/cssom/stylesheet-same-origin.sub.html",
+    "subtest": "Origin-clean check in loading error CSSOM Stylesheets",
+    "reason": "The test expects a style sheet for a link whose fetch fails. The standard creates one only when the fetch succeeds (https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet)."
+  },
+  {
+    "test": "uievents/mouse/offset_and_page_after_dispatch.tentative.html",
+    "subtest": "mousedown: offset point should not equal its page point",
+    "reason": "After the dispatch, offsetX and offsetY return pageX and pageY (https://drafts.csswg.org/cssom-view-1/#dom-mouseevent-offsetx)."
+  },
+  {
+    "test": "uievents/mouse/offset_and_page_after_dispatch.tentative.html",
+    "subtest": "mouseup: offset point should not equal its page point",
+    "reason": "After the dispatch, offsetX and offsetY return pageX and pageY (https://drafts.csswg.org/cssom-view-1/#dom-mouseevent-offsetx)."
+  },
+  {
+    "test": "uievents/mouse/offset_and_page_after_dispatch.tentative.html",
+    "subtest": "mousedown: offset and page points should not be changed after dispatch",
+    "reason": "After the dispatch, offsetX and offsetY return pageX and pageY (https://drafts.csswg.org/cssom-view-1/#dom-mouseevent-offsetx)."
+  },
+  {
+    "test": "uievents/mouse/offset_and_page_after_dispatch.tentative.html",
+    "subtest": "mouseup: offset and page points should not be changed after dispatch",
+    "reason": "After the dispatch, offsetX and offsetY return pageX and pageY (https://drafts.csswg.org/cssom-view-1/#dom-mouseevent-offsetx)."
   }
 ]
