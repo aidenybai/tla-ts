@@ -1439,6 +1439,59 @@ describe("a check on several workers", () => {
     expect(several.stdout).toContain('seen = "{ x: 16, y: 15 }"');
   });
 
+  it("stop where one state with a long loop may need only some of the stored times", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    const file = join(directory, "late.ts");
+    writeFileSync(
+      file,
+      `let first = 0;
+let second = 0;
+let depth = -1;
+let place = 0;
+let isOn = false;
+const mix = (seed: number) => {
+  let sum = 0;
+  for (let round = 0; round < 1200; round++) sum = (sum * 31 + seed + round) % 1009;
+  return sum;
+};
+const count = (least: number) => {
+  let round = 0;
+  while (round < least) round++;
+  return round;
+};
+export const store = () => {
+  if (depth !== -1) return;
+  first = Date.now();
+  second = Date.now();
+  depth = 0;
+};
+export const step = (by: 0 | 1 | 2) => {
+  if (depth === -1 || depth === 7) return;
+  depth += 1;
+  place = place * 3 + by + (mix(place) > 1009 ? 1 : 0);
+};
+export const flip = () => {
+  if (depth === 7 && place !== 239) isOn = !isOn;
+};
+export const wait = () => {
+  if (depth !== 7 || place !== 239) return;
+  if (count(2_200_000) > 0 && second - first >= 100) isOn = !isOn;
+};
+`,
+    );
+    const results = ["1", "2", "4"].map((count) =>
+      checkWorkers(file, ["-workers", count, "-checkDeadlock"]),
+    );
+    rmSync(directory, { recursive: true, force: true });
+    for (const result of results) {
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "can't rule out a deadlock, because it can't tell whether wait can always run",
+      );
+      expect(getShown(result.stdout)).toEqual(getShown(results[0].stdout));
+    }
+  });
+
   describe("checks a contract whose assumptions", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
