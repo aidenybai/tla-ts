@@ -28,7 +28,6 @@ const getTypeScriptFiles = async () => {
   const minified =
     process.env.NODE_ENV === "production" &&
     (await minify(bundlePath, source, {
-      // TypeScript's crash messages name its own functions.
       compress: { keepNames: { function: true, class: true } },
       mangle: { keepNames: true },
       codegen: { asciiOnly: true },
