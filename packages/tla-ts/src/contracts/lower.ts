@@ -96,6 +96,7 @@ export interface Scope {
   state?: Terms;
   writer?: Writer;
   erasedGhosts?: ReadonlySet<string>;
+  isComparingKinds?: boolean;
   prefix?: { length: string; end: Term };
   evaluated?: ReadonlyMap<ts.Node, Term>;
   onIndex?: (claim: Term, node: ts.Node) => void;
@@ -705,7 +706,7 @@ export const createLowering = (program: SpecProgram) => {
       case "eq": {
         if (isGhostUpdate(args[0], scope) || isGhostUpdate(args[1], scope)) return TRUE;
         const isMixed =
-          scope.erasedGhosts !== undefined &&
+          scope.isComparingKinds === true &&
           args.some((argument) => isHoldingUnknown(checker, getType(argument)));
         if (isMixed) requireWriter(scope, node).useFingerprints();
         return (isMixed ? getMixedEqual : getEqual)(
@@ -1292,7 +1293,7 @@ export const createLowering = (program: SpecProgram) => {
     if (value.constant !== undefined) {
       return options.some((option) => option.constant === value.constant) ? TRUE : FALSE;
     }
-    if (scope.erasedGhosts !== undefined) {
+    if (scope.isComparingKinds === true) {
       requireWriter(scope, node).useFingerprints();
       return options.reduce<Term>(
         (joined, option) => getOr(joined, getMixedEqual(value, option)),

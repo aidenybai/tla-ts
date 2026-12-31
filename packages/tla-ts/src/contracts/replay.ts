@@ -1,4 +1,4 @@
-import type { Violation } from "../check";
+import type { CheckResult, Violation } from "../check";
 import { check } from "../parallel";
 import { compileProgram } from "../compile";
 import { getPresent } from "../get-present";
@@ -86,7 +86,9 @@ export const replayContracts = async (
     .map((contract) => contract.subject.name)
     .filter((name) => !names.includes(name));
   if (replayed.length === 0) return { names, skipped, states: 0 };
-  const specification = createSpecification(contractModule, formulas, ghosts);
+  const specify = (isComparingKinds: boolean) =>
+    createSpecification(contractModule, formulas, { erasedGhosts: ghosts, isComparingKinds });
+  const specification = specify(false);
   const variables = contractModule.variables.flatMap((variable) =>
     variable.source === undefined
       ? []
@@ -159,11 +161,11 @@ export const contract = () => ({ contractCall, contractDepth${variables.map((var
     return `contractCall'.name = "${contract.subject.name}" -> ${contract.definition.name}${args.length === 0 ? "" : `(${args.join(", ")})`}`;
   });
   const isInitChecked = init !== undefined && formulas.isReplayable(init.lambda.body, ghosts);
-  const abstract = `---- MODULE TlaTsContract ----
+  const formatAbstract = (definitions: string) => `---- MODULE TlaTsContract ----
 EXTENDS Integers, Sequences, FiniteSets
 VARIABLES ${[...HARNESS_VARIABLES, ...variables.map((variable) => variable.name)].join(", ")}
 
-${specification.definitions}
+${definitions}
 
 ContractInit == ${isInitChecked ? init.name : "TRUE"}
 ContractNext == CASE ${steps.join("\n  [] ")}
@@ -172,18 +174,24 @@ ContractSpec == ContractInit /\\ [][ContractNext]_contractDepth
 `;
   const directory = getParentDirectory(subjectFile.fileName);
   const fileName = `${directory}/tla-ts-contract-harness.ts`;
-  const compiled = await compileProgram(
-    {
-      source: harness,
-      fileName,
-      files: new Map([
-        ...contractModule.sourceFiles.map((file) => [file.fileName, file.text] as const),
-        [`${directory}/TlaTsContract.tla`, abstract],
-      ]),
-    },
-    { isLowerable: !hasSecondCall },
-  );
-  const result = await check({ ...compiled, workers: 1 });
+  const checkDefinitions = async (definitions: string): Promise<CheckResult> => {
+    const compiled = await compileProgram(
+      {
+        source: harness,
+        fileName,
+        files: new Map([
+          ...contractModule.sourceFiles.map((file) => [file.fileName, file.text] as const),
+          [`${directory}/TlaTsContract.tla`, formatAbstract(definitions)],
+        ]),
+      },
+      { isLowerable: !hasSecondCall },
+    );
+    const checked = await check({ ...compiled, workers: 1 });
+    if (checked.failure === undefined) return checked;
+    const comparing = specify(true).definitions;
+    return comparing === definitions ? checked : checkDefinitions(comparing);
+  };
+  const result = await checkDefinitions(specification.definitions);
   return {
     names,
     skipped,

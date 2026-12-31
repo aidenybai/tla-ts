@@ -23,6 +23,7 @@ interface WriterOptions {
   specFile: SpecFile;
   variables: readonly ModuleVariable[];
   erasedGhosts?: ReadonlySet<string>;
+  isComparingKinds?: boolean;
   getStepName: (definition: Definition) => string;
 }
 
@@ -119,6 +120,7 @@ export const createWriter = (options: WriterOptions) => {
     moduleState: writer.current,
     writer,
     erasedGhosts: options.erasedGhosts,
+    isComparingKinds: options.isComparingKinds,
   });
 
   const lowerOperator = (definition: OperatorDefinition, scope: Scope) => {
