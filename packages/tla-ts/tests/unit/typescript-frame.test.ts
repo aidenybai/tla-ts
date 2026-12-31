@@ -155,11 +155,11 @@ export const count = (flags: readonly boolean[]) => flags.length;
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-frame-"));
     writeFileSync(
       join(directory, "box.ts"),
-      "export interface Box {\n  readonly size: number;\n}\nexport const makeSmall = (): Box => ({ size: 1 });\n",
+      'export interface Box {\n  readonly size: number;\n  open(): string;\n}\nexport const makeSmall = (): Box => ({ size: 1, open: () => "small" });\n',
     );
     writeFileSync(
       join(directory, "large.ts"),
-      'import type { Box } from "./box.ts";\nexport const makeLarge = (): Box => ({ size: 9 });\n',
+      'import type { Box } from "./box.ts";\nexport const makeLarge = (): Box => ({ size: 9, open: () => "large" });\n',
     );
     const frame = frameModel(
       `import { makeSmall, type Box } from "./box.ts";

@@ -4768,8 +4768,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     for (const isExact of [true, false]) {
       for (const tier of constructorTiers) {
         const tierGroups = new Map<ts.Symbol | undefined, Factory[][]>();
-        for (const [target, constructors] of tier.flatMap((made) => [...made])) {
-          const group = constructors.filter(
+        for (const [target, factories] of tier.flatMap((made) => [...made])) {
+          const group = factories.filter(
             (constructor) => (constructor.runner !== undefined) === isRun,
           );
           if (
