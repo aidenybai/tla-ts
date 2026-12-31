@@ -725,7 +725,6 @@ export const buildCoverage = (
         for (const set of getBoundSets(definition.bounds)) walk(set, resolved.scope);
       });
     } else {
-      shareRewrittenSites(coverage, environment, definition.body);
       walk(definition.body, bindNames(names, resolved.scope, operatorBodies));
     }
     walking.pop();
@@ -867,6 +866,7 @@ export const buildCoverage = (
   };
 
   const walk = (expression: Expression, locals: Local | undefined): void => {
+    shareRewrittenSites(coverage, environment, expression);
     const entered = walkSubstitutions(expression, locals);
     walkExpression(expression, locals);
     frames.length -= entered;
