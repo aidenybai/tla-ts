@@ -13,10 +13,22 @@ GaugeStyled ==
    N("border-inline-end-color"), N("border-inline-end-style"), N("border-inline-end-width"), N("border-image-source"), N("border-image-slice"), N("border-image-width"),
    N("border-image-outset"), N("border-image-repeat"), N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"),
    N("border-bottom-left-radius"), N("border-start-start-radius"), N("border-start-end-radius"), N("border-end-start-radius"), N("border-end-end-radius")}
-GaugeIsDevolved(got, node, kind) ==
+GaugeIsStyled(got, node) ==
   LET target == LayoutTarget(node)
       matches == CssMatchesOf(got.s, got.cx, target)
-  IN kind \in {"meter", "progress"} /\ \E name \in GaugeStyled : CssIsAuthored(got.s, got.cx, target, CssCandidates(matches, {name}))
+  IN \E name \in GaugeStyled : CssIsAuthored(got.s, got.cx, target, CssCandidates(matches, {name}))
+GaugeIsDevolved(got, node, kind) == kind \in {"meter", "progress"} /\ GaugeIsStyled(got, node)
+\* The frame that the host draws around a button or a field in place of its border, as [radius, ink], or Absent where it has none
+\* (https://drafts.csswg.org/css-ui-4/#appearance-switching). A menulist-button shows the border that it has. The look is Chromium's.
+GaugeFramed(kind, look, isDark) ==
+  IF kind = "none" \/ look \in {N("none"), N("base-select")} \/ (kind = "menu" /\ look = N("menulist-button")) THEN Absent
+  ELSE [radius |-> IF kind = "button" THEN N("2.5") ELSE N("2"), ink |-> IF isDark THEN N("rgb(133, 133, 133)") ELSE N("rgb(118, 118, 118)")]
+GaugeFrame(got, node) ==
+  LET s == got.s
+      target == LayoutTarget(node)
+      type == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) ELSE <<>>
+      kind == CASE WebIsHtml(s, node, {N("button")}) \/ type \in FieldButtons -> "button" [] type = N("file") \/ ~FieldShows(s, node) -> "none" [] WebIsHtml(s, node, {N("select")}) -> "menu" [] OTHER -> "field"
+  IN IF kind = "none" THEN Absent ELSE LET framed == GaugeFramed(kind, CssComputed(s, got.cx, target, N("appearance")), CssSchemeOf(s, got.cx, target) = 2) IN IF framed = Absent THEN Absent ELSE IF GaugeIsStyled(got, node) THEN Absent ELSE framed
 \* How far a gauge is filled, from 0 to 1, or Absent for a progress bar without a value.
 GaugeShare(s, node, kind) ==
   LET Between(least, most, value) == IF ~NumLess(least, most) THEN PosZero ELSE WebAtMost(WebAtLeast(NumDivide(NumSub(value, least), NumSub(most, least)), PosZero), OneNum)

@@ -114,3 +114,22 @@ it("names the state of a control that it can't paint", async () => {
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE"]);
 });
+
+// https://drafts.csswg.org/css-ui-4/#appearance-switching
+it("frames a native button or field, but not a select that keeps its border", async () => {
+  const getFramed = (kind: string, look: string) =>
+    `GaugeFramed("${kind}", N("${look}"), FALSE) = Absent`;
+  expect(
+    await print(
+      [
+        getFramed("button", "auto"),
+        getFramed("button", "none"),
+        getFramed("menu", "auto"),
+        getFramed("menu", "menulist-button"),
+        getFramed("field", "menulist-button"),
+        getFramed("none", "auto"),
+      ],
+      false,
+    ),
+  ).toEqual(["FALSE", "TRUE", "FALSE", "TRUE", "FALSE", "TRUE"]);
+});
