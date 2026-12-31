@@ -153,9 +153,12 @@ const toWord = (value: Plain) => {
 export class PackedStates {
   readonly plan: RowPlan;
   readonly values: HashedValues;
+  /** How often a state didn't fit. */
+  escapes: number;
 
   constructor(plan: RowPlan) {
     this.plan = plan;
+    this.escapes = 0;
     this.values = new HashedValues();
   }
 
@@ -168,6 +171,7 @@ export class PackedStates {
       this.writeVariables(state, words, start);
     } catch (error) {
       if (error !== ESCAPED) throw error;
+      this.escapes++;
       const values = this.values;
       words.fill(0, start, start + this.plan.width);
       const low = values.add(state.slice());

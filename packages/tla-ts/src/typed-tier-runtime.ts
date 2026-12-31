@@ -246,6 +246,8 @@ export interface CompiledSpec {
   stateBytes?: number;
   /** Whether each state is a row of packed values, instead of a word for each variable. */
   isPacked?: boolean;
+  /** How often a state didn't fit in its row, which makes the search slow. */
+  getEscapes?: () => number;
 }
 
 /** The atoms of temporal properties by where they are evaluated, each with a bit of its own in the word for that place. */

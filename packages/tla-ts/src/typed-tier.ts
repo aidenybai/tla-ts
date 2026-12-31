@@ -464,7 +464,8 @@ const PACKED_SEARCH_STATES = 1 << 15;
 const PACKED_SAMPLE_STATES = 1 << 13;
 /** A search that already has more states doesn't start again to pack them. */
 const MAXIMUM_PACKED_SEARCH_STATES = 1 << 17;
-const MAXIMUM_ESCAPED_SHARE = 1 / 16;
+const MINIMUM_ESCAPES = 1 << 10;
+const MAXIMUM_ESCAPED_SHARE = 1 / 8;
 const MAXIMUM_PACKINGS = 3;
 
 const copyPlain = (value: Plain): Plain => (Array.isArray(value) ? value.map(copyPlain) : value);
@@ -14047,7 +14048,12 @@ const runPasses = <Result>(
       if (error === INIT) return retry({});
       if (error instanceof PackedRowsFound) {
         const { rows, states } = error;
-        return retry({ rows, packedStates: states, packings: plains.packings + 1 });
+        return retry({
+          rows,
+          packedStates: states,
+          packings: plains.packings + 1,
+          isInitCompiled: plains.isInitCompiled,
+        });
       }
       if (error instanceof NewString) {
         const states = plains.statistics.distinct;
@@ -16208,6 +16214,10 @@ const search = (
         if (chunkEnd === merged) break;
         merged = chunkEnd;
         if (periodic.lasso !== undefined) break;
+        if (isPackingDue()) {
+          moveReader(merged);
+          packStates(merged);
+        }
       }
       finishThreads(active, merged);
       return merged;
@@ -16393,7 +16403,6 @@ const search = (
     const step = Math.ceil((statistics.distinct - first) / PACKED_SAMPLE_STATES);
     const cursor = { data: reader.data, position: reader.position };
     const states: Plain[][] = [];
-    let escaped = 0;
     let index = 0;
     for (let page = reader.page; page < keys.pages.length; page++) {
       if (page > reader.page) {
@@ -16405,28 +16414,23 @@ const search = (
         const isTaken = index % step === 0;
         if (!isTaken && compiled.stateBytes !== undefined) cursor.position += compiled.stateBytes;
         else {
-          if (plains.rows?.isEscapable === true && cursor.data[cursor.position + 3] >= 128) {
-            escaped++;
-          }
           const state = compiled.decode(cursor);
           if (isTaken) states.push(state.map(copyPlain));
         }
       }
     }
-    return { states, escaped };
+    return states;
   };
   const packStates = (first: number) => {
     const rules = compiled.rules;
     const isPacked = compiled.isPacked === true;
-    packingCheck = isPacked ? 2 * statistics.distinct : Infinity;
+    packingCheck = Infinity;
     if (rules === undefined || images.length > 0) return;
     if (!isPacked) {
       if (compiled.stateBytes !== undefined) return;
       if (statistics.distinct > MAXIMUM_PACKED_SEARCH_STATES) return;
     }
-    const sampled = sampleStates(first);
-    if (isPacked && sampled.escaped <= sampled.states.length * MAXIMUM_ESCAPED_SHARE) return;
-    const states = [...plains.packedStates, ...sampled.states];
+    const states = [...plains.packedStates, ...sampleStates(first)];
     const rows =
       plains.packings === MAXIMUM_PACKINGS
         ? undefined
@@ -16441,14 +16445,21 @@ const search = (
   };
   const isPackingPossible = plains.rows !== undefined || plains.packings === 0;
   let packingCheck =
-    canExpandWords && isPackingPossible && check.view === undefined
+    canExpandWords && isPackingPossible && check.view === undefined && compiled.isPacked !== true
       ? PACKED_SEARCH_STATES
       : Infinity;
+  const isPackingDue = () => {
+    const escapes = compiled.getEscapes?.() ?? 0;
+    return (
+      statistics.distinct >= packingCheck ||
+      (escapes >= MINIMUM_ESCAPES && escapes >= statistics.distinct * MAXIMUM_ESCAPED_SHARE)
+    );
+  };
   if (useFastSuccessor) {
     const finishExpansion = (last: number) => {
       let index = last;
       if ((index & 63) === 63) {
-        if (statistics.distinct >= packingCheck) packStates(index + 1);
+        if (isPackingDue()) packStates(index + 1);
         check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
@@ -16623,7 +16634,7 @@ const search = (
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
       if ((index & 63) === 63) {
-        if (statistics.distinct >= packingCheck) packStates(index + 1);
+        if (isPackingDue()) packStates(index + 1);
         const lasso = check.reportProgress?.(
           statistics.generated,
           statistics.distinct,

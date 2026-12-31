@@ -681,6 +681,7 @@ export const createPackedSearch = (
     ...states.createCodec(),
     stateBytes: rows.width * 4,
     isPacked: true,
+    getEscapes: () => states.escapes,
     createWordNext: (context: FastEmitContext): WordExpander | undefined => {
       const search = compileWordSearch(rules, inputs, recPools, compiled, level, states);
       return search && createWordNext(search, context);
