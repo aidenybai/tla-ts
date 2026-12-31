@@ -244,6 +244,8 @@ export interface CompiledSpec {
   prepareRules?: (growth: number) => void;
   /** The length of every encoded state, when all have the same. */
   stateBytes?: number;
+  /** Whether each state is a row of packed values, instead of a word for each variable. */
+  isPacked?: boolean;
 }
 
 /** The atoms of temporal properties by where they are evaluated, each with a bit of its own in the word for that place. */
@@ -331,6 +333,8 @@ export const STR_WIDE = { reason: "str-wide" };
 export const REC_WIDE = { reason: "rec-wide" };
 export const FN_WIDE = { reason: "fn-wide" };
 export const SPARSE = { reason: "sparse" };
+/** Thrown for a state that the layout of packed states has no room for. */
+export const ESCAPED = { reason: "escaped" };
 
 export class NewString {
   readonly text: string;
