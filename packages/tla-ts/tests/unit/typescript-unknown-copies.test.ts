@@ -53,15 +53,19 @@ describe("a copy of a value whose type says nothing about it", () => {
     ["return { ...note }.a;", "exit.value === undefined"],
     ["return { ...{ a: 1, ...note } }.a;", "exit.value === 1"],
     ["return { a: size / 2, ...note }.a === { a: size / 4, ...note }.a;", "exit.value"],
-    ['return { a: Symbol("s"), ...note }.a === { a: Symbol("s"), ...note }.a;', "exit.value"],
+    [
+      'const one = Symbol("s"); const two = Symbol("s"); return { a: one, ...note }.a === { a: two, ...note }.a;',
+      "exit.value",
+    ],
     ["const { a, ...rest } = { ...note, a: 1 }; return rest.b;", "exit.value === undefined"],
     ["const { a = 3 } = { ...note }; return a;", "exit.value === 3"],
-    ["return { ...note }.valueOf === Object.prototype.valueOf;", "exit.value"],
+    ["const own = Object.prototype.valueOf; return { ...note }.valueOf === own;", "exit.value"],
     ['return { ...{ ...note }.c }.d === { ...note }["c.d"];', "exit.value"],
     [
       `const local = Symbol("s");
-  const copy: any = { [local]: 1, [Symbol.for("s")]: 1, ...note };
-  return copy[local] === copy[Symbol.for("s")];`,
+  const shared = Symbol.for("s");
+  const copy: any = { [local]: 1, [shared]: 1, ...note };
+  return copy[local] === copy[shared];`,
       "exit.value",
     ],
     [
@@ -71,10 +75,26 @@ describe("a copy of a value whose type says nothing about it", () => {
     ["const copy = { ...note }; delete copy.b; return copy.a;", "exit.value === undefined"],
     ["return Object.create({ ...note }).a === undefined || 1;", "exit.value === true"],
     ["return Object.assign({ a: 1 }, { ...note }).a;", "exit.value === 1"],
-    ["return Object.assign({}, { ...note }).toString;", "exit.value === Object.prototype.toString"],
+    [
+      "const own = Object.prototype.toString; return Object.assign({}, { ...note }).toString === own;",
+      "exit.value",
+    ],
   ])("doesn't prove what a key of the value may break: %s with %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(false);
     expect(isProved(body, claim)).toBe(false);
+  });
+
+  it.each([
+    ['return { a: Symbol("s"), ...note }.a === { a: Symbol("s"), ...note }.a;', "exit.value"],
+    ["return { ...note }.valueOf === Object.prototype.valueOf;", "exit.value"],
+    [
+      'const copy: any = { [Symbol.for("s")]: 1, ...note }; return copy[Symbol.for("s")];',
+      "exit.value === 1",
+    ],
+    ["return Object.assign({}, { ...note }).toString;", "exit.value === Object.prototype.toString"],
+  ])("refuses a built-in that a getter of the value may replace: %s with %s", (body, claim) => {
+    expect(holdsInNode(body, claim)).toBe(false);
+    expect(() => isProved(body, claim)).toThrow(/can't prove a value of type any$/);
   });
 
   it.each([

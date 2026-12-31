@@ -331,7 +331,7 @@ const listIdentifiers = (file: ts.SourceFile): ReadonlyMap<string, readonly ts.I
 
 const getOwner = (node: ts.Node) => ts.findAncestor(node.parent, ts.isFunctionLike);
 
-const isMaybeAssigned = (nodes: readonly ts.Identifier[], part: ts.Statement) => {
+const isMaybeAssigned = (nodes: readonly ts.Identifier[], part: ts.Node) => {
   const owner = getOwner(part);
   const declared = nodes.filter(isDeclared);
   const assigned = nodes.filter((node) => isInTarget(node) || (isDeclared(node) && isVar(node)));

@@ -2075,8 +2075,23 @@ TLA.contract(put, ({ args, exit }) => ${claim});
     ["const own = { a: 1, b: Math.max(size, 1) }; return own.a;", isOne],
     ["return [1, Math.max(size, 1)].length;", "!exit.ok || exit.value === 2"],
     ['if (size > 3) throw new Error("large"); return 1;', "args[1] <= 3 || !exit.ok"],
+    ["const list = [1]; list.push(Math.max(size, 1)); return list[0];", isOne],
+    ["const own: any = { a: 1 }; own.b = Math.max(size, 1); return own.a;", isOne],
   ])("keep what holds for any result: %s", (body, claim) => {
     for (const code of CODES) expect(isProved(createLater(code, body, claim))).toBe(true);
+  });
+
+  it.each([
+    ["const own = [1];", "own.map((one) => one)[0]"],
+    ["const own = [1].values();", "own.next().value"],
+    ["const own = new Uint8Array([1]);", "own.at(0)"],
+    ["const own: any = {};", "((own.a = 1), own.a)"],
+    ["const own = new Date(1);", "own.getTime()"],
+    ["const own = () => 1;", "own.call(undefined)"],
+  ])("keep a method of a prototype: %s %s", (setup, read) => {
+    for (const code of [...CODES, "({ ...given }); Math.max(1, 0);"]) {
+      expect(isProved(createLater(`${setup} ${code}`, `return ${read};`, isOne)), code).toBe(true);
+    }
   });
 
   it.each([
