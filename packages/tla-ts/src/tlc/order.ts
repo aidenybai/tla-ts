@@ -595,7 +595,24 @@ const getInstancedNames = (references: ModuleReferences): string[] => [
   ...references.inner.flatMap(getInstancedNames),
 ];
 
-const getReferencedNames = (unit: ParsedModule) => {
+const getCachedReferences = (unit: ParsedModule, name: string | undefined) => {
+  let byKey = moduleReferencesCache.get(unit.tokens);
+  const refKey = `${unit.start}:${unit.end}:${name ?? ""}`;
+  let cachedRef = byKey?.get(refKey);
+  if (cachedRef === undefined) {
+    const localInner = new Map<string, ModuleReferences>();
+    const computed = getModuleReferences(unit.tokens.slice(unit.start, unit.end), name, localInner);
+    cachedRef = { references: computed, innerEntries: [...localInner.entries()] };
+    if (byKey === undefined) {
+      byKey = new Map();
+      moduleReferencesCache.set(unit.tokens, byKey);
+    }
+    byKey.set(refKey, cachedRef);
+  }
+  return cachedRef;
+};
+
+const getReferencedNames = (unit: ParsedModule, name: string | undefined) => {
   if (unit.isTreeOnly) {
     const module = unit.getModule();
     const letInstances = module.definitions
@@ -606,8 +623,7 @@ const getReferencedNames = (unit: ParsedModule) => {
       instances: [...module.instances, ...letInstances].map((instance) => instance.module),
     };
   }
-  const tokens = unit.tokens.slice(unit.start, unit.end);
-  const references = getModuleReferences(tokens, undefined, new Map());
+  const references = getCachedReferences(unit, name).references;
   return { extends: [...references.allExtends], instances: getInstancedNames(references) };
 };
 
@@ -619,7 +635,7 @@ const getExtendedOnlyNames = (getParsed: ModuleSet): ReadonlySet<string> => {
     if (name !== undefined) reached.add(name);
     const unit = getParsed(name);
     if (unit.isStandard) return;
-    const names = getReferencedNames(unit);
+    const names = getReferencedNames(unit, name);
     for (const extendedName of names.extends) visit(extendedName, reached);
     for (const instancedName of names.instances) visit(instancedName, instanced);
   };
@@ -1318,31 +1334,20 @@ const collectStringOrder = (
         inner: [],
         allExtends: new Set(module.extends),
       };
-    } else if (name !== undefined) {
-      let byKey = moduleReferencesCache.get(unit.tokens);
-      const refKey = `${unit.start}:${unit.end}:${name}`;
-      let cachedRef = byKey?.get(refKey);
-      if (cachedRef === undefined) {
-        const localInner = new Map<string, ModuleReferences>();
-        const computed = getModuleReferences(
-          unit.tokens.slice(unit.start, unit.end),
-          name,
-          localInner,
-        );
-        cachedRef = { references: computed, innerEntries: [...localInner.entries()] };
-        if (byKey === undefined) {
-          byKey = new Map();
-          moduleReferencesCache.set(unit.tokens, byKey);
-        }
-        byKey.set(refKey, cachedRef);
-      }
+    } else {
+      const cachedRef = getCachedReferences(unit, name);
       for (let i = 0; i < cachedRef.innerEntries.length; i++) {
         const entry = cachedRef.innerEntries[i];
         innerModules.set(entry[0], entry[1]);
       }
-      references = cachedRef.references;
-    } else {
-      references = getModuleReferences(getUnitTokens(name), name, innerModules);
+      references =
+        name === undefined
+          ? {
+              ...cachedRef.references,
+              extends: [...cachedRef.references.extends],
+              allExtends: new Set(cachedRef.references.allExtends),
+            }
+          : cachedRef.references;
     }
     unitReferences.set(name, references);
     return references;

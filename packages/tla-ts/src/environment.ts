@@ -2439,6 +2439,11 @@ export const createEnvironment = (
           resolved.has(name),
       );
     }
+    const keySuffix = unit.getKey({ name: "" });
+    const getOwnName = (key: string) =>
+      key.endsWith(keySuffix) ? key.slice(0, -keySuffix.length) : undefined;
+    const getOwnDefinition = (name: string | undefined) =>
+      module.definitions.find((definition) => definition.name === name);
     const instantiation = createInstantiation({
       params,
       substitutions: substitutes.substitutions,
@@ -2466,8 +2471,7 @@ export const createEnvironment = (
       instanceArguments: subexpressionRecords.instanceArguments,
       instanceOperators: subexpressionRecords.instanceOperators,
       getDefinition: getInstanceDefinition,
-      getOuterDefinition: (key) =>
-        module.definitions.find((definition) => unit.getKey(definition) === key),
+      getOuterDefinition: (key) => getOwnDefinition(getOwnName(key)),
       isSubstitutedConstant: (key) => {
         const name = getKeyName(key);
         const symbol = resolved.get(name);
@@ -2483,9 +2487,7 @@ export const createEnvironment = (
         getVaryingSource(
           name,
           module.name,
-          module.definitions.find(
-            (definition) => definition.name === name || unit.getKey(definition) === name,
-          ),
+          getOwnDefinition(name) ?? getOwnDefinition(getOwnName(name)),
           (symbolName) => resolved.get(symbolName),
         ),
       isParameterized: isKeyParameterized,
