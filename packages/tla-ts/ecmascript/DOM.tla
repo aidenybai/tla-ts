@@ -5844,7 +5844,7 @@ RECURSIVE AnchorIsLaid(_, _)
 RECURSIVE AnchorImplied(_, _, _)
 RECURSIVE AnchorTreeOf(_, _, _)
 RECURSIVE AnchorDefault(_, _, _)
-RECURSIVE AnchorBounds(_, _, _, _, _)
+RECURSIVE AnchorBounds(_, _)
 RECURSIVE AnchorStartsLow(_, _)
 RECURSIVE AnchorRead(_)
 RECURSIVE AnchorSolved(_, _, _)
@@ -74304,8 +74304,14 @@ AnchorDefault(g, laid, node) ==
        [] word \in {N("normal"), N("auto")} -> AnchorImplied(g, laid, node)
        [] word = N("match-parent") -> IF above = Null THEN Null ELSE IF AnchorIsLaid(laid, above) THEN above ELSE Null
        [] OTHER -> AnchorFound(g, laid, node, CssTokensOf(word)[1].v, AnchorTreeOf(g, node, N("position-anchor")))
-AnchorBounds(g, laid, holder, node, isStill) ==
-  LET own == SelectSeq(laid, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
+AnchorBounds(query, node) ==
+  LET g == query.g
+      laid == query.laid
+      holder == query.holder
+      isStill == query.own[N("position")] = N("fixed")
+      found == SelectSeq(laid, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
+      outside == LayoutFrame(holder.node, holder.v, query.area[1], query.area[2], query.area[3], query.area[4], [LayoutEdges(holder.v, query.area[3]) EXCEPT !.border = LayoutFlush])
+      own == ViewPieces([s |-> g.s, cx |-> g.cx, own |-> found, frags |-> Append(laid, outside)], node)
       turn == LayoutTurnOf(g, laid, node, holder.node)
       Seen(one) ==
         LET around == LayoutAround(LayoutCorners(turn, one))
@@ -74365,7 +74371,7 @@ AnchorLength(token, query, name) ==
   IN IF found = Null THEN Absent ELSE IF WebLower(token.v) = N("anchor-size") THEN rect[side + 2] ELSE IF isAcross \/ name \notin AnchorInsets THEN Absent
      ELSE IF isEnd THEN port[axis] + port[axis + 2] - at ELSE at - port[axis]
 AnchorOutside(query, node) ==
-  LET rect == AnchorBounds(query.g, query.laid, query.holder, node, query.own[N("position")] = N("fixed"))
+  LET rect == AnchorBounds(query, node)
   IN ModeRect(ModeWay(query.g.mode, N("horizontal-tb")), rect[1], rect[2], rect[3], rect[4])
 AnchorArea(text, hold, own) ==
   LET words == WebSplit(text, 1, 1, <<>>)
@@ -74401,7 +74407,7 @@ AnchorSettled(g, holder, one, area, laid, isTop, isOther) ==
       back == ModeWay(N("horizontal-tb"), g.mode)
       Out(rect) == ModeRect(out, rect[1], rect[2], rect[3], rect[4])
       base == Out(whole)
-      bare == [g |-> g, laid |-> laid.frags, holder |-> holder, node |-> node, own |-> own, hold |-> hold, anchor |-> anchor, port |-> base]
+      bare == [g |-> g, laid |-> laid.frags, holder |-> holder, node |-> node, own |-> own, hold |-> hold, anchor |-> anchor, area |-> area, port |-> base]
       bound == AnchorOutside(bare, anchor)
       isPlaced == anchor # Null /\ text # N("none")
       tracks == AnchorArea(text, hold, own)
