@@ -79,7 +79,6 @@ import {
   LESS,
   LINE_WIDTH,
   MEMBER,
-  RANGE,
   MINUS,
   MORE,
   PLUS,
@@ -2002,8 +2001,7 @@ export const createTranslator = (module: ProofModule) => {
     return { ...environment, values };
   };
 
-  /** The length that the type invariant claims of the array that a write goes into. */
-  const getKeptLength = (target: Target & { kind: "value" }) =>
+  const getClaimedLength = (target: Target & { kind: "value" }) =>
     target.keys
       .slice(0, -1)
       .reduce(
@@ -2023,7 +2021,7 @@ export const createTranslator = (module: ProofModule) => {
   ): Environment => {
     const key = target.keys.at(-1);
     if (key === undefined || key.kind === "field") return updateTarget(target, environment, change);
-    const length = getKeptLength(target);
+    const length = getClaimedLength(target);
     const index = Number(key.value.text);
     if (length !== undefined && Number.isInteger(index) && index >= 1 && index <= length) {
       return updateTarget(target, environment, change);
@@ -2046,17 +2044,12 @@ export const createTranslator = (module: ProofModule) => {
       index: key.value,
       length: getNumber(BigInt(length)),
       kept: getPresent(updateTarget(target, environment, change).values.get(target.symbol)),
-      before: environment.values.get(target.symbol) ?? target.root,
     };
     const values = new Map(grown.values).set(target.symbol, {
       ...getConditional(
-        getBinary(MEMBER, key.value, getBinary(RANGE, ONE, bounded.length)),
+        getBinary(AT_MOST, key.value, bounded.length),
         bounded.kept,
-        getConditional(
-          getBinary(LESS, key.value, ONE),
-          bounded.before,
-          getPresent(grown.values.get(target.symbol)),
-        ),
+        getPresent(grown.values.get(target.symbol)),
       ),
       isFresh: target.isFresh,
       bounded,
@@ -3611,7 +3604,7 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const formatBoundedWrite = (prefix: string, write: BoundedWrite) =>
-    `((${getBinary(MEMBER, write.index, getBinary(RANGE, ONE, write.length)).text} /\\ ${prefix}${formatEquated(write.kept)}) \\/ (${getBinary(LESS, write.index, ONE).text} /\\ ${prefix}${formatEquated(write.before)}) \\/ ${getBinary(MORE, write.index, write.length).text})`;
+    `(${getBinary(AT_MOST, write.index, write.length).text} => ${prefix}${formatEquated(write.kept)})`;
 
   const formatStep = (environment: Environment, column: number | undefined) => {
     const changed = module.variables.filter(

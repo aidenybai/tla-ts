@@ -65,6 +65,28 @@ export const holds = () => ${claim};
     expect(isProved).toBe(false);
   });
 
+  it("proves the values of a grid that each write flips", async () => {
+    const isProved = await proveProgram(`let grid = [[0, 0], [0, 0]];
+export const flip = (row: number, column: number) => {
+  if (row < 0 || row >= 2 || column < 0 || column >= 2) return;
+  grid[row][column] = 1 - grid[row][column];
+};
+export const isSquare = () => grid.length === 2 && grid.every((cells) => cells.length === 2);
+export const isBinary = () => grid.every((cells) => cells.every((cell) => cell === 0 || cell === 1));
+`);
+    expect(isProved).toBe(true);
+  });
+
+  it("proves that a write to a negative index keeps the elements", async () => {
+    const isProved = await proveProgram(`let items = [1, 1];
+export const set = (index: number) => {
+  if (index < 0) items[index] = 5;
+};
+export const isOnes = () => items.length === 2 && items.every((item) => item === 1);
+`);
+    expect(isProved).toBe(true);
+  });
+
   it("proves the lengths of a grid that a write inside it keeps", async () => {
     const isProved = await proveProgram(`let grid = [[0, 0], [0, 0]];
 export const set = (row: number, column: number, value: number) => {

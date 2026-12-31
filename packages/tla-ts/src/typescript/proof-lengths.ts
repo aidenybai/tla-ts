@@ -30,9 +30,9 @@ const joinLengths = (left: Lengths, right: Lengths): Lengths => ({
       ? undefined
       : joinLengths(left.elements, right.elements),
   fields: new Map(
-    [...(left.fields ?? [])].flatMap(([name, lengths]) => {
-      const other = right.fields?.get(name);
-      return other === undefined ? [] : [[name, joinLengths(lengths, other)]];
+    [...(left.fields ?? [])].flatMap((field) => {
+      const other = right.fields?.get(field[0]);
+      return other === undefined ? [] : [[field[0], joinLengths(field[1], other)]];
     }),
   ),
 });
@@ -57,7 +57,6 @@ const getPath = (node: ts.Expression): Path | undefined => {
   return undefined;
 };
 
-/** The lengths of the value that a write gives a target, which may keep the target's own. */
 const getWrittenLengths = (node: ts.Expression, target: string, current: Lengths): Lengths => {
   const inner = skipOuter(node);
   if (inner.getText() === target) return current;

@@ -31,7 +31,6 @@ export interface BoundedWrite {
   index: Value;
   length: Value;
   kept: Value;
-  before: Value;
 }
 
 export interface Binding {
